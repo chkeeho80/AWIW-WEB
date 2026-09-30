@@ -1,0 +1,30 @@
+.civitai-creator-actions{display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-width:0;padding:12px 0}
+.civitai-creator-name{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;min-width:0}
+.civitai-creator-name strong{font-size:13px;overflow-wrap:anywhere}
+.civitai-creator-name small{font-size:11px;color:var(--muted)}
+.civitai-creator-buttons{display:flex;flex-wrap:wrap;gap:7px}
+.civitai-creator-buttons .button{display:inline-flex;gap:6px;align-items:center;font-size:11px;min-height:32px;padding:6px 10px;text-decoration:none}
+.creator-feed-dialog{width:min(510px,calc(100vw - 32px));max-height:calc(100dvh - 40px);padding:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:0 20px 70px var(--shadow,#17342933);overflow:hidden}
+.creator-feed-dialog[open]{display:flex;flex-direction:column}
+.creator-feed-dialog::backdrop{background:var(--overlay-scrim,#12251b80)}
+.creator-feed-dialog>header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px;border-bottom:1px solid var(--line);flex-shrink:0}
+.creator-feed-dialog h2{font-size:18px;margin:0 0 8px}
+.creator-feed-dialog header p{margin:0;color:var(--accent);font-size:13px;overflow-wrap:anywhere}
+.creator-feed-body{padding:4px 20px 18px;overflow:auto;min-height:0}
+.creator-feed-body>p{line-height:1.6}
+.creator-feed-list{display:grid;gap:8px;max-height:38dvh;overflow:auto}
+.creator-feed-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);padding:12px;cursor:pointer}
+.creator-feed-row>span:first-child{min-width:0}
+.creator-feed-row strong{font-size:13px;overflow-wrap:anywhere}
+.creator-feed-row small{display:block;font-size:11px;color:var(--muted);margin-top:6px}
+.creator-feed-row>span:last-child{font-size:18px;color:var(--accent)}
+.creator-feed-row:not(:disabled):hover{background:var(--accent-soft);border-color:var(--accent)}
+.creator-feed-row:disabled{cursor:default;opacity:.65}
+.creator-feed-star{color:var(--warning,#a38029)}
+.creator-feed-dialog>footer{padding:16px 20px;border-top:1px solid var(--line);flex-shrink:0}
+.creator-feed-dialog form{display:flex;align-items:flex-end;gap:8px}
+.creator-feed-dialog form label{display:flex;flex:1;min-width:0;flex-direction:column;gap:7px;font-size:12px}
+.creator-feed-dialog input{width:100%;min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);padding:10px;font:inherit}
+.creator-feed-dialog footer p{font-size:11px;line-height:1.6;margin:10px 0 0}
+.creator-feed-dialog :focus-visible,.civitai-creator-actions :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:520px){.creator-feed-dialog form{flex-direction:column;align-items:stretch}.creator-feed-dialog>header,.creator-feed-dialog>footer{padding:15px}.creator-feed-body{padding:4px 15px 15px}}

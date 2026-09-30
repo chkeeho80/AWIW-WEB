@@ -1,0 +1,38 @@
+{
+  "date": "2026-09-27",
+  "tests": {
+    "passed": 173,
+    "failed": 0,
+    "command": "node --test tests/comfy-image-edit-service.test.mjs tests/comfy-image-edit-workflow.test.mjs tests/comfy-image-service.test.mjs tests/comfy.test.mjs tests/gallery.test.mjs tests/gallery-ui.test.mjs tests/composer-image-ui.test.mjs tests/image-editor-ui.test.mjs tests/asset-dom.test.mjs"
+  },
+  "live": {
+    "fixture": "512x512 teapot generated with Krea2",
+    "originalUnchanged": true,
+    "results": {
+      "replace": {
+        "keptPixels": 236476,
+        "changedPixels": 25567,
+        "outsideMaskChanged": 0
+      },
+      "remove": {
+        "keptPixels": 236476,
+        "changedPixels": 25604,
+        "outsideMaskChanged": 0
+      }
+    },
+    "downloadEmbeddedFields": [
+      "prompt",
+      "workflow"
+    ],
+    "ui": [
+      "Gallery entry",
+      "Composer result entry",
+      "point selection",
+      "brush selection",
+      "replace generation",
+      "original comparison",
+      "apply next source",
+      "undo applied edit"
+    ]
+  }
+}

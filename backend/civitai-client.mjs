@@ -1,0 +1,132 @@
+import { createHash } from 'node:crypto';
+import { parseCivitaiImageResources } from './civitai-image-page.mjs';
+import { normalizeMediaRating } from './civitai-content-ratings.mjs';
+
+export const fail = (statusCode, message) => Object.assign(new Error(message), {statusCode});
+function networkFailure(error){
+  // Fetch may wrap several socket errors in TypeError.cause/AggregateError.
+  // Keep only known codes: raw messages, URLs, addresses and request credentials
+  // must never become a persisted synchronization error or browser response.
+  const groups=[
+    {codes:['EACCES','EPERM'],message:code=>`Local server network access is blocked (${code}). Check how the server was started and allow its network access, then retry.`},
+    {codes:['ENOTFOUND','EAI_AGAIN'],message:code=>`The local server could not resolve Civitai (${code}). Check DNS and the network connection, then retry.`},
+    {codes:['CERT_HAS_EXPIRED','CERT_NOT_YET_VALID','DEPTH_ZERO_SELF_SIGNED_CERT','SELF_SIGNED_CERT_IN_CHAIN','UNABLE_TO_VERIFY_LEAF_SIGNATURE','UNABLE_TO_GET_ISSUER_CERT_LOCALLY','ERR_TLS_CERT_ALTNAME_INVALID','CERT_UNTRUSTED'],message:code=>`The local server could not verify the secure connection to Civitai (${code}). Check the system clock, certificates and proxy settings, then retry.`},
+    {codes:['UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT','ETIMEDOUT','TIMEOUT'],message:code=>`The connection to Civitai timed out (${code}). Check the network connection and retry.`},
+    {codes:['ENETUNREACH','EHOSTUNREACH','ENETDOWN','ECONNREFUSED'],message:code=>`The local server could not connect to Civitai (${code}). Check the network, firewall and proxy settings, then retry.`},
+    {codes:['ECONNRESET','EPIPE','UND_ERR_SOCKET'],message:code=>`The connection to Civitai was interrupted (${code}). Check the network connection and retry.`},
+  ];
+  const known=new Set(groups.flatMap(group=>group.codes)),codes=new Set(),seen=new Set(),queue=[error];
+  for(let visited=0;queue.length&&visited<24;visited++){
+    const value=queue.shift();if(!value||typeof value!=='object'||seen.has(value))continue;seen.add(value);
+    if(known.has(value.code))codes.add(value.code);if(value.name==='TimeoutError')codes.add('TIMEOUT');
+    if(value.cause&&typeof value.cause==='object')queue.push(value.cause);
+    if(Array.isArray(value.errors))queue.push(...value.errors.slice(0,8));
+  }
+  for(const group of groups){const code=group.codes.find(code=>codes.has(code));if(code)return Object.assign(fail(503,group.message(code)),{networkCode:code});}
+  return Object.assign(fail(503,'Civitai could not be reached. Check the connection and retry.'),{networkCode:'NETWORK_ERROR'});
+}
+export const plainText = (value, max=100000) => String(value??'').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'').replace(/<\/(?:p|div|li|h[1-6])>/gi,'\n').replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').slice(0,max).trim();
+const lengths={SHA256:64,BLAKE3:64,AutoV1:8,AutoV2:10,AutoV3:12,CRC32:8};
+const formatKey=value=>String(value||'').toLowerCase().replace(/^safetensors?$/,'safetensors');
+export function hashIdentity(algorithm,digest) {
+  const key=Object.keys(lengths).find(k=>k.toLowerCase()===String(algorithm).replace(/-/g,'').toLowerCase());
+  const value=String(digest||'').toUpperCase();
+  if(!key||value.length!==lengths[key]||!/^[0-9A-F]+$/.test(value))throw fail(400,'The hash algorithm and value do not match.');
+  return {kind:'hash',algorithm:key,digest:value};
+}
+export function parseIdentity(value) {
+  const query=String(value??'').trim();
+  if(!query||query.length>1024||/[\u0000-\u001f]/.test(query))throw fail(400,'Enter a model name, hash, AIR, ID or Civitai URL.');
+  let m=query.match(/^hash:([^:]+):([a-f\d]+)$/i);
+  if(m)return hashIdentity(m[1],m[2]);
+  if(/^hash:/i.test(query))throw fail(400,'Use hash:SHA256:value or another supported hash algorithm.');
+  m=query.match(/^(model|version):([1-9]\d{0,14})$/i);
+  if(m)return {kind:m[1].toLowerCase(),[m[1].toLowerCase()+'Id']:Number(m[2])};
+  if(/^(model|version):/i.test(query))throw fail(400,'The model or version ID is invalid.');
+  m=query.match(/^(?:(?:urn:)?air:)?([\w-]+):([\w-]+):civitai:([1-9]\d{0,14})(?:@([1-9]\d{0,14}))?(?:\+([1-9]\d{0,14}))?(?:\.([\w-]+))?$/i);
+  if(m){if(!m[4]&&(m[5]||m[6]))throw fail(400,'A file AIR must identify its version.');return {kind:'air',air:query,modelId:Number(m[3]),versionId:m[4]?Number(m[4]):null,fileId:m[5]?Number(m[5]):null,format:m[6]||null};}
+  if(/:civitai:|^(urn:|air:)/i.test(query))throw fail(400,'The Civitai AIR is invalid.');
+  if(/^https?:/i.test(query)){
+    let u;try{u=new URL(query);}catch{throw fail(400,'The Civitai URL is invalid.');}
+    m=u.pathname.match(/^\/models\/([1-9]\d*)(?:\/[^/]*)?\/?$/);
+    if(u.protocol!=='https:'||!['civitai.com','www.civitai.com','civitai.red','www.civitai.red'].includes(u.hostname)||u.username||u.password||u.port||!m)throw fail(400,'Use a Civitai model page URL.');
+    const version=u.searchParams.get('modelVersionId');
+    if(version&&!/^[1-9]\d{0,14}$/.test(version))throw fail(400,'The version ID is invalid.');
+    return {kind:'url',modelId:Number(m[1]),versionId:version?Number(version):null};
+  }
+  if(/^[a-f\d]{64}$/i.test(query))return hashIdentity('SHA256',query);
+  if(/^[a-f\d]{10}$/i.test(query))return hashIdentity('AutoV2',query);
+  if(/^[a-f\d]{12}$/i.test(query))return hashIdentity('AutoV3',query);
+  if(/^[a-f\d]{8}$/i.test(query))throw fail(400,'Eight-character hashes need an explicit algorithm: hash:AutoV1:value or hash:CRC32:value.');
+  return {kind:'text',query};
+}
+export function allowedMedia(value) {
+  try{const u=new URL(value);const publicBlob=u.hostname==='blobs-b2.civitai.com'&&/^\/file\/blobs-managed-public\/[A-Za-z0-9_-]+(?:\.(?:jpe?g|png|webp|gif|avif|mp4|webm))?$/.test(u.pathname)&&!/(?:^|[\\/])(?:\.|%2e){1,2}(?:[\\/]|[?#]|$)/i.test(String(value));const publicHost=['image.civitai.com','images.civitai.com'].includes(u.hostname)||publicBlob;return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&publicHost?u.href:null;}catch{return null;}
+}
+function ratingMetadata(raw) {
+  const primitive=value=>typeof value==='number'||typeof value==='string'?value:null;
+  return {nsfw:typeof raw.nsfw==='boolean'?raw.nsfw:null,nsfwLevel:primitive(raw.nsfwLevel),browsingLevel:primitive(raw.browsingLevel),contentRating:normalizeMediaRating(raw)};
+}
+export function normalizeVersion(raw,model={}) {
+  if(!Number.isSafeInteger(raw?.id)||raw.id<1||!Number.isSafeInteger(raw.modelId)||raw.modelId<1)throw fail(502,'Civitai returned invalid model identifiers.');
+  const files=(Array.isArray(raw.files)?raw.files:[]).slice(0,300).filter(f=>Number.isSafeInteger(f.id)&&f.id>0).map(f=>({id:f.id,name:plainText(f.name,512),type:plainText(f.type,100),sizeKB:Number(f.sizeKB)||0,primary:!!f.primary,format:plainText(f.metadata?.format,100),precision:plainText(f.metadata?.fp,100),size:plainText(f.metadata?.size,100),hashes:Object.fromEntries(Object.entries(f.hashes||{}).flatMap(([key,value])=>{try{const h=hashIdentity(key,value);return [[h.algorithm,h.digest]];}catch{return [];}}))}));
+  const images=(Array.isArray(raw.images)?raw.images:[]).slice(0,50).flatMap(i=>{const url=allowedMedia(i.url),username=typeof i.username==='string'&&i.username.trim()?i.username:typeof i.user?.username==='string'?i.user.username:'';return url?[{id:i.id||null,url,username:plainText(username,200),width:Number(i.width)||0,height:Number(i.height)||0,type:i.type==='video'?'video':'image',...ratingMetadata(i),meta:i.meta&&typeof i.meta==='object'?i.meta:null}]:[];});
+  return {id:raw.id,modelId:raw.modelId,name:plainText(raw.name,512),modelName:plainText(model.name||raw.model?.name,512),type:plainText(model.type||raw.model?.type,100),baseModel:plainText(raw.baseModel,200),air:plainText(raw.air,512),description:plainText(raw.description||model.description),creator:plainText(model.creator?.username,200),tags:(model.tags||[]).filter(x=>typeof x==='string').slice(0,200),triggerWords:(raw.trainedWords||[]).filter(x=>typeof x==='string').slice(0,200),createdAt:raw.createdAt||null,updatedAt:raw.updatedAt||null,availability:raw.availability||raw.status||'Unknown',...ratingMetadata({...raw,...raw.model,...model}),files,images};
+}
+export async function readBounded(response,maxBytes=8*1024*1024) {
+  if(Number(response.headers.get('content-length'))>maxBytes){await response.body?.cancel();throw fail(502,'The provider response is too large.');}
+  const chunks=[];let size=0;
+  for await(const chunk of response.body||[]){size+=chunk.length;if(size>maxBytes){throw fail(502,'The provider response is too large.');}chunks.push(chunk);}
+  return Buffer.concat(chunks);
+}
+export function createCivitaiClient({fetchImpl=fetch,tokenProvider=()=>'',baseUrl='https://civitai.com'}={}) {
+  async function imageResources(imageId,{signal}={}) {
+    if(!Number.isSafeInteger(imageId)||imageId<1)throw fail(400,'The Civitai image ID is invalid.');
+    let response;
+    try { response=await fetchImpl('https://civitai.com/images/'+imageId,{headers:{Accept:'text/html','User-Agent':'AWIW-WEB/0.3'},redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(25000)]):AbortSignal.timeout(25000)}); }
+    catch(error){if(signal?.aborted)throw fail(499,'The operation was cancelled.');throw networkFailure(error);}
+    if(response.status===404){await response.body?.cancel();return [];}
+    if(!response.ok){await response.body?.cancel();throw fail(502,'The public Civitai image page could not be read.');}
+    if(!/^text\/html(?:;|$)/i.test(response.headers.get('content-type')||'')){await response.body?.cancel();throw fail(502,'Civitai did not return an image page.');}
+    const bytes=await readBounded(response,2*1024*1024);
+    return parseCivitaiImageResources(bytes.toString('utf8'));
+  }
+  async function request(path,{signal,method='GET',body,limit=8*1024*1024}={}) {
+    const token=await tokenProvider();
+    let response;
+    try{response=await fetchImpl(baseUrl+path,{method,headers:{Accept:'application/json','User-Agent':'AWIW-WEB/0.3',...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(25000)]):AbortSignal.timeout(25000)});}catch(error){if(signal?.aborted)throw fail(499,'The operation was cancelled.');throw networkFailure(error);}
+    if(!response.ok){const retry=response.headers.get('retry-after'),retryAfterMs=retry?(Number.isFinite(Number(retry))?Math.max(0,Number(retry)*1000):Math.max(0,Date.parse(retry)-Date.now())):0;await response.body?.cancel();throw Object.assign(fail([401,403,404,429,503,504].includes(response.status)?response.status:502,response.status===404?'No public Civitai result was found.':response.status===429?'Civitai is rate limiting requests. Retry later.':response.status===401||response.status===403?'Civitai refused this request. Check the API key and resource access.':'Civitai returned an error ('+response.status+').'),{retryAfterMs:Number.isFinite(retryAfterMs)?Math.min(retryAfterMs,24*60*60*1000):0});}
+    const data=await readBounded(response,limit);try{return JSON.parse(data.toString('utf8'));}catch{throw fail(502,'Civitai returned an invalid JSON response.');}
+  }
+  async function version(id,options={}) {
+    const raw=await request('/api/v1/model-versions/'+Number(id),options);
+    if(raw.id!==Number(id))throw fail(502,'Civitai returned a different version.');
+    let model={};try{model=await request('/api/v1/models/'+raw.modelId,options);}catch(error){if([429,499,503,504].includes(error.statusCode))throw error;}
+    return normalizeVersion(raw,model);
+  }
+  async function resolve(identity,options={}) {
+    const input=typeof identity==='string'?parseIdentity(identity):identity;
+    if(input.kind==='text')return search({q:input.query},options);
+    let v;
+    if(input.kind==='hash'){
+      const raw=await request('/api/v1/model-versions/by-hash/'+encodeURIComponent(input.digest),options);
+      v=normalizeVersion(raw);
+      const matches=v.files.filter(f=>f.hashes[input.algorithm]===input.digest);
+      if(!matches.length)throw Object.assign(fail(404,'No returned Civitai file has this exact hash.'),{reasonCode:'hash-not-found'});
+      if(matches.length>1)throw Object.assign(fail(409,'Multiple returned Civitai files have this hash; an exact file could not be selected.'),{reasonCode:'hash-ambiguous'});
+      let model={};try{model=await request('/api/v1/models/'+v.modelId,options);}catch(error){if([429,499,503,504].includes(error.statusCode))throw error;}
+      v=normalizeVersion(raw,model);return {identity:input,versions:[v],fileId:matches[0].id};
+    }
+    if(input.versionId){v=await version(input.versionId,options);if(input.modelId&&input.modelId!==v.modelId)throw fail(409,'The model and version identifiers disagree.');if(input.fileId&&!v.files.some(f=>f.id===input.fileId))throw fail(409,'The AIR file does not belong to this version.');if(input.format&&!v.files.some(f=>(!input.fileId||f.id===input.fileId)&&formatKey(f.format)===formatKey(input.format)))throw fail(409,'The AIR file format does not match.');return {identity:input,versions:[v],fileId:input.fileId||null};}
+    const raw=await request('/api/v1/models/'+input.modelId,options);if(raw.id!==input.modelId)throw fail(502,'Civitai returned a different model.');
+    return {identity:input,versions:(raw.modelVersions||[]).map(v=>normalizeVersion({...v,modelId:raw.id},raw)),fileId:null};
+  }
+  async function search(filters={},options={}) {
+    const p=new URLSearchParams({limit:String(Math.min(50,Math.max(1,Number(filters.limit)||20)))});
+    for(const [key,value] of Object.entries({query:filters.q,types:filters.type,baseModels:filters.base,username:filters.username,tag:filters.tag,cursor:filters.cursor,sort:filters.sort,period:filters.period}))if(value)p.set(key,String(value));
+    if(filters.nsfw!==undefined){if(![true,false,'true','false'].includes(filters.nsfw))throw fail(400,'The model content filter is invalid.');p.set('nsfw',String(filters.nsfw));}
+    const data=await request('/api/v1/models?'+p,options);
+    return {items:(data.items||[]).map(m=>({id:m.id,name:plainText(m.name,512),type:plainText(m.type,100),creator:plainText(m.creator?.username,200),description:plainText(m.description),tags:m.tags||[],...ratingMetadata(m),versions:(m.modelVersions||[]).map(v=>normalizeVersion({...v,modelId:m.id},m))})),nextCursor:data.metadata?.nextCursor||null};
+  }
+  return {request,search,version,resolve,imageResources,async images(filters={},options={}){const p=new URLSearchParams({limit:'30'});for(const key of ['modelId','modelVersionId','username','cursor','sort','period','nsfw','browsingLevel'])if(filters[key]!==undefined&&filters[key]!=='')p.set(key,String(filters[key]));return request('/api/v1/images?'+p,options);},async articles(filters={},options={}){const p=new URLSearchParams({limit:'30'});if(filters.cursor)p.set('cursor',filters.cursor);return request('/api/v1/articles?'+p,options);},mediaId:url=>createHash('sha256').update(url).digest('hex')};
+}

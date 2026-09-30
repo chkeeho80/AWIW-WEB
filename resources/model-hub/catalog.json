@@ -1,0 +1,1598 @@
+{
+  "version": 1,
+  "checkedAt": "2026-09-27T11:09:30.084Z",
+  "bundles": [
+    {
+      "id": "krea2",
+      "name": "Krea 2",
+      "family": "Krea",
+      "role": "generation",
+      "summary": "Official split-file bundle used by the Krea 2 preset in Model Studio.",
+      "sources": [
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · Krea-2",
+          "url": "https://huggingface.co/Comfy-Org/Krea-2",
+          "kind": "comfy"
+        },
+        {
+          "id": "upstream",
+          "label": "Krea · Krea-2-Turbo",
+          "url": "https://huggingface.co/krea/Krea-2-Turbo",
+          "kind": "upstream"
+        }
+      ],
+      "dependencies": [],
+      "components": [
+        {
+          "id": "model",
+          "label": "Diffusion model",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "krea2_turbo_bf16",
+          "variants": [
+            {
+              "id": "krea2_turbo_bf16",
+              "label": "BF16",
+              "filename": "krea2_turbo_bf16.safetensors",
+              "repo": "Comfy-Org/Krea-2",
+              "path": "diffusion_models/krea2_turbo_bf16.safetensors",
+              "revision": "eb1eddd3983a54678545a9b2c178c5853b30f7be",
+              "sha256": "78bbf8f4165eda19cea3cb06c78089221932a39e2eed8af9da741f942c47ffb3",
+              "sizeBytes": 26283332608,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Krea-2/blob/eb1eddd3983a54678545a9b2c178c5853b30f7be/diffusion_models/krea2_turbo_bf16.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true
+            },
+            {
+              "id": "krea2_turbo_fp8_scaled",
+              "label": "FP8 scaled",
+              "filename": "krea2_turbo_fp8_scaled.safetensors",
+              "repo": "Comfy-Org/Krea-2",
+              "path": "diffusion_models/krea2_turbo_fp8_scaled.safetensors",
+              "revision": "eb1eddd3983a54678545a9b2c178c5853b30f7be",
+              "sha256": "eb4dd8c612cfd10f64f25b057e6e6bbcb5737c94a7372177e456dbf7579502f1",
+              "sizeBytes": 13141730784,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Krea-2/blob/eb1eddd3983a54678545a9b2c178c5853b30f7be/diffusion_models/krea2_turbo_fp8_scaled.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": false,
+              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
+            },
+            {
+              "id": "krea2_turbo_int8_convrot",
+              "label": "INT8 ConvRot",
+              "filename": "krea2_turbo_int8_convrot.safetensors",
+              "repo": "Comfy-Org/Krea-2",
+              "path": "diffusion_models/krea2_turbo_int8_convrot.safetensors",
+              "revision": "eb1eddd3983a54678545a9b2c178c5853b30f7be",
+              "sha256": "8e4eeda70dd5037ab1ba2bef6b417f9f901e26093117cf397f741fc1fdaaf3f1",
+              "sizeBytes": 13492686496,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Krea-2/blob/eb1eddd3983a54678545a9b2c178c5853b30f7be/diffusion_models/krea2_turbo_int8_convrot.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": false,
+              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
+            }
+          ]
+        },
+        {
+          "id": "encoder",
+          "label": "Qwen3-VL 4B text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "qwen3vl_4b_bf16",
+          "variants": [
+            {
+              "id": "qwen3vl_4b_bf16",
+              "label": "BF16",
+              "filename": "qwen3vl_4b_bf16.safetensors",
+              "repo": "Comfy-Org/Krea-2",
+              "path": "text_encoders/qwen3vl_4b_bf16.safetensors",
+              "revision": "eb1eddd3983a54678545a9b2c178c5853b30f7be",
+              "sha256": "36f3ff447ef59201722e8f9ce6020c9819fdcfba6aa2608c4e09b1c0ce114e34",
+              "sizeBytes": 8875719384,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Krea-2/blob/eb1eddd3983a54678545a9b2c178c5853b30f7be/text_encoders/qwen3vl_4b_bf16.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true
+            },
+            {
+              "id": "qwen3vl_4b_fp8_scaled",
+              "label": "FP8 scaled",
+              "filename": "qwen3vl_4b_fp8_scaled.safetensors",
+              "repo": "Comfy-Org/Krea-2",
+              "path": "text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+              "revision": "eb1eddd3983a54678545a9b2c178c5853b30f7be",
+              "sha256": "54bd5144df0bbc25dd6ccadfcb826b521445a1b06ae5a42570bdd2974ca87094",
+              "sizeBytes": 5242467968,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Krea-2/blob/eb1eddd3983a54678545a9b2c178c5853b30f7be/text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "vae",
+          "label": "Qwen Image VAE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "qwen_image_vae",
+          "variants": [
+            {
+              "id": "qwen_image_vae",
+              "label": "Default",
+              "filename": "qwen_image_vae.safetensors",
+              "repo": "Comfy-Org/Krea-2",
+              "path": "vae/qwen_image_vae.safetensors",
+              "revision": "eb1eddd3983a54678545a9b2c178c5853b30f7be",
+              "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
+              "sizeBytes": 253806246,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Krea-2/blob/eb1eddd3983a54678545a9b2c178c5853b30f7be/vae/qwen_image_vae.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qwen-image-2.1",
+      "name": "Qwen Image 2.1",
+      "family": "Qwen 2.1",
+      "role": "generation",
+      "summary": "Separate Qwen 2.1 image-generation model, Qwen3-VL encoder and 64-channel VAE. Requires ComfyUI Qwen 2.1 support.",
+      "sources": [
+        {
+          "label": "Comfy-Org · Qwen Image 2.1",
+          "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1"
+        },
+        {
+          "label": "Official ComfyUI workflow",
+          "url": "https://blog.comfy.org/p/qwen-image-21-in-comfyui-open-weight"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "Current ComfyUI with Qwen Image 2.1 support",
+          "route": "#comfy/updates"
+        }
+      ],
+      "components": [
+        {
+          "id": "model",
+          "label": "Diffusion model",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "qwen_image_2.1_int8_convrot",
+          "variants": [
+            {
+              "id": "qwen_image_2.1_int8_convrot",
+              "label": "INT8 ConvRot",
+              "filename": "qwen_image_2.1_int8_convrot.safetensors",
+              "repo": "Comfy-Org/Qwen-Image-2.1",
+              "path": "diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+              "revision": "9a44dbdb47cefd046be9c0a13476192f34c8db8e",
+              "sha256": "cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d",
+              "sizeBytes": 7256783064,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/blob/9a44dbdb47cefd046be9c0a13476192f34c8db8e/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true
+            },
+            {
+              "id": "qwen_image_2.1_bf16",
+              "label": "BF16",
+              "filename": "qwen_image_2.1_bf16.safetensors",
+              "repo": "Comfy-Org/Qwen-Image-2.1",
+              "path": "diffusion_models/qwen_image_2.1_bf16.safetensors",
+              "revision": "9a44dbdb47cefd046be9c0a13476192f34c8db8e",
+              "sha256": "89f4158d066cc33906a199fca85634f766892dd78f49b6698dabf187ac86c4bc",
+              "sizeBytes": 14230280616,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/blob/9a44dbdb47cefd046be9c0a13476192f34c8db8e/diffusion_models/qwen_image_2.1_bf16.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true,
+              "note": "Supported by the automatic Qwen Image 2.1 preset. BF16 uses more memory than INT8 ConvRot."
+            }
+          ]
+        },
+        {
+          "id": "encoder",
+          "label": "Qwen3-VL 8B text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "qwen3vl_8b_int8_convrot",
+          "variants": [
+            {
+              "id": "qwen3vl_8b_int8_convrot",
+              "label": "INT8 ConvRot",
+              "filename": "qwen3vl_8b_int8_convrot.safetensors",
+              "repo": "Comfy-Org/Qwen-Image-2.1",
+              "path": "text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+              "revision": "9a44dbdb47cefd046be9c0a13476192f34c8db8e",
+              "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
+              "sizeBytes": 9350798360,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/blob/9a44dbdb47cefd046be9c0a13476192f34c8db8e/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true
+            },
+            {
+              "id": "qwen3vl_8b_bf16",
+              "label": "BF16",
+              "filename": "qwen3vl_8b_bf16.safetensors",
+              "repo": "Comfy-Org/Qwen-Image-2.1",
+              "path": "text_encoders/qwen3vl_8b_bf16.safetensors",
+              "revision": "9a44dbdb47cefd046be9c0a13476192f34c8db8e",
+              "sha256": "68bdc82bc1b66851162ae656225e7e2068166b603db19bd5d5a3b90eb12669a9",
+              "sizeBytes": 17534334616,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/blob/9a44dbdb47cefd046be9c0a13476192f34c8db8e/text_encoders/qwen3vl_8b_bf16.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true,
+              "note": "Supported by the automatic Qwen Image 2.1 preset. BF16 uses more memory than INT8 ConvRot."
+            }
+          ]
+        },
+        {
+          "id": "vae",
+          "label": "Qwen Image 2.1 VAE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "qwen_image_2.1_vae_bf16",
+          "variants": [
+            {
+              "id": "qwen_image_2.1_vae_bf16",
+              "label": "BF16",
+              "filename": "qwen_image_2.1_vae_bf16.safetensors",
+              "repo": "Comfy-Org/Qwen-Image-2.1",
+              "path": "vae/qwen_image_2.1_vae_bf16.safetensors",
+              "revision": "9a44dbdb47cefd046be9c0a13476192f34c8db8e",
+              "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+              "sizeBytes": 675509688,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/blob/9a44dbdb47cefd046be9c0a13476192f34c8db8e/vae/qwen_image_2.1_vae_bf16.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flux1-dev",
+      "name": "FLUX.1 Dev",
+      "family": "FLUX",
+      "role": "generation",
+      "summary": "Original split-file FLUX.1 Dev. The diffusion model and AE require access on the official Hugging Face page. The public all-in-one checkpoint is a separate bundle.",
+      "sources": [
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · flux1-dev",
+          "url": "https://huggingface.co/Comfy-Org/flux1-dev",
+          "kind": "comfy"
+        },
+        {
+          "id": "encoders",
+          "label": "Comfy Anonymous · Flux text encoders",
+          "url": "https://huggingface.co/comfyanonymous/flux_text_encoders",
+          "kind": "comfy"
+        },
+        {
+          "id": "upstream",
+          "label": "Black Forest Labs · FLUX.1-dev",
+          "url": "https://huggingface.co/black-forest-labs/FLUX.1-dev",
+          "kind": "upstream",
+          "gated": true,
+          "licenseNotice": "Gated upstream model; review its non-commercial license before use."
+        }
+      ],
+      "dependencies": [],
+      "components": [
+        {
+          "id": "model",
+          "label": "Diffusion model · access required",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "flux1-dev",
+          "variants": [
+            {
+              "id": "flux1-dev",
+              "label": "BF16",
+              "filename": "flux1-dev.safetensors",
+              "repo": "black-forest-labs/FLUX.1-dev",
+              "path": "flux1-dev.safetensors",
+              "revision": "3de623fc3c33e44ffbe2bad470d0f45bccf2eb21",
+              "sha256": "4610115bb0c89560703c892c59ac2742fa821e60ef5871b33493ba544683abd7",
+              "sizeBytes": 23802932552,
+              "sourceUrl": "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/3de623fc3c33e44ffbe2bad470d0f45bccf2eb21/flux1-dev.safetensors",
+              "gated": true,
+              "license": "other",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "clip-l",
+          "label": "CLIP-L text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "clip_l",
+          "variants": [
+            {
+              "id": "clip_l",
+              "label": "Default",
+              "filename": "clip_l.safetensors",
+              "repo": "comfyanonymous/flux_text_encoders",
+              "path": "clip_l.safetensors",
+              "revision": "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
+              "sha256": "660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd",
+              "sizeBytes": 246144152,
+              "sourceUrl": "https://huggingface.co/comfyanonymous/flux_text_encoders/blob/6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5/clip_l.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "t5xxl",
+          "label": "T5XXL text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "t5xxl_fp16",
+          "variants": [
+            {
+              "id": "t5xxl_fp16",
+              "label": "FP16",
+              "filename": "t5xxl_fp16.safetensors",
+              "repo": "comfyanonymous/flux_text_encoders",
+              "path": "t5xxl_fp16.safetensors",
+              "revision": "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
+              "sha256": "6e480b09fae049a72d2a8c5fbccb8d3e92febeb233bbe9dfe7256958a9167635",
+              "sizeBytes": 9787841024,
+              "sourceUrl": "https://huggingface.co/comfyanonymous/flux_text_encoders/blob/6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5/t5xxl_fp16.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            },
+            {
+              "id": "t5xxl_fp8_e4m3fn_scaled",
+              "label": "FP8 scaled",
+              "filename": "t5xxl_fp8_e4m3fn_scaled.safetensors",
+              "repo": "comfyanonymous/flux_text_encoders",
+              "path": "t5xxl_fp8_e4m3fn_scaled.safetensors",
+              "revision": "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
+              "sha256": "a498f0485dc9536735258018417c3fd7758dc3bccc0a645feaa472b34955557a",
+              "sizeBytes": 5157348688,
+              "sourceUrl": "https://huggingface.co/comfyanonymous/flux_text_encoders/blob/6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5/t5xxl_fp8_e4m3fn_scaled.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": false,
+              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
+            }
+          ]
+        },
+        {
+          "id": "vae",
+          "label": "Flux AE · access required",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "ae",
+          "variants": [
+            {
+              "id": "ae",
+              "label": "Default",
+              "filename": "ae.safetensors",
+              "repo": "black-forest-labs/FLUX.1-dev",
+              "path": "ae.safetensors",
+              "revision": "3de623fc3c33e44ffbe2bad470d0f45bccf2eb21",
+              "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+              "sizeBytes": 335304388,
+              "sourceUrl": "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/3de623fc3c33e44ffbe2bad470d0f45bccf2eb21/ae.safetensors",
+              "gated": true,
+              "license": "other",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flux1-dev-checkpoint",
+      "name": "FLUX.1 Dev · all-in-one",
+      "family": "FLUX",
+      "role": "generation",
+      "summary": "Official ComfyUI checkpoint including text encoders. Use Checkpoint mode; this is not the split-file FLUX preset.",
+      "sources": [
+        {
+          "label": "Comfy-Org · FLUX.1 Dev",
+          "url": "https://huggingface.co/Comfy-Org/flux1-dev"
+        }
+      ],
+      "dependencies": [],
+      "components": [
+        {
+          "id": "checkpoint",
+          "label": "Complete checkpoint",
+          "role": "checkpoints",
+          "required": true,
+          "defaultVariantId": "flux1-dev-fp8",
+          "variants": [
+            {
+              "id": "flux1-dev-fp8",
+              "label": "FP8",
+              "filename": "flux1-dev-fp8.safetensors",
+              "repo": "Comfy-Org/flux1-dev",
+              "path": "flux1-dev-fp8.safetensors",
+              "revision": "83c446ef27a6ac1e9e36ecf13257283aa12cf22a",
+              "sha256": "8e91b68084b53a7fc44ed2a3756d821e355ac1a7b6fe29be760c1db532f3d88a",
+              "sizeBytes": 17246524772,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/flux1-dev/blob/83c446ef27a6ac1e9e36ecf13257283aa12cf22a/flux1-dev-fp8.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": false,
+              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
+            },
+            {
+              "id": "flux1-dev",
+              "label": "Original",
+              "filename": "flux1-dev.safetensors",
+              "repo": "Comfy-Org/flux1-dev",
+              "path": "flux1-dev.safetensors",
+              "revision": "83c446ef27a6ac1e9e36ecf13257283aa12cf22a",
+              "sha256": "4610115bb0c89560703c892c59ac2742fa821e60ef5871b33493ba544683abd7",
+              "sizeBytes": 23802932552,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/flux1-dev/blob/83c446ef27a6ac1e9e36ecf13257283aa12cf22a/flux1-dev.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": false,
+              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "anima-base-v1",
+      "name": "Anima Base v1.0",
+      "family": "Anima",
+      "role": "generation",
+      "summary": "Official Anima Base split-file bundle used by Model Studio.",
+      "sources": [
+        {
+          "id": "upstream",
+          "label": "Circlestone Labs · Anima",
+          "url": "https://huggingface.co/circlestone-labs/Anima",
+          "kind": "upstream",
+          "licenseNotice": "Non-commercial model license; review the repository terms before use."
+        }
+      ],
+      "dependencies": [],
+      "components": [
+        {
+          "id": "model",
+          "label": "Diffusion model",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "anima-base-v1.0",
+          "variants": [
+            {
+              "id": "anima-base-v1.0",
+              "label": "Base v1.0",
+              "filename": "anima-base-v1.0.safetensors",
+              "repo": "circlestone-labs/Anima",
+              "path": "split_files/diffusion_models/anima-base-v1.0.safetensors",
+              "revision": "f973fc41ec7545364ac9776c2440285f43ff2a30",
+              "sha256": "bd43b7cffe1ed1153d9c41e7beb2f18cb1273eafbaa3af3edd6a173dc90a006e",
+              "sizeBytes": 4182218328,
+              "sourceUrl": "https://huggingface.co/circlestone-labs/Anima/blob/f973fc41ec7545364ac9776c2440285f43ff2a30/split_files/diffusion_models/anima-base-v1.0.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "encoder",
+          "label": "Qwen 3 0.6B Base text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "qwen_3_06b_base",
+          "variants": [
+            {
+              "id": "qwen_3_06b_base",
+              "label": "Default",
+              "filename": "qwen_3_06b_base.safetensors",
+              "repo": "circlestone-labs/Anima",
+              "path": "split_files/text_encoders/qwen_3_06b_base.safetensors",
+              "revision": "f973fc41ec7545364ac9776c2440285f43ff2a30",
+              "sha256": "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba",
+              "sizeBytes": 1192135096,
+              "sourceUrl": "https://huggingface.co/circlestone-labs/Anima/blob/f973fc41ec7545364ac9776c2440285f43ff2a30/split_files/text_encoders/qwen_3_06b_base.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "vae",
+          "label": "Qwen Image VAE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "qwen_image_vae",
+          "variants": [
+            {
+              "id": "qwen_image_vae",
+              "label": "Default",
+              "filename": "qwen_image_vae.safetensors",
+              "repo": "circlestone-labs/Anima",
+              "path": "split_files/vae/qwen_image_vae.safetensors",
+              "revision": "f973fc41ec7545364ac9776c2440285f43ff2a30",
+              "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
+              "sizeBytes": 253806246,
+              "sourceUrl": "https://huggingface.co/circlestone-labs/Anima/blob/f973fc41ec7545364ac9776c2440285f43ff2a30/split_files/vae/qwen_image_vae.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "z-image-base",
+      "name": "Z-Image Base",
+      "family": "Z-Image",
+      "role": "generation",
+      "summary": "Official Z-Image Base model, Qwen encoder and AE bundle.",
+      "sources": [
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · z_image",
+          "url": "https://huggingface.co/Comfy-Org/z_image",
+          "kind": "comfy"
+        }
+      ],
+      "dependencies": [],
+      "components": [
+        {
+          "id": "model",
+          "label": "Diffusion model",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "z_image_bf16",
+          "variants": [
+            {
+              "id": "z_image_bf16",
+              "label": "BF16",
+              "filename": "z_image_bf16.safetensors",
+              "repo": "Comfy-Org/z_image",
+              "path": "split_files/diffusion_models/z_image_bf16.safetensors",
+              "revision": "94d47a468ec820d29a5dc09d4642539d76d49542",
+              "sha256": "996a67d3ff666946b1c25cbc16d1b1918b6cc0ac166309e23fe3b3d830263dee",
+              "sizeBytes": 12309866400,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/z_image/blob/94d47a468ec820d29a5dc09d4642539d76d49542/split_files/diffusion_models/z_image_bf16.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            },
+            {
+              "id": "z_image_int8_convrot",
+              "label": "INT8 ConvRot",
+              "filename": "z_image_int8_convrot.safetensors",
+              "repo": "Comfy-Org/z_image",
+              "path": "split_files/diffusion_models/z_image_int8_convrot.safetensors",
+              "revision": "94d47a468ec820d29a5dc09d4642539d76d49542",
+              "sha256": "eb2b470694fbd9778f15efd309000ea0091312c018c10a352c120b1da9bf4279",
+              "sizeBytes": 6201001296,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/z_image/blob/94d47a468ec820d29a5dc09d4642539d76d49542/split_files/diffusion_models/z_image_int8_convrot.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": false,
+              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
+            }
+          ]
+        },
+        {
+          "id": "encoder",
+          "label": "Qwen 3 4B text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "qwen_3_4b",
+          "variants": [
+            {
+              "id": "qwen_3_4b",
+              "label": "Default",
+              "filename": "qwen_3_4b.safetensors",
+              "repo": "Comfy-Org/z_image",
+              "path": "split_files/text_encoders/qwen_3_4b.safetensors",
+              "revision": "94d47a468ec820d29a5dc09d4642539d76d49542",
+              "sha256": "6c671498573ac2f7a5501502ccce8d2b08ea6ca2f661c458e708f36b36edfc5a",
+              "sizeBytes": 8044982048,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/z_image/blob/94d47a468ec820d29a5dc09d4642539d76d49542/split_files/text_encoders/qwen_3_4b.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            },
+            {
+              "id": "qwen_3_4b_fp8_mixed",
+              "label": "FP8 mixed",
+              "filename": "qwen_3_4b_fp8_mixed.safetensors",
+              "repo": "Comfy-Org/z_image",
+              "path": "split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+              "revision": "94d47a468ec820d29a5dc09d4642539d76d49542",
+              "sha256": "72450b19758172c5a7273cf7de729d1c17e7f434a104a00167624cba94f68f15",
+              "sizeBytes": 5631994051,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/z_image/blob/94d47a468ec820d29a5dc09d4642539d76d49542/split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": false,
+              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
+            }
+          ]
+        },
+        {
+          "id": "vae",
+          "label": "AE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "ae",
+          "variants": [
+            {
+              "id": "ae",
+              "label": "Default",
+              "filename": "ae.safetensors",
+              "repo": "Comfy-Org/z_image",
+              "path": "split_files/vae/ae.safetensors",
+              "revision": "94d47a468ec820d29a5dc09d4642539d76d49542",
+              "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+              "sizeBytes": 335304388,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/z_image/blob/94d47a468ec820d29a5dc09d4642539d76d49542/split_files/vae/ae.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "z-image-turbo",
+      "name": "Z-Image Turbo",
+      "family": "Z-Image",
+      "role": "generation",
+      "summary": "Official Z-Image Turbo model, Qwen encoder and AE bundle.",
+      "sources": [
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · z_image_turbo",
+          "url": "https://huggingface.co/Comfy-Org/z_image_turbo",
+          "kind": "comfy"
+        }
+      ],
+      "dependencies": [],
+      "components": [
+        {
+          "id": "model",
+          "label": "Diffusion model",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "z_image_turbo_bf16",
+          "variants": [
+            {
+              "id": "z_image_turbo_bf16",
+              "label": "BF16",
+              "filename": "z_image_turbo_bf16.safetensors",
+              "repo": "Comfy-Org/z_image_turbo",
+              "path": "split_files/diffusion_models/z_image_turbo_bf16.safetensors",
+              "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+              "sha256": "2407613050b809ffdff18a4ac99af83ea6b95443ecebdf80e064a79c825574a6",
+              "sizeBytes": 12309866400,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/z_image_turbo/blob/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/diffusion_models/z_image_turbo_bf16.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            },
+            {
+              "id": "z_image_turbo_int8_convrot",
+              "label": "INT8 ConvRot",
+              "filename": "z_image_turbo_int8_convrot.safetensors",
+              "repo": "Comfy-Org/z_image_turbo",
+              "path": "split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors",
+              "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+              "sha256": "be517ebd47c912a5626a588e1aeea43e6be4a43c0cdcd2b48a2a780d9f358635",
+              "sizeBytes": 6201001296,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/z_image_turbo/blob/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": false,
+              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
+            }
+          ]
+        },
+        {
+          "id": "encoder",
+          "label": "Qwen 3 4B text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "qwen_3_4b",
+          "variants": [
+            {
+              "id": "qwen_3_4b",
+              "label": "Default",
+              "filename": "qwen_3_4b.safetensors",
+              "repo": "Comfy-Org/z_image_turbo",
+              "path": "split_files/text_encoders/qwen_3_4b.safetensors",
+              "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+              "sha256": "6c671498573ac2f7a5501502ccce8d2b08ea6ca2f661c458e708f36b36edfc5a",
+              "sizeBytes": 8044982048,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/z_image_turbo/blob/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/text_encoders/qwen_3_4b.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            },
+            {
+              "id": "qwen_3_4b_fp8_mixed",
+              "label": "FP8 mixed",
+              "filename": "qwen_3_4b_fp8_mixed.safetensors",
+              "repo": "Comfy-Org/z_image_turbo",
+              "path": "split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+              "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+              "sha256": "72450b19758172c5a7273cf7de729d1c17e7f434a104a00167624cba94f68f15",
+              "sizeBytes": 5631994051,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/z_image_turbo/blob/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": false,
+              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
+            }
+          ]
+        },
+        {
+          "id": "vae",
+          "label": "AE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "ae",
+          "variants": [
+            {
+              "id": "ae",
+              "label": "Default",
+              "filename": "ae.safetensors",
+              "repo": "Comfy-Org/z_image_turbo",
+              "path": "split_files/vae/ae.safetensors",
+              "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+              "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+              "sizeBytes": 335304388,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/z_image_turbo/blob/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qwen-image",
+      "name": "Qwen Image",
+      "family": "Qwen",
+      "role": "generation",
+      "summary": "Official ComfyUI-ready Qwen Image diffusion, encoder and VAE bundle.",
+      "sources": [
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · Qwen-Image_ComfyUI",
+          "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI",
+          "kind": "comfy"
+        },
+        {
+          "id": "upstream",
+          "label": "Qwen · Qwen-Image",
+          "url": "https://huggingface.co/Qwen/Qwen-Image",
+          "kind": "upstream"
+        }
+      ],
+      "dependencies": [],
+      "components": [
+        {
+          "id": "model",
+          "label": "Diffusion model",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "qwen_image_fp8_e4m3fn",
+          "variants": [
+            {
+              "id": "qwen_image_fp8_e4m3fn",
+              "label": "FP8",
+              "filename": "qwen_image_fp8_e4m3fn.safetensors",
+              "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+              "path": "split_files/diffusion_models/qwen_image_fp8_e4m3fn.safetensors",
+              "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+              "sha256": "98763a127701eb6fb59096f7742cb3aa7d64ed510b9f4e882d8351f8176e3ce3",
+              "sizeBytes": 20430635136,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/blob/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/diffusion_models/qwen_image_fp8_e4m3fn.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            },
+            {
+              "id": "qwen_image_bf16",
+              "label": "BF16",
+              "filename": "qwen_image_bf16.safetensors",
+              "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+              "path": "split_files/diffusion_models/qwen_image_bf16.safetensors",
+              "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+              "sha256": "d08fb5d68026c0d87325f9a7b3ad6454061113a2bc73cc883114dae172937ae7",
+              "sizeBytes": 40861031488,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/blob/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/diffusion_models/qwen_image_bf16.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": false,
+              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
+            }
+          ]
+        },
+        {
+          "id": "encoder",
+          "label": "Qwen 2.5 VL 7B text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "qwen_2.5_vl_7b_fp8_scaled",
+          "variants": [
+            {
+              "id": "qwen_2.5_vl_7b_fp8_scaled",
+              "label": "FP8 scaled",
+              "filename": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+              "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+              "path": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+              "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+              "sha256": "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4",
+              "sizeBytes": 9384670680,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/blob/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            },
+            {
+              "id": "qwen_2.5_vl_7b",
+              "label": "Default",
+              "filename": "qwen_2.5_vl_7b.safetensors",
+              "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+              "path": "split_files/text_encoders/qwen_2.5_vl_7b.safetensors",
+              "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+              "sha256": "cfafd739459bc86257397259f612a9aee88e5b98e85b5c0d0d1717e898b3463a",
+              "sizeBytes": 16584415576,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/blob/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/text_encoders/qwen_2.5_vl_7b.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": false,
+              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
+            }
+          ]
+        },
+        {
+          "id": "vae",
+          "label": "Qwen Image VAE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "qwen_image_vae",
+          "variants": [
+            {
+              "id": "qwen_image_vae",
+              "label": "Default",
+              "filename": "qwen_image_vae.safetensors",
+              "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+              "path": "split_files/vae/qwen_image_vae.safetensors",
+              "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+              "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
+              "sizeBytes": 253806246,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/blob/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ideogram4",
+      "name": "Ideogram 4",
+      "family": "Ideogram",
+      "role": "generation",
+      "summary": "Official four-file Ideogram 4 bundle, including its unconditional model.",
+      "sources": [
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · Ideogram-4",
+          "url": "https://huggingface.co/Comfy-Org/Ideogram-4",
+          "kind": "comfy"
+        },
+        {
+          "id": "upstream",
+          "label": "Ideogram AI · ideogram-4-fp8",
+          "url": "https://huggingface.co/ideogram-ai/ideogram-4-fp8",
+          "kind": "upstream",
+          "gated": true,
+          "licenseNotice": "Requires the upstream non-commercial agreement."
+        }
+      ],
+      "dependencies": [],
+      "components": [
+        {
+          "id": "model",
+          "label": "Primary diffusion model",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "ideogram4_fp8_scaled",
+          "variants": [
+            {
+              "id": "ideogram4_fp8_scaled",
+              "label": "FP8 scaled",
+              "filename": "ideogram4_fp8_scaled.safetensors",
+              "repo": "Comfy-Org/Ideogram-4",
+              "path": "diffusion_models/ideogram4_fp8_scaled.safetensors",
+              "revision": "2aa6c75ce6d5fabded0ca4d0f76abbfaf8edc87d",
+              "sha256": "49a946f1b0f8bcf5eab7d3b1ecc7b453c104e034cb1b592032745692724bd306",
+              "sizeBytes": 9280741285,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Ideogram-4/blob/2aa6c75ce6d5fabded0ca4d0f76abbfaf8edc87d/diffusion_models/ideogram4_fp8_scaled.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true
+            },
+            {
+              "id": "ideogram4_int8_convrot",
+              "label": "INT8 ConvRot",
+              "filename": "ideogram4_int8_convrot.safetensors",
+              "repo": "Comfy-Org/Ideogram-4",
+              "path": "diffusion_models/ideogram4_int8_convrot.safetensors",
+              "revision": "2aa6c75ce6d5fabded0ca4d0f76abbfaf8edc87d",
+              "sha256": "a9164002943463b4c7b2abd88c82a488c088acc35762651e4d8604d6ce4a163d",
+              "sizeBytes": 9583465712,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Ideogram-4/blob/2aa6c75ce6d5fabded0ca4d0f76abbfaf8edc87d/diffusion_models/ideogram4_int8_convrot.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": false,
+              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
+            }
+          ]
+        },
+        {
+          "id": "unconditional",
+          "label": "Unconditional diffusion model",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "ideogram4_unconditional_fp8_scaled",
+          "variants": [
+            {
+              "id": "ideogram4_unconditional_fp8_scaled",
+              "label": "FP8 scaled",
+              "filename": "ideogram4_unconditional_fp8_scaled.safetensors",
+              "repo": "Comfy-Org/Ideogram-4",
+              "path": "diffusion_models/ideogram4_unconditional_fp8_scaled.safetensors",
+              "revision": "2aa6c75ce6d5fabded0ca4d0f76abbfaf8edc87d",
+              "sha256": "9b359007dae162cca7591d00868feea733eb7c56e56e3a214a4d5a9a2a07cd60",
+              "sizeBytes": 9280741293,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Ideogram-4/blob/2aa6c75ce6d5fabded0ca4d0f76abbfaf8edc87d/diffusion_models/ideogram4_unconditional_fp8_scaled.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true
+            },
+            {
+              "id": "ideogram4_unconditional_int8_convrot",
+              "label": "INT8 ConvRot",
+              "filename": "ideogram4_unconditional_int8_convrot.safetensors",
+              "repo": "Comfy-Org/Ideogram-4",
+              "path": "diffusion_models/ideogram4_unconditional_int8_convrot.safetensors",
+              "revision": "2aa6c75ce6d5fabded0ca4d0f76abbfaf8edc87d",
+              "sha256": "cd03ed94f244c9cb705e7d30ca0f40b5f5b004bb20674117adff88d16416c23d",
+              "sizeBytes": 9583465712,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Ideogram-4/blob/2aa6c75ce6d5fabded0ca4d0f76abbfaf8edc87d/diffusion_models/ideogram4_unconditional_int8_convrot.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": false,
+              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
+            }
+          ]
+        },
+        {
+          "id": "encoder",
+          "label": "Qwen3-VL 8B text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "qwen3vl_8b_fp8_scaled",
+          "variants": [
+            {
+              "id": "qwen3vl_8b_fp8_scaled",
+              "label": "FP8 scaled",
+              "filename": "qwen3vl_8b_fp8_scaled.safetensors",
+              "repo": "Comfy-Org/Ideogram-4",
+              "path": "text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
+              "revision": "2aa6c75ce6d5fabded0ca4d0f76abbfaf8edc87d",
+              "sha256": "4ba424cf62e51392e4d1a39933e803706f4e823c1065f36aaf149c6453f66bcd",
+              "sizeBytes": 10588637512,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Ideogram-4/blob/2aa6c75ce6d5fabded0ca4d0f76abbfaf8edc87d/text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "vae",
+          "label": "Flux.2 VAE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "flux2-vae",
+          "variants": [
+            {
+              "id": "flux2-vae",
+              "label": "Default",
+              "filename": "flux2-vae.safetensors",
+              "repo": "Comfy-Org/Ideogram-4",
+              "path": "vae/flux2-vae.safetensors",
+              "revision": "2aa6c75ce6d5fabded0ca4d0f76abbfaf8edc87d",
+              "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+              "sizeBytes": 336211292,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Ideogram-4/blob/2aa6c75ce6d5fabded0ca4d0f76abbfaf8edc87d/vae/flux2-vae.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "seedvr2-core",
+      "name": "SeedVR2 · ComfyUI Core",
+      "family": "SeedVR2",
+      "role": "upscale",
+      "summary": "Native SeedVR2 weights used by Upscale Studio's ComfyUI Core engine.",
+      "sources": [
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · SeedVR2",
+          "url": "https://huggingface.co/Comfy-Org/SeedVR2",
+          "kind": "comfy"
+        },
+        {
+          "id": "upstream",
+          "label": "ByteDance Seed · SeedVR2-7B",
+          "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-7B",
+          "kind": "upstream"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "ComfyUI Core SeedVR2 support",
+          "route": "#comfy/updates"
+        }
+      ],
+      "components": [
+        {
+          "id": "model",
+          "label": "SeedVR2 diffusion model",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "seedvr2_7b_fp8_e4m3fn",
+          "variants": [
+            {
+              "id": "seedvr2_7b_fp8_e4m3fn",
+              "label": "7B · FP8",
+              "filename": "seedvr2_7b_fp8_e4m3fn.safetensors",
+              "repo": "Comfy-Org/SeedVR2",
+              "path": "diffusion_models/seedvr2_7b_fp8_e4m3fn.safetensors",
+              "revision": "df48879708206a403d2a61acd55578c2e80fd233",
+              "sha256": "5065e77d647dd553d9090a81e20d6de590d931a61df79d785e008433926ee418",
+              "sizeBytes": 8240979248,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/SeedVR2/blob/df48879708206a403d2a61acd55578c2e80fd233/diffusion_models/seedvr2_7b_fp8_e4m3fn.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            },
+            {
+              "id": "seedvr2_7b_fp16",
+              "label": "7B · FP16",
+              "filename": "seedvr2_7b_fp16.safetensors",
+              "repo": "Comfy-Org/SeedVR2",
+              "path": "diffusion_models/seedvr2_7b_fp16.safetensors",
+              "revision": "df48879708206a403d2a61acd55578c2e80fd233",
+              "sha256": "2742ca6fee63bc5cc1773f426dd4b07b78cad27f51c9ea5cd42b035e6b592252",
+              "sizeBytes": 16480583960,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/SeedVR2/blob/df48879708206a403d2a61acd55578c2e80fd233/diffusion_models/seedvr2_7b_fp16.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            },
+            {
+              "id": "seedvr2_3b_fp8_e4m3fn",
+              "label": "3B · FP8",
+              "filename": "seedvr2_3b_fp8_e4m3fn.safetensors",
+              "repo": "Comfy-Org/SeedVR2",
+              "path": "diffusion_models/seedvr2_3b_fp8_e4m3fn.safetensors",
+              "revision": "df48879708206a403d2a61acd55578c2e80fd233",
+              "sha256": "a0226eaa2c3e6f47ae5ce83225120f16479da890ced1a3bc32b1a14619787914",
+              "sizeBytes": 3392794232,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/SeedVR2/blob/df48879708206a403d2a61acd55578c2e80fd233/diffusion_models/seedvr2_3b_fp8_e4m3fn.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            },
+            {
+              "id": "seedvr2_3b_fp16",
+              "label": "3B · FP16",
+              "filename": "seedvr2_3b_fp16.safetensors",
+              "repo": "Comfy-Org/SeedVR2",
+              "path": "diffusion_models/seedvr2_3b_fp16.safetensors",
+              "revision": "df48879708206a403d2a61acd55578c2e80fd233",
+              "sha256": "98669fd2c06df5eca88baf68cd5c478775c8e61fc110e598c52b350145ea2660",
+              "sizeBytes": 6784268336,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/SeedVR2/blob/df48879708206a403d2a61acd55578c2e80fd233/diffusion_models/seedvr2_3b_fp16.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "vae",
+          "label": "SeedVR2 VAE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "ema_vae_fp16",
+          "variants": [
+            {
+              "id": "ema_vae_fp16",
+              "label": "FP16",
+              "filename": "ema_vae_fp16.safetensors",
+              "repo": "Comfy-Org/SeedVR2",
+              "path": "vae/ema_vae_fp16.safetensors",
+              "revision": "df48879708206a403d2a61acd55578c2e80fd233",
+              "sha256": "20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1",
+              "sizeBytes": 501324814,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/SeedVR2/blob/df48879708206a403d2a61acd55578c2e80fd233/vae/ema_vae_fp16.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sd15",
+      "name": "Stable Diffusion 1.5",
+      "family": "SD15",
+      "role": "generation",
+      "summary": "Original complete checkpoint with built-in encoder and VAE. Select it for the corresponding AWIW checkpoint workflow.",
+      "sources": [
+        {
+          "label": "Comfy-Org/stable-diffusion-v1-5-archive",
+          "url": "https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive"
+        }
+      ],
+      "dependencies": [],
+      "components": [
+        {
+          "id": "checkpoint",
+          "label": "Complete checkpoint",
+          "role": "checkpoints",
+          "required": true,
+          "defaultVariantId": "v1-5-pruned-emaonly-fp16",
+          "variants": [
+            {
+              "id": "v1-5-pruned-emaonly-fp16",
+              "label": "FP16",
+              "filename": "v1-5-pruned-emaonly-fp16.safetensors",
+              "repo": "Comfy-Org/stable-diffusion-v1-5-archive",
+              "path": "v1-5-pruned-emaonly-fp16.safetensors",
+              "revision": "9cfd069101959ca3828bf9c04a4419870832b74f",
+              "sha256": "e9476a13728cd75d8279f6ec8bad753a66a1957ca375a1464dc63b37db6e3916",
+              "sizeBytes": 2132696762,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive/blob/9cfd069101959ca3828bf9c04a4419870832b74f/v1-5-pruned-emaonly-fp16.safetensors",
+              "gated": false,
+              "license": "creativeml-openrail-m",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sdxl",
+      "name": "Stable Diffusion XL 1.0",
+      "family": "SDXL",
+      "role": "generation",
+      "summary": "Original complete checkpoint with built-in encoder and VAE. Select it for the corresponding AWIW checkpoint workflow.",
+      "sources": [
+        {
+          "label": "stabilityai/stable-diffusion-xl-base-1.0",
+          "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0"
+        }
+      ],
+      "dependencies": [],
+      "components": [
+        {
+          "id": "checkpoint",
+          "label": "Complete checkpoint",
+          "role": "checkpoints",
+          "required": true,
+          "defaultVariantId": "sd_xl_base_1.0",
+          "variants": [
+            {
+              "id": "sd_xl_base_1.0",
+              "label": "Original",
+              "filename": "sd_xl_base_1.0.safetensors",
+              "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+              "path": "sd_xl_base_1.0.safetensors",
+              "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+              "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b",
+              "sizeBytes": 6938078334,
+              "sourceUrl": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/462165984030d82259a11f4367a4eed129e94a7b/sd_xl_base_1.0.safetensors",
+              "gated": false,
+              "license": "openrail++",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wan22-i2v",
+      "name": "Wan 2.2 · Image to video",
+      "family": "Wan",
+      "role": "videoGeneration",
+      "summary": "Official Comfy-Org FP8 high-noise and low-noise experts, UMT5 text encoder and Wan 2.1 VAE for the Wan 2.2 image-to-video profile.",
+      "sources": [
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · Wan 2.2 repackaged",
+          "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+          "kind": "comfy"
+        },
+        {
+          "id": "upstream",
+          "label": "Wan-AI · Wan2.2-I2V-A14B",
+          "url": "https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B",
+          "kind": "upstream"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "ComfyUI native Wan 2.2 image-to-video nodes",
+          "url": "https://docs.comfy.org/tutorials/video/wan/wan2_2"
+        }
+      ],
+      "components": [
+        {
+          "id": "primary",
+          "label": "High-noise expert",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "wan22_i2v_high_fp8",
+          "variants": [
+            {
+              "id": "wan22_i2v_high_fp8",
+              "label": "FP8 scaled",
+              "filename": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+              "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+              "path": "split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+              "revision": "ee6f4a40737a995bf5818954cfce6d59443b0f04",
+              "sha256": "6122e79d55e0f235698d11d657f3b196c5273c830da00b2b013c5a048d5e6a42",
+              "sizeBytes": 14294742832,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/blob/ee6f4a40737a995bf5818954cfce6d59443b0f04/split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "secondary",
+          "label": "Low-noise expert",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "wan22_i2v_low_fp8",
+          "variants": [
+            {
+              "id": "wan22_i2v_low_fp8",
+              "label": "FP8 scaled",
+              "filename": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+              "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+              "path": "split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+              "revision": "ee6f4a40737a995bf5818954cfce6d59443b0f04",
+              "sha256": "5471a457b6ac404202a5fbe6c11595a3d5641fc766b00f38763f72303fffc21e",
+              "sizeBytes": 14294742832,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/blob/ee6f4a40737a995bf5818954cfce6d59443b0f04/split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "textEncoder",
+          "label": "UMT5 XXL text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "umt5_xxl_fp8_e4m3fn_scaled",
+          "variants": [
+            {
+              "id": "umt5_xxl_fp8_e4m3fn_scaled",
+              "label": "FP8 scaled",
+              "filename": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+              "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+              "path": "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+              "revision": "ee6f4a40737a995bf5818954cfce6d59443b0f04",
+              "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68",
+              "sizeBytes": 6735906897,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/blob/ee6f4a40737a995bf5818954cfce6d59443b0f04/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "vae",
+          "label": "Wan 2.1 VAE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "wan21_vae",
+          "variants": [
+            {
+              "id": "wan21_vae",
+              "label": "BF16",
+              "filename": "wan_2.1_vae.safetensors",
+              "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+              "path": "split_files/vae/wan_2.1_vae.safetensors",
+              "revision": "ee6f4a40737a995bf5818954cfce6d59443b0f04",
+              "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b",
+              "sizeBytes": 253815318,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/blob/ee6f4a40737a995bf5818954cfce6d59443b0f04/split_files/vae/wan_2.1_vae.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltx23",
+      "name": "LTX 2.3 · Video (community split components)",
+      "family": "LTX",
+      "role": "videoGeneration",
+      "summary": "Lightricks development FP8 weights and Comfy-Org Gemma, with Kijai community-converted text projection, video VAE and audio VAE. Separate native loaders support video with optional generated audio; the Kijai components are not official releases.",
+      "sources": [
+        {
+          "id": "upstream",
+          "label": "Lightricks · LTX 2.3 FP8",
+          "url": "https://huggingface.co/Lightricks/LTX-2.3-fp8",
+          "kind": "upstream"
+        },
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · Gemma text encoder",
+          "url": "https://huggingface.co/Comfy-Org/ltx-2",
+          "kind": "comfy"
+        },
+        {
+          "id": "community",
+          "label": "Kijai · Community split projection and VAEs",
+          "url": "https://huggingface.co/Kijai/LTX2.3_comfy",
+          "kind": "community"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "ComfyUI native LTX 2.3 video nodes",
+          "url": "https://docs.comfy.org/tutorials/video/ltx/ltx-2-3"
+        }
+      ],
+      "components": [
+        {
+          "id": "primary",
+          "label": "LTX 2.3 development model",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "ltx23_dev_fp8",
+          "variants": [
+            {
+              "id": "ltx23_dev_fp8",
+              "label": "FP8",
+              "filename": "ltx-2.3-22b-dev-fp8.safetensors",
+              "repo": "Lightricks/LTX-2.3-fp8",
+              "path": "ltx-2.3-22b-dev-fp8.safetensors",
+              "revision": "1d756cd27fa11c0896c4dfee093cd1bf36c7f7a1",
+              "sha256": "28606c5b5a06ce56f896d4dfcb20f212739e07a68fbe48e53638188449d26450",
+              "sizeBytes": 29145431166,
+              "sourceUrl": "https://huggingface.co/Lightricks/LTX-2.3-fp8/blob/1d756cd27fa11c0896c4dfee093cd1bf36c7f7a1/ltx-2.3-22b-dev-fp8.safetensors",
+              "gated": false,
+              "license": "ltx-2-community-license-agreement",
+              "presetCompatible": true,
+              "note": "This upstream checkpoint contains more than diffusion weights. Video Composer loads its diffusion weights from diffusion_models and uses the separate encoder, projection and VAEs below."
+            }
+          ]
+        },
+        {
+          "id": "textEncoder",
+          "label": "Gemma 3 12B text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "gemma3_12b_fp8_scaled",
+          "variants": [
+            {
+              "id": "gemma3_12b_fp8_scaled",
+              "label": "FP8 scaled",
+              "filename": "gemma_3_12B_it_fp8_scaled.safetensors",
+              "repo": "Comfy-Org/ltx-2",
+              "path": "split_files/text_encoders/gemma_3_12B_it_fp8_scaled.safetensors",
+              "revision": "ccde4ba417d7900669fd56dd292a883cee11ff37",
+              "sha256": "60216ce97c01c3a8753c2dfd0a89fc76e16fbe446d1a32ef8f1b528ac8bae466",
+              "sizeBytes": 13205434827,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/ltx-2/blob/ccde4ba417d7900669fd56dd292a883cee11ff37/split_files/text_encoders/gemma_3_12B_it_fp8_scaled.safetensors",
+              "gated": false,
+              "license": "ltx-2-community-license-agreement",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "projection",
+          "label": "Text projection · Kijai community conversion",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "ltx23_text_projection_bf16",
+          "variants": [
+            {
+              "id": "ltx23_text_projection_bf16",
+              "label": "BF16 · community conversion",
+              "filename": "ltx-2.3_text_projection_bf16.safetensors",
+              "repo": "Kijai/LTX2.3_comfy",
+              "path": "text_encoders/ltx-2.3_text_projection_bf16.safetensors",
+              "revision": "6d980fde0d330f2fed6ff8dfdfddb06d88a004e5",
+              "sha256": "911d59bb4cb7708179c9a0045ea0fe41212ecfb77aed3a02702b7c0a8274911f",
+              "sizeBytes": 2312149072,
+              "sourceUrl": "https://huggingface.co/Kijai/LTX2.3_comfy/blob/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/text_encoders/ltx-2.3_text_projection_bf16.safetensors",
+              "gated": false,
+              "license": "ltx-2-community-license-agreement",
+              "presetCompatible": true,
+              "note": "Community conversion distributed by Kijai, not an official Lightricks or Comfy-Org file. Required by the current split-loader video profile."
+            }
+          ]
+        },
+        {
+          "id": "vae",
+          "label": "Video VAE · Kijai community conversion",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "ltx23_video_vae_bf16",
+          "variants": [
+            {
+              "id": "ltx23_video_vae_bf16",
+              "label": "BF16 · community conversion",
+              "filename": "LTX23_video_vae_bf16.safetensors",
+              "repo": "Kijai/LTX2.3_comfy",
+              "path": "vae/LTX23_video_vae_bf16.safetensors",
+              "revision": "6d980fde0d330f2fed6ff8dfdfddb06d88a004e5",
+              "sha256": "01ea62d09bc139f95c5dee7b5c062ad6a3e6cd8be910a1983ac02e7eb5b8ee3b",
+              "sizeBytes": 1452258578,
+              "sourceUrl": "https://huggingface.co/Kijai/LTX2.3_comfy/blob/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/vae/LTX23_video_vae_bf16.safetensors",
+              "gated": false,
+              "license": "ltx-2-community-license-agreement",
+              "presetCompatible": true,
+              "note": "Community conversion distributed by Kijai, not an official Lightricks or Comfy-Org file. Required by the current split-loader video profile."
+            }
+          ]
+        },
+        {
+          "id": "audioVae",
+          "label": "Audio VAE · for generated audio · Kijai community conversion",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "ltx23_audio_vae_bf16",
+          "variants": [
+            {
+              "id": "ltx23_audio_vae_bf16",
+              "label": "BF16 · community conversion",
+              "filename": "LTX23_audio_vae_bf16.safetensors",
+              "repo": "Kijai/LTX2.3_comfy",
+              "path": "vae/LTX23_audio_vae_bf16.safetensors",
+              "revision": "6d980fde0d330f2fed6ff8dfdfddb06d88a004e5",
+              "sha256": "5bc10fa4adecf99dda132d916e23048cbd56797702c5fa50eb5d2079048a38c3",
+              "sizeBytes": 364855188,
+              "sourceUrl": "https://huggingface.co/Kijai/LTX2.3_comfy/blob/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/vae/LTX23_audio_vae_bf16.safetensors",
+              "gated": false,
+              "license": "ltx-2-community-license-agreement",
+              "presetCompatible": true,
+              "note": "Community conversion distributed by Kijai, not an official Lightricks or Comfy-Org file. Required when Generate audio is enabled; it is not loaded for silent video."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "yue2",
+      "name": "YuE2 · Text to Music",
+      "family": "YuE2",
+      "role": "musicGeneration",
+      "summary": "Official Comfy-Org checkpoint for native YuE2 music generation from style and lyrics. One checkpoint includes the model, encoder and audio VAE. CC BY-NC 4.0 (non-commercial).",
+      "sources": [
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · YuE2",
+          "url": "https://huggingface.co/Comfy-Org/YuE2",
+          "kind": "comfy"
+        },
+        {
+          "id": "upstream",
+          "label": "m-a-p · YuE2-3B",
+          "url": "https://huggingface.co/m-a-p/YuE2-3B",
+          "kind": "upstream"
+        },
+        {
+          "id": "workflow",
+          "label": "Official ComfyUI · YuE2 Text to Music",
+          "url": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/audio_yue2_text2music.json",
+          "kind": "comfy"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "ComfyUI with native YuE2 nodes; no custom-node package required",
+          "route": "#comfy/updates"
+        }
+      ],
+      "components": [
+        {
+          "id": "checkpoint",
+          "label": "Complete music checkpoint",
+          "role": "checkpoints",
+          "required": true,
+          "defaultVariantId": "yue2_3b_int8_convrot",
+          "variants": [
+            {
+              "id": "yue2_3b_int8_convrot",
+              "label": "INT8 ConvRot",
+              "filename": "yue2_3b_int8_convrot.safetensors",
+              "repo": "Comfy-Org/YuE2",
+              "path": "checkpoints/yue2_3b_int8_convrot.safetensors",
+              "revision": "2f76ca75e6ee094169de899cc7fc99d6887e2196",
+              "sha256": "96fe199377309001ed8cd26a944baeee8cc31a20ba7c36d1d3c0a7e1f4149db6",
+              "sizeBytes": 3960938800,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/YuE2/blob/2f76ca75e6ee094169de899cc7fc99d6887e2196/checkpoints/yue2_3b_int8_convrot.safetensors",
+              "gated": false,
+              "license": "cc-by-nc-4.0",
+              "presetCompatible": true,
+              "note": "Default in the official ComfyUI text-to-music workflow. CC BY-NC 4.0 (non-commercial)."
+            },
+            {
+              "id": "yue2_3b_bf16",
+              "label": "BF16",
+              "filename": "yue2_3b_bf16.safetensors",
+              "repo": "Comfy-Org/YuE2",
+              "path": "checkpoints/yue2_3b_bf16.safetensors",
+              "revision": "2f76ca75e6ee094169de899cc7fc99d6887e2196",
+              "sha256": "33765adbf9813c9a50318218760b2fd819a319862460a04884607581961c6fee",
+              "sizeBytes": 7799983228,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/YuE2/blob/2f76ca75e6ee094169de899cc7fc99d6887e2196/checkpoints/yue2_3b_bf16.safetensors",
+              "gated": false,
+              "license": "cc-by-nc-4.0",
+              "presetCompatible": true,
+              "note": "Alternative complete checkpoint with higher storage and memory requirements than INT8 ConvRot. CC BY-NC 4.0 (non-commercial)."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

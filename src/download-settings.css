@@ -1,0 +1,51 @@
+.download-settings > h2 { margin-bottom: 9px; }
+.download-settings > .muted { line-height: 1.6; }
+.download-path-field { padding: 15px 0; }
+.download-path-field > label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 8px; }
+.download-base-field { margin-top: 23px; padding-bottom: 0; }
+.download-base-field > label { font-size: 13px; }
+.download-path-controls { display: flex; gap: 8px; align-items: center; }
+.download-path-controls > input { display: block; flex: 1; min-width: 0; width: 100%; border: 1px solid var(--line,#dce3d8); border-radius: 6px; background: var(--surface,#fbfcf9); padding: 10px 11px; font-size: 13px; color: var(--ink); }
+.download-path-controls > .button { flex: 0 0 auto; }
+.download-path-controls > input:disabled { color: var(--muted,#7a8478); background: var(--surface-2,#f1f3ef); }
+.download-path-help { margin: 8px 0 0; font-size: 11px; color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
+.download-default-hint { margin: 8px 0 23px; }
+.download-categories { border: 1px solid var(--line); border-radius: 8px; }
+.download-categories > summary, .download-kind > summary { display: flex; align-items: center; gap: 12px; list-style: none; cursor: pointer; padding: 17px 18px; font-weight: 600; }
+.download-categories > summary::-webkit-details-marker, .download-kind > summary::-webkit-details-marker { display: none; }
+.download-categories > summary::before, .download-kind > summary::before { content: '›'; color: var(--muted); font-size: 21px; font-weight: 400; line-height: 16px; transform-origin: center; }
+.download-categories[open] > summary::before, .download-kind[open] > summary::before { transform: rotate(90deg); }
+.download-categories > summary > small, .download-kind > summary > small { margin-left: auto; text-align: right; font-size: 11px; color: var(--muted); font-weight: 400; }
+.download-category-content { padding: 0 18px 6px; }
+.download-routing-help { line-height: 1.7; padding-bottom: 9px; }
+.download-kind { border-top: 1px solid var(--line); }
+.download-kind > summary { padding: 15px 0; font-size: 13px; }
+.download-kind-content { padding: 0 0 10px 23px; }
+.download-kind-content > .download-path-field:first-child { padding-top: 3px; }
+.download-kind-content > .download-path-field + .download-path-field { border-top: 1px solid var(--line,#edf1e8); }
+.download-family-heading { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border-top: 1px solid var(--line); padding-top: 20px; margin: 8px 0 0; }
+.download-save-row { display: flex; gap: 13px; align-items: center; margin-top: 24px; flex-wrap: wrap; }
+.download-location-notice { margin-top: 22px; padding: 18px 0 0; }
+.download-location-notice small { line-height: 1.6; }
+.download-location-notice input[type="checkbox"] { flex: 0 0 auto; }
+.download-safety-note { margin: 20px 0 0; line-height: 1.7; }
+.download-folder-dialog { width: min(660px, calc(100vw - 28px)); max-height: calc(100dvh - 32px); padding: 25px; overflow-y: auto; }
+.download-browse-form { display: flex; gap: 9px; align-items: flex-end; margin: 18px 0 13px; }
+.download-browse-form > .field { flex: 1; min-width: 0; margin: 0; }
+.download-browse-form > .button { margin-bottom: 0; }
+.download-registered { margin: 14px 0; }
+.download-directory-list { margin-top: 14px; }
+.download-directory-list .folder-directory-entry > .folder-directory-row { padding-left: 14px; }
+.download-directory-list .download-folder-arrow { flex: 0 0 auto; font-size: 22px; }
+.download-browser-footer { display: flex; align-items: center; gap: 18px; margin-top: 14px; }
+.download-current-path { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.download-browser-footer > .button { flex: 0 0 auto; }
+@media (max-width: 680px) {
+  .download-path-controls { flex-wrap: wrap; gap: 7px; }
+  .download-path-controls > input { flex-basis: 100%; }
+  .download-kind-content { padding-left: 10px; }
+  .download-categories > summary, .download-category-content { padding-left: 13px; padding-right: 13px; }
+  .download-folder-dialog { padding: 18px; }
+  .download-browser-footer { flex-wrap: wrap; gap: 8px; }
+  .download-current-path { flex-basis: 100%; margin-bottom: 0; }
+}

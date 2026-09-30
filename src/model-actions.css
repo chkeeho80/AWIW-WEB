@@ -1,0 +1,6 @@
+.model-file-actions { width:min(760px,calc(100vw - 32px)); }
+.model-file-actions .field {display:grid;gap:8px;margin:18px 0;}
+.model-file-actions select,.model-file-actions input {width:100%;min-height:38px;}
+.model-action-files {list-style:none;padding:0;display:grid;gap:16px;}
+.model-action-files li {display:grid;gap:6px;padding:12px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;}
+.model-action-files code {overflow-wrap:anywhere;font-size:12px;}

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f6f4" />
+    <script src="/src/theme-init.js"></script>
+    <title>Assets · AWIW</title>
+    <link rel="icon" type="image/png" href="/public/brand/awiw-favicon.png" />
+    <link rel="icon" type="image/png" href="/public/brand/awiw-favicon-light.png" media="(prefers-color-scheme: dark)" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/models.css" />
+    <link rel="stylesheet" href="/src/components.css" />
+    <link rel="stylesheet" href="/src/gallery.css" />
+    <link rel="stylesheet" href="/src/prompts.css" />
+    <link rel="stylesheet" href="/src/composer-image.css" />
+    <link rel="stylesheet" href="/src/composer-video.css" />
+    <link rel="stylesheet" href="/src/composer-music.css" />
+    <link rel="stylesheet" href="/src/composer-radio.css" />
+    <link rel="stylesheet" href="/src/composer-video-assets.css" />
+    <link rel="stylesheet" href="/src/image-editor.css" />
+    <link rel="stylesheet" href="/src/composer-lora-picker.css" />
+    <link rel="stylesheet" href="/src/prompt-ai.css" />
+    <link rel="stylesheet" href="/src/prompt-reference.css" />
+    <link rel="stylesheet" href="/src/comfy.css" />
+    <link rel="stylesheet" href="/src/comfy-launcher.css" />
+    <link rel="stylesheet" href="/src/folder-picker.css" />
+    <link rel="stylesheet" href="/src/comfy-workspace.css" />
+    <link rel="stylesheet" href="/src/comfy-node-guide.css" />
+    <link rel="stylesheet" href="/src/comfy-execution.css" />
+    <link rel="stylesheet" href="/src/comfy-manager.css" />
+    <link rel="stylesheet" href="/src/comfy-model-hub.css" />
+    <link rel="stylesheet" href="/src/comfy-terminal.css" />
+    <link rel="stylesheet" href="/src/civitai.css" />
+    <link rel="stylesheet" href="/src/civitai-content-ratings.css" />
+    <link rel="stylesheet" href="/src/civitai-studio.css" />
+    <link rel="stylesheet" href="/src/civitai-updates.css" />
+    <link rel="stylesheet" href="/src/civitai-curate.css" />
+    <link rel="stylesheet" href="/src/civitai-creator-actions.css" />
+    <link rel="stylesheet" href="/src/model-actions.css" />
+    <link rel="stylesheet" href="/src/asset-delete.css" />
+    <link rel="stylesheet" href="/src/asset-detail.css" />
+    <link rel="stylesheet" href="/src/asset-progress.css" />
+    <link rel="stylesheet" href="/src/folder-manager.css" />
+    <link rel="stylesheet" href="/src/asset-library-controls.css" />
+    <link rel="stylesheet" href="/src/related-assets.css" />
+    <link rel="stylesheet" href="/src/download-settings.css" />
+    <link rel="stylesheet" href="/src/sidebar.css" />
+    <link rel="stylesheet" href="/src/resource-monitor.css" />
+    <link rel="stylesheet" href="/src/activity.css" />
+    <link rel="stylesheet" href="/src/theme.css" />
+    <script type="module" src="/src/app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main" data-i18n="shell.skip">Skip to workspace</a>
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar" aria-label="Main navigation" data-i18n-aria-label="shell.navigation">
+        <a class="brand" href="#assets" aria-label="AWIW home" data-i18n-aria-label="shell.home">
+          <img class="brand-wordmark brand-light" src="/public/brand/awiw-wordmark.png" width="909" height="244" alt="" draggable="false" fetchpriority="high" />
+          <img class="brand-wordmark brand-dark" src="/public/brand/awiw-wordmark-light.png" width="909" height="244" alt="" draggable="false" fetchpriority="high" />
+          <img class="brand-compact brand-light" src="/public/brand/awiw-compact.png" width="131" height="107" alt="" draggable="false" />
+          <img class="brand-compact brand-dark" src="/public/brand/awiw-compact-light.png" width="131" height="107" alt="" draggable="false" />
+        </a>
+        <button type="button" class="sidebar-toggle" aria-controls="navigation utility-navigation" aria-expanded="true"></button>
+        <nav id="navigation" aria-label="Workspaces" data-i18n-aria-label="shell.workspaces"></nav>
+        <div class="sidebar-bottom">
+          <section id="resource-monitor"></section>
+          <nav id="utility-navigation" aria-label="Utilities" data-i18n-aria-label="shell.utilities"></nav>
+        </div>
+      </aside>
+      <div class="shell-main" id="shell-main">
+        <header class="app-header" id="app-header">
+          <div class="header-leading"><button class="icon-button mobile-menu" data-action="toggle-nav" aria-label="Open navigation" data-i18n-aria-label="shell.openNavigation" aria-expanded="false"></button><span class="breadcrumb" id="breadcrumb"></span></div>
+          <div class="header-trailing"><button class="asset-activity" id="asset-activity" hidden type="button"></button><span class="preview-badge">LOCAL APP</span><span class="header-note">Running on your PC</span><button class="icon-button" data-action="show-about" aria-label="About AWIW" data-i18n-aria-label="shell.about"></button></div>
+        </header>
+        <main id="main" tabindex="-1">
+          <nav id="section-navigation" class="section-navigation" aria-label="Workspace navigation" data-i18n-aria-label="shell.subnavigation"></nav>
+          <section class="workspace workspace-primary"><div id="page-heading"></div><div id="workspace-content"></div></section>
+        </main>
+      </div>
+    </div>
+    <button id="overlay-backdrop" class="overlay-backdrop" aria-label="Close panel" data-i18n-aria-label="shell.closePanel" hidden></button>
+    <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title"></dialog>
+    <dialog id="about-dialog" class="about-dialog" aria-labelledby="about-title">
+      <button class="icon-button dialog-close" data-action="close-about" aria-label="Close information" data-i18n-aria-label="shell.closeAbout"></button>
+      <span class="eyebrow">AWIW WEB</span>
+      <h2 id="about-title" data-i18n="shell.aboutTitle">Local model library</h2>
+      <p data-i18n="shell.aboutText">Register folders, scan models, and inspect their information in Models. Your library is saved locally; original model files remain unchanged.</p>
+      <ul><li data-i18n="shell.aboutAssets">Assets: model and image libraries</li><li data-i18n="shell.aboutPrompts">Composer: prompt writing and creative materials</li><li data-i18n="shell.aboutComfy">Comfy: environments, workflows, updates, nodes, and console</li><li data-i18n="shell.aboutCivitai">Civitai: Curate, Search, Studio, and Updates</li><li data-i18n="shell.aboutUtilities">Shared Tasks and Settings</li></ul>
+      <div class="notice" data-i18n="shell.aboutNotice">Connect your folders and services in each workspace. Local libraries, prompts, workflows and drafts are saved on this PC.</div>
+      <button class="button primary" data-action="close-about" data-i18n="shell.continue">Continue exploring</button>
+    </dialog>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

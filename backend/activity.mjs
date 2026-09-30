@@ -1,0 +1,238 @@
+import { randomUUID } from 'node:crypto';
+import { activityId, activityText as text, createActivityStore } from './activity-store.mjs';
+
+const ACTIVE = new Set(['queued','running','paused']);
+const attention = new Set(['failed','partial','interrupted']);
+const states = { waiting:'queued', starting:'running', 'starting-slow':'running', stopping:'running', uploading:'running', creating:'running', scanning:'running', applying:'running', submitted:'complete', committed:'complete', stopped:'complete', canceled:'canceled', cancelled:'canceled', error:'failed', uncertain:'interrupted', recovery_required:'failed',rolled_back:'failed',stale:'failed',restored:'complete' };
+const status = value => states[value] || (['queued','running','paused','complete','canceled','failed','partial','interrupted'].includes(value) ? value : 'complete');
+const route = (domain,leaf) => '#'+domain+'/'+(domain==='assets'&&leaf==='gallery'?'images':leaf);
+const errors = value => value ? [{message:text(value,4000)}] : [];
+const fact = (labelEn,labelKo,value) => ({labelEn,labelKo,value:text(value,4000)});
+const control = (action,labelEn,labelKo,url,body={}) => ({action,labelEn,labelKo,method:'POST',url,body});
+const progress = (done,total,unit='files') => Number.isFinite(Number(total))&&Number(total)>0 ? {completed:Math.max(0,Number(done)||0),total:Number(total),unit} : null;
+
+const bilingual = (field, en, ko) => ({ [field]:text(en,4000), [field+'En']:text(en,4000), [field+'Ko']:text(ko,4000) });
+const comfyFact = (labelEn,labelKo,en,ko=en) => ({labelEn,labelKo,...bilingual('value',en,ko)});
+const COMFY_STAGES = {
+  'backing-up-environment':['Creating a Python recovery copy','Python 환경 복구본 만드는 중'],
+  'checking-dependencies-before':['Checking dependencies before changes','변경 전 의존성 확인 중'],
+  'checking-dependencies-after':['Comparing dependencies after changes','변경 후 의존성 비교 중'],
+  'installing-package':['Installing the package','패키지 설치 중'],
+  restoring:['Restoring the previous environment','이전 환경으로 복구 중'],
+};
+const COMFY_DEPENDENCY_TITLES = {
+  baseline:['Dependency baseline recorded','변경 전 의존성을 기록했어요'],
+  passed:['Dependency check passed','의존성 검사 통과'],
+  warning:['Existing dependency conflicts remain','기존 의존성 충돌이 남아 있어요'],
+  failed:['New or changed dependency conflicts','새로 생기거나 달라진 의존성 충돌'],
+  unverified:['Dependency verification incomplete','의존성 검증을 완료하지 못했어요'],
+};
+const COMFY_RECOVERY = {
+  restored:['Restored the previous source and Python environment within this operation’s recovery scope.','이번 작업의 복구 범위에 있는 소스와 Python 환경을 이전 상태로 복원했어요.'],
+  blocked:['Recovery needs attention. Inspect the failure reason and command output before trying again.','복구에 확인이 필요해요. 다시 시도하기 전에 실패 원인과 명령 실행 기록을 확인하세요.'],
+  retained:['Recovery files have been kept for this operation.','이번 작업의 복구 파일을 보관하고 있어요.'],
+  preparing:['Preparing recovery files.','복구 파일을 준비하고 있어요.'],
+  copying:COMFY_STAGES['backing-up-environment'],
+  ready:['The recovery copy is ready.','복구본을 준비했어요.'],
+  'not-needed':['No package or source changes were applied. No environment restoration was needed.','패키지와 소스 변경을 적용하지 않아 환경을 복구할 필요가 없었어요.'],
+  unconfirmed:['The operation ended before its recovery status was confirmed. Inspect the command output before trying again.','복구 상태를 확인하기 전에 작업이 끝났어요. 다시 시도하기 전에 명령 실행 기록을 확인하세요.'],
+};
+
+function comfyOperationDetail(job, state) {
+  const facts=[], problems=[], messages=[], active=ACTIVE.has(state);
+  const check=job.dependencyCheck&&typeof job.dependencyCheck==='object'?job.dependencyCheck:null;
+  if(active&&job.stage){
+    const update=/^updating-(\d+)-of-(\d+)$/.exec(job.stage);
+    const stage=update?[`Updating package ${update[1]} of ${update[2]}`,`패키지 업데이트 중 · ${update[1]}/${update[2]}`]:COMFY_STAGES[job.stage]||[job.stage,job.stage];
+    facts.push(comfyFact('Stage','단계',...stage));
+  }
+  if(check){
+    // A pre-change check is only a baseline, never a successful final comparison.
+    const known=check.status==='checking'&&!active?'unverified':['checking','passed','warning','failed','unverified'].includes(check.status)?check.status:'unverified';
+    const baseline=check.phase==='before'&&['passed','warning'].includes(known);
+    const title=baseline?COMFY_DEPENDENCY_TITLES.baseline:known==='checking'?COMFY_STAGES[check.phase==='before'?'checking-dependencies-before':'checking-dependencies-after']:COMFY_DEPENDENCY_TITLES[known];
+    facts.push(comfyFact('Dependency result','의존성 검사 결과',...title));
+    if(baseline)messages.push(['This records the environment before changes. A comparison with the updated environment has not completed.','변경 전 환경을 기록한 결과예요. 변경 후 환경과의 비교는 완료되지 않았어요.']);
+    else if(known==='warning')messages.push(['These conflicts were present before this operation and are unchanged. They do not fail the update. Workflow execution has not been tested.','작업 전부터 있었고 달라지지 않은 충돌이에요. 이 문제만으로 업데이트를 실패 처리하지 않아요. 실제 워크플로 실행까지 검사한 것은 아니에요.']);
+    else if(known==='passed')messages.push(['No new dependency conflicts were found. Workflow execution has not been tested.','새로운 의존성 충돌은 없어요. 실제 워크플로 실행까지 검사한 것은 아니에요.']);
+    else if(known==='failed')messages.push(['The comparison found conflicts that were not identical before this operation. These changes were not accepted; check the recovery result.','작업 전과 같지 않은 충돌을 발견했어요. 변경을 정상 완료로 처리하지 않았으며, 복구 결과를 확인할 수 있어요.']);
+    else if(known==='unverified')messages.push(check.phase==='before'
+      ? ['The dependency check could not establish a reliable baseline. Package installation and source updates did not proceed.','의존성 검사가 제대로 끝나지 않아 비교 기준을 확보하지 못했어요. 패키지 설치와 소스 업데이트는 진행하지 않았어요.']
+      : ['The dependency check could not verify the changed environment. It was not accepted as successful; check the recovery result.','변경된 환경의 의존성을 검증하지 못해 정상 완료로 처리하지 않았어요. 복구 결과를 확인하세요.']);
+    const groups=baseline||known==='unverified'?[['before','Conflicts recorded before changes','변경 전에 기록한 충돌']]:[];
+    if(!baseline)groups.unshift(['introduced','New or changed conflicts','새로 생기거나 달라진 충돌'],['unchanged','Unchanged existing conflicts','변경 없이 남아 있는 기존 충돌'],['resolved','Resolved during this attempt','이번 시도에서 해결된 충돌']);
+    for(const [key,en,ko]of groups){
+      const entries=Array.isArray(check[key])?check[key]:[];
+      if(!entries.length)continue;
+      // Bound detail size separately from the command log; disclose truncation.
+      const shown=[];let length=0;
+      for(const entry of entries){const line=text(entry,2000);if(shown.length===50||length+line.length>3200)break;shown.push(line);length+=line.length+1;}
+      const omitted=entries.length-shown.length,value=shown.join('\n');
+      facts.push(comfyFact(`${en} (${entries.length})`,`${ko} (${entries.length})`,value+(omitted?`\n${omitted} more; see command output.`:''),value+(omitted?`\n그 외 ${omitted}개는 명령 실행 기록에서 확인하세요.`:'')));
+    }
+    if(check.error)problems.push(bilingual('message',`Dependency check: ${text(check.error,3500)}`,`의존성 검사: ${text(check.error,3500)}`));
+  }else if(state==='failed'&&['core-update','nodes-update','git-update','node-registry-install','node-dependencies'].includes(job.kind)){
+    messages.push(['This operation has no dependency comparison record. Its output is available below, but it cannot tell us whether a conflict existed before the operation.','이 작업에는 의존성 비교 기록이 없어요. 아래 실행 기록은 확인할 수 있지만, 충돌이 작업 전부터 있었는지는 이 기록만으로 판단할 수 없어요.']);
+  }
+  if(job.recovery){
+    const recovery=!active&&['preparing','copying','ready'].includes(job.recovery)?'unconfirmed':job.recovery;
+    facts.push(comfyFact('Recovery result','복구 결과',...(COMFY_RECOVERY[recovery]||[recovery,recovery])));
+  }
+  const classified=check&&['dependency_conflicts','dependency_check_unverified'].includes(job.errorCode);
+  // Recovery failures can append a distinct reason to an otherwise duplicate dependency error.
+  if(job.error&&(!classified||job.recovery==='blocked'))problems.push(bilingual('message',`Operation: ${text(job.error,3500)}`,`작업: ${text(job.error,3500)}`));
+  return {facts,errors:problems,...bilingual('message',messages.map(row=>row[0]).join('\n\n'),messages.map(row=>row[1]).join('\n\n'))};
+}
+
+export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs=1500}={}) {
+  const store=await createActivityStore({dataDir,clock});
+  const stamp=()=>new Date(clock()).toISOString();
+  store.interruptActive();
+  let providers={},timer=null,closed=false;
+  function captureUnsafe(event){
+    if(closed||!event)return;
+    const j=event.data||event;
+    let item, resolvedSyncSource = '';
+    if(event.kind==='scan'){
+      const kind=event.sourceKind||j.sourceKind,p=j.progress;
+      if(!p?.startedAt)return;
+      const stages=['metadata','thumbnails','search','relations'].filter(k=>p[k]);
+      const failures=stages.reduce((n,k)=>n+(Number(p[k].failed)||0),0);
+      const state=failures&&(p.status==='complete'||p.phase==='complete')?'partial':status(p.status);
+      const scanId=activityId('scan:'+kind+':'+j.id+':'+(p.runId||p.startedAt));
+      const baselineKey='scan-baseline:'+kind+':'+j.id;
+      const baseline=event.baseline&&!store.getState(baselineKey);
+      if(event.baseline&&!baseline)return;
+      const pendingPreparation=!['discovering','indexing'].includes(p.phase)&&stages.some(k=>Number(p[k].total)>Number(p[k].completed||0)+Number(p[k].failed||0)+Number(p[k].skipped||0));
+      if(!baseline&&['watch','startup'].includes(p.trigger)&&![p.added,p.updated,p.missing].some(Number)&&!attention.has(state)&&!pendingPreparation&&!store.has(scanId))return;
+      if(baseline)store.setState(baselineKey,true);
+      if(!store.has(scanId))for(const previous of store.sourceRecords(j.id,kind)){if(previous.action==='scan'&&ACTIVE.has(previous.status))store.record({...previous,status:'canceled',updatedAt:stamp(),finishedAt:stamp(),controls:[],detail:{...previous.detail,message:'A new scan of this folder replaced this attempt.'}});}
+      const base=kind==='models'?'/api/model-sources/':'/api/gallery/sources/';
+      const controls=[];if(state==='running'||state==='queued')controls.push(control('pause','Pause','일시 정지',base+encodeURIComponent(j.id)+'/pause'));if(state==='paused'||attention.has(state))controls.push(control('resume','Resume','계속',base+encodeURIComponent(j.id)+'/resume'));
+      const issues=(event.issues||[]).filter(i=>i.status==='failed').slice(0,50).map(i=>({message:text(i.error,2000),target:text(i.relativePath||i.file,1000)}));
+      const stage=stages.find(k=>Number(p[k].total)>Number(p[k].completed||0)+Number(p[k].failed||0)+Number(p[k].skipped||0));
+      const preparing=!['discovering','indexing'].includes(p.phase)&&stage;
+      const done=preparing?Number(p[stage].completed||0)+Number(p[stage].failed||0)+Number(p[stage].skipped||0):p.indexed,total=preparing?p[stage].total:p.total;
+      item={id:scanId,domain:'assets',action:'scan',titleEn:kind==='models'?'Model folder scan':'Gallery folder scan',titleKo:kind==='models'?'모델 폴더 스캔':'갤러리 폴더 스캔',target:j.name||j.path,status:state,createdAt:p.startedAt,startedAt:p.startedAt,updatedAt:p.updatedAt,finishedAt:ACTIVE.has(state)?null:p.updatedAt,progress:progress(done,total),route:route('assets',kind),controls,detail:{sourceId:j.id,sourceKind:kind,facts:[fact('Folder','폴더',j.path),...['added','updated','unchanged','missing'].map(k=>fact(k,{added:'추가',updated:'변경',unchanged:'변경 없음',missing:'누락'}[k],p[k]||0)),fact('Stage','단계',preparing?stage:p.phase),...stages.map(k=>fact(k,{metadata:'메타데이터',thumbnails:'썸네일',search:'검색 색인',relations:'관련 자산'}[k],`${p[k].completed||0} / ${p[k].total??'?'}${p[k].failed?` (${p[k].failed} failed)`:''}`))],errors:[...errors(p.error),...issues],message:failures?`${failures} preparation operations failed.`:''}};
+    } else if(event.kind==='source-sync'){
+      const p=j.civitaiSync;if(!p||(!p.total||!p.enabled)&&!store.getState('sync-run:'+j.id))return;
+      const key='sync-run:'+j.id,old=store.getState(key);
+      // The scheduler waits for local scans even when every remote result is cached.
+      const noPendingWork=p.pending===0&&Number(p.completed)>=Number(p.total)&&!p.failed&&!p.previewFailed;
+      const observedStatus=noPendingWork&&['waiting','queued'].includes(p.status)?'complete':p.status;
+      const current=!p.enabled?'canceled':!p.total?'complete':observedStatus==='error'&&(p.matched>0||p.noMatch>0)?'partial':status(observedStatus);
+      const restarted=old&&!ACTIVE.has(old.status)&&ACTIVE.has(current);
+      const runId=!old||restarted?randomUUID():old.runId,createdAt=!old||restarted?(event.imported?p.updatedAt||stamp():stamp()):old.createdAt;
+      if(current==='complete'&&old&&ACTIVE.has(old.status)&&p.enabled&&noPendingWork&&!p.error)resolvedSyncSource=j.id;
+      store.setState(key,{runId,createdAt,status:current});
+      const controls=[];
+      if(['running','queued'].includes(current))controls.push(control('pause','Pause','일시 정지','/api/civitai/source-sync/'+j.id,{action:'pause'}));
+      if(current==='paused'||attention.has(current))controls.push(control('resume',attention.has(current)?'Retry failed models':'Resume',attention.has(current)?'실패 모델 다시 시도':'계속','/api/civitai/source-sync/'+j.id,{action:attention.has(current)?'retry':'resume'}));
+      item={id:activityId('source-sync:'+j.id+':'+runId),domain:'civitai',action:'source-sync',titleEn:'Folder Civitai sync',titleKo:'폴더 Civitai 동기화',target:j.name||j.path,status:current,createdAt,updatedAt:p.updatedAt||createdAt,progress:progress(p.completed,p.total,'models'),route:'#assets/models',controls,detail:{sourceId:j.id,sourceKind:'models',facts:[fact('Folder','폴더',j.path),fact('Matched','일치',p.matched||0),fact('No public match','공개 일치 정보 없음',p.noMatch||0),fact('Reused cache','캐시 재사용',p.cached||0),fact('Preview failures','미리보기 실패',p.previewFailed||0)],errors:[...errors(p.error),...(event.issues||[]).slice(0,50).map(i=>({message:text(i.error,2000),target:text(i.file,1000)}))]}};
+    } else if(event.kind==='change'){
+      item={...j,id:activityId('change:'+randomUUID()),status:'complete',createdAt:stamp(),updatedAt:stamp()};
+    } else if(event.kind==='source'){
+      const kind=event.sourceKind||j.sourceKind,key='source:'+kind+':'+j.id,previous=store.getState(key);
+      const removed=event.action==='removed';if(!removed)store.setState(key,{id:j.id,name:j.name,path:j.path});
+      const source=removed?(previous||j):j;
+      item={id:activityId(key+':'+(removed?'removed':'registered')),domain:'assets',action:removed?'folder-removed':'folder-registered',titleEn:removed?'Folder removed':'Folder registered',titleKo:removed?'폴더 등록 해제':'폴더 등록',target:source.name||source.path||j.id,status:'complete',createdAt:event.at||stamp(),route:route('assets',kind),detail:{facts:[fact('Folder','폴더',source.path)],errors:[]}};
+      if(removed){store.setState(key,{...source,removed:true});invalidateSource(j.id,kind);}
+    } else if(event.kind==='civitai'){
+      const state=status(j.status),controls=[];
+      if(['running','queued'].includes(state))controls.push(control('cancel','Cancel','취소','/api/civitai/jobs/'+j.id+'/cancel'));
+      if(['failed','interrupted','canceled'].includes(state))controls.push(control('retry','Retry','다시 시도','/api/civitai/jobs/'+j.id+'/retry'));
+      item={id:activityId('civitai:'+j.id),domain:'civitai',action:j.kind,titleEn:j.kind==='download'?'Model download':'Civitai model sync',titleKo:j.kind==='download'?'모델 다운로드':'Civitai 모델 동기화',target:j.payload?.filename||j.destination||j.title,status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,progress:progress(j.completed,j.total,j.kind==='download'?'bytes':'models'),route:route('civitai','search'),controls,detail:{facts:[fact('Destination','저장 위치',j.destination||j.result?.path||''),fact('Job ID','작업 ID',j.id)],errors:[...errors(j.error),...(j.results||[]).filter(r=>['error','failed'].includes(r.status)).slice(0,50).map(r=>({message:text(r.error,2000),target:text(r.id)}))],message:text(j.warning)}};
+    } else if(event.kind==='component-hash'){
+      const controls=[];
+      if(j.status==='running')controls.push(control('pause','Pause','일시 정지','/api/components/hashes',{action:'pause',jobId:j.id}));
+      if(j.status==='paused')controls.push(control('resume','Resume','계속','/api/components/hashes',{action:'resume',jobId:j.id}));
+      item={id:activityId('component-hash:'+j.id),domain:'assets',action:'component-hash',titleEn:'Component indexing and SHA-256',titleKo:'보조 모델 인덱싱 및 SHA-256',target:j.current,status:status(j.status),createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:progress(j.completed,j.total,j.phase==='scan'?'folders':'files'),route:'#assets/components',controls,detail:{facts:[fact('Stage','단계',j.phase),fact('Failed files or folders','실패한 파일 또는 폴더',j.failed)],errors:errors(j.error)}};
+    } else if(event.kind==='comfy-model-download'){
+      const state=status(j.status),controls=[];
+      if(['queued','running'].includes(state))controls.push(control('cancel','Cancel','취소','/api/comfy/model-hub/jobs/'+encodeURIComponent(j.id)+'/cancel'));
+      if(['failed','interrupted','canceled','partial'].includes(state))controls.push(control('retry','Retry','다시 시도','/api/comfy/model-hub/jobs/'+encodeURIComponent(j.id)+'/retry'));
+      item={id:activityId('comfy-model-download:'+j.id),domain:'comfy',action:'model-download',titleEn:'Model Hub download',titleKo:'모델 허브 다운로드',target:j.bundleTitle||j.bundleId,status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:progress(j.completedBytes,j.totalBytes,'bytes'),route:'#comfy/model-hub',controls,detail:{facts:[fact('Environment','환경',j.environmentName||j.environmentId),fact('Model bundle','모델 구성',j.bundleTitle||j.bundleId),...(j.files||[]).slice(0,20).map(f=>fact('File','파일',f.path||f.filename))],errors:[...errors(j.error),...(j.files||[]).filter(f=>f.error).map(f=>({message:text(f.error,2000),target:text(f.path||f.filename,1000)}))],message:text(j.warning)}};
+    } else if(event.kind==='asset-deletion'||event.kind==='asset-move'){
+      if(j.status==='review')return;
+      const model=j.kind==='model',moving=event.kind==='asset-move',members=j.items||[],completed=members.filter(i=>i.status==='completed').length,removed=members.filter(i=>i.asset?.recordRemoved).length;
+      item={id:activityId(event.kind+':'+j.id),domain:'assets',action:moving?(model?'move':'gallery-move'):(model?'model-delete':'gallery-delete'),titleEn:moving?(model?'Model files moved':'Gallery files moved'):(model?'Model deletion':'Gallery file deletion'),titleKo:moving?(model?'모델 파일 이동':'갤러리 파일 이동'):(model?'모델 삭제':'갤러리 파일 삭제'),target:j.name||j.files?.[0]?.path,status:status(j.status),createdAt:j.createdAt,updatedAt:j.updatedAt,route:route('assets',model?'models':'gallery'),progress:members.length>1?progress(completed,members.length,'files'):null,detail:{facts:[fact('Selected assets','선택한 자산',members.length||1),...(moving?[fact('Destination','이동할 폴더',j.destination?.path)]:[comfyFact('Deletion method','삭제 방식',j.mode==='recycle'?'Recycle Bin':'Permanent deletion',j.mode==='recycle'?'휴지통':'영구 삭제'),...(members.length>1?[fact('Metadata records deleted','삭제된 메타데이터 기록',removed)]:[comfyFact('Metadata records','메타데이터 기록',j.asset?.recordRemoved?'Deleted':'Retained',j.asset?.recordRemoved?'삭제됨':'보존됨')])]),...(j.files||[]).slice(0,30).flatMap(f=>moving?[fact('From','이전 위치',f.from),fact('To','변경 위치',f.to)]:[fact('File','파일',f.path)])],errors:errors(j.error),operationId:j.id}};
+    } else if(event.kind==='model-operation'){
+      if(j.status==='review')return;
+      const names={rename:['Model renamed','모델 이름 변경'],move:['Model moved','모델 이동'],quarantine:['Model moved to recovery','모델 복구함 이동'],restore:['Model restored','모델 복구']};
+      const titles=names[j.action]||['Model file operation','모델 파일 작업'];
+      item={id:activityId('model-operation:'+j.id),domain:'assets',action:j.action,titleEn:titles[0],titleKo:titles[1],target:j.files?.[0]?.from||j.modelId,status:status(j.status),createdAt:j.createdAt,updatedAt:j.updatedAt,route:route('assets','models'),detail:{facts:(j.files||[]).slice(0,20).flatMap(f=>[fact('From','이전 위치',f.from),fact('To','변경 위치',f.to)]),errors:errors(j.error),message:text((j.warnings||[]).join('\n')),operationId:j.id}};
+    } else if(event.kind==='video-project-run'||event.kind==='video-project-export'){
+      const exporting=event.kind==='video-project-export',state=j.status==='exporting'?'running':status(j.status),controls=[];
+      if(!exporting&&['running','queued'].includes(state))controls.push(control('cancel','Stop sequence','장면 생성 중단','/api/comfy/environments/'+encodeURIComponent(j.environmentId)+'/video/projects/'+encodeURIComponent(j.projectId)+'/stop'));
+      item={id:activityId(event.kind+':'+j.id),domain:'comfy',action:exporting?'video-export':'video-sequence',titleEn:exporting?'Video project export':'Video scene generation',titleKo:exporting?'영상 프로젝트 내보내기':'영상 장면 생성',target:j.name,status:state,createdAt:j.createdAt||j.startedAt,startedAt:j.startedAt,updatedAt:j.finishedAt||j.updatedAt||j.startedAt||j.createdAt,finishedAt:j.finishedAt,progress:progress(j.completed,j.total,'scenes'),route:route('composer','video'),controls,detail:{facts:[fact('Project','프로젝트',j.name),fact('Environment','환경',j.environmentName||j.environmentId),...(j.output?.filename?[fact('Output','출력',j.output.filename)]:[])],errors:errors(j.error),projectId:j.projectId,environmentId:j.environmentId}};
+    } else if(event.kind==='comfy-job'||event.kind==='comfy-runtime'){
+      const runtime=event.kind==='comfy-runtime',state=j.activityUnverified&&ACTIVE.has(status(j.status))?'interrupted':status(j.status||j.state),controls=[];
+      const operation=runtime?{facts:[],errors:errors(j.error)}:comfyOperationDetail(j,state);
+      const base='/api/comfy/environments/'+encodeURIComponent(j.environmentId);
+      const nodeNames=j.nodeNames?.length?j.nodeNames:(j.sourceRecovery||[]).map(r=>String(r.path||'').split(/[\\/]/).filter(Boolean).at(-1)).filter(Boolean);
+      if(!runtime&&['queued','running'].includes(state)&&(j.kind==='execution'||j.canCancel))controls.push(control('cancel','Cancel','취소',base+(j.kind==='execution'?'/cancel':'/cancel-job'),j.kind==='execution'?{promptId:j.promptId}:{jobId:j.id}));
+      item={id:activityId(event.kind+':'+j.id),domain:'comfy',action:runtime?'launch':j.kind,titleEn:runtime?'ComfyUI session':j.name||'ComfyUI operation',titleKo:runtime?'ComfyUI 실행 세션':({execution:'워크플로 실행','core-update':'ComfyUI 업데이트','nodes-update':'커스텀 노드 업데이트','node-git-install':'Git 노드 설치','node-registry-install':'노드 설치','node-enable':'노드 활성화','node-disable':'노드 비활성화','node-remove':'노드 복구함 이동','node-restore':'노드 복원','node-dependencies':'노드 의존성 설치',diagnostic:'ComfyUI 진단'})[j.kind]||j.name||'ComfyUI 작업',target:runtime?j.name:j.target||j.name,status:state,createdAt:j.createdAt||j.submittedAt||j.startedAt,startedAt:j.startedAt||j.submittedAt,updatedAt:j.finishedAt||j.observedAt||j.startedAt||j.submittedAt,finishedAt:j.finishedAt,route:j.origin==='composer-radio'?route('composer','radio'):j.origin==='composer-music'?route('composer','music'):route('comfy',runtime?'launcher':['core-update','nodes-update','git-update'].includes(j.kind)?'updates':j.kind==='execution'?'workspace':'custom-nodes'),controls,detail:{...operation,facts:[fact('Environment','환경',j.environmentName||'Removed environment'),...(nodeNames.length?[fact('Packages','대상 패키지',nodeNames.join(', '))]:[]),...(j.exitCode!==undefined&&j.exitCode!==null?[fact('Exit code','종료 코드',j.exitCode)]:[]),...operation.facts,...(j.backup?[fact('Recovery copy','복구 사본',j.backup)]:[])],errors:[...operation.errors,...(j.activityUnverified?[bilingual('message','The previous ComfyUI execution has not yet been confirmed.','이전 ComfyUI 실행의 완료 여부를 아직 확인하지 못했어요.')]:[])],log:text(j.output,60000),environmentId:j.environmentId,runId:runtime?j.id:undefined}};
+    } else if(event.kind==='prompt-reference'){
+      const state=status(j.status),controls=[];if(state==='running')controls.push(control('cancel','Cancel','취소','/api/prompts/references/jobs/'+j.id+'/cancel'));
+      item={id:activityId('prompt-reference:'+j.id),domain:'prompts',action:'ai',titleEn:'Reference image analysis',titleKo:'레퍼런스 이미지 분석',target:'',status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:progress(j.completed,j.total,'images'),route:route('composer','prompt'),controls,detail:{facts:[fact('Images','이미지',j.total)],errors:errors(j.error)}};
+    } else if(event.kind==='radio-ai'){
+      const state=status(j.status),controls=[];if(['queued','running'].includes(state))controls.push(control('cancel','Cancel','취소','/api/radio/ai/runs/'+j.id+'/cancel'));
+      const titles={ideas:['Radio story ideas','라디오 이야기 아이디어'],script:['Radio script candidates','라디오 대본 후보'],polish:['Radio dialogue refinement','라디오 대사 다듬기'],performance:['Radio acting and pauses','라디오 연기·쉼 추천']}[j.kind]||['Radio script draft','라디오 대본 초안'];
+      const phase={queued:['Queued','대기 중'],writing:['Writing script candidates','대본 후보 작성 중'],ideas:['Proposing story ideas','이야기 아이디어 추천 중'],polishing:['Polishing dialogue','대사 다듬는 중'],performance:['Suggesting acting and pauses','연기와 쉼 추천 중'],retrying:['Rewriting an overlapping option','겹치는 후보 다시 작성 중'],complete:['Complete','완료'],partial:['Partially complete','일부 완료'],failed:['Failed','실패'],canceled:['Canceled','취소됨'],interrupted:['Interrupted','중단됨']}[j.phase]||[j.phase,j.phase];
+      const multiple=j.kind==='ideas'||j.kind==='script'&&Number(j.totalStages)>1;
+      item={id:activityId('radio-ai:'+j.id),domain:'prompts',action:'radio-ai',titleEn:titles[0],titleKo:titles[1],target:j.title||'',status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:progress(j.completedStages,j.totalStages,multiple?'candidates':'stages'),route:route('composer','radio'),controls,detail:{facts:[...(j.phase?[comfyFact('Phase','단계',...phase)]:[]),...(Number.isFinite(j.candidateCount)?[fact('Ready suggestions','완료된 제안',j.candidateCount)]:[])],errors:errors(j.error)}};
+    } else if(event.kind==='music-ai'){
+      const state=status(j.status),controls=[];if(['queued','running'].includes(state))controls.push(control('cancel','Cancel','취소','/api/music/ai/runs/'+j.id+'/cancel'));
+      const titles=j.kind==='ideas'?['Song idea suggestions','곡 아이디어 추천']:j.kind==='refine'?['Lyrics refinement','가사 다듬기']:['Lyric candidates','가사 후보 생성'];
+      item={id:activityId('music-ai:'+j.id),domain:'prompts',action:'music-ai',titleEn:titles[0],titleKo:titles[1],target:'',status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:progress(j.completedStages,j.totalStages,'candidates'),route:route('composer','music'),controls,detail:{facts:[fact('Phase','단계',j.phase)],errors:errors(j.error)}};
+    } else if(event.kind==='prompt-ai'){
+      const state=status(j.status),controls=[];if(['queued','running'].includes(state))controls.push(control('cancel','Cancel','취소','/api/prompts/ai/runs/'+j.id+'/cancel'));
+      item={id:activityId('prompt-ai:'+j.id),domain:'prompts',action:'ai',titleEn:j.kind==='refine'?'Prompt refinement':'Prompt candidates',titleKo:j.kind==='refine'?'프롬프트 다듬기':'프롬프트 후보 생성',target:'',status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:progress(j.completedStages,j.totalStages,'stages'),route:route('composer','prompt'),controls,detail:{facts:[fact('Phase','단계',j.phase)],errors:errors(j.error)}};
+    } else if(event.kind==='studio'){
+      if(!j.submissionId&&!['uploading','creating','partial','submitted','uncertain'].includes(j.state))return;
+      item={id:activityId('studio:'+j.id+':'+(j.submissionId||'import')),domain:'civitai',action:'studio-submit',titleEn:j.kind==='article'?'Article draft submission':'Image post draft submission',titleKo:j.kind==='article'?'아티클 초안 전송':'이미지 게시물 초안 전송',target:j.title,status:status(j.state),createdAt:j.submissionStartedAt||j.updatedAt||j.createdAt,updatedAt:j.updatedAt,route:route('civitai','studio'),detail:{facts:[fact('Draft ID','초안 ID',j.id),...(j.remote?.url?[fact('Remote draft','전송된 초안',j.remote.url)]:[])],errors:errors(j.error),message:j.state==='uncertain'?'Check the remote draft before attempting another submission.':''}};
+    } else if(event.kind==='prompt-saved'){
+      const savedKey='prompt-saved:last:'+j.id;if(event.imported&&store.getState(savedKey)===j.updatedAt)return;store.setState(savedKey,j.updatedAt||'');
+      const titles={saved:['Prompt saved','프롬프트 저장'],updated:['Saved prompt updated','저장된 프롬프트 수정'],removed:['Saved prompt removed','저장된 프롬프트 삭제']},t=titles[j.action]||titles.saved;
+      item={id:activityId('prompt-saved:'+j.id+':'+(event.imported?j.updatedAt:randomUUID())),domain:'prompts',action:'prompt-'+j.action,titleEn:t[0],titleKo:t[1],target:j.title,status:'complete',createdAt:event.imported?j.updatedAt:stamp(),route:route('assets','prompts'),detail:{facts:[fact('Prompt ID','프롬프트 ID',j.id)],errors:[]}};
+    }
+    if(item){
+      const removed=item.detail?.sourceId&&store.getState('source:'+item.detail.sourceKind+':'+item.detail.sourceId)?.removed;
+      if(removed){item.controls=[];if(ACTIVE.has(item.status))item.status='interrupted';item.detail.message='This folder is no longer registered.';}
+      const existed=store.has(item.id);
+      if(existed&&['scan','source-sync'].includes(event.kind)&&event.issues===undefined&&attention.has(item.status)){const previous=store.read(item.id);if(previous.detail.errors?.length)item.detail.errors=previous.detail.errors;}
+      const record=store.record(item);
+      if(resolvedSyncSource){
+        // A completed retry resolves the folder's current failures. Keep its
+        // older attempts in history without leaving obsolete Tasks alerts.
+        for(const previous of store.sourceRecords(resolvedSyncSource,'models')){
+          if(previous.id===item.id||previous.action!=='source-sync'||!['failed','partial'].includes(previous.status))continue;
+          store.record({...previous,controls:[],detail:{...previous.detail,...bilingual('message','A later sync of this folder completed without failures.','이 폴더의 이후 동기화가 실패 없이 완료됐어요.'),resolvedByActivityId:item.id}});
+          store.dismiss(previous.id);
+        }
+      }
+      if(event.imported&&!existed&&!ACTIVE.has(item.status)&&Date.parse(item.finishedAt||item.updatedAt||item.createdAt)<clock()-600000)store.dismiss(item.id);
+      return record;
+    }
+  }
+  function capture(event){try{return captureUnsafe(event);}catch(error){console.error('Activity recording failed:',error.message);}}
+  function seedSources(sources){for(const source of sources)store.setState('source:'+source.sourceKind+':'+source.id,{id:source.id,name:source.name,path:source.path});}
+  function invalidateSource(id,kind){
+    for(const record of store.sourceRecords(id,kind))store.record({...record,controls:[],status:ACTIVE.has(record.status)?'interrupted':record.status,updatedAt:stamp(),detail:{...record.detail,message:'This folder is no longer registered.'}});
+  }
+  function observe(){
+    if(closed)return;
+    for(const [kind,get]of Object.entries(providers)){
+      try{for(const data of get()||[])capture({kind,data,...(kind==='scan'?{sourceKind:data.sourceKind,issues:data.issues}:{}),...(kind==='prompt-saved'?{imported:true}:{})});}catch(error){console.error('Activity observation failed:',kind,error.message);}
+    }
+  }
+  function connect(next){providers=next;observe();if(timer)clearInterval(timer);timer=setInterval(observe,pollMs);timer.unref?.();}
+  async function handle({method,path,query}){
+    if(path==='/api/activity'&&method==='GET')return {data:store.list(query)};
+    if(path==='/api/activity/dismiss-completed'&&method==='POST')return {data:store.dismissCompleted()};
+    const m=path.match(/^\/api\/activity\/([a-f0-9]{32})(\/dismiss)?$/);
+    if(m){if(method==='GET'&&!m[2])return {data:store.read(m[1])};if(method==='POST'&&m[2])return {data:store.dismiss(m[1])};}
+    if(path.startsWith('/api/activity'))throw Object.assign(new Error('Activity endpoint not found.'),{statusCode:404});return null;
+  }
+  return {capture,seedSources,connect,observe,handle,store,stop(){clearInterval(timer);timer=null;},close(){if(closed)return;closed=true;clearInterval(timer);store.close();}};
+}

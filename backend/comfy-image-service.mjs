@@ -1,0 +1,92 @@
+import { compileImageWorkflow, listImageRecipes, imageWorkflowSnapshot } from './comfy-image-workflow.mjs';
+import { workflowOptions } from '../resources/awiw-comfy-nodes/web/WorkflowTemplates/workflow_recipes.js';
+import { win32, posix } from 'node:path';
+
+const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+
+// Live process arguments describe the current launch. A saved Launcher preset
+// may have changed while ComfyUI was running and must not override them.
+export function imageOutputLocation(environment, connection) {
+  const unknown = { root: '', source: '', browseable: false, maxSubfolderLength: 180 };
+  const system = connection?.system?.system, argv = system?.argv;
+  if (!Array.isArray(argv) || !argv.every(value => typeof value === 'string')) return unknown;
+  const windows = system.os === 'win32', paths = windows ? win32 : posix;
+  const absolute = value => typeof value === 'string' && !/[\x00-\x1f]/.test(value)
+    && (windows ? /^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/i.test(value) : value.startsWith('/'));
+  function argument(name) {
+    let found = null;
+    for (let index = 1; index < argv.length; index++) {
+      if (argv[index] === name) found = argv[index + 1] ?? '';
+      else if (argv[index].startsWith(name + '=')) found = argv[index].slice(name.length + 1);
+    }
+    return found;
+  }
+  const output = argument('--output-directory'), base = argument('--base-directory');
+  let root = '', source = '';
+  if (output !== null) {
+    if (!absolute(output)) return unknown;
+    root = paths.normalize(output); source = 'live-output-argument';
+  } else if (base !== null) {
+    if (!absolute(base)) return unknown;
+    root = paths.join(base, 'output'); source = 'live-base-argument';
+  } else if (absolute(argv[0]) && paths.basename(argv[0]).toLowerCase() === 'main.py') {
+    root = paths.join(paths.dirname(argv[0]), 'output'); source = 'live-default';
+  }
+  if (!root) return unknown;
+  let local = false;
+  try { const host = new URL(environment.url).hostname.replace(/^\[|\]$/g, '').toLowerCase(); local = host === 'localhost' || host === '::1' || /^127\./.test(host); } catch { /* Unknown host cannot use the local picker. */ }
+  return { ...unknown, root, source, browseable: local && system.os === process.platform };
+}
+
+// This application service owns Image recipes, not HTTP or the browser canvas.
+// A future API/MCP adapter can use the same catalog/prepare/generate operations.
+export function createComfyImageService({ getEnvironment, request, check, submit, listJobs, getJob }) {
+  async function inspect(environmentId) {
+    const environment = getEnvironment(environmentId), connection = await check(environment);
+    if (connection.connection !== 'connected') throw fail(409, 'ComfyUI is not running or cannot be reached. Open Launcher, start the selected environment, then try again.');
+    const schemas = await request(environment, 'object_info');
+    let snapshot;
+    try { snapshot = await request(environment, 'anythingwhatiwant/model-studio'); }
+    catch (error) {
+      if ([404, 405].includes(error.upstreamStatus)) throw fail(409, 'AWIW nodes are not available in the running ComfyUI. Install or update them in Workspace and restart ComfyUI.');
+      throw error;
+    }
+    if (!Array.isArray(snapshot?.profiles)) throw fail(409, 'The AWIW model catalog is incomplete. Update AWIW nodes and restart ComfyUI.');
+    snapshot = imageWorkflowSnapshot(snapshot, schemas);
+    return { environment, connection, schemas, snapshot };
+  }
+  async function catalog(environmentId) {
+    const { environment, connection, schemas, snapshot } = await inspect(environmentId);
+    return { environment: connection, recipes: listImageRecipes(snapshot, schemas),
+      options: { ...workflowOptions(snapshot), output: imageOutputLocation(environment, connection) } };
+  }
+  async function prepare(environmentId, body = {}) {
+    if (!plain(body) || !plain(body.settings ?? body)) throw fail(400, 'Provide Image generation settings.');
+    const { schemas, snapshot } = await inspect(environmentId);
+    return compileImageWorkflow({ settings: body.settings ?? body, schemas, snapshot });
+  }
+  async function generate(environmentId, body = {}) {
+    // Always compile against a fresh live catalog; a client cannot submit a stale
+    // prepared graph or smuggle a different graph into this recipe operation.
+    const prepared = await prepare(environmentId, body);
+    const result = await submit(getEnvironment(environmentId), {
+      prompt: prepared.prompt, graph: prepared.graph,
+      name: body.name || prepared.name || 'Composer Image',
+      image: { settings: prepared.settings, recipeId: prepared.recipeId },
+    });
+    return { ...result, settings: prepared.settings, graph: prepared.graph };
+  }
+  async function handle({ method, path, body = {} }) {
+    const route = path.match(/^\/api\/comfy\/environments\/([^/]+)\/image\/(catalog|prepare|generate|jobs)(?:\/([^/]+))?$/);
+    if (!route) return null;
+    const [, environmentId, action, promptId] = route;
+    getEnvironment(environmentId);
+    if (action === 'catalog' && method === 'GET' && !promptId) return { data: await catalog(environmentId) };
+    if (action === 'prepare' && method === 'POST' && !promptId) return { data: await prepare(environmentId, body) };
+    if (action === 'generate' && method === 'POST' && !promptId) return { status: 202, data: await generate(environmentId, body) };
+    if (action === 'jobs' && method === 'GET') return { data: promptId ? await getJob(environmentId, decodeURIComponent(promptId)) : await listJobs(environmentId) };
+    throw fail(405, 'This Image action does not support that method.');
+  }
+  return { catalog, prepare, generate, listJobs, getJob, handle };
+}

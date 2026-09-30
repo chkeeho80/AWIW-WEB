@@ -1,0 +1,15 @@
+# Image Composer: triggers, cleanup and save folder
+
+- Selected LoRA cards display trigger phrases from metadata for the verified local file revision. A chip adds one phrase; Add all adds the missing phrases. Existing phrases, including weighted/case-varied forms, are not repeated. Removing a LoRA does not delete user prompt text. Unknown metadata is reported rather than inferred from a filename.
+- Clean up prompts is an explicit local action on positive and supported negative prompts. It removes redundant whitespace, empty comma/dot separators, period-comma combinations and invisible noise. Wording, numeric values, weights, prompt markup and Unicode shaping are preserved. Keep lines is the default; join with commas/spaces is optional. Undo restores the exact originals until a later prompt edit. No AI request is made.
+- Save folder is visible above collapsed format/finishing settings. The displayed root comes from live Comfy process arguments, never a saved preset that may differ from the running process. Browse uses the existing folder picker on the same host and operating system. A typed relative path can describe a new folder.
+- `output.subfolder` is part of generation settings and the embedded editable workflow. Empty keeps the existing automatic recipe/date folder; `.` explicitly means the output root; a nested path selects that subfolder. Absolute paths, parent traversal, filename tokens and reserved names are rejected. Changing the top-level output location remains a Launcher operation.
+- The native archive already supports these prefixes; installed nodes need no update. The AWIW service needs a restart for the new catalog and compiler fields.
+
+Verification covers exact LoRA mapping and stale responses, trigger insertion and deduplication, cleanup/undo, persistence, output folder browsing/cancellation, compiler prefixes, settings/history round trips and invalid paths. UI behavior uses DOM tests; live application verification is recorded separately after deployment. No GPU generation is required to exercise these changes.
+
+## Applied verification
+
+After user-approved restart, AWIW PID 24612 and ComfyUI PID 14104 were running with the existing MyComfyUI preset. The live catalog reports `D:\Output_Backup`; Krea2's automatic template is `AWIW/Krea2/%date:yyyy-MM-dd%`. The prepare API produced `Projects/Portraits/%time:HHmmss%_Generation`, with the same subfolder in normalized settings and embedded workflow. This did not submit a generation.
+
+In the actual Image UI, existing three LoRAs and weights were retained. The already-written trigger appeared checked. A missing trigger was inserted through its control; the original user prompt was then restored. Prompt cleanup changed `dread.,` to `dread.` and Undo restored the exact original. Temporary folder editing showed `D:\Output_Backup\Projects\Portraits`, and Automatic restored the original automatic path. No user prompt or output-folder choice was left changed by verification. Screenshot: `composer-image-tools-2026-09-27.png`.

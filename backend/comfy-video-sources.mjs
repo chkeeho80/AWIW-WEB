@@ -1,0 +1,79 @@
+import { randomUUID } from 'node:crypto';
+import { createImageEditAssets, EDIT_MAX_BYTES } from './comfy-image-edit-assets.mjs';
+
+export const VIDEO_SOURCE_MAX_BYTES = 16 * 1024 * 1024;
+const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+
+export function decodeVideoSource(value) {
+  const match = typeof value === 'string' && value.match(/^data:image\/(?:png|jpeg|webp|avif);base64,([A-Za-z0-9+/]+={0,2})$/);
+  if (!match || match[1].length > Math.ceil(VIDEO_SOURCE_MAX_BYTES / 3) * 4) throw fail(400, 'Choose a PNG, JPEG, WebP or AVIF image up to 16 MiB.');
+  const buffer = Buffer.from(match[1], 'base64');
+  if (!buffer.length || buffer.length > VIDEO_SOURCE_MAX_BYTES || buffer.toString('base64') !== match[1]) throw fail(400, 'The starting image encoding is invalid.');
+  return buffer;
+}
+
+// The same verified image store backs editing and video, with separate records.
+// Only a server-owned source ID crosses the generation service boundary.
+export async function createComfyVideoSources({ directory, getEnvironment, request, readGalleryImage, readJobFile }) {
+  const assets = await createImageEditAssets({ directory });
+  const pending = new Set(); let closed = false, closing;
+  function run(fn) {
+    if (closed) return Promise.reject(fail(503, 'Video image storage is shutting down.'));
+    const operation = Promise.resolve().then(fn); pending.add(operation);
+    operation.then(() => pending.delete(operation), () => pending.delete(operation));
+    return operation;
+  }
+  function dto(environmentId, asset) {
+    return { id: asset.id, name: asset.name, width: asset.width, height: asset.height,
+      url: `/api/comfy/environments/${encodeURIComponent(environmentId)}/video/sources/${asset.id}/file` };
+  }
+  function get(environmentId, sourceId) {
+    getEnvironment(environmentId);
+    return dto(environmentId, assets.get(environmentId, sourceId, 'source'));
+  }
+  async function source(environmentId, body) {
+    getEnvironment(environmentId);
+    if (!plain(body) || [body.dataUrl, body.assetId, body.promptId, body.sourceId].filter(Boolean).length !== 1
+      || Object.keys(body).some(key => !['dataUrl', 'name', 'assetId', 'promptId', 'fileIndex', 'sourceId'].includes(key))) {
+      throw fail(400, 'Choose one uploaded image, Gallery image or generated image.');
+    }
+    if (body.sourceId) {
+      // Reading verifies the persisted bytes as well as the environment owner.
+      return dto(environmentId, await assets.read(environmentId, body.sourceId, 'source'));
+    }
+    let buffer, name;
+    if (body.dataUrl) { buffer = decodeVideoSource(body.dataUrl); name = body.name || 'Starting image.png'; }
+    else if (body.assetId) {
+      if (!readGalleryImage) throw fail(409, 'Gallery image access is unavailable.');
+      ({ buffer, name } = await readGalleryImage(body.assetId));
+    } else {
+      if (!readJobFile || typeof body.promptId !== 'string' || !Number.isSafeInteger(body.fileIndex) || body.fileIndex < 0) throw fail(400, 'Choose a recorded generated image.');
+      ({ buffer, name } = await readJobFile(environmentId, body.promptId, body.fileIndex));
+    }
+    const saved = await assets.source(environmentId, buffer, { name });
+    return dto(environmentId, saved);
+  }
+  async function upload(environmentId, sourceId) {
+    const environment = getEnvironment(environmentId);
+    const original = await assets.read(environmentId, sourceId, 'source');
+    if (original.buffer.length > EDIT_MAX_BYTES) throw fail(413, 'The normalized starting image is too large.');
+    const name = `awiw-video-${randomUUID()}.png`, subfolder = 'awiw_video_inputs';
+    const formData = new FormData();
+    formData.set('image', new Blob([original.buffer], { type: 'image/png' }), name);
+    formData.set('type', 'input'); formData.set('subfolder', subfolder); formData.set('overwrite', 'false');
+    const result = await request(environment, 'upload/image', { method: 'POST', formData });
+    if (result?.name !== name || result?.subfolder !== subfolder || result?.type !== 'input') throw fail(502, 'ComfyUI did not confirm the starting image upload.');
+    return `${subfolder}/${name}`;
+  }
+  async function handle({ method, path, body = {} }) {
+    const route = path.match(/^\/api\/comfy\/environments\/([^/]+)\/video\/sources(?:\/([^/]+)\/(file))?$/);
+    if (!route) return null;
+    const [, environmentId, id, file] = route; getEnvironment(environmentId);
+    if (method === 'POST' && !id) return { status: 201, data: await run(() => source(environmentId, body)) };
+    if (['GET', 'HEAD'].includes(method) && id && file) return run(async () => ({ file: await assets.open(environmentId, id, 'source') }));
+    throw fail(405, 'This starting-image action does not support that method.');
+  }
+  return { get, source: (id, body) => run(() => source(id, body)), upload: (id, sourceId) => run(() => upload(id, sourceId)), handle,
+    close() { if (closing) return closing; closed = true; closing = Promise.allSettled([...pending]).then(() => assets.close()); return closing; } };
+}

@@ -1,0 +1,61 @@
+{
+  "promptId": "bb35e7c5-9189-4a38-8a37-42fa5749f7f2",
+  "elapsedMs": 39170,
+  "settings": {
+    "sourceFile": "awiw_edits/awiw-edit-a931e85e-dba1-4eb4-8d92-bc6396f3596b.png",
+    "cropFile": "awiw_edits/awiw-edit-6bada8d7-bf64-412f-912d-7fa53abdb0b1.png",
+    "maskFile": "awiw_edits/awiw-edit-d1bec32b-ce25-4c9e-ba70-5f10f56a7828.png",
+    "crop": {
+      "x": 0,
+      "y": 0,
+      "width": 512,
+      "height": 512
+    },
+    "operation": "remove",
+    "replacementPrompt": "",
+    "seed": 691962340,
+    "steps": 40,
+    "filenamePrefix": "AWIW/Edits/Edit-5ab24d50-3267-4b56-9c12-2e59672eec00"
+  },
+  "sourceId": "edit_961110d4-dec8-4468-a9a8-d9be70a33320",
+  "maskId": "edit_03d42a88-d55b-4714-b600-81ee4b56451c",
+  "originalUnchanged": true,
+  "maskUnchanged": true,
+  "changed": 58863,
+  "protectedPixels": 203153,
+  "protectedChanged": 0,
+  "embeddedPrompt": true,
+  "embeddedWorkflow": true,
+  "result": {
+    "id": "edit_207593a3-9007-4cb0-bc95-55ffdbc92a1c",
+    "url": "/api/comfy/environments/1da51fd1-db35-4e20-83f2-b793484014a7/image/edit/sources/edit_207593a3-9007-4cb0-bc95-55ffdbc92a1c/file",
+    "width": 512,
+    "height": 512,
+    "name": "Edit-5ab24d50-3267-4b56-9c12-2e59672eec00_00001_.png",
+    "downloadUrl": "/api/comfy/environments/1da51fd1-db35-4e20-83f2-b793484014a7/output?promptId=bb35e7c5-9189-4a38-8a37-42fa5749f7f2&index=0"
+  },
+  "tests": {
+    "passed": 176,
+    "failed": 0
+  },
+  "comparisons": [
+    {
+      "promptId": "990ef22d-5507-414c-b1ff-02a0fc1841c0",
+      "seed": 3991325040,
+      "steps": 40,
+      "assessment": "No visible dark object silhouette; improved surface continuity on the same teapot scene"
+    },
+    {
+      "promptId": "be75a70b-29d2-42d9-8e14-59e7309c7166",
+      "seed": 2031766888,
+      "steps": 40,
+      "assessment": "No visible dark object silhouette; improved surface continuity on the same teapot scene"
+    },
+    {
+      "promptId": "72003fa6-8f68-472c-b63a-0254229f5df4",
+      "seed": 691962340,
+      "steps": 40,
+      "assessment": "No visible dark object silhouette; improved surface continuity on the same teapot scene"
+    }
+  ]
+}

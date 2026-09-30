@@ -1,0 +1,2861 @@
+{
+  "contract_version": 10,
+  "description": "Validation-only snapshot of the node-only Anythingwhatiwant pack and persisted workflow contracts.",
+  "pack": {
+    "version": "0.1.1",
+    "python_entry": "__init__.py",
+    "web_directory": "./web",
+    "registration": {
+      "current_public_api": "v3",
+      "public_entrypoint": "comfy_entrypoint",
+      "component_implementation_api": "native_v3",
+      "component_adaptation": "none",
+      "native_registration": "canonical_factory_inventory",
+      "single_public_surface": true,
+      "registered_node_count": 22,
+      "registered_nodes": [
+        {
+          "node_id": "Anythingwhatiwant_GenerationArchive",
+          "component": "GenerationArchive",
+          "module": ".nodes.generation_archive",
+          "factory": "create_generation_archive",
+          "display_name": "Generation Archive",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_ModelStudio",
+          "component": "ModelStudio",
+          "module": ".nodes.model_studio",
+          "factory": "create_model_studio",
+          "display_name": "Model Studio",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_NumberSlider",
+          "component": "NumberSlider",
+          "module": ".nodes.number_slider",
+          "factory": "create_number_slider",
+          "display_name": "Number Slider",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_PromptCardLibrary",
+          "component": "PromptCardLibrary",
+          "module": ".nodes.prompt_card_library",
+          "factory": "create_prompt_card_library",
+          "display_name": "Prompt Card Library",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_PromptCleanup",
+          "component": "PromptCleanup",
+          "module": ".nodes.prompt_cleanup",
+          "factory": "create_prompt_cleanup",
+          "display_name": "Prompt Cleanup",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_PromptGenerator",
+          "component": "PromptGenerator",
+          "module": ".nodes.prompt_generator",
+          "factory": "create_prompt_generator",
+          "display_name": "Prompt Generator",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_PromptGeneratorFinalize",
+          "component": "PromptGenerator",
+          "module": ".nodes.prompt_generator",
+          "factory": "create_prompt_generator_finalizer",
+          "display_name": "Prompt Generator Finalize",
+          "visibility": "internal"
+        },
+        {
+          "node_id": "Anythingwhatiwant_PromptCombiner",
+          "component": "PromptCombiner",
+          "module": ".nodes.prompt_combiner",
+          "factory": "create_prompt_combiner",
+          "display_name": "Prompt Combiner",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_ImagePreview",
+          "component": "ImagePreview",
+          "module": ".nodes.image_preview",
+          "factory": "create_image_preview",
+          "display_name": "Image Preview",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_ResolutionStudio",
+          "component": "ResolutionStudio",
+          "module": ".nodes.resolution_studio",
+          "factory": "create_resolution_studio",
+          "display_name": "Resolution Studio",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_SamplerStudio",
+          "component": "SamplerStudio",
+          "module": ".nodes.sampler_studio",
+          "factory": "create_sampler_studio",
+          "display_name": "Sampler Studio",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_ImageRefiner",
+          "component": "ImageRefiner",
+          "module": ".nodes.image_refiner",
+          "factory": "create_image_refiner",
+          "display_name": "Image Refiner",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_ImageRefinerFinalize",
+          "component": "ImageRefiner",
+          "module": ".nodes.image_refiner",
+          "factory": "create_image_refiner_finalizer",
+          "display_name": "Image Refiner Finalize",
+          "visibility": "internal"
+        },
+        {
+          "node_id": "Anythingwhatiwant_SeedMemory",
+          "component": "SeedMemory",
+          "module": ".nodes.seed_memory",
+          "factory": "create_seed_memory",
+          "display_name": "Seed Memory",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_SystemPromptLibrary",
+          "component": "SystemPromptLibrary",
+          "module": ".nodes.system_prompt_library",
+          "factory": "create_system_prompt_library",
+          "display_name": "System Prompt Library",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_EmptyLatentStudio",
+          "component": "EmptyLatentStudio",
+          "module": ".nodes.empty_latent_studio",
+          "factory": "create_empty_latent_studio",
+          "display_name": "Empty Latent Studio",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_LoRAStudio",
+          "component": "LoRAStudio",
+          "module": ".nodes.lora_studio",
+          "factory": "create_lora_studio",
+          "display_name": "LoRA Studio",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_PromptEncoder",
+          "component": "PromptEncoder",
+          "module": ".nodes.prompt_encoder",
+          "factory": "create_prompt_encoder",
+          "display_name": "Prompt Encoder",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_AnyValueToText",
+          "component": "AnyValueToText",
+          "module": ".nodes.any_value_to_text",
+          "factory": "create_any_value_to_text",
+          "display_name": "Any Value to Text",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_MultilineText",
+          "component": "MultilineText",
+          "module": ".nodes.multiline_text",
+          "factory": "create_multiline_text",
+          "display_name": "Multiline Text",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_VAEDecodeStudio",
+          "component": "VAEDecodeStudio",
+          "module": ".nodes.vae_decode_studio",
+          "factory": "create_vae_decode_studio",
+          "display_name": "VAE Decode Studio",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_UpscaleStudio",
+          "component": "UpscaleStudio",
+          "module": ".nodes.upscale_studio",
+          "factory": "create_upscale_studio",
+          "display_name": "Upscale Studio",
+          "visibility": "public"
+        }
+      ]
+    },
+    "workflow_compatibility": {
+      "node_identity": "node_id",
+      "widget_identity": "ordered_input_id",
+      "link_identity": "ordered_output_index",
+      "migration_policy": "canonical_cutover_v2",
+      "migration_contract": "contracts/native_v3_migration.json",
+      "legacy_identity_handling": "migrate_on_workflow_load"
+    },
+    "distribution": "node-only"
+  },
+  "features": [
+    {
+      "name": "AWIWSubgraphBridge",
+      "kind": "frontend_only",
+      "backend_module": null,
+      "documentation": null,
+      "web_entry": "web/AWIWSubgraphBridge/awiw_subgraph_bridge.js",
+      "dom_widget_name": null,
+      "feature_dependencies": [
+        "WorkflowTimer",
+        "GenerationArchive",
+        "ModelStudio",
+        "NumberSlider",
+        "PromptCardLibrary",
+        "PromptCleanup",
+        "PromptEncoder",
+        "PromptGenerator",
+        "PromptCombiner",
+        "ImagePreview",
+        "ResolutionStudio",
+        "SeedMemory",
+        "ImageRefiner",
+        "UpscaleStudio",
+        "SystemPromptLibrary",
+        "EmptyLatentStudio",
+        "VAEDecodeStudio"
+      ],
+      "nodes": [],
+      "api": [],
+      "copy_state": null,
+      "persistence": []
+    },
+    {
+      "name": "WirelessAutoLink",
+      "kind": "frontend_only",
+      "backend_module": null,
+      "documentation": null,
+      "web_entry": "web/WirelessAutoLink/awiw_wireless_autolink.js",
+      "dom_widget_name": null,
+      "feature_dependencies": [
+        "GenerationArchive",
+        "LoRAStudio",
+        "ModelStudio",
+        "ImagePreview",
+        "PromptEncoder",
+        "PromptGenerator",
+        "ResolutionStudio",
+        "SamplerStudio",
+        "SeedMemory",
+        "AnyValueToText",
+        "ImageRefiner",
+        "UpscaleStudio",
+        "SystemPromptLibrary",
+        "EmptyLatentStudio",
+        "VAEDecodeStudio"
+      ],
+      "auto_link_contract": {
+        "precedence": [
+          "explicit_wire",
+          "persisted_exact_choice",
+          "scoped_unique_role_provider",
+          "global_unique_role_provider"
+        ],
+        "scope_order": [
+          "target_scope",
+          "ancestor_scopes"
+        ],
+        "logical_role_versions": [
+          "canonical"
+        ],
+        "role_priority": {
+          "MODEL": [
+            "LoRAStudio",
+            "ModelStudio"
+          ],
+          "CLIP": [
+            "LoRAStudio",
+            "ModelStudio"
+          ],
+          "PreviewImage.images": [
+            "VAEDecodeStudio"
+          ]
+        },
+        "same_role_multiple_providers": "ambiguous_do_not_guess",
+        "manual_image_choices": "all_compatible_IMAGE_outputs"
+      },
+      "nodes": [],
+      "api": [],
+      "copy_state": null,
+      "persistence": []
+    },
+    {
+      "name": "ExecutionProgress",
+      "official_name": "Execution Progress",
+      "kind": "frontend_only",
+      "backend_module": null,
+      "documentation": "docs/extensions/execution_progress.md",
+      "web_entry": "web/ExecutionProgress/execution_progress.js",
+      "dom_widget_name": null,
+      "feature_dependencies": [],
+      "nodes": [],
+      "api": [],
+      "copy_state": null,
+      "persistence": []
+    },
+    {
+      "name": "WorkflowTimer",
+      "official_name": "Workflow Timer",
+      "kind": "frontend_only",
+      "backend_module": null,
+      "documentation": "docs/extensions/workflow_timer.md",
+      "web_entry": "web/WorkflowTimer/workflow_timer.js",
+      "dom_widget_name": "awiw_v3_panel",
+      "feature_dependencies": [],
+      "nodes": [],
+      "frontend_nodes": [
+        {
+          "id": "Anythingwhatiwant_WorkflowTimer",
+          "id_constant": "NODE_ID",
+          "display_name": "Workflow Timer",
+          "display_constant": "NODE_TITLE"
+        }
+      ],
+      "api": [],
+      "copy_state": null,
+      "persistence": [
+        {
+          "kind": "workflow_node_property",
+          "source": "frontend",
+          "key": "elapsed_time_str",
+          "version": null,
+          "fields": [
+            "elapsed_time_str"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GenerationArchive",
+      "official_name": "Generation Archive",
+      "kind": "node",
+      "backend_module": "features.GenerationArchive",
+      "documentation": "docs/nodes/generation_archive.md",
+      "web_entry": "web/GenerationArchive/generation_archive.js",
+      "dom_widget_name": "generation_archive_ui",
+      "feature_dependencies": [
+        "LoRAStudio",
+        "ModelStudio",
+        "NumberSlider",
+        "ImagePreview",
+        "PromptEncoder",
+        "SamplerStudio",
+        "VAEDecodeStudio"
+      ],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_GenerationArchive",
+          "visibility": "public",
+          "display_name": "Generation Archive",
+          "implementation_api": "native_v3",
+          "factory": "nodes.generation_archive:create_generation_archive",
+          "workflow_values": "current_archive_controls_and_optional_wireless_inputs",
+          "inputs": {
+            "required": {
+              "filename_prefix": "STRING",
+              "primary_sampler_id": "STRING",
+              "png_compress_level": "INT",
+              "save_workflow": "BOOLEAN",
+              "save_parameters": "BOOLEAN",
+              "image_format": {
+                "combo": [
+                  "png",
+                  "jpeg",
+                  "webp"
+                ]
+              },
+              "jpeg_quality": "INT",
+              "webp_quality": "INT",
+              "webp_lossless": "BOOLEAN",
+              "keep_lora_tags": "BOOLEAN",
+              "show_lora_strengths": "BOOLEAN"
+            },
+            "optional": {
+              "images": "IMAGE",
+              "positive_prompt": "STRING",
+              "negative_prompt": "STRING"
+            },
+            "hidden": {
+              "prompt": "PROMPT",
+              "dynprompt": "DYNPROMPT",
+              "extra_pnginfo": "EXTRA_PNGINFO",
+              "unique_id": "UNIQUE_ID"
+            },
+            "socketless": [
+              "filename_prefix",
+              "primary_sampler_id",
+              "png_compress_level",
+              "save_workflow",
+              "save_parameters",
+              "image_format",
+              "jpeg_quality",
+              "webp_quality",
+              "webp_lossless",
+              "keep_lora_tags",
+              "show_lora_strengths"
+            ],
+            "force_input": [
+              "images",
+              "positive_prompt",
+              "negative_prompt"
+            ],
+            "advanced": [
+              "primary_sampler_id",
+              "png_compress_level",
+              "jpeg_quality",
+              "webp_quality",
+              "webp_lossless",
+              "keep_lora_tags",
+              "show_lora_strengths"
+            ]
+          },
+          "outputs": {
+            "types": [],
+            "names": []
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Image",
+          "output_node": true,
+          "accept_all_inputs": true,
+          "module": "nodes.generation_archive",
+          "factory_name": "create_generation_archive"
+        }
+      ],
+      "api": [],
+      "copy_state": null,
+      "persistence": [
+        {
+          "kind": "runtime_snapshot",
+          "source": "backend",
+          "key": "anythingwhatiwant_runtime_v1",
+          "key_constant": "RUNTIME_METADATA_KEY",
+          "version": 1,
+          "version_constant": "RUNTIME_SCHEMA_VERSION"
+        },
+        {
+          "kind": "archive_metadata",
+          "source": "backend",
+          "key": "anythingwhatiwant_generation_archive",
+          "key_constant": "ARCHIVE_METADATA_KEY",
+          "version": 1,
+          "version_constant": "ARCHIVE_SCHEMA_VERSION"
+        },
+        {
+          "kind": "model_hash_cache",
+          "source": "backend",
+          "key": "model_hash_cache.json",
+          "version": 1,
+          "version_constant": "HASH_CACHE_VERSION",
+          "fields": [
+            "version",
+            "files"
+          ],
+          "record_fields": [
+            "size",
+            "mtime_ns",
+            "sha256"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "WorkflowTimerHUD",
+      "official_name": "Workflow Timer HUD",
+      "kind": "frontend_only",
+      "backend_module": null,
+      "documentation": "docs/extensions/workflow_timer_hud.md",
+      "web_entry": "web/WorkflowTimerHUD/workflow_timer_hud.js",
+      "dom_widget_name": null,
+      "feature_dependencies": [],
+      "nodes": [],
+      "api": [],
+      "copy_state": null,
+      "persistence": []
+    },
+    {
+      "name": "GroupBypassControl",
+      "official_name": "Group Bypass Control",
+      "kind": "frontend_only",
+      "backend_module": null,
+      "documentation": "docs/extensions/group_bypass_control.md",
+      "web_entry": "web/GroupBypassControl/group_bypass_control.js",
+      "dom_widget_name": "awiw_v3_panel",
+      "feature_dependencies": [],
+      "nodes": [],
+      "frontend_nodes": [
+        {
+          "id": "Anythingwhatiwant_GroupBypassControl",
+          "id_constant": "NODE_TYPE",
+          "display_name": "Group Bypass Control",
+          "display_constant": "NODE_TITLE"
+        }
+      ],
+      "api": [],
+      "copy_state": null,
+      "persistence": [
+        {
+          "kind": "workflow_node_property",
+          "source": "frontend",
+          "key": "awiw_group_bypass_control_sort",
+          "key_constant": "PROPERTY_SORT",
+          "version": null
+        },
+        {
+          "kind": "workflow_node_property",
+          "source": "frontend",
+          "key": "awiw_group_bypass_control_filter",
+          "key_constant": "PROPERTY_FILTER",
+          "version": null
+        },
+        {
+          "kind": "workflow_node_property",
+          "source": "frontend",
+          "key": "awiw_group_bypass_control_config_open",
+          "key_constant": "PROPERTY_CONFIG_OPEN",
+          "version": null
+        }
+      ]
+    },
+    {
+      "name": "ModelStudio",
+      "official_name": "Model Studio",
+      "kind": "node",
+      "backend_module": "features.ModelStudio",
+      "documentation": "docs/nodes/model_studio.md",
+      "web_entry": "web/ModelStudio/model_studio.js",
+      "dom_widget_name": "model_studio_ui",
+      "feature_dependencies": [],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_ModelStudio",
+          "visibility": "public",
+          "display_name": "Model Studio",
+          "implementation_api": "native_v3",
+          "factory": "nodes.model_studio:create_model_studio",
+          "frontend": "web/ModelStudio/model_studio.js",
+          "workflow_values": "preset_id_plus_concrete_inputs",
+          "inputs": {
+            "required": {
+              "preset_id": {
+                "combo": "dynamic",
+                "value_type": "STRING",
+                "required_choices": [
+                  "manual"
+                ]
+              },
+              "source_kind": {
+                "combo": [
+                  "checkpoint",
+                  "diffusion"
+                ]
+              },
+              "checkpoint_name": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "diffusion_name": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "clip_mode": {
+                "combo": [
+                  "embedded",
+                  "single",
+                  "dual"
+                ]
+              },
+              "clip_name1": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "clip_name2": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "vae_mode": {
+                "combo": [
+                  "embedded",
+                  "external"
+                ]
+              },
+              "vae_name": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "weight_dtype": {
+                "combo": "dynamic",
+                "value_type": "STRING",
+                "required_choices": [
+                  "default"
+                ]
+              },
+              "clip_type": {
+                "combo": "dynamic",
+                "value_type": "STRING",
+                "required_choices": [
+                  "stable_diffusion"
+                ]
+              },
+              "clip_device": {
+                "combo": "dynamic",
+                "value_type": "STRING",
+                "required_choices": [
+                  "default"
+                ]
+              },
+              "context_channel": {
+                "combo": [
+                  "main",
+                  "refiner",
+                  "upscale",
+                  "custom"
+                ]
+              },
+              "custom_channel": "STRING",
+              "secondary_diffusion_name": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "preset_name": "STRING"
+            },
+            "optional": {},
+            "hidden": {},
+            "socketless": [
+              "preset_id",
+              "source_kind",
+              "checkpoint_name",
+              "diffusion_name",
+              "clip_mode",
+              "clip_name1",
+              "clip_name2",
+              "vae_mode",
+              "vae_name",
+              "weight_dtype",
+              "clip_type",
+              "clip_device",
+              "context_channel",
+              "custom_channel",
+              "secondary_diffusion_name",
+              "preset_name"
+            ],
+            "force_input": [],
+            "advanced": [
+              "weight_dtype",
+              "clip_type",
+              "clip_device",
+              "context_channel",
+              "custom_channel",
+              "secondary_diffusion_name",
+              "preset_name"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "MODEL",
+              "CLIP",
+              "VAE",
+              "MODEL"
+            ],
+            "names": [
+              "model",
+              "clip",
+              "vae",
+              "unconditional_model"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Model",
+          "output_node": false,
+          "module": "nodes.model_studio",
+          "factory_name": "create_model_studio"
+        }
+      ],
+      "api_constant": "API_BASE",
+      "api": [
+        {
+          "method": "GET",
+          "path": "/anythingwhatiwant/model-studio"
+        },
+        {
+          "method": "POST",
+          "path": "/anythingwhatiwant/model-studio/presets"
+        },
+        {
+          "method": "DELETE",
+          "path": "/anythingwhatiwant/model-studio/presets"
+        }
+      ],
+      "copy_state": null,
+      "persistence": [
+        {
+          "kind": "model_bundle_library",
+          "source": "backend",
+          "version": 1,
+          "version_constant": "DOCUMENT_VERSION",
+          "default_document_function": "_empty_document",
+          "fields": [
+            "version",
+            "recent",
+            "presets"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "NodePocket",
+      "official_name": "Node Pocket",
+      "kind": "frontend_only",
+      "backend_module": null,
+      "documentation": "docs/extensions/node_pocket.md",
+      "web_entry": "web/NodePocket/node_pocket.js",
+      "dom_widget_name": null,
+      "feature_dependencies": [],
+      "nodes": [],
+      "api": [],
+      "copy_state": null,
+      "persistence": [
+        {
+          "kind": "workflow_node_property",
+          "source": "frontend",
+          "key": "__awiwNodePocket",
+          "key_constant": "META_KEY",
+          "version": 1,
+          "version_constant": "META_VERSION",
+          "fields": [
+            "version",
+            "pocketId",
+            "index",
+            "count",
+            "label",
+            "tone",
+            "pocketPos",
+            "original"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "NumberSlider",
+      "official_name": "Number Slider",
+      "kind": "node",
+      "backend_module": "features.NumberSlider",
+      "documentation": "docs/nodes/number_slider.md",
+      "web_entry": "web/NumberSlider/number_slider.js",
+      "dom_widget_name": "number_slider_ui",
+      "feature_dependencies": [],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_NumberSlider",
+          "visibility": "public",
+          "display_name": "Number Slider",
+          "implementation_api": "native_v3",
+          "factory": "nodes.number_slider:create_number_slider",
+          "workflow_values": "serialized_concrete_inputs",
+          "inputs": {
+            "required": {
+              "is_int": "BOOLEAN",
+              "randomize": "BOOLEAN",
+              "value": "FLOAT",
+              "min_value": "FLOAT",
+              "max_value": "FLOAT",
+              "precision": "INT",
+              "step": "FLOAT"
+            },
+            "optional": {},
+            "hidden": {
+              "extra_pnginfo": "EXTRA_PNGINFO",
+              "unique_id": "UNIQUE_ID"
+            },
+            "socketless": [
+              "is_int",
+              "randomize",
+              "value",
+              "min_value",
+              "max_value",
+              "precision",
+              "step"
+            ],
+            "force_input": []
+          },
+          "outputs": {
+            "types": [
+              "FLOAT,INT"
+            ],
+            "names": [
+              "number"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Values",
+          "output_node": false,
+          "module": "nodes.number_slider",
+          "factory_name": "create_number_slider"
+        }
+      ],
+      "api": [],
+      "copy_state": null,
+      "persistence": []
+    },
+    {
+      "name": "PromptCardLibrary",
+      "official_name": "Prompt Card Library",
+      "kind": "node",
+      "backend_module": "features.PromptCardLibrary",
+      "documentation": "docs/nodes/prompt_card_library.md",
+      "web_entry": "web/PromptCardLibrary/prompt_card_library.js",
+      "dom_widget_name": "prompt_card_library_ui",
+      "feature_dependencies": [],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_PromptCardLibrary",
+          "visibility": "public",
+          "display_name": "Prompt Card Library",
+          "implementation_api": "native_v3",
+          "factory": "nodes.prompt_card_library:create_prompt_card_library",
+          "frontend": "web/PromptCardLibrary/prompt_card_library.js",
+          "workflow_values": "serialized_exact_live_card_reference",
+          "inputs": {
+            "required": {
+              "board_id": "STRING",
+              "card_id": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "card_revision": "STRING"
+            },
+            "optional": {},
+            "hidden": {},
+            "socketless": [
+              "board_id",
+              "card_id",
+              "card_revision"
+            ],
+            "force_input": [],
+            "advanced": [
+              "board_id",
+              "card_revision"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "STRING"
+            ],
+            "names": [
+              "text"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Text",
+          "output_node": false,
+          "module": "nodes.prompt_card_library",
+          "factory_name": "create_prompt_card_library"
+        }
+      ],
+      "api_constant": "API_BASE",
+      "api": [
+        {
+          "method": "GET",
+          "path": "/anythingwhatiwant/prompt-boards"
+        },
+        {
+          "method": "GET",
+          "path": "/anythingwhatiwant/prompt-boards/card"
+        },
+        {
+          "method": "POST",
+          "path": "/anythingwhatiwant/prompt-boards/board/save"
+        },
+        {
+          "method": "POST",
+          "path": "/anythingwhatiwant/prompt-boards/board/delete"
+        },
+        {
+          "method": "POST",
+          "path": "/anythingwhatiwant/prompt-boards/card/save"
+        },
+        {
+          "method": "POST",
+          "path": "/anythingwhatiwant/prompt-boards/card/move"
+        },
+        {
+          "method": "POST",
+          "path": "/anythingwhatiwant/prompt-boards/card/delete"
+        },
+        {
+          "method": "POST",
+          "path": "/anythingwhatiwant/prompt-boards/recent"
+        }
+      ],
+      "copy_state": null,
+      "persistence": [
+        {
+          "kind": "prompt_board_library",
+          "source": "backend",
+          "version": 1,
+          "version_constant": "DOCUMENT_VERSION",
+          "default_document_function": "_default_document",
+          "fields": [
+            "version",
+            "recent_board_id",
+            "boards"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PromptCleanup",
+      "official_name": "Prompt Cleanup",
+      "kind": "node",
+      "backend_module": "features.PromptCleanup",
+      "documentation": "docs/nodes/prompt_cleanup.md",
+      "web_entry": "web/PromptCleanup/prompt_cleanup.js",
+      "dom_widget_name": "prompt_cleanup_ui",
+      "feature_dependencies": [],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_PromptCleanup",
+          "visibility": "public",
+          "display_name": "Prompt Cleanup",
+          "implementation_api": "native_v3",
+          "factory": "nodes.prompt_cleanup:create_prompt_cleanup",
+          "workflow_values": "concrete_cleanup_controls",
+          "inputs": {
+            "required": {
+              "text": "STRING",
+              "replacement_rules": "STRING",
+              "match_case": "BOOLEAN",
+              "whole_words": "BOOLEAN",
+              "sort_longest": "BOOLEAN",
+              "newline_mode": {
+                "combo": [
+                  "comma",
+                  "space",
+                  "keep"
+                ]
+              },
+              "normalize_spaces": "BOOLEAN",
+              "clean_commas": "BOOLEAN",
+              "remove_invisible": "BOOLEAN",
+              "unicode_form": {
+                "combo": [
+                  "NFC",
+                  "NFKC",
+                  "off"
+                ]
+              },
+              "trim_edges": "BOOLEAN"
+            },
+            "optional": {},
+            "hidden": {},
+            "socketless": [
+              "replacement_rules",
+              "match_case",
+              "whole_words",
+              "sort_longest",
+              "newline_mode",
+              "normalize_spaces",
+              "clean_commas",
+              "remove_invisible",
+              "unicode_form",
+              "trim_edges"
+            ],
+            "force_input": [
+              "text"
+            ],
+            "advanced": [
+              "replacement_rules",
+              "match_case",
+              "whole_words",
+              "sort_longest",
+              "newline_mode",
+              "normalize_spaces",
+              "clean_commas",
+              "remove_invisible",
+              "unicode_form",
+              "trim_edges"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "STRING"
+            ],
+            "names": [
+              "cleaned_text"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Text",
+          "output_node": false,
+          "module": "nodes.prompt_cleanup",
+          "factory_name": "create_prompt_cleanup"
+        }
+      ],
+      "api": [],
+      "copy_state": null,
+      "persistence": []
+    },
+    {
+      "name": "PromptGenerator",
+      "official_name": "Prompt Generator",
+      "kind": "node",
+      "backend_module": "features.PromptGenerator",
+      "documentation": "docs/nodes/prompt_generator.md",
+      "web_entry": "web/PromptGenerator/prompt_generator.js",
+      "dom_widget_name": "prompt_generator_ui",
+      "feature_dependencies": [
+        "SeedMemory",
+        "SystemPromptLibrary"
+      ],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_PromptGenerator",
+          "visibility": "public",
+          "display_name": "Prompt Generator",
+          "implementation_api": "native_v3",
+          "factory": "nodes.prompt_generator:create_prompt_generator",
+          "workflow_values": "concrete_prompt_controls_and_native_expansion",
+          "inputs": {
+            "required": {
+              "mode": {
+                "combo": [
+                  "generate",
+                  "direct"
+                ]
+              },
+              "clip_name": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "clip_type": {
+                "combo": "dynamic",
+                "value_type": "STRING",
+                "required_choices": [
+                  "krea2"
+                ]
+              },
+              "device": {
+                "combo": [
+                  "default",
+                  "cpu"
+                ]
+              },
+              "max_length": "INT",
+              "sampling_enabled": "BOOLEAN",
+              "temperature": "FLOAT",
+              "top_k": "INT",
+              "top_p": "FLOAT",
+              "min_p": "FLOAT",
+              "repetition_penalty": "FLOAT",
+              "seed_value": "INT",
+              "presence_penalty": "FLOAT",
+              "thinking": "BOOLEAN",
+              "use_default_template": "BOOLEAN",
+              "strip_reasoning": "BOOLEAN",
+              "trim_output": "BOOLEAN",
+              "cleanup_output": "BOOLEAN",
+              "replacement_rules": "STRING",
+              "match_case": "BOOLEAN",
+              "whole_words": "BOOLEAN",
+              "sort_longest": "BOOLEAN",
+              "newline_mode": {
+                "combo": [
+                  "comma",
+                  "space",
+                  "keep"
+                ]
+              },
+              "normalize_spaces": "BOOLEAN",
+              "clean_commas": "BOOLEAN",
+              "remove_invisible": "BOOLEAN",
+              "unicode_form": {
+                "combo": [
+                  "NFC",
+                  "NFKC",
+                  "off"
+                ]
+              },
+              "trim_edges": "BOOLEAN",
+              "provider": {
+                "combo": [
+                  "builtin",
+                  "ollama"
+                ]
+              },
+              "ollama_model": "STRING"
+            },
+            "optional": {
+              "system_prompt": "STRING",
+              "user_prompt": "STRING",
+              "seed": "INT"
+            },
+            "hidden": {
+              "extra_pnginfo": "EXTRA_PNGINFO",
+              "unique_id": "UNIQUE_ID"
+            },
+            "socketless": [
+              "mode",
+              "clip_name",
+              "clip_type",
+              "device",
+              "max_length",
+              "sampling_enabled",
+              "temperature",
+              "top_k",
+              "top_p",
+              "min_p",
+              "repetition_penalty",
+              "seed_value",
+              "presence_penalty",
+              "thinking",
+              "use_default_template",
+              "strip_reasoning",
+              "trim_output",
+              "cleanup_output",
+              "replacement_rules",
+              "match_case",
+              "whole_words",
+              "sort_longest",
+              "newline_mode",
+              "normalize_spaces",
+              "clean_commas",
+              "remove_invisible",
+              "unicode_form",
+              "trim_edges",
+              "provider",
+              "ollama_model"
+            ],
+            "force_input": [
+              "system_prompt",
+              "user_prompt",
+              "seed"
+            ],
+            "control_after_generate": [
+              "seed_value"
+            ],
+            "advanced": [
+              "device",
+              "sampling_enabled",
+              "temperature",
+              "top_k",
+              "top_p",
+              "min_p",
+              "repetition_penalty",
+              "presence_penalty",
+              "use_default_template",
+              "strip_reasoning",
+              "trim_output",
+              "replacement_rules",
+              "match_case",
+              "whole_words",
+              "sort_longest",
+              "newline_mode",
+              "normalize_spaces",
+              "clean_commas",
+              "remove_invisible",
+              "unicode_form",
+              "trim_edges"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "STRING"
+            ],
+            "names": [
+              "prompt"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Text",
+          "output_node": false,
+          "expandable": true,
+          "module": "nodes.prompt_generator",
+          "factory_name": "create_prompt_generator"
+        },
+        {
+          "id": "Anythingwhatiwant_PromptGeneratorFinalize",
+          "visibility": "internal",
+          "display_name": "Prompt Generator Finalize",
+          "implementation_api": "native_v3",
+          "factory": "nodes.prompt_generator:create_prompt_generator_finalizer",
+          "inputs": {
+            "required": {
+              "generated_text": "STRING",
+              "user_prompt": "STRING",
+              "strip_reasoning": "BOOLEAN",
+              "trim_output": "BOOLEAN",
+              "cleanup_output": "BOOLEAN",
+              "replacement_rules": "STRING",
+              "match_case": "BOOLEAN",
+              "whole_words": "BOOLEAN",
+              "sort_longest": "BOOLEAN",
+              "newline_mode": {
+                "combo": [
+                  "comma",
+                  "space",
+                  "keep"
+                ]
+              },
+              "normalize_spaces": "BOOLEAN",
+              "clean_commas": "BOOLEAN",
+              "remove_invisible": "BOOLEAN",
+              "unicode_form": {
+                "combo": [
+                  "NFC",
+                  "NFKC",
+                  "off"
+                ]
+              },
+              "trim_edges": "BOOLEAN",
+              "default_system_used": "BOOLEAN",
+              "seed": "INT",
+              "seed_source": {
+                "combo": [
+                  "local",
+                  "linked"
+                ]
+              },
+              "parent_unique_id": "STRING"
+            },
+            "optional": {},
+            "hidden": {
+              "extra_pnginfo": "EXTRA_PNGINFO"
+            },
+            "socketless": [],
+            "force_input": [
+              "generated_text"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "STRING"
+            ],
+            "names": [
+              "prompt"
+            ]
+          },
+          "function": "execute",
+          "category": "_internal/Anythingwhatiwant",
+          "output_node": false,
+          "dev_only": true,
+          "module": "nodes.prompt_generator",
+          "factory_name": "create_prompt_generator_finalizer"
+        }
+      ],
+      "api": [
+        {
+          "method": "GET",
+          "path": "/anythingwhatiwant/prompt-generator/ai/status"
+        }
+      ],
+      "copy_state": {
+        "key": "awiw_prompt_generator_state",
+        "version": 1,
+        "fields": [
+          "version",
+          "last_execution",
+          "layout"
+        ],
+        "optional_fields": [
+          "layout"
+        ],
+        "nullable_fields": [
+          "last_execution"
+        ],
+        "nested_fields": {
+          "last_execution": [
+            "value",
+            "preview",
+            "status",
+            "length",
+            "seed",
+            "seedSource",
+            "fallback",
+            "reasoningRemoved",
+            "cleanupEnabled",
+            "cleanupBefore",
+            "cleanupAfter",
+            "cleanupChanged",
+            "cleanupReplacements",
+            "cleanupInvisibleRemoved",
+            "cleanupRules",
+            "defaultSystemUsed",
+            "truncated",
+            "signature",
+            "stale"
+          ]
+        }
+      },
+      "persistence": [],
+      "api_constant": "AI_STATUS_ROUTE"
+    },
+    {
+      "name": "PromptCombiner",
+      "official_name": "Prompt Combiner",
+      "kind": "node",
+      "backend_module": "features.PromptCombiner",
+      "documentation": "docs/nodes/prompt_combiner.md",
+      "web_entry": "web/PromptCombiner/prompt_combiner.js",
+      "dom_widget_name": "prompt_combiner_ui",
+      "feature_dependencies": [
+        "PromptCleanup"
+      ],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_PromptCombiner",
+          "visibility": "public",
+          "display_name": "Prompt Combiner",
+          "implementation_api": "native_v3",
+          "factory": "nodes.prompt_combiner:create_prompt_combiner",
+          "workflow_values": "native_autogrow_text_inputs_and_concrete_cleanup_controls",
+          "inputs": {
+            "required": {
+              "separator_mode": {
+                "combo": [
+                  "comma",
+                  "space",
+                  "newline",
+                  "custom"
+                ]
+              },
+              "custom_separator": "STRING",
+              "skip_empty": "BOOLEAN",
+              "replacement_rules": "STRING",
+              "match_case": "BOOLEAN",
+              "whole_words": "BOOLEAN",
+              "sort_longest": "BOOLEAN",
+              "newline_mode": {
+                "combo": [
+                  "comma",
+                  "space",
+                  "keep"
+                ]
+              },
+              "normalize_spaces": "BOOLEAN",
+              "clean_commas": "BOOLEAN",
+              "remove_invisible": "BOOLEAN",
+              "unicode_form": {
+                "combo": [
+                  "NFC",
+                  "NFKC",
+                  "off"
+                ]
+              },
+              "trim_edges": "BOOLEAN"
+            },
+            "optional": {
+              "texts": {
+                "autogrow": {
+                  "template_type": "STRING",
+                  "names": "text_1..text_100",
+                  "min": 2,
+                  "max": 100,
+                  "optional": true,
+                  "force_input": true
+                }
+              }
+            },
+            "hidden": {},
+            "socketless": [
+              "separator_mode",
+              "custom_separator",
+              "skip_empty",
+              "replacement_rules",
+              "match_case",
+              "whole_words",
+              "sort_longest",
+              "newline_mode",
+              "normalize_spaces",
+              "clean_commas",
+              "remove_invisible",
+              "unicode_form",
+              "trim_edges"
+            ],
+            "force_input": [],
+            "advanced": [
+              "replacement_rules",
+              "match_case",
+              "whole_words",
+              "sort_longest",
+              "newline_mode",
+              "normalize_spaces",
+              "clean_commas",
+              "remove_invisible",
+              "unicode_form",
+              "trim_edges"
+            ],
+            "dynamic_optional": {
+              "pattern_constant": "_TEXT_INPUT_PATTERN",
+              "pattern": "^text_(\\d+)$",
+              "probe": "text_999",
+              "type": "STRING",
+              "force_input": true,
+              "via": "accept_all_inputs"
+            }
+          },
+          "outputs": {
+            "types": [
+              "STRING"
+            ],
+            "names": [
+              "prompt"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Text",
+          "output_node": false,
+          "accept_all_inputs": true,
+          "module": "nodes.prompt_combiner",
+          "factory_name": "create_prompt_combiner"
+        }
+      ],
+      "api": [],
+      "copy_state": null,
+      "persistence": []
+    },
+    {
+      "name": "ImagePreview",
+      "official_name": "Image Preview",
+      "kind": "node",
+      "backend_module": "features.ImagePreview",
+      "documentation": "docs/nodes/image_preview.md",
+      "web_entry": "web/ImagePreview/image_preview.js",
+      "dom_widget_name": "image_preview_ui",
+      "feature_dependencies": [
+        "VAEDecodeStudio",
+        "GenerationArchive"
+      ],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_ImagePreview",
+          "visibility": "public",
+          "display_name": "Image Preview",
+          "implementation_api": "native_v3",
+          "factory": "nodes.image_preview:create_image_preview",
+          "workflow_values": "optional_current_image_input",
+          "inputs": {
+            "required": {},
+            "optional": {
+              "images": "IMAGE"
+            },
+            "hidden": {
+              "prompt": "PROMPT",
+              "dynprompt": "DYNPROMPT",
+              "extra_pnginfo": "EXTRA_PNGINFO",
+              "unique_id": "UNIQUE_ID"
+            },
+            "socketless": [],
+            "force_input": [
+              "images"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "IMAGE"
+            ],
+            "names": [
+              "image"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Image",
+          "output_node": true,
+          "module": "nodes.image_preview",
+          "factory_name": "create_image_preview"
+        }
+      ],
+      "api": [],
+      "copy_state": null,
+      "persistence": []
+    },
+    {
+      "name": "ResolutionStudio",
+      "official_name": "Resolution Studio",
+      "kind": "node",
+      "backend_module": "features.ResolutionStudio",
+      "documentation": "docs/nodes/resolution_studio.md",
+      "web_entry": "web/ResolutionStudio/resolution_studio.js",
+      "dom_widget_name": "resolution_studio_ui",
+      "feature_dependencies": [],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_ResolutionStudio",
+          "visibility": "public",
+          "display_name": "Resolution Studio",
+          "implementation_api": "native_v3",
+          "factory": "nodes.resolution_studio:create_resolution_studio",
+          "frontend": "web/ResolutionStudio/resolution_studio.js",
+          "workflow_values": "preset_name_plus_concrete_dimensions",
+          "inputs": {
+            "required": {
+              "mode": {
+                "combo": [
+                  "preset",
+                  "custom"
+                ]
+              },
+              "preset": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "custom_width": "INT",
+              "custom_height": "INT",
+              "alignment": {
+                "combo": [
+                  "off",
+                  "8",
+                  "16",
+                  "32",
+                  "64"
+                ]
+              },
+              "swapped": "BOOLEAN",
+              "aspect_ratio": {
+                "combo": [
+                  "square_1_1",
+                  "portrait_2_3",
+                  "portrait_3_4",
+                  "portrait_4_5",
+                  "portrait_9_16",
+                  "landscape_3_2",
+                  "landscape_4_3",
+                  "landscape_5_4",
+                  "wide_16_9",
+                  "portrait_1_2",
+                  "portrait_5_7",
+                  "landscape_7_5",
+                  "wide_2_1",
+                  "ultrawide_21_9"
+                ]
+              },
+              "draft_name": "STRING",
+              "output_scale": {
+                "combo": [
+                  "base",
+                  "2x",
+                  "3x",
+                  "4x"
+                ]
+              },
+              "resize_policy": {
+                "combo": [
+                  "downscale_only",
+                  "allow_enlarge"
+                ]
+              },
+              "resize_fit": {
+                "combo": [
+                  "center_crop",
+                  "stretch"
+                ]
+              }
+            },
+            "optional": {
+              "image": "IMAGE"
+            },
+            "hidden": {},
+            "socketless": [
+              "mode",
+              "preset",
+              "custom_width",
+              "custom_height",
+              "alignment",
+              "swapped",
+              "aspect_ratio",
+              "draft_name",
+              "output_scale",
+              "resize_policy",
+              "resize_fit"
+            ],
+            "force_input": [],
+            "advanced": [
+              "alignment",
+              "aspect_ratio",
+              "draft_name",
+              "resize_policy",
+              "resize_fit"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "INT",
+              "INT",
+              "IMAGE"
+            ],
+            "names": [
+              "width",
+              "height",
+              "resized_image"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Values",
+          "output_node": false,
+          "module": "nodes.resolution_studio",
+          "factory_name": "create_resolution_studio"
+        }
+      ],
+      "api_constant": "API_BASE",
+      "api": [
+        {
+          "method": "GET",
+          "path": "/anythingwhatiwant/resolution-presets"
+        },
+        {
+          "method": "POST",
+          "path": "/anythingwhatiwant/resolution-presets/save"
+        },
+        {
+          "method": "POST",
+          "path": "/anythingwhatiwant/resolution-presets/delete"
+        },
+        {
+          "method": "POST",
+          "path": "/anythingwhatiwant/resolution-presets/recent"
+        }
+      ],
+      "copy_state": null,
+      "persistence": [
+        {
+          "kind": "resolution_preset_library",
+          "source": "backend",
+          "version": 2,
+          "default_document_function": "_default_document",
+          "fields": [
+            "version",
+            "recent",
+            "presets"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SamplerStudio",
+      "official_name": "Sampler Studio",
+      "kind": "node",
+      "backend_module": "features.SamplerStudio",
+      "documentation": "docs/nodes/sampler_studio.md",
+      "web_entry": "web/SamplerStudio/sampler_studio.js",
+      "dom_widget_name": "sampler_studio_ui",
+      "feature_dependencies": [
+        "ModelStudio",
+        "SeedMemory"
+      ],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_SamplerStudio",
+          "visibility": "public",
+          "display_name": "Sampler Studio",
+          "implementation_api": "native_v3",
+          "factory": "nodes.sampler_studio:create_sampler_studio",
+          "frontend": "web/SamplerStudio/sampler_studio.js",
+          "workflow_values": "preset_id_plus_concrete_sampler_recipe",
+          "inputs": {
+            "required": {
+              "model": "MODEL",
+              "positive": "CONDITIONING",
+              "negative": "CONDITIONING",
+              "latent_image": "LATENT",
+              "seed_value": "INT",
+              "mode": {
+                "combo": [
+                  "auto",
+                  "preset",
+                  "custom"
+                ]
+              },
+              "preset": {
+                "combo": "dynamic",
+                "value_type": "STRING",
+                "required_choices": [
+                  "builtin:comfy-default"
+                ]
+              },
+              "steps": "INT",
+              "cfg": "FLOAT",
+              "sampler_name": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "scheduler": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "denoise": "FLOAT",
+              "preview_enabled": "BOOLEAN",
+              "preset_name": "STRING"
+            },
+            "optional": {
+              "seed": "INT"
+            },
+            "hidden": {
+              "extra_pnginfo": "EXTRA_PNGINFO",
+              "unique_id": "UNIQUE_ID"
+            },
+            "socketless": [
+              "seed_value",
+              "mode",
+              "preset",
+              "steps",
+              "cfg",
+              "sampler_name",
+              "scheduler",
+              "denoise",
+              "preview_enabled",
+              "preset_name"
+            ],
+            "force_input": [
+              "seed"
+            ],
+            "control_after_generate": [
+              "seed_value"
+            ],
+            "advanced": [
+              "preset_name"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "LATENT"
+            ],
+            "names": [
+              "latent"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Sampling",
+          "output_node": false,
+          "module": "nodes.sampler_studio",
+          "factory_name": "create_sampler_studio"
+        }
+      ],
+      "api_constant": "API_BASE",
+      "api": [
+        {
+          "method": "GET",
+          "path": "/anythingwhatiwant/sampler-presets"
+        },
+        {
+          "method": "POST",
+          "path": "/anythingwhatiwant/sampler-presets"
+        },
+        {
+          "method": "DELETE",
+          "path": "/anythingwhatiwant/sampler-presets"
+        }
+      ],
+      "copy_state": null,
+      "persistence": [
+        {
+          "kind": "sampler_preset_library",
+          "source": "backend",
+          "version": 2,
+          "version_constant": "DOCUMENT_VERSION",
+          "default_document_function": "_empty_document",
+          "fields": [
+            "version",
+            "recent",
+            "presets",
+            "bindings",
+            "builtin_overrides"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ImageRefiner",
+      "official_name": "Image Refiner",
+      "kind": "node",
+      "backend_module": "features.ImageRefiner",
+      "documentation": "docs/nodes/image_refiner.md",
+      "web_entry": "web/ImageRefiner/image_refiner.js",
+      "dom_widget_name": "image_refiner_ui",
+      "feature_dependencies": [
+        "ModelStudio",
+        "PromptEncoder",
+        "SeedMemory",
+        "VAEDecodeStudio"
+      ],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_ImageRefiner",
+          "visibility": "public",
+          "display_name": "Image Refiner",
+          "implementation_api": "native_v3",
+          "factory": "nodes.image_refiner:create_image_refiner",
+          "workflow_values": "concrete_prompt_controls_and_native_expansion",
+          "inputs": {
+            "required": {
+              "image": "IMAGE",
+              "model": "MODEL",
+              "positive": "CONDITIONING",
+              "negative": "CONDITIONING",
+              "vae": "VAE",
+              "targets_json": "STRING",
+              "custom_target": "STRING",
+              "detail_mode": {
+                "combo": [
+                  "polish",
+                  "guided_refine",
+                  "object_fix"
+                ]
+              },
+              "sam3_checkpoint": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "threshold": "FLOAT",
+              "refine_iterations": "INT",
+              "max_regions": "INT",
+              "steps": "INT",
+              "cfg": "FLOAT",
+              "sampler_name": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "scheduler": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "denoise": "FLOAT",
+              "guide_size": "INT",
+              "max_size": "INT",
+              "crop_padding": "INT",
+              "mask_grow": "INT",
+              "feather": "INT",
+              "refine_model_source": {
+                "combo": [
+                  "source",
+                  "checkpoint",
+                  "diffusion"
+                ]
+              },
+              "refine_checkpoint": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "refine_diffusion_model": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "refine_weight_dtype": {
+                "combo": [
+                  "default",
+                  "fp8_e4m3fn",
+                  "fp8_e4m3fn_fast",
+                  "fp8_e5m2"
+                ]
+              },
+              "enhance_preview": "BOOLEAN",
+              "sampling_source": {
+                "combo": [
+                  "auto",
+                  "manual"
+                ]
+              },
+              "lotus_model": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "lotus_vae": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "depth_controlnet": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "control_strength": "FLOAT",
+              "control_start": "FLOAT",
+              "control_end": "FLOAT",
+              "polish_strength": "FLOAT",
+              "refine_strength": "FLOAT",
+              "structure_lock": "FLOAT"
+            },
+            "optional": {
+              "seed": "INT"
+            },
+            "hidden": {},
+            "socketless": [
+              "targets_json",
+              "custom_target",
+              "detail_mode",
+              "sam3_checkpoint",
+              "threshold",
+              "refine_iterations",
+              "max_regions",
+              "steps",
+              "cfg",
+              "sampler_name",
+              "scheduler",
+              "denoise",
+              "guide_size",
+              "max_size",
+              "crop_padding",
+              "mask_grow",
+              "feather",
+              "refine_model_source",
+              "refine_checkpoint",
+              "refine_diffusion_model",
+              "refine_weight_dtype",
+              "enhance_preview",
+              "sampling_source",
+              "lotus_model",
+              "lotus_vae",
+              "depth_controlnet",
+              "control_strength",
+              "control_start",
+              "control_end",
+              "polish_strength",
+              "refine_strength",
+              "structure_lock"
+            ],
+            "force_input": [
+              "image",
+              "model",
+              "positive",
+              "negative",
+              "vae",
+              "seed"
+            ],
+            "advanced": [
+              "targets_json",
+              "custom_target",
+              "sam3_checkpoint",
+              "threshold",
+              "refine_iterations",
+              "max_regions",
+              "guide_size",
+              "max_size",
+              "crop_padding",
+              "mask_grow",
+              "feather",
+              "refine_model_source",
+              "refine_checkpoint",
+              "refine_diffusion_model",
+              "refine_weight_dtype",
+              "enhance_preview",
+              "lotus_model",
+              "lotus_vae",
+              "depth_controlnet",
+              "control_strength",
+              "control_start",
+              "control_end"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "IMAGE",
+              "MASK"
+            ],
+            "names": [
+              "image",
+              "mask"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Image",
+          "output_node": false,
+          "expandable": true,
+          "module": "nodes.image_refiner",
+          "factory_name": "create_image_refiner"
+        },
+        {
+          "id": "Anythingwhatiwant_ImageRefinerFinalize",
+          "visibility": "internal",
+          "display_name": "Image Refiner Finalize",
+          "implementation_api": "native_v3",
+          "factory": "nodes.image_refiner:create_image_refiner_finalizer",
+          "inputs": {
+            "required": {
+              "image": "IMAGE",
+              "model": "MODEL",
+              "positive": "CONDITIONING",
+              "negative": "CONDITIONING",
+              "vae": "VAE",
+              "seed": "INT",
+              "detail_mode": {
+                "combo": [
+                  "polish",
+                  "guided_refine",
+                  "object_fix"
+                ]
+              },
+              "targets_json": "STRING",
+              "refinement_label": "STRING",
+              "setup_error": "STRING",
+              "steps": "INT",
+              "cfg": "FLOAT",
+              "sampler_name": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "scheduler": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "denoise": "FLOAT",
+              "enhance_preview": "BOOLEAN",
+              "guide_size": "INT",
+              "max_size": "INT",
+              "crop_padding": "INT",
+              "mask_grow": "INT",
+              "feather": "INT",
+              "max_regions": "INT",
+              "sampling_source": {
+                "combo": [
+                  "auto",
+                  "manual"
+                ]
+              },
+              "polish_strength": "FLOAT",
+              "control_strength": "FLOAT",
+              "control_start": "FLOAT",
+              "control_end": "FLOAT",
+              "refine_strength": "FLOAT",
+              "structure_lock": "FLOAT",
+              "depth_guidance_status": "STRING"
+            },
+            "optional": {
+              "seed_source": {
+                "combo": [
+                  "local",
+                  "linked"
+                ]
+              },
+              "structure_guide": "IMAGE",
+              "control_net": "CONTROL_NET",
+              "detected_masks": "MASK"
+            },
+            "hidden": {},
+            "socketless": [],
+            "force_input": [
+              "image",
+              "model",
+              "positive",
+              "negative",
+              "vae",
+              "structure_guide",
+              "control_net",
+              "detected_masks"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "IMAGE",
+              "MASK"
+            ],
+            "names": [
+              "image",
+              "mask"
+            ]
+          },
+          "function": "execute",
+          "category": "_internal/Anythingwhatiwant",
+          "output_node": false,
+          "dev_only": true,
+          "module": "nodes.image_refiner",
+          "factory_name": "create_image_refiner_finalizer"
+        }
+      ],
+      "api": [],
+      "copy_state": null,
+      "persistence": []
+    },
+    {
+      "name": "SeedMemory",
+      "official_name": "Seed Memory",
+      "kind": "node",
+      "backend_module": "features.SeedMemory",
+      "documentation": "docs/nodes/seed_memory.md",
+      "web_entry": "web/SeedMemory/seed_memory.js",
+      "dom_widget_name": "seed_memory_ui",
+      "feature_dependencies": [],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_SeedMemory",
+          "visibility": "public",
+          "display_name": "Seed Memory",
+          "implementation_api": "native_v3",
+          "factory": "nodes.seed_memory:create_seed_memory",
+          "workflow_values": "serialized_concrete_inputs",
+          "inputs": {
+            "required": {
+              "mode": {
+                "combo": [
+                  "FIXED",
+                  "RANDOM EACH RUN"
+                ]
+              },
+              "seed": "INT"
+            },
+            "optional": {},
+            "hidden": {
+              "prompt": "PROMPT",
+              "extra_pnginfo": "EXTRA_PNGINFO",
+              "unique_id": "UNIQUE_ID"
+            },
+            "socketless": [
+              "mode",
+              "seed"
+            ],
+            "force_input": []
+          },
+          "outputs": {
+            "types": [
+              "INT"
+            ],
+            "names": [
+              "seed"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Values",
+          "output_node": false,
+          "module": "nodes.seed_memory",
+          "factory_name": "create_seed_memory"
+        }
+      ],
+      "api": [],
+      "copy_state": null,
+      "persistence": [
+        {
+          "kind": "workflow_node_property",
+          "source": "frontend",
+          "key": "awiw_seed_memory_state",
+          "key_constant": "BACKEND_STATE_KEY",
+          "version": 1,
+          "fields": [
+            "version",
+            "mode",
+            "seed",
+            "history"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SystemPromptLibrary",
+      "official_name": "System Prompt Library",
+      "kind": "node",
+      "backend_module": "features.SystemPromptLibrary",
+      "documentation": "docs/nodes/system_prompt_library.md",
+      "web_entry": "web/SystemPromptLibrary/system_prompt_library.js",
+      "dom_widget_name": "system_prompt_library_ui",
+      "feature_dependencies": [],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_SystemPromptLibrary",
+          "visibility": "public",
+          "display_name": "System Prompt Library",
+          "implementation_api": "native_v3",
+          "factory": "nodes.system_prompt_library:create_system_prompt_library",
+          "frontend": "web/SystemPromptLibrary/system_prompt_library.js",
+          "workflow_values": "serialized_concrete_prompt_content_snapshot",
+          "inputs": {
+            "required": {
+              "prompt_name": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "prompt_content": "STRING",
+              "prompt_revision": "STRING"
+            },
+            "optional": {},
+            "hidden": {},
+            "socketless": [
+              "prompt_name",
+              "prompt_content",
+              "prompt_revision"
+            ],
+            "force_input": [],
+            "advanced": [
+              "prompt_content",
+              "prompt_revision"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "STRING"
+            ],
+            "names": [
+              "system_prompt"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Text",
+          "output_node": false,
+          "module": "nodes.system_prompt_library",
+          "factory_name": "create_system_prompt_library"
+        }
+      ],
+      "api_constant": "API_BASE",
+      "api": [
+        {
+          "method": "GET",
+          "path": "/anythingwhatiwant/system-prompt-library"
+        },
+        {
+          "method": "GET",
+          "path": "/anythingwhatiwant/system-prompt-library/prompt"
+        },
+        {
+          "method": "POST",
+          "path": "/anythingwhatiwant/system-prompt-library/save"
+        },
+        {
+          "method": "POST",
+          "path": "/anythingwhatiwant/system-prompt-library/delete"
+        },
+        {
+          "method": "POST",
+          "path": "/anythingwhatiwant/system-prompt-library/recent"
+        }
+      ],
+      "copy_state": null,
+      "persistence": [
+        {
+          "kind": "system_prompt_state",
+          "source": "backend",
+          "version": 1,
+          "fields": [
+            "version",
+            "recent_prompt"
+          ]
+        },
+        {
+          "kind": "system_prompt_text_files",
+          "source": "backend",
+          "version": null,
+          "fields": [
+            "name",
+            "utf8_text"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "EmptyLatentStudio",
+      "official_name": "Empty Latent Studio",
+      "kind": "node",
+      "backend_module": "features.EmptyLatentStudio",
+      "documentation": "docs/nodes/empty_latent_studio.md",
+      "web_entry": "web/EmptyLatentStudio/empty_latent_studio.js",
+      "dom_widget_name": "empty_latent_studio_ui",
+      "feature_dependencies": [
+        "ResolutionStudio"
+      ],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_EmptyLatentStudio",
+          "visibility": "public",
+          "display_name": "Empty Latent Studio",
+          "implementation_api": "native_v3",
+          "factory": "nodes.empty_latent_studio:create_empty_latent_studio",
+          "workflow_values": "concrete_dimensions_plus_optional_links",
+          "inputs": {
+            "required": {
+              "mode": {
+                "combo": [
+                  "sampler_auto",
+                  "manual"
+                ]
+              },
+              "family": {
+                "combo": [
+                  "standard_sd",
+                  "sd3_flux1",
+                  "flux2",
+                  "krea2_qwen_wan_image",
+                  "qwen_image_21",
+                  "hunyuan_image",
+                  "rgb_pixel_space"
+                ]
+              },
+              "manual_width": "INT",
+              "manual_height": "INT",
+              "batch_size": "INT"
+            },
+            "optional": {
+              "width": "INT",
+              "height": "INT"
+            },
+            "hidden": {},
+            "socketless": [
+              "mode",
+              "family",
+              "manual_width",
+              "manual_height",
+              "batch_size"
+            ],
+            "force_input": [
+              "width",
+              "height"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "LATENT"
+            ],
+            "names": [
+              "latent"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Latent",
+          "output_node": false,
+          "module": "nodes.empty_latent_studio",
+          "factory_name": "create_empty_latent_studio"
+        }
+      ],
+      "api": [],
+      "copy_state": null,
+      "persistence": []
+    },
+    {
+      "name": "LoRAStudio",
+      "official_name": "LoRA Studio",
+      "kind": "node",
+      "backend_module": "features.LoRAStudio",
+      "documentation": "docs/nodes/lora_studio.md",
+      "web_entry": "web/LoRAStudio/lora_studio.js",
+      "dom_widget_name": "lora_studio_ui",
+      "feature_dependencies": [],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_LoRAStudio",
+          "visibility": "public",
+          "display_name": "LoRA Studio",
+          "implementation_api": "native_v3",
+          "factory": "nodes.lora_studio:create_lora_studio",
+          "workflow_values": "versioned_stack_plus_concrete_single_lora_fallback",
+          "inputs": {
+            "required": {
+              "model": "MODEL",
+              "clip": "CLIP",
+              "lora_name": {
+                "combo": "dynamic",
+                "value_type": "STRING",
+                "required_choices": [
+                  "__awiw_no_lora_selected__"
+                ]
+              },
+              "strength_model": "FLOAT",
+              "strength_clip": "FLOAT",
+              "lora_stack_json": "STRING",
+              "trigger_mode": {
+                "combo": [
+                  "all",
+                  "selected",
+                  "none"
+                ]
+              }
+            },
+            "optional": {},
+            "hidden": {
+              "unique_id": "UNIQUE_ID"
+            },
+            "socketless": [
+              "lora_name",
+              "strength_model",
+              "strength_clip",
+              "lora_stack_json",
+              "trigger_mode"
+            ],
+            "force_input": [],
+            "advanced": [
+              "lora_stack_json"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "MODEL",
+              "CLIP",
+              "STRING"
+            ],
+            "names": [
+              "model",
+              "clip",
+              "lora_prompt"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Model",
+          "output_node": false,
+          "module": "nodes.lora_studio",
+          "factory_name": "create_lora_studio"
+        }
+      ],
+      "api_constant": "ASSET_API_ROUTE",
+      "api": [
+        {
+          "method": "GET",
+          "path": "/anythingwhatiwant/lora-assets"
+        },
+        {
+          "method": "GET",
+          "path": "/anythingwhatiwant/lora-assets/preview"
+        },
+        {
+          "method": "GET",
+          "path": "/anythingwhatiwant/lora-assets/civitai"
+        },
+        {
+          "method": "POST",
+          "path": "/anythingwhatiwant/lora-assets/resolve"
+        }
+      ],
+      "copy_state": null,
+      "persistence": []
+    },
+    {
+      "name": "PromptEncoder",
+      "official_name": "Prompt Encoder",
+      "kind": "node",
+      "backend_module": "features.PromptEncoder",
+      "documentation": "docs/nodes/prompt_encoder.md",
+      "web_entry": "web/PromptEncoder/prompt_encoder.js",
+      "dom_widget_name": "prompt_encoder_ui",
+      "feature_dependencies": [
+        "LoRAStudio",
+        "PromptGenerator"
+      ],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_PromptEncoder",
+          "visibility": "public",
+          "display_name": "Prompt Encoder",
+          "implementation_api": "native_v3",
+          "factory": "nodes.prompt_encoder:create_prompt_encoder",
+          "workflow_values": "concrete_prompt_controls",
+          "inputs": {
+            "required": {
+              "clip": "CLIP",
+              "positive_prompt": "STRING",
+              "negative_prompt": "STRING",
+              "negative_mode": {
+                "combo": [
+                  "normal",
+                  "zero_out"
+                ]
+              },
+              "generator_enabled": "BOOLEAN"
+            },
+            "optional": {
+              "positive_in": "STRING",
+              "negative_in": "STRING",
+              "lora_prompt": "STRING",
+              "lora_prompt_enabled": "BOOLEAN"
+            },
+            "hidden": {},
+            "socketless": [
+              "positive_prompt",
+              "negative_prompt",
+              "negative_mode",
+              "generator_enabled",
+              "lora_prompt_enabled"
+            ],
+            "force_input": [
+              "positive_in",
+              "negative_in",
+              "lora_prompt"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "CONDITIONING",
+              "CONDITIONING",
+              "STRING",
+              "STRING"
+            ],
+            "names": [
+              "positive",
+              "negative",
+              "positive_text",
+              "negative_text"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Conditioning",
+          "output_node": false,
+          "module": "nodes.prompt_encoder",
+          "factory_name": "create_prompt_encoder"
+        }
+      ],
+      "api": [],
+      "copy_state": null,
+      "persistence": []
+    },
+    {
+      "name": "AnyValueToText",
+      "official_name": "Any Value to Text",
+      "kind": "node",
+      "backend_module": "features.AnyValueToText",
+      "documentation": "docs/nodes/any_value_to_text.md",
+      "web_entry": "web/AnyValueToText/any_value_to_text.js",
+      "dom_widget_name": "any_value_to_text_ui",
+      "feature_dependencies": [],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_AnyValueToText",
+          "visibility": "public",
+          "display_name": "Any Value to Text",
+          "implementation_api": "native_v3",
+          "factory": "nodes.any_value_to_text:create_any_value_to_text",
+          "workflow_values": "serialized_concrete_inputs",
+          "inputs": {
+            "required": {
+              "last_value": "STRING"
+            },
+            "optional": {
+              "source": "*"
+            },
+            "hidden": {
+              "extra_pnginfo": "EXTRA_PNGINFO",
+              "unique_id": "UNIQUE_ID",
+              "prompt": "PROMPT"
+            },
+            "socketless": [
+              "last_value"
+            ],
+            "force_input": [
+              "source"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "STRING"
+            ],
+            "names": [
+              "text"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Text",
+          "output_node": true,
+          "module": "nodes.any_value_to_text",
+          "factory_name": "create_any_value_to_text"
+        }
+      ],
+      "api": [],
+      "copy_state": {
+        "key": "awiw_any_value_to_text_state",
+        "version": 1,
+        "fields": [
+          "version",
+          "values",
+          "has_value",
+          "value_type",
+          "truncated"
+        ],
+        "nested_fields": {
+          "values": [
+            "last_value"
+          ]
+        }
+      },
+      "persistence": [
+        {
+          "kind": "runtime_snapshot",
+          "source": "backend",
+          "key": "anythingwhatiwant_runtime_v1",
+          "key_constant": "RUNTIME_METADATA_KEY",
+          "version": 1,
+          "version_constant": "RUNTIME_SCHEMA_VERSION"
+        }
+      ]
+    },
+    {
+      "name": "MultilineText",
+      "official_name": "Multiline Text",
+      "kind": "node",
+      "backend_module": "features.MultilineText",
+      "documentation": "docs/nodes/multiline_text.md",
+      "web_entry": "web/MultilineText/multiline_text.js",
+      "dom_widget_name": "multiline_text_ui",
+      "feature_dependencies": [],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_MultilineText",
+          "visibility": "public",
+          "display_name": "Multiline Text",
+          "implementation_api": "native_v3",
+          "factory": "nodes.multiline_text:create_multiline_text",
+          "workflow_values": "serialized_local_text_with_optional_link_override",
+          "inputs": {
+            "required": {
+              "text": "STRING"
+            },
+            "optional": {
+              "text_in": "STRING"
+            },
+            "hidden": {},
+            "socketless": [
+              "text"
+            ],
+            "force_input": [
+              "text_in"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "STRING"
+            ],
+            "names": [
+              "text"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Text",
+          "output_node": false,
+          "module": "nodes.multiline_text",
+          "factory_name": "create_multiline_text"
+        }
+      ],
+      "api": [],
+      "copy_state": null,
+      "persistence": []
+    },
+    {
+      "name": "VAEDecodeStudio",
+      "official_name": "VAE Decode Studio",
+      "kind": "node",
+      "backend_module": "features.VAEDecodeStudio",
+      "documentation": "docs/nodes/vae_decode_studio.md",
+      "web_entry": "web/VAEDecodeStudio/vae_decode_studio.js",
+      "dom_widget_name": "vae_decode_studio_ui",
+      "feature_dependencies": [],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_VAEDecodeStudio",
+          "visibility": "public",
+          "display_name": "VAE Decode Studio",
+          "implementation_api": "native_v3",
+          "factory": "nodes.vae_decode_studio:create_vae_decode_studio",
+          "workflow_values": "concrete_decode_controls",
+          "inputs": {
+            "required": {
+              "samples": "LATENT",
+              "vae": "VAE",
+              "decode_mode": {
+                "combo": [
+                  "auto",
+                  "tiled"
+                ]
+              },
+              "tile_size": "INT",
+              "overlap": "INT",
+              "temporal_size": "INT",
+              "temporal_overlap": "INT"
+            },
+            "optional": {},
+            "hidden": {},
+            "socketless": [
+              "decode_mode",
+              "tile_size",
+              "overlap",
+              "temporal_size",
+              "temporal_overlap"
+            ],
+            "force_input": [],
+            "advanced": [
+              "tile_size",
+              "overlap",
+              "temporal_size",
+              "temporal_overlap"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "IMAGE"
+            ],
+            "names": [
+              "image"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Image",
+          "output_node": false,
+          "module": "nodes.vae_decode_studio",
+          "factory_name": "create_vae_decode_studio"
+        }
+      ],
+      "api": [],
+      "copy_state": null,
+      "persistence": []
+    },
+    {
+      "name": "UpscaleStudio",
+      "official_name": "Upscale Studio",
+      "kind": "node",
+      "backend_module": "features.UpscaleStudio",
+      "documentation": "docs/nodes/upscale_studio.md",
+      "web_entry": "web/UpscaleStudio/upscale_studio.js",
+      "dom_widget_name": "upscale_studio_ui",
+      "feature_dependencies": [
+        "ImageRefiner",
+        "VAEDecodeStudio"
+      ],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_UpscaleStudio",
+          "visibility": "public",
+          "display_name": "Upscale Studio",
+          "implementation_api": "native_v3",
+          "factory": "nodes.upscale_studio:create_upscale_studio",
+          "workflow_values": "concrete_inputs_and_native_expansion",
+          "inputs": {
+            "required": {
+              "image": "IMAGE",
+              "backend": {
+                "combo": [
+                  "auto",
+                  "core",
+                  "external"
+                ]
+              },
+              "core_model": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "core_vae": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "external_model": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "external_vae": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "scale_mode": {
+                "combo": [
+                  "2x",
+                  "4x",
+                  "custom"
+                ]
+              },
+              "custom_scale": "FLOAT",
+              "max_edge": "INT",
+              "steps": "INT",
+              "cfg": "FLOAT",
+              "sampler_name": {
+                "combo": "dynamic",
+                "value_type": "STRING",
+                "required_choices": [
+                  "euler"
+                ]
+              },
+              "scheduler": {
+                "combo": "dynamic",
+                "value_type": "STRING",
+                "required_choices": [
+                  "simple"
+                ]
+              },
+              "color_correction": {
+                "combo": [
+                  "lab",
+                  "wavelet",
+                  "adain",
+                  "none"
+                ]
+              },
+              "tile_size": "INT",
+              "tile_overlap": "INT",
+              "external_device": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "external_offload_device": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "cache_model": "BOOLEAN",
+              "blocks_to_swap": "INT",
+              "attention_mode": {
+                "combo": "dynamic",
+                "value_type": "STRING",
+                "required_choices": [
+                  "sdpa",
+                  "sageattn_2"
+                ]
+              }
+            },
+            "optional": {
+              "seed_value": "INT",
+              "seed": "INT"
+            },
+            "hidden": {},
+            "socketless": [
+              "backend",
+              "core_model",
+              "core_vae",
+              "external_model",
+              "external_vae",
+              "scale_mode",
+              "custom_scale",
+              "max_edge",
+              "steps",
+              "cfg",
+              "sampler_name",
+              "scheduler",
+              "color_correction",
+              "tile_size",
+              "tile_overlap",
+              "external_device",
+              "external_offload_device",
+              "cache_model",
+              "blocks_to_swap",
+              "attention_mode",
+              "seed_value"
+            ],
+            "force_input": [
+              "image",
+              "seed"
+            ],
+            "advanced": [
+              "external_device",
+              "external_offload_device",
+              "cache_model",
+              "blocks_to_swap",
+              "attention_mode"
+            ]
+          },
+          "outputs": {
+            "types": [
+              "IMAGE"
+            ],
+            "names": [
+              "image"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Image",
+          "output_node": false,
+          "enable_expand": true,
+          "module": "nodes.upscale_studio",
+          "factory_name": "create_upscale_studio"
+        }
+      ],
+      "api": [],
+      "copy_state": null,
+      "persistence": []
+    }
+  ]
+}
