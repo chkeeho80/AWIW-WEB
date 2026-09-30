@@ -1,0 +1,220 @@
+import { createGallery } from './gallery.js';
+import { createModels } from './models.js';
+import { createComponents } from './components.js';
+import { createComponentPreferences, assetLeavesWithComponents } from './component-preferences.js';
+import { createPrompts } from './prompts.js';
+import { createImageComposer } from './composer-image.js';
+import { createVideoComposer } from './composer-video.js';
+import { createMusicComposer } from './composer-music.js';
+import { createRadioComposer } from './composer-radio.js';
+import { createCivitai } from './civitai.js';
+import { createCivitaiStudio } from './civitai-studio.js';
+import { createCivitaiUpdates } from './civitai-updates.js';
+import { createCivitaiCurate } from './civitai-curate.js';
+import { createContentRatingControl } from './civitai-content-ratings.js';
+import { createComfy } from './comfy.js';
+import { createUtilities } from './utilities.js';
+import { t, getLocale, setLocale, translateDocument } from './i18n.js';
+import './locales/shell.js';
+import { captureAssetOrigin } from './asset-detail.js';
+import { createAssetNavigation, readAssetRoute } from './asset-navigation.js';
+import { createAssetActivity } from './asset-activity.js';
+import { createSidebar } from './sidebar.js';
+import { createResourceMonitor } from './resource-monitor.js';
+import { initializeMotionPreference, setMotionReduced } from './motion.js';
+
+initializeMotionPreference();
+
+const $ = (selector) => document.querySelector(selector);
+const iconNames = new Set(['arrow-up-right','box','check','chevron-down','chevron-right','circle-help','command','copy','feather','folder','grid-2x2','history','image','layers','list','menu','move-right','panel-right','play','plus','rotate-ccw','search','sliders-horizontal','square','star','workflow','x']);
+const icon = (name) => '<img class="icon" src="/public/icons/' + (iconNames.has(name) ? name : 'layers') + '.svg" alt="" width="20" height="20">';
+const escapeHtml = (value = '') => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let toastTimer;
+function toast(message) {
+  $('#toast').textContent = message; $('#toast').classList.add('visible');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('visible'), 3000);
+}
+const categories = [
+  {id:'assets',name:'Assets',label:'assetsLabel',icon:'grid-2x2',leaves:[['models','Models','models'],['components','Components','components'],['images','Images','imageAssets'],['videos','Videos','videoAssets'],['music','Music','musicAssets'],['prompts','Prompts','savedPrompts']]},
+  {id:'composer',name:'Composer',label:'promptsLabel',icon:'feather',leaves:[['prompt','Prompt','compose'],['image','Image','imageComposer'],['video','Video','videoComposer'],['music','Music','musicComposer'],['radio','Radio Drama','radioComposer']]},
+  {id:'comfy',name:'Comfy',label:'comfyLabel',icon:'workflow',leaves:[['launcher','Launcher','launcher'],['workspace','Workspace','workspace'],['model-hub','Model Hub','modelHub'],['updates','Updates','comfyUpdates'],['custom-nodes','Custom Nodes','nodes'],['console','Console','console']]},
+  {id:'civitai',name:'Civitai',label:'civitaiLabel',icon:'layers',leaves:[['curate','Curate','curate'],['search','Search','search'],['studio','Studio','studio'],['updates','Updates','civitaiUpdates']]},
+  {id:'tasks',name:'Tasks',icon:'list',leaves:[['all','Tasks','tasks']]},
+  {id:'activity',name:'Activity',icon:'history',leaves:[['all','Activity','activity']]},
+  {id:'settings',name:'Settings',icon:'sliders-horizontal',leaves:[['general','General','general'],['civitai','Civitai','civitaiSettings'],['downloads','Downloads','downloads']]},
+];
+const state = {category:'assets',leaf:'models',navOpen:false,lastLeaves:{}};
+const componentPreferences = createComponentPreferences({onChange:componentsPreferenceChanged});
+const visibleLeaves = category => category.id === 'assets' ? assetLeavesWithComponents(category.leaves, componentPreferences.get().visible) : category.leaves;
+const leafName = leaf => getLocale() === 'ko' ? ({components:'보조 모델',images:'이미지',videos:'비디오',prompts:'프롬프트',music:'음악',radio:'라디오 드라마'}[leaf[0]] || leaf[1]) : leaf[1];
+let mountedRoute='',mountedUtilityQuery='';
+const assetNavigation=createAssetNavigation({location,history,capture:captureAssetOrigin,apply:applyAssetRoute});
+const showModel=(id,options={})=>assetNavigation.show({type:'model',id},options);
+let mediaNavigationSequence=0;
+async function showImage(id,options={}){
+  const sequence=++mediaNavigationSequence,fromHash=location.hash;
+  let type=options.mediaType;
+  if(!['image','video','audio'].includes(type)){
+    try{
+      const response=await fetch('/api/gallery/images/'+encodeURIComponent(id),{headers:{Accept:'application/json'}});
+      const data=await response.json();if(!response.ok)throw new Error(data.error?.message||'Media could not be opened.');
+      type=['video','audio'].includes(data.mediaType)?data.mediaType:'image';
+    }catch(error){if(sequence===mediaNavigationSequence&&location.hash===fromHash)toast(error.message);return;}
+  }
+  if(sequence===mediaNavigationSequence&&location.hash===fromHash)assetNavigation.show({type,id},options);
+}
+function navigate(category, leaf) {
+  let route = leaf ? category + '/' + leaf : category;
+  if (route.startsWith('#')) route = route.slice(1);
+  if (location.hash === '#' + route) assetNavigation.sync({force:true}); else location.hash = route;
+}
+const imageComposer = createImageComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data),openVideo:data=>videoComposer.openImage(data)});
+const videoComposer = createVideoComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data)});
+const musicComposer = createMusicComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data)});
+const radioComposer = createRadioComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data)});
+const prompts = createPrompts({icon,escapeHtml,toast,navigate,openImagePrompt:data=>imageComposer.openPrompt(data),openComfyPrompt:data=>comfy.openPrompt(data),openSource:reference=>{
+  if(reference?.type==='gallery')showImage(reference.id);
+  else if(reference?.type==='model')showModel(reference.id);
+  else if(reference?.type==='civitai'&&/^[1-9]\d*$/.test(String(reference.id)))civitai.openSearch('version:'+reference.id);
+}});
+const mediaOptions={icon,escapeHtml,toast,navigate,openMedia:showImage,openImage:data=>imageComposer.openImage(data),openVideo:data=>videoComposer.openImage(data),sendVideo:data=>videoComposer.receiveVideo(data),openMusic:data=>musicComposer.openAsset(data),openRadio:data=>radioComposer.openAsset(data),openPrompt: draft => prompts.openFromAsset(draft),openModel:showModel,onDetailChange:assetNavigation.changed,openSearch:query=>civitai.openSearch(query),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openStudio:data=>studio.open(data)};
+const assets = createGallery({...mediaOptions,mediaType:'image'});
+const videoAssets = createGallery({...mediaOptions,mediaType:'video'});
+const musicAssets = createGallery({...mediaOptions,mediaType:'audio'});
+const localModels = createModels({icon,escapeHtml,toast,navigate,openPrompt: draft => prompts.openFromAsset(draft),openGallery:showImage,openLora:data=>comfy.openLora(data),onDetailChange:assetNavigation.changed,getLibraryScope:()=>componentPreferences.get().visible?'models':'all'});
+const localComponents = createComponents({icon,escapeHtml,toast,navigate,openModel:showModel,onVisibilityChanged:settings=>componentPreferences.accept(settings)});
+const civitai = createCivitai({icon,escapeHtml,toast,navigate,openContentRatings:()=>contentRatings.open(),openPrompt:draft=>prompts.openFromAsset(draft),openModel:showModel,openGallery:()=>navigate('assets/images')});
+const studio = createCivitaiStudio({icon,escapeHtml,toast,navigate,openGallery:id=>id?showImage(id,{mediaType:'image'}):navigate('assets/images')});
+const comfy = createComfy({icon,escapeHtml,toast,navigate,openPrompt:draft=>prompts.openFromAsset(draft),openGallery:data=>{if(data?.id)showImage(data.id,{mediaType:data.mediaType});else navigate('assets/images');},onEnvironmentsChanged:()=>void componentPreferences.refresh({force:true})});
+const utilities = createUtilities({escapeHtml,toast,navigate,openModel:showModel,openMedia:showImage,componentPreferences});
+const updates = createCivitaiUpdates({icon,escapeHtml,toast});
+const curate = createCivitaiCurate({icon,escapeHtml,toast,navigate,openContentRatings:()=>contentRatings.open(),openPrompt:draft=>prompts.openFromAsset(draft),openSearch:q=>civitai.openSearch(q),openModel:showModel});
+const contentRatings=createContentRatingControl({onChange:prefs=>{civitai.setContentRatings(prefs);curate.setContentRatings(prefs);updates.setContentRatings(prefs);studio.setContentRatings(prefs);}});
+function applyAssetRoute(route,options={}){
+  const same=mountedRoute===route.base;
+  const utilityQueryChanged=['activity/all','tasks/all'].includes(route.base)&&mountedUtilityQuery!==new URLSearchParams(location.hash.split('?')[1]||'').toString();
+  if(!same||options.force||utilityQueryChanged)renderRoute();
+  const workspace=route.base==='assets/models'?localModels:route.base==='assets/images'?assets:route.base==='assets/videos'?videoAssets:route.base==='assets/music'?musicAssets:null;
+  if(route.target)workspace?.open(route.target.id,{...options,history:false,navigate:false});
+  else if(workspace?.hasDetail())workspace.closeDetail({history:false});
+}
+function navLink(c) {
+  const name=['tasks','activity'].includes(c.id)?t('shell.'+c.id+'Title'):c.name;
+  const leaves=visibleLeaves(c),last=leaves.find(leaf=>leaf[0]===state.lastLeaves[c.id])||leaves[0];
+  return '<a class="nav-item" href="#'+c.id+'/'+last[0]+'" data-category="'+c.id+'" aria-label="'+name+'">'+icon(c.icon)+'<span class="nav-name">'+name+'</span></a>';
+}
+function sectionNavigation(category) {
+  return visibleLeaves(category).map(leaf=>'<a href="#'+category.id+'/'+leaf[0]+'" '+(leaf[0]===state.leaf?'aria-current="page"':'')+'>'+leafName(leaf)+'</a>').join('');
+}
+function componentsPreferenceChanged(next,previous) {
+  if(!next.loaded||next.visible===previous.visible)return;
+  syncNav();
+  if(state.category==='assets')$('#section-navigation').innerHTML=sectionNavigation(categories[0]);
+  localModels.refreshLibraryScope();
+}
+const sidebar = createSidebar({icon,translate:t});
+const resourceMonitor = createResourceMonitor({element:$('#resource-monitor')});
+function syncNav() {
+  $('#navigation').innerHTML = categories.slice(0,4).map(navLink).join('');
+  $('#utility-navigation').innerHTML = categories.slice(4).map(navLink).join('');
+  document.querySelectorAll('[data-category]').forEach(a => {if(a.dataset.category === state.category)a.setAttribute('aria-current','page');});
+  const modal = state.navOpen && innerWidth <= 720;
+  $('#sidebar').classList.toggle('is-open',modal); $('#shell-main').inert = modal;
+  $('#overlay-backdrop').hidden = !modal; document.body.classList.toggle('has-modal',modal);
+  $('.mobile-menu').setAttribute('aria-expanded',String(modal));
+  sidebar.refresh();
+}
+function renderRoute() {
+  localModels.unmount();
+  localComponents.unmount();
+  assets.unmount();videoAssets.unmount();musicAssets.unmount();prompts.unmount?.();imageComposer.unmount();videoComposer.unmount();musicComposer.unmount();radioComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curate.unmount();comfy.unmount();utilities.unmount();
+  translateDocument();
+  let [categoryId,leafId] = readAssetRoute(location.hash).base.split('/');
+  const category = categories.find(c=>c.id === categoryId) || categories[0];
+  const leaf = category.leaves.find(l=>l[0]===leafId) || category.leaves.find(l=>l[0]===state.lastLeaves[category.id]) || category.leaves[0];
+  const changed = state.category !== category.id || state.leaf !== leaf[0];
+  state.category=category.id; state.leaf=leaf[0]; state.lastLeaves[category.id]=leaf[0]; state.navOpen=false;
+  mountedRoute=category.id+'/'+leaf[0];
+  const utilityParams=new URLSearchParams(location.hash.split('?')[1]||'');
+  mountedUtilityQuery=utilityParams.toString();
+  syncNav();
+  const activityPage=['tasks','activity'].includes(category.id);
+  const pageTitle=activityPage?t('shell.'+category.id+'Title'):leafName(leaf);
+  document.body.classList.toggle('activity-page',activityPage);
+  document.body.classList.toggle('composer-page',category.id==='composer');
+  $('#breadcrumb').innerHTML = activityPage?'<strong>'+pageTitle+'</strong>':'<span>'+category.name+'</span>'+icon('chevron-right')+'<strong>'+pageTitle+'</strong>';
+  $('#section-navigation').innerHTML = sectionNavigation(category);
+  $('#section-navigation').hidden=activityPage;
+  contentRatings.attach($('#section-navigation'),{enabled:category.id==='civitai',prompt:leaf[0]!=='studio'});
+  const liveModels=category.id==='assets'&&leaf[0]==='models';
+  document.body.classList.toggle('asset-library-page',category.id==='assets');
+  $('.header-note').textContent=getLocale()==='ko'?'내 PC에서 실행 중':'Running on your PC';
+  $('.preview-badge').textContent='LOCAL APP';
+  $('#page-heading').innerHTML = '<div class="workspace-heading"><div>'+(activityPage?'':'<span class="eyebrow">'+category.name.toUpperCase()+'</span>')+'<h1>'+pageTitle+'</h1><p>'+t('shell.'+leaf[2])+'</p></div></div>';
+  const host=$('#workspace-content');
+  if(liveModels) {host.innerHTML='<div id="models-content">'+localModels.render()+'</div>';localModels.mount($('#models-content'));}
+  else if(category.id==='assets'&&leaf[0]==='components') {host.innerHTML='<div id="components-content">'+localComponents.render()+'</div>';localComponents.mount($('#components-content'));}
+  else if(category.id==='assets'&&leaf[0]==='prompts') {host.innerHTML='<div id="prompt-content">'+prompts.render('saved')+'</div>';prompts.mount($('#prompt-content'),'saved');}
+  else if(category.id==='assets') {const library=leaf[0]==='videos'?videoAssets:leaf[0]==='music'?musicAssets:assets;host.innerHTML='<div id="assets-content">'+library.render(leaf[0])+'</div>';library.mount($('#assets-content'),leaf[0]);}
+  else if(category.id==='composer'&&leaf[0]==='image') {host.innerHTML='<div id="image-composer-content"></div>';imageComposer.mount($('#image-composer-content'));}
+  else if(category.id==='composer'&&leaf[0]==='video') {host.innerHTML='<div id="video-composer-content"></div>';videoComposer.mount($('#video-composer-content'));}
+  else if(category.id==='composer'&&leaf[0]==='music') {host.innerHTML='<div id="music-composer-content"></div>';musicComposer.mount($('#music-composer-content'));}
+  else if(category.id==='composer'&&leaf[0]==='radio') {host.innerHTML='<div id="radio-composer-content"></div>';radioComposer.mount($('#radio-composer-content'));}
+  else if(category.id==='composer') {host.innerHTML='<div id="prompt-content">'+prompts.render(leaf[0])+'</div>';prompts.mount($('#prompt-content'),leaf[0]);}
+  else if(category.id==='comfy') {host.innerHTML='<div id="comfy-content">'+comfy.render(leaf[0])+'</div>';comfy.mount($('#comfy-content'),leaf[0]);}
+  else if(category.id==='civitai'&&leaf[0]==='studio') {host.innerHTML='<div id="studio-content">'+studio.render()+'</div>';studio.mount($('#studio-content'));}
+  else if(category.id==='civitai'&&leaf[0]==='updates') {host.innerHTML='<div id="updates-content">'+updates.render()+'</div>';updates.mount($('#updates-content'));}
+  else if(category.id==='civitai'&&leaf[0]==='curate') {host.innerHTML='<div id="curate-content">'+curate.render()+'</div>';curate.mount($('#curate-content'));}
+  else if(category.id==='civitai') {host.innerHTML='<div id="civitai-content">'+civitai.render(leaf[0])+'</div>';civitai.mount($('#civitai-content'),leaf[0]);}
+  else {host.innerHTML='<div id="utilities-content">'+utilities.render(category.id,leaf[0],utilityParams)+'</div>';utilities.mount($('#utilities-content'),category.id,leaf[0],utilityParams);}
+  document.title=pageTitle+(activityPage?'':' · '+category.name)+' · AWIW';
+  if(changed) window.scrollTo(0,0);
+}
+$('.mobile-menu').innerHTML=icon('menu');
+$('[data-action="show-about"]').innerHTML=icon('circle-help');
+$('[data-action="close-about"]').innerHTML=icon('x');
+document.addEventListener('click',e=>{
+  if(e.target.closest('[data-asset-back]')){e.preventDefault();assetNavigation.back();return;}
+  const skip=e.target.closest('.skip-link'); if(skip){e.preventDefault();$('#main').focus();return;}
+  const nav=e.target.closest('.nav-item,.brand');
+  if(nav&&state.navOpen){state.navOpen=false;syncNav();$('#main').focus();}
+  const action=e.target.closest('[data-action]')?.dataset.action;
+  if(action==='toggle-nav'){state.navOpen=!state.navOpen;syncNav();if(state.navOpen)$('#navigation .nav-item').focus();}
+  if(action==='show-about')$('#about-dialog').showModal();
+  if(action==='close-about')$('#about-dialog').close();
+  if(action==='close-preview')$('#preview-dialog').close();
+});
+document.addEventListener('change',e=>{
+  if(e.target.name==='appearance-theme'){
+    if(window.awiwTheme?.set(e.target.value)===false)toast(t('shell.storageUnavailable'));
+  }
+  if(e.target.id==='reduce-motion')setMotionReduced(e.target.checked);
+  if(e.target.id==='language-select'){
+    const saved=setLocale(e.target.value);
+    $('#language-select')?.focus();
+    if(!saved)toast(t('shell.storageUnavailable'));
+  }
+});
+window.addEventListener('awiw:languagechange',()=>{ $('#toast').classList.remove('visible'); assetActivity.refresh();assetNavigation.sync({force:true}); });
+$('#overlay-backdrop').onclick=()=>{state.navOpen=false;syncNav();$('.mobile-menu').focus();};
+document.addEventListener('keydown',e=>{
+  if($('dialog[open]'))return;
+  if(e.key==='Escape'&&state.navOpen){state.navOpen=false;syncNav();$('.mobile-menu').focus();}
+  if(e.key==='Tab'&&state.navOpen){
+    const nodes=[...$('#sidebar').querySelectorAll('a,button,select')].filter(n=>n.getClientRects().length);
+    if(e.shiftKey&&document.activeElement===nodes[0]){e.preventDefault();nodes.at(-1).focus();}
+    else if(!e.shiftKey&&document.activeElement===nodes.at(-1)){e.preventDefault();nodes[0].focus();}
+  }
+});
+document.querySelectorAll('body > dialog').forEach(dialog=>dialog.addEventListener('click',e=>{
+  if(e.target!==dialog)return;
+  const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();
+}));
+window.addEventListener('resize',()=>{if(innerWidth>720&&state.navOpen){state.navOpen=false;syncNav();}});
+window.addEventListener('hashchange',()=>assetNavigation.sync());
+window.addEventListener('popstate',()=>assetNavigation.sync());
+const assetActivity=createAssetActivity({element:$('#asset-activity'),navigate});
+window.addEventListener('pagehide',event=>{if(!event.persisted){assetActivity.dispose();componentPreferences.dispose();resourceMonitor.dispose();}});
+window.addEventListener('focus',()=>void componentPreferences.refresh());
+assetNavigation.sync({force:true});
+void componentPreferences.refresh();

@@ -1,0 +1,546 @@
+{
+  "schema_version": 2,
+  "policy": {
+    "new_backend_nodes": "native_v3_only",
+    "migration_mode": "canonical_cutover",
+    "existing_node_identity": "migrate_to_canonical",
+    "canonical_node_count": 22,
+    "canonical_node_ids": "official_component_name_without_mini_or_preview",
+    "compatibility_mode": "migrate_on_workflow_load",
+    "compatibility_sources": [
+      "legacy_stable",
+      "native_v3_preview"
+    ],
+    "compatibility_aliases_are_product_nodes": false,
+    "compatibility_identifier_retention": "contract_fixtures_and_migrator_only",
+    "workflow_migrator": {
+      "pure_export": "migrateWorkflowGraph",
+      "in_place_export": "migrateWorkflowGraphInPlace",
+      "module": "web/_awiw_core/node_migration.js",
+      "recursive_graph_fields": [
+        "nodes",
+        "node.subgraph",
+        "definitions.subgraphs",
+        "subgraphs"
+      ],
+      "rewrite_saved_source_types": [
+        "awiw_wireless_sources",
+        "awiw_wireless_instance_sources"
+      ],
+      "rewrite_saved_node_identity_properties": [
+        "Node name for S&R"
+      ],
+      "failure_policy": "leave_ambiguous_source_node_unmodified_and_report",
+      "idempotent": true,
+      "pure_input_immutable": true
+    },
+    "ui_rewrite_separate_from_backend_migration": true,
+    "native_v3_requirements": [
+      "direct_io_comfy_node_subclass",
+      "direct_define_schema",
+      "classmethod_execute",
+      "direct_comfy_extension_registration",
+      "no_adapt_v1_node",
+      "no_legacy_instance_delegation",
+      "serialized_concrete_workflow_inputs",
+      "canonical_mini_free_node_identity",
+      "legacy_and_preview_workflow_migration",
+      "idempotent_workflow_migrator",
+      "adapter_inventory_empty"
+    ],
+    "allowed_statuses": [
+      "native_v3_verified"
+    ],
+    "legacy_adapter_cutoff_node_ids": []
+  },
+  "workflow_transforms": {
+    "identity": {
+      "description": "Rewrite the node type, Node name for S&R, and saved exact source-type references without changing serialized widgets or links."
+    },
+    "model_studio_widget_order_v1": {
+      "description": "Map the legacy 16-value widget array by field name into the canonical V3 order and normalize an empty preset ID to manual."
+    },
+    "sampler_studio_preset_snapshot_v1": {
+      "description": "For legacy stable Sampler nodes in preset mode, resolve the selected name against the current available preset library and serialize the record id, canonical name, steps, cfg, sampler_name, scheduler, and denoise; a missing, invalid, or runtime-unavailable record aborts transactionally and is reported. In auto or custom mode, preserve the current record id and canonical name when available without changing the serialized recipe; otherwise use a non-failing deterministic fallback id derived with NFC, lower(), ß to ss, and final sigma ς to σ followed by UUIDv5(NAMESPACE_URL, anythingwhatiwant/sampler-preset/${normalized_name}). Preview aliases remain an identity transform because they already store a concrete recipe."
+    },
+    "resolution_studio_preset_snapshot_v1": {
+      "description": "For legacy stable Resolution nodes in preset mode, resolve the selected name against the current preset library and serialize its canonical name, concrete width, concrete height, alignment, and draft name. A missing or invalid record aborts transactionally and is reported; Preview aliases remain an identity transform because they already store concrete values."
+    },
+    "system_prompt_materialize_v1": {
+      "description": "Resolve the legacy prompt filename into prompt_name, prompt_content, and prompt_revision; a missing source file is a reported migration failure, never an empty guessed snapshot."
+    },
+    "empty_latent_resolution_snapshot_v1": {
+      "description": "Remove legacy synchronization widgets, preserve an exact wireless selection when resolvable, or materialize synced dimensions into the manual fallback."
+    },
+    "prompt_combiner_autogrow_v1": {
+      "description": "Rename legacy text_N sockets to native Autogrow texts.text_N names while preserving socket order, link IDs, and endpoint slot indices."
+    },
+    "lora_stack_outputs_v1": {
+      "description": "Normalize legacy scalar LoRA state and the historical string outputs; two differently connected legacy string outputs are ambiguous and block that node migration."
+    }
+  },
+  "nodes": [
+    {
+      "node_id": "Anythingwhatiwant_GenerationArchive",
+      "component": "GenerationArchive",
+      "display_name": "Generation Archive",
+      "factory": "nodes.generation_archive:create_generation_archive",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 20,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_GenerationArchiveMini",
+          "kind": "legacy_stable",
+          "transform": "identity"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_GenerationArchiveV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_ModelStudio",
+      "component": "ModelStudio",
+      "display_name": "Model Studio",
+      "factory": "nodes.model_studio:create_model_studio",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 1,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_ModelStudioMini",
+          "kind": "legacy_stable",
+          "transform": "model_studio_widget_order_v1"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_ModelStudioV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_NumberSlider",
+      "component": "NumberSlider",
+      "display_name": "Number Slider",
+      "factory": "nodes.number_slider:create_number_slider",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 14,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_NumberSliderMini",
+          "kind": "legacy_stable",
+          "transform": "identity"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_NumberSliderV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_PromptCardLibrary",
+      "component": "PromptCardLibrary",
+      "display_name": "Prompt Card Library",
+      "factory": "nodes.prompt_card_library:create_prompt_card_library",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 16,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_PromptBoardMini",
+          "kind": "legacy_stable",
+          "transform": "identity"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_PromptBoardV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_PromptCleanup",
+      "component": "PromptCleanup",
+      "display_name": "Prompt Cleanup",
+      "factory": "nodes.prompt_cleanup:create_prompt_cleanup",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 9,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_PromptCleanupMini",
+          "kind": "legacy_stable",
+          "transform": "identity"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_PromptCleanupV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_PromptGenerator",
+      "component": "PromptGenerator",
+      "display_name": "Prompt Generator",
+      "factory": "nodes.prompt_generator:create_prompt_generator",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 8,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_PromptGeneratorMini",
+          "kind": "legacy_stable",
+          "transform": "identity"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_PromptGeneratorV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_PromptGeneratorFinalize",
+      "component": "PromptGenerator",
+      "display_name": "Prompt Generator Finalize",
+      "factory": "nodes.prompt_generator:create_prompt_generator_finalizer",
+      "status": "native_v3_verified",
+      "visibility": "internal",
+      "migration_order": 8,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_PromptGeneratorMini_Finalize",
+          "kind": "legacy_stable",
+          "transform": "identity"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_PromptGeneratorV3Preview_Finalize",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_PromptCombiner",
+      "component": "PromptCombiner",
+      "display_name": "Prompt Combiner",
+      "factory": "nodes.prompt_combiner:create_prompt_combiner",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 10,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_PromptJoinerMini",
+          "kind": "legacy_stable",
+          "transform": "prompt_combiner_autogrow_v1"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_PromptCombinerV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_ImagePreview",
+      "component": "ImagePreview",
+      "display_name": "Image Preview",
+      "factory": "nodes.image_preview:create_image_preview",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 19,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_PreviewImageMini",
+          "kind": "legacy_stable",
+          "transform": "identity"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_PreviewImageV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_ResolutionStudio",
+      "component": "ResolutionStudio",
+      "display_name": "Resolution Studio",
+      "factory": "nodes.resolution_studio:create_resolution_studio",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 2,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_ResolutionPresetMini",
+          "kind": "legacy_stable",
+          "transform": "resolution_studio_preset_snapshot_v1"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_ResolutionPresetV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_SamplerStudio",
+      "component": "SamplerStudio",
+      "display_name": "Sampler Studio",
+      "factory": "nodes.sampler_studio:create_sampler_studio",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 4,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_SamplerStudioMini",
+          "kind": "legacy_stable",
+          "transform": "sampler_studio_preset_snapshot_v1"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_SamplerStudioV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_ImageRefiner",
+      "component": "ImageRefiner",
+      "display_name": "Image Refiner",
+      "factory": "nodes.image_refiner:create_image_refiner",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 17,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_SmartDetailerMini",
+          "kind": "legacy_stable",
+          "transform": "identity"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_SmartDetailerV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_ImageRefinerFinalize",
+      "component": "ImageRefiner",
+      "display_name": "Image Refiner Finalize",
+      "factory": "nodes.image_refiner:create_image_refiner_finalizer",
+      "status": "native_v3_verified",
+      "visibility": "internal",
+      "migration_order": 17,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_SmartDetailerMiniFinalize",
+          "kind": "legacy_stable",
+          "transform": "identity"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_SmartDetailerV3PreviewFinalize",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_SeedMemory",
+      "component": "SeedMemory",
+      "display_name": "Seed Memory",
+      "factory": "nodes.seed_memory:create_seed_memory",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 13,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_SeedMemoryMini",
+          "kind": "legacy_stable",
+          "transform": "identity"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_SeedMemoryV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_SystemPromptLibrary",
+      "component": "SystemPromptLibrary",
+      "display_name": "System Prompt Library",
+      "factory": "nodes.system_prompt_library:create_system_prompt_library",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 12,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_SystemPromptLibraryMini",
+          "kind": "legacy_stable",
+          "transform": "system_prompt_materialize_v1"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_SystemPromptLibraryV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_EmptyLatentStudio",
+      "component": "EmptyLatentStudio",
+      "display_name": "Empty Latent Studio",
+      "factory": "nodes.empty_latent_studio:create_empty_latent_studio",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 3,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_UniversalEmptyLatentMini",
+          "kind": "legacy_stable",
+          "transform": "empty_latent_resolution_snapshot_v1"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_UniversalEmptyLatentV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_LoRAStudio",
+      "component": "LoRAStudio",
+      "display_name": "LoRA Studio",
+      "factory": "nodes.lora_studio:create_lora_studio",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 7,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_LoRALoaderMini",
+          "kind": "legacy_stable",
+          "transform": "lora_stack_outputs_v1"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_LoRALoaderV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_PromptEncoder",
+      "component": "PromptEncoder",
+      "display_name": "Prompt Encoder",
+      "factory": "nodes.prompt_encoder:create_prompt_encoder",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 6,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_PromptEncoderMini",
+          "kind": "legacy_stable",
+          "transform": "identity"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_PromptEncoderV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_AnyValueToText",
+      "component": "AnyValueToText",
+      "display_name": "Any Value to Text",
+      "factory": "nodes.any_value_to_text:create_any_value_to_text",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 15,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_ShowAnyMini",
+          "kind": "legacy_stable",
+          "transform": "identity"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_ShowAnyV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_MultilineText",
+      "component": "MultilineText",
+      "display_name": "Multiline Text",
+      "factory": "nodes.multiline_text:create_multiline_text",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 11,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_TextStringMini",
+          "kind": "legacy_stable",
+          "transform": "identity"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_MultilineTextV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_VAEDecodeStudio",
+      "component": "VAEDecodeStudio",
+      "display_name": "VAE Decode Studio",
+      "factory": "nodes.vae_decode_studio:create_vae_decode_studio",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 5,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_VAEDecodeMini",
+          "kind": "legacy_stable",
+          "transform": "identity"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_VAEDecodeV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    },
+    {
+      "node_id": "Anythingwhatiwant_UpscaleStudio",
+      "component": "UpscaleStudio",
+      "display_name": "Upscale Studio",
+      "factory": "nodes.upscale_studio:create_upscale_studio",
+      "status": "native_v3_verified",
+      "visibility": "public",
+      "migration_order": 18,
+      "compatibility": {
+        "legacy": {
+          "node_id": "Anythingwhatiwant_UpscaleStudio",
+          "kind": "legacy_stable",
+          "transform": "identity"
+        },
+        "preview": {
+          "node_id": "Anythingwhatiwant_UpscaleStudioV3Preview",
+          "kind": "native_v3_preview",
+          "transform": "identity"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "name": "awiw-web",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "AWIW local web application",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "build:studio": "node scripts/build-studio-editor.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@ffprobe-installer/ffprobe": "2.1.2",
+    "@noble/hashes": "2.4.0",
+    "@xterm/headless": "6.0.0",
+    "devalue": "6.0.2",
+    "ffmpeg-static": "5.3.0",
+    "markdown-it": "^15.0.2",
+    "prosemirror-commands": "^1.7.2",
+    "prosemirror-history": "^1.5.0",
+    "prosemirror-inputrules": "^1.5.1",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-markdown": "^1.13.8",
+    "prosemirror-model": "^1.25.12",
+    "prosemirror-schema-list": "^1.5.1",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-view": "^1.42.5",
+    "sharp": "^0.35.4"
+  },
+  "optionalDependencies": {
+    "node-pty": "1.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "jsdom": "^29.1.1"
+  }
+}

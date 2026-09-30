@@ -1,0 +1,231 @@
+import { buildRecipe, listRecipes, validateRecipeInputs } from '../resources/awiw-comfy-nodes/web/WorkflowTemplates/workflow_recipes.js';
+import { patchWirelessInputs } from '../resources/awiw-comfy-nodes/web/_awiw_core/wireless_autolink.js';
+import { validatePrompt } from './comfy-workflows.mjs';
+
+const PREFIX = 'Anythingwhatiwant_';
+const scalarTypes = new Set(['STRING', 'INT', 'FLOAT', 'BOOLEAN', 'COMBO']);
+const settingKeys = new Set(['recipeId', 'prompt', 'negativePrompt', 'width', 'height', 'modelName', 'vaeName',
+  'generation', 'loras', 'output', 'includeRefiner', 'refiner', 'includeUpscale', 'upscale']);
+// Mirrors Upscale Studio's installed-backend capability gate. These are node
+// dependencies, not an alternate upscale recipe; native execution still owns it.
+const upscaleBackends = {
+  core: ['UNETLoader', 'VAELoader', 'ImageScaleBy', 'ImageFromBatch', 'ImageBatch', 'SeedVR2Preprocess',
+    'VAEEncodeTiled', 'SeedVR2Conditioning', 'KSampler', 'VAEDecodeTiled', 'SeedVR2PostProcessing'],
+  external: ['SeedVR2LoadDiTModel', 'SeedVR2LoadVAEModel', 'SeedVR2VideoUpscaler'],
+};
+const fail = (code, message) => Object.assign(new Error(message), { code, statusCode: 400 });
+const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const choicesOf = spec => Array.isArray(spec?.[0]) ? spec[0] : spec?.[1]?.options;
+const definitionsOf = schema => ({ ...schema?.input?.required, ...schema?.input?.optional });
+
+function inputEntries(schema) {
+  const result = [];
+  for (const group of ['required', 'optional']) {
+    const definitions = schema?.input?.[group] ?? {};
+    const order = schema?.input_order?.[group] ?? Object.keys(definitions);
+    // A stale input_order must not silently drop newly required inputs.
+    for (const name of [...new Set([...order, ...Object.keys(definitions)])]) {
+      if (definitions[name]) result.push([name, definitions[name], group]);
+    }
+  }
+  return result;
+}
+
+function isWidget(spec) {
+  return !spec?.[1]?.forceInput && (Array.isArray(spec?.[0]) || scalarTypes.has(spec?.[0]));
+}
+
+function defaultValue(spec) {
+  const [type, options = {}] = spec;
+  if (Object.hasOwn(options, 'default')) return structuredClone(options.default);
+  const choices = choicesOf(spec);
+  if (Array.isArray(choices)) return choices[0];
+  if (type === 'STRING') return '';
+  if (type === 'BOOLEAN') return false;
+  if (type === 'INT' || type === 'FLOAT') return options.min ?? 0;
+  return undefined;
+}
+
+function schemaChoices(schemas, type, name) {
+  const values = choicesOf(definitionsOf(schemas?.[`${PREFIX}${type}`])[name]);
+  return Array.isArray(values) ? [...new Set(values.filter(value => typeof value === 'string' && value && !value.startsWith('__')))] : [];
+}
+
+export function imageWorkflowSnapshot(snapshot, schemas) {
+  return { ...snapshot, workflowOptions: {
+    loras: schemaChoices(schemas, 'LoRAStudio', 'lora_name'),
+    samplers: schemaChoices(schemas, 'SamplerStudio', 'sampler_name'),
+    schedulers: schemaChoices(schemas, 'SamplerStudio', 'scheduler'),
+    vaes: [...(snapshot?.assets?.vae ?? [])],
+  } };
+}
+
+function processingAvailability(schemas) {
+  const refinerReady = [`${PREFIX}ImageRefiner`, `${PREFIX}ImageRefinerFinalize`].every(type => schemas[type]?.input);
+  const upscaleSchema = schemas[`${PREFIX}UpscaleStudio`];
+  const definitions = definitionsOf(upscaleSchema);
+  const fileReady = name => {
+    const value = definitions[name] && defaultValue(definitions[name]);
+    return typeof value === 'string' && /\.(safetensors|sft|pt|pth|bin|gguf)$/i.test(value)
+      && choicesOf(definitions[name])?.includes(value);
+  };
+  const backend = Object.keys(upscaleBackends).find(name => upscaleSchema?.input
+    && upscaleBackends[name].every(type => schemas[type]?.input)
+    && fileReady(`${name}_model`) && fileReady(`${name}_vae`));
+  return {
+    refiner: { available: refinerReady, reason: refinerReady ? '' : 'Install or update the AWIW Image Refiner nodes.' },
+    upscale: { available: Boolean(backend), backend: backend ?? '',
+      reason: backend ? '' : 'Install a complete native or external SeedVR2 backend, model and VAE to use Upscale Studio.' },
+  };
+}
+
+export function listImageRecipes(snapshot, schemas = {}) {
+  const processing = processingAvailability(schemas);
+  return listRecipes(imageWorkflowSnapshot(snapshot, schemas)).map(recipe => {
+    const missingNodes = recipe.nodeTypes.filter(type => !schemas[type]?.input);
+    return { ...recipe, optionalMultilineText: false,
+      optionalRefiner: processing.refiner.available, optionalUpscale: processing.upscale.available,
+      processing: structuredClone(processing),
+      missingNodes, available: recipe.available && !missingNodes.length,
+      reasonCode: missingNodes.length ? 'missing_nodes' : recipe.reasonCode,
+      reason: missingNodes.length ? missingNodes.some(type => !type.startsWith(PREFIX))
+        ? `Update ComfyUI to provide the required ${missingNodes.filter(type => !type.startsWith(PREFIX)).join(', ')} node.`
+        : 'Install or update the AWIW nodes in this ComfyUI environment.' : recipe.reason,
+    };
+  });
+}
+
+// The installed schema supplies the same widget order/defaults as Comfy's
+// frontend. The recipe and wireless compiler remain shared with the canvas.
+function createSchemaNode(type, schemas) {
+  const schema = schemas[type];
+  if (!schema?.input || !Array.isArray(schema.output)) throw fail('missing_node', `${type} is unavailable. Install or update the AWIW nodes.`);
+  const widgets = [], inputs = [];
+  for (const [name, spec] of inputEntries(schema)) {
+    const [inputType, options = {}] = spec;
+    const widget = isWidget(spec);
+    if (widget) {
+      const choices = choicesOf(spec);
+      widgets.push({ name, value: defaultValue(spec), options: Array.isArray(choices) ? { values: choices } : {} });
+      if (options.control_after_generate === true) widgets.push({ name: 'control_after_generate', value: 'fixed', controlOnly: true, options: {} });
+    }
+    if (!widget || !options.socketless) inputs.push({ name, type: Array.isArray(inputType) ? 'COMBO' : inputType, link: null,
+      ...(widget ? { widget: { name } } : {}) });
+  }
+  return {
+    type, comfyClass: type, id: -1, mode: 0, order: 0, pos: [0, 0], size: [300, 200],
+    properties: { 'Node name for S&R': type }, widgets, inputs,
+    outputs: schema.output.map((type, index) => ({ name: schema.output_name?.[index] ?? type, type, links: [], slot_index: index })),
+    setSize(size) { this.size = size; },
+    serialize() { return structuredClone({ id: this.id, type: this.type, pos: this.pos, size: this.size,
+      flags: {}, order: this.order, mode: this.mode, properties: this.properties, inputs: this.inputs,
+      outputs: this.outputs, widgets_values: this.widgets.map(widget => widget.value) }); },
+  };
+}
+
+function checkValue(type, name, spec, value) {
+  const [kind, options = {}] = spec;
+  const choices = choicesOf(spec);
+  if (Array.isArray(choices)) {
+    // Model Studio deliberately serializes unused component selectors empty;
+    // its native mode-aware validator accepts these even if not in the menu.
+    const unusedModelSlot = type === `${PREFIX}ModelStudio` && value === '' &&
+      ['checkpoint_name', 'diffusion_name', 'clip_name1', 'clip_name2', 'vae_name', 'secondary_diffusion_name'].includes(name);
+    if (!unusedModelSlot && !choices.includes(value)) throw fail('incompatible_node', `${type}: ${name} is not supported by the connected ComfyUI.`);
+  } else if (kind === 'STRING' && typeof value !== 'string' || kind === 'BOOLEAN' && typeof value !== 'boolean') {
+    throw fail('incompatible_node', `${type}: ${name} has an invalid value.`);
+  } else if (kind === 'INT' || kind === 'FLOAT') {
+    if (typeof value !== 'number' || !Number.isFinite(value) || (kind === 'INT' && !Number.isSafeInteger(value))
+      || Number.isFinite(options.min) && value < options.min || Number.isFinite(options.max) && value > options.max) {
+      throw fail('incompatible_node', `${type}: ${name} is outside the connected ComfyUI limits.`);
+    }
+  }
+}
+
+function materializeLinks(graph, prompt, schemas) {
+  const nodes = new Map(graph.nodes.map(node => [String(node.id), node]));
+  graph.links = [];
+  for (const node of graph.nodes) {
+    for (const input of node.inputs ?? []) input.link = null;
+    for (const output of node.outputs ?? []) output.links = [];
+  }
+  for (const [id, entry] of Object.entries(prompt)) {
+    const target = nodes.get(id), schema = schemas[entry.class_type], definitions = definitionsOf(schema);
+    for (const name of Object.keys(schema.input.required ?? {})) {
+      if (entry.inputs[name] === undefined) throw fail('incompatible_node', `${entry.class_type}: required input ${name} has no source.`);
+    }
+    for (const [name, value] of Object.entries(entry.inputs)) {
+      const spec = definitions[name];
+      if (!spec) throw fail('incompatible_node', `${entry.class_type}: unknown input ${name}.`);
+      if (!Array.isArray(value)) { checkValue(entry.class_type, name, spec, value); continue; }
+      const [sourceId, sourceSlot] = value, source = nodes.get(sourceId), output = source?.outputs?.[sourceSlot];
+      const inputSlot = target.inputs.findIndex(input => input.name === name), input = target.inputs[inputSlot];
+      if (!output || !input || input.type !== output.type) throw fail('incompatible_node', `${entry.class_type}: ${name} has an incompatible connection.`);
+      const linkId = graph.links.length + 1;
+      input.link = linkId;
+      output.links.push(linkId);
+      graph.links.push([linkId, source.id, sourceSlot, target.id, inputSlot, output.type]);
+    }
+  }
+  graph.last_link_id = graph.links.length;
+  // Executable links and editable graph must describe the same DAG.
+  const visiting = new Set(), visited = new Set();
+  function visit(id) {
+    if (visiting.has(id)) throw fail('invalid_graph', 'The generated workflow contains a cycle.');
+    if (visited.has(id)) return;
+    visiting.add(id);
+    for (const value of Object.values(prompt[id].inputs)) if (Array.isArray(value)) visit(value[0]);
+    visiting.delete(id); visited.add(id);
+    nodes.get(id).order = visited.size - 1;
+  }
+  for (const id of Object.keys(prompt)) visit(id);
+}
+
+/** Compile an immutable executable recipe without a browser or active canvas. */
+export function compileImageWorkflow({ settings, schemas, snapshot } = {}) {
+  if (!plain(settings) || Object.keys(settings).some(key => !settingKeys.has(key))) throw fail('invalid_settings', 'Use the supported Image generation settings.');
+  if (!plain(schemas)) throw fail('catalog_unavailable', 'Refresh the connected ComfyUI node catalog.');
+  const source = imageWorkflowSnapshot(snapshot, schemas);
+  const recipe = listImageRecipes(source, schemas).find(recipe => recipe.id === settings.recipeId);
+  if (!recipe) throw fail('unknown_recipe', 'Choose an available Image recipe.');
+  if (!recipe.available) throw fail(recipe.reasonCode || 'recipe_unavailable', recipe.reason);
+  try { validateRecipeInputs(settings); }
+  catch (error) { error.statusCode ??= 400; throw error; }
+  for (const [flag, name] of [['includeRefiner', 'refiner'], ['includeUpscale', 'upscale']]) {
+    if (settings[flag] === true && !recipe.processing[name].available) throw fail('processing_unavailable', recipe.processing[name].reason);
+  }
+  const prepared = {
+    recipeId: settings.recipeId, prompt: '', negativePrompt: '', width: recipe.defaults.width, height: recipe.defaults.height,
+    modelName: '', vaeName: '', loras: [], includeRefiner: false, includeUpscale: false, ...structuredClone(settings),
+    generation: { seed: recipe.defaults.seed, steps: recipe.defaults.steps, cfg: recipe.defaults.cfg,
+      sampler: recipe.defaults.sampler, scheduler: recipe.defaults.scheduler, ...settings.generation },
+  };
+  let built;
+  try {
+    built = buildRecipe({ ...prepared, snapshot: source, useRefiner: prepared.includeRefiner, useUpscale: prepared.includeUpscale,
+      createNode: type => createSchemaNode(type, schemas) });
+    const prompt = Object.fromEntries(built.nodes.map(node => [String(node.id), {
+      class_type: node.type,
+      inputs: Object.fromEntries(node.widgets.filter(widget => !widget.controlOnly).map(widget => [widget.name, widget.value])),
+      _meta: { title: schemas[node.type].display_name ?? node.type },
+    }]));
+    const graph = built.workflow;
+    // Family-specific core modifiers already have explicit MODEL connections.
+    // Preserve them before native wireless resolution fills the remaining pins.
+    for (const [, source, slot, target, inputIndex] of graph.links) {
+      const node = graph.nodes.find(node => node.id === target);
+      prompt[String(target)].inputs[node.inputs[inputIndex].name] = [String(source), slot];
+    }
+    patchWirelessInputs({ output: prompt, workflow: graph });
+    validatePrompt(prompt);
+    materializeLinks(graph, prompt, schemas);
+    const normalized = { ...prepared, output: built.settings.output,
+      refiner: built.settings.refiner ?? undefined,
+      upscale: built.settings.upscale ? { target: built.settings.upscale.target } : undefined };
+    graph.extra.awiw_composer = { version: 1, kind: 'image', settings: structuredClone(normalized) };
+    return { prompt, graph, settings: normalized, recipeId: recipe.id, name: built.name };
+  } catch (error) {
+    error.statusCode ??= 400;
+    throw error;
+  } finally { built?.dispose(); }
+}

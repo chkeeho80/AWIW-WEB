@@ -1,0 +1,117 @@
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { FAMILY_ORDER } from '../src/model-families.js';
+import { DOWNLOAD_GROUPS, downloadCategory } from '../src/download-categories.js';
+import { fail } from './civitai-client.mjs';
+
+const groups = new Map(DOWNLOAD_GROUPS.map(group => [group.id, group]));
+const categories = new Set(Object.entries(FAMILY_ORDER).flatMap(([group, families]) => families.filter(family => family !== 'OTHER').map(family => `${group}:${family}`)));
+const plainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+export const pathKey = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
+export const containsPath = (root, value) => { const relative = path.relative(pathKey(root), pathKey(value)); return relative === '' || relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative); };
+
+export function validateDownloadPath(value, { empty = false } = {}) {
+  if (typeof value !== 'string' || value.length > 4096) throw fail(400, 'Download folders must be absolute paths of at most 4096 characters.');
+  const folder = value.trim();
+  if (!folder && empty) return '';
+  if (!folder || !path.isAbsolute(folder) || /[\u0000-\u001f\u007f]/.test(folder) || /^\\\\[?.]\\/.test(folder)) throw fail(400, 'Choose an absolute download folder without control characters or device paths.');
+  const root = path.parse(folder).root, parts = folder.slice(root.length).split(/[\\/]/).filter(Boolean);
+  if (parts.some(part => part === '..' || part === '.' || /[<>:"|?*]/.test(part) || /[. ]$/.test(part) || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(part))) throw fail(400, 'Download folders cannot contain traversal, reserved names, or unsafe path characters.');
+  return path.resolve(folder);
+}
+
+export function validateDownloadRouting(value) {
+  if (!plainObject(value) || Object.keys(value).some(key => !['defaultPath', 'kinds', 'categories'].includes(key))) throw fail(400, 'Download routing must contain only defaultPath, kinds, and categories.');
+  const output = { defaultPath: validateDownloadPath(value.defaultPath === undefined ? '' : value.defaultPath, {empty:true}), kinds:{}, categories:{} };
+  for (const [field, allowed] of [['kinds', new Set(groups.keys())], ['categories', categories]]) {
+    const entries = value[field] === undefined ? {} : value[field];
+    if (!plainObject(entries) || Object.keys(entries).length > allowed.size || Object.keys(entries).some(key => !allowed.has(key))) throw fail(400, `Download routing contains an invalid ${field} rule.`);
+    for (const [key, folder] of Object.entries(entries)) { const normalized = validateDownloadPath(folder, {empty:true}); if (normalized) output[field][key] = normalized; }
+  }
+  if (JSON.stringify(output).length > 60 * 1024) throw fail(413, 'Download routing is too large.');
+  return output;
+}
+
+export function safeDownloadFilename(filename) {
+  if (typeof filename !== 'string' || !filename || filename.length > 255 || filename === '.' || filename === '..' || path.basename(filename) !== filename || /[<>:"/\\|?*\u0000-\u001f\u007f]/.test(filename) || /[. ]$/.test(filename) || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(filename)) throw fail(400, 'The provider filename cannot be used safely.');
+  return filename;
+}
+
+export function routeDownload({ version, file, routing, fallbackPath, sources = [], sourceId = '' }) {
+  const {group, family} = downloadCategory(version, file), filename = safeDownloadFilename(file?.name);
+  let directory, registrationRoot, rule;
+  if (sourceId) {
+    const source = sources.find(source => source.id === sourceId);
+    if (!source) throw fail(400, 'Select a registered destination model folder.');
+    directory = registrationRoot = validateDownloadPath(source.path); rule = 'manual';
+  } else {
+    const exact = routing.categories[`${group}:${family}`], kind = routing.kinds[group];
+    if (exact) { directory = registrationRoot = exact; rule = 'category'; }
+    else if (kind) { registrationRoot = kind; directory = family === 'OTHER' ? kind : path.join(kind, family); rule = 'kind'; }
+    else { registrationRoot = routing.defaultPath || fallbackPath; directory = path.join(registrationRoot, groups.get(group).folder, ...(family === 'OTHER' ? [] : [family])); rule = 'default'; }
+  }
+  directory = validateDownloadPath(directory);
+  const target = path.join(directory, filename), source = sources.find(source => containsPath(source.path, target));
+  return {versionId:version.id, fileId:file.id, group, family, rule, directory, filename, path:target, ...(source ? {sourceId:source.id} : {}), registrationRoot};
+}
+
+const missing = error => error.code === 'ENOENT';
+const sameIdentity = (before, after) => before.dev === after.dev && before.ino === after.ino;
+
+// Inspect every existing component, including ancestors of a custom destination.
+// Missing components are recorded but never created by settings or planning.
+export async function inspectDownloadDirectory(value) {
+  const directory = validateDownloadPath(value), root = path.parse(directory).root, entries = [], absent = [];
+  let current = root, hasMissing = false;
+  for (const part of ['', ...directory.slice(root.length).split(path.sep).filter(Boolean)]) {
+    if (part) current = path.join(current, part);
+    if (hasMissing) { absent.push(current); continue; }
+    const before = await fs.lstat(current, {bigint:true}).catch(error => { if (missing(error)) return null; throw error; });
+    if (!before) { hasMissing = true; absent.push(current); continue; }
+    if (before.isSymbolicLink() || !before.isDirectory()) throw fail(409, 'Download folders must be real directories without symbolic links or junctions.');
+    const after = await fs.lstat(current, {bigint:true});
+    if (!sameIdentity(before, after) || after.isSymbolicLink() || !after.isDirectory()) throw fail(409, 'The destination folder changed. Review its path before downloading.');
+    entries.push({path:current, dev:before.dev, ino:before.ino});
+  }
+  const deepest = entries.at(-1);
+  if (!deepest || pathKey(await fs.realpath(deepest.path)) !== pathKey(deepest.path)) throw fail(409, 'Download folders must be real directories without symbolic links or junctions.');
+  return {directory, entries, absent};
+}
+
+export async function assertDownloadDirectory(snapshot) {
+  for (const entry of snapshot.entries) {
+    const info = await fs.lstat(entry.path, {bigint:true}).catch(error => { if (missing(error)) return null; throw error; });
+    if (!info || !info.isDirectory() || info.isSymbolicLink() || !sameIdentity(entry, info)) throw fail(409, 'The destination folder changed during the download.');
+  }
+  const deepest = snapshot.entries.at(-1);
+  if (!deepest || pathKey(await fs.realpath(deepest.path)) !== pathKey(deepest.path)) throw fail(409, 'The destination folder changed during the download.');
+}
+
+export async function createDownloadDirectory(snapshot) {
+  const checked = {directory:snapshot.directory, entries:[...snapshot.entries], absent:[]};
+  await assertDownloadDirectory(checked);
+  for (const directory of snapshot.absent) {
+    await assertDownloadDirectory(checked);
+    try { await fs.mkdir(directory); } catch (error) { if (error.code !== 'EEXIST') throw error; }
+    const current = await inspectDownloadDirectory(directory);
+    await assertDownloadDirectory(checked);
+    if (current.absent.length) throw fail(409, 'The destination folder changed while being created.');
+    checked.entries = current.entries;
+  }
+  await assertDownloadDirectory(checked);
+  return checked;
+}
+
+export function downloadRegistrationRoot(plan, sources) {
+  const covering = sources.find(source => containsPath(source.path, plan.directory));
+  if (covering) return {source:covering};
+  // A configured root may contain separately registered category folders. Pick
+  // the highest ancestor on this destination's branch that does not overlap.
+  let candidate = plan.registrationRoot;
+  while (sources.some(source => containsPath(candidate, source.path))) {
+    const relative = path.relative(candidate, plan.directory), next = relative.split(path.sep)[0];
+    if (!next || next === '..') throw fail(409, 'This destination overlaps existing model folders. Choose a folder outside those sources.');
+    candidate = path.join(candidate, next);
+  }
+  return {path:candidate};
+}

@@ -1,0 +1,25 @@
+.section-navigation:has(.civitai-ratings-button){flex-wrap:wrap;align-items:center;row-gap:0}
+.civitai-ratings-button{margin-left:auto;flex:none;display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface,#fff);padding:7px 11px;min-height:34px;color:var(--muted);font:inherit;font-size:11px;cursor:pointer}
+.civitai-ratings-button strong{font-size:11px;font-weight:600;color:var(--accent,#397b69)}
+.civitai-ratings-button.needs-choice{border-color:var(--accent,#397b69)}
+.civitai-ratings-button:hover{background:var(--accent-soft,#eef4ef)}
+.civitai-ratings-dialog{box-sizing:border-box;width:min(570px,calc(100vw - 32px));max-height:calc(100dvh - 32px);margin:auto;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--surface,#fff);color:var(--ink,#293630);overflow:auto;box-shadow:0 20px 70px var(--shadow,#152a2833)}
+.civitai-ratings-dialog::backdrop{background:var(--overlay-scrim,#14292366);backdrop-filter:blur(3px)}
+.civitai-ratings-form{padding:25px;display:grid;gap:18px}
+.civitai-ratings-form header{display:flex;align-items:start;justify-content:space-between;gap:16px}
+.civitai-ratings-form h2{font-size:22px;margin:5px 0 0}
+.civitai-ratings-form p{font-size:13px;line-height:1.6;margin:0;color:var(--muted)}
+.civitai-ratings-form fieldset{border:0;padding:0;margin:0;min-width:0}
+.civitai-ratings-form legend{font-size:12px;font-weight:600;margin-bottom:9px}
+.civitai-rating-options{display:grid;gap:7px}
+.civitai-rating-option{display:flex;align-items:center;gap:13px;min-height:49px;padding:8px 13px;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;cursor:pointer;font-size:13px}
+.civitai-rating-option:has(:checked){background:var(--accent-soft,#edf4ef);border-color:var(--accent,#397b69)}
+.civitai-rating-option input{width:16px;height:16px;margin:0;accent-color:var(--accent,#397b69)}
+.civitai-rating-option strong{min-width:51px}
+.civitai-rating-option span{color:var(--muted);font-size:12px}
+.civitai-rating-presets{display:flex;gap:8px;margin-top:12px}
+.civitai-ratings-form .civitai-ratings-note{font-size:11px}
+.civitai-ratings-form .civitai-ratings-error{color:var(--danger,#a23737)}
+.civitai-ratings-form footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;border-top:1px solid var(--line);padding-top:15px}
+.civitai-ratings-form footer span{margin-right:auto;font-size:11px;color:var(--muted)}
+@media(max-width:760px){.civitai-ratings-button{margin:0 0 8px;width:100%;justify-content:space-between}.civitai-ratings-form{padding:19px;gap:14px}.civitai-ratings-form footer{flex-wrap:wrap}.civitai-ratings-form footer span{flex:1 0 100%}}

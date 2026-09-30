@@ -1,0 +1,33 @@
+.awiw-folder-picker { width: min(820px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); padding: 0; border: 1px solid var(--line, #dce2dc); border-radius: 15px; background: var(--surface, #f8faf7); color: var(--ink, #263b34); box-shadow: 0 22px 90px var(--shadow,#18352d33); overflow: auto; }
+.awiw-folder-picker::backdrop { background: var(--overlay-scrim,#132b255e); backdrop-filter: blur(3px); }
+.awiw-folder-picker-heading, .awiw-folder-picker-footer { display: flex; align-items: center; gap: 12px; padding: 18px 22px; }
+.awiw-folder-picker-heading { justify-content: space-between; border-bottom: 1px solid var(--line, #dce2dc); }
+.awiw-folder-picker-heading h2 { font-size: 19px; margin: 0; }
+.awiw-folder-picker-footer { justify-content: flex-end; border-top: 1px solid var(--line, #dce2dc); position: sticky; bottom: 0; background: var(--surface, #f8faf7); }
+.awiw-folder-picker-pending { min-height: 230px; padding: 36px 30px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
+.awiw-folder-picker-pending p { margin: 0; max-width: 57ch; }
+.awiw-folder-picker-spinner { width: 24px; height: 24px; border: 2px solid var(--line,#79968d40); border-top-color: var(--accent, #477c6b); border-radius: 50%; animation: awiw-folder-picker-spin 900ms linear infinite; }
+.awiw-folder-picker-browser { padding: 18px 22px; }
+.awiw-folder-picker-browser > p { margin: 0 0 14px; }
+.awiw-folder-picker-path { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.awiw-folder-picker-path > .field { min-width: 0; margin: 0; }
+.awiw-folder-picker-path > .button { min-height: 40px; }
+.awiw-folder-picker-path input { min-height: 40px; box-sizing: border-box; }
+.awiw-folder-picker-navigation { display: flex; gap: 8px; margin: 12px 0; }
+.awiw-folder-picker-directories { min-height: 240px; height: min(380px, 42dvh); border: 1px solid var(--line, #dce2dc); border-radius: 9px; overflow: hidden; }
+.awiw-folder-picker-directories.has-locations { display: grid; grid-template-columns: 175px minmax(0, 1fr); }
+.awiw-folder-picker-list, .awiw-folder-picker-locations { min-height: 0; height: 100%; overflow: auto; padding: 7px; }
+.awiw-folder-picker .awiw-folder-picker-list { max-height: none; border: 0; border-radius: 0; margin: 0; }
+.awiw-folder-picker-locations { border-right: 1px solid var(--line, #dce2dc); background: var(--surface-2,#56776708); }
+.awiw-folder-picker .folder-directory-entry { display: flex; min-width: 0; }
+.awiw-folder-picker .folder-directory-row { display: flex; gap: 10px; align-items: center; width: 100%; min-height: 42px; padding: 9px 10px; border: 0; border-radius: 6px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.awiw-folder-picker .folder-directory-row:hover { background: var(--surface-hover,#49776513); }
+.awiw-folder-picker .folder-directory-row:focus-visible { outline: 2px solid var(--accent, #477c6b); outline-offset: -2px; }
+.awiw-folder-picker .folder-directory-row > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.awiw-folder-picker .folder-directory-row svg { width: 17px; height: 17px; flex: 0 0 17px; }
+.awiw-folder-picker-selection { display: grid; gap: 6px; margin-top: 14px; font-size: 12px; }
+.awiw-folder-picker-selection code { overflow-wrap: anywhere; font-size: 12px; }
+.awiw-folder-picker-error { margin: 10px 0; color: var(--danger, #a34839); }
+@keyframes awiw-folder-picker-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {:root:not([data-motion="full"]) .awiw-folder-picker-spinner{ animation: none; }:root:not([data-motion="full"]) .awiw-folder-picker::backdrop{ backdrop-filter: none; } }
+@media (max-width: 560px) { .awiw-folder-picker { width: calc(100vw - 20px); } .awiw-folder-picker-heading, .awiw-folder-picker-footer { padding: 14px; } .awiw-folder-picker-browser { padding: 14px; } .awiw-folder-picker-directories.has-locations { grid-template-columns: minmax(0, 1fr); } .awiw-folder-picker-locations { display: none; } .awiw-folder-picker-pending { padding: 26px 18px; } }

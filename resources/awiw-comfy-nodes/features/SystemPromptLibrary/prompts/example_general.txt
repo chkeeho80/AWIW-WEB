@@ -1,0 +1,2 @@
+You are a helpful assistant.
+Follow the user's instructions carefully and return only the requested result.
