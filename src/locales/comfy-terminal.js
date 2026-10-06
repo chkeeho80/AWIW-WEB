@@ -1,6 +1,7 @@
 import { registerMessages } from '../i18n.js';
 registerMessages('comfyTerminal', {
   en: {
+    removeSession: 'Remove session', endBeforeRemove: 'End a session before removing it from this list.', removedSessions: 'Removed sessions ({count})', restoreSession: 'Restore', restoreSessionNamed: 'Restore {name}',
     workingFolder: 'Working folder', environmentHelp: 'Local shell · ComfyUI does not need to be running', close: 'Close', about: 'About this console', idle: 'No session',
     title: 'Console', description: 'A persistent shell in this ComfyUI environment. Working folder and environment changes stay in this session.', limitation: 'Line-based programs and interactive replies are supported. Full-screen terminal programs are not supported.',
     newSession: 'New session', sessions: 'Sessions', noSession: 'Open a console session to run commands in the selected environment.', noEnvironment: 'Select a local ComfyUI environment first.',
@@ -11,6 +12,7 @@ registerMessages('comfyTerminal', {
     templateHelp: 'Templates and saved commands fill the input; they run only when you press Run.', loading: 'Loading console…', error: 'Console request failed.', endedHelp: 'This transcript is retained. Open a new session to run commands.', truncated: 'Earlier output was trimmed to keep this transcript bounded.', reset: 'The shell restarted during an interrupt; its working folder was retained, but shell variables were reset.',
   },
   ko: {
+    removeSession: '세션 삭제', endBeforeRemove: '목록에서 삭제하려면 먼저 세션을 종료하세요.', removedSessions: '삭제한 세션 ({count})', restoreSession: '복구', restoreSessionNamed: '{name} 복구',
     workingFolder: '작업 폴더', environmentHelp: '로컬 셸 · ComfyUI가 꺼져 있어도 사용할 수 있어요', close: '닫기', about: '콘솔 사용 안내', idle: '세션 없음',
     title: '콘솔', description: '선택한 ComfyUI 환경에서 유지되는 셸입니다. 작업 폴더와 환경 변수 변경은 이 세션에 유지됩니다.', limitation: '줄 단위 명령과 실행 중 응답 입력을 지원합니다. 전체 화면 터미널 프로그램은 지원하지 않습니다.',
     newSession: '새 세션', sessions: '세션', noSession: '콘솔 세션을 열면 선택한 환경에서 명령을 실행할 수 있습니다.', noEnvironment: '먼저 로컬 ComfyUI 환경을 선택하세요.',

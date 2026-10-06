@@ -13,6 +13,26 @@ from pathlib import Path
 LOGGER = logging.getLogger(__name__)
 
 
+def awiw_storage_path(*relative_parts: str) -> Path | None:
+    """Use the app-owned data root for nodes launched by AWIW.
+
+    Standalone Comfy launches retain their existing storage. Importing nodes
+    never moves data out of an external installation.
+    """
+    value = os.environ.get("AWIW_NODE_DATA_DIR", "").strip()
+    if not value:
+        return None
+    root = Path(value)
+    if not root.is_absolute():
+        raise ValueError("AWIW_NODE_DATA_DIR must be an absolute path")
+    for part in relative_parts:
+        suffix = Path(part)
+        if suffix.is_absolute() or ".." in suffix.parts:
+            raise ValueError("AWIW storage suffix must be a safe relative path")
+        root /= suffix
+    return root
+
+
 # Historical on-disk directory names live only in this compatibility catalog.
 # Product modules address them through canonical component keys so old storage
 # can be migrated without reintroducing legacy node naming into runtime code.

@@ -77,6 +77,9 @@
     },
     "lora_stack_outputs_v1": {
       "description": "Normalize legacy scalar LoRA state and the historical string outputs; two differently connected legacy string outputs are ambiguous and block that node migration."
+    },
+    "upscale_native_only_v1": {
+      "description": "Map the legacy 21 positional widget values by name to the 13 native settings. Preserve native settings and links. Explicit external workflows require native model/VAE reselection and retain removed values as reference metadata. Unknown widget orders and connected removed controls abort transactionally. Named API prompts remove obsolete inputs; explicit external prompts are blocked by invalid native selections before execution."
     }
   },
   "nodes": [
@@ -533,12 +536,12 @@
         "legacy": {
           "node_id": "Anythingwhatiwant_UpscaleStudio",
           "kind": "legacy_stable",
-          "transform": "identity"
+          "transform": "upscale_native_only_v1"
         },
         "preview": {
           "node_id": "Anythingwhatiwant_UpscaleStudioV3Preview",
           "kind": "native_v3_preview",
-          "transform": "identity"
+          "transform": "upscale_native_only_v1"
         }
       }
     }

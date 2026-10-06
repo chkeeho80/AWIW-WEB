@@ -1,0 +1,94 @@
+/* Settings uses the same flat, full-height regions as the other workspaces. */
+body.settings-page { overflow:hidden; }
+body.settings-page .app-shell { height:100dvh; min-height:0; }
+body.settings-page :is(.shell-main,#main,.workspace-primary,#workspace-content,#utilities-content,.live-utilities) { display:flex; flex-direction:column; min-height:0; min-width:0; }
+body.settings-page :is(#main,.workspace-primary,#workspace-content,#utilities-content,.live-utilities) { flex:1; }
+body.settings-page #main .workspace-primary { padding:0; max-width:none; }
+body.settings-page .sidebar { min-height:0; overflow-y:auto; }
+body.settings-page .settings-workspace { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; margin:0; padding:0; border:0; border-radius:0; background:var(--surface); overflow:hidden; }
+body.settings-page :is(.settings-general-regions,.settings-connections-regions) { display:grid; flex:1; min-height:0; min-width:0; grid-template-columns:clamp(400px,30%,560px) minmax(0,1fr); gap:0; }
+body.settings-page .settings-region { display:flex; flex-direction:column; min-height:0; min-width:0; padding:0; margin:0; border:0; border-radius:0; background:var(--surface); overflow:hidden; }
+body.settings-page .settings-general-regions > [data-u-server-controls] { display:flex; min-height:0; min-width:0; margin:0; border-left:1px solid var(--line); }
+body.settings-page .settings-server-region { flex:1; }
+body.settings-page .settings-connections-regions > .settings-region + .settings-region { border-left:1px solid var(--line); }
+body.settings-page .settings-downloads-regions > .settings-region + .settings-region { border-left:1px solid var(--line); }
+body.settings-page .settings-region-header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex:0 0 40px; min-height:40px; padding:0 16px; background:var(--surface-2,var(--background)); border-bottom:1px solid var(--line); }
+body.settings-page .settings-region-header h2 { margin:0; font-size:12px; font-weight:600; line-height:18px; }
+body.settings-page .settings-region-body { flex:1; min-height:0; min-width:0; padding:0 16px 16px; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+body.settings-page .settings-section { min-width:0; margin:0; padding:16px 0; }
+body.settings-page .settings-section + .settings-section,
+body.settings-page [data-u-component-settings] { border-top:1px solid var(--line); }
+body.settings-page .settings-section h3 { margin:0 0 12px; font-size:12px; font-weight:600; line-height:18px; }
+body.settings-page .settings-section > :last-child { margin-bottom:0; }
+body.settings-page .settings-region-body > .notice { margin:14px 0 0; }
+body.settings-page .settings-region-body > [role=status] { margin:14px 0; font-size:12px; }
+body.settings-page .settings-region-feedback { flex:0 0 auto; padding:12px 16px 0; font-size:12px; }
+body.settings-page .settings-region-feedback:empty { display:none; }
+body.settings-page .settings-region-feedback > p { margin:0; line-height:1.6; }
+body.settings-page .settings-region-feedback > p + p { margin-top:8px; }
+body.settings-page .settings-field-note { max-width:70ch; margin:8px 0 0; font-size:12px; line-height:1.65; overflow-wrap:anywhere; }
+body.settings-page .settings-region .settings-row { min-height:48px; margin:0; padding:8px 0; gap:16px; border:0; font-size:12px; }
+body.settings-page .settings-row > span { display:grid; gap:4px; min-width:0; }
+body.settings-page .settings-row small { font-size:11px; color:var(--muted); line-height:1.5; }
+body.settings-page .settings-row input[type=checkbox] { flex:0 0 16px; width:16px; height:16px; margin:0; }
+body.settings-page .settings-row select { flex:0 1 230px; width:230px; }
+body.settings-page :is(.settings-region,.settings-form-actions) .button { min-height:32px; padding:6px 10px; border-radius:5px; font-size:12px; line-height:18px; }
+body.settings-page .settings-region .field { display:grid; gap:7px; margin:0; font-size:12px; }
+body.settings-page .settings-region :is(.field input,.field select,.settings-row select) { min-height:32px; padding:6px 9px; border:1px solid var(--line); border-radius:5px; background:var(--surface-2,var(--background)); color:var(--ink); font:inherit; font-size:12px; }
+body.settings-page .settings-form-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; flex:0 0 auto; min-height:48px; margin:0; padding:8px 16px; border-top:1px solid var(--line); background:var(--surface-2,var(--background)); font-size:11px; color:var(--muted); }
+body.settings-page :is(.settings-action-status,.settings-action-buttons) { display:flex; align-items:center; gap:8px; min-width:0; }
+body.settings-page .settings-action-buttons { flex-shrink:0; margin-left:auto; }
+body.settings-page .settings-state { display:inline-flex; align-items:center; gap:6px; font-size:11px; line-height:18px; color:var(--muted); }
+body.settings-page .settings-state.is-ready { color:var(--success,var(--accent)); }
+body.settings-page .settings-state.is-error,
+body.settings-page .settings-check-error { color:var(--danger,#a74343); }
+body.settings-page .settings-state.is-ready::before { content:''; flex:none; width:5px; height:5px; border-radius:50%; background:currentColor; }
+body.settings-page .settings-facts { display:grid; gap:10px; max-width:620px; margin:0; font-size:12px; }
+body.settings-page .settings-facts > div { display:grid; grid-template-columns:140px minmax(0,1fr); align-items:start; gap:14px; }
+body.settings-page .settings-facts dt { color:var(--muted); }
+body.settings-page .settings-facts dd { margin:0; overflow-wrap:anywhere; }
+body.settings-page .settings-connection-status .settings-row,
+body.settings-page .download-location-notice { max-width:680px; }
+body.settings-page :is(.download-intro,.download-default-hint,.download-routing-help,.download-safety-note) { max-width:80ch; font-size:12px; }
+body.settings-page .download-transfer-advanced > .field { margin-top:12px; }
+
+/* Appearance controls remain compact; the theme previews are selectable options. */
+body.settings-page .theme-settings { margin:0; padding:0; border:0; }
+body.settings-page .theme-settings legend { margin-bottom:12px; font-size:12px; }
+body.settings-page .theme-options { gap:8px; }
+body.settings-page .theme-choice { padding:8px; border-radius:6px; gap:4px; }
+body.settings-page .theme-choice input { right:8px; top:82px; bottom:auto; }
+body.settings-page .theme-choice-title { font-size:12px; line-height:18px; }
+body.settings-page .theme-swatch { height:60px; margin-bottom:7px; border-radius:3px; }
+body.settings-page .theme-choice small { min-height:33px; font-size:11px; }
+body.settings-page .theme-settings > p { margin:12px 0 0; font-size:11px; line-height:1.6; }
+body.settings-page .settings-components-section .button { margin-top:12px; }
+body.settings-page .settings-browser-note { line-height:1.6; }
+
+/* Server safety information and review stay in the control region. */
+body.settings-page .server-controls .server-control-actions { justify-content:flex-end; flex-wrap:wrap; margin:0; }
+body.settings-page .server-controls .server-start-hint { max-width:70ch; margin:10px 0 0; font-size:12px; line-height:1.65; }
+body.settings-page .server-controls .server-draft-note { max-width:70ch; font-size:12px; line-height:1.65; }
+body.settings-page .server-controls .server-stop-review { max-width:680px; margin:16px 0 0; padding:14px; background:var(--surface-2,var(--background)); border:1px solid var(--danger-border,var(--line)); border-radius:5px; }
+body.settings-page .server-stop-review h3 { font-size:12px; }
+body.settings-page .server-stop-review p { font-size:12px; line-height:1.65; }
+body.settings-page .server-active-tasks { max-width:680px; margin:14px 0 0; border-radius:5px; background:var(--surface-2,var(--background)); }
+
+@media(max-width:900px) {
+  body.settings-page :is(.settings-general-regions,.settings-connections-regions) { grid-template-columns:minmax(0,1fr); display:block; overflow:auto; }
+  body.settings-page :is(.settings-general-regions,.settings-connections-regions) > .settings-region,
+  body.settings-page .settings-general-regions > [data-u-server-controls] { min-height:0; overflow:visible; border-left:0; }
+  body.settings-page :is(.settings-general-regions,.settings-connections-regions) > :not(:first-child) { border-top:1px solid var(--line); }
+  body.settings-page .settings-downloads-regions > .settings-region + .settings-region { border-left:0; }
+  body.settings-page .settings-region-body { flex:none; overflow:visible; scrollbar-gutter:auto; }
+  body.settings-page .settings-region-header { padding-inline:12px; }
+  body.settings-page .settings-region-body { padding-inline:12px; }
+  body.settings-page .settings-region-feedback { padding-inline:12px; }
+  body.settings-page .settings-form-actions { padding-inline:12px; flex-wrap:wrap; }
+  body.settings-page .settings-action-buttons { flex:0 1 auto; max-width:100%; flex-wrap:wrap; }
+}
+@media(max-width:480px) {
+  body.settings-page .settings-row { gap:10px; }
+  body.settings-page .settings-row select { flex:0 1 190px; width:190px; }
+  body.settings-page .settings-facts > div { grid-template-columns:100px minmax(0,1fr); gap:10px; }
+}

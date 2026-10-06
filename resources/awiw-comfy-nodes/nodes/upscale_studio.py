@@ -6,40 +6,26 @@ from typing import Any
 
 if __package__ == "nodes":
     from features.UpscaleStudio import (
-        BACKENDS,
         COLOR_CORRECTION_METHODS,
         DEFAULT_TILE_SIZE,
-        EXTERNAL_ATTENTION_MODES,
         MAX_SEED,
         SCALE_MODES,
         _core_model_options,
         _core_vae_options,
         _expand_upscale_studio,
-        _external_attention_default,
-        _external_model_options,
-        _external_physical_files,
-        _external_vae_options,
         _preferred_default,
-        _runtime_input_options,
         _sampler_options,
     )
 else:
     from ..features.UpscaleStudio import (
-        BACKENDS,
         COLOR_CORRECTION_METHODS,
         DEFAULT_TILE_SIZE,
-        EXTERNAL_ATTENTION_MODES,
         MAX_SEED,
         SCALE_MODES,
         _core_model_options,
         _core_vae_options,
         _expand_upscale_studio,
-        _external_attention_default,
-        _external_model_options,
-        _external_physical_files,
-        _external_vae_options,
         _preferred_default,
-        _runtime_input_options,
         _sampler_options,
     )
 
@@ -61,46 +47,20 @@ def create_upscale_studio(api: Any) -> type:
         def define_schema(cls):
             core_models = _core_model_options()
             core_vaes = _core_vae_options()
-            external_files = _external_physical_files()
-            external_models = _external_model_options(external_files)
-            external_vaes = _external_vae_options(external_files)
             samplers, schedulers = _sampler_options()
-            devices = _runtime_input_options(
-                "SeedVR2LoadDiTModel",
-                "device",
-                ["cuda:0", "cpu"],
-            )
-            offload_devices = _runtime_input_options(
-                "SeedVR2LoadDiTModel",
-                "offload_device",
-                ["none", "cpu"],
-            )
-            attention_modes = _runtime_input_options(
-                "SeedVR2LoadDiTModel",
-                "attention_mode",
-                list(EXTERNAL_ATTENTION_MODES),
-            )
             return io.Schema(
                 node_id=NODE_ID,
                 display_name=DISPLAY_NAME,
                 category="Anythingwhatiwant/Image",
                 description=(
-                    "Upscale Studio. AUTO prefers the "
-                    "installed native SeedVR2 path, then the installed external "
-                    "path. Models are never downloaded automatically."
+                    "Upscale Studio uses installed native SeedVR2 nodes, model "
+                    "and VAE. Models are never downloaded automatically."
                 ),
                 enable_expand=True,
                 inputs=[
                     io.Image.Input(
                         "image",
                         extra_dict={"forceInput": True},
-                    ),
-                    io.Combo.Input(
-                        "backend",
-                        display_name="Backend",
-                        options=list(BACKENDS),
-                        default="auto",
-                        socketless=True,
                     ),
                     io.Combo.Input(
                         "core_model",
@@ -114,20 +74,6 @@ def create_upscale_studio(api: Any) -> type:
                         display_name="Core VAE",
                         options=core_vaes,
                         default=core_vaes[0],
-                        socketless=True,
-                    ),
-                    io.Combo.Input(
-                        "external_model",
-                        display_name="External model",
-                        options=external_models,
-                        default=external_models[0],
-                        socketless=True,
-                    ),
-                    io.Combo.Input(
-                        "external_vae",
-                        display_name="External VAE",
-                        options=external_vaes,
-                        default=external_vaes[0],
                         socketless=True,
                     ),
                     io.Combo.Input(
@@ -198,11 +144,15 @@ def create_upscale_studio(api: Any) -> type:
                     ),
                     io.Int.Input(
                         "tile_size",
-                        display_name="Tile size",
+                        display_name="VAE tile size",
                         default=DEFAULT_TILE_SIZE,
-                        min=64,
+                        min=0,
                         max=4096,
                         step=64,
+                        tooltip=(
+                            "0 = Auto: let ComfyUI select VAE memory handling. "
+                            "Use 64 or more for manual tiled encoding and decoding."
+                        ),
                         socketless=True,
                     ),
                     io.Int.Input(
@@ -212,48 +162,8 @@ def create_upscale_studio(api: Any) -> type:
                         min=0,
                         max=1024,
                         step=8,
+                        tooltip="Used only with a manual VAE tile size; ignored in Auto mode.",
                         socketless=True,
-                    ),
-                    io.Combo.Input(
-                        "external_device",
-                        display_name="External device",
-                        options=devices,
-                        default=_preferred_default(devices, "cuda:0"),
-                        socketless=True,
-                        advanced=True,
-                    ),
-                    io.Combo.Input(
-                        "external_offload_device",
-                        display_name="External offload device",
-                        options=offload_devices,
-                        default=_preferred_default(offload_devices, "cpu"),
-                        socketless=True,
-                        advanced=True,
-                    ),
-                    io.Boolean.Input(
-                        "cache_model",
-                        display_name="Cache external model",
-                        default=False,
-                        socketless=True,
-                        advanced=True,
-                    ),
-                    io.Int.Input(
-                        "blocks_to_swap",
-                        display_name="Blocks to swap",
-                        default=32,
-                        min=0,
-                        max=36,
-                        step=1,
-                        socketless=True,
-                        advanced=True,
-                    ),
-                    io.Combo.Input(
-                        "attention_mode",
-                        display_name="External attention",
-                        options=attention_modes,
-                        default=_external_attention_default(attention_modes),
-                        socketless=True,
-                        advanced=True,
                     ),
                     io.Int.Input(
                         "seed_value",

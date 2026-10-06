@@ -15,6 +15,12 @@ from typing import Any, Callable, Mapping
 import unicodedata
 import uuid
 
+from .upscale_migration import (
+    NODE_ID as UPSCALE_NODE_ID,
+    migrate_upscale_inputs,
+    migrate_upscale_workflow_node,
+)
+
 
 LOGGER = logging.getLogger(__name__)
 
@@ -614,6 +620,26 @@ def migrate_prompt_request(json_data: Mapping[str, Any]) -> dict[str, Any]:
     )
     _migrate_any_value_to_text_runtime_metadata(extra_pnginfo)
 
+    workflow = extra_pnginfo.get("workflow") if isinstance(extra_pnginfo, dict) else None
+    upscale_reselection_ids = set()
+    upscale_subgraph_reselection = False
+    if isinstance(workflow, dict):
+        for graph in _workflow_graphs(workflow):
+            for saved_node in graph.get("nodes", []):
+                if not isinstance(saved_node, dict):
+                    continue
+                saved_type = canonical_node_id(str(saved_node.get("type") or ""))
+                if saved_type != UPSCALE_NODE_ID:
+                    continue
+                # Validate before accepting the API prompt. Metadata fallback
+                # must not turn an ambiguous external workflow into a core run.
+                migrate_upscale_workflow_node(saved_node, graph)
+                properties = saved_node.get("properties") or {}
+                reselect = properties.get("awiw_upscale_studio_reselect_required")
+                if reselect:
+                    upscale_reselection_ids.add(str(saved_node.get("id")))
+                    upscale_subgraph_reselection |= graph is not workflow
+
     output_maps: dict[str, dict[int, int]] = {}
     for node_number, node_struct in prompt.items():
         if not isinstance(node_struct, dict):
@@ -644,6 +670,9 @@ def migrate_prompt_request(json_data: Mapping[str, Any]) -> dict[str, Any]:
                     return deepcopy(dict(json_data))
             else:
                 migrated_inputs = dict(raw_inputs)
+            if effective_id == UPSCALE_NODE_ID:
+                migrated_inputs = migrate_upscale_inputs(migrated_inputs,
+                    reselect_required=str(node_number) in upscale_reselection_ids or upscale_subgraph_reselection)
             if effective_id == GENERATION_ARCHIVE_NODE_ID:
                 migrated_inputs = _migrate_any_value_to_text_prompt_inputs(
                     migrated_inputs
@@ -1047,6 +1076,8 @@ def _migrate_workflow_node(
         _migrate_any_value_to_text_workflow_state(node)
     elif effective_id == GENERATION_ARCHIVE_NODE_ID:
         _migrate_generation_archive_workflow_inputs(node)
+    elif effective_id == UPSCALE_NODE_ID:
+        migrate_upscale_workflow_node(node, graph)
     properties = node.get("properties")
     if isinstance(properties, dict):
         for legacy_key, canonical_key in (
@@ -1185,10 +1216,12 @@ async def register_node_replacements() -> int:
             "Anythingwhatiwant_LoRALoaderMini",
             "Anythingwhatiwant_ResolutionPresetMini",
             "Anythingwhatiwant_SamplerStudioMini",
+            "Anythingwhatiwant_UpscaleStudioV3Preview",
         }:
             # These stable aliases require transactional, data-dependent
             # migration. LoRA may have two incompatible connected outputs;
-            # Resolution and Sampler must snapshot the current named preset.
+            # Resolution and Sampler must snapshot the current named preset;
+            # Upscale must preserve widget order and block removed backends.
             # An official replacement runs afterwards and could silently
             # canonicalize a graph the custom migrator deliberately refused.
             continue

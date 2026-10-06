@@ -1,5 +1,7 @@
 import { createConnection } from 'node:net';
-import { resolve } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
+import { comfyEnvironmentIdentity } from './comfy-environment-identity.mjs';
+import { nodePackInput, nodePackReviewId, nodePackStatusSummary, nodePackReviewSummary, nodePackMcpError } from './comfy-node-pack-mcp-projections.mjs';
 
 const failure = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const workflowNodes = ['ModelStudio', 'LoRAStudio', 'PromptEncoder', 'EmptyLatentStudio', 'SamplerStudio', 'VAEDecodeStudio', 'ImagePreview', 'GenerationArchive', 'SeedMemory'].map(name => `Anythingwhatiwant_${name}`);
@@ -20,11 +22,16 @@ export function probeNodePackRuntime(environment) {
 }
 
 export function createComfyNodePackService({pack, getEnvironment, getEnvironments, request, isBusy, runtimeActive, onActivity = () => {}, probe = probeNodePackRuntime}) {
-  const locks = new Set(), pending = new Set();
-  let closing = false;
+  const locks = new Set(), pending = new Set(), reviews = new Map();
+  let closing = false, closePromise;
   function local(environment) {
-    const url = new URL(environment.url);
-    return Boolean(environment.root && url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) && url.pathname === '/' && !environment.token);
+    let url; try { url = new URL(environment.url); } catch { return false; }
+    const root = environment.root;
+    const localRoot = typeof root === 'string' && root.isWellFormed()
+      && (process.platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(root) : isAbsolute(root))
+      && !/^[\\/]{2}/.test(root) && !/[\p{Cc}\p{Cf}]/u.test(root);
+    return Boolean(localRoot && url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+      && url.pathname === '/' && !url.username && !url.password && !url.search && !url.hash && !environment.token);
   }
   function busy(id) { const item = getEnvironment(id); return Boolean(item.root && locks.has(rootKey(item.root))); }
   const peers = environment => {
@@ -32,6 +39,34 @@ export function createComfyNodePackService({pack, getEnvironment, getEnvironment
     return [environment,...(getEnvironments?.()||[])].filter((item,index,all)=>item.root&&rootKey(item.root)===root&&all.findIndex(other=>other.id===item.id)===index);
   };
   const peersBusy = environment => peers(environment).some(item=>runtimeActive(item.id)||isBusy(item.id)||busy(item.id));
+  const peerRevision = environment => JSON.stringify(peers(environment).map(comfyEnvironmentIdentity).sort());
+  // isBusy excludes this owner's reservation. Other owners still see busy().
+  const externalBusy = environment => peers(environment).some(item => runtimeActive(item.id) || isBusy(item.id));
+  function stoppedGuard(environment) {
+    const identity = comfyEnvironmentIdentity(environment), revision = peerRevision(environment);
+    const current = () => {
+      let value; try { value = getEnvironment(environment.id); } catch { throw failure(409, 'The ComfyUI registration changed. Check AWIW nodes again.'); }
+      if (!local(value) || comfyEnvironmentIdentity(value) !== identity || peerRevision(value) !== revision)
+        throw failure(409, 'The ComfyUI registration changed. Check AWIW nodes again.');
+      if (externalBusy(value)) throw failure(409, 'Finish other actions in every registration of this ComfyUI folder before changing AWIW nodes.');
+      return value;
+    };
+    const stopped = async () => {
+      const value = current();
+      if (await rootRuntime(value) !== 'stopped') throw failure(409, 'Stop every ComfyUI registration of this folder in Launcher before changing AWIW nodes.');
+      current();
+    };
+    // File hashes can await after a network probe. This synchronous catalog
+    // guard runs immediately before the filesystem owner's publication call.
+    stopped.beforePublish = current;
+    return stopped;
+  }
+  function admitted(operation) {
+    if (closing) throw failure(503, 'AWIW is shutting down. Try again after it starts.');
+    const task = Promise.resolve().then(operation); pending.add(task);
+    task.then(() => pending.delete(task), () => pending.delete(task));
+    return task;
+  }
   async function rootRuntime(environment) {
     let unknown = false;
     for (const item of peers(environment)) {
@@ -44,7 +79,9 @@ export function createComfyNodePackService({pack, getEnvironment, getEnvironment
     return unknown?'unknown':'stopped';
   }
   async function inspect(environment) {
-    if (!local(environment)) return {state: 'unavailable', loaded: null, runtime: 'unknown', canInstall: false, reason: 'Register a local ComfyUI installation in Launcher first.'};
+    const identity = comfyEnvironmentIdentity(environment), revision = environment.root ? peerRevision(environment) : null;
+    if (!local(environment)) return {state: 'unavailable', loaded: null, runtime: 'unknown', canInstall: false, canUpdate: false,
+      restartRequired: false, issueCodes: ['local-installation-required'], reason: 'Register a local ComfyUI installation in Launcher first.'};
     const disk = await pack.inspect(environment.root);
     const runtime = runtimeActive(environment.id) ? 'running' : await probe(environment);
     let loaded = runtime === 'stopped' ? false : null;
@@ -55,65 +92,107 @@ export function createComfyNodePackService({pack, getEnvironment, getEnvironment
       } catch { loaded = null; }
     }
     const rootState = runtime === 'running' ? runtime : await rootRuntime(environment);
+    if (comfyEnvironmentIdentity(getEnvironment(environment.id)) !== identity || peerRevision(environment) !== revision)
+      throw failure(409, 'The ComfyUI registration changed. Check AWIW nodes again.');
     const blocked = peersBusy(environment);
+    const restartRequired = ['installed', 'existing', 'update-available'].includes(disk.state) && loaded === false;
+    const issueCodes = [
+      ...(disk.state === 'missing' ? ['nodes-missing'] : []), ...(disk.state === 'update-available' ? ['update-available'] : []),
+      ...(disk.state === 'existing' ? [disk.disabledPath ? 'disabled-pack' : 'manual-review-required'] : []),
+      ...(runtime === 'running' ? ['runtime-running'] : runtime === 'unknown' ? ['runtime-unknown'] : []),
+      ...(runtime === 'stopped' && rootState !== 'stopped' ? ['peer-runtime-active'] : []),
+      ...(blocked ? ['environment-busy'] : []), ...(restartRequired ? ['restart-required'] : []),
+    ];
     return {...disk, runtime, loaded, canInstall: disk.canInstall && rootState === 'stopped' && !blocked,
       canUpdate: Boolean(disk.canUpdate && rootState === 'stopped' && !blocked),
       ...(rootState !== 'stopped' && runtime === 'stopped' ? {reason:'Another registration of this ComfyUI folder is running or its state could not be verified. Stop it before changing AWIW nodes.'} : {}),
       ...(['missing','update-available'].includes(disk.state) && blocked && runtime === 'stopped' ? {reason: 'Finish other installation, update or console actions in this environment, then check again.'} : {}),
-      restartRequired: ['installed', 'existing', 'update-available'].includes(disk.state) && loaded === false};
+      restartRequired, issueCodes};
   }
   async function install(environment) {
     if (closing) throw failure(503, 'AWIW is shutting down. Try again after it starts.');
     if (!local(environment)) throw failure(400, 'Register a local ComfyUI installation in Launcher first.');
     if (peersBusy(environment)) throw failure(409, 'Stop ComfyUI and finish other environment actions before installing AWIW nodes.');
-    const key = rootKey(environment.root); locks.add(key);
+    const key = rootKey(environment.root), stopped = stoppedGuard(environment); locks.add(key);
     try {
       // Recheck at apply time. A status previously shown in a browser is not authorization to write while Comfy runs.
-      if (await rootRuntime(environment) !== 'stopped') throw failure(409, 'Stop every ComfyUI registration of this folder in Launcher before installing AWIW nodes.');
-      const result = await pack.install(environment.root);
+      await stopped();
+      const result = await pack.install(environment.root, {beforeCommit: stopped, beforePublish: stopped.beforePublish});
       if (result.installedNow) {
         try { onActivity({kind: 'change', data: {domain: 'comfy', action: 'node-pack-installed', titleEn: 'Installed AWIW nodes', titleKo: 'AWIW 전용 노드 설치', target: 'AWIW nodes', environmentId: environment.id, route: '#comfy/workspace', detail: {facts: [{labelEn: 'Version', labelKo: '버전', value: result.bundleVersion}, {labelEn: 'Folder', labelKo: '폴더', value: result.targetPath}], errors: []}}}); }
         catch { /* A logging observer must not turn a completed install into a failure. */ }
       }
-      return {...result, runtime: 'stopped', loaded: false, canInstall: false, restartRequired: true};
+      return {...result, runtime: 'stopped', loaded: false, canInstall: false, canUpdate: false,
+        restartRequired: Boolean(result.restartRequired), issueCodes: result.restartRequired ? ['restart-required'] : []};
     } finally { locks.delete(key); }
   }
   async function update(environment, body, preview) {
     if (closing) throw failure(503, 'AWIW is shutting down. Try again after it starts.');
+    body = nodePackInput(body, preview ? [] : ['reviewId']);
+    if (!preview && (typeof body.reviewId !== 'string' || !body.reviewId || body.reviewId.length > 100)) throw failure(400, 'Use the review ID from the node update review.');
+    const priorReview = !preview && reviews.get(body.reviewId);
+    if (priorReview && (priorReview.environmentId !== environment.id || priorReview.identity !== comfyEnvironmentIdentity(environment)))
+      throw failure(409, 'The ComfyUI registration changed. Review the AWIW node update again.');
     if (!local(environment)) throw failure(400, 'Register a local ComfyUI installation in Launcher first.');
-    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !(!preview && key === 'reviewId'))
-        || !preview && (typeof body.reviewId !== 'string' || body.reviewId.length > 100)) throw failure(400, 'Use the review ID from the node update review.');
     if (peersBusy(environment)) throw failure(409, 'Stop ComfyUI and finish other environment actions before updating AWIW nodes.');
-    const key = rootKey(environment.root), expectedUrl = environment.url, expectedToken = environment.token; locks.add(key);
+    const key = rootKey(environment.root), stopped = stoppedGuard(environment);
+    const identity = comfyEnvironmentIdentity(environment), revision = peerRevision(environment);
+    for (const [id, review] of reviews) if (review.expires <= Date.now()) reviews.delete(id);
+    if (!preview) {
+      const review = reviews.get(body.reviewId);
+      if (!review || review.environmentId !== environment.id || review.identity !== identity || review.revision !== revision)
+        throw failure(409, 'The AWIW node update review expired or its environment changed. Review it again.');
+    }
+    locks.add(key);
     try {
-      const stopped = async () => {
-        const current = getEnvironment(environment.id);
-        if (!local(current) || rootKey(current.root) !== key || current.url !== expectedUrl || current.token !== expectedToken) throw failure(409, 'The ComfyUI registration changed. Review the node update again.');
-        if (await rootRuntime(current) !== 'stopped') throw failure(409, 'Stop every ComfyUI registration of this folder in Launcher before updating AWIW nodes.');
-      };
       await stopped();
-      if (preview) return await pack.previewUpdate(environment.root);
-      const result = await pack.update(environment.root,{reviewId:body.reviewId,beforeCommit:stopped});
+      if (preview) {
+        const result = await pack.previewUpdate(environment.root); await stopped();
+        while (reviews.size >= 32) reviews.delete(reviews.keys().next().value);
+        const expires = Date.parse(result.expiresAt);
+        reviews.set(result.reviewId, {environmentId: environment.id, identity, revision,
+          expires: Number.isFinite(expires) ? Math.min(expires, Date.now() + 10 * 60 * 1000) : Date.now() + 10 * 60 * 1000});
+        return result;
+      }
+      const result = await pack.update(environment.root,{reviewId:body.reviewId,beforeCommit:stopped,beforePublish:stopped.beforePublish});
+      reviews.delete(body.reviewId);
       if (result.updatedNow) {
         try { onActivity({kind:'change',data:{domain:'comfy',action:'node-pack-updated',titleEn:'Updated AWIW nodes',titleKo:'AWIW 전용 노드 업데이트',target:'AWIW nodes',environmentId:environment.id,route:'#comfy/workspace',detail:{facts:[
           {labelEn:'Version',labelKo:'버전',value:`${result.previousVersion} → ${result.bundleVersion}`},
           {labelEn:'Recovery backup',labelKo:'복구용 백업',value:result.backupPath}],errors:[]}}}); } catch { /* An observer cannot turn a completed update into a failure. */ }
       }
-      return {...result,runtime:'stopped',loaded:false,canInstall:false,canUpdate:false,restartRequired:true};
+      return {...result,runtime:'stopped',loaded:false,canInstall:false,canUpdate:false,restartRequired:true,issueCodes:['restart-required']};
     } finally { locks.delete(key); }
   }
   return {
     busy,
-    async handle({method, path, body = {}}) {
-      const match = path.match(/^\/api\/comfy\/environments\/([^/]+)\/node-pack(\/install|\/update|\/update\/preview)?$/);
+    async handle({method, path, body = {}, query}) {
+      const match = path.match(/^\/api\/comfy\/environments\/([^/]+)\/node-pack(\/mcp)?(\/install|\/update|\/update\/preview)?$/);
       if (!match) return null;
-      const environment = getEnvironment(match[1]);
-      if (method === 'GET' && !match[2]) return {data: await inspect(environment)};
-      if (method !== 'POST' || !match[2]) throw failure(405, 'Use GET for status or POST for a node install, update review or update.');
-      const task = match[2] === '/install' ? install(environment) : update(environment,body,match[2] === '/update/preview'); pending.add(task);
-      try { const data = await task; return {status: data.installedNow ? 201 : 200, data}; }
-      finally { pending.delete(task); }
+      const mcp = Boolean(match[2]), suffix = match[3];
+      try {
+        if (mcp) {
+          if ((query instanceof URLSearchParams ? [...query] : Reflect.ownKeys(query || {})).length)
+            throw failure(400, 'AWIW node-pack requests do not accept query fields.');
+          if (method === 'GET') nodePackInput(body, []);
+        }
+        let id; try { id = decodeURIComponent(match[1]); } catch { throw failure(400, 'Choose a registered ComfyUI environment.'); }
+        if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id)) throw failure(400, 'Choose a registered ComfyUI environment.');
+        const environment = structuredClone(getEnvironment(id));
+        if (method === 'GET' && !suffix) {
+          const data = await admitted(() => inspect(environment));
+          return {data: mcp ? nodePackStatusSummary(data, id) : data};
+        }
+        if (method !== 'POST' || !suffix) throw failure(405, 'Use GET for status or POST for a node install, update review or update.');
+        const input = nodePackInput(body, suffix === '/update' ? ['reviewId'] : []);
+        if (mcp && suffix === '/update' && !nodePackReviewId(input.reviewId)) throw failure(400, 'Use the review ID from the node update review.');
+        const data = await admitted(() => suffix === '/install' ? install(environment) : update(environment, input, suffix === '/update/preview'));
+        return {status: data.installedNow ? 201 : 200, data: mcp ? suffix === '/update/preview' ? nodePackReviewSummary(data, id) : nodePackStatusSummary(data, id) : data};
+      } catch (error) { throw mcp ? nodePackMcpError(error) : error; }
     },
-    async close() { closing = true; await Promise.allSettled([...pending]); },
+    close() {
+      if (!closePromise) { closing = true; closePromise = Promise.allSettled([...pending]).then(() => { reviews.clear(); }); }
+      return closePromise;
+    },
   };
 }

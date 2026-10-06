@@ -1,34 +1,31 @@
-import { t, getLocale, registerMessages } from './i18n.js';
+import { t } from './i18n.js';
 import { serverMessage } from './api-messages.js';
-import { modelsMessages } from './locales/models.js';
-import { FAMILY_ORDER, FAMILY_DESCRIPTIONS, classifyModelFamily } from './model-families.js';
-import { readModelMetadata } from './model-metadata.js';
+import { classifyModelFamily } from './model-families.js';
 import { createModelFileActions } from './model-actions.js';
 import { createAssetDelete } from './asset-delete.js';
 import { createAssetMove } from './asset-move.js';
 import { bindAssetMoveDrag } from './asset-operations.js';
 import { createModelProvenance } from './model-provenance.js';
 import { createModelDownloadDialog } from './model-download.js';
-import { renderAssetDetail, createAssetDetailMotion } from './asset-detail.js';
-import { isSourceRunning, sourceProgress, isCivitaiSourceRunning, civitaiSourceProgress, renderSourceProgress, renderAssetProgress, createCivitaiProgressDismissal, createLocalProgressDismissal } from './asset-progress.js';
+import { createAssetDetailMotion } from './asset-detail.js';
+import { isSourceRunning, sourceProgress, isCivitaiSourceRunning, civitaiSourceProgress, renderSourceProgress, createCivitaiProgressDismissal, createLocalProgressDismissal } from './asset-progress.js';
 import { patchAssetCards, patchAssetMedia } from './asset-dom.js';
 import { createAssetVideos } from './asset-video.js';
 import { renderFolderBrowserEntry } from './folder-browser.js';
-import { renderAssetViewSwitch } from './asset-library-controls.js';
-import { renderRelatedAssetCard, handleRelatedPreviewError } from './related-assets.js';
+import { handleRelatedPreviewError } from './related-assets.js';
 import { isMotionReduced } from './motion.js';
-registerMessages('models', modelsMessages);
+import { createModelsPresentation } from './models-presentation.js';
+import { createModelsListView } from './models-list-view.js';
+import { createAssetNavigationPanel } from './asset-navigation-panel.js';
+import { createAssetFolderSort } from './asset-folder-sort.js';
+import { modelFolderAncestorKeys } from './models-folder-tree.js';
+import { createModelsDetailView } from './models-detail-view.js';
 
 export function createModels({ icon = () => '', escapeHtml, toast = () => {}, navigate = () => {}, openPrompt = () => {}, openGallery, openLora = () => {}, onDetailChange = () => {}, getLibraryScope = () => 'all' }) {
-  const esc = value => escapeHtml ? escapeHtml(String(value ?? '')) : String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const tr = (key, values) => t(`models.${Number(values?.count) === 1 && modelsMessages.en[`${key}One`] ? `${key}One` : key}`, values);
-  const text = (key, values) => esc(tr(key, values));
-  const locale = () => getLocale() === 'ko' ? 'ko-KR' : 'en-US';
-  const ct = (en, ko) => getLocale() === 'ko' ? ko : en;
   const state = {
     sources: [], sourcesLoaded: false, sourceError: '', sourceLoading: false,
-    items: [], total: 0, facets: { total: null, groups: [], bases: [], statuses: [], familyGroups: [] }, listLoading: false, listError: '', listRetry: 'refresh',
-    query: '', group: 'all', sourceId: 'all', status: 'all', metadata: 'all', base: 'all', sort: 'recent', rangeLimit: 60, limit: 60, scope: 'classification', view: 'large', collapsedGroups: new Set(['checkpoints', 'diffusion', 'loras', 'other']), detailTab: 'overview',
+    items: [], total: 0, facets: { total: null, groups: [], bases: [], statuses: [], familyGroups: [], folders: [] }, listLoading: false, listError: '', listRetry: 'refresh',
+    query: '', group: 'all', sourceId: 'all', folder: '', expandedModelFolders: new Set(), collapsedDrives: new Set(), status: 'all', metadata: 'all', base: 'all', sort: 'recent', rangeLimit: 60, limit: 60, scope: 'classification', view: 'large', collapsedGroups: new Set(['checkpoints', 'diffusion', 'loras', 'other']), detailTab: 'overview',
     selected: '', detail: null, detailLoading: false, detailError: '', previewOpen: false, syncJob: null, selectionMode:false, selectedIds:new Set(),
     removeRecord: '', recordBusy: false, recordError: '',
     related: null, relatedLoading: false, relatedError: '', previewChoice: null, openingPreview: null,
@@ -37,6 +34,8 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     failuresOpen: false, failuresLoading: false, failureItems: [], failureTotal: 0, failureSource: '', failureError: '',
     hashPending: new Set(), brokenPreviews: new Set(), originalPreviewFailed: new Set(),
   };
+  const presentation = createModelsPresentation({ state, icon, escapeHtml });
+  const { esc, tr, text, locale, ct, button, alert, formatDate, idPath, isVideo, modelTitle } = presentation;
   let root = null;
   let events = null;
   let epoch = 0;
@@ -59,18 +58,6 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   let refreshing = false;
   let composingQuery = false;
   const requests = new Set();
-  const button = (label, action, value = '', cls = '', disabled = false, accessibleLabel = '') => `<button type="button" class="button ${cls}" data-m-action="${esc(action)}" data-value="${esc(value)}" ${accessibleLabel ? `aria-label="${esc(accessibleLabel)}" title="${esc(accessibleLabel)}"` : ''} ${disabled ? 'disabled' : ''}>${label}</button>`;
-  const option = (value, label, selected) => `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(label)}</option>`;
-  const alert = text => text ? `<div class="model-notice error" role="alert">${esc(serverMessage(text))}</div>` : '';
-  const formatBytes = value => {
-    const n = Number(value); if (!Number.isFinite(n) || n < 0) return '—';
-    if (n < 1024) return `${n} B`;
-    const units = ['KB', 'MB', 'GB', 'TB']; const i = Math.min(3, Math.floor(Math.log(n) / Math.log(1024)) - 1);
-    return `${(n / 1024 ** (i + 1)).toLocaleString(locale(), { maximumFractionDigits: 1 })} ${units[i]}`;
-  };
-  const formatDate = value => { if (!value) return '—'; const date = new Date(value); return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(locale()); };
-  const facts = entries => `<dl class="facts model-facts">${entries.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value || '—')}</dd></div>`).join('')}</dl>`;
-  const idPath = id => encodeURIComponent(String(id));
   const detailData = value => value?.item || value?.model || value;
   const fileActions=createModelFileActions({escapeHtml:esc,toast,onApplied:()=>reload()});
   async function assetsChanged(assets){if(!root)return;for(const asset of assets)state.selectedIds.delete(asset.id);if(assets.some(asset=>asset.id===state.selected))await closeDetail();if(root)await reload();}
@@ -80,12 +67,15 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   const selectedAssets=()=>state.items.filter(item=>state.selectedIds.has(item.id)).map(item=>({...item,kind:'model'}));
   const selectionAvailable=()=>state.selectedIds.size>0&&selectedAssets().length===state.selectedIds.size&&selectedAssets().every(item=>item.availability==='available'&&!item.remoteOnly);
   function toggleSelected(id){if(state.selectedIds.has(id))state.selectedIds.delete(id);else if(state.selectedIds.size<500)state.selectedIds.add(id);else toast(ct('Select at most 500 files.','최대 500개 파일을 선택할 수 있습니다.'));refresh();}
-  function selectionBar(){const count=state.selectedIds.size;return `<div class="model-selection-bar" ${state.selectionMode?'':'hidden'}><strong>${count} ${ct('selected','개 선택됨')}</strong>${button(ct('Select loaded','불러온 항목 선택'),'select-loaded')}${button(ct('Clear selection','선택 해제'),'clear-selection','','',!count)}<span class="model-selection-spacer"></span>${button(ct('Move…','이동…'),'batch-move','','',!selectionAvailable())}${button(ct('Delete…','삭제…'),'batch-delete','','asset-delete-danger',!selectionAvailable())}</div>`;}
   const modelDownloads=createModelDownloadDialog({escapeHtml:esc,toast,navigate,openOwned:id=>open(id)});
   const motion=createAssetDetailMotion({getRoot:()=>root});
   const videos=createAssetVideos({getRoot:()=>root});
   const syncSummary = createCivitaiProgressDismissal();
   const localSummary = createLocalProgressDismissal({ storageKey: 'awiw.models.dismissed-local-summary.v1' });
+  const navigation = createAssetNavigationPanel({ key: 'models' });
+  const folderSort = createAssetFolderSort({ key: 'models' });
+  const {renderBrowser} = createModelsListView({state, presentation, icon, selectionAvailable, failureButton, localSummary, syncSummary, navigation, folderSort});
+  const {detailContent, fullPreview, metadataEntries, computedHashes, exampleImages, canSendLora} = createModelsDetailView({state, presentation, icon, provenance, openGallery});
 
   async function api(path, options = {}) {
     const controller = new AbortController(); requests.add(controller);
@@ -104,153 +94,6 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   }
   const active = token => root && token === epoch;
   const isAbort = error => error?.name === 'AbortError';
-  function sourceFor(item) { return state.sources.find(s => s.id === item.sourceId); }
-  function folderFor(item) { return item.folder || sourceFor(item)?.name || String(item.path || '').replace(/[\\/][^\\/]+$/, ''); }
-  function itemStatus(item) {
-    const source = sourceFor(item);
-    if (item.refreshState === 'refreshing') return tr('refreshingCache');
-    if (item.refreshState === 'stale') return tr('staleCache');
-    if (source?.status === 'error' || item.sourceStatus === 'error') return tr('staleItem');
-    if (source?.status === 'scanning' || item.sourceStatus === 'scanning') return tr('scanningItem');
-    return tr(['available', 'missing', 'unverified'].includes(item.availability) ? item.availability : 'unverified');
-  }
-  const previewKey = item => item.id + ':' + (item.previewRevision || item.remotePreview || '');
-  const remotePreviewLabel = item => ({civarchive:'CivArchive',huggingface:'Hugging Face',civitai:'Civitai'}[item.remotePreviewSource] || 'Civitai');
-  const isVideo = media => media?.type === 'video' && typeof media.videoUrl === 'string' && media.videoUrl.startsWith('/api/civitai/media/');
-  const coverMedia = item => !item.hasPreview && isVideo(item.remoteMedia) ? item.remoteMedia : null;
-  function videoPreview(media, detail = false) {
-    const poster = media.posterUrl || media.previewUrl || '';
-    const key = [detail ? 'detail' : 'hover', media.videoUrl, poster, getLocale()].join('|');
-    const dimensions = [Number(media.width), Number(media.height)];
-    const ratio = detail && dimensions.every(value => Number.isFinite(value) && value > 0) ? ` style="aspect-ratio:${dimensions[0]}/${dimensions[1]}"` : '';
-    return `<span class="asset-video ${detail ? 'asset-video-detail' : 'asset-video-card'}" data-asset-video-holder data-asset-media-key="${esc(key)}" data-video-state="poster"${ratio}><span class="asset-video-placeholder">${icon('image')}<span>${text('video')}</span></span>${poster ? `<img class="${detail ? 'model-detail-preview' : 'asset-image'} asset-video-poster" src="${esc(poster)}" alt="" loading="${detail ? 'eager' : 'lazy'}">` : ''}<video data-asset-video="${detail ? 'detail' : 'hover'}" data-video-src="${esc(media.videoUrl)}" ${poster ? `poster="${esc(poster)}"` : ''} preload="none" muted playsinline ${detail ? `controls aria-label="${text('videoPreview')}"` : 'loop tabindex="-1" aria-hidden="true"'}></video>${detail ? `<button type="button" class="button asset-video-play" data-video-play>${icon('play')} ${text('playVideo')}</button><span class="asset-video-error" role="status">${text('videoUnavailable')}</span>` : `<span class="model-video-badge" title="${text('videoHoverHint')}">▶ ${text('video')}</span>`}</span>`;
-  }
-  function preview(item, detail = false) {
-    if (coverMedia(item)) return videoPreview(coverMedia(item), detail);
-    if ((!item.hasPreview && !item.remotePreview) || state.brokenPreviews.has(previewKey(item))) return `<div class="no-preview ${detail ? 'detail-no-preview' : ''}">${icon('box')}<small>${text('noPreview')}</small></div>`;
-    return `<img class="${detail ? 'model-detail-preview' : 'asset-image'}" data-m-preview="${esc(item.id)}" data-m-preview-key="${esc(previewKey(item))}" src="${item.hasPreview ? `/api/models/${idPath(item.id)}/preview${item.previewRevision ? "?v=" + idPath(item.previewRevision) : ""}` : esc(item.remotePreview)}" alt="${detail ? esc(item.name) : ''}" loading="${detail?'eager':'lazy'}">`;
-  }
-  // Local filenames are stable identities; training output names are metadata.
-  function modelTitle(item) { return item.displayName || item.name || item.file; }
-  function familyLabel(item) { return item.family || 'OTHER'; }
-  function familyName(code) { return code === 'OTHER' ? tr('other') : FAMILY_DESCRIPTIONS[code] || code; }
-  function cardSubtitle(item) { return item.metadataSummary?.version || (item.base && item.base !== 'Unknown' ? item.base : familyLabel(item)); }
-  function itemWarning(item) { return item.availability !== 'available' || sourceFor(item)?.status === 'error' || ['refreshing','stale'].includes(item.refreshState); }
-  function compactFacts(entries) {
-    const present = entries.filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '');
-    return present.length ? `<dl class="model-compact-facts">${present.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>` : '';
-  }
-  function baseLabel(item) { return !item.base || /^unknown$/i.test(item.base) ? tr('unknownBase') : item.base; }
-  function baseHint(item) {
-    if (!item.baseSource || item.baseSource === 'unknown') return tr('unknownBase');
-    const source = tr(item.baseSource || 'unknown');
-    return item.baseConfidence === 'inferred' ? tr('inferredBase', { source, evidence: item.baseEvidence || item.base }) : tr('declaredBase', { source });
-  }
-  function groupLabel(id, fallback) { return ['all', 'checkpoints', 'diffusion', 'loras', 'other'].includes(id) ? tr(id === 'all' ? 'allModels' : id) : fallback || id; }
-  function scopeRail() {
-    // Use the complete scope total, independent of the selected category.
-    const allCount = Number.isInteger(state.facets.total) ? state.facets.total : (state.facets.familyGroups.length ? state.facets.familyGroups : state.facets.groups.filter(g => g.id !== 'all')).reduce((n, g) => n + Number(g.count || 0), 0);
-    let rows;
-    if (state.scope === 'classification') {
-      rows = `<button type="button" class="model-all-scope" data-m-group="all" aria-pressed="${state.group === 'all' && state.base === 'all'}"><strong>${text('allModels')}</strong><span>${allCount}</span></button>`;
-      rows += state.facets.groups.filter(g => g.id !== 'all').map(g => {
-        const bases = (FAMILY_ORDER[g.id] || []).filter(family => family !== 'OTHER').map(family => ({ family, count: (state.facets.familyGroups || []).find(b => b.group === g.id && b.family === family)?.count || 0 }));
-        const expanded = !state.collapsedGroups.has(g.id);
-        return `<section class="model-scope-group"><div class="model-scope-type"><button type="button" class="model-scope-disclosure" data-m-action="toggle-group" data-value="${esc(g.id)}" aria-expanded="${expanded}" aria-label="${text(expanded ? 'collapseGroup' : 'expandGroup', { name: groupLabel(g.id, g.label) })}" ${!bases.length ? 'disabled' : ''}>${icon(expanded ? 'chevron-down' : 'chevron-right')}</button><button type="button" data-m-group="${esc(g.id)}" aria-pressed="${state.group === g.id && state.base === 'all'}"><strong>${esc(groupLabel(g.id, g.label))}</strong><span>${Number(g.count || 0)}</span></button></div>${expanded && bases.length ? `<div class="model-base-children">${bases.map(b => `<button type="button" data-m-base="${esc(b.family)}" data-m-base-group="${esc(g.id)}" title="${esc(familyName(b.family))}" aria-pressed="${state.group === g.id && state.base === b.family}" ${b.count ? '' : 'disabled'}><strong>${esc(b.family)}</strong><span>${Number(b.count)}</span></button>`).join('')}</div>` : ''}</section>`;
-      }).join('');
-    } else rows = `<button type="button" data-m-source="all" aria-pressed="${state.sourceId === 'all'}"><strong>${text('allFolders')}</strong><span>${state.sources.length}</span></button>${state.sources.map(s => `<button type="button" data-m-source="${esc(s.id)}" data-asset-move-source="${esc(s.id)}" data-asset-move-path="" aria-pressed="${state.sourceId === s.id}" title="${esc(s.path)}"><strong class="model-folder-label">${esc(s.name || s.path)}<small>${esc(s.path)}</small></strong><span>${Number(s.modelCount || 0)}</span></button>`).join('')}`;
-    return `<div class="segmented"><button type="button" data-m-scope="classification" aria-pressed="${state.scope === 'classification'}">${text('classification')}</button><button type="button" data-m-scope="folders" aria-pressed="${state.scope === 'folders'}">${text('folders')}</button></div><div class="scope-options model-scope-options">${rows}</div><p class="rail-footnote">${text(state.scope === 'classification' && state.group === 'other' ? 'otherCategoryHint' : 'libraryHint')}</p>`;
-  }
-  function badges(item) {
-    return `<div class="model-overlay-top"><span class="model-badge model-kind-badge">${esc((item.kind || 'OTHER').toUpperCase())}</span><span class="model-badge model-base-badge" title="${esc(familyName(familyLabel(item)))}">${esc(familyLabel(item))}</span></div>${itemWarning(item) ? `<div class="model-overlay-bottom"><span class="model-badge model-warning-badge">${esc(itemStatus(item))}</span></div>` : ''}${item.remotePreview && !item.hasPreview ? '<span class="model-badge model-civitai-badge">'+esc(remotePreviewLabel(item))+'</span>' : ''}`;
-  }
-  function cards() {
-    if (state.listLoading && !state.items.length) return `<div class="empty-state" role="status">${icon('rotate-ccw')}<h2>${text('loadingModels')}</h2></div>`;
-    if (state.listError && !state.items.length) return `<div class="empty-state">${icon('box')}<h2>${text('failedModels')}</h2><p>${esc(state.listError)}</p>${button(tr('retry'), 'refresh')}</div>`;
-    if (!state.items.length) {
-      const filtered = state.query || state.group !== 'all' || state.sourceId !== 'all' || state.status !== 'all' || state.metadata !== 'all' || state.base !== 'all';
-      const scanning = state.sources.some(isSourceRunning);
-      return `<div class="empty-state">${icon(scanning ? 'rotate-ccw' : 'search')}<h2>${text(scanning ? 'scanningTitle' : filtered ? 'noMatches' : 'emptyModels')}</h2><p>${text(scanning ? 'scanningHint' : filtered ? 'noMatchesHint' : 'emptyModelsHint')}</p>${button(tr(filtered ? 'resetFilters' : 'manageFolders'), filtered ? 'reset-filters' : 'manage')}</div>`;
-    }
-    return state.items.map(item => `<article class="asset-card model-library-card ${state.selectedIds.has(item.id)?'batch-selected':''}" draggable="${item.availability==='available'}" data-model-card="${esc(item.id)}">
-      ${state.selectionMode?`<label class="model-select-box"><input type="checkbox" data-m-select-item="${esc(item.id)}" aria-label="${ct('Select','선택')} ${esc(modelTitle(item))}" ${state.selectedIds.has(item.id)?'checked':''}></label>`:''}
-      <button type="button" class="asset-cover" data-video-hover data-m-select="${esc(item.id)}" aria-label="${text('detailsLabel', { name: modelTitle(item) })}${coverMedia(item) ? ' · ' + text('videoHoverHint') : ''}">${preview(item)}${badges(item)}<span class="selection-indicator">${icon('check')}</span></button>
-      <div class="asset-card-details"><button type="button" class="asset-name" data-m-select="${esc(item.id)}" title="${esc(modelTitle(item))}">${esc(modelTitle(item))}</button><div class="model-card-subtitle" title="${esc(cardSubtitle(item))}">${esc(cardSubtitle(item))}</div>
-      <div class="model-list-classification" title="${esc(item.file)}">${esc(item.kind)} · ${esc(familyLabel(item))} · ${esc(item.file)}</div>${state.view === 'list' && itemWarning(item) ? `<span class="model-list-warning">${esc(itemStatus(item))}</span>` : ''}</div>
-      ${state.view === 'list' ? `<div class="model-list-folder" title="${esc(item.folder)}">${esc(item.folder || '—')}</div><div class="model-list-size">${formatBytes(item.sizeBytes)}</div><div class="model-list-date">${esc(formatDate(item.modifiedAt))}</div>` : ''}</article>`).join('');
-  }
-  function metadataEntries() {
-    const metadata = state.detail?.metadata;
-    return metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? Object.entries(metadata) : [];
-  }
-  function metadataText(value) {
-    try {
-      const parsed = typeof value === 'string' ? JSON.parse(value) : value;
-      return parsed && typeof parsed === 'object' ? JSON.stringify(parsed, null, 2) : String(value);
-    } catch { return String(value ?? ''); }
-  }
-  function computedHashes(item) { return item.hashes?.length ? item.hashes : item.hash ? [{ algorithm: 'SHA-256', digest: item.hash, status: 'ready', source: 'computed' }] : []; }
-  function missingRecordNotice(item) {
-    if (item.remoteOnly || item.availability !== 'missing' || state.detailLoading || state.detail?.id !== item.id) return '';
-    const confirming = state.removeRecord === item.id;
-    return `<section class="model-missing-record" aria-label="${text('missingRecordTitle')}"><h3>${text(confirming ? 'removeRecordQuestion' : 'missingRecordTitle')}</h3><p>${text(confirming ? 'removeRecordHint' : 'missingRecordHint')}</p>${confirming ? `<p class="model-path folder-source-path">${esc(item.path || item.file)}</p><p class="small muted">${text('removeRecordReturnHint')}</p>` : ''}${alert(state.recordError)}<div class="toolbar">${confirming ? button(text('cancel'), 'cancel-remove-record', item.id, 'subtle', state.recordBusy) + button(text(state.recordBusy ? 'removingRecord' : 'confirmRemoveRecord'), 'confirm-remove-record', item.id, '', state.recordBusy) : button(text('removeLibraryRecord'), 'request-remove-record', item.id)}</div></section>`;
-  }
-  function overview(item) {
-    const summary = item.metadataSummary || {};
-    const words = Array.isArray(item.triggerWords) ? item.triggerWords.filter(w => typeof w === 'string' && w.trim()).slice(0, 80) : [];
-    const remote=item.civitai||{},v=remote.version;
-    return `${!item.remoteOnly?'<div class="model-provenance-shortcut">'+button(ct('Manage model sources','모델 출처 관리'),'detail-tab','sources','small-button')+'<small>'+ct('Civitai · Hugging Face · CivArchive','Civitai · Hugging Face · CivArchive')+'</small></div>':''}<section class="model-info-section"><div class="panel-title"><h3>Civitai</h3><span class="status-pill">${esc(({matched:ct('Matched','일치 확인'),'not-checked':ct('Not checked','조회 전'),checking:ct('Checking','조회 중'),'no-match':ct('No public match','공개 결과 없음'),unavailable:ct('Last known match','마지막 확인 정보'),stale:ct('File changed','파일 변경'),error:ct('Sync failed','동기화 실패'),cached:tr('cachedModel')})[remote.status]||remote.status||ct('Not checked','조회 전'))}</span></div>${v?compactFacts([['Model ID',v.modelId],['Version ID',v.id],['File ID',remote.fileId],['AIR',v.air],[ct('Checked','조회 시각'),formatDate(remote.checkedAt)]]):''}${remote.error?`<p class="small muted">${esc(remote.error)}</p>`:''}${!item.remoteOnly?button(ct('Sync Civitai metadata','Civitai 메타데이터 동기화'),'sync',item.id,'',!!state.syncJob||item.availability!=='available'):''}${state.syncJob&&!item.remoteOnly?`<p class="small muted">${ct('Synchronization is running. Progress is available in Tasks.','동기화 중입니다. Tasks에서 진행 상태를 확인할 수 있습니다.')}</p>`:''}</section><section class="model-info-section"><h3>${text('modelIdentity')}</h3>${compactFacts([[tr('baseModel'), v?.baseModel||baseLabel(item)], [tr('format'), item.format], [tr('version'), summary.version], [tr('creator'), summary.creator]])}</section>
-      ${words.length ? `<section class="model-info-section"><div class="panel-title"><h3>${text('triggerWords')}</h3>${button(icon('feather') + text('useCompose'), 'triggers', '', 'small-button')}</div><div class="model-word-list">${words.map(word => `<span>${esc(word)}</span>`).join('')}</div></section>` : ''}
-      ${summary.description ? `<section class="model-info-section"><h3>${text('description')}</h3>${item.provenancePrimary?.provider==='civarchive'?`<p class="model-section-note">${ct('CivArchive · Shared model/version listing; not a snapshot from this file’s upload date.','CivArchive · 모델·버전 공통 페이지 정보이며, 이 파일의 업로드 시점에 고정된 설명은 아닙니다.')}</p>`:''}<p class="model-description">${esc(summary.description)}</p></section>` : ''}
-      ${summary.tags?.length ? `<section class="model-info-section"><h3>${text('tags')}</h3><div class="model-word-list">${summary.tags.slice(0, 40).map(tag => `<span>${esc(tag)}</span>`).join('')}</div></section>` : ''}
-      ${item.remoteOnly?`<p class="model-section-note">${text('remoteOnlyHelp')}</p>`:`<section class="model-info-section"><h3>${text('localFile')}</h3>${facts([[tr('filenameLabel'), item.file], [tr('folder'), folderFor(item)]])}${compactFacts([[tr('size'), formatBytes(item.sizeBytes)], [tr('modified'), formatDate(item.modifiedAt)]])}</section>`}`;
-  }
-  function fileDetails(item) {
-    const hashes = computedHashes(item);
-    const running = state.hashPending.has(item.id) || item.hashStatus === 'hashing';
-    const label = running ? 'computing' : item.hash && Number(item.hashProfileVersion || 0) < 2 ? 'completeHashes' : item.hash ? 'recheckHashes' : 'computeHashes';
-    return `${facts([[tr('filenameLabel'), item.file], [tr('folder'), folderFor(item)], [tr('filePath'), item.path], [tr('size'), formatBytes(item.sizeBytes)], [tr('modified'), formatDate(item.modifiedAt)], [tr('format'), item.format || item.extension]])}<div class="toolbar">${button(tr('copyPath'), 'copy-path', '', 'small-button')}${button(tr('copyFilename'), 'copy-file', '', 'small-button')}${button(ct('Manage file','파일 관리'),'file-actions','','small-button',item.availability!=='available')}</div><section class="detail-section"><div class="panel-title"><h3>${text('hashes')}</h3><span class="model-provenance">${text('computed')}</span></div>${hashes.length ? `<div class="model-hash-list">${hashes.map((hash, index) => `<div class="model-hash-row"><strong>${esc(hash.algorithm)}</strong><code>${esc(hash.digest || serverMessage(hash.error) || tr(hash.status === 'unavailable' ? 'unavailableHash' : 'notComputed'))}</code>${hash.digest ? button(icon('copy') + `<span class="model-sr-only">${text('copy')} ${esc(hash.algorithm)}</span>`, 'copy-computed-hash', index, 'small-button', false, tr('copyAlgorithm', { algorithm: hash.algorithm })) : ''}</div>`).join('')}</div>` : `<p class="muted small">${text(running ? 'computing' : 'notComputed')}</p>`}${item.hashError ? alert(item.hashError) : ''}${running ? '' : hashEnrichmentHint(item)}${button(tr(label), 'hash', item.id, '', running || item.availability !== 'available')}<p class="muted small">${text('hashHint')}</p></section>${item.declaredHashes?.length ? `<section class="detail-section"><h3>${text('recordedHashes')}</h3><p class="model-provenance">${text('recordedHashHint')}</p>${item.declaredHashes.map(hash => `<div class="model-declared-hash"><strong>${esc(hash.algorithm)}</strong><code>${esc(hash.digest)}</code><small>${esc(hash.file || hash.source)}</small></div>`).join('')}</section>` : ''}`;
-  }
-  function metadataDetails(item) {
-    if(item.remoteOnly){const version=item.civitai.version;return '<section class="model-info-section"><h3>'+text('cachedModel')+'</h3>'+compactFacts([['Model ID',version.modelId],['Version ID',version.id],['AIR',version.air],[tr('type'),version.type],[tr('baseModel'),version.baseModel],[tr('creator'),version.creator],[tr('version'),version.name],[tr('modified'),formatDate(version.updatedAt)]])+'</section>'+(version.files?.length?'<section class="model-info-section"><h3>'+text('civitaiFiles')+'</h3>'+version.files.map(file=>'<div class="model-provider-file"><strong>'+esc(file.name)+'</strong>'+compactFacts([[tr('format'),file.format],[tr('precision'),file.precision],[tr('size'),formatBytes(file.sizeKB*1024)],['File ID',file.id]])+'</div>').join('')+'</section>':'');}
-
-    const entries = metadataEntries();
-    const sources = item.metadataSources || [];
-    const readable = readModelMetadata(item, locale());
-    if (item.metadataSummary?.title && item.metadataSummary.title !== modelTitle(item)) {
-      let model = readable.sections.find(section => section.id === 'model');
-      if (!model) { model = { id: 'model', titleKey: 'metadataModel', rows: [] }; readable.sections.unshift(model); }
-      model.rows.unshift({labelKey: 'recordedTitle', value: item.metadataSummary.title});
-    }
-    const groups = readable.sections.map(section => {
-      const content = compactFacts(section.rows.map(row => [tr(row.labelKey), row.value]));
-      return section.id === 'optimization' ? `<details class="model-metadata-item model-info-disclosure"><summary>${text(section.titleKey)}</summary>${content}</details>` : `<section class="model-info-section"><h3>${text(section.titleKey)}</h3>${content}</section>`;
-    }).join('');
-    const datasets = readable.datasets.length ? `<section class="model-info-section"><h3>${text('trainingDatasets')}</h3><div class="model-table-scroll"><table class="model-metadata-table"><thead><tr><th>${text('dataset')}</th><th>${text('images')}</th><th>${text('repeats')}</th></tr></thead><tbody>${readable.datasets.map(d => `<tr><td>${esc(d.name)}</td><td>${esc(d.images ?? '—')}</td><td>${esc(d.repeats ?? '—')}</td></tr>`).join('')}</tbody></table></div></section>` : '';
-    const buckets = readable.buckets.length ? `<details class="model-metadata-item"><summary>${text('resolutionBuckets')} <small>${readable.buckets.length}</small></summary><div class="model-table-scroll"><table class="model-metadata-table"><thead><tr><th>${text('resolution')}</th><th>${text('samples')}</th></tr></thead><tbody>${readable.buckets.map(b => `<tr><td>${esc(b.resolution)}</td><td>${esc(b.count ?? '—')}</td></tr>`).join('')}</tbody></table></div></details>` : '';
-    const tags = readable.tags.length ? `<details class="model-metadata-item model-info-disclosure"><summary>${text('trainingTags')} <small>${readable.tags.length}</small></summary><p class="model-section-note">${text('trainingTagsHint')}</p><div class="model-word-list model-training-tags">${readable.tags.map(tag => `<span>${esc(tag.name)} <b>${esc(tag.count)}</b></span>`).join('')}</div></details>` : '';
-    const notes = readable.notes.length ? `<section class="model-info-section"><h3>${text('notes')}</h3>${readable.notes.map(note => `<p class="model-description">${esc(note)}</p>`).join('')}</section>` : '';
-    const raw = entries.map(([key, value], index) => {
-      const valueText = metadataText(value) ?? '';
-      const usable = typeof value === 'string' && /prompt|description|caption|trigger|trained/i.test(key) && valueText.trim() && valueText.length <= 20000;
-      return `<details class="model-metadata-item"><summary>${esc(key)}</summary><pre>${esc(valueText.slice(0, 8000))}${valueText.length > 8000 ? '\n' + text('textLimit') : ''}</pre>${usable ? button(tr('useText'), 'metadata-prompt', index, 'small-button') : ''}</details>`;
-    }).join('');
-    return `${item.metadataError ? alert(item.metadataError) : ''}${groups}${datasets}${buckets}${tags}${notes}
-      ${!entries.length && !groups && !datasets && !buckets && !tags && !notes ? `<p class="muted small">${text('noMetadata')}</p>` : ''}
-      <details class="model-metadata-item model-source-disclosure"><summary>${text('metadataSources')}</summary>
-        ${facts([[tr('family'), `${familyLabel(item)} · ${familyName(familyLabel(item))}`], [tr('familyEvidence'), item.familyEvidence], [tr('baseEvidenceLabel'), baseHint(item)], [tr('recordedBase'), item.metadataSummary?.baseModel]])}
-        ${sources.map(source => `<div class="model-metadata-source"><strong>${esc(tr(source.kind || 'unknown'))}</strong><small>${esc(source.file)}</small>${source.error ? alert(source.error) : ''}</div>`).join('')}<p class="model-section-note">${text('metadataHint')}</p></details>
-      <details class="model-raw-metadata model-metadata-item"><summary>${text('rawMetadata')} <small>${text('rawFields', { count: entries.length })}</small></summary>${raw || `<p class="muted small">${text('noMetadata')}</p>`}</details>`;
-  }
-  function exampleImages(item){return(item?.civitai?.version?.images||[]).filter(image=>isVideo(image)||image.type==='image'&&typeof image.previewUrl==='string'&&image.previewUrl.startsWith('/api/civitai/media/'));}
-  function exampleStrip(item){
-    const examples=exampleImages(item),choice=state.previewChoice;
-    return '<section class="model-example-section" aria-label="'+text('civitaiExamples')+'"><div class="model-example-heading"><h3>'+text('civitaiExamples')+(examples.length?' <small>'+examples.length+'</small>':'')+'</h3>'+(examples.length?'<div class="model-example-navigation">'+button('<span aria-hidden="true">‹</span>','scroll-examples','-1','icon-button',false,tr('previousExamples'))+button('<span aria-hidden="true">›</span>','scroll-examples','1','icon-button',false,tr('nextExamples'))+'</div>':'')+'</div>'+
-      (examples.length?'<div id="model-example-strip" class="model-example-strip" data-m-example-strip tabindex="0" role="group" aria-label="'+text('civitaiExamples')+'">'+examples.map((image,index)=>{
-        const selected=!!choice&&(choice.videoUrl||choice.previewUrl)===(image.videoUrl||image.previewUrl),poster=image.posterUrl||image.previewUrl;
-        return '<button type="button" class="model-example-thumbnail'+(selected?' is-current':'')+'" data-m-action="example-image" data-value="'+index+'" aria-pressed="'+selected+'" aria-label="'+text('viewExample',{count:index+1})+(isVideo(image)?' · '+text('video'):'')+'" title="'+text('viewExample',{count:index+1})+'">'+(poster?'<img src="'+esc(poster)+'" alt="" loading="lazy" decoding="async" data-related-preview>':'')+'<span class="asset-related-placeholder" '+(poster?'hidden':'')+'>'+icon('image')+'</span>'+(isVideo(image)?'<span class="model-example-video" aria-hidden="true">▶</span>':'')+'</button>';
-      }).join('')+'</div>':'<p class="model-section-note">'+text('noCivitaiExamples')+'</p>')+'</section>';
-  }
   function updateExampleNavigation(){
     const strip=root?.querySelector('[data-m-example-strip]');if(!strip)return;
     const max=Math.max(0,strip.scrollWidth-strip.clientWidth);
@@ -260,50 +103,6 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     const strip=root?.querySelector('[data-m-example-strip]');if(!strip)return;
     const reduce=isMotionReduced();
     strip.scrollBy({left:direction*Math.max(66,strip.clientWidth-66),behavior:reduce?'instant':'smooth'});
-  }
-  const canSendLora=item=>!!item&&!item.remoteOnly&&item.group==='loras'&&item.availability==='available';
-  function detailPreview(item){return state.previewChoice?(isVideo(state.previewChoice)?videoPreview(state.previewChoice,true):'<img class="model-detail-preview" src="'+esc(state.previewChoice.previewUrl)+'" alt="'+text('civitaiExample')+'" data-m-example-preview loading="eager">'):preview(item,true);}
-  function fullPreview(item){
-    if(state.previewChoice||item.remoteOnly||!item.hasPreview)return detailPreview(item);
-    if(state.originalPreviewFailed.has(item.id))return '<p class="model-section-note">'+text('originalPreviewUnavailable')+'</p>'+detailPreview(item);
-    return '<img class="model-detail-preview" data-m-original-preview="'+esc(item.id)+'" src="/api/models/'+idPath(item.id)+'/preview?original=1'+(item.previewRevision?'&amp;v='+idPath(item.previewRevision):'')+'" alt="'+esc(item.name)+'" loading="eager">';
-  }
-  function hashEnrichmentHint(item) {
-    const enrichment = item.hashEnrichment;
-    if (!item.hash || Number(item.hashProfileVersion || 0) >= 2 || !enrichment) return '';
-    const key = { pending: 'extraHashesPending', running: 'extraHashesRunning', error: 'extraHashesError', unavailable: 'extraHashesUnavailable' }[enrichment.status];
-    if (!key) return '';
-    return `<p class="muted small model-section-note" data-m-hash-enrichment="${esc(enrichment.status)}">${text(key)}${enrichment.error && ['error', 'unavailable'].includes(enrichment.status) ? ` <span>${esc(serverMessage(enrichment.error))}</span>` : ''}</p>`;
-  }
-  function relatedReadiness(related){
-    const index=related?.relationIndex;if(!index)return '';
-    const amount=value=>Math.max(0,Number(value)||0),pending=amount(index.pending),failed=amount(index.failed),total=amount(index.total),done=amount(index.completed)+failed;
-    const cached=related.items?.some(image=>image.stale);
-    if(!pending&&!failed&&!cached)return '';
-    return '<div class="model-related-preparation" role="status">'+(pending?'<div class="asset-progress-stage"><div><span>'+text('relatedPreparing')+'</span><span>'+text('relatedPreparedCount',{done:done.toLocaleString(locale()),total:total.toLocaleString(locale())})+'</span></div><progress max="'+Math.max(1,total)+'" value="'+Math.min(done,total)+'" aria-label="'+text('relatedPreparing')+'"></progress></div>':'')+'<p class="model-section-note">'+text(pending?'relatedPreparingHelp':cached?'relatedCachedHelp':'relatedFailed',{count:failed.toLocaleString(locale())})+(pending&&failed?' '+text('relatedFailed',{count:failed.toLocaleString(locale())}):'')+'</p></div>';
-  }
-  function relatedContent(item){
-    const related=state.related;
-    const evidence=confidence=>tr(confidence==='exact'?'relatedExact':confidence==='resource'?'relatedResource':'relatedCandidate');
-    const local=(item?.remoteOnly||String(state.selected).startsWith('civitai:'))?'<p class="model-section-note">'+text('remoteOnlyHelp')+'</p>':
-     (state.relatedLoading?'<p class="model-section-note" role="status">'+text('loadingRelated')+'</p>':'')+alert(state.relatedError)+relatedReadiness(related)+
-     (related?.items?.length?'<div class="asset-related-list model-related-grid">'+related.items.map(image=>renderRelatedAssetCard({title:image.file,preview:image.thumbnailUrl||(image.mediaType==='video'?'':image.previewUrl),status:image.confidence==='candidate'?evidence(image.confidence):'',state:'image',actionAttributes:openGallery?'data-m-action="related-image" data-value="'+esc(image.id)+'"':'',actionLabel:image.file,icon})).join('')+'</div>':!state.relatedLoading&&!state.relatedError&&!related?.relationIndex?.pending?'<p class="model-section-note">'+text('noRelatedImages')+'</p>':'')+
-     (related?.coverage?'<p class="model-section-note model-related-coverage">'+text('relatedCoverage',{read:related.coverage.metadataReadImages,total:related.coverage.indexedImages})+(related.total>related.items.length?' '+text('relatedShowing',{count:related.items.length,total:related.total}):'')+'</p>':'')+
-     (state.relatedError?button(tr('retry'),'retry-related','','small-button'):'');
-    return '<section class="model-related-section"><h3>'+text('localGalleryImages')+'</h3>'+local+'</section>';
-  }
-  function detailContent() {
-    const item=state.detail||state.items.find(item=>item.id===state.selected),remote=String(state.selected).startsWith('civitai:');
-    const canPreview=item&&(state.previewChoice||((item.hasPreview||item.remotePreview)&&!state.brokenPreviews.has(previewKey(item))));
-    const detailVideo = item && isVideo(state.previewChoice || coverMedia(item));
-    const opening=state.detailLoading&&state.openingPreview;
-    const pendingVisual=opening?'<div class="model-detail-media"><img class="model-detail-preview model-transition-preview" data-m-transition-preview src="'+esc(opening.src)+'" width="'+opening.width+'" height="'+opening.height+'" alt="" loading="eager"></div>':'<div class="no-preview detail-no-preview">'+icon('box')+'</div>';
-    const visual=item?'<div class="model-detail-media">'+(canPreview&&!detailVideo?'<button type="button" class="model-hero-preview" data-m-action="open-preview" aria-label="'+text('openPreview')+'">'+detailPreview(item)+'</button>':detailPreview(item))+'</div>'+
-      '<div class="model-hero-caption"><span>'+(!state.previewChoice&&!item.hasPreview&&item.remotePreview&&item.remotePreviewSource==='civarchive'?esc(ct('CivArchive · archived listing example','CivArchive · 보관된 페이지 예제')):text(state.previewChoice||item.remoteOnly||!item.hasPreview&&item.remotePreview?'civitaiExample':'localPreview'))+'</span>'+(state.previewChoice?button(tr('restorePreview'),'reset-preview','','small-button'):'')+'</div>'+exampleStrip(item):pendingVisual;
-    const tabs=remote?[['overview','overview'],['metadata','metadataTab']]:[['overview','overview'],['metadata','metadataTab'],['sources','sources'],['file','fileTab']];
-    const tab=tabs.some(([id])=>id===state.detailTab)?state.detailTab:'overview';
-    const content=item?missingRecordNotice(item)+'<div class="model-detail-tabs" role="tablist">'+tabs.map(([id,key])=>'<button type="button" role="tab" id="model-detail-tab-'+id+'" aria-controls="model-detail-panel" tabindex="'+(tab===id?0:-1)+'" data-m-action="detail-tab" data-value="'+id+'" aria-selected="'+(tab===id)+'">'+ (id==='sources'?ct('Sources','출처'):text(key))+'</button>').join('')+'</div><div class="model-detail-tab-content" role="tabpanel" id="model-detail-panel" aria-labelledby="model-detail-tab-'+tab+'">'+(tab==='sources'?provenance.render(item):tab==='file'?fileDetails(item):tab==='metadata'?metadataDetails(item):overview(item))+'</div>':state.detailError?button(tr('retry'),'retry-detail'):'';
-    return renderAssetDetail({type:'model',id:state.selected,title:item?modelTitle(item):tr('detailTitle'),subtitle:item?[item.kind,familyLabel(item),item.metadataSummary?.version].filter(Boolean).join(' · '):'',visual,content,related:relatedContent(item),actions:(canSendLora(item)?button(ct('Send to ComfyUI','ComfyUI로 보내기'),'send-lora','','primary',state.detailLoading):item?.remoteOnly?button(ct('Download model','모델 다운로드'),'download-model','','primary',state.detailLoading):item&&itemWarning(item)?'<span class="status-pill warning">'+esc(itemStatus(item))+'</span>':'')+(item&&!item.remoteOnly&&item.availability==='available'?button(ct('Move…','이동…'),'move-asset','','',state.detailLoading)+button(ct('Delete…','삭제…'),'delete-asset','','asset-delete-danger',state.detailLoading):''),loading:state.detailLoading,error:state.detailError?serverMessage(state.detailError):''});
   }
   function sourceCard(source) {
     const progress = sourceProgress(source), busy = isSourceRunning(source), paused = progress?.status === 'paused';
@@ -415,30 +214,20 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     </dialog>
     <dialog class="model-directory-dialog" data-m-dialog="directories" aria-labelledby="model-directory-title"><div class="panel-title"><h2 id="model-directory-title">${text('browseTitle')}</h2><button type="button" class="icon-button" data-m-action="close-browser" aria-label="${text('closeBrowser')}">${icon('x')}</button></div><p class="muted small">${text('browseHint')}</p><form class="model-directory-form" data-m-form="browse"><label class="field"><span>${text('browsePath')}</span><input data-m-field="browseInput" value="${esc(state.browseInput)}" placeholder="${text('browsePlaceholder')}" autocomplete="off" ${state.sourceBusy ? 'disabled' : ''}></label><button type="submit" class="button" ${state.directoryLoading || state.sourceBusy ? 'disabled' : ''}>${text('go')}</button></form><div class="toolbar" data-m-directory-nav>${button(tr('drives'), 'browse-path', '', '', state.sourceBusy)}${directory?.parent ? button(tr('parentFolder'), 'browse-path', directory.parent, '', state.sourceBusy) : ''}</div><div data-m-directory-error>${alert(state.directoryError)}</div><div class="model-directory-list folder-directory-list" aria-busy="${state.directoryLoading}">${state.directoryLoading ? `<p class="muted" role="status">${text('loadingFolders')}</p>` : !directory ? `<p class="muted">${text('chooseLocation')}</p>` : ((directory.path ? directory.items || [] : directory.roots || []).map(item => renderFolderBrowserEntry({ checkboxHtml: folderCheckbox(item.path, item.name || item.path), nameHtml: esc(item.name || item.path), browseAttributes: `data-m-browse="${esc(item.path)}"`, disabled: state.sourceBusy, icon })).join('') || `<p class="muted">${text('noChildren')}</p>`)}</div><div class="model-directory-footer"><p class="model-path folder-source-path">${esc(directory?.path || tr('chooseDrive'))}</p>${directory?.path && !state.directoryLoading && !state.directoryError ? folderCheckbox(directory.path, tr('selectCurrentFolder'), true) : ''}${selectedFolders()}<div class="toolbar">${button(tr('closeBrowser'), 'close-browser')}${button(text('reviewSelected', { count: state.selectedFolders.length }), 'choose-directory', '', 'primary', !state.selectedFolders.length || state.sourceBusy)}</div></div></dialog>`;
   }
-  function renderBrowser() {
-    const failed = state.sources.filter(s => s.status === 'error');
-    const top = `<div class="assets-top-actions asset-library-actions"><span class="model-live-label asset-library-label">${icon('folder')}${text('localLibrary', { count: state.sources.length })}</span><div class="toolbar"><a class="button" href="#activity/all?domain=assets&amp;scope=model-files">${ct('Activity history','활동 기록')}</a>${button(ct('Recovery','복구함'),'file-recovery')}${button(tr('folderCivitaiSync'), 'manage-civitai', '', '', !state.sources.length)}${button(icon('folder') + text('manageFolders'), 'manage')}${button(icon('rotate-ccw') + text('refresh'), 'refresh', '', 'subtle', state.sourceLoading)}</div></div>`;
-    if (!state.sourcesLoaded && !state.items.length) return `<div class="model-browser-view" ${state.selected?'hidden inert':''}>${top}<div class="empty-state" role="status">${icon('rotate-ccw')}<h2>${text('checkingFolders')}</h2></div></div>`;
-    if (!state.sources.length && !state.items.length) return `<div class="model-browser-view" ${state.selected?'hidden inert':''}>${top}${alert(state.sourceError)}<section class="model-onboarding"><div class="model-onboarding-icon">${icon('folder')}</div><span class="eyebrow">AWIW / MODELS</span><h2>${text('onboardingTitle')}</h2><p>${text('onboardingHint')}</p>${button(icon('plus') + text('registerFolder'), 'manage', '', 'primary')}<p class="small muted">${text('originalsSafe')}</p></section></div>`;
-    const source = state.sources.find(s => s.id === state.sourceId);
-    const stale = failed.length ? `<div class="model-notice error" role="status"><strong>${text('scanFailed', { names: failed.map(s => s.name || s.path).join(', ') })}</strong><p>${text('scanFailedHint')}</p>${button(tr('folderStatus'), 'manage', '', 'small-button')}</div>` : '';
-    const scanningNote = renderAssetProgress(state.sources, {
-      actions: button(tr('folderStatus'), 'manage', '', 'small-button') + failureButton(),
-      localDismissed: localSummary.isDismissed(state.sources),
-      dismissLocalAction: button(tr('closeSyncSummary'), 'dismiss-local-summary', '', 'small-button subtle', false, tr('closeLocalSummaryLabel')),
-      remoteDismissed: syncSummary.isDismissed(state.sources),
-      dismissRemoteAction: button(tr('closeSyncSummary'), 'dismiss-civitai-summary', '', 'small-button subtle', false, tr('closeSyncSummaryLabel')),
-    });
-    const filters = `<div class="asset-filter-row asset-library-filters"><label>${text('status')}<select data-m-filter="status">${option('all', tr('allStatuses'), state.status)}${state.facets.statuses.filter(s => s.id !== 'all').map(s => option(s.id, `${tr(s.id)} (${s.count})`, state.status)).join('')}</select></label><label>${text('civitaiMetadata')}<select data-m-filter="metadata">${option('all', tr('allMetadata'), state.metadata)}${option('synced', tr('withMetadata'), state.metadata)}${option('missing', tr('withoutMetadata'), state.metadata)}</select></label><label>${text('sort')}<select data-m-filter="sort">${option('recent', tr('recent'), state.sort)}${option('name', tr('nameSort'), state.sort)}</select></label></div>`;
-    const scope = source ? source.name || source.path : state.group !== 'all' ? groupLabel(state.group) : tr('allRegistered');
-    return `<div class="model-browser-view" ${state.selected?'hidden inert':''}>${top}<div class="model-source-status">${alert(state.sourceError)}${stale}${scanningNote}</div><div class="asset-browser" ${state.selected?'hidden inert':''}><aside class="scope-rail">${scopeRail()}</aside><section class="asset-results" aria-label="${text('modelsList')}" aria-busy="${state.listLoading}"><div class="library-tools asset-library-toolbar"><label class="search-field">${icon('search')}<input type="search" data-m-field="query" aria-label="${text('search')}" value="${esc(state.query)}" placeholder="${text('searchPlaceholder')}" autocomplete="off"></label>${button(ct(state.selectionMode?'Done':'Select',state.selectionMode?'완료':'선택'),'selection-mode','','',false)}${renderAssetViewSwitch({ options: [['small','grid-2x2','smallView'],['large','image','largeView'],['list','list','listView']].map(([value, glyph, label]) => ({ value, glyph, label: tr(label) })), value: state.view, dataAttribute: 'data-m-view', label: ct('View options', '보기 방식'), icon, escapeHtml: esc, className: 'view-switch model-view-switch' })}</div>${filters}${selectionBar()}<div class="results-meta"><span>${state.listLoading && !state.items.length ? text('loading') : text('modelCount', { count: state.total.toLocaleString(locale()) })}</span><span>${esc(scope)}${state.base !== 'all' ? ' / ' + esc(state.base) : ''}</span></div><div class="model-list-error">${state.items.length ? alert(state.listError) : ''}</div><div class="asset-library-scroll" tabindex="0" role="region" aria-label="${text('modelsList')}"><div class="asset-grid model-view-${state.view} ${state.view === 'list' ? 'list-view' : ''}">${cards()}</div><div class="model-pagination"><span role="status" aria-live="polite">${text('loadedModels', { count: state.items.length.toLocaleString(locale()), total: state.total.toLocaleString(locale()) })}</span><div class="toolbar">${state.items.length && state.listError ? button(tr('retry'), 'retry-list', '', 'subtle', state.listLoading) : state.items.length < state.total ? button(tr(state.listLoading ? 'loading' : 'loadMore'), 'load-more', '', 'subtle', state.listLoading) : ''}</div></div></div></section></div></div>`;
-  }
 
   function render(){return '<div class="real-models">'+renderBrowser()+(state.selected?detailContent():'')+dialogs()+'</div>';}
 
   function refresh() {
     if (!root || !root.isConnected) return;
     const focused = document.activeElement;
+    const browseScope = focused && root.contains(focused) ? focused.closest('.scope-rail,.asset-browse-controls') : null;
+    const browseFocus = browseScope ? {
+      scope: browseScope.matches('.scope-rail') ? '.scope-rail' : '.asset-browse-controls',
+      tag: focused.tagName.toLowerCase(),
+      attributes: [...focused.attributes].filter(attribute => attribute.name.startsWith('data-')).map(attribute => [attribute.name, attribute.value]),
+    } : null;
+    const browseControls = target => [...root.querySelectorAll(`${target.scope} ${target.tag}`)].filter(node => target.attributes.every(([name, value]) => node.getAttribute(name) === value));
+    if (browseFocus) browseFocus.index = browseControls(browseFocus).indexOf(focused);
     const field = focused && root.contains(focused) ? focused.getAttribute('data-m-field') : null;
     const selectedFolder = focused && root.contains(focused) ? focused.getAttribute('data-m-folder') : null;
     const syncSource = focused && root.contains(focused) ? focused.getAttribute('data-m-sync-source') : null;
@@ -448,7 +237,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     const recordAction = focused && root.contains(focused) && focused.closest('.model-missing-record') ? { action: focused.getAttribute('data-m-action'), value: focused.getAttribute('data-value') } : null;
     let selection;
     if (field) { try { selection = [focused.selectionStart, focused.selectionEnd]; } catch {} }
-    const scrollSelector = '.model-source-dialog,.model-folder-layout,.model-folder-registry,.model-folder-add,.model-failures-dialog,.model-directory-list,.scope-rail,.asset-library-scroll,.asset-detail-content,.asset-detail-related';
+    const scrollSelector = '.model-source-dialog,.model-folder-layout,.model-folder-registry,.model-folder-add,.model-failures-dialog,.model-directory-list,.scope-rail,.asset-navigation-content,.asset-library-scroll,.asset-detail-content,.asset-detail-related';
     const scrolls = [...root.querySelectorAll(scrollSelector)].map(node => [node.className, node.scrollTop]);
     const current = root.querySelector('.real-models');
     const sameDetail=root.querySelector('[data-asset-detail]')?.dataset.assetId===state.selected;
@@ -457,6 +246,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     const relatedOpen=sameDetail?root.querySelector('.asset-detail-related')?.open:undefined;
     const expanded = sameDetail?[...root.querySelectorAll('.model-metadata-item[open]')].map(node => node.querySelector('summary')?.textContent):[];
     const failureDetails = [...root.querySelectorAll('[data-m-failure-detail][open]')].map(node => node.dataset.mFailureDetail);
+    const navigationToolsOpen = root.querySelector('[data-model-navigation-tools]')?.open;
     refreshing = true;
     if (!current) root.innerHTML = render();
     else {
@@ -470,10 +260,14 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
             const oldBrowser=oldNode.querySelector('.asset-browser');if(oldBrowser){oldBrowser.hidden=!!state.selected;oldBrowser.inert=!!state.selected;}
           }
           if(!composingQuery&&oldNode.outerHTML!==newNode.outerHTML){
-            if(selector==='.model-browser-view'&&oldNode.querySelector('.asset-browser')&&newNode.querySelector('.asset-browser')){
-              for(const part of ['.assets-top-actions','.model-source-status','.scope-rail','.library-tools','.model-selection-bar','.asset-filter-row','.results-meta','.model-list-error','.model-pagination']){
+            if(selector==='.model-browser-view'&&oldNode.querySelector('.asset-grid')&&newNode.querySelector('.asset-grid')){
+              for(const part of ['.model-source-status','.scope-rail','.library-tools','.model-selection-bar','.asset-filter-row','.results-meta','.model-list-error','.model-pagination']){
                 const before=oldNode.querySelector(part),after=newNode.querySelector(part);
                 if(before&&after&&before.outerHTML!==after.outerHTML){
+                  if(part==='.scope-rail'){
+                    const main=before.querySelector('.asset-navigation-main'),nextMain=after.querySelector('.asset-navigation-main');
+                    if(main&&nextMain){main.replaceWith(nextMain);continue;}
+                  }
                   const input=before.querySelector('[data-m-field="query"]'),replacement=after.querySelector('[data-m-field="query"]');if(input&&replacement)replacement.replaceWith(input);
                   before.replaceWith(after);
                 }
@@ -531,6 +325,10 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     const strip=root.querySelector('[data-m-example-strip]');if(strip&&exampleScroll!==undefined)strip.scrollLeft=exampleScroll;
     updateExampleNavigation();
     if(exampleFocus){const target=exampleFocus.strip?strip:root.querySelector(`[data-m-action="${exampleFocus.action}"][data-value="${exampleFocus.value}"]`);target?.focus({preventScroll:true});}
+    navigation.restore(root);
+    if(browseFocus&&document.activeElement!==focused){const control=browseControls(browseFocus)[browseFocus.index];if(control&&!control.disabled&&!control.closest('[hidden]'))control.focus({preventScroll:true});}
+    const navigationTools = root.querySelector('[data-model-navigation-tools]');
+    if (navigationTools && navigationToolsOpen !== undefined) navigationTools.open = navigationToolsOpen;
     refreshing = false;motion.sync();videos.sync();
   }
   function showDialogs() {
@@ -551,14 +349,14 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
       state.sources = data.items; state.sourcesLoaded = true; state.sourceError = '';
       syncSummary.observe(state.sources);
       localSummary.observe(state.sources);
-      if (state.sourceId !== 'all' && !state.sources.some(s => s.id === state.sourceId)) state.sourceId = 'all';
+      if (state.sourceId !== 'all' && !state.sources.some(s => s.id === state.sourceId)) { state.sourceId = 'all'; state.folder = ''; }
       if (!state.sources.length) state.hashPending.clear();
     } catch (error) {
       if (active(token) && sequence === sourceSequence && !isAbort(error)) { state.sourcesLoaded = true; state.sourceError = error.message; }
     } finally { if (active(token) && sequence === sourceSequence) state.sourceLoading = false; }
   }
   function modelQuery() {
-    return new URLSearchParams({ q: state.query, group: state.group, sourceId: state.sourceId, status: state.status, metadata: state.metadata, family: state.base, sort: state.sort, scope: getLibraryScope() === 'models' ? 'models' : 'all' });
+    return new URLSearchParams({ q: state.query, group: state.group, sourceId: state.sourceId, ...(state.folder ? { folder: state.folder } : {}), status: state.status, metadata: state.metadata, family: state.base, sort: state.sort, view: 'summary', scope: getLibraryScope() === 'models' ? 'models' : 'all' });
   }
   function resetModelRange() {
     state.selectedIds.clear();
@@ -599,7 +397,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         if (!active(token) || sequence !== listSequence) return;
         // Commit together, keeping existing cards and scroll intact on failure.
         state.items = [...items.values()]; state.total = total; state.rangeLimit = target;
-        state.facets = { total: Number.isInteger(facets?.total) ? facets.total : null, groups: facets?.groups || [], bases: facets?.bases || [], statuses: facets?.statuses || [], familyGroups: facets?.familyGroups || [] };
+        state.facets = { total: Number.isInteger(facets?.total) ? facets.total : null, groups: facets?.groups || [], bases: facets?.bases || [], statuses: facets?.statuses || [], familyGroups: facets?.familyGroups || [], folders: facets?.folders || [] };
         state.listError = '';
         for (const item of state.items) if (['ready', 'error'].includes(item.hashStatus)) state.hashPending.delete(item.id);
       } catch (error) {
@@ -728,7 +526,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         await api(`/api/model-sources/${idPath(id)}`, { method: 'DELETE' });
         if (active(token)) {
           state.removeSource = '';
-          if (state.sourceId === id) state.sourceId = 'all';
+          if (state.sourceId === id) { state.sourceId = 'all'; state.folder = ''; }
           if (state.detail?.sourceId === id) { state.selected = ''; state.detail = null; }
           toast(tr('unregistered'));
         }
@@ -815,7 +613,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   }
   function captureListPosition(){
     const ancestors=[];for(let node=root?.parentElement;node;node=node.parentElement)if(node.scrollTop||node.scrollLeft)ancestors.push({node,top:node.scrollTop,left:node.scrollLeft});
-    const panes=['.scope-rail','.asset-library-scroll'].map(selector=>({selector,top:root?.querySelector(selector)?.scrollTop||0}));
+    const panes=['.scope-rail','.asset-navigation-content','.asset-library-scroll'].map(selector=>({selector,top:root?.querySelector(selector)?.scrollTop||0}));
     return{x:window.scrollX||0,y:window.scrollY||0,ancestors,panes};
   }
   function restoreListPosition(){
@@ -854,7 +652,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     if(closeSequence===closing&&!state.selected&&options.history!==false)onDetailChange(null,options);
   }
   function changeFilter(key, value) { state[key] = value; clearTimeout(queryTimer); queryTimer = null; resetModelRange(); loadModels(); }
-  async function copy(value) { try { await navigator.clipboard.writeText(String(value)); toast(tr('copied')); } catch { toast(tr('copyFailed')); } }
+  async function copy(value) { try { await navigator.clipboard.writeText(String(value)); toast(tr('copied'), {kind:'success'}); } catch { toast(tr('copyFailed'), {kind:'error'}); } }
   function closeDialog(kind) {
     if (kind === 'detail') { closeDetail(); return; }
     if (kind === 'preview') state.previewOpen = false;
@@ -865,6 +663,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   }
   function mount(element) {
     unmount(); root = element; ++epoch; events = new AbortController(); const signal = events.signal;
+    navigation.mount(root, { signal });
     provenance.mount(root,signal);
     bindAssetMoveDrag(root,{signal,cardSelector:'[data-model-card]',idAttribute:'data-model-card',getItems:()=>state.items,getSelection:()=>state.selectedIds,kind:'model',openMove:(items,destination)=>assetMove.open(items,destination)});
     window.addEventListener?.('awiw:gallery-prepared',()=>{if(state.selected&&!state.selected.startsWith('civitai:'))loadRelated(state.selected,{quiet:true});},{signal});
@@ -880,6 +679,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     root.addEventListener('compositionstart', event => { if (event.target.dataset.mField === 'query') { composingQuery = true; clearTimeout(queryTimer); queryTimer = null; } }, { signal });
     root.addEventListener('compositionend', event => { if (event.target.dataset.mField === 'query') { composingQuery = false; state.query = event.target.value; resetModelRange(); clearTimeout(queryTimer); queryTimer = setTimeout(() => { queryTimer = null; loadModels(); }, 300); } }, { signal });
     root.addEventListener('change', event => {
+      if (event.target.dataset.assetFolderSort === 'models') { folderSort.set(event.target.value); refresh(); return; }
       if(event.target.dataset.mSelectItem){const id=event.target.dataset.mSelectItem;toggleSelected(id);root.querySelector('[data-m-select-item='+JSON.stringify(id)+']')?.focus();return;}
       if (event.target.hasAttribute?.('data-m-auto-sync') || event.target.dataset.mAutoSync !== undefined) {
         if (!state.sourceBusy) { state.registerAutoSync = !!event.target.checked; refresh(); }
@@ -916,8 +716,9 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
       if (d.mBrowse !== undefined) { browse(d.mBrowse); return; }
       if (d.mGroup) { state.base = 'all'; changeFilter('group', d.mGroup); return; }
       if (d.mBase !== undefined) { state.group = d.mBaseGroup; changeFilter('base', d.mBase); return; }
-      if (d.mSource) { changeFilter('sourceId', d.mSource); return; }
-      if (d.mScope) { state.scope = d.mScope; state.group = 'all'; state.sourceId = 'all'; state.base = 'all'; resetModelRange(); clearTimeout(queryTimer); queryTimer = null; loadModels(); return; }
+      if (d.mSource) { state.folder = ''; const source = state.sources.find(item => item.id === d.mSource); if (source) modelFolderAncestorKeys(source).forEach(key => state.expandedModelFolders.add(key)); changeFilter('sourceId', d.mSource); return; }
+      if (d.mFolderSelect) { const [sourceId, folder] = JSON.parse(d.mFolderSelect), source = state.sources.find(item => item.id === sourceId); if (source) { state.sourceId = sourceId; modelFolderAncestorKeys(source, folder).forEach(key => state.expandedModelFolders.add(key)); changeFilter('folder', folder); } return; }
+      if (d.mScope) { state.scope = d.mScope; state.group = 'all'; state.sourceId = 'all'; state.folder = ''; state.base = 'all'; resetModelRange(); clearTimeout(queryTimer); queryTimer = null; loadModels(); return; }
       if (d.mView) { state.view = d.mView; refresh(); return; }
       switch (d.mAction) {
         case 'selection-mode': state.selectionMode=!state.selectionMode;if(!state.selectionMode)state.selectedIds.clear();refresh();break;
@@ -929,6 +730,8 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         case 'send-lora': if(!state.detailLoading&&canSendLora(state.detail))openLora({modelId:state.detail.id,name:modelTitle(state.detail),file:state.detail.file}); break;
         case 'download-model': if(state.detail?.remoteOnly&&!state.detailLoading)modelDownloads.open(state.detail.civitai.version); break;
         case 'toggle-group': state.collapsedGroups.has(d.value) ? state.collapsedGroups.delete(d.value) : state.collapsedGroups.add(d.value); refresh(); break;
+        case 'toggle-model-folder': state.expandedModelFolders.has(d.value) ? state.expandedModelFolders.delete(d.value) : state.expandedModelFolders.add(d.value); refresh(); break;
+        case 'toggle-drive': state.collapsedDrives.has(d.value) ? state.collapsedDrives.delete(d.value) : state.collapsedDrives.add(d.value); refresh(); break;
         case 'detail-tab': state.detailTab = d.value;if(d.value==='sources')void provenance.load(state.detail);refresh(); schedulePoll(); break;
         case 'request-remove-record': if (!state.recordBusy && !state.detailLoading && state.selected === d.value && state.detail?.id === d.value && !state.detail.remoteOnly && state.detail.availability === 'missing') { state.removeRecord = d.value; state.recordError = ''; refresh(); root.querySelector('[data-m-action="cancel-remove-record"]')?.focus(); } break;
         case 'cancel-remove-record': if (!state.recordBusy) { state.removeRecord = ''; state.recordError = ''; refresh(); root.querySelector('[data-m-action="request-remove-record"]')?.focus(); } break;
@@ -973,7 +776,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         case 'related-image': {const media=state.related?.items.find(image=>image.id===d.value);if(media)openGallery?.(d.value,{origin:target.querySelector('img')||target,mediaType:media.mediaType||'image'});break;}
         case 'retry-related': if(state.selected)loadRelated(state.selected);break;
         case 'retry-detail': if (state.selected) loadDetail(state.selected); break;
-        case 'reset-filters': Object.assign(state, { query: '', group: 'all', sourceId: 'all', status: 'all', metadata: 'all', base: 'all' }); clearTimeout(queryTimer); queryTimer = null; resetModelRange(); loadModels(); break;
+        case 'reset-filters': Object.assign(state, { query: '', group: 'all', sourceId: 'all', folder: '', status: 'all', metadata: 'all', base: 'all' }); clearTimeout(queryTimer); queryTimer = null; resetModelRange(); loadModels(); break;
         case 'load-more': loadMoreModels(); break;
         case 'retry-list': if (!state.listLoading) loadModels({ append: state.listRetry === 'append' }); break;
         case 'delete-asset': if(state.detail&&!state.detail.remoteOnly&&state.detail.availability==='available')assetDelete.open({...state.detail,kind:'model'}); break;

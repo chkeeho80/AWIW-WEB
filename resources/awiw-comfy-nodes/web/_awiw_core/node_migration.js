@@ -1,3 +1,5 @@
+import { UPSCALE_NODE_ID, migrateUpscaleWorkflowNode } from "./upscale_migration.js";
+
 const CANONICAL_NODE_ALIASES = Object.freeze({
     Anythingwhatiwant_ModelStudioMini: "Anythingwhatiwant_ModelStudio",
     Anythingwhatiwant_ModelStudioV3Preview: "Anythingwhatiwant_ModelStudio",
@@ -646,6 +648,7 @@ function migrateNode(node, graph, options) {
     const effectiveType = String(node.type ?? oldType);
     if (effectiveType === ANY_VALUE_TO_TEXT_NODE_ID) migrateAnyValueToTextWorkflowState(node);
     else if (effectiveType === GENERATION_ARCHIVE_NODE_ID) migrateGenerationArchiveInputs(node);
+    else if (effectiveType === UPSCALE_NODE_ID) migrateUpscaleWorkflowNode(node, graph);
     migrateCanonicalProperties(node, oldType);
     const properties = node.properties;
     if (properties && typeof properties === "object") {

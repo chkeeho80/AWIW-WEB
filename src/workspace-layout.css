@@ -1,0 +1,81 @@
+/* Tool rows sit directly below the shared navigation; each workspace keeps its own workflow. */
+:root {
+  --workspace-control-height:34px;
+  --workspace-progress-motion:220ms;
+  --workspace-progress-animation:workspace-progress-scan 1.8s ease-in-out infinite;
+}
+body[data-workspace] :is(.comfy-live,.ci-workspace,.cv-workspace,.cm-workspace,.cr-workspace,.curate-live) { gap:10px; }
+body[data-workspace] :is(.comfy-context,.ci-toolbar,.cv-toolbar,.cm-toolbar,.cr-toolbar) {
+  align-items:center; gap:8px 12px; padding-bottom:8px; margin:0; min-width:0;
+}
+body[data-workspace] :is(.comfy-context,.ci-toolbar,.cv-toolbar,.cm-toolbar,.cr-toolbar,.cv-project-bar,.ci-mode-bar,.curate-topbar,.studio-topbar,.studio-editor-header,.c-search-query) :is(.button,.choice-picker-trigger,select,input:not([type=checkbox]):not([type=radio])):not(:where(.composer-workbar *)) {
+  min-height:var(--workspace-control-height); padding:6px 9px; font-size:12px; line-height:1.4;
+}
+body[data-workspace] :is(.ci-context,.ci-environment,.cv-context,.cv-environment,.cm-context,.cm-environment,.cr-context,.cv-memory-control) { gap:8px 10px; }
+body[data-workspace] :is(.ci-context,.cv-project-bar,.cv-memory-control) .field { margin:0; gap:8px; font-size:11px; }
+body[data-workspace] :is(.ci-context-actions,.cv-context-actions) { display:flex; flex-wrap:wrap; gap:6px; }
+body[data-workspace] :is(.ci-toolbar,.cv-toolbar,.cm-toolbar,.cr-toolbar) :is(.ci-context-actions,.cv-context-actions) .button { font-size:11px; }
+
+/* Environment labels share the control baseline, rather than adding another row. */
+body[data-workspace=comfy] .comfy-context > .field {
+  display:flex; align-items:center; gap:8px; flex:0 1 360px; min-width:0;
+}
+body[data-workspace=comfy] .comfy-context > .field > span { flex:none; white-space:nowrap; font-size:11px; }
+body[data-workspace=comfy] .comfy-context > .field :is(select,.choice-picker) { flex:1; width:auto; min-width:0; max-width:280px; }
+body[data-workspace=comfy] .comfy-context-status { min-height:var(--workspace-control-height); gap:8px; }
+body[data-workspace=comfy] .comfy-context-status .button { font-size:11px; }
+/* The measured height supplied by ResizeObserver remains authoritative. */
+body[data-workspace=comfy] .comfy-launcher-runtime { height:var(--cl-available-height,calc(100dvh - var(--header-height) - 96px)); }
+
+body[data-workspace=composer] .ci-mode-bar { gap:8px; }
+body[data-workspace=composer] .ci-mode-tabs { padding:3px; }
+body[data-workspace=composer] .ci-mode-tabs > button { min-height:30px; padding:5px 16px; font-size:12px; }
+body[data-workspace=composer] .cv-project-bar { gap:7px; min-width:0; }
+body[data-workspace=composer] .cv-project-bar > .field > span { white-space:nowrap; }
+body[data-workspace=composer] .cv-project-identity { max-width:230px; }
+body[data-workspace=composer] .cv-project-bar > [data-cv-storage] { max-width:190px; }
+body[data-workspace=composer] .cv-timeline-workspace { max-width:none; }
+
+body[data-workspace=civitai] :is(.curate-topbar,.studio-topbar,.studio-editor-header) { gap:8px; min-height:var(--workspace-control-height); }
+body[data-workspace=civitai] .curate-topbar > .toolbar { margin:0; gap:6px; }
+body[data-workspace=civitai] .curate-topbar-location { gap:8px; }
+body[data-workspace=civitai] .studio-topbar { margin-bottom:6px; }
+body[data-workspace=civitai] .studio-topbar .filter-tabs button { padding-block:6px; }
+body[data-workspace=civitai] .studio-editor-header { padding-bottom:6px; }
+body[data-workspace=civitai] .c-search-summary { font-size:11px; }
+body[data-workspace=civitai] .c-search-query { gap:7px; }
+body[data-workspace=civitai] .c-search-filters { margin-top:8px; gap:12px; }
+body[data-workspace=civitai] .c-search-filters .c-field { margin-top:8px; }
+
+/* Native progress keeps the value supplied by the task. Unknown work has no value. */
+#main progress {
+  appearance:none; height:6px; border:0; border-radius:999px; overflow:hidden;
+  background:var(--line); accent-color:var(--accent); color:var(--accent);
+}
+#main progress::-webkit-progress-bar { background:var(--line); border-radius:inherit; }
+#main progress::-webkit-progress-value { background:var(--accent); border-radius:inherit; transition:width var(--workspace-progress-motion) ease; }
+#main progress::-moz-progress-bar { background:var(--accent); border-radius:inherit; }
+#main progress:indeterminate {
+  background:linear-gradient(90deg,var(--line) 20%,var(--accent) 50%,var(--line) 80%);
+  background-size:220% 100%; animation:var(--workspace-progress-animation);
+}
+#main progress:indeterminate::-webkit-progress-bar { background:transparent; }
+#main progress:indeterminate::-moz-progress-bar {
+  background:linear-gradient(90deg,var(--line) 20%,var(--accent) 50%,var(--line) 80%);
+  background-size:220% 100%; animation:var(--workspace-progress-animation);
+}
+@keyframes workspace-progress-scan { from { background-position:120% 0; } to { background-position:-120% 0; } }
+
+@media(max-width:1100px) {
+  body[data-workspace=composer] .cv-project-identity { max-width:200px; }
+}
+@media(max-width:720px) {
+  body[data-workspace=comfy] .comfy-context > .field { flex:1 1 100%; }
+  body[data-workspace=comfy] .comfy-context > .field :is(select,.choice-picker) { max-width:none; }
+  body[data-workspace=composer] :is(.ci-toolbar,.cv-toolbar,.cm-toolbar,.cr-toolbar) { gap:8px; }
+  body[data-workspace=composer] .cv-project-bar > [data-cv-storage] { max-width:none; }
+}
+:root[data-motion=reduced] { --workspace-progress-motion:0ms; --workspace-progress-animation:none; }
+@media(prefers-reduced-motion:reduce) {
+  :root:not([data-motion=full]) { --workspace-progress-motion:0ms; --workspace-progress-animation:none; }
+}

@@ -1,6 +1,8 @@
 import { randomUUID, randomInt } from 'node:crypto';
 import { mkdir, readdir, rename, writeFile, unlink, lstat, realpath, open } from 'node:fs/promises';
 import { join } from 'node:path';
+import { normalizeAudioTrack, isAudioSourceRevision } from './comfy-video-audio-track.mjs';
+import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -12,11 +14,25 @@ const TERMINAL = new Set(['complete', 'failed', 'canceled', 'interrupted']);
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const PROJECT_FILE = /^[a-f0-9-]{36}\.json$/;
 const MAX_SCENES = 96, MAX_CLIPS = 500, MAX_CLIP_NAMES = 1000, MAX_HIDDEN_JOBS = 2000, MAX_CANDIDATES = 40, MAX_PROJECTS = 300, MAX_BYTES = 32 * 1024 * 1024;
-const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'generateAudio', 'models', 'loras', 'sourceId', 'output']);
+const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'generateAudio', 'models', 'loras', 'sourceId', 'lastSourceId', 'output']);
 const FORMATS = new Set(['mp4', 'webm', 'avi', 'webp']);
 function autoRelease(value = true) {
   if (typeof value !== 'boolean') throw fail(400, 'Choose whether to release memory after generation.');
   return value;
+}
+function saveKind(value = 'auto') {
+  if (!['auto', 'manual'].includes(value)) throw fail(400, 'Choose automatic or manual work saving.');
+  return value;
+}
+// Selection and display metadata do not turn a deliberately saved work into
+// an autosave. Changes to scene inputs or the assembled sequence do.
+function authoringFingerprint(project) {
+  return JSON.stringify({
+    scenes: project.scenes.map(scene => ({ id: scene.id, settings: scene.settings, random: scene.random, continuation: scene.continuation })),
+    clips: project.clips.map(clip => ({ id: clip.id, source: clip.source })),
+    timeline: project.timeline.map(clip => ({ id: clip.id, source: clip.source, trimStart: clip.trimStart, trimEnd: clip.trimEnd })),
+    audioTrack: project.audioTrack && Object.fromEntries(Object.entries(project.audioTrack).filter(([key]) => key !== 'sourceInfo')),
+  });
 }
 
 function identifier(value, label) {
@@ -31,7 +47,7 @@ function label(value, fallback, limit = 160) {
 function settings(value = {}) {
   if (!plain(value) || Object.keys(value).some(key => !SETTINGS.has(key))) throw fail(400, 'Provide scene generation settings, without a graph or job.');
   if (JSON.stringify(value).length > 96000) throw fail(413, 'The scene settings are too large.');
-  for (const key of ['recipeId', 'mode', 'prompt', 'negativePrompt', 'memoryMode', 'sourceId']) {
+  for (const key of ['recipeId', 'mode', 'prompt', 'negativePrompt', 'memoryMode', 'sourceId', 'lastSourceId']) {
     if (value[key] !== undefined && (typeof value[key] !== 'string' || value[key].length > (['prompt', 'negativePrompt'].includes(key) ? 24000 : 256))) throw fail(400, `The scene ${key} is invalid.`);
   }
   for (const key of ['width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg']) {
@@ -66,10 +82,10 @@ function normalizeJob(job, environmentId) {
 }
 function timelineSource(value) {
   if (!plain(value)) throw fail(400, 'Choose a recorded clip source.');
-  if (value.kind === 'job' && Object.keys(value).every(key => ['kind', 'promptId', 'fileIndex'].includes(key))) {
+  if (value.kind === 'job' && Object.keys(value).every(key => ['kind', 'promptId', 'fileIndex', 'environmentId'].includes(key))) {
     const promptId = identifier(value.promptId, 'video job'), fileIndex = value.fileIndex;
     if (!Number.isSafeInteger(fileIndex) || fileIndex < 0 || fileIndex > 4096) throw fail(400, 'Choose a recorded video file.');
-    return { kind: 'job', promptId, fileIndex };
+    return { kind: 'job', promptId, fileIndex, ...(value.environmentId === undefined ? {} : { environmentId: identifier(value.environmentId, 'clip environment') }) };
   }
   if (value.kind === 'asset' && Object.keys(value).every(key => ['kind', 'assetId'].includes(key))) return { kind: 'asset', assetId: identifier(value.assetId, 'video asset') };
   throw fail(400, 'Choose a recorded video job or asset; paths and URLs are not accepted.');
@@ -111,6 +127,14 @@ function trimRange(row, duration) {
 function sourceInfo(value = {}) {
   return Object.fromEntries(['duration', 'width', 'height', 'fps', 'hasAudio', 'filename', 'mimeType', 'url', 'revision'].filter(key => value[key] !== undefined).map(key => [key, clone(value[key])]));
 }
+function audioSourceInfo(value) {
+  if (!plain(value) || !Number.isFinite(value.duration) || value.duration <= 0 || value.duration > 3600
+    || typeof value.filename !== 'string' || !value.filename || value.filename.length > 2048 || /[\x00-\x1f\x7f]/.test(value.filename)
+    || typeof value.mimeType !== 'string' || !/^audio\/[a-zA-Z0-9.+-]+$/.test(value.mimeType)
+    || typeof value.url !== 'string' || !value.url.startsWith('/api/') || value.url.length > 4096 || /[\x00-\x1f\x7f]/.test(value.url)
+    || !isAudioSourceRevision(value.revision)) throw fail(502, 'The audio source information could not be verified.');
+  return Object.fromEntries(['duration', 'filename', 'mimeType', 'url', 'revision'].map(key => [key, value[key]]));
+}
 function legacyTimeline(project) {
   return project.scenes.flatMap(scene => {
     const candidate = scene.candidates.find(item => item.promptId === scene.selectedCandidateId && item.status === 'complete');
@@ -140,7 +164,7 @@ function appendTake(scene, candidate) {
 
 // Scene plans and generated takes are separate records: changing a plan never
 // rewrites the settings or input dependency of an existing generated result.
-export async function createComfyVideoProjects({ directory, getEnvironment, generate, getJob, listJobs, cancelJob, media, sources, releaseMemory, onActivity, pollMs = 1500 }) {
+export async function createComfyVideoProjects({ directory, getEnvironment, generate, getJob, listJobs, cancelJob, media, sources, releaseMemory, validateUpscale, validateExecutionBinding, onActivity, assertModelNoticeAcknowledged, pollMs = 1500 }) {
   await mkdir(directory, { recursive: true });
   if ((await lstat(directory)).isSymbolicLink()) throw fail(403, 'Video project storage must be a private directory.');
   const root = await realpath(directory);
@@ -168,7 +192,6 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
     finally { await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
   }
   for (const filename of (await readdir(root)).filter(name => PROJECT_FILE.test(name))) {
-    if (projects.size >= MAX_PROJECTS) throw fail(503, 'Too many saved video projects.');
     const path = join(root, filename), info = await lstat(path);
     if (!info.isFile() || info.isSymbolicLink()) throw fail(403, 'A saved video project must be a regular private file.');
     if (info.size > MAX_BYTES) throw fail(503, 'A saved video project is too large to load safely.');
@@ -182,8 +205,18 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
     } finally { await handle.close(); }
     if (![1, 2].includes(project?.schemaVersion) || project.id + '.json' !== filename || !Array.isArray(project.scenes) || !Array.isArray(project.exports) || !Number.isSafeInteger(project.revision)) throw fail(503, `The saved video project ${filename} is invalid. Its file has been preserved.`);
     project.runs ||= [];
+    try {
+      project.saveKind = saveKind(project.saveKind);
+      if (project.savedAt === undefined) project.savedAt = project.updatedAt;
+      project.deletedAt ??= null;
+      if (typeof project.savedAt !== 'string' || !Number.isFinite(Date.parse(project.savedAt)) || project.deletedAt !== null && (typeof project.deletedAt !== 'string' || !Number.isFinite(Date.parse(project.deletedAt)))) throw new Error('Invalid saved work metadata.');
+    } catch { throw fail(503, `The saved video project ${filename} has invalid saved work metadata. Its file has been preserved.`); }
     for (const scene of project.scenes) numberTakes(scene);
     project.autoReleaseMemory = autoRelease(project.autoReleaseMemory);
+    try {
+      const track = normalizeAudioTrack(project.audioTrack);
+      project.audioTrack = track ? { ...normalizeAudioTrack(track, { duration: project.audioTrack.sourceInfo?.duration }), sourceInfo: audioSourceInfo(project.audioTrack.sourceInfo) } : null;
+    } catch { throw fail(503, `The saved video project ${filename} has invalid audio settings. Its file has been preserved.`); }
     let recovered = false;
     if (project.schemaVersion === 1) { project.timeline = legacyTimeline(project); project.schemaVersion = 2; recovered = true; }
     project.clips ||= [];
@@ -211,12 +244,14 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
       Object.assign(exported, { status: 'interrupted', error: 'AWIW restarted during export. Export again when ready.', finishedAt: now() }); recovered = true;
     }
     if (recovered) { project.revision++; project.updatedAt = now(); await write(project); }
+    if (!project.deletedAt && [...projects.values()].filter(item => !item.deletedAt).length >= MAX_PROJECTS) throw fail(503, 'Too many saved video projects.');
     projects.set(project.id, project);
   }
-  function owned(environmentId, projectId) {
-    getEnvironment(environmentId); identifier(projectId, 'video project');
+  function owned(environmentId, projectId, { includeDeleted = false } = {}) {
+    identifier(projectId, 'video project');
     const project = projects.get(projectId);
     if (!project || project.environmentId !== environmentId) throw fail(404, 'This video project does not belong to the selected environment.');
+    if (project.deletedAt && !includeDeleted) throw Object.assign(fail(409, 'This saved video work was deleted. Restore it from Saved works before opening or changing it.'), { code: 'video_project_deleted' });
     return project;
   }
   function lock(id, fn) {
@@ -225,15 +260,16 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
     result.finally(() => { if (locks.get(id) === result) locks.delete(id); }).catch(() => {});
     return result;
   }
-  async function commit(environmentId, id, fn, { revision, bump = true } = {}) {
-    return lock(id, async () => {
-      const current = owned(environmentId, id);
+  async function commit(environmentId, id, fn, { revision, bump = true, includeDeleted = false, collection = false } = {}) {
+    const operation = async () => {
+      const current = owned(environmentId, id, { includeDeleted });
       if (revision !== undefined && revision !== current.revision) throw fail(409, 'This project changed in another view. Reload the saved project before saving your changes.');
       const next = clone(current), changed = await fn(next);
       if (changed === false) return dto(current);
       if (bump) next.revision++;
       next.updatedAt = now(); await write(next); projects.set(id, next); return dto(next);
-    });
+    };
+    return lock(id, () => collection ? lock('collection', operation) : operation());
   }
   function requireRevision(body) {
     if (!plain(body) || !Number.isSafeInteger(body.revision) || body.revision < 1) throw fail(400, 'Include the current project revision.');
@@ -255,14 +291,14 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
   function activityEvent(kind, project, record) {
     const total = record.sceneIds?.length || record.clips?.length || project.scenes.length;
     const completed = record.status === 'complete' ? total : record.sceneIds?.filter(id => project.scenes.find(scene => scene.id === id)?.candidates.some(candidate => candidate.runId === record.id && candidate.status === 'complete')).length || 0;
-    return { kind, data: { ...clone(record), projectId: project.id, environmentId: project.environmentId, name: project.name, total, completed, createdAt: record.createdAt || record.startedAt || project.createdAt } };
+    return { kind, data: { ...clone(record), projectId: project.id, projectEnvironmentId: project.environmentId, environmentId: record.executionEnvironmentId || project.environmentId, name: project.name, total, completed, createdAt: record.createdAt || record.startedAt || project.createdAt } };
   }
   function notify(kind, project, record) {
     try { Promise.resolve(onActivity?.(activityEvent(kind, project, record))).catch(() => {}); } catch {}
   }
-  async function list(environmentId) {
-    getEnvironment(environmentId);
-    return { items: [...projects.values()].filter(project => project.environmentId === environmentId).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(project => ({ id: project.id, environmentId, name: project.name, revision: project.revision, createdAt: project.createdAt, updatedAt: project.updatedAt, sceneCount: project.scenes.length, clipCount: project.clips.length, timelineCount: project.timeline.length, run: clone(project.run), exports: clone(project.exports) })) };
+  async function list(environmentId, { includeDeleted = false } = {}) {
+    identifier(environmentId, 'project environment');
+    return { items: [...projects.values()].filter(project => project.environmentId === environmentId && (includeDeleted || !project.deletedAt)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(project => ({ id: project.id, environmentId, name: project.name, revision: project.revision, saveKind: project.saveKind || 'auto', savedAt: project.savedAt || project.updatedAt, deletedAt: project.deletedAt || null, createdAt: project.createdAt, updatedAt: project.updatedAt, sceneCount: project.scenes.length, clipCount: project.clips.length, timelineCount: project.timeline.length, run: clone(project.run), exports: clone(project.exports) })) };
   }
   async function normalizeTimeline(environmentId, rows, previous = [], maximum = MAX_SCENES, ownRows = previous) {
     if (!Array.isArray(rows) || rows.length > maximum) throw fail(400, `This clip collection can contain up to ${maximum} clips.`);
@@ -280,7 +316,8 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
       if (!info) info = fresh.get(key);
       if (!info) {
         if (source.kind === 'job') {
-          const job = normalizeJob(await getJob(environmentId, source.promptId), environmentId), file = job.files?.[source.fileIndex];
+          const owner = source.environmentId || environmentId;
+          const job = normalizeJob(await getJob(owner, source.promptId), owner), file = job.files?.[source.fileIndex];
           if (job.status !== 'complete' || !file || !/\.(mp4|webm|mov)$/i.test(file.filename || '') || file.mimeType && !file.mimeType.startsWith('video/')) throw fail(409, 'Insert a completed video result into the timeline.');
           info = sourceInfo(file);
         } else if (!media.probe) throw fail(409, 'Video asset inspection is unavailable.');
@@ -298,6 +335,18 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
       return { ...clip, ...(prior ? prior.addedAt ? { addedAt: prior.addedAt } : {} : { addedAt: now() }) };
     });
   }
+  async function normalizeProjectAudioTrack(environmentId, value, previous = null) {
+    const track = normalizeAudioTrack(value); if (!track) return null;
+    const requested = value.sourceInfo?.revision;
+    let info = previous && sourceKey(previous.source) === sourceKey(track.source)
+      && (requested === undefined || requested === previous.sourceInfo.revision) ? previous.sourceInfo : null;
+    if (!info) {
+      if (typeof media.probeAudio !== 'function') throw fail(503, 'Audio asset inspection is unavailable.');
+      info = audioSourceInfo(await media.probeAudio(environmentId, { source: track.source, ...(requested !== undefined ? { sourceRevision: requested } : {}) }));
+      if (requested !== undefined && info.revision !== requested) throw fail(409, 'The selected audio changed. Add its current source again.');
+    }
+    return { ...normalizeAudioTrack(track, { duration: info.duration }), sourceInfo: clone(info) };
+  }
   async function normalizeClipNames(environmentId, rows, project, previous = project) {
     const names = clipNames(rows);
     const trustedSources = new Set([project, previous].flatMap(value => [...value.clips, ...value.timeline, ...(value.clipNames || [])].map(item => sourceKey(item.source))));
@@ -308,8 +357,9 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
       if (trustedSources.has(sourceKey(source))) continue;
       if (source.kind === 'job') {
         if (trustedJobs.has(source.promptId) || checkedJobs.has(source.promptId)) continue;
-        const job = normalizeJob(await getJob(environmentId, source.promptId), environmentId);
-        if (job.promptId !== source.promptId || job.environmentId !== environmentId || job.origin !== 'composer-video') throw fail(409, 'This video job does not belong to the project environment.');
+        const owner = source.environmentId || environmentId;
+        const job = normalizeJob(await getJob(owner, source.promptId), owner);
+        if (job.promptId !== source.promptId || job.environmentId !== owner || job.origin !== 'composer-video') throw fail(409, 'This video job does not belong to the recorded environment.');
         checkedJobs.add(source.promptId);
       } else {
         if (!media.probe) throw fail(409, 'Video asset inspection is unavailable.');
@@ -324,8 +374,10 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
       // Previously hidden jobs may have been pruned from global history. Their
       // project-scoped presentation choice does not depend on live ComfyUI.
       if (previous.has(id)) continue;
-      const job = normalizeJob(await getJob(environmentId, id), environmentId);
-      if (job.promptId !== id || job.environmentId !== environmentId || job.origin !== 'composer-video') throw fail(409, 'This video job does not belong to the project environment.');
+      const candidate = project.scenes.flatMap(scene => scene.candidates).find(row => row.promptId === id);
+      const owner = candidate?.environmentId || environmentId;
+      const job = normalizeJob(await getJob(owner, id), owner);
+      if (job.promptId !== id || job.environmentId !== owner || job.origin !== 'composer-video') throw fail(409, 'This video job does not belong to the recorded environment.');
       if (!TERMINAL.has(job.status)) throw fail(409, 'Wait for this video job to finish before removing it from the clip bin.');
     }
     return ids;
@@ -343,7 +395,8 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
       if (row.importPromptId) {
         const promptId = identifier(row.importPromptId, 'imported video job');
         if (!candidates.some(item => item.promptId === promptId)) {
-          const job = normalizeJob(await getJob(environmentId, promptId), environmentId);
+          const owner = row.importEnvironmentId === undefined ? environmentId : identifier(row.importEnvironmentId, 'clip environment');
+          const job = normalizeJob(await getJob(owner, promptId), owner);
           if (job.status !== 'complete') throw fail(409, 'Only completed video results can be imported as a scene.');
           videoFile(job); appendTake(numbered, job);
         }
@@ -373,12 +426,15 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
   async function create(environmentId, body = {}) {
     getEnvironment(environmentId);
     if (!plain(body)) throw fail(400, 'Provide a project name and starting scene.');
+    const executionBinding = body.executionBinding === undefined ? undefined
+      : await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     return lock('collection', async () => {
-      if (projects.size >= MAX_PROJECTS) throw fail(409, 'The saved video project limit has been reached.');
+      if ([...projects.values()].filter(project => !project.deletedAt).length >= MAX_PROJECTS) throw fail(409, 'The saved video project limit has been reached.');
       const id = randomUUID(), timestamp = now();
       const rows = body.scenes || [{ id: randomUUID(), name: 'Scene 1', settings: body.draft || {}, random: body.random !== false }];
       const clips = await normalizeClips(environmentId, body.clips || []);
-      const project = { schemaVersion: 2, id, environmentId, name: label(body.name, 'Untitled video'), autoReleaseMemory: autoRelease(body.autoReleaseMemory), revision: 1, createdAt: timestamp, updatedAt: timestamp, scenes: await normalizeScenes(environmentId, rows), clips, timeline: await normalizeTimeline(environmentId, body.timeline || [], clips, MAX_SCENES, []), clipNames: [], hiddenJobIds: [], run: null, runs: [], exports: [] };
+      const project = { schemaVersion: 2, id, environmentId, name: label(body.name, 'Untitled video'), autoReleaseMemory: autoRelease(body.autoReleaseMemory), revision: 1, saveKind: saveKind(body.saveKind), savedAt: timestamp, deletedAt: null, createdAt: timestamp, updatedAt: timestamp, scenes: await normalizeScenes(environmentId, rows), clips, timeline: await normalizeTimeline(environmentId, body.timeline || [], clips, MAX_SCENES, []), audioTrack: await normalizeProjectAudioTrack(environmentId, body.audioTrack), clipNames: [], hiddenJobIds: [], run: null, runs: [], exports: [] };
+      if (executionBinding) project.executionBinding = clone(executionBinding);
       project.clipNames = await normalizeClipNames(environmentId, body.clipNames === undefined ? [] : body.clipNames, project);
       project.hiddenJobIds = await normalizeHiddenJobs(environmentId, body.hiddenJobIds === undefined ? [] : body.hiddenJobIds, project);
       applyClipNames(project);
@@ -386,41 +442,85 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
       await write(project); projects.set(id, project); return dto(project);
     });
   }
+  async function duplicate(environmentId, projectId, body = {}) {
+    const revision=requireRevision(body);
+    return lock(projectId,()=>lock('collection',async()=>{
+      const source=owned(environmentId,projectId);
+      if(source.revision!==revision)throw fail(409,'This project changed in another view. Reload the saved project before duplicating it.');
+      if(active(source)||source.scenes.some(scene=>scene.candidates.some(candidate=>ACTIVE.has(candidate.status))))throw fail(409,'Wait for this project’s generation or export to finish before duplicating it.');
+      if([...projects.values()].filter(project=>!project.deletedAt).length>=MAX_PROJECTS)throw fail(409,'The saved video project limit has been reached.');
+      const project=clone(source),timestamp=now();
+      const sceneIds=new Map(project.scenes.map(scene=>[scene.id,randomUUID()])),clipIds=new Map(project.clips.map(clip=>[clip.id,randomUUID()])),timelineIds=new Map(project.timeline.map(clip=>[clip.id,randomUUID()]));
+      for(const scene of project.scenes){
+        scene.id=sceneIds.get(scene.id);
+        if(scene.continuation?.sceneId)scene.continuation.sceneId=sceneIds.get(scene.continuation.sceneId);
+        if(scene.continuation?.timelineId)scene.continuation.timelineId=timelineIds.get(scene.continuation.timelineId);
+      }
+      for(const clip of project.clips)clip.id=clipIds.get(clip.id);
+      for(const clip of project.timeline)clip.id=timelineIds.get(clip.id);
+      Object.assign(project,{id:randomUUID(),name:label(body.name,(source.name+' copy').slice(0,160)),revision:1,saveKind:'auto',savedAt:timestamp,deletedAt:null,createdAt:timestamp,updatedAt:timestamp,run:null,runs:[],exports:[]});
+      // Output, source and generation-time recipe records stay immutable. Only
+      // the new project's editable scene and placement identities change.
+      checkTimelinePlans(project);await write(project);projects.set(project.id,project);return dto(project);
+    }));
+  }
   async function refresh(environmentId, projectId) {
     const snapshot = owned(environmentId, projectId);
     const pendingCandidates = snapshot.scenes.flatMap(scene => scene.candidates).filter(candidate => ACTIVE.has(candidate.status) || candidate.status === 'complete' && !candidate.files?.length);
-    const ids = [...new Set(pendingCandidates.map(candidate => candidate.promptId))];
-    if (!ids.length) return dto(snapshot);
-    const fetched = await Promise.all(ids.map(async promptId => {
-      try { return [promptId, normalizeJob(await getJob(environmentId, promptId), environmentId)]; }
-      catch (error) { return [promptId, { connectionError: error.message }]; }
-    }));
+    const owners = new Map(pendingCandidates.map(candidate => [JSON.stringify([candidate.environmentId || environmentId, candidate.promptId]), candidate]));
+    if (!owners.size) return dto(snapshot);
+    const fetched = new Map(await Promise.all([...owners].map(async ([key, candidate]) => {
+      const owner = candidate.environmentId || environmentId;
+      try { return [key, normalizeJob(await getJob(owner, candidate.promptId), owner)]; }
+      catch (error) { return [key, { connectionError: error.message }]; }
+    })));
     return commit(environmentId, projectId, project => {
       let changed = false;
       for (const scene of project.scenes) for (const candidate of scene.candidates) {
-        const value = fetched.find(([id]) => id === candidate.promptId)?.[1]; if (!value) continue;
+        const value = fetched.get(JSON.stringify([candidate.environmentId || environmentId, candidate.promptId])); if (!value) continue;
         const next = value.promptId ? { ...value, takeNumber: candidate.takeNumber, settings: candidate.settings || value.settings, continuation: candidate.continuation || null, ...(candidate.runId ? { runId: candidate.runId } : {}) } : { ...candidate, ...value };
         if (JSON.stringify(next) !== JSON.stringify(candidate)) { Object.keys(candidate).forEach(key => delete candidate[key]); Object.assign(candidate, next); changed = true; }
       }
       return changed;
     }, { bump: false });
   }
-  async function get(environmentId, projectId) { return refresh(environmentId, projectId); }
+  async function get(environmentId, projectId) {
+    // Opening an authoring project must not bind it to an installation. Each
+    // new sequence records its own live execution owner at admission.
+    return refresh(environmentId, projectId);
+  }
   async function save(environmentId, projectId, body) {
     const revision = requireRevision(body);
+    const requestedKind = saveKind(body.saveKind);
     return commit(environmentId, projectId, async project => {
       if (active(project)) throw fail(409, 'Wait for this project to finish or stop its sequence before editing scenes.');
+      const before = authoringFingerprint(project);
       const trusted = { scenes: project.scenes, clips: project.clips, timeline: project.timeline, clipNames: project.clipNames };
       if (body.scenes !== undefined) project.scenes = await normalizeScenes(environmentId, body.scenes, project.scenes);
       if (body.clips !== undefined) project.clips = await normalizeClips(environmentId, body.clips, [...project.clips, ...project.timeline], project.clips);
       if (body.timeline !== undefined) project.timeline = await normalizeTimeline(environmentId, body.timeline, [...project.clips, ...project.timeline], MAX_SCENES, project.timeline);
       if (body.clipNames !== undefined) project.clipNames = await normalizeClipNames(environmentId, body.clipNames, project, trusted);
       if (body.hiddenJobIds !== undefined) project.hiddenJobIds = await normalizeHiddenJobs(environmentId, body.hiddenJobIds, project);
+      if (body.audioTrack !== undefined) project.audioTrack = await normalizeProjectAudioTrack(environmentId, body.audioTrack, project.audioTrack);
       applyClipNames(project);
       checkTimelinePlans(project);
       project.name = label(body.name, project.name);
       if (body.autoReleaseMemory !== undefined) project.autoReleaseMemory = autoRelease(body.autoReleaseMemory);
+      if (requestedKind === 'manual' || authoringFingerprint(project) !== before) {
+        project.saveKind = requestedKind;
+        project.savedAt = now();
+      }
     }, { revision });
+  }
+  async function setDeleted(environmentId, projectId, body, deleted) {
+    const revision = requireRevision(body);
+    if (Object.keys(body).some(key => key !== 'revision')) throw fail(400, 'Provide only the current saved work revision.');
+    return commit(environmentId, projectId, project => {
+      if (active(project) || project.scenes.some(scene => scene.candidates.some(candidate => ACTIVE.has(candidate.status)))) throw fail(409, 'Wait for this work’s generation or export to finish before deleting or restoring it.');
+      if (Boolean(project.deletedAt) === deleted) return false;
+      if (!deleted && [...projects.values()].filter(item => !item.deletedAt).length >= MAX_PROJECTS) throw fail(409, 'The saved video project limit has been reached. Delete another work before restoring this one.');
+      project.deletedAt = deleted ? now() : null;
+    }, { revision, includeDeleted: true, collection: true });
   }
   async function removeTake(environmentId, projectId, body) {
     const revision = requireRevision(body);
@@ -460,11 +560,11 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
       // media keep their original provenance and remain available in history.
     }, { revision });
   }
-  function launch(projectId, kind, operation) {
+  function launch(projectId, kind, operation, metadata = {}) {
     const controller = new AbortController();
     const promise = Promise.resolve().then(() => operation(controller.signal));
     const workerId = randomUUID();
-    workers.set(workerId, { controller, promise, kind, projectId });
+    workers.set(workerId, { controller, promise, kind, projectId, ...metadata });
     promise.catch(() => {}).finally(() => workers.delete(workerId));
   }
   function delay(signal) {
@@ -489,7 +589,11 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
     // durably finished and only when the shared Comfy queue is idle.
     if (finished && !closed && status !== 'interrupted' && result.autoReleaseMemory && releaseMemory) {
       let released;
-      try { released = await releaseMemory(environmentId); }
+      try {
+        const target = result.run?.executionEnvironmentId || environmentId;
+        if (result.run?.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, target, result.run.executionBinding);
+        released = await releaseMemory(target);
+      }
       catch (failure) { released = { requested: false, reason: 'error', error: failure.message }; }
       return commit(environmentId, projectId, project => {
         const record = project.runs.find(run => run.id === runId);
@@ -502,11 +606,13 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
   async function runSequence(environmentId, projectId, runId, signal) {
     try {
       const run = owned(environmentId, projectId).run;
+      const executionEnvironmentId = run.executionEnvironmentId || environmentId;
       for (const sceneId of run.sceneIds) {
         if (signal.aborted || closed) throw new Error('AWIW is shutting down.');
         const current = owned(environmentId, projectId);
         if (current.run?.id !== runId) return;
         if (current.run.status === 'stopping') { await finishRun(environmentId, projectId, runId, 'canceled'); return; }
+        if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
         const scene = clone(current.scenes.find(item => item.id === sceneId)), sceneSettings = clone(scene.settings);
         let dependency = null;
         await commit(environmentId, projectId, project => { project.run.currentSceneId = sceneId; project.run.currentPromptId = null; project.run.phase = 'preparing'; }, { bump: false });
@@ -516,26 +622,40 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
           const fps = clip.sourceInfo?.fps || 24;
           const time = clip.trimEnd === null ? undefined : Math.max(clip.trimStart, clip.trimEnd - 1 / fps);
           const frame = await media.frame(environmentId, { source: clone(clip.source), ...(clip.sourceInfo?.revision ? { sourceRevision: clip.sourceInfo.revision } : {}), ...(time !== undefined ? { time } : {}), signal });
-          const image = await sources.source(environmentId, { dataUrl: frame.dataUrl, name: `Continue ${clip.name}.png` });
+          if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
+          const image = await sources.source(executionEnvironmentId, { dataUrl: frame.dataUrl, name: `Continue ${clip.name}.png` });
           Object.assign(sceneSettings, { mode: 'image', sourceId: image.id });
           dependency = { timelineId: clip.id, source: clone(clip.source), trimStart: clip.trimStart, trimEnd: clip.trimEnd, ...(clip.sourceInfo?.revision ? { sourceRevision: clip.sourceInfo.revision } : {}) };
         } else if (scene.continuation) {
           const source = current.scenes.find(item => item.id === scene.continuation.sceneId), candidate = candidateFor(source), { fileIndex } = videoFile(candidate);
           const fps = candidate.settings?.fps || 24;
           const time = source.trimEnd === null ? undefined : Math.max(source.trimStart, source.trimEnd - 1 / fps);
-          const frame = await media.frame(environmentId, { promptId: candidate.promptId, fileIndex, ...(time !== undefined ? { time } : {}), signal });
-          const image = await sources.source(environmentId, { dataUrl: frame.dataUrl, name: `Continue ${source.name}.png` });
+          const frame = await media.frame(candidate.environmentId || environmentId, { promptId: candidate.promptId, fileIndex, ...(time !== undefined ? { time } : {}), signal });
+          if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
+          const image = await sources.source(executionEnvironmentId, { dataUrl: frame.dataUrl, name: `Continue ${source.name}.png` });
           Object.assign(sceneSettings, { mode: 'image', sourceId: image.id });
           dependency = { sceneId: source.id, candidateId: candidate.promptId, trimEnd: source.trimEnd, fileIndex };
+        }
+        if (executionEnvironmentId !== environmentId) {
+          const mapped = new Map();
+          for (const field of ['sourceId', 'lastSourceId']) {
+            if (!sceneSettings[field] || field === 'sourceId' && dependency) continue;
+            if (typeof sources.clone !== 'function') throw fail(503, 'Starting-image transfer is unavailable.');
+            if (!mapped.has(sceneSettings[field])) mapped.set(sceneSettings[field], (await sources.clone(environmentId, sceneSettings[field], executionEnvironmentId)).id);
+            sceneSettings[field] = mapped.get(sceneSettings[field]);
+          }
         }
         if (scene.random) sceneSettings.seed = randomInt(0, 2 ** 32);
         if (signal.aborted || closed) throw new Error('AWIW is shutting down.');
         if (owned(environmentId, projectId).run.status === 'stopping') { await finishRun(environmentId, projectId, runId, 'canceled'); return; }
         await commit(environmentId, projectId, project => { project.run.phase = 'submitting'; }, { bump: false });
-        const submitted = await generate(environmentId, { settings: sceneSettings });
+        const submitted = await generate(executionEnvironmentId, { settings: sceneSettings,
+          ...(run.executionBinding ? { executionBinding:clone(run.executionBinding) } : {}) });
         const promptId = submitted.job?.promptId || submitted.prompt_id || submitted.promptId;
         if (!promptId) throw fail(502, 'ComfyUI did not return a job ID. Check recent results before trying this scene again.');
-        let candidate = normalizeJob(submitted.job || { promptId, environmentId, status: 'queued', files: [] }, environmentId);
+        let candidate = normalizeJob(submitted.job || { promptId, environmentId: executionEnvironmentId, status: 'queued', files: [] }, executionEnvironmentId);
+        candidate.environmentId = executionEnvironmentId;
+        if (run.executionBinding) candidate.executionBinding = clone(run.executionBinding);
         candidate.settings = clone(submitted.settings || candidate.settings || sceneSettings);
         if (submitted.graph) candidate.graph = clone(submitted.graph);
         candidate.continuation = dependency;
@@ -571,22 +691,43 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
   }
   async function generateProject(environmentId, projectId, body) {
     const revision = requireRevision(body);
+    owned(environmentId, projectId);
+    const executionEnvironmentId = body.executionEnvironmentId === undefined ? environmentId : identifier(body.executionEnvironmentId, 'execution environment');
+    getEnvironment(executionEnvironmentId);
+    const executionBinding = await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, body.executionBinding);
     if (!Array.isArray(body.sceneIds) || !body.sceneIds.length || body.sceneIds.length > MAX_SCENES || new Set(body.sceneIds).size !== body.sceneIds.length) throw fail(400, 'Choose one or more different scenes to generate.');
+    const requireNotices = async project => {
+      if (body.sceneIds.some(id => !project.scenes.some(scene => scene.id === id))) throw fail(400, 'A selected scene is not part of this project.');
+      if (assertModelNoticeAcknowledged && project.scenes.some(scene => body.sceneIds.includes(scene.id) && scene.settings.recipeId === 'minimax-h3')) await assertModelNoticeAcknowledged('minimax-h3');
+    };
+    // Admit the entire requested batch before polling or mutating its project;
+    // otherwise a preceding Wan/LTX scene could submit before H3 is rejected.
+    await requireNotices(owned(environmentId, projectId));
     await refresh(environmentId, projectId);
     const runId = randomUUID();
-    const result = await commit(environmentId, projectId, project => {
+    const result = await commit(environmentId, projectId, async project => {
       if (active(project)) throw fail(409, 'This project already has an active sequence or export.');
       if (project.scenes.some(scene => scene.candidates.some(candidate => ACTIVE.has(candidate.status)))) throw fail(409, 'A recorded scene job is still queued or running. Check it before starting another sequence.');
       if (body.sceneIds.some(id => !project.scenes.some(scene => scene.id === id))) throw fail(400, 'A selected scene is not part of this project.');
       const selected = project.scenes.filter(scene => body.sceneIds.includes(scene.id));
       if (selected.some(scene => scene.candidates.length >= MAX_CANDIDATES)) throw fail(409, 'A selected scene has too many takes. Start a new scene for more variations.');
-      project.run = { id: runId, status: 'running', sceneIds: selected.map(scene => scene.id), currentSceneId: null, currentPromptId: null, phase: 'preparing', startedAt: now(), error: null };
+      await requireNotices(project);
+      if (executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, executionBinding);
+      project.run = { id: runId, status: 'running', executionEnvironmentId, sceneIds: selected.map(scene => scene.id), currentSceneId: null, currentPromptId: null, phase: 'preparing', startedAt: now(), error: null };
+      if (executionBinding) {
+        project.executionBinding = clone(executionBinding);
+        project.run.executionBinding = clone(executionBinding);
+      }
       notify('video-project-run', project, project.run);
     }, { revision });
     launch(projectId, 'generation', signal => runSequence(environmentId, projectId, runId, signal)); return result;
   }
   async function cancelCurrent(environmentId, projectId, promptId) {
-    try { await cancelJob(environmentId, promptId); await refresh(environmentId, projectId); }
+    try {
+      const run = owned(environmentId, projectId).run, target = run.executionEnvironmentId || environmentId;
+      if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, target, run.executionBinding);
+      await cancelJob(target, promptId); await refresh(environmentId, projectId);
+    }
     catch (error) { await commit(environmentId, projectId, next => { next.run.error = `The remaining scenes were stopped, but the current job could not be canceled: ${error.message}`; }, { bump: false }); }
   }
   async function stop(environmentId, projectId) {
@@ -598,65 +739,141 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
     return dto(owned(environmentId, projectId));
   }
   async function exportProject(environmentId, projectId, body) {
-    const revision = requireRevision(body), exportId = randomUUID(); let clips;
+    const revision = requireRevision(body), exportId = randomUUID(); let clips, audioTrack = null;
+    owned(environmentId, projectId);
     const format = body.format ?? 'mp4';
     if (!FORMATS.has(format)) throw fail(400, 'Choose MP4, WebM, AVI or animated WebP.');
     for (const key of ['width', 'height', 'fps']) if (body[key] !== undefined && (!Number.isFinite(body[key]) || body[key] <= 0)) throw fail(400, `Choose a positive export ${key}.`);
-    const result = await commit(environmentId, projectId, project => {
+    const target = body.target ?? 'sequence';
+    if (!['sequence', 'clip'].includes(target)) throw fail(400, 'Choose a sequence or clip export.');
+    let upscale;
+    if (body.upscale !== undefined) {
+      if (format !== 'mp4' || ['width', 'height', 'fps'].some(key => body[key] !== undefined)) throw fail(400, 'Native 2× upscaling preserves FPS and chooses its output size. Export it as MP4 without size or FPS overrides.');
+      if (typeof validateUpscale !== 'function') throw fail(503, 'Native video upscaling is unavailable.');
+      upscale = await validateUpscale(environmentId, clone(body.upscale));
+      if (!plain(upscale)) throw fail(503, 'The native video upscale settings could not be verified.');
+      upscale = clone(upscale);
+    }
+    if (target === 'clip') {
+      const source = timelineSource(body.source);
+      if (body.sourceRevision !== undefined && (typeof body.sourceRevision !== 'string' || !body.sourceRevision || body.sourceRevision.length > 256 || /[\x00-\x1f]/.test(body.sourceRevision))) throw fail(400, 'Choose a recorded source revision.');
+      if (typeof media.probe !== 'function') throw fail(503, 'Video clip inspection is unavailable.');
+      // The shared resolver verifies job ownership and registered asset access;
+      // an independently previewed clip does not need timeline membership.
+      const info = await media.probe(environmentId, { source, ...(body.sourceRevision !== undefined ? { sourceRevision: body.sourceRevision } : {}) });
+      if (body.sourceRevision !== undefined && info.revision !== body.sourceRevision) throw fail(409, 'The selected video clip changed. Refresh it before exporting.');
+      const trim = trimRange(body, info.duration);
+      clips = [{ source, ...trim, ...(info.revision ? { sourceRevision: info.revision } : {}) }];
+    } else if (['source', 'sourceRevision', 'trimStart', 'trimEnd'].some(key => body[key] !== undefined)) throw fail(400, 'Explicit source and trims are only supported for a clip export.');
+    const params = Object.fromEntries(['width', 'height', 'fps'].filter(key => body[key] !== undefined).map(key => [key, body[key]]));
+    const result = await commit(environmentId, projectId, async project => {
       if (active(project)) throw fail(409, 'Wait for the current sequence or export to finish.');
       if (project.exports.length >= 32) throw fail(409, 'This project already has 32 exports. Create another project for more exports.');
-      if (!project.timeline.length) throw fail(409, 'Insert at least one clip into the timeline before exporting.');
-      clips = project.timeline.map(clip => ({ timelineId: clip.id, source: clone(clip.source), trimStart: clip.trimStart, trimEnd: clip.trimEnd, ...(clip.sourceInfo?.revision ? { sourceRevision: clip.sourceInfo.revision } : {}) }));
-      project.exports.push({ id: exportId, status: 'exporting', projectId, format, createdAt: now(), projectRevision: project.revision, clips: clone(clips) });
+      if (target === 'sequence') {
+        if (project.audioTrack && format === 'webp') throw fail(400, 'Animated WebP cannot contain audio. Choose MP4, WebM or AVI for a sequence with a soundtrack.');
+        if (!project.timeline.length) throw fail(409, 'Insert at least one clip into the timeline before exporting.');
+        clips = project.timeline.map(clip => ({ timelineId: clip.id, source: clone(clip.source), trimStart: clip.trimStart, trimEnd: clip.trimEnd, ...(clip.sourceInfo?.revision ? { sourceRevision: clip.sourceInfo.revision } : {}) }));
+        if (project.audioTrack) {
+          if (typeof media.probeAudio !== 'function') throw fail(503, 'Audio asset inspection is unavailable.');
+          const current = audioSourceInfo(await media.probeAudio(environmentId, { source: project.audioTrack.source, sourceRevision: project.audioTrack.sourceInfo.revision }));
+          if (current.revision !== project.audioTrack.sourceInfo.revision) throw fail(409, 'The soundtrack changed. Add its current source again before exporting.');
+          audioTrack = { ...normalizeAudioTrack(project.audioTrack, { duration: current.duration }), sourceInfo: current };
+        }
+      }
+      project.exports.push({ id: exportId, status: 'exporting', projectId, format, target, params: clone(params), ...(audioTrack ? { audioTrack: clone(audioTrack) } : {}), ...(upscale ? { upscale: clone(upscale), progress: { stage: 'preparing', completedFrames: 0 } } : {}), createdAt: now(), projectRevision: project.revision, clips: clone(clips) });
       notify('video-project-export', project, project.exports.at(-1));
     }, { revision });
     launch(projectId, 'export', async signal => {
       try {
-        const exported = await media.export(environmentId, { projectId, exportId, name: result.name, clips, format, ...Object.fromEntries(['width', 'height', 'fps'].filter(key => body[key] !== undefined).map(key => [key, body[key]])), signal });
-        await commit(environmentId, projectId, project => {
-          const record = project.exports.find(item => item.id === exportId); Object.assign(record, exported, { id: exportId, status: 'complete', finishedAt: now() });
+        const onProgress = value => commit(environmentId, projectId, project => {
+          const record = project.exports.find(item => item.id === exportId);
+          if (!record || record.status !== 'exporting' || signal.aborted) return false;
+          if (!plain(value) || JSON.stringify(value).length > 16384) throw fail(500, 'Invalid video export progress.');
+          const progress = {};
+          for (const key of ['stage', 'phase', 'promptId']) if (typeof value[key] === 'string' && value[key].length <= 160) progress[key] = value[key];
+          for (const key of ['clipIndex', 'clipCount', 'index', 'windowIndex', 'frames', 'completedFrames', 'frameCount', 'totalWindows', 'completedWindows', 'totalClips', 'completedClips', 'percent']) if (Number.isFinite(value[key]) && value[key] >= 0) progress[key] = value[key];
+          if (plain(value.node) && Number.isFinite(value.node.value) && Number.isFinite(value.node.max)) progress.node = { value: value.node.value, max: value.node.max };
+          record.progress = progress; notify('video-project-export', project, record);
+        }, { bump: false });
+        const exported = await media.export(environmentId, { projectId, exportId, name: result.name, clips, format, ...params, ...(audioTrack ? { audioTrack: clone(audioTrack) } : {}), ...(upscale ? { upscale: clone(upscale), onProgress } : {}), signal });
+        const completed = await commit(environmentId, projectId, project => {
+          const record = project.exports.find(item => item.id === exportId); Object.assign(record, exported, { id: exportId, createdAt: record.createdAt, status: 'complete', target, params: clone(params), clips: clone(clips), ...(audioTrack ? { audioTrack: clone(audioTrack) } : {}), ...(upscale ? { upscale: clone(upscale) } : {}), finishedAt: now() });
           notify('video-project-export', project, record);
         });
+        // Native processing has finished and media has durably committed its
+        // export. Release cached weights only after that entire operation.
+        if (upscale && !closed && completed.autoReleaseMemory && releaseMemory) {
+          let released;
+          try { released = await releaseMemory(environmentId); }
+          catch (failure) { released = { requested: false, reason: 'error', error: failure.message }; }
+          await commit(environmentId, projectId, project => { const record = project.exports.find(item => item.id === exportId); if (record) record.memoryRelease = released; }, { bump: false }).catch(() => {});
+        }
       } catch (error) {
         await commit(environmentId, projectId, project => {
           const record = project.exports.find(item => item.id === exportId);
-          Object.assign(record, { status: signal.aborted || closed ? 'interrupted' : 'failed', error: error.message, finishedAt: now() });
+          if (record.status !== 'exporting') return false;
+          Object.assign(record, { status: closed ? 'interrupted' : signal.aborted || error.statusCode === 499 ? 'canceled' : 'failed', error: error.message, finishedAt: now() });
           notify('video-project-export', project, record);
         }).catch(() => {});
       }
-    }); return result;
+    }, { exportId }); return result;
   }
-  async function handle({ method, path, body = {} }) {
-    const match = path.match(/^\/api\/comfy\/environments\/([^/]+)\/video\/projects(?:\/([^/]+)(?:\/(save|generate|stop|export|takes\/remove))?)?$/);
+  async function cancelExport(environmentId, projectId, exportId) {
+    const project = owned(environmentId, projectId), id = identifier(exportId, 'video export'), record = project.exports.find(item => item.id === id);
+    if (!record) throw fail(404, 'This video export does not belong to the selected project.');
+    if (record.status !== 'exporting') return dto(project);
+    const worker = [...workers.values()].find(item => item.projectId === projectId && item.kind === 'export' && item.exportId === id);
+    if (!worker) throw fail(409, 'This video export is no longer running. Refresh the project.');
+    worker.controller.abort(fail(499, 'Video export canceled.'));
+    return dto(owned(environmentId, projectId));
+  }
+  async function handle({ method, path, query, body = {} }) {
+    const cancel = path.match(/^\/api\/comfy\/environments\/([^/]+)\/video\/projects\/([^/]+)\/exports\/([^/]+)\/cancel$/);
+    if (cancel) {
+      if (method !== 'POST') throw fail(405, 'Video export cancellation requires POST.');
+      return { status: 202, data: await runOperation(() => cancelExport(cancel[1], cancel[2], cancel[3])) };
+    }
+    const match = path.match(/^\/api\/comfy\/environments\/([^/]+)\/video\/projects(?:\/([^/]+)(?:\/(save|duplicate|delete|restore|generate|stop|export|takes\/remove))?)?$/);
     if (!match) return null;
-    const [, environmentId, projectId, action] = match; getEnvironment(environmentId);
-    if (!projectId && method === 'GET') return { data: await runOperation(() => list(environmentId)) };
+    const [, environmentId, projectId, action] = match;
+    if (!projectId && method === 'GET') {
+      const values = query instanceof URLSearchParams ? Object.fromEntries(query) : query || {};
+      if (Object.keys(values).some(key => key !== 'includeDeleted') || values.includeDeleted !== undefined && !['true', 'false'].includes(values.includeDeleted)) throw fail(400, 'Choose whether to include deleted saved works.');
+      return { data: await runOperation(() => list(environmentId, { includeDeleted: values.includeDeleted === 'true' })) };
+    }
     if (!projectId && method === 'POST') return { status: 201, data: await runOperation(() => create(environmentId, body)) };
     if (projectId && !action && method === 'GET') return { data: await runOperation(() => get(environmentId, projectId)) };
-    const operations = { save, generate: generateProject, stop, export: exportProject, 'takes/remove': removeTake };
-    if (projectId && action && method === 'POST') return { ...(action === 'generate' || action === 'export' ? { status: 202 } : {}), data: await runOperation(() => operations[action](environmentId, projectId, body)) };
+    const operations = { save, duplicate, delete: (env, id, body) => setDeleted(env, id, body, true), restore: (env, id, body) => setDeleted(env, id, body, false), generate: generateProject, stop, export: exportProject, 'takes/remove': removeTake };
+    if (projectId && action && method === 'POST') return { ...(action === 'generate' || action === 'export' ? { status: 202 } : action==='duplicate'?{status:201}:{}), data: await runOperation(() => operations[action](environmentId, projectId, body)) };
     throw fail(405, 'This video project action does not support that method.');
   }
   return {
-    list: env => runOperation(() => list(env)), create: (env, body) => runOperation(() => create(env, body)), get: (env, id) => runOperation(() => get(env, id)),
+    list: (env, options) => runOperation(() => list(env, options)), create: (env, body) => runOperation(() => create(env, body)), get: (env, id) => runOperation(() => get(env, id)),
     save: (env, id, body) => runOperation(() => save(env, id, body)), generate: (env, id, body) => runOperation(() => generateProject(env, id, body)),
+    duplicate: (env, id, body) => runOperation(() => duplicate(env, id, body)),
+    delete: (env, id, body) => runOperation(() => setDeleted(env, id, body, true)), restore: (env, id, body) => runOperation(() => setDeleted(env, id, body, false)),
     removeTake: (env, id, body) => runOperation(() => removeTake(env, id, body)),
-    stop: (env, id) => runOperation(() => stop(env, id)), exportProject: (env, id, body) => runOperation(() => exportProject(env, id, body)), handle,
-    busy: env => [...projects.values()].some(project => (!env || project.environmentId === env) && active(project)),
+    stop: (env, id) => runOperation(() => stop(env, id)), exportProject: (env, id, body) => runOperation(() => exportProject(env, id, body)), cancelExport: (env, id, exportId) => runOperation(() => cancelExport(env, id, exportId)), handle,
+    busy: env => [...projects.values()].some(project => RUNNING.has(project.run?.status) && (!env || (project.run.executionEnvironmentId || project.environmentId) === env)
+      || project.exports.some(record => record.status === 'exporting') && (!env || project.environmentId === env)),
     activityEvents: () => [...projects.values()].flatMap(project => [...(project.runs || []).filter(run => run.id !== project.run?.id), ...(project.run ? [project.run] : [])].map(run => activityEvent('video-project-run', project, run)).concat(project.exports.map(record => activityEvent('video-project-export', project, record)))),
-    referencedPromptIds: env => new Set([...projects.values()].filter(project => !env || project.environmentId === env).flatMap(project => [
-      ...project.scenes.flatMap(scene => scene.candidates.flatMap(candidate => [candidate.promptId, ...(candidate.continuation?.source?.kind === 'job' ? [candidate.continuation.source.promptId] : [])])),
-      ...project.timeline.filter(clip => clip.source.kind === 'job').map(clip => clip.source.promptId),
-      ...project.clips.filter(clip => clip.source.kind === 'job').map(clip => clip.source.promptId),
-      ...project.clipNames.filter(clip => clip.source.kind === 'job').map(clip => clip.source.promptId),
-      ...project.exports.flatMap(record => (record.clips || []).flatMap(clip => clip.source?.kind === 'job' ? [clip.source.promptId] : clip.promptId ? [clip.promptId] : [])),
-      ...(project.run?.currentPromptId ? [project.run.currentPromptId] : []),
-    ])),
+    referencedPromptIds: env => new Set([...projects.values()].flatMap(project => {
+      const recorded = (promptId, environmentId) => !env || (environmentId || project.environmentId) === env ? [promptId] : [];
+      const source = value => value?.kind === 'job' ? recorded(value.promptId, value.environmentId) : [];
+      return [
+        ...project.scenes.flatMap(scene => scene.candidates.flatMap(candidate => [...recorded(candidate.promptId, candidate.environmentId), ...source(candidate.continuation?.source)])),
+        ...[...project.timeline, ...project.clips, ...project.clipNames].flatMap(clip => source(clip.source)),
+        ...project.exports.flatMap(record => (record.clips || []).flatMap(clip => clip.source ? source(clip.source) : clip.promptId ? recorded(clip.promptId, record.executionEnvironmentId) : [])),
+        ...(project.run?.currentPromptId ? recorded(project.run.currentPromptId, project.run.executionEnvironmentId) : []),
+      ];
+    })),
     referencedAssetIds: () => new Set([...projects.values()].flatMap(project => [
       ...project.timeline.filter(clip => clip.source.kind === 'asset').map(clip => clip.source.assetId),
       ...project.clips.filter(clip => clip.source.kind === 'asset').map(clip => clip.source.assetId),
       ...project.scenes.flatMap(scene => scene.candidates.flatMap(candidate => candidate.continuation?.source?.kind === 'asset' ? [candidate.continuation.source.assetId] : [])),
       ...project.exports.flatMap(record => (record.clips || []).flatMap(clip => clip.source?.kind === 'asset' ? [clip.source.assetId] : [])),
+      ...(project.audioTrack?.source.kind === 'asset' ? [project.audioTrack.source.assetId] : []),
+      ...project.exports.flatMap(record => record.audioTrack?.source.kind === 'asset' ? [record.audioTrack.source.assetId] : []),
     ])),
     close() {
       if (closing) return closing; closed = true;

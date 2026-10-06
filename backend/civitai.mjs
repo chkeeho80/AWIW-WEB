@@ -1,25 +1,38 @@
 import { DatabaseSync } from 'node:sqlite';
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
-import { randomUUID, randomBytes, createCipheriv, createDecipheriv, createHash } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createCivitaiClient, parseIdentity, hashIdentity, allowedMedia, readBounded, fail, plainText } from './civitai-client.mjs';
+import { createCivitaiClient, parseIdentity, hashIdentity, allowedMedia, readBounded, fail, plainText, networkFailure } from './civitai-client.mjs';
+import { resolveCivitaiHash } from './civitai-hash-resolution.mjs';
 import { writeAll, fileIdentity, recoverDownloadStage, syncDirectory } from './civitai-download.mjs';
+import { selectDownloadTransfer, downloadVerifiedAria2, recoverAria2Resume } from './download-transfer.mjs';
+import { publishDownload } from './download-publication.mjs';
+import { openCivitaiDownload } from './civitai-download-response.mjs';
 import { modelHashes, referenceHashes, hashMatch, matchedHash, strongHash, nameMatch, uniqueFilenameMatch, kindMatch, sameFormat } from './resource-evidence.mjs';
 import { createCivitaiSourceSync,sourceAssetRevision } from './civitai-source-sync.mjs';
+import { createSourceSyncHttpHandler } from './civitai-source-sync-http.mjs';
 import { previewVariants, verifyMedia, IMAGE_RESPONSE_BYTES, VIDEO_RESPONSE_BYTES } from './civitai-media.mjs';
 import { createVideoPrefetch } from './video-prefetch.mjs';
 import { createCivitaiFilenameLookup } from './civitai-filename-lookup.mjs';
+import { createCivitaiCatalog } from './civitai-catalog.mjs';
+import { createCivitaiCatalogHttpHandler } from './civitai-catalog-http.mjs';
+import {createCivitaiDownloadReviews, assertCivitaiReviewedFile, civitaiReviewError} from './civitai-download-reviews.mjs';
+import {civitaiSummaryBody, civitaiSummaryId, civitaiSummaryString, civitaiSummaryUuid} from './civitai-mcp-http.mjs';
+import { createCivitaiSettings } from './civitai-settings.mjs';
+import { createCivitaiSettingsHttpHandler, isCivitaiSettingsPath } from './civitai-settings-http.mjs';
+import { createCivitaiOwnedFilesIndex, decorateCivitaiOwnedFiles } from './civitai-owned-files.mjs';
 import { canLinkGalleryReference } from './gallery-model-links.mjs';
-import { requiresExpandedCatalog, normalizeContentRatingLevels, normalizeMediaRating, requireContentRatings, filterVersionForBrowsing, mediaAllowed } from './civitai-content-ratings.mjs';
-import { validateDownloadRouting, validateDownloadPath, routeDownload, pathKey, inspectDownloadDirectory, assertDownloadDirectory, createDownloadDirectory, downloadRegistrationRoot } from './download-routing.mjs';
+import { normalizeMediaRating, requireContentRatings, mediaAllowed } from './civitai-content-ratings.mjs';
+import { validateDownloadPath, routeDownload, pathKey, inspectDownloadDirectory, assertDownloadDirectory, createDownloadDirectory, downloadRegistrationRoot } from './download-routing.mjs';
 
 const now=()=>new Date().toISOString();
 const parse=(s,f=null)=>{try{return JSON.parse(s);}catch{return f;}};
 const revision=m=>[m.id,m.path,m.sizeBytes,m.modifiedAt,m.hash].join('|');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export async function createCivitaiService({dataDir,library,fetchImpl=fetch,baseUrl='https://civitai.com',galleryProvider=()=>null,sourceSyncOptions={},videoPrefetchOptions={},filenameLookupOptions={},isForegroundBusy=()=>false,onActivity=()=>{}}={}) {
-  const activityObserver=onActivity;onActivity=event=>{try{activityObserver(event);}catch{ /* Logging cannot block the operation. */ }};
+const jobJson=field=>`json_extract(CASE WHEN json_valid(data) THEN data ELSE '{}' END,'$.${field}')`;
+export async function createCivitaiService({dataDir,library,fetchImpl=fetch,baseUrl='https://civitai.com',galleryProvider=()=>null,sourceSyncOptions={},videoPrefetchOptions={},filenameLookupOptions={},isForegroundBusy=()=>false,onActivity=()=>{},downloadReviewClock=Date.now,aria2Options={}}={}) {
+  const activityObserver=onActivity;onActivity=event=>{try{activityObserver(structuredClone(event));}catch{ /* Logging cannot block the operation. */ }};
   await fs.mkdir(dataDir,{recursive:true});
   const cacheDir=path.join(dataDir,'civitai-media');await fs.mkdir(cacheDir,{recursive:true});
   const cacheAnchor=await fs.lstat(cacheDir,{bigint:true}),cacheRoot=await fs.realpath(cacheDir);
@@ -35,97 +48,114 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY,kind TEXT NOT NULL,data TEXT NOT NULL,updated_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL);
   `);
+  db.exec(`CREATE INDEX IF NOT EXISTS civitai_jobs_kind_review ON jobs(${jobJson('kind')},${jobJson('reviewId')});
+    CREATE INDEX IF NOT EXISTS civitai_jobs_kind_status ON jobs(${jobJson('kind')},${jobJson('status')});
+    CREATE INDEX IF NOT EXISTS civitai_jobs_kind ON jobs(${jobJson('kind')});`);
   const mediaColumns=new Set(db.prepare('PRAGMA table_info(media)').all().map(column=>column.name));
   if(!mediaColumns.has('expected_type'))db.exec("ALTER TABLE media ADD COLUMN expected_type TEXT NOT NULL DEFAULT 'image'");
   if(!mediaColumns.has('fallback_url'))db.exec('ALTER TABLE media ADD COLUMN fallback_url TEXT');
   library.attachCivitaiMetadata?.();
-  const running=new Map(),mediaRequests=new Map(),registeredMedia=new Map(),modelSyncs=new Map(),resourceVersionCache=new Map();let closing=false,secret='',sourceSync=null,videoPrefetch=null,filenameLookup=null,syncTail=Promise.resolve(),resourceDataVersion=null;
+  const running=new Map(),mediaRequests=new Map(),registeredMedia=new Map(),modelSyncs=new Map(),resourceVersionCache=new Map();let closing=false,sourceSync=null,videoPrefetch=null,filenameLookup=null,syncTail=Promise.resolve(),resourceDataVersion=null;
+  const activeCalls=new Set(),lifecycleController=new AbortController();let closePromise;
+  function admittedCall(run,externalSignal){
+    if(closing)return Promise.reject(fail(503,'The Civitai service is stopping.'));
+    const signal=externalSignal?AbortSignal.any([externalSignal,lifecycleController.signal]):lifecycleController.signal;
+    const call=Promise.resolve().then(()=>{signal.throwIfAborted();return run(signal);}).catch(error=>{
+      if(signal.aborted)throw fail(499,'The operation was cancelled.');
+      throw error;
+    });
+    activeCalls.add(call);void call.finally(()=>activeCalls.delete(call)).catch(()=>{});return call;
+  }
+  function operation(run){
+    return (value={},options={})=>{
+      if(closing)return Promise.reject(fail(503,'The Civitai service is stopping.'));
+      let input;
+      try{if(!value||typeof value!=='object'||Array.isArray(value))throw new Error();input=structuredClone(value);}
+      catch{return Promise.reject(fail(400,'Provide a Civitai action object.'));}
+      return admittedCall(async signal=>structuredClone(await run(input,{signal})),options.signal);
+    };
+  }
   const currentModel=id=>{try{return library.getModel(id);}catch(error){if(error.statusCode===404)return null;throw error;}};
   const relationListeners=new Set();
   const notifyRelations=event=>{for(const listener of relationListeners){try{listener(event);}catch{}}};
   const subscribeRelations=listener=>{relationListeners.add(listener);return()=>relationListeners.delete(listener);};
-  const keyFile=path.join(dataDir,'.credentials-key');
-  let encryptionKey;
-  try{encryptionKey=await fs.readFile(keyFile);}catch(error){if(error.code!=='ENOENT')throw error;encryptionKey=randomBytes(32);await fs.writeFile(keyFile,encryptionKey,{flag:'wx',mode:0o600});}
-  if(encryptionKey.length!==32)throw fail(500,'The local credential store key is invalid.');
-  const storedKey=db.prepare("SELECT value FROM settings WHERE key='apiKey'").get();
-  if(storedKey){try{const value=parse(storedKey.value);const decipher=createDecipheriv('aes-256-gcm',encryptionKey,Buffer.from(value.iv,'base64'));decipher.setAuthTag(Buffer.from(value.tag,'base64'));secret=Buffer.concat([decipher.update(Buffer.from(value.data,'base64')),decipher.final()]).toString();}catch{throw fail(500,'The saved Civitai credential could not be read.');}}
-  const token=()=>process.env.CIVITAI_API_KEY||secret;
+  let settingsService;
+  try{settingsService=await createCivitaiSettings({db,dataDir,library,
+    checkCatalog:options=>client.request('/api/v1/models?limit=1',options),
+    onSaved:({mediaEnabled})=>{if(mediaEnabled===false)for(const request of mediaRequests.values())request.controller.abort();videoPrefetch?.wake({changed:false,busy:mediaEnabled===false});},
+  });}catch(error){db.close();throw error;}
+  const {settings,contentRatings,checkContentRatings,routingSettings,readSetting,downloadFallbackPath,tokenProvider:token,setSettingsEffects}=settingsService;
   const client=createCivitaiClient({fetchImpl,baseUrl,tokenProvider:token});
-  const setSetting=(key,value)=>db.prepare('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,JSON.stringify(value));
-  const readSetting=(key,fallback)=>parse(db.prepare('SELECT value FROM settings WHERE key=?').get(key)?.value,fallback);
-  let browsingPreferences={configured:false,levels:[],mask:0,revision:0};
-  const savedContentRatings=readSetting('contentRatings',null);
-  if(savedContentRatings?.configured===true){
-    try{const selected=normalizeContentRatingLevels(savedContentRatings.levels);if(Number.isSafeInteger(savedContentRatings.revision)&&savedContentRatings.revision>0)browsingPreferences={configured:true,...selected,revision:savedContentRatings.revision};}catch{/* Invalid saved choices require an explicit selection again. */}
-  }
-  function contentRatings(){return structuredClone(browsingPreferences);}
-  function saveContentRatings(body){
-    if(!body||typeof body!=='object'||Array.isArray(body))throw fail(400,'Content ratings must be an object.');
-    const selected=normalizeContentRatingLevels(body.levels);
-    if(browsingPreferences.configured&&browsingPreferences.mask===selected.mask)return contentRatings();
-    const next={configured:true,...selected,revision:browsingPreferences.revision+1};setSetting('contentRatings',next);browsingPreferences=next;return contentRatings();
-  }
-  function checkContentRatings(prefs){if(prefs.revision!==browsingPreferences.revision||prefs.mask!==browsingPreferences.mask)throw fail(409,'Civitai content ratings changed. Refresh this view.');}
-  function browsingResult(result,prefs){
-    checkContentRatings(prefs);
-    const project=version=>filterVersionForBrowsing(version,prefs);
-    return {...result,...(result.versions?{versions:result.versions.map(project)}:{}),...(result.items?{items:result.items.map(item=>{const versions=item.versions.map(project);return {...item,versions,previewStatus:versions.some(v=>v.previewStatus==='available')?'available':versions.some(v=>v.previewStatus==='unrated')?'unrated':versions.some(v=>v.previewStatus==='filtered')?'filtered':'unavailable'};})}:{}),contentRatingsRevision:prefs.revision};
-  }
-  const downloadFallbackPath=path.resolve(dataDir,'downloads');
-  const persistedRouting=db.prepare("SELECT value FROM settings WHERE key='downloadRouting'").get();
-  let savedRouting=null;
-  try{if(persistedRouting)savedRouting=validateDownloadRouting(parse(persistedRouting.value));}catch(error){db.close();throw error;}
-  function routingSettings(){
-    if(savedRouting)return structuredClone(savedRouting);
-    const legacy=(library.listSources?.()||[]).find(source=>source.id===readSetting('downloadSourceId',''));
-    return validateDownloadRouting({defaultPath:legacy?.path||'',kinds:{},categories:{}});
-  }
-  function settings(){const downloadRouting=routingSettings();return {configured:!!token(),source:process.env.CIVITAI_API_KEY?'environment':secret?'local':'none',lastCheck:readSetting('lastCheck',null),downloadSourceId:readSetting('downloadSourceId',''),mediaEnabled:readSetting('mediaEnabled',true),showDownloadLocationNotice:readSetting('showDownloadLocationNotice',true)!==false,downloadRouting,downloadDefaultPath:downloadRouting.defaultPath||downloadFallbackPath,downloadFallbackPath};}
-  async function saveSettings(body){
-    if(!body||typeof body!=='object'||Array.isArray(body))throw fail(400,'Settings must be an object.');
-    if(body.apiKey!==undefined&&(typeof body.apiKey!=='string'||body.apiKey.length>4096||/[\r\n]/.test(body.apiKey)))throw fail(400,'The API key is invalid.');
-    if(body.downloadSourceId!==undefined&&(typeof body.downloadSourceId!=='string'||body.downloadSourceId.length>200))throw fail(400,'The destination folder identifier is invalid.');
-    if(body.mediaEnabled!==undefined&&typeof body.mediaEnabled!=='boolean')throw fail(400,'Online previews must be enabled or disabled.');
-    if(body.showDownloadLocationNotice!==undefined&&typeof body.showDownloadLocationNotice!=='boolean')throw fail(400,'The download location notice must be enabled or disabled.');
-    const routing=body.downloadRouting===undefined?null:validateDownloadRouting(body.downloadRouting);
-    if(routing)for(const folder of new Set([routing.defaultPath||downloadFallbackPath,...Object.values(routing.kinds),...Object.values(routing.categories)]))await inspectDownloadDirectory(folder);
-    const nextSecret=body.apiKey===undefined?secret:body.apiKey.trim();
-    db.exec('BEGIN');
-    try{
-      if(body.apiKey!==undefined){if(nextSecret){const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',encryptionKey,iv),data=Buffer.concat([cipher.update(nextSecret),cipher.final()]);setSetting('apiKey',{iv:iv.toString('base64'),tag:cipher.getAuthTag().toString('base64'),data:data.toString('base64')});}else db.prepare("DELETE FROM settings WHERE key='apiKey'").run();setSetting('lastCheck',null);}
-      if(body.downloadSourceId!==undefined)setSetting('downloadSourceId',body.downloadSourceId);
-      if(body.mediaEnabled!==undefined)setSetting('mediaEnabled',body.mediaEnabled);
-      if(body.showDownloadLocationNotice!==undefined)setSetting('showDownloadLocationNotice',body.showDownloadLocationNotice);
-      if(routing)setSetting('downloadRouting',routing);
-      db.exec('COMMIT');
-    }catch(error){db.exec('ROLLBACK');throw error;}
-    secret=nextSecret;if(routing)savedRouting=routing;return settings();
-  }
   function mediaURL(url,{type='image',fallback=null}={}){const safe=allowedMedia(url);if(!safe)return null;const expected=type==='video'?'video':'image',id=client.mediaId(expected==='video'?'video:'+safe:safe),alternate=allowedMedia(fallback);if(!registeredMedia.has(id)||(alternate&&registeredMedia.get(id)!==alternate)){db.prepare('INSERT INTO media(id,url,expected_type,fallback_url) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET fallback_url=COALESCE(excluded.fallback_url,media.fallback_url)').run(id,safe,expected,alternate);registeredMedia.set(id,alternate);}return '/api/civitai/media/'+id;}
   function adaptImage(image){const type=image.type==='video'?'video':'image',variants=previewVariants(image.url,type),posterUrl=mediaURL(variants.poster,{fallback:variants.fallback});return {...image,type,previewUrl:posterUrl,posterUrl,...(type==='video'?{videoUrl:mediaURL(variants.video,{type:'video'})}:{})};}
   function adaptVersion(version){return version?{...version,images:(version.images||[]).map(adaptImage)}:version;}
   function adaptMatch(match){return match?.version?{...match,version:adaptVersion(match.version)}:match;}
   function versionCover(version){const first=version?.images?.[0];return first?{type:first.type,posterUrl:first.posterUrl||first.previewUrl||null,...(first.type==='video'?{videoUrl:first.videoUrl||null}:{}),width:first.width||0,height:first.height||0}:null;}
-  function withOwnedFiles(version,models=allModels()){
-    return {...version,files:version.files.map(file=>{
-      const hash=file.hashes?.SHA256?.toUpperCase();
-      const owned=hash?models.filter(model=>model.availability==='available'&&modelHashes(model).SHA256===hash):[];
-      return {...file,ownedIds:owned.map(model=>model.id),ownedCopies:owned.map(model=>({id:model.id,path:model.path}))};
-    })};
-  }
-  function storeVersion(v){const value=adaptVersion({...v,checkedAt:now()});db.prepare('INSERT INTO versions VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at').run(v.id,JSON.stringify(value),value.checkedAt);resourceVersionCache.delete(v.id);filenameLookup?.invalidateCatalog();notifyRelations();return withOwnedFiles(value);}
+  function withOwnedFiles(version,index=createCivitaiOwnedFilesIndex(allModels())){return decorateCivitaiOwnedFiles(version,index);}
+  function storeVersion(v,{ownedIndex,decorateOwned=true}={}){const value=adaptVersion({...v,checkedAt:now()});db.prepare('INSERT INTO versions VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at').run(v.id,JSON.stringify(value),value.checkedAt);resourceVersionCache.delete(v.id);filenameLookup?.invalidateCatalog();notifyRelations();return decorateOwned?withOwnedFiles(value,ownedIndex):value;}
   function getCachedVersion(id){return parse(db.prepare('SELECT data FROM versions WHERE id=?').get(id)?.data);}
-  function cacheResult(result){if(result.versions)result.versions=result.versions.map(storeVersion);if(result.items)result.items=result.items.map(item=>({...item,versions:item.versions.map(storeVersion)}));return result;}
+  function cacheResult(result){
+    const hasVersions=result.versions?.length||result.items?.some(item=>item.versions?.length);
+    if(!hasVersions)return result;
+    const ownedIndex=createCivitaiOwnedFilesIndex(allModels()),store=value=>storeVersion(value,{ownedIndex});
+    return {...result,...(result.versions?{versions:result.versions.map(store)}:{}),...(result.items?{items:result.items.map(item=>({...item,versions:item.versions.map(store)}))}:{})};
+  }
   function getMatch(id){return adaptMatch(parse(db.prepare('SELECT data FROM matches WHERE asset_id=?').get(id)?.data));}
   function writeMatch(id,rev,data){const item=currentModel(id);if(!item)throw fail(404,'The model no longer exists.');if(item.availability!=='available'||revision(item)!==rev)throw fail(409,'The local file changed during synchronization.');db.prepare('INSERT INTO matches VALUES(?,?,?) ON CONFLICT(asset_id) DO UPDATE SET revision=excluded.revision,data=excluded.data').run(id,rev,JSON.stringify(data));notifyRelations();videoPrefetch?.wake();return data;}
   function decorate(item){if(!item)return item;const row=db.prepare('SELECT * FROM matches WHERE asset_id=?').get(item.id);if(!row)return {...item,civitai:{status:'not-checked'}};const match=adaptMatch(parse(row.data,{}));if(row.revision!==revision(item)||item.availability!=='available')return {...item,civitai:{...match,status:'stale'}};const v=match.version,remoteMedia=settings().mediaEnabled?versionCover(v):null;return {...item,civitai:match,...(v&&['matched','unavailable'].includes(match.status)?{displayName:v.modelName||item.name,metadataSummary:{...item.metadataSummary,title:v.modelName,version:v.name,creator:v.creator,description:v.description,baseModel:v.baseModel,triggerWords:v.triggerWords,tags:v.tags,source:'civitai'},triggerWords:v.triggerWords}:{}),remoteMedia,remotePreview:remoteMedia?.posterUrl||null};}
-  function saveJob(job){db.prepare('INSERT INTO jobs VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(job.id,JSON.stringify(job));onActivity({kind:'civitai',data:job});return job;}
-  for(const row of db.prepare('SELECT * FROM jobs').all()){const job=parse(row.data,{});if(['queued','running'].includes(job.status)){const recovery=job.kind==='download'?await recoverDownloadStage(job):null;if(recovery?.recovered){job.committed=true;job.status='complete';job.result={path:job.destination,versionId:job.payload.versionId,fileId:job.payload.fileId,sha256:job.verifiedDigest};job.warning='The verified file was recovered after restart. Scan its destination folder to refresh the library.';job.error='';}else{job.status='interrupted';job.error='The local server stopped. Retry this job to continue.';}saveJob(job);}}
+  const matchSummaryFields = ['status','checkedAt','refreshStatus','error','refreshError','reasonCode','unavailableAt','modelId','versionId','fileId','algorithm','digest'];
+  const versionSummaryFields = ['id','modelId','modelName','name','baseModel','type','creator','triggerWords'];
+  const coverSummaryFields = ['type','url','posterUrl','previewUrl','videoUrl','width','height'];
+  const summaryPaths = [
+    ...matchSummaryFields.map(key => '$.' + key),
+    ...versionSummaryFields.map(key => '$.version.' + key),
+    ...coverSummaryFields.map(key => '$.version.images[0].' + key),
+  ];
+  function decorateSummaries(items) {
+    if (!items.length) return [];
+    // Project cached matches in one page query. Neither raw provider payloads,
+    // example metadata nor every image/file in a version enter the Node heap.
+    const rows = db.prepare(`SELECT asset_id,revision,
+      json_type(CASE WHEN json_valid(data) THEN data ELSE '{}' END,'$.version') AS version_type,
+      json_type(CASE WHEN json_valid(data) THEN data ELSE '{}' END,'$.version.images[0]') AS cover_type,
+      json_extract(CASE WHEN json_valid(data) THEN data ELSE '{}' END,${summaryPaths.map(value => "'" + value + "'").join(',')}) AS summary
+      FROM matches WHERE asset_id IN (${items.map(() => '?').join(',')})`).all(...items.map(item => item.id));
+    const matches = new Map(rows.map(row => [row.asset_id, row]));
+    const mediaEnabled = readSetting('mediaEnabled', true);
+    return items.map(item => {
+      const row = matches.get(item.id);
+      if (!row) return { ...item, civitai: { status: 'not-checked' } };
+      const values = parse(row.summary, []);
+      let position = 0;
+      const take = fields => Object.fromEntries(fields.map(key => [key, values[position++]]).filter(([, value]) => value !== null && value !== undefined));
+      const match = take(matchSummaryFields), version = take(versionSummaryFields), cover = take(coverSummaryFields);
+      if (row.version_type === 'object') match.version = version;
+      if (row.revision !== revision(item) || item.availability !== 'available') return { ...item, civitai: { ...match, status: 'stale' } };
+      // Normalize just the displayed cover through the same URL validation as
+      // full details, including older video caches with only a preview URL.
+      const image = mediaEnabled && row.cover_type === 'object' ? adaptImage(cover) : null;
+      const remoteMedia = image ? versionCover({ images: [image] }) : null;
+      const known = match.version && ['matched','unavailable'].includes(match.status);
+      return { ...item, civitai: match, ...(known ? {
+        displayName: version.modelName || item.name,
+        metadataSummary: { ...item.metadataSummary, title: version.modelName, version: version.name, creator: version.creator, baseModel: version.baseModel, source: 'civitai' },
+        triggerWords: version.triggerWords,
+      } : {}), remoteMedia, remotePreview: remoteMedia?.posterUrl || null };
+    });
+  }
+  function saveJob(job){db.prepare('INSERT INTO jobs VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(job.id,JSON.stringify(job));onActivity({kind:'civitai',data:job});return structuredClone(job);}
+  for(const row of db.prepare('SELECT * FROM jobs').all()){const job=parse(row.data,{});if(['queued','running'].includes(job.status)){await recoverAria2Resume(job);const recovery=job.kind==='download'?await recoverDownloadStage(job):null;if(recovery?.recovered){job.committed=true;job.status='complete';job.result={path:job.destination,versionId:job.payload.versionId,fileId:job.payload.fileId,sha256:job.verifiedDigest};job.warning='The verified file was recovered after restart. Scan its destination folder to refresh the library.';job.error='';}else{job.status='interrupted';job.resumeAvailable=!!recovery?.retained;if(!recovery?.retained)job.staging=null;job.error=job.resumeAvailable?'The local server stopped. Retry to resume saved aria2 ranges.':'The local server stopped. Retry this job to continue.';}saveJob(job);}}
   function jobs(){return db.prepare('SELECT data FROM jobs ORDER BY rowid DESC LIMIT 100').all().map(row=>parse(row.data));}
-  function startJob(kind,title,payload,run){if(closing)throw fail(503,'The service is stopping.');const id='job_'+randomUUID(),controller=new AbortController(),job={id,kind,title,payload,status:'queued',completed:0,total:0,createdAt:now(),updatedAt:now(),error:'',results:[]};saveJob(job);
+  function startJob(kind,title,payload,run,receipt={}){if(closing)throw fail(503,'The service is stopping.');const id='job_'+randomUUID(),controller=new AbortController(),job={id,kind,title,payload,status:'queued',completed:0,total:0,createdAt:now(),updatedAt:now(),error:'',results:[],...receipt};saveJob(job);
     videoPrefetch?.wake({changed:false,busy:true});
-    const promise=Promise.resolve().then(async()=>{job.status='running';saveJob(job);try{await run(job,controller.signal);job.status=job.committed?'complete':controller.signal.aborted?'cancelled':'complete';}catch(error){job.status=job.committed?'complete':controller.signal.aborted?'cancelled':'failed';if(job.committed)job.warning=error.message;else job.error=error.message;}finally{job.updatedAt=now();saveJob(job);running.delete(id);sourceSync?.wake();}});running.set(id,{controller,promise});return job;
+    const promise=Promise.resolve().then(async()=>{
+      try{job.status='running';saveJob(job);controller.signal.throwIfAborted();await run(job,controller.signal);job.status=job.committed?'complete':controller.signal.aborted?'cancelled':'complete';}
+      catch(error){job.status=job.committed?'complete':controller.signal.aborted?'cancelled':'failed';if(job.committed)job.warning=error.message;else job.error=error.message;}
+      finally{job.updatedAt=now();try{saveJob(job);}finally{running.delete(id);sourceSync?.wake();}}
+    });
+    // Persistence may fail even in the finalizer. Observe the rejection while
+    // retaining the promise for shutdown; never leave a target locked forever.
+    void promise.catch(()=>{});running.set(id,{controller,promise});return structuredClone(job);
   }
   async function syncOne(id,signal,options={}){
     videoPrefetch?.wake({changed:false,busy:true});
@@ -143,7 +173,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     if(!force&&previous&&['matched','unavailable','no-match'].includes(previous.status)&&!['running','error'].includes(previous.refreshStatus)){match=previous;cached=true;}
     else{
       writeMatch(id,rev,{...(previous||{}),status:previous?.version?'matched':'checking',refreshStatus:'running',attemptedAt:now()});onPhase?.('metadata');
-      try{const resolved=await client.resolve(hashIdentity('SHA256',item.hash),{signal});signal.throwIfAborted();const result=cacheResult(resolved),v=result.versions[0],file=v.files.find(f=>f.id===result.fileId);if(!file||file.hashes.SHA256!==item.hash.toUpperCase())throw fail(409,'The remote file could not be verified.');if(revision(currentModel(id)||{})!==rev||sourceAssetRevision(currentModel(id)||{})!==identity)throw fail(409,'The local file changed during synchronization.');match=writeMatch(id,rev,{status:'matched',refreshStatus:'complete',version:v,fileId:file.id,algorithm:'SHA256',digest:item.hash.toUpperCase(),fileRevision:identity,checkedAt:now(),error:''});}
+      try{const resolved=await resolveCivitaiHash(client,hashIdentity('SHA256',item.hash),{signal,knownVersionIds:()=>db.prepare(`SELECT DISTINCT versions.id FROM versions,json_each(CASE WHEN json_valid(versions.data) THEN versions.data ELSE '{}' END,'$.files') AS file WHERE upper(json_extract(file.value,'$.hashes.SHA256'))=? LIMIT 9`).all(item.hash.toUpperCase()).map(row=>row.id)});signal.throwIfAborted();const result=cacheResult(resolved),v=result.versions[0],file=v.files.find(f=>f.id===result.fileId);if(!file||file.hashes.SHA256!==item.hash.toUpperCase())throw fail(409,'The remote file could not be verified.');if(revision(currentModel(id)||{})!==rev||sourceAssetRevision(currentModel(id)||{})!==identity)throw fail(409,'The local file changed during synchronization.');match=writeMatch(id,rev,{status:'matched',refreshStatus:'complete',version:v,fileId:file.id,algorithm:'SHA256',digest:item.hash.toUpperCase(),fileRevision:identity,checkedAt:now(),error:''});}
       catch(error){
         const current=currentModel(id),noMatch=error.statusCode===404;
         if(current?.availability==='available'&&revision(current)===rev)match=writeMatch(id,rev,{...(previous||{}),status:noMatch?(previous?.version?'unavailable':'no-match'):previous?.version?'matched':'error',refreshStatus:noMatch?'complete':'error',fileRevision:identity,attemptedAt:now(),reasonCode:error.reasonCode||(noMatch?'not-found':''),reason:noMatch?error.message:'',error:noMatch?'':error.message});
@@ -192,7 +222,8 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     });
     return {models,versions:resourceVersions().map(({id,modelId,type,files})=>({id,modelId,type,files}))};
   }
-  async function resolveResources(references,{remote=false,context=null}={}){
+  async function resolveResources(references,{remote=false,context=null,signal}={}){
+    if(signal?.aborted)throw fail(499,'The operation was cancelled.');
     if(!Array.isArray(references)||references.length>200||references.some(r=>!r||typeof r!=='object'))throw fail(400,'Invalid model references.');
     if(!references.length)return [];
     const models=context?.models||allModels().filter(m=>m.availability==='available').map(m=>({...m,values:modelHashes(m)}));
@@ -205,6 +236,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       return providers.get(model.id);
     }
     for(const ref of references){
+      if(signal?.aborted)throw fail(499,'The operation was cancelled.');
       const localModels=models.filter(m=>kindMatch(ref,m)),hashes=referenceHashes(ref,localModels);
       const hash=hashes.find(strongHash)||hashes[0],hasHash=!!ref.hash||(Array.isArray(ref.hashes)?!!ref.hashes.length:ref.hashes!=null);
       const uniqueNamedModel=uniqueFilenameMatch(ref,localModels)?.id;
@@ -219,7 +251,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       const wanted=Number(explicit?.fileId||ref.fileId)||null;
       const fileFits=file=>(!wanted||wanted===file.id)&&(!explicit?.format||sameFormat(file.format,explicit.format))&&(!hasHash||hashMatch(hashes,file.hashes));
       let possible=versions.filter(v=>versionFits(v)&&(explicit?.versionId||hash&&v.files.some(f=>hashMatch(hashes,f.hashes))));
-      if(identity&&remote&&!error){try{const result=cacheResult(await client.resolve(identity));possible=(result.versions||[]).filter(versionFits);}catch(e){error=e.message;}}
+      if(identity&&remote&&!error){try{const resolved=await client.resolve(identity,{signal});if(signal?.aborted)throw fail(499,'The operation was cancelled.');const result=cacheResult(resolved);possible=(result.versions||[]).filter(versionFits);}catch(e){if(signal?.aborted)throw fail(499,'The operation was cancelled.');error=e.message;}}
       if(!invalidIdentity&&possible.length===1){const v=possible[0],files=v.files.filter(fileFits);
         if((!hasHash&&!wanted&&!explicit?.format)||files.length===1){const file=files.length===1?files[0]:null,image=mediaEnabled?v.images.find(image=>image.type==='image'):null;found={modelId:v.modelId,versionId:v.id,fileId:file?.id||null,name:v.modelName,version:v.name,air:v.air,type:v.type,baseModel:v.baseModel,creator:v.creator,triggerWords:[...(v.triggerWords||[])],previewUrl:image?adaptImage(image).previewUrl||null:null,contentRating:normalizeMediaRating(image),checkedAt:v.checkedAt||null,confidence:file&&strongHash(matchedHash(hashes,file.hashes))?'exact':'resource'};}
       }
@@ -317,37 +349,18 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
   const record=(id,kind)=>{const row=db.prepare('SELECT * FROM records WHERE id=? AND kind=?').get(id,kind);if(!row)throw fail(404,'The saved item was not found.');return parse(row.data);};
   function saveRecord(kind,value){if(!['curate','draft'].includes(kind)||!value||typeof value!=='object'||Array.isArray(value))throw fail(400,'Invalid saved item.');if(JSON.stringify(value).length>4*1024*1024)throw fail(413,'This saved item is too large.');const id=value.id||kind+'_'+randomUUID();if(!new RegExp('^'+kind+'_[a-f0-9-]{36}$').test(id))throw fail(400,'The saved item ID is invalid.');const item={...value,id,updatedAt:now()};if(kind==='draft'){item.kind=value.kind==='article'?'article':'images';item.title=String(value.title||'').slice(0,4096);item.content=String(value.content||'').slice(0,1000000);item.images=Array.isArray(value.images)?value.images.slice(0,20):[];const previous=db.prepare('SELECT data FROM records WHERE id=?').get(id);const old=parse(previous?.data);item.remote=old?.remote||null;item.submission=old?.submission||null;}
     db.prepare('INSERT INTO records VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at').run(id,kind,JSON.stringify(item),item.updatedAt);return item;}
-  async function handle({method,path:p,query=new URLSearchParams(),body={}}){if(!p.startsWith('/api/civitai'))return null;const get=method==='GET'||method==='HEAD';
-    if(p==='/api/civitai/content-ratings'){if(get)return{data:contentRatings()};if(method==='POST')return{data:saveContentRatings(body)};}
+  async function handleRequest({method,path:p,query=new URLSearchParams(),body={},signal}){
+    const catalogResult=await catalogHttp({method,path:p,query,body,signal});if(catalogResult)return catalogResult;
+    const sourceResult=await sourceSyncHttp({method,path:p,query,body,signal});if(sourceResult)return sourceResult;
+    const get=method==='GET'||method==='HEAD';
     if(p==='/api/civitai/video-prefetch'&&get)return{data:videoPrefetch.getStatus()};
-    if(p==='/api/civitai/source-sync/failures'&&get)return{data:sourceSync.failures({sourceId:query.get('sourceId')||'',offset:query.get('offset')??0,limit:query.get('limit')??50})};
-    if(p==='/api/civitai/source-sync'){if(get)return{data:{items:sourceSync.list()}};if(method==='POST')return{status:202,data:{items:await sourceSync.action(body.sourceIds,body.action)}};}
-    const syncSource=p.match(/^\/api\/civitai\/source-sync\/([^/]+)$/);if(syncSource&&method==='POST')return{status:202,data:(await sourceSync.action([syncSource[1]],body.action))[0]};
-    if(p==='/api/civitai/settings'){if(get)return {data:settings()};if(method==='POST'){const data=await saveSettings(body);if(body.mediaEnabled===false)for(const request of mediaRequests.values())request.controller.abort();videoPrefetch.wake({changed:false,busy:body.mediaEnabled===false});return {data};}}
-    if(p==='/api/civitai/check'&&method==='POST'){try{await client.request('/api/v1/models?limit=1');const result={at:now(),status:'reachable',keyPresent:!!token(),note:'The catalog responded. Access to individual resources may differ.'};setSetting('lastCheck',result);return {data:result};}catch(e){setSetting('lastCheck',{at:now(),status:'error',error:e.message});throw e;}}
-    if(p==='/api/civitai/search'&&get){const prefs=requireContentRatings(contentRatings()),q=query.get('q')||'',result=cacheResult(q&&parseIdentity(q).kind!=='text'?await client.resolve(q):await client.search({...Object.fromEntries(query),nsfw:requiresExpandedCatalog(prefs.mask)}));return {data:browsingResult(result,prefs)};}
-    if(p==='/api/civitai/resolve'&&method==='POST'){const prefs=body.scope==='civitai'||query.get('scope')==='civitai'?requireContentRatings(contentRatings()):null;const identity=parseIdentity(body.identity),result=cacheResult(prefs&&identity.kind==='text'?await client.search({q:identity.query,nsfw:requiresExpandedCatalog(prefs.mask)}):await client.resolve(identity));return {data:prefs?browsingResult(result,prefs):result};}
     if(p==='/api/civitai/resources'&&method==='POST')return {data:{items:await resolveResources(body.references,{remote:body.remote===true})}};
     if(p==='/api/civitai/sync'&&method==='POST')return {status:202,data:syncModels(body.ids)};
-    if(p==='/api/civitai/jobs'&&get)return {data:{items:jobs()}};
-    const jobPath=p.match(/^\/api\/civitai\/jobs\/([^/]+)(\/cancel|\/retry)?$/);if(jobPath){const job=parse(db.prepare('SELECT data FROM jobs WHERE id=?').get(jobPath[1])?.data,null);if(!job)throw fail(404,'The task was not found.');if(get)return {data:job};if(method==='POST'&&jobPath[2]==='/cancel'){running.get(job.id)?.controller.abort();return {data:job};}if(method==='POST'&&jobPath[2]==='/retry'){if(running.has(job.id))throw fail(409,'This task is still running.');if(job.kind==='sync')return {status:202,data:syncModels(job.payload.ids)};if(job.kind==='download')return {status:202,data:download(job.payload)};}}
-    const mediaPath=p.match(/^\/api\/civitai\/media\/([a-f\d]{64})$/);if(mediaPath&&get)return {file:await media(mediaPath[1])};
-    const versionPath=p.match(/^\/api\/civitai\/versions\/([1-9]\d*)$/);
-    if(versionPath&&get){
-      const prefs=query.get('scope')==='civitai'?requireContentRatings(contentRatings()):null;
-      if(query.get('cached')==='1'){
-        const version=adaptVersion(parse(db.prepare('SELECT data FROM versions WHERE id=?').get(Number(versionPath[1]))?.data));
-        if(!version)throw fail(404,'This model version has not been cached.');
-        const result=withOwnedFiles({...version,images:settings().mediaEnabled?version.images:[]});return {data:prefs?filterVersionForBrowsing(result,prefs):result};
-      }
-      const version=storeVersion(await client.version(Number(versionPath[1])));if(prefs)checkContentRatings(prefs);return {data:prefs?filterVersionForBrowsing(version,prefs):version};
-    }
+    const mediaPath=p.match(/^\/api\/civitai\/media\/([a-f\d]{64})$/);if(mediaPath&&get)return {file:await media(mediaPath[1],{signal})};
     if(p==='/api/civitai/images'&&get){const prefs=query.get('scope')==='civitai'?requireContentRatings(contentRatings()):null,filters=Object.fromEntries(query);if(prefs){delete filters.nsfw;filters.browsingLevel=prefs.mask;}const data=await client.images(filters);if(prefs)checkContentRatings(prefs);return {data:{items:(data.items||[]).filter(i=>!prefs||mediaAllowed(i,prefs.mask)).map(i=>({...adaptImage(i),contentRating:normalizeMediaRating(i),url:undefined})),nextCursor:data.metadata?.nextCursor||null,...(prefs?{contentRatingsRevision:prefs.revision}:{})}};}
     if(p==='/api/civitai/updates'&&get){const data=await client.articles(Object.fromEntries(query));return {data:{items:(data.items||[]).map(i=>({id:i.id,title:plainText(i.title,1000),content:plainText(i.content||i.body||i.description),author:plainText(i.user?.username||i.username,200),createdAt:i.createdAt,tags:i.tags||[],url:'https://civitai.com/articles/'+i.id})),nextCursor:data.metadata?.nextCursor||null}};}
     const article=p.match(/^\/api\/civitai\/articles\/([1-9]\d*)$/);if(article&&get){const d=await client.request('/api/v1/articles/'+article[1]);return {data:{id:d.id,title:plainText(d.title,1000),content:plainText(d.content||d.body||d.description),createdAt:d.createdAt,tags:d.tags||[]}};}
     const rec=p.match(/^\/api\/civitai\/(curates|drafts)(?:\/([^/]+))?$/);if(rec){const kind=rec[1]==='curates'?'curate':'draft';if(get)return {data:rec[2]?record(rec[2],kind):{items:db.prepare('SELECT data FROM records WHERE kind=? ORDER BY updated_at DESC').all(kind).map(r=>parse(r.data))}};if(method==='POST')return {data:saveRecord(kind,{...body,...(rec[2]?{id:rec[2]}:{})})};if(method==='DELETE'&&rec[2]){db.prepare('DELETE FROM records WHERE id=? AND kind=?').run(rec[2],kind);return {data:{removed:true}};}}
-    if(p==='/api/civitai/download/plan'&&method==='POST')return {data:await downloadPlan(body)};
-    if(p==='/api/civitai/download'&&method==='POST')return {status:202,data:download(body)};
     throw fail(405,'This Civitai action is not supported.');
   }
   const downloadTargets=new Map(),downloadPlans=new Map();
@@ -365,9 +378,11 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     if(!file.hashes?.SHA256)throw fail(409,'The file needs a provider SHA256 for verification.');
     return {file,plan:routeDownload({version,file,routing:routingSettings(),fallbackPath:downloadFallbackPath,sources:library.listSources(),sourceId:request.sourceId})};
   }
-  async function downloadPlan(payload){
-    const request=downloadRequest(payload),version=parse(db.prepare('SELECT data FROM versions WHERE id=?').get(request.versionId)?.data)||storeVersion(await client.version(request.versionId));
+  async function downloadPlan(payload,{signal}){
+    const request=downloadRequest(payload);let version=getCachedVersion(request.versionId);
+    if(!version){const result=await client.version(request.versionId,{signal});signal.throwIfAborted();version=storeVersion(result,{decorateOwned:false});}
     const {plan}=resolveDownload(request,version),snapshot=await inspectDownloadDirectory(plan.directory);
+    signal.throwIfAborted();
     downloadRegistrationRoot(plan,library.listSources());
     if(downloadPlans.size>=1000)downloadPlans.delete(downloadPlans.keys().next().value);
     downloadPlans.set(planKey(request,plan),snapshot);
@@ -380,19 +395,29 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     try{return await library.addSource(registration.path,{autoSync:true});}
     catch(error){registration=downloadRegistrationRoot(plan,library.listSources());if(registration.source)return registration.source;throw error;}
   }
-  function download(payload){
+  function download(payload,{review,resumeFrom}={}){
     const request=downloadRequest(payload),{versionId,fileId}=request;
     if(jobs().some(job=>job.kind==='download'&&running.has(job.id)&&job.payload.versionId===versionId&&job.payload.fileId===fileId&&(job.payload.sourceId||'')===(request.sourceId||'')))throw fail(409,'This file is already being downloaded to that folder.');
-    return startJob('download','Download model',request,async(job,signal)=>{
-      signal.throwIfAborted();const version=storeVersion(await client.version(versionId,{signal})),file=version.files.find(f=>f.id===fileId);
+    const accepted=startJob('download','Download model',request,async(job,signal)=>{
+      signal.throwIfAborted();const remote=await client.version(versionId,{signal});signal.throwIfAborted();const version=storeVersion(remote,{decorateOwned:false}),file=version.files.find(f=>f.id===fileId);
       const {plan}=resolveDownload(request,version);
+      if(review){assertCivitaiReviewedFile(review,version,file);if(review.fingerprint!==downloadRoutingFingerprint())throw civitaiReviewError('The download routing changed. Review again.','review-stale');}
       if(request.expectedDestination&&pathKey(request.expectedDestination)!==pathKey(plan.path))throw fail(409,'The download destination changed. Review the new destination before downloading.');
-      const planned=request.expectedDestination&&downloadPlans.get(planKey(request,plan));if(planned)await assertDownloadDirectory(planned);
+      const planned=review?.directory||(request.expectedDestination&&downloadPlans.get(planKey(request,plan)));if(planned)await assertDownloadDirectory(planned);
       const inspected=await inspectDownloadDirectory(plan.directory);
       const targetKey=pathKey(plan.path);
       if(downloadTargets.has(targetKey))throw fail(409,'Another download is writing this filename.');downloadTargets.set(targetKey,job.id);
       let root=plan.directory,target=plan.path,temporary=path.join(root,'.awiw-'+job.id+'.part'),handle,reader,response,idleTimer;
       const timeout=new AbortController(),downloadSignal=AbortSignal.any([signal,timeout.signal]);
+      const transfer=async run=>{
+        try{return await run();}
+        catch(error){
+          if(signal.aborted)throw fail(499,'The operation was cancelled.');
+          if(timeout.signal.aborted)throw fail(504,'The model download stopped responding. Retry the download.');
+          if(error.statusCode)throw error;
+          throw networkFailure(error);
+        }
+      };
       const resetTimeout=milliseconds=>{clearTimeout(idleTimer);idleTimer=setTimeout(()=>timeout.abort(new Error('The model download stopped responding.')),milliseconds);};
       const abortReader=()=>{void reader?.cancel().catch(()=>{});};downloadSignal.addEventListener('abort',abortReader,{once:true});
       try{
@@ -402,43 +427,62 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
         root=await fs.realpath(root);target=path.join(root,file.name);temporary=path.join(root,'.awiw-'+job.id+'.part');
         const source=request.sourceId?library.listSources().find(source=>source.id===request.sourceId):await registerDownloadSource(plan,snapshot);
         if(!source)throw fail(409,'The destination folder changed during the download.');
-        const sourceId=source.id,rootInfo=await fs.stat(root);
+        const sourceId=source.id,rootInfo=await fs.stat(root,{bigint:true});
         await assertDownloadDirectory(snapshot);
         job.routing={...plan,sourceId};job.destination=target;saveJob(job);
         const present=await fs.lstat(target).catch(error=>{if(error.code==='ENOENT')return null;throw error;});if(present)throw fail(409,'A file with this name already exists.');
-        const params=new URLSearchParams({type:file.type});if(file.format)params.set('format',file.format);if(file.precision)params.set('fp',file.precision);if(file.size)params.set('size',file.size);
-        let url=baseUrl+'/api/download/models/'+versionId+'?'+params;
-        for(let attempt=0;attempt<5;attempt++){
-          downloadSignal.throwIfAborted();const u=new URL(url),first=u.origin===new URL(baseUrl).origin;
-          const allowed=first||u.protocol==='https:'&&!u.port&&(/(^|\.)civitai\.com$|(^|\.)civitai\.red$|\.r2\.cloudflarestorage\.com$|\.amazonaws\.com$/.test(u.hostname));
-          if(!allowed||u.username||u.password)throw fail(502,'The download redirected to an unsupported host.');
-          await assertDownloadDirectory(snapshot);resetTimeout(45000);response=await fetchImpl(url,{headers:first&&token()?{Authorization:'Bearer '+token()}:{},redirect:'manual',signal:downloadSignal});
-          if([301,302,303,307,308].includes(response.status)){const location=response.headers.get('location');await response.body?.cancel();if(!location)throw fail(502,'The download redirect did not identify a destination.');url=new URL(location,url).href;continue;}break;
-        }
-        if(!response?.ok||!response.body)throw fail(502,'The model download could not start.');
+        const selected=await selectDownloadTransfer(settings().downloadTransfer,review?.sizeBytes||Math.round(file.sizeKB*1024),aria2Options);
+        job.title=file.name;job.transfer={engine:selected.engine};if(selected.warning)job.warning=selected.warning;saveJob(job);
+        const openResponse=({range,signal:rangeSignal=downloadSignal}={})=>transfer(()=>openCivitaiDownload({versionId,file,baseUrl,tokenProvider:token,fetchImpl,signal:rangeSignal,range,onRequest:async()=>{await assertDownloadDirectory(snapshot);resetTimeout(120000);}}));
+        let verifiedStat;
+        if(selected.engine==='aria2'){
+          job.total=review?.sizeBytes||Math.round(file.sizeKB*1024);saveJob(job);
+          if(!Number.isSafeInteger(job.total)||job.total<=0||job.total>100*1024**3)throw fail(409,'aria2 needs a verified provider file size. Refresh this file before downloading.');
+          const result=await downloadVerifiedAria2({job,root,target,sizeBytes:job.total,sha256:file.hashes.SHA256,transfer:selected,openResponse,signal:downloadSignal,aria2Options,save:saveJob,onTransferComplete:()=>clearTimeout(idleTimer),
+            assertDirectory:()=>assertDownloadDirectory(snapshot),onProgress:progress=>{if(progress.receivedBytes>job.completed)resetTimeout(120000);job.completed=progress.receivedBytes;saveJob(job);}});
+          temporary=result.temporary;verifiedStat=result.verifiedStat;clearTimeout(idleTimer);
+        }else{
+        if(job.staging){await recoverDownloadStage(job,{discard:true});job.staging=null;job.resumeAvailable=false;}
+        response=await openResponse();
         const declared=Number(response.headers.get('content-length')),checkLength=response.headers.has('content-length')&&!response.headers.get('content-encoding');
         if(checkLength&&(!Number.isSafeInteger(declared)||declared<0||declared>100*1024**3))throw fail(413,'The model download size is invalid or exceeds the limit.');
-        job.total=declared||Math.round(file.sizeKB*1024);job.title=file.name;job.destination=target;job.staging={root,path:temporary,rootIdentity:fileIdentity(rootInfo)};saveJob(job);
-        downloadSignal.throwIfAborted();await assertDownloadDirectory(snapshot);handle=await fs.open(temporary,'wx',0o600);job.staging.fileIdentity=fileIdentity(await handle.stat());saveJob(job);await assertDownloadDirectory(snapshot);
+        if(review&&checkLength&&declared!==review.sizeBytes)throw civitaiReviewError('The download size differs from the reviewed file.','review-stale');
+        job.total=review?.sizeBytes||declared||Math.round(file.sizeKB*1024);job.title=file.name;job.destination=target;job.staging={root,path:temporary,rootIdentity:fileIdentity(rootInfo)};saveJob(job);
+        downloadSignal.throwIfAborted();await assertDownloadDirectory(snapshot);handle=await fs.open(temporary,'wx',0o600);job.staging.fileIdentity=fileIdentity(await handle.stat({bigint:true}));saveJob(job);await assertDownloadDirectory(snapshot);
         const hash=createHash('sha256');let last=0;reader=response.body.getReader();resetTimeout(120000);
-        while(true){downloadSignal.throwIfAborted();const {done,value:chunk}=await reader.read();downloadSignal.throwIfAborted();if(done)break;resetTimeout(120000);if(job.completed+chunk.byteLength>100*1024**3)throw fail(413,'The model exceeds the download limit.');await writeAll(handle,chunk,downloadSignal);hash.update(chunk);job.completed+=chunk.byteLength;if(Date.now()-last>250){saveJob(job);last=Date.now();}}
+        while(true){downloadSignal.throwIfAborted();const {done,value:chunk}=await transfer(()=>reader.read());downloadSignal.throwIfAborted();if(done)break;resetTimeout(120000);if(job.completed+chunk.byteLength>(review?.sizeBytes||100*1024**3))throw fail(413,'The model exceeds the download limit.');await writeAll(handle,chunk,downloadSignal);hash.update(chunk);job.completed+=chunk.byteLength;if(Date.now()-last>250){saveJob(job);last=Date.now();}}
         clearTimeout(idleTimer);if(checkLength&&job.completed!==declared)throw fail(409,'The model download ended before its declared length was received.');
+        if(review&&job.completed!==review.sizeBytes)throw fail(409,'The model download does not match its reviewed size.');
         if(hash.digest('hex').toUpperCase()!==file.hashes.SHA256)throw fail(409,'The downloaded file did not match its SHA256.');
-        await handle.sync();job.staging.verifiedIdentity=fileIdentity(await handle.stat());await handle.close();handle=null;
+        await handle.sync();verifiedStat=await handle.stat({bigint:true});job.staging.verifiedIdentity=fileIdentity(await handle.stat({bigint:true}));await handle.close();handle=null;
+        }
         const currentSource=library.listSources().find(s=>s.id===sourceId);await assertDownloadDirectory(snapshot);
         if(!currentSource||pathKey(currentSource.path)!==pathKey(source.path))throw fail(409,'The destination folder changed during the download.');
         downloadSignal.throwIfAborted();job.stage='publishing';job.verifiedDigest=file.hashes.SHA256;saveJob(job);
-        // Same-directory hardlink publication is atomic and fails if the target
-        // exists. Never expose an incomplete public model through copyFile.
-        await fs.link(temporary,target);job.committed=true;job.result={path:target,versionId,fileId,sha256:file.hashes.SHA256,sourceId};saveJob(job);
+        await publishDownload(temporary,target,{identity:verifiedStat,rootIdentity:job.staging.rootIdentity,signal:downloadSignal,assertDirectory:()=>assertDownloadDirectory(snapshot)});job.committed=true;job.result={path:target,versionId,fileId,sha256:file.hashes.SHA256,sourceId};saveJob(job);
         await syncDirectory(root);await recoverDownloadStage(job);job.stage='indexing';saveJob(job);
-        try{await library.scanSource(sourceId,{paths:[target]});}catch(error){job.warning='The model was downloaded and verified, but its folder needs another scan: '+error.message;}
+        try{await library.scanSource(sourceId,{paths:[target]});}catch(error){job.warning=[job.warning,'The model was downloaded and verified, but its folder needs another scan: '+error.message].filter(Boolean).join('\n');}
         job.stage='complete';
       }finally{
-        clearTimeout(idleTimer);downloadSignal.removeEventListener('abort',abortReader);await reader?.cancel().catch(()=>{});if(!reader)await response?.body?.cancel().catch(()=>{});await handle?.close().catch(()=>{});await recoverDownloadStage(job);downloadTargets.delete(targetKey);
+        clearTimeout(idleTimer);downloadSignal.removeEventListener('abort',abortReader);await reader?.cancel().catch(()=>{});if(!reader)await response?.body?.cancel().catch(()=>{});await handle?.close().catch(()=>{});const recovery=await recoverDownloadStage(job);job.resumeAvailable=!!recovery.retained;if(!recovery.retained)job.staging=null;downloadTargets.delete(targetKey);
       }
-    });
+    },{...(review?{reviewId:review.reviewId,review:{...Object.fromEntries(['modelId','versionId','fileId','filename','sha256','sizeBytes','type','format','precision','size','destinationId'].map(key=>[key,review[key]]))},title:review.filename,total:review.sizeBytes}:{}),...(resumeFrom?.resumeAvailable&&resumeFrom.staging?{staging:structuredClone(resumeFrom.staging),resumeAvailable:true}:{})});
+    if(accepted.staging&&resumeFrom){resumeFrom.staging=null;resumeFrom.resumeAvailable=false;saveJob(resumeFrom);}
+    return accepted;
   }
+  const downloadRoutingFingerprint=()=>createHash('sha256').update(JSON.stringify({routing:routingSettings(),fallbackPath:downloadFallbackPath,sources:library.listSources().map(source=>({id:source.id,path:pathKey(source.path)})).sort((a,b)=>a.id.localeCompare(b.id))})).digest('hex');
+  const requestForDownloadDestination=input=>{
+    civitaiSummaryBody(input,['versionId','fileId','destinationId']);
+    if(!civitaiSummaryId(input.versionId)||!civitaiSummaryId(input.fileId)||input.destinationId!==undefined&&!civitaiSummaryString(input.destinationId,200))throw fail(400,'Choose an exact version, file and configured destination.');
+    return downloadRequest({versionId:input.versionId,fileId:input.fileId,...(input.destinationId&&input.destinationId!=='automatic'?{sourceId:input.destinationId}:{})});
+  };
+  const downloadReviews=createCivitaiDownloadReviews({clock:downloadReviewClock,requestForDestination:requestForDownloadDestination,resolveDownload,routingFingerprint:downloadRoutingFingerprint,listSources:()=>library.listSources(),
+    loadVersion:async(versionId,{signal})=>{const remote=await client.version(versionId,{signal});signal.throwIfAborted();return storeVersion(remote,{decorateOwned:false});},
+    findAccepted:reviewId=>parse(db.prepare(`SELECT data FROM jobs WHERE ${jobJson('kind')}='download' AND ${jobJson('reviewId')}=? ORDER BY rowid DESC LIMIT 1`).get(reviewId)?.data),
+    accept:(request,review)=>{
+      if([...running.keys()].some(id=>{const previous=parse(db.prepare('SELECT data FROM jobs WHERE id=?').get(id)?.data);return previous?.kind==='download'&&previous.payload?.expectedDestination&&pathKey(previous.payload.expectedDestination)===pathKey(request.expectedDestination);}))throw civitaiReviewError('Another download already targets the reviewed filename.','destination-conflict');
+      downloadPlans.set(planKey(request,review.plan),review.directory);return download(request,{review});
+    }});
   sourceSync=createCivitaiSourceSync({db,library,syncOne,onActivity,manualBusy:()=>jobs().some(j=>j.kind==='sync'&&['queued','running'].includes(j.status)),...sourceSyncOptions});
   function videoCandidates(){
     const registered=new Set((library.listSources?.()||[]).map(source=>source.id)),items=[];
@@ -471,5 +515,72 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     if(['source-added','source-removed','model-record-removed','scan-finished','hash-finished','file-action','auto-sync-changed'].includes(event?.type))videoPrefetch.wake({busy:true});
   });
   filenameLookup=createCivitaiFilenameLookup({...filenameLookupOptions,db,client,getVersions:resourceVersions,storeVersion,onChange:(reference,result)=>notifyRelations({type:'filename-lookup',reference,result}),isBusy:()=>closing||isForegroundBusy()||Boolean(library.isForegroundBusy?.())||running.size>0});
-  return {activityJobs:()=>db.prepare('SELECT data FROM jobs').all().map(r=>parse(r.data,{})),handle,decorate,decorateSource:sourceSync.decorateSource,sourceSync,videoPrefetch,filenameLookup,requestFilenameLookup:(reference,options)=>filenameLookup.request(reference,options),waitForSourceSync:sourceSync.waitForIdle,relationCatalog,createResourceResolver,subscribeRelations,resolveResources,syncModels,jobs,settings,contentRatings,client,mediaURL,storeVersion,getCachedVersion,record,saveRecord,tokenProvider:token,async close(){closing=true;relationListeners.clear();unsubscribeVideo?.();for(const run of running.values())run.controller.abort();for(const request of mediaRequests.values())request.controller.abort();await filenameLookup.close();await videoPrefetch.close();await sourceSync.close();await Promise.allSettled([...running.values()].map(r=>r.promise));await Promise.allSettled([...mediaRequests.values()].map(r=>r.promise));db.close();}};
+  const catalog=createCivitaiCatalog({client,contentRatings,checkContentRatings,cacheResult,storeVersion,getCachedVersion,adaptVersion,withOwnedFiles,settings});
+  function getJob({jobId}){
+    if(typeof jobId!=='string'||!jobId||jobId.length>200)throw fail(400,'Choose a Civitai task.');
+    const job=parse(db.prepare('SELECT data FROM jobs WHERE id=?').get(jobId)?.data);
+    if(!job)throw fail(404,'The task was not found.');return job;
+  }
+  function getDownloadJob(input){const job=getJob(input);if(job.kind!=='download')throw fail(404,'The download task was not found.');return job;}
+  function downloadJobPage({offset=0,limit=30,status,reviewId}){
+    const clauses=[`${jobJson('kind')}='download'`],args=[];
+    if(status){clauses.push(`${jobJson('status')}=?`);args.push(status);}if(reviewId){clauses.push(`${jobJson('reviewId')}=?`);args.push(reviewId);}
+    const where=clauses.join(' AND '),total=db.prepare('SELECT count(*) AS total FROM jobs WHERE '+where).get(...args).total;
+    return {items:db.prepare('SELECT data FROM jobs WHERE '+where+' ORDER BY rowid DESC LIMIT ? OFFSET ?').all(...args,limit,offset).map(row=>parse(row.data)),total,offset,limit,hasMore:offset+limit<total};
+  }
+  const operations=Object.freeze({
+    ...settingsService.operations,
+    search:operation(catalog.search),resolve:operation(catalog.resolve),getVersion:operation(catalog.getVersion),
+    planDownload:operation(downloadPlan),startDownload:operation(download),
+    getDownloadDestinations:operation(({offset=0,limit=30})=>{
+      const items=[{id:'automatic',kind:'routing',label:'Configured download routing'},...library.listSources().map((source,index)=>({id:source.id.slice(0,200),kind:'source',label:'Registered model folder '+(index+1),status:typeof source.status==='string'?source.status.slice(0,40):''}))];
+      return {items:items.slice(offset,offset+limit),total:items.length,offset,limit,hasMore:offset+limit<items.length};
+    }),
+    reviewDownload:operation(downloadReviews.review),
+    startReviewedDownload:operation((input,options)=>{civitaiSummaryBody(input,['reviewId']);if(!civitaiSummaryUuid(input.reviewId))throw fail(400,'Use a valid Civitai review ID.');return downloadReviews.start(input,options);}),
+    listDownloadJobs:operation(downloadJobPage),getDownloadJob:operation(getDownloadJob),
+    cancelDownloadJob:operation(input=>{const job=getDownloadJob(input);running.get(job.id)?.controller.abort();return job;}),
+    listJobs:operation(()=>({items:jobs()})),getJob:operation(getJob),
+    cancelJob:operation(input=>{const job=getJob(input);running.get(job.id)?.controller.abort();return job;}),
+    retryJob:operation(input=>{
+      const job=getJob(input);if(running.has(job.id))throw fail(409,'This task is still running.');
+      if(job.kind==='sync')return syncModels(job.payload.ids);
+      if(job.kind==='download')return download(job.payload,{resumeFrom:job});
+      throw fail(409,'This task cannot be retried.');
+    }),
+    ...Object.fromEntries(Object.entries(sourceSync.operations).map(([name,run])=>[name,(input,options)=>{
+      if(closing)return Promise.reject(fail(503,'The Civitai service is stopping.'));
+      // Source actions own admission/cancellation so an accepted local setting
+      // change finishes even if its HTTP caller disconnects.
+      const call=run(input,options);activeCalls.add(call);void call.finally(()=>activeCalls.delete(call)).catch(()=>{});return call;
+    }])),
+  });
+  const catalogHttp=createCivitaiCatalogHttpHandler(operations);
+  const sourceSyncHttp=createSourceSyncHttpHandler(operations);
+  const settingsHttp=createCivitaiSettingsHttpHandler(operations);
+  function handle(request){
+    if(!/^\/api\/civitai(?:\/|$)/.test(request.path))return Promise.resolve(null);
+    let body,query;
+    try{body=structuredClone(request.body??{});query=new URLSearchParams(request.query);}
+    catch{return Promise.reject(fail(400,'Provide a Civitai request.'));}
+    // Settings owns local-write admission, so the outer request cancellation
+    // cannot turn a successfully committed save into a cancelled operation.
+    if(isCivitaiSettingsPath(request.path))return settingsHttp({...request,body,query});
+    return admittedCall(signal=>handleRequest({...request,body,query,signal}),request.signal);
+  }
+  function close(){
+    if(closePromise)return closePromise;
+    closing=true;lifecycleController.abort();settingsService.stop();relationListeners.clear();unsubscribeVideo?.();
+    for(const run of running.values())run.controller.abort();
+    for(const request of mediaRequests.values())request.controller.abort();
+    closePromise=(async()=>{
+      // Stop background producers and drain admitted callers before releasing
+      // their shared database, including requests cancelled during fetch/body.
+      await Promise.allSettled([...activeCalls,filenameLookup.close(),videoPrefetch.close(),sourceSync.close(),settingsService.close()]);
+      await Promise.allSettled([...running.values()].map(run=>run.promise));
+      await Promise.allSettled([...mediaRequests.values()].map(request=>request.promise));
+      db.close();
+    })();return closePromise;
+  }
+  return {operations,activityJobs:()=>db.prepare('SELECT data FROM jobs').all().map(r=>parse(r.data,{})),handle,decorate,decorateSummaries,decorateSource:sourceSync.decorateSource,sourceSync,videoPrefetch,filenameLookup,requestFilenameLookup:(reference,options)=>filenameLookup.request(reference,options),waitForSourceSync:sourceSync.waitForIdle,relationCatalog,createResourceResolver,subscribeRelations,resolveResources,syncModels,jobs,settings,contentRatings,setSettingsEffects,closeSettings:settingsService.close,client,mediaURL,storeVersion,getCachedVersion,record,saveRecord,tokenProvider:token,close};
 }

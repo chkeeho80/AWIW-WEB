@@ -24,25 +24,43 @@ export function createHubInventory({db,getLocalModels=async()=>[],onVerified=asy
     db.prepare('INSERT INTO local_files VALUES(?,?) ON CONFLICT(path) DO UPDATE SET data=excluded.data').run(pathKey(file.path),JSON.stringify({signature:file.signature,sha256,checkedAt:new Date(clock()).toISOString()}));
     await onVerified({...file,sha256});return sha256;
   }
-  async function addFolder(id,folder){
+  async function addFolder(id,folder,signal){
+    signal?.throwIfAborted();
     const normalized=validateDownloadPath(folder),checked=await inspectDownloadDirectory(normalized);
+    signal?.throwIfAborted();
     if(checked.absent.length)throw fail('Choose an existing folder to look for owned model files.');
     if(manualFolders(id).length>=12&&!manualFolders(id).some(item=>pathKey(item.path)===pathKey(normalized)))throw fail('Up to twelve additional folders can be searched for this installation.');
     db.prepare('INSERT OR IGNORE INTO inventory_folders VALUES(?,?)').run(id,normalized);
   }
-  async function collect(ctx,chosen){
+  async function collect(ctx,chosen,signal){
+    signal?.throwIfAborted();
     const variants=chosen.components.flatMap(c=>c.variants),sizes=variants.map(v=>v.sizeBytes).filter(Number.isFinite),sha256s=variants.map(v=>v.sha256).filter(validHash),out=new Map(),issues=[];
     for(const role of new Set(chosen.components.map(c=>c.role))){
       const relevant=chosen.components.filter(c=>c.role===role).flatMap(c=>c.variants);
-      out.set(role,await inventoryHubFiles(ctx.folders[role]||[],relevant.map(v=>v.filename),{sizeBytes:relevant.map(v=>v.sizeBytes)}));
+      out.set(role,await inventoryHubFiles(ctx.folders[role]||[],relevant.map(v=>v.filename),{sizeBytes:relevant.map(v=>v.sizeBytes),signal}));
     }
-    const manual=manualFolders(ctx.environment.id),extra=await inventoryHubFiles(manual.map(folder=>({...folder,id:'manual:'+pathKey(folder.path)})),variants.map(v=>v.filename),{sizeBytes:sizes});
-    let library=[];try{library=await getLocalModels({sha256s,sizeBytes:sizes});if(!Array.isArray(library))library=[];}catch(error){issues.push('Asset identity lookup failed: '+error.message);}
+    const manual=manualFolders(ctx.environment.id),extra=await inventoryHubFiles(manual.map(folder=>({...folder,id:'manual:'+pathKey(folder.path)})),variants.map(v=>v.filename),{sizeBytes:sizes,signal});
+    let library=[];try{signal?.throwIfAborted();library=await getLocalModels({sha256s,sizeBytes:sizes,signal});signal?.throwIfAborted();if(!Array.isArray(library))library=[];}catch(error){signal?.throwIfAborted();if(error.name==='AbortError'||error.code==='ABORT_ERR')throw error;issues.push('Asset identity lookup failed: '+error.message);}
     return {roles:out,manual,extra,library,issues};
   }
-  async function candidates(ctx,component,spec,index){
+  async function inspectCandidate(index,file,signal){
+    // Catalog variants often share an encoder or VAE. Coalesce only concurrent
+    // reads within this inventory operation; completed results are discarded so
+    // an explicit check still sees file replacement and newly verified hashes.
+    const tasks=index.inspectionTasks??=new Map(),key=pathKey(file.path),previous=tasks.get(key);
+    if(previous&&previous.signal===signal)return previous.task;
+    const record={signal,task:null};
+    record.task=(async()=>{
+      signal?.throwIfAborted();await inspectDownloadDirectory(path.dirname(file.path));signal?.throwIfAborted();
+      const stat=await fs.lstat(file.path,{bigint:true});signal?.throwIfAborted();return stat;
+    })().finally(()=>{if(tasks.get(key)===record)tasks.delete(key);});
+    tasks.set(key,record);return record.task;
+  }
+  async function candidates(ctx,component,spec,index,signal){
+    signal?.throwIfAborted();
     const selected=new Map(),folders=ctx.folders[component.role]||[];
     const add=(file,source)=>{
+      signal?.throwIfAborted();
       if(typeof file.path!=='string'||!path.isAbsolute(file.path))return;
       const named=path.basename(file.path).toLowerCase()===spec.filename.toLowerCase();
       if(!named&&file.sizeBytes!==spec.sizeBytes&&file.sha256!==spec.sha256)return;
@@ -55,31 +73,33 @@ export function createHubInventory({db,getLocalModels=async()=>[],onVerified=asy
     const results=[];
     for(const file of selected.values()){
       try{
-        await inspectDownloadDirectory(path.dirname(file.path));
-        const stat=await fs.lstat(file.path,{bigint:true});if(!stat.isFile()||stat.isSymbolicLink())continue;
+        const stat=await inspectCandidate(index,file,signal);if(!stat.isFile()||stat.isSymbolicLink())continue;
         const current=signature(stat),sizeBytes=Number(stat.size),cachedRow=db.prepare('SELECT data FROM local_files WHERE path=?').get(pathKey(file.path)),cached=cachedRow?JSON.parse(cachedRow.data):null;
         const sha256=validHash(file.sha256)&&file.signature===current?file.sha256.toLowerCase():cached?.signature===current&&validHash(cached.sha256)?cached.sha256:'';
         const match=sha256&&sizeBytes===spec.sizeBytes&&sha256===spec.sha256?'sha256':file.named&&(sha256||sizeBytes!==spec.sizeBytes)?'mismatch':file.named?'filename':sha256?'different':'candidate';
         results.push({...file,sizeBytes,signature:current,sha256,match});
-      }catch(error){index.issues.push('Could not inspect '+file.path+': '+error.message);}
+      }catch(error){signal?.throwIfAborted();if(error.name==='AbortError'||error.code==='ABORT_ERR')throw error;index.issues.push('Could not inspect '+file.path+': '+error.message);}
     }
     return results;
   }
   async function verify(file,signal){
+    signal?.throwIfAborted();
     const directory=await inspectDownloadDirectory(path.dirname(file.path)),before=await fs.lstat(file.path,{bigint:true});
+    signal?.throwIfAborted();
     if(!before.isFile()||before.isSymbolicLink()||signature(before)!==file.signature)throw fail('An owned file changed before verification: '+file.path);
     if(file.sha256)return remember(file,file.sha256);
     const handle=await fs.open(file.path,'r'),hash=createHash('sha256'),buffer=Buffer.alloc(4*1024*1024);let count=0;
     try{
       await assertDownloadDirectory(directory);if(signature(await handle.stat({bigint:true}))!==file.signature)throw fail('The model file changed during verification.');
       while(true){signal?.throwIfAborted();const {bytesRead}=await handle.read(buffer,0,buffer.length,null);if(!bytesRead)break;count+=bytesRead;if(count>file.sizeBytes)throw fail('The model file changed during verification.');hash.update(buffer.subarray(0,bytesRead));}
-      await assertDownloadDirectory(directory);
+      signal?.throwIfAborted();await assertDownloadDirectory(directory);
       if(count!==file.sizeBytes||signature(await handle.stat({bigint:true}))!==file.signature||signature(await fs.lstat(file.path,{bigint:true}))!==file.signature)throw fail('The model file changed during verification.');
+      signal?.throwIfAborted();
       return await remember(file,hash.digest('hex'));
     }finally{await handle.close();}
   }
   async function verifyPath(file,expected,signal,hint){
-    const stat=await fs.lstat(file,{bigint:true});if(!stat.isFile()||stat.isSymbolicLink()||Number(stat.size)!==expected.sizeBytes)return null;
+    signal?.throwIfAborted();const stat=await fs.lstat(file,{bigint:true});signal?.throwIfAborted();if(!stat.isFile()||stat.isSymbolicLink()||Number(stat.size)!==expected.sizeBytes)return null;
     const current=signature(stat),row=db.prepare('SELECT data FROM local_files WHERE path=?').get(pathKey(file)),cached=row?JSON.parse(row.data):null;
     const sha256=hint?.signature===current&&validHash(hint.sha256)?hint.sha256:cached?.signature===current&&validHash(cached.sha256)?cached.sha256:'';
     const digest=await verify({path:file,sizeBytes:Number(stat.size),signature:current,sha256},signal);

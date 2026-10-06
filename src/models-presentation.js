@@ -1,0 +1,93 @@
+import { t, getLocale, registerMessages } from "./i18n.js";
+import { serverMessage } from "./api-messages.js";
+import { modelsMessages } from "./locales/models.js";
+import { FAMILY_DESCRIPTIONS } from "./model-families.js";
+registerMessages("models", modelsMessages);
+
+// Identity, status and preview rules are shared by the list and full detail views.
+export function createModelsPresentation({ state, icon, escapeHtml }) {
+  const esc = (value) => escapeHtml ? escapeHtml(String(value ?? "")) : String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const tr = (key, values) => t(`models.${Number(values?.count) === 1 && modelsMessages.en[`${key}One`] ? `${key}One` : key}`, values);
+  const text = (key, values) => esc(tr(key, values));
+  const locale = () => getLocale() === "ko" ? "ko-KR" : "en-US";
+  const ct = (en, ko) => getLocale() === "ko" ? ko : en;
+  const button = (label, action, value = "", cls = "", disabled = false, accessibleLabel = "") => `<button type="button" class="button ${cls}" data-m-action="${esc(action)}" data-value="${esc(value)}" ${accessibleLabel ? `aria-label="${esc(accessibleLabel)}" title="${esc(accessibleLabel)}"` : ""} ${disabled ? "disabled" : ""}>${label}</button>`;
+  const option = (value, label, selected) => `<option value="${esc(value)}" ${value === selected ? "selected" : ""}>${esc(label)}</option>`;
+  const alert = (message) => message ? `<div class="model-notice error" role="alert">${esc(serverMessage(message))}</div>` : "";
+  const formatBytes = (value) => {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < 0) return "—";
+    if (n < 1024) return `${n} B`;
+    const units = ["KB", "MB", "GB", "TB"];
+    const i = Math.min(3, Math.floor(Math.log(n) / Math.log(1024)) - 1);
+    return `${(n / 1024 ** (i + 1)).toLocaleString(locale(), { maximumFractionDigits: 1 })} ${units[i]}`;
+  };
+  const formatDate = (value) => {
+    if (!value) return "—";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(locale());
+  };
+  const facts = (entries) => `<dl class="facts model-facts">${entries.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value || "—")}</dd></div>`).join("")}</dl>`;
+  const idPath = (id) => encodeURIComponent(String(id));
+  function sourceFor(item) {
+    return state.sources.find((s) => s.id === item.sourceId);
+  }
+  function folderFor(item) {
+    return item.folder || sourceFor(item)?.name || String(item.path || "").replace(/[\\/][^\\/]+$/, "");
+  }
+  function itemStatus(item) {
+    const source = sourceFor(item);
+    if (item.refreshState === "refreshing") return tr("refreshingCache");
+    if (item.refreshState === "stale") return tr("staleCache");
+    if (source?.status === "error" || item.sourceStatus === "error") return tr("staleItem");
+    if (source?.status === "scanning" || item.sourceStatus === "scanning") return tr("scanningItem");
+    return tr(["available", "missing", "unverified"].includes(item.availability) ? item.availability : "unverified");
+  }
+  const previewKey = (item) => item.id + ":" + (item.previewRevision || item.remotePreview || "");
+  const remotePreviewLabel = (item) => ({ civarchive: "CivArchive", huggingface: "Hugging Face", civitai: "Civitai" })[item.remotePreviewSource] || "Civitai";
+  const isVideo = (media) => media?.type === "video" && typeof media.videoUrl === "string" && media.videoUrl.startsWith("/api/civitai/media/");
+  const coverMedia = (item) => !item.hasPreview && isVideo(item.remoteMedia) ? item.remoteMedia : null;
+  function videoPreview(media, detail = false) {
+    const poster = media.posterUrl || media.previewUrl || "";
+    const key = [detail ? "detail" : "hover", media.videoUrl, poster, getLocale()].join("|");
+    const dimensions = [Number(media.width), Number(media.height)];
+    const ratio = detail && dimensions.every((value) => Number.isFinite(value) && value > 0) ? ` style="aspect-ratio:${dimensions[0]}/${dimensions[1]}"` : "";
+    return `<span class="asset-video ${detail ? "asset-video-detail" : "asset-video-card"}" data-asset-video-holder data-asset-media-key="${esc(key)}" data-video-state="poster"${ratio}><span class="asset-video-placeholder">${icon("image")}<span>${text("video")}</span></span>${poster ? `<img class="${detail ? "model-detail-preview" : "asset-image"} asset-video-poster" src="${esc(poster)}" alt="" loading="${detail ? "eager" : "lazy"}">` : ""}<video data-asset-video="${detail ? "detail" : "hover"}" data-video-src="${esc(media.videoUrl)}" ${poster ? `poster="${esc(poster)}"` : ""} preload="none" muted playsinline ${detail ? `controls aria-label="${text("videoPreview")}"` : 'loop tabindex="-1" aria-hidden="true"'}></video>${detail ? `<button type="button" class="button asset-video-play" data-video-play>${icon("play")} ${text("playVideo")}</button><span class="asset-video-error" role="status">${text("videoUnavailable")}</span>` : `<span class="model-video-badge" title="${text("videoHoverHint")}">▶ ${text("video")}</span>`}</span>`;
+  }
+  function preview(item, detail = false) {
+    if (coverMedia(item)) return videoPreview(coverMedia(item), detail);
+    if (!item.hasPreview && !item.remotePreview || state.brokenPreviews.has(previewKey(item))) return `<div class="no-preview ${detail ? "detail-no-preview" : ""}">${icon("box")}<small>${text("noPreview")}</small></div>`;
+    return `<img class="${detail ? "model-detail-preview" : "asset-image"}" data-m-preview="${esc(item.id)}" data-m-preview-key="${esc(previewKey(item))}" src="${item.hasPreview ? `/api/models/${idPath(item.id)}/preview${item.previewRevision ? "?v=" + idPath(item.previewRevision) : ""}` : esc(item.remotePreview)}" alt="${detail ? esc(item.name) : ""}" loading="${detail ? "eager" : "lazy"}">`;
+  }
+  function modelTitle(item) {
+    return item.displayName || item.name || item.file;
+  }
+  function familyLabel(item) {
+    return item.family || "OTHER";
+  }
+  function familyName(code) {
+    return code === "OTHER" ? tr("other") : FAMILY_DESCRIPTIONS[code] || code;
+  }
+  function cardSubtitle(item) {
+    return item.metadataSummary?.version || (item.base && item.base !== "Unknown" ? item.base : familyLabel(item));
+  }
+  function itemWarning(item) {
+    return item.availability !== "available" || sourceFor(item)?.status === "error" || ["refreshing", "stale"].includes(item.refreshState);
+  }
+  function compactFacts(entries) {
+    const present = entries.filter(([, value]) => value !== void 0 && value !== null && String(value).trim() !== "");
+    return present.length ? `<dl class="model-compact-facts">${present.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>` : "";
+  }
+  function baseLabel(item) {
+    return !item.base || /^unknown$/i.test(item.base) ? tr("unknownBase") : item.base;
+  }
+  function baseHint(item) {
+    if (!item.baseSource || item.baseSource === "unknown") return tr("unknownBase");
+    const source = tr(item.baseSource || "unknown");
+    return item.baseConfidence === "inferred" ? tr("inferredBase", { source, evidence: item.baseEvidence || item.base }) : tr("declaredBase", { source });
+  }
+  function groupLabel(id, fallback) {
+    return ["all", "checkpoints", "diffusion", "loras", "other"].includes(id) ? tr(id === "all" ? "allModels" : id) : fallback || id;
+  }
+  return { esc, tr, text, locale, ct, button, option, alert, formatBytes, formatDate, facts, idPath, sourceFor, folderFor, itemStatus, previewKey, remotePreviewLabel, isVideo, coverMedia, videoPreview, preview, modelTitle, familyLabel, familyName, cardSubtitle, itemWarning, compactFacts, baseLabel, baseHint, groupLabel };
+}

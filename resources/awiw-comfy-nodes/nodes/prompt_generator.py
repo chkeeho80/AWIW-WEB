@@ -199,13 +199,15 @@ def create_prompt_generator(api: Any) -> type:
                     io.Boolean.Input(
                         "use_default_template",
                         display_name="Use default template",
+                        tooltip="Apply the model's chat template. Supported native models receive system instructions separately; raw templates keep the combined input.",
                         default=True,
                         socketless=True,
                         advanced=True,
                     ),
                     io.Boolean.Input(
                         "strip_reasoning",
-                        display_name="Strip reasoning",
+                        display_name="Remove inline reasoning",
+                        tooltip="Remove embedded <think> and <thinking> blocks. Reasoning returned separately by ComfyUI is always excluded from the final prompt.",
                         default=True,
                         socketless=True,
                         advanced=True,
@@ -407,6 +409,9 @@ def create_prompt_generator_finalizer(api: Any) -> type:
                         default="local",
                     ),
                     io.String.Input("parent_unique_id", default=""),
+                    io.String.Input(
+                        "generated_reasoning", default="", optional=True, force_input=True
+                    ),
                 ],
                 outputs=[io.String.Output("prompt")],
                 hidden=[io.Hidden.extra_pnginfo],

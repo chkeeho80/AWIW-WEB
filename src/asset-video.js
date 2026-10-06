@@ -68,7 +68,7 @@ export function createAssetVideos({ getRoot, getDocument = () => globalThis.docu
         video.addEventListener('pause', () => { if (['playing', 'paused'].includes(holder.dataset.videoState)) setState(record, 'paused'); }, { signal });
       }
       video.addEventListener('error', () => { record.token++; record.wanted = false; video.pause(); setState(record, 'error'); }, { signal });
-      holder.querySelector('img')?.addEventListener('error', event => { event.target.hidden = true; }, { signal });
+      holder.querySelector('img.asset-video-poster')?.addEventListener('error', event => { event.target.hidden = true; }, { signal });
       observer?.observe(holder);
     }
   }

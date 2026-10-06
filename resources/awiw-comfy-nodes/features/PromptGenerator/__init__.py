@@ -261,6 +261,46 @@ def _graph_builder_class() -> type:
     return graph_utils.GraphBuilder
 
 
+def _native_textgen_capabilities() -> tuple[bool, bool]:
+    """Read the installed node contract without assuming a core version."""
+
+    try:
+        core_nodes = importlib.import_module("nodes")
+        text_generate = core_nodes.NODE_CLASS_MAPPINGS["TextGenerate"]
+        inputs = text_generate.INPUT_TYPES()
+        system_spec = inputs.get("optional", {}).get("system_prompt")
+        if system_spec is None:
+            system_spec = inputs.get("required", {}).get("system_prompt")
+        supports_system = (
+            isinstance(system_spec, (list, tuple))
+            and len(system_spec) > 0
+            and system_spec[0] == "STRING"
+        )
+        output_types = getattr(text_generate, "RETURN_TYPES", ())
+        output_names = getattr(text_generate, "RETURN_NAMES", ())
+        supports_reasoning = (
+            len(output_types) > 1
+            and len(output_names) > 1
+            and output_types[1] == "STRING"
+            and output_names[1] == "thinking"
+        )
+        return supports_system, supports_reasoning
+    except (ImportError, AttributeError, KeyError, TypeError):
+        return False, False
+
+
+def _supports_native_system_prompt(
+    clip_name: str, clip_type: str, system_prompt: str, user_prompt: str
+) -> bool:
+    """Only split roles for tokenizers known to apply native chat templates."""
+
+    raw_prefixes = ("<|im_start|>", "<start_of_turn>", "<|turn>")
+    if any(text.lstrip().startswith(raw_prefixes) for text in (system_prompt, user_prompt)):
+        return False
+    recipes = (*_GENERATIVE_ENCODER_RECIPES, ("GEMMA_3_12B", "ltxv"))
+    return (_text_encoder_architecture(clip_name), clip_type) in recipes
+
+
 def _join_prompt_parts(system_prompt: str, user_prompt: str) -> str:
     """Join nonblank parts while trimming only their shared boundary."""
 
@@ -650,11 +690,14 @@ def _finalize_prompt_generation(
     trim_edges: bool = True,
     parent_unique_id: str = "",
     extra_pnginfo: Any = None,
+    generated_reasoning: str = "",
 ) -> dict[str, Any]:
     """Finalize generated text without depending on a node implementation."""
 
     if not isinstance(user_prompt, str):
         raise ValueError("user_prompt must be a string")
+    if not isinstance(generated_reasoning, str):
+        raise ValueError("generated_reasoning must be a string")
 
     prompt = generated_text
     removed_count = 0
@@ -687,7 +730,7 @@ def _finalize_prompt_generation(
     ui = _result_ui(
         prompt,
         status="fallback" if fallback else "generated",
-        reasoning_removed=removed_count > 0,
+        reasoning_removed=removed_count > 0 or bool(generated_reasoning.strip()),
         fallback=fallback,
         default_system_used=bool(default_system_used),
         seed=_seed_value(seed, "seed"),
@@ -880,7 +923,15 @@ def _execute_prompt_generator(
             extra_pnginfo=extra_pnginfo,
         )
 
-    prompt = _join_prompt_parts(resolved_system_prompt, user_text)
+    supports_system, supports_reasoning = _native_textgen_capabilities()
+    split_roles = (
+        supports_system
+        and bool(use_default_template)
+        and _supports_native_system_prompt(
+            clip_name, clip_type, resolved_system_prompt, user_text
+        )
+    )
+    prompt = user_text if split_roles else _join_prompt_parts(resolved_system_prompt, user_text)
     sampling_mode = _sampling_payload(
         sampling_enabled,
         temperature,
@@ -908,6 +959,12 @@ def _execute_prompt_generator(
         "thinking": bool(thinking),
         "use_default_template": bool(use_default_template),
     }
+    if split_roles:
+        generate_inputs["system_prompt"] = (
+            resolved_system_prompt.removesuffix("\n\nUser's Input:")
+            if default_system_used
+            else resolved_system_prompt
+        )
     generate_inputs.update(
         {
             f"sampling_mode.{name}": value
@@ -942,6 +999,7 @@ def _execute_prompt_generator(
         seed=actual_seed,
         seed_source=seed_source,
         parent_unique_id=str(unique_id or ""),
+        **({"generated_reasoning": generate.out(1)} if supports_reasoning else {}),
     )
     return {
         "result": (finalize.out(0),),

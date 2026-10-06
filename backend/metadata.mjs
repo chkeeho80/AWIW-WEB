@@ -142,11 +142,17 @@ function folderKind(path) {
   return null;
 }
 
+function tensorArchitecture(keys) {
+  // Match the paired H3 projection keys used by native ComfyUI detection.
+  // A filename, a lone projection, or an encoder/VAE name is insufficient.
+  return ['', 'diffusion_model.', 'model.diffusion_model.'].some(prefix => keys.includes(prefix + 'video_patch_proj.weight') && keys.includes(prefix + 'audio_patch_proj.weight')) ? 'MiniMax H3' : '';
+}
+
 function classify(path, relativePath, metadata, keys) {
   const network = safeText(metadata.ss_network_module, 256).toLowerCase();
   const architecture = safeText(metadata['modelspec.architecture'], 256).toLowerCase();
   if (/lora|lycoris|locon|loha/.test(network) || /(?:^|[/. _-])lora(?:$|[/. _-])/.test(architecture) || keys.some((key) => /(?:^|[._])(?:lora_(?:up|down|a|b)|lora_(?:unet|te)|hada_w[12]_[ab]|lokr_w[12])(?:[._]|$)/i.test(key))) return { group: 'loras', kind: 'LoRA' };
-  const diffusion = keys.some((key) => /^(?:model\.diffusion_model\.|diffusion_model\.|double_blocks\.|single_blocks\.|transformer_blocks\.|joint_blocks\.)/.test(key));
+  const diffusion = Boolean(tensorArchitecture(keys)) || keys.some((key) => /^(?:model\.diffusion_model\.|diffusion_model\.|double_blocks\.|single_blocks\.|transformer_blocks\.|joint_blocks\.)/.test(key));
   const encoder = keys.some((key) => /^(?:cond_stage_model\.|conditioner\.embedders\.|text_encoder\.)/.test(key));
   const vae = keys.some((key) => /^first_stage_model\./.test(key));
   if (diffusion && encoder && vae) return { group: 'checkpoints', kind: 'Checkpoint' };
@@ -184,7 +190,7 @@ export async function inspectModel(path, { relativePath = '', expectedSignature 
     catch (error) { metadataError = error.code ? `Could not read model metadata (${error.code}).` : safeText(error.message, 240); }
   }
   const classification = classify(path, relativePath, metadata, keys);
-  const {sidecarTriggerWords, sidecarType, ...summary} = await summarizeMetadata({filePath:path, relativePath, sourceRoot, metadata, metadataError, kind:classification.kind});
+  const {sidecarTriggerWords, sidecarType, ...summary} = await summarizeMetadata({filePath:path, relativePath, sourceRoot, metadata, metadataError, kind:classification.kind, tensorArchitecture:tensorArchitecture(keys)});
   if (classification.group === 'other' && sidecarType) {
     const kind = sidecarType.toLowerCase();
     if (['lora', 'locon', 'lycoris'].includes(kind)) { classification.group = 'loras'; classification.kind = 'LoRA'; }

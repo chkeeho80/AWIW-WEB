@@ -1,0 +1,112 @@
+import { registerMessages, t } from './i18n.js';
+import { iconPath, renderIcon } from './icons.js';
+
+registerMessages('comfyStatus', {
+  en: { title: 'ComfyUI', online: 'Online', offline: 'Offline', unknown: 'No registered environment', checking: 'Checking connection', stale: 'Waiting to refresh', unavailable: 'Status unavailable', open: 'Open ComfyUI Launcher · {status}' },
+  ko: { title: 'ComfyUI', online: '연결됨', offline: '연결 끊김', unknown: '등록된 환경 없음', checking: '연결 확인 중', stale: '상태 갱신 대기', unavailable: '상태 확인 불가', open: 'ComfyUI 런처 열기 · {status}' },
+});
+
+const mounted = new WeakMap();
+const tr = key => t('comfyStatus.' + key);
+
+// The shell mounts one observer. Route changes never start or own a poller.
+export function createComfyStatus({ element, environmentId = '', fetchImpl = globalThis.fetch, intervalMs = 5000, offlineIntervalMs = 15000, maxIntervalMs = 60000, timeoutMs = 8000, autoDiscover = true, onChange = () => {} } = {}) {
+  if (!element?.ownerDocument) throw new TypeError('ComfyUI status needs a sidebar element.');
+  mounted.get(element)?.dispose();
+  const doc = element.ownerDocument, win = doc.defaultView;
+  let selected = String(environmentId || ''), environmentName = '', status = 'unknown', reason = selected ? 'checking' : 'unknown', checkedAt = null;
+  let discovering = autoDiscover && !selected, disposed = false, revision = 0, failures = 0, timer = null, request = null, published = '';
+  element.classList.add('comfy-status');
+  element.innerHTML = `<a class="nav-item comfy-status-link" href="#comfy/launcher"><span class="comfy-status-icon" style="--comfy-status-icon:url('${iconPath('plug-zap')}')">${renderIcon('plug-zap')}<i class="comfy-status-signal" aria-hidden="true"></i></span><span class="nav-name"><strong data-comfy-status-title></strong><small data-comfy-status-text role="status" aria-live="polite"></small></span></a>`;
+  const link = element.querySelector('a'), title = element.querySelector('[data-comfy-status-title]'), text = element.querySelector('[data-comfy-status-text]');
+  const snapshot = () => ({ environmentId: selected, environmentName, status, checkedAt });
+  function paint(notify = true) {
+    if (disposed) return;
+    const label = tr(status === 'unknown' ? reason : status);
+    element.dataset.state = status; element.dataset.environmentId = selected;
+    title.textContent = tr('title'); text.textContent = label;
+    const description = t('comfyStatus.open', { status: [environmentName, label].filter(Boolean).join(' · ') });
+    link.setAttribute('aria-label', description); link.setAttribute('title', description);
+    const signature = JSON.stringify(snapshot());
+    if (notify && signature !== published) { published = signature; try { onChange(snapshot()); } catch { /* A shell observer cannot stop status polling. */ } }
+  }
+  function cancelRequest() {
+    const previous = request; request = null;
+    if (previous) { clearTimeout(previous.deadline); previous.controller.abort(); }
+  }
+  function schedule() {
+    clearTimeout(timer); timer = null;
+    if (disposed || doc.hidden || !selected && !discovering) return;
+    const delay = status === 'online' ? intervalMs : Math.min(maxIntervalMs, offlineIntervalMs * 2 ** Math.min(Math.max(0, failures - 1), 5));
+    timer = setTimeout(() => { timer = null; void refresh(); }, delay); timer?.unref?.();
+  }
+  async function readJson(path, controller) {
+    const response = await fetchImpl(path, { method: 'GET', signal: controller.signal, cache: 'no-store' });
+    if (!response.ok) throw Object.assign(new Error('ComfyUI status unavailable'), { status: response.status });
+    return response.json();
+  }
+  async function probe(record) {
+    const current = () => !disposed && !doc.hidden && revision === record.revision && request === record && !record.controller.signal.aborted;
+    if (!selected && discovering) {
+      const data = await readJson('/api/comfy/environments', record.controller);
+      if (!current()) return;
+      if (!Array.isArray(data?.items)) throw new Error('Invalid environment list');
+      const first = data.items.find(item => item.defaultForNewWork&&typeof item?.id === 'string'&&item.id)||data.items.find(item => typeof item?.id === 'string' && item.id);
+      if (!first) { status = 'unknown'; reason = 'unknown'; failures = 0; paint(); return; }
+      selected = first.id; environmentName = String(first.name || ''); discovering = false; reason = 'checking'; paint();
+    }
+    if (!selected || !current()) return;
+    const id = selected, data = await readJson(`/api/comfy/environments/${encodeURIComponent(id)}/health`, record.controller);
+    if (!current() || selected !== id) return;
+    if (data?.environmentId !== id || !['online', 'offline'].includes(data.status) || typeof data.checkedAt !== 'string' || !Number.isFinite(Date.parse(data.checkedAt))) throw new Error('Invalid health observation');
+    status = data.status; checkedAt = data.checkedAt; reason = status; failures = status === 'online' ? 0 : failures + 1; paint();
+  }
+  function refresh() {
+    if (disposed || doc.hidden || !selected && !discovering) return Promise.resolve(snapshot());
+    if (request) return request.promise;
+    clearTimeout(timer); timer = null;
+    const EventController = win?.AbortController || globalThis.AbortController;
+    const record = { controller: new EventController(), revision, deadline: null, promise: null }; request = record;
+    const aborted = new Promise((_, reject) => record.controller.signal.addEventListener('abort', () => reject(new Error('Status request aborted')), { once: true }));
+    record.deadline = setTimeout(() => record.controller.abort(), timeoutMs); record.deadline?.unref?.();
+    // The timeout also releases a fetch implementation that ignores abort.
+    record.promise = Promise.race([probe(record), aborted]).catch(error => {
+      if (disposed || doc.hidden || revision !== record.revision || request !== record) return;
+      status = 'unknown'; reason = error.status === 404 ? 'unknown' : 'unavailable'; checkedAt = null; failures++; paint();
+    }).finally(() => {
+      clearTimeout(record.deadline);
+      if (request === record) { request = null; schedule(); }
+    }).then(snapshot);
+    return record.promise;
+  }
+  function setEnvironment(id, name = '') {
+    if (disposed) return Promise.resolve(snapshot());
+    const next = String(id || '');
+    if (!next) {
+      revision++; cancelRequest(); clearTimeout(timer); timer = null; discovering = false;
+      selected = ''; environmentName = ''; status = 'unknown'; reason = 'unknown'; checkedAt = null; failures = 0; paint();
+      return Promise.resolve(snapshot());
+    }
+    if (next === selected) { if (name && environmentName !== name) { environmentName = String(name); paint(); } return refresh(); }
+    revision++; cancelRequest(); clearTimeout(timer); timer = null; discovering = false;
+    selected = next; environmentName = String(name || ''); status = 'unknown'; reason = next ? 'checking' : 'unknown'; checkedAt = null; failures = 0; paint();
+    return refresh();
+  }
+  function visibility() {
+    revision++; cancelRequest(); clearTimeout(timer); timer = null;
+    if (selected) { status = 'unknown'; reason = doc.hidden ? 'stale' : 'checking'; checkedAt = null; paint(); }
+    if (!doc.hidden) void refresh();
+  }
+  const language = () => paint(false);
+  const control = { setEnvironment, refresh, getEnvironment: () => selected, getStatus: snapshot,
+    dispose() {
+      if (disposed) return;
+      disposed = true; revision++; clearTimeout(timer); timer = null; cancelRequest();
+      doc.removeEventListener('visibilitychange', visibility); win?.removeEventListener('awiw:languagechange', language);
+      if (mounted.get(element) === control) mounted.delete(element);
+    },
+  };
+  mounted.set(element, control); doc.addEventListener('visibilitychange', visibility); win?.addEventListener('awiw:languagechange', language);
+  paint(false); void refresh();
+  return control;
+}

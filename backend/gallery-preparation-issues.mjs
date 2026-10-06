@@ -1,3 +1,5 @@
+import { galleryMediaTypeSql } from './gallery-media-types.mjs';
+
 export const THUMBNAIL_BUFFER_LIMIT=64*1024*1024;
 export const THUMBNAIL_INPUT_LIMIT=512*1024*1024;
 export const THUMBNAIL_OUTPUT_LIMIT=2*1024*1024;
@@ -47,8 +49,8 @@ export function createGalleryPreparationIssues(db){
     ) AND ((thumbnail_reason='thumbnail-input-limit' AND COALESCE(thumbnail_limit_bytes,0)<?)
       OR (thumbnail_reason='thumbnail-pixel-limit' AND image_id IN (SELECT id FROM images WHERE width>0 AND height>0 AND width*1.0*height<=?)))`
   ).run(THUMBNAIL_INPUT_LIMIT,THUMBNAIL_PIXEL_LIMIT,THUMBNAIL_INPUT_LIMIT,THUMBNAIL_PIXEL_LIMIT);
-  function list({sourceId,offset=0,limit=50}={}){
-    const scope=sourceId?' AND i.source_id=?':'',args=sourceId?[sourceId]:[];
+  function list({sourceId,mediaType,offset=0,limit=50}={}){
+    const scopedMedia=['image','video','audio'].includes(mediaType),scope=(sourceId?' AND i.source_id=?':'')+(scopedMedia?` AND ${galleryMediaTypeSql('i.')}=?`:''),args=[...(sourceId?[sourceId]:[]),...(scopedMedia?[mediaType]:[])];
     const projection="i.id AS assetId,i.file,i.relative_path AS relativePath,i.source_id AS sourceId,s.name AS sourceName,i.size";
     const preparationJoin='FROM preparation p JOIN images i ON i.id=p.image_id JOIN sources s ON s.id=i.source_id';
     const sql=`SELECT ${projection},'metadata' AS stage,p.metadata_state AS status,p.metadata_reason AS reasonCode,p.metadata_error AS error,NULL AS limitBytes ${preparationJoin} WHERE p.metadata_state IN ('failed','skipped') AND i.availability='available'${scope}

@@ -43,7 +43,10 @@ def synthesize(payload, output, emit, *, tts_factory=None):
                 token_limit = min(8192, int(remaining * 12.5))
                 if token_limit < 2:
                     raise ValueError("Radio dialogue exceeds the 600-second limit. Shorten the script.")
-                waveforms, rate = model.generate_custom_voice(text=line["text"], speaker=role["speaker"], language=payload["language"], instruct=role["instruct"], non_streaming_mode=True, max_new_tokens=token_limit)
+                # Only dialogue is spoken. Notes, display names and role labels
+                # never enter the speech text or the delivery instruction.
+                instruct = "\n".join(value for value in (role["instruct"], line.get("instruct", "")) if value)
+                waveforms, rate = model.generate_custom_voice(text=line["text"], speaker=role["speaker"], language=payload["language"], instruct=instruct, non_streaming_mode=True, max_new_tokens=token_limit)
                 if rate != SAMPLE_RATE or not isinstance(waveforms, list) or len(waveforms) != 1:
                     raise ValueError("CustomVoice returned unsupported audio.")
                 waveform = np.asarray(waveforms[0], dtype=np.float32)

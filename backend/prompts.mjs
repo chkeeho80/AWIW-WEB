@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createDraft, draftHasContent, composeDraftOutput, normalizeDraftMaterials, normalizeDraftFinal, normalizeDraftSavedId, normalizeDraftSavedView, normalizeDraftSubjectReplacement, RETAINED_DRAFT_LIMIT, PROMPT_TEXT_LIMIT } from '../src/prompts-core.js';
 import { MATERIAL_CATALOG, normalizeRandomizer } from '../src/prompts-materials.js';
 import { normalizePromptReference } from '../src/prompt-reference-core.js';
+import { ARCHIVED_PROMPT_WORK_LIMIT, normalizePromptWorkMetadata, mergePromptWorkMetadata, promptWorkRecord, promptWorkDeleted, updatePromptWorkRecord } from '../src/prompt-work-records.js';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -64,12 +65,15 @@ function draft(value) {
 }
 export function normalizePromptsState(value) {
   if (!object(value)) throw fail(400, 'Invalid prompt state.');
-  let randomizer;
+  let randomizer,workMetadata;
   try {randomizer=normalizeRandomizer(value.randomizer,normalizeDraftMaterials);}catch(error){throw fail(400,error.message);}
+  try {workMetadata=normalizePromptWorkMetadata(value.workMetadata);}catch(error){throw fail(400,error.message);}
   const result = {
     randomizer,
     draft: draft(value.draft ?? {}),
     retainedDrafts: unique(list(value.retainedDrafts ?? [], RETAINED_DRAFT_LIMIT, 'retained working drafts').map(item => ({ id: id(item.id), draft: draft(item.draft) })), 'retained draft'),
+    archivedDrafts: unique(list(value.archivedDrafts ?? [], ARCHIVED_PROMPT_WORK_LIMIT, 'archived working drafts').map(item => ({id:id(item.id),draft:draft(item.draft)})), 'archived draft'),
+    workMetadata,
     library: unique(list(value.library ?? [], 2000, 'library').map(item => ({ id: id(item.id ?? item.item_id), title: string(item.title, 160), text: string(item.text), authoring_format: format(item.authoring_format ?? 'natural'), tags: tags(item.tags), favorite: item.favorite === true, updated_at: date(item.updated_at) })), 'library'),
     saved: unique(list(value.saved ?? [], 2000, 'saved prompts').map(item => ({ id: id(item.id), ...draft(item), tags: tags(item.tags), favorite: item.favorite === true, updated_at: date(item.updated_at) })), 'saved prompt'),
     boards: unique(list(value.boards ?? [], 100, 'boards').map(board => ({ id: id(board.id), name: string(board.name, 160), cards: unique(list(board.cards ?? [], 2000, 'cards').map(card => ({ id: id(card.id), title: string(card.title ?? '', 160), content: string(card.content), authoring_format: format(card.authoring_format ?? 'natural'), color: ['sand', 'rose', 'sage', 'sky', 'violet', 'slate'].includes(card.color) ? card.color : 'sand', tags: tags(card.tags), favorite: card.favorite === true, updated_at: date(card.updated_at) })), 'card') })), 'board'),
@@ -82,6 +86,47 @@ export function normalizePromptsState(value) {
 }
 const initialState = () => normalizePromptsState({ draft: {}, boards: [{ id: 'inbox', name: 'Inbox', cards: [] }] });
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+function protectWorkRecords(previous,incoming,{permanentSavedDeletes=[]}={}){
+  const state=structuredClone(incoming),metadata=mergePromptWorkMetadata(previous.workMetadata,incoming.workMetadata),archives=new Map((previous.archivedDrafts||[]).map(row=>[row.id,row]));
+  state.workMetadata=metadata;
+  const explicitDeletes=new Set(permanentSavedDeletes);
+  state.workMetadata.rows=metadata.rows.filter(row=>row.type!=='saved'||!explicitDeletes.has(row.id));
+  for(const row of previous.saved||[]){
+    if(explicitDeletes.has(row.id)||!promptWorkDeleted(previous,'saved',row.id)||!promptWorkDeleted(state,'saved',row.id))continue;
+    const index=state.saved.findIndex(value=>value.id===row.id);if(index<0)state.saved.push(row);else state.saved[index]=row;
+  }
+  for(const row of incoming.archivedDrafts||[]){
+    const record=promptWorkRecord(state,'draft',row.id),requested=promptWorkRecord(incoming,'draft',row.id);
+    if(record.restored_at&&!record.deleted_at&&(!requested.deleted_at||requested.deleted_at<=record.restored_at))continue;
+    if(!archives.has(row.id))archives.set(row.id,row);
+  }
+  const retained=[];
+  for(const row of state.retainedDrafts||[]){if(promptWorkDeleted(state,'draft',row.id)){if(!archives.has(row.id))archives.set(row.id,row);}else retained.push(row);}
+  state.retainedDrafts=retained;
+  // A browser opened before a restoration may omit the recovered closed work.
+  // Keep that body until a newer explicit delete, rather than losing it in a PUT.
+  const previousWorks=[...(previous.retainedDrafts||[]),...(previous.workMetadata?.currentId?[{id:previous.workMetadata.currentId,draft:previous.draft}]:[])];
+  const requestedCurrent=incoming.workMetadata===undefined?previous.workMetadata?.currentId:incoming.workMetadata?.currentId;
+  const requestedWorks=[...(incoming.retainedDrafts||[]),...(requestedCurrent?[{id:requestedCurrent,draft:incoming.draft}]:[])];
+  for(const row of previousWorks){
+    const old=promptWorkRecord(previous,'draft',row.id),record=promptWorkRecord(state,'draft',row.id);
+    const requested=promptWorkRecord(incoming,'draft',row.id),requestedBody=requestedWorks.find(value=>value.id===row.id);
+    if(old.restored_at&&(!requested.restored_at||requested.restored_at<old.restored_at)&&!(requested.deleted_at>old.restored_at)&&(!requestedBody||digest(requestedBody.draft)!==digest(row.draft)))throw fail(409,'This prompt work was restored in another browser. Reload or import your recovery copy.');
+    if(old.restored_at&&!record.deleted_at&&!retained.some(value=>value.id===row.id)&&metadata.currentId!==row.id)retained.push(row);
+  }
+  if(metadata.currentId&&promptWorkDeleted(state,'draft',metadata.currentId)){
+    if(!archives.has(metadata.currentId))archives.set(metadata.currentId,{id:metadata.currentId,draft:state.draft});
+    state.draft=createDraft();metadata.currentId=null;
+  }
+  const activeIds=new Set([...retained.map(row=>row.id),...(metadata.currentId?[metadata.currentId]:[])]);
+  for(const [key,row] of archives){
+    const record=metadata.rows.find(value=>value.type==='draft'&&value.id===key);
+    if(activeIds.has(key)&&!record?.deleted_at&&record?.restored_at)archives.delete(key);
+    else if(activeIds.has(key))throw fail(400,'An archived prompt work requires an explicit restoration.');
+  }
+  state.archivedDrafts=[...archives.values()];
+  return normalizePromptsState(state);
+}
 function portableImport(payload) {
   if (!object(payload)) throw fail(400, 'Invalid import document.');
   if (payload.format === 'awiw-prompts' && payload.schema_version === 1) return normalizePromptsState(payload.state);
@@ -102,16 +147,30 @@ function mergeItems(existing, incoming, importedIds) {
   return result;
 }
 function mergeState(current, incoming) {
-  const state = structuredClone(current); state.retainedDrafts ||= [];
+  const state = structuredClone(current); state.retainedDrafts ||= [];state.archivedDrafts ||= [];
+  const originalIncomingDraft=digest(incoming.draft);
   const before = state.library.length + state.saved.length + state.retainedDrafts.length + state.boards.reduce((n, b) => n + b.cards.length, 0);
   state.library = mergeItems(state.library, incoming.library);
   const importedSavedIds = new Map(), existingSavedCount = state.saved.length;
   state.saved = mergeItems(state.saved, incoming.saved, importedSavedIds);
+  state.workMetadata=mergePromptWorkMetadata(current.workMetadata,{...incoming.workMetadata,rows:incoming.workMetadata.rows.map(row=>row.type==='saved'?{...row,id:importedSavedIds.get(row.id)||row.id}:row)});
+  state.workMetadata.currentId=current.workMetadata?.currentId??null;
   // A portable Saved ID may collide with unrelated work on this installation.
   // Keep imported editing links inside the imported document, never that local ID.
   const relink = draft => ({ ...draft, savedId: draft.savedId ? importedSavedIds.get(draft.savedId) || null : null });
   state.saved = state.saved.map((item, index) => index < existingSavedCount ? item : relink(item));
   incoming = { ...incoming, draft: relink(incoming.draft), retainedDrafts: incoming.retainedDrafts.map(item => ({ ...item, draft: relink(item.draft) })) };
+  for(const archived of incoming.archivedDrafts||[]){
+    const mergedRecord=promptWorkRecord(state,'draft',archived.id),incomingRecord=promptWorkRecord(incoming,'draft',archived.id);
+    if(mergedRecord.restored_at&&incomingRecord.deleted_at&&incomingRecord.deleted_at<=mergedRecord.restored_at)continue;
+    const existing=state.archivedDrafts.find(row=>row.id===archived.id);
+    if(existing&&digest(existing.draft)===digest(archived.draft))continue;
+    const conflict=existing||state.retainedDrafts.some(row=>row.id===archived.id)||state.workMetadata.currentId===archived.id;
+    const key=conflict?randomUUID():archived.id;
+    state.archivedDrafts.push({id:key,draft:relink(archived.draft)});
+    const metadata=incoming.workMetadata.rows.find(row=>row.type==='draft'&&row.id===archived.id);
+    if(metadata)updatePromptWorkRecord(state,'draft',key,{...metadata,id:key});
+  }
   const allCardIds = new Set(state.boards.flatMap(board => board.cards.map(card => card.id)));
   for (const board of incoming.boards) {
     const same = state.boards.find(b => b.id === board.id);
@@ -120,18 +179,23 @@ function mergeState(current, incoming) {
     state.boards.push({ ...board, id: same ? randomUUID() : board.id, cards });
   }
   for (const retained of incoming.retainedDrafts) {
+    if(promptWorkDeleted(state,'draft',retained.id))continue;
     if (state.retainedDrafts.some(item => digest(item.draft) === digest(retained.draft))) continue;
-    if (state.retainedDrafts.length < RETAINED_DRAFT_LIMIT) state.retainedDrafts.push({ ...retained, id: state.retainedDrafts.some(item => item.id === retained.id) ? randomUUID() : retained.id });
+    if (state.retainedDrafts.length < RETAINED_DRAFT_LIMIT){
+      const key=state.retainedDrafts.some(item => item.id === retained.id)?randomUUID():retained.id;
+      state.retainedDrafts.push({...retained,id:key});
+      const metadata=incoming.workMetadata.rows.find(row=>row.type==='draft'&&row.id===retained.id);if(metadata)updatePromptWorkRecord(state,'draft',key,{...metadata,id:key});
+    }
     else state.saved.unshift({ id: randomUUID(), ...retained.draft, title: retained.draft.title || 'Imported working draft', tags: ['imported'], favorite: false, updated_at: new Date().toISOString() });
   }
-  if (draftHasContent(incoming.draft)) {
-    if (!draftHasContent(state.draft)) state.draft = incoming.draft;
-    else if (digest(incoming.draft) !== digest(state.draft)) state.saved.unshift({ id: randomUUID(), ...incoming.draft, title: incoming.draft.title || 'Imported draft', tags: ['imported'], favorite: false, updated_at: new Date().toISOString() });
+  if (draftHasContent(incoming.draft)&&!promptWorkDeleted(state,'draft',incoming.workMetadata.currentId)&&!state.archivedDrafts.some(row=>digest(row.draft)===digest(incoming.draft))) {
+    if (!draftHasContent(state.draft)){state.draft=incoming.draft;state.workMetadata.currentId=incoming.workMetadata.currentId||randomUUID();}
+    else if (originalIncomingDraft!==digest(state.draft)&&digest(incoming.draft) !== digest(state.draft)) state.saved.unshift({ id: randomUUID(), ...incoming.draft, title: incoming.draft.title || 'Imported draft', tags: ['imported'], favorite: false, updated_at: new Date().toISOString() });
   }
   state.favorites = [...new Set([...state.favorites, ...incoming.favorites])];
   state.randomizer ||= normalizeRandomizer();
   state.randomizer.history=mergeItems(state.randomizer.history,incoming.randomizer.history);
-  const normalized = normalizePromptsState(state);
+  const normalized = protectWorkRecords(current,state);
   return { state: normalized, imported: normalized.library.length + normalized.saved.length + normalized.retainedDrafts.length + normalized.boards.reduce((n, b) => n + b.cards.length, 0) - before };
 }
 export async function createPromptsService({ dataDir, onSaved = () => {} }) {
@@ -169,7 +233,13 @@ export async function createPromptsService({ dataDir, onSaved = () => {} }) {
       if (route === '/api/prompts/state' && method === 'GET') return { data: read() };
       if (route === '/api/prompts/state' && method === 'PUT') {
         if (!object(body) || !Number.isSafeInteger(body.revision) || body.revision < 0) throw fail(400, 'A prompt revision is required.');
-        const before = read().state, result = write(normalizePromptsState(body.state), body.revision);
+        const before = read().state;
+        if(before.archivedDrafts?.length&&!before.workMetadata?.currentId&&!body.state?.workMetadata&&draftHasContent(normalizePromptsState(body.state).draft))throw fail(409,'Prompt work records changed. Reload before opening another draft.');
+        const normalized=normalizePromptsState(body.state);
+        if(!body.state?.workMetadata)delete normalized.workMetadata;
+        const permanentSavedDeletes=body.permanentSavedDeletes===undefined?[]:list(body.permanentSavedDeletes,2000,'permanent Saved deletions').map(id);
+        if(permanentSavedDeletes.some(key=>normalized.saved.some(row=>row.id===key)))throw fail(400,'A permanently deleted Saved prompt must be removed from the collection.');
+        const result = write(protectWorkRecords(before,normalized,{permanentSavedDeletes}), body.revision);
         publishSaved(before, result.state);
         return { data: result };
       }

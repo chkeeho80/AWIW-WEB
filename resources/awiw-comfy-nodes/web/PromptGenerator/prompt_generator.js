@@ -1935,7 +1935,7 @@ function installPanel(node) {
             },
             {
                 title: "Prompt handling",
-                note: "Reasoning, templates, and output boundaries",
+                note: "Native reasoning stays separate; cleanup below removes inline tags.",
                 className: "awiw-pg-v3-handling-section",
                 columns: 2,
                 fields: [
@@ -1950,8 +1950,8 @@ function installPanel(node) {
                         disabled: (values) => text(values.mode) === "direct" || text(values.provider) === "ollama",
                     },
                     {
-                        name: "strip_reasoning", label: "Remove <think>", kind: "compact-toggle", wide: false,
-                        hideLabel: true, toggleLabel: "Remove <think>",
+                        name: "strip_reasoning", label: "Remove inline reasoning", kind: "compact-toggle", wide: false,
+                        hideLabel: true, toggleLabel: "Remove inline reasoning",
                         disabled: (values) => text(values.mode) === "direct",
                     },
                     {

@@ -43,7 +43,7 @@ export function createRadioAudioAssets({gallery} = {}) {
     }
     return {revision,filename:path.basename(asset.name||asset.path),extension,openCurrent};
   }
-  async function stage(assetId,environment,connection) {
+  async function stage(assetId,environment,connection,{beforeMutation}={}) {
     const host=new URL(environment.url).hostname.replace(/^\[|\]$/g,'');
     if (!['localhost','::1'].includes(host) && !/^127\./.test(host) || !path.isAbsolute(environment.root ?? '') || connection?.system?.system?.os!==process.platform) throw fail(409,'Background audio currently requires a registered local ComfyUI environment.');
     const root=path.resolve(environment.root); await plainDirectory(root);
@@ -58,11 +58,13 @@ export function createRadioAudioAssets({gallery} = {}) {
     if (!path.isAbsolute(input ?? '')) throw fail(409,'The live ComfyUI input folder is unavailable.');
     input=path.resolve(input); await plainDirectory(input);
     const directory=path.join(input,'awiw_radio');
+    await beforeMutation?.();
     await fs.mkdir(directory,{recursive:false}).catch(error=>{if(error.code!=='EEXIST')throw error;}); await plainDirectory(directory);
     const asset=await resolve(assetId),destination=path.join(directory,asset.revision+asset.extension),temporary=path.join(directory,'.copy-'+randomUUID());
     const source=await asset.openCurrent();let target;
     try {
       const info=await source.stat({bigint:true}),buffer=Buffer.alloc(1024*1024);let offset=0;
+      await beforeMutation?.();
       target=await fs.open(temporary,'wx',0o600);
       while(offset<Number(info.size)) {
         const {bytesRead}=await source.read(buffer,0,Math.min(buffer.length,Number(info.size)-offset),offset);
@@ -75,6 +77,7 @@ export function createRadioAudioAssets({gallery} = {}) {
       // Cached names are derived from the indexed revision, never a client path.
       const existing=await fs.lstat(destination).catch(error=>{if(error.code!=='ENOENT')throw error;return null;});
       if(existing?.isSymbolicLink() || existing && !existing.isFile()) throw fail(403,'The background cache path is not a regular file.');
+      await beforeMutation?.();
       await fs.rename(temporary,destination);
       return {file:`awiw_radio/${asset.revision}${asset.extension}`,revision:asset.revision,filename:asset.filename};
     } finally {await target?.close();await source.close();await fs.unlink(temporary).catch(error=>{if(error.code!=='ENOENT')throw error;});}

@@ -1,43 +1,156 @@
-import { t } from './i18n.js';
+import { t, getLocale } from './i18n.js';
 import './locales/prompts.js';
 import { createPromptAi } from './prompt-ai.js';
 import { createPromptReferences } from './prompt-reference.js';
-import { detachDraftReference, SUBJECT_REPLACEMENT_LIMIT } from './prompts-core.js';
+import { createAssetNavigationPanel, renderAssetNavigationActions } from './asset-navigation-panel.js';
+import { renderComposerExecution, paintComposerExecution } from './composer-execution.js';
+import { renderComposerIconButton } from './composer-controls.js';
+import { renderComposerWorkbar, workText } from './composer-work-session.js';
+import { renderSavedWorkRow, renderSavedWorkControls } from './composer-workbar.js';
+import { ARCHIVED_PROMPT_WORK_LIMIT, normalizePromptWorkMetadata, promptWorkRecord, promptWorkDeleted, updatePromptWorkRecord, promptWorkTimestamp } from './prompt-work-records.js';
+import { renderComposerStart, composerStartText } from './composer-start.js';
+import { bindComposerSplitters } from './composer-regions.js';
+import { detachDraftReference, SUBJECT_REPLACEMENT_LIMIT, RETAINED_DRAFT_LIMIT } from './prompts-core.js';
 import { MATERIAL_CATEGORIES, MATERIAL_CATALOG, RANDOM_HISTORY_LIMIT, materialIllustration, materialIdentity, normalizeRandomizer, randomMaterials } from './prompts-materials.js';
 import { createDraft, draftOutput, composeDraftOutput, draftAiInput, draftNeedsRemix, draftSourceSignature, openReferenceDraft, addDraftMaterial, updateDraftMaterial, toggleDraftMaterial, removeDraftMaterial, finalizeDraft, finalIsStale, reconcileEnabledPrompt, renderPrompt, rebuildPrompt, insertMaterial, replaceDraftChannel, draftHasContent, openImportedDraft, activateRetainedDraft, switchFormat, weightText, uid } from './prompts-core.js';
 const tr = (key, values) => t(`prompts.${key}`, values);
 const recoveryKey = 'awiw.prompts.recovery.v1', archiveKey = 'awiw.prompts.conflict-copy.v1', migrationKey = 'awiw.prompts.migrated.v1';
+const materialsPreferenceKey = 'awiw.prompts.materials.collapsed';
+const workTabsKey = 'awiw.prompts.work-tabs.v1';
 const readStored = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const writeStored = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
 const exportDocument = state => ({ format: 'awiw-prompts', schema_version: 1, exported_at: new Date().toISOString(), state });
 
 export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, openComfyPrompt, openImagePrompt }) {
   const e = value => escapeHtml(String(value ?? ''));
-  const ui = { leaf: 'prompt', material: 'styles', query: '', group: 'all', format: 'all', favorites: false, limit: 48, target: 'positive', position: 'end', strength: 'blend', board: '', selected: new Set(), undo: [], redo: [], editor: null, confirm: null, preview: null, randomHistory: false, randomFavorites: false, unitChannel: 'positive', unitLimit: 80, editView: 'text', composeView: 'edit', materialsOpen: null };
-  let collection = { draft: createDraft(), retainedDrafts: [], library: [], saved: [], boards: [], favorites: [], randomizer:normalizeRandomizer() }, catalog = { styles: [], colors: [], ...MATERIAL_CATALOG };
-  let root, listeners, loading = true, initialized = false, bootPromise, revision = 0, dirty = false, savePromise, timer, saveError = '', conflicted = false, recovery = null, pendingAssets = [], sendingToComfy = false;
-  const references = createPromptReferences({ getReference:()=>collection.draft.reference, applyReference:value=>{
+  const storedTabs=readStored(workTabsKey);
+  let activeWorkId=typeof storedTabs?.activeId==='string'?storedTabs.activeId:uid();
+  let draftWorkCreated=Boolean(typeof storedTabs?.activeId==='string'&&storedTabs.activeId),workClosed=storedTabs?.empty===true;
+  if(!activeWorkId)activeWorkId=uid();
+  const hasCurrentWork=()=>draftWorkCreated&&!workClosed&&!promptWorkDeleted(collection,'draft',activeWorkId);
+  let workOrder=Array.isArray(storedTabs?.order)?storedTabs.order.filter(id=>typeof id==='string'):[];
+  const closedWorkIds=new Set(Array.isArray(storedTabs?.closedIds)?storedTabs.closedIds.filter(id=>typeof id==='string'):[]);
+  const permanentSavedDeletes=new Set();
+  const savedNavigation = createAssetNavigationPanel({ key: 'prompts' });
+  const ui = { leaf: 'prompt', material: 'styles', query: '', group: 'all', format: 'all', favorites: false, limit: 48, target: 'positive', position: 'end', strength: 'blend', board: '', selected: new Set(), undo: [], redo: [], editor: null, confirm: null, preview: null, randomHistory: false, randomFavorites: false, unitChannel: 'positive', unitLimit: 80, editView: 'text', composeView: 'edit', materialsOpen: readStored(materialsPreferenceKey)!==true, draftTextHeight: '', disclosures: {}, workPicker:false, workQuery:'', workDeleted:false, workName:null, saveDetails:false };
+  let collection = { draft: createDraft(), retainedDrafts: [], archivedDrafts:[],workMetadata:normalizePromptWorkMetadata(), library: [], saved: [], boards: [], favorites: [], randomizer:normalizeRandomizer() }, catalog = { styles: [], colors: [], ...MATERIAL_CATALOG };
+  let root, listeners, splitters, loading = true, initialized = false, bootPromise, revision = 0, dirty = false, savePromise, timer, saveError = '', conflicted = false, recovery = null, pendingAssets = [], sendingToComfy = false, notificationEpoch = 0;
+  const references = createPromptReferences({ getReference:()=>hasCurrentWork()?collection.draft.reference:null, applyReference:value=>{
     if(value===null){mutateDraft(()=>detachDraftReference(collection.draft));return true;}
     try {
       const next=openReferenceDraft(collection,value);
-      if(next!==collection){collection=next;ui.undo=[];ui.redo=[];ui.selected.clear();changed();}
+      if(next!==collection){adoptWorkCollection(next);ui.undo=[];ui.redo=[];ui.selected.clear();changed();}else if(!hasCurrentWork()){draftWorkCreated=true;workClosed=false;closedWorkIds.delete(activeWorkId);changed();}
       ui.composeView='edit';ui.editView='text';ui.leaf='prompt';refresh();return true;
     } catch(error){toast(error.code==='draft_limit'?tr('draftLimit'):error.message);return false;}
   }, toast });
   const promptAi = createPromptAi({ getDraft: () => ({ ...draftAiInput(collection.draft), subjectReplacement: collection.draft.subjectReplacement || '', negative: '' }), setSubjectReplacement, openCandidate: value => { ui.composeView = 'edit'; ui.editView = 'text'; return openHandoff(value); }, applyRefinement: (value,context) => {
     if(context?.input?.sourceSignature&&context.input.sourceSignature!==draftSourceSignature(collection.draft))throw new Error(tr('remixSourceChanged'));
     mutateDraft(()=>{finalizeDraft(collection.draft,{text:value.positive,authoring_format:value.authoring_format||collection.draft.authoring_format});ui.composeView='output';});return true;
-  }, toast });
+  }, onExecutionChange:paintExecution, toast });
   async function api(route, body, method = body ? 'POST' : 'GET') {
     const response = await fetch(`/api/prompts/${route}`, { method, ...(body ? { headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) } : {}) });
     const data = await response.json();
     if (!response.ok) throw Object.assign(new Error(data.error?.message || data.message || response.statusText), { status: response.status });
     return data;
   }
-  function backup() { writeStored(recoveryKey, { revision, dirty, state: collection, updated_at: new Date().toISOString() }); }
-  function status() { return conflicted ? tr('conflict') : saveError ? tr('failed', { error: saveError }) : dirty || savePromise ? tr('saving') : tr('local'); }
-  function updateStatus() { root?.querySelectorAll('[data-p-status]').forEach(node => { node.textContent = status(); }); }
-  function changed() { dirty = true; backup(); clearTimeout(timer); timer = setTimeout(() => void flush(), 550); updateStatus(); }
+  function persistWorkTabs(){
+    const ids=[...(draftWorkCreated?[activeWorkId]:[]),...(collection.retainedDrafts||[]).map(item=>item.id)];
+    workOrder=[...workOrder.filter(id=>ids.includes(id)),...ids.filter(id=>!workOrder.includes(id))];
+    for(const id of closedWorkIds)if(!ids.includes(id))closedWorkIds.delete(id);
+    if(hasCurrentWork())closedWorkIds.delete(activeWorkId);else if(draftWorkCreated)closedWorkIds.add(activeWorkId);
+    writeStored(workTabsKey,{activeId:draftWorkCreated?activeWorkId:'',order:workOrder,closedIds:[...closedWorkIds],empty:!hasCurrentWork()});
+  }
+  function backup() { persistWorkTabs();writeStored(recoveryKey, { revision, dirty, state: collection, permanentSavedDeletes:[...permanentSavedDeletes],updated_at: new Date().toISOString() }); }
+  function recordWork(saveKind='auto',type='draft',id=activeWorkId){
+    if(type==='draft')collection.workMetadata.currentId=activeWorkId;
+    updatePromptWorkRecord(collection,type,id,{saveKind,updated_at:promptWorkTimestamp(collection)});
+  }
+  function adoptWorkCollection(next){
+    if(next===collection)return;
+    const previous=collection,previousIds=new Set(previous.retainedDrafts.map(item=>item.id));
+    const selected=previous.retainedDrafts.find(item=>!next.retainedDrafts.some(row=>row.id===item.id));
+    const parked=next.retainedDrafts.find(item=>!previousIds.has(item.id));
+    if(parked)parked.id=activeWorkId;
+    else if(draftWorkCreated){if(next.retainedDrafts.length>=RETAINED_DRAFT_LIMIT)throw Object.assign(new Error(tr('draftLimit')),{code:'draft_limit'});next.retainedDrafts.push({id:activeWorkId,draft:structuredClone(previous.draft)});}
+    activeWorkId=selected?.id||uid();draftWorkCreated=true;workClosed=false;closedWorkIds.delete(activeWorkId);collection=next;
+    collection.workMetadata.currentId=activeWorkId;
+    if(!collection.workMetadata.rows.some(row=>row.type==='draft'&&row.id===activeWorkId))recordWork();
+  }
+  function activateWorkDraft(id){
+    if(promptWorkDeleted(collection,'draft',id))return;
+    if(id===activeWorkId){if(draftWorkCreated&&!hasCurrentWork()){workClosed=false;closedWorkIds.delete(id);changed();go('prompt');ui.workPicker=false;refresh();}return;}
+    adoptWorkCollection(activateRetainedDraft(collection,id));
+    ui.undo=[];ui.redo=[];ui.selected.clear();ui.composeView='edit';ui.editView='text';ui.workPicker=false;changed();go('prompt');
+  }
+  function openNewWork(draft=createDraft()){
+    if((draftWorkCreated||draftHasContent(collection.draft))&&collection.retainedDrafts.length>=RETAINED_DRAFT_LIMIT){toast(tr('draftLimit'));return false;}
+    if(draftWorkCreated||draftHasContent(collection.draft))collection.retainedDrafts.push({id:activeWorkId,draft:structuredClone(collection.draft)});
+    collection.draft=draft;activeWorkId=uid();draftWorkCreated=true;workClosed=false;recordWork();ui.undo=[];ui.redo=[];ui.selected.clear();ui.composeView='edit';ui.editView='text';ui.workPicker=false;changed();go('prompt');return true;
+  }
+  function closeWorkDraft(id){
+    if(id!==activeWorkId){if(collection.retainedDrafts.some(item=>item.id===id))closedWorkIds.add(id);persistWorkTabs();refresh();return;}
+    const next=collection.retainedDrafts.find(item=>!closedWorkIds.has(item.id)&&!promptWorkDeleted(collection,'draft',item.id));
+    if(next){const closing=activeWorkId;activateWorkDraft(next.id);closedWorkIds.add(closing);persistWorkTabs();refresh();}
+    else {workClosed=true;closedWorkIds.add(activeWorkId);notificationEpoch++;ui.undo=[];ui.redo=[];ui.selected.clear();references.close();persistWorkTabs();refresh();}
+  }
+  function deleteWork(type,id){
+    if(promptAi.execution().active||sendingToComfy){toast(workText('busy'));return;}
+    if(promptWorkDeleted(collection,type,id))return;
+    if(type==='saved'){
+      if(!collection.saved.some(row=>row.id===id))return;
+      updatePromptWorkRecord(collection,type,id,{deleted_at:promptWorkTimestamp(collection)});changed();refresh();return;
+    }
+    const current=id===activeWorkId&&draftWorkCreated,row=current?{id,draft:collection.draft}:collection.retainedDrafts.find(row=>row.id===id);
+    if(!row)return;
+    if(collection.archivedDrafts.length>=ARCHIVED_PROMPT_WORK_LIMIT){toast(tr('archiveLimit'));return;}
+    collection.archivedDrafts.push({id,draft:structuredClone(row.draft)});collection.retainedDrafts=collection.retainedDrafts.filter(row=>row.id!==id);
+    updatePromptWorkRecord(collection,'draft',id,{deleted_at:promptWorkTimestamp(collection)});closedWorkIds.add(id);notificationEpoch++;
+    if(current){
+      const next=collection.retainedDrafts.find(row=>!closedWorkIds.has(row.id)&&!promptWorkDeleted(collection,'draft',row.id));
+      collection.draft=createDraft();draftWorkCreated=false;workClosed=true;collection.workMetadata.currentId=null;ui.undo=[];ui.redo=[];ui.selected.clear();references.close();
+      if(next)activateWorkDraft(next.id);
+    }
+    changed();refresh();
+  }
+  function restoreWork(type,id){
+    if(promptAi.execution().active||sendingToComfy){toast(workText('busy'));return;}
+    if(type==='saved'){
+      if(!collection.saved.some(row=>row.id===id)||!promptWorkDeleted(collection,type,id))return;
+    }else{
+      const row=collection.archivedDrafts.find(row=>row.id===id);if(!row)return;
+      if(draftWorkCreated&&collection.retainedDrafts.length>=RETAINED_DRAFT_LIMIT){toast(tr('draftLimit'));return;}
+      if(!draftWorkCreated&&collection.retainedDrafts.length>=RETAINED_DRAFT_LIMIT){collection.draft=structuredClone(row.draft);activeWorkId=id;draftWorkCreated=true;workClosed=true;collection.workMetadata.currentId=id;}
+      else collection.retainedDrafts.push({id,draft:structuredClone(row.draft)});
+      collection.archivedDrafts=collection.archivedDrafts.filter(row=>row.id!==id);closedWorkIds.add(id);
+    }
+    updatePromptWorkRecord(collection,type,id,{deleted_at:null,restored_at:promptWorkTimestamp(collection)});changed();refresh();
+  }
+  function status() { return saveError || conflicted ? [saveError ? tr('failed', { error: saveError }) : '', conflicted ? tr('conflict') : ''].filter(Boolean).join('\n') : dirty || savePromise ? tr('saving') : tr('local'); }
+  function saveWarning() { return saveError || conflicted ? `${iconButton('save-details',tr('saveAttention'),'circle-alert','','composer-save-warning is-error',false,'aria-haspopup="dialog"')}<span class="sr-only" role="alert">${e(status())}</span>` : ''; }
+  function updateStatus() {
+    const message=status(), failed=Boolean(saveError || conflicted);
+    root?.querySelectorAll('[data-p-status]').forEach(node => {
+      node.dataset.state=failed?'error':dirty || savePromise?'saving':'saved';
+      node.setAttribute('aria-busy',String(!failed && Boolean(dirty || savePromise)));
+      node.title=workText('save')+' · '+message; node.dataset.composerTooltip=node.title;
+    });
+    root?.querySelectorAll('[data-p-save-warning]').forEach(slot => {
+      const warningMessage=failed?message:'';
+      if(slot.dataset.message!==warningMessage){slot.innerHTML=saveWarning();slot.dataset.message=warningMessage;}
+      const control=slot.querySelector('[data-p-action="save-details"]');
+      if(control){control.title=message;control.dataset.composerTooltip=message;}
+    });
+    paintExecution();
+  }
+  function paintExecution(view=promptAi.execution()) {
+    const dock=root?.querySelector('[data-p-execution]'); if(!dock)return;
+    dock.hidden=!hasCurrentWork();if(!hasCurrentWork())return;
+    const isFinal=ui.composeView==='output', draft=collection.draft;
+    paintComposerExecution(dock,{...view,title:view.active ? view.title : view.state==='failed' ? tr('executionFailed') : tr(isFinal?'finalTab':'draftTab'),detail:view.detail || tr(isFinal?'finalEditHint':draftNeedsRemix(draft)?'materialSeparateHint':'draftFinishHint'),progressLabel:tr('aiProgress')});
+    const cancel=dock.querySelector('[data-p-execution-cancel]'); cancel.hidden=!view.active; cancel.disabled=!view.canCancel; cancel.dataset.pAiAction=view.cancelAction || 'cancel'; cancel.dataset.pAiValue=view.runId;
+    for(const control of dock.querySelectorAll('[data-p-action=finalize]'))control.disabled=view.active || !composeDraftOutput(draft).positive.trim();
+  }
+  function changed() {if(draftWorkCreated&&!promptWorkDeleted(collection,'draft',activeWorkId))collection.workMetadata.currentId=activeWorkId; dirty = true; backup(); clearTimeout(timer); timer = setTimeout(() => void flush(), 550); updateStatus(); }
   async function flush() {
     clearTimeout(timer);
     if (!initialized || conflicted) return false;
@@ -46,8 +159,8 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     savePromise = (async () => {
       try {
         while (dirty) {
-          const state = structuredClone(collection), sendingRevision = revision; dirty = false;
-          try { const result = await api('state', { revision: sendingRevision, state }, 'PUT'); revision = result.revision; saveError = ''; }
+          const state = structuredClone(collection), sendingRevision = revision,assetDeletes=[...permanentSavedDeletes]; dirty = false;
+          try { const result = await api('state', { revision: sendingRevision, state,...(assetDeletes.length?{permanentSavedDeletes:assetDeletes}:{}) }, 'PUT'); revision = result.revision; saveError = '';for(const id of assetDeletes)permanentSavedDeletes.delete(id); }
           catch (error) { dirty = true; saveError = error.message; conflicted = error.status === 409; backup(); refresh(); return false; }
           backup();
         }
@@ -66,7 +179,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
         recovery = readStored(archiveKey);
         const kept = readStored(recoveryKey);
         if (kept?.dirty && kept.state) {
-          if (kept.revision === revision) { collection = kept.state; dirty = true; }
+          if (kept.revision === revision) { collection = kept.state; dirty = true;for(const id of kept.permanentSavedDeletes||[])if(typeof id==='string')permanentSavedDeletes.add(id); }
           else { recovery = kept; writeStored(archiveKey, kept); }
         }
         if (!readStored(migrationKey)) {
@@ -80,7 +193,12 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
           writeStored(migrationKey, true); // Old prototype keys remain untouched.
         }
         collection.retainedDrafts ||= [];
+        collection.archivedDrafts ||= [];
+        collection.workMetadata=normalizePromptWorkMetadata(collection.workMetadata);
+        if(collection.workMetadata.currentId)activeWorkId=collection.workMetadata.currentId;
+        if(collection.archivedDrafts.some(row=>row.id===activeWorkId)||promptWorkDeleted(collection,'draft',activeWorkId)){draftWorkCreated=false;workClosed=true;}
         collection.randomizer ||= normalizeRandomizer();
+        if(!draftWorkCreated&&draftHasContent(collection.draft))draftWorkCreated=true;
         initialized = true; loading = false; backup();
         for (const value of pendingAssets.splice(0)) openHandoff(value);
         refresh(); if (dirty) void flush();
@@ -94,18 +212,20 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
   function history() { ui.undo.push(structuredClone(collection.draft)); if (ui.undo.length > 60) ui.undo.shift(); ui.redo = []; }
   function syncHistoryButtons() { for(const key of ['undo','redo']){const control=root?.querySelector(`[data-p-action="${key}"]`);if(control)control.disabled=!ui[key].length;} }
   function setSubjectReplacement(value) {
+    if(!hasCurrentWork())return;
     const next=String(value ?? '').slice(0,SUBJECT_REPLACEMENT_LIMIT);
     if(next===(collection.draft.subjectReplacement || ''))return;
-    history();collection.draft.subjectReplacement=next;changed();syncHistoryButtons();
+    history();collection.draft.subjectReplacement=next;recordWork();changed();syncHistoryButtons();
     const field=root?.querySelector('[data-p-subject-replacement]');
     if(field && field.value!==next)field.value=next;
     const clear=root?.querySelector('[data-p-action="clear-subject-replacement"]');if(clear)clear.disabled=!next;
+    const summary=root?.querySelector('[data-p-subject-summary]');if(summary)summary.textContent=subjectReplacementSummary();
     for(const control of root?.querySelectorAll('[data-p-action="finalize"]') || [])control.textContent=tr(draftNeedsRemix(collection.draft)?(ui.composeView==='output' && collection.draft.final?'remixAgain':'remixWithAi'):(ui.composeView==='output' && collection.draft.final?'updateFinal':'useAsFinal'));
     promptAi.syncDraft({subjectChanged:true});
   }
   function syncSendButtons() {
-    root?.querySelectorAll('[data-p-action="send-final"], [data-p-action="saved-send"]').forEach(control => {
-      const item = control.dataset.pAction === 'saved-send' ? find('saved', control.dataset.pValue) : collection.draft;
+    root?.querySelectorAll('[data-p-action="send-final"], [data-p-action="saved-send"], [data-p-action="image-final"], [data-p-action="saved-image"]').forEach(control => {
+      const item = ['saved-send','saved-image'].includes(control.dataset.pAction) ? find('saved', control.dataset.pValue) : collection.draft;
       control.disabled = sendingToComfy || !item?.final?.text?.trim();
     });
   }
@@ -119,17 +239,26 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
       await destination(payload);
     } finally { sendingToComfy = false; syncSendButtons(); }
   }
-  function mutateDraft(fn) { history(); fn(); ui.selected.clear(); changed(); refresh(); }
+  function mutateDraft(fn) { if(!hasCurrentWork())return false;history(); fn();recordWork(); ui.selected.clear(); changed(); refresh();return true; }
   function refresh() {
     if (!root?.isConnected) return;
     const active = root.contains(document.activeElement) ? document.activeElement : null;
     const focusKey = active?.dataset.focus, selection = active && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
+    const navigationFocused = active?.hasAttribute?.('data-asset-navigation-toggle');
+    const navigationScroll = root.querySelector('.asset-navigation-content')?.scrollTop;
+    const draftText=root.querySelector('[data-p-scroll="draft-text"]');if(draftText?.style.height)ui.draftTextHeight=draftText.style.height;
     const scrolls = [...root.querySelectorAll('[data-p-scroll]')].map(node => [node.dataset.pScroll, node.scrollTop, node.scrollLeft]);
-    root.innerHTML = render(ui.leaf); mount(root, ui.leaf);
+    for (const detail of root.querySelectorAll('[data-p-disclosure]')) ui.disclosures[detail.dataset.pDisclosure] = detail.open;
+    root.innerHTML = render(ui.leaf); bindRoot(root, ui.leaf);
     for (const node of root.querySelectorAll('[data-p-scroll]')) { const saved = scrolls.find(([key]) => key === node.dataset.pScroll); if (saved) { node.scrollTop = saved[1]; node.scrollLeft = saved[2]; } }
+    const navigationContent = root.querySelector('.asset-navigation-content');
+    if (navigationContent && navigationScroll !== undefined) navigationContent.scrollTop = navigationScroll;
     if (focusKey) { const field = [...root.querySelectorAll('[data-focus]')].find(node => node.dataset.focus === focusKey); field?.focus({ preventScroll: true }); if (selection) try { field?.setSelectionRange(...selection); } catch {} }
+    else if (navigationFocused) root.querySelector('[data-asset-navigation-toggle]')?.focus({ preventScroll: true });
+    const nextDraftText=root.querySelector('[data-p-scroll="draft-text"]');if(nextDraftText){if(ui.draftTextHeight)nextDraftText.style.height=ui.draftTextHeight;const saved=scrolls.find(([key])=>key==='draft-text');if(saved)nextDraftText.scrollTop=saved[1];}
   }
   const button = (action, label, value = '', extra = '', disabled = false) => `<button type="button" class="button ${extra}" data-p-action="${e(action)}" data-p-value="${e(value)}" ${disabled ? 'disabled' : ''}>${label}</button>`;
+  const iconButton = (action, label, iconName, value = '', extra = '', disabled = false, attributes = '') => renderComposerIconButton({ icon:iconName, label, className:extra, disabled, attributes:`data-p-action="${e(action)}" data-p-value="${e(value)}" data-focus="${e(action+'-'+value)}" ${attributes}` });
   const empty = message => `<div class="empty-state"><p>${e(message)}</p></div>`;
   const formatLabel = format => tr(format === 'tags' ? 'tags' : 'natural');
   function go(leaf) { ui.query = ''; ui.limit = 48; ui.leaf = leaf === 'saved' ? 'saved' : 'prompt'; refresh(); }
@@ -151,11 +280,10 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
   function materialPanel() {
     const selected=collection.draft.materials||[],kind=MATERIAL_CATEGORIES.includes(ui.material)?ui.material:'styles',randomizer=collection.randomizer;
     const items=(catalog[kind]||[]).filter(matches).filter(item=>kind!=='styles'||ui.group==='all'||item.group===ui.group);
-    return `<div class="p-materials-slot" ${!materialsShown()?'inert':''}><aside id="p-materials" class="materials-panel" aria-label="${e(tr('materials'))}">
-      <header class="p-material-heading"><h2>${tr('materials')}</h2><div class="prompt-v2-toolbar">${button('randomize','⚄ '+tr('randomize'),'','small-button')}${button('random-history',tr('randomHistory')+' · '+randomizer.history.length,'','small-button')}</div></header>
-      <p class="p-material-rule" title="${e(tr('materialRule'))}">${tr('materialRule')}</p>
-      <div class="p-selected-materials" data-p-scroll="selected"><p class="p-section-label">${tr('selectedMaterials')}</p><div class="p-selected-material-chips">${selected.length?selected.map(item=>`<div class="p-selected-material ${item.enabled?'':'is-disabled'}"><label class="p-check"><input type="checkbox" data-p-material-enabled="${e(item.id)}" ${item.enabled?'checked':''}><span><small>${tr(item.sourceType)}</small>${e(item.name)}</span></label>${item.sourceType==='colors'?`<select data-p-material-strength="${e(item.id)}" aria-label="${e(item.name+' · '+tr('influence'))}">${['hint','blend','theme'].map(v=>`<option value="${v}" ${item.strength===v?'selected':''}>${tr(v)}</option>`).join('')}</select>`:''}${button('material-lock',randomizer.locks.includes(item.sourceType)?'◆':'◇',item.sourceType,'small-button').replace('<button ',`<button title="${e(tr('lockRandom'))}" aria-label="${e(tr('lockRandom')+' · '+tr(item.sourceType))}" aria-pressed="${randomizer.locks.includes(item.sourceType)}" `)}${button('material-remove','×',item.id,'small-button').replace('<button ',`<button aria-label="${e(tr('remove')+' · '+item.name)}" `)}</div>`).join(''):`<p class="muted small">${tr('selectMaterialHint')}</p>`}</div></div>
-      <div class="p-material-browser-head"><div class="p-material-kinds">${MATERIAL_CATEGORIES.map(key=>button('material',tr(key),key,`small-button ${kind===key?'primary':''}`).replace('<button ',`<button aria-pressed="${kind===key}" `)).join('')}</div><div class="p-material-category-tools"><span>${tr(kind==='styles'?'oneStyle':'oneMaterial')}</span><label class="p-check"><input type="checkbox" data-p-random-lock="${kind}" ${randomizer.locks.includes(kind)?'checked':''}>${tr('lockRandom')}</label></div>${searchTools({groups:kind==='styles'})}</div>
+    const rail=iconButton('toggle-materials',tr(materialsShown()?'hideMaterials':'showMaterials'),'chevron-right','','composer-region-rail',false,`aria-controls="p-materials" aria-expanded="${materialsShown()}" aria-pressed="${materialsShown()}"`).replace('</button>',`<span>${e(tr('materials'))}</span></button>`);
+    return `<div class="p-materials-slot">${rail}<aside id="p-materials" class="materials-panel" aria-label="${e(tr('materials'))}">
+      <header class="p-material-heading composer-panel-header"><div class="p-material-heading-label"><h2>${tr('materials')}</h2>${renderComposerIconButton({icon:'circle-help',label:tr('materialRule'),className:'p-material-help composer-control-bare',attributes:'aria-describedby="p-material-kind-help"'})}</div><div class="prompt-v2-toolbar">${iconButton('randomize',tr('randomize'),'shuffle','','composer-control-bare')}${iconButton('random-history',tr('randomHistory')+' · '+randomizer.history.length,'history','','composer-control-bare')}${iconButton('toggle-materials',tr(materialsShown()?'hideMaterials':'showMaterials'),'chevron-left','mobile','p-material-mobile-collapse composer-control-bare',false,`aria-controls="p-materials" aria-expanded="${materialsShown()}" aria-pressed="${materialsShown()}"`)}</div></header>
+      <div class="p-material-browser-head"><div class="p-material-kinds" aria-describedby="p-material-kind-help">${MATERIAL_CATEGORIES.map(key=>button('material',tr(key),key,`small-button ${kind===key?'primary':''}`).replace('<button ',`<button aria-pressed="${kind===key}" title="${e(tr(key==='styles'?'oneStyle':'oneMaterial'))}" `)).join('')}</div><span class="sr-only" id="p-material-kind-help">${tr('materialRule')}</span><div class="p-material-category-tools"><label class="p-check"><input type="checkbox" data-p-random-lock="${kind}" ${randomizer.locks.includes(kind)?'checked':''}>${tr('lockRandom')}</label></div>${searchTools({groups:kind==='styles'})}</div>
       <div class="p-material-catalog" data-p-scroll="materials"><div class="p-material-grid">${items.slice(0,ui.limit).map(item=>{const chosen=selected.find(s=>s.sourceType===kind&&s.sourceId===item.id),illustration=materialIllustration(item);return `<article class="p-material-card ${chosen?'is-selected':''}"><button type="button" class="p-material-select" data-p-action="material-toggle" data-p-value="${kind}:${e(item.id)}" aria-pressed="${!!chosen}" aria-label="${e(tr(chosen?'remove':'add')+' · '+materialName(item))}">${item.preview?`<img src="${e(item.preview)}" alt="" loading="lazy">`:illustration||((item.colors||[]).length?`<span class="p-material-swatches">${item.colors.map(hex=>`<span style="background:${e(hex)}"></span>`).join('')}</span>`:`<span class="p-material-text-example">${e(item.text)}</span>`)}<span class="p-material-card-name">${e(materialName(item))}</span><span class="p-material-selection-mark" aria-hidden="true">${chosen?'✓':'+'}</span></button><div class="p-material-card-tools">${button('preview',tr('preview'),`${kind}:${item.id}`,'small-button')}${favoriteButton(item,kind)}</div></article>`;}).join('')||empty(tr('noMatches'))}</div>${items.length>ui.limit?button('more',tr('more'),'','small-button'):''}</div>
     </aside></div>`;
   }
@@ -168,57 +296,108 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     return `<section class="output-panel p-unit-panel"><div class="panel-title"><h2>${tr('units')}</h2></div><div class="prompt-v2-toolbar">${button('unit-new', tr('newUnit'), channel, 'small-button')}${button('unit-select-all', selected.length === parsed.units.length && selected.length ? tr('clearSelection') : tr('selectAll'), '', 'small-button')}${button('clean', tr('clean'), channel, 'small-button', !parsed.units.length)}${collection.draft.authoring_format === 'tags' && parsed.units.some(u => u.kind === 'raw') ? button('split', tr('split'), channel, 'small-button') : ''}</div>${selected.length ? `<div class="prompt-v2-toolbar">${button('unit-copy', tr('copySelected'), channel, 'small-button')}${button('unit-enable', tr('enableSelected'), channel, 'small-button')}${button('unit-disable', tr('disableSelected'), channel, 'small-button')}${button('unit-delete-selected', tr('deleteSelected'), channel, 'small-button')}</div>` : ''}<div class="p-units">${parsed.units.slice(0, ui.unitLimit).map((unit, index) => `<article class="p-unit ${!unit.enabled ? 'is-disabled' : ''} ${ui.selected.has(unit.id) ? 'is-selected' : ''}" draggable="true" data-p-unit="${e(unit.id)}"><div class="p-unit-top"><input type="checkbox" data-p-select="${e(unit.id)}" ${ui.selected.has(unit.id) ? 'checked' : ''} aria-label="${e(tr('select'))} ${index + 1}"><span class="muted small">${unit.kind === 'raw' ? tr('raw') : index + 1}</span>${unit.provenance ? `<span class="p-provenance" title="${e(unit.provenance.name)}">${e(unit.provenance.name || unit.provenance.sourceType)}${unit.text !== unit.provenance.insertedText ? ` · ${tr('modified')}` : ''}</span>` : ''}<label class="p-check p-unit-enable"><input type="checkbox" data-p-enabled="${e(unit.id)}" ${unit.enabled ? 'checked' : ''}>${tr('enabled')}</label></div><p>${e(unit.text)}</p><div class="prompt-v2-toolbar">${button('unit-edit', tr('edit'), unit.id, 'small-button')}${button('unit-up', '↑', unit.id, 'small-button', index === 0).replace('<button ', `<button aria-label="${e(tr('up'))}" `)}${button('unit-down', '↓', unit.id, 'small-button', index === parsed.units.length - 1).replace('<button ', `<button aria-label="${e(tr('down'))}" `)}${unit.kind === 'tag' ? button('weight-down', '−', unit.id, 'small-button').replace('<button ', `<button aria-label="${e(tr('weightDown'))}" `) + button('weight-up', '+', unit.id, 'small-button').replace('<button ', `<button aria-label="${e(tr('weightUp'))}" `) : ''}${button('unit-delete', tr('remove'), unit.id, 'small-button')}</div></article>`).join('')}</div>${parsed.units.length > ui.unitLimit ? button('more-units', tr('more')) : ''}<p class="muted small">${tr('unitCount', { count: parsed.units.length })}</p>${parsed.diagnostics.map(key => `<p class="p-notice">${tr(key)}</p>`).join('')}</section>`;
   }
   function draftDeck() {
-    const drafts = collection.retainedDrafts || [];
-    if (!drafts.length) return '';
-    return `<section class="p-draft-deck" aria-label="${e(tr('openDrafts'))}"><div class="panel-title"><h2>${tr('openDrafts')}</h2><span class="muted small">${tr('draftsKept')}</span></div><div class="p-draft-tabs" data-p-scroll="drafts"><span class="p-draft-current">${e(collection.draft.title || tr('untitled'))} · ${tr('activeDraft')}</span>${drafts.map(item => `<div class="p-retained-entry">${button('activate-draft', e(item.draft.title || tr('untitled')), item.id, 'small-button')}${button('close-draft', '×', item.id, 'small-button').replace('<button ', `<button aria-label="${e(tr('closeWorkingDraft', { title: item.draft.title || tr('untitled') }))}" `)}</div>`).join('')}</div></section>`;
+    persistWorkTabs();
+    const drafts=[...(draftWorkCreated?[{id:activeWorkId,draft:collection.draft}]:[]),...collection.retainedDrafts],tabs=workOrder.filter(id=>!closedWorkIds.has(id)&&!promptWorkDeleted(collection,'draft',id)).map(id=>drafts.find(item=>item.id===id)).filter(Boolean);
+    const tools=`${iconButton('rename-work',tr('renameWork'),'pencil')}${iconButton('duplicate-work',tr('duplicateWork'),'copy')}${iconButton('undo',tr('undo'),'undo-2','','',!ui.undo.length)}${iconButton('redo',tr('redo'),'redo-2','','',!ui.redo.length)}${iconButton('go',tr('promptAssets'),'folder','saved')}${iconButton('analyze-reference',tr('analyzeReference'),'image')}<div class="p-ai-toolbar" data-p-ai-toolbar>${renderComposerIconButton({icon:'sliders-horizontal',label:t('promptAi.settings'),attributes:'data-p-ai-action="settings"'})}${renderComposerIconButton({icon:'history',label:t('promptAi.candidates'),attributes:'data-p-ai-action="show-results"'})}</div>${iconButton('import',tr('import'),'upload')}${iconButton('export',tr('export'),'download')}<input type="file" data-p-import accept="application/json,.json" hidden>`;
+    return renderComposerWorkbar({kind:'prompt',tabs:tabs.map(item=>({id:item.id,title:item.draft.title||tr('untitled')})),activeId:hasCurrentWork()?activeWorkId:'',newAttributes:'data-p-action="new" data-focus="new-work"',openAttributes:'data-p-action="open-work" data-focus="open-work" aria-haspopup="dialog"',tabAttributes:id=>`data-p-action="activate-draft" data-p-value="${e(id)}" data-focus="work-tab-${e(id)}"`,closeAttributes:id=>`data-p-action="close-draft" data-p-value="${e(id)}"`,titleLabel:tr('openDrafts'),toolsHtml:hasCurrentWork()?tools:''}).replace('class="composer-work-tabs"','class="composer-work-tabs" data-p-scroll="drafts"');
   }
   function sourcePanel() {
     const snapshot = collection.draft.sourceSnapshot;
     if (!snapshot) return '';
-    return `<details class="p-source-snapshot"><summary>${tr('sourceSnapshot')}</summary><p class="muted small">${tr('sourceSnapshotHelp')}</p>${['positive','negative'].filter(channel => snapshot[channel]).map(channel => `<h3>${tr(channel)}</h3><pre>${e(snapshot[channel])}</pre>`).join('')}${snapshot.reference && openSource ? button('open-source', tr('returnSource'), '', 'small-button') : ''}</details>`;
+    return `<details class="p-source-snapshot" data-p-disclosure="source"${disclosureOpen('source')}><summary data-focus="source-summary">${tr('sourceSnapshot')}${snapshot.source?`<span>${e(shortSummary(snapshot.source))}</span>`:''}</summary><p class="muted small">${tr('sourceSnapshotHelp')}</p>${['positive','negative'].filter(channel => snapshot[channel]).map(channel => `<h3>${tr(channel)}</h3><pre>${e(snapshot[channel])}</pre>`).join('')}${snapshot.reference && openSource ? button('open-source', tr('returnSource'), '', 'small-button') : ''}</details>`;
+  }
+  const disclosureOpen = key => ui.disclosures[key] ? ' open' : '';
+  const shortSummary = value => String(value || '').trim().replace(/\s+/g,' ').slice(0,90) + (String(value || '').trim().replace(/\s+/g,' ').length > 90 ? '…' : '');
+  const subjectReplacementSummary = () => collection.draft.subjectReplacement?.trim() ? shortSummary(collection.draft.subjectReplacement) : tr('optional');
+  function editingSummary() {
+    const off = current().positive.units.filter(unit => !unit.enabled).length;
+    return [formatLabel(collection.draft.authoring_format), tr(ui.editView==='blocks'?'units':'textView'), off?tr('disabledBlocks',{count:off}):''].filter(Boolean).join(' · ');
+  }
+  function editingOptions(pressed) {
+    return `<details class="p-editing-options" data-p-disclosure="editing"${disclosureOpen('editing')}><summary data-focus="editing-summary">${tr('advancedEditing')}<span>${e(editingSummary())}</span></summary><div class="p-draft-format"><label class="p-draft-format-label">${tr('draftFormat')} <select data-p-draft-format data-focus="draft-format" aria-label="${e(tr('draftFormat'))}" title="${e(tr('formatSwitchHint'))}">${['natural','tags'].map(format=>`<option value="${format}" ${format===collection.draft.authoring_format?'selected':''}>${formatLabel(format)}</option>`).join('')}</select></label><div class="prompt-v2-toolbar">${pressed('edit-view',tr('textView'),'text',ui.editView==='text')}${pressed('edit-view',tr('units'),'blocks',ui.editView==='blocks')}</div></div><p>${tr('sourceHint')}</p></details>`;
+  }
+  function selectedMaterialsPanel() {
+    const materials=collection.draft.materials||[],active=materials.filter(item=>item.enabled),randomizer=collection.randomizer;
+    return `<aside class="p-composition-materials p-selected-materials" data-p-scroll="selected" aria-labelledby="p-composition-title"><header class="p-composition-heading"><h2 id="p-composition-title">${tr('selectedMaterials')}</h2><span class="p-composition-count">${e(tr('activeMaterials',{active:active.length,total:materials.length}))}</span></header>${materials.length&&!active.length?`<p class="p-composition-status">${tr('materialsPaused')}</p>`:''}<div class="p-selected-material-chips">${materials.length?materials.map(item=>`<article class="p-selected-material ${item.enabled?'':'is-disabled'} ${item.sourceType==='colors'?'has-influence':''}"><label class="p-check"><input type="checkbox" data-p-material-enabled="${e(item.id)}" data-focus="material-enabled-${e(item.id)}" ${item.enabled?'checked':''}><span><small>${tr(item.sourceType)}</small><span class="p-composition-material-name" title="${e(item.name)}">${e(item.name)}</span></span></label><div class="p-composition-material-tools">${button('material-lock',randomizer.locks.includes(item.sourceType)?'◆':'◇',item.sourceType,'p-composition-lock').replace('<button ',`<button data-focus="material-lock-${e(item.sourceType)}" title="${e(tr('lockRandom'))}" aria-label="${e(tr('lockRandom')+' · '+tr(item.sourceType))}" aria-pressed="${randomizer.locks.includes(item.sourceType)}" `)}${iconButton('material-remove',tr('remove')+' · '+item.name,'x',item.id,'p-composition-remove')}</div>${item.sourceType==='colors'?`<label class="p-composition-influence"><span>${tr('influence')}</span><select data-p-material-strength="${e(item.id)}" data-focus="material-strength-${e(item.id)}" aria-label="${e(item.name+' · '+tr('influence'))}">${['hint','blend','theme'].map(value=>`<option value="${value}" ${item.strength===value?'selected':''}>${tr(value)}</option>`).join('')}</select></label>`:''}</article>`).join(''):`<p class="p-composition-empty">${tr('selectMaterialHint')}</p>`}</div></aside>`;
   }
   function subjectReplacementPanel() {
     const value=collection.draft.subjectReplacement || '';
-    return `<section class="p-subject-replacement" aria-labelledby="p-subject-replacement-label"><div><label id="p-subject-replacement-label" for="p-subject-replacement">${tr('subjectReplacement')}</label>${button('clear-subject-replacement',tr('clearSubjectReplacement'),'','small-button',!value)}</div><textarea id="p-subject-replacement" data-p-subject-replacement data-focus="subject-replacement" rows="2" maxlength="${SUBJECT_REPLACEMENT_LIMIT}" placeholder="${e(tr('subjectReplacementPlaceholder'))}" aria-describedby="p-subject-replacement-help">${e(value)}</textarea><p id="p-subject-replacement-help">${tr('subjectReplacementHelp')}</p></section>`;
+    return `<details class="p-subject-options" data-p-disclosure="subject"${disclosureOpen('subject')}><summary data-focus="subject-summary">${tr('subjectReplacement')}<span data-p-subject-summary>${e(subjectReplacementSummary())}</span></summary><section class="p-subject-replacement" aria-labelledby="p-subject-replacement-label"><div><label id="p-subject-replacement-label" for="p-subject-replacement">${tr('subjectReplacement')}</label>${button('clear-subject-replacement',tr('clearSubjectReplacement'),'','small-button',!value)}</div><textarea id="p-subject-replacement" data-p-subject-replacement data-focus="subject-replacement" rows="2" maxlength="${SUBJECT_REPLACEMENT_LIMIT}" placeholder="${e(tr('subjectReplacementPlaceholder'))}" aria-describedby="p-subject-replacement-help">${e(value)}</textarea><p id="p-subject-replacement-help">${tr('subjectReplacementHelp')}</p></section></details>`;
   }
   function outputPanel() {
     const draft=collection.draft, final=draft.final;
     return `<section class="p-final-body" data-p-scroll="output">${final ? `${finalIsStale(draft)?`<p class="p-notice" role="status">${tr('finalStale')}</p>`:''}<label class="prompt-field"><span>${tr('finalPrompt')} · ${formatLabel(final.authoring_format)}</span><textarea data-p-final data-focus="final" rows="12" maxlength="262144" spellcheck="false">${e(final.text)}</textarea></label>` : `<div class="p-final-empty"><h3>${tr('finalEmptyTitle')}</h3><p>${tr('finalEmptyHelp')}</p>${button('finalize',tr(draftNeedsRemix(draft)?'remixWithAi':'useAsFinal'),'','primary',!composeDraftOutput(draft).positive.trim())}</div>`}</section>`;
   }
-  const materialsShown = () => ui.materialsOpen ?? (globalThis.window?.matchMedia?.('(min-width: 1000px)')?.matches ?? true);
+  const materialsShown = () => ui.materialsOpen;
+  function materialDivider() {
+    const shown=materialsShown();
+    return `<div class="composer-region-divider p-material-divider" data-p-material-divider><div class="composer-region-resize" data-p-materials-resize role="separator" tabindex="${shown?'0':'-1'}" aria-orientation="vertical" aria-label="${e(tr('resizeMaterials'))}" aria-controls="p-materials" aria-disabled="${!shown}"></div>${iconButton('toggle-materials',tr(shown?'hideMaterials':'showMaterials'),shown?'chevron-left':'chevron-right','','composer-region-collapse',false,`aria-controls="p-materials" aria-expanded="${shown}" aria-pressed="${shown}"`)}</div>`;
+  }
   function compose() {
     const draft=collection.draft, isFinal=ui.composeView==='output', output=composeDraftOutput(draft);
     const pressed=(action,label,value,active,extra='')=>button(action,label,value,`small-button ${active?'primary':''} ${extra}`).replace('<button ',`<button data-focus="${action}-${value}" aria-pressed="${active}" `);
     return `<section class="p-compose" data-p-compose>
-      <div class="p-compose-toolbar" aria-label="${e(tr('composeActions'))}"><div class="prompt-v2-toolbar">${button('new',tr('newDraft'),'','small-button')}${pressed('toggle-materials',tr(materialsShown()?'hideMaterials':'showMaterials')+' · '+(draft.materials||[]).length,'',materialsShown(),'p-material-toggle').replace('<button ', '<button aria-controls="p-materials" ')}${button('undo',tr('undo'),'','small-button',!ui.undo.length)}${button('redo',tr('redo'),'','small-button',!ui.redo.length)}</div><div class="prompt-v2-toolbar">${button('go',tr('promptAssets'),'saved','small-button')}${button('analyze-reference',tr('analyzeReference'),'','small-button')}${promptAi.renderToolbar()}</div></div>
+      ${draftDeck()}
       <div class="p-compose-body" data-p-scroll="compose">
-      ${draftDeck()}${promptAi.render({collapsed:!!output.positive.trim()})}
 
       <div class="p-compose-grid" data-compose-view="${ui.composeView}" data-materials="${materialsShown()?'open':'closed'}">
         ${materialPanel()}
+        ${materialDivider()}
         <section class="editor-panel p-compose-editor" aria-label="${e(tr('draftEditor'))}">
           <div class="p-editor-header"><input class="prompt-v2-title" data-p-draft="title" data-focus="title" value="${e(draft.title)}" maxlength="160" placeholder="${e(tr('promptTitle'))}" aria-label="${e(tr('title'))}">
             <div class="p-editor-controls"><div class="p-compose-tabs" role="tablist" aria-label="${e(tr('draftAndFinal'))}">${[['edit','draftTab'],['output','finalTab']].map(([key,label])=>button('compose-view',tr(label),key,`small-button ${ui.composeView===key?'primary':''}`).replace('<button ',`<button role="tab" id="p-tab-${key}" aria-controls="p-compose-pane" aria-selected="${ui.composeView===key}" tabindex="${ui.composeView===key?'0':'-1'}" data-focus="compose-view-${key}" `)).join('')}</div>${isFinal?'':promptAi.renderDraftTools()}</div>
           </div>
-          <div id="p-compose-pane" role="tabpanel" aria-labelledby="p-tab-${ui.composeView}" class="p-active-pane">
-            ${isFinal?outputPanel():`<div class="p-draft-body" data-p-scroll="editor"><div class="p-draft-format"><label class="p-draft-format-label">${tr('draftFormat')} <select data-p-draft-format aria-label="${e(tr('draftFormat'))}" title="${e(tr('formatSwitchHint'))}">${['natural','tags'].map(format=>`<option value="${format}" ${format===draft.authoring_format?'selected':''}>${formatLabel(format)}</option>`).join('')}</select></label><div class="prompt-v2-toolbar">${pressed('edit-view',tr('textView'),'text',ui.editView==='text')}${pressed('edit-view',tr('units'),'blocks',ui.editView==='blocks')}</div></div>${sourcePanel()}${subjectReplacementPanel()}${ui.editView==='blocks'?unitBoard():`<label class="prompt-field p-main-draft"><span>${tr('draftText')}</span><textarea id="p-positive" data-p-source="positive" data-focus="positive" rows="10" maxlength="262144" spellcheck="false" placeholder="${e(tr('draftPlaceholder'))}">${e(renderPrompt(current().positive))}</textarea></label>`}${(draft.materials||[]).some(m=>m.enabled)?`<details class="p-combination-preview"><summary>${tr('combinedPreview')}</summary><pre>${e(output.positive)}</pre></details>`:''}</div>`}
-          </div>
-          <footer class="p-editor-actions"><span class="muted small">${isFinal?tr('finalEditHint'):tr('materialSeparateHint')}</span><div class="prompt-v2-toolbar">${button('copy-current',tr(isFinal?'copyFinal':'copyDraft'),'','small-button',isFinal?!draft.final:!draftOutput(draft).positive.trim())}${button('save-current',tr(isFinal?'saveFinal':'saveDraft'),'','small-button',isFinal?!draft.final:!output.positive.trim())}${isFinal && typeof openImagePrompt === 'function' ? button('image-final',tr('createImage'),'','small-button',sendingToComfy || !draft.final?.text?.trim()) : ''}${isFinal && typeof openComfyPrompt === 'function' ? button('send-final',tr('sendToComfy'),'','small-button',sendingToComfy || !draft.final?.text?.trim()) : ''}${!isFinal?button('finalize',tr(draftNeedsRemix(draft)?'remixWithAi':'useAsFinal'),'','primary small-button',!output.positive.trim()):draft.final?button('finalize',tr(draftNeedsRemix(draft)?'remixAgain':'updateFinal'),'','small-button',!output.positive.trim()):''}</div></footer>
+          <div class="p-editor-workarea" data-p-scroll="workarea"><div class="p-editor-writing" data-p-scroll="writing"><div class="p-compose-assistance"><p class="p-compose-guide">${tr('simpleComposeGuide')}</p>${promptAi.render({collapsed:!!output.positive.trim()})}</div>
+            <div id="p-compose-pane" role="tabpanel" aria-labelledby="p-tab-${ui.composeView}" class="p-active-pane">
+              ${isFinal?outputPanel():`<div class="p-draft-body" data-p-scroll="editor">${sourcePanel()}${ui.editView==='blocks'?unitBoard():`<label class="prompt-field p-main-draft"><span>${tr('draftText')}</span><textarea id="p-positive" data-p-source="positive" data-focus="positive" data-p-scroll="draft-text" rows="9" maxlength="262144" spellcheck="false" placeholder="${e(tr('draftPlaceholder'))}">${e(renderPrompt(current().positive))}</textarea></label>`}<section class="p-draft-tools" aria-label="${e(tr('draftTools'))}">${editingOptions(pressed)}${subjectReplacementPanel()}${(draft.materials||[]).some(m=>m.enabled)?`<details class="p-combination-preview" data-p-disclosure="combination"${disclosureOpen('combination')}><summary data-focus="combination-summary">${tr('combinedPreview')}</summary><pre>${e(output.positive)}</pre></details>`:''}</section></div>`}
+            </div>
+          </div>${selectedMaterialsPanel()}</div>
+
         </section>
       </div>
       </div>
+      ${renderComposerExecution({label:tr('composeActions'),attributes:'data-p-execution',actions:`<button type="button" class="button" data-p-ai-action="cancel" data-p-execution-cancel hidden>${tr('cancel')}</button><div class="p-editor-actions"><span class="composer-save-warning-slot" data-p-save-warning>${saveWarning()}</span>${iconButton('copy-current',tr(isFinal?'copyFinal':'copyDraft'),'copy','','',isFinal?!draft.final:!draftOutput(draft).positive.trim())}${iconButton('save-current',workText('save'),'save','','',isFinal?!draft.final:!output.positive.trim(),'data-p-status aria-busy="false"')}${isFinal && typeof openImagePrompt === 'function' ? button('image-final',tr('createImage'),'','primary small-button',sendingToComfy || !draft.final?.text?.trim()) : ''}${isFinal && typeof openComfyPrompt === 'function' ? iconButton('send-final',tr('sendToComfy'),'workflow','','',sendingToComfy || !draft.final?.text?.trim()) : ''}${!isFinal?button('finalize',tr(draftNeedsRemix(draft)?'remixWithAi':'useAsFinal'),'','primary small-button',!output.positive.trim()):draft.final?button('finalize',tr(draftNeedsRemix(draft)?'remixAgain':'updateFinal'),'','small-button',!output.positive.trim()):''}</div>`})}
     </section>`;
   }
   const savedShowsFinal = item => (item.savedView || (item.final ? 'final' : 'draft')) === 'final' && !!item.final;
   const savedText = item => savedShowsFinal(item) ? item.final.text : draftOutput(item).positive;
   function browse() {
-    const items=collection.saved.filter(matches);
-    return `<section class="p-saved-workspace"><div class="panel-title"><div><h2>${tr('promptAssets')}</h2><p class="muted small">${tr('savedWorkspaceHelp')}</p></div>${button('go',tr('openComposer'),'prompt','small-button')}</div>${searchTools({formats:true})}<p class="results-meta">${tr('results',{count:items.length})}</p><div class="prompt-v2-grid">${items.slice(0,ui.limit).map(item=>`<article class="prompt-v2-card" data-p-saved="${e(item.id)}"><div class="p-card-heading"><div><small class="muted">${tr(savedShowsFinal(item)?'finalTab':'draftTab')} · ${formatLabel(savedShowsFinal(item)?item.final.authoring_format:item.authoring_format)}</small><h3>${e(item.title||tr('untitled'))}</h3></div>${favoriteButton(item,'saved')}</div><p class="prompt-v2-preview p-clamp">${e(savedText(item))}</p><p class="muted small">${tr('selectedCount',{count:(item.materials||[]).length})}</p><div class="prompt-v2-toolbar">${button('saved-open',tr('open'),item.id,'small-button')}${button('saved-copy',tr('copy'),item.id,'small-button',!savedText(item).trim())}${button('saved-details',tr('assetDetails'),item.id,'small-button')}${savedShowsFinal(item) && typeof openImagePrompt === 'function' ? button('saved-image',tr('createImage'),item.id,'small-button',sendingToComfy || !item.final.text?.trim()) : ''}${savedShowsFinal(item) && typeof openComfyPrompt === 'function' ? button('saved-send',tr('sendToComfy'),item.id,'small-button',sendingToComfy || !item.final.text?.trim()) : ''}${button('delete',tr('remove'),'saved:'+item.id,'small-button danger')}</div></article>`).join('')||empty(tr(collection.saved.length?'noMatches':'emptySaved'))}</div>${items.length>ui.limit?button('more',tr('more')):''}</section>`;
+    const items = collection.saved.filter(matches);
+    const navigationItem = (value, label, count) => `<button type="button" class="p-saved-scope${ui.favorites === (value === 'favorites') ? ' is-active' : ''}" data-asset-navigation-item data-p-action="saved-scope" data-p-value="${value}" data-focus="saved-scope-${value}" aria-pressed="${ui.favorites === (value === 'favorites')}"><span>${e(label)}</span><span>${count}</span></button>`;
+    const content = `<nav aria-label="${e(tr('promptAssets'))}">${navigationItem('all', tr('allPrompts'), collection.saved.length)}${navigationItem('favorites', tr('favorites'), collection.saved.filter(item => item.favorite || collection.favorites.includes(item.id)).length)}</nav>`;
+    const actions = renderAssetNavigationActions({
+      primary: button('go', tr('openComposer'), 'prompt', 'small-button'),
+      tools: `${button('import', tr('import'), '', 'small-button')}${button('export', tr('export'), '', 'small-button')}`,
+      accessory: '<input type="file" data-p-import accept="application/json,.json" hidden>',
+    });
+    return `<section class="p-saved-workspace" ${savedNavigation.layoutAttributes()}>
+      ${savedNavigation.render({ id: 'prompts-navigation', label: tr('promptAssets'), content, actions, icon, escapeHtml: e })}
+      <div class="p-saved-results" data-asset-list-region="prompts">
+        <div class="asset-browse-controls"><div class="asset-library-toolbar"><label class="search-field">${icon('search')}<input type="search" data-p-field="query" data-focus="query" value="${e(ui.query)}" placeholder="${e(tr('search'))}" aria-label="${e(tr('search'))}"></label></div><div class="asset-library-filters"><label><span>${tr('format')}</span><select data-p-field="format" data-focus="saved-format" aria-label="${e(tr('format'))}">${[['all', tr('allFormats')], ['natural', tr('natural')], ['tags', tr('tags')]].map(([key, label]) => `<option value="${key}" ${ui.format === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label></div></div>
+        <div class="p-saved-scroll asset-library-scroll" data-p-scroll="saved-results"><div class="prompt-v2-grid">${items.slice(0,ui.limit).map(item=>`<article class="prompt-v2-card" data-p-saved="${e(item.id)}"><div class="p-card-heading"><div><small class="muted">${tr(savedShowsFinal(item)?'finalTab':'draftTab')} · ${formatLabel(savedShowsFinal(item)?item.final.authoring_format:item.authoring_format)}</small><h3>${e(item.title||tr('untitled'))}</h3></div>${favoriteButton(item,'saved')}</div><p class="prompt-v2-preview p-clamp">${e(savedText(item))}</p><p class="muted small">${tr('selectedCount',{count:(item.materials||[]).length})}</p><div class="prompt-v2-toolbar">${button('saved-open',tr('open'),item.id,'small-button')}${button('saved-copy',tr('copy'),item.id,'small-button',!savedText(item).trim())}${button('saved-details',tr('assetDetails'),item.id,'small-button')}${savedShowsFinal(item) && typeof openImagePrompt === 'function' ? button('saved-image',tr('createImage'),item.id,'small-button',sendingToComfy || !item.final.text?.trim()) : ''}${savedShowsFinal(item) && typeof openComfyPrompt === 'function' ? button('saved-send',tr('sendToComfy'),item.id,'small-button',sendingToComfy || !item.final.text?.trim()) : ''}${button('delete',tr('remove'),'saved:'+item.id,'small-button danger')}</div></article>`).join('')||empty(tr(collection.saved.length?'noMatches':'emptySaved'))}</div></div>
+        <footer class="asset-list-footer"><p class="results-meta" role="status" aria-live="polite">${tr('results', { count: items.length })}</p><div class="asset-list-pagination">${items.length > ui.limit ? button('more', tr('more')) : ''}</div></footer>
+      </div>
+    </section>`;
   }
   function find(kind, id) { return kind === 'scratch' ? collection.boards.flatMap(b => b.cards).find(c => c.id === id) : (catalog[kind] || collection[kind] || []).find(item => item.id === id); }
   function findValue(value) { const colon = value.indexOf(':'); const kind = value.slice(0, colon), id = value.slice(colon + 1); return { kind, item: find(kind, id) }; }
   function dialog() {
     const confirm = ui.confirm, ed = ui.editor, preview = ui.preview;
+    if(ui.saveDetails && (saveError || conflicted))return `<dialog class="about-dialog p-dialog composer-work-dialog" data-p-dialog aria-labelledby="p-save-error-title"><div class="panel-title"><h2 id="p-save-error-title">${tr('saveAttention')}</h2>${iconButton('cancel',tr('close'),'x')}</div>${saveError?`<pre class="composer-save-error-detail" data-p-save-error-detail>${e(tr('failed',{error:saveError}))}</pre>`:''}${conflicted?`<p>${tr('conflict')}</p>`:''}<div class="dialog-actions">${button('export',tr('exportRecovery'))}${button(conflicted?'merge-current':'retry',tr(conflicted?'recover':'retry'),'','primary')}</div></dialog>`;
+    if(ui.workPicker){
+      const query=ui.workQuery.toLocaleLowerCase(),busy=promptAi.execution().active||sendingToComfy;
+      const drafts=[...(draftWorkCreated?[{id:activeWorkId,draft:collection.draft}]:[]),...collection.retainedDrafts,...collection.archivedDrafts.map(row=>({...row,archived:true}))];
+      const deletedCount=collection.archivedDrafts.length+collection.saved.filter(row=>promptWorkDeleted(collection,'saved',row.id)).length;
+      const matches=(row,type,title)=>Boolean(row.archived||promptWorkDeleted(collection,type,row.id))===ui.workDeleted&&title.toLocaleLowerCase().includes(query);
+      const draftRows=drafts.filter(row=>matches(row,'draft',row.draft.title||tr('untitled'))),savedRows=collection.saved.filter(row=>matches(row,'saved',row.title||tr('untitled')));
+      const rowMarkup=(row,type)=>{
+        const record=promptWorkRecord(collection,type,row.id),deleted=Boolean(row.archived||record.deleted_at),stamp=deleted?record.deleted_at:record.updated_at||(type==='saved'?row.updated_at:'');
+        return renderSavedWorkRow({id:type+':'+row.id,title:type==='draft'?row.draft.title:row.title,saveKind:record.saveKind,date:stamp?new Date(stamp).toLocaleString(getLocale()):'',deleted,disabled:busy,detail:tr(type==='draft'?'workingDrafts':'promptAssets'),openAttributes:`data-p-action="${type==='draft'?'activate-draft':'saved-open'}" data-p-value="${e(row.id)}"`,deleteAttributes:`data-p-action="delete-work" data-p-value="${e(type+':'+row.id)}"`,restoreAttributes:`data-p-action="restore-work" data-p-value="${e(type+':'+row.id)}"`});
+      };
+      const rows=[...draftRows.map(row=>({row,type:'draft'})),...savedRows.map(row=>({row,type:'saved'}))].sort((a,b)=>{const stamp=value=>{const record=promptWorkRecord(collection,value.type,value.row.id);return record.deleted_at||record.updated_at||value.row.updated_at||'';};return stamp(b).localeCompare(stamp(a));});
+      return `<dialog class="about-dialog p-dialog composer-work-dialog composer-saved-work-dialog" data-p-dialog aria-labelledby="p-open-work-title"><div class="composer-saved-work-body"><header><h2 id="p-open-work-title">${e(workText('open'))}</h2>${iconButton('cancel',workText('cancel'),'x')}</header><label class="composer-saved-work-search">${icon('search')}<input type="search" data-p-work-query data-focus="work-query" value="${e(ui.workQuery)}" placeholder="${e(workText('search'))}" aria-label="${e(workText('search'))}" autofocus></label>${renderSavedWorkControls({showDeleted:ui.workDeleted,count:deletedCount,attributes:'data-p-action="toggle-deleted-work"'})}<div class="composer-work-dialog-list">${rows.map(({row,type})=>rowMarkup(row,type)).join('')||`<p class="composer-saved-work-empty">${e(workText(query?'noMatches':ui.workDeleted?'noDeleted':'empty'))}</p>`}</div></div></dialog>`;
+    }
+    if(ui.workName!==null)return `<dialog class="about-dialog p-dialog composer-work-dialog" data-p-dialog aria-labelledby="p-work-name-title"><h2 id="p-work-name-title">${tr('renameWork')}</h2><label class="prompt-field">${tr('title')}<input data-p-work-name maxlength="160" value="${e(ui.workName)}" autofocus></label><div class="dialog-actions">${button('cancel',tr('cancel'))}${button('confirm-work-name',tr('save'),'','primary')}</div></dialog>`;
     if(ui.randomHistory)return randomHistoryDialog();
     if (confirm) return `<dialog class="about-dialog p-dialog" data-p-dialog><h2>${e(confirm.title)}</h2><p>${e(confirm.message)}</p><div class="dialog-actions">${button('cancel', tr('cancel'))}${button('confirm', tr('confirm'), '', 'primary')}</div></dialog>`;
     if (ed?.kind === 'saved-details') return `<dialog class="about-dialog p-dialog" data-p-dialog><h2>${tr('assetDetails')}</h2><p class="muted small">${tr('assetDetailsHelp')}</p><label class="prompt-field">${tr('title')}<input data-p-edit="title" value="${e(ed.title)}" maxlength="160" autofocus></label><label class="prompt-field">${tr('keywords')}<input data-p-edit="tags" value="${e(ed.tags || '')}" maxlength="2000"></label><div class="dialog-actions">${button('cancel',tr('cancel'))}${button('editor-save',tr('save'),'','primary')}</div></dialog>`;
@@ -233,17 +412,19 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
   function render(nextLeaf = ui.leaf) {
     if (nextLeaf) ui.leaf = nextLeaf === 'saved' ? 'saved' : 'prompt';
     if (loading || !initialized) return `<div class="prompt-v2">${empty(loading ? tr('loading') : saveError)}${!loading ? button('retry', tr('retry')) : ''}</div>`;
-    return `<div class="prompt-v2 p-workspace"><div class="p-topbar"><p class="p-save-status ${saveError ? 'is-error' : ''}" data-p-status role="status">${e(status())}</p><div class="prompt-v2-toolbar">${button('import', tr('import'), '', 'small-button')}${button('export', tr('export'), '', 'small-button')}<input type="file" data-p-import accept="application/json,.json" hidden></div></div>${saveError ? `<div class="prompt-v2-toolbar">${button(conflicted ? 'merge-current' : 'retry', tr(conflicted ? 'recover' : 'retry'))}${button('export', tr('exportRecovery'))}</div>` : ''}${recovery ? `<aside class="p-notice"><p>${tr('recovery')}</p><div class="prompt-v2-toolbar">${button('recover', tr('recover'))}${button('export-recovery', tr('exportRecovery'))}${button('dismiss-recovery', tr('dismissRecovery'))}</div></aside>` : ''}${ui.leaf === 'prompt' ? compose() : browse()}${dialog()}</div>`;
+    return `<div class="prompt-v2 p-workspace">${saveError ? `<div class="prompt-v2-toolbar">${ui.leaf==='saved'?`<span class="composer-save-warning-slot" data-p-save-warning>${saveWarning()}</span>`:''}${button(conflicted ? 'merge-current' : 'retry', tr(conflicted ? 'recover' : 'retry'))}${button('export', tr('exportRecovery'))}</div>` : ''}${recovery ? `<aside class="p-notice"><p>${tr('recovery')}</p><div class="prompt-v2-toolbar">${button('recover', tr('recover'))}${button('export-recovery', tr('exportRecovery'))}${button('dismiss-recovery', tr('dismissRecovery'))}</div></aside>` : ''}${ui.leaf === 'prompt' ? hasCurrentWork()?compose():startPage() : browse()}${dialog()}</div>`;
   }
+  function startPage(){return `<div class="p-empty-workspace">${draftDeck()}${renderComposerStart({kind:'prompt',openAttributes:'data-p-action="open-work" aria-haspopup="dialog"',choices:[{label:composerStartText('writePrompt'),description:composerStartText('writePromptHelp'),icon:'pencil',attributes:'data-p-action="new"'},{label:composerStartText('imagePrompt'),description:composerStartText('imagePromptHelp'),icon:'image',attributes:'data-p-action="analyze-reference"'}]})}</div>`;}
   function ask(title, message, apply, values = {}) { ui.preview = null; ui.editor = null; ui.confirm = { title: tr(title, values), message: tr(message, values), apply }; refresh(); }
   function replaceDraft(draft) {
-    const apply = () => { mutateDraft(() => { collection.draft = structuredClone(draft); }); go('prompt'); };
+    const apply = () => { mutateDraft(() => { collection.draft = structuredClone(draft); ui.composeView='edit'; ui.editView='text'; }); go('prompt'); };
     if (draftHasContent(collection.draft)) ask('replaceTitle', 'replaceHelp', apply); else apply();
   }
   function openHandoff(value) {
     try {
       const next = openImportedDraft(collection, value);
-      if (next !== collection) { collection = next; ui.undo = []; ui.redo = []; ui.selected.clear(); changed(); }
+      if (next !== collection) { adoptWorkCollection(next); ui.undo = []; ui.redo = []; ui.selected.clear(); ui.composeView = 'edit'; ui.editView = 'text'; changed(); }
+      else if(!hasCurrentWork()){draftWorkCreated=true;workClosed=false;closedWorkIds.delete(activeWorkId);changed();}
       ui.leaf = 'prompt'; refresh(); return true;
     } catch (error) { toast(error.code === 'draft_limit' ? tr('draftLimit') : error.message); return false; }
   }
@@ -267,7 +448,18 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     if (!value) return; ui.preview = null;
     mutateDraft(() => { current()[ui.target] = insertMaterial(current()[ui.target], value, { position: ui.position, sourceType: kind, sourceId: item.id, name: item.name || item.title }); });
   }
-  async function copy(value) { try { await navigator.clipboard.writeText(value); toast(tr('copied')); } catch { toast(tr('copyFailed')); } }
+  const notificationContext = () => ({ root, epoch: notificationEpoch, workId: activeWorkId, leaf: ui.leaf });
+  const notificationCurrent = context => root === context.root && context.root?.isConnected && notificationEpoch === context.epoch && activeWorkId === context.workId && ui.leaf === context.leaf;
+  async function copy(value) {
+    const context = notificationContext();
+    try { await navigator.clipboard.writeText(value); if (notificationCurrent(context)) toast(tr('copied'), { kind: 'success' }); }
+    catch { if (notificationCurrent(context)) toast(tr('copyFailed'), { kind: 'error' }); }
+  }
+  async function saveManually() {
+    const context = notificationContext(), saved = await flush();
+    if (notificationCurrent(context)) toast(saved ? tr('savedNotice') : saveError ? tr('failed', { error: saveError }) : tr('conflict'), { kind: saved ? 'success' : 'error' });
+    return saved;
+  }
   const combined = output => [output.positive, output.negative ? `Negative prompt: ${output.negative}` : ''].filter(Boolean).join('\n\n');
   function download(document, name = 'awiw-prompts.json') {
     const link = window.document.createElement('a'), url = URL.createObjectURL(new Blob([JSON.stringify(document, null, 2)], { type: 'application/json' }));
@@ -279,11 +471,11 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
   }
   async function saveEditor() {
     const ed = ui.editor;
-    if (!ed || (ed.kind !== 'unit' && !ed.title.trim()) || (!['board','saved-details'].includes(ed.kind) && !ed.content.trim() && !(ed.kind === 'saved' && ed.negative.trim()))) { toast(tr('required')); return; }
+    if (!ed || (ed.kind !== 'unit' && !ed.title.trim()) || (!['board','saved-details'].includes(ed.kind) && !ed.content.trim() && !(ed.kind === 'saved' && ed.negative.trim()))) { toast(tr('required'), { kind: 'error' }); return; }
     const keywords = [...new Set((ed.tags || '').split(',').map(v => v.trim()).filter(Boolean))];
-    if (keywords.length > 64 || keywords.some(tag => tag.length > 80)) { toast(tr('required')); return; }
+    if (keywords.length > 64 || keywords.some(tag => tag.length > 80)) { toast(tr('required'), { kind: 'error' }); return; }
     if (ed.kind === 'board') { const existing = collection.boards.find(b => b.id === ed.id); if (existing) existing.name = ed.title.trim(); else { const board = { id: uid(), name: ed.title.trim(), cards: [] }; collection.boards.push(board); ui.board = board.id; } }
-    if (ed.kind === 'unit') { history(); const unit = current()[ui.unitChannel].units.find(unit => unit.id === ed.id); if (unit) unit.text = ed.content; }
+    if (ed.kind === 'unit') { if(!hasCurrentWork())return;history(); const unit = current()[ui.unitChannel].units.find(unit => unit.id === ed.id); if (unit) {unit.text = ed.content;recordWork();} }
     if (ed.kind === 'library' || ed.kind === 'scratch') {
       const existing = find(ed.kind, ed.id), value = { id: ed.id || uid(), title: ed.title.trim(), authoring_format: ed.authoring_format, tags: keywords, favorite: existing?.favorite || false, updated_at: new Date().toISOString() };
       if (ed.kind === 'library') { value.text = ed.content; if (existing) Object.assign(existing, value); else collection.library.unshift(value); }
@@ -299,31 +491,64 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
       if (renderPrompt(variant.positive) !== ed.content) variant.positive = reconcileEnabledPrompt(variant.positive, ed.content);
       if (renderPrompt(variant.negative) !== ed.negative) variant.negative = reconcileEnabledPrompt(variant.negative, ed.negative);
     }
-    ui.editor = null; changed(); refresh(); if (await flush()) toast(tr('savedNotice'));
+    ui.editor = null; changed(); refresh(); await saveManually();
   }
   async function importDocument(document, token) {
     const result = await api('import', { document, ...(token ? { token } : {}) });
-    collection = result.state; revision = result.revision; dirty = false; conflicted = false; saveError = ''; recovery = null; writeStored(archiveKey, null); ui.undo = []; ui.redo = []; backup(); refresh();
-    toast(tr(result.alreadyImported ? 'alreadyImported' : 'imported', { count: result.imported }));
+    const previousId=activeWorkId;
+    collection = result.state;collection.archivedDrafts ||= [];collection.workMetadata=normalizePromptWorkMetadata(collection.workMetadata);if(collection.workMetadata.currentId)activeWorkId=collection.workMetadata.currentId;if(collection.archivedDrafts.some(row=>row.id===activeWorkId)||promptWorkDeleted(collection,'draft',activeWorkId)){draftWorkCreated=false;workClosed=true;}else if(collection.workMetadata.currentId&&activeWorkId!==previousId){draftWorkCreated=true;workClosed=false;closedWorkIds.delete(activeWorkId);}revision = result.revision; dirty = false; conflicted = false; saveError = ''; recovery = null; writeStored(archiveKey, null); ui.undo = []; ui.redo = []; ui.saveDetails=false;
+    if(permanentSavedDeletes.size){collection.saved=collection.saved.filter(row=>!permanentSavedDeletes.has(row.id));collection.workMetadata.rows=collection.workMetadata.rows.filter(row=>row.type!=='saved'||!permanentSavedDeletes.has(row.id));changed();}else backup();refresh();
+    toast(tr(result.alreadyImported ? 'alreadyImported' : 'imported', { count: result.imported }), { kind: result.alreadyImported ? 'info' : 'success' });
   }
   function syncMaterials() {
-    const shown=materialsShown(), grid=root?.querySelector('.p-compose-grid'), slot=root?.querySelector('.p-materials-slot'), control=root?.querySelector('[data-p-action="toggle-materials"]');
+    const shown=materialsShown(), grid=root?.querySelector('.p-compose-grid'), panel=root?.querySelector('#p-materials');
     if (!grid) { refresh(); return; }
+    const focused=document.activeElement;
+    const focusLeavesMaterials=(!shown&&panel?.contains(focused))||(shown&&focused?.classList.contains('composer-region-rail'));
     grid.dataset.materials=shown?'open':'closed';
-    if(slot)slot.inert=!shown;
-    if(control){control.setAttribute('aria-pressed',String(shown));control.setAttribute('aria-expanded',String(shown));control.textContent=tr(shown?'hideMaterials':'showMaterials')+' · '+(collection.draft.materials||[]).length;}
+    for(const control of root?.querySelectorAll('[data-p-action="toggle-materials"]') || []) {
+      const label=tr(shown?'hideMaterials':'showMaterials');
+      control.setAttribute('aria-pressed',String(shown));control.setAttribute('aria-expanded',String(shown));control.setAttribute('aria-label',label);control.setAttribute('title',label);control.dataset.composerTooltip=label;
+      if(control.classList.contains('composer-region-collapse'))control.querySelector('img')?.setAttribute('src',`/public/icons/${shown?'chevron-left':'chevron-right'}.svg`);
+    }
+    if(focusLeavesMaterials){
+      const compact=root.ownerDocument.defaultView.innerWidth<1000;
+      const target=compact?grid.querySelector(shown?'.p-material-heading [data-p-action="randomize"]':'.p-materials-slot > .composer-region-rail'):grid.querySelector('.composer-region-collapse');
+      target?.focus({preventScroll:true});
+    }
+    splitters?.refresh();
+  }
+  function revealEditingField(field) {
+    let detail = field?.closest?.('details[data-p-disclosure]');
+    while (detail) { detail.open = true; ui.disclosures[detail.dataset.pDisclosure] = true; detail = detail.parentElement?.closest?.('details[data-p-disclosure]'); }
+    field?.focus?.({preventScroll:true});
   }
   async function saveCurrent() {
     const draft=collection.draft, text=ui.composeView==='output'?draft.final?.text:composeDraftOutput(draft).positive;
-    if (!text?.trim()) {toast(tr('writeFirst'));return;}
-    const existing=collection.saved.find(item=>item.id===draft.savedId), id=existing?.id||uid();
+    if (!text?.trim()) {toast(tr('writeFirst'), { kind: 'error' });return;}
+    const existing=collection.saved.find(item=>item.id===draft.savedId&&!promptWorkDeleted(collection,'saved',item.id)), id=existing?.id||uid();
     draft.savedId=id;draft.savedView=ui.composeView==='output'?'final':'draft';
     const record={...structuredClone(draft),id,title:draft.title.trim()||tr('untitled'),tags:existing?.tags||[],favorite:existing?.favorite||false,updated_at:new Date().toISOString()};
     if(existing)Object.assign(existing,record);else collection.saved.unshift(record);
-    changed();refresh();if(await flush())toast(tr('savedNotice'));
+    const context=notificationContext(),source=JSON.stringify(draft);
+    changed();refresh();const saved=await saveManually();
+    if(saved){
+      if(collection.saved.some(row=>row.id===id)&&!promptWorkDeleted(collection,'saved',id))recordWork('manual','saved',id);
+      if(notificationCurrent(context)&&hasCurrentWork()&&JSON.stringify(collection.draft)===source)recordWork('manual');
+      changed();await flush();refresh();
+    }
   }
   async function action(action, value) {
-    if(action==='clear-subject-replacement'){setSubjectReplacement('');root?.querySelector('[data-p-subject-replacement]')?.focus({preventScroll:true});return;}
+    if(['new','close-draft','activate-draft','duplicate-work','rename-work','saved-open','delete-work','restore-work'].includes(action)&&(promptAi.execution().active||sendingToComfy)){toast(workText('busy'));return;}
+    if(!hasCurrentWork()&&['rename-work','duplicate-work','undo','redo','finalize','save-current','copy-current'].includes(action))return;
+    if(action==='save-details'){if(saveError || conflicted){ui.saveDetails=true;refresh();}return;}
+    if(action==='open-work'){ui.workPicker=true;ui.workQuery='';ui.workDeleted=false;refresh();return;}
+    if(action==='toggle-deleted-work'){ui.workDeleted=!ui.workDeleted;refresh();return;}
+    if(action==='delete-work'||action==='restore-work'){const split=value.indexOf(':'),type=value.slice(0,split),id=value.slice(split+1);if(['draft','saved'].includes(type)){if(action==='delete-work')deleteWork(type,id);else restoreWork(type,id);}return;}
+    if(action==='rename-work'){ui.workName=collection.draft.title;refresh();return;}
+    if(action==='confirm-work-name'){const title=ui.workName?.trim();if(!title){toast(tr('required'), { kind: 'error' });return;}ui.workName=null;if(!hasCurrentWork())return;history();collection.draft.title=title;recordWork(promptWorkRecord(collection,'draft',activeWorkId).saveKind);changed();refresh();await saveManually();return;}
+    if(action==='duplicate-work'){const draft=structuredClone(collection.draft);draft.title=tr('workCopy',{title:draft.title||tr('untitled')}).slice(0,160);draft.savedId=null;openNewWork(draft);return;}
+    if(action==='clear-subject-replacement'){setSubjectReplacement('');revealEditingField(root?.querySelector('[data-p-subject-replacement]'));return;}
     if(action==='analyze-reference'){references.open();return;}
     if(action==='random-history'){ui.randomHistory=true;refresh();return;}
     if(action==='random-clear'){ui.randomHistory=false;ask('clearHistoryTitle','clearHistoryHelp',()=>{collection.randomizer.history=[];changed();refresh();});return;}
@@ -348,9 +573,10 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     }
     if (action === 'edit-view' && ['text','blocks'].includes(value)) { ui.editView = value; refresh(); return; }
     if (action === 'compose-view' && ['edit','output'].includes(value)) { ui.composeView = value; refresh(); return; }
-    if (action === 'toggle-materials') { ui.materialsOpen = !materialsShown(); syncMaterials(); return; }
+    if (action === 'toggle-materials') { ui.materialsOpen = !materialsShown(); writeStored(materialsPreferenceKey,!ui.materialsOpen); syncMaterials(); return; }
     if (action === 'go') { go(value); if(ui.leaf==='saved')navigate?.('assets','prompts');else navigate?.('composer','prompt'); return; }
-    if (action === 'retry') { if (initialized) { saveError = ''; await flush(); refresh(); } else await boot(); return; }
+    if (action === 'saved-scope' && ui.leaf === 'saved') { ui.favorites = value === 'favorites'; ui.limit = 48; refresh(); return; }
+    if (action === 'retry') { ui.saveDetails=false; if (initialized) { saveError = ''; updateStatus(); await saveManually(); refresh(); } else await boot(); return; }
     if (action === 'material') { ui.material = value; ui.query='';ui.group='all';ui.limit=48;refresh(); }
     if (action === 'material-toggle') {const {kind,item}=findValue(value);if(!item)return;const existing=(collection.draft.materials||[]).find(m=>m.sourceType===kind&&m.sourceId===item.id);ui.preview=null;if(existing)mutateDraft(()=>{collection.draft=removeDraftMaterial(collection.draft,existing.id);});else addItem(kind,item);return;}
     if (action === 'material-remove') {mutateDraft(()=>{collection.draft=removeDraftMaterial(collection.draft,value);});return;}
@@ -369,19 +595,37 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     if (action === 'preview') { ui.preview = findValue(value); refresh(); }
     if (action === 'add') { const { kind, item } = findValue(value); addItem(kind, item); }
     if (action === 'replace-item') { const { kind, item } = findValue(value); replaceItem(kind, item); }
-    if (action === 'activate-draft') { collection = activateRetainedDraft(collection, value); ui.undo = []; ui.redo = []; ui.selected.clear(); changed(); go('prompt'); }
-    if (action === 'close-draft') ask('closeDraftTitle', 'closeDraftHelp', () => { collection.retainedDrafts = collection.retainedDrafts.filter(item => item.id !== value); changed(); refresh(); });
+    if (action === 'activate-draft') {activateWorkDraft(value);return;}
+    if (action === 'close-draft') {closeWorkDraft(value);return;}
     if (action === 'open-source' && collection.draft.sourceSnapshot?.reference) openSource?.(collection.draft.sourceSnapshot.reference);
     if (action === 'authoring-format') mutateDraft(() => {
       switchFormat(collection.draft,value);
       for(const material of collection.draft.materials||[]){const item=find(material.sourceType,material.sourceId);if(item){const values=material.sourceType==='colors'?item.strengths[material.strength||'blend'][value]:item[value];if(values)updateDraftMaterial(collection.draft,material.id,{text:values.join(value==='tags'?', ':'\n'),authoring_format:value});}}
     });
-    if (action === 'new') replaceDraft(createDraft());
-    if (action === 'undo' || action === 'redo') { const from = ui[action], to = ui[action === 'undo' ? 'redo' : 'undo']; if (from.length) { to.push(structuredClone(collection.draft)); collection.draft = from.pop(); ui.selected.clear(); changed(); refresh(); } }
+    if (action === 'new') {openNewWork();return;}
+    if (action === 'undo' || action === 'redo') { const from = ui[action], to = ui[action === 'undo' ? 'redo' : 'undo']; if (from.length) { to.push(structuredClone(collection.draft)); collection.draft = from.pop();recordWork(); ui.selected.clear(); changed(); refresh(); } }
     if (action === 'copy-output') { const output = draftOutput(collection.draft); await copy(value === 'both' ? combined(output) : output[value]); }
 
-    if (action === 'save-output') { const text = draftOutput(collection.draft)[value]; if (!text.trim()) { toast(tr('writeFirst')); return; } openEditor('library', { title: collection.draft.title, text, authoring_format: collection.draft.authoring_format }); }
-    if (action === 'saved-open') { const item=find('saved',value);if(item){if(collection.draft.savedId!==item.id){if(draftHasContent(collection.draft)){if(collection.retainedDrafts.length>=7){toast(tr('draftLimit'));return;}collection.retainedDrafts.push({id:uid(),draft:structuredClone(collection.draft)});}collection.draft={...structuredClone(item),savedId:item.id};ui.undo=[];ui.redo=[];ui.composeView=savedShowsFinal(item)?'output':'edit';changed();}go('prompt');navigate?.('composer','prompt');} }
+    if (action === 'save-output') { const text = draftOutput(collection.draft)[value]; if (!text.trim()) { toast(tr('writeFirst'), { kind: 'error' }); return; } openEditor('library', { title: collection.draft.title, text, authoring_format: collection.draft.authoring_format }); }
+    if (action === 'saved-open') {
+      const item=find('saved',value); if(!item)return;
+      if(ui.workPicker&&promptWorkDeleted(collection,'saved',item.id))return;
+      if(collection.draft.savedId!==item.id){
+        const retained=collection.retainedDrafts.find(entry=>entry.draft.savedId===item.id);
+        if(retained)adoptWorkCollection(activateRetainedDraft(collection,retained.id));
+        else {
+          if(draftHasContent(collection.draft)){
+            if(collection.retainedDrafts.length>=RETAINED_DRAFT_LIMIT){toast(tr('draftLimit'));return;}
+            collection.retainedDrafts.push({id:activeWorkId,draft:structuredClone(collection.draft)});
+          }
+          collection.draft={...structuredClone(item),savedId:item.id};
+          activeWorkId=uid();
+          recordWork();
+        }
+        ui.undo=[];ui.redo=[];ui.selected.clear();ui.composeView=savedShowsFinal(collection.draft)?'output':'edit';changed();
+      }
+      draftWorkCreated=true;workClosed=false;ui.workPicker=false;closedWorkIds.delete(activeWorkId);go('prompt');navigate?.('composer','prompt');return;
+    }
     if (action === 'new-phrase') openEditor('library');
     if (action === 'new-card') openEditor('scratch');
     if (action === 'new-board') openEditor('board');
@@ -389,7 +633,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     if (action === 'rename-board') { const board = collection.boards.find(b => b.id === ui.board); if (board) openEditor('board', { id: board.id, title: board.name }); }
     if (action === 'delete-board') ask('deleteTitle', 'deleteBoardHelp', () => { collection.boards = collection.boards.filter(b => b.id !== ui.board); changed(); refresh(); });
     if (action === 'edit') { const { kind, item } = findValue(value); if (item) openEditor(kind, item); }
-    if (action === 'delete') ask('deleteTitle', 'deleteHelp', () => { const { kind, item } = findValue(value); if (kind === 'scratch') collection.boards.forEach(b => { b.cards = b.cards.filter(c => c.id !== item.id); }); else collection[kind] = collection[kind].filter(c => c.id !== item.id); changed(); refresh(); });
+    if (action === 'delete') ask('deleteTitle', 'deleteHelp', () => { const { kind, item } = findValue(value);if(!item)return; if (kind === 'scratch') collection.boards.forEach(b => { b.cards = b.cards.filter(c => c.id !== item.id); }); else collection[kind] = collection[kind].filter(c => c.id !== item.id);if(kind==='saved'){permanentSavedDeletes.add(item.id);collection.workMetadata.rows=collection.workMetadata.rows.filter(row=>row.type!=='saved'||row.id!==item.id);} changed(); refresh(); });
     if (action === 'favorite') { const { kind, item } = findValue(value); if (MATERIAL_CATEGORIES.includes(kind)) collection.favorites = collection.favorites.includes(item.id) ? collection.favorites.filter(id => id !== item.id) : [...collection.favorites, item.id]; else item.favorite = !item.favorite; changed(); refresh(); }
     if (action === 'clean') ask('cleanTitle', 'cleanHelp', () => mutateDraft(() => { current()[value] = rebuildPrompt(current()[value], current()[value].units, { clean: true }); }));
     if (action === 'split') mutateDraft(() => { current()[value] = reconcileEnabledPrompt(current()[value], renderPrompt(current()[value]), { reparse: true }); });
@@ -406,8 +650,8 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
       if (action === 'unit-enable' || action === 'unit-disable') units.filter(u => ui.selected.has(u.id)).forEach(u => { u.enabled = action === 'unit-enable'; });
       current()[ui.unitChannel] = rebuildPrompt(parsed, action === 'unit-delete-selected' ? units.filter(u => !ui.selected.has(u.id)) : units);
     });
-    if (action === 'editor-save') { if (ui.editor?.kind === 'unit' && !ui.editor.id) { const text = ui.editor.content; if (!text.trim()) return; ui.editor = null; mutateDraft(() => { current()[ui.unitChannel] = insertMaterial(current()[ui.unitChannel], text, { sourceType: 'text' }); }); } else await saveEditor(); }
-    if (action === 'cancel') { ui.editor = null; ui.preview = null; ui.confirm = null; ui.randomHistory=false; refresh(); }
+    if (action === 'editor-save') { if (ui.editor?.kind === 'unit' && !ui.editor.id) { const text = ui.editor.content; if (!text.trim()) return; ui.editor = null; mutateDraft(() => { current()[ui.unitChannel] = insertMaterial(current()[ui.unitChannel], text, { sourceType: 'text' }); }); await saveManually(); } else await saveEditor(); }
+    if (action === 'cancel') { ui.editor = null; ui.preview = null; ui.confirm = null; ui.randomHistory=false;ui.workPicker=false;ui.workName=null;ui.saveDetails=false; refresh(); }
     if (action === 'confirm') { const apply = ui.confirm?.apply; ui.confirm = null; apply?.(); }
     if (action === 'export') { await flush(); download(exportDocument(collection)); }
     if (action === 'import') root.querySelector('[data-p-import]')?.click();
@@ -419,20 +663,27 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     if (action === 'export-recovery' && recovery) download(exportDocument(recovery.state), 'awiw-prompt-recovery.json');
     if (action === 'dismiss-recovery') { recovery = null; writeStored(archiveKey, null); backup(); refresh(); }
   }
-  function mount(element, nextLeaf = ui.leaf) {
+  function mount(element, nextLeaf = ui.leaf) { notificationEpoch++; bindRoot(element, nextLeaf); }
+  function bindRoot(element, nextLeaf = ui.leaf) {
+    splitters?.dispose(); splitters=null;
     root = element; if (nextLeaf) ui.leaf = nextLeaf === 'saved' ? 'saved' : 'prompt';
     listeners?.abort(); listeners = new AbortController(); const options = { signal: listeners.signal };
+    if (ui.leaf === 'saved') savedNavigation.mount(root, options);
     if (!initialized && !bootPromise) void boot();
+    root.addEventListener('toggle', event => { const detail=event.target; if(detail.dataset?.pDisclosure && root?.contains(detail))ui.disclosures[detail.dataset.pDisclosure]=detail.open; }, {...options,capture:true});
+    root.addEventListener('invalid', event => revealEditingField(event.target), {...options,capture:true});
     root.addEventListener('input', event => {
       const target = event.target;
       try {
+        if('pWorkQuery' in target.dataset){ui.workQuery=target.value;refresh();return;}
+        if('pWorkName' in target.dataset){ui.workName=target.value;return;}
         if (target.dataset.pEdit && ui.editor) { ui.editor[target.dataset.pEdit] = target.value; return; }
         if ('pSubjectReplacement' in target.dataset) { setSubjectReplacement(target.value); return; }
-        if (target.dataset.pDraft) { history(); collection.draft[target.dataset.pDraft] = target.value; changed(); refresh(); }
-        if (target.dataset.pSource) { const parsed = reconcileEnabledPrompt(current()[target.dataset.pSource], target.value); history(); current()[target.dataset.pSource] = parsed; changed(); refresh(); }
-        if ('pFinal' in target.dataset && collection.draft.final) {history();collection.draft.final.text=target.value;changed();syncHistoryButtons();syncSendButtons();}
+        if (target.dataset.pDraft&&hasCurrentWork()) { history(); collection.draft[target.dataset.pDraft] = target.value;recordWork(); changed(); refresh(); }
+        if (target.dataset.pSource&&hasCurrentWork()) { const parsed = reconcileEnabledPrompt(current()[target.dataset.pSource], target.value); history(); current()[target.dataset.pSource] = parsed;recordWork(); changed(); refresh(); }
+        if ('pFinal' in target.dataset && collection.draft.final&&hasCurrentWork()) {history();collection.draft.final.text=target.value;recordWork();changed();syncHistoryButtons();syncSendButtons();}
         if (target.dataset.pField === 'query') { ui.query = target.value; ui.limit = 48; refresh(); }
-      } catch (error) { toast(error.message); }
+      } catch (error) { toast(error.message, { kind: 'error' }); }
     }, options);
     root.addEventListener('change', async event => {
       const target = event.target;
@@ -447,14 +698,20 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
         if (target.dataset.pMaterialStrength) {const selected=(collection.draft.materials||[]).find(m=>m.id===target.dataset.pMaterialStrength),item=selected&&find('colors',selected.sourceId);if(item)mutateDraft(()=>{collection.draft=updateDraftMaterial(collection.draft,selected.id,{strength:target.value,text:item.strengths[target.value][collection.draft.authoring_format].join(collection.draft.authoring_format==='tags'?', ':'\n')});});}
         if ('pDraftFormat' in target.dataset) await action('authoring-format',target.value);
         if (target.matches('[data-p-import]') && target.files[0]) { const file = target.files[0]; if (file.size > 12 * 1024 * 1024) throw new Error('Import files must be smaller than 12 MiB.'); if (!(await flush())) throw new Error(tr('conflict')); await importDocument(JSON.parse(await file.text())); }
-      } catch (error) { toast(error.message); }
+      } catch (error) { toast(error.message, { kind: 'error' }); }
     }, options);
-    root.addEventListener('click', event => { const control = event.target.closest('[data-p-action]'); if (control && root.contains(control)) void action(control.dataset.pAction, control.dataset.pValue).catch(error => toast(error.message)); }, options);
+    root.addEventListener('click', event => { const control = event.target.closest('[data-p-action]'); if (control && root.contains(control)) void action(control.dataset.pAction, control.dataset.pValue).catch(error => toast(error.message, { kind: 'error' })); }, options);
     root.addEventListener('keydown', event => {
+      if(event.target.closest?.('.composer-work-tabs')&&['ArrowLeft','ArrowRight','Home','End','Delete'].includes(event.key)){
+        const tabs=[...root.querySelectorAll('.composer-work-tab-button')],index=tabs.indexOf(event.target);if(index<0)return;event.preventDefault();
+        if(event.key==='Delete'){if(!promptAi.execution().active&&!sendingToComfy)closeWorkDraft(event.target.dataset.pValue);return;}
+        const next=tabs[event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length]?.dataset.pValue;
+        if(next){activateWorkDraft(next);root.querySelector(`[data-focus="work-tab-${next}"]`)?.focus();}return;
+      }
       if(event.target.closest?.('[role="tablist"]')&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const next=event.key==='Home'?'edit':event.key==='End'?'output':ui.composeView==='edit'?'output':'edit';ui.composeView=next;refresh();root?.querySelector(`[data-focus="compose-view-${next}"]`)?.focus();return;}
-      if (ui.leaf !== 'prompt' || !(event.ctrlKey || event.metaKey) || ui.editor || ui.confirm || ui.preview || event.target.closest?.('[data-p-ai-dialog]')) return;
-      if (event.key.toLowerCase() === 's') { event.preventDefault(); void action('save-prompt').catch(error => toast(error.message)); }
-      if (event.key.toLowerCase() === 'z' && (event.shiftKey || !event.target.matches('input,textarea'))) { event.preventDefault(); void action(event.shiftKey ? 'redo' : 'undo').catch(error => toast(error.message)); }
+      if (ui.leaf !== 'prompt' || !(event.ctrlKey || event.metaKey) || ui.editor || ui.confirm || ui.preview || ui.workPicker || ui.workName!==null || ui.saveDetails || event.target.closest?.('[data-p-ai-dialog]')) return;
+      if (event.key.toLowerCase() === 's') { event.preventDefault(); void action('save-prompt').catch(error => toast(error.message, { kind: 'error' })); }
+      if (event.key.toLowerCase() === 'z' && (event.shiftKey || !event.target.matches('input,textarea'))) { event.preventDefault(); void action(event.shiftKey ? 'redo' : 'undo').catch(error => toast(error.message, { kind: 'error' })); }
     }, options);
     let dragged = '';
     root.addEventListener('dragstart', event => { const unit = event.target.closest('[data-p-unit]'); if (unit) { dragged = unit.dataset.pUnit; event.dataTransfer.setData('text/plain', dragged); event.dataTransfer.effectAllowed = 'move'; } }, options);
@@ -464,14 +721,15 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
       if (from === target.dataset.pUnit) return;
       mutateDraft(() => { const parsed = current()[ui.unitChannel], selected = ui.selected.has(from) ? ui.selected : new Set([from]); const moving = parsed.units.filter(u => selected.has(u.id)), rest = parsed.units.filter(u => !selected.has(u.id)), index = rest.findIndex(u => u.id === target.dataset.pUnit); if (index >= 0) { rest.splice(index, 0, ...moving); current()[ui.unitChannel] = rebuildPrompt(parsed, rest); } });
     }, options);
-    const media = globalThis.window?.matchMedia?.('(min-width: 1000px)');
-    media?.addEventListener?.('change', () => { if(ui.materialsOpen===null)syncMaterials(); }, options);
     const modal = root.querySelector('[data-p-dialog]');
-    if (ui.leaf === 'prompt') promptAi.mount(root); else {promptAi.unmount();references.close();}
-    if (modal && root.isConnected) { modal.showModal(); modal.addEventListener('cancel', () => { ui.confirm = null; ui.editor = null; ui.preview = null; ui.randomHistory=false; }, options); }
+    const workbench=root.querySelector('.p-compose-grid');
+    if(workbench)splitters=bindComposerSplitters(workbench,{key:'prompt',splitters:[{selector:'[data-p-materials-resize]',panel:'.p-materials-slot',variable:'--p-materials-width',min:300,maxRatio:.7,direction:1,isCollapsed:()=>!materialsShown()}]});
+    if (ui.leaf === 'prompt') {if(hasCurrentWork())promptAi.mount(root);else promptAi.unmount();} else {promptAi.unmount();references.close();}
+    if (modal && root.isConnected) { modal.showModal(); modal.addEventListener('cancel', () => { ui.confirm = null; ui.editor = null; ui.preview = null; ui.randomHistory=false;ui.workPicker=false;ui.workName=null;ui.saveDetails=false; }, options); }
+    updateStatus();
     window.addEventListener('beforeunload', event => { if (dirty) { backup(); event.preventDefault(); event.returnValue = ''; } }, options);
   }
-  function unmount() { listeners?.abort(); promptAi.unmount(); references.close(); root = null; if (dirty) void flush(); }
+  function unmount() { notificationEpoch++; splitters?.dispose(); splitters=null; listeners?.abort(); promptAi.unmount(); references.close(); root = null; if (dirty) void flush(); }
   function openFromAsset({ positive = '', negative = '', source = '', title = '', authoring_format = 'natural', sourceReference = null }) {
     if (!positive.trim() && !negative.trim()) { toast(tr('sourceEmpty')); return false; }
     const value = { positive, negative, source: String(source).slice(0, 1000), title: String(title || source).slice(0, 160), authoring_format, sourceReference };

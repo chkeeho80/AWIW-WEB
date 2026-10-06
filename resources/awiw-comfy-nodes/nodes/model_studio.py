@@ -184,6 +184,12 @@ def create_model_studio(api: Any) -> type:
                         default="default",
                         socketless=True,
                         advanced=True,
+                        tooltip=(
+                            "Diffusion models only. Default keeps ComfyUI's native "
+                            "precision and checkpoint quantization detection. "
+                            "FP8 options override floating-point weight loading; "
+                            "FP8 fast is a separate compute preference."
+                        ),
                     ),
                     io.Combo.Input(
                         "clip_type",
@@ -192,6 +198,7 @@ def create_model_studio(api: Any) -> type:
                         default="stable_diffusion",
                         socketless=True,
                         advanced=True,
+                        tooltip="Applies only to an external text encoder.",
                     ),
                     io.Combo.Input(
                         "clip_device",
@@ -200,6 +207,7 @@ def create_model_studio(api: Any) -> type:
                         default="default",
                         socketless=True,
                         advanced=True,
+                        tooltip="Applies only to an external text encoder.",
                     ),
                     io.Combo.Input(
                         "context_channel",

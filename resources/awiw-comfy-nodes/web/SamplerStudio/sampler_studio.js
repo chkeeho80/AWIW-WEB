@@ -23,9 +23,11 @@ import {
 import { indexLiveGraph, locatorLeaf } from "../_awiw_core/live_graph.js";
 import { uniquelyMatchedExecutionItem } from "../_awiw_core/v3_execution.js";
 import {
+    parseV3Seed,
     readV3LastSeed,
     storeV3LastSeed,
     V3_SEED_SOURCE_CHANGE_EVENT,
+    V3_MAX_SEED,
 } from "../_awiw_core/v3_seed.js";
 
 
@@ -41,7 +43,7 @@ const MODE_PRESET = "preset";
 const MODE_CUSTOM = "custom";
 const SEED_MODE_FIXED = "fixed";
 const SEED_MODE_RANDOM = "randomize";
-const LOCAL_SEED_MAX = 1_125_899_906_842_624;
+const LOCAL_SEED_MAX = V3_MAX_SEED;
 const MODES = Object.freeze([MODE_AUTO, MODE_PRESET, MODE_CUSTOM]);
 const SETTING_WIDGET_NAMES = Object.freeze([
     "steps",
@@ -272,16 +274,13 @@ function normalizedSeedMode(value) {
 
 
 function normalizedLocalSeed(value, fallback = 0) {
-    const parsed = Number(value);
-    if (!Number.isSafeInteger(parsed)) return fallback;
-    return Math.min(LOCAL_SEED_MAX, Math.max(0, parsed));
+    return parseV3Seed(value) ?? fallback;
 }
 
 
 function displaySeed(value, fallback = "—") {
-    if (value === null || value === undefined || value === "") return fallback;
-    const text = String(value).trim();
-    return /^\d+$/.test(text) ? text : fallback;
+    const seed = parseV3Seed(value);
+    return seed === null ? fallback : String(seed);
 }
 
 
@@ -370,7 +369,7 @@ function seedConnectionSignature(connection, localSeed, localMode) {
         locator,
         sourceMode,
         seedSourceValue(connection),
-        connection?.kind === "local" ? normalizedLocalSeed(localSeed, 0) : null,
+        connection?.kind === "local" ? normalizedLocalSeed(localSeed, null) : null,
         connection?.kind === "local" ? normalizedSeedMode(localMode) : null,
     ]);
 }
@@ -431,6 +430,7 @@ function createSamplerSeedView(node, state) {
     input.min = "0";
     input.max = String(LOCAL_SEED_MAX);
     input.step = "1";
+    input.title = "Exact seed from 0 to 9007199254740991. Larger native seeds cannot be edited exactly in this number-based browser control.";
     input.setAttribute?.("aria-label", "Local sampler seed");
     field.append(input);
     const modes = element("div", "awiw-sampler-v3-seed__modes");
@@ -445,13 +445,18 @@ function createSamplerSeedView(node, state) {
 
     const commitSeed = () => {
         if (input.disabled) return;
-        const previous = normalizedLocalSeed(state.panel?.readWidget("seed_value"), 0);
-        const next = normalizedLocalSeed(String(input.value ?? "").trim(), previous);
+        const next = parseV3Seed(String(input.value ?? "").trim());
+        if (next === null) {
+            input.setCustomValidity?.("Enter a whole seed from 0 to 9007199254740991.");
+            return;
+        }
+        input.setCustomValidity?.("");
         state.panel?.writeWidget("seed_value", next);
         input.value = String(next);
     };
     input.addEventListener("change", commitSeed);
     input.addEventListener("blur", commitSeed);
+    input.addEventListener("input", () => input.setCustomValidity?.(""));
     input.addEventListener("wheel", (event) => event.stopPropagation());
     const setMode = (mode) => {
         if (fixed.disabled || random.disabled) return;
@@ -487,7 +492,7 @@ function syncSamplerSeedView(node, state) {
     const external = connection.kind !== "local";
     const localSeed = normalizedLocalSeed(
         state.panel?.readWidget("seed_value") ?? nativeWidget(node, "seed_value")?.value,
-        0,
+        null,
     );
     const localMode = normalizedSeedMode(seedControlWidget(node)?.value);
     const signature = seedConnectionSignature(connection, localSeed, localMode);
@@ -516,7 +521,7 @@ function syncSamplerSeedView(node, state) {
     view.copy.disabled = !displayed;
     view.root.classList.toggle("is-external", external);
     view.editor.hidden = external;
-    if (globalThis.document?.activeElement !== view.input) view.input.value = String(localSeed);
+    if (globalThis.document?.activeElement !== view.input) view.input.value = localSeed === null ? "" : String(localSeed);
     view.input.disabled = external || state.busy;
     const hasControl = Boolean(seedControlWidget(node));
     view.fixed.disabled = external || state.busy || !hasControl;
@@ -1677,14 +1682,13 @@ function acceptExecution(state, output) {
     if (!clonedEffective || typeof clonedEffective !== "object") return false;
     const reportedSeed = firstOutputValue(output, "sampler_studio_seed");
     const reportedSource = firstOutputValue(output, "sampler_studio_seed_source");
-    const effectiveSeed = displaySeed(reportedSeed ?? clonedEffective.seed ?? clonedEffective.actual_seed, "");
-    if (effectiveSeed) clonedEffective.seed = Number(effectiveSeed);
+    clonedEffective.seed = parseV3Seed(reportedSeed ?? clonedEffective.seed ?? clonedEffective.actual_seed);
     if (reportedSource !== null && reportedSource !== undefined && reportedSource !== "") {
         clonedEffective.seed_source = String(reportedSource);
     }
     state.lastExecution = clonedEffective;
     const connection = seedConnection(state.node);
-    const localSeed = normalizedLocalSeed(nativeWidget(state.node, "seed_value")?.value, 0);
+    const localSeed = normalizedLocalSeed(nativeWidget(state.node, "seed_value")?.value, null);
     const localMode = normalizedSeedMode(seedControlWidget(state.node)?.value);
     state.seedExecutionSignature = seedConnectionSignature(connection, localSeed, localMode);
     storeV3LastSeed(state.node, clonedEffective.seed, {

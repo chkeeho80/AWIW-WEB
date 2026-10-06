@@ -45,23 +45,31 @@ export function normalizeRadioScript({cast,lines} = {}) {
     if (typeof value !== 'string' || !value.trim() || value.length > max || /[\0\x01-\x08\x0b\x0c\x0e-\x1f]/.test(value)) throw fail(`${label} is empty or exceeds ${max} characters.`);
     return value.trim();
   };
+  const optionalText = (source,key,max,label) => {
+    if (!Object.hasOwn(source,key)) return {};
+    const value=source[key];
+    if (typeof value !== 'string' || value.length > max || /[\0\x01-\x08\x0b\x0c\x0e-\x1f]/.test(value)) throw fail(`Keep ${label} within ${max} characters without control characters.`);
+    return {[key]:value.trim()};
+  };
   const normalizedCast = cast.map(character => {
-    if (!plain(character) || Object.keys(character).some(key=>!['id','name','speaker','instruct'].includes(key)) || !identity(character.id) || ids.has(character.id)) throw fail('Each character needs a unique identifier.');
+    if (!plain(character) || Object.keys(character).some(key=>!['id','name','speaker','instruct','role'].includes(key)) || !identity(character.id) || ids.has(character.id)) throw fail('Each character needs a unique identifier.');
     ids.add(character.id);
     const name = text(character.name,60,'Character name');
     if (names.has(name.toLowerCase())) throw fail('Character names must be distinct.'); names.add(name.toLowerCase());
     if (!speakers.includes(character.speaker)) throw fail('Choose a supported preset voice for each character.');
     const instruct = character.instruct ?? '';
     if (typeof instruct !== 'string' || instruct.length > limits.instruct || /[\0\x01-\x08\x0b\x0c\x0e-\x1f]/.test(instruct)) throw fail('Keep character direction within 500 characters without control characters.');
-    return {id:character.id,name,speaker:character.speaker,instruct:instruct.trim()};
+    if (Object.hasOwn(character,'role') && !['character','narrator'].includes(character.role)) throw fail('Choose character or narrator for each cast role.');
+    return {id:character.id,name,speaker:character.speaker,instruct:instruct.trim(),...(Object.hasOwn(character,'role')?{role:character.role}:{})};
   });
   let total = 0;
   const normalizedLines = lines.map(line => {
-    if (!plain(line) || Object.keys(line).some(key=>!['id','castId','text','pause'].includes(key)) || !identity(line.id) || lineIds.has(line.id) || !ids.has(line.castId)) throw fail('Each dialogue line must belong to a current character and have a unique identifier.');
+    if (!plain(line) || Object.keys(line).some(key=>!['id','castId','text','pause','note','instruct'].includes(key)) || !identity(line.id) || lineIds.has(line.id) || !ids.has(line.castId)) throw fail('Each dialogue line must belong to a current character and have a unique identifier.');
     lineIds.add(line.id); const spoken = text(line.text,limits.text,'Dialogue'); total += spoken.length;
     const pause = line.pause ?? .4;
     if (typeof pause !== 'number' || !Number.isFinite(pause) || pause < 0 || pause > 5) throw fail('The pause after a line must be between 0 and 5 seconds.');
-    return {id:line.id,castId:line.castId,text:spoken,pause};
+    return {id:line.id,castId:line.castId,text:spoken,pause,
+      ...optionalText(line,'note',500,'scene notes'),...optionalText(line,'instruct',250,'line delivery instructions')};
   });
   if (total > limits.totalText) throw fail('Keep one radio drama within 12,000 spoken characters.');
   return {cast:normalizedCast,lines:normalizedLines};
@@ -100,7 +108,10 @@ export function compileRadioWorkflow({settings,schemas = {},connection = {},back
   }
   const outputPrefix = radioOutputPrefix(s.folder,now);
   const prompt = {}, add = (class_type,inputs,title) => {const id=String(Object.keys(prompt).length+1);prompt[id]={class_type,inputs,_meta:{title}};return [id,0];};
-  let audio = add('AWIWRadioSpeech',{model:s.model,language:s.language,script_json:JSON.stringify({cast:s.cast,lines:s.lines}),seed:s.seed},'Read character dialogue');
+  // Scene notes and cast-role labels remain in the archived recipe. They are
+  // not speech inputs, and changing only a note should not invalidate audio.
+  const speechScript={cast:s.cast.map(({role,...character})=>character),lines:s.lines.map(({note,...line})=>line)};
+  let audio = add('AWIWRadioSpeech',{model:s.model,language:s.language,script_json:JSON.stringify(speechScript),seed:s.seed},'Read character dialogue');
   if (s.background) {
     const background = add('LoadAudio',{audio:backgroundFile},'Background audio from Assets');
     audio = add('AWIWRadioMix',{audio,background,volume_db:s.background.volumeDb,loop:s.background.loop},'Mix dialogue and background');

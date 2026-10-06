@@ -2,9 +2,10 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('shell', {
   en: {
-    imageComposer: 'Create images with your local models and keep each result with its settings.',
+    workspaceHelp: 'About this workspace',
+    imageComposer: 'Create images with your local models, or edit an image from your assets or computer.',
     radioComposer: 'Write character dialogue, choose voices, and create a radio drama with local speech synthesis.',
-    musicComposer: 'Write lyrics and song styles, then generate music with YuE2.',
+    musicComposer: 'Write lyrics and song styles, choose a music engine, then generate.',
     videoComposer: 'Generate or import video clips, arrange your timeline, and assemble your video.',
     collapseSidebar: 'Collapse sidebar', expandSidebar: 'Expand sidebar', collapseMenu: 'Collapse menu', expandMenu: 'Expand menu',
     skip: 'Skip to workspace', navigation: 'Main navigation', home: 'AWIW home', workspaces: 'Workspaces', utilities: 'Utilities',
@@ -28,9 +29,10 @@ registerMessages('shell', {
     sampleTask: 'This is a sample task. Real download results will be linked to Models when downloads are connected.', storageUnavailable: 'Language changed for this session. Browser storage is unavailable.', allTasks: 'All tasks', active: 'Active', attention: 'Attention',
   },
   ko: {
-    imageComposer: '내 모델로 이미지를 만들고 결과와 생성 설정을 함께 확인하세요.',
+    workspaceHelp: '이 작업 공간 안내',
+    imageComposer: '내 모델로 이미지를 만들거나 자산·컴퓨터의 이미지를 불러와 편집하세요.',
     radioComposer: '대본과 배역의 목소리를 정하고 로컬 음성으로 라디오 드라마를 만드세요.',
-    musicComposer: '가사와 곡 스타일을 작성하고 YuE2로 음악을 만드세요.',
+    musicComposer: '가사와 곡 스타일을 작성하고 음악 엔진을 골라 생성하세요.',
     videoComposer: '영상을 생성하거나 가져와 타임라인에 배치하고 하나의 작품으로 이어 붙이세요.',
     collapseSidebar: '사이드바 접기', expandSidebar: '사이드바 펼치기', collapseMenu: '메뉴 접기', expandMenu: '메뉴 펼치기',
     skip: '작업 영역으로 건너뛰기', navigation: '주요 탐색', home: 'AWIW 홈', workspaces: '작업 공간', utilities: '공통 도구',

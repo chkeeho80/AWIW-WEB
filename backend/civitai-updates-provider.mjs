@@ -1,0 +1,85 @@
+import { readBounded, fail } from './civitai-client.mjs';
+import { normalizeUpdate, stageUpdateMedia, updateProviderError } from './civitai-updates-library.mjs';
+
+export function assertUpdatesActive(signal) {
+  if (signal?.aborted) throw fail(499, 'The Updates operation was cancelled.');
+}
+// A caller can stop waiting without cancelling another reader of a shared
+// cache task. Service-owned requests are cancelled separately on stop().
+export function waitForUpdate(promise, signal, disposeLate) {
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    let cancelled = false;
+    const abort = () => { cancelled = true; reject(fail(499, 'The Updates operation was cancelled.')); };
+    if (signal.aborted) abort(); else signal.addEventListener('abort', abort, { once: true });
+    Promise.resolve(promise).then(value => {
+      if (cancelled) { Promise.resolve().then(() => disposeLate?.(value)).catch(() => {}); return; }
+      resolve(value);
+    }, error => { if (!cancelled) reject(error); }).finally(() => signal.removeEventListener('abort', abort));
+  });
+}
+export async function updateResponse(fetchImpl, url, options, signal) {
+  assertUpdatesActive(signal);
+  const response = await waitForUpdate(Promise.resolve().then(() => {
+    assertUpdatesActive(signal); return fetchImpl(url, { ...options, signal });
+  }), signal, response => response.body?.cancel());
+  assertUpdatesActive(signal); return response;
+}
+export async function updateBytes(response, maximum, signal) {
+  const bytes = await waitForUpdate(readBounded(response, maximum, { signal }), signal);
+  assertUpdatesActive(signal); return bytes;
+}
+export function createUpdatesProvider({ fetchImpl, signal }) {
+  async function request(route, referer = false) {
+    const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
+    let response;
+    try {
+      response = await updateResponse(fetchImpl, 'https://civitai.com' + route, { headers: {
+        Accept: 'application/json', 'User-Agent': 'AWIW-WEB/0.3',
+        ...(referer ? { Referer: 'https://civitai.com/changelog' } : {}) }, redirect: 'error' }, requestSignal);
+    } catch (error) {
+      assertUpdatesActive(signal);
+      throw fail(503, 'Civitai could not be reached. Saved updates remain available.');
+    }
+    if (!response.ok) {
+      await waitForUpdate(response.body?.cancel(), requestSignal);
+      throw fail(response.status === 429 ? 429 : 502, response.status === 429
+        ? 'Civitai is rate limiting requests. Try again later.' : 'Civitai returned HTTP ' + response.status + '. Saved updates remain available.');
+    }
+    let bytes;
+    try { bytes = await updateBytes(response, 8 * 1024 * 1024, requestSignal); }
+    catch (error) { assertUpdatesActive(signal); if (requestSignal.aborted) throw fail(503, 'Civitai could not be reached. Saved updates remain available.'); throw error; }
+    let value;
+    try { value = JSON.parse(bytes.toString('utf8')); } catch { throw updateProviderError('the provider returned an unreadable response.'); }
+    assertUpdatesActive(signal); return value;
+  }
+  async function feed(id) {
+    const staged = stageUpdateMedia(), normalize = raw => normalizeUpdate(raw, id, { mediaUrl: staged.register });
+    if (id === 'articles') {
+      const page = await request('/api/v1/articles?' + new URLSearchParams({ limit: '30', username: 'JustMaier', sort: 'Newest' }));
+      if (!Array.isArray(page?.items) || page.items.length > 30) throw updateProviderError('invalid articles page.');
+      const items = page.items.map(normalize);
+      if (new Set(items.map(item => item.id)).size !== items.length) throw updateProviderError('duplicate article identities.');
+      return { items, media: [...staged.media.values()], nextCursor: typeof page.metadata?.nextCursor === 'string' ? page.metadata.nextCursor.slice(0, 100) : null };
+    }
+    const items = []; let cursor = 0, nextCursor = null;
+    for (let count = 0; count < 4; count++) {
+      const input = { json: { limit: 30, sortDir: 'desc', ...(cursor ? { cursor } : {}) } };
+      const raw = await request('/api/trpc/changelog.getInfinite?input=' + encodeURIComponent(JSON.stringify(input)), true), page = raw?.result?.data?.json;
+      if (!Array.isArray(page?.items) || page.items.length > 150) throw updateProviderError('invalid changelog page.');
+      const next = page.items.map(normalize), stickies = next.filter(item => item.sticky).length;
+      if (stickies > 120 || cursor && stickies || next.length - stickies > 30) throw updateProviderError('invalid changelog page size.');
+      if (new Set([...items, ...next].map(item => item.id)).size !== items.length + next.length) throw updateProviderError('duplicate changelog identities.');
+      items.push(...next); nextCursor = page.nextCursor ?? null;
+      if (nextCursor === null) break;
+      if (!Number.isInteger(nextCursor) || nextCursor !== cursor + next.length - stickies || nextCursor <= cursor || nextCursor > 1_000_000) throw updateProviderError('invalid changelog cursor.');
+      cursor = nextCursor;
+    }
+    return { items: items.slice(0, 120), media: [...staged.media.values()], nextCursor };
+  }
+  async function article(id, source) {
+    const staged = stageUpdateMedia(), raw = await request('/api/v1/articles/' + id);
+    return { item: normalizeUpdate(raw, source, { body: true, mediaUrl: staged.register }), media: [...staged.media.values()] };
+  }
+  return { feed, article };
+}

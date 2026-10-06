@@ -2,11 +2,14 @@ const loaders = new Set(['CheckpointLoaderSimple', 'UNETLoader', 'CLIPLoader', '
 const samplers = new Set(['KSampler', 'KSamplerAdvanced', 'SamplerCustom', 'SamplerCustomAdvanced']);
 const decoders = new Set(['VAEDecodeAudio', 'VAEDecodeAudioTiled']);
 const savers = new Set(['SaveAudio', 'SaveAudioAdvanced', 'SaveAudioMP3', 'SaveAudioWAV']);
-const knownTypes = new Set([...loaders, ...samplers, ...decoders, ...savers, 'YuE2GenerateABC', 'YuE2GenerateMusic']);
+const encoders = new Set(['TextEncodeAceStepAudio1.5']);
+const knownTypes = new Set([...loaders, ...samplers, ...decoders, ...savers, ...encoders, 'YuE2GenerateABC', 'YuE2GenerateMusic']);
 const labels = new Map([
   ['YuE2 checkpoint', 'CheckpointLoaderSimple'], ['Load Checkpoint', 'CheckpointLoaderSimple'],
   ['YuE2 Generate ABC', 'YuE2GenerateABC'], ['Plan melody and chords', 'YuE2GenerateABC'],
   ['YuE2 Generate Music', 'YuE2GenerateMusic'], ['Generate music tokens', 'YuE2GenerateMusic'],
+  ['ACE-Step 1.5 Turbo checkpoint', 'CheckpointLoaderSimple'],
+  ['Encode ACE-Step style, lyrics and audio codes', 'TextEncodeAceStepAudio1.5'],
   ['Synthesize audio', 'KSampler'], ['VAE Decode Audio', 'VAEDecodeAudio'],
   ['VAE Decode Audio (Tiled)', 'VAEDecodeAudioTiled'], ['Decode audio in tiles', 'VAEDecodeAudioTiled'],
   ['Save Audio (Advanced)', 'SaveAudioAdvanced'], ['Save FLAC audio', 'SaveAudio'],
@@ -26,6 +29,7 @@ export function musicJobStage(job = {}) {
   if (loaders.has(nodeType)) id = 'loading';
   else if (nodeType === 'YuE2GenerateABC') id = 'planning';
   else if (nodeType === 'YuE2GenerateMusic') id = 'music-tokens';
+  else if (encoders.has(nodeType)) id = 'encoding';
   else if (samplers.has(nodeType)) id = Number.isFinite(node.value) && node.value > 0 && Number.isFinite(node.max) && node.max > 0 ? 'sampling' : 'preparing-sampling';
   else if (decoders.has(nodeType)) id = 'decoding';
   else if (savers.has(nodeType)) id = 'saving';

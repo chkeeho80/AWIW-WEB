@@ -1,8 +1,8 @@
 {
-  "contract_version": 10,
+  "contract_version": 15,
   "description": "Validation-only snapshot of the node-only Anythingwhatiwant pack and persisted workflow contracts.",
   "pack": {
-    "version": "0.1.1",
+    "version": "0.1.7",
     "python_entry": "__init__.py",
     "web_directory": "./web",
     "registration": {
@@ -1230,13 +1230,16 @@
               },
               "parent_unique_id": "STRING"
             },
-            "optional": {},
+            "optional": {
+              "generated_reasoning": "STRING"
+            },
             "hidden": {
               "extra_pnginfo": "EXTRA_PNGINFO"
             },
             "socketless": [],
             "force_input": [
-              "generated_text"
+              "generated_text",
+              "generated_reasoning"
             ]
           },
           "outputs": {
@@ -2705,10 +2708,7 @@
       "documentation": "docs/nodes/upscale_studio.md",
       "web_entry": "web/UpscaleStudio/upscale_studio.js",
       "dom_widget_name": "upscale_studio_ui",
-      "feature_dependencies": [
-        "ImageRefiner",
-        "VAEDecodeStudio"
-      ],
+      "feature_dependencies": [],
       "nodes": [
         {
           "id": "Anythingwhatiwant_UpscaleStudio",
@@ -2720,26 +2720,11 @@
           "inputs": {
             "required": {
               "image": "IMAGE",
-              "backend": {
-                "combo": [
-                  "auto",
-                  "core",
-                  "external"
-                ]
-              },
               "core_model": {
                 "combo": "dynamic",
                 "value_type": "STRING"
               },
               "core_vae": {
-                "combo": "dynamic",
-                "value_type": "STRING"
-              },
-              "external_model": {
-                "combo": "dynamic",
-                "value_type": "STRING"
-              },
-              "external_vae": {
                 "combo": "dynamic",
                 "value_type": "STRING"
               },
@@ -2777,24 +2762,12 @@
                 ]
               },
               "tile_size": "INT",
-              "tile_overlap": "INT",
-              "external_device": {
-                "combo": "dynamic",
-                "value_type": "STRING"
-              },
-              "external_offload_device": {
-                "combo": "dynamic",
-                "value_type": "STRING"
-              },
-              "cache_model": "BOOLEAN",
-              "blocks_to_swap": "INT",
-              "attention_mode": {
-                "combo": "dynamic",
-                "value_type": "STRING",
-                "required_choices": [
-                  "sdpa",
-                  "sageattn_2"
-                ]
+              "tile_overlap": "INT"
+            },
+            "widget_options": {
+              "tile_size": {
+                "default": 0,
+                "min": 0
               }
             },
             "optional": {
@@ -2803,11 +2776,8 @@
             },
             "hidden": {},
             "socketless": [
-              "backend",
               "core_model",
               "core_vae",
-              "external_model",
-              "external_vae",
               "scale_mode",
               "custom_scale",
               "max_edge",
@@ -2818,24 +2788,13 @@
               "color_correction",
               "tile_size",
               "tile_overlap",
-              "external_device",
-              "external_offload_device",
-              "cache_model",
-              "blocks_to_swap",
-              "attention_mode",
               "seed_value"
             ],
             "force_input": [
               "image",
               "seed"
             ],
-            "advanced": [
-              "external_device",
-              "external_offload_device",
-              "cache_model",
-              "blocks_to_swap",
-              "attention_mode"
-            ]
+            "advanced": []
           },
           "outputs": {
             "types": [

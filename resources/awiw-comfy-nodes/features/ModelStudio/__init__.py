@@ -28,6 +28,7 @@ try:
     from ..._awiw_core.atomic_io import atomic_replace
     from ..._awiw_core.http import request_json_object
     from ..._awiw_core.storage_migration import (
+        awiw_storage_path,
         legacy_storage_path,
         resolve_storage_path,
     )
@@ -36,6 +37,7 @@ except ImportError:  # Direct imports used by tests and standalone tooling.
     from _awiw_core.atomic_io import atomic_replace
     from _awiw_core.http import request_json_object
     from _awiw_core.storage_migration import (
+        awiw_storage_path,
         legacy_storage_path,
         resolve_storage_path,
     )
@@ -453,6 +455,9 @@ class PresetRevisionRequiredError(ValueError):
 
 
 def _default_library_path() -> Path:
+    owned = awiw_storage_path("ModelStudio", "model_presets.json")
+    if owned is not None:
+        return owned
     try:
         import folder_paths
 
@@ -1209,8 +1214,52 @@ def _supports_keyword(callable_value: Any, name: str) -> bool:
         return True
     return any(
         parameter.kind is inspect.Parameter.VAR_KEYWORD
-        or parameter.name == name
+        or (
+            parameter.name == name
+            and parameter.kind in (
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                inspect.Parameter.KEYWORD_ONLY,
+            )
+        )
         for parameter in parameters
+    )
+
+
+def _load_checkpoint_components(settings: Mapping[str, Any], native_nodes: Any) -> Any:
+    """Let the native loader omit embedded components replaced by external files."""
+
+    output_clip = settings["clip_mode"] == "embedded"
+    output_vae = settings["vae_mode"] == "embedded"
+    if not (output_clip and output_vae):
+        try:
+            import comfy.sd as native_sd
+            import folder_paths
+        except ImportError:
+            pass  # Older runtimes may expose only the native loader node.
+        else:
+            loader = getattr(native_sd, "load_checkpoint_guess_config", None)
+            resolve_path = getattr(folder_paths, "get_full_path_or_raise", None)
+            embedding_paths = getattr(folder_paths, "get_folder_paths", None)
+            if (
+                callable(loader)
+                and callable(resolve_path)
+                and callable(embedding_paths)
+                and all(
+                    _supports_keyword(loader, keyword)
+                    for keyword in ("output_clip", "output_vae", "embedding_directory")
+                )
+            ):
+                # This is the same native service and path resolution used by
+                # CheckpointLoaderSimple. Keep quantization, dynamic patchers,
+                # dtype selection and native reload factories in ComfyUI.
+                return loader(
+                    resolve_path("checkpoints", settings["checkpoint_name"]),
+                    output_clip=output_clip,
+                    output_vae=output_vae,
+                    embedding_directory=embedding_paths("embeddings"),
+                )
+    return native_nodes.CheckpointLoaderSimple().load_checkpoint(
+        settings["checkpoint_name"]
     )
 
 
@@ -1228,7 +1277,7 @@ def _load_bundle(settings: dict[str, Any]) -> tuple[Any, Any, Any, Any | None]:
     source_kind = settings["source_kind"]
     unconditional_model = None
     if source_kind == "checkpoint":
-        loaded = nodes.CheckpointLoaderSimple().load_checkpoint(settings["checkpoint_name"])
+        loaded = _load_checkpoint_components(settings, nodes)
         if not isinstance(loaded, (tuple, list)) or len(loaded) < 3:
             raise ValueError("Checkpoint loader did not return MODEL, CLIP, and VAE")
         model, embedded_clip, embedded_vae = loaded[:3]

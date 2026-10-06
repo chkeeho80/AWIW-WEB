@@ -6,6 +6,8 @@ import queue
 import subprocess
 import tempfile
 import threading
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from .contract import LANGUAGES, MAX_SECONDS, SAMPLE_RATE, SETUP_PLACEHOLDER, installed_models, resolve_model, runtime_python, validate_script
@@ -21,11 +23,30 @@ def _stop(process):
             process.wait(timeout=5)
 
 
+@contextmanager
+def _worker_directory(temp_root=None):
+    temporary = tempfile.TemporaryDirectory(prefix="awiw-radio-", dir=temp_root)
+    try:
+        yield temporary.name
+    finally:
+        # A stopped Windows child can briefly leave its stderr file share-locked.
+        # Retry only this worker's cleanup for at most one second; other failures
+        # and a persistent lock stay visible to the caller.
+        for attempt in range(21):
+            try:
+                temporary.cleanup()
+                break
+            except PermissionError as error:
+                if getattr(error, "winerror", None) != 32 or attempt == 20:
+                    raise
+                time.sleep(0.05)
+
+
 def run_worker(python, worker, payload, *, interrupt, progress=None, temp_root=None):
     """Return CPU samples after the child exits; never leave its model resident."""
     import numpy as np
     messages = queue.Queue()
-    with tempfile.TemporaryDirectory(prefix="awiw-radio-", dir=temp_root) as temporary:
+    with _worker_directory(temp_root) as temporary:
         directory = Path(temporary)
         request, output, errors = directory / "request.json", directory / "audio.npy", directory / "stderr.log"
         request.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")

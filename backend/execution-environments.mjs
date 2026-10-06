@@ -1,0 +1,427 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createAtomicStateStore } from './atomic-state-store.mjs';
+import { createExecutionEnvironmentsHttpHandler } from './execution-environments-http.mjs';
+import { EXECUTION_ENVIRONMENTS_SCHEMA_VERSION, EXECUTION_OPERATION_KINDS, EXECUTION_ACTIVE_STATUSES,
+  EXECUTION_TERMINAL_STATUSES, executionFailure as fail, executionIdentifier, executionJson,
+  executionEnvironmentKey, normalizeExecutionEnvironment, normalizeExecutionCapabilities,
+  normalizeExecutionOwner, validateExecutionAdapter, executionOperationsConflict } from './execution-environments-contracts.mjs';
+
+const active = operation => operation.phase !== 'released';
+const copy = value => structuredClone(value);
+const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+const ownerMatches = (operation, observed) => operation.owner?.id === observed.owner?.id
+  && operation.owner?.kind === observed.owner?.kind
+  && operation.adapterId === observed.adapterId && operation.environmentId === observed.environmentId;
+const kindOf = kind => EXECUTION_OPERATION_KINDS.includes(kind) ? kind
+  : ['execution', 'video-sequence'].includes(kind) ? 'generation' : 'environment-mutation';
+
+// Registration, native jobs and native process state remain in their existing
+// owners. This service owns default selection, provenance and admission receipts;
+// adapters supply observations, rather than a second mutable native job catalog.
+export async function createExecutionEnvironmentManager({ dataDir, adapters = {}, now = Date.now,
+  stateStoreFs, onChange = () => {} } = {}) {
+  if (!dataDir) throw new TypeError('Execution environments require an application data directory.');
+  await mkdir(dataDir, { recursive: true });
+  const file = join(dataDir, 'execution-environments.json');
+  let state = { schemaVersion: EXECUTION_ENVIRONMENTS_SCHEMA_VERSION, selectionRevision: 0,
+    defaultEnvironmentId: '', environments: [], operations: [] };
+  try {
+    const stored = JSON.parse(await readFile(file, 'utf8'));
+    if (stored.schemaVersion !== EXECUTION_ENVIRONMENTS_SCHEMA_VERSION || !Array.isArray(stored.environments)
+      || !Array.isArray(stored.operations) || !Number.isSafeInteger(stored.selectionRevision)
+      || stored.selectionRevision < 0 || typeof stored.defaultEnvironmentId !== 'string')
+      throw new Error('Unsupported or invalid execution environment storage.');
+    for (const row of stored.environments) {
+      executionIdentifier(row.adapterId); executionIdentifier(row.environmentId);
+      if (row.id !== executionEnvironmentKey(row.adapterId, row.environmentId) || typeof row.identity !== 'string'
+        || !Array.isArray(row.resourceKeys)) throw new Error('Invalid stored execution environment.');
+      executionJson(row);
+    }
+    const ids = new Set();
+    for (const operation of stored.operations) {
+      executionJson(operation); executionIdentifier(operation.id);
+      if (ids.has(operation.id) || !['reserved', 'attached', 'reconciliation-required', 'released'].includes(operation.phase)
+        || !EXECUTION_OPERATION_KINDS.includes(operation.kind) || !Array.isArray(operation.resourceKeys)
+        || !operation.binding || operation.registryId !== operation.binding.registryId)
+        throw new Error('Invalid stored execution admission.');
+      ids.add(operation.id);
+      if (operation.owner) normalizeExecutionOwner(operation.owner);
+    }
+    if (new Set(stored.environments.map(row => row.id)).size !== stored.environments.length)
+      throw new Error('Duplicate stored execution environments.');
+    state = stored;
+  } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  const providers = new Map(Object.entries(adapters).map(([id, adapter]) => [id, validateExecutionAdapter(id, adapter)]));
+  const observed = new Map(), canceling = new Set();
+  let tail = Promise.resolve(), closing = false;
+  const stamp = () => new Date(now()).toISOString();
+  const store = createAtomicStateStore({ path: file, initialState: state, ...(stateStoreFs ? { fs: stateStoreFs } : {}) });
+  function mutate(operation, { duringClose = false } = {}) {
+    if (closing && !duringClose) return Promise.reject(fail(503, 'execution_manager_closing', 'Execution management is shutting down.'));
+    const call = tail.then(async () => {
+      const next = copy(state), result = await operation(next);
+      if (!same(next, state)) {
+        const released = next.operations.filter(item => !active(item));
+        if (released.length > 500) {
+          const retained = new Set(released.slice(-500).map(item => item.id));
+          next.operations = next.operations.filter(item => active(item) || retained.has(item.id));
+        }
+        await store.save(next); state = next;
+        try { onChange(); } catch { /* Observation cannot undo a committed admission. */ }
+      }
+      return result;
+    });
+    tail = call.catch(() => {});
+    return call;
+  }
+  // Never adopt or kill a PID after restart. A native owner must first confirm
+  // liveness or completion; an unconfirmed submission keeps its reservation.
+  await mutate(next => {
+    for (const operation of next.operations.filter(active)) {
+      operation.phase = 'reconciliation-required';
+      operation.reason = 'AWIW restarted before the execution owner was confirmed.';
+    }
+  });
+
+  function registerAdapter(adapterId, adapter) {
+    if (closing) throw fail(503, 'execution_manager_closing', 'Execution management is shutting down.');
+    if (providers.has(adapterId)) throw fail(409, 'execution_adapter_exists', 'This execution adapter is already registered.');
+    providers.set(adapterId, validateExecutionAdapter(adapterId, adapter));
+  }
+  function reference(input = {}) {
+    if (typeof input === 'string') return input;
+    const value = executionJson(input);
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      throw fail(400, 'invalid_execution_request', 'Choose an execution environment reference.');
+    if (value.registryId) return executionIdentifier(value.registryId, 'environment');
+    if (value.adapterId && value.environmentId) return executionEnvironmentKey(value.adapterId, value.environmentId);
+    if (value.environmentId) {
+      const matches = state.environments.filter(row => row.environmentId === value.environmentId);
+      if (matches.length !== 1) throw fail(409, 'execution_environment_ambiguous', 'Choose an execution adapter and environment.');
+      return matches[0].id;
+    }
+    return state.defaultEnvironmentId;
+  }
+  function findEnvironment(input, current = state) {
+    const key = reference(input), row = current.environments.find(item => item.id === key);
+    if (!row) throw fail(404, 'execution_environment_not_found', 'Choose a registered execution environment.');
+    if (row.availability !== 'registered') throw fail(409, 'execution_environment_unavailable', 'Reconnect the selected execution environment.');
+    return row;
+  }
+  const bindingOf = environment => ({ registryId: environment.id, adapterId: environment.adapterId,
+    environmentId: environment.environmentId, identity: environment.identity,
+    profileRevision: environment.profileRevision, profile: copy(environment.profile), ownership: environment.ownership });
+  const selection = () => ({ registryId: state.defaultEnvironmentId, revision: state.selectionRevision,
+    appliesTo: 'new-execution', environment: copy(state.environments.find(row => row.id === state.defaultEnvironmentId) ?? null) });
+
+  async function refresh() {
+    const results = await Promise.all([...providers].map(async ([adapterId, adapter]) => {
+      try {
+        const rows = await adapter.listEnvironments();
+        if (!Array.isArray(rows)) throw new TypeError('Execution adapter must return an environment array.');
+        const normalized = rows.map(row => normalizeExecutionEnvironment(adapterId, row));
+        if (new Set(normalized.map(row => row.id)).size !== normalized.length) throw new Error('Duplicate execution adapter environment.');
+        return { adapterId, rows: normalized };
+      } catch (error) { return { adapterId, error: error.message }; }
+    }));
+    await mutate(next => {
+      const previous = new Map(next.environments.map(row => [row.id, row]));
+      for (const row of next.environments) row.availability = 'unknown';
+      for (const result of results) {
+        if (result.error) {
+          for (const row of next.environments.filter(item => item.adapterId === result.adapterId)) row.error = result.error;
+          continue;
+        }
+        for (const row of next.environments.filter(item => item.adapterId === result.adapterId)) { row.availability = 'missing'; delete row.error; }
+        for (const descriptor of result.rows) {
+          const prior = previous.get(descriptor.id);
+          const history = prior?.profileHistory ?? [];
+          if (prior && prior.profileRevision !== descriptor.profileRevision)
+            history.push({ identity: prior.identity, profileRevision: prior.profileRevision, profile: copy(prior.profile), replacedAt: stamp() });
+          const row = { ...descriptor, registeredAt: prior?.registeredAt ?? stamp(), profileHistory: history.slice(-16) };
+          if (prior?.identity === row.identity && prior.profileRevision === row.profileRevision && !Object.keys(row.capabilities).length)
+            row.capabilities = prior.capabilities;
+          if (prior) Object.assign(prior, row); else next.environments.push(row);
+        }
+        const available = new Set(result.rows.map(row => row.id));
+        for (const key of observed.keys()) if (key.startsWith(result.adapterId + ':') && !available.has(key)) observed.delete(key);
+      }
+      if (!next.defaultEnvironmentId) {
+        const candidates = next.environments.filter(row => row.availability === 'registered' && row.defaultEligible !== false);
+        const first = candidates.find(row => row.ownership === 'internal') ?? candidates[0];
+        if (first) { next.defaultEnvironmentId = first.id; next.selectionRevision++; }
+      }
+      for (const operation of next.operations.filter(active)) {
+        const environment = next.environments.find(row => row.id === operation.registryId);
+        if (!environment || environment.availability !== 'registered' || environment.identity !== operation.binding.identity) {
+          operation.phase = 'reconciliation-required'; operation.reason = 'The bound environment must be reconciled before its resources can be reused.';
+        }
+      }
+    });
+    return { items: copy(state.environments), default: selection() };
+  }
+  async function selectDefault(input) {
+    const request = executionJson(input); await refresh();
+    const selected = findEnvironment(request);
+    if (selected.defaultEligible === false) throw fail(409, 'execution_default_unavailable', 'This execution worker cannot be selected as the default creation environment.');
+    const id = selected.id;
+    await mutate(next => {
+      if (request.revision !== undefined && request.revision !== next.selectionRevision)
+        throw fail(409, 'execution_selection_changed', 'The default environment changed. Read it again before selecting.');
+      if (next.defaultEnvironmentId !== id) { next.defaultEnvironmentId = id; next.selectionRevision++; }
+    });
+    return selection();
+  }
+  async function bindNewWork(input = {}) {
+    const request = executionJson(input); await refresh();
+    return bindingOf(findEnvironment(request));
+  }
+  function assertBinding(input) {
+    const binding = executionJson(input);
+    if (!binding || typeof binding !== 'object' || Array.isArray(binding))
+      throw fail(400, 'invalid_execution_request', 'Provide the recorded installation binding.');
+    const environment = findEnvironment(binding);
+    if (binding.identity !== environment.identity) throw fail(409, 'execution_binding_changed', 'The work belongs to another installation. Reconnect it explicitly.');
+    return bindingOf(environment);
+  }
+  async function capabilities(input = {}, { refresh: inspect = false } = {}) {
+    const request = executionJson(input); await refresh();
+    const environment = findEnvironment(request), adapter = providers.get(environment.adapterId);
+    if (inspect && adapter?.inspectEnvironment) {
+      const inspected = executionJson(await adapter.inspectEnvironment(copy(environment)));
+      await mutate(next => {
+        const current = findEnvironment(request, next);
+        if (current.identity !== environment.identity) throw fail(409, 'execution_binding_changed', 'The installation changed during inspection.');
+        current.capabilities = normalizeExecutionCapabilities(inspected.capabilities);
+        current.runtimeState = ['ready', 'offline', 'unavailable', 'unknown'].includes(inspected.runtimeState) ? inspected.runtimeState : 'unknown';
+        current.inspectedAt = stamp();
+      });
+    }
+    const current = findEnvironment(request);
+    return { binding: bindingOf(current), runtimeState: current.runtimeState, capabilities: copy(current.capabilities), inspectedAt: current.inspectedAt ?? null };
+  }
+
+  async function observe(environment) {
+    const adapter = providers.get(environment.adapterId);
+    if (!adapter?.listOperations) return observed.get(environment.id) ?? [];
+    const rows = await adapter.listOperations(copy(environment));
+    if (!Array.isArray(rows)) throw fail(502, 'execution_observation_unavailable', 'Execution owner did not return operation observations.');
+    const items = rows.filter(row => EXECUTION_ACTIVE_STATUSES.has(row.status ?? row.state) || (row.status ?? row.state) === 'unknown').map(row => ({
+      id: executionIdentifier(row.id ?? row.promptId, 'observed operation'), registryId: environment.id,
+      adapterId: environment.adapterId, environmentId: environment.environmentId, kind: kindOf(row.kind),
+      resourceKeys: copy(environment.resourceKeys), owner: normalizeExecutionOwner(row.owner ?? { kind: row.promptId ? 'prompt' : 'native-job', id: row.promptId ?? row.id }),
+      observed: true, status: row.status ?? row.state,
+    }));
+    observed.set(environment.id, items); return items;
+  }
+  async function beforeAdmission(environments, request) {
+    const resourceKeys = [...new Set(environments.flatMap(row => row.resourceKeys))];
+    const adapterIds = new Set(state.environments.filter(row => row.availability === 'registered'
+      && row.resourceKeys.some(key => resourceKeys.includes(key))).map(row => row.adapterId));
+    const candidate = { adapterId: environments.length === 1 ? environments[0].adapterId : undefined,
+      environmentId: environments.length === 1 ? environments[0].environmentId : undefined,
+      kind: request.kind, consumer: request.consumer, resourceKeys,
+      environments: environments.map(row => ({ adapterId: row.adapterId, environmentId: row.environmentId, registryId: row.id })) };
+    // Runtime owners may release their own idle resource before admission. The
+    // callback cannot grant admission; fresh observations and serialized receipts
+    // still decide whether active work conflicts after these callbacks finish.
+    await Promise.all([...adapterIds].map(id => providers.get(id)?.beforeResourceAdmission?.(copy(candidate))));
+  }
+  function blockers(candidate, { excludeOperationId, excludeOperationIds = [], parentOperationId } = {}) {
+    const excluded = new Set([excludeOperationId, ...excludeOperationIds]);
+    let parent = parentOperationId;
+    while (parent) { excluded.add(parent); parent = state.operations.find(row => row.id === parent)?.parentOperationId; }
+    const receipts = state.operations.filter(operation => active(operation) && !excluded.has(operation.id));
+    const external = [...observed.values()].flat().filter(item => !state.operations.some(operation => active(operation) && ownerMatches(operation, item)));
+    return [...receipts, ...external].filter(operation => executionOperationsConflict(candidate, operation));
+  }
+  function busy(input, options = {}) {
+    const key = reference(input), environment = state.environments.find(row => row.id === key);
+    if (!environment) return state.operations.some(row => active(row) && row.registryId === key
+      && row.id !== options.excludeOperationId && !options.excludeOperationIds?.includes(row.id));
+    return blockers({ ...environment, kind: options.kind ?? 'environment-mutation' }, options).length > 0;
+  }
+  async function acquire(input) {
+    const request = executionJson(input); await refresh();
+    const environment = findEnvironment(request);
+    if (request.binding !== undefined) {
+      const bound = assertBinding(request.binding);
+      if (bound.registryId !== environment.id)
+        throw fail(409, 'execution_binding_mismatch', 'Execute the work in its recorded environment or reconnect it explicitly.');
+    }
+    const kind = request.kind ?? 'worker';
+    if (!EXECUTION_OPERATION_KINDS.includes(kind)) throw fail(400, 'invalid_execution_operation', 'Choose an execution operation kind.');
+    const consumer = executionIdentifier(request.consumer, 'consumer');
+    if (request.capabilities !== undefined && !Array.isArray(request.capabilities)) throw fail(400, 'invalid_execution_capabilities', 'Required capabilities must be an array.');
+    for (const name of request.capabilities ?? []) {
+      const capability = environment.capabilities[executionIdentifier(name, 'capability')] ?? { state: 'unknown' };
+      if (capability.state !== 'supported') throw fail(409, capability.state === 'unsupported' ? 'execution_capability_unsupported' : 'execution_capability_unknown', capability.reason || `The ${name} capability must be checked before execution.`);
+    }
+    // Read owners outside the state writer. The subsequent serialized admission
+    // also checks receipts, so two concurrent consumers cannot both claim a GPU.
+    await beforeAdmission([environment], { kind, consumer });
+    await Promise.all(state.environments.filter(row => row.availability === 'registered'
+      && row.resourceKeys.some(key => environment.resourceKeys.includes(key))).map(observe));
+    const adapter = providers.get(environment.adapterId);
+    if (adapter?.isEnvironmentBusy && await adapter.isEnvironmentBusy(copy(environment), { kind, consumer, parentOperationId: request.parentOperationId }))
+      throw fail(409, 'execution_environment_busy', 'Another environment operation is in progress.');
+    const id = await mutate(next => {
+      const current = findEnvironment(request, next);
+      if (current.identity !== environment.identity) throw fail(409, 'execution_binding_changed', 'The installation changed before execution admission.');
+      const candidate = { ...current, kind };
+      if (request.parentOperationId) {
+        const parent = next.operations.find(row => row.id === request.parentOperationId && active(row));
+        if (!parent || parent.registryId !== current.id || parent.binding.identity !== current.identity)
+          throw fail(409, 'execution_parent_changed', 'The parent execution is no longer available in this environment.');
+      }
+      if (blockers(candidate, { parentOperationId: request.parentOperationId }).length)
+        throw fail(409, 'execution_environment_busy', 'Finish the operation sharing this environment or resource first.');
+      const operation = { id: randomUUID(), registryId: current.id, adapterId: current.adapterId,
+        environmentId: current.environmentId, consumer, kind, resourceKeys: copy(current.resourceKeys),
+        binding: bindingOf(current), phase: 'reserved', createdAt: stamp(),
+        ...(request.parentOperationId ? { parentOperationId: request.parentOperationId } : {}) };
+      next.operations.push(operation); return operation.id;
+    });
+    return lease(id);
+  }
+  // An operation such as migration needs two installations at once. Reserve
+  // the complete set in one durable state commit; partial acquisition would
+  // otherwise conflict with its own shared GPU reservation or leave a gap.
+  async function acquireMany(input) {
+    const request = executionJson(input);
+    if (!Array.isArray(request.environments) || !request.environments.length || request.environments.length > 24)
+      throw fail(400, 'invalid_execution_operation', 'Choose a bounded set of execution environments.');
+    if (request.parentOperationId) throw fail(400, 'invalid_execution_operation', 'Grouped admission cannot replace a parent execution.');
+    await refresh();
+    const kind = request.kind ?? 'environment-mutation', consumer = executionIdentifier(request.consumer, 'consumer');
+    if (!EXECUTION_OPERATION_KINDS.includes(kind)) throw fail(400, 'invalid_execution_operation', 'Choose an execution operation kind.');
+    const environments = request.environments.map(ref => findEnvironment(ref));
+    if (new Set(environments.map(row => row.id)).size !== environments.length)
+      throw fail(400, 'invalid_execution_operation', 'Choose each execution environment once.');
+    const resources = new Set(environments.flatMap(row => row.resourceKeys));
+    await beforeAdmission(environments, { kind, consumer });
+    await Promise.all(state.environments.filter(row => row.availability === 'registered'
+      && row.resourceKeys.some(key => resources.has(key))).map(observe));
+    for (const environment of environments) {
+      const adapter = providers.get(environment.adapterId);
+      if (adapter?.isEnvironmentBusy && await adapter.isEnvironmentBusy(copy(environment), { kind, consumer }))
+        throw fail(409, 'execution_environment_busy', 'Another environment operation is in progress.');
+    }
+    const groupId = randomUUID();
+    const ids = await mutate(next => {
+      const current = environments.map(environment => {
+        const row = findEnvironment({ registryId: environment.id }, next);
+        if (row.identity !== environment.identity) throw fail(409, 'execution_binding_changed', 'An installation changed before grouped execution admission.');
+        if (blockers({ ...row, kind }).length)
+          throw fail(409, 'execution_environment_busy', 'Finish the operation sharing this environment or resource first.');
+        return row;
+      });
+      const operations = current.map(environment => ({ id: randomUUID(), groupId, registryId: environment.id,
+        adapterId: environment.adapterId, environmentId: environment.environmentId, consumer, kind,
+        resourceKeys: copy(environment.resourceKeys), binding: bindingOf(environment), phase: 'reserved', createdAt: stamp() }));
+      next.operations.push(...operations); return operations.map(operation => operation.id);
+    });
+    return Object.freeze({ id: groupId, leases: Object.freeze(ids.map(lease)),
+      release: async outcome => { for (const id of ids) await release(id, outcome); } });
+  }
+  function operation(id) {
+    executionIdentifier(id, 'operation');
+    const found = state.operations.find(row => row.id === id);
+    if (!found) throw fail(404, 'execution_operation_not_found', 'Execution admission was not found.');
+    return found;
+  }
+  async function attachOwner(id, input) {
+    const owner = normalizeExecutionOwner(input);
+    await mutate(next => {
+      const item = next.operations.find(row => row.id === operation(id).id);
+      if (!active(item)) throw fail(409, 'execution_operation_finished', 'This execution admission already finished.');
+      if (owner.adapterId && owner.adapterId !== item.adapterId) throw fail(409, 'execution_owner_mismatch', 'The owner belongs to another execution adapter.');
+      if (item.owner && !same(item.owner, owner)) throw fail(409, 'execution_owner_mismatch', 'An execution owner cannot be replaced.');
+      const environment = next.environments.find(row => row.id === item.registryId);
+      item.owner = owner; item.attachedAt ??= stamp();
+      if (environment?.availability === 'registered' && environment.identity === item.binding.identity) { item.phase = 'attached'; delete item.reason; }
+      else { item.phase = 'reconciliation-required'; item.reason = 'The confirmed owner belongs to an installation that must be reconnected.'; }
+    });
+    await reconcile(id); return copy(operation(id));
+  }
+  function finish(item, outcome) {
+    item.phase = 'released'; item.finishedAt = stamp(); item.outcome = outcome;
+    delete item.reason;
+  }
+  async function release(id, outcome = { status: 'complete' }) {
+    const value = executionJson(outcome);
+    if (!EXECUTION_TERMINAL_STATUSES.has(value.status)) throw fail(400, 'invalid_execution_outcome', 'Release execution admission with a terminal outcome.');
+    await mutate(next => {
+      const item = next.operations.find(row => row.id === operation(id).id);
+      if (active(item)) finish(item, value);
+    }, { duringClose: true });
+    return copy(operation(id));
+  }
+  async function reconcile(id) {
+    await refresh();
+    await mutate(async next => {
+      for (const item of next.operations.filter(row => active(row) && (!id || row.id === id))) {
+        const environment = next.environments.find(row => row.id === item.registryId), adapter = providers.get(item.adapterId);
+        if (!environment || environment.availability !== 'registered' || environment.identity !== item.binding.identity) continue;
+        try {
+          const result = item.owner && adapter?.readOperation ? await adapter.readOperation(copy(item))
+            : adapter?.reconcileOperation ? await adapter.reconcileOperation(copy(item)) : null;
+          if (!result) continue;
+          if (EXECUTION_TERMINAL_STATUSES.has(result.status)) finish(item, { status: result.status, source: 'owner' });
+          else if (result.exists === false && result.confirmed === true) finish(item, { status: 'interrupted', source: 'owner', reason: 'The owner confirmed this admission has no live execution.' });
+          else if (item.owner && EXECUTION_ACTIVE_STATUSES.has(result.status)) { item.phase = 'attached'; delete item.reason; }
+        } catch { /* Unreachable owners retain their resource reservation. */ }
+      }
+    });
+    return copy(state.operations.filter(row => !id || row.id === id));
+  }
+  async function cancel(id) {
+    await refresh();
+    const item = copy(operation(id));
+    if (!active(item)) return item;
+    const environment = findEnvironment({ registryId: item.registryId });
+    if (environment.identity !== item.binding.identity) throw fail(409, 'execution_binding_changed', 'Reconnect the original execution owner before canceling.');
+    const adapter = providers.get(item.adapterId);
+    if (!item.owner || !adapter?.cancelOperation) throw fail(409, 'execution_cancel_unavailable', 'Cancellation requires the confirmed execution owner.');
+    if (canceling.has(id)) throw fail(409, 'execution_cancel_pending', 'Cancellation is already being checked.');
+    canceling.add(id);
+    try {
+      await mutate(next => { next.operations.find(row => row.id === id).cancelRequestedAt = stamp(); });
+      // Delegate only the immutable recorded owner. Never accept a caller-supplied
+      // PID, prompt id, environment id or arbitrary native action.
+      const result = await adapter.cancelOperation(item);
+      if (EXECUTION_TERMINAL_STATUSES.has(result?.status)) await release(id, { status: result.status, source: 'owner' });
+      else await reconcile(id);
+      return copy(operation(id));
+    } finally { canceling.delete(id); }
+  }
+  function lease(id) {
+    return Object.freeze({ id, binding: copy(operation(id).binding), environment: copy(state.environments.find(row => row.id === operation(id).registryId)),
+      attachOwner: owner => attachOwner(id, owner), release: outcome => release(id, outcome), cancel: () => cancel(id) });
+  }
+  async function observeOwner({ adapterId, environmentId, owner, status }) {
+    const normalized = normalizeExecutionOwner(owner), key = executionEnvironmentKey(adapterId, environmentId);
+    if (normalized.adapterId && normalized.adapterId !== adapterId)
+      throw fail(409, 'execution_owner_mismatch', 'The owner belongs to another execution adapter.');
+    const matching = state.operations.filter(row => active(row) && row.registryId === key
+      && row.owner?.id === normalized.id && row.owner?.kind === normalized.kind);
+    if (EXECUTION_TERMINAL_STATUSES.has(status)) for (const item of matching) await release(item.id, { status, source: 'owner' });
+    return matching.length;
+  }
+  async function listOperations({ reconcile: check = true } = {}) {
+    if (check) await reconcile();
+    return { items: copy(state.operations) };
+  }
+  const manager = { refresh, list: refresh, selection, selectDefault, bindNewWork, assertBinding, capabilities,
+    bindingForEnvironment: input => copy(bindingOf(findEnvironment(input))),
+    acquire, acquireMany, busy, attachOwner, release, reconcile, cancel, observeOwner, listOperations, registerAdapter,
+    getOperation: id => copy(operation(id)),
+    activityJobs: () => state.operations.filter(active).map(item => ({ id: item.id, kind: 'execution-admission',
+      status: item.phase === 'reconciliation-required' ? 'interrupted' : 'running', environmentId: item.environmentId,
+      ownerAttached: Boolean(item.owner), needsReconciliation: item.phase === 'reconciliation-required' })),
+    async close() { closing = true; await tail; await store.flush(); } };
+  manager.handle = createExecutionEnvironmentsHttpHandler({ manager });
+  return manager;
+}

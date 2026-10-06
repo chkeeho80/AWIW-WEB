@@ -1,10 +1,20 @@
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, readFile, writeFile, rename, appendFile, realpath, stat, open } from 'node:fs/promises';
-import { join, resolve, dirname, relative, isAbsolute, sep, extname } from 'node:path';
+import { mkdir, readFile, writeFile, appendFile, realpath, stat, open, rename } from 'node:fs/promises';
+import { join, resolve, dirname, relative, isAbsolute, sep, extname, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createConnection } from 'node:net';
 import { createComfyModelPathConfig, inspectComfyModelPaths } from './comfy-model-paths.mjs';
+import { createAtomicStateStore } from './atomic-state-store.mjs';
+import { createComfyRuntimeOperations } from './comfy-runtime-operations.mjs';
+import { createComfyRuntimeHttpHandler } from './comfy-runtime-http.mjs';
+import { comfyRuntimeSummary, comfyPresetSummary, comfyRuntimeLogPage } from './comfy-runtime-projections.mjs';
+import { createComfyLauncherPresetActions } from './comfy-launcher-preset-operations.mjs';
+import { createComfyLauncherPresetHttpHandler } from './comfy-launcher-preset-mcp-http.mjs';
+import { createMigratedComfyModelPathConfig } from './comfy-migration-model-paths.mjs';
+import { launchPresetRevision } from './comfy-launcher-preset-projections.mjs';
+import { ensureRecoveryDirectory } from './comfy-recovery-storage.mjs';
+import { managedComfyOutputDirectory } from './comfy-managed-paths.mjs';
 
 const exec = promisify(execFile);
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -13,8 +23,9 @@ const liveStates = new Set(['starting', 'starting-slow', 'running', 'stopping'])
 const memoryArgs = { automatic: [], normal_vram: ['--normalvram'], high_vram: ['--highvram'], conserve_vram: ['--disable-dynamic-vram', '--lowvram'], no_vram: ['--novram'], cpu: ['--cpu'], gpu_only: ['--gpu-only'] };
 const managerArgs = { disabled: [], enabled: ['--enable-manager'], background: ['--enable-manager', '--disable-manager-ui'], legacy: ['--enable-manager-legacy-ui'] };
 const attentionArgs = { automatic: [], sage: ['--use-sage-attention'], flash: ['--use-flash-attention'], pytorch: ['--use-pytorch-cross-attention'], split: ['--use-split-cross-attention'], quad: ['--use-quad-cross-attention'], ck: ['--use-ck-attention'] };
+const previewArgs = { default: [], none: ['--preview-method', 'none'], auto: ['--preview-method', 'auto'], latent2rgb: ['--preview-method', 'latent2rgb'], taesd: ['--preview-method', 'taesd'] };
 const reserved = new Set(['--listen', '--port', '--output-directory', '--models-directory', '--extra-model-paths-config', '--disable-smart-memory', ...Object.values(memoryArgs).flat(), ...Object.values(managerArgs).flat(), ...Object.values(attentionArgs).flat()]);
-export const defaultComfyLaunchOptions = () => ({ memory: 'automatic', manager: 'disabled', attention: 'automatic', disableSmartMemory: false, outputDirectory: '', modelsDirectory: '', extraModelPathsConfigs: [], advancedArguments: '' });
+export const defaultComfyLaunchOptions = () => ({ memory: 'automatic', manager: 'disabled', attention: 'automatic', previewMethod: 'default', disableSmartMemory: false, outputDirectory: '', modelsDirectory: '', extraModelPathsConfigs: [], advancedArguments: '' });
 
 export function parseComfyArguments(value) {
   const text = String(value || '');
@@ -49,16 +60,16 @@ export async function inspectComfyCapabilities(env) {
   // Read literal add_argument declarations only; never import or execute ComfyUI.
   const flags = new Set();
   for (const match of text.matchAll(/\.add_argument\s*\(\s*((?:["'][^"'\r\n]+["']\s*,?\s*)+)/g)) for (const quoted of match[1].matchAll(/["'](--[a-zA-Z0-9][a-zA-Z0-9-]*)["']/g)) flags.add(quoted[1]);
-  const supported = mapping => Object.entries(mapping).map(([id, args]) => ({ id, flags: args, available: args.every(flag => flags.has(flag)), missing: args.filter(flag => !flags.has(flag)) }));
-  return { known: flags.size > 0, source: file, flags: [...flags].sort(), memory: supported(memoryArgs), manager: supported(managerArgs), attention: supported(attentionArgs), error, dependencyCheck: 'not-performed' };
+  const supported = mapping => Object.entries(mapping).map(([id, args]) => { const options = args.filter(arg => arg.startsWith('--')); return { id, flags: options, available: options.every(flag => flags.has(flag)), missing: options.filter(flag => !flags.has(flag)) }; });
+  return { known: flags.size > 0, source: file, flags: [...flags].sort(), memory: supported(memoryArgs), manager: supported(managerArgs), attention: supported(attentionArgs), previewMethod: supported(previewArgs), error, dependencyCheck: 'not-performed' };
 }
 
 export async function validateComfyLaunchOptions(env, value = {}) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw fail(400, 'Choose valid launch options.');
   const config = { ...defaultComfyLaunchOptions(), ...value }, installed = await installation(env), capabilities = await inspectComfyCapabilities(env);
-  for (const [field, mapping] of [['memory', memoryArgs], ['manager', managerArgs], ['attention', attentionArgs]]) if (!Object.hasOwn(mapping, config[field])) throw fail(400, 'Unknown ' + field + ' option.');
+  for (const [field, mapping] of [['memory', memoryArgs], ['manager', managerArgs], ['attention', attentionArgs], ['previewMethod', previewArgs]]) if (!Object.hasOwn(mapping, config[field])) throw fail(400, 'Unknown ' + field + ' option.');
   if (config.memory === 'cpu' && ['sage', 'flash', 'ck'].includes(config.attention)) throw fail(400, 'This attention backend cannot be used with CPU mode.');
-  const args = [...memoryArgs[config.memory], ...managerArgs[config.manager], ...attentionArgs[config.attention]];
+  const args = [...memoryArgs[config.memory], ...managerArgs[config.manager], ...attentionArgs[config.attention], ...previewArgs[config.previewMethod]];
   config.disableSmartMemory = Boolean(config.disableSmartMemory); if (config.disableSmartMemory) args.push('--disable-smart-memory');
   for (const [field, flag] of [['outputDirectory', '--output-directory'], ['modelsDirectory', '--models-directory']]) {
     config[field] = String(config[field] || '').trim();
@@ -74,6 +85,9 @@ export async function validateComfyLaunchOptions(env, value = {}) {
   if (config.extraModelPathsConfigs.length) args.push('--extra-model-paths-config', ...config.extraModelPathsConfigs);
   config.advancedArguments = String(config.advancedArguments || '').trim();
   const advanced = parseComfyArguments(config.advancedArguments);
+  // Older presets may already choose previews through additional arguments.
+  // Preserve those commands until the user explicitly chooses this control.
+  if (config.previewMethod !== 'default' && advanced.some(arg => arg.split('=')[0] === '--preview-method')) throw fail(400, 'Preview method is already set in Additional arguments. Remove --preview-method there before using the preview control.');
   if (advanced.length && !advanced[0].startsWith('--')) throw fail(400, 'Additional arguments must begin with a ComfyUI -- option.');
   for (const arg of advanced) if (arg.startsWith('--')) { const flag = arg.split('=')[0]; if (reserved.has(flag)) throw fail(400, 'Set ' + flag + ' using its dedicated control.'); if (!capabilities.flags.includes(flag)) throw fail(400, 'This installation does not declare ' + flag + '.'); }
   args.push(...advanced);
@@ -96,15 +110,61 @@ async function terminate(child) {
 }
 const quote = args => args.map(arg => /\s|"/.test(arg) ? JSON.stringify(arg) : arg).join(' ');
 
-export async function createComfyRuntime({ dir, getEnv, log = () => {}, isEnvironmentBusy = () => false, startupTimeoutMs = 120000, probeIntervalMs = 700, onActivity = () => {} } = {}) {
+export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {}, isEnvironmentBusy = () => false, isClosing = () => false, startupTimeoutMs = 120000, probeIntervalMs = 700, onActivity = () => {}, stateStoreFs, spawnProcess = spawn } = {}) {
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(event);}catch{ /* Logging cannot block the operation. */ }};
   await mkdir(join(dir, 'runtime-logs'), { recursive: true });
   const stateFile = join(dir, 'runtime.json');
   let saved; try { saved = JSON.parse(await readFile(stateFile, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; saved = {}; }
   const environments = saved.environments || {}, runs = saved.runs || [], processes = new Map(), locks = new Set(), tails = new Map();
-  let writes = Promise.resolve(), closed = false;
+  let closed = false, closing;
+  const activeCalls = new Set();
+  let checkpointGuard;
+  const stateStore = createAtomicStateStore({
+    path: stateFile,
+    initialState: { environments, runs },
+    records: state => state.runs,
+    onRecordCommitted: run => onActivity({ kind: 'comfy-runtime', data: run }),
+    fs: { writeFile: stateStoreFs?.writeFile || writeFile, rename: async (...args) => {
+      checkpointGuard?.();
+      return (stateStoreFs?.rename || rename)(...args);
+    } },
+  });
   for (const run of runs) if (liveStates.has(run.state)) { run.state = 'interrupted'; run.finishedAt = new Date().toISOString(); run.error = 'AWIW stopped before this session ended. Saved output is still available.'; delete run.pid; }
-  const persist = () => { const json = JSON.stringify({ environments, runs }, null, 2); const write = writes.catch(() => {}).then(async () => { await writeFile(stateFile + '.tmp', json); await rename(stateFile + '.tmp', stateFile); for(const run of JSON.parse(json).runs)onActivity({kind:'comfy-runtime',data:run}); }); writes = write; return write; };
+  // Snapshot each checkpoint after prior writes settle. Preset candidates only
+  // enter live state after commit, so another environment cannot persist a
+  // failed candidate while its save is still in flight.
+  let persistenceQueue = Promise.resolve();
+  let committedState = structuredClone({ environments, runs });
+  const persist = change => {
+    const task = persistenceQueue.then(async () => {
+      const preferences = change ? { ...environments, [change.environmentId]: change.preferences } : environments;
+      const candidate = structuredClone({ environments: preferences, runs });
+      let committed = false;
+      checkpointGuard = change?.guard;
+      try {
+        checkpointGuard?.();
+        await stateStore.save(candidate);
+        committed = true;
+        checkpointGuard?.();
+      } catch (error) {
+        checkpointGuard = undefined;
+        // An environment replacement during the filesystem commit must not
+        // publish the stale candidate or leave it available after restart.
+        if (committed || change?.guard) {
+          // A revision guard can reject the temporary file before rename.
+          // Reaffirm the last valid checkpoint so flush cannot retain the
+          // rejected candidate or its failed writer state across shutdown.
+          try { await stateStore.save(committedState); }
+          catch (recovery) { throw new AggregateError([error, recovery], 'Launcher preference rollback failed.'); }
+        }
+        throw error;
+      } finally { checkpointGuard = undefined; }
+      committedState = candidate;
+      if (change) environments[change.environmentId] = change.preferences;
+    });
+    persistenceQueue = task.catch(() => {});
+    return task;
+  };
   const settings = id => {
     const preferences = environments[id] ||= { selectedPresetId: 'default', defaultPresetId: 'default', presets: [] };
     if (!Array.isArray(preferences.presets)) preferences.presets = [];
@@ -114,7 +174,20 @@ export async function createComfyRuntime({ dir, getEnv, log = () => {}, isEnviro
     return preferences;
   };
   for (const id of Object.keys(environments)) settings(id);
-  const allPresets = id => [{ id: 'default', name: 'ComfyUI defaults', builtin: true, config: defaultComfyLaunchOptions() }, ...settings(id).presets];
+  const ownedOutputDirectory = env => managedComfyOutputDirectory(env, { appRoot });
+  const withOwnedOutput = (env, config) => ({ ...config, outputDirectory: config.outputDirectory || ownedOutputDirectory(env) });
+  async function prepareOwnedOutput(env) { const path = ownedOutputDirectory(env); if (path) await ensureRecoveryDirectory(path); }
+  const allPresets = id => [{ id: 'default', name: 'ComfyUI defaults', builtin: true,
+    config: { ...defaultComfyLaunchOptions(), extraModelPathsConfigs: [...(settings(id).builtinModelPathsConfigs || [])] } }, ...settings(id).presets]
+    .map(item => ({ ...item, config: withOwnedOutput(getEnv(id), item.config) }));
+  function includeImportedModelPaths(config, selected) {
+    const directory = resolve(dir, 'launch-configs'), canonical = value => process.platform === 'win32' ? value.toLowerCase() : value;
+    const imported = (selected?.config.extraModelPathsConfigs || []).filter(path =>
+      typeof path === 'string' && canonical(dirname(resolve(path))) === canonical(directory)
+      && /^migration-models-[a-f0-9]{24}\.yaml$/.test(basename(path)));
+    if (!imported.length) return config;
+    return { ...config, extraModelPathsConfigs: [...new Set([...(config.extraModelPathsConfigs || []), ...imported])] };
+  }
   const preset = (id, presetId) => allPresets(id).find(item => item.id === presetId);
   const latest = id => runs.findLast(item => item.environmentId === id);
   const publicRun = run => run ? copy(run) : null;
@@ -141,6 +214,25 @@ export async function createComfyRuntime({ dir, getEnv, log = () => {}, isEnviro
     const runtime = active ? { ...publicRun(active.run), owned: true } : { ...publicRun(latest(id)), state: latest(id)?.state || 'stopped', owned: false };
     return { runtime, history: runs.filter(item => item.environmentId === id).slice(-50).reverse().map(publicRun), logs: { runId: run?.id || '', path: run ? logFile(run) : '', entries: copy(await readTail(run)) } };
   }
+  function selectedRun(id, runId) {
+    const run = runId ? runs.find(item => item.id === runId && item.environmentId === id) : latest(id);
+    if (runId && !run) throw fail(404, 'This launch session was not found.');
+    return run;
+  }
+  function summarySnapshot(id, { runId, history = true } = {}) {
+    selectedRun(id, runId);
+    const active = processes.get(id), runtime = comfyRuntimeSummary(active?.run || latest(id), Boolean(active));
+    return { runtime, hasError: runtime.hasError, ...(history ? {
+      history: runs.filter(item => item.environmentId === id).slice(-50).reverse()
+        .map(item => comfyRuntimeSummary(item, active?.run.id === item.id)),
+    } : {}) };
+  }
+  const launchResult = (env, body) => body.view === 'summary'
+    ? summarySnapshot(env.id, { history: false }) : snapshot(env.id);
+  function assertCurrentRun(id, runId) {
+    if (runId && processes.get(id)?.run.id !== runId)
+      throw fail(409, 'This launch session is no longer active. Read the current runtime before retrying.');
+  }
   async function finish(runtime, code, signal, spawnError) {
     if (runtime.finished) return; runtime.finished = true; clearInterval(runtime.timer);
     const run = runtime.run; run.exitCode = code; run.signal = signal || ''; run.finishedAt = new Date().toISOString(); delete run.pid;
@@ -148,29 +240,46 @@ export async function createComfyRuntime({ dir, getEnv, log = () => {}, isEnviro
     if (!run.stopRequested) run.error = spawnError?.message || (code === 0 ? 'ComfyUI exited before it was stopped from AWIW.' : `ComfyUI exited with code ${code ?? 'unknown'}${signal ? ' (' + signal + ')' : ''}.`);
     await append(run, 'system', run.stopRequested ? 'ComfyUI stopped.' : run.error); await runtime.logWrites;
     if (processes.get(run.environmentId) === runtime) processes.delete(run.environmentId);
-    await persist(); runtime.resolveDone();
+    // Process cleanup must settle even when the disk cannot record its exit.
+    try { await persist(); } finally { runtime.resolveDone(); }
+  }
+  async function waitForExit(runtime) {
+    let timer;
+    try {
+      await Promise.race([runtime.done, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(fail(409, 'ComfyUI has not exited yet. Inspect its output before retrying.')), 12000);
+        timer.unref?.();
+      })]);
+    } finally { clearTimeout(timer); }
   }
   async function start(env, body = {}) {
-    if (closed) throw fail(503, 'Launcher is closing.');
     if (processes.has(env.id)) throw fail(409, 'ComfyUI is already managed by AWIW. Use Restart or Stop.');
     const selected = preset(env.id, body.presetId || settings(env.id).selectedPresetId || settings(env.id).defaultPresetId);
     if (body.presetId && !selected) throw fail(404, 'The launch preset was not found.');
-    const plan = await validateComfyLaunchOptions(env, body.config || selected?.config || defaultComfyLaunchOptions());
+    await prepareOwnedOutput(env);
+    const plan = await validateComfyLaunchOptions(env, withOwnedOutput(env, includeImportedModelPaths(body.config || selected?.config || defaultComfyLaunchOptions(), selected)));
     if (await portOpen(plan)) throw fail(409, 'The configured port is already in use. AWIW will not stop or take over that process.');
     const run = { id: randomUUID(), environmentId: env.id, name: env.name, state: 'starting', presetId: selected?.id || '', presetName: selected?.name || '', config: plan.config, command: plan.command, startedAt: new Date().toISOString(), readyAt: '', finishedAt: '', exitCode: null, error: '', logSequence: 0 };
     runs.push(run); const runtime = { run, child: null, logWrites: Promise.resolve(), probeBusy: false, finished: false }; runtime.done = new Promise(done => { runtime.resolveDone = done; }); processes.set(env.id, runtime);
-    await append(run, 'system', '$ ' + quote(plan.command)); await persist();
     try {
+      await append(run, 'system', '$ ' + quote(plan.command)); await persist();
       // Windows redirected Python streams otherwise inherit the system code page,
       // while AWIW decodes the pipes as UTF-8. Keep both sides on the same encoding.
       // These settings apply only to this Comfy process and its child processes.
-      const child = spawn(plan.python, plan.command.slice(1), { cwd: plan.root, shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: dirname(plan.python) + (process.platform === 'win32' ? ';' : ':') + (process.env.PATH || ''), PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } });
+      const child = spawnProcess(plan.python, plan.command.slice(1), { cwd: plan.root, shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: dirname(plan.python) + (process.platform === 'win32' ? ';' : ':') + (process.env.PATH || ''), PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', AWIW_NODE_DATA_DIR: resolve(dir, '..', 'node-data') } });
       runtime.child = child; run.pid = child.pid;
       // Remember the preset used for an accepted launch, without saving one-time option edits.
       if (child.pid && selected) settings(env.id).selectedPresetId = selected.id;
       child.stdout?.setEncoding('utf8'); child.stderr?.setEncoding('utf8');
       child.stdout?.on('data', text => { void append(run, 'stdout', text); }); child.stderr?.on('data', text => { void append(run, 'stderr', text); });
-      child.once('error', error => { void finish(runtime, null, '', error); }); child.once('close', (code, signal) => { void finish(runtime, code, signal); });
+      const finishInBackground = (...args) => { void finish(runtime, ...args).catch(error => log(env.id, 'comfy-runtime-save-error', error.message)); };
+      child.on('error', error => {
+        // A post-spawn error can mean a failed kill rather than an exited
+        // process. Only a spawn failure may finish without a close event.
+        if (!child.pid) finishInBackground(null, '', error);
+        else log(env.id, 'comfy-runtime-process-error', error.message);
+      });
+      child.once('close', (code, signal) => finishInBackground(code, signal));
       runtime.timer = setInterval(async () => {
         if (runtime.probeBusy || runtime.finished || run.stopRequested || run.readyAt) return;
         runtime.probeBusy = true;
@@ -180,34 +289,56 @@ export async function createComfyRuntime({ dir, getEnv, log = () => {}, isEnviro
           if (runtime.finished || run.stopRequested) return;
           if (info && (info.system || Array.isArray(info.devices))) { run.state = 'running'; run.readyAt = new Date().toISOString(); await append(run, 'system', 'ComfyUI is ready.'); await persist(); }
           else if (Date.now() - Date.parse(run.startedAt) > startupTimeoutMs && run.state === 'starting') { run.state = 'starting-slow'; await append(run, 'system', 'Startup is taking longer than expected. The process is still alive; inspect its output below.'); await persist(); }
-        } finally { runtime.probeBusy = false; }
+        } catch (error) { log(env.id, 'comfy-runtime-save-error', error.message); }
+        finally { runtime.probeBusy = false; }
       }, probeIntervalMs); runtime.timer.unref?.(); await persist();
-    } catch (error) { await finish(runtime, null, '', error); }
-    return snapshot(env.id);
+    } catch (error) {
+      // A failed state write after spawn must not abandon an owned child.
+      if (runtime.child?.pid) {
+        run.stopRequested = true; run.state = 'stopping'; run.error = error.message;
+        await terminate(runtime.child);
+        // terminate() can only request an exit on some platforms. Keep
+        // ownership until the child close/error callback confirms completion.
+        await waitForExit(runtime);
+      } else {
+        await finish(runtime, null, '', error).catch(saveError => log(env.id, 'comfy-runtime-save-error', saveError.message));
+      }
+      await runtime.done;
+      throw error;
+    }
+    return launchResult(env, body);
   }
-  async function stop(id) {
+  async function stop(id, summary = false) {
     const runtime = processes.get(id); if (!runtime) throw fail(409, 'AWIW does not own a running process for this environment.');
-    runtime.run.stopRequested = true; runtime.run.state = 'stopping'; await append(runtime.run, 'system', 'Stop requested.'); await persist(); await terminate(runtime.child);
-    await Promise.race([runtime.done, new Promise((_, reject) => { const timer = setTimeout(() => reject(fail(409, 'ComfyUI has not exited yet. Inspect its output before retrying.')), 12000); timer.unref?.(); runtime.done.finally(() => clearTimeout(timer)); })]); return snapshot(id);
+    runtime.run.stopRequested = true; runtime.run.state = 'stopping'; await append(runtime.run, 'system', 'Stop requested.');
+    // Releasing an owned process must not depend on available disk space.
+    await persist().catch(error => log(id, 'comfy-runtime-save-error', error.message));
+    await terminate(runtime.child);
+    await waitForExit(runtime);
+    await stateStore.flush();
+    return summary ? summarySnapshot(id, { history: false }) : snapshot(id);
   }
   async function options(env) {
-    const prefs = settings(env.id), config = copy(preset(env.id, prefs.selectedPresetId)?.config || defaultComfyLaunchOptions());
+    await prepareOwnedOutput(env);
+    const prefs = copy(settings(env.id)), presets = copy(allPresets(env.id));
+    const config = copy(presets.find(item => item.id === prefs.selectedPresetId)?.config || defaultComfyLaunchOptions());
     const [capabilities, modelPaths] = await Promise.all([
       inspectComfyCapabilities(env),
       inspectComfyModelPaths(env, config, { managedDirectory: join(dir, 'launch-configs') }),
     ]);
-    return { config, presets: copy(allPresets(env.id)), selectedPresetId: prefs.selectedPresetId, defaultPresetId: prefs.defaultPresetId, capabilities, modelPaths };
+    return { config, presets, selectedPresetId: prefs.selectedPresetId, defaultPresetId: prefs.defaultPresetId, capabilities, modelPaths };
   }
-  async function updatePreset(env, body) {
-    const prefs = settings(env.id), current = preset(env.id, body.id);
+  async function updatePreset(env, body, { createId, bounded = false, guard } = {}) {
+    const prefs = copy(settings(env.id)), current = [{ id: 'default', builtin: true, config: defaultComfyLaunchOptions() }, ...prefs.presets].find(item => item.id === body.id);
     if (body.action === 'save') {
       const name = String(body.name || '').trim(); if (!name || name.length > 100) throw fail(400, 'Name the preset using up to 100 characters.');
       if (body.id === 'default') throw fail(400, 'Save the built-in defaults as a new preset.');
       if (body.id && !current) throw fail(404, 'The preset was not found.');
       if (prefs.presets.some(item => item.id !== body.id && item.name.toLowerCase() === name.toLowerCase())) throw fail(409, 'A preset already uses this name.');
       const { config } = await validateComfyLaunchOptions(env, body.config || current?.config || {});
+      guard?.();
       if (!body.id && prefs.presets.length >= 40) throw fail(400, 'This environment already has 40 presets.');
-      const item = { id: body.id || randomUUID(), name, config, updatedAt: new Date().toISOString() };
+      const item = { id: body.id || createId || randomUUID(), name, config, updatedAt: new Date().toISOString() };
       if (current) prefs.presets.splice(prefs.presets.findIndex(row => row.id === body.id), 1, item); else prefs.presets.push(item);
       prefs.selectedPresetId = item.id;
     } else {
@@ -217,7 +348,8 @@ export async function createComfyRuntime({ dir, getEnv, log = () => {}, isEnviro
       else if (body.action === 'delete') { if (current.builtin) throw fail(400, 'The built-in defaults cannot be deleted.'); prefs.presets = prefs.presets.filter(item => item.id !== current.id); if (prefs.selectedPresetId === current.id) prefs.selectedPresetId = prefs.defaultPresetId === current.id ? 'default' : prefs.defaultPresetId; if (prefs.defaultPresetId === current.id) prefs.defaultPresetId = 'default'; }
       else throw fail(400, 'Unknown preset action.');
     }
-    await persist(); return options(env);
+    await persist({ environmentId: env.id, preferences: prefs, guard });
+    return bounded ? undefined : options(env);
   }
   async function importScript(env, body) {
     const path = await realpath(String(body.path || '')), base = await realpath(env.root), parent = dirname(base), rel = relative(parent, path);
@@ -255,32 +387,102 @@ export async function createComfyRuntime({ dir, getEnv, log = () => {}, isEnviro
   async function createModelConfig(env, body) {
     return createComfyModelPathConfig(env, String(body.folder || '').trim(), { managedDirectory: join(dir, 'launch-configs') });
   }
-  async function handle({ method, path, body = {}, query = new URLSearchParams() }) {
-    const match = path.match(/^\/api\/comfy\/environments\/([^/]+)\/(runtime(?:\/(?:start|restart|stop|logs|log-file))?|launch-options(?:\/(?:preview|presets|import-script|model-paths))?)$/);
-    if (!match) return null;
-    const env = getEnv(decodeURIComponent(match[1])); if (!env) throw fail(404, 'The ComfyUI environment was not found.'); const action = match[2];
-    const runId = body?.runId || query?.get?.('runId') || query?.runId || '';
-    if (method === 'GET' && action === 'runtime') return { data: await snapshot(env.id, runId) };
-    if ((method === 'GET' || method === 'POST') && action === 'runtime/logs') return { data: (await snapshot(env.id, runId)).logs };
-    if (method === 'GET' && action === 'runtime/log-file') { const run = runs.find(item => item.environmentId === env.id && item.id === runId) || (!runId ? latest(env.id) : null); if (!run) throw fail(404, 'No launch output is available.'); await processes.get(env.id)?.logWrites; return { file: { handle: await open(logFile(run), 'r'), mime: 'text/plain; charset=utf-8', downloadName: `comfy-${run.id}.log` } }; }
-    if (method === 'GET' && action === 'launch-options') return { data: await options(env) };
-    if (method !== 'POST') throw fail(405, 'Unsupported Launcher method.');
-    if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail(400, 'Provide a Launcher request object.');
-    if (locks.has(env.id)) throw fail(409, 'Another Launcher action is in progress.'); locks.add(env.id);
+  async function configureImportedModelPaths(env, body) {
+    await prepareOwnedOutput(env);
+    const prefs = copy(settings(env.id)), revision = launchPresetRevision(env, prefs);
+    const selected = copy(preset(env.id, prefs.selectedPresetId));
+    const guard = () => {
+      const current = getEnv(env.id);
+      if (!current || launchPresetRevision(current, settings(env.id)) !== revision)
+        throw fail(409, 'The target Launcher settings changed during model import. Retry the import connection.');
+    };
+    const mapping = await createMigratedComfyModelPathConfig({ managedDirectory: join(dir, 'launch-configs'), sources: body.sources });
+    guard();
+    const paths = [...new Set([...(selected?.config.extraModelPathsConfigs || []), mapping.configPath])];
+    const { config, ...plan } = await validateComfyLaunchOptions(env, { ...selected.config, extraModelPathsConfigs: paths });
+    guard();
+    const changed = JSON.stringify(selected.config.extraModelPathsConfigs || []) !== JSON.stringify(config.extraModelPathsConfigs);
+    const current = processes.get(env.id)?.run;
+    const alreadyLoaded = Boolean(current?.config.extraModelPathsConfigs?.includes(mapping.configPath));
+    const restartRequired = !alreadyLoaded && (Boolean(current) || await portOpen(plan));
+    guard();
+    if (changed) {
+      if (selected.builtin) prefs.builtinModelPathsConfigs = config.extraModelPathsConfigs;
+      else prefs.presets.find(item => item.id === selected.id).config = config;
+      await persist({ environmentId: env.id, preferences: prefs, guard });
+    }
+    return { ...mapping, presetId: selected.id, restartRequired, changed, automaticRestart: false };
+  }
+  function assertAvailable() { if (closed || isClosing()) throw fail(503, 'Launcher is closing.'); }
+  const locked = (operation, { launching = false } = {}) => async (env, body) => {
+    if (locks.has(env.id)) throw fail(409, 'Another Launcher action is in progress.');
+    locks.add(env.id);
     try {
-      if (['runtime/start', 'runtime/restart'].includes(action) && isEnvironmentBusy(env.id)) throw fail(409, 'Another environment action is running. Wait for it to finish before starting ComfyUI.');
-      if (action === 'runtime/start') return { status: 202, data: await start(env, body) };
-      if (action === 'runtime/stop') return { data: await stop(env.id) };
-      if (action === 'runtime/restart') { if (!processes.has(env.id)) throw fail(409, 'Only a ComfyUI session started by AWIW can be restarted.'); const previous = copy(processes.get(env.id).run.config); await validateComfyLaunchOptions(env, body.config || previous); await stop(env.id); return { status: 202, data: await start(env, { ...body, config: body.config || previous }) }; }
-      if (action === 'launch-options/preview') return { data: await validateComfyLaunchOptions(env, body.config) };
-      if (action === 'launch-options/presets') return { data: await updatePreset(env, body) };
-      if (action === 'launch-options/import-script') return { data: await importScript(env, body) };
-      if (action === 'launch-options/model-paths') return { data: await createModelConfig(env, body) };
-      throw fail(405, 'Unsupported Launcher action.');
+      if (launching && isEnvironmentBusy(env.id)) throw fail(409, 'Another environment action is running. Wait for it to finish before starting ComfyUI.');
+      return await operation(env, body);
     } finally { locks.delete(env.id); }
+  };
+  const presetActions = createComfyLauncherPresetActions({ preferences: settings, presets: allPresets,
+    inspectCapabilities: inspectComfyCapabilities, validateOptions: validateComfyLaunchOptions, updatePreset, locked, getEnvironment: getEnv });
+  const { operations, assertEnvironment } = createComfyRuntimeOperations({ getEnv, assertAvailable, activeCalls, actions: {
+    ...presetActions,
+    readRuntime: (env, body) => body.view === 'summary' ? summarySnapshot(env.id, body) : snapshot(env.id, body.runId),
+    readRuntimeLogs: async (env, body) => {
+      if (body.view !== 'summary') return (await snapshot(env.id, body.runId)).logs;
+      const run = selectedRun(env.id, body.runId);
+      return comfyRuntimeLogPage({ environmentId: env.id, run, entries: await readTail(run), after: body.after, limit: body.limit });
+    },
+    openRuntimeLog: async (env, body) => {
+      const run = runs.find(item => item.environmentId === env.id && item.id === body.runId) || (!body.runId ? latest(env.id) : null);
+      if (!run) throw fail(404, 'No launch output is available.');
+      await processes.get(env.id)?.logWrites;
+      return { handle: await open(logFile(run), 'r'), mime: 'text/plain; charset=utf-8', downloadName: `comfy-${run.id}.log` };
+    },
+    readLaunchOptions: (env, body) => body.view === 'summary'
+      ? comfyPresetSummary(settings(env.id), allPresets(env.id)) : options(env),
+    startRuntime: locked(start, { launching: true }),
+    stopRuntime: locked(async (env, body) => {
+      assertCurrentRun(env.id, body.runId);
+      return stop(env.id, body.view === 'summary');
+    }),
+    restartRuntime: locked(async (env, body) => {
+      if (!processes.has(env.id)) throw fail(409, 'Only a ComfyUI session started by AWIW can be restarted.');
+      assertCurrentRun(env.id, body.runId);
+      const current = processes.get(env.id).run, previous = copy(current.config);
+      if (body.view === 'summary' && !preset(env.id, current.presetId))
+        throw fail(409, 'The active launch preset is no longer available. Save or choose a preset before restarting.');
+      await prepareOwnedOutput(env);
+      const next = withOwnedOutput(env, includeImportedModelPaths(body.config || previous, preset(env.id, body.presetId || settings(env.id).selectedPresetId)));
+      await validateComfyLaunchOptions(env, next);
+      await stop(env.id, true);
+      return start(env, { ...body, ...(body.view === 'summary' ? { presetId: current.presetId } : {}), config: next });
+    }, { launching: true }),
+    previewLaunchOptions: locked((env, body) => validateComfyLaunchOptions(env, body.config)),
+    updateLaunchPreset: locked(updatePreset),
+    importLaunchScript: locked(importScript),
+    createModelPathConfig: locked(createModelConfig),
+    configureImportedModelPaths: locked(configureImportedModelPaths),
+  } });
+  const browserHandle = createComfyRuntimeHttpHandler({ operations, assertAvailable, assertEnvironment });
+  const presetHandle = createComfyLauncherPresetHttpHandler({ operations, assertAvailable, assertEnvironment });
+  const handle = request => /\/launch-options\/mcp\/presets(?:\/|$)/.test(request.path)
+    ? presetHandle(request) : browserHandle(request);
+  async function shutdown() {
+    // An accepted launch may still be validating or persisting before spawn.
+    // Drain it before collecting owned processes so none can appear afterward.
+    await Promise.allSettled([...activeCalls]);
+    const results = await Promise.allSettled([...processes.keys()].map(id => stop(id, true)));
+    const errors = results.filter(result => result.status === 'rejected').map(result => result.reason);
+    await persistenceQueue;
+    try { await stateStore.flush(); } catch (error) { if (!errors.includes(error)) errors.push(error); }
+    if (errors.length) throw new AggregateError(errors, 'ComfyUI runtime cleanup failed.');
+  }
+  function close() {
+    if (!closing) { closed = true; closing = shutdown(); }
+    return closing;
   }
   await persist();
-  return { activityRuns:()=>runs.map(publicRun), handle, isActive: id => processes.has(id) || locks.has(id),
+  return { activityRuns:()=>runs.map(publicRun), handle, operations, isActive: id => processes.has(id) || locks.has(id),
     modelHubConfig(id) {
       const active = processes.get(id)?.run;
       const prefs = settings(id);
@@ -295,5 +497,5 @@ export async function createComfyRuntime({ dir, getEnv, log = () => {}, isEnviro
       const current = processes.get(id)?.run;
       return { state: current?.state || (locks.has(id) ? 'starting' : latest(id)?.state || 'stopped'), owned: Boolean(current), pid: current?.pid || null };
     },
-    async close() { closed = true; await Promise.allSettled([...processes.keys()].map(id => stop(id))); await writes; } };
+    close };
 }

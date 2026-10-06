@@ -16,9 +16,11 @@ from typing import Any
 try:
     from ..._awiw_core.atomic_io import atomic_replace
     from ..._awiw_core.http import request_json_object
+    from ..._awiw_core.storage_migration import awiw_storage_path
 except ImportError:
     from _awiw_core.atomic_io import atomic_replace
     from _awiw_core.http import request_json_object
+    from _awiw_core.storage_migration import awiw_storage_path
 
 
 FEATURE_DIRECTORY = Path(__file__).resolve().parent
@@ -30,6 +32,9 @@ LAYOUT_MIGRATION_VERSION = 1
 
 def _default_preset_path() -> Path:
     """Resolve writable presets outside the installed custom-node package."""
+    owned = awiw_storage_path("ResolutionStudio", "presets.json")
+    if owned is not None:
+        return owned
 
     try:
         import folder_paths  # type: ignore

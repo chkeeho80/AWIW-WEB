@@ -187,3 +187,81 @@
  .cm-operation-notice>span{flex-basis:100%}
  .cm-review-footer>.button{font-size:11px}
 }
+
+/* The host owns viewport height; each library keeps its own scrolling region. */
+.cm-manager[data-cm-leaf]{flex:1;min-width:0;min-height:0;height:100%;gap:0;overflow:hidden;font-size:12px}
+.cm-manager[data-cm-leaf]>.cm-header,.cm-manager .cm-check-toolbar{flex:0 0 auto;min-height:40px;padding:4px 8px;gap:8px;border-bottom:1px solid var(--line);background:var(--surface)}
+.cm-manager .cm-header>.toolbar{display:flex;align-items:center;gap:6px;margin:0}
+.cm-manager .cm-header .segmented>.button,.cm-manager .cm-source .button{min-height:30px;padding:5px 9px;font-size:11px}
+.cm-manager[data-cm-leaf]>:not(dialog) .button{min-height:30px;padding:5px 8px;font-size:11px;line-height:1.4}
+.cm-manager[data-cm-leaf]>:not(dialog) input:not([type=checkbox]),.cm-manager[data-cm-leaf]>:not(dialog) select{min-height:30px;height:30px;padding:4px 8px;font-size:12px;border-radius:5px}
+.cm-manager .cm-split,.cm-manager .cm-registry-layout{flex:1;min-width:0;min-height:0;height:auto;max-height:none;gap:0;border:0;border-radius:0;grid-template-columns:var(--comfy-region-size,var(--comfy-region-default,420px)) minmax(0,1fr);align-items:stretch}
+.cm-manager .cm-list-toolbar{display:flex;align-items:center;flex:0 0 auto;gap:6px;min-width:0;min-height:40px;height:40px;padding:4px 8px;margin:0;border-bottom:1px solid var(--line);flex-wrap:nowrap}
+.cm-manager .cm-list-toolbar>input{flex:1;min-width:0;width:100%}
+.cm-manager .cm-list-toolbar>select{flex:0 1 160px;min-width:0;max-width:42%}
+.cm-manager .cm-package-list{flex:1;min-width:0;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;overflow-anchor:none}
+.cm-manager .cm-package{padding:10px 9px;gap:8px}
+.cm-manager .cm-package strong,.cm-manager .cm-registry-layout .cm-package strong{font-size:12px;line-height:1.45}
+.cm-manager .cm-package small,.cm-manager .cm-registry-layout .cm-package .cm-registry-identity,.cm-manager .cm-registry-layout .cm-package .cm-registry-description{font-size:11px;line-height:1.5}
+.cm-manager .cm-registry-layout .cm-package{padding:10px 9px;gap:8px}
+.cm-manager .cm-package-detail,.cm-manager .cm-registry-detail{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;max-height:none;padding:0;overflow:hidden;border:0}
+.cm-manager .cm-package-detail>.cm-detail-heading,.cm-manager .cm-registry-detail>.cm-detail-heading{flex:0 0 auto;min-height:40px;padding:4px 10px;gap:8px;border-bottom:1px solid var(--line)}
+.cm-manager .cm-package-detail .cm-detail-heading h3,.cm-manager .cm-registry-detail .cm-detail-heading h3{min-width:0;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.cm-manager .cm-package-detail-body,.cm-manager .cm-registry-detail-body{flex:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:12px;font-size:12px;line-height:1.6}
+.cm-manager .cm-facts{font-size:12px;gap:8px 14px;margin:14px 0}
+.cm-manager .cm-package-detail-actions,.cm-manager .cm-registry-detail-actions,.cm-manager .cm-list-status{flex:0 0 auto;display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-height:40px;padding:4px 8px;margin:0;border-top:1px solid var(--line);background:var(--surface);font-size:11px}
+.cm-manager .cm-package-detail>.cm-actions{margin:0}
+.cm-manager .cm-registry-detail-actions>span{font-size:11px}
+.cm-manager .cm-list-status>p{margin:0;font-size:11px;line-height:1.5;min-height:0}
+.cm-manager .cm-registry-placeholder{flex:1;min-width:0;min-height:0;border:0;padding:16px;font-size:12px}
+.cm-manager .cm-registry-placeholder>strong{font-size:12px}
+.cm-manager .cm-install-workspace{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden}
+.cm-manager .cm-install-controls{flex:0 0 auto;display:block;padding:0;gap:0;border:0;border-radius:0}
+.cm-manager .cm-install-source-row{min-height:40px;padding:4px 8px;gap:8px;border-bottom:1px solid var(--line)}
+.cm-manager .cm-install-source-row>p{flex:1 1 260px;font-size:11px;line-height:1.5}
+.cm-manager .cm-search-form.cm-list-toolbar{width:100%;grid-template-columns:none}
+.cm-manager .cm-search-form.cm-list-toolbar>.field{flex:1;min-width:0}
+.cm-manager .cm-search-form.cm-list-toolbar>.field>span{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.cm-manager .cm-search-form.cm-list-toolbar>.field>input{min-width:0;width:100%}
+.cm-manager .cm-search-form.cm-list-toolbar>.button{flex:0 0 auto;white-space:nowrap}
+.cm-manager .cm-source-workspace{overflow:auto;overscroll-behavior:contain}
+.cm-manager .cm-source-workspace .cm-source-install-form{width:100%;max-width:none;padding:12px;gap:12px}
+.cm-manager .cm-content-empty{flex:1;min-width:0;min-height:0;overflow:auto}
+.cm-manager .cm-content-empty>.cm-empty{padding:16px}
+.cm-manager .cm-check-toolbar>div:first-child{display:flex;align-items:center;flex:1;gap:12px;min-width:0}
+.cm-manager .cm-check-toolbar h2{font-size:12px;line-height:1.5}
+.cm-manager .cm-check-toolbar .small{font-size:11px}
+.cm-manager .cm-check-toolbar>.cm-actions{gap:6px}
+.cm-manager .cm-updates-content{flex:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:12px;font-size:12px}
+.cm-manager .cm-update-help{margin:0 0 10px;font-size:11px;line-height:1.6}
+.cm-manager .cm-updates-content>.cm-working{margin:0 0 10px}
+.cm-manager .cm-updates-content>[data-cm-operation]:not(:empty){margin-bottom:10px}
+.cm-manager .cm-core-update{padding:12px;gap:12px}
+.cm-manager .cm-core-update h3{font-size:12px}
+.cm-manager .cm-core-versions{gap:24px;margin-top:12px}
+.cm-manager .cm-core-versions dd{font-size:12px}
+.cm-manager .cm-available-updates{display:block;margin-top:12px}
+.cm-manager .cm-available-updates>.cm-update-heading{min-height:40px;padding:4px 8px;gap:8px;border-bottom:1px solid var(--line)}
+.cm-manager .cm-available-updates h3{font-size:12px}
+.cm-manager .cm-update-list{max-height:none;overflow:visible;border:0;border-radius:0}
+.cm-manager .cm-update-row{padding:10px 8px;gap:10px}
+.cm-manager .cm-update-row-main>strong{font-size:12px}
+.cm-manager .cm-update-group{border:0;border-top:1px solid var(--line);border-radius:0}
+.cm-manager .cm-update-group>summary{padding:10px 8px;font-size:11px}
+.cm-manager .cm-update-advanced,.cm-manager .cm-components{margin-top:10px;padding-top:10px;font-size:11px}
+.cm-manager .cm-jobs-host{flex:0 1 auto;min-height:0;max-height:35%;overflow:auto;overscroll-behavior:contain}
+.cm-manager .cm-jobs-host:not(:empty){border-top:1px solid var(--line);padding:10px 12px}
+.cm-manager .cm-current-operation{padding:12px}
+.cm-manager>.cm-error,.cm-manager>.cm-notice,.cm-manager>[data-cm-operation]:not(:empty){flex:0 0 auto;margin:0;border-radius:0}
+
+@media(max-width:760px){
+ .cm-manager .cm-split,.cm-manager .cm-registry-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,.45fr) minmax(0,.55fr)}
+ .cm-manager .cm-split[data-comfy-region-collapsed=true],.cm-manager .cm-registry-layout[data-comfy-region-collapsed=true]{grid-template-rows:40px minmax(0,1fr)}
+ .cm-manager .cm-package-detail,.cm-manager .cm-registry-detail,.cm-manager .cm-registry-placeholder{border-top:1px solid var(--line)}
+ .cm-manager .cm-header,.cm-manager .cm-check-toolbar{flex-wrap:wrap;align-items:center}
+ .cm-manager .cm-check-toolbar>div:first-child{flex-basis:100%;flex-wrap:wrap;gap:6px 12px}
+ .cm-manager .cm-check-toolbar>.cm-actions{justify-content:flex-start}
+ .cm-manager .cm-source-workspace .cm-source-install-form{grid-template-columns:minmax(0,1fr)}
+ .cm-manager .cm-registry-detail-actions>span{flex-basis:auto}
+ .cm-manager .cm-registry-detail-actions>.button{width:auto}
+}

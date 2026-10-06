@@ -1,3 +1,4 @@
+@import './comfy-workflow-check.css';
 /* The native canvas consumes the remaining shell height, including any toolbar
    wrapping. These constraints only apply while this workspace is mounted. */
 .comfy-native-page { height:100dvh; overflow:hidden; }
@@ -42,6 +43,7 @@
 .comfy-canvas-connection[data-state="reloading"] { color:var(--accent); }
 .comfy-canvas-connection[data-state="reloadFailed"] { color:var(--danger); }
 .comfy-canvas-connection[data-state="reloadFailed"] { max-width:280px; white-space:normal; }
+.comfy-canvas-connection[data-state="reloadUnconfirmed"] { max-width:280px; white-space:normal; color:var(--warning, #8a611e); }
 .comfy-canvas-toolbar .button[data-canvas="templates"] { color:var(--accent); }
 .comfy-template-dialog { box-sizing:border-box; width:min(840px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); padding:24px; overflow:hidden; }
 .comfy-template-dialog[open] { display:flex; flex-direction:column; }

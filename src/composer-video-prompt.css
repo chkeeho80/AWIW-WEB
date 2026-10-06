@@ -1,0 +1,11 @@
+.cv-prompt-assist { border-top:1px solid var(--line);padding-top:12px;min-width:0; }
+.cv-prompt-assist-body { display:grid;gap:11px;min-width:0; }
+.cv-workspace .cv-prompt-assist textarea[data-cvp-field=intent] { min-height:72px; }
+.cv-prompt-assist .cv-actions .button { font-size:11px;padding:7px 9px; }
+.cv-prompt-assist-result { display:grid;gap:10px;padding-top:11px;border-top:1px solid var(--line); }
+.cv-prompt-assist [data-cvp-suggestion] { font-size:12px;min-height:140px; }
+.cv-prompt-assist [hidden] { display:none!important; }
+.cv-prompt-assist-advanced[open] { display:grid;gap:10px; }
+.cv-prompt-assist .cv-check { font-size:11px;align-items:flex-start; }
+.cv-prompt-assist .cv-check input { margin-top:3px; }
+.cv-prompt-assist-source-warning { border-left:2px solid var(--warning,#d7a860);padding-left:9px;line-height:1.5; }

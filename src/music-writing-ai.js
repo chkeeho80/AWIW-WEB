@@ -10,7 +10,7 @@ const hasDraftBrief = input => [input?.style,input?.direction,input?.materials?.
 const ideaBundle = run => run?.kind==='ideas'||!!(run?.sourceIdea||run?.input?.sourceIdea);
 const hasLyrics = candidate => typeof candidate?.lyrics==='string'&&!!candidate.lyrics.trim();
 
-export function createMusicWritingAi({fetcher,escapeHtml:esc,getDraft,getAuthorSource=()=>'',applyDraft,undoDraft,canUndo,navigate,toast,pollMs=2000}) {
+export function createMusicWritingAi({fetcher,escapeHtml:esc,getDraft,getAuthorSource=()=>'',applyDraft,undoDraft,canUndo,navigate,toast,pollMs=2000,onChange=()=>{}}) {
   let host,controller,timer,epoch=0,polling=false,runRead=0,applyAuthorization=0;
   // Raw editor content can change while its compiled generation style stays
   // equal. Keep that source locally; it is not part of the persisted AI input.
@@ -19,18 +19,20 @@ export function createMusicWritingAi({fetcher,escapeHtml:esc,getDraft,getAuthorS
   const localSource=(draft=getDraft(),author=authorSource())=>JSON.stringify([source(draft),author]);
   const changedSource=(run,draft=getDraft())=>source(run.input)!==source(draft)||(authorSources.has(run.id)&&authorSources.get(run.id)!==authorSource());
   function rememberAuthorSource(run,author){if(!run?.id)return;authorSources.set(run.id,author);if(authorSources.size>64)authorSources.delete(authorSources.keys().next().value);}
-  const state={runtime:null,runs:[],activeRun:null,run:null,loading:true,pending:false,error:'',pollError:'',direction:'',confirmCandidate:'',confirmMode:'',autoApplyRun:'',autoApplyPending:false,autoApplySource:'',autoApplyChanged:false};
+  const state={runtime:null,runs:[],activeRun:null,run:null,loading:true,pending:false,uncertain:false,error:'',pollError:'',direction:'',confirmCandidate:'',confirmMode:'',autoApplyRun:'',autoApplyPending:false,autoApplySource:'',autoApplyChanged:false};
+  let ownedRunIds=null,selectedRunId='',postingSource='';
   let resultsHtml='',historyHtml='',runtimeHtml='';
   const button=(action,label,disabled=false,value='')=>`<button type="button" class="button" data-cm-ai-action="${action}" data-value="${esc(value)}"${disabled?' disabled':''}>${esc(label)}</button>`;
   const request=async(path,body)=>{
     const own=epoch,response=await fetcher('/api/music/ai'+path,{signal:controller?.signal,method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
     const data=await response.json();
     if(own!==epoch)throw new DOMException('Music writing changed.','AbortError');
-    if(!response.ok)throw new Error(data.error?.message||tr('aiConnectionError'));
+    if(!response.ok)throw Object.assign(new Error(data.error?.message||tr('aiConnectionError')),{statusCode:response.status});
     return data;
   };
   const runtimeReady=()=>state.runtime?.ready===true;
-  const busy=()=>state.pending||isActive(state.activeRun);
+  const busy=()=>state.pending||state.uncertain||isActive(state.activeRun)||!!(state.loading&&selectedRunId);
+  function rememberRun(run){if(!run?.id)return;ownedRunIds ??= [];if(!ownedRunIds.includes(run.id))ownedRunIds.push(run.id);selectedRunId=run.id;}
   const candidateReady=(candidate,kind=state.run?.kind)=>candidate?.status==='ready'&&typeof candidate.style==='string'&&candidate.style.trim()&&(kind==='ideas'?candidate.materials&&materialKeys.some(key=>typeof candidate.materials[key]==='string'&&candidate.materials[key].trim()):typeof candidate.lyrics==='string'&&candidate.lyrics.trim());
   const materialValue=(key,value)=>['theme','keyphrase'].includes(key)?value:tr(`${key}_${value}`);
   function ideaPreview(candidate){
@@ -43,11 +45,12 @@ export function createMusicWritingAi({fetcher,escapeHtml:esc,getDraft,getAuthorS
     return `<article class="cm-ai-candidate" data-cm-ai-candidate="${esc(candidate.id)}"><div class="cm-heading"><strong>${esc(candidate.title||tr('aiCandidate',{number:index+1}))}</strong><span class="cm-muted">${esc(tr('aiCandidateStatus_'+candidate.status))}</span></div>${approach?`<span class="cm-tag cm-ai-approach">${esc(tr('aiApproach_'+approach))}</span>`:''}${ready?`${candidate.summary?`<p class="cm-muted">${esc(candidate.summary)}</p>`:''}<details${(state.run.candidates||[]).filter(item=>candidateReady(item)).length===1?' open':''}><summary>${tr(ideas?'aiIdeaPreview':'aiPreview')}</summary>${ideas?ideaPreview(candidate):`<p class="cm-ai-style">${esc(candidate.style)}</p><pre>${esc(candidate.lyrics)}</pre>`}</details>${state.confirmCandidate===candidate.id?`<p class="cm-ai-warning" role="status">${tr(confirmMessage)}</p><div class="cm-actions">${button('confirm',tr(ideas?'aiApplyChangedIdea':'aiApplyChanged'),state.pending,candidate.id)}${button('keep',tr('aiKeepDraft'))}</div>`:`<div class="cm-actions">${ideas?button('apply-idea',tr('aiApplyIdea'),state.pending||legacy&&(busy()||!runtimeReady()),candidate.id):button('apply-lyrics',tr('aiApplyLyrics'),state.pending,candidate.id)+(styleLocked?'':button('apply',tr('aiApply'),state.pending,candidate.id))}</div>`}`:candidate.error?`<p class="cm-error">${esc(typeof candidate.error==='string'?candidate.error:candidate.error.message||tr('aiFailed'))}</p>`:''}</article>`;
   }
   function render(){
-    return `<section class="cm-writing-ai" aria-label="${tr('aiWriting')}"><div class="cm-heading"><h3><span class="cm-step">3</span>${tr('aiWriting')}</h3><span class="cm-tag">${tr('aiLocal')}</span></div><p class="cm-muted">${tr('aiHelp')}</p><div data-cm-ai-runtime></div><label class="field"><span>${tr('aiDirection')}</span><textarea data-cm-ai-direction rows="2" maxlength="2000" placeholder="${esc(tr('aiDirectionPlaceholder'))}">${esc(state.direction)}</textarea></label><div class="cm-actions">${button('ideas',tr('aiIdeas'))}${button('draft',tr('aiCandidates'))}${button('refine',tr('aiRefine'))}${button('undo',tr('aiUndo'))}</div><p class="cm-muted">${tr('aiIdeasHelp')}</p><p class="cm-error" role="alert" data-cm-ai-error></p><div data-cm-ai-progress aria-live="polite"></div><div data-cm-ai-history></div><div class="cm-ai-candidates" data-cm-ai-results></div></section>`;
+    return `<section class="cm-writing-ai" aria-label="${tr('aiWriting')}"><div class="cm-heading"><h3>${tr('aiWriting')}</h3><div data-cm-ai-runtime></div></div><div class="cm-actions">${button('ideas',tr('aiIdeas'))}${button('draft',tr('aiCandidates'))}${button('refine',tr('aiRefine'))}${button('undo',tr('aiUndo'))}</div><details class="cm-ai-details" data-cm-ai-details><summary>${tr('aiMore')}</summary><div class="cm-ai-details-body"><p class="cm-muted">${tr('aiReady')}</p><p class="cm-muted">${tr('aiHelp')}</p><label class="field"><span>${tr('aiDirection')}</span><textarea data-cm-ai-direction rows="2" maxlength="2000" placeholder="${esc(tr('aiDirectionPlaceholder'))}">${esc(state.direction)}</textarea></label><p class="cm-muted">${tr('aiIdeasHelp')}</p><div data-cm-ai-history></div></div></details><p class="cm-error" role="alert" data-cm-ai-error></p><div data-cm-ai-progress aria-live="polite"></div><div class="cm-ai-candidates" data-cm-ai-results></div></section>`;
   }
   function paint(){
+    onChange();
     if(!host)return;
-    const available=runtimeReady(),draft=getDraft(),runtime=state.loading?`<p class="cm-muted">${tr('aiChecking')}</p>`:available?`<p class="cm-muted">${tr('aiReady')}</p>`:`<div class="cm-ai-note"><p>${esc(state.runtime?.error || tr('aiNotReady'))}</p><div class="cm-actions">${button('setup',tr('aiSetup'))}${button('refresh',tr('aiRefresh'),state.pending)}</div></div>`;
+    const available=runtimeReady(),draft=getDraft(),runtime=state.loading?`<p class="cm-muted">${tr('aiChecking')}</p>`:available?`<span class="cm-tag">${tr('aiLocal')}</span>`:`<div class="cm-ai-note"><p>${esc(state.runtime?.error || tr('aiNotReady'))}</p><div class="cm-actions">${button('setup',tr('aiSetup'))}${button('refresh',tr('aiRefresh'),state.pending)}</div></div>`;
     if(runtime!==runtimeHtml){host.querySelector('[data-cm-ai-runtime]').innerHTML=runtime;runtimeHtml=runtime;}
     host.querySelector('[data-cm-ai-action=ideas]').disabled=busy()||!available;
     const draftButton=host.querySelector('[data-cm-ai-action=draft]'),hasBrief=hasDraftBrief({...draft,direction:state.direction});
@@ -86,12 +89,18 @@ export function createMusicWritingAi({fetcher,escapeHtml:esc,getDraft,getAuthorS
     if(changed){state.confirmCandidate=candidate.id;state.confirmMode='idea';paint();}
     else applyCandidate(candidate);
   }
-  async function readRun(id,{history=false}={}){if(history)stopAutoApply();const token=++runRead,run=await request('/runs/'+encodeURIComponent(id));if(token===runRead){state.run=run.run||run;state.confirmCandidate='';paint();}}
+  async function readRun(id,{history=false}={}){if(ownedRunIds && !ownedRunIds.includes(id))return;if(history)stopAutoApply();const token=++runRead,run=await request('/runs/'+encodeURIComponent(id));if(token===runRead){state.run=run.run||run;selectedRunId=id;state.confirmCandidate='';paint();}}
   async function refresh(){
     if(polling||!host)return;polling=true;const own=epoch;
-    try{const status=await request('/status');state.runtime=status.runtime;state.runs=status.runs||[];state.activeRun=status.activeRun||null;state.loading=false;
+    try{const status=await request('/status');state.runtime=status.runtime;
+      // Only the initial legacy work imports the preexisting request history.
+      if(ownedRunIds===null)ownedRunIds=[...new Set([...(status.runs||[]).map(run=>run.id),status.activeRun?.id].filter(id=>typeof id==='string'))];
+      if(state.pending&&postingSource){const created=(status.runs||[]).find(run=>!ownedRunIds.includes(run.id)&&source(run.input)===postingSource);if(created){rememberRun(created);state.run=created;}}
+      if(state.uncertain){const recovered=(status.runs||[]).find(run=>!ownedRunIds.includes(run.id)&&source(run.input)===(postingSource||source(getDraft())));if(recovered)rememberRun(recovered);state.uncertain=false;}
+      state.runs=(status.runs||[]).filter(run=>ownedRunIds.includes(run.id));state.activeRun=ownedRunIds.includes(status.activeRun?.id)?status.activeRun:null;state.loading=false;
       if(state.activeRun?.id&&(!state.run||state.run.id===state.activeRun.id)){state.run=state.activeRun;}
       else if(state.run&&isActive(state.run))await readRun(state.run.id);
+      else if(!state.run && selectedRunId)await readRun(selectedRunId);
       if(state.autoApplyRun){
         if(state.run?.id===state.autoApplyRun)finishAutoApply(state.run);
         else if(!isActive(state.runs.find(run=>run.id===state.autoApplyRun))){const result=await request('/runs/'+encodeURIComponent(state.autoApplyRun));finishAutoApply(result.run||result);}
@@ -118,14 +127,15 @@ export function createMusicWritingAi({fetcher,escapeHtml:esc,getDraft,getAuthorS
         if(inputTooLong(draft)){state.error=tr('aiInputLimit');paint();return;}
         const sourceIdea={runId:state.run.id,candidateId:candidate.id},author=authorSource(),baseline=localSource(draft,author);
         stopAutoApply();const authorization=applyAuthorization;state.autoApplyPending=true;state.autoApplySource=baseline;
-        state.pending=true;state.error='';state.confirmCandidate='';paint();
+        state.pending=true;postingSource=source(draft);state.error='';state.confirmCandidate='';paint();
         try{
           const result=await request('/runs',{kind:'draft',...draft,direction:state.direction,sourceIdea}),run=result.run||result;
+          rememberRun(run);
           rememberAuthorSource(run,author);
           state.activeRun=run;state.runs=[run,...state.runs.filter(item=>item.id!==run.id)];
           if(authorization===applyAuthorization){state.run=run;state.autoApplyPending=false;state.autoApplyRun=run.id;state.autoApplyChanged=state.autoApplyChanged||localSource()!==baseline;finishAutoApply(run);}
           paint();
-        }finally{if(authorization===applyAuthorization)state.autoApplyPending=false;state.pending=false;paint();}
+        }catch(error){if(error.name!=='AbortError')state.uncertain=!error.statusCode||error.statusCode>=500;throw error;}finally{if(authorization===applyAuthorization)state.autoApplyPending=false;state.pending=false;paint();}
         return;
       }
       if(name!=='confirm'&&changedSource(state.run)){state.confirmCandidate=value;state.confirmMode=ideas?'idea':name==='apply-lyrics'?'lyrics':'all';paint();return;}
@@ -138,18 +148,26 @@ export function createMusicWritingAi({fetcher,escapeHtml:esc,getDraft,getAuthorS
     const draft=getDraft(),author=authorSource();const tooLong=inputTooLong(draft);
     if(name==='draft'&&!hasDraftBrief({...draft,direction:state.direction}))return;
     if(tooLong){state.error=tr('aiInputLimit');paint();return;}
-    state.pending=true;state.error='';state.confirmCandidate='';paint();
-    try{const result=await request('/runs',{kind:name,...draft,direction:state.direction}),run=result.run||result;rememberAuthorSource(run,author);state.run=run;state.activeRun=run;state.runs=[run,...state.runs.filter(item=>item.id!==run.id)];paint();}
+    state.pending=true;postingSource=source(draft);state.error='';state.confirmCandidate='';paint();
+    try{const result=await request('/runs',{kind:name,...draft,direction:state.direction}),run=result.run||result;rememberRun(run);rememberAuthorSource(run,author);state.run=run;state.activeRun=run;state.runs=[run,...state.runs.filter(item=>item.id!==run.id)];paint();}
+    catch(error){if(error.name!=='AbortError')state.uncertain=!error.statusCode||error.statusCode>=500;throw error;}
     finally{state.pending=false;paint();}
   }
   function handleError(error){if(error.name!=='AbortError'&&host){state.error=error.message;paint();}}
   function inputTooLong(draft){return draft.style.length>4000||draft.lyrics.length>16000||(draft.materials?.theme||'').length>1200||(draft.materials?.keyphrase||'').length>400;}
-  function unmount(){stopAutoApply();epoch++;controller?.abort();clearInterval(timer);polling=false;state.pending=false;host=null;runRead++;}
+  function unmount(){stopAutoApply();if(state.pending)state.uncertain=true;epoch++;controller?.abort();clearInterval(timer);polling=false;state.pending=false;host=null;runRead++;}
   function mount(element){unmount();host=element;controller=new AbortController();resultsHtml=historyHtml=runtimeHtml='';host.innerHTML=render();const signal=controller.signal;
     host.addEventListener('input',event=>{if(event.target.matches('[data-cm-ai-direction]')){state.direction=event.target.value;paint();}},{signal});
     host.addEventListener('click',event=>{const control=event.target.closest('[data-cm-ai-action]');if(control)void action(control.dataset.cmAiAction,control.dataset.value).catch(handleError);},{signal});
     host.addEventListener('change',event=>{if(event.target.matches('[data-cm-ai-history-select]')&&event.target.value)void readRun(event.target.value,{history:true}).catch(handleError);},{signal});
     paint();void refresh();timer=setInterval(()=>{if(host&&!host.ownerDocument.hidden)void refresh();},pollMs);timer.unref?.();
   }
-  return{mount,unmount,syncDraft};
+  const snapshot=()=>({direction:state.direction,runIds:ownedRunIds===null?null:[...ownedRunIds],selectedRunId,uncertain:state.uncertain,requestSource:postingSource});
+  function restore(value){
+    const element=host;unmount();authorSources.clear();ownedRunIds=Array.isArray(value?.runIds)?value.runIds.filter(id=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(id)):null;selectedRunId=typeof value?.selectedRunId==='string'&&ownedRunIds?.includes(value.selectedRunId)?value.selectedRunId:'';
+    postingSource=typeof value?.requestSource==='string'?value.requestSource.slice(0,100000):'';
+    Object.assign(state,{runs:[],activeRun:null,run:null,loading:true,pending:false,uncertain:value?.uncertain===true,error:'',pollError:'',direction:typeof value?.direction==='string'?value.direction.slice(0,2000):'',confirmCandidate:'',confirmMode:''});
+    if(element)mount(element);
+  }
+  return{mount,unmount,syncDraft,snapshot,restore,isBusy:busy};
 }

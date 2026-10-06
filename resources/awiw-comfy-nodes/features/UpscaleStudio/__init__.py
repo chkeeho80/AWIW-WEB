@@ -1,9 +1,7 @@
-"""One-node SeedVR2 image upscaling with native and extension backends.
+"""One-node image upscaling with ComfyUI's native SeedVR2 nodes.
 
-Upscale Studio deliberately builds an execution graph instead of importing the
-optional SeedVR2 extension.  This keeps the public node usable with ComfyUI's
-native SeedVR2 nodes, allows a compatible installed extension to be selected as
-a fallback, and never causes a model download as a side effect of execution.
+Upscale Studio builds a native execution graph from installed models and never
+imports an optional external SeedVR2 extension or downloads model files.
 """
 
 from __future__ import annotations
@@ -16,24 +14,19 @@ from typing import Any
 
 
 MAX_SEED = 0xFFFFFFFFFFFFFFFF
-EXTERNAL_MAX_SEED = 0xFFFFFFFF
+REMOVED_EXTERNAL_SELECTION = "External SeedVR2 removed - select a native model and VAE"
+EXTERNAL_REMOVED_MESSAGE = (
+    "External SeedVR2 was removed from Upscale Studio. "
+    "Select an installed native SeedVR2 model and VAE before running "
+    "this workflow again."
+)
 
-BACKENDS = ("auto", "core", "external")
 SCALE_MODES = ("2x", "4x", "custom")
 COLOR_CORRECTION_METHODS = ("lab", "wavelet", "adain", "none")
-EXTERNAL_ATTENTION_MODES = (
-    "sdpa",
-    "flash_attn_2",
-    "flash_attn_3",
-    "sageattn_2",
-    "sageattn_3",
-)
-DEFAULT_TILE_SIZE = 1024
+DEFAULT_TILE_SIZE = 0  # Native automatic VAE memory handling for new nodes.
 
 NO_CORE_MODEL = "No native SeedVR2 diffusion model installed"
 NO_CORE_VAE = "No native SeedVR2 VAE installed"
-NO_EXTERNAL_MODEL = "No external SeedVR2 model installed"
-NO_EXTERNAL_VAE = "No external SeedVR2 VAE installed"
 
 CORE_NODE_IDS = (
     "UNETLoader",
@@ -42,21 +35,16 @@ CORE_NODE_IDS = (
     "ImageFromBatch",
     "ImageBatch",
     "SeedVR2Preprocess",
-    "VAEEncodeTiled",
     "SeedVR2Conditioning",
     "KSampler",
-    "VAEDecodeTiled",
     "SeedVR2PostProcessing",
 )
-EXTERNAL_NODE_IDS = (
-    "SeedVR2LoadDiTModel",
-    "SeedVR2LoadVAEModel",
-    "SeedVR2VideoUpscaler",
-)
+CORE_AUTO_VAE_NODE_IDS = ("VAEEncode", "VAEDecode")
+CORE_TILED_VAE_NODE_IDS = ("VAEEncodeTiled", "VAEDecodeTiled")
 
 _MODEL_SUFFIXES = {".safetensors", ".sft", ".pt", ".pth", ".bin", ".gguf"}
 
-# AUTO uses ComfyUI's compatible FP8-storage/BF16-compute path.  On the tested
+# Native execution uses ComfyUI's compatible FP8-storage/BF16-compute path.  On the tested
 # SeedVR2 7B checkpoint it removed the process-cold FP16 staging penalty while
 # preserving the baseline first-run pixels exactly.  ``fp8_e4m3fn_fast`` is
 # intentionally not selected automatically: one SeedVR2 projection falls back
@@ -176,126 +164,6 @@ def _folder_paths_module() -> Any | None:
         return importlib.import_module("folder_paths")
     except Exception:
         return None
-
-
-def _external_roots(folder_paths: Any | None = None) -> list[Path]:
-    folder_paths = folder_paths if folder_paths is not None else _folder_paths_module()
-    roots: list[Path] = []
-    if folder_paths is not None:
-        getter = getattr(folder_paths, "get_folder_paths", None)
-        if callable(getter):
-            for category in ("seedvr2", "SEEDVR2"):
-                try:
-                    roots.extend(Path(value) for value in getter(category))
-                except Exception:
-                    pass
-        models_dir = getattr(folder_paths, "models_dir", None)
-        if models_dir:
-            roots.append(Path(models_dir) / "SEEDVR2")
-    unique: list[Path] = []
-    seen: set[str] = set()
-    for root in roots:
-        key = str(root).casefold()
-        if key not in seen:
-            seen.add(key)
-            unique.append(root)
-    return unique
-
-
-def _external_physical_files() -> dict[str, Path]:
-    """Return only files already present on disk.
-
-    The optional extension advertises downloadable registry entries in its
-    combo schema.  Upscale Studio must not expose those entries because merely
-    executing the extension loader can otherwise initiate a download.
-    """
-
-    folder_paths = _folder_paths_module()
-    result: dict[str, Path] = {}
-    if folder_paths is not None:
-        get_names = getattr(folder_paths, "get_filename_list", None)
-        get_full_path = getattr(folder_paths, "get_full_path", None)
-        if callable(get_names) and callable(get_full_path):
-            for category in ("seedvr2", "SEEDVR2"):
-                try:
-                    names = get_names(category)
-                except Exception:
-                    names = []
-                for raw_name in names:
-                    name = str(raw_name)
-                    try:
-                        full_path = get_full_path(category, name)
-                    except Exception:
-                        full_path = None
-                    if full_path:
-                        path = Path(full_path)
-                        if path.is_file() and path.suffix.casefold() in _MODEL_SUFFIXES:
-                            result[name.replace("\\", "/")] = path
-
-    for root in _external_roots(folder_paths):
-        if not root.is_dir():
-            continue
-        try:
-            files = root.rglob("*")
-            for path in files:
-                if not path.is_file() or path.suffix.casefold() not in _MODEL_SUFFIXES:
-                    continue
-                try:
-                    name = path.relative_to(root).as_posix()
-                except ValueError:
-                    name = path.name
-                result.setdefault(name, path)
-        except OSError:
-            continue
-    return result
-
-
-def _external_model_options(
-    physical_files: dict[str, Path] | None = None,
-) -> list[str]:
-    physical_files = (
-        physical_files
-        if physical_files is not None
-        else _external_physical_files()
-    )
-    models = [
-        name
-        for name in physical_files
-        if "vae" not in Path(name).name.casefold()
-        and "seedvr" in Path(name).name.casefold()
-    ]
-    return sorted(
-        dict.fromkeys(models),
-        key=lambda name: (
-            0 if "q8_0" in name.casefold() else 1,
-            0 if "7b" in name.casefold() else 1,
-            0 if "q4" in name.casefold() else 1,
-            name.casefold(),
-        ),
-    ) or [NO_EXTERNAL_MODEL]
-
-
-def _external_vae_options(
-    physical_files: dict[str, Path] | None = None,
-) -> list[str]:
-    physical_files = (
-        physical_files
-        if physical_files is not None
-        else _external_physical_files()
-    )
-    vaes = [
-        name
-        for name in physical_files
-        if "vae" in Path(name).name.casefold()
-    ]
-    return sorted(
-        dict.fromkeys(vaes),
-        key=lambda name: (
-            0 if "ema_vae" in name.casefold() else 1,
-            0 if "fp16" in name.casefold() else 1,
-            name.casefold(),
-        ),
-    ) or [NO_EXTERNAL_VAE]
 
 
 def _runtime_input_options(
@@ -486,7 +354,7 @@ def _global_precision_allows_local_fp8(
 
 
 def _core_weight_dtype_decision(core_model: Any) -> dict[str, Any]:
-    """Choose a local UNETLoader dtype for native SeedVR2 AUTO execution.
+    """Choose a local UNETLoader dtype for native SeedVR2 execution.
 
     A recognized FP8 checkpoint is overridden locally only when ComfyUI itself
     reports native FP8 compute support and advertises the corresponding loader
@@ -550,24 +418,6 @@ def _preferred_default(options: list[str], preferred: str) -> str:
     return preferred if preferred in options else options[0]
 
 
-def _external_sage2_available() -> bool:
-    """Return whether the external SeedVR2 SageAttention2 entry point exists."""
-
-    try:
-        module = importlib.import_module("sageattention")
-    except Exception:
-        return False
-    return callable(getattr(module, "sageattn_varlen", None))
-
-
-def _external_attention_default(options: list[str]) -> str:
-    """Prefer SageAttention2 only when the external engine can really call it."""
-
-    if "sageattn_2" in options and _external_sage2_available():
-        return "sageattn_2"
-    return _preferred_default(options, "sdpa")
-
-
 def _core_attention_backend() -> str:
     """Describe the process-wide attention backend used by ComfyUI Core."""
 
@@ -601,8 +451,11 @@ def _selection_available(value: Any, options: list[str], sentinel: str) -> bool:
     }
 
 
-def _core_capability(core_model: Any, core_vae: Any) -> tuple[bool, str]:
-    missing_nodes = _missing_runtime_nodes(CORE_NODE_IDS)
+def _core_capability(
+    core_model: Any, core_vae: Any, tile_size: int = DEFAULT_TILE_SIZE,
+) -> tuple[bool, str]:
+    vae_nodes = CORE_AUTO_VAE_NODE_IDS if tile_size == 0 else CORE_TILED_VAE_NODE_IDS
+    missing_nodes = _missing_runtime_nodes(CORE_NODE_IDS + vae_nodes)
     reasons: list[str] = []
     if missing_nodes:
         reasons.append("missing native nodes: " + ", ".join(missing_nodes))
@@ -613,80 +466,40 @@ def _core_capability(core_model: Any, core_vae: Any) -> tuple[bool, str]:
     return (not reasons, "; ".join(reasons) or "native SeedVR2 is ready")
 
 
-def _external_capability(
-    external_model: Any,
-    external_vae: Any,
-) -> tuple[bool, str]:
-    missing_nodes = _missing_runtime_nodes(EXTERNAL_NODE_IDS)
-    physical_files = _external_physical_files()
-    reasons: list[str] = []
-    if missing_nodes:
-        reasons.append("missing extension nodes: " + ", ".join(missing_nodes))
-    if not _selection_available(
-        external_model,
-        _external_model_options(physical_files),
-        NO_EXTERNAL_MODEL,
-    ):
-        reasons.append("no selected external SeedVR2 model is installed")
-    if not _selection_available(
-        external_vae,
-        _external_vae_options(physical_files),
-        NO_EXTERNAL_VAE,
-    ):
-        reasons.append("no selected external SeedVR2 VAE is installed")
-    return (not reasons, "; ".join(reasons) or "external SeedVR2 is ready")
+def _legacy_backend(backend: Any = None) -> str:
+    """Accept native legacy choices without reviving the removed engine."""
+
+    requested = "core" if backend is None else str(backend).strip().casefold()
+    if requested == "external":
+        raise ValueError(EXTERNAL_REMOVED_MESSAGE)
+    if requested not in {"auto", "core"}:
+        raise ValueError("Upscale Studio supports only the native SeedVR2 backend.")
+    return requested
+
+
+def _reject_removed_selection(core_model: Any, core_vae: Any) -> None:
+    # A migrated external workflow keeps this invalid choice until the user
+    # explicitly selects its native files. Do not let execution skip that step.
+    if any(str(value).strip() == REMOVED_EXTERNAL_SELECTION for value in (core_model, core_vae)):
+        raise ValueError(EXTERNAL_REMOVED_MESSAGE)
 
 
 def _resolve_backend(
     backend: Any,
     core_model: Any,
     core_vae: Any,
-    external_model: Any,
-    external_vae: Any,
+    tile_size: int = DEFAULT_TILE_SIZE,
 ) -> tuple[str, str]:
-    requested = str(backend or "").strip().casefold()
-    if requested not in BACKENDS:
-        raise ValueError(f"backend must be one of: {', '.join(BACKENDS)}")
-
-    if requested == "core":
-        core_ready, core_reason = _core_capability(core_model, core_vae)
-        if not core_ready:
-            raise RuntimeError(
-                "Upscale Studio core backend is unavailable: "
-                f"{core_reason}. Install the required files manually; "
-                "Upscale Studio never downloads models automatically."
-            )
-        return "core", "CORE was selected explicitly"
-    if requested == "external":
-        external_ready, external_reason = _external_capability(
-            external_model,
-            external_vae,
+    _legacy_backend(backend)
+    _reject_removed_selection(core_model, core_vae)
+    core_ready, core_reason = _core_capability(core_model, core_vae, tile_size)
+    if not core_ready:
+        raise RuntimeError(
+            "Upscale Studio native SeedVR2 backend is unavailable: "
+            f"{core_reason}. Install the required files manually; "
+            "Upscale Studio never downloads models automatically."
         )
-        if not external_ready:
-            raise RuntimeError(
-                "Upscale Studio external backend is unavailable: "
-                f"{external_reason}. Install the required files manually; "
-                "Upscale Studio never downloads models automatically."
-            )
-        return "external", "EXTERNAL was selected explicitly"
-
-    # AUTO is deliberately ordered.  The native path is preferred, so there
-    # is no reason to scan extension inventories or schemas when it is ready.
-    core_ready, core_reason = _core_capability(core_model, core_vae)
-    if core_ready:
-        return "core", "AUTO selected the installed native SeedVR2 backend"
-    external_ready, external_reason = _external_capability(
-        external_model,
-        external_vae,
-    )
-    if external_ready:
-        return "external", "AUTO selected the installed external SeedVR2 backend"
-    raise RuntimeError(
-        "Upscale Studio found no usable SeedVR2 backend. "
-        f"Core: {core_reason}. External: {external_reason}. "
-        "Install the required files manually; Upscale Studio never downloads "
-        "models automatically."
-    )
+    return "core", "The installed native SeedVR2 backend is used"
 
 
 def _requested_scale(scale_mode: Any, custom_scale: Any) -> float:
@@ -738,6 +551,12 @@ def _scale_plan(
         raise ValueError("The requested scale produced an invalid output size.")
     target_height = max(1, round(height * effective))
     target_width = max(1, round(width * effective))
+    # Native postprocessing crops the resized reference to even dimensions.
+    # Report the resulting image size, and reject dimensions that would vanish.
+    target_height -= target_height % 2
+    target_width -= target_width % 2
+    if target_height < 2 or target_width < 2:
+        raise ValueError("The requested output must be at least 2 pixels on each side.")
     return {
         "batch_size": batch_size,
         "input_height": height,
@@ -797,15 +616,19 @@ def _core_graph(
         id=node_id("core_preprocess"),
         resized_images=resized.out(0),
     )
+    # Preserve the legacy manual graph's required generic temporal arguments.
+    # SeedVR2 ignores them and keeps its own causal slicing; only spatial
+    # controls are user-adjustable here. Auto forwards none of these arguments.
+    vae_tile_inputs = {
+        "tile_size": tile_size, "overlap": tile_overlap,
+        "temporal_size": 4096, "temporal_overlap": 8,
+    } if tile_size else {}
     encoded = graph.node(
-        "VAEEncodeTiled",
+        "VAEEncodeTiled" if tile_size else "VAEEncode",
         id=node_id("core_encode"),
         pixels=preprocessed.out(0),
         vae=loaded_vae,
-        tile_size=tile_size,
-        overlap=tile_overlap,
-        temporal_size=4096,
-        temporal_overlap=8,
+        **vae_tile_inputs,
     )
     conditioned = graph.node(
         "SeedVR2Conditioning",
@@ -828,14 +651,11 @@ def _core_graph(
         denoise=1.0,
     )
     decoded = graph.node(
-        "VAEDecodeTiled",
+        "VAEDecodeTiled" if tile_size else "VAEDecode",
         id=node_id("core_decode"),
         samples=sampled.out(0),
         vae=loaded_vae,
-        tile_size=tile_size,
-        overlap=tile_overlap,
-        temporal_size=4096,
-        temporal_overlap=8,
+        **vae_tile_inputs,
     )
     return graph.node(
         "SeedVR2PostProcessing",
@@ -870,8 +690,7 @@ def _core_image_batch_graph(
     axis of one video.  A normal ComfyUI image batch can contain unrelated
     generations, so each row must enter the native pipeline as a one-frame
     sequence.  The heavy model and VAE loaders remain shared, and every row
-    keeps the same public base seed, matching the external backend's one-frame
-    chunk behavior.
+    keeps the same public base seed.
     """
 
     loaded_model = graph.node(
@@ -927,107 +746,11 @@ def _core_image_batch_graph(
     return combined
 
 
-def _external_backend_seed(seed: Any) -> int:
-    """Fold AWIW's public uint64 seed to the external node's uint32 range."""
-
-    return int(seed) % (EXTERNAL_MAX_SEED + 1)
-
-
-def _external_graph(
-    graph: Any,
-    *,
-    image: Any,
-    external_model: str,
-    external_vae: str,
-    plan: dict[str, Any],
-    seed: int,
-    color_correction: str,
-    tile_size: int,
-    tile_overlap: int,
-    external_device: str,
-    external_offload_device: str,
-    cache_model: bool,
-    blocks_to_swap: int,
-    attention_mode: str,
-) -> Any:
-    if cache_model and external_offload_device == "none":
-        raise ValueError(
-            "External cache_model requires an offload device; choose CPU or "
-            "disable model caching."
-        )
-    if int(blocks_to_swap) > 0 and (
-        external_offload_device == "none"
-        or external_offload_device == external_device
-    ):
-        raise ValueError(
-            "External BlockSwap requires an offload device different from the "
-            "inference device; choose CPU or another device, or set blocks_to_swap to 0."
-        )
-    dit = graph.node(
-        "SeedVR2LoadDiTModel",
-        id="external_dit_loader",
-        model=external_model,
-        device=external_device,
-        offload_device=external_offload_device,
-        cache_model=cache_model,
-        blocks_to_swap=blocks_to_swap,
-        swap_io_components=False,
-        attention_mode=attention_mode,
-    )
-    vae = graph.node(
-        "SeedVR2LoadVAEModel",
-        id="external_vae_loader",
-        model=external_vae,
-        device=external_device,
-        offload_device=external_offload_device,
-        cache_model=cache_model,
-        encode_tiled=True,
-        encode_tile_size=tile_size,
-        encode_tile_overlap=tile_overlap,
-        decode_tiled=True,
-        decode_tile_size=tile_size,
-        decode_tile_overlap=tile_overlap,
-        tile_debug="false",
-    )
-    return graph.node(
-        "SeedVR2VideoUpscaler",
-        id="external_upscale",
-        image=image,
-        dit=dit.out(0),
-        vae=vae.out(0),
-        # The optional SeedVR2 v2.5 node validates seeds as uint32 while
-        # AWIW's public seed socket follows ComfyUI's uint64 range. Fold only
-        # at this backend boundary so native KSampler keeps the full seed.
-        seed=_external_backend_seed(seed),
-        resolution=int(plan["short_edge_resolution"]),
-        max_resolution=(
-            int(plan["max_edge"])
-            if int(plan["max_edge"]) > 0
-            else max(int(plan["target_width"]), int(plan["target_height"]))
-        ),
-        # The extension's batch_size is frames per processing chunk, not the
-        # number of input IMAGE rows.  One-frame chunks keep unrelated ComfyUI
-        # batch images independent while retaining their original order.
-        batch_size=1,
-        uniform_batch_size=False,
-        temporal_overlap=0,
-        prepend_frames=0,
-        color_correction=color_correction,
-        input_noise_scale=0.0,
-        latent_noise_scale=0.0,
-        offload_device=external_offload_device,
-        enable_debug=False,
-    ).out(0)
-
-
 def _expand_upscale_studio(
     *,
     image: Any,
-    backend: Any,
     core_model: Any,
     core_vae: Any,
-    external_model: Any,
-    external_vae: Any,
     scale_mode: Any,
     custom_scale: Any,
     max_edge: Any,
@@ -1038,15 +761,24 @@ def _expand_upscale_studio(
     color_correction: Any,
     tile_size: Any,
     tile_overlap: Any,
-    external_device: Any,
-    external_offload_device: Any,
-    cache_model: Any,
-    blocks_to_swap: Any,
-    attention_mode: Any,
     seed_value: Any = 0,
     seed: Any | None = None,
+    backend: Any = None,
+    **legacy_inputs: Any,
 ) -> dict[str, Any]:
-    """Build the current Upscale Studio graph for every public API surface."""
+    """Build the native graph; old native-only inputs remain compatible."""
+
+    # API prompts saved before removal may still carry these obsolete fields.
+    # Never inspect their paths, devices, extension schemas or model contents.
+    _legacy_backend(backend)
+    _reject_removed_selection(core_model, core_vae)
+    obsolete = {
+        "external_model", "external_vae", "external_device",
+        "external_offload_device", "cache_model", "blocks_to_swap", "attention_mode",
+    }
+    unknown = set(legacy_inputs) - obsolete
+    if unknown:
+        raise TypeError("Unsupported Upscale Studio input: " + ", ".join(sorted(unknown)))
 
     plan = _scale_plan(image, scale_mode, custom_scale, max_edge)
     batch_size = int(plan.get("batch_size", 1))
@@ -1056,9 +788,9 @@ def _expand_upscale_studio(
     )
     local_tile_size = int(tile_size)
     local_overlap = int(tile_overlap)
-    if local_tile_size < 64:
-        raise ValueError("tile_size must be at least 64")
-    if local_overlap < 0 or local_overlap >= local_tile_size:
+    if local_tile_size != 0 and local_tile_size < 64:
+        raise ValueError("tile_size must be 0 (Auto) or at least 64")
+    if local_overlap < 0 or (local_tile_size and local_overlap >= local_tile_size):
         raise ValueError("tile_overlap must be zero or less than tile_size")
     if color_correction not in COLOR_CORRECTION_METHODS:
         raise ValueError(
@@ -1066,90 +798,44 @@ def _expand_upscale_studio(
             + ", ".join(COLOR_CORRECTION_METHODS)
         )
 
-    resolved_backend, reason = _resolve_backend(
-        backend,
-        core_model,
-        core_vae,
-        external_model,
-        external_vae,
-    )
-    backend_seed = (
-        actual_seed
-        if resolved_backend == "core"
-        else _external_backend_seed(actual_seed)
-    )
-    weight_dtype_decision: dict[str, Any] | None = None
-    if resolved_backend == "core":
-        weight_dtype_decision = _core_weight_dtype_decision(core_model)
-
+    resolved_backend, reason = _resolve_backend(backend, core_model, core_vae, local_tile_size)
+    weight_dtype_decision = _core_weight_dtype_decision(core_model)
     graph = _graph_builder_class()()
-    if resolved_backend == "core":
-        assert weight_dtype_decision is not None
-        core_arguments = {
-            "image": image,
-            "core_model": str(core_model),
-            "core_vae": str(core_vae),
-            "plan": plan,
-            "seed": actual_seed,
-            "steps": int(steps),
-            "cfg": float(cfg),
-            "sampler_name": str(sampler_name),
-            "scheduler": str(scheduler),
-            "color_correction": str(color_correction),
-            "tile_size": local_tile_size,
-            "tile_overlap": local_overlap,
-            "weight_dtype": str(weight_dtype_decision["weight_dtype"]),
-        }
-        if batch_size > 1:
-            output = _core_image_batch_graph(
-                graph,
-                batch_size=batch_size,
-                **core_arguments,
-            )
-        else:
-            output = _core_graph(graph, **core_arguments)
-        selected_model, selected_vae = str(core_model), str(core_vae)
-        selected_attention = _core_attention_backend()
-        selected_weight_dtype = str(weight_dtype_decision["weight_dtype"])
-        checkpoint_dtype = weight_dtype_decision["checkpoint_dtype"]
-        weight_dtype_reason = str(weight_dtype_decision["reason"])
+    core_arguments = {
+        "image": image,
+        "core_model": str(core_model),
+        "core_vae": str(core_vae),
+        "plan": plan,
+        "seed": actual_seed,
+        "steps": int(steps),
+        "cfg": float(cfg),
+        "sampler_name": str(sampler_name),
+        "scheduler": str(scheduler),
+        "color_correction": str(color_correction),
+        "tile_size": local_tile_size,
+        "tile_overlap": local_overlap,
+        "weight_dtype": str(weight_dtype_decision["weight_dtype"]),
+    }
+    if batch_size > 1:
+        output = _core_image_batch_graph(graph, batch_size=batch_size, **core_arguments)
     else:
-        output = _external_graph(
-            graph,
-            image=image,
-            external_model=str(external_model),
-            external_vae=str(external_vae),
-            plan=plan,
-            seed=actual_seed,
-            color_correction=str(color_correction),
-            tile_size=local_tile_size,
-            tile_overlap=local_overlap,
-            external_device=str(external_device),
-            external_offload_device=str(external_offload_device),
-            cache_model=bool(cache_model),
-            blocks_to_swap=int(blocks_to_swap),
-            attention_mode=str(attention_mode),
-        )
-        selected_model, selected_vae = str(external_model), str(external_vae)
-        selected_attention = f"{attention_mode} · external"
-        selected_weight_dtype = "external-managed"
-        checkpoint_dtype = None
-        weight_dtype_reason = "The external engine manages model precision."
+        output = _core_graph(graph, **core_arguments)
 
     limited = plan["effective_scale"] < plan["requested_scale"] - 1e-9
     status = {
-        "status": "complete",
+        "status": "prepared",
         "backend": resolved_backend,
         "batch_size": batch_size,
         "actual_seed": actual_seed,
-        "backend_seed": backend_seed,
+        "backend_seed": actual_seed,
         "seed_source": "local" if seed is None else "linked",
-        "model": selected_model,
-        "vae": selected_vae,
-        "attention": selected_attention,
-        "weight_dtype": selected_weight_dtype,
-        "checkpoint_dtype": checkpoint_dtype,
-        "weight_dtype_reason": weight_dtype_reason,
+        "model": str(core_model),
+        "vae": str(core_vae),
+        "vae_mode": "tiled" if local_tile_size else "auto",
+        "attention": _core_attention_backend(),
+        "weight_dtype": str(weight_dtype_decision["weight_dtype"]),
+        "checkpoint_dtype": weight_dtype_decision["checkpoint_dtype"],
+        "weight_dtype_reason": str(weight_dtype_decision["reason"]),
         "scale_mode": str(scale_mode),
         "requested_scale": round(float(plan["requested_scale"]), 4),
         "effective_scale": round(float(plan["effective_scale"]), 4),

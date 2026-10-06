@@ -1,5 +1,7 @@
 import { listRecipes } from '../resources/awiw-comfy-nodes/web/WorkflowTemplates/workflow_recipes.js';
 import { validatePrompt } from './comfy-workflows.mjs';
+import { inspectUnionInpaint, inspectStructureGuide, inspectDepthGuide, inspectPoseGuide, inspectAuxGuide, inspectStructureGuideModes, normalizeStructureGuide, QWEN_UNION_RECIPE, QWEN_UNION_GUIDED_RECIPE, unionSamplingSize, unionSamplingSchedule } from './comfy-image-edit-engine.mjs';
+import { IMAGE_EDIT_OPERATIONS, imageEditInstruction } from './comfy-image-edit-prompts.mjs';
 
 const EDIT_RECIPE = 'qwen-image-2.1-edit';
 const SELECT_RECIPE = 'sam3-selection';
@@ -7,6 +9,9 @@ const scalarTypes = new Set(['STRING', 'INT', 'FLOAT', 'BOOLEAN', 'COMBO']);
 const selectionNodes = ['CheckpointLoaderSimple', 'LoadImage', 'PrimitiveString', 'SAM3_Detect', 'MaskToImage', 'PreviewImage'];
 const editingNodes = ['LoadImage', 'LoadImageMask', 'MaskToImage', 'UNETLoader', 'CLIPLoader', 'VAELoader',
   'TextEncodeQwenImage21', 'KSampler', 'VAEDecode', 'ImageScale', 'ImageCompositeMasked', 'JoinImageWithAlpha', 'SaveImage'];
+const nativeEditingNodes = ['LoadImage', 'LoadImageMask', 'UNETLoader', 'CLIPLoader', 'VAELoader',
+  'TextEncodeQwenImage21', 'VAEDecode', 'ImageScale', 'ImageCompositeMasked', 'JoinImageWithAlpha', 'SaveImage'];
+const guidedGenerationNodes = ['LoadImage', 'UNETLoader', 'CLIPLoader', 'VAELoader', 'TextEncodeQwenImage21', 'VAEDecode', 'ImageScale', 'SaveImage'];
 const fail = (code, message) => Object.assign(new Error(message), { code, statusCode: 400 });
 const definitionsOf = schema => ({ ...schema?.input?.required, ...schema?.input?.optional });
 const choicesOf = spec => Array.isArray(spec?.[0]) ? spec[0] : spec?.[1]?.options;
@@ -122,17 +127,22 @@ function samModel(schemas) {
   return '';
 }
 
-function editComponents(schemas, snapshot) {
+function editComponents(schemas, snapshot, { engine = 'reference-edit' } = {}) {
   const recipe = listRecipes(snapshot).find(recipe => recipe.id === 'qwen-image-2.1');
   if (!recipe?.available) throw fail('editing_unavailable', recipe?.reason || 'Refresh Model Studio to check the Qwen Image 2.1 files.');
   const byKind = Object.fromEntries(recipe.components.map(component => [component.kind, component.name]));
   for (const [type, input, value] of [['UNETLoader', 'unet_name', byKind.model], ['CLIPLoader', 'clip_name', byKind.clip], ['VAELoader', 'vae_name', byKind.vae],
-    ['UNETLoader', 'weight_dtype', 'default'], ['CLIPLoader', 'type', 'qwen_image'], ['KSampler', 'sampler_name', 'euler'], ['KSampler', 'scheduler', 'simple']]) {
+    ['UNETLoader', 'weight_dtype', 'default'], ['CLIPLoader', 'type', 'qwen_image']]) {
     if (!choices(schemas, type, input).includes(value)) throw fail('editing_unavailable', `${type}: ${input} is unavailable. Refresh the ComfyUI model catalog.`);
   }
-  const imageInput = definitionsOf(schemas.TextEncodeQwenImage21).images;
-  if (imageInput?.[0] !== 'COMFY_AUTOGROW_V3' || !['image_1', 'image_2'].every(name => imageInput[1]?.template?.names?.includes(name))) {
-    throw fail('editing_unavailable', 'Update ComfyUI to support Qwen Image 2.1 reference images.');
+  if (engine === 'reference-edit') {
+    for (const [input, value] of [['sampler_name', 'euler'], ['scheduler', 'simple']]) {
+      if (!choices(schemas, 'KSampler', input).includes(value)) throw fail('editing_unavailable', `KSampler: ${input} is unavailable. Refresh the ComfyUI model catalog.`);
+    }
+    const imageInput = definitionsOf(schemas.TextEncodeQwenImage21).images;
+    if (imageInput?.[0] !== 'COMFY_AUTOGROW_V3' || !['image_1', 'image_2'].every(name => imageInput[1]?.template?.names?.includes(name))) {
+      throw fail('editing_unavailable', 'Update ComfyUI to support Qwen Image 2.1 reference images.');
+    }
   }
   return byKind;
 }
@@ -150,8 +160,24 @@ export function inspectEditCapabilities({ schemas = {}, snapshot } = {}) {
     if (missing.length) throw fail('editing_unavailable', `Update ComfyUI to provide ${missing.join(', ')}.`);
     editComponents(schemas, snapshot);
   } catch (error) { editingReason = error.message; }
-  return { selection: { available: !selectionReason, model, reason: selectionReason },
-    editing: { available: !editingReason, recipeId: EDIT_RECIPE, reason: editingReason } };
+  function nativeCapability(patch, nodeTypes) {
+    if (!patch.available) return patch;
+    try {
+      const missing = nodeTypes.filter(type => !schemas[type]?.input || !Array.isArray(schemas[type]?.output));
+      if (missing.length) throw fail('editing_unavailable', `Update ComfyUI to provide ${missing.join(', ')}.`);
+      editComponents(schemas, snapshot, { engine: 'native-inpaint' });
+      return patch;
+    } catch (error) {
+      return { ...patch, available: false, reasonCode: error.code || 'editing_unavailable', reason: error.message };
+    }
+  }
+  const nativeInpaint = nativeCapability(inspectUnionInpaint(schemas), nativeEditingNodes);
+  const guided = nativeCapability(inspectUnionInpaint(schemas, { guided: true }), guidedGenerationNodes);
+  return { selection: { available: !selectionReason, model, reason: selectionReason }, structureGuide: inspectStructureGuideModes(schemas),
+    editing: { available: !editingReason || nativeInpaint.available, recipeId: EDIT_RECIPE,
+      engine: 'reference-edit', preferredEngine: nativeInpaint.available ? 'native-inpaint' : 'reference-edit', nativeInpaint,
+      referenceEdit: { available: !editingReason, reason: editingReason }, nativeGuidedGeneration: guided,
+      reason: nativeInpaint.available ? '' : editingReason } };
 }
 
 function relativePath(value, label) {
@@ -186,44 +212,151 @@ export function compileSelectionWorkflow({ schemas, model, sourceFile, points } 
   return workflow.finish();
 }
 
+export function compileStructureGuideWorkflow({ schemas, sourceFile, mode = 'canny', width, height, lowThreshold, highThreshold } = {}) {
+  const guide = normalizeStructureGuide({ mode, lowThreshold, highThreshold });
+  const capability = mode === 'canny' ? inspectStructureGuide(schemas) : mode === 'depth' ? inspectDepthGuide(schemas) : inspectAuxGuide(schemas, mode);
+  if (!capability) throw Object.assign(fail('structure_extractor_unavailable', 'Import a prepared guide for this method.'), { statusCode: 409 });
+  if (!capability.available) throw Object.assign(fail('structure_guide_unavailable', capability.reason), { statusCode: 409 });
+  if (mode !== 'canny' && [width, height].some(value => !Number.isSafeInteger(value) || value < 1 || value > 16384)) {
+    throw fail('invalid_guide_dimensions', 'Provide the source image dimensions for guide extraction.');
+  }
+  // Lotus's SD1.5 VAE requires 8-pixel dimensions. Bound inference to its
+  // blueprint's 1024px working scale, then restore the original map dimensions.
+  const scale = mode === 'depth' ? Math.min(1, 1024 / Math.max(width, height)) : 1;
+  const extractionSize = mode === 'depth' ? { width: Math.max(64, Math.round(width * scale / 8) * 8), height: Math.max(64, Math.round(height * scale / 8) * 8) } : null;
+  const settings = { sourceFile: relativePath(sourceFile, 'Source image'), structureGuide: guide,
+    extractor: mode === 'canny' ? 'native-canny' : capability.extractor,
+    ...(capability.nodeType ? { extractorNode: capability.nodeType, extractorParameters: { ...capability.parameters }, requiredModels: [...capability.requiredModels] } : {}),
+    ...(capability.model ? { extractorModel: capability.model } : {}), ...(capability.vae ? { extractorVae: capability.vae } : {}),
+    ...(extractionSize ? { width, height, extractionSize } : {}) };
+  const workflow = workflowBuilder(schemas, { name: `${mode} structure guide`, recipeId: `${mode}-structure-guide`, settings, kind: 'image-structure-guide' });
+  const source = workflow.add('LoadImage', { image: settings.sourceFile }, 'Source image');
+  let map;
+  if (mode === 'canny') {
+    map = workflow.add('Canny', { image: source(), low_threshold: guide.lowThreshold, high_threshold: guide.highThreshold }, 'Structure edges');
+  } else if (mode === 'depth') {
+    const image = workflow.add('ImageScale', { image: source(), upscale_method: 'lanczos', ...extractionSize, crop: 'disabled' }, 'Depth extraction size');
+    const model = workflow.add('UNETLoader', { unet_name: capability.model, weight_dtype: 'default' }, 'Lotus Depth D');
+    const vae = workflow.add('VAELoader', { vae_name: capability.vae }, 'Lotus SD1.5 VAE');
+    const latent = workflow.add('VAEEncode', { pixels: image(), vae: vae() });
+    const condition = workflow.add('LotusConditioning', {});
+    const guider = workflow.add('BasicGuider', { model: model(), conditioning: condition() });
+    const noise = workflow.add('DisableNoise', {});
+    const sampler = workflow.add('KSamplerSelect', { sampler_name: 'euler' });
+    const schedule = workflow.add('BasicScheduler', { model: model(), scheduler: 'normal', steps: 1, denoise: 1 });
+    const sigmas = workflow.add('SetFirstSigma', { sigmas: schedule(), sigma: 999 });
+    const sampled = workflow.add('SamplerCustomAdvanced', { noise: noise(), guider: guider(), sampler: sampler(), sigmas: sigmas(), latent_image: latent() });
+    const decoded = workflow.add('VAEDecode', { samples: sampled(), vae: vae() });
+    const inverted = workflow.add('ImageInvert', { image: decoded() }, 'Depth map');
+    map = workflow.add('ImageScale', { image: inverted(), upscale_method: 'lanczos', width, height, crop: 'disabled' }, 'Source-sized depth guide');
+  } else {
+    const extracted = workflow.add(capability.nodeType, { image: source(), ...capability.parameters }, mode === 'pose' ? 'DWPose skeleton' : `${mode} map`);
+    map = workflow.add('ImageScale', { image: extracted(), upscale_method: ['pose', 'scribble'].includes(mode) ? 'nearest-exact' : 'lanczos',
+      width, height, crop: 'disabled' }, 'Source-sized structure guide');
+  }
+  workflow.add('PreviewImage', { images: map() }, 'Structure guide preview');
+  return workflow.finish();
+}
+
 export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, maskFile, crop, operation,
-  replacementPrompt = '', seed, steps = operation === 'remove' ? 40 : 20, filenamePrefix } = {}) {
+  replacementPrompt = '', scenePrompt = '', referenceFile = '', selectionBounds, promptPreparation, engine = 'reference-edit', seed,
+  structureGuide = null, guideFile = '', controlStrength = 1,
+  maskExpansion = 3, feather = 1, contextPadding = null,
+  steps = engine === 'native-inpaint' || operation === 'remove' ? 40 : 20, filenamePrefix } = {}) {
+  if (!['reference-edit', 'native-inpaint'].includes(engine)) throw fail('invalid_engine', 'Choose Reference edit or Fun Union.');
+  const guide = normalizeStructureGuide(structureGuide);
+  if (typeof controlStrength !== 'number' || !Number.isFinite(controlStrength) || engine === 'native-inpaint' && controlStrength <= 0) throw fail('invalid_control_strength', 'Use a positive Union control strength to retain the source context.');
+  if (operation === 'remove' && (guide || guideFile)) {
+    throw Object.assign(fail('structure_guide_remove_conflict', 'Disable outline guidance when removing content; it preserves the shapes being removed.'), { statusCode: 409 });
+  }
+  if (engine !== 'native-inpaint' && (guide || guideFile || controlStrength !== 1)) {
+    throw Object.assign(fail('structure_guide_unsupported', 'Use Fun Union for structure guidance and control-strength settings.'), { statusCode: 409 });
+  }
+  if (Boolean(guide) !== Boolean(guideFile)) throw fail('invalid_structure_guide', 'Prepare the selected structure guide before creating an edit.');
+  if (!Number.isInteger(maskExpansion) || maskExpansion < 0 || maskExpansion > 32
+      || !Number.isInteger(feather) || feather < 0 || feather > 16
+      || contextPadding !== null && (!Number.isInteger(contextPadding) || contextPadding < 32 || contextPadding > 512)) {
+    throw fail('invalid_region_options', 'Use mask expansion 0–32, feather 0–16 and automatic or 32–512 pixels of context.');
+  }
   const capability = inspectEditCapabilities({ schemas, snapshot }).editing;
   if (!capability.available) throw fail('editing_unavailable', capability.reason);
-  if (!['remove', 'replace'].includes(operation)) throw fail('invalid_operation', 'Choose Remove or Replace.');
-  if (typeof replacementPrompt !== 'string' || replacementPrompt.length > 16384 || operation === 'replace' && !replacementPrompt.trim()) {
-    throw fail('invalid_prompt', 'Describe what should replace the selected area.');
+  if (engine === 'reference-edit' && !capability.referenceEdit.available) throw fail('editing_unavailable', capability.referenceEdit.reason);
+  if (engine === 'native-inpaint' && !capability.nativeInpaint.available) {
+    throw Object.assign(fail('native_inpaint_unavailable', capability.nativeInpaint.reason), { statusCode: 409 });
   }
+  if (guide) {
+    if (guide.mode === 'canny' && schemas.Canny) {
+      const thresholdSpecs = definitionsOf(schemas.Canny);
+      checkValue('Canny', 'low_threshold', thresholdSpecs.low_threshold, guide.lowThreshold);
+      checkValue('Canny', 'high_threshold', thresholdSpecs.high_threshold, guide.highThreshold);
+    }
+    if (definitionsOf(schemas.ZImageFunControlnet).image?.[0] !== 'IMAGE') {
+      throw Object.assign(fail('structure_guide_unavailable', 'Update ComfyUI to provide the native Union structure-image input.'), { statusCode: 409 });
+    }
+  }
+  if (engine === 'native-inpaint') checkValue('ZImageFunControlnet', 'strength', definitionsOf(schemas.ZImageFunControlnet).strength, controlStrength);
+  if (!IMAGE_EDIT_OPERATIONS.includes(operation)) throw fail('invalid_operation', 'Choose Modify, Add or Remove.');
+  if (typeof replacementPrompt !== 'string' || replacementPrompt.length > 8000 || operation !== 'remove' && !replacementPrompt.trim()
+    || typeof scenePrompt !== 'string' || scenePrompt.length > 4000) {
+    throw fail('invalid_prompt', 'Describe the desired change and, optionally, its scene.');
+  }
+  if (referenceFile && (engine === 'native-inpaint' || operation === 'remove')) throw Object.assign(fail('reference_unsupported', 'Use Reference edit to make a change with a reference image.'), { statusCode: 409 });
   if (!Number.isSafeInteger(seed) || seed < 0 || !Number.isInteger(steps) || steps < 1 || steps > 100) throw fail('invalid_generation', 'Use a valid seed and between 1 and 100 editing steps.');
   if (!crop || ['x', 'y', 'width', 'height'].some(key => !Number.isInteger(crop[key]) || crop[key] < (['width', 'height'].includes(key) ? 1 : 0) || crop[key] > 32767)) {
     throw fail('invalid_crop', 'The edit crop must have positive dimensions inside the source image.');
   }
-  const settings = { sourceFile: relativePath(sourceFile, 'Source image'), cropFile: relativePath(cropFile, 'Crop image'),
+  if (selectionBounds !== undefined && (!selectionBounds || ['x', 'y', 'width', 'height'].some(key => !Number.isInteger(selectionBounds[key]) || selectionBounds[key] < (['width', 'height'].includes(key) ? 1 : 0))
+    || selectionBounds.x + selectionBounds.width > crop.width || selectionBounds.y + selectionBounds.height > crop.height)) throw fail('invalid_selection', 'The edit selection must fit inside its source crop.');
+  // Keep the API default stable for existing callers. The UI opens with the
+  // catalog's preferred engine and always submits its explicit selection.
+  const native = engine === 'native-inpaint', samplingSize = native ? unionSamplingSize(crop) : null;
+  const schedule = native ? unionSamplingSchedule({ ...samplingSize, steps }) : null;
+  const settings = { engine, modelPatch: native ? capability.nativeInpaint.model : '',
+    maskExpansion, feather, contextPadding,
+    ...(native ? { controlStrength, structureGuide: guide, ...(guide ? { guideFile: relativePath(guideFile, 'Structure guide') } : {}) } : {}),
+    ...(native ? { samplingSize, conditioning: 'text-only', sampling: { method: 'qwen-union-flow', mu: schedule.mu, terminal: schedule.terminal } } : {}),
+    sourceFile: relativePath(sourceFile, 'Source image'), cropFile: relativePath(cropFile, 'Crop image'),
     maskFile: relativePath(maskFile, 'Selection mask'), crop: Object.fromEntries(['x', 'y', 'width', 'height'].map(key => [key, crop[key]])),
-    operation, replacementPrompt: operation === 'replace' ? replacementPrompt.trim() : '', seed, steps,
+    operation, replacementPrompt: operation !== 'remove' ? replacementPrompt.trim() : '', scenePrompt: scenePrompt.trim(),
+    ...(promptPreparation ? { promptPreparation: structuredClone(promptPreparation) } : {}),
+    ...(referenceFile ? { referenceFile: relativePath(referenceFile, 'Reference image') } : {}),
+    ...(selectionBounds ? { selectionBounds: Object.fromEntries(['x', 'y', 'width', 'height'].map(key => [key, selectionBounds[key]])) } : {}), seed, steps,
     filenamePrefix: relativePath(filenamePrefix, 'Output prefix') };
-  const components = editComponents(schemas, snapshot);
-  const workflow = workflowBuilder(schemas, { name: operation === 'remove' ? 'Remove selected area' : 'Replace selected area', recipeId: EDIT_RECIPE, settings, kind: 'image-edit' });
+  const components = editComponents(schemas, snapshot, { engine });
+  const workflow = workflowBuilder(schemas, { name: operation === 'remove' ? 'Remove selected area' : operation === 'add' ? 'Add content to selected area' : 'Modify selected area', recipeId: native ? QWEN_UNION_RECIPE : EDIT_RECIPE, settings, kind: 'image-edit' });
   const source = workflow.add('LoadImage', { image: settings.sourceFile }, 'Original image');
   const reference = workflow.add('LoadImage', { image: settings.cropFile }, 'Selected region with context');
   const mask = workflow.add('LoadImageMask', { image: settings.maskFile, channel: 'red' }, 'Selection mask');
-  const maskReference = workflow.add('MaskToImage', { mask: mask() }, 'Selection reference');
+  const maskReference = native || referenceFile ? null : workflow.add('MaskToImage', { mask: mask() }, 'Selection reference');
+  const targetReference = referenceFile ? workflow.add('LoadImage', { image: settings.referenceFile }, 'Desired content reference') : null;
+  const controlGuide = guide ? workflow.add('LoadImage', { image: settings.guideFile }, 'Prepared structure guide') : null;
   const model = workflow.add('UNETLoader', { unet_name: components.model, weight_dtype: 'default' });
   const clip = workflow.add('CLIPLoader', { clip_name: components.clip, type: 'qwen_image', device: 'default' });
   const vae = workflow.add('VAELoader', { vae_name: components.vae });
-  // Removal needs a coherent empty scene, not an object-shaped patch of a
-  // surface. Pixel-level protection happens in the final composite below;
-  // repeatedly asking the model to obey that boundary produced silhouettes.
-  const instruction = operation === 'remove'
-    ? 'Remove the masked object and its shadow from <image1>. <image2> marks what to remove. '
-      + 'Reconstruct the empty background naturally, continuing the surrounding surfaces, texture, perspective and lighting. Keep the scene unchanged elsewhere.'
-    : 'Edit <image1>. <image2> is a selection mask: white marks the area to edit and black marks the area to preserve. '
-      + 'Use the mask only to locate the edit; never draw the mask or its colors into the result. '
-      + `Replace the selected white area as follows: ${settings.replacementPrompt}\nMatch the surrounding lighting, perspective and style. Preserve the rest of the image.`;
+  let samplingModel = model();
+  if (native) {
+    const patch = workflow.add('ModelPatchLoader', { name: settings.modelPatch }, 'Qwen 2.1 Fun Union');
+    samplingModel = workflow.add('ZImageFunControlnet', { model: model(), model_patch: patch(), vae: vae(),
+      strength: controlStrength, ...(controlGuide ? { image: controlGuide() } : {}),
+      inpaint_image: reference(), mask: mask(), start_percent: 0, end_percent: 1 }, 'Native masked inpainting')();
+  }
+  const instruction = imageEditInstruction(settings);
   const encoded = workflow.add('TextEncodeQwenImage21', { clip: clip(), prompt: instruction, negative_prompt: '', resolution: 1024,
-    'images.image_1': reference(), 'images.image_2': maskReference(), vae: vae() });
-  const sampled = workflow.add('KSampler', { model: model(), seed, steps, cfg: 1, sampler_name: 'euler', scheduler: 'simple',
-    positive: encoded(), negative: encoded(1), latent_image: encoded(2), denoise: 1 });
+    ...(!native ? { 'images.image_1': reference(), 'images.image_2': targetReference ? targetReference() : maskReference(), vae: vae() } : {}) });
+  // Core LatentUpscale assumes eight pixels per latent. Qwen 2.1 uses sixteen,
+  // so half the target pixel dimensions produce the exact required grid.
+  const latent = native ? workflow.add('LatentUpscale', { samples: encoded(2), upscale_method: 'nearest-exact',
+    width: settings.samplingSize.width / 2, height: settings.samplingSize.height / 2, crop: 'disabled' }, 'Qwen 2.1 empty latent size')() : encoded(2);
+  let sampled;
+  if (native) {
+    const sigmas = workflow.add('ManualSigmas', { sigmas: schedule.sigmas.map(value => value.toFixed(9)).join(', ') }, 'Qwen Union flow schedule');
+    const sampler = workflow.add('KSamplerSelect', { sampler_name: 'euler' });
+    sampled = workflow.add('SamplerCustom', { model: samplingModel, add_noise: true, noise_seed: seed, cfg: 1,
+      positive: encoded(), negative: encoded(1), sampler: sampler(), sigmas: sigmas(), latent_image: latent });
+  } else {
+    sampled = workflow.add('KSampler', { model: samplingModel, seed, steps, cfg: 1, sampler_name: 'euler', scheduler: 'simple',
+      positive: encoded(), negative: encoded(1), latent_image: latent, denoise: 1 });
+  }
   const decoded = workflow.add('VAEDecode', { samples: sampled(), vae: vae() });
   const resized = workflow.add('ImageScale', { image: decoded(), upscale_method: 'lanczos', width: crop.width, height: crop.height, crop: 'disabled' });
   const composite = workflow.add('ImageCompositeMasked', { destination: source(), source: resized(), x: crop.x, y: crop.y, resize_source: false, mask: mask() });
@@ -231,5 +364,43 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   // the full original alpha, independently of the crop and generated pixels.
   const withAlpha = workflow.add('JoinImageWithAlpha', { image: composite(), alpha: source(1) }, 'Preserve original transparency');
   workflow.add('SaveImage', { images: withAlpha(), filename_prefix: settings.filenamePrefix }, 'Save edited image');
+  return workflow.finish();
+}
+
+// Pure control-image generation is independent of inpainting. No source image
+// is passed to Qwen's vision encoder or its masked-image branch, and no mask
+// or pixel-protection composite can restrict the newly rendered result.
+export function compileGuidedGenerationWorkflow({ schemas, snapshot, guideFile, structureGuide, width, height,
+  replacementPrompt, promptPreparation, controlStrength = 1, seed, steps = 40, filenamePrefix } = {}) {
+  const guide = normalizeStructureGuide(structureGuide), capability = inspectEditCapabilities({ schemas, snapshot }).editing.nativeGuidedGeneration;
+  if (!capability.available) throw Object.assign(fail('native_guided_unavailable', capability.reason), { statusCode: 409 });
+  if (!guide || typeof replacementPrompt !== 'string' || !replacementPrompt.trim() || replacementPrompt.length > 8000) throw fail('invalid_prompt', 'Describe the entire new image and prepare a structure guide.');
+  if (![width, height].every(value => Number.isInteger(value) && value > 0 && value <= 32767)) throw fail('invalid_generation_size', 'Use the original image dimensions.');
+  if (!Number.isSafeInteger(seed) || seed < 0 || !Number.isInteger(steps) || steps < 1 || steps > 100) throw fail('invalid_generation', 'Use a valid seed and between 1 and 100 generation steps.');
+  if (typeof controlStrength !== 'number' || !Number.isFinite(controlStrength) || controlStrength <= 0) throw fail('invalid_control_strength', 'Use a positive Union guide strength.');
+  checkValue('ZImageFunControlnet', 'strength', definitionsOf(schemas.ZImageFunControlnet).strength, controlStrength);
+  const samplingSize = unionSamplingSize({ width, height }), schedule = unionSamplingSchedule({ ...samplingSize, steps });
+  const settings = { generationMode: 'guided', engine: 'native-inpaint', operation: 'modify', modelPatch: capability.model,
+    structureGuide: guide, guideFile: relativePath(guideFile, 'Structure guide'), width, height, replacementPrompt: replacementPrompt.trim(),
+    conditioning: 'text-only', controlStrength, samplingSize, sampling: { method: 'qwen-union-flow', mu: schedule.mu, terminal: schedule.terminal },
+    ...(promptPreparation ? { promptPreparation: structuredClone(promptPreparation) } : {}), seed, steps, filenamePrefix: relativePath(filenamePrefix, 'Output prefix') };
+  const components = editComponents(schemas, snapshot, { engine: 'native-inpaint' });
+  const workflow = workflowBuilder(schemas, { name: 'Generate from structure guide', recipeId: QWEN_UNION_GUIDED_RECIPE, settings, kind: 'image-guided-generation' });
+  const control = workflow.add('LoadImage', { image: settings.guideFile }, 'Prepared structure guide');
+  const model = workflow.add('UNETLoader', { unet_name: components.model, weight_dtype: 'default' });
+  const clip = workflow.add('CLIPLoader', { clip_name: components.clip, type: 'qwen_image', device: 'default' });
+  const vae = workflow.add('VAELoader', { vae_name: components.vae });
+  const patch = workflow.add('ModelPatchLoader', { name: settings.modelPatch }, 'Qwen 2.1 Fun Union');
+  const controlled = workflow.add('ZImageFunControlnet', { model: model(), model_patch: patch(), vae: vae(), image: control(),
+    strength: controlStrength, start_percent: 0, end_percent: 1 }, 'Independent structure guidance');
+  const encoded = workflow.add('TextEncodeQwenImage21', { clip: clip(), prompt: settings.replacementPrompt, negative_prompt: '', resolution: 1024 }, 'Describe the whole new image');
+  const latent = workflow.add('LatentUpscale', { samples: encoded(2), upscale_method: 'nearest-exact', width: samplingSize.width / 2, height: samplingSize.height / 2, crop: 'disabled' }, 'Qwen empty latent size');
+  const sigmas = workflow.add('ManualSigmas', { sigmas: schedule.sigmas.map(value => value.toFixed(9)).join(', ') }, 'Qwen Union flow schedule');
+  const sampler = workflow.add('KSamplerSelect', { sampler_name: 'euler' });
+  const sampled = workflow.add('SamplerCustom', { model: controlled(), add_noise: true, noise_seed: seed, cfg: 1,
+    positive: encoded(), negative: encoded(1), sampler: sampler(), sigmas: sigmas(), latent_image: latent() });
+  const decoded = workflow.add('VAEDecode', { samples: sampled(), vae: vae() });
+  const resized = workflow.add('ImageScale', { image: decoded(), upscale_method: 'lanczos', width, height, crop: 'disabled' }, 'Whole-image result');
+  workflow.add('SaveImage', { images: resized(), filename_prefix: settings.filenamePrefix }, 'Save guided rendering');
   return workflow.finish();
 }

@@ -86,9 +86,23 @@ export function filterGenerationModelRelations(relations, {models = []} = {}) {
     return !peers.every((a,index) => peers.slice(index+1).every(b => compatible(a,b)));
   }));
   const groups = [];
+  const remaining = new Set(records);
   for (const record of records) {
-    const group = !ambiguous.has(record) && groups.find(items => items.some(other => sameResource(record,other)) && items.every(other => !ambiguous.has(other) && compatible(record,other)));
-    if (group) group.push(record); else groups.push([record]);
+    if (!remaining.delete(record)) continue;
+    const group = [record];
+    // A full-hash record can connect an earlier provider reference and an
+    // earlier filename reference. Collect the entire identity component so
+    // its display does not depend on the metadata's reference order.
+    for (const item of group) {
+      if (ambiguous.has(item)) continue;
+      for (const other of remaining) if (!ambiguous.has(other) && sameResource(item,other)) {
+        group.push(other); remaining.delete(other);
+      }
+    }
+    // A longer chain may contain identities that disagree without sharing a
+    // direct edge. Preserve every reference rather than select one by order.
+    if (group.every((a,index) => group.slice(index+1).every(b => compatible(a,b)))) groups.push(group);
+    else groups.push(...group.map(item => [item]));
   }
   // AutoV2 and SHA256_12 are prefixes, not independent file identities. Resolve
   // their ambiguity against all full-hash groups before folding name-only refs.

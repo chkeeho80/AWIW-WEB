@@ -1,0 +1,35 @@
+/* Shared footer for independent authoring and generation workspaces. */
+.composer-execution {
+  --workbench-radius:10px;
+  display:flex; align-items:center; gap:18px; padding:10px 14px;
+  min-height:68px; flex-shrink:0; border:1px solid var(--line);
+  border-radius:10px; background:var(--surface); min-width:0;
+}
+.composer-execution .creation-dock-status { flex:1; min-width:0; display:flex; align-items:center; gap:10px; }
+.composer-execution .creation-dock-status > div { display:grid; gap:4px; min-width:0; }
+.composer-execution-heading { display:flex; align-items:baseline; gap:12px; min-width:0; }
+.composer-execution-heading [data-composer-title] { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.composer-execution-heading [data-composer-elapsed] { flex:none; }
+.composer-execution-marker { display:grid; place-items:center; width:32px; height:32px; flex-shrink:0; border-radius:50%; color:var(--accent); background:var(--accent-soft); }
+.composer-execution-marker img { width:17px; height:17px; }
+.composer-execution[data-active=true] .composer-execution-marker img { animation:composer-execution-spin 1.6s linear infinite; }
+.composer-execution[data-state=failed] .composer-execution-marker { background:var(--danger-bg,var(--surface-2)); }
+.composer-execution[data-state=blocked] .composer-execution-marker { background:var(--surface-2); color:var(--muted); }
+.composer-execution[data-state=failed] [data-composer-title] { color:var(--danger); }
+[data-composer-title] { font-size:12px; font-weight:600; }
+[data-composer-title][role=button] { cursor:pointer; }
+[data-composer-title][role=button]:hover { color:var(--accent); text-decoration:underline; text-underline-offset:3px; }
+[data-composer-title][role=button]:focus-visible { outline:2px solid var(--accent); outline-offset:3px; border-radius:2px; }
+[data-composer-detail] { color:var(--muted); font-size:11px; line-height:1.45; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+[data-composer-elapsed] { font-size:11px; color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.composer-execution-progress { width:clamp(120px,16vw,300px); display:grid; gap:4px; }
+.composer-execution-progress progress { display:block; width:100%; }
+[data-composer-measurement] { font-size:10px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.composer-execution-actions { display:flex; align-items:center; gap:8px; min-width:0; flex-wrap:wrap; justify-content:flex-end; }
+.composer-execution-actions .primary { min-width:154px; min-height:38px; }
+.composer-execution [hidden] { display:none!important; }
+.composer-execution[data-state=disconnected] progress:indeterminate { animation:none!important; background:var(--line)!important; }
+@keyframes composer-execution-spin { to { transform:rotate(-360deg); } }
+:root[data-motion=reduced] .composer-execution * { animation:none!important; transition:none!important; }
+@media(prefers-reduced-motion:reduce) { :root:not([data-motion=full]) .composer-execution * { animation:none!important; transition:none!important; } }
+@media(max-width:850px) { .composer-execution { flex-wrap:wrap; gap:10px; }.composer-execution-actions { margin-left:auto; }.composer-execution .creation-dock-status { flex-basis:50%; }.composer-execution-progress { flex:1; } }

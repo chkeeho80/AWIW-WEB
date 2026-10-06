@@ -1130,26 +1130,32 @@ function installPreviewPanel(node, { request = null } = {}) {
             },
             {
                 title: "Advanced",
-                note: "Loader-specific runtime options",
+                note: "Auto uses ComfyUI's native loader policy. ComfyUI detects file quantization; FP8 fast is a manual runtime preference and is not always faster.",
+                noteLayout: "stacked",
                 className: "awiw-model-v3-advanced-section",
+                visible: (values) => values.source_kind !== "checkpoint" || values.clip_mode !== "embedded",
                 columns: 3,
                 fields: [
                     {
                         name: "weight_dtype",
                         label: "Weight dtype",
+                        optionLabel: { default: "Auto (ComfyUI)" },
                         wide: false,
+                        visible: (values) => values.source_kind !== "checkpoint",
                         disabled: disabledWhileBusy,
                     },
                     {
                         name: "clip_type",
                         label: "CLIP type",
                         wide: false,
+                        visible: (values) => values.clip_mode !== "embedded",
                         disabled: disabledWhileBusy,
                     },
                     {
                         name: "clip_device",
                         label: "CLIP device",
                         wide: false,
+                        visible: (values) => values.clip_mode !== "embedded",
                         disabled: disabledWhileBusy,
                     },
                 ],

@@ -127,6 +127,72 @@ function modelSettings(profile) {
     };
 }
 
+// Inventory establishes which file can be selected for a loader slot, not its
+// tensor architecture. Keep the recipe's loader modes/types fixed and let the
+// native loader report an incompatible explicit manual bundle without fallback.
+function slotChoices(snapshot, asset, slot, fallback = []) {
+    const inventory = snapshot?.assets?.[asset];
+    const native = snapshot?.workflowOptions?.modelSlots?.[slot];
+    const values = realChoices(Array.isArray(inventory) ? inventory : Array.isArray(native) ? native : fallback);
+    return Array.isArray(native) ? values.filter((name) => native.includes(name)) : values;
+}
+
+function recipeLoader(recipe) {
+    const definition = DIFFUSION_RECIPES.find((entry) => entry.id === recipe.id);
+    return { clipMode: definition?.clipMode ?? "single",
+        clipType: definition?.clipType ?? (recipe.id === QWEN21_ID ? "qwen_image" : "krea2") };
+}
+
+function bundleFields(snapshot, profile, loader) {
+    const model = modelSettings(profile);
+    const components = profileComponents(profile);
+    const field = (kind, label, type, asset, slot, component, selected) => ({
+        kind, label, type, selected: selected ?? "",
+        choices: slotChoices(snapshot, asset, slot, [...(component?.candidates ?? []), component?.name]),
+        recommended: realChoices(component?.candidates),
+    });
+    const fields = {
+        modelName: field("diffusion_model", "Diffusion model", "diffusion", "diffusion_models", "diffusion", components[0], model?.diffusion_name),
+        clipName1: field("text_encoder", "Text encoder", loader.clipType, "text_encoders", "clip1", components[1], model?.clip_name1),
+    };
+    if (loader.clipMode === "dual") {
+        fields.clipName2 = field("text_encoder", "Text encoder 2", loader.clipType,
+            "text_encoders", "clip2", components[2], model?.clip_name2);
+    }
+    fields.vaeName = field("vae", "VAE", "external", "vae", "vae", components.at(-1), model?.vae_name);
+    return fields;
+}
+
+function bundleSettings(recipe, snapshot, selections) {
+    if (recipe.modelSelection) {
+        if (selections.clipName1 || selections.clipName2) throw failure("invalid_model", "This checkpoint recipe uses its embedded text encoder.");
+        return checkpointSettings(recipe, selections.modelName, selections.vaeName);
+    }
+    const resolved = modelSettings(profileFor(snapshot, recipe.profileId));
+    const loader = recipeLoader(recipe);
+    const model = resolved ?? {
+        preset_id: "manual", preset_name: recipe.name, source_kind: "diffusion", checkpoint_name: "", diffusion_name: "",
+        secondary_diffusion_name: "", clip_mode: loader.clipMode, clip_type: loader.clipType,
+        clip_name1: "", clip_name2: "", vae_mode: "external", vae_name: "", weight_dtype: "default",
+        clip_device: "default", context_channel: "main", custom_channel: "",
+    };
+    const slots = { modelName: "diffusion_name", clipName1: "clip_name1", clipName2: "clip_name2", vaeName: "vae_name" };
+    let custom = false;
+    for (const [key, slot] of Object.entries(slots)) {
+        const field = recipe.modelFields[key];
+        if (!field) {
+            if (selections[key]) throw failure("invalid_model", "This recipe does not have a second text encoder slot.");
+            continue;
+        }
+        const name = selections[key] || field.selected;
+        if (!name || !field.choices.includes(name)) throw failure("invalid_model", `Choose an installed ${field.label.toLowerCase()} from this loader's catalog.`);
+        custom ||= name !== model[slot];
+        model[slot] = name;
+    }
+    if (custom) model.preset_id = "manual";
+    return model;
+}
+
 export function listRecipes(snapshot) {
     const profile = profileFor(snapshot);
     const components = profileComponents(profile);
@@ -143,10 +209,12 @@ export function listRecipes(snapshot) {
                 ? `Multiple matches for ${ambiguous.map((item) => item.label.toLowerCase()).join(", ")}. Resolve duplicate model files in Model Studio and refresh.`
                 : "The Krea2 loader profile is incomplete or incompatible. Check its files in Model Studio and refresh.";
     const options = workflowOptions(snapshot);
-    const modelChoices = realChoices(snapshot?.assets?.checkpoints);
+    const modelChoices = slotChoices(snapshot, "checkpoints", "checkpoint");
+    const vaeChoices = slotChoices(snapshot, "vae", "vae", options.vaes);
     const shared = {
         dimensions: { ...DIMENSIONS }, nodeCount: NODE_NAMES.length,
         settingsVersion: 1,
+        modelCompatibilityNote: "Manual files must match this recipe's model architecture, text encoder type and VAE. Installed filenames do not prove compatibility; incompatible bundles fail without an automatic fallback.",
         optionalMultilineText: true, optionalRefiner: true, optionalUpscale: true,
         nodeTypes: NODE_NAMES.map((name) => `${PREFIX}${name}`), output: "saved",
     };
@@ -169,6 +237,7 @@ export function listRecipes(snapshot) {
         components,
         defaults: { width: 1024, height: 1024, steps: 8, cfg: 1, seed: 0, sampler: "euler", scheduler: "simple" },
         supportsNegativePrompt: false, modelSelection: false, modelChoices: [], vaeChoices: [],
+        modelFields: bundleFields(snapshot, profile, { clipMode: "single", clipType: "krea2" }),
     }, {
         ...shared, id: QWEN21_ID, name: "Qwen Image 2.1", profileId: QWEN21_PROFILE,
         defaultOutputSubfolder: defaultOutputSubfolder("QwenImage21"),
@@ -177,6 +246,7 @@ export function listRecipes(snapshot) {
         reason: qwenAvailable ? "" : qwenReason, components: qwenComponents,
         defaults: { width: 1024, height: 1024, steps: 25, cfg: 1, seed: 0, sampler: "euler", scheduler: "simple" },
         supportsNegativePrompt: true, modelSelection: false, modelChoices: [], vaeChoices: [],
+        modelFields: bundleFields(snapshot, qwenProfile, { clipMode: "single", clipType: "qwen_image" }),
     }, ...CHECKPOINT_RECIPES.map((definition) => ({
         ...shared, id: definition.id, name: definition.name,
         defaultOutputSubfolder: defaultOutputSubfolder(definition.folder),
@@ -184,7 +254,11 @@ export function listRecipes(snapshot) {
         profileId: "manual", available: modelChoices.length > 0,
         reasonCode: modelChoices.length ? "" : "missing_files",
         reason: modelChoices.length ? "" : "Add a compatible checkpoint to ComfyUI and refresh the model catalog.",
-        components: [], modelSelection: true, modelChoices: [...modelChoices], vaeChoices: [...options.vaes],
+        components: [], modelSelection: true, modelChoices: [...modelChoices], vaeChoices: [...vaeChoices],
+        modelFields: {
+            modelName: { kind: "checkpoint", label: "Checkpoint", type: "checkpoint", selected: "", choices: [...modelChoices] },
+            vaeName: { kind: "vae", label: "VAE", type: "embedded", selected: "", choices: [...vaeChoices] },
+        },
         supportsNegativePrompt: true,
         defaults: { width: definition.width, height: definition.height, steps: definition.steps,
             cfg: definition.cfg, seed: 0, sampler: "euler", scheduler: "normal" },
@@ -207,12 +281,32 @@ export function listRecipes(snapshot) {
                 ? `Update ComfyUI to a version supporting the ${definition.name} model and sampler.`
                 : `Install the complete ${definition.name} bundle and resolve any duplicate matches in Model Studio, then refresh.`,
             components, modelSelection: false, modelChoices: [], vaeChoices: [],
+            modelFields: bundleFields(snapshot, profile, definition),
             supportsNegativePrompt: definition.negativeMode !== "zero_out",
             defaults: { width: 1024, height: 1024, steps: definition.steps, cfg: definition.cfg, seed: 0,
                 sampler: definition.sampler, scheduler: definition.scheduler },
             ...(definition.shift != null ? { nodeCount: shared.nodeCount + 1, nodeTypes: [...shared.nodeTypes, "ModelSamplingAuraFlow"] } : {}),
         };
-    })];
+    })].map((recipe) => {
+        const fields = Object.values(recipe.modelFields);
+        const capability = snapshot?.workflowOptions?.modelCapabilities;
+        const loader = recipeLoader(recipe);
+        const loaderReady = !capability || (capability.sourceKinds.includes(recipe.modelSelection ? "checkpoint" : "diffusion")
+            && capability.clipModes.includes(recipe.modelSelection ? "embedded" : loader.clipMode)
+            && capability.clipTypes.includes(recipe.modelSelection ? "stable_diffusion" : loader.clipType)
+            && capability.vaeModes.includes(recipe.modelSelection ? "embedded" : "external"));
+        const profile = profileFor(snapshot, recipe.profileId);
+        const samplingReady = (!options.samplers.length || options.samplers.includes(recipe.defaults.sampler))
+            && (!options.schedulers.length || options.schedulers.includes(recipe.defaults.scheduler));
+        const manualReady = loaderReady && samplingReady && profile?.runtime_supported !== false
+            && fields.every((field) => field.choices.length > 0 || field.type === "embedded");
+        const defaultReady = recipe.available && loaderReady && (recipe.modelSelection
+            || fields.every((field) => field.selected && field.choices.includes(field.selected)));
+        return { ...recipe, manualReady, defaultReady,
+            setupRequired: !recipe.modelSelection && !defaultReady,
+            setupReason: !recipe.modelSelection && !defaultReady
+                ? "The preset bundle is incomplete. Choose every model, text encoder and VAE file for a compatible manual bundle." : "" };
+    });
 }
 
 function settingsObject(value, keys, code) {
@@ -245,7 +339,7 @@ function outputSubfolder(value) {
 function validateWorkflowSettings({ output = {}, refiner = {}, upscale = {} } = {}) {
     settingsObject(output, ["format", "quality", "pngCompression", "embedWorkflow", "subfolder"], "invalid_output");
     settingsObject(refiner, ["mode", "strength"], "invalid_refiner");
-    settingsObject(upscale, ["target"], "invalid_upscale");
+    settingsObject(upscale, ["target", "tileSize", "tileOverlap"], "invalid_upscale");
     const saved = { format: "png", quality: 95, pngCompression: 4, embedWorkflow: true, subfolder: "", ...output };
     saved.subfolder = outputSubfolder(saved.subfolder);
     if (!["png", "jpeg", "webp"].includes(saved.format)
@@ -261,6 +355,15 @@ function validateWorkflowSettings({ output = {}, refiner = {}, upscale = {} } = 
     }
     const enlarged = { target: "4k", ...upscale };
     if (!["2k", "4k"].includes(enlarged.target)) throw failure("invalid_upscale", "Choose a 2K or 4K longest edge.");
+    if (enlarged.tileSize !== undefined && (!Number.isInteger(enlarged.tileSize) || enlarged.tileSize < 0
+        || enlarged.tileSize > 4096 || enlarged.tileSize % 64 !== 0)) {
+        throw failure("invalid_upscale", "Choose Auto (0) or a VAE tile size from 64 to 4096 in steps of 64.");
+    }
+    if (enlarged.tileOverlap !== undefined && (!Number.isInteger(enlarged.tileOverlap) || enlarged.tileOverlap < 0
+        || enlarged.tileOverlap > 1024 || enlarged.tileOverlap % 8 !== 0
+        || enlarged.tileSize > 0 && enlarged.tileOverlap >= enlarged.tileSize)) {
+        throw failure("invalid_upscale", "Choose a VAE overlap from 0 to 1024 in steps of 8, smaller than the manual tile size.");
+    }
     return { output: saved, refiner: polish, upscale: enlarged };
 }
 
@@ -277,10 +380,10 @@ export function resolveUpscaleTarget(width, height, target) {
     return { width: Math.round(width * scale), height: Math.round(height * scale), longEdge, scale };
 }
 
-export function validateRecipeInputs({ modelName = "", vaeName = "", negativePrompt = "", generation = {}, loras = [], output, refiner, upscale } = {}) {
+export function validateRecipeInputs({ modelName = "", clipName1 = "", clipName2 = "", vaeName = "", negativePrompt = "", generation = {}, loras = [], output, refiner, upscale } = {}) {
     const settings = validateWorkflowSettings({ output, refiner, upscale });
-    if (typeof modelName !== "string" || modelName.length > 1024 || typeof vaeName !== "string" || vaeName.length > 1024) {
-        throw failure("invalid_model", "Choose model and VAE filenames from the installed catalog.");
+    if ([modelName, clipName1, clipName2, vaeName].some((name) => typeof name !== "string" || name.length > 1024 || name.includes("\0"))) {
+        throw failure("invalid_model", "Choose model, text encoder and VAE filenames from the installed catalog.");
     }
     if (typeof negativePrompt !== "string" || negativePrompt.length > MAX_PROMPT_LENGTH) {
         throw failure("invalid_prompt", "The negative prompt must contain at most 262144 characters.");
@@ -433,7 +536,7 @@ export function arrangeRecipeNodes(nodes, { resize = false } = {}) {
 }
 
 export function buildRecipe({ recipeId, snapshot, createNode, width, height, prompt = "", useMultilineText = false, useRefiner = false, useUpscale = false,
-    modelName = "", vaeName = "", negativePrompt = "", generation = {}, loras = [], output, refiner, upscale } = {}) {
+    modelName = "", clipName1 = "", clipName2 = "", vaeName = "", negativePrompt = "", generation = {}, loras = [], output, refiner, upscale } = {}) {
     const recipe = listRecipes(snapshot).find((entry) => entry.id === recipeId);
     if (!recipe) throw failure("unknown_recipe", "This workflow template is not supported.");
     width ??= recipe.defaults.width;
@@ -446,12 +549,14 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
     if (typeof useMultilineText !== "boolean") throw failure("invalid_option", "Choose whether to include a Multiline Text node.");
     if (typeof useRefiner !== "boolean" || typeof useUpscale !== "boolean") throw failure("invalid_option", "Choose which processing nodes to include.");
     if (typeof createNode !== "function") throw failure("node_factory_unavailable", "ComfyUI has not finished loading its nodes.");
-    const workflowSettings = validateRecipeInputs({ modelName, vaeName, negativePrompt, generation, loras, output, refiner, upscale });
+    const workflowSettings = validateRecipeInputs({ modelName, clipName1, clipName2, vaeName, negativePrompt, generation, loras, output, refiner, upscale });
     const upscaleSize = useUpscale ? resolveUpscaleTarget(width, height, workflowSettings.upscale.target) : null;
-    if (!recipe.available) throw failure("recipe_unavailable", recipe.reason);
+    const selections = { modelName, clipName1, clipName2, vaeName };
+    const completeManual = recipe.manualReady && !recipe.modelSelection && Object.entries(recipe.modelFields)
+        .every(([key, field]) => selections[key] && field.choices.includes(selections[key]));
+    if ((!recipe.available || recipe.setupRequired) && !completeManual) throw failure("recipe_unavailable", recipe.reason || recipe.setupReason);
     if (!recipe.supportsNegativePrompt && negativePrompt) throw failure("unsupported_negative", `${recipe.name} uses zeroed negative conditioning. Choose a recipe supporting negative prompts.`);
-    if (!recipe.modelSelection && (modelName || vaeName)) throw failure("invalid_model", "This recipe uses its fixed model, encoder and VAE bundle.");
-    const model = recipe.modelSelection ? checkpointSettings(recipe, modelName, vaeName) : modelSettings(profileFor(snapshot, recipe.profileId));
+    const model = bundleSettings(recipe, snapshot, selections);
     const options = workflowOptions(snapshot);
     const settings = { ...recipe.defaults, ...generation };
     for (const [key, choices] of [["sampler", options.samplers], ["scheduler", options.schedulers]]) {
@@ -509,8 +614,10 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
         // Keep installed native model/device defaults. Polish does not redraw
         // or need an extra model; its strength is distinct from denoise.
         ImageRefiner: { detail_mode: workflowSettings.refiner.mode, refine_model_source: "source", polish_strength: workflowSettings.refiner.strength },
-        UpscaleStudio: { backend: "auto", ...(upscaleSize ? {
+        UpscaleStudio: { ...(upscaleSize ? {
             scale_mode: "custom", custom_scale: upscaleSize.scale, max_edge: upscaleSize.longEdge,
+            ...(workflowSettings.upscale.tileSize === undefined ? {} : { tile_size: workflowSettings.upscale.tileSize }),
+            ...(workflowSettings.upscale.tileOverlap === undefined ? {} : { tile_overlap: workflowSettings.upscale.tileOverlap }),
         } : {}) },
         GenerationArchive: {
             filename_prefix: `${outputFolder}%time:HHmmss%_Generation`,
@@ -591,13 +698,25 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
         const id = globalThis.crypto.randomUUID();
         const committedSettings = {
             settingsVersion: 1, output: { ...workflowSettings.output },
+            modelName: model.source_kind === "checkpoint" ? model.checkpoint_name : model.diffusion_name,
+            clipName1: model.clip_name1, clipName2: model.clip_name2, vaeName: model.vae_name,
             refiner: useRefiner ? { ...workflowSettings.refiner } : null,
-            upscale: useUpscale ? { target: workflowSettings.upscale.target, width: upscaleSize.width, height: upscaleSize.height } : null,
+            upscale: useUpscale ? { ...workflowSettings.upscale, width: upscaleSize.width, height: upscaleSize.height } : null,
         };
         const workflow = {
             id, revision: 0, last_node_id: nodes.length, last_link_id: links.length,
             nodes: nodes.map((node) => node.serialize()), links, groups: [], config: {},
-            extra: { awiw_template: { id: recipeId, version: 7, use_multiline_text: useMultilineText, use_refiner: useRefiner, use_upscale: useUpscale, ...committedSettings } }, version: 0.4,
+            extra: { awiw_template: { id: recipeId, version: 7, use_multiline_text: useMultilineText, use_refiner: useRefiner, use_upscale: useUpscale, ...committedSettings,
+                model_bundle: { source_kind: model.source_kind, model_name: committedSettings.modelName,
+                    clip_mode: model.clip_mode, clip_type: model.clip_type,
+                    encoder_names: [model.clip_name1, model.clip_name2].filter(Boolean),
+                    vae_mode: model.vae_mode, vae_name: model.vae_name },
+                components: [
+                    { kind: model.source_kind === "checkpoint" ? "checkpoint" : "diffusion_model", name: committedSettings.modelName },
+                    ...[model.clip_name1, model.clip_name2].filter(Boolean).map((name, index) => ({ kind: "text_encoder", slot: index + 1, name })),
+                    { kind: "vae", name: model.vae_name || "embedded" },
+                ],
+            } }, version: 0.4,
         };
         // The empty LoRA stack passes through Model Studio's model and CLIP.
         // Selecting LoRAs uses the same wireless path without changing any pins.

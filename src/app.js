@@ -4,6 +4,7 @@ import { createComponents } from './components.js';
 import { createComponentPreferences, assetLeavesWithComponents } from './component-preferences.js';
 import { createPrompts } from './prompts.js';
 import { createImageComposer } from './composer-image.js';
+import { createComposerWorkStore } from './composer-work-store.js';
 import { createVideoComposer } from './composer-video.js';
 import { createMusicComposer } from './composer-music.js';
 import { createRadioComposer } from './composer-radio.js';
@@ -21,27 +22,36 @@ import { createAssetNavigation, readAssetRoute } from './asset-navigation.js';
 import { createAssetActivity } from './asset-activity.js';
 import { createSidebar } from './sidebar.js';
 import { createResourceMonitor } from './resource-monitor.js';
-import { initializeMotionPreference, setMotionReduced } from './motion.js';
+import { createComfyStatus } from './comfy-status.js';
+import { initializeMotionPreference, setMotionReduced, isMotionReduced } from './motion.js';
+import { createBrowserPreferences } from './browser-preferences.js';
+import { createNotifications } from './notifications.js';
+import { mountShellPresentation } from './shell-presentation.js';
+import { mountComposerTooltips } from './composer-controls.js';
+import { renderIcon as icon, renderNavigationIcon } from './icons.js';
 
 initializeMotionPreference();
+const browserPreferences=createBrowserPreferences({readTheme:()=>window.awiwTheme.get(),saveTheme:value=>window.awiwTheme.set(value),readLocale:getLocale,saveLocale:setLocale,readMotion:isMotionReduced,saveMotion:setMotionReduced});
+const shellPresentation = new AbortController();
+mountShellPresentation(document, shellPresentation.signal);
+mountComposerTooltips(document, shellPresentation.signal);
 
 const $ = (selector) => document.querySelector(selector);
-const iconNames = new Set(['arrow-up-right','box','check','chevron-down','chevron-right','circle-help','command','copy','feather','folder','grid-2x2','history','image','layers','list','menu','move-right','panel-right','play','plus','rotate-ccw','search','sliders-horizontal','square','star','workflow','x']);
-const icon = (name) => '<img class="icon" src="/public/icons/' + (iconNames.has(name) ? name : 'layers') + '.svg" alt="" width="20" height="20">';
 const escapeHtml = (value = '') => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let toastTimer;
-function toast(message) {
-  $('#toast').textContent = message; $('#toast').classList.add('visible');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('visible'), 3000);
-}
+const notifications = createNotifications({host:$('#toast'),getBottomOffset:()=>{
+  const footer = document.querySelector('.composer-execution, .settings-form-actions, .activity-tools');
+  const bounds = footer?.getBoundingClientRect();
+  return bounds?.height && bounds.bottom >= window.innerHeight - 1 ? window.innerHeight - bounds.top + 12 : 16;
+}});
+const toast = notifications.show;
 const categories = [
-  {id:'assets',name:'Assets',label:'assetsLabel',icon:'grid-2x2',leaves:[['models','Models','models'],['components','Components','components'],['images','Images','imageAssets'],['videos','Videos','videoAssets'],['music','Music','musicAssets'],['prompts','Prompts','savedPrompts']]},
-  {id:'composer',name:'Composer',label:'promptsLabel',icon:'feather',leaves:[['prompt','Prompt','compose'],['image','Image','imageComposer'],['video','Video','videoComposer'],['music','Music','musicComposer'],['radio','Radio Drama','radioComposer']]},
-  {id:'comfy',name:'Comfy',label:'comfyLabel',icon:'workflow',leaves:[['launcher','Launcher','launcher'],['workspace','Workspace','workspace'],['model-hub','Model Hub','modelHub'],['updates','Updates','comfyUpdates'],['custom-nodes','Custom Nodes','nodes'],['console','Console','console']]},
-  {id:'civitai',name:'Civitai',label:'civitaiLabel',icon:'layers',leaves:[['curate','Curate','curate'],['search','Search','search'],['studio','Studio','studio'],['updates','Updates','civitaiUpdates']]},
-  {id:'tasks',name:'Tasks',icon:'list',leaves:[['all','Tasks','tasks']]},
-  {id:'activity',name:'Activity',icon:'history',leaves:[['all','Activity','activity']]},
-  {id:'settings',name:'Settings',icon:'sliders-horizontal',leaves:[['general','General','general'],['civitai','Civitai','civitaiSettings'],['downloads','Downloads','downloads']]},
+  {id:'assets',name:'Assets',label:'assetsLabel',leaves:[['models','Models','models'],['components','Components','components'],['images','Images','imageAssets'],['videos','Videos','videoAssets'],['music','Music','musicAssets'],['prompts','Prompts','savedPrompts']]},
+  {id:'composer',name:'Composer',label:'promptsLabel',leaves:[['prompt','Prompt','compose'],['image','Image','imageComposer'],['video','Video','videoComposer'],['music','Music','musicComposer'],['radio','Radio Drama','radioComposer']]},
+  {id:'comfy',name:'Comfy',label:'comfyLabel',leaves:[['launcher','Launcher','launcher'],['workspace','Workspace','workspace'],['model-hub','Model Hub','modelHub'],['updates','Updates','comfyUpdates'],['custom-nodes','Custom Nodes','nodes'],['console','Console','console']]},
+  {id:'civitai',name:'Civitai',label:'civitaiLabel',leaves:[['curate','Curate','curate'],['search','Search','search'],['studio','Studio','studio'],['updates','Updates','civitaiUpdates']]},
+  {id:'tasks',name:'Tasks',leaves:[['all','Tasks','tasks']]},
+  {id:'activity',name:'Activity',leaves:[['all','Activity','activity']]},
+  {id:'settings',name:'Settings',leaves:[['general','General','general'],['civitai','Civitai','civitaiSettings'],['downloads','Downloads','downloads']]},
 ];
 const state = {category:'assets',leaf:'models',navOpen:false,lastLeaves:{}};
 const componentPreferences = createComponentPreferences({onChange:componentsPreferenceChanged});
@@ -59,7 +69,7 @@ async function showImage(id,options={}){
       const response=await fetch('/api/gallery/images/'+encodeURIComponent(id),{headers:{Accept:'application/json'}});
       const data=await response.json();if(!response.ok)throw new Error(data.error?.message||'Media could not be opened.');
       type=['video','audio'].includes(data.mediaType)?data.mediaType:'image';
-    }catch(error){if(sequence===mediaNavigationSequence&&location.hash===fromHash)toast(error.message);return;}
+    }catch(error){if(sequence===mediaNavigationSequence&&location.hash===fromHash)toast(error.message,{kind:'error'});return;}
   }
   if(sequence===mediaNavigationSequence&&location.hash===fromHash)assetNavigation.show({type,id},options);
 }
@@ -68,10 +78,11 @@ function navigate(category, leaf) {
   if (route.startsWith('#')) route = route.slice(1);
   if (location.hash === '#' + route) assetNavigation.sync({force:true}); else location.hash = route;
 }
-const imageComposer = createImageComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data),openVideo:data=>videoComposer.openImage(data)});
+const composerWorkStore = createComposerWorkStore();
+const imageComposer = createImageComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,openWorkflow:data=>comfy.openWorkflow(data),openVideo:data=>videoComposer.openImage(data)});
 const videoComposer = createVideoComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data)});
-const musicComposer = createMusicComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data)});
-const radioComposer = createRadioComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data)});
+const musicComposer = createMusicComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,openWorkflow:data=>comfy.openWorkflow(data)});
+const radioComposer = createRadioComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,openWorkflow:data=>comfy.openWorkflow(data)});
 const prompts = createPrompts({icon,escapeHtml,toast,navigate,openImagePrompt:data=>imageComposer.openPrompt(data),openComfyPrompt:data=>comfy.openPrompt(data),openSource:reference=>{
   if(reference?.type==='gallery')showImage(reference.id);
   else if(reference?.type==='model')showModel(reference.id);
@@ -85,7 +96,7 @@ const localModels = createModels({icon,escapeHtml,toast,navigate,openPrompt: dra
 const localComponents = createComponents({icon,escapeHtml,toast,navigate,openModel:showModel,onVisibilityChanged:settings=>componentPreferences.accept(settings)});
 const civitai = createCivitai({icon,escapeHtml,toast,navigate,openContentRatings:()=>contentRatings.open(),openPrompt:draft=>prompts.openFromAsset(draft),openModel:showModel,openGallery:()=>navigate('assets/images')});
 const studio = createCivitaiStudio({icon,escapeHtml,toast,navigate,openGallery:id=>id?showImage(id,{mediaType:'image'}):navigate('assets/images')});
-const comfy = createComfy({icon,escapeHtml,toast,navigate,openPrompt:draft=>prompts.openFromAsset(draft),openGallery:data=>{if(data?.id)showImage(data.id,{mediaType:data.mediaType});else navigate('assets/images');},onEnvironmentsChanged:()=>void componentPreferences.refresh({force:true})});
+const comfy = createComfy({icon,escapeHtml,toast,navigate,openPrompt:draft=>prompts.openFromAsset(draft),openGallery:data=>{if(data?.id)showImage(data.id,{mediaType:data.mediaType});else navigate('assets/images');},onEnvironmentsChanged:()=>void componentPreferences.refresh({force:true}),onEnvironmentSelected:(id,name)=>comfyStatus.setEnvironment(id,name)});
 const utilities = createUtilities({escapeHtml,toast,navigate,openModel:showModel,openMedia:showImage,componentPreferences});
 const updates = createCivitaiUpdates({icon,escapeHtml,toast});
 const curate = createCivitaiCurate({icon,escapeHtml,toast,navigate,openContentRatings:()=>contentRatings.open(),openPrompt:draft=>prompts.openFromAsset(draft),openSearch:q=>civitai.openSearch(q),openModel:showModel});
@@ -101,7 +112,7 @@ function applyAssetRoute(route,options={}){
 function navLink(c) {
   const name=['tasks','activity'].includes(c.id)?t('shell.'+c.id+'Title'):c.name;
   const leaves=visibleLeaves(c),last=leaves.find(leaf=>leaf[0]===state.lastLeaves[c.id])||leaves[0];
-  return '<a class="nav-item" href="#'+c.id+'/'+last[0]+'" data-category="'+c.id+'" aria-label="'+name+'">'+icon(c.icon)+'<span class="nav-name">'+name+'</span></a>';
+  return '<a class="nav-item" href="#'+c.id+'/'+last[0]+'" data-category="'+c.id+'" aria-label="'+name+'">'+renderNavigationIcon(c.id)+'<span class="nav-name">'+name+'</span></a>';
 }
 function sectionNavigation(category) {
   return visibleLeaves(category).map(leaf=>'<a href="#'+category.id+'/'+leaf[0]+'" '+(leaf[0]===state.leaf?'aria-current="page"':'')+'>'+leafName(leaf)+'</a>').join('');
@@ -114,6 +125,7 @@ function componentsPreferenceChanged(next,previous) {
 }
 const sidebar = createSidebar({icon,translate:t});
 const resourceMonitor = createResourceMonitor({element:$('#resource-monitor')});
+const comfyStatus = createComfyStatus({element:$('#comfy-status')});
 function syncNav() {
   $('#navigation').innerHTML = categories.slice(0,4).map(navLink).join('');
   $('#utility-navigation').innerHTML = categories.slice(4).map(navLink).join('');
@@ -141,16 +153,18 @@ function renderRoute() {
   const activityPage=['tasks','activity'].includes(category.id);
   const pageTitle=activityPage?t('shell.'+category.id+'Title'):leafName(leaf);
   document.body.classList.toggle('activity-page',activityPage);
+  document.body.classList.toggle('settings-page',category.id==='settings');
   document.body.classList.toggle('composer-page',category.id==='composer');
-  $('#breadcrumb').innerHTML = activityPage?'<strong>'+pageTitle+'</strong>':'<span>'+category.name+'</span>'+icon('chevron-right')+'<strong>'+pageTitle+'</strong>';
+  document.body.dataset.workspace=category.id;
+  document.body.dataset.workspaceLeaf=leaf[0];
+  $('#breadcrumb').innerHTML = '<strong>'+escapeHtml(activityPage?pageTitle:category.name)+'</strong>';
   $('#section-navigation').innerHTML = sectionNavigation(category);
   $('#section-navigation').hidden=activityPage;
   contentRatings.attach($('#section-navigation'),{enabled:category.id==='civitai',prompt:leaf[0]!=='studio'});
+  $('#section-navigation a[aria-current="page"]')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
   const liveModels=category.id==='assets'&&leaf[0]==='models';
   document.body.classList.toggle('asset-library-page',category.id==='assets');
-  $('.header-note').textContent=getLocale()==='ko'?'내 PC에서 실행 중':'Running on your PC';
-  $('.preview-badge').textContent='LOCAL APP';
-  $('#page-heading').innerHTML = '<div class="workspace-heading"><div>'+(activityPage?'':'<span class="eyebrow">'+category.name.toUpperCase()+'</span>')+'<h1>'+pageTitle+'</h1><p>'+t('shell.'+leaf[2])+'</p></div></div>';
+  $('#page-heading').innerHTML = '<h1>'+escapeHtml(pageTitle)+'</h1>';
   const host=$('#workspace-content');
   if(liveModels) {host.innerHTML='<div id="models-content">'+localModels.render()+'</div>';localModels.mount($('#models-content'));}
   else if(category.id==='assets'&&leaf[0]==='components') {host.innerHTML='<div id="components-content">'+localComponents.render()+'</div>';localComponents.mount($('#components-content'));}
@@ -171,8 +185,6 @@ function renderRoute() {
   if(changed) window.scrollTo(0,0);
 }
 $('.mobile-menu').innerHTML=icon('menu');
-$('[data-action="show-about"]').innerHTML=icon('circle-help');
-$('[data-action="close-about"]').innerHTML=icon('x');
 document.addEventListener('click',e=>{
   if(e.target.closest('[data-asset-back]')){e.preventDefault();assetNavigation.back();return;}
   const skip=e.target.closest('.skip-link'); if(skip){e.preventDefault();$('#main').focus();return;}
@@ -180,22 +192,19 @@ document.addEventListener('click',e=>{
   if(nav&&state.navOpen){state.navOpen=false;syncNav();$('#main').focus();}
   const action=e.target.closest('[data-action]')?.dataset.action;
   if(action==='toggle-nav'){state.navOpen=!state.navOpen;syncNav();if(state.navOpen)$('#navigation .nav-item').focus();}
-  if(action==='show-about')$('#about-dialog').showModal();
-  if(action==='close-about')$('#about-dialog').close();
   if(action==='close-preview')$('#preview-dialog').close();
 });
-document.addEventListener('change',e=>{
-  if(e.target.name==='appearance-theme'){
-    if(window.awiwTheme?.set(e.target.value)===false)toast(t('shell.storageUnavailable'));
-  }
-  if(e.target.id==='reduce-motion')setMotionReduced(e.target.checked);
-  if(e.target.id==='language-select'){
-    const saved=setLocale(e.target.value);
-    $('#language-select')?.focus();
-    if(!saved)toast(t('shell.storageUnavailable'));
-  }
+document.addEventListener('change',async e=>{
+  const field=e.target.name==='appearance-theme'?'theme':e.target.id==='reduce-motion'?'reducedMotion':e.target.id==='language-select'?'locale':null;
+  if(!field)return;
+  try{
+    const result=await browserPreferences.saveBrowserSettings({[field]:field==='reducedMotion'?e.target.checked:e.target.value});
+    if(field==='locale')$('#language-select')?.focus();
+    if(!result.persisted)toast(t('shell.storageUnavailable'),{kind:'error'});
+  }catch(error){toast(error.message,{kind:'error'});}
 });
-window.addEventListener('awiw:languagechange',()=>{ $('#toast').classList.remove('visible'); assetActivity.refresh();assetNavigation.sync({force:true}); });
+window.addEventListener('awiw:languagechange',()=>{ notifications.clear(); assetActivity.refresh();assetNavigation.sync({force:true}); });
+window.addEventListener('pagehide',()=>notifications.clear());
 $('#overlay-backdrop').onclick=()=>{state.navOpen=false;syncNav();$('.mobile-menu').focus();};
 document.addEventListener('keydown',e=>{
   if($('dialog[open]'))return;
@@ -214,7 +223,7 @@ window.addEventListener('resize',()=>{if(innerWidth>720&&state.navOpen){state.na
 window.addEventListener('hashchange',()=>assetNavigation.sync());
 window.addEventListener('popstate',()=>assetNavigation.sync());
 const assetActivity=createAssetActivity({element:$('#asset-activity'),navigate});
-window.addEventListener('pagehide',event=>{if(!event.persisted){assetActivity.dispose();componentPreferences.dispose();resourceMonitor.dispose();}});
+window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();assetActivity.dispose();componentPreferences.dispose();resourceMonitor.dispose();comfyStatus.dispose();}});
 window.addEventListener('focus',()=>void componentPreferences.refresh());
 assetNavigation.sync({force:true});
 void componentPreferences.refresh();

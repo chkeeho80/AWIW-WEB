@@ -1,0 +1,22 @@
+.comfy-status { flex:0 0 auto; min-width:0; margin-bottom:6px; border:1px solid var(--line); border-radius:9px; background:var(--surface-2); }
+.sidebar .comfy-status-link.nav-item { display:flex; align-items:center; gap:7px; min-height:37px; padding:7px 9px; border:0; border-radius:8px; background:transparent; }
+.sidebar .comfy-status-link.nav-item:hover { background:var(--surface-hover); }
+.comfy-status-icon { position:relative; display:flex; flex:0 0 19px; align-items:center; justify-content:center; width:19px; height:19px; color:var(--muted); }
+.comfy-status-icon::before { content:""; position:absolute; inset:0; background:currentColor; mask:var(--comfy-status-icon) center/contain no-repeat; opacity:.65; }
+.comfy-status-icon > .icon { width:19px; height:19px; visibility:hidden; }
+.comfy-status-signal { position:absolute; right:-2px; bottom:-1px; width:6px; height:6px; border-radius:50%; background:currentColor; outline:2px solid var(--surface-2); }
+.comfy-status[data-state=online] .comfy-status-icon { color:var(--success,var(--accent,#43865d)); }
+.comfy-status[data-state=offline] .comfy-status-icon { color:var(--danger,#b45b53); }
+.comfy-status:is([data-state=online],[data-state=offline]) .comfy-status-icon::before { opacity:1; }
+.sidebar .comfy-status-link.nav-item > .nav-name { display:flex; align-items:center; justify-content:space-between; gap:8px; flex:1; min-width:0; }
+.sidebar .comfy-status-link .nav-name > strong { flex:none; font-size:12px; font-weight:600; line-height:1.4; color:var(--ink); }
+.sidebar .comfy-status-link .nav-name > small { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; text-align:right; font-size:10px; line-height:1.4; color:var(--muted); }
+.comfy-status[data-state=online] .comfy-status-link .nav-name > small { color:var(--success,var(--accent,#43865d)); }
+.comfy-status[data-state=offline] .comfy-status-link .nav-name > small { color:var(--danger,#b45b53); }
+@media(min-width:721px) {
+  .sidebar-collapsed .comfy-status { border-color:transparent; background:transparent; }
+  .sidebar-collapsed .sidebar .comfy-status-link.nav-item { justify-content:center; min-height:42px; gap:0; padding:8px 0; }
+  .sidebar-collapsed .sidebar .comfy-status-link .nav-name { display:none; }
+  .sidebar-collapsed .comfy-status-icon,.sidebar-collapsed .comfy-status-icon > .icon { width:24px; height:24px; flex-basis:24px; }
+  .sidebar-collapsed .comfy-status-signal { outline-color:var(--surface); }
+}

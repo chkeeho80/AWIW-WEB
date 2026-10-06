@@ -135,7 +135,9 @@ export function replaceDraftChannel(draft, text, { channel = 'positive', authori
 export function draftHasContent(draft) {
   return !!(draft.title || draft.sourceSnapshot || draft.reference || draft.materials?.length || draft.subjectReplacement?.trim() || draft.final || Object.values(draft.variants).some(variant => ['positive','negative'].some(channel => variant[channel].units.length || variant[channel].boundaries.some(Boolean))));
 }
-export const RETAINED_DRAFT_LIMIT = 7;
+// Kept work includes closed tabs. Leave room for 128 complete authoring
+// records without changing the native active/retained storage format.
+export const RETAINED_DRAFT_LIMIT = 127;
 export function activateRetainedDraft(state, id) {
   const retained = state.retainedDrafts || [], selected = retained.find(item => item.id === id);
   if (!selected) throw new Error('This working draft no longer exists.');
@@ -150,7 +152,7 @@ export function openImportedDraft(state, input) {
   if (same(state.draft)) return state;
   const retained = state.retainedDrafts || [], existing = retained.find(item => same(item.draft));
   if (existing) return activateRetainedDraft(state, existing.id);
-  if (draftHasContent(state.draft) && retained.length >= RETAINED_DRAFT_LIMIT) throw Object.assign(new Error('Close a retained working draft before opening another source.'), { code: 'draft_limit' });
+  if (draftHasContent(state.draft) && retained.length >= RETAINED_DRAFT_LIMIT) throw Object.assign(new Error('The kept prompt work limit has been reached. Export and split your work before opening another source.'), { code: 'draft_limit' });
   const next = { ...state, draft: createDraft({ ...input, sourceSnapshot }), retainedDrafts: [...retained] };
   if (draftHasContent(state.draft)) next.retainedDrafts.push({ id: uid(), draft: structuredClone(state.draft) });
   return next;

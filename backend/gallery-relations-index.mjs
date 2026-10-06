@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { GALLERY_SEARCH_REVISION, normalizeSearch } from './gallery-search.mjs';
-import { GALLERY_METADATA_REVISION, GALLERY_EXIF_METADATA_REVISION, generationModelReferences } from './gallery-metadata.mjs';
+import { galleryMetadataRevisionSql, generationModelReferences } from './gallery-metadata.mjs';
 import { filterGenerationModelRelations } from './gallery-model-relations.mjs';
+import { galleryMediaTypeSql } from './gallery-media-types.mjs';
 
 export const GALLERY_RELATIONS_REVISION = 3;
 const parse = (value, fallback = null) => { try { return JSON.parse(value) ?? fallback; } catch { return fallback; } };
@@ -10,7 +11,7 @@ const digest = value => createHash('sha256').update(JSON.stringify(stable(value)
 const base = value => normalizeSearch(String(value || '').replaceAll('\\', '/').split('/').at(-1));
 const stem = value => base(value).replace(/\.[^.]+$/, '');
 const rank = { exact: 0, resource: 1, candidate: 2 };
-const metadataCurrent = `i.metadata_signature=i.signature AND i.metadata_revision=CASE WHEN lower(i.format) IN ('webp','jpg','jpeg') THEN ${GALLERY_EXIF_METADATA_REVISION} ELSE ${GALLERY_METADATA_REVISION} END`;
+const metadataCurrent = `i.metadata_signature=i.signature AND i.metadata_revision=${galleryMetadataRevisionSql('i.')}`;
 const enqueue = `INSERT INTO gallery_relation_queue(image_id) VALUES(?) ON CONFLICT(image_id) DO UPDATE SET state='pending',error='',generation=generation+1`;
 
 // This projection owns no files and performs no network requests. The caller
@@ -26,6 +27,7 @@ export function createGalleryRelationsIndex(db, { resolveResources, prepareRefer
     CREATE INDEX IF NOT EXISTS gallery_relation_document_readiness ON gallery_relation_documents(image_id,revision,signature,metadata_revision);
     CREATE INDEX IF NOT EXISTS gallery_relation_queue_readiness ON gallery_relation_queue(image_id,state);
     CREATE INDEX IF NOT EXISTS gallery_relation_image_readiness ON images(source_id,id,signature,metadata_revision);
+    CREATE INDEX IF NOT EXISTS gallery_relation_media_readiness ON images(source_id,format,id,signature,metadata_revision);
     CREATE TABLE IF NOT EXISTS gallery_relation_state(id INTEGER PRIMARY KEY CHECK(id=1),cursor INTEGER NOT NULL DEFAULT 0,complete INTEGER NOT NULL DEFAULT 0,revision INTEGER NOT NULL DEFAULT 0,catalog_revision INTEGER NOT NULL DEFAULT 0);
     INSERT OR IGNORE INTO gallery_relation_state(id) VALUES(1);
     CREATE TABLE IF NOT EXISTS gallery_relation_catalog(id TEXT PRIMARY KEY,fingerprint TEXT NOT NULL,evidence TEXT NOT NULL);
@@ -265,6 +267,15 @@ export function createGalleryRelationsIndex(db, { resolveResources, prepareRefer
     return { total: row.total, completed, pending, failed, partial: !!(pending || failed) };
   }
 
+  function countsByMedia(sourceId) {
+    const rows = db.prepare(`SELECT ${galleryMediaTypeSql('i.')} AS mediaType,COUNT(*) AS total,
+      SUM(d.revision=${GALLERY_RELATIONS_REVISION} AND d.signature=i.signature AND d.metadata_revision=i.metadata_revision AND q.image_id IS NULL) AS completed,
+      SUM(q.state='failed') AS failed FROM images i INDEXED BY gallery_relation_media_readiness
+      LEFT JOIN gallery_relation_documents d INDEXED BY gallery_relation_document_readiness ON d.image_id=i.id
+      LEFT JOIN gallery_relation_queue q INDEXED BY gallery_relation_queue_readiness ON q.image_id=i.id WHERE i.source_id=? GROUP BY mediaType`).all(sourceId);
+    return Object.fromEntries(rows.map(row => { const completed=row.completed||0,failed=row.failed||0;return [row.mediaType,{total:row.total,completed,failed,pending:row.total-completed-failed}]; }));
+  }
+
   function forModel(modelId, { limit = 24, offset = 0 } = {}) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 120 || !Number.isInteger(offset) || offset < 0) throw new RangeError('Invalid related image page.');
     const from = `FROM gallery_model_relations r JOIN images i ON i.id=r.image_id JOIN sources s ON s.id=i.source_id
@@ -296,5 +307,5 @@ export function createGalleryRelationsIndex(db, { resolveResources, prepareRefer
       LEFT JOIN gallery_search_docs d ON d.image_id=i.id LEFT JOIN gallery_search_queue sq ON sq.image_id=i.id ${preparationJoin}
       WHERE q.state='pending' ${includePaused ? '' : 'AND s.paused=0'} AND (i.availability<>'available' OR sq.state='failed' OR (NOT (${metadataCurrent}) AND ${terminalDependency}) OR (${metadataCurrent} AND d.revision=${GALLERY_SEARCH_REVISION} AND sq.image_id IS NULL)) LIMIT 1`).get();
   }
-  return { updateCatalog, step, counts, forModel, forImage, invalidateImage, invalidateReferences, retry, hasWork };
+  return { updateCatalog, step, counts, countsByMedia, forModel, forImage, invalidateImage, invalidateReferences, retry, hasWork };
 }

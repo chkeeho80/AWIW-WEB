@@ -3,14 +3,46 @@ import { join, resolve } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
+import { crc32 } from 'node:zlib';
 
 export const EDIT_MAX_BYTES = 64 * 1024 * 1024;
+export const EDIT_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
 export const EDIT_MAX_PIXELS = 40_000_000;
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const hash = buffer => createHash('sha256').update(buffer).digest('hex');
 const idPattern = /^edit_[a-f0-9-]{36}$/;
 const imageOptions = { limitInputPixels: EDIT_MAX_PIXELS, animated: false, failOn: 'error' };
 const cleanName = name => String(name || 'Image.png').split(/[\\/]/).at(-1).replace(/[\x00-\x1f]/g, '').slice(0, 200) || 'Image.png';
+
+export function normalizeEditRegionOptions(value = {}) {
+  const maskExpansion = value.maskExpansion === undefined ? 3 : value.maskExpansion;
+  const feather = value.feather === undefined ? 1 : value.feather;
+  const contextPadding = value.contextPadding === undefined ? null : value.contextPadding;
+  if (!Number.isInteger(maskExpansion) || maskExpansion < 0 || maskExpansion > 32
+      || !Number.isInteger(feather) || feather < 0 || feather > 16
+      || contextPadding !== null && (!Number.isInteger(contextPadding) || contextPadding < 32 || contextPadding > 512)) {
+    throw fail(400, 'Use selection expansion from 0 to 32 px, boundary softness from 0 to 16 px, and automatic context or 32 to 512 px.');
+  }
+  return { maskExpansion, feather, contextPadding };
+}
+
+// Re-encoding the protected RGB must not discard the native generation recipe.
+// Copy only bounded, valid PNG text chunks; pixel/color chunks belong to the new PNG.
+function preservePngText(encoded, original) {
+  if (original.length < 8 || !original.subarray(0, 8).equals(encoded.subarray(0, 8))) return encoded;
+  const chunks = []; let total = 0;
+  for (let offset = 8, count = 0; offset + 12 <= original.length && count < 10000; count++) {
+    const length = original.readUInt32BE(offset), end = offset + length + 12;
+    if (end > original.length) break;
+    const type = original.toString('ascii', offset + 4, offset + 8);
+    if (['tEXt', 'iTXt', 'zTXt'].includes(type) && length <= 4 * 1024 * 1024 && total + length <= 8 * 1024 * 1024
+        && crc32(original.subarray(offset + 4, end - 4)) === original.readUInt32BE(end - 4)) {
+      chunks.push(original.subarray(offset, end)); total += length;
+    }
+    offset = end; if (type === 'IEND') break;
+  }
+  return chunks.length ? Buffer.concat([encoded.subarray(0, -12), ...chunks, encoded.subarray(-12)]) : encoded;
+}
 
 function bounded(buffer) {
   if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > EDIT_MAX_BYTES) throw fail(413, 'Use an image smaller than 64 MiB.');
@@ -20,6 +52,13 @@ export function decodeEditMaskData(value) {
   if (!match || match[1].length > 14 * 1024 * 1024) throw fail(400, 'Provide a PNG selection mask smaller than 10 MiB.');
   const buffer = Buffer.from(match[1], 'base64');
   if (!buffer.length || buffer.length > 10 * 1024 * 1024 || buffer.toString('base64') !== match[1]) throw fail(400, 'The selection mask encoding is invalid.');
+  return buffer;
+}
+export function decodeEditImageData(value) {
+  const match = typeof value === 'string' && value.match(/^data:image\/(?:png|jpeg|webp|avif);base64,([A-Za-z0-9+/]+={0,2})$/);
+  if (!match || match[1].length > Math.ceil(EDIT_UPLOAD_MAX_BYTES / 3) * 4) throw fail(400, 'Use a PNG, JPEG, WebP or AVIF reference image smaller than 10 MiB.');
+  const buffer = Buffer.from(match[1], 'base64');
+  if (!buffer.length || buffer.length > EDIT_UPLOAD_MAX_BYTES || buffer.toString('base64') !== match[1]) throw fail(400, 'The reference image encoding is invalid.');
   return buffer;
 }
 async function sourcePng(buffer) {
@@ -61,14 +100,16 @@ export async function createImageEditAssets({ directory }) {
     if (!current.isDirectory() || current.isSymbolicLink() || current.dev !== anchor.dev || current.ino !== anchor.ino || await fs.realpath(dir) !== real) throw fail(409, 'Image editing storage changed. Restart after restoring its folder.');
   }
   function get(environmentId, id, kind) {
-    if (!idPattern.test(String(id))) throw fail(404, 'This editing image is not available.');
+    if (typeof id !== 'string' || !idPattern.test(id)) throw fail(404, 'This editing image is not available.');
     const row = db.prepare('SELECT * FROM assets WHERE id=? AND environment_id=?').get(id, environmentId);
     if (!row || kind && row.kind !== kind) throw fail(404, 'This editing image does not belong to the selected environment.');
     return { ...JSON.parse(row.data), id: row.id, kind: row.kind, sourceId: row.source_id };
   }
   function dto(environmentId, asset) {
-    return { id: asset.id, url: `/api/comfy/environments/${encodeURIComponent(environmentId)}/image/edit/${asset.kind === 'mask' ? 'masks' : 'sources'}/${asset.id}/file`,
-      width: asset.width, height: asset.height, name: asset.name };
+    const route = asset.kind === 'mask' ? 'masks' : asset.kind === 'guide' ? 'guides' : 'sources';
+    return { id: asset.id, url: `/api/comfy/environments/${encodeURIComponent(environmentId)}/image/edit/${route}/${asset.id}/file`,
+      width: asset.width, height: asset.height, name: asset.name,
+      ...(asset.kind === 'guide' ? { sourceId: asset.sourceId, ...asset.metadata } : {}) };
   }
   async function open(environmentId, id, kind) {
     const asset = get(environmentId, id, kind); await checkDirectory();
@@ -87,55 +128,104 @@ export async function createImageEditAssets({ directory }) {
     const row = db.prepare('SELECT id FROM assets WHERE environment_id=? AND artifact_key=?').get(environmentId, `${environmentId}:${key}`);
     return row ? get(environmentId, row.id) : null;
   }
-  async function save(environmentId, value, { kind = 'source', sourceId = '', artifactKey = '' } = {}) {
+  async function save(environmentId, value, { kind = 'source', sourceId = '', artifactKey = '', metadata } = {}) {
     const existing = artifactKey && artifact(environmentId, artifactKey); if (existing) return dto(environmentId, existing);
     bounded(value.buffer); await checkDirectory();
-    const id = 'edit_' + randomUUID(), data = { name: cleanName(value.name), width: value.width, height: value.height, size: value.buffer.length, digest: hash(value.buffer), createdAt: new Date().toISOString() };
+    const id = 'edit_' + randomUUID(), data = { name: cleanName(value.name), width: value.width, height: value.height, size: value.buffer.length, digest: hash(value.buffer), createdAt: new Date().toISOString(), ...(metadata ? { metadata } : {}) };
     await fs.writeFile(join(dir, id + '.png'), value.buffer, { flag: 'wx' }); await checkDirectory();
     db.prepare('INSERT INTO assets(id,environment_id,kind,source_id,artifact_key,data) VALUES(?,?,?,?,?,?)').run(id, environmentId, kind, sourceId, artifactKey ? `${environmentId}:${artifactKey}` : null, JSON.stringify(data));
-    return dto(environmentId, { ...data, id, kind });
+    return dto(environmentId, { ...data, id, kind, sourceId });
   }
-  async function source(environmentId, buffer, { name = 'Image.png', artifactKey = '', expectedDimensions, preserveAlphaFrom } = {}) {
+  async function source(environmentId, buffer, { name = 'Image.png', artifactKey = '', expectedDimensions, preserveAlphaFrom, preserveOutsideMaskId, preserveGenerationText = false } = {}) {
     const value = await sourcePng(buffer);
     if (expectedDimensions && (value.width !== expectedDimensions.width || value.height !== expectedDimensions.height)) throw fail(502, 'The edited result does not preserve the source dimensions.');
     if (preserveAlphaFrom) {
       const original = await read(environmentId, preserveAlphaFrom, 'source');
       if (original.width !== value.width || original.height !== value.height) throw fail(502, 'The edited result does not preserve the source dimensions.');
-      if ((await sharp(original.buffer, imageOptions).metadata()).hasAlpha) {
-        const alpha = await sharp(original.buffer, imageOptions).extractChannel('alpha').raw().toBuffer();
-        // Sharp removes alpha after channel joins within one pipeline. Finish
-        // the RGB conversion first so the restored channel cannot be discarded.
+      const hasAlpha = (await sharp(original.buffer, imageOptions).metadata()).hasAlpha;
+      if (hasAlpha || preserveOutsideMaskId) {
         const rgb = await sharp(value.buffer, imageOptions).removeAlpha().raw().toBuffer();
-        value.buffer = await sharp(rgb, { raw: { width: original.width, height: original.height, channels: 3 } })
-          .joinChannel(alpha, { raw: { width: original.width, height: original.height, channels: 1 } }).png().toBuffer();
+        if (preserveOutsideMaskId) {
+          const mask = await read(environmentId, preserveOutsideMaskId, 'mask');
+          if (mask.sourceId !== original.id) throw fail(409, 'This editing boundary belongs to another image.');
+          const protectedPixels = await sharp(mask.buffer, imageOptions).extractChannel(0).raw().toBuffer();
+          const sourceRgb = await sharp(original.buffer, imageOptions).removeAlpha().raw().toBuffer();
+          for (let pixel = 0; pixel < protectedPixels.length; pixel++) if (protectedPixels[pixel] === 0) {
+            const offset = pixel * 3; rgb[offset] = sourceRgb[offset]; rgb[offset + 1] = sourceRgb[offset + 1]; rgb[offset + 2] = sourceRgb[offset + 2];
+          }
+        }
+        let encoded = sharp(rgb, { raw: { width: original.width, height: original.height, channels: 3 } });
+        if (hasAlpha) encoded = encoded.joinChannel(await sharp(original.buffer, imageOptions).extractChannel('alpha').raw().toBuffer(),
+          { raw: { width: original.width, height: original.height, channels: 1 } });
+        value.buffer = await encoded.png().toBuffer();
       }
     }
+    if (preserveGenerationText) value.buffer = preservePngText(value.buffer, buffer);
     return save(environmentId, { ...value, name }, { artifactKey });
+  }
+  async function guide(environmentId, sourceId, buffer, { mode = 'canny', lowThreshold, highThreshold, importedGuideSourceId,
+    importedGuideDigest, extractor, extractorModel, extractorVae, artifactKey = '' } = {}) {
+    const original = get(environmentId, sourceId, 'source'), value = await sourcePng(buffer);
+    if (value.width !== original.width || value.height !== original.height) throw fail(502, 'The structure guide does not match its source dimensions.');
+    return save(environmentId, { ...value, name: `${mode} guide.png` }, { kind: 'guide', sourceId, artifactKey,
+      metadata: { mode, ...(mode === 'canny' ? { lowThreshold, highThreshold } : {}), sourceDigest: original.digest,
+        ...(importedGuideSourceId ? { importedGuideSourceId, importedGuideDigest } : {}), ...(extractor ? { extractor } : {}),
+        ...(extractorModel ? { extractorModel } : {}), ...(extractorVae ? { extractorVae } : {}) } });
   }
   async function mask(environmentId, sourceId, buffer, { artifactKey = '' } = {}) {
     const original = get(environmentId, sourceId, 'source'), { pixels } = await maskPixels(buffer, original);
     const normalized = await sharp(pixels, { raw: { width: original.width, height: original.height, channels: 1 } }).png().toBuffer();
     return save(environmentId, { buffer: normalized, width: original.width, height: original.height, name: 'Selection.png' }, { kind: 'mask', sourceId, artifactKey });
   }
-  async function region(environmentId, sourceId, maskId, { operation = 'replace' } = {}) {
+  async function clone(fromEnvironmentId, environmentId, id, { kind = 'source', sourceId = '' } = {}) {
+    const original = await read(fromEnvironmentId, id, kind);
+    if (fromEnvironmentId === environmentId && (!sourceId || sourceId === original.sourceId)) return dto(environmentId, original);
+    if (kind !== 'source') {
+      const target = get(environmentId, sourceId, 'source');
+      if (!original.sourceId || target.width !== original.width || target.height !== original.height) throw fail(409, 'This selection or guide belongs to another image.');
+      const owner = get(fromEnvironmentId, original.sourceId, 'source');
+      if (owner.digest !== target.digest) throw fail(409, 'This selection or guide belongs to another image.');
+    }
+    // Only bytes verified against an opaque AWIW record are copied. There is no
+    // caller-provided path or native upload, and historical records stay intact.
+    return save(environmentId, original, { kind, sourceId,
+      artifactKey: `transfer:${fromEnvironmentId}:${id}:${sourceId}`,
+      ...(original.metadata ? { metadata: { ...original.metadata,
+        ...(kind === 'guide' ? { sourceDigest: get(environmentId, sourceId, 'source').digest } : {}) } } : {}) });
+  }
+  async function region(environmentId, sourceId, maskId, { operation = 'replace', ...requested } = {}) {
+    const controls = normalizeEditRegionOptions(requested);
     const original = await read(environmentId, sourceId, 'source'), selected = await read(environmentId, maskId, 'mask');
     if (selected.sourceId !== sourceId) throw fail(409, 'This selection belongs to another image. Select the area again.');
     const { pixels, bbox } = await maskPixels(selected.buffer, original);
-    const remove = operation === 'remove', fullScene = remove && Math.max(original.width, original.height) <= 1024;
-    const padding = remove ? Math.max(128, Math.min(512, Math.ceil(Math.max(bbox.width, bbox.height) * .5)))
-      : Math.max(32, Math.min(192, Math.ceil(Math.max(bbox.width, bbox.height) * .2)));
-    const x = fullScene ? 0 : Math.max(0, bbox.x - padding), y = fullScene ? 0 : Math.max(0, bbox.y - padding);
-    const width = fullScene ? original.width : Math.min(original.width, bbox.x + bbox.width + padding) - x;
-    const height = fullScene ? original.height : Math.min(original.height, bbox.y + bbox.height + padding) - y;
+    const remove = operation === 'remove', fullScene = controls.contextPadding === null && remove && Math.max(original.width, original.height) <= 1024;
+    const padding = controls.contextPadding ?? (remove ? Math.max(128, Math.min(512, Math.ceil(Math.max(bbox.width, bbox.height) * .5)))
+      : Math.max(32, Math.min(192, Math.ceil(Math.max(bbox.width, bbox.height) * .2))));
+    let processed = sharp(pixels, { raw: { width: original.width, height: original.height, channels: 1 } });
+    if (controls.maskExpansion) processed = processed.erode(controls.maskExpansion);
+    if (controls.feather) processed = processed.blur(controls.feather);
+    const effective = await processed.extractChannel(0).raw().toBuffer();
+    let left = original.width, top = original.height, right = 0, bottom = 0;
+    for (let i = 0; i < effective.length; i++) {
+      // Feather only the outer boundary. The user's selected core stays editable.
+      effective[i] = Math.max(effective[i], pixels[i]);
+      if (effective[i]) { const x = i % original.width, y = Math.floor(i / original.width); left = Math.min(left, x); top = Math.min(top, y); right = Math.max(right, x + 1); bottom = Math.max(bottom, y + 1); }
+    }
+    const x = fullScene ? 0 : Math.max(0, Math.min(bbox.x - padding, left)), y = fullScene ? 0 : Math.max(0, Math.min(bbox.y - padding, top));
+    const width = fullScene ? original.width : Math.min(original.width, Math.max(bbox.x + bbox.width + padding, right)) - x;
+    const height = fullScene ? original.height : Math.min(original.height, Math.max(bbox.y + bbox.height + padding, bottom)) - y;
     // Removal benefits from more surrounding scene to reconstruct a continuous
     // background. Only context expands; the exact editable mask stays the same.
     // Small growth covers boundary remnants; a short feather blends the edge.
-    // Padding exceeds both, so every affected pixel stays inside the crop.
+    // Include the effective bounds, so even a wide feather stays inside the crop.
     // Sharp's morphology treats black as foreground: erode grows our white
     // edit area. Dilate shrinks it and leaves the original object's outline.
-    const blend = await sharp(pixels, { raw: { width: original.width, height: original.height, channels: 1 } }).erode(3).blur(1).extract({ left: x, top: y, width, height }).png().toBuffer();
+    const fullMaskBuffer = await sharp(effective, { raw: { width: original.width, height: original.height, channels: 1 } }).png().toBuffer();
+    const blend = await sharp(fullMaskBuffer, imageOptions).extract({ left: x, top: y, width, height }).png().toBuffer();
     const crop = await sharp(original.buffer, imageOptions).extract({ left: x, top: y, width, height }).png().toBuffer();
-    return { source: original, crop: { x, y, width, height }, cropBuffer: crop, maskBuffer: blend };
+    return { source: original, crop: { x, y, width, height }, controls,
+      effectiveBounds: { x: left, y: top, width: right - left, height: bottom - top },
+      selectionBounds: { x: bbox.x - x, y: bbox.y - y, width: bbox.width, height: bbox.height }, cropBuffer: crop, maskBuffer: blend, fullMaskBuffer };
   }
-  return { get, dto, open, read, source, mask, region, artifact, close: () => db.close() };
+  return { get, dto, open, read, source, guide, mask, clone, region, artifact, close: () => db.close() };
 }

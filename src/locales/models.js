@@ -1,5 +1,6 @@
 export const modelsMessages = {
   en: {
+    expandFolder: 'Expand folder {path}', collapseFolder: 'Collapse folder {path}', expandDrive: 'Expand {name}', collapseDrive: 'Collapse {name}', otherLocations: 'Other locations',
     missingRecordTitle: 'Original file missing', missingRecordHint: 'This model is no longer in its registered folder. You can remove its saved library entry.',
     removeLibraryRecord: 'Remove library record', removeRecordQuestion: 'Remove this library record?',
     removeRecordHint: 'Removes this model’s saved library entry and its local Civitai link. Files in your folders and shared Civitai information are kept.',
@@ -21,7 +22,7 @@ export const modelsMessages = {
     otherCategoryHint: 'Models without a recognized family are collected here.',
     available: 'File available', missing: 'File missing', unverified: 'Needs verification', idle: 'Not scanned', scanning: 'Scanning', ready: 'Scan complete', error: 'Scan failed',
     staleItem: 'Previous result · verification needed', scanningItem: 'Rescanning · previous result', noPreview: 'No local preview', previewFailed: 'Could not read the preview.', localPreview: 'Local preview',
-    inferredBase: 'Inferred from {source}: {evidence}', declaredBase: 'Recorded in {source}', embedded: 'embedded metadata', 'civitai-sidecar': 'Civitai sidecar', 'local-sidecar': 'local sidecar', path: 'folder path', filename: 'filename', computed: 'Computed locally',
+    inferredBase: 'Inferred from {source}: {evidence}', declaredBase: 'Recorded in {source}', embedded: 'embedded metadata', tensor: 'tensor structure', 'civitai-sidecar': 'Civitai sidecar', 'local-sidecar': 'local sidecar', path: 'folder path', filename: 'filename', computed: 'Computed locally',
     libraryHint: 'Browse actual model files in your registered folders.', loadingModels: 'Loading models', failedModels: 'Could not load the models', retry: 'Try again',
     scanningTitle: 'Scanning your model folders', scanningHint: 'Models appear here as the completed scan is added to the index.', noMatches: 'No models match these filters', noMatchesHint: 'Try another search or classification.', emptyModels: 'No models found yet', emptyModelsHint: 'Check the folder path and scan status.', resetFilters: 'Reset filters',
     manageFolders: 'Manage folders', detailsLabel: 'View details for {name}', detailTitle: 'Model details', closeDetail: 'Close model details', loadingDetail: 'Loading model details…', overview: 'Overview', fileTab: 'File', metadataTab: 'Metadata',
@@ -39,6 +40,7 @@ export const modelsMessages = {
     requestFailed: 'Could not complete the request. ({status})', unreadableResponse: 'The server response could not be read.', invalidSources: 'The folder list response is invalid.', invalidModels: 'The model list response is invalid.', invalidDetail: 'The model detail response is invalid.', enterPath: 'Enter the full folder path.', missingSourceId: 'The registered folder ID was not returned. Refresh the list.', registered: 'Folder registered. Model scan started.', scanStarted: 'Folder scan started.', unregistered: 'Folder unregistered. Original files were not deleted.', copied: 'Copied.', copyFailed: 'Could not copy. Select and copy the displayed text.', modelNotFound: 'Model not found.',
   },
   ko: {
+    expandFolder: '{path} 폴더 펼치기', collapseFolder: '{path} 폴더 접기', expandDrive: '{name} 펼치기', collapseDrive: '{name} 접기', otherLocations: '기타 위치',
     missingRecordTitle: '원본 파일 없음', missingRecordHint: '등록한 폴더에 모델 파일이 없습니다. 남아 있는 라이브러리 기록을 제거할 수 있습니다.',
     removeLibraryRecord: '라이브러리 기록 제거', removeRecordQuestion: '이 라이브러리 기록을 제거할까요?',
     removeRecordHint: '이 모델의 저장된 라이브러리 기록과 로컬 Civitai 연결을 제거합니다. 폴더의 파일과 공용 Civitai 정보는 유지됩니다.',
@@ -60,7 +62,7 @@ export const modelsMessages = {
     otherCategoryHint: '계열이 분류되지 않은 모델을 이곳에 모아봅니다.',
     available: '파일 확인됨', missing: '파일 없음', unverified: '확인 필요', idle: '검색 전', scanning: '검색 중', ready: '검색 완료', error: '검색 실패',
     staleItem: '이전 검색 결과 · 확인 필요', scanningItem: '다시 검색 중 · 이전 결과', noPreview: '로컬 미리보기 없음', previewFailed: '미리보기를 읽지 못했습니다.', localPreview: '로컬 미리보기',
-    inferredBase: '{source}에서 추정: {evidence}', declaredBase: '{source}에 기록됨', embedded: '파일 메타데이터', 'civitai-sidecar': 'Civitai 보조 파일', 'local-sidecar': '로컬 보조 파일', path: '폴더 경로', filename: '파일명', computed: '로컬에서 계산됨',
+    inferredBase: '{source}에서 추정: {evidence}', declaredBase: '{source}에 기록됨', embedded: '파일 메타데이터', tensor: '텐서 구조', 'civitai-sidecar': 'Civitai 보조 파일', 'local-sidecar': '로컬 보조 파일', path: '폴더 경로', filename: '파일명', computed: '로컬에서 계산됨',
     libraryHint: '등록한 폴더의 실제 모델 파일을 탐색합니다.', loadingModels: '모델을 불러오는 중', failedModels: '모델 목록을 불러오지 못했어요', retry: '다시 확인',
     scanningTitle: '모델 폴더를 검색하고 있어요', scanningHint: '완료된 검색이 색인에 반영되면 모델이 표시됩니다.', noMatches: '조건에 맞는 모델이 없어요', noMatchesHint: '검색어나 분류를 바꿔보세요.', emptyModels: '아직 검색된 모델이 없어요', emptyModelsHint: '폴더 경로와 검색 상태를 확인해 주세요.', resetFilters: '필터 초기화',
     manageFolders: '폴더 관리', detailsLabel: '{name} 상세 보기', detailTitle: '모델 상세', closeDetail: '모델 상세 닫기', loadingDetail: '모델 상세를 불러오는 중…', overview: '개요', fileTab: '파일', metadataTab: '메타데이터',

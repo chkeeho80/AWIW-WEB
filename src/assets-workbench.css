@@ -1,0 +1,84 @@
+/* Assets share a viewport frame. Item cards and feature-specific tools stay local. */
+body.asset-library-page { overflow:hidden; }
+body.asset-library-page .app-shell { height:100dvh; min-height:0; }
+body.asset-library-page :is(.shell-main,#main,.workspace-primary,#workspace-content,#models-content,#assets-content,#prompt-content,.real-models,.model-browser-view,.gallery-live) { display:flex; flex-direction:column; min-height:0; min-width:0; }
+body.asset-library-page :is(#main,.workspace-primary,#workspace-content,#models-content,#assets-content,#prompt-content,.real-models,.model-browser-view,.gallery-live,.p-saved-workspace) { flex:1; }
+body.asset-library-page .workspace-primary { padding:0; max-width:none; }
+body.asset-library-page:not(:has([data-asset-detail])) .workspace-primary { padding:0; }
+body.asset-library-page :is(.app-header,.section-navigation,#page-heading) { flex:0 0 auto; }
+body.asset-library-page #page-heading { display:none; }
+body.asset-library-page .sidebar { min-height:0; overflow-y:auto; }
+body.asset-library-page .asset-browser { flex:1; min-height:0; align-items:stretch; }
+body.asset-library-page :is(.model-source-status,.gallery-progress) { flex:0 0 auto; max-height:22dvh; overflow:auto; }
+
+body.asset-library-page [data-asset-navigation-layout] { display:grid; --asset-navigation-track:var(--asset-navigation-size,220px); grid-template-columns:var(--asset-navigation-track) minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:0; min-height:0; min-width:0; }
+body.asset-library-page [data-asset-navigation-layout][data-asset-navigation-collapsed=true] { --asset-navigation-track:var(--panel-collapsed-width,20px); }
+body.asset-library-page [data-asset-navigation-layout] > .asset-navigation-panel[data-asset-navigation-panel] { display:grid; grid-template-columns:minmax(0,1fr) var(--panel-divider-width,12px); grid-template-rows:minmax(0,1fr); align-content:stretch; min-width:0; min-height:0; max-height:none; padding:0; border:0; border-radius:0; margin:0; position:static; overflow:hidden; background:var(--surface); }
+.asset-navigation-main { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; }
+body.asset-library-page .asset-navigation-heading.asset-region-header { height:40px; min-height:40px; margin:0; padding:0 12px; border-bottom:0; justify-content:flex-start; }
+body.asset-library-page .asset-navigation-title { padding:0; color:var(--ink); font-size:12px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+body.asset-library-page .asset-navigation-body { display:flex; flex-direction:column; flex:1; min-height:0; }
+body.asset-library-page .asset-navigation-body[hidden] { display:none; }
+body.asset-library-page .asset-navigation-content { flex:1; padding:10px 8px; min-height:0; overflow:auto; scrollbar-gutter:stable; scrollbar-width:thin; overscroll-behavior:contain; }
+/* Selectable library rows share one state style; disclosure and tool buttons do not. */
+body.asset-library-page [data-asset-navigation-item] { border:0; border-radius:5px; background:transparent; color:var(--muted); box-shadow:none; }
+body.asset-library-page .asset-navigation-content [data-asset-navigation-item] { min-height:34px; font-size:12px; font-weight:400; line-height:18px; letter-spacing:normal; }
+body.asset-library-page .asset-navigation-content [data-asset-navigation-item] > strong { font-size:inherit; font-weight:inherit; letter-spacing:inherit; }
+body.asset-library-page .asset-navigation-content [data-asset-navigation-item] > :is(span:last-child,small) { font-size:11px; font-weight:inherit; font-variant-numeric:tabular-nums; }
+body.asset-library-page .asset-navigation-content .gallery-rail-heading { font-size:11px; font-weight:600; line-height:18px; letter-spacing:normal; text-transform:none; }
+body.asset-library-page [data-asset-navigation-item]:where(:not(:disabled)):hover { background:var(--surface-hover); color:var(--ink); }
+body.asset-library-page [data-asset-navigation-item][aria-pressed=true] { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+body.asset-library-page [data-asset-navigation-item][aria-pressed=true] :is(strong,span,small,.icon) { color:inherit; }
+body.asset-library-page [data-asset-navigation-item]:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+body.asset-library-page .asset-navigation-actions { display:grid; flex:0 0 auto; margin:0; padding:10px 8px; gap:6px; border-top:1px solid var(--line); background:var(--surface); }
+body.asset-library-page .asset-navigation-actions .button { display:flex; align-items:center; justify-content:flex-start; gap:8px; width:100%; min-height:32px; padding:6px 9px; font-size:11px; text-align:left; }
+body.asset-library-page .asset-navigation-actions .button .icon { width:14px; height:14px; }
+body.asset-library-page .asset-navigation-more > summary { display:flex; align-items:center; justify-content:space-between; height:32px; padding:6px 9px; border-radius:4px; font-size:11px; list-style:none; color:var(--muted); cursor:pointer; }
+body.asset-library-page .asset-navigation-more > summary::-webkit-details-marker { display:none; }
+body.asset-library-page .asset-navigation-tools-chevron { transform:rotate(180deg); font-size:13px; line-height:1; }
+body.asset-library-page .asset-navigation-more[open] .asset-navigation-tools-chevron { transform:none; }
+body.asset-library-page .asset-navigation-more > summary:hover { background:var(--surface-hover,#f0f3ef); color:var(--ink); }
+body.asset-library-page .asset-navigation-tool-list { display:grid; gap:6px; max-height:200px; overflow:auto; padding:4px 0 6px; overscroll-behavior:contain; }
+body.asset-library-page .asset-navigation-primary { min-width:0; }
+/* The model view switch keeps its selected state visible in either theme. */
+body.asset-library-page .real-models .asset-navigation-content > .segmented { padding:3px; gap:3px; background:var(--surface-2,#eff2ec); }
+body.asset-library-page .real-models .asset-navigation-content > .segmented > [data-m-scope] { min-height:30px; color:var(--muted); font-weight:600; }
+body.asset-library-page .real-models .asset-navigation-content > .segmented > [data-m-scope]:hover { color:var(--ink); }
+body.asset-library-page .real-models .asset-navigation-content > .segmented > [data-m-scope][aria-pressed=true] { background:var(--accent-soft); color:var(--accent-ink,var(--accent)); box-shadow:none; }
+body.asset-library-page .asset-navigation-panel[data-asset-navigation-collapsed=true] { grid-template-columns:var(--panel-collapsed-width,20px); }
+.asset-navigation-panel[data-asset-navigation-collapsed=true] .asset-navigation-main { display:none; }
+body.asset-library-page .asset-navigation-rail { height:100%; }
+.asset-navigation-rail-label { display:none; }
+.asset-navigation-panel[data-asset-navigation-collapsed=true] .asset-navigation-rail { width:var(--panel-collapsed-width,20px); }
+.asset-navigation-panel[data-asset-navigation-collapsed=true] .asset-navigation-rail :is(.asset-region-resize) { display:none; }
+.asset-navigation-panel[data-asset-navigation-collapsed=true] .asset-navigation-rail .asset-region-toggle { height:40px; }
+.asset-navigation-panel[data-asset-navigation-collapsed=true] .asset-navigation-rail-label { display:block; padding-top:10px; }
+
+/* The rail contains the controls, so nothing floats over either neighboring pane. */
+body.asset-library-page .asset-region-rail { display:flex; flex-direction:column; align-items:center; flex-shrink:0; min-height:0; width:var(--panel-divider-width,12px); border-inline:1px solid var(--line); background:var(--surface-2); overflow:hidden; }
+body.asset-library-page .asset-region-toggle { display:flex; align-items:center; justify-content:center; flex:0 0 auto; width:100%; max-width:38px; height:28px; min-height:0; padding:0; border:0; border-radius:0; background:transparent; color:var(--muted); cursor:pointer; font-size:18px; line-height:1; }
+body.asset-library-page .asset-region-toggle:hover { color:var(--ink); background:var(--surface-hover); }
+body.asset-library-page .asset-region-toggle .icon { width:min(14px,100%); height:auto; max-height:14px; }
+body.asset-library-page .asset-region-resize { display:flex; align-items:center; justify-content:center; flex:1 1 0; min-height:0; width:100%; cursor:col-resize; touch-action:none; }
+body.asset-library-page .asset-region-resize::after { content:''; width:2px; height:18px; background:var(--border-strong); border-radius:1px; opacity:.55; }
+body.asset-library-page .asset-region-resize:hover::after { opacity:1; }
+body.asset-library-page .asset-region-resize[aria-disabled=true] { cursor:default; }
+body.asset-library-page .asset-region-resize[aria-disabled=true]::after { visibility:hidden; }
+body.asset-library-page :is(.asset-region-toggle,.asset-region-resize):focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+body.asset-library-page .asset-region-label { writing-mode:vertical-rl; font-size:11px; color:var(--muted); white-space:nowrap; max-height:60%; overflow:hidden; text-overflow:ellipsis; }
+body.asset-library-page .asset-region-header { display:flex; flex:0 0 40px; align-items:center; justify-content:space-between; gap:8px; height:40px; min-height:40px; padding:0 12px; border-bottom:1px solid var(--line); background:var(--surface); font-size:12px; font-weight:600; }
+body.asset-library-page .components-library > .components-toolbar.asset-region-header { border-bottom:0; }
+body.asset-library-page .asset-region-footer { display:flex; flex:0 0 auto; align-items:center; justify-content:space-between; gap:10px; min-height:40px; padding:4px 12px; border-top:1px solid var(--line); background:var(--surface); font-size:11px; color:var(--muted); }
+body.asset-library-page .asset-region-header :is(h2,h3) { margin:0; font-size:12px; }
+
+@media(max-width:760px) {
+  body.asset-library-page [data-asset-navigation-layout] { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+  body.asset-library-page [data-asset-navigation-layout] > .asset-navigation-panel[data-asset-navigation-panel] { max-height:220px; grid-template-columns:minmax(0,1fr) 40px; }
+  body.asset-library-page .asset-navigation-tool-list { max-height:44px; }
+  body.asset-library-page .asset-navigation-rail { width:40px; }
+  body.asset-library-page .asset-navigation-rail .asset-region-resize { display:none; }
+  body.asset-library-page .asset-navigation-rail .asset-region-toggle { width:38px; height:40px; }
+  body.asset-library-page .asset-navigation-panel[data-asset-navigation-collapsed=true] { grid-template-columns:minmax(0,1fr); height:40px; }
+  body.asset-library-page .asset-navigation-panel[data-asset-navigation-collapsed=true] .asset-navigation-rail { width:100%; flex-direction:row; border-inline:0; border-bottom:1px solid var(--line); }
+  body.asset-library-page .asset-navigation-panel[data-asset-navigation-collapsed=true] .asset-navigation-rail-label { writing-mode:horizontal-tb; padding:0; max-height:none; }
+}

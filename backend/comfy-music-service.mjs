@@ -1,18 +1,19 @@
 import { compileMusicWorkflow, inspectMusicCatalog } from './comfy-music-workflow.mjs';
 import { imageOutputLocation } from './comfy-image-service.mjs';
 import { preflightVideoOutput } from './comfy-video-output.mjs';
+import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // Native audio and video writers share the same Comfy output-directory rules.
-async function preflightMusicOutput(prefix, location) {
-  try { return await preflightVideoOutput({ prefix, location }); }
+async function preflightMusicOutput(prefix, location, beforeMutation) {
+  try { return await preflightVideoOutput({ prefix, location, beforeMutation }); }
   catch (error) { error.message = error.message.replace(/video/gi, 'music'); throw error; }
 }
 
 // HTTP, browser Composer, and future API/MCP adapters share these operations.
-export function createComfyMusicService({ getEnvironment, request, check, submit, listJobs, getJob }) {
+export function createComfyMusicService({ getEnvironment, request, check, submit, listJobs, getJob, validateExecutionBinding }) {
   const pending = new Set(), preparing = new Map(); let closed = false, closing;
   function run(operation, preparingId = null) {
     if (closed) return Promise.reject(fail(503, 'Music generation is shutting down.'));
@@ -41,10 +42,13 @@ export function createComfyMusicService({ getEnvironment, request, check, submit
   }
   async function prepare(environmentId, body = {}) {
     if (!plain(body) || !plain(body.settings ?? body)) throw fail(400, 'Provide Music generation settings.');
+    const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     const { environment, connection, schemas } = await inspect(environmentId);
     const prepared = compileMusicWorkflow({ settings: body.settings ?? body, schemas, connection });
-    await preflightMusicOutput(prepared.outputPrefix, imageOutputLocation(environment, connection));
-    return prepared;
+    const beforeMutation = () => captureComfyExecutionBinding(validateExecutionBinding, environmentId, binding);
+    await beforeMutation();
+    await preflightMusicOutput(prepared.outputPrefix, imageOutputLocation(environment, connection), beforeMutation);
+    return withComfyExecutionBinding(prepared, binding);
   }
   async function generate(environmentId, body = {}) {
     // Recompile against live schemas on every submit; client graphs cannot
@@ -53,6 +57,7 @@ export function createComfyMusicService({ getEnvironment, request, check, submit
     const result = await submit(getEnvironment(environmentId), {
       prompt: prepared.prompt, graph: prepared.graph, name: prepared.name,
       music: { settings: prepared.settings, recipeId: prepared.recipeId },
+      ...(prepared.executionBinding === undefined ? {} : { executionBinding: prepared.executionBinding }),
     });
     return { ...result, settings: prepared.settings, graph: prepared.graph, recipeId: prepared.recipeId };
   }

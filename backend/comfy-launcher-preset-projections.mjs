@@ -1,0 +1,62 @@
+import { createHash } from 'node:crypto';
+
+export const launchPresetModes = Object.freeze({
+  memory: Object.freeze(['automatic', 'normal_vram', 'high_vram', 'conserve_vram', 'no_vram', 'cpu', 'gpu_only']),
+  manager: Object.freeze(['disabled', 'enabled', 'background', 'legacy']),
+  attention: Object.freeze(['automatic', 'sage', 'flash', 'pytorch', 'split', 'quad', 'ck']),
+  previewMethod: Object.freeze(['default', 'auto', 'taesd', 'latent2rgb', 'none']),
+});
+export const launchPresetWarnings = Object.freeze([
+  'The option catalog is unavailable. Only the default launch configuration can be used.',
+  'The installed command-line option is supported; availability of optional Python packages is checked by ComfyUI at startup.',
+]);
+
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
+  return value;
+}
+
+// Bind edits to all retained private settings and choice state. The digest is an
+// opaque comparison token, never a replacement for the owner's lock or state.
+export function launchPresetRevision(environment, preferences) {
+  const identity = Object.fromEntries(['id', 'name', 'url', 'root', 'python', 'kind', 'token', 'clientId', 'createdAt'].map(key => [key, environment[key] ?? '']));
+  return createHash('sha256').update(JSON.stringify(canonical({ identity, preferences }))).digest('hex');
+}
+
+export function launchPresetCapabilities(value) {
+  return {
+    known: Boolean(value?.known),
+    ...Object.fromEntries(Object.entries(launchPresetModes).map(([field, ids]) => [field, ids.map(id => {
+      const mode = value?.[field]?.find(item => item.id === id);
+      return { id, available: Boolean(mode?.available), missingCount: Math.min(2, Array.isArray(mode?.missing) ? mode.missing.length : 0) };
+    })])),
+    disableSmartMemory: Boolean(value?.flags?.includes('--disable-smart-memory')),
+    dependencyCheck: 'not-performed',
+  };
+}
+
+export function launchPresetDetail(environment, preferences, preset, capabilities) {
+  const config = preset.config || {};
+  const name = preset.name ?? '', settings = {
+    memory: config.memory ?? 'automatic', manager: config.manager ?? 'disabled', attention: config.attention ?? 'automatic',
+    previewMethod: config.previewMethod ?? 'default',
+    disableSmartMemory: config.disableSmartMemory ?? false,
+  };
+  if (typeof name !== 'string' || !name.isWellFormed() || !name.trim() || name.length > 100 || /[\p{Cc}\p{Cf}]/u.test(name)
+    || Object.entries(launchPresetModes).some(([field, modes]) => !modes.includes(settings[field]))
+    || typeof settings.disableSmartMemory !== 'boolean')
+    throw Object.assign(new Error('The stored Launcher preset has unsupported named settings.'), { statusCode: 502 });
+  return {
+    environmentId: environment.id, presetId: preset.id, name,
+    builtin: Boolean(preset.builtin), selected: preferences.selectedPresetId === preset.id,
+    default: preferences.defaultPresetId === preset.id, revision: launchPresetRevision(environment, preferences),
+    settings,
+    retained: {
+      outputDirectory: Boolean(config.outputDirectory), modelsDirectory: Boolean(config.modelsDirectory),
+      extraModelPathsConfigCount: Array.isArray(config.extraModelPathsConfigs) ? Math.min(24, config.extraModelPathsConfigs.length) : 0,
+      advancedArguments: Boolean(config.advancedArguments),
+    },
+    capabilities: launchPresetCapabilities(capabilities),
+  };
+}

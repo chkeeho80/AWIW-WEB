@@ -58,8 +58,13 @@ def validate_script(script_json, language, seed):
         speaker = role.get("speaker")
         if not isinstance(speaker, str) or speaker not in SPEAKERS:
             raise ValueError("Choose one of the installed CustomVoice speaker IDs.")
-        cast.append({"id": role_id, "name": _text(role.get("name"), "Cast name", 120), "speaker": speaker,
-                     "instruct": _text(role.get("instruct", ""), "Voice direction", 500, required=False)})
+        member = {"id": role_id, "name": _text(role.get("name"), "Cast name", 120), "speaker": speaker,
+                  "instruct": _text(role.get("instruct", ""), "Voice direction", 500, required=False)}
+        if "role" in role:
+            if role["role"] not in ("character", "narrator"):
+                raise ValueError("Cast role must be character or narrator.")
+            member["role"] = role["role"]
+        cast.append(member)
     lines, line_ids, characters, pauses = [], set(), 0, 0.0
     for line in script["lines"]:
         if not isinstance(line, dict):
@@ -74,7 +79,11 @@ def validate_script(script_json, language, seed):
         if not isinstance(pause, (int, float)) or isinstance(pause, bool) or not math.isfinite(pause) or not 0 <= pause <= 5:
             raise ValueError("A line pause must be between 0 and 5 seconds.")
         pauses += pause
-        lines.append({"id": line_id, "castId": cast_id, "text": text, "pause": float(pause)})
+        spoken = {"id": line_id, "castId": cast_id, "text": text, "pause": float(pause)}
+        for key, label, maximum in (("note", "Scene note", 500), ("instruct", "Line delivery instruction", 250)):
+            if key in line:
+                spoken[key] = _text(line[key], label, maximum, required=False)
+        lines.append(spoken)
     if characters > MAX_CHARACTERS or pauses >= MAX_SECONDS:
         raise ValueError("Radio script exceeds the 12,000-character or 600-second limit.")
     return {"cast": cast, "lines": lines}

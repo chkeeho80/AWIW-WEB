@@ -18,6 +18,7 @@ try:
     from ..._awiw_core.atomic_io import atomic_replace
     from ..._awiw_core.http import request_json_object
     from ..._awiw_core.storage_migration import (
+        awiw_storage_path,
         legacy_storage_path,
         resolve_storage_path,
     )
@@ -25,6 +26,7 @@ except ImportError:
     from _awiw_core.atomic_io import atomic_replace
     from _awiw_core.http import request_json_object
     from _awiw_core.storage_migration import (
+        awiw_storage_path,
         legacy_storage_path,
         resolve_storage_path,
     )
@@ -50,6 +52,9 @@ web = None
 
 def _default_library_path() -> Path:
     """Prefer ComfyUI's user directory and remain importable in unit tests."""
+    owned = awiw_storage_path("PromptCardLibrary", "prompt_boards.json")
+    if owned is not None:
+        return owned
 
     try:
         import folder_paths  # type: ignore

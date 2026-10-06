@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parse as parseDevalue } from 'devalue';
@@ -9,6 +9,7 @@ const ROOT = '/api/civitai/curate/collections';
 const MAX_REGISTERED = 100, MAX_CACHES = 16, MAX_SESSIONS = 64, SESSION_TTL = 10 * 60_000;
 const positiveId = value => typeof value !== 'boolean' && /^[1-9]\d{0,9}$/.test(String(value)) && Number(value) <= 2147483647;
 const copy = value => structuredClone(value);
+const itemRevision = item => Number.isSafeInteger(item?.revision) && item.revision > 0 ? item.revision : 1;
 const cleanCursor = value => {
   if (value == null || value === '') return null;
   if (value instanceof Date && Number.isFinite(value.getTime())) return value.toISOString();
@@ -77,16 +78,54 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
     state = saved;
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
   const sessions = new Map(), busy = new Set(), active = new Set();
-  let writing = Promise.resolve(), closed = false, generation = 0;
+  let writing = Promise.resolve(), closed = false, generation = 0, closing = null, resetting = null, resetRequired = false;
   const ratings = () => getContentRatings ? { ...requireContentRatings(getContentRatings()) } : null;
   const ratingScope = prefs => prefs ? JSON.stringify([prefs.revision, prefs.mask]) : '';
   const assertRatings = (prefs, started) => { if (started !== generation || ratingScope(ratings()) !== ratingScope(prefs)) throw fail(409, 'Content ratings changed. Refresh the collection.'); };
-  const persist = () => {
-    const serialized = JSON.stringify(state);
-    const operation = writing.catch(() => {}).then(async () => { await writeFile(file + '.tmp', serialized); await rename(file + '.tmp', file); });
-    writing = operation;
-    return operation;
-  };
+  const cancelled = signal => signal?.reason?.statusCode ? signal.reason : fail(499, 'The collection request was cancelled.');
+  function check(signal) {
+    if (signal?.aborted) throw cancelled(signal);
+    if (closed) throw fail(499, 'The collection service is closing.');
+  }
+  function assertAvailable() {
+    if (closed) throw fail(503, 'The collection service is closing.');
+    if (resetting || resetRequired) throw fail(503, 'Civitai settings are changing. Retry the collection shortly.');
+  }
+  function operation(action) {
+    return (input = {}, options = {}) => {
+      try {
+        assertAvailable();
+        if (!input || typeof input !== 'object' || Array.isArray(input)) throw fail(400, 'The collection request must be an object.');
+        if (!options || typeof options !== 'object' || Array.isArray(options) || options.signal !== undefined && !(options.signal instanceof AbortSignal)) throw fail(400, 'The collection cancellation signal is invalid.');
+        const controller = new AbortController(), signal = options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
+        const snapshot = copy(input), record = { controller, promise: null };
+        record.promise = Promise.resolve().then(() => { check(signal); return action(snapshot, { signal, strictPageLimit: options.strictPageLimit === true }); }).then(copy);
+        active.add(record);
+        void record.promise.finally(() => active.delete(record)).catch(() => {});
+        return record.promise;
+      } catch (error) { return Promise.reject(error); }
+    };
+  }
+  function commit(change, { signal, changedItemId, onPublished } = {}) {
+    const result = writing.then(async () => {
+      check(signal);
+      const previous = new Map(state.items.map(item => [item.id, item])), draft = copy(state);
+      const value = change(draft);
+      try {
+        await writeFile(file + '.tmp', JSON.stringify(draft));
+        check(signal);
+        await rename(file + '.tmp', file);
+      } finally { await unlink(file + '.tmp').catch(() => {}); }
+      // A cache write does not edit a registration. Preserve unchanged item
+      // identities so parallel remote reads can still validate their snapshot.
+      draft.items = draft.items.map(item => item.id !== changedItemId && previous.has(item.id) ? previous.get(item.id) : item);
+      state = draft;
+      onPublished?.();
+      return value;
+    });
+    writing = result.then(() => {}, () => {});
+    return result;
+  }
   const getItem = id => { const item = state.items.find(item => item.id === id); if (!item) throw fail(404, 'Register this image collection first.'); return item; };
   const cacheKey = (id, mature, prefs) => prefs ? `${id}:ratings:${prefs.revision}:${prefs.mask}` : `${id}:${mature ? 'mature' : 'safe'}`;
   const cachedPage = (id, mature = false, prefs = null) => { const result = state.cache[cacheKey(id, mature, prefs)]?.result; return result ? { ...copy(result), items: copy(result.items).filter(item => !prefs || mediaAllowed(item, prefs.mask)), nextCursor: null, cached: true } : null; };
@@ -116,35 +155,43 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
     };
   }
   function projectCollection(item, prefs = getContentRatings?.()) {
-    if (!getContentRatings) return copy(item);
+    if (!getContentRatings) return {...copy(item), ...(item.registeredAt ? {revision: itemRevision(item)} : {})};
     const { coverImageUrl, ...visible } = copy(item), allowed = prefs?.configured === true && mediaAllowed({ contentRating: item.coverRating }, prefs.mask);
     visible.previewUrl = allowed ? item.previewUrl : null;
     visible.previewStatus = !prefs?.configured || !item.previewUrl ? 'unavailable' : allowed ? 'available' : !item.coverRating?.known ? 'unrated' : 'filtered';
+    if (item.registeredAt) visible.revision = itemRevision(item);
     return visible;
   }
-  async function remote(path) {
-    if (closed) throw fail(503, 'The collection service is closing.');
-    const controller = new AbortController(); active.add(controller);
-    try { return await client.request(path, { signal: controller.signal, limit: 6 * 1024 * 1024 }); }
-    catch (error) { throw providerError(error); }
-    finally { active.delete(controller); }
+  async function remote(path, { signal }) {
+    check(signal);
+    let onAbort;
+    const aborted = new Promise((_, reject) => { onAbort = () => reject(cancelled(signal)); signal.addEventListener('abort', onAbort, { once: true }); });
+    try {
+      const result = await Promise.race([Promise.resolve().then(() => { check(signal); return client.request(path, { signal, limit: 6 * 1024 * 1024 }); }), aborted]);
+      check(signal);
+      return result;
+    } catch (error) { if (signal.aborted) throw cancelled(signal); throw providerError(error); }
+    finally { signal.removeEventListener('abort', onAbort); }
   }
-  async function register(body) {
+  async function register(body, { signal }) {
     const id = parseCollectionIdentity(body.identity);
     if (busy.has('register:' + id)) throw fail(409, 'This collection is already being registered.');
     busy.add('register:' + id);
     try {
       const existing = state.items.find(item => item.id === id);
-      const raw = await remote('/api/v1/collections/' + id), item = normalizeCollection(raw, id);
-      if (existing && state.items.find(item => item.id === id) !== existing) throw fail(409, 'The registered collection changed while loading. Reopen it.');
-      if (!existing && state.items.length >= MAX_REGISTERED) throw fail(409, 'This library already contains 100 collections.');
-      const value = { ...item, itemCount: item.itemCount ?? existing?.itemCount ?? null, registeredAt: existing?.registeredAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
-      if (existing) state.items[state.items.indexOf(existing)] = value; else state.items.push(value);
-      await persist();
+      const raw = await remote('/api/v1/collections/' + id, { signal }), item = normalizeCollection(raw, id);
+      let value;
+      await commit(draft => {
+        if (state.items.find(item => item.id === id) !== existing) throw fail(409, 'The registered collection changed while loading. Reopen it.');
+        if (!existing && draft.items.length >= MAX_REGISTERED) throw fail(409, 'This library already contains 100 collections.');
+        if (existing && itemRevision(existing) === Number.MAX_SAFE_INTEGER) throw fail(409, 'The registered collection revision cannot be incremented.');
+        value = { ...item, itemCount: item.itemCount ?? existing?.itemCount ?? null, registeredAt: existing?.registeredAt || new Date().toISOString(), updatedAt: new Date().toISOString(), revision: existing ? itemRevision(existing) + 1 : 1 };
+        if (existing) draft.items[draft.items.findIndex(item => item.id === id)] = value; else draft.items.push(value);
+      }, { signal, changedItemId: id });
       return projectCollection(value);
     } finally { busy.delete('register:' + id); }
   }
-  async function search(body) {
+  async function search(body, { signal }) {
     const query = typeof body.query === 'string' ? body.query.trim() : '';
     if (query.length > 100 || /[\u0000-\u001f\u007f]/.test(query)) throw fail(400, 'Use at most 100 characters for collection search.');
     const sort = body.sort || 'Most Followers';
@@ -156,10 +203,13 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
       const params = new URLSearchParams({ limit: '50', sort, nsfw: String(mature) });
       if (query) params.set('query', query);
       if (held) params.set('cursor', String(held.upstream));
-      const raw = await remote('/api/v1/collections?' + params);
+      const raw = await remote('/api/v1/collections?' + params, { signal });
       assertRatings(prefs, started);
       if (!Array.isArray(raw.items) || raw.items.length > 100) throw fail(502, 'Civitai returned an invalid collection search page.');
-      const items = raw.items.filter(item => item?.type === 'Image' && ['Public', 'Unlisted'].includes(item.read)).map(item => ({ ...projectCollection(normalizeCollection(item), prefs), registered: state.items.some(saved => saved.id === Number(item.id)) }));
+      const items = raw.items.filter(item => item?.type === 'Image' && ['Public', 'Unlisted'].includes(item.read)).map(item => {
+        const saved = state.items.find(saved => saved.id === Number(item.id));
+        return { ...projectCollection(normalizeCollection(item), prefs), registered: Boolean(saved), ...(saved ? {revision: itemRevision(saved), registeredAt: saved.registeredAt, updatedAt: saved.updatedAt} : {}) };
+      });
       const next = cleanCursor(raw.metadata?.nextCursor), seen = held?.seen || [];
       if (next && seen.includes(String(next))) throw fail(502, 'Civitai repeated a collection search cursor.');
       const nextCursor = next && sort === 'Newest' ? issueCursor({ kind: 'search', signature, upstream: next, seen: [...seen, String(next)].slice(-256) }) : null;
@@ -167,11 +217,14 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
       return { items, nextCursor, sort, mature, ...(prefs ? { contentRatingsRevision: prefs.revision, browsingLevel: prefs.mask } : {}), limitedPagination: sort === 'Most Followers', scannedCount: raw.items.length };
     } catch (error) { if (held) held.inUse = false; throw error; }
   }
-  async function queryCollection(id, body) {
+  async function queryCollection(id, body, { signal, strictPageLimit = false }) {
     const prefs = ratings(), started = generation, item = getItem(id), limit = body.limit ?? 24, mature = prefs ? requiresExpandedCatalog(prefs.mask) : body.mature === true, key = cacheKey(id, mature, prefs);
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw fail(400, 'Choose between 1 and 50 collection images.');
     const cursor = body.cursor || null, signature = JSON.stringify([id, limit, mature, ...(prefs ? [prefs.revision, prefs.mask] : [])]);
-    if (!cursor && body.refresh !== true && state.cache[key]?.limit === limit) return cachedPage(id, mature, prefs);
+    if (!cursor && body.refresh !== true && state.cache[key]?.limit === limit) {
+      if (strictPageLimit && state.cache[key].result.items.length > limit) throw fail(502, 'The cached collection page exceeds its requested image limit. Refresh the collection.');
+      return cachedPage(id, mature, prefs);
+    }
     const held = cursor ? takeCursor(cursor, 'images', signature) : null;
     if (!cursor && busy.has(id)) throw fail(409, 'This collection is already loading.');
     if (!cursor) busy.add(id);
@@ -179,9 +232,10 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
       // In the internal feed, `meta` filters out images without metadata;
       // `metaSelect` returns available metadata without narrowing the collection.
       const input = { collectionId: id, limit, sort: 'Newest', period: 'AllTime', types: ['image'], withMeta: false, include: ['metaSelect'], includeBaseModel: true, browsingLevel: prefs?.mask ?? (mature ? 31 : 1), ...(held ? { cursor: held.upstream } : {}) };
-      const page = decodeTrpc(await remote('/api/trpc/image.getInfinite?input=' + encodeURIComponent(JSON.stringify({ json: input }))));
+      const page = decodeTrpc(await remote('/api/trpc/image.getInfinite?input=' + encodeURIComponent(JSON.stringify({ json: input })), { signal }));
       assertRatings(prefs, started);
       if (!page || !Array.isArray(page.items) || page.items.length > 200) throw fail(502, 'Civitai returned an invalid collection image page.');
+      if (strictPageLimit && page.items.length > limit) throw fail(502, 'Civitai returned more collection images than requested.');
       if (state.items.find(saved => saved.id === id) !== item) throw fail(409, 'The registered collection changed while loading. Reopen it.');
       const seenIds = new Set(held?.seenIds || []), items = [];
       for (const raw of page.items) {
@@ -192,43 +246,100 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
       }
       const next = cleanCursor(page.nextCursor), seenCursors = held?.seenCursors || [];
       if (next && seenCursors.includes(String(next))) throw fail(502, 'Civitai repeated a collection image cursor.');
-      const nextCursor = next && seenIds.size < 4096 && seenCursors.length < 256 ? issueCursor({ kind: 'images', signature, collectionId: id, upstream: next, seenIds: [...seenIds], seenCursors: [...seenCursors, String(next)] }) : null;
-      if (held) sessions.delete(cursor);
-      const result = { items, nextCursor, collectionId: id, mature, ...(prefs ? { contentRatingsRevision: prefs.revision, browsingLevel: prefs.mask } : {}), stale: false, cached: false, at: new Date().toISOString() };
+      const nextSession = next && seenIds.size < 4096 && seenCursors.length < 256 ? { kind: 'images', signature, collectionId: id, upstream: next, seenIds: [...seenIds], seenCursors: [...seenCursors, String(next)] } : null;
+      const result = { items, nextCursor: null, collectionId: id, mature, ...(prefs ? { contentRatingsRevision: prefs.revision, browsingLevel: prefs.mask } : {}), stale: false, cached: false, at: new Date().toISOString() };
       if (!cursor) {
-        state.cache[key] = { limit, result: { ...result, nextCursor: null } };
-        const keys = Object.keys(state.cache).sort((a, b) => state.cache[a].result.at.localeCompare(state.cache[b].result.at));
-        while (keys.length > MAX_CACHES) delete state.cache[keys.shift()];
-        await persist();
+        await commit(draft => {
+          assertRatings(prefs, started);
+          if (state.items.find(saved => saved.id === id) !== item) throw fail(409, 'The registered collection changed while loading. Reopen it.');
+          draft.cache[key] = { limit, result: { ...result, nextCursor: null } };
+          const keys = Object.keys(draft.cache).sort((a, b) => draft.cache[a].result.at.localeCompare(draft.cache[b].result.at));
+          while (keys.length > MAX_CACHES) delete draft.cache[keys.shift()];
+        }, { signal });
       }
+      check(signal);
       assertRatings(prefs, started);
+      if (state.items.find(saved => saved.id === id) !== item) throw fail(409, 'The registered collection changed while loading. Reopen it.');
+      result.nextCursor = nextSession ? issueCursor(nextSession) : null;
+      if (held) sessions.delete(cursor);
       return result;
     } catch (error) {
       if (held) held.inUse = false;
+      check(signal);
       assertRatings(prefs, started);
       const cached = !cursor && state.items.find(saved => saved.id === id) === item && state.cache[key]?.limit === limit ? cachedPage(id, mature, prefs) : null;
-      if (cached && [401, 403, 429, 502, 503, 504].includes(error.statusCode)) return { ...cached, stale: true, error: error.message, errorStatus: error.statusCode };
+      if (cached && (!strictPageLimit || state.cache[key].result.items.length <= limit) && [401, 403, 429, 502, 503, 504].includes(error.statusCode)) return { ...cached, stale: true, error: error.message, errorStatus: error.statusCode };
       throw error;
     } finally { if (!cursor) busy.delete(id); }
   }
-  async function handle({ method, path, body = {}, query: parameters }) {
+  const collectionId = input => {
+    if (!positiveId(input.collectionId)) throw fail(400, 'Choose an exact collection ID.');
+    return Number(input.collectionId);
+  };
+  async function unregister(input, { signal }) {
+    const id = collectionId(input);
+    if (input.expectedRevision !== undefined && (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision <= 0)) throw fail(400, 'Use a positive collection revision.');
+    await commit(draft => {
+      const item = getItem(id);
+      if (input.expectedRevision !== undefined && itemRevision(item) !== input.expectedRevision) throw fail(409, 'The registered collection changed. Reload it before removing it.');
+      draft.items = draft.items.filter(item => item.id !== id);
+      for (const key of Object.keys(draft.cache)) if (key.startsWith(id + ':')) delete draft.cache[key];
+    }, { signal, onPublished() { for (const [key, session] of sessions) if (session.collectionId === id) sessions.delete(key); } });
+    return { removed: true, id };
+  }
+  const operations = Object.freeze({
+    list: operation(() => ({ items: state.items.map(item => projectCollection({...item, revision: itemRevision(item)})) })),
+    get: operation(input => {const item = getItem(collectionId(input)); return projectCollection({...item, revision: itemRevision(item)});}),
+    register: operation(register),
+    search: operation(search),
+    query: operation((input, options) => queryCollection(collectionId(input), input, options)),
+    readCache: operation(input => {
+      const id = collectionId(input); getItem(id);
+      if (input.mature !== undefined && typeof input.mature !== 'boolean') throw fail(400, 'Mature selection must be a boolean.');
+      return { result: cachedPage(id, input.mature === true, ratings()) };
+    }),
+    unregister: operation(unregister),
+  });
+  async function handle({ method, path, body = {}, query: parameters, signal }) {
     if (path !== ROOT && !path.startsWith(ROOT + '/')) return null;
     const get = method === 'GET' || method === 'HEAD';
-    if (path === ROOT && get) return { data: { items: state.items.map(item => projectCollection(item)) } };
-    if (path === ROOT + '/register' && method === 'POST') return { data: await register(body) };
-    if (path === ROOT + '/search' && method === 'POST') return { data: await search(body) };
+    if (path === ROOT && get) return { data: await operations.list({}, { signal }) };
+    if (path === ROOT + '/register' && method === 'POST') return { data: await operations.register(body, { signal }) };
+    if (path === ROOT + '/search' && method === 'POST') return { data: await operations.search(body, { signal }) };
     const match = path.slice(ROOT.length).match(/^\/([1-9]\d*)(?:\/(query|cache))?$/);
     if (!match || !positiveId(match[1])) return null;
-    const id = Number(match[1]); getItem(id);
-    if (get && match[2] === 'cache') { const prefs = ratings(); return { data: { result: cachedPage(id, (parameters?.get?.('mature') ?? parameters?.mature) === 'true', prefs) } }; }
-    if (method === 'POST' && match[2] === 'query') return { data: await queryCollection(id, body) };
-    if (method === 'DELETE' && !match[2]) {
-      state.items = state.items.filter(item => item.id !== id);
-      for (const key of Object.keys(state.cache)) if (key.startsWith(id + ':')) delete state.cache[key];
-      for (const [key, session] of sessions) if (session.collectionId === id) sessions.delete(key);
-      await persist(); return { data: { removed: true, id } };
-    }
+    const id = Number(match[1]);
+    if (get && match[2] === 'cache') return { data: await operations.readCache({ collectionId: id, mature: (parameters?.get?.('mature') ?? parameters?.mature) === 'true' }, { signal }) };
+    if (method === 'POST' && match[2] === 'query') return { data: await operations.query({ ...body, collectionId: id }, { signal }) };
+    if (method === 'DELETE' && !match[2]) return { data: await operations.unregister({ collectionId: id }, { signal }) };
     return null;
   }
-  return { handle, async invalidateContentRatings() { generation++; for (const controller of active) controller.abort(); sessions.clear(); state.cache = {}; await persist(); }, async close() { closed = true; for (const controller of active) controller.abort(); sessions.clear(); await writing; } };
+  function resetProviderCache() {
+    if (closed) return Promise.reject(fail(503, 'The collection service is closing.'));
+    if (resetting) return resetting;
+    generation++; resetRequired = true;
+    for (const record of active) record.controller.abort(fail(409, 'Civitai settings changed. Refresh the collection.'));
+    sessions.clear();
+    const controller = new AbortController(), record = { controller, promise: null };
+    record.promise = (async () => {
+      await Promise.allSettled([...active].map(operation => operation.promise));
+      await commit(draft => { draft.cache = {}; }, { signal: controller.signal });
+      resetRequired = false;
+    })();
+    active.add(record);
+    resetting = record.promise.finally(() => { active.delete(record); resetting = null; });
+    return resetting;
+  }
+  function close() {
+    if (closing) return closing;
+    closed = true;
+    for (const record of active) record.controller.abort(fail(499, 'The collection service is closing.'));
+    closing = (async () => {
+      await Promise.allSettled([...active].map(record => record.promise));
+      await writing;
+      sessions.clear();
+    })();
+    return closing;
+  }
+  return { operations, handle, resetProviderCache, invalidateContentRatings: resetProviderCache, close };
 }

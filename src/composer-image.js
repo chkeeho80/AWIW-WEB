@@ -1,3 +1,5 @@
+import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest } from './composer-execution-environment.js';
+import { restoreComposerJobEnvironments, rememberComposerJobEnvironment, composerJobEnvironment, composerJobEnvironmentGroups } from './composer-job-environments.js';
 import { t } from './i18n.js';
 import './locales/composer-image.js';
 import { createComposerLoraPicker } from './composer-lora-picker.js';
@@ -6,17 +8,55 @@ import { cleanupPrompt } from './prompt-cleanup.js';
 import { hasPromptTrigger, insertPromptTriggers, relativeOutputFolder } from './composer-prompt-tools.js';
 import { createFolderPicker } from './folder-picker.js';
 import { createImageEditor } from './image-editor.js';
+import { createImageEditSourcePicker } from './image-edit-source-picker.js';
+import { createImageRemixAssistant } from './image-remix.js';
 import { patchAssetWorkspace } from './asset-dom.js';
+import { renderComposerExecution, paintComposerExecution } from './composer-execution.js';
+import { renderComposerIconButton, renderComposerIconLink } from './composer-controls.js';
+import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js';
+import { createComposerWorkSession, renderWorkMode } from './composer-work-session.js';
+import { renderComposerStart, composerStartText } from './composer-start.js';
 
 const STORAGE = 'awiw.composer.image.v1';
 const tr = (key, values) => t('composerImage.' + key, values);
 const active = job => ['queued', 'running'].includes(job?.status);
 const clone = value => JSON.parse(JSON.stringify(value));
-const defaults = () => ({recipeId:'', prompt:'', negativePrompt:'', width:1024, height:1024, modelName:'', vaeName:'', generation:{seed:0,steps:8,cfg:1,sampler:'euler',scheduler:'simple'}, loras:[], output:{format:'png',quality:95,pngCompression:4,embedWorkflow:true,subfolder:''}, includeRefiner:false,refiner:{mode:'polish',strength:0.55},includeUpscale:false,upscale:{target:'4k'}});
+const defaults = () => ({recipeId:'', prompt:'', negativePrompt:'', width:1024, height:1024, modelName:'', clipName1:'', clipName2:'', vaeName:'', generation:{seed:0,steps:8,cfg:1,sampler:'euler',scheduler:'simple'}, loras:[], output:{format:'png',quality:95,pngCompression:4,embedWorkflow:true,subfolder:''}, includeRefiner:false,refiner:{mode:'polish',strength:0.55},includeUpscale:false,upscale:{target:'4k',tileSize:0,tileOverlap:128}});
+// The only workspace boundary separates all authoring controls from the result.
+// Old LoRA rail widths and collapsed preferences intentionally do not participate.
+function imageComposerResultMinimum(available,gap,collapsedColumns){
+  return collapsedColumns.settings||collapsedColumns.result?320:Math.min(available*.7,Math.max(320,available-gap-1400));
+}
+export function imageComposerColumnLayout({availableWidth,previewHeight,ratio=2/3,collapsedColumns={},preferredWidths={},dividerWidth=12,collapsedWidth=20}){
+  const available=Math.max(0,Number.isFinite(availableWidth)?availableWidth:1600),height=Math.max(280,Math.min(1280,Number.isFinite(previewHeight)?previewHeight:620));
+  const collapsed=Math.max(0,Number.isFinite(collapsedWidth)?collapsedWidth:20),gap=Math.min(available,Math.max(0,Number.isFinite(dividerWidth)?dividerWidth:12));
+  const room=Math.max(0,available-gap),minimum=Math.min(320,room/2),previewWidthLimit=Math.max(840,height/620*840);
+  const preferred=Number.isFinite(preferredWidths.result)?Math.max(0,preferredWidths.result):Math.max(320,Math.min(previewWidthLimit,height*(Number.isFinite(ratio)&&ratio>0?ratio:2/3)+36));
+  const widths={settings:0,result:0};
+  if(collapsedColumns.settings&&collapsedColumns.result){widths.settings=Math.min(collapsed,room/2);widths.result=Math.min(collapsed,room-widths.settings);}
+  else if(collapsedColumns.settings){widths.settings=Math.min(collapsed,room);widths.result=room-widths.settings;}
+  else if(collapsedColumns.result){widths.result=Math.min(collapsed,room);widths.settings=room-widths.result;}
+  else{widths.result=Math.min(room-minimum,Math.max(minimum,preferred,imageComposerResultMinimum(available,gap,collapsedColumns)));widths.settings=room-widths.result;}
+  return {widths,workspaceWidth:available};
+}
+const imageOutputFiles=job=>(job?.files||[]).filter(file=>/\.(?:png|jpe?g|webp|avif)$/i.test(file.filename)&&file.type==='output'&&typeof file.url==='string'&&file.url.startsWith('/api/comfy/'));
+function ownedImagePreview(job, environmentId, preview) {
+  if (job?.progress?.status === 'disconnected' || !preview || preview.environmentId !== environmentId
+    || preview.promptId !== job.promptId || typeof preview.revision !== 'string' || typeof preview.url !== 'string') return null;
+  const expected = `/api/comfy/environments/${encodeURIComponent(environmentId)}/preview?${new URLSearchParams({ promptId: job.promptId, revision: preview.revision })}`;
+  return preview.url === expected ? preview : null;
+}
+export function imageJobPreview(job, environmentId) {
+  return job?.status === 'running' ? ownedImagePreview(job, environmentId, job.preview) : null;
+}
+export function imageJobBasePreview(job, environmentId) {
+  if (!['running','complete'].includes(job?.status) || imageOutputFiles(job).length || job.basePreview?.kind !== 'base') return null;
+  return ownedImagePreview(job, environmentId, job.basePreview);
+}
 export function restoreImageDraft(value) {
   const base = defaults();
   if (!value || typeof value !== 'object' || Array.isArray(value)) return base;
-  for (const key of ['recipeId','prompt','negativePrompt','modelName','vaeName']) if (typeof value[key] === 'string') base[key] = value[key].slice(0, key.includes('rompt') ? 262144 : 1024);
+  for (const key of ['recipeId','prompt','negativePrompt','modelName','clipName1','clipName2','vaeName']) if (typeof value[key] === 'string') base[key] = value[key].slice(0, key.includes('rompt') ? 262144 : 1024);
   for (const key of ['width','height']) if (Number.isInteger(value[key])) base[key] = value[key];
   for (const key of ['includeRefiner','includeUpscale']) if (typeof value[key] === 'boolean') base[key] = value[key];
   for (const group of ['generation','output','refiner','upscale']) if (value[group] && typeof value[group] === 'object') for (const key of Object.keys(base[group])) if (typeof value[group][key] === typeof base[group][key]) base[group][key] = value[group][key];
@@ -24,26 +64,145 @@ export function restoreImageDraft(value) {
   return base;
 }
 
-export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigate=()=>{},openWorkflow=()=>{},openVideo,fetcher=(...args)=>fetch(...args),storage,pollMs=1800,folderPicker}={}) {
+export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigate=()=>{},openWorkflow=()=>{},openVideo,fetcher=(...args)=>fetch(...args),storage,workStore,pollMs=1800,livePollMs=pollMs===1800?500:pollMs,folderPicker,loadEditorBitmap}={}) {
   if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
   const esc=escapeHtml||(value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
   let saved;try{saved=JSON.parse(storage?.getItem(STORAGE)||'null');}catch{}
   const picker=folderPicker||createFolderPicker({esc,icon});
   let cleanupUndo=null,cleanupNewlines=['keep','comma','space'].includes(saved?.cleanupNewlines)?saved.cleanupNewlines:'keep';
   const loraLabels=Object.fromEntries(Object.entries(saved?.loraLabels||{}).filter(([key,value])=>key.length<1400&&typeof value==='string').slice(-256));
-  const state={draft:restoreImageDraft(saved?.draft),random:saved?.random!==false,environmentId:saved?.environmentId||'',environments:[],catalog:null,loading:true,starting:false,submitting:false,uncertain:false,error:'',historyError:'',storageError:typeof storage?.setItem!=='function',jobs:[],selectedId:'',selected:null,file:0,canceling:false};
+  const state={draft:restoreImageDraft(saved?.draft),random:saved?.random!==false,environmentId:saved?.environmentId||'',environments:[],catalog:null,loading:true,starting:false,submitting:false,uncertain:saved?.imageUncertain===true,error:'',historyError:'',storageError:typeof storage?.setItem!=='function',jobs:[],selectedId:typeof saved?.selectedId==='string'?saved.selectedId:'',selected:null,file:Number.isInteger(saved?.file)&&saved.file>=0?saved.file:0,canceling:false};
+  state.executionBinding = composerExecutionBinding(saved?.executionBinding);
+  const jobIds=value=>Array.isArray(value)?[...new Set(value.filter(id=>typeof id==='string'&&id&&id.length<=1024))].slice(-256):null;
+  let workJobIds=jobIds(saved?.jobIds);
+  let historyEnvironmentId=saved?.historyEnvironmentId||state.environmentId;
+  state.jobEnvironments=restoreComposerJobEnvironments(saved?.jobEnvironments,[...(workJobIds||[]),state.selectedId].filter(Boolean),state.environmentId);
+  const manualTileSize=value=>Number.isInteger(value)&&value>=64&&value<=4096&&value%64===0;
+  let upscaleManualTileSize=manualTileSize(state.draft.upscale.tileSize)?state.draft.upscale.tileSize:manualTileSize(saved?.upscaleManualTileSize)?saved.upscaleManualTileSize:1024;
   let loraViewPreference=typeof saved?.loraAdvanced==='boolean'?saved.loraAdvanced:null;
-  state.loraAdvanced=loraViewPreference??state.draft.loras.some(row=>row.strengthModel!==row.strengthClip);
-  let host,epoch=0,controller,timer,polling=false,checking=false,resultHtml='',loraHydrating=false;
-  let pendingImage=null,editorVisible=false,editorStarted=false;
-  const editor=createImageEditor({fetcher,escapeHtml:esc,navigate,onBack:()=>{editorVisible=false;paintEditorMode();paintConnection();}});
-  function paintEditorMode(){if(!host)return;host.querySelector('[data-ci-create]').hidden=editorVisible;host.querySelector('[data-ci-editor]').hidden=!editorVisible;}
-  function beginImageEdit(value){
-    const environmentId=value?.environmentId||state.environmentId;
-    if(!host){pendingImage=value;return;}
-    pendingImage=environmentId?null:value;editorVisible=true;editorStarted=true;paintEditorMode();
-    const request=value.assetId?{assetId:value.assetId}:value.sourceId?{sourceId:value.sourceId}:{promptId:value.promptId,fileIndex:value.fileIndex};
-    void editor.open({environmentId,request});
+  const loraAdvancedByName=Object.fromEntries(Object.entries(saved?.loraAdvancedByName||{}).filter(([key,value])=>key.length<1400&&typeof value==='boolean').slice(-256));
+  const collapsedColumns=Object.fromEntries(['settings','result'].map(name=>[name,saved?.collapsedColumns?.[name]===true]));
+  if(collapsedColumns.settings&&collapsedColumns.result)collapsedColumns.result=false;
+  const columnFocus=new Map();
+  let host,epoch=0,controller,timer,polling=false,checking=false,liveChecking=false,environmentStamp='',resultHtml='',loraHydrating=false,loraController,layoutObserver,splitters,nextPollAt=0;
+  let pendingImage=saved?.pendingImage||null,pendingNeedsConfirmation=saved?.pendingNeedsConfirmation===true,editorVisible=saved?.editorVisible===true,editorStarted=false,choosingSource=saved?.choosingSource!==false,sourceOpening=false,sourceRevision=0;
+  let resolveSourceConfirmation=null,editSourceError='';
+  let workSession,applyingWork=false,mountingWork=false,editorRestored=false,pendingEntry=null,entryPromise=null;
+  const editor=createImageEditor({fetcher,escapeHtml:esc,navigate,...(loadEditorBitmap?{loadBitmap:loadEditorBitmap}:{}),renderSaveButton:()=>workSession?.renderSaveButton()||'',onBack:()=>setEditorMode(false),onStateChange:()=>{paintEditorMode();if(!applyingWork&&editorRestored)persist();}});
+  const sourcePicker=createImageEditSourcePicker({escapeHtml:esc,icon,fetcher,toast,onChoose:value=>beginImageEdit(value,{activate:editorVisible})});
+  const remix=createImageRemixAssistant({fetcher,escapeHtml:esc,icon,pollMs,getContext:()=>({workId:workSession?.getState().activeId||'',environmentId:state.environmentId,prompt:state.draft.prompt,negativePrompt:state.draft.negativePrompt,disabled:editorVisible||state.submitting||state.uncertain||state.loading||Boolean(executionJob())}),applyPrompt:value=>{if(!workSession.hasCurrent()||editorVisible||state.submitting||state.uncertain)return false;cleanupUndo=null;state.draft.prompt=value.prompt;state.draft.negativePrompt=value.negativePrompt;persist();updatePromptFields();return true;},onChange:()=>{if(!applyingWork)persist();},onBusyChange:()=>{workSession?.paint();paintConnection();}});
+  remix.restoreState(saved?.remix);
+  let remixHost=null;
+  function snapshot(){return clone({draft:state.draft,random:state.random,environmentId:state.environmentId,executionBinding:state.executionBinding,remix:remix.exportState(),loraLabels,loraAdvancedByName,cleanupNewlines,upscaleManualTileSize,collapsedColumns,...(loraViewPreference===null?{}:{loraAdvanced:loraViewPreference}),editorVisible,choosingSource,editor:editorRestored?editor.exportState():saved?.editor||null,selectedId:state.selectedId,file:state.file,jobIds:workJobIds,historyEnvironmentId,jobEnvironments:state.jobEnvironments,imageUncertain:state.uncertain||state.submitting,...(pendingImage&&!pendingImage.imageDataUrl?{pendingImage}:{}),pendingNeedsConfirmation});}
+  async function applySnapshot(value){
+    value=value&&typeof value==='object'?value:{};applyingWork=true;
+    try{
+      finishSourceConfirmation(false);sourcePicker.cancelPendingRead();sourcePicker.closeAssets({restoreFocus:false});pendingImage=value.pendingImage||null;pendingNeedsConfirmation=value.pendingNeedsConfirmation===true;sourceOpening=false;sourceRevision++;
+      cleanupUndo=null;state.draft=restoreImageDraft(value.draft);state.random=value.random!==false;state.environmentId=typeof value.environmentId==='string'?value.environmentId:'';state.executionBinding=composerExecutionBinding(value.executionBinding);state.catalog=null;state.selected=null;state.selectedId=typeof value.selectedId==='string'?value.selectedId:'';state.file=Number.isInteger(value.file)&&value.file>=0?value.file:0;
+      remix.restoreState(value.remix);
+      workJobIds=jobIds(value.jobIds);
+      historyEnvironmentId=value.historyEnvironmentId||state.environmentId;
+      state.jobEnvironments=restoreComposerJobEnvironments(value.jobEnvironments,[...(workJobIds||[]),state.selectedId].filter(Boolean),state.environmentId);
+      state.jobs=[];state.error='';state.historyError='';state.uncertain=value.imageUncertain===true;
+      cleanupNewlines=['keep','comma','space'].includes(value.cleanupNewlines)?value.cleanupNewlines:'keep';
+      upscaleManualTileSize=manualTileSize(state.draft.upscale.tileSize)?state.draft.upscale.tileSize:manualTileSize(value.upscaleManualTileSize)?value.upscaleManualTileSize:1024;
+      for(const key of Object.keys(loraLabels))delete loraLabels[key];Object.assign(loraLabels,Object.fromEntries(Object.entries(value.loraLabels||{}).filter(([key,label])=>key.length<1400&&typeof label==='string').slice(-256)));
+      loraViewPreference=typeof value.loraAdvanced==='boolean'?value.loraAdvanced:null;for(const key of Object.keys(loraAdvancedByName))delete loraAdvancedByName[key];Object.assign(loraAdvancedByName,Object.fromEntries(Object.entries(value.loraAdvancedByName||{}).filter(([key,advanced])=>key.length<1400&&typeof advanced==='boolean').slice(-256)));host?.querySelector('[data-ci-model-settings][open]')?.close();
+      for(const name of Object.keys(collapsedColumns))collapsedColumns[name]=value.collapsedColumns?.[name]===true;if(collapsedColumns.settings&&collapsedColumns.result)collapsedColumns.result=false;
+      loraController?.abort();loraController=null;loraHydrating=false;loraAttempted.clear();loraPresentations.clear();columnFocus.clear();resultHtml='';editorVisible=value.editorVisible===true;choosingSource=value.choosingSource!==false;editSourceError='';
+      await editor.restoreState(value.editor);editorRestored=true;editorStarted=editor.getSessionState().hasSource;
+      if(editorStarted&&value.choosingSource===undefined)choosingSource=false;
+      if(host){paintForm();paintResults();paintConnection();if(!mountingWork)await refresh();}
+    }finally{applyingWork=false;}
+  }
+  function newWorkSnapshot(edit=false){return {...snapshot(),...newComposerEnvironment(state.environments,state.environmentId),draft:defaults(),random:true,remix:null,loraAdvancedByName:{},loraAdvanced:null,editor:null,editorVisible:edit,choosingSource:true,pendingImage:null,pendingNeedsConfirmation:false,selectedId:'',file:0,jobIds:[],historyEnvironmentId:'',jobEnvironments:{},imageUncertain:false,collapsedColumns:{settings:false,result:false}};}
+  const legacyDraft=restoreImageDraft(saved?.draft),baseDraft=defaults();
+  const hasLegacyWork=Boolean(legacyDraft.prompt.trim()||legacyDraft.negativePrompt.trim()||legacyDraft.modelName||legacyDraft.clipName1||legacyDraft.clipName2||legacyDraft.vaeName||legacyDraft.loras.length||legacyDraft.includeUpscale||legacyDraft.includeRefiner||legacyDraft.width!==baseDraft.width||legacyDraft.height!==baseDraft.height||['generation','output','refiner','upscale'].some(key=>JSON.stringify(legacyDraft[key])!==JSON.stringify(baseDraft[key]))||saved?.editor?.source||saved?.editor?.job||saved?.editor?.uncertain||saved?.editor?.replacementPrompt?.trim()||saved?.editor?.scenePrompt?.trim()||saved?.pendingImage||saved?.selectedId||saved?.jobIds?.length||saved?.imageUncertain);
+  workSession=createComposerWorkSession({kind:'image',storage,store:workStore,hasLegacyWork,getSnapshot:snapshot,applySnapshot,createSnapshot:()=>newWorkSnapshot(),duplicateSnapshot:value=>({...value,selectedId:'',file:0,jobIds:[],jobEnvironments:{},imageUncertain:false,...(value.editor?{editor:{...value.editor,job:null,uncertain:false,jobKind:'edit',jobPoints:[]}}:{})}),isBusy:()=>Boolean(mountingWork||remix.busy()||state.submitting||state.uncertain||state.starting||state.canceling||sourceOpening||resolveSourceConfirmation||!editor.getSessionState().canChangeSource||workSession?.hasCurrent()&&executionJob()||checking||polling),toast,onChange:()=>{paintEditorMode();loadPendingEntry();}});
+  function startView(){const disabled=mountingWork||checking||polling||!workSession.canCreateWork();return renderComposerStart({kind:'image',choices:[{label:composerStartText('createImage'),description:composerStartText('createImageHelp'),icon:'image',attributes:'data-ci-action="start-create"',disabled},{label:composerStartText('editImage'),description:composerStartText('editImageHelp'),icon:'action-edit-image',attributes:'data-ci-action="start-edit"',disabled}],openDisabled:disabled,toolsHtml:workSession.renderSaveButton({statusOnly:true}),statusHtml:state.error?esc(state.error):''});}
+  async function startWork(edit=false,entry){const next=newWorkSnapshot(edit);if(entry?.kind==='image')next.pendingImage=entry.value;if(entry?.kind==='prompt'){next.draft.prompt=entry.value.text.slice(0,262144);next.draft.negativePrompt=typeof entry.value.negativePrompt==='string'?entry.value.negativePrompt.slice(0,262144):'';}return workSession.createWork({snapshot:next});}
+  function loadPendingEntry(){
+    if(!host||mountingWork||checking||polling||entryPromise||!pendingEntry||!workSession.canCreateWork())return;
+    const own=epoch,entry=pendingEntry;pendingEntry=null;
+    entryPromise=(async()=>{if(!workSession.hasCurrent()){if(!await startWork(entry.kind==='image',entry)){pendingEntry??=entry;return;}return;}if(entry.kind==='image')await beginImageEdit(entry.value);else{remix.setGenerationProof(null);setEditorMode(false);cleanupUndo=null;state.draft.prompt=entry.value.text.slice(0,262144);if(typeof entry.value.negativePrompt==='string')state.draft.negativePrompt=entry.value.negativePrompt.slice(0,262144);persist();paintForm();paintEditorMode();}})().catch(issue=>{if(own===epoch){pendingEntry??=entry;state.error=issue.message;paintConnection();toast(issue.message);}}).finally(()=>{entryPromise=null;if(own===epoch&&pendingEntry&&pendingEntry!==entry)loadPendingEntry();});
+  }
+  function setEditorMode(visible){
+    if(!workSession.hasCurrent())return;
+    editorVisible=visible;
+    if(!visible)sourcePicker.closeAssets({restoreFocus:false});
+    paintEditorMode();
+    if(editorRestored&&!applyingWork)persist();
+  }
+  function paintEditorMode(){
+    if(!host)return;
+    const session=editor.getSessionState(),empty=!workSession.hasCurrent(),start=host.querySelector('[data-ci-start]');
+    if(start){start.hidden=!empty;const markup=empty?startView():'';if(start.innerHTML!==markup)start.innerHTML=markup;}
+    host.querySelector('.ci-workspace').dataset.emptyWorkspace=String(empty);
+    host.querySelector('.composer-work-modes').hidden=empty;
+    host.querySelector('[data-ci-create]').hidden=empty||editorVisible;
+    host.querySelector('[data-ci-edit-pane]').hidden=empty||!editorVisible;
+    host.querySelector('[data-ci-editor]').hidden=choosingSource;
+    host.querySelector('[data-ci-edit-landing]').hidden=!choosingSource;
+    for(const tab of host.querySelectorAll('[data-ci-mode]')){
+      const selected=(tab.dataset.ciMode==='edit')===editorVisible;
+      tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;
+    }
+    const change=host.querySelector('[data-ci-action="change-image"]');
+    change.hidden=empty||!editorVisible||!editorStarted||choosingSource;
+    change.disabled=sourceOpening||!session.canChangeSource;
+    host.querySelector('[data-ci-action="resume-edit"]').hidden=empty||!editorVisible||!editorStarted||!choosingSource;
+    const environmentReady=Boolean(state.environmentId&&state.environments.some(row=>row.id===state.environmentId));
+    sourcePicker.setBusy(state.loading||!environmentReady||sourceOpening||!session.canChangeSource);
+    const message=host.querySelector('[data-ci-source-error]');message.textContent=editSourceError;message.hidden=!editSourceError;
+    paintLayout();
+    workSession?.paint();
+    remix.sync();
+  }
+  function confirmSourceChange(value){
+    const dialog=host?.querySelector('[data-ci-source-confirm]');
+    if(!dialog)return Promise.resolve(false);
+    dialog.querySelector('p').textContent=tr('replaceEditSource',{name:value.name||tr('editImage')});
+    return new Promise(resolve=>{resolveSourceConfirmation=resolve;dialog.showModal();dialog.querySelector('[data-ci-action="cancel-source"]').focus();});
+  }
+  function finishSourceConfirmation(accepted){
+    const resolve=resolveSourceConfirmation;resolveSourceConfirmation=null;
+    const dialog=host?.querySelector('[data-ci-source-confirm]');if(dialog?.open)dialog.close();resolve?.(accepted);
+  }
+  async function loadPendingImage(){
+    if(!host||!workSession.hasCurrent()||!pendingImage||sourceOpening||state.loading)return false;
+    const value=pendingImage,environmentId=state.environmentId;
+    if(!environmentId)return false;
+    if(!state.environments.some(item=>item.id===environmentId)){
+      editSourceError=tr('editEnvironmentMissing');paintEditorMode();return false;
+    }
+    if(pendingNeedsConfirmation){
+      if(resolveSourceConfirmation)return false;
+      const own=epoch,accepted=await confirmSourceChange(value);
+      if(own!==epoch||pendingImage!==value)return false;
+      pendingNeedsConfirmation=false;
+      if(!accepted){pendingImage=null;choosingSource=!editor.getSessionState().hasSource;paintEditorMode();return false;}
+    }
+    const own=epoch,revision=++sourceRevision;
+    sourceOpening=true;editorStarted=true;choosingSource=false;editSourceError='';
+    sourcePicker.closeAssets({restoreFocus:false});paintEditorMode();
+    const request=value.assetId?{assetId:value.assetId}:value.sourceId?{sourceId:value.sourceId}:value.imageDataUrl?{imageDataUrl:value.imageDataUrl,name:value.name}:{promptId:value.promptId,fileIndex:value.fileIndex};
+    if(value.environmentId!==environmentId&&value.environmentId&&(value.sourceId||value.promptId))request.sourceEnvironmentId=value.environmentId;
+    const opened=await editor.open({environmentId,executionBinding:state.executionBinding,request});
+    if(own!==epoch||revision!==sourceRevision)return false;
+    sourceOpening=false;if(pendingImage===value)pendingImage=null;
+    // Import errors stay in the shared editor, with Change image available.
+    paintEditorMode();persist();return opened;
+  }
+  async function beginImageEdit(value,{activate=true}={}){
+    if(!workSession.hasCurrent())return startWork(true,{kind:'image',value});
+    if(resolveSourceConfirmation||sourceOpening||!editor.getSessionState().canChangeSource){toast(tr('editSourceBusy'));return false;}
+    const own=epoch;
+    if(editor.getSessionState().dirty&&!await confirmSourceChange(value))return null;
+    if(own!==epoch)return false;
+    sourcePicker.cancelPendingRead();
+    pendingImage={...value};pendingNeedsConfirmation=false;choosingSource=true;editSourceError='';if(activate)setEditorMode(true);else paintEditorMode();
+    if(!host||state.loading||!state.environmentId)return true;
+    return loadPendingImage();
   }
   const loraPresentations=new Map(),loraAttempted=new Set();
   const loraKey=name=>state.environmentId+'|'+String(name).replaceAll('\\','/');
@@ -54,41 +213,60 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(typeof row.displayName==='string'&&row.displayName.trim())loraLabels[state.environmentId+'|'+key(row.name)]=row.displayName.slice(0,500);
     if(row.modelId&&row.displayName){loraPresentations.set(loraKey(row.name),{modelId:row.modelId,displayName:row.displayName,previewUrl:safeComposerLoraPreviewUrl(row.previewUrl),version:row.version,base:row.base,triggerWords:row.triggerWords||[]});loraAttempted.add(loraKey(row.name));}
     state.draft.loras.push({name:row.name,strengthModel:row.strengthModel??1,strengthClip:row.strengthClip??1});
-    persist();paintForm();hydrateLoras();
+    persist();paintLoras();hydrateLoras();
   }});
   const environment=()=>state.environments.find(item=>item.id===state.environmentId);
   const recipe=()=>state.catalog?.recipes?.find(item=>item.id===state.draft.recipeId);
-  const path=suffix=>`/environments/${encodeURIComponent(state.environmentId)}${suffix}`;
+  const path=(suffix,environmentId=state.environmentId)=>`/environments/${encodeURIComponent(environmentId)}${suffix}`;
+  function executionBusy(){return state.submitting||state.uncertain||state.canceling||state.jobs.some(active)||!editor.getSessionState().canChangeSource;}
   const api=async(route,body)=>{
+    if(body!==undefined&&/\/(?:prepare|generate)$/.test(route))body=composerExecutionRequest(state,body);
     const own=epoch;
     const response=await fetcher('/api/comfy'+route,{signal:controller?.signal,method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
     const data=await response.json();
     if(own!==epoch)throw new DOMException('Image workspace changed.','AbortError');
-    if(!response.ok)throw Object.assign(new Error(data.error?.message||tr('connectionError')),{statusCode:response.status,details:data.error?.details});
+    if(!response.ok)throw Object.assign(new Error(data.error?.message||tr('connectionError')),{code:data.error?.code,statusCode:response.status,details:data.error?.details});
     return data;
   };
   function persist(){
+    if(!workSession?.hasCurrent())return;
     if(typeof storage?.setItem!=='function')state.storageError=true;
-    else try{storage.setItem(STORAGE,JSON.stringify({draft:state.draft,random:state.random,environmentId:state.environmentId,loraLabels,cleanupNewlines,...(loraViewPreference===null?{}:{loraAdvanced:loraViewPreference})}));state.storageError=false;}catch{state.storageError=true;}
+    else try{storage.setItem(STORAGE,JSON.stringify(snapshot()));state.storageError=false;}catch{state.storageError=true;}
+    if(!applyingWork)workSession?.capture();
     const status=host?.querySelector('.ci-submit small'),message=tr(state.storageError?'storageError':'local');
     if(status&&status.textContent!==message){status.setAttribute('role','status');status.textContent=message;}
+    paintExecution();
   }
   const button=(action,label,options={})=>`<button type="button" class="button ${options.primary?'primary':''}" data-ci-action="${action}" ${options.value!==undefined?`data-value="${esc(options.value)}"`:''} ${options.disabled?'disabled':''}>${esc(label)}</button>`;
+  const iconButton=(action,label,iconName,options={})=>renderComposerIconButton({icon:iconName,label,attributes:`data-ci-action="${action}" ${options.value!==undefined?`data-value="${esc(options.value)}"`:''} ${options.attributes||''}`,className:options.className||'',disabled:options.disabled});
   const selectOptions=(values,selected,empty)=>`${selected&&!(values||[]).includes(selected)?`<option value="${esc(selected)}" selected disabled>${esc(selected)} · ${tr('missing')}</option>`:''}${empty!==undefined?`<option value="">${esc(empty)}</option>`:''}${(values||[]).map(value=>`<option value="${esc(value)}" ${value===selected?'selected':''}>${esc(value)}</option>`).join('')}`;
-  const number=(key,label,value,min,max,step=1)=>`<label class="field"><span>${esc(label)}</span><input type="number" data-ci-field="${key}" value="${esc(value)}" min="${min}" max="${max}" step="${step}" required></label>`;
-  const choice=(key,label,values,value,empty)=>`<label class="field"><span>${esc(label)}</span><select data-ci-field="${key}" ${key==='modelName'?'required':''}>${selectOptions(values,value,empty)}</select></label>`;
+  const number=(key,label,value,min,max,step=1)=>`<label class="field ci-number-field" data-ci-number="${key}"><span>${esc(label)}</span><input type="number" data-ci-field="${key}" ${key.startsWith('loras.')?'form="ci-generation-form"':''} value="${esc(value)}" min="${min}" max="${max}" step="${step}" required></label>`;
+  const choice=(key,label,values,value,empty)=>`<label class="field ci-choice-field"><span>${esc(label)}</span><select data-ci-field="${key}" title="${esc(value)}" ${key==='modelName'?'required':''}>${selectOptions(values,value,empty)}</select></label>`;
   const check=(key,label,value,disabled=false)=>`<label class="ci-check"><input type="checkbox" data-ci-field="${key}" ${value?'checked':''} ${disabled?'disabled':''}>${esc(label)}</label>`;
+  function upscaleAvailability(){const processing=recipe()?.processing?.upscale;return processing?.vaeModes?.[state.draft.upscale.tileSize===0?'auto':'manual']||processing;}
+  function upscaleControls(){
+    const d=state.draft,processing=recipe()?.processing?.upscale,availability=upscaleAvailability();
+    const ready=processing?.vaeModes?Object.values(processing.vaeModes).some(item=>item.available):processing?.available!==false;
+    const model='SeedVR2';
+    return `<section class="ci-section ci-upscale-section" data-ci-upscale-main><div class="ci-processing-heading"><div class="ci-processing-label"><h2>${tr('aiUpscale')}</h2><p class="ci-upscale-summary" data-enabled="${d.includeUpscale}"><span data-ci-upscale-model title="${esc(model)}">${esc(model)}</span><span aria-hidden="true">·</span><span data-ci-upscale-target>${esc(d.upscale.target.toUpperCase())}</span></p></div><label class="ci-check ci-switch"><input type="checkbox" role="switch" data-ci-field="includeUpscale" aria-label="${esc(tr('aiUpscale'))}" ${d.includeUpscale?'checked':''} ${!ready&&!d.includeUpscale?'disabled':''}><span>${tr(d.includeUpscale?'enabled':'disabled')}</span></label></div>${d.includeUpscale?`<div class="ci-upscale-main">${choice('upscale.target',tr('target'),['2k','4k'],d.upscale.target)}</div>`:''}${!ready||d.includeUpscale&&availability?.available===false?`<p class="muted small">${esc(availability?.reason||processing?.reason)}</p>`:''}${d.includeUpscale?`<details data-ci-details="upscale"><summary>${tr('advancedUpscale')}</summary>${upscaleDetails()}</details>`:''}</section>`;
+  }
+  function upscaleDetails(){
+    const d=state.draft,mode=d.upscale.tileSize===0?'auto':'manual';
+    return d.includeUpscale?`<div class="ci-upscale-details"><label class="field"><span>${tr('upscaleVaeMode')}</span><select data-ci-upscale-mode>${['auto','manual'].map(value=>`<option value="${value}" ${mode===value?'selected':''}>${tr('upscaleVae_'+value)}</option>`).join('')}</select></label><p class="muted small">${tr('upscaleVaeHelp_'+mode)}</p>${mode==='manual'?`<div class="ci-upscale-tiles">${number('upscale.tileSize',tr('upscaleTileSize'),d.upscale.tileSize,64,4096,64)}${number('upscale.tileOverlap',tr('upscaleTileOverlap'),d.upscale.tileOverlap,0,Math.min(1024,d.upscale.tileSize-8),8)}</div>`:''}</div>`:'';
+  }
   const options=()=>state.catalog?.options||{};
+  function isLoraAdvanced(row){return loraAdvancedByName[loraKey(row.name)]??(loraViewPreference===false?false:row.strengthModel!==row.strengthClip);}
   function loraWeights(row,index){
-    if(state.loraAdvanced)return `<div class="ci-lora-weights">${number(`loras.${index}.strengthModel`,tr('strengthModel'),row.strengthModel,-20,20,.05)}${number(`loras.${index}.strengthClip`,tr('strengthClip'),row.strengthClip,-20,20,.05)}</div>`;
+    if(isLoraAdvanced(row))return `<div id="ci-lora-weights-${index}" class="ci-lora-weights">${number(`loras.${index}.strengthModel`,tr('strengthModel'),row.strengthModel,-20,20,.05)}${number(`loras.${index}.strengthClip`,tr('strengthClip'),row.strengthClip,-20,20,.05)}</div>`;
     const mixed=row.strengthModel!==row.strengthClip;
-    return `<div class="ci-lora-weights is-linked"><label class="field"><span>${tr('loraWeight')}</span><input type="number" data-ci-field="loras.${index}.weight" value="${mixed?'':esc(row.strengthModel)}" min="-20" max="20" step="0.05" title="${tr('loraLinkedHelp')}" ${mixed?`placeholder="${tr('loraMixed')}" aria-describedby="ci-lora-mixed-${index}"`:'required'}></label>${mixed?`<small id="ci-lora-mixed-${index}" class="ci-lora-mixed">${tr('loraMixedValues',{model:row.strengthModel,text:row.strengthClip})}</small>`:''}</div>`;
+    return `<div id="ci-lora-weights-${index}" class="ci-lora-weights is-linked"><label class="field"><span>${tr('loraWeight')}</span><input type="number" data-ci-field="loras.${index}.weight" form="ci-generation-form" value="${esc(row.strengthModel)}" min="-20" max="20" step="0.05" title="${tr('loraLinkedHelp')}" required ${mixed?`aria-describedby="ci-lora-mixed-${index}"`:''}></label></div>`;
   }
   function loraIdentity(name){
     const info=loraPresentations.get(loraKey(name)),filename=name.replaceAll('\\','/').split('/').pop();
     const title=info?.displayName||loraLabels[state.environmentId+'|'+name.replaceAll('\\','/').toLowerCase()]||filename;
     const subtitle=[info?.version,info?.base].filter(Boolean).join(' · '),preview=safeComposerLoraPreviewUrl(info?.previewUrl);
-    return `<span class="ci-lora-thumb" aria-hidden="true"><span>${icon('image')||'LoRA'}</span>${preview?`<img src="${esc(preview)}" alt="" loading="lazy">`:''}</span><div class="ci-lora-name"><strong>${esc(title)}</strong>${subtitle?`<span class="ci-lora-subtitle">${esc(subtitle)}</span>`:''}<small title="${esc(name)}">${esc(name)}</small></div>`;
+    const index=state.draft.loras.findIndex(row=>row.name===name),row=state.draft.loras[index],mixed=row&&!isLoraAdvanced(row)&&row.strengthModel!==row.strengthClip;
+    return `<span class="ci-lora-thumb" aria-hidden="true"><span>${icon('image')||'LoRA'}</span>${preview?`<img src="${esc(preview)}" alt="" loading="lazy">`:''}</span><div class="ci-lora-name"><strong title="${esc(title)}">${esc(title)}</strong>${subtitle?`<span class="ci-lora-subtitle">${esc(subtitle)}</span>`:''}<small title="${esc(name)}">${esc(name)}</small>${mixed?`<span id="ci-lora-mixed-${index}" class="ci-lora-mixed">${tr('loraMixedValues',{model:row.strengthModel,text:row.strengthClip})}</span>`:''}</div>`;
   }
   function paintLoraIdentity(name){
     for(const slot of host?.querySelectorAll('[data-ci-lora-name]')||[])if(slot.dataset.ciLoraName===name)slot.innerHTML=loraIdentity(name);
@@ -104,12 +282,14 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   function outputFolderView(){
     const output=options().output||{},root=output.root||'',subfolder=state.draft.output.subfolder,auto=(recipe()?.defaultOutputSubfolder||`AWIW/${state.draft.recipeId||'…'}/YYYY-MM-DD`).replace('%date:yyyy-MM-dd%','YYYY-MM-DD'),relative=subfolder==='.'?'':subfolder||auto;
     const separator=root.includes('\\')?'\\':'/',destination=root?root.replace(/[\\/]+$/,'')+(relative?separator+relative.replaceAll('/',separator):''):tr('comfyOutput')+(relative?' / '+relative:'');
-    return `<div class="ci-output-folder"><div class="field"><label for="ci-output-subfolder">${tr('saveFolder')}</label><div class="ci-folder-input"><input id="ci-output-subfolder" type="text" data-ci-field="output.subfolder" value="${esc(subfolder)}" maxlength="${output.maxSubfolderLength||180}" placeholder="${tr('automaticFolder')}" spellcheck="false" aria-describedby="ci-output-help">${button('browse-output',tr('browseFolder'),{disabled:!root||!output.browseable})}${button('reset-output',tr('automatic'),{disabled:!subfolder})}</div></div><p id="ci-output-help" class="muted small">${tr('saveFolderHelp')}</p><code data-ci-output-path>${esc(destination)}</code></div>`;
+    return `<div class="ci-output-folder"><div class="field"><div class="ci-folder-label"><label for="ci-output-subfolder">${tr('saveFolder')}</label>${iconButton('output-folder-help',tr('saveFolderHelp'),'circle-help',{className:'composer-control-bare',attributes:'aria-describedby="ci-output-help"'})}</div><div class="ci-folder-input"><input id="ci-output-subfolder" type="text" data-ci-field="output.subfolder" value="${esc(subfolder)}" maxlength="${output.maxSubfolderLength||180}" placeholder="${tr('automaticFolder')}" spellcheck="false" aria-describedby="ci-output-help"><div class="ci-folder-actions">${button('browse-output',tr('browseFolder'),{disabled:!root||!output.browseable})}${button('reset-output',tr('automatic'),{disabled:!subfolder})}</div></div></div><span id="ci-output-help" class="sr-only">${tr('saveFolderHelp')}</span><code data-ci-output-path>${esc(destination)}</code></div>`;
   }
   function updatePromptFields(){for(const key of ['prompt','negativePrompt']){const field=host?.querySelector(`[data-ci-field="${key}"]`);if(field&&field.value!==state.draft[key])field.value=state.draft[key];}paintTriggers();const undo=host?.querySelector('[data-ci-action="undo-cleanup"]');if(undo)undo.disabled=!cleanupUndo;}
   function hydrateLoras(){
     if(loraHydrating||!host||!state.catalog||!state.environmentId)return;
-    const own=epoch,environmentId=state.environmentId,signal=controller.signal;
+    const own=epoch,environmentId=state.environmentId,requestController=new AbortController();loraController=requestController;
+    controller.signal.addEventListener('abort',()=>requestController.abort(),{once:true});
+    const signal=requestController.signal;
     loraHydrating=true;
     const worker=async()=>{
       while(own===epoch&&!signal.aborted){
@@ -123,104 +303,304 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
         }catch{if(own!==epoch||signal.aborted)return;paintTriggers();}
       }
     };
-    void Promise.all(Array.from({length:3},worker)).finally(()=>{if(own===epoch)loraHydrating=false;});
+    void Promise.all(Array.from({length:3},worker)).finally(()=>{if(own===epoch&&loraController===requestController){loraHydrating=false;loraController=null;}});
   }
-  function context(){return `<div class="ci-context"><div class="ci-environment">${state.environments.length>1?`<label class="field"><span>${tr('environment')}</span><select data-ci-environment ${state.submitting?'disabled':''}>${state.environments.map(item=>`<option value="${esc(item.id)}" ${item.id===state.environmentId?'selected':''}>${esc(item.name)}</option>`).join('')}</select></label>`:state.environments.length?`<span class="muted small">${tr('environment')}</span><strong>${esc(environment()?.name||'ComfyUI')}</strong>`:''}<span class="ci-connection ${state.catalog?'is-ready':''}" role="status">${state.catalog?tr('ready'):state.loading?tr('loading'):''}</span></div><div class="ci-context-actions">${button('refresh',tr('refresh'),{disabled:state.loading||state.starting||state.submitting})}${button('launcher',tr('launcher'))}</div></div>`;}
   function connectionNotice(){
-    if(state.loading)return `<div class="ci-notice" role="status">${tr('loading')}</div>`;
-    if(state.catalog)return '';
-    return `<div class="ci-notice"><h2>${tr(state.environments.length?'offline':'noEnvironment')}</h2><p>${tr(state.environments.length?'offlineHelp':'registerHelp')}</p>${state.error?`<p class="ci-error" role="alert">${esc(state.error)}</p>`:''}${environment()?.root?button('start',tr(state.starting?'starting':'start'),{primary:true,disabled:state.starting}):''}${button('launcher',tr('launcher'))}${state.environments.length?button('refresh',tr('retry'),{disabled:state.starting}):''}</div>`;
+    return !state.loading&&!state.catalog?button('launcher',tr('launcher')):'';
+  }
+  function loraFields(){
+    const d=state.draft;
+    return `<section class="ci-section ci-loras ${d.loras.length?'has-loras':'is-empty'}"><div class="ci-section-heading"><h2>${tr('loras')} <span class="ci-count">${tr('loraCount',{count:d.loras.length})}</span></h2><div class="ci-lora-actions">${iconButton('add-lora',tr('addLora'),'plus',{className:'composer-control-bare',disabled:!state.catalog||state.submitting||d.loras.length>=64})}</div></div>
+      ${d.loras.length?`<div class="ci-lora-list" aria-label="${tr('loras')}">${d.loras.map((row,index)=>`<div class="ci-lora"><div class="ci-lora-identity" data-ci-lora-name="${esc(row.name)}">${loraIdentity(row.name)}</div>${loraWeights(row,index)}${iconButton('lora-advanced',tr('loraAdvanced')+' '+row.name,'sliders-horizontal',{value:index,className:'ci-lora-advanced composer-control-bare',attributes:`aria-pressed="${isLoraAdvanced(row)}" aria-controls="ci-lora-weights-${index}"`,disabled:state.submitting})}${iconButton('remove-lora',tr('remove')+' '+row.name,'x',{value:index,className:'ci-remove composer-control-bare'})}<div class="ci-lora-triggers" data-ci-triggers="${index}">${triggerView(row,index)}</div></div>`).join('')}</div>`:''}
+    </section>`;
+  }
+  const modelKeys=['modelName','clipName1','clipName2','vaeName'];
+  function modelFields(){
+    const r=recipe();
+    if(r?.modelFields&&typeof r.modelFields==='object')return modelKeys.filter(key=>r.modelFields[key]).map(key=>({key,...r.modelFields[key]}));
+    return r?.modelSelection?[{key:'modelName',kind:'checkpoint',label:tr('model'),choices:r.modelChoices||[],selected:''},{key:'vaeName',label:tr('vae'),choices:r.vaeChoices||[],selected:'',optional:true}]:[];
+  }
+  function modelSetupMissing(){return recipe()?.setupRequired===true&&modelFields().some(field=>!state.draft[field.key]);}
+  function modelFieldLabel(field){return tr(field.key==='modelName'?(field.kind==='checkpoint'?'model':'diffusionModel'):field.key==='vaeName'?'vae':field.key==='clipName2'?'textEncoder2':'textEncoder1');}
+  function selectedModelFile(field){return state.draft[field.key]||field.selected||'';}
+  function modelFileSummary(){
+    const chosen=modelFields().map(field=>selectedModelFile(field)).filter(Boolean);
+    const names=chosen.length?chosen:(recipe()?.components||[]).map(item=>item.name).filter(Boolean);
+    return `<p class="ci-model-file-summary" data-ci-model-summary title="${esc(names.join(' · '))}">${esc(names.map(name=>name.replaceAll('\\','/').split('/').pop()).join(' · ')||tr('modelSettingsHelp'))}</p>`;
+  }
+  function modelSettingsFields(){
+    const r=recipe(),fields=modelFields();
+    return `<div class="ci-model-settings-intro"><strong>${esc(r?.name||tr('modelSection'))}</strong><p>${tr('modelSettingsHelp')}</p>${r?.setupRequired?`<p class="ci-model-setup-note">${tr('manualModelSetup')}</p>`:''}<p class="ci-model-compatibility">${tr('modelCompatibility')}</p></div><fieldset ${state.submitting?'disabled':''}>${fields.map(field=>`<label class="field"><span>${esc(modelFieldLabel(field))}</span><select data-ci-field="${field.key}" form="ci-generation-form" title="${esc(selectedModelFile(field))}" ${field.key==='modelName'||r?.setupRequired?'required':''}>${selectOptions(field.choices,selectedModelFile(field),r?.setupRequired?tr('chooseModelFile'):field.optional||field.type==='embedded'?tr('embedded'):field.key==='modelName'&&r?.modelSelection?'—':undefined)}</select></label>`).join('')}${!fields.length&&r?.components?.length?`<ul class="ci-component-list">${r.components.map(item=>`<li><strong>${esc(item.label)}</strong><span>${esc(item.name||item.status)}</span></li>`).join('')}</ul>`:''}</fieldset>`;
+  }
+  function paintModelSettings(){
+    const slot=host?.querySelector('[data-ci-model-settings-fields]');if(!slot)return;
+    const focused=document.activeElement,key=slot.contains(focused)?focused.dataset.ciField:null;
+    slot.innerHTML=modelSettingsFields();if(key)slot.querySelector(`[data-ci-field="${key}"]`)?.focus();
+  }
+  function setModelSettingsOpen(open){
+    const dialog=host?.querySelector('[data-ci-model-settings]');if(!dialog)return;
+    if(open){paintModelSettings();if(!dialog.open)dialog.showModal();dialog.querySelector('select,button')?.focus();}
+    else{if(dialog.open)dialog.close();host.querySelector('[data-ci-action="model-settings"]')?.focus();}
   }
   function fields(){
     const d=state.draft,r=recipe(),o=options();
     const recipeOptions=[true,false].map(ready=>{const items=(state.catalog?.recipes||[]).filter(item=>Boolean(item.available)===ready);return items.length?`<optgroup label="${tr(ready?'availablePresets':'unavailablePresets')}">${items.map(item=>`<option value="${esc(item.id)}" ${d.recipeId===item.id?'selected':''}>${esc(item.name)}</option>`).join('')}</optgroup>`:'';}).join('');
-    return `<form id="ci-generation-form" class="ci-form"><fieldset ${!state.catalog||state.submitting?'disabled':''}>
-      <section class="ci-section"><div class="ci-section-heading"><h2>${tr('modelSection')}</h2>${r?.available?`<span class="ci-tag">${tr('ready')}</span>`:''}</div>
+    return `<form id="ci-generation-form" class="ci-form"><fieldset ${state.submitting?'disabled':''}>
+      <div class="ci-settings-authoring">
+      <section class="ci-section ci-model"><div class="ci-section-heading"><h2>${tr('modelSection')}</h2><div class="ci-model-actions">${r?.available?`<span class="ci-model-status" role="status">${tr(modelSetupMissing()?'manualModelNeeded':'ready')}</span>`:''}${iconButton('refresh',tr('refresh'),'action-refresh',{className:'ci-refresh-models composer-control-bare',disabled:state.loading||state.submitting})}</div></div>
         <label class="field"><span>${tr('preset')}</span><select data-ci-field="recipeId">${recipeOptions}</select></label>
-        ${r?.modelSelection?`<div class="ci-two">${choice('modelName',tr('model'),r.modelChoices,d.modelName,'—')}${choice('vaeName',tr('vae'),r.vaeChoices,d.vaeName,tr('embedded'))}</div><p class="muted small">${tr('modelHelp')}</p>`:''}
-        ${r?.components?.length?`<details data-ci-details="components"><summary>${tr('modelFiles')}</summary><ul class="ci-component-list">${r.components.map(item=>`<li><strong>${esc(item.label)}</strong><span>${esc(item.name||item.status)}</span></li>`).join('')}</ul></details>`:''}
+        <div class="ci-model-config">${modelFileSummary()}${button('model-settings',tr('modelSettings'),{disabled:!state.catalog||state.submitting})}</div>
         ${r&&!r.available?`<p class="ci-error">${esc(r.reason||tr('unavailable'))}</p><div>${button('hub',tr('hub'))}${button('nodes',tr('nodes'))}</div>`:''}
       </section>
-      <section class="ci-section ci-loras"><div class="ci-section-heading"><h2>${tr('loras')} <span class="ci-count">${d.loras.length}</span></h2><div class="ci-lora-actions"><button type="button" class="button ci-lora-advanced" data-ci-action="lora-advanced" aria-pressed="${state.loraAdvanced}">${tr('loraAdvanced')}</button>${button('add-lora',tr('addLora'),{disabled:!state.catalog||d.loras.length>=64})}</div></div>
-        ${d.loras.length?`<div class="ci-lora-list">${d.loras.map((row,index)=>`<div class="ci-lora"><div class="ci-lora-identity" data-ci-lora-name="${esc(row.name)}">${loraIdentity(row.name)}</div>${loraWeights(row,index)}<button type="button" class="ci-remove" data-ci-action="remove-lora" data-value="${index}" aria-label="${tr('remove')} ${esc(row.name)}">×</button><div class="ci-lora-triggers" data-ci-triggers="${index}">${triggerView(row,index)}</div></div>`).join('')}</div>`:`<p class="muted small">${tr('loraHelp')}</p>`}
-      </section>
-      <section class="ci-section"><div class="ci-prompt-tools"><label>${tr('cleanupNewlines')}<select data-ci-cleanup-newlines>${['keep','comma','space'].map(mode=>`<option value="${mode}" ${cleanupNewlines===mode?'selected':''}>${tr('newlines_'+mode)}</option>`).join('')}</select></label>${button('cleanup',tr('cleanup'))}${button('undo-cleanup',tr('undoCleanup'),{disabled:!cleanupUndo})}</div><p class="muted small">${tr('cleanupHelp')}</p><label class="field"><span>${tr('positive')}</span><textarea data-ci-field="prompt" maxlength="262144" placeholder="${tr('positivePlaceholder')}" required>${esc(d.prompt)}</textarea></label>
+      <div data-ci-loras>${loraFields()}</div>
+      <section class="ci-section ci-prompts"><div class="ci-prompt-tools"><label>${tr('cleanupNewlines')}<select data-ci-cleanup-newlines>${['keep','comma','space'].map(mode=>`<option value="${mode}" ${cleanupNewlines===mode?'selected':''}>${tr('newlines_'+mode)}</option>`).join('')}</select></label>${iconButton('cleanup',tr('cleanup'),'action-clean-prompt')}${iconButton('undo-cleanup',tr('undoCleanup'),'action-undo',{disabled:!cleanupUndo})}</div><label class="field"><span>${tr('positive')}</span><textarea data-ci-field="prompt" maxlength="262144" placeholder="${tr('positivePlaceholder')}" required>${esc(d.prompt)}</textarea></label>
         ${r?.supportsNegativePrompt===false?`<p class="muted small">${tr('noNegative')}</p>`:`<label class="field"><span>${tr('negative')}</span><textarea class="ci-negative" data-ci-field="negativePrompt" maxlength="262144" placeholder="${tr('negativePlaceholder')}">${esc(d.negativePrompt)}</textarea></label>`}
+        <div data-ci-remix>${remix.render()}</div>
       </section>
-      <section class="ci-section"><div class="ci-section-heading"><h2>${tr('generation')}</h2><div class="ci-presets">${['square','portrait','landscape'].map(key=>button('size',tr(key),{value:key})).join('')}</div></div>
-        <div class="ci-generation-grid">${number('width',tr('width'),d.width,512,2048,64)}${number('height',tr('height'),d.height,512,2048,64)}${number('generation.seed',tr('seed'),d.generation.seed,0,2 ** 50)}</div>
-        <div class="ci-seed-option">${check('random',tr('random'),state.random)}</div>
-        <div class="ci-sampling-grid">${number('generation.steps',tr('steps'),d.generation.steps,1,1000)}${number('generation.cfg',tr('cfg'),d.generation.cfg,0,100,.1)}${choice('generation.sampler',tr('sampler'),o.samplers,d.generation.sampler)}${choice('generation.scheduler',tr('scheduler'),o.schedulers,d.generation.scheduler)}</div>
+      </div><div class="ci-settings-controls">
+      <section class="ci-section ci-generation"><div class="ci-section-heading"><h2>${tr('generation')}</h2><div class="ci-presets">${['square','portrait','landscape'].map(key=>button('size',tr(key),{value:key})).join('')}</div></div>
+        <div class="ci-generation-grid">${number('width',tr('width'),d.width,512,2048,64)}${number('height',tr('height'),d.height,512,2048,64)}<div class="ci-seed-setting">${number('generation.seed',tr('seed'),d.generation.seed,0,2 ** 50)}${check('random',tr('random'),state.random)}</div></div>
+        <div class="ci-sampling-grid"><div class="ci-sampling-values">${number('generation.steps',tr('steps'),d.generation.steps,1,1000)}${number('generation.cfg',tr('cfg'),d.generation.cfg,0,100,.1)}</div><div class="ci-sampling-options">${choice('generation.sampler',tr('sampler'),o.samplers,d.generation.sampler)}${choice('generation.scheduler',tr('scheduler'),o.schedulers,d.generation.scheduler)}</div></div>
       </section>
-      <section class="ci-section"><h2>${tr('output')}</h2>${outputFolderView()}<details data-ci-details="output"><summary>${tr('fileSettings')}</summary><div class="ci-stack"><div class="ci-two">${choice('output.format',tr('format'),['png','jpeg','webp'],d.output.format)}${d.output.format==='png'?number('output.pngCompression',tr('compression'),d.output.pngCompression,0,9):number('output.quality',tr('quality'),d.output.quality,1,100)}</div>${check('output.embedWorkflow',tr('embed'),d.output.embedWorkflow)}
-        <div class="ci-processing"><div>${check('includeRefiner',tr('refine'),d.includeRefiner,r?.processing?.refiner?.available===false&&!d.includeRefiner)}${r?.processing?.refiner?.available===false?`<p class="muted small">${esc(r.processing.refiner.reason)}</p>`:''}${d.includeRefiner?`${number('refiner.strength',tr('strength'),d.refiner.strength,0,2,.05)}<p class="muted small">${tr('refineHelp')}</p>`:''}</div><div>${check('includeUpscale',tr('upscale'),d.includeUpscale,r?.processing?.upscale?.available===false&&!d.includeUpscale)}${r?.processing?.upscale?.available===false?`<p class="muted small">${esc(r.processing.upscale.reason)}</p>`:''}${d.includeUpscale?choice('upscale.target',tr('target'),['2k','4k'],d.upscale.target):''}</div></div>
-      </div></details></section>
+      <section class="ci-section ci-output"><h2>${tr('saveOutput')}</h2><div class="ci-save-main">${choice('output.format',tr('format'),['png','jpeg','webp'],d.output.format)}${d.output.format==='png'?number('output.pngCompression',tr('compression'),d.output.pngCompression,0,9):number('output.quality',tr('quality'),d.output.quality,1,100)}</div>${check('output.embedWorkflow',tr('embed'),d.output.embedWorkflow)}${outputFolderView()}</section>
+      ${upscaleControls()}
+      <section class="ci-section ci-refiner-section"><div class="ci-processing-heading"><h2>${tr('optionalPolish')}</h2><label class="ci-check ci-switch"><input type="checkbox" role="switch" data-ci-field="includeRefiner" aria-label="${esc(tr('refine'))}" ${d.includeRefiner?'checked':''} ${r?.processing?.refiner?.available===false&&!d.includeRefiner?'disabled':''}><span>${tr(d.includeRefiner?'enabled':'disabled')}</span></label></div>${r?.processing?.refiner?.available===false?`<p class="muted small">${esc(r.processing.refiner.reason)}</p>`:''}${d.includeRefiner?`${number('refiner.strength',tr('strength'),d.refiner.strength,0,2,.05)}<p class="muted small">${tr('refineHelp')}</p>`:''}</section>
+      </div>
       </fieldset></form>`;
   }
-  const imageFiles=job=>(job?.files||[]).filter(file=>/\.(?:png|jpe?g|webp|avif)$/i.test(file.filename)&&file.type==='output'&&typeof file.url==='string'&&file.url.startsWith('/api/comfy/'));
+  const imageFiles=imageOutputFiles;
+  function resultRatio(file,job){
+    const width=file?.width||job?.settings?.width,height=file?.height||job?.settings?.height;
+    return Number.isFinite(width)&&width>0&&Number.isFinite(height)&&height>0?width/height:2/3;
+  }
   function elapsed(job){const start=Date.parse(job?.startedAt||job?.createdAt),end=Date.parse(job?.finishedAt)||Date.now();return Number.isFinite(start)?`${Math.max(0,Math.floor((end-start)/60000))}:${String(Math.max(0,Math.floor((end-start)/1000))%60).padStart(2,'0')}`:'—';}
+  function runningStage(job){return job?.status==='running'&&job.progress?.status!=='disconnected'?job.stage?.id:'';}
+  function jobTitle(job){
+    const stage=runningStage(job),keys={preparing:'stagePreparing',loading:'stageLoading',encoding:'stageEncoding','preparing-sampling':'stagePreparingSampling',sampling:'stageSampling',decoding:'stageDecoding',polishing:'stagePolishing',saving:'stageSaving'};
+    if(stage==='upscaling'){
+      const target=['2k','4k'].includes(job.settings?.upscale?.target)?job.settings.upscale.target.toUpperCase():'';
+      return target?tr('stageUpscaling',{target}):tr('stageUpscalingGeneric');
+    }
+    return keys[stage]?tr(keys[stage]):tr(job.status);
+  }
   function resultView(){
-    const job=state.selected,files=imageFiles(job),file=files[state.file]||files[0],running=state.jobs.find(item=>item.status==='running')||state.jobs.find(active),p=running?.progress?.node||{},hasProgress=Number.isFinite(p.value)&&p.max>0;
-    return `<div class="ci-result-header"><h2>${tr('result')}</h2><span class="muted small">${job?`${esc(tr(job.status))} · ${elapsed(job)}`:''}</span></div>
-      ${state.historyError?`<div class="ci-history-error ci-error" role="status">${esc(state.historyError)} ${button('poll',tr('checkJob'))}</div>`:''}
-      ${state.uncertain?`<p class="ci-uncertain ci-error">${tr('networkHelp')} ${button('recover',tr('reconnect'))}</p>`:''}
-      ${running?`<div class="ci-progress" role="status"><div><span>${esc(tr(running.status))} · ${elapsed(running)}${hasProgress?` · ${p.value} / ${p.max}`:''}</span>${button('stop',tr('stop'),{value:running.promptId,disabled:state.canceling})}</div><progress ${hasProgress?`value="${Math.min(p.value,p.max)}" max="${p.max}"`:''} aria-label="${tr('progress')}"></progress></div>`:''}
-      <div class="ci-stage">${file?`<button type="button" class="ci-image-open" data-ci-action="enlarge" aria-label="${tr('enlarge')}"><img src="${esc(file.url)}" alt="${esc(job.name||tr('result'))}"></button>`:`<div class="ci-empty">${icon('image')}<h3>${tr(job?(active(job)?'waiting':'noFiles'):'emptyTitle')}</h3><p>${job?esc(job.error||tr(active(job)?'readyHelp':'checkJob')):tr('emptyHelp')}</p></div>`}</div>
+    const job=state.selected,files=imageFiles(job),file=files[state.file]||files[0];
+    const basePreview=!file?imageJobBasePreview(job,composerJobEnvironment(state,job?.promptId)):null;
+    const preview=basePreview||(!file?imageJobPreview(job,composerJobEnvironment(state,job?.promptId)):null);
+    const previewTitle=tr(basePreview?'basePreview':'generationPreview'),previewHelp=basePreview?(job.status==='complete'?tr('stageFinishing'):runningStage(job)?jobTitle(job):tr('basePreviewHelp')):tr('generationPreviewHelp');
+    return `<div class="ci-result-header"><span class="muted small">${job?`${esc(jobTitle(job))} · ${elapsed(job)}`:''}</span></div>
+      <div class="ci-stage ${file||preview?'has-media':''}" style="--ci-media-ratio:${resultRatio(file,job)}">${file?`<button type="button" class="ci-image-open" data-ci-action="enlarge" aria-label="${tr('enlarge')}"><img src="${esc(file.url)}" alt="${esc(job.name||tr('result'))}"></button>`:preview?`<div class="ci-live-preview" data-ci-preview="${esc(job.promptId)}" data-ci-preview-kind="${basePreview?'base':'sampling'}"><img src="${esc(preview.url)}" alt="${previewTitle}"><span>${previewTitle}<small>${esc(previewHelp)}</small></span></div>`:`<div class="ci-empty">${icon('image')}<h3>${tr(job?(active(job)?'waiting':'noFiles'):'emptyTitle')}</h3><p>${job?esc(job.error||tr(active(job)?'readyHelp':'checkJob')):tr('emptyHelp')}</p></div>`}</div>
       ${files.length>1?`<div class="ci-files">${files.map((item,index)=>`<button type="button" class="button" data-ci-action="file" data-value="${index}" aria-pressed="${item===file}">${index+1}</button>`).join('')}</div>`:''}
-      ${job?`<div class="ci-result-actions">${file?`${button('edit-image',tr('editImage'),{value:JSON.stringify({environmentId:state.environmentId,promptId:job.promptId,fileIndex:Number.isInteger(file.index)?file.index:job.files.indexOf(file)})})}${typeof openVideo==='function'?button('create-video',tr('createVideo'),{value:JSON.stringify({environmentId:state.environmentId,promptId:job.promptId,fileIndex:Number.isInteger(file.index)?file.index:job.files.indexOf(file)})}):''}${button('enlarge',tr('enlarge'))}<a class="button" href="${esc(file.url)}" download="${esc(file.filename)}">${tr('download')}</a>`:''}${button('reuse',tr('reuse'),{disabled:!job.settings||state.submitting})}${button('workflow',tr('workspace'),{disabled:!job.graph&&!job.prompt})}${button('gallery',tr('gallery'))}</div>${settingsView(job)}`:''}
+      ${job?`<div class="ci-result-actions" role="toolbar" aria-label="${tr('resultActions')}">${file?`${iconButton('edit-image',tr('editImage'),'action-edit-image',{value:JSON.stringify({environmentId:composerJobEnvironment(state,job.promptId),promptId:job.promptId,fileIndex:Number.isInteger(file.index)?file.index:job.files.indexOf(file)})})}${typeof openVideo==='function'?iconButton('create-video',tr('createVideo'),'video',{value:JSON.stringify({environmentId:composerJobEnvironment(state,job.promptId),promptId:job.promptId,fileIndex:Number.isInteger(file.index)?file.index:job.files.indexOf(file)})}):''}${iconButton('enlarge',tr('enlarge'),'image')}${renderComposerIconLink({icon:'download',label:tr('download'),href:file.url,download:file.filename})}`:''}${iconButton('reuse',tr('reuse'),'action-reuse-settings',{disabled:!job.settings||state.submitting})}${iconButton('workflow',tr('workspace'),'workflow',{disabled:!job.graph&&!job.prompt})}${iconButton('gallery',tr('gallery'),'action-open-library')}</div>${settingsView(job)}`:''}
       ${state.jobs.length?`<h2>${tr('recent')}</h2><div class="ci-run-list" aria-label="${tr('recent')}">${state.jobs.slice(0,18).map(item=>{const preview=imageFiles(item)[0];return `<button type="button" class="ci-run" data-ci-action="select-job" data-value="${esc(item.promptId)}" aria-label="${esc(item.name||tr('result'))} · ${esc(tr(item.status))}" aria-pressed="${item.promptId===state.selectedId}">${preview?`<img src="${esc(preview.url)}" alt="" loading="lazy">`:`<span class="ci-run-placeholder">${icon(active(item)?'play':'image')}</span>`}<small>${esc(tr(item.status))}</small><small>${esc(new Date(item.createdAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}</small></button>`;}).join('')}</div>`:''}`;
   }
   function settingsView(job){const s=job.settings;if(!s)return '';return `<details class="ci-result-settings"><summary>${tr('details')}</summary><dl><dt>${tr('preset')}</dt><dd>${esc(s.recipeId)}</dd>${s.modelName?`<dt>${tr('model')}</dt><dd>${esc(s.modelName)}</dd>`:''}<dt>${tr('size')}</dt><dd>${s.width} × ${s.height}</dd><dt>${tr('usedSeed')}</dt><dd>${esc(s.generation?.seed)}</dd><dt>${tr('sampling')}</dt><dd>${esc(s.generation?.steps)} / CFG ${esc(s.generation?.cfg)} / ${esc(s.generation?.sampler)} / ${esc(s.generation?.scheduler)}</dd></dl><pre>${esc(s.prompt)}</pre></details>`;}
-  function submitView(){return `<div class="ci-submit"><small>${tr(state.storageError?'storageError':'local')}</small><button class="button primary" type="submit" form="ci-generation-form" ${!recipe()?.available||state.submitting||state.uncertain?'disabled':''}>${icon('play')}${tr(state.submitting?'submitting':'generate')}</button><p class="ci-error" data-ci-form-error role="alert">${state.catalog?esc(state.error):''}</p></div>`;}
-  function render(){return `<section class="ci-workspace"><div data-ci-create style="display:contents" ${editorVisible?'hidden':''}><div class="ci-toolbar"><div data-ci-context>${context()}${editorStarted?button('resume-edit',tr('resumeEdit')):''}</div><div data-ci-submit>${submitView()}</div></div><div class="ci-scroll"><div data-ci-connection>${connectionNotice()}</div><div class="ci-columns"><div data-ci-form>${fields()}</div><section class="ci-results" aria-label="${tr('result')}" data-ci-results>${resultView()}</section></div></div><div data-ci-dialogs></div><dialog class="ci-image-dialog" aria-label="${tr('enlarge')}"><div class="ci-dialog-header"><strong>${tr('result')}</strong>${button('close-preview',tr('close'))}</div><img alt="${tr('result')}"></dialog></div><div class="ci-editor-slot" data-ci-editor ${editorVisible?'':'hidden'}></div></section>`;}
-  function paintForm(){const slot=host?.querySelector('[data-ci-form]');if(!slot)return;const opened=[...slot.querySelectorAll('details[open][data-ci-details]')].map(item=>item.dataset.ciDetails);const scrolls=[slot,host.querySelector('.ci-scroll')].filter(Boolean).map(element=>[element,element.scrollTop]);slot.innerHTML=fields();for(const item of slot.querySelectorAll('[data-ci-details]'))if(opened.includes(item.dataset.ciDetails))item.open=true;host.querySelector('[data-ci-submit]').innerHTML=submitView();for(const [element,top] of scrolls)element.scrollTop=top;}
-  function paintConnection(){if(!host)return;host.querySelector('[data-ci-context]').innerHTML=context()+(editorStarted?button('resume-edit',tr('resumeEdit')):'');host.querySelector('[data-ci-connection]').innerHTML=connectionNotice();}
+  const executionJob=()=>state.jobs.find(item=>item.status==='running')||state.jobs.find(active);
+  const submitBlocked=()=>remix.busy()||!workSession.hasCurrent()||!state.catalog||!recipe()?.available||modelSetupMissing()||state.submitting||state.uncertain||state.draft.includeUpscale&&upscaleAvailability()?.available===false;
+  function submitView(){return `<div class="ci-submit"><small${workStore?' hidden':''}>${tr(state.storageError?'storageError':'local')}</small><div class="ci-run-controls">${workSession.renderSaveButton()}<button class="button primary" type="submit" form="ci-generation-form" ${submitBlocked()?'disabled':''}>${icon('play')}${tr(state.submitting?'submitting':'generate')}</button><button type="button" class="button" data-ci-action="stop" hidden>${tr('stop')}</button></div><p class="ci-error" data-ci-form-error role="alert"></p><div class="ci-dock-notices" data-ci-execution-notices></div></div>`;}
+  function executionView({landing=false}={}){return renderComposerExecution({label:tr('generate'),attributes:landing?'data-ci-landing-execution':'data-ci-execution',actions:landing?`${workSession.renderSaveButton()}<div data-ci-edit-connection>${connectionNotice()}</div>`:`<div data-ci-connection>${connectionNotice()}</div><div data-ci-submit>${submitView()}</div>`});}
+  function paintExecution(){
+    if(!host)return;
+    const job=executionJob(),node=job?.progress?.node||{},working=Boolean(job||remix.busy()||state.submitting||state.loading),status=job?.status||(state.submitting||remix.busy()?'queued':state.loading?'loading':state.uncertain||state.error||state.historyError?'failed':state.catalog&&recipe()?.available&&!modelSetupMissing()?'ready':state.catalog?'blocked':'disconnected');
+    const start=Date.parse(job?.startedAt||job?.createdAt),end=Date.parse(job?.finishedAt)||Date.now(),elapsedMs=Number.isFinite(start)?Math.max(0,end-start):null;
+    const title=job?jobTitle(job):remix.busy()?t('imageRemix.running'):state.submitting?tr('submitting'):state.loading?tr('loading'):state.catalog?tr(modelSetupMissing()?'manualModelNeeded':recipe()?.available?'ready':'unavailable'):tr(state.environments.length?'offline':'noEnvironment');
+    const summary=[state.draft.modelName||recipe()?.name,Number.isFinite(state.draft.width)&&Number.isFinite(state.draft.height)?`${state.draft.width} × ${state.draft.height}`:''].filter(Boolean).join(' · ');
+    const detail=job?`${hasObservedProgress(node)?`${node.value} / ${node.max} · `:''}${runningStage(job)==='upscaling'?tr('baseImageReady'):job.name||tr('result')}`:!state.loading&&!state.catalog?tr(state.environments.length?'offlineHelp':'registerHelp'):state.loading?'':summary;
+    paintComposerExecution(host.querySelector('[data-ci-execution]'),{state:status,active:working,title,detail,value:node.value,max:node.max,elapsedMs,progressLabel:job?title:tr('progress')});
+    paintComposerExecution(host.querySelector('[data-ci-landing-execution]'),{state:state.loading?'loading':state.catalog?'ready':'disconnected',active:state.loading,title:state.loading?tr('loading'):state.catalog?tr('ready'):tr(state.environments.length?'offline':'noEnvironment'),detail:!state.loading&&!state.catalog?tr(state.environments.length?'offlineHelp':'registerHelp'):'',progressLabel:tr('progress')});
+    const submit=host.querySelector('[data-ci-submit] button[type="submit"]');if(submit){submit.disabled=Boolean(submitBlocked());const label=tr(state.submitting?'submitting':'generate');if(!submit.textContent.includes(label))submit.innerHTML=icon('play')+esc(label);}
+    const stop=host.querySelector('[data-ci-submit] [data-ci-action="stop"]');if(stop){stop.hidden=!job;stop.disabled=state.canceling;stop.dataset.value=job?.promptId||'';}
+    const error=host.querySelector('[data-ci-form-error]');if(error)error.textContent=state.error;
+    const notices=host.querySelector('[data-ci-execution-notices]'),markup=`${state.historyError?`<p class="ci-history-error ci-error" role="status">${esc(state.historyError)} ${button('poll',tr('checkJob'))}</p>`:''}${state.uncertain?`<p class="ci-uncertain ci-error">${tr('networkHelp')} ${button('recover',tr('reconnect'))}</p>`:''}`;if(notices&&notices.innerHTML!==markup)notices.innerHTML=markup;
+  }
+  function hasObservedProgress(node){return Number.isFinite(node.value)&&Number.isFinite(node.max)&&node.max>0;}
+  function columnView(name,label,content){
+    const id=`ci-${name}-content`,collapsed=collapsedColumns[name];
+    const railLabel=columnLabel(name),expand=tr('expandColumn',{name:railLabel});
+    return `<section class="ci-column" data-ci-column="${name}" data-collapsed="${collapsed}" aria-label="${esc(label)}"><div class="ci-column-heading composer-panel-header" ${collapsed?'hidden':''}><h2>${esc(label)}</h2></div><button type="button" class="ci-column-rail composer-region-rail" data-ci-action="toggle-column" data-value="${name}" aria-label="${esc(expand)}" title="${esc(expand)}" data-composer-tooltip="${esc(expand)}" aria-controls="${id}" aria-expanded="${!collapsed}" ${collapsed?'':'hidden'}><img class="icon" src="/public/icons/chevron-${name==='settings'?'right':'left'}.svg" alt="" aria-hidden="true"><span>${esc(railLabel)}</span></button><div id="${id}" class="ci-column-body" data-ci-column-content ${collapsed?'hidden':''}>${content}</div></section>`;
+  }
+  const columnLabel=name=>tr(name==='settings'?'settingsColumn':'result');
+  const dividerCollapse=(name,side)=>iconButton('toggle-column',tr('collapseColumn',{name:columnLabel(name)}),side==='left'?'chevron-left':'chevron-right',{value:name,className:'composer-region-collapse',attributes:`data-ci-side="${side}" aria-controls="ci-${name}-content" aria-expanded="${!collapsedColumns[name]}"`});
+  function dividerView(){
+    return `<div class="composer-region-divider" data-ci-divider="main"><div class="composer-region-resize" data-ci-resize="result" role="separator" tabindex="0" aria-orientation="vertical" aria-label="${esc(tr('resizeColumn',{name:tr('result')}))}" aria-controls="ci-result-content"></div><div class="composer-region-collapse-controls">${dividerCollapse('settings','left')}${dividerCollapse('result','right')}</div></div>`;
+  }
+  function columnResizeMax(){
+    const columns=host?.querySelector('.ci-columns');if(!columns)return 0;
+    const available=columns.getBoundingClientRect().width||host.clientWidth||host.parentElement?.clientWidth||window.innerWidth;
+    return Math.max(0,available-320-readPanelGeometry(columns).dividerWidth);
+  }
+  function columnResizeMin(){
+    const columns=host?.querySelector('.ci-columns');if(!columns)return 320;
+    const available=columns.getBoundingClientRect().width||host.clientWidth||host.parentElement?.clientWidth||window.innerWidth;
+    return imageComposerResultMinimum(available,readPanelGeometry(columns).dividerWidth,collapsedColumns);
+  }
+  function paintLayout(){
+    if(!host)return;
+    const columns=host.querySelector('.ci-columns');
+    const stage=host.querySelector('.ci-stage'),ratio=Number(stage?.style.getPropertyValue('--ci-media-ratio'))||2/3;
+    const availableWidth=host.clientWidth||host.parentElement?.clientWidth||window.innerWidth;
+    const preferredWidths=Object.fromEntries(['result'].map(name=>[name,parseFloat(columns?.style.getPropertyValue(`--ci-${name}-width`))]));
+    const layout=imageComposerColumnLayout({availableWidth,previewHeight:window.innerHeight*.62,ratio,collapsedColumns,preferredWidths,...readPanelGeometry(columns)});
+    for(const column of host.querySelectorAll('[data-ci-column]')){
+      const name=column.dataset.ciColumn,collapsed=collapsedColumns[name];
+      column.dataset.collapsed=String(collapsed);
+      column.querySelector('.ci-column-heading').hidden=collapsed;
+      column.querySelector('.ci-column-rail').hidden=!collapsed;
+      column.querySelector('[data-ci-column-content]').hidden=collapsed;
+      const rail=column.querySelector('.ci-column-rail'),railLabel=columnLabel(name),expand=tr('expandColumn',{name:railLabel});
+      rail.setAttribute('aria-expanded',String(!collapsed));rail.setAttribute('aria-label',expand);rail.setAttribute('title',expand);rail.dataset.composerTooltip=expand;rail.querySelector('span').textContent=railLabel;
+      if(name==='settings')columns?.style.setProperty('--ci-settings-track',collapsed?'var(--composer-collapsed-width,20px)':'minmax(0,1fr)');
+      else{
+        columns?.style.setProperty(`--ci-${name}-default`,`${layout.widths[name]}px`);
+        columns?.style.setProperty(`--ci-${name}-track`,collapsed?'var(--composer-collapsed-width,20px)':collapsedColumns.settings?'minmax(0,1fr)':`var(--ci-${name}-width,var(--ci-${name}-default))`);
+        if(!collapsed&&!collapsedColumns.settings&&Number.isFinite(preferredWidths[name])&&preferredWidths[name]!==layout.widths[name])columns?.style.setProperty(`--ci-${name}-width`,`${layout.widths[name]}px`);
+      }
+    }
+    for(const control of host.querySelectorAll('.composer-region-collapse[data-ci-action="toggle-column"]')){
+      const name=control.dataset.value,collapsed=collapsedColumns[name],label=tr(collapsed?'expandColumn':'collapseColumn',{name:columnLabel(name)});
+      control.setAttribute('aria-expanded',String(!collapsed));control.setAttribute('aria-label',label);control.setAttribute('title',label);control.dataset.composerTooltip=label;
+      control.querySelector('img').src=`/public/icons/chevron-${(control.dataset.ciSide==='left')!==collapsed?'left':'right'}.svg`;
+    }
+    splitters?.refresh();
+    for(const control of host.querySelectorAll('[data-ci-action="add-lora"]'))control.disabled=!state.catalog||state.submitting||state.draft.loras.length>=64;
+  }
+  function rememberColumnFocus(element){
+    const column=element?.closest?.('[data-ci-column]');
+    if(column&&element.closest('[data-ci-column-content]'))columnFocus.set(column.dataset.ciColumn,{element,start:element.selectionStart,end:element.selectionEnd});
+  }
+  function toggleColumn(name){
+    if(!Object.hasOwn(collapsedColumns,name))return;
+    const column=host.querySelector(`[data-ci-column="${name}"]`);
+    if(!column)return;
+    const focusInside=column.contains(document.activeElement);
+    if(!collapsedColumns[name]&&focusInside)rememberColumnFocus(document.activeElement);
+    collapsedColumns[name]=!collapsedColumns[name];if(collapsedColumns[name])collapsedColumns[name==='settings'?'result':'settings']=false;paintLayout();persist();
+    if(collapsedColumns[name]){if(focusInside)column.querySelector('.ci-column-rail').focus();}
+    else{
+      const remembered=columnFocus.get(name);
+      if(remembered?.element.isConnected){remembered.element.focus();if(typeof remembered.element.setSelectionRange==='function'&&remembered.start!==null)try{remembered.element.setSelectionRange(remembered.start,remembered.end);}catch{}}
+      else{
+        [...host.querySelectorAll(`.composer-region-collapse[data-value="${name}"]`)].find(control=>!control.closest('[hidden]'))?.focus();
+      }
+    }
+  }
+  function render(){
+    return `<section class="ci-workspace">
+      ${workSession.render({modesHtml:`<div class="composer-mode-tabs" role="tablist" aria-label="${tr('imageMode')}">
+        ${renderWorkMode({id:'create',label:tr('createTab'),iconName:'image',active:!editorVisible,role:'tab',attributes:'id="ci-create-tab" data-ci-mode="create" aria-controls="ci-create-pane"'})}
+        ${renderWorkMode({id:'edit',label:tr('editTab'),iconName:'action-edit-image',active:editorVisible,role:'tab',attributes:'id="ci-edit-tab" data-ci-mode="edit" aria-controls="ci-edit-pane"'})}
+      </div>`,toolsHtml:`${iconButton('change-image',tr('changeImage'),'image',{className:'composer-control-bare'})}${iconButton('resume-edit',tr('resumeEdit'),'move-right',{className:'composer-control-bare'})}`})}
+      <div data-ci-start${workSession.hasCurrent()?' hidden':''}>${workSession.hasCurrent()?'':startView()}</div>
+      <div id="ci-create-pane" class="ci-create-pane" role="tabpanel" aria-labelledby="ci-create-tab" data-ci-create ${editorVisible||!workSession.hasCurrent()?'hidden':''}>
+        <div class="ci-scroll"><div class="ci-columns">${columnView('settings',tr('settingsColumn'),`<div data-ci-form>${fields()}</div>`)}${dividerView()}${columnView('result',tr('result'),`<div class="ci-results" data-ci-results>${resultView()}</div>`)}</div></div>
+        ${executionView()}
+        <dialog class="ci-model-settings" data-ci-model-settings aria-labelledby="ci-model-settings-title"><div class="ci-dialog-header"><strong id="ci-model-settings-title">${tr('modelSettings')}</strong>${iconButton('close-model-settings',tr('close'),'x',{className:'composer-control-bare'})}</div><div data-ci-model-settings-fields>${modelSettingsFields()}</div></dialog><div data-ci-dialogs></div><dialog class="ci-image-dialog" aria-label="${tr('enlarge')}"><div class="ci-dialog-header"><strong>${tr('result')}</strong>${button('close-preview',tr('close'))}</div><img alt="${tr('result')}"></dialog>
+      </div>
+      <div id="ci-edit-pane" class="ci-edit-pane" role="tabpanel" aria-labelledby="ci-edit-tab" data-ci-edit-pane ${editorVisible&&workSession.hasCurrent()?'':'hidden'}>
+        <div class="ci-edit-landing" data-ci-edit-landing><div data-ci-source-picker></div>${executionView({landing:true})}</div>
+        <div class="ci-editor-slot" data-ci-editor></div>
+        <p class="ci-error" data-ci-source-error role="alert" hidden></p>
+      </div>
+      <dialog class="ci-source-confirm" data-ci-source-confirm aria-labelledby="ci-source-confirm-title"><h2 id="ci-source-confirm-title">${tr('changeImage')}</h2><p></p><div>${button('cancel-source',tr('cancel'))}${button('confirm-source',tr('replaceSource'),{primary:true})}</div></dialog>
+    </section>`;
+  }
+  function paintLoras(){
+    const slot=host?.querySelector('[data-ci-loras]');if(!slot)return;
+    const body=slot.closest('.ci-column-body'),top=body?.scrollTop||0,listTop=slot.querySelector('.ci-lora-list')?.scrollTop||0,focused=document.activeElement,focusKey=slot.contains(focused)?focused.dataset.ciField:null;
+    slot.innerHTML=loraFields();if(body)body.scrollTop=top;if(slot.querySelector('.ci-lora-list'))slot.querySelector('.ci-lora-list').scrollTop=listTop;paintLayout();
+    if(focusKey)host.querySelector(`[data-ci-field="${focusKey}"]`)?.focus();
+  }
+  function paintForm(){
+    const slot=host?.querySelector('[data-ci-form]');if(!slot)return;
+    const opened=[...slot.querySelectorAll('details[open][data-ci-details]')].map(item=>item.dataset.ciDetails),focused=document.activeElement,focusKey=slot.contains(focused)?focused.dataset.ciField:null,start=focused?.selectionStart,end=focused?.selectionEnd;
+    const scrolls=[slot.closest('.ci-column-body'),host.querySelector('.ci-scroll')].filter(Boolean).map(element=>[element,element.scrollTop]);
+    const retainedRemix=slot.querySelector('[data-ci-remix]');
+    slot.innerHTML=fields();if(retainedRemix&&retainedRemix===remixHost)slot.querySelector('[data-ci-remix]').replaceWith(retainedRemix);for(const item of slot.querySelectorAll('[data-ci-details]'))if(opened.includes(item.dataset.ciDetails))item.open=true;
+    mountRemix();paintModelSettings();
+    paintLoras();paintExecution();
+    if(focusKey){const replacement=host.querySelector(`[data-ci-field="${focusKey}"]`);replacement?.focus();if(start!==null&&typeof replacement?.setSelectionRange==='function')try{replacement.setSelectionRange(start,end);}catch{}}
+    for(const [element,top] of scrolls)element.scrollTop=top;
+  }
+  function mountRemix(){const next=host?.querySelector('[data-ci-remix]');if(next&&next!==remixHost){remixHost=next;remix.mount(next);}remix.sync();}
+  function paintConnection(){
+    if(!host)return;
+    for(const selector of ['[data-ci-connection]','[data-ci-edit-connection]']){const slot=host.querySelector(selector),markup=connectionNotice();if(slot&&slot.innerHTML!==markup)slot.innerHTML=markup;}
+    paintExecution();paintEditorMode();
+  }
   function paintResults(){
-    const slot=host?.querySelector('[data-ci-results]');if(!slot)return;
-    const next=resultView();if(next===resultHtml)return;resultHtml=next;
+    paintExecution();const slot=host?.querySelector('[data-ci-results]');if(!slot)return;
+    const next=workSession.hasCurrent()?resultView():'';if(next===resultHtml)return;resultHtml=next;
     const list=slot.querySelector('.ci-run-list'),left=list?.scrollLeft||0,details=slot.querySelector('details')?.open;
     const template=document.createElement('div');template.innerHTML=next;
     if(details&&template.querySelector('details'))template.querySelector('details').open=true;
+    // A new frame changes only src. Keep the connected image in place so the
+    // browser can display the previous decoded frame while loading its update.
+    const currentPreview=slot.querySelector('[data-ci-preview]'),nextPreview=template.querySelector('[data-ci-preview]');
+    const keepPreview=currentPreview&&nextPreview&&currentPreview.dataset.ciPreview===nextPreview.dataset.ciPreview;
+    if(keepPreview){
+      const image=currentPreview.querySelector('img');
+      const nextImage=nextPreview.querySelector('img');
+      if(image.getAttribute('src')!==nextImage.getAttribute('src'))image.setAttribute('src',nextImage.getAttribute('src'));
+      image.setAttribute('alt',nextImage.getAttribute('alt'));image.hidden=false;
+      currentPreview.dataset.ciPreviewKind=nextPreview.dataset.ciPreviewKind;
+      if(currentPreview.querySelector('span').innerHTML!==nextPreview.querySelector('span').innerHTML)currentPreview.querySelector('span').innerHTML=nextPreview.querySelector('span').innerHTML;
+    }
+    const currentStage=slot.querySelector('.ci-stage'),nextStage=template.querySelector('.ci-stage'),currentImage=currentStage?.querySelector('img'),nextImage=nextStage?.querySelector('img');
+    if(currentImage&&nextImage&&currentImage.getAttribute('src')===nextImage.getAttribute('src'))nextStage.style.setProperty('--ci-media-ratio',currentStage.style.getPropertyValue('--ci-media-ratio'));
     // Keep unchanged controls and decoded images connected while progress changes.
     // Replacing the whole pane between pointerdown and pointerup loses the click.
-    patchAssetWorkspace(slot,template,{gridSelector:'.ci-run-list',cardAttribute:'data-value'});
+    patchAssetWorkspace(slot,template,{gridSelector:'.ci-run-list',cardAttribute:'data-value',preserveSelectors:keepPreview?['.ci-stage']:[]});
     if(slot.querySelector('.ci-run-list'))slot.querySelector('.ci-run-list').scrollLeft=left;
+    paintLayout();
   }
-  function applyRecipe(id){const r=state.catalog?.recipes.find(item=>item.id===id);state.draft.recipeId=id;if(r){const d=r.defaults||{};state.draft.width=d.width||1024;state.draft.height=d.height||1024;Object.assign(state.draft.generation,d);delete state.draft.generation.width;delete state.draft.generation.height;state.draft.modelName='';state.draft.vaeName='';}persist();paintForm();}
-  function resetEnvironment(id){Object.assign(state,{environmentId:id,catalog:null,loading:true,starting:false,canceling:false,jobs:[],selected:null,selectedId:'',file:0,uncertain:false,error:'',historyError:''});}
-  async function refresh(){
-    if(checking||!host)return;checking=true;const own=epoch;state.loading=true;state.error='';paintConnection();
-    try{const data=await api('/environments');state.environments=data.items||[];
-      if(!environment()){
-        const previous=state.environmentId,next=state.environments[0]?.id||'';
-        if(previous!==next){resetEnvironment(next);persist();
-          // Replacing a removed environment invalidates its pending requests as
-          // well as its visible result, just like an explicit environment change.
-          if(previous){mount(host);return;}
-        }
-      }
-      persist();if(!state.environmentId){state.catalog=null;return;}const catalog=await api(path('/image/catalog'));state.catalog=catalog;state.starting=false;if(!recipe())applyRecipe(catalog.recipes.find(r=>r.available)?.id||catalog.recipes[0]?.id||'');await poll();}
-    catch(error){if(error.name!=='AbortError'){state.catalog=null;state.error=error.message;if(state.environmentId)await poll();}}
-    finally{if(own===epoch){checking=false;state.loading=false;paintConnection();paintForm();loraAttempted.clear();hydrateLoras();if(pendingImage)beginImageEdit(pendingImage);}}
+  function applyRecipe(id){const r=state.catalog?.recipes.find(item=>item.id===id);state.draft.recipeId=id;if(r){const d=r.defaults||{};state.draft.width=d.width||1024;state.draft.height=d.height||1024;Object.assign(state.draft.generation,d);delete state.draft.generation.width;delete state.draft.generation.height;for(const key of modelKeys)state.draft[key]=r.modelFields?.[key]?.selected||'';}persist();paintForm();}
+  function resetEnvironment(id){Object.assign(state,{environmentId:id,executionBinding:composerEnvironmentBinding(state.environments,id),catalog:null,loading:true,starting:false,canceling:false,jobs:[],selected:null,selectedId:'',file:0,uncertain:false,error:'',historyError:''});}
+  const environmentFingerprint=rows=>JSON.stringify(rows.map(row=>[row.id,row.defaultForNewWork,row.executionBinding?.identity,row.executionBinding?.registryId,row.executionBinding?.profileRevision,row.connection]));
+  async function checkLiveEnvironment(){
+    if(!host||checking||liveChecking)return;liveChecking=true;const own=epoch;
+    try{const data=await api('/environments'),rows=data.items||[],target={...state,environments:rows};retainComposerEnvironment(target,{busy:executionBusy()});if(own===epoch&&(target.environmentId!==state.environmentId||environmentFingerprint(rows)!==environmentStamp||!state.catalog))await refresh({silent:true,environments:rows});else if(!executionBusy())await editor.setExecutionEnvironment?.({environmentId:state.environmentId,executionBinding:state.executionBinding});}
+    catch(error){if(own===epoch&&error.name!=='AbortError'){state.error=error.message;paintConnection();}}
+    finally{if(own===epoch)liveChecking=false;}
   }
-  async function loadJob(id){const job=await api(path('/image/jobs/'+encodeURIComponent(id)));if(state.selectedId!==id)return;state.selected=job.job||job;if(job.connectionError)state.historyError=job.connectionError;paintResults();}
+  async function refresh({silent=false,environments}={}){
+    if(checking||!host)return;checking=true;const own=epoch;if(!silent)state.loading=true;state.error='';if(!silent)paintConnection();
+    try{const data=environments?{items:environments}:await api('/environments');state.environments=data.items||[];environmentStamp=environmentFingerprint(state.environments);
+      // Restore submitted jobs before selecting the next target, so an active
+      // job keeps its owner even when this work was reopened on another engine.
+      if(workSession.hasCurrent())await poll();
+      const previousEnvironment=state.environmentId;retainComposerEnvironment(state,{busy:executionBusy()});
+      if(previousEnvironment!==state.environmentId){loraController?.abort();loraController=null;loraHydrating=false;loraAttempted.clear();loraPresentations.clear();}
+      await editor.setExecutionEnvironment?.({environmentId:state.environmentId,executionBinding:state.executionBinding});
+      persist();if(!state.environmentId){state.catalog=null;return;}const catalog=await api(path('/image/catalog'));state.catalog=catalog;state.starting=false;if(workSession.hasCurrent()&&!state.draft.recipeId)applyRecipe(catalog.recipes.find(r=>r.available)?.id||catalog.recipes[0]?.id||'');if(workSession.hasCurrent()){for(const [key,field] of Object.entries(recipe()?.modelFields||{}))if(modelKeys.includes(key)&&!state.draft[key]&&field.selected)state.draft[key]=field.selected;persist();await poll();}}
+    catch(error){if(error.name!=='AbortError'){loraController?.abort();loraController=null;loraHydrating=false;state.catalog=null;state.error=error.message;if(state.environmentId)await poll();}}
+    finally{if(own===epoch){checking=false;state.loading=false;paintConnection();paintForm();loraAttempted.clear();if(workSession.hasCurrent())hydrateLoras();if(pendingImage)void loadPendingImage();loadPendingEntry();}}
+  }
+  async function loadJob(id){const job=await api(path('/image/jobs/'+encodeURIComponent(id),composerJobEnvironment(state,id)));if(state.selectedId!==id)return;state.selected=job.job||job;if(job.connectionError)state.historyError=job.connectionError;paintResults();}
   async function poll(){
-    if(polling||!state.environmentId||!host)return;polling=true;const own=epoch;
-    try{const data=await api(path('/image/jobs'));state.jobs=data.items||data.jobs||[];state.historyError=data.error||'';if(!state.selectedId&&state.jobs.length)state.selectedId=state.jobs[0].promptId;const selected=state.jobs.find(item=>item.promptId===state.selectedId);if(selected){if(!state.selected||state.selected.status!==selected.status||active(selected)||!state.selected.files?.length)await loadJob(selected.promptId);else state.selected={...state.selected,...selected,graph:state.selected.graph,prompt:state.selected.prompt};}paintResults();return !data.error&&!state.selected?.connectionError;}
+    if(polling||!workSession.hasCurrent()||!host)return;polling=true;const own=epoch;
+    try{const groups=[...new Set([...composerJobEnvironmentGroups({...state,jobIds:workJobIds||Object.keys(state.jobEnvironments)}),...(workJobIds===null&&historyEnvironmentId?[historyEnvironmentId]:[])])],all=[],errors=[];
+      for(const environmentId of groups){try{const data=await api(path('/image/jobs',environmentId));for(const item of data.items||data.jobs||[]){if(workJobIds===null||workJobIds.includes(item.promptId)||item.promptId===state.selectedId)rememberComposerJobEnvironment(state,item.promptId,environmentId);all.push(item);}if(data.error){errors.push(data.error);const listed=new Set((data.items||data.jobs||[]).map(item=>item.promptId));all.push(...state.jobs.filter(item=>composerJobEnvironment(state,item.promptId)===environmentId&&!listed.has(item.promptId)));}}catch(error){if(error.name==='AbortError')throw error;errors.push(error.message);all.push(...state.jobs.filter(item=>composerJobEnvironment(state,item.promptId)===environmentId));}}
+      state.jobs=(workJobIds===null?all:all.filter(item=>workJobIds.includes(item.promptId))).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));state.historyError=errors.join(' ');if(!state.selectedId&&state.jobs.length)state.selectedId=state.jobs[0].promptId;const selected=state.jobs.find(item=>item.promptId===state.selectedId);if(selected){if(!state.selected||state.selected.status!==selected.status||active(selected)||!imageFiles(state.selected).length)await loadJob(selected.promptId);else state.selected={...state.selected,...selected,graph:state.selected.graph,prompt:state.selected.prompt};}paintResults();persist();return !errors.length&&!state.selected?.connectionError;}
     catch(error){if(error.name!=='AbortError'){state.historyError=tr('historyError')+' '+error.message;paintResults();}}
-    finally{if(own===epoch)polling=false;}
+    finally{if(own===epoch){polling=false;workSession.paint();}}
   }
   async function submit(){
-    if(state.submitting||state.uncertain||!recipe()?.available)return;
+    if(remix.busy()||!workSession.hasCurrent()||state.loading||checking||state.submitting||state.uncertain||!recipe()?.available||modelSetupMissing()||state.draft.includeUpscale&&upscaleAvailability()?.available===false)return;
     const form=host?.querySelector('form');if(!form?.reportValidity())return;
+    // Fetch the selected target and its current catalog at admission, then let
+    // the backend guard that exact binding through preparation and dispatch.
+    const admissionEpoch=epoch;state.loading=true;paintConnection();await refresh({silent:true});
+    if(admissionEpoch!==epoch||!host||!workSession.hasCurrent()||!recipe()?.available||modelSetupMissing()||state.error||state.draft.includeUpscale&&upscaleAvailability()?.available===false)return;
+    if(!host.querySelector('form')?.reportValidity())return;
     const own=epoch,settings=clone(state.draft);if(recipe().supportsNegativePrompt===false)settings.negativePrompt='';
     if(state.random){const buffer=new Uint32Array(1);globalThis.crypto.getRandomValues(buffer);settings.generation.seed=buffer[0];}
-    state.submitting=true;state.error='';paintForm();paintConnection();
-    try{const data=await api(path('/image/generate'),{settings});const job=data.job;state.selectedId=job?.promptId||data.prompt_id;state.file=0;state.selected={...job,promptId:state.selectedId,settings:data.settings||job?.settings||settings,graph:data.graph||job?.graph};state.jobs=[state.selected,...state.jobs.filter(item=>item.promptId!==state.selectedId)];paintResults();await poll();}
+    state.submitting=true;state.error='';persist();paintForm();paintConnection();
+    try{const proof=remix.getGenerationProof(),data=await api(path('/image/generate'),{settings,...(proof?{remix:proof}:{})});const job=data.job;state.selectedId=job?.promptId||data.prompt_id;rememberComposerJobEnvironment(state,state.selectedId);if(workJobIds!==null&&!workJobIds.includes(state.selectedId))workJobIds.push(state.selectedId);state.file=0;state.selected={...job,promptId:state.selectedId,settings:data.settings||job?.settings||settings,graph:data.graph||job?.graph};state.jobs=[state.selected,...state.jobs.filter(item=>item.promptId!==state.selectedId)];paintResults();await poll();}
     catch(error){if(error.name!=='AbortError'){state.error=error.message;if(!error.statusCode||error.statusCode>=500){state.uncertain=true;state.error=tr('networkHelp');}paintResults();}}
-    finally{if(own===epoch){state.submitting=false;paintForm();paintConnection();}}
+    finally{if(own===epoch){state.submitting=false;persist();paintForm();paintConnection();}}
   }
   function setField(field){
+    if(!workSession.hasCurrent())return;
     const key=field.dataset.ciField;if(!key)return;
     const value=field.type==='checkbox'?field.checked:field.type==='number'?field.valueAsNumber:field.value;
     const loraField=/^loras\.(\d+)\.(weight|strengthModel|strengthClip)$/.exec(key);
@@ -228,12 +608,19 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       const row=state.draft.loras[Number(loraField[1])];if(!row||!Number.isFinite(value))return;
       if(loraField[2]==='weight'){
         row.strengthModel=value;row.strengthClip=value;
-        field.required=true;field.removeAttribute('placeholder');field.removeAttribute('aria-describedby');field.closest('.ci-lora-weights')?.querySelector('.ci-lora-mixed')?.remove();
+        field.removeAttribute('aria-describedby');field.closest('.ci-lora')?.querySelector('.ci-lora-mixed')?.remove();
       }else row[loraField[2]]=value;
     }else if(key==='random')state.random=value;
     else{const bits=key.split('.');let target=state.draft;while(bits.length>1){target=target[bits.shift()];if(!target)return;}target[bits[0]]=value;}
     persist();
-    if(key==='prompt'||key==='negativePrompt'){cleanupUndo=null;updatePromptFields();}
+    if(key==='upscale.tileSize'){
+      if(manualTileSize(value))upscaleManualTileSize=value;
+      const overlap=host?.querySelector('[data-ci-field="upscale.tileOverlap"]');if(overlap)overlap.max=String(Math.min(1024,value-8));
+      persist();
+    }
+    if(modelKeys.includes(key)){field.title=String(value);const summary=host?.querySelector('[data-ci-model-summary]'),template=document.createElement('div');template.innerHTML=modelFileSummary();if(summary)summary.replaceWith(template.firstElementChild);const status=host?.querySelector('.ci-model-status');if(status)status.textContent=tr(modelSetupMissing()?'manualModelNeeded':'ready');paintExecution();}
+    if(key==='prompt'||key==='negativePrompt'){cleanupUndo=null;updatePromptFields();remix.sync();}
+    if(key==='upscale.target'){const summary=host?.querySelector('[data-ci-upscale-target]');if(summary)summary.textContent=String(value).toUpperCase();}
     if(key==='output.subfolder'){
       const output=host?.querySelector('.ci-output-folder'),template=document.createElement('div');template.innerHTML=outputFolderView();
       if(output){output.querySelector('[data-ci-output-path]').textContent=template.querySelector('[data-ci-output-path]').textContent;output.querySelector('[data-ci-action="reset-output"]').disabled=!state.draft.output.subfolder;}
@@ -241,7 +628,14 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   async function action(name,value){
     const own=epoch;
-    if(name==='resume-edit'){editorVisible=true;paintEditorMode();return;}
+    if(name==='start-create'||name==='start-edit')return startWork(name==='start-edit');
+    if(!workSession.hasCurrent()&&!['refresh','launcher','hub','nodes','gallery'].includes(name))return;
+    if(name==='model-settings'){setModelSettingsOpen(true);return;}
+    if(name==='close-model-settings'){setModelSettingsOpen(false);return;}
+    if(name==='toggle-column'){toggleColumn(value);return;}
+    if(name==='resume-edit'){choosingSource=false;setEditorMode(true);return;}
+    if(name==='change-image'){if(!sourceOpening&&editor.getSessionState().canChangeSource){choosingSource=true;paintEditorMode();persist();}return;}
+    if(name==='cancel-source'||name==='confirm-source'){finishSourceConfirmation(name==='confirm-source');return;}
     if(name==='create-video'){
       const target=JSON.parse(value);
       if(typeof target?.environmentId==='string'&&typeof target?.promptId==='string'&&Number.isInteger(target.fileIndex)&&target.fileIndex>=0)openVideo?.(target);
@@ -272,8 +666,8 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       state.error='';state.draft.output.subfolder=relative;persist();paintForm();return;
     }
     if(name==='reset-output'){state.error='';state.draft.output.subfolder='';persist();paintForm();return;}
-    if(name==='lora-advanced'){state.loraAdvanced=!state.loraAdvanced;loraViewPreference=state.loraAdvanced;persist();paintForm();host?.querySelector('[data-ci-action="lora-advanced"]')?.focus();return;}
-    if(name==='add-lora')return loraPicker.open({host:host.querySelector('[data-ci-dialogs]'),environmentId:state.environmentId,files:options().loras||[],focusReturn:()=>host?.querySelector('[data-ci-action="add-lora"]')?.focus()});
+    if(name==='lora-advanced'){const index=Number(value),row=state.draft.loras[index];if(!row)return;loraAdvancedByName[loraKey(row.name)]=!isLoraAdvanced(row);persist();paintLoras();host?.querySelector(`[data-ci-action="lora-advanced"][data-value="${index}"]`)?.focus();return;}
+    if(name==='add-lora'){return loraPicker.open({host:host.querySelector('[data-ci-dialogs]'),environmentId:state.environmentId,files:options().loras||[],focusReturn:()=>host?.querySelector('[data-ci-action="add-lora"]')?.focus()});}
     if(name==='enlarge'){
       const files=imageFiles(state.selected),file=files[state.file]||files[0],dialog=host.querySelector('.ci-image-dialog');
       if(file&&dialog){dialog.querySelector('img').src=file.url;dialog.showModal();}return;
@@ -281,34 +675,64 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(name==='close-preview'){host.querySelector('.ci-image-dialog')?.close();return;}
     if(name==='refresh')return refresh();
     if(name==='poll')return poll();
-    if(name==='recover'){await refresh();if(state.catalog&&(await poll())===true){state.uncertain=false;paintForm();paintResults();}return;}
+    if(name==='recover'){await refresh();if(state.catalog&&(await poll())===true){state.uncertain=false;persist();paintForm();paintResults();}return;}
     if(name==='launcher')return navigate('comfy','launcher');
     if(name==='hub')return navigate('comfy','model-hub');
     if(name==='nodes')return navigate('comfy','workspace');
     if(name==='gallery')return navigate('assets','images');
     if(name==='start'){state.starting=true;state.error='';paintConnection();try{await api(path('/runtime/start'),{});}catch(error){if(own===epoch)state.starting=false;throw error;}return;}
     if(name==='size'){const base=recipe()?.defaults?.width||1024;const long=base===512?768:1536;[state.draft.width,state.draft.height]=value==='portrait'?[base,long]:value==='landscape'?[long,base]:[base,base];persist();paintForm();return;}
-    if(name==='remove-lora'){state.draft.loras.splice(Number(value),1);persist();paintForm();return;}
-    if(name==='select-job'){state.selectedId=value;state.selected=null;state.file=0;await loadJob(value);return;}
-    if(name==='file'){state.file=Number(value);paintResults();return;}
-    if(name==='reuse'&&state.selected?.settings){cleanupUndo=null;state.draft=restoreImageDraft(state.selected.settings);state.random=false;state.loraAdvanced=loraViewPreference??state.draft.loras.some(row=>row.strengthModel!==row.strengthClip);persist();paintForm();hydrateLoras();return;}
-    if(name==='workflow'&&state.selected){const job=state.selected;return openWorkflow({name:job.name||'Image',environmentId:state.environmentId,workflow:job.graph||job.prompt,format:job.graph?'comfy-ui':'comfy-api'});}
-    if(name==='stop'){state.canceling=true;paintResults();try{await api(path('/cancel'),{promptId:value});toast(tr('cancelRequested'));await poll();}finally{if(own===epoch){state.canceling=false;paintResults();}}}
+    if(name==='remove-lora'){const focused=host.querySelector('[data-ci-loras]').contains(document.activeElement);state.draft.loras.splice(Number(value),1);persist();paintLoras();if(focused){const next=Math.min(Number(value),state.draft.loras.length-1);host.querySelector(state.draft.loras.length?`[data-ci-action="remove-lora"][data-value="${next}"]`:'[data-ci-action="add-lora"]')?.focus();}return;}
+    if(name==='select-job'){state.selectedId=value;state.selected=null;state.file=0;await loadJob(value);persist();return;}
+    if(name==='file'){state.file=Number(value);paintResults();persist();return;}
+    if(name==='reuse'&&state.selected?.settings){cleanupUndo=null;state.draft=restoreImageDraft(state.selected.settings);remix.setGenerationProof(state.selected.settings.remix);if(manualTileSize(state.draft.upscale.tileSize))upscaleManualTileSize=state.draft.upscale.tileSize;state.random=false;persist();paintForm();hydrateLoras();return;}
+    if(name==='workflow'&&state.selected){const job=state.selected;return openWorkflow({name:job.name||'Image',environmentId:composerJobEnvironment(state,job.promptId),workflow:job.graph||job.prompt,format:job.graph?'comfy-ui':'comfy-api'});}
+    if(name==='stop'){state.canceling=true;paintResults();try{await api(path('/cancel',composerJobEnvironment(state,value)),{promptId:value});toast(tr('cancelRequested'));await poll();}finally{if(own===epoch){state.canceling=false;paintResults();}}}
   }
-  function unmount(){editor.unmount();picker.cancel();loraPicker.unmount();host?.querySelector('.ci-image-dialog[open]')?.close();if(state.submitting)state.uncertain=true;epoch++;controller?.abort();clearInterval(timer);host=null;polling=false;checking=false;loraHydrating=false;loraAttempted.clear();loraPresentations.clear();state.submitting=false;state.canceling=false;resultHtml='';}
-  function mount(element){unmount();host=element;controller=new AbortController();host.innerHTML=render();const signal=controller.signal;
-    editor.mount(host.querySelector('[data-ci-editor]'));if(pendingImage&&state.environmentId)beginImageEdit(pendingImage);
-    host.addEventListener('error',event=>{if(event.target.matches?.('.ci-lora-thumb > img'))event.target.remove();},{signal,capture:true});
+  function unmount(){if(host&&!applyingWork)persist();workSession.unmount();finishSourceConfirmation(false);sourceRevision++;sourceOpening=false;editor.unmount();sourcePicker.unmount();remix.unmount();remixHost=null;picker.cancel();loraPicker.unmount();host?.querySelector('[data-ci-model-settings][open]')?.close();host?.querySelector('[data-ci-model-settings][open]')?.close();host?.querySelector('.ci-image-dialog[open]')?.close();if(state.submitting)state.uncertain=true;epoch++;controller?.abort();layoutObserver?.disconnect();layoutObserver=null;splitters?.dispose();splitters=null;clearInterval(timer);host=null;polling=false;checking=false;liveChecking=false;environmentStamp='';loraHydrating=false;loraAttempted.clear();loraPresentations.clear();state.submitting=false;state.canceling=false;resultHtml='';}
+  function mount(element){unmount();mountingWork=true;state.loading=true;host=element;controller=new AbortController();host.innerHTML=render();const signal=controller.signal;
+    sourcePicker.mount(host.querySelector('[data-ci-source-picker]'));editor.mount(host.querySelector('[data-ci-editor]'));mountRemix();paintEditorMode();paintLayout();
+    // Reflow all columns before splitter bounds inspect peer widths from the previous viewport.
+    window.addEventListener('resize',paintLayout,{signal});
+    const Resize=globalThis.ResizeObserver||window.ResizeObserver;
+    if(typeof Resize==='function'){layoutObserver=new Resize(()=>paintLayout());layoutObserver.observe(host);}
+    splitters=bindComposerSplitters(host.querySelector('.ci-columns'),{key:'awiw.composer.image.regions.v1',splitters:[
+      {selector:'[data-ci-resize="result"]',panel:'[data-ci-column="result"]',variable:'--ci-result-width',min:()=>columnResizeMin(),max:()=>columnResizeMax(),maxRatio:.7,preservePreferredWidth:true,direction:-1,isCollapsed:()=>collapsedColumns.settings||collapsedColumns.result}
+    ],storage,onResize:()=>paintLayout()});
+    paintLayout();
+    host.querySelector('[data-ci-model-settings]').addEventListener('close',()=>{host?.querySelector('[data-ci-action="model-settings"]')?.focus();},{signal});
+    host.querySelector('[data-ci-source-confirm]').addEventListener('cancel',event=>{event.preventDefault();finishSourceConfirmation(false);},{signal});
+    host.querySelector('[data-ci-source-confirm]').addEventListener('close',()=>{if(resolveSourceConfirmation)finishSourceConfirmation(false);},{signal});
+    host.addEventListener('keydown',event=>{
+      const tab=event.target.closest('[data-ci-mode]');if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+      event.preventDefault();const edit=event.key==='Home'?false:event.key==='End'?true:!editorVisible;
+      setEditorMode(edit);host.querySelector(`[data-ci-mode="${edit?'edit':'create'}"]`).focus();
+    },{signal});
+    host.addEventListener('error',event=>{if(event.target.matches?.('.ci-lora-thumb > img'))event.target.remove();else if(event.target.matches?.('.ci-live-preview > img'))event.target.hidden=true;},{signal,capture:true});
+    host.addEventListener('load',event=>{const image=event.target;if(image.matches?.('.ci-stage img')&&image.naturalWidth>0&&image.naturalHeight>0){image.closest('.ci-stage').style.setProperty('--ci-media-ratio',String(image.naturalWidth/image.naturalHeight));paintLayout();}},{signal,capture:true});
+    host.addEventListener('focusin',event=>rememberColumnFocus(event.target),{signal});
+    host.addEventListener('invalid',event=>{if(event.target.closest('[data-ci-model-settings]'))setModelSettingsOpen(true);const column=event.target.closest('[data-ci-column]');if(column&&collapsedColumns[column.dataset.ciColumn]){collapsedColumns[column.dataset.ciColumn]=false;paintLayout();persist();}},{signal,capture:true});
     host.addEventListener('submit',event=>{if(!event.target.matches('.ci-form'))return;event.preventDefault();void submit();},{signal});
     host.addEventListener('input',event=>{if(event.target.matches('[data-ci-field]')&&event.target.tagName!=='SELECT')setField(event.target);},{signal});
-    host.addEventListener('change',event=>{const field=event.target;
+    host.addEventListener('change',event=>{if(!workSession.hasCurrent())return;const field=event.target;
+      if(field.matches('[data-ci-upscale-mode]')){if(field.value==='auto'||field.value==='manual'){state.draft.upscale.tileSize=field.value==='auto'?0:upscaleManualTileSize;persist();paintForm();}return;}
       if(field.matches('[data-ci-cleanup-newlines]')){cleanupNewlines=field.value;persist();return;}
-      if(field.matches('[data-ci-environment]')){resetEnvironment(field.value);persist();mount(host);return;}
       if(field.dataset.ciField==='recipeId'){applyRecipe(field.value);return;}
       setField(field);if(['output.format','includeRefiner','includeUpscale'].includes(field.dataset.ciField))paintForm();
     },{signal});
-    host.addEventListener('click',event=>{const control=event.target.closest('[data-ci-action]');if(!control)return;void action(control.dataset.ciAction,control.dataset.value).catch(error=>{if(error.name!=='AbortError'){state.error=error.message;paintConnection();paintForm();toast(error.message);}});},{signal});
-    void refresh();timer=setInterval(async()=>{if(document.hidden)return;const own=epoch;if(state.starting){try{const result=await api(path('/runtime'));const runtime=result.runtime||result;if(['failed','stopped','running'].includes(runtime.state)){if(runtime.state!=='running')state.starting=false;await refresh();}}catch{if(own===epoch){state.starting=false;paintConnection();}}}else if(state.catalog)void poll();},pollMs);timer.unref?.();
+    host.addEventListener('click',event=>{const tab=event.target.closest('[data-ci-mode]');if(tab){setEditorMode(tab.dataset.ciMode==='edit');return;}const control=event.target.closest('[data-ci-action]');if(!control||control.disabled)return;void action(control.dataset.ciAction,control.dataset.value).catch(error=>{if(error.name!=='AbortError'){state.error=error.message;paintConnection();paintForm();toast(error.message);}});},{signal});
+    const own=epoch;mountingWork=true;
+    void workSession.mount(host).then(async()=>{if(own!==epoch)return;if(!editorRestored&&workSession.hasCurrent()){applyingWork=true;try{await editor.restoreState(saved?.editor);editorRestored=true;editorStarted=editor.getSessionState().hasSource;}finally{applyingWork=false;}}if(own!==epoch)return;mountingWork=false;return refresh();}).catch(issue=>{if(own!==epoch||issue.name==='AbortError')return;mountingWork=false;state.error=issue.message;paintConnection();toast(issue.message);void refresh();});
+    nextPollAt=Date.now()+pollMs;
+    timer=setInterval(async()=>{if(document.hidden||mountingWork)return;const live=state.jobs.some(active)||imageJobBasePreview(state.selected,composerJobEnvironment(state,state.selectedId));const inspect=Date.now()>=nextPollAt;if(!live&&!inspect)return;if(inspect){nextPollAt=Date.now()+pollMs;await checkLiveEnvironment();}const own=epoch;if(state.starting){try{const result=await api(path('/runtime'));const runtime=result.runtime||result;if(['failed','stopped','running'].includes(runtime.state)){if(runtime.state!=='running')state.starting=false;await refresh();}}catch{if(own===epoch){state.starting=false;paintConnection();}}}else if(workSession.hasCurrent())void poll();},Math.min(pollMs,livePollMs));timer.unref?.();
   }
-  return {render,mount,unmount,openImage(value){if(!value||!(typeof value.assetId==='string'||typeof value.sourceId==='string'||typeof value.promptId==='string'&&Number.isInteger(value.fileIndex)))return false;pendingImage={...value};navigate('composer','image');if(host&&pendingImage)beginImageEdit(pendingImage);return true;},openPrompt(value){if(typeof value?.text!=='string'||!value.text.trim())return false;editorVisible=false;cleanupUndo=null;state.draft.prompt=value.text.slice(0,262144);if(typeof value.negativePrompt==='string')state.draft.negativePrompt=value.negativePrompt.slice(0,262144);persist();navigate('composer','image');paintEditorMode();toast(tr('imported'));return true;}};
+  return {render,mount,unmount,openImage(value){
+    if(!value||!(typeof value.assetId==='string'||typeof value.sourceId==='string'||typeof value.promptId==='string'&&Number.isInteger(value.fileIndex)&&value.fileIndex>=0))return false;
+    if(!workSession.hasCurrent()){pendingEntry={kind:'image',value:{...value}};navigate('composer','image');loadPendingEntry();return true;}
+    const session=editor.getSessionState();
+    if(resolveSourceConfirmation||sourceOpening||!session.canChangeSource){toast(tr('editSourceBusy'));return false;}
+    sourcePicker.cancelPendingRead();
+    pendingImage={...value};pendingNeedsConfirmation=session.dirty;choosingSource=true;editorVisible=true;editSourceError='';
+    navigate('composer','image');paintEditorMode();if(host)void loadPendingImage();return true;
+  },openPrompt(value){if(typeof value?.text!=='string'||!value.text.trim())return false;if(!workSession.hasCurrent()){pendingEntry={kind:'prompt',value:{...value}};navigate('composer','image');loadPendingEntry();return true;}remix.setGenerationProof(null);setEditorMode(false);cleanupUndo=null;state.draft.prompt=value.text.slice(0,262144);if(typeof value.negativePrompt==='string')state.draft.negativePrompt=value.negativePrompt.slice(0,262144);persist();updatePromptFields();navigate('composer','image');paintEditorMode();toast(tr('imported'));return true;}};
 }

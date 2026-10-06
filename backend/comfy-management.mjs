@@ -5,9 +5,20 @@ import { join, resolve, relative, isAbsolute, dirname, basename, sep } from 'nod
 import { randomUUID, createHash } from 'node:crypto';
 import { createConnection } from 'node:net';
 import { createComfyManagerOperations } from './comfy-manager-operations.mjs';
+import { createComfyManagementHttpHandler } from './comfy-management-http.mjs';
+import { createComfyManagementMcpHttpHandler } from './comfy-management-mcp-http.mjs';
+import { createComfyMaintenanceMcpHttpHandler } from './comfy-maintenance-mcp-http.mjs';
+import { createComfyMaintenanceOperations } from './comfy-maintenance-operations.mjs';
+import { installBase, directoryIdentity, assertInstallAvailable, verifyInstallBase, verifyContainedUnlinkedPath } from './comfy-maintenance-paths.mjs';
+import { reviewComfyNodeMove, verifyComfyNodeMove } from './comfy-maintenance-moves.mjs';
 import { parseGitStatus } from './comfy-git-state.mjs';
 import { runComfyCommand } from './comfy-command.mjs';
 import { verifyComfyDependencies } from './comfy-dependency-check.mjs';
+import { createAtomicStateStore } from './atomic-state-store.mjs';
+import { createComfyDiagnosticRunner } from './comfy-diagnostic-runner.mjs';
+import { createComfyDiagnosticOperations } from './comfy-diagnostic-operations.mjs';
+import { createComfyDiagnosticHttpHandler } from './comfy-diagnostic-http.mjs';
+import { ensureRecoveryDirectory, moveRecoveryTree, plainRecoveryPath } from './comfy-recovery-storage.mjs';
 
 const exec = promisify(execFile), fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const inside = (root, path) => { const diff = relative(root, path); return diff && !isAbsolute(diff) && diff !== '..' && !diff.startsWith('..' + sep); };
@@ -32,21 +43,6 @@ const git = async (cwd, args, timeout = 30_000) => {
 };
 async function directory(path) { const resolved = await realpath(path).catch(() => { throw fail(404, 'The installation folder is unavailable.'); }); if (!(await stat(resolved)).isDirectory()) throw fail(400, 'Choose a folder.'); return resolved; }
 async function rootFor(env) { if (!env.root) throw fail(400, 'Set the installation folder in Launcher.'); const root = await directory(env.root); if (!(await stat(join(root, 'main.py')).catch(() => null))?.isFile()) throw fail(400, 'The installation does not contain main.py.'); return root; }
-async function installBase(root) {
-  const path = join(root, 'custom_nodes'), info = await lstat(path).catch(() => null);
-  if (!info?.isDirectory() || info.isSymbolicLink()) throw fail(409, 'The registered custom_nodes folder must be an existing, unlinked folder.');
-  const base = await directory(path); if (!inside(root, base)) throw fail(409, 'The custom_nodes folder is outside this installation.'); return base;
-}
-async function directoryIdentity(path) { const info = await lstat(path); if (!info.isDirectory() || info.isSymbolicLink()) throw fail(409, 'The custom_nodes folder changed after review.'); return `${path}:${info.dev}:${info.ino}:${info.birthtimeMs}`; }
-async function assertInstallAvailable(base, name) {
-  const disabled = join(base, '.disabled'), disabledInfo = await lstat(disabled).catch(() => null);
-  const names = [...await readdir(base), ...(disabledInfo?.isDirectory() && !disabledInfo.isSymbolicLink() ? await readdir(disabled) : [])];
-  if (names.some(item => item.replace(/\.disabled$/i, '').toLowerCase() === name.toLowerCase())) throw fail(409, 'A package already uses that name (including disabled packages).');
-}
-async function verifyInstallBase(plan) {
-  if (await installBase(plan.root) !== plan.installBase || await directoryIdentity(plan.installBase) !== plan.installBaseProof || join(plan.installBase, plan.name) !== plan.destination) throw fail(409, 'The custom_nodes folder changed after review. Review again.');
-  await assertInstallAvailable(plan.installBase, plan.name);
-}
 async function pythonFor(env, root) {
   const candidate = env.python || join(root, 'venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
   const python = await realpath(candidate).catch(() => { throw fail(400, 'Set the full path to the ComfyUI Python executable in Launcher.'); }); if (!(await stat(python)).isFile()) throw fail(400, 'Python executable is unavailable.'); return resolve(candidate);
@@ -91,18 +87,57 @@ async function terminateOwned(child) {
   else { try { process.kill(-child.pid, 'SIGTERM'); } catch { child.kill('SIGTERM'); } }
 }
 
-export async function createComfyManagement({ dir, getEnv, saveEnvironments, log, isEnvironmentBusy = () => false, getEnvironmentActivity = null, fetchImpl = fetch, createOperations = createComfyManagerOperations, onActivity = () => {} }) {
+export async function createComfyManagement({ dir, recoveryDir = null, getEnv, saveEnvironments, log, isEnvironmentBusy = () => false, getEnvironmentActivity = null, fetchImpl = fetch, createOperations = createComfyManagerOperations, onActivity = () => {},
+  commandRunner = runComfyCommand, createStateStore = createAtomicStateStore }) {
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(event);}catch{ /* Logging cannot block the operation. */ }};
   const path = join(dir, 'management.json'); let saved;
+  const recoveryBaseFor = env => recoveryDir ? join(resolve(recoveryDir), createHash('sha256').update(env.id).digest('hex').slice(0, 20)) : join(env.root, 'awiw-backups');
   try { saved = JSON.parse(await readFile(path, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; saved = { jobs: [] }; }
-  const jobs = saved.jobs || [], sessions = saved.sessions || [], commands = saved.commands || []; for (const job of jobs) if (['running', 'queued'].includes(job.status)) { job.status = 'interrupted'; job.error = 'AWIW stopped before this action finished. Inspect the recorded target before retrying.'; } for (const session of sessions) if (session.status === 'running') session.status = 'interrupted';
-  const plans = new Map(), processes = new Map(), children = new Map(), tasks = new Set(), locks = new Set(), inspections = new Set(); let chain = Promise.resolve();
-  const persist = () => { const json = JSON.stringify({ jobs: jobs.slice(-100), sessions: sessions.slice(-30), commands }, null, 2); chain = chain.then(async () => { await writeFile(path + '.tmp', json); await rename(path + '.tmp', path); for(const job of JSON.parse(json).jobs)onActivity({kind:'comfy-job',data:job}); }); return chain; };
-  const publicJob = job => ({ ...job, output: (job.output || '').slice(-60_000) });
+  const jobs = saved.jobs || [], sessions = saved.sessions || [], commands = saved.commands || [];
+  const stateStore = createStateStore({
+    path,
+    initialState: { jobs: jobs.slice(-100), sessions: sessions.slice(-30), commands },
+    records: state => state.jobs,
+    onRecordCommitted: job => onActivity({ kind: 'comfy-job', data: job }),
+  });
+  for (const job of jobs) if (['running', 'queued'].includes(job.status)) { job.status = 'interrupted'; job.error = 'AWIW stopped before this action finished. Inspect the recorded target before retrying.'; }
+  for (const session of sessions) if (session.status === 'running') session.status = 'interrupted';
+  const plans = new Map(), processes = new Map(), children = new Map(), tasks = new Set(), locks = new Set(), inspections = new Set();
+  const activeCalls = new Set(), processFinishes = new Set();
+  let closed = false, closing = null;
+  const persist = () => stateStore.save({ jobs: jobs.slice(-100), sessions: sessions.slice(-30), commands });
+  function trackTask(task, environmentId) {
+    tasks.add(task);
+    void task.finally(() => tasks.delete(task)).catch(error => log(environmentId, 'error', `Could not save the environment action: ${error.message}`));
+  }
+  const publicJob = job => structuredClone({ ...job, output: (job.output || '').slice(-60_000) });
+  function environmentJobs(env, options) {
+    if (options.includeCompletedOutput !== undefined && typeof options.includeCompletedOutput !== 'boolean') throw fail(400, 'Invalid completed output option.');
+    return jobs.filter(job => job.environmentId === env.id).slice(-40).map(job => {
+      const result = publicJob(job);
+      if (options.includeCompletedOutput === false && !['queued', 'running'].includes(job.status)) delete result.output;
+      return result;
+    });
+  }
+  async function removeUnstartedJob(job) {
+    if (!job) return;
+    const index = jobs.indexOf(job); if (index >= 0) jobs.splice(index, 1);
+    // Another admitted save may have observed this queued record. Correct it
+    // best-effort as well as removing it from memory; no process has started.
+    try { await persist(); } catch (error) { log(job.environmentId, 'error', `Could not save the rejected environment action: ${error.message}`); }
+  }
   const outputPublished=new Map();
-  const append = (job, text) => { job.output = (job.output + text).slice(-100_000);if(Date.now()-(outputPublished.get(job.id)||0)>=1000){outputPublished.set(job.id,Date.now());job.observedAt=new Date().toISOString();onActivity({kind:'comfy-job',data:job});} };
-  const runCommand = (job, executable, args, cwd, options) => runComfyCommand(job, executable, args, cwd, { ...options, append, children, terminate: terminateOwned });
-  const operations = createOperations({ git, repoInfo, repositoryUrl, rootFor, pythonFor, packagePath, fingerprint, treeSize, fetchImpl, runCommand, append, persist });
+  const append = (job, text) => {
+    if ((job.output || '').length + String(text).length > 100_000) job.outputTruncated = true;
+    job.output = (job.output + text).slice(-100_000);
+    if (Date.now() - (outputPublished.get(job.id) || 0) >= 1000) {
+      outputPublished.set(job.id, Date.now());
+      job.observedAt = new Date().toISOString();
+      onActivity({ kind: 'comfy-job', data: job });
+    }
+  };
+  const runCommand = (job, executable, args, cwd, options) => commandRunner(job, executable, args, cwd, { ...options, append, children, terminate: terminateOwned });
+  const operations = createOperations({ git, repoInfo, repositoryUrl, rootFor, pythonFor, packagePath, fingerprint, treeSize, fetchImpl, runCommand, append, persist, recoveryBaseFor });
   const targetInfo = env => operations.inventory(env);
   const extended = kind => ['core-update', 'nodes-update', 'git-update', 'node-registry-install'].includes(kind);
   const updatePreview = kind => ['core-update', 'nodes-update', 'git-update'].includes(kind);
@@ -124,12 +159,17 @@ export async function createComfyManagement({ dir, getEnv, saveEnvironments, log
     // a port. Only probe when no known operation already prevents applying.
     return state.blocker ? state : operation(env, { externalListening: await listening(env) });
   }
+  async function verifyDependencyLocation(env, plan, { python = true } = {}) {
+    if (await rootFor(env) !== plan.root || await directoryIdentity(plan.root) !== plan.dependencyRootProof) throw fail(409, 'The dependency installation root changed after review.');
+    await verifyContainedUnlinkedPath(plan.root, plan.venv);
+    if (python) await verifyContainedUnlinkedPath(plan.venv, dirname(plan.python));
+  }
   const blocked = blocker => Object.assign(fail(409, blocker.message), { code: blocker.code, blocker });
-  async function review(env, body) {
+  async function review(env, body, validate) {
     const state = operation(env);
     if (state.blocker && (!updatePreview(body.kind) || !state.canReview)) throw blocked(state.blocker);
     inspections.add(env.id);
-    try { return await prepareReview(env, body); } finally { inspections.delete(env.id); }
+    try { if (validate) await validate(); return await prepareReview(env, body); } finally { inspections.delete(env.id); }
   }
   async function prepareReview(env, body) {
     const kind = body.kind, allowed = ['launch', 'node-enable', 'node-disable', 'node-remove', 'node-restore', 'node-git-install', 'node-local-install', 'node-dependencies', 'git-update', 'install', 'core-update', 'nodes-update', 'node-registry-install'];
@@ -147,7 +187,7 @@ export async function createComfyManagement({ dir, getEnv, saveEnvironments, log
       plan.commands = [['git', 'clone', repository, target], [python, '-m', 'venv', join(target, 'venv')], ['venv Python', '-m', 'pip', 'install', '--index-url', profile.index, 'torch', 'torchvision', 'torchaudio'], ['venv Python', '-m', 'pip', 'install', '-r', join(target, 'requirements.txt')]];
       plan.warnings.push('Downloads ComfyUI and Python packages and executes package build/install code. The chosen runtime must match your hardware and installed driver. A failed installation is retained for inspection; existing installations are never overwritten.');
     } else {
-      const root = await rootFor(env); plan.root = root;
+      const root = await rootFor(env); plan.root = root; plan.recoveryBase = recoveryBaseFor({ ...env, root });
       if (extended(kind)) {
         const occupied = await listening(env);
         if (occupied && !updatePreview(kind)) throw fail(409, 'Stop the ComfyUI environment before changing its installation.');
@@ -168,10 +208,14 @@ export async function createComfyManagement({ dir, getEnv, saveEnvironments, log
           const disabled = body.name.startsWith('.disabled/') || body.name.endsWith('.disabled');
           if (kind === 'node-enable' && !disabled) throw fail(409, 'This node is already enabled.');
           if (kind === 'node-disable' && disabled) throw fail(409, 'This node is already disabled.');
-          plan.destination = kind === 'node-remove' ? join(root, 'awiw-backups', 'custom-nodes', plan.id, body.name) : kind === 'node-enable' ? join(root, 'custom_nodes', basename(body.name).replace(/\.disabled$/, '')) : target + '.disabled';
+          plan.destination = kind === 'node-remove' ? join(plan.recoveryBase, 'custom-nodes', plan.id, body.name) : kind === 'node-enable' ? join(root, 'custom_nodes', basename(body.name).replace(/\.disabled$/, '')) : target + '.disabled';
           if (await exists(plan.destination)) throw fail(409, 'The destination already exists.'); plan.warnings.push(kind === 'node-remove' ? 'The package is moved to a recoverable backup folder. Models and Python packages are preserved.' : 'This changes the package folder name. Restart ComfyUI to reload its node catalog.');
         } else if (kind === 'node-restore') {
-          const receipt = jobs.find(j => j.id === body.jobId && j.environmentId === env.id && j.kind === 'node-remove' && j.status === 'complete'); if (!receipt?.backup || !inside(join(root, 'awiw-backups', 'custom-nodes'), receipt.backup)) throw fail(404, 'A matching node-removal backup was not found.');
+          const receipt = jobs.find(j => j.id === body.jobId && j.environmentId === env.id && j.kind === 'node-remove' && j.status === 'complete');
+          const bases = [join(plan.recoveryBase, 'custom-nodes'), join(root, 'awiw-backups', 'custom-nodes')];
+          plan.restoreBase = receipt?.backup && bases.find(base => inside(base, receipt.backup));
+          if (!plan.restoreBase) throw fail(404, 'A matching node-removal backup was not found.');
+          await plainRecoveryPath(plan.restoreBase);
           plan.target = await realpath(receipt.backup); plan.targetProof = await fingerprint(plan.target); plan.destination = join(root, 'custom_nodes', nodeName(receipt.name)); if (await exists(plan.destination)) throw fail(409, 'A package already uses that name.'); plan.name = receipt.name; plan.description = `Restore ${receipt.name}`;
         } else if (kind === 'node-git-install' || kind === 'node-local-install') {
           const base = await installBase(root);
@@ -187,6 +231,8 @@ export async function createComfyManagement({ dir, getEnv, saveEnvironments, log
           plan.requirements = await dependencyManifest(plan.target); plan.python = await pythonFor(env, root);
           plan.venv = await directory(dirname(dirname(plan.python)));
           if (!inside(root, plan.venv) || !await exists(join(plan.venv, 'pyvenv.cfg'))) throw fail(409, 'Dependency installation requires a dedicated virtual environment inside the ComfyUI folder so it can be backed up and restored.');
+          plan.dependencyRootProof = await directoryIdentity(root);
+          await verifyDependencyLocation(env, plan);
           plan.venvProof = await fingerprint(plan.venv); const size = await treeSize(plan.venv); plan.venvDigest = size.digest; plan.backupBytes = size.bytes; plan.backupFiles = size.files;
           plan.description = `Install reviewed requirements for ${body.name || 'ComfyUI Core'}`; plan.name = body.name || 'ComfyUI Core';
           plan.commands = [[plan.python, '-I', '-m', 'pip', '--isolated', 'check'], [plan.python, '-I', '-m', 'pip', '--isolated', 'install', '-r', join(plan.target, 'requirements.txt')], [plan.python, '-I', '-m', 'pip', '--isolated', 'check']];
@@ -205,6 +251,7 @@ export async function createComfyManagement({ dir, getEnv, saveEnvironments, log
         }
       }
     }
+    if (['node-enable', 'node-disable', 'node-remove', 'node-restore'].includes(plan.kind)) await reviewComfyNodeMove(plan);
     plans.set(plan.id, plan); return plan;
   }
   async function apply(env, id) {
@@ -217,12 +264,15 @@ export async function createComfyManagement({ dir, getEnv, saveEnvironments, log
     if (plan.kind !== 'install' && await rootFor(env) !== plan.root) throw fail(409, 'The installation folder changed after review.');
     if (await listening(env)) throw blocked({ kind: 'runtime', code: 'runtime_running', message: 'The configured address is in use. Stop ComfyUI before applying this action.' });
     if (plan.targetProof && await fingerprint(plan.target) !== plan.targetProof) throw fail(409, 'The target changed after review. Review again.');
+    if (plan.moveBase) await verifyComfyNodeMove(plan, await rootFor(env));
+    if (plan.kind === 'node-dependencies') await verifyDependencyLocation(env, plan);
     if (plan.installBase) await verifyInstallBase(plan);
     if (plan.destination && await exists(plan.destination)) throw fail(409, 'The destination now exists. Review again.');
     if (plan.kind === 'install' && await exists(plan.target)) throw fail(409, 'The installation destination now exists.');
+    job = { id: randomUUID(), planId: plan.id, environmentId: env.id, kind: plan.kind, name: plan.name || plan.description, status: 'queued', target: plan.target || plan.destination || plan.root, canCancel: ['install', 'node-dependencies', 'core-update', 'nodes-update', 'git-update', 'node-registry-install'].includes(plan.kind), startedAt: new Date().toISOString(), output: '', nodeNames:(plan.targets||[]).map(target=>target.name).filter(Boolean),commands: plan.commands,
+      ...(plan.maintenance ? { maintenance: structuredClone(plan.maintenance) } : {}) }; jobs.push(job); await persist();
     plans.delete(id);
-    job = { id: randomUUID(), planId: plan.id, environmentId: env.id, kind: plan.kind, name: plan.name || plan.description, status: 'queued', target: plan.target || plan.destination || plan.root, canCancel: ['install', 'node-dependencies', 'core-update', 'nodes-update', 'git-update', 'node-registry-install'].includes(plan.kind), startedAt: new Date().toISOString(), output: '', nodeNames:(plan.targets||[]).map(target=>target.name).filter(Boolean),commands: plan.commands }; jobs.push(job); await persist();
-    } catch (error) { locks.delete(env.id); throw error; }
+    } catch (error) { try { await removeUnstartedJob(job); } finally { locks.delete(env.id); } throw error; }
     let dependenciesMutated = false;
     const task = (async () => {
       try {
@@ -230,28 +280,57 @@ export async function createComfyManagement({ dir, getEnv, saveEnvironments, log
         if (plan.kind === 'launch') {
           const args = plan.commands[0].slice(1), child = spawn(plan.python, args, { cwd: plan.root, windowsHide: true, shell: false, detached: process.platform !== 'win32', env: { ...process.env, PYTHONUNBUFFERED: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
           await new Promise((resolveSpawn, reject) => { child.once('spawn', resolveSpawn); child.once('error', reject); });
-          job.pid = child.pid; processes.set(env.id, { child, job }); child.stdout.on('data', data => append(job, data.toString())); child.stderr.on('data', data => append(job, data.toString()));
-          child.once('close', code => { job.exitCode = code; job.status = code === 0 || job.stopRequested ? 'stopped' : 'failed'; job.finishedAt = new Date().toISOString(); processes.delete(env.id); void persist(); });
+          job.pid = child.pid;
+          let resolveDone, rejectDone;
+          const done = new Promise((resolve, reject) => { resolveDone = resolve; rejectDone = reject; });
+          const owned = { child, job, done };
+          processes.set(env.id, owned);
+          processFinishes.add(done);
+          void done.finally(() => processFinishes.delete(done)).catch(error => log(env.id, 'error', `Could not save the finished environment action: ${error.message}`));
+          child.stdout.on('data', data => append(job, data.toString())); child.stderr.on('data', data => append(job, data.toString()));
+          child.once('close', code => {
+            job.exitCode = code; job.status = code === 0 || job.stopRequested ? 'stopped' : 'failed'; job.finishedAt = new Date().toISOString();
+            if (processes.get(env.id) === owned) processes.delete(env.id);
+            persist().then(resolveDone, rejectDone);
+          });
           job.status = 'running'; log(env.id, 'runtime', 'ComfyUI process started by AWIW.', { pid: child.pid }); return;
         }
         if (extended(plan.kind)) await operations.execute(env, plan, job);
         else if (['node-enable', 'node-disable', 'node-remove', 'node-restore'].includes(plan.kind)) {
+          await verifyComfyNodeMove(plan, await rootFor(env));
           if (plan.targetProof !== await fingerprint(plan.target)) throw fail(409, 'The package changed before the operation.');
-          await mkdir(dirname(plan.destination), { recursive: true }); await rename(plan.target, plan.destination); job.backup = plan.kind === 'node-remove' ? plan.destination : null; job.name = plan.name; append(job, `Moved ${plan.target}\nto ${plan.destination}\n`);
+          await mkdir(dirname(plan.destination), { recursive: true });
+          await verifyComfyNodeMove(plan, await rootFor(env));
+          await moveRecoveryTree({ sourceRoot: plan.kind === 'node-restore' ? plan.restoreBase : plan.root, source: plan.target,
+            destinationRoot: plan.kind === 'node-remove' ? plan.recoveryBase : plan.root, destination: plan.destination,
+            guard: async () => { if (await rootFor(env) !== plan.root || await directoryIdentity(plan.moveBase) !== plan.moveBaseProof) throw fail(409, 'The installation changed during the node operation.'); } });
+          job.backup = plan.kind === 'node-remove' ? plan.destination : null; job.name = plan.name; append(job, `Moved ${plan.target}\nto ${plan.destination}\n`);
         } else if (['node-git-install', 'node-local-install'].includes(plan.kind)) {
-          const staging = join(plan.root, 'awiw-backups', 'staging', plan.id); await mkdir(staging, { recursive: true });
+          const staging = join(plan.recoveryBase, 'staging', plan.id); await ensureRecoveryDirectory(staging);
           if (plan.kind === 'node-git-install') { await git(staging, ['init']); await git(staging, ['remote', 'add', 'origin', plan.repository]); await git(staging, ['fetch', '--depth=1', 'origin', plan.branch], 120_000); if (await git(staging, ['rev-parse', 'FETCH_HEAD']) !== plan.commit) throw fail(409, 'The repository changed after review. Review its new revision before installing.'); await git(staging, ['checkout', '-b', plan.branch, plan.commit]); await git(staging, ['branch', '--set-upstream-to=origin/' + plan.branch, plan.branch]); }
           else { const now = await manifest(plan.source); if (now.hash !== plan.sourceHash) throw fail(409, 'The source files changed after review.'); for (const rel of now.files) { const target = join(staging, rel); if (!inside(staging, target)) throw fail(409, 'Invalid package path.'); await mkdir(dirname(target), { recursive: true }); await copyFile(join(plan.source, rel), target); } }
-          await verifyInstallBase(plan); if (await exists(plan.destination)) throw fail(409, 'The destination appeared while installing.'); await rename(staging, plan.destination); append(job, `Installed package source at ${plan.destination}\nDependency installation and install.py were not run.\n`);
+          await verifyInstallBase(plan); if (await exists(plan.destination)) throw fail(409, 'The destination appeared while installing.');
+          await moveRecoveryTree({ sourceRoot: plan.recoveryBase, source: staging, destinationRoot: plan.root, destination: plan.destination,
+            guard: async () => { if (await rootFor(env) !== plan.root || await directoryIdentity(plan.installBase) !== plan.installBaseProof) throw fail(409, 'The installation changed during package publication.'); } });
+          append(job, `Installed package source at ${plan.destination}\nDependency installation and install.py were not run.\n`);
         } else if (plan.kind === 'node-dependencies') {
+          await verifyDependencyLocation(env, plan);
           const now = await dependencyManifest(plan.target); if (JSON.stringify(now) !== JSON.stringify(plan.requirements) || await fingerprint(plan.venv) !== plan.venvProof || (await treeSize(plan.venv)).digest !== plan.venvDigest) throw fail(409, 'The reviewed requirements or Python environment changed.');
-          const backupRoot = join(plan.root, 'awiw-backups', 'python', plan.id); await mkdir(backupRoot, { recursive: true }); job.backup = join(backupRoot, 'environment'); job.recovery = 'copying'; await persist();
+          const backupRoot = join(plan.recoveryBase, 'python', plan.id);
+          await ensureRecoveryDirectory(plan.recoveryBase);
+          await verifyContainedUnlinkedPath(plan.recoveryBase, backupRoot, { allowMissing: true });
+          await mkdir(backupRoot, { recursive: true }); job.backup = join(backupRoot, 'environment'); job.recovery = 'copying'; await persist();
+          await verifyDependencyLocation(env, plan);
+          await verifyContainedUnlinkedPath(plan.recoveryBase, backupRoot);
           await cp(plan.venv, job.backup, { recursive: true, dereference: false, preserveTimestamps: true, errorOnExist: true, force: false }); job.recovery = 'ready'; await persist();
           if (job.cancelRequested) throw fail(409, 'The action was canceled.');
           if (JSON.stringify(await dependencyManifest(plan.target)) !== JSON.stringify(plan.requirements)) throw fail(409, 'Requirements changed while the recovery copy was being created.');
+          await verifyDependencyLocation(env, plan);
           await verifyComfyDependencies({ plan, job, phase: 'before', runCommand, append, persist });
           job.stage = 'installing-package'; dependenciesMutated = true; await persist();
+          await verifyDependencyLocation(env, plan);
           await runCommand(job, plan.python, ['-I', '-m', 'pip', '--isolated', 'install', '-r', join(plan.target, 'requirements.txt')], plan.root);
+          await verifyDependencyLocation(env, plan);
           await verifyComfyDependencies({ plan, job, phase: 'after', runCommand, append, persist }); job.recovery = 'retained'; delete job.stage;
         } else if (plan.kind === 'git-update') {
           const now = await repoInfo(plan.target); if (now.dirty || now.head !== plan.head || now.branch !== plan.branch) throw fail(409, 'The repository changed after review.');
@@ -270,27 +349,37 @@ export async function createComfyManagement({ dir, getEnv, saveEnvironments, log
         if (plan.kind === 'node-dependencies' && job.recovery === 'ready' && !dependenciesMutated) job.recovery = 'not-needed';
         if (plan.kind === 'node-dependencies' && job.recovery === 'ready' && dependenciesMutated) {
           job.stage = 'restoring';
-          try { const failed = join(dirname(job.backup), 'failed-environment'); if (!inside(plan.root, plan.venv) || !inside(plan.root, failed)) throw fail(409, 'Recovery target is outside the installation.'); await rename(plan.venv, failed); await rename(job.backup, plan.venv); job.recovery = 'restored'; job.backup = failed; append(job, 'Restored the Python environment from its recovery copy.\n'); }
+          try {
+            const failed = join(dirname(job.backup), 'failed-environment'); if (!inside(plan.root, plan.venv) || !inside(plan.recoveryBase, failed)) throw fail(409, 'Recovery target is outside its approved storage.');
+            await verifyDependencyLocation(env, plan, { python: false });
+            await verifyContainedUnlinkedPath(plan.recoveryBase, job.backup);
+            await verifyContainedUnlinkedPath(plan.recoveryBase, failed, { allowMissing: true });
+            if (await exists(failed)) throw fail(409, 'The environment recovery destination is occupied.');
+            const guard = async () => { if (await rootFor(env) !== plan.root) throw fail(409, 'The installation changed during environment recovery.'); };
+            await moveRecoveryTree({ sourceRoot: plan.root, source: plan.venv, destinationRoot: plan.recoveryBase, destination: failed, guard });
+            await moveRecoveryTree({ sourceRoot: plan.recoveryBase, source: job.backup, destinationRoot: plan.root, destination: plan.venv, guard });
+            job.recovery = 'restored'; job.backup = failed; append(job, 'Restored the Python environment from its recovery copy.\n');
+          }
           catch (recoveryError) { job.recovery = 'blocked'; job.error += ` Recovery requires attention: ${recoveryError.message}`; }
         }
         job.status = terminalStatus; job.finishedAt = new Date().toISOString(); delete job.stage;
         log(env.id, 'error', job.error);
       }
       finally { locks.delete(env.id); await persist(); }
-    })(); tasks.add(task); void task.finally(() => tasks.delete(task));
+    })(); trackTask(task, env.id);
     return publicJob(job);
   }
+  const diagnosticRunner = createComfyDiagnosticRunner({
+    jobs, locks, inspections, getEnv,
+    isEnvironmentBusy: id => processes.has(id) || isEnvironmentBusy(id), rootFor, pythonFor,
+    persist, removeUnstartedJob, runCommand, trackTask, isClosing: () => closed,
+  });
   async function diagnostic(env, body) {
-    const commands = { python: ['--version'], dependencies: ['-m', 'pip', 'check'], packages: ['-m', 'pip', 'list', '--format=json'], torch: ['-c', 'import json,torch; print(json.dumps({"version":torch.__version__,"cuda":torch.version.cuda,"available":torch.cuda.is_available(),"devices":torch.cuda.device_count()}))'] };
-    const args = commands[body.helper]; if (!args) throw fail(400, 'Choose a supported diagnostic.'); if (locks.has(env.id) || inspections.has(env.id) || isEnvironmentBusy(env.id)) throw fail(409, 'Another environment action is running.');
-    locks.add(env.id); let root, python, job;
-    try { root = await rootFor(env); python = await pythonFor(env, root); job = { id: randomUUID(), environmentId: env.id, kind: 'diagnostic', name: body.helper, status: 'running', target: root, canCancel: true, startedAt: new Date().toISOString(), output: '' }; jobs.push(job); await persist(); }
-    catch (error) { locks.delete(env.id); throw error; }
-    const task = runCommand(job, python, args, root, { timeout: 120_000 }).then(() => { job.status = 'complete'; }, error => { job.status = job.cancelRequested ? 'canceled' : 'failed'; job.error = error.message; }).finally(async () => { locks.delete(env.id); job.finishedAt = new Date().toISOString(); await persist(); }); tasks.add(task); void task.finally(() => tasks.delete(task)); return publicJob(job);
+    return publicJob((await diagnosticRunner(env, body)).job);
   }
   async function consoleAction(env, body) {
     const action = body.action;
-    if (action === 'create') { const root = await rootFor(env); const session = { id: randomUUID(), environmentId: env.id, title: String(body.title || `Console ${sessions.filter(s => s.environmentId === env.id).length + 1}`).slice(0, 100), root, status: 'ready', createdAt: new Date().toISOString(), jobIds: [] }; sessions.push(session); await persist(); return session; }
+    if (action === 'create') { const root = await rootFor(env); const session = { id: randomUUID(), environmentId: env.id, title: String(body.title || `Console ${sessions.filter(s => s.environmentId === env.id).length + 1}`).slice(0, 100), root, status: 'ready', createdAt: new Date().toISOString(), jobIds: [] }; sessions.push(session); try { await persist(); } catch (error) { sessions.splice(sessions.indexOf(session), 1); throw error; } return session; }
     if (action === 'save-command') { const command = String(body.command || '').trim(); parseConsoleCommand(command); const item = { id: randomUUID(), environmentId: env.id, name: String(body.name || command).slice(0, 100), command }; commands.push(item); if (commands.length > 100) commands.shift(); await persist(); return item; }
     if (action === 'delete-command') { const index = commands.findIndex(c => c.id === body.id && c.environmentId === env.id); if (index < 0) throw fail(404, 'Saved command not found.'); commands.splice(index, 1); await persist(); return { removed: true }; }
     const session = sessions.find(s => s.id === body.sessionId && s.environmentId === env.id); if (!session) throw fail(404, 'Console session not found.');
@@ -303,6 +392,7 @@ export async function createComfyManagement({ dir, getEnv, saveEnvironments, log
     if (session.status === 'ended' || session.status === 'running') throw fail(409, 'This console is not ready for another command.');
     if (locks.has(env.id) || inspections.has(env.id) || isEnvironmentBusy(env.id)) throw fail(409, 'Another operation is using this environment.');
     locks.add(env.id); let root, executable, args, job;
+    const previousStatus = session.status, previousActiveJobId = session.activeJobId;
     try {
     root = await rootFor(env); if (root !== session.root) throw fail(409, 'The installation changed. Create a new console session.');
     const argv = parseConsoleCommand(body.command), python = await pythonFor(env, root); executable = argv.shift(); args = argv;
@@ -312,31 +402,115 @@ export async function createComfyManagement({ dir, getEnv, saveEnvironments, log
     // Nothing from workflow metadata, registry descriptions, or package README is executed.
     job = { id: randomUUID(), environmentId: env.id, kind: 'console', name: String(body.command).slice(0, 140), status: 'running', target: root, sessionId: session.id, canCancel: true, startedAt: new Date().toISOString(), output: '' };
     jobs.push(job); session.status = 'running'; session.activeJobId = job.id; session.jobIds.push(job.id); await persist();
-    } catch (error) { locks.delete(env.id); throw error; }
-    const task = runCommand(job, executable, args, root, { timeout: 60 * 60_000 }).then(() => { job.status = 'complete'; }, error => { job.status = job.cancelRequested ? 'canceled' : 'failed'; job.error = error.message; }).finally(async () => { locks.delete(env.id); job.finishedAt = new Date().toISOString(); if (session.status !== 'ended') session.status = 'ready'; delete session.activeJobId; await persist(); }); tasks.add(task); void task.finally(() => tasks.delete(task)); return session;
-  }
-  async function handle({ method, path, body = {} }) {
-    const detail = path.match(/^\/api\/comfy\/environments\/([^/]+)\/registry\/([^/]+)\/versions(?:\/([^/]+))?$/);
-    if (detail && method === 'GET') { getEnv(detail[1]); return { data: await operations.registry(decodeURIComponent(detail[2]), detail[3] ? decodeURIComponent(detail[3]) : undefined) }; }
-    const match = path.match(/^\/api\/comfy\/environments\/([^/]+)\/(management|jobs|review|apply|stop|diagnostic|registry|update-check|cancel-job|console)$/); if (!match) return null;
-    const env = getEnv(match[1]), action = match[2];
-    if (action === 'management' && method === 'GET') { const data = env.root ? await targetInfo(env) : { root: '', nodes: [], core: null }, state = await liveOperation(env); return { data: { ...data, operation: state, runtime: state.runtime, jobs: jobs.filter(j => j.environmentId === env.id).slice(-40).map(publicJob) } }; }
-    if (action === 'update-check' && method === 'POST') {
-      const state = operation(env); if (!state.canReview) throw blocked(state.blocker);
-      inspections.add(env.id); try { return { data: await operations.check(env) }; } finally { inspections.delete(env.id); }
+    } catch (error) {
+      if (job) {
+        session.jobIds = session.jobIds.filter(id => id !== job.id);
+        if (session.activeJobId === job.id) {
+          if (previousActiveJobId === undefined) delete session.activeJobId; else session.activeJobId = previousActiveJobId;
+          if (session.status === 'running') session.status = previousStatus;
+        }
+      }
+      try { await removeUnstartedJob(job); } finally { locks.delete(env.id); }
+      throw error;
     }
-    if (action === 'jobs' && method === 'GET') { const state = await liveOperation(env); return { data: { operation: state, runtime: state.runtime, jobs: jobs.filter(j => j.environmentId === env.id).slice(-40).map(publicJob) } }; }
-    if (action === 'review' && method === 'POST') return { data: await review(env, body) };
-    if (action === 'apply' && method === 'POST') return { status: 202, data: await apply(env, body.planId) };
-    if (action === 'stop' && method === 'POST') { const runtime = processes.get(env.id); if (!runtime) throw fail(409, 'AWIW does not own a running process for this connection.'); runtime.job.stopRequested = true; await terminateOwned(runtime.child); return { data: { requested: true } }; }
-    if (action === 'diagnostic' && method === 'POST') return { status: 202, data: await diagnostic(env, body) };
-    if (action === 'cancel-job' && method === 'POST') { const job = jobs.find(j => j.id === body.jobId && j.environmentId === env.id); if (!job || !job.canCancel || !['running', 'queued'].includes(job.status)) throw fail(409, 'This action cannot be canceled now.'); job.cancelRequested = true; await terminateOwned(children.get(job.id)); await persist(); return { data: { requested: true } }; }
-    if (action === 'console' && method === 'POST') return { status: 202, data: await consoleAction(env, body) };
-    if (action === 'console' && method === 'GET') return { data: { sessions: sessions.filter(s => s.environmentId === env.id).map(s => ({ ...s, jobs: jobs.filter(j => s.jobIds.includes(j.id)).map(publicJob) })), commands: commands.filter(c => c.environmentId === env.id) } };
-    if (action === 'registry' && method === 'POST') {
-      return { data: await operations.search(body.query) };
-    }
-    throw fail(405, 'Unsupported management method.');
+    const task = Promise.resolve().then(() => runCommand(job, executable, args, root, { timeout: 60 * 60_000 })).then(() => { job.status = 'complete'; }, error => { job.status = job.cancelRequested ? 'canceled' : 'failed'; job.error = error.message; }).finally(async () => { locks.delete(env.id); job.finishedAt = new Date().toISOString(); if (session.status !== 'ended') session.status = 'ready'; delete session.activeJobId; await persist(); }); trackTask(task, env.id); return session;
   }
-  return { handle, hasActiveAction: id => locks.has(id) || inspections.has(id), jobs: () => jobs.slice(-100).map(publicJob), async close() { for (const { child, job } of processes.values()) { job.stopRequested = true; await terminateOwned(child); } for (const [id, child] of children) { const job = jobs.find(j => j.id === id); if (job) job.cancelRequested = true; await terminateOwned(child); } await Promise.allSettled([...tasks]); await persist(); } };
+  function assertAvailable() { if (closed) throw fail(503, 'ComfyUI environment management is closing.'); }
+  async function checkUpdates(env) {
+    const state = operation(env); if (!state.canReview) throw blocked(state.blocker);
+    inspections.add(env.id); try { return await operations.check(env); } finally { inspections.delete(env.id); }
+  }
+  async function cancelJob(env, body) {
+    const job = jobs.find(j => j.id === body.jobId && j.environmentId === env.id);
+    if (!job || !job.canCancel || !['running', 'queued'].includes(job.status)) throw fail(409, 'This action cannot be canceled now.');
+    job.cancelRequested = true; await terminateOwned(children.get(job.id)); await persist(); return { requested: true };
+  }
+  function environmentOperation(action) {
+    return (environmentId, value = {}) => {
+      // Snapshot before the first await: review evidence and later task inputs
+      // must not remain writable through an in-process caller's objects.
+      const call = (async () => {
+        assertAvailable();
+        if (typeof environmentId !== 'string' || !environmentId) throw fail(400, 'Choose a ComfyUI environment.');
+        if (!value || typeof value !== 'object' || Array.isArray(value)) throw fail(400, 'Invalid management request.');
+        let body;
+        try { body = structuredClone(value); } catch { throw fail(400, 'Invalid management request.'); }
+        const env = structuredClone(getEnv(environmentId));
+        return structuredClone(await action(env, body));
+      })();
+      activeCalls.add(call);
+      void call.finally(() => activeCalls.delete(call)).catch(() => {});
+      return call;
+    };
+  }
+  const maintenance = createComfyMaintenanceOperations({ plans, jobs, review, apply, check: checkUpdates, cancel: cancelJob, inventory: targetInfo, liveOperation });
+  const diagnosticOperations = createComfyDiagnosticOperations({
+    jobs, getEnv, environmentOperation, run: diagnosticRunner, cancel: cancelJob,
+  });
+  const management = Object.freeze({
+    getInventory: environmentOperation(async (env, options) => {
+      const data = env.root ? await targetInfo(env) : { root: '', nodes: [], core: null }, state = await liveOperation(env);
+      return { ...data, operation: state, runtime: state.runtime, jobs: environmentJobs(env, options) };
+    }),
+    getJobs: environmentOperation(async (env, options) => {
+      const state = await liveOperation(env);
+      return { operation: state, runtime: state.runtime, jobs: environmentJobs(env, options) };
+    }),
+    checkUpdates: environmentOperation(checkUpdates),
+    reviewAction: environmentOperation(review),
+    applyAction: environmentOperation((env, body) => apply(env, body.planId)),
+    stopOwnedRuntime: environmentOperation(async env => {
+      const runtime = processes.get(env.id); if (!runtime) throw fail(409, 'AWIW does not own a running process for this connection.');
+      runtime.job.stopRequested = true; await terminateOwned(runtime.child); return { requested: true };
+    }),
+    runDiagnostic: environmentOperation(diagnostic),
+    cancelJob: environmentOperation(cancelJob),
+    getConsole: environmentOperation(env => ({
+      sessions: sessions.filter(s => s.environmentId === env.id).map(s => ({ ...s, jobs: jobs.filter(j => s.jobIds.includes(j.id)).map(publicJob) })),
+      commands: commands.filter(c => c.environmentId === env.id),
+    })),
+    consoleAction: environmentOperation(consoleAction),
+    searchRegistry: environmentOperation((env, body) => operations.search(body.query)),
+    getRegistryPackage: environmentOperation((env, body) => operations.registry(body.packageId, body.version)),
+    ...Object.fromEntries(Object.entries(maintenance).map(([name, action]) => [name, environmentOperation(action)])),
+  });
+  const browserHandle = createComfyManagementHttpHandler({ operations: management, assertAvailable,
+    assertEnvironment: environmentOperation(() => undefined) });
+  const summaryHandle = createComfyManagementMcpHttpHandler({ operations: management, assertAvailable });
+  const maintenanceHandle = createComfyMaintenanceMcpHttpHandler({ operations: management, assertAvailable });
+  const diagnosticHandle = createComfyDiagnosticHttpHandler({ operations: diagnosticOperations });
+  // Legacy mutation routes enter owner admission synchronously. Do not await
+  // the unrelated summary adapter before its existing inspection lock is set.
+  const summaryPath = /^\/api\/comfy\/environments\/[^/]+\/management\/mcp(?:\/|$)/;
+  const handle = input => diagnosticHandle.matches(input.path) ? diagnosticHandle(input) : summaryPath.test(input.path)
+    ? maintenanceHandle.matches(input.path) ? maintenanceHandle(input) : summaryHandle(input)
+    : browserHandle(input);
+  async function shutdown() {
+    // Finish admission already in progress before collecting the owned work.
+    await Promise.allSettled([...activeCalls]);
+    const owned = [...processes.values()], finishing = new Set([...processFinishes, ...owned.map(value => value.done)]);
+    const errors = [];
+    const recordErrors = results => { for (const result of results) if (result.status === 'rejected') errors.push(result.reason); };
+    recordErrors(await Promise.allSettled([
+      ...owned.map(async ({ child, job }) => { job.stopRequested = true; await terminateOwned(child); }),
+      ...[...children].map(async ([id, child]) => { const job = jobs.find(value => value.id === id); if (job) job.cancelRequested = true; await terminateOwned(child); }),
+    ]));
+    const waitForFinish = async done => {
+      let timer;
+      try { await Promise.race([done, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(fail(409, 'An owned ComfyUI process has not exited yet. Inspect its recorded output before retrying.')), 12000);
+        timer.unref?.();
+      })]); } finally { clearTimeout(timer); }
+    };
+    recordErrors(await Promise.allSettled([...finishing].map(waitForFinish)));
+    recordErrors(await Promise.allSettled([...tasks]));
+    // A failed task or termination must not skip recording the other exits.
+    try { await persist(); await stateStore.flush(); } catch (error) { errors.push(error); }
+    if (errors.length) throw new AggregateError([...new Set(errors)], 'ComfyUI environment management could not finish every shutdown operation.');
+  }
+  function close() {
+    if (!closing) { closed = true; closing = shutdown(); }
+    return closing;
+  }
+  return { handle, operations: management, diagnosticOperations, hasActiveAction: id => locks.has(id) || inspections.has(id), jobs: () => jobs.slice(-100).map(publicJob), close };
 }

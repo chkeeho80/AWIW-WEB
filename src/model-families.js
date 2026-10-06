@@ -2,15 +2,15 @@
 // The order and short codes follow the Desktop model browser's public vocabulary.
 export const FAMILY_ORDER = Object.freeze({
   checkpoints: Object.freeze(['IL', 'PONY', 'NAI', 'XL', 'OTHER']),
-  diffusion: Object.freeze(['ANI', 'CHR', 'ERN', 'F1D', 'F2K', 'ID4', 'KR2', 'LTX', 'QWEN', 'QWEN21', 'WAN', 'ZIB', 'ZIT', 'OTHER']),
-  loras: Object.freeze(['IL', 'PONY', 'NAI', 'XL', 'ANI', 'CHR', 'ERN', 'F1D', 'F1K', 'F1S', 'F2D', 'F2K', 'ID4', 'KR2', 'LTX', 'QWEN', 'QWEN21', 'WAN', 'ZIB', 'ZIT', 'OTHER']),
+  diffusion: Object.freeze(['ANI', 'CHR', 'ERN', 'F1D', 'F2K', 'H3', 'ID4', 'KR2', 'LTX', 'QWEN', 'QWEN21', 'WAN', 'ZIB', 'ZIT', 'OTHER']),
+  loras: Object.freeze(['IL', 'PONY', 'NAI', 'XL', 'ANI', 'CHR', 'ERN', 'F1D', 'F1K', 'F1S', 'F2D', 'F2K', 'H3', 'ID4', 'KR2', 'LTX', 'QWEN', 'QWEN21', 'WAN', 'ZIB', 'ZIT', 'OTHER']),
   other: Object.freeze([]),
 });
 
 export const FAMILY_DESCRIPTIONS = Object.freeze({
   IL: 'Illustrious', PONY: 'Pony', NAI: 'NoobAI', XL: 'SDXL', ANI: 'Anima',
   CHR: 'Chroma', ERN: 'Ernie', F1D: 'FLUX.1 Dev', F1K: 'FLUX.1 Krea', F1S: 'FLUX.1 Schnell',
-  F2D: 'FLUX.2 Dev', F2K: 'FLUX.2 Klein', ID4: 'Ideogram 4', KR2: 'Krea 2',
+  F2D: 'FLUX.2 Dev', F2K: 'FLUX.2 Klein', H3: 'MiniMax H3 Video', ID4: 'Ideogram 4', KR2: 'Krea 2',
   LTX: 'LTX Video', QWEN: 'Qwen Image', QWEN21: 'Qwen Image 2.1', WAN: 'Wan Video', ZIB: 'Z-Image Base',
   ZIT: 'Z-Image Turbo', OTHER: 'Other',
 });
@@ -26,6 +26,7 @@ aliases('ANI', ['Anima']); aliases('CHR', ['Chroma']); aliases('ERN', ['Ernie'])
 aliases('F1D', ['Flux.1 D', 'Flux.1 Dev']); aliases('F1K', ['Flux.1 Krea']); aliases('F1S', ['Flux.1 S', 'Flux.1 Schnell']);
 aliases('F2D', ['Flux.2 D', 'Flux.2 Dev']);
 aliases('F2K', ['Flux.2 Klein', 'Flux.2 Klein 9B', 'Flux.2 Klein 9B-base', 'Flux.2 Klein 4B', 'Flux.2 Klein 4B-base']);
+aliases('H3', ['MiniMax H3', 'MiniMax H3 Video', 'MiniMaxAI/MiniMax-H3']);
 aliases('ID4', ['Ideogram 4', 'Ideogram 4.0']); aliases('KR2', ['Krea 2']);
 aliases('LTX', ['LTX Video', 'LTXV', 'LTXV2', 'LTXV 2.3', 'LTXV 2.5']);
 aliases('QWEN', ['Qwen', 'Qwen Image']);
@@ -46,7 +47,7 @@ function pathParts(value) {
 }
 
 /** Classify without reading files. path names the model file; sourceRoot bounds directory evidence. */
-export function classifyModelFamily({group, path, sourceRoot = '', base = '', baseSource = '', metadata = {}, metadataSummary = {}} = {}) {
+export function classifyModelFamily({group, path, sourceRoot = '', base = '', baseSource = '', baseEvidence = '', metadata = {}, metadataSummary = {}} = {}) {
   const unknown = {family: 'OTHER', familySource: 'unknown', familyEvidence: ''};
   const allowed = new Set(FAMILY_ORDER[group] || []);
   if (!allowed.size) return unknown;
@@ -67,7 +68,8 @@ export function classifyModelFamily({group, path, sourceRoot = '', base = '', ba
     const clean = value.replace(/\/lora$/i, '');
     const family = metadataFamilies.get(normalized(clean));
     if (family && allowed.has(family)) {
-      const classification = {family, familySource: 'metadata', familyEvidence: value.slice(0, 256)};
+      const tensor = metadataSummary?.architectureSource === 'tensor' && value === metadataSummary?.architecture || baseSource === 'tensor' && value === base;
+      const classification = {family, familySource: tensor ? 'tensor' : 'metadata', familyEvidence: (tensor ? metadataSummary.architectureEvidence || baseEvidence || value : value).slice(0, 256)};
       if (family === 'XL') { broadSdxl ||= classification; continue; }
       return classification;
     }
