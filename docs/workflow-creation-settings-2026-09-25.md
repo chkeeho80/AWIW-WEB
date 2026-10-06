@@ -46,6 +46,6 @@
 
 Updated only two installed workflow-template JavaScript files and their guide,
 after checking old hashes and backing up to
-`.tmp/workflow-settings-backup-20260925-221845`. All 150 bundled and 161 installed
+`.development/legacy/tmp/workflow-settings-backup-20260925-221845`. All 150 bundled and 161 installed
 manifest entries verify, preserving 13 private prompt files. No AWIW/ComfyUI
 process restart was needed; existing pages need a refresh to load the new code.

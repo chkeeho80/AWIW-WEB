@@ -9,8 +9,10 @@ test('video stage follows observed node types and does not invent a model-loadin
     assert.deepEqual(videoJobStage(job(type)), { id: 'loading', nodeId: '3', nodeType: type });
   }
   assert.equal(videoJobStage(job('CLIPTextEncode')).id, 'encoding');
+  assert.equal(videoJobStage(job('MiniMaxH3ImageToVideo')).id, 'encoding');
   assert.equal(videoJobStage(job('VAEDecodeTiled')).id, 'decoding');
   assert.equal(videoJobStage(job('LTXVAudioVAEDecode')).id, 'decoding');
+  assert.equal(videoJobStage(job('VAEDecodeAudio')).id, 'decoding');
   assert.equal(videoJobStage(job('SaveVideo')).id, 'saving');
   assert.equal(videoJobStage(job('UnrecognizedCustomNode')).id, 'running');
   assert.deepEqual(videoJobStage({ status: 'running' }), { id: 'preparing', nodeId: null, nodeType: null });

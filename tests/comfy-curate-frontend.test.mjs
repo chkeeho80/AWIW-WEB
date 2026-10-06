@@ -266,8 +266,8 @@ test('Curate makes filters visible on an empty desktop visit and remembers a del
   });
   const ui = createCivitaiCurate(), host = new Host(); t.after(() => ui.unmount());
   ui.mount(host); await settle();
-  assert.match(host.innerHTML, /sliders-horizontal.svg/);
-  assert.match(host.innerHTML, /aria-expanded="true" aria-controls="curate-filters"/);
+  assert.match(host.innerHTML, /class="segmented curate-region-tabs"/);
+  assert.match(host.innerHTML, /data-curate="editor" aria-pressed="true"/);
   assert.match(host.innerHTML, /id="curate-filters"/);
   assert.doesNotMatch(host.innerHTML, /Edit rules|Hide rules|data-curate="show-filters"/);
   host.click('curate', 'editor');
@@ -309,7 +309,7 @@ test('Curate does not reopen filters if the user collapses them before initial d
   host.click('curate', 'show-filters'); host.click('curate', 'editor');
   late.resolve({ items: [] }); await settle();
   assert.doesNotMatch(host.innerHTML, /id="curate-filters"/);
-  assert.match(host.innerHTML, /aria-expanded="false"/);
+  assert.match(host.innerHTML, /data-curate="editor" aria-pressed="false"/);
 });
 
 test('Curate summarizes selected filters and distinguishes pending edits from applied results in both languages', async t => {
@@ -330,7 +330,7 @@ test('Curate summarizes selected filters and distinguishes pending edits from ap
   const previousLocale = getLocale();
   setLocale('ko');
   try {
-    assert.match(ui.render(), /<span>필터<\/span>/);
+    assert.match(ui.render(), /data-curate="editor" aria-pressed="true"[^>]*>필터/);
     assert.match(ui.render(), /제작자 2명 · 포함 단어 2개/);
     assert.match(ui.render(), /변경사항 미적용/);
   } finally { setLocale(previousLocale); }

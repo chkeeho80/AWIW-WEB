@@ -54,3 +54,95 @@ test('recommendations respect supported duration ceilings and expose clamping', 
   assert.equal(huge.recommendedSeconds,900); assert.equal(huge.capped,true);
   const fractional = estimateMusicDuration({lyrics:stanza,limits:{min:.04,max:15.5}}); assert.equal(fractional.recommendedSeconds,15.5);
 });
+
+test('native tempo controls lyric estimates even when an earlier style has a different or ambiguous BPM', () => {
+  const slow = estimateMusicDuration({lyrics:stanza,style:'Piano ballad, 120 BPM',bpm:30});
+  const fast = estimateMusicDuration({lyrics:stanza,style:'Piano ballad, 120 BPM',bpm:270});
+  assert.equal(slow.bpm,30); assert.equal(fast.bpm,270);
+  assert.equal(slow.explicitTempo,true); assert.equal(fast.explicitTempo,true);
+  assert.ok(slow.maxSeconds > fast.maxSeconds);
+  assert.deepEqual(estimateMusicDuration({lyrics:stanza,style:'80 BPM then 160 BPM',bpm:72}),
+    estimateMusicDuration({lyrics:stanza,style:'72 BPM'}));
+  for (const bpm of [10,300]) {
+    const result = estimateMusicDuration({lyrics:stanza,bpm});
+    assert.equal(result.bpm,bpm); assert.equal(result.explicitTempo,true);
+  }
+});
+
+test('invalid native tempo cannot silently become a style or default tempo', () => {
+  for (const bpm of [0,9,301,-1,NaN,Infinity,30.5,'72',null]) {
+    assert.equal(estimateMusicDuration({lyrics:stanza,style:'120 BPM',bpm}),null);
+  }
+  assert.deepEqual(estimateMusicDuration({lyrics:stanza,style:'80 BPM then 160 BPM',bpm:undefined}),
+    estimateMusicDuration({lyrics:stanza,style:'80 BPM then 160 BPM'}));
+});
+
+test('ACE recommends a short lyric target while YuE2 and legacy callers retain a generous ceiling', () => {
+  const input = {lyrics:'[Verse]\nStay here\nCome home',style:'Acoustic pop, 120 BPM',bpm:120};
+  const legacy = estimateMusicDuration(input);
+  const yue = estimateMusicDuration({...input,recipeId:'yue2'});
+  assert.deepEqual(yue,legacy);
+  assert.deepEqual(estimateMusicDuration({...input,recipeId:'unknown'}),legacy);
+  assert.equal(yue.requestedSeconds,120);
+  assert.equal(yue.recommendedSeconds,120);
+  const ace = estimateMusicDuration({...input,recipeId:'ace-step-1.5'});
+  // Two eight-beat lyric phrases plus the existing 48-beat instrumental/ending
+  // allowance total 32 seconds at 120 BPM, rounded to a usable 35-second target.
+  assert.equal(ace.requestedSeconds,35);
+  assert.equal(ace.recommendedSeconds,35);
+  assert.equal(ace.minSeconds,30);
+  assert.equal(ace.maxSeconds,45);
+  assert.ok(ace.minSeconds <= ace.recommendedSeconds && ace.recommendedSeconds <= ace.maxSeconds);
+  assert.equal(ace.lineCount,yue.lineCount);
+  assert.equal(ace.bpm,yue.bpm);
+});
+
+test('ACE target recommendations still account for tempo, written repeats and instrumental sections', () => {
+  const input = {recipeId:'ace-step-1.5',lyrics:stanza,style:'Pop'};
+  const fast = estimateMusicDuration({...input,bpm:128});
+  const slow = estimateMusicDuration({...input,bpm:72});
+  const repeated = estimateMusicDuration({...input,bpm:128,lyrics:`${stanza}\n[Chorus]\n${stanza}`});
+  const instrumental = estimateMusicDuration({...input,bpm:128,lyrics:`${stanza}\n[Instrumental]\n${stanza}`});
+  assert.ok(slow.recommendedSeconds > fast.recommendedSeconds);
+  assert.ok(repeated.recommendedSeconds > fast.recommendedSeconds);
+  assert.ok(instrumental.recommendedSeconds > repeated.recommendedSeconds);
+  assert.equal(repeated.lineCount,8);
+  for (const result of [fast,slow,repeated,instrumental]) {
+    assert.ok(result.minSeconds <= result.requestedSeconds && result.requestedSeconds <= result.maxSeconds);
+    assert.equal(result.requestedSeconds % 5,0);
+  }
+});
+
+test('ACE targets obey native minimums and ceilings without changing YuE2 limits', () => {
+  const short = {recipeId:'ace-step-1.5',lyrics:'Stay here\nCome home',bpm:120};
+  const raised = estimateMusicDuration({...short,limits:{min:60,max:600}});
+  assert.equal(raised.recommendedSeconds,60);
+  assert.equal(raised.requestedSeconds,35);
+  assert.equal(raised.capped,false, 'capped continues to describe an upper-limit constraint');
+  for (const maximum of [20,20.5]) {
+    const limited = estimateMusicDuration({...short,limits:{min:1,max:maximum}});
+    assert.equal(limited.recommendedSeconds,maximum);
+    assert.equal(limited.capped,true);
+    assert.equal(limited.requestedSeconds,35);
+  }
+  const long = {recipeId:'ace-step-1.5',lyrics:Array(200).fill(stanza).join('\n'),bpm:120,limits:{min:1,max:1000}};
+  assert.equal(estimateMusicDuration(long).recommendedSeconds,1000);
+  assert.equal(estimateMusicDuration({...long,limits:{min:1,max:600}}).recommendedSeconds,600);
+  assert.equal(estimateMusicDuration({...long,recipeId:'yue2'}).recommendedSeconds,900);
+});
+
+test('engine-specific estimates do not invent instrumental lengths or overwrite a manual caller draft', () => {
+  for (const recipeId of ['yue2','ace-step-1.5']) {
+    for (const lyrics of ['', '  ', '[Instrumental]\n[Outro]', '♪ --- …']) {
+      assert.equal(estimateMusicDuration({recipeId,lyrics,bpm:120}),null);
+    }
+    const manual = Object.freeze({recipeId,lyrics:stanza,style:'Ballad, 72 BPM',bpm:72,
+      maxDuration:17,durationAuto:false,limits:Object.freeze({min:1,max:600})});
+    const snapshot = structuredClone(manual);
+    const result = estimateMusicDuration(manual);
+    assert.ok(result.recommendedSeconds > manual.maxDuration);
+    assert.deepEqual(manual,snapshot);
+    assert.equal(manual.maxDuration,17);
+    assert.equal(manual.durationAuto,false);
+  }
+});

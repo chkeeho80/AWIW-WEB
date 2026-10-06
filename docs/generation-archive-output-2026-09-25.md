@@ -29,8 +29,8 @@ than a guessed or stale directory.
   requests, default/override labels, unchanged portable prefixes, reconnect,
   late responses from the previous instance, missing routes and invalid data.
 - Installed five changed runtime/document files with backup in
-  `.tmp/archive-output-before`; all 158 manifest files verified and 13 user
-  system prompts preserved. Package: `.tmp/awiw-nodes-archive-output`.
+  `.development/legacy/tmp/archive-output-before`; all 158 manifest files verified and 13 user
+  system prompts preserved. Package: `.development/legacy/tmp/awiw-nodes-archive-output`.
 - Checked that both running and pending ComfyUI queues were empty. Restarted
   AWIW's owned ComfyUI through its runtime API. `MyComfyUI` and all launch
   configuration values were unchanged; the instance returned to running.

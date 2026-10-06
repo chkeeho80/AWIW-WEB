@@ -34,8 +34,8 @@ Core 업데이트, 커스텀 노드 업데이트, Registry 설치, 기존 노드
 
 ## 화면 및 근거
 
-- [기존 충돌을 경고로 표시한 완료 화면](../.test-data/comfy-dependency-comparison/existing-warning-en.png)
-- [새 충돌과 복구 결과 — 한국어, 좁은 창](../.test-data/comfy-dependency-comparison/new-conflict-ko-720.png)
-- [실제 Python 환경의 읽기 전용 비교 결과](../.test-data/comfy-dependency-comparison/real-read-only-check.json)
+- [기존 충돌을 경고로 표시한 완료 화면](../.development/legacy/test-data/comfy-dependency-comparison/existing-warning-en.png)
+- [새 충돌과 복구 결과 — 한국어, 좁은 창](../.development/legacy/test-data/comfy-dependency-comparison/new-conflict-ko-720.png)
+- [실제 Python 환경의 읽기 전용 비교 결과](../.development/legacy/test-data/comfy-dependency-comparison/real-read-only-check.json)
 
 위 두 결과 화면은 상황별 테스트 데이터로 렌더링한 화면이다. 사용자 설치본에 테스트 결과를 삽입하지 않았다. 이전 실패 기록에는 변경 전 검사 결과가 없으므로, 그 기록은 원래 상태와 복구 결과를 보존한다. 새 비교 방식은 다음 적용 작업부터 사용한다.

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdtemp, mkdir, writeFile, readFile, lstat, rm } from 'node:fs/promises';
@@ -70,7 +71,7 @@ test('non-LoRA, missing, outside-source and remote assets cannot be prepared',as
 test('Comfy service route uses its injected library and configured authenticated connection',async t=>{
   const f=await fixture(t),requests=[];
   const server=createServer(async(req,res)=>{let raw='';for await(const chunk of req)raw+=chunk;requests.push({method:req.method,path:req.url,authorization:req.headers.authorization,body:JSON.parse(raw)});res.setHeader('Content-Type','application/json');res.end(JSON.stringify(f.resolved));});
-  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  await listenForFetch(server);
   const service=await createComfyService({dataDir:join(f.directory,'data'),library:f.library});
   f.cleanup.push(async()=>{try{await service.close();}finally{server.closeAllConnections();await new Promise(done=>server.close(done));}});
   const environment=(await service.handle({method:'POST',path:'/api/comfy/environments',body:{name:'fixture',url:`http://127.0.0.1:${server.address().port}/`,root:f.directory,token:'fixture-token'}})).data;

@@ -11,7 +11,9 @@ import {
 
 
 const STYLE_ID = "anythingwhatiwant-v3-seed-status-style";
-const MAX_SEED = 1_125_899_906_842_624;
+// Shared consumers can receive native seeds beyond Seed Memory's own range.
+// Keep number-based workflow properties exact; uint64 requires another codec.
+const MAX_SEED = Number.MAX_SAFE_INTEGER;
 const LAST_SEED_VERSION = 1;
 export const V3_LAST_SEED_PROPERTY = "awiw_v3_last_seed";
 export const V3_SEED_SOURCE_CHANGE_EVENT = "anythingwhatiwant:v3-seed-source-change";
@@ -68,10 +70,8 @@ function providerSeed(record) {
     const widgets = record?.node?.widgets ?? [];
     for (const name of ["seed", "seed_value"]) {
         const candidate = widgets.find((widget) => text(widget?.name) === name)?.value;
-        const value = Number(candidate);
-        if (Number.isFinite(value) && value >= 0 && value <= MAX_SEED) {
-            return Math.round(value);
-        }
+        const value = parseV3Seed(candidate);
+        if (value !== null) return value;
     }
     return null;
 }
@@ -221,42 +221,44 @@ export function v3SeedSourceLabel(source, { local = "Local fixed seed" } = {}) {
 export function v3SeedSourceSignature(source, localValue = 0) {
     const selectedLocator = source?.selection?.source_locator ?? source?.selection?.source_id ?? "";
     const recordLocator = source?.record?.locator ?? source?.record?.node?.id ?? "";
-    const concrete = source?.kind === "local" ? Number(localValue) : source?.value;
+    const concrete = source?.kind === "local" ? localValue : source?.value;
     return JSON.stringify([
         source?.kind ?? "local",
         text(recordLocator),
         text(selectedLocator),
         source?.random === true,
-        Number.isFinite(Number(concrete)) ? Math.round(Number(concrete)) : null,
+        parseV3Seed(concrete),
         Number(source?.count ?? 0),
     ]);
 }
 
 
-export function normalizedV3Seed(value, fallback = 0) {
+/** Parse an exact number-based seed without rounding or coercing an empty value. */
+export function parseV3Seed(value) {
+    if (typeof value !== "number" && typeof value !== "string") return null;
+    if (typeof value === "string" && !/^\d+$/.test(value.trim())) return null;
     const candidate = Number(value);
-    const resolved = Number.isFinite(candidate) ? candidate : Number(fallback);
-    return Math.max(0, Math.min(MAX_SEED, Math.round(Number.isFinite(resolved) ? resolved : 0)));
+    return Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= MAX_SEED
+        ? candidate : null;
+}
+
+
+export function normalizedV3Seed(value, fallback = 0) {
+    return parseV3Seed(value) ?? parseV3Seed(fallback) ?? (fallback === null ? null : 0);
 }
 
 
 function normalizedLastSeedSnapshot(value) {
     if (!value || typeof value !== "object" || value.version !== LAST_SEED_VERSION) return null;
-    const seed = Number(value.value);
-    if (!Number.isSafeInteger(seed) || seed < 0 || seed > MAX_SEED) return null;
-    const hasBackendValue = value.backendValue !== null
-        && value.backendValue !== undefined
-        && value.backendValue !== "";
-    const backendValue = hasBackendValue ? Number(value.backendValue) : Number.NaN;
+    const seed = parseV3Seed(value.value);
+    if (seed === null) return null;
     return Object.freeze({
         version: LAST_SEED_VERSION,
         value: seed,
         source: text(value.source).trim().toLowerCase() === "linked" ? "linked" : "local",
         signature: text(value.signature),
         owner: text(value.owner),
-        backendValue: Number.isSafeInteger(backendValue) && backendValue >= 0 && backendValue <= MAX_SEED
-            ? backendValue
-            : null,
+        backendValue: parseV3Seed(value.backendValue),
     });
 }
 
@@ -293,20 +295,20 @@ export function storeV3LastSeed(node, value, {
     source = "local",
     backendValue = null,
 } = {}) {
-    const seed = Number(value);
-    if (!Number.isSafeInteger(seed) || seed < 0 || seed > MAX_SEED || !node) return null;
-    const normalizedBackend = Number(backendValue);
+    if (!node) return null;
+    const seed = parseV3Seed(value);
+    if (seed === null) {
+        // An unknown seed from the latest run must not expose an older run's seed.
+        clearV3LastSeed(node);
+        return null;
+    }
     const snapshot = {
         version: LAST_SEED_VERSION,
         value: seed,
         source: text(source).trim().toLowerCase() === "linked" ? "linked" : "local",
         signature: text(signature),
         owner: text(node.id),
-        backendValue: Number.isSafeInteger(normalizedBackend)
-            && normalizedBackend >= 0
-            && normalizedBackend <= MAX_SEED
-            ? normalizedBackend
-            : null,
+        backendValue: parseV3Seed(backendValue),
     };
     const previous = normalizedLastSeedSnapshot(node.properties?.[V3_LAST_SEED_PROPERTY]);
     if (previous && JSON.stringify(previous) === JSON.stringify(snapshot)) return previous;

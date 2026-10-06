@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import {promises as fs} from 'node:fs';
 import path from 'node:path';
@@ -21,7 +22,7 @@ test('HTTP source removal preserves quarantined files and becomes available afte
     assert.ok(relative&&!path.isAbsolute(relative)&&!relative.startsWith('..')&&path.basename(fixture).startsWith('awiw-http-recovery-'));
     await fs.rm(fixture,{recursive:true,force:true});
   });
-  await new Promise((resolve,reject)=>{app.server.once('error',reject);app.server.listen(0,'127.0.0.1',resolve);});
+  await listenForFetch(app.server);
   const base='http://127.0.0.1:'+app.server.address().port;
   async function request(route,{method='GET',body}={}){
     const response=await fetch(base+route,{method,headers:body===undefined?{}:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});

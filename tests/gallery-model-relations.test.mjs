@@ -6,6 +6,7 @@ const ref = (kind,name,extra={}) => ({reference:{kind,name,...extra},candidates:
 const remote = (relation,versionId,fileId,type='LORA') => ({...relation,remote:{modelId:1,versionId,fileId,type,confidence:'resource'},status:'matched'});
 const local = (relation,id,confidence='exact') => ({...relation,candidates:[{id,confidence}],status:confidence==='candidate'?'candidate':'matched'});
 const hash = digit => digit.repeat(64);
+const permutations = values => values.length ? values.flatMap((value,index) => permutations(values.filter((_,i)=>i!==index)).map(rest=>[value,...rest])) : [[]];
 
 test('generation model roles remain visible without remote or local metadata',()=>{
   const items=['checkpoint','diffusion','lora','LoCon','LyCORIS'].map(kind=>ref(kind,kind+'.safetensors'));
@@ -37,6 +38,32 @@ test('display duplicates retain the original strongest relation and do not upgra
   const input=[checkpoint,ref('vae','image_vae.safetensors'),weak,base,exact],before=structuredClone(input);
   const result=filter(input,{models:[{id:'base',kind:'Diffusion'},{id:'style',kind:'LoRA'}]});
   assert.deepEqual(result,[base,exact]);assert.equal(result[0],base);assert.equal(result[1],exact);assert.deepEqual(input,before);
+});
+test('provider, filename and full-hash references collapse through their shared identity in every order',()=>{
+  const short=remote(ref('checkpoint','base',{hash:'a'.repeat(10),algorithm:'AutoV2'}),11,12,'Checkpoint');
+  const filename=local(ref('diffusion','folder/base.safetensors'),'base','resource');
+  const exact=local(remote(ref('diffusion','folder/base.safetensors',{hash:hash('a'),algorithm:'SHA256'}),11,12,'Checkpoint'),'base');
+  exact.remote.confidence='exact';
+  for(const input of permutations([short,filename,exact])){
+    const before=structuredClone(input),result=filter(input);
+    assert.deepEqual(result,[exact]);assert.equal(result[0],exact);assert.deepEqual(input,before);
+    assert.deepEqual(filter(result),result);
+  }
+});
+test('transitive duplicate grouping preserves different local assets and conflicting provider identities',()=>{
+  const short=remote(ref('checkpoint','base',{hash:'a'.repeat(10),algorithm:'AutoV2'}),11,12,'Checkpoint');
+  const filename=local(ref('diffusion','folder/base.safetensors'),'base','resource');
+  const exact=local(remote(ref('diffusion','folder/base.safetensors',{hash:hash('a'),algorithm:'SHA256'}),11,12,'Checkpoint'),'base');
+  const other=local(ref('diffusion','folder/base.safetensors'),'other','resource');
+  for(const input of permutations([short,filename,exact,other])){
+    const result=filter(input);
+    assert.equal(result.length,2);assert.ok(result.includes(exact));assert.ok(result.includes(other));
+  }
+  const conflict=local(remote(ref('diffusion','folder/base.safetensors',{hash:hash('a'),algorithm:'SHA256'}),21,22,'Checkpoint'),'other');
+  for(const input of permutations([short,exact,conflict])){
+    const result=filter(input);
+    assert.equal(result.length,2);assert.ok(result.includes(exact));assert.ok(result.includes(conflict));
+  }
 });
 test('same names do not merge different versions, files, hashes or explicit folder paths',()=>{
   const pairs=[

@@ -21,16 +21,16 @@ export async function inspectHubSource(spec,{fetchImpl=fetch,signal,allowGatedMe
   return {repo:spec.repo,path:spec.path,revision:info.sha,sha256:selected.lfs.sha256.toLowerCase(),sizeBytes:selected.lfs.size,sourceUrl:hubSourceUrl({...spec,revision:info.sha}),checkedAt:new Date().toISOString(),remoteStatus:info.gated?'gated':'ready'};
 }
 function allowed(url){const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&(u.hostname==='huggingface.co'||u.hostname.endsWith('.huggingface.co')||u.hostname==='hf.co'||u.hostname.endsWith('.hf.co'));}
-export async function openHubDownload(spec,{fetchImpl=fetch,signal}={}){
+export async function openHubDownload(spec,{fetchImpl=fetch,signal,range}={}){
   validateHubSource(spec);if(!commit(spec.revision)||!sha(spec.sha256)||!Number.isSafeInteger(spec.sizeBytes))throw fail(409,'Review this file before downloading.','review-required');
   let url='https://huggingface.co/'+spec.repo+'/resolve/'+spec.revision+'/'+spec.path.split('/').map(encodeURIComponent).join('/');
   for(let attempt=0;attempt<6;attempt++){
     signal?.throwIfAborted();if(!allowed(url))throw fail(502,'The model download redirected outside supported Hugging Face hosts.','hf-redirect');
-    const response=await fetchImpl(url,{redirect:'manual',signal,headers:{'Accept-Encoding':'identity'}});
+    const response=await fetchImpl(url,{redirect:'manual',signal,headers:{'Accept-Encoding':'identity',...(range?{Range:range}:{})}});
     if([301,302,303,307,308].includes(response.status)){const location=response.headers.get('location');await response.body?.cancel().catch(()=>{});if(!location)throw fail(502,'The model redirect has no destination.','hf-redirect');url=new URL(location,url).href;continue;}
     if(!response.ok){await response.body?.cancel().catch(()=>{});throw providerError(response,spec);}
-    if(response.status!==200||!response.body||response.headers.get('content-encoding')&&response.headers.get('content-encoding')!=='identity'){await response.body?.cancel().catch(()=>{});throw fail(502,'The model server returned an unsupported download response.');}
-    if(response.headers.has('content-length')&&Number(response.headers.get('content-length'))!==spec.sizeBytes){await response.body?.cancel().catch(()=>{});throw fail(409,'The model response size differs from its verified metadata.','hf-size-mismatch');}
+    if(response.status!==200&&!(range&&response.status===206)||!response.body||response.headers.get('content-encoding')&&response.headers.get('content-encoding')!=='identity'){await response.body?.cancel().catch(()=>{});throw fail(502,'The model server returned an unsupported download response.');}
+    if(response.status===200&&response.headers.has('content-length')&&Number(response.headers.get('content-length'))!==spec.sizeBytes){await response.body?.cancel().catch(()=>{});throw fail(409,'The model response size differs from its verified metadata.','hf-size-mismatch');}
     return response;
   }
   throw fail(502,'The model download redirected too many times.','hf-redirect');

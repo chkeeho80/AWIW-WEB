@@ -94,17 +94,31 @@ export async function extractLocalAiZip(archive,destination,{signal,maxBytes=3*1
   }finally{await handle.close();}
 }
 
-export async function createLocalAiRuntime({dataDir,catalog=LOCAL_AI_CATALOG,platform=process.platform,arch=process.arch,fetchImpl=fetch,spawnProcess=spawn,allocatePort=availablePort,extractArchive=extractLocalAiZip,startupTimeoutMs=180000,generationTimeoutMs=240000,downloadTimeoutMs=1800000,idleMs=120000,threads=Math.max(1,Math.min(8,os.availableParallelism()-1))}={}){
+export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI_CATALOG,platform=process.platform,arch=process.arch,fetchImpl=fetch,spawnProcess=spawn,allocatePort=availablePort,extractArchive=extractLocalAiZip,startupTimeoutMs=180000,generationTimeoutMs=240000,downloadTimeoutMs=1800000,idleMs=120000,stopTimeoutMs=3000,killTimeoutMs=1000,executionManager=null,threads=Math.max(1,Math.min(8,os.availableParallelism()-1))}={}){
   if(!dataDir)throw error('local-ai-storage-required','Local AI requires an application data directory.',500);
-  const root=path.resolve(dataDir,'local-ai');await fs.mkdir(root,{recursive:true});
-  if((await fs.lstat(root)).isSymbolicLink()||await fs.realpath(root)!==root)throw error('unsafe-ai-storage','The AI storage directory must not be a symbolic link.',403);
+  if(typeof runtimeRoot!=='string'||!path.isAbsolute(runtimeRoot))throw error('local-ai-runtime-required','Local AI requires an absolute application runtime directory.',500);
+  const root=path.resolve(dataDir,'local-ai'),runtimesDir=path.resolve(runtimeRoot);
+  if(inside(root,runtimesDir)||inside(runtimesDir,root))throw error('unsafe-ai-storage','AI runtime and user data directories must be separate.',403);
+  async function createPrivateDirectory(folder){
+    let current=path.parse(folder).root;
+    for(const piece of path.relative(current,folder).split(path.sep).filter(Boolean)){
+      current=path.join(current,piece);let stat=await fs.lstat(current).catch(cause=>{if(cause.code==='ENOENT')return null;throw cause;});
+      if(!stat){await fs.mkdir(current).catch(cause=>{if(cause.code!=='EEXIST')throw cause;});stat=await fs.lstat(current);}
+      if(!stat.isDirectory()||stat.isSymbolicLink()||await fs.realpath(current)!==current)throw error('unsafe-ai-storage','AI storage directories must not use symbolic links.',403);
+    }
+  }
+  await createPrivateDirectory(root);await createPrivateDirectory(runtimesDir);
   const runtimeSpec=catalog.runtimes[`${platform}-${arch}`]||null;
-  const downloads=path.join(root,'downloads'),modelsDir=path.join(root,'models'),runtimesDir=path.join(root,'runtimes'),receiptPath=path.join(root,'installed.json'),preferencesPath=path.join(root,'preferences.json');
-  for(const folder of [downloads,modelsDir,runtimesDir]){await fs.mkdir(folder,{recursive:true});if((await fs.lstat(folder)).isSymbolicLink())throw error('unsafe-ai-storage','AI storage must not contain symbolic links.',403);}
+  // Engine binaries and transient downloads belong to the application runtime.
+  // Model weights, verified installation receipts and preferences remain data.
+  const downloads=path.join(runtimesDir,'downloads'),modelsDir=path.join(root,'models'),receiptPath=path.join(root,'installed.json'),preferencesPath=path.join(root,'preferences.json');
+  for(const folder of [downloads,modelsDir])await createPrivateDirectory(folder);
+  await assertPrivate(receiptPath);
   let receipts={models:{},runtimes:{}};try{const value=JSON.parse(await fs.readFile(receiptPath,'utf8'));if(plain(value)&&plain(value.models)){receipts=value;receipts.runtimes||={};if(value.runtime)receipts.runtimes[value.runtime.id]=value.runtime;}}catch{}
   let closed=false,closing=null,preparationTask=null,preparationController=null,preferencesTask=null,phase='idle',lastError='',active=null,idleTimer=null,running=null,queued=0,stoppingTask=null,fallbackReason='';
   let preparation={status:'idle',current:'',downloadedBytes:0,totalBytes:0,error:'',startedAt:null,completedAt:null};
   const queue=[],activeControllers=new Set();
+  const processOwners=new Map();
   const modelSpec=id=>catalog.models.find(model=>model.id===id);
   function validatePair(modelIds){
     if(!Array.isArray(modelIds)||modelIds.length!==2||new Set(modelIds).size!==2||modelIds.some(id=>typeof id!=='string'||!modelSpec(id)))throw error('invalid-model-selection','Choose two different models from the supported local AI catalog.',400);
@@ -117,8 +131,9 @@ export async function createLocalAiRuntime({dataDir,catalog=LOCAL_AI_CATALOG,pla
   const runtimeDir=(spec=runtimeSpec)=>path.join(runtimesDir,spec.id);
   const assertOpen=()=>{if(closed)throw error('local-ai-closed','The local AI service is stopped.');};
   async function assertPrivate(target){
-    if(!inside(root,path.resolve(target))||await fs.realpath(root)!==root||(await fs.lstat(root)).isSymbolicLink())throw error('unsafe-ai-storage','The AI storage location changed.',403);
-    let current=root;for(const piece of path.relative(root,target).split(path.sep).filter(Boolean)){current=path.join(current,piece);const stat=await fs.lstat(current).catch(e=>{if(e.code==='ENOENT')return null;throw e;});if(stat?.isSymbolicLink())throw error('unsafe-ai-storage','The AI storage path contains a symbolic link.',403);}
+    const resolved=path.resolve(target),base=inside(root,resolved)?root:inside(runtimesDir,resolved)?runtimesDir:null;
+    if(!base||await fs.realpath(base)!==base||(await fs.lstat(base)).isSymbolicLink())throw error('unsafe-ai-storage','The AI storage location changed.',403);
+    let current=base;for(const piece of path.relative(base,resolved).split(path.sep).filter(Boolean)){current=path.join(current,piece);const stat=await fs.lstat(current).catch(e=>{if(e.code==='ENOENT')return null;throw e;});if(stat?.isSymbolicLink())throw error('unsafe-ai-storage','The AI storage path contains a symbolic link.',403);}
   }
   await assertPrivate(preferencesPath);
   try{const saved=JSON.parse(await fs.readFile(preferencesPath,'utf8'));if(plain(saved))selectedModelIds=validatePair(saved.modelIds);}catch{}
@@ -207,48 +222,68 @@ export async function createLocalAiRuntime({dataDir,catalog=LOCAL_AI_CATALOG,pla
     return status();
   }
   async function cancelPreparation(){preparationController?.abort(stopped());await preparationTask;return status();}
+  function finishProcess(owned,status='complete'){
+    if(owned.exited)return;
+    owned.exited=true;owned.outcome=status;owned.resolveExit?.();
+    if(active===owned)active=null;
+    if(owned.lease){owned.releaseTask=owned.lease.release({status});owned.releaseTask.catch(cause=>{lastError=String(cause.message||cause);});}
+    for(const [id,item] of processOwners){if(processOwners.size<=500)break;if(item.exited&&item!==owned)processOwners.delete(id);}
+  }
   async function stopProcess(){
     if(stoppingTask)return stoppingTask;
-    clearTimeout(idleTimer);idleTimer=null;const owned=active;active=null;if(!owned)return;
+    clearTimeout(idleTimer);idleTimer=null;const owned=active;
+    if(!owned){await Promise.all([...processOwners.values()].filter(item=>item.exited&&item.releaseTask).map(item=>item.releaseTask));return;}
     const waitExit=ms=>new Promise(resolve=>{const timer=setTimeout(resolve,ms);owned.done.then(()=>{clearTimeout(timer);resolve();});});
-    stoppingTask=(async()=>{owned.stopping=true;owned.child.kill('SIGTERM');await waitExit(3000);
-      if(!owned.exited){owned.child.kill('SIGKILL');await waitExit(1000);}
+    stoppingTask=(async()=>{owned.stopping=true;owned.child.kill('SIGTERM');await waitExit(stopTimeoutMs);
+      if(!owned.exited){owned.child.kill('SIGKILL');await waitExit(killTimeoutMs);}
+      if(!owned.exited)throw error('local-ai-stop-unconfirmed','The owned local AI process has not confirmed shutdown. Its execution resources remain reserved.',409);
+      await owned.releaseTask;
     })().finally(()=>{stoppingTask=null;});return stoppingTask;
   }
-  async function ensureProcess(model,signal,vision=false){
-    clearTimeout(idleTimer);idleTimer=null;if(active?.modelId===model.id&&active.vision===vision&&!active.exited)return active;
+  async function ensureProcess(model,signal,vision=false,cpuOnly=false){
+    clearTimeout(idleTimer);idleTimer=null;if(active?.modelId===model.id&&active.vision===vision&&active.cpuOnly===cpuOnly&&!active.exited&&!active.stopping)return active;
     await stopProcess();signal.throwIfAborted();if(!await installedRuntime()&&!(runtimeSpec?.fallback&&await installedRuntime(runtimeSpec.fallback)))throw error('local-ai-not-installed','Prepare the local AI engine before creating candidates.',409);
     if(!await installedModel(model))throw error('model-not-installed','Prepare this local AI model before creating candidates.',409);
     if(vision&&(!model.projector||!await installedModel(model.projector)))throw error('vision-not-installed','Prepare image analysis before using reference images.',409);
     const specs=[];for(const spec of [runtimeSpec,runtimeSpec?.fallback].filter(Boolean))if(await installedRuntime(spec))specs.push(spec);
+    if(cpuOnly)specs.sort((a,b)=>Number(b.acceleration==='cpu')-Number(a.acceleration==='cpu'));
     for(let index=0;index<specs.length;index++){
-      try{return await launch(model,specs[index],signal,vision);}
-      catch(cause){if(signal.aborted||index===specs.length-1)throw cause;fallbackReason='GPU engine unavailable; using the CPU engine. '+String(cause.message||cause).slice(0,400);}
+      try{return await launch(model,specs[index],signal,vision,cpuOnly);}
+      catch(cause){if(signal.aborted||cause.code==='local-ai-stop-unconfirmed'||cause.code?.startsWith('execution_')||index===specs.length-1)throw cause;fallbackReason='GPU engine unavailable; using the CPU engine. '+String(cause.message||cause).slice(0,400);}
     }
   }
-  async function launch(model,spec,signal,vision=false){
+  async function launch(model,spec,signal,vision=false,cpuOnly=false){
     const port=await allocatePort(),key=randomBytes(32).toString('hex'),executable=path.join(runtimeDir(spec),spec.executable);
     await assertPrivate(executable);await assertPrivate(modelPath(model));signal.throwIfAborted();phase='loading-model';
     // Engine-side sleep releases the loaded model even if the parent is killed
     // before its normal idle shutdown. It does not terminate an orphan process.
-    const args=['--model',modelPath(model),'--alias',model.id,'--host','127.0.0.1','--port',String(port),'--api-key',key,'--ctx-size',String(Math.min(16384,model.context||8192)),'--threads',String(threads),'--parallel','1','--cache-ram','256','--sleep-idle-seconds',String(Math.max(1,Math.ceil(idleMs/1000))),'--no-context-shift','--cors-origins','http://127.0.0.1','--n-gpu-layers',spec.acceleration&&spec.acceleration!=='cpu'?'99':'0','--jinja','--no-webui',...(model.extraArgs||[])];
-    if(vision){await assertPrivate(modelPath(model.projector));args.push('--mmproj',modelPath(model.projector),'--image-max-tokens','768');if(spec.acceleration==='cpu')args.push('--no-mmproj-offload');}
+    const args=['--model',modelPath(model),'--alias',model.id,'--host','127.0.0.1','--port',String(port),'--api-key',key,'--ctx-size',String(Math.min(16384,model.context||8192)),'--threads',String(threads),'--parallel','1','--cache-ram','256','--sleep-idle-seconds',String(Math.max(1,Math.ceil(idleMs/1000))),'--no-context-shift','--cors-origins','http://127.0.0.1','--n-gpu-layers',!cpuOnly&&spec.acceleration&&spec.acceleration!=='cpu'?'99':'0','--jinja','--no-webui',...(model.extraArgs||[])];
+    if(vision){await assertPrivate(modelPath(model.projector));args.push('--mmproj',modelPath(model.projector),'--image-max-tokens','768');if(cpuOnly||spec.acceleration==='cpu')args.push('--no-mmproj-offload');}
     // User-wide llama.cpp environment settings must not enable tools, remote
     // model downloads, wider listeners or other unrelated server capabilities.
     const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.toUpperCase().startsWith('LLAMA_ARG_')));
-    const child=spawnProcess(executable,args,{cwd:runtimeDir(spec),env,stdio:['ignore','pipe','pipe'],shell:false,windowsHide:true});
-    const owned={child,modelId:model.id,vision,acceleration:spec.acceleration||'cpu',url:`http://127.0.0.1:${port}`,key,exited:false,stopping:false,log:'',spawnError:null};
-    owned.done=new Promise(resolve=>{child.once('error',cause=>{owned.spawnError=cause;owned.exited=true;resolve();});child.once('close',()=>{owned.exited=true;resolve();});});
-    const log=chunk=>{owned.log=(owned.log+chunk.toString('utf8')).slice(-4096);};child.stdout?.on('data',log);child.stderr?.on('data',log);active=owned;
+    const usesGpu=!cpuOnly&&spec.acceleration&&spec.acceleration!=='cpu',environmentId=usesGpu?'gpu':'cpu';
+    const lease=executionManager?await executionManager.acquire({adapterId:'local-ai',environmentId,consumer:'local-ai-runtime',kind:'worker'}):null;
+    const owned={id:randomUUID(),child:null,lease,environmentId,resourceKeys:lease?.environment.resourceKeys||[...(usesGpu?['gpu:local']:[]),'local-ai:process'],modelId:model.id,vision,cpuOnly,acceleration:cpuOnly?'cpu':spec.acceleration||'cpu',url:`http://127.0.0.1:${port}`,key,exited:false,stopping:false,log:'',spawnError:null};
+    owned.done=new Promise(resolve=>{owned.resolveExit=resolve;});processOwners.set(owned.id,owned);
+    try{
+      // Durable reservation/owner precede spawn. A crash leaves unknown work
+      // reserved; a later runtime never adopts or kills an old PID.
+      await lease?.attachOwner({kind:'local-ai-process',id:owned.id});signal.throwIfAborted();assertOpen();
+      const child=spawnProcess(executable,args,{cwd:runtimeDir(spec),env,stdio:['ignore','pipe','pipe'],shell:false,windowsHide:true});owned.child=child;
+      child.once('error',cause=>{owned.spawnError=cause;if(!child.pid)finishProcess(owned,'failed');});
+      child.once('close',code=>finishProcess(owned,code&& !owned.stopping?'failed':'complete'));
+      const log=chunk=>{owned.log=(owned.log+chunk.toString('utf8')).slice(-4096);};child.stdout?.on('data',log);child.stderr?.on('data',log);active=owned;
+    }catch(cause){if(!owned.child){finishProcess(owned,'failed');await owned.releaseTask;}throw cause;}
     const start=Date.now();
     try{
       while(Date.now()-start<startupTimeoutMs){
-        signal.throwIfAborted();if(owned.exited)throw error('local-ai-start-failed','The local AI engine could not start. '+(owned.spawnError?.message||owned.log.slice(-1800)));
+        signal.throwIfAborted();if(owned.exited||owned.spawnError)throw error('local-ai-start-failed','The local AI engine could not start. '+(owned.spawnError?.message||owned.log.slice(-1800)));
         try{const response=await fetchImpl(owned.url+'/health',{headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.any([signal,AbortSignal.timeout(1500)])});const healthy=response.ok;await response.body?.cancel();if(healthy&&!owned.exited)return owned;}catch(cause){if(signal.aborted)throw cause;}
         await delay(150,signal);
       }
       throw error('local-ai-start-timeout','Loading the local AI model exceeded its time limit.');
-    }catch(cause){await stopProcess();throw cause;}
+    }catch(cause){await stopProcess();await owned.releaseTask;throw cause;}
   }
   async function readCompletion(response,signal){
     let content='',wireBytes=0;
@@ -291,10 +326,12 @@ export async function createLocalAiRuntime({dataDir,catalog=LOCAL_AI_CATALOG,pla
     job.removeAbort?.();
     running=Promise.resolve().then(job.work).then(job.resolve,job.reject).finally(()=>{running=null;phase='idle';pump();if(!running&&!closed&&active){idleTimer=setTimeout(()=>{stopProcess().catch(()=>{});},idleMs);idleTimer.unref?.();}});
   }
-  function generate({modelId,messages,schema,maxTokens=2048,signal}={}){
+  function generate({modelId,messages,schema,maxTokens=2048,signal,cpuOnly=false,unloadAfter=false,beforeLoad}={}){
     let vision=false;
     try{assertOpen();if(!modelSpec(modelId))throw error('invalid-model-selection','Select a supported local AI model.',400);
       if(preferencesTask||preparationTask)throw error('local-ai-busy','Wait for local AI preparation or model selection to finish.',409);
+      if(typeof cpuOnly!=='boolean'||typeof unloadAfter!=='boolean')throw error('invalid-ai-execution','Use valid local AI execution options.',400);
+      if(beforeLoad!==undefined&&typeof beforeLoad!=='function')throw error('invalid-ai-execution','Use a valid local AI preflight callback.',400);
       if(!Array.isArray(messages)||!messages.length||messages.length>24)throw error('invalid-ai-messages','The AI input is invalid.',400);
       let textBytes=0,imageCount=0;
       for(const message of messages){
@@ -319,7 +356,8 @@ export async function createLocalAiRuntime({dataDir,catalog=LOCAL_AI_CATALOG,pla
         const timeout=AbortSignal.timeout(generationTimeoutMs),combined=AbortSignal.any([controller.signal,timeout,...(signal?[signal]:[])]);lastError='';
         const abort=()=>{stopProcess().catch(()=>{});};combined.addEventListener('abort',abort,{once:true});
         try{
-          const model=modelSpec(modelId),owned=await ensureProcess(model,combined,vision);combined.throwIfAborted();phase='generating';
+          const model=modelSpec(modelId);await beforeLoad?.({modelId:model.id,modelBytes:model.bytes,signal:combined});combined.throwIfAborted();
+          const owned=await ensureProcess(model,combined,vision,cpuOnly);combined.throwIfAborted();phase='generating';
           const preparedMessages=messages.map(message=>({...message}));
           if(model.extraSystemInstruction){const system=preparedMessages.find(message=>message.role==='system');if(system)system.content+='\n'+model.extraSystemInstruction;else preparedMessages.unshift({role:'system',content:model.extraSystemInstruction});}
           const request={model:model.id,messages:preparedMessages,stream:true,max_tokens:Math.max(128,Math.min(4096,Number(maxTokens)||2048)),temperature:model.generation?.temperature??0.7,...(model.generation||{}),response_format:{type:'json_schema',json_schema:{name:'awiw_result',strict:true,schema}}};
@@ -332,7 +370,7 @@ export async function createLocalAiRuntime({dataDir,catalog=LOCAL_AI_CATALOG,pla
         }catch(cause){
           if(combined.aborted){await stopProcess();if(timeout.aborted&&!signal?.aborted&&!controller.signal.aborted)throw error('ai-generation-timeout','The local AI request exceeded its time limit.',408);throw stopped();}
           lastError=String(cause.message||cause);throw cause;
-        }finally{combined.removeEventListener('abort',abort);activeControllers.delete(controller);}
+        }finally{combined.removeEventListener('abort',abort);activeControllers.delete(controller);if(unloadAfter)await stopProcess();}
       }};
       const abortQueued=()=>{const index=queue.indexOf(job);if(index<0)return;queue.splice(index,1);queued=queue.length;signal?.removeEventListener('abort',abortQueued);reject(stopped());};
       job.removeAbort=()=>signal?.removeEventListener('abort',abortQueued);signal?.addEventListener('abort',abortQueued,{once:true});queue.push(job);queued=queue.length;pump();
@@ -342,5 +380,27 @@ export async function createLocalAiRuntime({dataDir,catalog=LOCAL_AI_CATALOG,pla
     if(closing)return closing;closed=true;clearTimeout(idleTimer);preparationController?.abort(stopped());for(const controller of activeControllers)controller.abort(stopped());for(const job of queue.splice(0)){job.removeAbort?.();job.reject(stopped());}queued=0;
     closing=(async()=>{await Promise.allSettled([preparationTask,preferencesTask,running,stopProcess()]);})();return closing;
   }
-  return{status,setPreferences,prepare,cancelPreparation,generate,close};
+  const execution={
+    async environments(){
+      if(!runtimeSpec)return[];
+      const cpuSpec=runtimeSpec.acceleration==='cpu'?runtimeSpec:runtimeSpec.fallback?.acceleration==='cpu'?runtimeSpec.fallback:runtimeSpec;
+      const rows=[['cpu',cpuSpec,false],...(runtimeSpec.acceleration&&runtimeSpec.acceleration!=='cpu'?[['gpu',runtimeSpec,true]]:[])];
+      return rows.map(([id,spec,gpu])=>({id,name:gpu?'Local AI · GPU':'Local AI · CPU',root:runtimeDir(spec),ownership:'internal',defaultEligible:false,
+        identity:createHash('sha256').update(JSON.stringify([root,id,spec.id,spec.sha256,receipts.runtimes[spec.id]?.identity||null])).digest('hex'),
+        profile:{engine:'llama.cpp',runtimeId:spec.id,version:spec.version||'',acceleration:gpu?spec.acceleration:'cpu'},
+        resourceKeys:['local-ai:process',...(gpu?['gpu:local']:[])],runtimeState:active?.environmentId===id&&!active.exited?'ready':'offline'}));
+    },
+    operations(environment){return[...processOwners.values()].filter(owned=>!owned.exited&&owned.environmentId===environment.environmentId).map(owned=>({id:owned.id,kind:'worker',status:owned.stopping?'stopping':owned.child?'running':'starting',owner:{kind:'local-ai-process',id:owned.id}}));},
+    readOperation(receipt){
+      const owned=receipt.owner?.kind==='local-ai-process'&&processOwners.get(receipt.owner.id);
+      if(!owned||owned.environmentId!==receipt.environmentId)return{exists:false,confirmed:false};
+      return owned.exited?{status:owned.outcome||'complete'}:{exists:true,status:owned.stopping?'stopping':owned.child?'running':'starting'};
+    },
+    async beforeResourceAdmission(candidate){
+      const owned=active;
+      if(!owned||owned.exited||running||queue.length||activeControllers.size||!owned.resourceKeys.some(key=>candidate.resourceKeys?.includes(key)))return{released:false};
+      await stopProcess();return{released:true};
+    },
+  };
+  return{status,setPreferences,prepare,cancelPreparation,generate,close,execution};
 }

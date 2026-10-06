@@ -26,11 +26,11 @@ Their activity rows use `SHA256("prompt-ai:" + jobId).slice(0,32)` or `SHA256("p
 
 The manifest beside this note is the only target list. New verification jobs can be appended by their full exact IDs. Do not add original assets, prompt drafts, production jobs, or another job's thumbnails.
 
-**These commands are documented for later use; they were not executed on live data as part of this task.** Stop AWIW first, after all selected jobs finish, then prepare a fresh snapshot. `.test-data` is ignored by Git; keep the evidence outside `.awiw-data`.
+**These commands are documented for later use; they were not executed on live data as part of this task.** Stop AWIW first, after all selected jobs finish, then prepare a fresh snapshot. `.development` is ignored by Git; keep the evidence outside `.awiw-data`. New snapshots use `runs/`; the completed historical snapshot below remains in `legacy/test-data/`.
 
 ```powershell
-node scripts/cleanup-verification-jobs.mjs prepare --data-dir .awiw-data --manifest docs/verification-jobs-2026-09-27.json --evidence-dir .test-data/verification-evidence-2026-09-27
-node scripts/cleanup-verification-jobs.mjs apply --data-dir .awiw-data --evidence-dir .test-data/verification-evidence-2026-09-27 --server-stopped
+node scripts/cleanup-verification-jobs.mjs prepare --data-dir .awiw-data --manifest docs/verification-jobs-2026-09-27.json --evidence-dir .development/runs/verification-evidence-NEW-RUN
+node scripts/cleanup-verification-jobs.mjs apply --data-dir .awiw-data --evidence-dir .development/runs/verification-evidence-NEW-RUN --server-stopped
 ```
 
 The evidence parent directory must already exist; the final evidence directory must not exist. Preparation copies the complete selected database rows and byte-identical thumbnail with checksums. It does not write to the application databases. Apply checks the stopped-server acknowledgement, schemas, exact selected rows, thumbnail ownership, path boundaries, and checksums again before deletion. Changed rows or active jobs require a fresh preparation. Only selected job rows, their exact activity rows, and explicitly listed thumbnails are removed; `activity_state` and every unrelated record remain untouched. Retry tolerates already absent selected rows/files and still rejects changed replacements. Each attempt leaves a receipt. SQLite WAL databases do not guarantee power-loss atomicity across attached files; verified evidence and precise idempotent retry are retained for that reason.
@@ -40,4 +40,4 @@ Do not publish the local raw evidence folder: it contains the exact verification
 
 ## Completed cleanup
 
-On 2026-09-27, after all five listed jobs reached `complete`, AWIW was stopped. Preparation saved exact rows, the reference thumbnail and checksums under `.test-data/verification-evidence-2026-09-27`. Apply completed: four prompt jobs, one analysis, five associated activity records and one analysis thumbnail were removed. The receipt and full results remain in that evidence directory. The final coverage test found supporting candidate text for the oil-painting style, beach setting and sunset backlight (3/3, no review issues). The preceding open-ended critic test was retained in evidence as a failed-quality experiment, not presented as validation success. AWIW was restarted afterward.
+On 2026-09-27, after all five listed jobs reached `complete`, AWIW was stopped. Preparation saved exact rows, the reference thumbnail and checksums under `.development/legacy/test-data/verification-evidence-2026-09-27`. Apply completed: four prompt jobs, one analysis, five associated activity records and one analysis thumbnail were removed. The receipt and full results remain in that evidence directory. The final coverage test found supporting candidate text for the oil-painting style, beach setting and sunset backlight (3/3, no review issues). The preceding open-ended critic test was retained in evidence as a failed-quality experiment, not presented as validation success. AWIW was restarted afterward.

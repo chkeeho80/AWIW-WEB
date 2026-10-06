@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { copyFile, lstat, mkdir, open, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
+import { ensureRecoveryDirectory, moveRecoveryTree } from './comfy-recovery-storage.mjs';
 
 const MANIFEST = 'node-only-manifest.json';
 const CONTRACT = 'contracts/awiw_contracts.json';
@@ -218,8 +219,10 @@ async function stateOf(env, bundle) {
   }
 }
 
-export function createComfyNodePack({ bundleDir }) {
+export function createComfyNodePack({ bundleDir, recoveryDir = null }) {
   const bundlePath = absolutePath(bundleDir, 'AWIW bundle');
+  const appRecovery = recoveryDir ? absolutePath(recoveryDir, 'AWIW recovery') : null;
+  const recoveryRootFor = root => appRecovery || join(root, '.awiw-node-backups');
   const reviews = new Map();
   return {
     async inspect(rootPath) {
@@ -248,11 +251,11 @@ export function createComfyNodePack({ bundleDir }) {
         changedFiles:bundle.entries.filter(entry => old.has(entry.path) && old.get(entry.path).sha256 !== entry.sha256).map(entry => entry.path),
         addedFiles:bundle.entries.filter(entry => !old.has(entry.path)).map(entry => entry.path),
         removedFiles:installed.entries.filter(entry => !next.has(entry.path)).map(entry => entry.path),
-        preservedFiles:[...installed.contents.keys()], targetPath:env.targetPath, backupRoot:join(root,'.awiw-node-backups')};
+        preservedFiles:[...installed.contents.keys()], targetPath:env.targetPath, backupRoot:recoveryRootFor(root)};
       reviews.set(reviewId, {root:key(root), bundleId:bundle.id, installedId:installed.id, expiresAt});
       return result;
     },
-    async update(rootPath, {reviewId, beforeCommit = async () => {}} = {}) {
+    async update(rootPath, {reviewId, beforeCommit = async () => {}, beforePublish = () => {}} = {}) {
       const root = absolutePath(rootPath, 'ComfyUI'), lock = key(root), review = reviews.get(reviewId);
       if (!review || review.root !== lock || review.expiresAt <= Date.now()) throw fail(409, 'awiw-node-pack-review-required', 'Review this node update again before applying it.');
       if (installs.has(lock)) throw fail(409, 'awiw-node-pack-busy', 'An AWIW node operation is already running.');
@@ -273,8 +276,9 @@ export function createComfyNodePack({ bundleDir }) {
         if (identity(await plainPath(stage)) !== stageIdentity || (await installedSnapshot(env)).id !== review.installedId || (await loadBundle(bundlePath)).id !== review.bundleId) throw fail(409, 'awiw-node-pack-review-stale', 'The node files changed while preparing the update. Review it again.');
         await beforeCommit();
         await unchangedEnvironment(env);
-        const backupRoot = join(root,'.awiw-node-backups');
-        try { await mkdir(backupRoot); } catch (error) { if (error.code !== 'EEXIST') throw error; }
+        const backupRoot = recoveryRootFor(root);
+        try { await ensureRecoveryDirectory(backupRoot); }
+        catch (error) { if (error.statusCode === 409) throw fail(409, 'awiw-node-pack-linked-path', error.message); throw error; }
         const backupRootIdentity = identity(await plainPath(backupRoot));
         const recovery = join(backupRoot, `${new Date().toISOString().replace(/[:.]/g,'-')}-${randomUUID()}`);
         await mkdir(recovery); const recoveryIdentity = identity(await plainPath(recovery)); backupPath = join(recovery,'Anythingwhatiwant');
@@ -282,8 +286,12 @@ export function createComfyNodePack({ bundleDir }) {
         await beforeCommit();
         await unchangedEnvironment(env);
         if ((await installedSnapshot(env)).id !== review.installedId) throw fail(409, 'awiw-node-pack-review-stale', 'The installed node files changed during the final runtime check. Review it again.');
+        if ((await loadBundle(bundlePath)).id !== review.bundleId) throw fail(409, 'awiw-node-pack-review-stale', 'The bundled update changed during the final runtime check. Review it again.');
         if (identity(await plainPath(backupRoot)) !== backupRootIdentity || identity(await plainPath(recovery)) !== recoveryIdentity) throw fail(409, 'awiw-node-pack-path-changed', 'The recovery backup folder changed before replacement.');
-        await rename(env.targetPath, backupPath); backupMoved = true; reviews.delete(reviewId);
+        beforePublish();
+        await moveRecoveryTree({ sourceRoot: env.root, source: env.targetPath, destinationRoot: backupRoot, destination: backupPath,
+          guard: async () => { await unchangedEnvironment(env); await beforeCommit(); } });
+        backupMoved = true; reviews.delete(reviewId);
         // Exclusive creation/copy avoids POSIX rename replacing an unrelated
         // destination that appears during the swap. The old tree stays intact.
         await mkdir(env.targetPath); const targetIdentity = identity(await plainPath(env.targetPath));
@@ -321,7 +329,7 @@ export function createComfyNodePack({ bundleDir }) {
         installs.delete(lock);
       }
     },
-    async install(rootPath) {
+    async install(rootPath, {beforeCommit = async () => {}, beforePublish = () => {}} = {}) {
       const root = absolutePath(rootPath, 'ComfyUI'), lock = key(root);
       if (installs.has(lock)) throw fail(409, 'awiw-node-pack-busy', 'AWIW nodes are already being installed into this ComfyUI environment.');
       installs.add(lock);
@@ -345,9 +353,18 @@ export function createComfyNodePack({ bundleDir }) {
         await writeFile(join(stage, MANIFEST), bundle.manifestBytes, { flag: 'wx' });
         await unchangedEnvironment(env);
         if (identity(await plainPath(stage)) !== stageIdentity) throw fail(409, 'awiw-node-pack-path-changed', 'The AWIW staging folder changed.');
+        await beforeCommit();
+        await unchangedEnvironment(env);
         try { await mkdir(env.customNodes); } catch (error) { if (error.code !== 'EEXIST') throw error; }
         const customIdentity = identity(await plainPath(env.customNodes));
         if ((await stateOf(env, bundle)).state !== 'missing') throw fail(409, 'awiw-node-pack-existing', 'An existing or disabled AWIW node pack appeared during installation. It was not changed.');
+        await beforeCommit();
+        await unchangedEnvironment(env);
+        if (identity(await plainPath(env.customNodes)) !== customIdentity || identity(await plainPath(stage)) !== stageIdentity)
+          throw fail(409, 'awiw-node-pack-path-changed', 'The AWIW destination or staging folder changed during the final runtime check.');
+        if ((await stateOf(env, bundle)).state !== 'missing') throw fail(409, 'awiw-node-pack-existing', 'An existing or disabled AWIW node pack appeared during the final runtime check.');
+        if ((await loadBundle(bundlePath)).id !== bundle.id) throw fail(409, 'awiw-node-pack-bundle-changed', 'The bundled AWIW nodes changed before installation. Check them again.');
+        beforePublish();
         // mkdir is exclusive on all supported platforms. rename(stage, target)
         // alone can silently replace somebody else's empty directory on POSIX.
         try { await mkdir(env.targetPath); } catch (error) {

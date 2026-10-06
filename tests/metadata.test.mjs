@@ -47,6 +47,24 @@ test('tensor evidence distinguishes checkpoint, diffusion, LoRA and unknown', as
   assert.equal((await inspectModel(await fixture({weight:tensor()}, 2))).group, 'other');
 });
 
+test('H3 paired projections supply tensor evidence and preserve declared metadata precedence', async () => {
+  for (const prefix of ['', 'diffusion_model.', 'model.diffusion_model.']) {
+    const file = await fixture({[prefix+'video_patch_proj.weight']:tensor(0),[prefix+'audio_patch_proj.weight']:tensor(2)},4);
+    const result = await inspectModel(file);
+    assert.equal(result.group,'diffusion'); assert.equal(result.base,'MiniMax H3');
+    assert.equal(result.baseSource,'tensor'); assert.equal(result.baseConfidence,'inferred');
+    assert.equal(result.metadataSummary.architecture,'MiniMax H3');
+    assert.equal(result.metadataSummary.architectureSource,'tensor');
+    assert.deepEqual(result.metadata,{});
+  }
+  const lone = await inspectModel(await fixture({'video_patch_proj.weight':tensor()},2));
+  assert.equal(lone.group,'other'); assert.equal(lone.base,'Unknown');
+  const mismatched = await inspectModel(await fixture({'model.diffusion_model.video_patch_proj.weight':tensor(0),'audio_patch_proj.weight':tensor(2)},4));
+  assert.equal(mismatched.base,'Unknown');
+  const declared = await inspectModel(await fixture({__metadata__:{base_model:'MiniMaxAI/MiniMax-H3'},'video_patch_proj.weight':tensor(0),'audio_patch_proj.weight':tensor(2)},4));
+  assert.equal(declared.base,'MiniMax H3'); assert.equal(declared.baseSource,'embedded');
+});
+
 test('nearest named folder classifies opaque formats without deserializing them', async () => {
   const path = join(directory, 'absent.ckpt');
   assert.equal((await inspectModel(path, {relativePath:'loras/checkpoints/a.ckpt'})).group, 'checkpoints');

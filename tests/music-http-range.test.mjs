@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, open, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -20,7 +21,7 @@ test('recorded music supports seeking, HEAD and downloading through the shared f
   app.comfy.handle = async request => request.path === route
     ? { file: { handle: await open(file, 'r'), mime: 'audio/flac' } }
     : original(request);
-  await new Promise(done => app.server.listen(0, '127.0.0.1', done));
+  await listenForFetch(app.server);
   const url = `http://127.0.0.1:${app.server.address().port}${route}`;
   const response = await fetch(url, { headers: { Range: 'bytes=4-11' } });
   assert.equal(response.status, 206);

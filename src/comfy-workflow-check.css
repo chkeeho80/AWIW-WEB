@@ -1,0 +1,13 @@
+.comfy-workflow-check-dialog { box-sizing:border-box; width:min(760px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); padding:24px; overflow:auto; }
+.comfy-workflow-check-dialog header { display:flex; justify-content:space-between; align-items:center; gap:16px; }
+.comfy-workflow-check-dialog h2 { margin:0; font-size:19px; }
+.comfy-workflow-check-help { color:var(--muted); font-size:12px; line-height:1.6; }
+.comfy-workflow-check-json,.comfy-workflow-check-file { display:flex; flex-direction:column; gap:8px; margin:16px 0; font-size:12px; }
+.comfy-workflow-check-json textarea { box-sizing:border-box; width:100%; min-height:190px; max-height:40dvh; resize:vertical; padding:12px; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:6px; font:12px/1.5 monospace; }
+.comfy-workflow-check-dialog footer { display:flex; justify-content:flex-end; }
+.comfy-workflow-check-dialog [role="alert"],.comfy-workflow-check-dialog h3[data-state="invalid"] { color:var(--danger); }
+.comfy-workflow-check-dialog h3[data-state="valid"] { color:var(--success); }
+.comfy-workflow-check-dialog [data-workflow-check-result] { font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
+.comfy-workflow-check-dialog [data-workflow-check-result]:not(:empty) { border-top:1px solid var(--line); margin-top:20px; padding-top:8px; }
+.comfy-workflow-check-dialog li { margin:8px 0; }
+.comfy-workflow-check-dialog li small { display:block; color:var(--muted); }

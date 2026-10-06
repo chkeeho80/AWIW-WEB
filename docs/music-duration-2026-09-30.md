@@ -24,4 +24,4 @@ This is an AWIW writing heuristic, not a model-measured duration or an official 
 
 ## Validation
 
-59 duration, Music Composer and writing-AI tests passed. Coverage includes lyrics/tempo changes, manual overrides, persisted mode, environment ceilings, recipe reuse, asset handoff, AI apply/Undo, and preserving focus and the first-click action target. Browser verification on an isolated origin confirmed the visible range, manual-shortness notice and recommendation application without generating audio or changing the user's production draft/history. Proof: `.tmp/music-duration-recommendation-proof.png`.
+59 duration, Music Composer and writing-AI tests passed. Coverage includes lyrics/tempo changes, manual overrides, persisted mode, environment ceilings, recipe reuse, asset handoff, AI apply/Undo, and preserving focus and the first-click action target. Browser verification on an isolated origin confirmed the visible range, manual-shortness notice and recommendation application without generating audio or changing the user's production draft/history. Proof: `.development/legacy/tmp/music-duration-recommendation-proof.png`.

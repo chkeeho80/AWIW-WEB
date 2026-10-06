@@ -42,6 +42,6 @@ const content = [
 let draft = await request('/drafts', { kind: 'article', title: '아티클 서식 예제 · AWIW Studio' });
 draft = await request('/drafts/' + draft.id + '/cover', { revision: draft.revision, imageId });
 draft = await request('/drafts/' + draft.id, { revision: draft.revision, content, tags: ['awiw', 'example'], rating: 'PG' });
-await mkdir(new URL('../.tmp/', import.meta.url), { recursive: true });
-await writeFile(new URL('../.tmp/studio-article-example.json', import.meta.url), JSON.stringify({ id: draft.id, title: draft.title, imageId, revision: draft.revision, url: new URL('/#civitai/studio', origin).href }, null, 2));
+await mkdir(new URL('../.development/runs/', import.meta.url), { recursive: true });
+await writeFile(new URL('../.development/runs/studio-article-example.json', import.meta.url), JSON.stringify({ id: draft.id, title: draft.title, imageId, revision: draft.revision, url: new URL('/#civitai/studio', origin).href }, null, 2));
 console.log(JSON.stringify({ id: draft.id, title: draft.title, state: draft.state, imageCount: draft.images.length, coverId: draft.coverId }));

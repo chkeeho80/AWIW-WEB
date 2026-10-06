@@ -16,6 +16,13 @@ second monitor or resource polling loop.
 - Unknown sensors stay unknown. Failed requests mark retained values as the
   last reading; they do not substitute zero or claim those values are live.
 
+The title is green with a slow, subtle glow while readings are live, and red
+when readings are stale or unavailable. Initial sampling remains neutral.
+Normal Live text is retained for screen readers without a visible footer line;
+memory warnings and unavailable/stale messages remain visible. Compact memory
+percentages also retain elevated/high colors. The title animation respects both
+the app's reduced-motion setting and the operating system's motion preference.
+
 ## Runtime ownership
 
 `src/resource-monitor.js` mounts once from `src/app.js`, outside route hosts.

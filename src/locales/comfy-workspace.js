@@ -7,8 +7,12 @@ registerMessages('comfyCanvas', {
   ko: {connectedShort:'연결됨',templates:'워크플로 만들기',nodes:'전용 노드',nodesReady:'전용 노드 · 준비됨',nodesInstall:'전용 노드 설치',nodesStart:'전용 노드 · 실행 확인'}
 });
 registerMessages('comfyCanvas', {
-  en: {cancelReload:'Cancel',reloading:'Reloading canvas…',reloaded:'Canvas reloaded.',reloadFailed:'Canvas reload failed. Check ComfyUI and try Reload canvas again.'},
-  ko: {cancelReload:'취소',reloading:'캔버스 새로고침 중…',reloaded:'캔버스를 새로고침했습니다.',reloadFailed:'캔버스를 새로고침하지 못했습니다. ComfyUI 상태를 확인한 후 다시 시도하세요.'}
+  en: {cancelReload:'Cancel',reloading:'Reloading canvas…',reloaded:'Canvas reloaded.',reloadFailed:'Canvas reload could not be confirmed. Check ComfyUI and try again.',reloadUnconfirmed:'Reload did not finish. Existing canvas connected. Save your workflow and try again.'},
+  ko: {cancelReload:'취소',reloading:'캔버스 새로고침 중…',reloaded:'캔버스를 새로고침했습니다.',reloadFailed:'캔버스 새로고침 완료를 확인하지 못했습니다. ComfyUI 상태를 확인한 후 다시 시도하세요.',reloadUnconfirmed:'새로고침이 완료되지 않았습니다. 기존 캔버스는 연결돼 있습니다. 워크플로를 저장하고 다시 시도하세요.'}
+});
+registerMessages('comfyCanvas', {
+  en: {reloadConfirmNative:'ComfyUI may also ask whether to leave the page. Canceling that prompt keeps the current canvas open.'},
+  ko: {reloadConfirmNative:'ComfyUI 자체에서도 페이지 이동 여부를 물을 수 있습니다. 그 확인을 취소하면 기존 캔버스가 유지됩니다.'}
 });
 registerMessages('comfyCanvas', {
   en: { title:'ComfyUI workspace', checking:'Checking ComfyUI…', offline:'ComfyUI is not running or cannot be reached. Start it in Launcher and check the execution log.', launcher:'Go to Launcher', check:'Check connection', reload:'Reload canvas', reloadConfirm:'Reload the ComfyUI canvas? Save your workflow in ComfyUI first. Unsaved changes may be lost.', fullscreen:'Full screen', pending:'Workflow from AWIW', send:'Save to Comfy workflows', export:'Download workflow JSON', dismiss:'Dismiss', saved:'Saved in ComfyUI as {path}. Open it from the ComfyUI workflow browser. Refresh that list if necessary.', unsupported:'This workspace supports local ComfyUI installations without an API token. Check the registered address in Launcher.', ready:'ComfyUI connected', retained:'The canvas stays open when you switch AWIW workspaces.', loading:'Loading the ComfyUI web interface…', stale:'Connection interrupted. The current canvas is kept open; check the Launcher log.', noEnvironment:'Register a ComfyUI installation in Launcher first.' },

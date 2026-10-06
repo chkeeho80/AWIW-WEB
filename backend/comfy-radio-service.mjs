@@ -1,11 +1,12 @@
 import { compileRadioWorkflow, inspectRadioCatalog, normalizeRadioSettings, radioOutputPrefix } from './comfy-radio-workflow.mjs';
 import { imageOutputLocation } from './comfy-image-service.mjs';
 import { preflightVideoOutput } from './comfy-video-output.mjs';
+import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
 
 const fail = (statusCode,message) => Object.assign(new Error(message),{statusCode});
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-export function createComfyRadioService({getEnvironment,request,check,submit,listJobs,getJob,audioAssets}) {
+export function createComfyRadioService({getEnvironment,request,check,submit,listJobs,getJob,audioAssets,validateExecutionBinding}) {
   const pending=new Set(),preparing=new Map();let closed=false,closing;
   function run(work,id=null) {
     if(closed)return Promise.reject(fail(503,'Radio generation is shutting down.'));
@@ -27,21 +28,25 @@ export function createComfyRadioService({getEnvironment,request,check,submit,lis
   }
   async function prepare(id,body={}) {
     if(!plain(body) || !plain(body.settings ?? body))throw fail(400,'Provide Radio generation settings.');
+    const binding=await captureComfyExecutionBinding(validateExecutionBinding,id,body.executionBinding);
     const settings=body.settings ?? body,{environment,connection,schemas}=await inspect(id);
     const normalized=normalizeRadioSettings(settings,inspectRadioCatalog({schemas,connection}));
-    try {await preflightVideoOutput({prefix:radioOutputPrefix(normalized.folder),location:imageOutputLocation(environment,connection)});} catch(error){error.message=error.message.replace(/video/gi,'radio');throw error;}
+    const beforeMutation=()=>captureComfyExecutionBinding(validateExecutionBinding,id,binding);
+    await beforeMutation();
+    try {await preflightVideoOutput({prefix:radioOutputPrefix(normalized.folder),location:imageOutputLocation(environment,connection),beforeMutation});} catch(error){error.message=error.message.replace(/video/gi,'radio');throw error;}
     let background;
     if(settings.background) {
       if(!audioAssets)throw fail(409,'The registered audio asset service is unavailable.');
-      background=await audioAssets.stage(settings.background.assetId,environment,connection);
+      await captureComfyExecutionBinding(validateExecutionBinding,id,binding);
+      background=await audioAssets.stage(settings.background.assetId,environment,connection,{beforeMutation});
     }
     const result=compileRadioWorkflow({settings,schemas,connection,backgroundFile:background?.file,backgroundRevision:background?.revision,backgroundName:background?.filename});
-    return result;
+    return withComfyExecutionBinding(result,binding);
   }
   async function generate(id,body={}) {
     const result=await prepare(id,body),name=typeof body.name==='string' && body.name.trim()?body.name.trim().slice(0,160):result.name;
     result.graph.extra.awiw_composer.title=name;
-    const submitted=await submit(getEnvironment(id),{prompt:result.prompt,graph:result.graph,name,radio:{settings:result.settings,recipeId:result.recipeId}});
+    const submitted=await submit(getEnvironment(id),withComfyExecutionBinding({prompt:result.prompt,graph:result.graph,name,radio:{settings:result.settings,recipeId:result.recipeId}},result.executionBinding));
     return {...submitted,settings:result.settings,graph:result.graph,recipeId:result.recipeId};
   }
   async function handle({method,path,body={}}) {

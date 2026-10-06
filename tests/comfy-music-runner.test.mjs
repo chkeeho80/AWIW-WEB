@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
@@ -6,9 +7,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { createComfyService } from '../backend/comfy.mjs';
 import fixtureSchemas from './fixtures/comfy-music-schemas.json' with { type: 'json' };
+import { aceMusicFixtureSchemas, aceMusicFixtureSettings } from './helpers/comfy-ace-music-fixture.mjs';
 
-test('Music executes through the shared owned-job lifecycle and keeps playable output and exact settings across restart', async t => {
+for (const engine of [
+  { name: 'YuE2', id: 'yue2', schemas: () => structuredClone(fixtureSchemas) },
+  { name: 'ACE-Step 1.5', id: 'ace-step-1.5', schemas: aceMusicFixtureSchemas, settings: aceMusicFixtureSettings },
+]) test(`${engine.name} executes through the shared owned-job lifecycle and keeps playable output and exact settings across restart`, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'awiw-music-runner-'));
+  const schemas = engine.schemas();
   const sockets = [], previousWebSocket = globalThis.WebSocket, posted = [], records = {};
   globalThis.WebSocket = class extends EventTarget {
     readyState = 1;
@@ -24,14 +30,14 @@ test('Music executes through the shared owned-job lifecycle and keeps playable o
     res.setHeader('Content-Type', 'application/json');
     const reply = value => res.end(JSON.stringify(value));
     if (url.pathname === '/system_stats') return reply({ system: { comfyui_version: 'fixture' }, devices: [] });
-    if (url.pathname === '/object_info') return reply(fixtureSchemas);
+    if (url.pathname === '/object_info') return reply(schemas);
     if (url.pathname === '/prompt') { posted.push(body); return reply({ prompt_id: 'music-1', number: 1 }); }
     if (url.pathname === '/queue') return reply({ queue_running: [], queue_pending: records['music-1'] ? [] : [[1, 'music-1']] });
     if (url.pathname.startsWith('/history')) { const id = url.pathname.split('/')[2]; return reply(id ? records[id] ? { [id]: records[id] } : {} : records); }
     if (url.pathname === '/view') { outputReads++; assert.equal(url.searchParams.get('filename'), 'song.flac'); res.setHeader('Content-Type', 'audio/flac'); return res.end(bytes); }
     res.statusCode = 404; reply({});
   });
-  await new Promise(done => remote.listen(0, '127.0.0.1', done));
+  await listenForFetch(remote);
   let service = await createComfyService({ dataDir: directory });
   t.after(async () => {
     await service.close(); globalThis.WebSocket = previousWebSocket;
@@ -43,11 +49,13 @@ test('Music executes through the shared owned-job lifecycle and keeps playable o
   const base = `/api/comfy/environments/${env.id}`;
   const call = (suffix, body) => service.handle({ method: body ? 'POST' : 'GET', path: base + suffix, body });
   const catalog = (await call('/music/catalog')).data;
-  assert.equal(catalog.ready, true);
-  const settings = { ...catalog.defaults, style: 'Gentle piano pop, warm vocal', lyrics: '[Verse]\nA paper boat goes home\n[Chorus]\nAcross the river glow', maxDuration: 20 };
+  assert.equal(catalog.recipes.find(recipe => recipe.id === engine.id).ready, true);
+  const settings = { ...(engine.settings?.() ?? catalog.defaults), style: 'Gentle piano pop, warm vocal', lyrics: '[Verse]\nA paper boat goes home\n[Chorus]\nAcross the river glow', maxDuration: 20 };
   const submitted = await call('/music/generate', { settings });
   assert.equal(submitted.status, 202);
   assert.equal(submitted.data.job.origin, 'composer-music');
+  assert.equal(submitted.data.recipeId, engine.id);
+  assert.equal(posted[0].extra_data.extra_pnginfo.workflow.extra.awiw_composer.recipeId, engine.id);
   assert.ok(posted[0].extra_data.extra_pnginfo.workflow.nodes.length);
   settings.lyrics = 'This later edit is not the generation recipe';
   sockets.at(-1).emit('execution_start', { prompt_id: 'music-1', timestamp: Date.parse('2026-09-28T00:00:00Z') });
@@ -59,6 +67,7 @@ test('Music executes through the shared owned-job lifecycle and keeps playable o
   assert.equal(list[0].status, 'complete'); assert.equal(list[0].graph, undefined);
   assert.equal(list[0].files.length, 1); assert.equal(list[0].files[0].kind, 'audio');
   assert.match(list[0].settings.lyrics, /paper boat/);
+  assert.equal(list[0].recipeId, engine.id);
   const detail = (await call('/music/jobs/music-1')).data;
   assert.ok(detail.graph.nodes.length); assert.ok(detail.progress);
   assert.equal(detail.startedAt, '2026-09-28T00:00:00.000Z');
@@ -75,6 +84,14 @@ test('Music executes through the shared owned-job lifecycle and keeps playable o
   await service.close(); service = await createComfyService({ dataDir: directory });
   const restored = (await call('/music/jobs/music-1')).data;
   assert.equal(restored.settings.lyrics, detail.settings.lyrics);
+  assert.equal(restored.recipeId, engine.id);
+  if (engine.id === 'ace-step-1.5') {
+    assert.equal(restored.settings.recipeId, engine.id);
+    assert.equal(restored.settings.bpm, 120);
+    assert.equal(restored.settings.language, 'en');
+    assert.ok(Object.values(restored.prompt).some(node => node.class_type === 'TextEncodeAceStepAudio1.5'));
+    assert.ok(!Object.values(restored.prompt).some(node => node.class_type === 'YuE2GenerateMusic'));
+  }
   assert.deepEqual(restored.files, detail.files);
   const cached = await service.handle({ method: 'GET', path: base + '/output', query });
   assert.deepEqual(await cached.file.handle.readFile(), bytes); await cached.file.handle.close();

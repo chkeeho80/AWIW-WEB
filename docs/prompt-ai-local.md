@@ -27,7 +27,7 @@
 ## 저장과 실행
 
 - 기본 저장 위치는 설치 폴더의 `.awiw-data`이며 `AWIW_DATA_DIR`을 지정했다면 그 경로를 사용한다. 특정 사용자 드라이브나 모델 폴더를 기본값으로 넣지 않았다.
-- 모델과 실행기는 `local-ai` 하위에 저장한다. 최초 준비 다운로드는 약 7.58 GB이며, 준비 후 후보 생성은 이 PC 안에서 수행된다.
+- 로컬 AI 실행 파일과 다운로드는 앱 폴더의 `runtimes/local-ai/SPEC_ID`에, 모델과 설치 기록·설정은 `.awiw-data/local-ai`에 보관한다. 최초 준비 다운로드는 약 7.58 GB이며, 준비 후 후보 생성은 이 PC 안에서 수행된다.
 - AI 작업은 `prompt-ai.sqlite3`에 별도로 저장한다. 상태·생성 시각 인덱스, WAL, 작업당 크기 제한, 완료 작업 최신 40개 보관 제한을 둔다.
 - 입력 원문, 원래 후보, 검토 의견, 형식 보정 결과, 각 단계 경과 시간을 보존한다. 사용자의 기존 Prompts 저장 데이터를 AI 서비스가 직접 변경하지 않는다.
 - 재시작으로 끊긴 작업은 중단으로 기록하고 이미 나온 후보를 남긴다. 재시작 시 자동 재생성하지 않는다.
@@ -46,7 +46,7 @@
 
 ## 검증 기록
 
-자동 테스트: `node --test --test-concurrency=4 tests/*.test.mjs` — **807개 중 806개 통과, 기존 1개 건너뜀, 실패 0개**. [전체 로그](../.test-data/prompt-ai-full-tests.log)
+자동 테스트: `node --test --test-concurrency=4 tests/*.test.mjs` — **807개 중 806개 통과, 기존 1개 건너뜀, 실패 0개**. [전체 로그](../.development/legacy/test-data/prompt-ai-full-tests.log)
 
 실제 Qwen3 8B + 4B, Vulkan 실행 결과다. 이 PC의 Ryzen 9 9950X3D / RTX 5090 환경에서 측정했으며 다른 PC의 속도를 보장하는 수치는 아니다.
 
@@ -60,8 +60,8 @@
 
 자연어 최종 시험은 후보 간 차이를 늘리기 위해 앞선 후보를 뒤 후보에 전달한 후 다시 수행했다. 태그·정리·재생성·취소 시험은 그 직전 구현의 동일 실행기와 두 모델로 수행했고, 이후 변경된 후보 전달 경로는 별도 서비스 회귀 테스트로 확인했다.
 
-- [최종 자연어 실행 원본](../.test-data/prompt-ai-real-result.json)
-- [태그·정리·재생성·취소 실행 원본](../.test-data/prompt-ai-behavior-results.json)
+- [최종 자연어 실행 원본](../.development/legacy/test-data/prompt-ai-real-result.json)
+- [태그·정리·재생성·취소 실행 원본](../.development/legacy/test-data/prompt-ai-behavior-results.json)
 - 실제 브라우저에서 후보 갱신, 작업 이력, 모델 이름·검토 표시, 기존 초안 보존, Tasks 연동을 확인했다.
 - 1264px와 760px에서 가로 넘침 없이 배치됐고, 좁은 창에서는 후보 카드가 세로로 배치됐다. 입력 중 폴링이 편집 내용을 교체하지 않는 것도 확인했다.
 - 초기 시험의 SmolLM3 조합에서 한국어 처리·필수 문구·검토의 문제가 보여 기본 조합에서 제외했다. 최종 두 모델은 실제 다운로드·해시 확인·설치가 끝나 있다. 설치가 끝난 뒤 남은 시험용 중복 다운로드와 제외한 모델 파일은 정리했다.

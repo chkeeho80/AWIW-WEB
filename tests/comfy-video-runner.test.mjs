@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdtemp, mkdir, rm, writeFile, stat, readdir, readFile } from 'node:fs/promises';
@@ -10,6 +11,9 @@ import { join, resolve, sep, dirname } from 'node:path';
 import { createComfyService } from '../backend/comfy.mjs';
 import { createComfyVideoService } from '../backend/comfy-video-service.mjs';
 import { videoFixtureSchemas, videoFixtureSettings } from './helpers/comfy-video-fixture.mjs';
+import { h3FixtureModels, h3FixtureSchemas, h3FixtureSettings } from './helpers/comfy-video-h3-fixture.mjs';
+import { compileVideoWorkflow, inspectVideoCatalog } from '../backend/comfy-video-workflow.mjs';
+import { MINIMAX_H3_MODEL_NOTICE as h3Notice } from '../backend/comfy-model-notices.mjs';
 
 test('LTX audio model preflight validates headers before uploading source images or submitting jobs', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'awiw-ltx-audio-preflight-')), schemas = videoFixtureSchemas(), calls = [];
@@ -77,7 +81,7 @@ async function fixture(t, options = {}) {
     if (url.pathname === '/view') { assert.equal(url.searchParams.get('filename'), 'clip.mp4'); res.setHeader('Content-Type', 'video/mp4'); return res.end(bytes); }
     res.statusCode = 404; reply({});
   });
-  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  await listenForFetch(server);
   await mkdir(join(directory, 'comfy'));
   const graph = { nodes: [{ id: 1, type: 'KSampler', widgets_values: [] }], links: [] };
   const prompt = { '1': { class_type: 'KSampler', inputs: { steps: 20 }, _meta: { title: 'Video sampler' } } };
@@ -90,13 +94,68 @@ async function fixture(t, options = {}) {
     server.closeAllConnections(); await new Promise(done => server.close(done));
     assert.ok(resolve(directory).startsWith(resolve(tmpdir()) + sep)); await rm(directory, { recursive: true, force: true });
   });
-  return { call, records, queued, running, requests, bytes, schemas, posted, output, earlyEvents(value) { earlyEvents = value; },
+  return { call, records, queued, running, requests, bytes, schemas, posted, output, directory, get service() { return service; },
+    notice(body, method = body ? 'POST' : 'GET') { return service.handle({ method, path: '/api/comfy/model-notices/minimax-h3', body }); },
+    earlyEvents(value) { earlyEvents = value; },
     objectInfo(value) { objectInfoHook = value; }, idleQueue() { queued.clear(); running.clear(); externalQueued = false; },
     async restart() { await service.close(); service = await createComfyService({ dataDir: directory }); },
     emit(type, data) { sockets.at(-1).emit(type, data); }, offline() { offline = true; }, targeted(value) { targeted = value; },
     finish() { queued.delete('video-1'); running.delete('video-1'); records['video-1'] = { status: { completed: true, status_str: 'success', messages: [] }, outputs: { '2': { videos: [{ filename: 'clip.mp4', subfolder: 'AWIW/Video', type: 'output' }] } } }; },
   };
 }
+
+test('the installed Comfy service gates H3 preparation and generation before native lookup and persists the local notice receipt', async t => {
+  const f = await fixture(t, { localOutput: true }); Object.assign(f.schemas, h3FixtureSchemas());
+  const settings = h3FixtureSettings({ mode: 'image', sourceId: 'unavailable-source', generateAudio: false });
+  assert.deepEqual((await f.notice()).data, { ...h3Notice, acknowledged: false, acknowledgedAt: null });
+  for (const action of ['prepare', 'generate']) await assert.rejects(f.call('/video/' + action, { settings }), { statusCode: 409, code: 'model_notice_required' });
+  assert.deepEqual(f.requests, []); assert.deepEqual(await readdir(f.output), []); assert.equal(f.posted.length, 0);
+  const saved = (await f.notice({ version: h3Notice.version, acknowledged: true })).data;
+  assert.equal(saved.acknowledged, true); assert.ok(Number.isFinite(Date.parse(saved.acknowledgedAt)));
+  const prepared = (await f.call('/video/prepare', { settings: h3FixtureSettings({ mode: 'text', generateAudio: false }) })).data;
+  assert.equal(prepared.recipeId, 'minimax-h3'); assert.equal(f.posted.length, 0);
+  await f.restart(); assert.deepEqual((await f.notice()).data, saved);
+  const generated = (await f.call('/video/generate', { settings: h3FixtureSettings({ mode: 'text', generateAudio: false }) })).data;
+  assert.equal(generated.settings.recipeId, 'minimax-h3'); assert.equal(f.posted.length, 1);
+});
+
+test('H3 raw prompts, wrappers, graphs, saved workflows and reruns are gated before an owned reservation or upstream request', async t => {
+  const f = await fixture(t); Object.assign(f.schemas, h3FixtureSchemas());
+  const compiled = compileVideoWorkflow({ settings: h3FixtureSettings({ mode: 'text', generateAudio: false }), schemas: f.schemas });
+  const saved = (await f.service.workflows.save({ environmentId: 'environment', name: 'H3 example', workflow: compiled.graph })).item;
+  const statePath = join(f.directory, 'comfy', 'state.json'), before = await readFile(statePath, 'utf8'), initialRequestCount = f.requests.length;
+  for (const [index, workflow] of [compiled.prompt, { prompt: compiled.prompt }, compiled.graph].entries()) {
+    await assert.rejects(f.service.execution.submit('environment', { workflow }), { statusCode: 409, code: 'model_notice_required' });
+    await assert.rejects(f.service.jobs.submit('environment', { requestId: 'blocked-' + index, workflow }), { statusCode: 409, code: 'model_notice_required' });
+  }
+  await assert.rejects(f.service.jobs.submit('environment', { requestId: 'blocked-saved', savedWorkflowId: saved.id }), { statusCode: 409, code: 'model_notice_required' });
+  assert.equal(await readFile(statePath, 'utf8'), before); assert.equal(f.requests.length, initialRequestCount); assert.equal(f.posted.length, 0);
+  await f.notice({ version: h3Notice.version, acknowledged: true });
+  const accepted = await f.service.jobs.submit('environment', { requestId: 'accepted', workflow: { prompt: compiled.prompt } });
+  assert.equal(accepted.job.status, 'queued'); assert.equal(f.posted.length, 1);
+  const storedJob = JSON.parse(await readFile(statePath, 'utf8')).jobs.find(job => job.promptId === accepted.job.promptId);
+  await f.service.jobs.submit('environment', { requestId: 'accepted-saved', savedWorkflowId: saved.id });
+  assert.equal(f.posted.length, 2);
+  // An older receipt must not authorize rerunning a persisted native H3 graph.
+  await writeFile(join(f.directory, 'comfy', 'model-notices.json'), JSON.stringify({ schemaVersion: 1, receipts: [{ ...h3Notice, version: 'previous', acknowledgedAt: '2026-10-04T00:00:00.000Z' }] }));
+  await f.restart(); assert.equal((await f.notice()).data.acknowledged, false);
+  const requestCount = f.requests.length, persisted = await readFile(statePath, 'utf8');
+  await assert.rejects(f.service.execution.submit('environment', { prompt: storedJob.prompt }), { statusCode: 409, code: 'model_notice_required' });
+  await assert.rejects(f.service.jobs.submit('environment', { requestId: 'blocked-rerun', workflow: storedJob.graph || storedJob.prompt }), { statusCode: 409, code: 'model_notice_required' });
+  assert.equal(f.requests.length, requestCount); assert.equal(f.posted.length, 2); assert.equal(await readFile(statePath, 'utf8'), persisted);
+});
+
+test('installed project admission rejects a mixed H3 batch before project mutations or preceding LTX submission', async t => {
+  const f = await fixture(t), scenes = [
+    { id: 'ltx', settings: videoFixtureSettings() },
+    { id: 'h3', settings: h3FixtureSettings({ mode: 'text', generateAudio: false }) },
+  ];
+  const created = (await f.call('/video/projects', { scenes })).data, requestCount = f.requests.length;
+  const before = (await f.call('/video/projects/' + created.id)).data;
+  await assert.rejects(f.call(`/video/projects/${created.id}/generate`, { revision: created.revision, sceneIds: ['ltx', 'h3'] }), { statusCode: 409, code: 'model_notice_required' });
+  assert.equal(f.requests.length, requestCount); assert.equal(f.posted.length, 0);
+  assert.deepEqual((await f.call('/video/projects/' + created.id)).data, before);
+});
 
 test('Video and Image jobs remain isolated while sharing owned progress and history', async t => {
   const f = await fixture(t); await f.call('/check', {});
@@ -296,6 +355,71 @@ async function directVideoFixture(t, overrides = {}) {
   t.after(async () => { await service.close(); assert.ok(resolve(directory).startsWith(resolve(tmpdir()) + sep)); await rm(directory, { recursive: true, force: true }); });
   return { service, schemas, output, uploads, submissions };
 }
+
+test('an injected H3 notice guard runs before every lookup, source, output and submission operation while leaving Wan and LTX alone', async t => {
+  const calls = [], f = await directVideoFixture(t, {
+    assertModelNoticeAcknowledged(id) { calls.push('notice:' + id); throw Object.assign(new Error('Read the notice first'), { statusCode: 409, code: 'model_notice_required' }); },
+    check: async () => { calls.push('check'); throw new Error('No connection lookup before acknowledgment'); },
+    request: async () => { calls.push('schema'); throw new Error('No schema lookup before acknowledgment'); },
+    sources: { close: async () => {}, get: async () => { calls.push('source'); }, upload: async () => { calls.push('upload'); } },
+    storageInspector: { inspect: async () => { calls.push('storage'); } },
+  });
+  for (const action of ['prepare', 'generate']) await assert.rejects(f.service[action]('env', { settings: h3FixtureSettings({ mode: 'image', sourceId: 'first' }) }), { code: 'model_notice_required' });
+  assert.deepEqual(calls, ['notice:minimax-h3', 'notice:minimax-h3']); assert.deepEqual(await readdir(f.output), []); assert.deepEqual(f.submissions, []);
+  calls.length = 0;
+  for (const recipeId of ['wan22-i2v', 'ltx23']) await assert.rejects(f.service.prepare('env', { settings: videoFixtureSettings(recipeId) }), /No connection lookup/);
+  assert.deepEqual(calls, ['check', 'check']);
+});
+
+test('H3 preparation verifies both source owners and output before uploads, then submits native audio without LTX checks', async t => {
+  const schemas = h3FixtureSchemas(), calls = [];
+  const f = await directVideoFixture(t, { request: async () => schemas,
+    storageInspector: { inspect: async () => { calls.push('ltx-preflight'); throw new Error('H3 must not use the LTX audio tensor check'); } },
+    sources: { handle: async () => null, close: async () => {},
+      get: async (env, id) => { assert.equal(env, 'env'); calls.push('get:' + id); if (!['first', 'last'].includes(id)) throw Object.assign(new Error('Wrong image owner'), { statusCode: 404 }); },
+      upload: async (env, id) => { assert.equal(env, 'env'); calls.push('upload:' + id); return `awiw_video_inputs/${id}.png`; },
+    },
+  });
+  const settings = h3FixtureSettings({ mode: 'image', sourceId: 'first', lastSourceId: 'last', generateAudio: true });
+  await assert.rejects(f.service.prepare('env', { settings: { ...settings, lastSourceId: 'foreign' } }), { statusCode: 404 });
+  assert.deepEqual(calls, ['get:first', 'get:foreign']); calls.length = 0;
+  await assert.rejects(f.service.prepare('env', { settings: { ...settings, frames: 125 } }), { statusCode: 400 });
+  assert.deepEqual(calls, ['get:first', 'get:last']); calls.length = 0;
+  await writeFile(join(f.output, 'blocked'), 'Not a directory');
+  await assert.rejects(f.service.generate('env', { settings: { ...settings, output: { folder: 'blocked/child' } } }), { statusCode: 409 });
+  assert.deepEqual(calls, ['get:first', 'get:last']); assert.equal(f.submissions.length, 0); calls.length = 0;
+  const prepared = await f.service.generate('env', { settings });
+  assert.deepEqual(calls, ['get:first', 'get:last', 'upload:first', 'upload:last']);
+  assert.equal(prepared.audioValidation, undefined); assert.equal(f.submissions.length, 1);
+  const body = f.submissions[0], conditioning = Object.values(body.prompt).find(node => node.class_type === 'MiniMaxH3ImageToVideo');
+  assert.equal(body.prompt[conditioning.inputs.first_frame[0]].inputs.image, 'awiw_video_inputs/first.png');
+  assert.equal(body.prompt[conditioning.inputs.last_frame[0]].inputs.image, 'awiw_video_inputs/last.png');
+  assert.equal(body.video.settings.lastSourceId, 'last'); assert.equal(body.video.settings.models.audioVae, h3FixtureModels.audioVae);
+  assert.ok(Object.values(body.prompt).some(node => node.class_type === 'VAEDecodeAudio'));
+});
+
+test('H3 identical first and ending images reuse one upload and silent mode skips audio decoding', async t => {
+  const calls = [], f = await directVideoFixture(t, { request: async () => h3FixtureSchemas(),
+    sources: { handle: async () => null, close: async () => {}, get: async () => {}, upload: async (env, id) => { calls.push(id); return 'awiw_video_inputs/first.png'; } },
+  });
+  const prepared = await f.service.generate('env', { settings: h3FixtureSettings({ mode: 'image', sourceId: 'same-image', lastSourceId: 'same-image', generateAudio: false }) });
+  assert.deepEqual(calls, ['same-image']);
+  assert.equal(prepared.settings.models.audioVae, '');
+  assert.ok(Object.values(f.submissions[0].prompt).filter(node => node.class_type === 'LoadImage').every(node => node.inputs.image === 'awiw_video_inputs/first.png'));
+  assert.equal(Object.values(f.submissions[0].prompt).some(node => node.class_type === 'VAEDecodeAudio'), false);
+});
+
+test('full composer drafts with an empty ending field prepare for Wan, LTX and H3', async t => {
+  const schemas = h3FixtureSchemas(), f = await directVideoFixture(t, { request: async () => schemas,
+    sources: { handle: async () => null, close: async () => {}, get: async () => {}, upload: async () => 'awiw_video_inputs/first.png' },
+  });
+  for (const recipe of inspectVideoCatalog({ schemas }).recipes) {
+    const settings = { ...recipe.defaults, prompt: 'A paper boat drifts down a quiet stream.', sourceId: recipe.defaults.mode === 'image' ? 'source-one' : '', lastSourceId: '', negativePrompt: '', generateAudio: false };
+    const prepared = await f.service.generate('env', { settings });
+    assert.equal(prepared.settings.recipeId, recipe.id); assert.equal(Object.hasOwn(prepared.settings, 'lastSourceId'), false);
+  }
+  assert.equal(f.submissions.length, 3);
+});
 
 test('Video save preflight rejects an unusable destination before source upload or GPU submission', async t => {
   const f = await directVideoFixture(t);

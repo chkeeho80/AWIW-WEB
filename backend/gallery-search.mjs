@@ -1,8 +1,10 @@
 // Derived search data is disposable; images remains the authoritative catalog.
 // FTS5 trigrams narrow literal substrings, while instr verifies the normalized
 // text (including quotes, percent signs and underscores) without query syntax.
+import { galleryMediaTypeSql } from './gallery-media-types.mjs';
+import { galleryTagKey, normalizeGalleryTags } from './gallery-tags.mjs';
 export const normalizeSearch=value=>String(value??'').normalize('NFKC').toLowerCase().replaceAll('\0','');
-export const GALLERY_SEARCH_REVISION=1;
+export const GALLERY_SEARCH_REVISION=2;
 const parse=(text,fallback)=>{try{return JSON.parse(text)??fallback;}catch{return fallback;}};
 const scalar=value=>['string','number','boolean'].includes(typeof value)?String(value):'';
 const basename=value=>String(value||'').trim().replaceAll('\\','/').split('/').at(-1);
@@ -27,6 +29,8 @@ export function createGallerySearch(db){
     CREATE INDEX IF NOT EXISTS gallery_search_reference_provider ON gallery_search_references(provider,image_id);
     CREATE TABLE IF NOT EXISTS gallery_search_hashes(image_id TEXT NOT NULL REFERENCES images(id) ON DELETE CASCADE,hash TEXT NOT NULL,PRIMARY KEY(image_id,hash));
     CREATE INDEX IF NOT EXISTS gallery_search_hash_value ON gallery_search_hashes(hash,image_id);
+    CREATE TABLE IF NOT EXISTS gallery_search_tags(image_id TEXT NOT NULL REFERENCES images(id) ON DELETE CASCADE,tag TEXT NOT NULL,label TEXT NOT NULL,PRIMARY KEY(image_id,tag));
+    CREATE INDEX IF NOT EXISTS gallery_search_tag_value ON gallery_search_tags(tag,image_id);
     CREATE INDEX IF NOT EXISTS images_dimensions ON images(width,height,id);
     CREATE INDEX IF NOT EXISTS images_search_readiness ON images(source_id,folder,format,favorite,id,metadata_signature,signature,metadata_revision);
     CREATE TRIGGER IF NOT EXISTS gallery_search_insert AFTER INSERT ON images BEGIN INSERT OR REPLACE INTO gallery_search_queue(image_id) VALUES(new.id); END;
@@ -53,11 +57,14 @@ export function createGallerySearch(db){
   const write=db.prepare(`INSERT INTO gallery_search_docs(image_id,document,base_model,references_json,revision) VALUES(?,?,?,?,${GALLERY_SEARCH_REVISION}) ON CONFLICT(image_id) DO UPDATE SET document=excluded.document,base_model=excluded.base_model,references_json=excluded.references_json,revision=excluded.revision`);
   const addRef=db.prepare('INSERT INTO gallery_search_references VALUES(?,?,?,?,?,?,?,?,?)');
   const addHash=db.prepare('INSERT OR IGNORE INTO gallery_search_hashes VALUES(?,?)');
+  const addTag=db.prepare('INSERT INTO gallery_search_tags(image_id,tag,label) VALUES(?,?,?)');
   function update(id){
     const r=read.get(id);if(!r)return;
     const annotation=parse(r.annotation,{}),summary=parse(r.summary,{}),references=parse(r.refs,[]),parameters=parse(r.parameters,[]),tags=parse(r.tags,[]);
     const values=[r.file,r.folder,r.positive,r.negative,annotation.positive,annotation.negative,annotation.notes,summary.modelName,summary.baseModel,summary.audio?.title,summary.audio?.artist,summary.audio?.album,r.music_style,r.music_lyrics];
     for(const tag of Array.isArray(tags)?tags:[])values.push(scalar(tag));
+    const tagLabels=normalizeGalleryTags([...normalizeGalleryTags(annotation.tags),...normalizeGalleryTags(tags)]);
+    values.push(...tagLabels);
     for(const p of Array.isArray(parameters)?parameters:[])values.push(scalar(p?.label),scalar(p?.value));
     const refs=Array.isArray(references)?references.slice(0,200):[];
     for(const ref of refs){for(const k of ['kind','name','air','hash','algorithm','versionId','modelId','fileId','url'])values.push(scalar(ref?.[k]));for(const h of Array.isArray(ref?.hashes)?ref.hashes:[])values.push(scalar(h?.algorithm),scalar(h?.digest));}
@@ -66,6 +73,8 @@ export function createGallerySearch(db){
     try{
       write.run(id,document,normalizeSearch(summary.baseModel),JSON.stringify(Array.isArray(references)?references:[]));
       db.prepare('DELETE FROM gallery_search_references WHERE image_id=?').run(id);db.prepare('DELETE FROM gallery_search_hashes WHERE image_id=?').run(id);
+      db.prepare('DELETE FROM gallery_search_tags WHERE image_id=?').run(id);
+      for(const label of tagLabels)addTag.run(id,galleryTagKey(label),label);
       for(const [ordinal,ref]of refs.entries()){
         const air=String(ref?.air||''),url=String(ref?.url||''),match=air.match(/^urn:air:[^:]+:[^:]+:civitai:(\d+)@(\d+)/i);
         const version=String(ref?.versionId||match?.[2]||''),model=String(ref?.modelId||match?.[1]||'');
@@ -106,6 +115,13 @@ export function createGallerySearch(db){
     const r=db.prepare(`SELECT COUNT(*) AS total,SUM(d.revision=${GALLERY_SEARCH_REVISION} AND q.image_id IS NULL) AS completed,SUM(q.state='failed') AS failed FROM images i LEFT JOIN gallery_search_docs d INDEXED BY gallery_search_revision_lookup ON d.image_id=i.id LEFT JOIN gallery_search_queue q INDEXED BY gallery_search_state_lookup ON q.image_id=i.id ${where}`).get(...args);
     return{total:r.total,completed:r.completed||0,pending:r.total-(r.completed||0)-(r.failed||0),failed:r.failed||0};
   }
+  function countsByMedia(sourceId){
+    const rows=db.prepare(`SELECT ${galleryMediaTypeSql('i.')} AS mediaType,COUNT(*) AS total,
+      SUM(d.revision=${GALLERY_SEARCH_REVISION} AND q.image_id IS NULL) AS completed,SUM(q.state='failed') AS failed
+      FROM images i INDEXED BY images_search_readiness LEFT JOIN gallery_search_docs d INDEXED BY gallery_search_revision_lookup ON d.image_id=i.id
+      LEFT JOIN gallery_search_queue q INDEXED BY gallery_search_state_lookup ON q.image_id=i.id WHERE i.source_id=? GROUP BY mediaType`).all(sourceId);
+    return Object.fromEntries(rows.map(row=>{const completed=row.completed||0,failed=row.failed||0;return[row.mediaType,{total:row.total,completed,failed,pending:row.total-completed-failed}];}));
+  }
   function retry(sourceId){db.prepare("UPDATE gallery_search_queue SET state='pending',error='' WHERE image_id IN(SELECT id FROM images WHERE source_id=?)").run(sourceId);}
   function query(value){
     const term=normalizeSearch(String(value).slice(0,512));
@@ -139,5 +155,5 @@ export function createGallerySearch(db){
     if(!state.complete){parts.push('SELECT id FROM images WHERE rowid>? AND NOT EXISTS(SELECT 1 FROM gallery_search_docs d WHERE d.image_id=images.id)');args.push(state.cursor);}
     return{sql:parts.join(' UNION '),args};
   }
-  return{update,step,counts,retry,query,candidates};
+  return{update,step,counts,countsByMedia,retry,query,candidates};
 }

@@ -40,3 +40,19 @@ test('a redirected descendant is rejected and unknown remote paths remain unchec
   assert.deepEqual(await readdir(join(location.root, 'elsewhere')), []);
   assert.equal((await preflightVideoOutput({ prefix: 'Project/Video', location: { root: '/remote/output', browseable: false } })).checked, false);
 });
+
+test('An installation replacement at the filesystem boundary prevents output folders and preserves its error code', async t => {
+  const location = await fixture(t);
+  await assert.rejects(preflightVideoOutput({ prefix:'Project/Video', location, beforeMutation:async () => {
+    await Promise.resolve(); throw Object.assign(new Error('The installation changed.'), { statusCode:409, code:'execution_binding_changed' });
+  } }), error => error.code === 'execution_binding_changed');
+  assert.deepEqual(await readdir(location.root), []);
+});
+
+test('Output preflight checks identity again before probing an existing destination', async t => {
+  const location = await fixture(t); await mkdir(join(location.root, 'Project')); let checks = 0;
+  await assert.rejects(preflightVideoOutput({ prefix:'Project/Video', location, beforeMutation:async () => {
+    await Promise.resolve(); if (++checks === 2) throw Object.assign(new Error('The installation changed.'), { statusCode:409, code:'execution_binding_changed' });
+  } }), error => error.code === 'execution_binding_changed');
+  assert.equal(checks, 2); assert.deepEqual(await readdir(join(location.root, 'Project')), []);
+});

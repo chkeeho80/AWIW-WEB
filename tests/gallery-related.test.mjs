@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp,mkdir,writeFile,readFile,rm,rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -98,7 +99,7 @@ test('a stale Civitai provider cache cannot turn an AIR reference into a confirm
 test('HTTP models related-images route serves bounded read-only results and valid errors',async t=>{
  const dir=await mkdtemp(join(tmpdir(),'awiw-related-http-'));const app=await createApp({dataDir:join(dir,'data')});t.after(async()=>{await app.close();await removeFixture(dir);});
  const folder=join(dir,'checkpoints');await mkdir(folder);await writeFile(join(folder,'landscape.safetensors'),modelBytes());const source=await app.library.addSource(folder);await app.library.scanSource(source.id);await until(()=>app.library.listSources()[0],s=>s.status!=='scanning');const id=app.library.listModels().items[0].id;
- await new Promise(resolveListen=>app.server.listen(0,'127.0.0.1',resolveListen));const origin=`http://127.0.0.1:${app.server.address().port}`;
+ await listenForFetch(app.server);const origin=`http://127.0.0.1:${app.server.address().port}`;
  const response=await fetch(`${origin}/api/models/${id}/related-images?limit=3&offset=0`);assert.equal(response.status,200);assert.deepEqual(await response.json(),{items:[],total:0,coverage:{indexedImages:0,metadataReadImages:0},limit:3,offset:0,relationIndex:{total:0,completed:0,pending:0,failed:0,partial:false}});
  assert.equal((await fetch(`${origin}/api/models/missing/related-images`)).status,404);assert.equal((await fetch(`${origin}/api/models/${id}/related-images?offset=-1`)).status,400);
 });

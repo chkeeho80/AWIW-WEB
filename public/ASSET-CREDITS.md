@@ -30,7 +30,7 @@ The SVGs are unmodified assets from the official
 [Lucide repository](https://github.com/lucide-icons/lucide/tree/main/icons).
 No icons were traced or recreated locally.
 
-Source URL pattern for all icons except `circle-help.svg`:
+Source URL pattern for the original icons except `circle-help.svg`:
 `https://raw.githubusercontent.com/lucide-icons/lucide/main/icons/{name}.svg`.
 
 `circle-help.svg` comes from the official
@@ -40,7 +40,7 @@ to preserve that requested icon name.
 Lucide is distributed under the ISC License, with MIT notices for icons derived
 from Feather. The complete upstream license, including those notices, is
 preserved in [`icons/LICENSE`](icons/LICENSE).
-The matching older release notice for `circle-help.svg` is also preserved in
+The matching older release notice for release-pinned icons is also preserved in
 [`icons/LICENSE-0.468.0`](icons/LICENSE-0.468.0).
 
 Included icons: `grid-2x2`, `folder`, `feather`, `workflow`, `search`,
@@ -48,3 +48,14 @@ Included icons: `grid-2x2`, `folder`, `feather`, `workflow`, `search`,
 `list`, `star`, `copy`, `arrow-up-right`, `check`, `play`, `square`,
 `rotate-ccw`, `sliders-horizontal`, `command`, `plus`, `circle-help`, `layers`,
 `move-right`.
+
+Sidebar identity, connection status and action icons added on 2026-10-04 are
+unmodified assets pinned to the official
+[0.468.0 release](https://github.com/lucide-icons/lucide/tree/0.468.0/icons):
+`activity`, `brush`, `compass`, `copy-check`, `file`, `folder-open`,
+`library-big`, `list-todo`, `network`, `pencil`, `plug-zap`, `radio`,
+`refresh-cw`, `remove-formatting`, `settings`, `settings-2`, `wand-sparkles`.
+Their source URL pattern is
+`https://raw.githubusercontent.com/lucide-icons/lucide/0.468.0/icons/{name}.svg`.
+
+The complete runtime asset registry is maintained in `src/icons.js`.

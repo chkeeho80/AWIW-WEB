@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase, main, skipUnless
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.dont_write_bytecode = True
 PACK = Path(__file__).resolve().parents[1] / "resources/awiw-radio-nodes"
@@ -62,6 +62,48 @@ def runtime(root):
 def folders(root,extras=()):return SimpleNamespace(base_path=str(root),models_dir=str(root/"models"),get_folder_paths=lambda name:list(extras))
 
 
+class WorkerCleanupTests(TestCase):
+    def test_temporary_share_lock_cleanup_preserves_original_progress_error(self):
+        error = PermissionError("The worker stderr file is share-locked.")
+        error.winerror = 32
+        temporary = SimpleNamespace(name="owned-worker-directory", cleanup=Mock(side_effect=[error, None]))
+        with patch.object(speech_node.tempfile, "TemporaryDirectory", return_value=temporary) as create, patch.object(speech_node.time, "sleep") as sleep:
+            with self.assertRaisesRegex(ValueError, "original invalid progress"):
+                with speech_node._worker_directory("owned-jobs") as directory:
+                    self.assertEqual(directory, temporary.name)
+                    raise ValueError("original invalid progress")
+        create.assert_called_once_with(prefix="awiw-radio-", dir="owned-jobs")
+        self.assertEqual(temporary.cleanup.call_count, 2)
+        sleep.assert_called_once_with(0.05)
+
+    def test_other_permission_errors_are_not_retried(self):
+        for winerror in [None, 5]:
+            error = PermissionError("Access denied.")
+            if winerror is not None:
+                error.winerror = winerror
+            temporary = SimpleNamespace(name="owned-worker-directory", cleanup=Mock(side_effect=error))
+            with patch.object(speech_node.tempfile, "TemporaryDirectory", return_value=temporary), patch.object(speech_node.time, "sleep") as sleep:
+                with self.assertRaises(PermissionError) as raised:
+                    with speech_node._worker_directory():
+                        pass
+            self.assertIs(raised.exception, error)
+            temporary.cleanup.assert_called_once_with()
+            sleep.assert_not_called()
+
+    def test_persistent_share_lock_fails_after_bounded_retries(self):
+        error = PermissionError("The worker stderr file remains share-locked.")
+        error.winerror = 32
+        temporary = SimpleNamespace(name="owned-worker-directory", cleanup=Mock(side_effect=error))
+        with patch.object(speech_node.tempfile, "TemporaryDirectory", return_value=temporary), patch.object(speech_node.time, "sleep") as sleep:
+            with self.assertRaises(PermissionError) as raised:
+                with speech_node._worker_directory():
+                    pass
+        self.assertIs(raised.exception, error)
+        self.assertEqual(temporary.cleanup.call_count, 21)
+        self.assertEqual(sleep.call_count, 20)
+        self.assertLessEqual(sum(call.args[0] for call in sleep.call_args_list), 1.01)
+
+
 class ContractTests(TestCase):
     def test_pack_import_never_imports_qwen_tts(self):
         self.assertNotIn("qwen_tts",sys.modules)
@@ -84,6 +126,27 @@ class ContractTests(TestCase):
             with self.subTest(value=value),self.assertRaises(ValueError):contract.validate_script(json.dumps(value),"Korean",0)
         for language,seed in [("Auto",0),("Korean",True),("English",-1),("Korean",2**63)]:
             with self.assertRaises(ValueError):contract.validate_script(json.dumps(script()),language,seed)
+
+    def test_optional_notes_delivery_and_roles_preserve_legacy_shapes_and_validate_bounds(self):
+        legacy=contract.validate_script(json.dumps(script(),ensure_ascii=False),"Korean",0)
+        self.assertEqual(legacy,script())
+        self.assertNotIn("role",legacy["cast"][0]);self.assertNotIn("note",legacy["lines"][0]);self.assertNotIn("instruct",legacy["lines"][0])
+        value=script();value["cast"][0]["role"]="narrator";value["cast"][1]["role"]="character"
+        value["lines"][0].update(note="  봉투를 집어 든다.  ",instruct="  Brief and curious.  ")
+        value["lines"][1].update(note="",instruct="")
+        validated=contract.validate_script(json.dumps(value,ensure_ascii=False),"Korean",0)
+        self.assertEqual(validated["cast"][0]["role"],"narrator");self.assertEqual(validated["lines"][0]["note"],"봉투를 집어 든다.")
+        self.assertEqual(validated["lines"][0]["instruct"],"Brief and curious.");self.assertEqual(validated["lines"][0]["text"],value["lines"][0]["text"])
+        self.assertEqual(validated["lines"][1]["note"],"");self.assertEqual(validated["lines"][1]["instruct"],"")
+        for role in [None,True,0,{},[],"","voiceover"]:
+            invalid=script();invalid["cast"][0]["role"]=role
+            with self.subTest(role=role),self.assertRaises(ValueError):contract.validate_script(json.dumps(invalid),"Korean",0)
+        for key,maximum in [("note",500),("instruct",250)]:
+            boundary=script();boundary["lines"][0][key]="x"*maximum
+            self.assertEqual(len(contract.validate_script(json.dumps(boundary),"Korean",0)["lines"][0][key]),maximum)
+            for content in [None,True,0,{},[],"\0","\x01","x"*(maximum+1)]:
+                invalid=script();invalid["lines"][0][key]=content
+                with self.subTest(key=key,content=content),self.assertRaises(ValueError):contract.validate_script(json.dumps(invalid),"Korean",0)
 
     def test_runtime_is_separate_and_missing_or_unpinned_dependencies_hide_models(self):
         with tempfile.TemporaryDirectory()as temp:
@@ -196,6 +259,29 @@ class AudioTests(TestCase):
             self.assertEqual([event["event"]for event in events],["loading","line","line","complete"])
             with patch.object(torch.cuda,"is_available",return_value=False):worker.synthesize(payload,output,lambda event:None,tts_factory=Factory)
             np.testing.assert_array_equal(first,np.load(output,allow_pickle=False))
+
+    def test_worker_speaks_only_line_text_and_combines_cast_and_line_delivery(self):
+        import numpy as np
+        import torch
+        with tempfile.TemporaryDirectory()as temp:
+            path=model(Path(temp)/"model");calls=[]
+            class Factory:
+                @classmethod
+                def from_pretrained(cls,*args,**kwargs):return cls()
+                def generate_custom_voice(self,**kwargs):calls.append(kwargs);return [np.zeros(2400,dtype=np.float32)],24000
+            value=script();value["cast"][0].update(role="narrator",instruct="c"*500)
+            value["cast"][1].update(role="character",instruct="")
+            value["lines"][0].update(note="DO NOT VOICE: the narrator picks up an envelope.",instruct="i"*250)
+            value["lines"][1].update(text="민지가 봉투를 집어 들었다고요? 제가요?",note="DO NOT VOICE: the traveller is startled.",instruct="Surprised, with a brief hesitation.")
+            payload={"model_path":str(path),"script":value,"language":"Korean","seed":123}
+            with patch.object(torch.cuda,"is_available",return_value=False):worker.synthesize(payload,Path(temp)/"output.npy",lambda event:None,tts_factory=Factory)
+            self.assertEqual([call["text"]for call in calls],[line["text"]for line in value["lines"]])
+            self.assertEqual([call["speaker"]for call in calls],["sohee","aiden"])
+            self.assertEqual(calls[0]["instruct"],"c"*500+"\n"+"i"*250);self.assertEqual(len(calls[0]["instruct"]),751)
+            self.assertEqual(calls[1]["instruct"],value["lines"][1]["instruct"])
+            for call in calls:
+                self.assertNotIn("DO NOT VOICE",call["text"]);self.assertNotIn("DO NOT VOICE",call["instruct"])
+                self.assertEqual(set(call),{"text","speaker","language","instruct","non_streaming_mode","max_new_tokens"})
 
     def test_worker_rejects_invalid_or_over_limit_output_instead_of_saving_partial_audio(self):
         import numpy as np

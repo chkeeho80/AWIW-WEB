@@ -36,8 +36,8 @@ source selections remain unchanged; physically connected text inputs are blocked
   prior Prompts state compared afterward. Only test-created workflow tabs were
   closed; existing user workflows retained.
 
-Installed browser-only update: `.tmp/awiw-nodes-prompt-targets-layout`.
-Seven changed runtime/document files backed up in `.tmp/prompt-targets-layout-before`.
+Installed browser-only update: `.development/legacy/tmp/awiw-nodes-prompt-targets-layout`.
+Seven changed runtime/document files backed up in `.development/legacy/tmp/prompt-targets-layout-before`.
 All 158 installed files verified; all 13 user system prompts preserved.
 No ComfyUI restart required. Save current workflows before refreshing the AWIW
 page so its browser scripts and embedded canvas load the new version.

@@ -1,0 +1,33 @@
+const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+const queryValue = (query, key) => query?.get ? query.get(key) : query?.[key];
+
+// Paths, methods and HTTP envelopes belong here. Management operations own
+// admission, environment validation, review tokens, locks and persistence.
+export function createComfyManagementHttpHandler({ operations, assertAvailable, assertEnvironment }) {
+  return async function handle({ method, path, query, body = {} }) {
+    if (/^\/api\/comfy\/environments\/[^/]+\/(?:management|jobs|review|apply|stop|diagnostic|registry|update-check|cancel-job|console)(?:\/|$)/.test(path)) assertAvailable();
+    const detail = path.match(/^\/api\/comfy\/environments\/([^/]+)\/registry\/([^/]+)\/versions(?:\/([^/]+))?$/);
+    if (detail && method === 'GET') return { data: await operations.getRegistryPackage(detail[1], {
+      packageId: decodeURIComponent(detail[2]), version: detail[3] ? decodeURIComponent(detail[3]) : undefined,
+    }) };
+    const match = path.match(/^\/api\/comfy\/environments\/([^/]+)\/(management|jobs|review|apply|stop|diagnostic|registry|update-check|cancel-job|console)$/);
+    if (!match) return null;
+    // Environment IDs keep the existing path semantics. Only Registry IDs and
+    // versions above are URL-decoded, as they were before this adapter split.
+    const [, id, action] = match;
+    const readOptions = queryValue(query, 'includeCompletedOutput') === '0' ? { includeCompletedOutput: false } : {};
+    if (action === 'management' && method === 'GET') return { data: await operations.getInventory(id, readOptions) };
+    if (action === 'jobs' && method === 'GET') return { data: await operations.getJobs(id, readOptions) };
+    if (action === 'update-check' && method === 'POST') return { data: await operations.checkUpdates(id) };
+    if (action === 'review' && method === 'POST') return { data: await operations.reviewAction(id, body) };
+    if (action === 'apply' && method === 'POST') return { status: 202, data: await operations.applyAction(id, body) };
+    if (action === 'stop' && method === 'POST') return { data: await operations.stopOwnedRuntime(id) };
+    if (action === 'diagnostic' && method === 'POST') return { status: 202, data: await operations.runDiagnostic(id, body) };
+    if (action === 'cancel-job' && method === 'POST') return { data: await operations.cancelJob(id, body) };
+    if (action === 'console' && method === 'GET') return { data: await operations.getConsole(id) };
+    if (action === 'console' && method === 'POST') return { status: 202, data: await operations.consoleAction(id, body) };
+    if (action === 'registry' && method === 'POST') return { data: await operations.searchRegistry(id, body) };
+    await assertEnvironment(id);
+    throw fail(405, 'Unsupported management method.');
+  };
+}

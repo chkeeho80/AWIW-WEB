@@ -11,7 +11,7 @@ const first = (...values) => values.map(value => text(value)).find(Boolean) || '
 const description = value => text(value, 16000).replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '').replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '').replace(/<[^>]*>/g, ' ').replace(/&(?:nbsp|amp|lt|gt|quot|#39);/g, entity => ({'&nbsp;':' ', '&amp;':'&', '&lt;':'<', '&gt;':'>', '&quot;':'"', '&#39;':"'"}[entity])).replace(/\s+/g, ' ').trim().slice(0, 2048);
 const list = value => [...new Set((Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,;\n]+/) : []).filter(item => typeof item === 'string').map(item => text(item, 256)).filter(Boolean))].slice(0, 64);
 
-const BASE_ALIASES = { XL: 'SDXL', IL: 'Illustrious', PONY: 'Pony', NAI: 'NoobAI', ANI: 'Anima', CHR: 'Chroma', ERN: 'Ernie', F1D: 'FLUX.1', F1K: 'FLUX.1', F1S: 'FLUX.1', F2D: 'FLUX.2', F2K: 'FLUX.2', ID4: 'Ideogram 4', KR2: 'Krea 2', LTX: 'LTX Video', QWEN: 'Qwen Image', QWEN21: 'Qwen Image 2.1', WAN: 'Wan Video', ZIB: 'Z-Image', ZIT: 'Z-Image Turbo' };
+const BASE_ALIASES = { XL: 'SDXL', IL: 'Illustrious', PONY: 'Pony', NAI: 'NoobAI', ANI: 'Anima', CHR: 'Chroma', ERN: 'Ernie', F1D: 'FLUX.1', F1K: 'FLUX.1', F1S: 'FLUX.1', F2D: 'FLUX.2', F2K: 'FLUX.2', H3: 'MiniMax H3', ID4: 'Ideogram 4', KR2: 'Krea 2', LTX: 'LTX Video', QWEN: 'Qwen Image', QWEN21: 'Qwen Image 2.1', WAN: 'Wan Video', ZIB: 'Z-Image', ZIT: 'Z-Image Turbo' };
 const SDXL_FAMILIES = new Set(['Pony', 'Illustrious', 'NoobAI']);
 export function normalizeBase(raw, { folderAlias = false } = {}) {
   const clean = text(raw, 512), value = clean.toLowerCase();
@@ -27,6 +27,7 @@ export function normalizeBase(raw, { folderAlias = false } = {}) {
     [/sd[._ -]?v?2(?:\b|_)|stable[._ -]diffusion[._ -]v?2(?:\b|_)/, 'SD 2.x'],
     [/sd[._ -]?v?1(?:\b|_)|stable[._ -]diffusion[._ -]v?1(?:\b|_)/, 'SD 1.x'],
     [/(?:^|[^a-z])wan(?:[._ -]|\d|$)/, 'Wan Video'], [/hunyuan[._ -]?video/, 'HunyuanVideo'],
+    [/(?:^|[^a-z])minimax[._ -]?h3(?:[^a-z0-9]|$)|^h3$/, 'MiniMax H3'],
     [/qwen[._ -]?image[._ -]?2[._ -]?1(?:[^0-9]|$)/, 'Qwen Image 2.1'],
     [/qwen[._ -]?(?:image|edit)|(?:^|[^a-z])qwen(?:[^a-z]|$)/, 'Qwen Image'],
     [/z[._ -]?image[._ -]?turbo/, 'Z-Image Turbo'], [/z[._ -]?image/, 'Z-Image'],
@@ -94,7 +95,7 @@ function sidecarSummary(raw, filename, kind, file) {
   };
 }
 
-export async function summarizeMetadata({ filePath, relativePath = '', sourceRoot, metadata = {}, metadataError = null, kind = 'Other' }) {
+export async function summarizeMetadata({ filePath, relativePath = '', sourceRoot, metadata = {}, metadataError = null, kind = 'Other', tensorArchitecture = '' }) {
   const embeddedBases = [metadata['modelspec.architecture'], metadata.ss_base_model_version, metadata.ss_sd_model_name, metadata.base_model, metadata.baseModel].map(value => text(value));
   const embeddedBase = embeddedBases.find(value => normalizeBase(value) !== 'Unknown') || first(...embeddedBases);
   const summary = { title: first(metadata['modelspec.title'], metadata.ss_output_name), version: first(metadata['modelspec.version']), creator: first(metadata['modelspec.author']), description: description(metadata['modelspec.description']), architecture: first(metadata['modelspec.architecture'], metadata.ss_network_module), precision: first(metadata['modelspec.precision'], metadata.ss_mixed_precision), modelType: kind, baseModel: embeddedBase, tags: list(metadata['modelspec.tags']), source: Object.keys(metadata).length ? 'embedded' : 'none' };
@@ -124,6 +125,10 @@ export async function summarizeMetadata({ filePath, relativePath = '', sourceRoo
       if (!['ENOENT', 'ENOTDIR'].includes(cause.code)) sources.push({kind:source, file, status:'error', error:text(cause.message, 240)});
     }
   }
+  if (base === 'Unknown' && tensorArchitecture === 'MiniMax H3') {
+    base = tensorArchitecture; baseSource = 'tensor'; baseEvidence = 'video_patch_proj.weight + audio_patch_proj.weight';
+    if (!summary.architecture) { summary.architecture = tensorArchitecture; summary.architectureSource = 'tensor'; summary.architectureEvidence = baseEvidence; }
+  }
   if (base === 'Unknown' || base === 'SDXL') {
     const parts = String(relativePath || filePath).replaceAll('\\', '/').split('/');
     for (const part of parts.slice(0, -1).reverse()) {
@@ -136,6 +141,6 @@ export async function summarizeMetadata({ filePath, relativePath = '', sourceRoo
     }
   }
   const uniqueHashes = [...new Map(hashes.map(item => [`${item.algorithm}:${item.digest}:${item.source}:${item.file}`, item])).values()].slice(0, 32);
-  return { base, baseSource, baseConfidence: baseSource === 'unknown' ? 'unknown' : ['path', 'filename'].includes(baseSource) ? 'inferred' : 'declared', baseEvidence,
+  return { base, baseSource, baseConfidence: baseSource === 'unknown' ? 'unknown' : ['path', 'filename', 'tensor'].includes(baseSource) ? 'inferred' : 'declared', baseEvidence,
     metadataSummary: summary, metadataSources: sources, declaredHashes: uniqueHashes, sidecarTriggerWords: words, sidecarType };
 }

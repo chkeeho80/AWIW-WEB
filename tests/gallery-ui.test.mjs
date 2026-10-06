@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {JSDOM} from 'jsdom';
 import {setImmediate as tick} from 'node:timers/promises';
 import {createGallery,galleryBaseModelCode,galleryGenerationParameters,galleryVideoDuration} from '../src/gallery.js';
 import {setLocale} from '../src/i18n.js';
 
 const decode=value=>value.replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
 async function until(predicate){for(let n=0;n<100&&!predicate();n++)await tick();assert.ok(predicate(),'The Gallery interaction did not finish.');}
+const videoLayoutCss=['styles','models','gallery','asset-detail'].map(name=>readFileSync(new URL(`../src/${name}.css`,import.meta.url),'utf8')).join('\n');
+function styledGallery(html){return new JSDOM(`<html><head><style>${videoLayoutCss}</style></head><body>${html}</body></html>`,{url:'http://127.0.0.1:4173/'});}
 
 test('image editor receives registered identity only and excludes unavailable images and video',async t=>{
  const edits=[];
@@ -134,7 +138,7 @@ class Surface{
  }
  contains(){return true;}
  fragment(name,tag){const surface=this;return{set outerHTML(value){
-  const start=surface.html.indexOf('<'+tag+' class="'+name+'"');let depth=0,end=-1;
+  const start=surface.html.match(new RegExp('<'+tag+'\\b[^>]*class="[^"]*\\b'+name+'\\b[^"]*"'))?.index??-1;let depth=0,end=-1;
   for(const match of surface.html.matchAll(new RegExp('</?'+tag+'\\b[^>]*>','g'))){if(match.index<start)continue;depth+=match[0].startsWith('</')?-1:1;if(depth===0){end=match.index+match[0].length;break;}}
   assert.ok(start>=0&&end>start);surface.html=surface.html.slice(0,start)+value+surface.html.slice(end);surface.partialRenders++;
  }};}
@@ -142,6 +146,7 @@ class Surface{
   if(selector==='.gallery-main')return this.fragment('gallery-main','section');
   if(selector==='.gallery-library-header')return this.fragment('gallery-library-header','div');
   if(selector==='.gallery-scope')return this.scope;
+  if(selector==='.asset-navigation-content')return this.scope;
   if(selector==='.asset-library-scroll')return this.results;
   if(selector==='.gallery-inspector-content'||selector==='.asset-detail-content')return this.content;
   if(selector==='[data-asset-detail]')return this.detail;
@@ -182,7 +187,7 @@ async function setup(t,{count=2,watch=false,respectMediaType=false,itemOverrides
   if(parsed.pathname==='/api/gallery/sources')return Response.json({items:[source,...additionalSources]});
   if(parsed.pathname==='/api/gallery/preparation/issues'){
    assert.equal(method,'GET');if(issueResponse.error)return Response.json({error:{message:issueResponse.error}},{status:503});
-   const scoped=parsed.searchParams.has('sourceId')?issues.filter(item=>item.sourceId===parsed.searchParams.get('sourceId')):issues;
+   const mediaType=parsed.searchParams.get('mediaType'),scoped=issues.filter(item=>(!parsed.searchParams.has('sourceId')||item.sourceId===parsed.searchParams.get('sourceId'))&&(!mediaType||(item.mediaType||items.find(asset=>asset.id===item.assetId)?.mediaType||'image')===mediaType));
    const offset=Number(parsed.searchParams.get('offset')),limit=Number(parsed.searchParams.get('limit'));
    return Response.json({items:scoped.slice(offset,offset+limit),total:scoped.length});
   }
@@ -300,6 +305,41 @@ test('Gallery successful preparation clears its banner automatically and does no
  const f=await setup(t,{sourceOverride:{progress}});await tick();
  assert.doesNotMatch(f.root.html,/asset-progress-local-banner/);assert.equal(folderControl(f.root,'scan-results'),undefined);assert.equal(folderControl(f.root,'dismiss-scan-summary'),undefined);
  assert.match(f.root.html,/fixture-0.png/);assert.equal(resultsCalls(f).length,0,'Healthy scans do not fetch an unnecessary issues page');
+});
+
+function readyMediaProgress(mediaType,total=1){return{status:'complete',phase:'complete',mediaType,discovered:total,total,indexed:total,metadata:{completed:total,total,pending:0},thumbnails:{completed:total,total,pending:0},search:{completed:total,total,pending:0},relations:{completed:total,total,pending:0}};}
+const audioPendingProgress=()=>({...readyMediaProgress('audio',2),status:'running',phase:'preparing',metadata:{completed:1,total:2,pending:1},search:{completed:1,total:2,pending:1},relations:{completed:1,total:2,pending:1}});
+
+for(const mediaType of ['image','video'])test(`completed ${mediaType} Assets hides another media type's preparation while shared folder controls stay active`,async t=>{
+ const sharedProgress={...audioPendingProgress(),total:300,indexed:300,mediaType:undefined},f=await setup(t,{count:1,callbacks:{mediaType},itemOverrides:{0:{mediaType,format:mediaType==='video'?'mp4':'png'}},sourceOverride:{progress:readyMediaProgress(mediaType),sharedProgress}});await tick();
+ assert.doesNotMatch(f.root.html,/asset-progress-local-banner/);assert.equal(folderControl(f.root,'scan-results'),undefined);assert.equal(folderControl(f.root,'dismiss-scan-summary'),undefined);
+ assert.ok([...f.timers.values()].some(timer=>timer.ms===1000),'Shared folder controls continue to receive completion updates');
+ f.root.click('manage');assert.ok(folderControl(f.root,'pause-scan','source'));assert.equal(folderControl(f.root,'remove','source')?.disabled,true);assert.equal(folderControl(f.root,'scan','source'),undefined);
+ assert.match(f.root.html,/Folder update details cover Images, Videos and Music/);
+ f.root.click('remove','source');assert.equal(folderControl(f.root,'confirm-remove','source'),undefined,'An unrelated active preparation cannot allow folder unregistration');
+ sharedProgress.status='complete';sharedProgress.phase='complete';for(const stage of ['metadata','search','relations'])Object.assign(sharedProgress[stage],{completed:2,pending:0});await f.timer(1000);f.root.click('close-manage');f.root.click('manage');
+ assert.equal(folderControl(f.root,'pause-scan','source'),undefined);assert.ok(folderControl(f.root,'scan','source'));assert.equal(folderControl(f.root,'remove','source')?.disabled,false);assert.doesNotMatch(f.root.html,/asset-progress-local-banner/);
+});
+
+test('Music preparation banner uses audio counts and clears when the audio stages finish',async t=>{
+ const progress={...audioPendingProgress(),total:43290,indexed:3},sharedProgress={...progress},f=await setup(t,{count:1,callbacks:{mediaType:'audio'},itemOverrides:{0:{mediaType:'audio',format:'flac',file:'song.flac'}},sourceOverride:{progress,sharedProgress}});await tick();
+ assert.match(f.root.html,/asset-progress-local-banner/);assert.match(f.root.html,/max="2" value="1" aria-label="Metadata"/);assert.doesNotMatch(f.root.html,/File index|43,290|43290|These scan counts cover all media/);
+ Object.assign(progress,{status:'complete',phase:'complete'});for(const stage of ['metadata','search','relations'])Object.assign(progress[stage],{completed:2,pending:0});await f.timer(1000);
+ assert.doesNotMatch(f.root.html,/asset-progress-local-banner/);assert.match(f.root.html,/song.flac/);
+});
+
+for(const mediaType of ['image','video','audio'])test(`${mediaType} Assets explains the shared folder scan while files are being discovered`,async t=>{
+ const progress={...readyMediaProgress(mediaType),status:'running',phase:'discovering',scanScope:'shared',discovered:7,total:null,indexed:0},f=await setup(t,{count:1,callbacks:{mediaType},itemOverrides:{0:{mediaType,format:mediaType==='audio'?'flac':mediaType==='video'?'mp4':'png'}},sourceOverride:{status:'scanning',progress,sharedProgress:progress}});await tick();
+ assert.match(f.root.html,/7 found/);assert.match(f.root.html,/aria-label="Discovering files"/);assert.match(f.root.html,/Folder discovery and indexing are shared by Images, Videos and Music/);assert.match(f.root.html,/These scan counts cover all media in the folder/);
+ setLocale('ko');assert.match(f.ui.render(),/폴더 탐색과 파일 색인은 이미지, 비디오, 음악이 공유합니다/);assert.doesNotMatch(f.ui.render(),/gallery\.shared/);
+});
+
+test('dedicated media preparation results keep their source filter and exclude other media issues',async t=>{
+ const progress={...readyMediaProgress('image'),status:'error',thumbnails:{completed:0,total:1,skipped:1,pending:0}},f=await setup(t,{callbacks:{mediaType:'image'},sourceOverride:{progress,sharedProgress:progress},issues:[skippedPreview(),skippedPreview({id:'audio-issue',assetId:'audio_1',file:'song.flac',mediaType:'audio'})]});await tick();
+ f.root.click('dismiss-scan-summary');assert.deepEqual([...f.storage.keys()],['awiw.gallery.image.dismissed-local-summary.v1']);assert.ok(folderControl(f.root,'scan-results'));
+ f.root.click('manage');f.root.click('scan-results','source');await until(()=>f.root.html.includes('data-g-issue="preview-0"'));
+ assert.equal(resultsCalls(f).at(-1).query.get('sourceId'),'source');assert.equal(resultsCalls(f).at(-1).query.get('mediaType'),'image');assert.doesNotMatch(f.root.html,/song.flac/);
+ assert.ok(folderControl(f.root,'review-issue-image','image_0'));assert.ok(folderControl(f.root,'issue-folder-controls','source'));assert.match(f.root.html,/1 \/ 1 items shown/);
 });
 
 test('Gallery scan results separate skipped preview limits from actual failures and keep details escaped in both languages',async t=>{
@@ -726,7 +766,7 @@ test('watch polling keeps all loaded pages, the workspace detail and unsaved edi
 test('opening an image renders the shared three-column detail with its cached thumbnail before metadata arrives',async t=>{
  const f=await setup(t);const origin=f.root.click('inspect','image_0');
  assert.equal(f.ui.hasDetail(),true);
- assert.match(f.root.html,/<div class="asset-browser gallery-browser" hidden inert aria-hidden="true">/);
+ assert.match(f.root.html,/<div class="asset-browser gallery-browser"[^>]* hidden inert aria-hidden="true">/);
  assert.match(f.root.html,/<section class="asset-detail" data-asset-detail="image" data-asset-id="image_0"/);
  assert.match(f.root.html,/<img data-asset-image src="\/api\/gallery\/images\/image_0\/thumbnail"/);
  assert.doesNotMatch(f.root.html,/<dialog/,'The detail is a workspace, with no modal or backdrop');
@@ -1020,11 +1060,70 @@ test('Gallery video detail and full preview have explicit controls and exclude i
  f.root.click('inspect','image_0');await until(()=>f.root.html.includes('Original generation data'));
  const detail=f.root.html.slice(f.root.html.indexOf('data-asset-detail="video"'));
  assert.match(detail,/<span class="eyebrow">VIDEO<\/span>/);assert.match(detail,/<video[^>]*data-asset-video="detail"[^>]*preload="none"[^>]*controls/);assert.doesNotMatch(detail,/<video[^>]*\ssrc=|autoplay|data-g-preview-original/);assert.match(detail,/data-video-play/);assert.match(detail,/>0:12</);
+ assert.match(detail,/<a class="button" data-g-download-video href="\/api\/gallery\/images\/image_0\/file" download="clip.webm">Download original video<\/a>/);
  assert.equal(folderControl(f.root,'clean-copy'),undefined);assert.equal(folderControl(f.root,'studio'),undefined);assert.ok(folderControl(f.root,'workflow'));
  f.root.click('workflow');assert.equal(workflows.length,1);f.root.click('studio');assert.equal(studios.length,0);
  f.root.click('preview');const preview=f.root.html.slice(f.root.html.indexOf('<dialog class="gallery-full-preview'));
  assert.match(preview,/gallery-video-full/);assert.match(preview,/<video[^>]*controls/);assert.doesNotMatch(preview,/data-g-action="zoom"|<img[^>]+src="[^"]+\/file"|autoplay/);
+ assert.match(preview,/data-g-download-video href="\/api\/gallery\/images\/image_0\/file" download="clip.webm"/);
+ assert.equal((f.root.html.match(/data-g-download-video/g)||[]).length,2,'Detail and full preview each expose the same original download');
  setLocale('ko');f.root.innerHTML=f.ui.render();assert.match(f.root.html,/동영상 재생/);assert.match(f.root.html,/코덱/);assert.doesNotMatch(f.root.html,/gallery\./);
+ assert.equal((f.root.html.match(/>영상 원본 저장<\/a>/g)||[]).length,2);
+});
+
+test('Gallery video cards, portrait/landscape/square details and full preview keep media sizing off their Play icons',async t=>{
+ const sizes=[[512,768],[1920,1080],[512,512]],overrides=Object.fromEntries(sizes.map(([width,height],index)=>[index,{file:`clip-${index}.mp4`,mediaType:'video',format:'mp4',width,height}]));
+ const f=await setup(t,{count:3,itemOverrides:overrides,detailResponses:Object.fromEntries(sizes.map(([width,height],index)=>['image_'+index,{width,height}])),callbacks:{icon:name=>`<img class="icon" src="/icons/${name}.svg" alt="">`}});
+ const measure=(html,check)=>{const dom=styledGallery(html);try{check(dom.window.document,node=>dom.window.getComputedStyle(node));}finally{dom.window.close();}};
+ measure(f.root.html,(doc,style)=>{
+  const card=doc.querySelector('[data-g-card="image_0"]'),poster=card.querySelector('.asset-video-poster'),placeholder=card.querySelector('.asset-video-placeholder>.icon');
+  assert.equal(style(poster).width,'100%');assert.equal(style(poster).height,'100%');assert.equal(style(poster).objectFit,'cover');
+  assert.equal(style(placeholder).width,'22px');assert.equal(style(placeholder).height,'22px');
+ });
+ for(let index=0;index<sizes.length;index++){
+  await f.ui.open('image_'+index,{navigate:false});
+  measure(f.root.html,(doc,style)=>{
+   const detail=doc.querySelector('[data-asset-detail="video"]'),holder=detail.querySelector('.gallery-video-detail'),poster=holder.querySelector('.asset-video-poster'),video=holder.querySelector('video'),play=holder.querySelector('[data-video-play]>.icon'),placeholder=holder.querySelector('.asset-video-placeholder>.icon');
+   assert.equal(holder.style.aspectRatio,'','asset dimensions must not override the resizable detail canvas');
+   assert.equal(style(holder).aspectRatio,'auto');assert.equal(style(holder).width,'100%');assert.equal(style(holder).height,'100%');assert.equal(style(holder).minHeight,'0px');assert.equal(style(holder).maxHeight,'100%');
+   for(const media of [poster,video]){assert.equal(style(media).width,'100%');assert.equal(style(media).height,'100%');assert.equal(style(media).objectFit,'contain');}
+   assert.equal(style(play).width,'14px');assert.equal(style(play).height,'14px');assert.equal(style(placeholder).width,'22px');assert.equal(style(placeholder).height,'22px');
+   assert.equal(video.getAttribute('preload'),'none');assert.equal(video.hasAttribute('src'),false,'a correctly sized thumbnail does not eagerly load the video');
+  });
+ }
+ f.root.click('preview');measure(f.root.html,(doc,style)=>{
+  const full=doc.querySelector('.gallery-full-preview .gallery-video-full'),play=full.querySelector('[data-video-play]>.icon'),placeholder=full.querySelector('.asset-video-placeholder>.icon');
+  assert.equal(style(full).height,'100%');assert.equal(style(full).width,'100%');assert.equal(style(full).maxHeight,'none');assert.equal(style(full).aspectRatio,'auto');
+  assert.equal(style(full.querySelector('.asset-video-poster')).objectFit,'contain');assert.equal(style(full.querySelector('video')).objectFit,'contain');
+  assert.equal(style(play).width,'14px');assert.equal(style(play).height,'14px');assert.equal(style(placeholder).width,'22px');assert.equal(style(placeholder).height,'22px');
+ });
+});
+
+test('video original download retains escaped filenames and prefers the video URL with a preview fallback',async t=>{
+ const filename='한글 "원본" & 영상.mkv',url='/api/gallery/images/image_1/file?revision=1&original=1';
+ const f=await setup(t,{count:3,itemOverrides:{
+  1:{file:filename,mediaType:'video',format:'mkv',videoUrl:url,previewUrl:'/wrong-preview'},
+  2:{file:'fallback.avi',mediaType:'video',format:'avi',videoUrl:'',previewUrl:'/api/gallery/images/image_2/file'},
+ }});
+ await f.ui.open('image_1',{navigate:false});
+ let link=f.root.html.match(/<a class="button" data-g-download-video href="([^"]*)" download="([^"]*)">/);
+ assert.ok(link);assert.equal(decode(link[1]),url);assert.equal(decode(link[2]),filename);
+ assert.doesNotMatch(f.root.html,/<a[^>]*href="\/wrong-preview"/);
+ await f.ui.open('image_2',{navigate:false});f.root.click('preview');
+ assert.equal((f.root.html.match(/data-g-download-video href="\/api\/gallery\/images\/image_2\/file" download="fallback.avi"/g)||[]).length,2);
+ assert.ok(f.calls.every(call=>call.method==='GET'),'Downloading is a native file link, without metadata edits or transcoding');
+});
+
+test('original video download is absent for images, unavailable files and videos without a verified URL',async t=>{
+ const f=await setup(t,{count:4,itemOverrides:{
+  1:{mediaType:'video',format:'mp4',availability:'missing',videoUrl:'/api/gallery/images/image_1/file'},
+  2:{mediaType:'video',format:'mp4',availability:'unverified',videoUrl:'/api/gallery/images/image_2/file'},
+  3:{mediaType:'video',format:'mp4',videoUrl:'',previewUrl:''},
+ }});
+ for(const id of ['image_0','image_1','image_2','image_3']){
+  await f.ui.open(id,{navigate:false});assert.doesNotMatch(f.root.html,/data-g-download-video/,id);
+  f.root.click('preview');assert.doesNotMatch(f.root.html,/data-g-download-video/,id+' full preview');f.root.click('close-preview');
+ }
 });
 
 test('Gallery can filter videos and mixed selection cannot invoke image comparison or image draft',async t=>{
@@ -1072,9 +1171,9 @@ test('video assets expose probed FPS and audio while keeping unknown audio disti
 });
 
 
-test('shared scan results close before routing an affected file to its actual media category',async t=>{
+test('unscoped shared scan results close before routing an affected file to its actual media category',async t=>{
  const opened=[];
- const f=await setup(t,{callbacks:{mediaType:'image',openMedia:(id,options)=>{
+ const f=await setup(t,{callbacks:{openMedia:(id,options)=>{
   assert.equal(f.root.dialogs.some(dialog=>dialog.dataset.gDialog==='issues'),false);
   opened.push({id,options});
  }},sourceOverride:{progress:completedPreparation()},issues:[skippedPreview({assetId:'image_1',file:'video.mp4'})],itemOverrides:{1:{mediaType:'video',format:'mp4'}}});

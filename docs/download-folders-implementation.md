@@ -2,6 +2,8 @@
 
 작성일: 2026-09-23
 
+2026-10-03 추가: 모델 허브·Civitai의 공통 aria2 설정, 이어받기와 Windows 최종 저장 방식은 [다운로드 전송·이어받기 기록](download-transfer-resume-2026-10-03.md)을 따른다. 아래 검증 수치는 당시 폴더 기능의 기록이다.
+
 ## 적용한 동작
 
 Settings → Downloads에서 기본 저장 폴더와 분류별 지정 폴더를 설정할 수 있습니다. 분류별 설정은 처음에는 접혀 있으며, Checkpoints / Diffusion / LoRAs / Other를 필요한 만큼 펼쳐 설정합니다. 세부 계열은 자산관리와 동일한 IL, PONY, ANI, CHR, ERN, KR2, ZIT 등의 코드를 사용합니다.

@@ -7,7 +7,7 @@ const MAX_BYTES = 4 * 1024 ** 3;
 
 // Timeline preparation consumes a file, not a video-sized JS buffer. Its inputs
 // are restricted to recorded outputs belonging to the selected environment.
-export async function createComfyVideoOutputCache({ directory, getJob, getEnvironment, validateUrl, fetcher = fetch, maxBytes = MAX_BYTES, timeoutMs = 600000 }) {
+export async function createComfyVideoOutputCache({ directory, getJob, getEnvironment, validateUrl, fetcher = fetch, maxBytes = MAX_BYTES, timeoutMs = 600000, ephemeral = false }) {
   const root = resolve(directory);
   await mkdir(root, { recursive: true });
   const rootReal = await realpath(root), pending = new Map(), controllers = new Set();
@@ -76,7 +76,21 @@ export async function createComfyVideoOutputCache({ directory, getJob, getEnviro
       operation.then(() => pending.delete(key), () => pending.delete(key));
     }
     await pending.get(key); await guard();
-    return { path, filename: file.filename, mimeType };
+    const settings = job.settings;
+    // Only the original native Composer video has a recorded fixed frame rate.
+    // Imported assets and converted downloads must still be normalized on export.
+    const generation = job.origin === 'composer-video' && extension === '.mp4' && file.role !== 'download'
+      && ['width', 'height', 'frames'].every(key => Number.isSafeInteger(settings?.[key]) && settings[key] > 0)
+      && Number.isFinite(settings?.fps) && settings.fps > 0
+      ? Object.fromEntries(['width', 'height', 'frames', 'fps'].map(key => [key, settings[key]])) : undefined;
+    const before = ephemeral ? await lstat(path) : null;
+    const dispose = ephemeral ? async () => {
+      await guard(); const current = await lstat(path).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+      if (!current) return;
+      if (!current.isFile() || current.isSymbolicLink() || current.dev !== before.dev || current.ino !== before.ino || current.size !== before.size || current.mtimeMs !== before.mtimeMs || current.ctimeMs !== before.ctimeMs) throw fail(409, 'The temporary video cache changed before cleanup.');
+      await unlink(path);
+    } : undefined;
+    return { path, filename: file.filename, mimeType, ...(generation ? { generation } : {}), ...(dispose ? { dispose } : {}) };
   }
   return { resolve: resolveFile,
     close() { if (closing) return closing; closed = true; for (const controller of controllers) controller.abort(); return closing = Promise.allSettled([...pending.values()]); },

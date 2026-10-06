@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import { test } from 'node:test';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -13,8 +14,8 @@ const family = args => classifyModelFamily(args).family;
 
 test('short family vocabulary preserves Desktop order and splits Flux variants', () => {
   assert.deepEqual(FAMILY_ORDER.checkpoints, ['IL', 'PONY', 'NAI', 'XL', 'OTHER']);
-  assert.deepEqual(FAMILY_ORDER.diffusion, ['ANI', 'CHR', 'ERN', 'F1D', 'F2K', 'ID4', 'KR2', 'LTX', 'QWEN', 'QWEN21', 'WAN', 'ZIB', 'ZIT', 'OTHER']);
-  assert.deepEqual(FAMILY_ORDER.loras, ['IL', 'PONY', 'NAI', 'XL', 'ANI', 'CHR', 'ERN', 'F1D', 'F1K', 'F1S', 'F2D', 'F2K', 'ID4', 'KR2', 'LTX', 'QWEN', 'QWEN21', 'WAN', 'ZIB', 'ZIT', 'OTHER']);
+  assert.deepEqual(FAMILY_ORDER.diffusion, ['ANI', 'CHR', 'ERN', 'F1D', 'F2K', 'H3', 'ID4', 'KR2', 'LTX', 'QWEN', 'QWEN21', 'WAN', 'ZIB', 'ZIT', 'OTHER']);
+  assert.deepEqual(FAMILY_ORDER.loras, ['IL', 'PONY', 'NAI', 'XL', 'ANI', 'CHR', 'ERN', 'F1D', 'F1K', 'F1S', 'F2D', 'F2K', 'H3', 'ID4', 'KR2', 'LTX', 'QWEN', 'QWEN21', 'WAN', 'ZIB', 'ZIT', 'OTHER']);
   assert.equal(FAMILY_DESCRIPTIONS.ANI, 'Anima');
   for (const code of ['F1D', 'F1K', 'F1S', 'F2D', 'F2K']) {
     const result = classifyModelFamily({group:'loras', sourceRoot:'D:\\models\\loras', path:`D:\\models\\loras\\${code.toLowerCase()}\\weight.safetensors`, base:code.startsWith('F1') ? 'FLUX.1' : 'FLUX.2'});
@@ -56,6 +57,20 @@ test('current provider evidence fills only unknown families with exact supported
   assert.equal(effectiveModelFamily({group:'other', family:'OTHER'}, 'Pony').family, 'OTHER');
 });
 
+test('MiniMax H3 aliases classify generation weights and LoRAs without promoting auxiliary files or filename guesses', () => {
+  for (const group of ['diffusion','loras']) {
+    for (const base of ['H3','MiniMax H3','MiniMax-H3','MiniMax H3 Video','MiniMaxAI/MiniMax-H3']) {
+      assert.equal(family({group,path:'/models/renamed.safetensors',metadata:{base_model:base}}), 'H3');
+    }
+    assert.equal(family({group,sourceRoot:'/models',path:'/models/H3/renamed.safetensors'}), 'H3');
+  }
+  assert.equal(FAMILY_DESCRIPTIONS.H3, 'MiniMax H3 Video');
+  assert.equal(family({group:'diffusion',path:'/models/minimax_h3_fl2va_pruned_int8_convrot.safetensors',base:'MiniMax H3',baseSource:'filename'}), 'OTHER');
+  assert.equal(family({group:'other',path:'/models/H3/minimax_h3_video_vae_int8_convrot.safetensors',base:'MiniMax H3'}), 'OTHER');
+  assert.equal(family({group:'checkpoints',path:'/models/H3/unknown.safetensors',metadata:{base_model:'MiniMax H3'}}), 'OTHER');
+  assert.equal(effectiveModelFamily({group:'diffusion',family:'OTHER'},'MiniMax H3').family, 'H3');
+});
+
 async function context(t) {
   const root = await fs.mkdtemp(path.join(tmpdir(), 'awiw-family-test-'));
   const folder = path.join(root, 'loras'), dataDir = path.join(root, 'data');
@@ -91,6 +106,26 @@ async function scan(library, source) {
   const done = await until(() => library.listSources().find(row => row.id === source.id), row => row.status !== 'scanning');
   assert.equal(done.status, 'ready', done.error);
 }
+
+test('a real asset scan recognizes renamed H3 diffusion tensors while filename-only and component files stay unclassified', async t => {
+  const ctx = await context(t), diffusionFolder = path.join(ctx.root, 'diffusion_models'), encoderFolder = path.join(ctx.root, 'text_encoders');
+  await fs.mkdir(diffusionFolder); await fs.mkdir(encoderFolder);
+  const primary = path.join(diffusionFolder, 'renamed-primary.safetensors');
+  const header = Buffer.from(JSON.stringify({'video_patch_proj.weight':{dtype:'F16',shape:[1],data_offsets:[0,2]},'audio_patch_proj.weight':{dtype:'F16',shape:[1],data_offsets:[2,4]}}));
+  const prefix = Buffer.alloc(8); prefix.writeBigUInt64LE(BigInt(header.length));
+  await fs.writeFile(primary, Buffer.concat([prefix,header,Buffer.alloc(4)]));
+  await writeModel(path.join(diffusionFolder, 'minimax_h3_fl2va_pruned_int8_convrot.safetensors'));
+  await writeModel(path.join(encoderFolder, 'qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors'));
+  for (const folder of [diffusionFolder,encoderFolder]) { const source = await ctx.library.addSource(folder); await scan(ctx.library,source); }
+  const h3 = ctx.library.listModels({group:'diffusion',family:'H3'});
+  assert.equal(h3.total,1); assert.equal(h3.items[0].path,primary);
+  assert.equal(h3.items[0].base,'MiniMax H3'); assert.equal(h3.items[0].baseSource,'tensor');
+  assert.equal(h3.items[0].baseConfidence,'inferred'); assert.equal(h3.items[0].familySource,'tensor');
+  assert.match(h3.items[0].familyEvidence,/video_patch_proj\.weight/);
+  assert.equal(ctx.library.getModel(h3.items[0].id).family,'H3');
+  assert.equal(ctx.library.listModels({group:'other'}).total,2);
+  assertCategoryPartition(ctx.library);
+});
 
 function assertCategoryPartition(library, filters = {}) {
   const all = library.listModels({...filters, limit:500});
@@ -288,7 +323,7 @@ test('HTTP family query is forwarded and base query remains available', async t 
   await writeModel(path.join(ctx.folder, 'F1S', 'second.safetensors'), {base_model:'FLUX.1'});
   const source = await ctx.library.addSource(ctx.folder); await scan(ctx.library, source);
   await ctx.library.close(); ctx.app = await createApp({dataDir:ctx.dataDir});
-  await new Promise(resolve => ctx.app.server.listen(0, '127.0.0.1', resolve));
+  await listenForFetch(ctx.app.server);
   const url = `http://127.0.0.1:${ctx.app.server.address().port}`;
   const scoped = await fetch(`${url}/api/models?family=F1S`).then(response => response.json());
   assert.equal(scoped.total, 1); assert.equal(scoped.items[0].family, 'F1S');

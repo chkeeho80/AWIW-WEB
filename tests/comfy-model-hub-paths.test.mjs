@@ -5,6 +5,16 @@ import path from 'node:path';
 import {resolveHubModelPaths,parseHubModelYaml} from '../backend/comfy-model-hub-paths.mjs';
 import {createHubFixture} from './fixtures/model-hub.mjs';
 
+test('native patch and preview roles use declared folders and typed extra paths',async t=>{
+  const f=await createHubFixture(t);
+  const declaration=role=>`folder_names_and_paths["${role}"] = ([os.path.join(models_dir, "${role}")], supported_pt_extensions)\n`;
+  await writeFile(path.join(f.root,'folder_paths.py'),declaration('model_patches')+declaration('vae_approx'));
+  await writeFile(path.join(f.root,'extra_model_paths.yaml'),'extra:\n  model_patches: additional/patches\n  vae_approx: additional/previews\n');
+  const result=await resolveHubModelPaths(f.context);
+  assert.deepEqual(result.folders.model_patches.map(item=>item.path),[path.join(f.root,'models/model_patches'),path.join(f.root,'additional/patches')]);
+  assert.deepEqual(result.folders.vae_approx.map(item=>item.path),[path.join(f.root,'models/vae_approx'),path.join(f.root,'additional/previews')]);
+});
+
 test('model paths use declared categories and canonical destination while retaining old aliases',async t=>{
   const f=await createHubFixture(t),result=await resolveHubModelPaths(f.context);assert.deepEqual(result.folders.diffusion_models.map(d=>d.path),[path.join(f.root,'models/diffusion_models'),path.join(f.root,'models/unet')]);assert.deepEqual(result.folders.checkpoints,[]);
 });

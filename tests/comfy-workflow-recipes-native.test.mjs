@@ -70,6 +70,37 @@ function queueFor(recipe) {
     return queue;
 }
 
+test('native shared builder keeps default presets and serializes explicit manual component overrides', () => {
+    const source = snapshot();
+    source.assets = { diffusion_models: ['models/krea2_turbo_bf16.safetensors', 'custom/user-model.safetensors'],
+        text_encoders: ['encoders/qwen3vl_4b_bf16.safetensors', 'custom/user-encoder.safetensors'],
+        vae: ['vae/qwen_image_vae.safetensors', 'custom/user-vae.safetensors'] };
+    assert.equal(value(nodeOf(build({ snapshot: source }), 'ModelStudio'), 'preset_id'), 'builtin:krea2');
+    const recipe = build({ snapshot: source, modelName: 'custom/user-model.safetensors',
+        clipName1: 'custom/user-encoder.safetensors', vaeName: 'custom/user-vae.safetensors' });
+    const model = nodeOf(recipe, 'ModelStudio');
+    assert.equal(value(model, 'preset_id'), 'manual');
+    assert.equal(value(model, 'diffusion_name'), 'custom/user-model.safetensors');
+    assert.equal(value(model, 'clip_name1'), 'custom/user-encoder.safetensors');
+    assert.equal(value(model, 'vae_name'), 'custom/user-vae.safetensors');
+    assert.equal(value(model, 'clip_mode'), 'single'); assert.equal(value(model, 'clip_type'), 'krea2');
+    const queue = queueFor(recipe); assert.equal(patchWirelessInputs(queue).ambiguities.length, 0);
+    assert.deepEqual(queue.output[String(model.id)].inputs.diffusion_name, recipe.workflow.extra.awiw_template.modelName);
+    assert.deepEqual(recipe.workflow.extra.awiw_template.components.map(component => component.name),
+        ['custom/user-model.safetensors', 'custom/user-encoder.safetensors', 'custom/user-vae.safetensors']);
+});
+
+test('native default template remains unavailable without its files while complete explicit manual selection can build', () => {
+    const source = { profiles: [], assets: { diffusion_models: ['custom/user-model.safetensors'],
+        text_encoders: ['custom/user-encoder.safetensors'], vae: ['custom/user-vae.safetensors'] } };
+    const recipe = listRecipes(source)[0];
+    assert.equal(recipe.available, false); assert.equal(recipe.manualReady, true); assert.equal(recipe.setupRequired, true);
+    assert.throws(() => build({ snapshot: source }), { code: 'recipe_unavailable' });
+    const result = build({ snapshot: source, modelName: source.assets.diffusion_models[0],
+        clipName1: source.assets.text_encoders[0], vaeName: source.assets.vae[0] });
+    assert.equal(value(nodeOf(result, 'ModelStudio'), 'preset_id'), 'manual');
+});
+
 test('native canvas recipes keep shift modifiers connected between LoRA, sampling and refinement', () => {
     for (const [recipeId, shift] of [['qwen-image', 3.1], ['z-image-base', 3], ['z-image-turbo', 3]]) {
         const recipe = build({ recipeId, snapshot: imageFixtureSnapshot(), useRefiner: true });
@@ -305,7 +336,8 @@ for (const useMultilineText of [false, true]) for (const useRefiner of [false, t
             assert.deepEqual(input('ImageRefiner', 'positive'), output('PromptEncoder'));
         }
         if (useUpscale) {
-            assert.equal(value(nodeOf(recipe, 'UpscaleStudio'), 'backend'), 'auto');
+            assert.equal(value(nodeOf(recipe, 'UpscaleStudio'), 'backend'), undefined);
+            assert.equal(Object.hasOwn(queue.output[String(nodeOf(recipe, 'UpscaleStudio').id)].inputs, 'backend'), false);
             assert.equal(value(nodeOf(recipe, 'UpscaleStudio'), 'scale_mode'), 'custom');
             assert.equal(value(nodeOf(recipe, 'UpscaleStudio'), 'custom_scale'), 4);
             assert.equal(value(nodeOf(recipe, 'UpscaleStudio'), 'max_edge'), 4096);

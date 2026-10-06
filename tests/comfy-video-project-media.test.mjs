@@ -32,6 +32,63 @@ async function color(filename, color, size, fps, duration) {
   await process(['-v', 'error', '-nostdin', '-f', 'lavfi', '-i', `color=c=${color}:s=${size}:r=${fps}:d=${duration}`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-threads', '1', '-n', filename]);
 }
 const status = code => error => error.statusCode === code;
+test('timeline sources retain each generated clip environment while assembly stays in its project', async t => {
+  const folder=await temporary(t),input=path.join(folder,'mixed-origin.mp4'),calls=[];
+  await color(input,'blue','96x64',10,.4);
+  const service=await createComfyVideoProjectMedia({directory:path.join(folder,'media'),resolveJobFile:async(env,promptId,index)=>{calls.push({env,promptId,index});return{path:input};}});
+  t.after(()=>service.close());
+  const source={kind:'job',promptId:'new-engine-job',fileIndex:0,environmentId:'execution-target'};
+  const info=await service.probe('authoring-owner',{source});assert.match(info.url,/\/environments\/execution-target\/video\/project-sources\/job\/new-engine-job/);
+  const result=await service.export('authoring-owner',{projectId:'mixed-project',clips:[{source}]});
+  assert.equal(result.environmentId,'authoring-owner');assert.ok(calls.length>=2);assert.ok(calls.every(row=>row.env==='execution-target'));
+  assert.ok((await fs.stat(input)).size>0);
+  await assert.rejects(service.probe('authoring-owner',{source:{...source,environmentId:'../../outside'}}),status(400));
+});
+test('AI export restores each clip once, keeps original trimmed audio and commits upscale provenance', async t => {
+  const folder = await temporary(t), input = path.join(folder, 'source.mp4'), directory = path.join(folder, 'media');
+  await process(['-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'color=c=red:s=96x64:r=10:d=1', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-threads', '1', '-n', input]);
+  const settings = { engine: 'seedvr2', model: 'seedvr2_7b_fp8_e4m3fn.safetensors', vae: 'seedvr2_ema_vae_fp16.safetensors', scale: 2 }, calls = [], progress = [];
+  const service = await createComfyVideoProjectMedia({ directory, resolveJobFile: async () => ({ path: input }), upscale: {
+    validate: async (_, value) => structuredClone(value), run: async (_, operation) => { calls.push('run'); return operation(); },
+    async processClip(value) {
+      calls.push(value.index); assert.equal(value.input.path, input); assert.deepEqual(value.settings, settings);
+      const output = path.join(value.scratch, 'restored-' + value.index + '.mp4');
+      await color(output, 'blue', '192x128', 10, .4); return { path: output };
+    },
+  } }); t.after(() => service.close());
+  const before = await fs.readFile(input);
+  const record = await service.export('env', { projectId: 'upscale-test', clips: [{ promptId: 'tone', fileIndex: 0, trimStart: .2, trimEnd: .6 }, { promptId: 'tone', fileIndex: 0, trimStart: .6, trimEnd: 1 }], upscale: settings, onProgress: async value => progress.push(value) });
+  assert.deepEqual(calls, ['run', 0, 1]); assert.equal(record.width, 192); assert.equal(record.height, 128); assert.equal(record.fps, 10);
+  assert.equal(record.hasAudio, true); assert.deepEqual(record.upscale, { ...settings, windowFrames: 9 });
+  const output = await service.open('env', record.id); await output.handle.close();
+  const samples = await audioSamples(output.path); assert.ok(soundAt(samples, .15).rms > .02); assert.ok(soundAt(samples, .6).rms > .02);
+  // Inspect the published stream directly; the upscale hook supplies blue frames.
+  const raw = await capture(ffmpeg, ['-v', 'error', '-i', output.path, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']);
+  assert.ok(raw[2] > raw[0] + 100); assert.ok(progress.some(value => value.stage === 'encoding'));
+  assert.deepEqual(await fs.readFile(input), before); assert.ok(!(await fs.readdir(directory)).some(name => name.startsWith('work-')));
+  await assert.rejects(service.export('env', { projectId: 'test', clips: [{ promptId: 'tone', fileIndex: 0 }], upscale: settings, width: 192 }), status(400));
+});
+test('AI export rejects imported sources above 60 FPS before processing any clip', async t => {
+  const folder = await temporary(t), fast = path.join(folder, '120fps.mp4'), normal = path.join(folder, '24fps.mp4'), directory = path.join(folder, 'media');
+  await color(fast, 'red', '96x64', 120, .25); await color(normal, 'blue', '96x64', 24, .25);
+  const settings = { engine: 'seedvr2', model: 'seedvr2_7b_fp8_e4m3fn.safetensors', vae: 'seedvr2_ema_vae_fp16.safetensors', scale: 2 };
+  let processed = 0;
+  const service = await createComfyVideoProjectMedia({ directory, resolveJobFile: async () => { throw Error('Imported asset test must not resolve job files.'); },
+    resolveAssetFile: async id => ({ path: id === 'fast' ? fast : normal }), upscale: {
+      validate: async (_, value) => structuredClone(value), run: async (_, operation) => operation(),
+      processClip: async () => { processed++; throw Error('Unsupported FPS must be rejected before any native processing.'); },
+    } }); t.after(() => service.close());
+  const fastClip = { source: { kind: 'asset', assetId: 'fast' } }, normalClip = { source: { kind: 'asset', assetId: 'normal' } };
+  const before = await fs.readFile(fast);
+  for (const clips of [[fastClip], [normalClip, fastClip], [fastClip, normalClip]]) {
+    await assert.rejects(service.export('env', { projectId: 'high-fps', clips, upscale: settings }), error => error.statusCode === 400 && /up to 60 FPS/.test(error.message));
+    assert.equal(processed, 0); assert.deepEqual(await fs.readdir(directory), []);
+  }
+  assert.deepEqual(await fs.readFile(fast), before);
+  const ordinary = await service.export('env', { projectId: 'ordinary', clips: [fastClip] });
+  assert.equal(ordinary.fps, 60, 'Ordinary assembly retains its existing explicit normalization behavior.');
+  assert.equal(processed, 0);
+});
 async function pixel(dataUrl, x, y) {
   return [...await sharp(Buffer.from(dataUrl.split(',')[1], 'base64')).extract({ left: x, top: y, width: 1, height: 1 }).removeAlpha().raw().toBuffer()];
 }
@@ -114,6 +171,69 @@ test('single-scene audio conversion avoids extra video encoding; WebP alone is s
     if (result.previewUrl) { assert.equal(result.previewHasAudio, true); const preview = await service.open('env', result.id, 'preview'); assert.deepEqual(await preview.handle.readFile(), original); await preview.handle.close(); }
     assert.deepEqual(await fs.readFile(input), original);
   }
+});
+
+test('unchanged native MP4 export preserves encoded video and audio packets with explicit UI settings and removes source metadata', async t => {
+  const folder = await temporary(t), input = path.join(folder, 'source.mp4'), commands = [], directory = path.join(folder, 'media');
+  await process(['-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'testsrc2=size=96x64:rate=12:duration=1', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=1',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', '2', '-metadata', 'comment=original generation workflow', '-threads', '1', '-n', input]);
+  const original = await fs.readFile(input), generation = { width: 96, height: 64, frames: 12, fps: 12 };
+  const resolveJobFile = async () => ({ path: input, generation });
+  const service = await createComfyVideoProjectMedia({ directory, resolveJobFile, spawnProcess(binary, args, options) { commands.push(args); return spawn(binary, args, options); } }); t.after(() => service.close());
+  const packets = async file => JSON.parse((await capture(require('@ffprobe-installer/ffprobe').path, ['-v', 'error', '-show_packets', '-show_data_hash', 'sha256', '-show_entries', 'packet=stream_index,data_hash', '-of', 'json', file])).toString()).packets;
+  for (const explicit of [false, true]) {
+    commands.length = 0;
+    const record = await service.export('env', { projectId: 'native', format: 'mp4', ...(explicit ? { width: 96, height: 64, fps: 12 } : {}), clips: [{ promptId: 'native', fileIndex: 0 }] });
+    const output = await service.open('env', record.id); await output.handle.close();
+    assert.deepEqual(await packets(output.path), await packets(input), 'Remuxing must keep every encoded video/audio packet.');
+    assert.equal(commands.filter(args => args.includes('libx264') || args.includes('aac')).length, 0);
+    assert.equal(commands.filter(args => args.includes('-c:v')).length, 1);
+    assert.equal((await streams(output.path)).format.tags?.comment, undefined);
+    assert.equal(record.duration, 1); assert.equal(record.fps, 12); assert.equal(record.hasAudio, true);
+    assert.deepEqual(record.clips, [{ promptId: 'native', fileIndex: 0, trimStart: 0, trimEnd: 1 }]);
+    await assert.rejects(service.export('env', { projectId: 'native', exportId: record.id, clips: [{ promptId: 'native', fileIndex: 0 }] }), status(409));
+  }
+  assert.deepEqual(await fs.readFile(input), original); assert.ok((await fs.readdir(directory)).every(name => !name.startsWith('work-')));
+  await service.close(); const restored = await createComfyVideoProjectMedia({ directory, resolveJobFile }); t.after(() => restored.close());
+  assert.ok((await fs.readdir(directory)).filter(name => name.endsWith('.json')).every(name => restored.get('env', name.slice(0, -5)).hasAudio));
+});
+
+test('edits, imports and unverified native frame counts retain normal video export processing', async t => {
+  const folder = await temporary(t), input = path.join(folder, 'source.mp4'), commands = [];
+  await color(input, 'red', '96x64', 12, 1);
+  let generation = { width: 96, height: 64, frames: 12, fps: 12 };
+  const service = await createComfyVideoProjectMedia({ directory: path.join(folder, 'media'), resolveJobFile: async () => ({ path: input, generation }),
+    resolveAssetFile: async () => ({ path: input, generation }), spawnProcess(binary, args, options) { commands.push(args); return spawn(binary, args, options); } }); t.after(() => service.close());
+  for (const settings of [
+    { clips: [{ promptId: 'native', fileIndex: 0, trimStart: .25, trimEnd: .75 }] },
+    { width: 128, clips: [{ promptId: 'native', fileIndex: 0 }] },
+    { fps: 24, clips: [{ promptId: 'native', fileIndex: 0 }] },
+    { clips: [{ source: { kind: 'asset', assetId: 'imported' } }] },
+  ]) {
+    commands.length = 0; const record = await service.export('env', { projectId: 'edits', ...settings });
+    assert.ok(commands.some(args => args.includes('libx264')));
+    assert.equal(record.width, settings.width || 96); assert.equal(record.fps, settings.fps || 12);
+    assert.ok(Math.abs(record.duration - (settings.clips[0].trimStart ? .5 : 1)) < .001);
+  }
+  for (const info of [undefined, { ...generation, frames: 13 }]) {
+    generation = info; commands.length = 0;
+    await service.export('env', { projectId: 'unknown', clips: [{ promptId: 'native', fileIndex: 0 }] });
+    assert.ok(commands.some(args => args.includes('libx264')));
+  }
+});
+
+test('native MP4 stream copy still normalizes delayed and short audio without changing its offset', async t => {
+  const folder = await temporary(t), input = path.join(folder, 'offset.mp4'), commands = [];
+  await process(['-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'color=c=green:s=96x64:r=10:d=1', '-itsoffset', '0.3', '-f', 'lavfi', '-i', 'sine=frequency=660:sample_rate=24000:duration=0.3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-threads', '1', '-n', input]);
+  const service = await createComfyVideoProjectMedia({ directory: path.join(folder, 'media'), resolveJobFile: async () => ({ path: input, generation: { width: 96, height: 64, fps: 10, frames: 10 } }),
+    spawnProcess(binary, args, options) { commands.push(args); return spawn(binary, args, options); } }); t.after(() => service.close());
+  const record = await service.export('env', { projectId: 'offset', clips: [{ promptId: 'native', fileIndex: 0 }] });
+  const output = await service.open('env', record.id); await output.handle.close();
+  assert.ok(commands.every(args => !args.includes('libx264'))); assert.equal(record.duration, 1);
+  const info = await streams(output.path), audio = info.streams.find(item => item.codec_type === 'audio');
+  assert.equal(Number(audio.sample_rate), 48000); assert.equal(audio.channels, 2);
+  const samples = await audioSamples(output.path);
+  assert.ok(soundAt(samples, .04, .1).rms < .003); assert.ok(soundAt(samples, .4, .1).rms > .03); assert.ok(soundAt(samples, .8, .1).rms < .003);
 });
 
 test('real timeline export trims, contains mixed aspect ratios, fixes FPS and survives a restart', async t => {

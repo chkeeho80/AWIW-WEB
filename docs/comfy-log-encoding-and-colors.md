@@ -24,13 +24,13 @@
 
 - 실제 브라우저에서 위 기호와 정보 색상을 확인했다. 사용자가 입력해 둔 실행 옵션과 프리셋 이름은 유지했다.
 - 검증용으로 시작한 Comfy는 진행·대기 작업이 없는 것을 다시 확인한 뒤 종료했다. AWIW 서버는 실행 중이다.
-- [검증 화면](../.test-data/comfy-log-encoding/joycaption-colors.png)
+- [검증 화면](../.development/legacy/test-data/comfy-log-encoding/joycaption-colors.png)
 
 ### 로그 표시 정리 후 재검증
 
 - 런처 UI 관련 검사 **17개 통과**. 원문 유지, 색상 코드 처리, 필터·복사, 기존 런처 동작을 확인했다.
 - 현재 브라우저의 실제 로그 132행에서 추가 배지 0개, 왼쪽 세로선 0개를 확인했다. JoyCaption의 `ℹ️`와 정보 색상은 유지된다.
 - 새로고침 전 입력 중이던 실행 옵션을 복원했으며, 이번 표시 수정으로 Comfy를 재시작하지 않았다.
-- [배지와 선을 제거한 현재 화면](../.test-data/comfy-log-encoding/logs-without-badges.png)
+- [배지와 선을 제거한 현재 화면](../.development/legacy/test-data/comfy-log-encoding/logs-without-badges.png)
 
 기존에 깨진 채 저장된 로그는 원래 문자를 일반적으로 복원할 수 없으므로 임의로 바꾸지 않았다. 문자 보존 수정은 새 실행에서 생성되는 로그에 적용되며, 색상 표시는 과거 로그에도 적용된다.

@@ -23,6 +23,7 @@ from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 
 try:
+    from ..._awiw_core.asset_names import recover_catalog_name
     from ..._awiw_core.atomic_io import atomic_replace
     from ..._awiw_core.node_migrations import (
         canonical_node_id,
@@ -30,10 +31,12 @@ try:
         migrate_any_value_to_text_workflow_node_in_place,
     )
     from ..._awiw_core.storage_migration import (
+        awiw_storage_path,
         legacy_storage_path,
         resolve_storage_path,
     )
 except ImportError:  # Direct package import in tests and standalone installs.
+    from _awiw_core.asset_names import recover_catalog_name
     from _awiw_core.atomic_io import atomic_replace
     from _awiw_core.node_migrations import (
         canonical_node_id,
@@ -41,6 +44,7 @@ except ImportError:  # Direct package import in tests and standalone installs.
         migrate_any_value_to_text_workflow_node_in_place,
     )
     from _awiw_core.storage_migration import (
+        awiw_storage_path,
         legacy_storage_path,
         resolve_storage_path,
     )
@@ -142,6 +146,11 @@ MODEL_FILENAME_ALIASES = (
 )
 MODEL_STUDIO_NODE_IDS = frozenset({
     "anythingwhatiwant_modelstudio",
+})
+# Serialized empty catalog choices used by Model Studio's optional inputs.
+MODEL_STUDIO_EMPTY_ASSETS = frozenset({
+    "__awiw_no_checkpoints_found__", "__awiw_no_diffusion_models_found__",
+    "__awiw_no_text_encoders_found__", "__awiw_no_vae_files_found__",
 })
 LORA_STUDIO_NODE_IDS = frozenset({
     "anythingwhatiwant_lorastudio",
@@ -1632,29 +1641,118 @@ def _lora_stack_records(
     return records
 
 
+def _sampler_execution_input(
+    nodes: dict[str, dict[str, Any]],
+    sampler_id: str,
+    aliases: tuple[str, ...],
+    field: str,
+) -> tuple[str, str, Any] | ResolvedValue:
+    """Follow the sampler's guider, never unrelated scheduler/model branches."""
+
+    node_id = sampler_id
+    visited: set[str] = set()
+    while node_id not in visited:
+        visited.add(node_id)
+        node = nodes[node_id]
+        match = _find_input(node, aliases)
+        if match is not None:
+            return node_id, match[0], match[1]
+        class_hint = _class_type(node).casefold()
+        if field == "positive" and class_hint == "basicguider":
+            match = _find_input(node, ("conditioning",))
+            if match is not None:
+                return node_id, match[0], match[1]
+        if field == "negative" and class_hint in {"basicguider", "dualmodelguider"}:
+            # These native guiders allow no negative text conditioning.
+            return node_id, "negative", ""
+        guider = _find_input(node, ("guider", VIRTUAL_LINEAGE_INPUT))
+        if guider is None or not _is_link(guider[1], nodes):
+            return _unresolved(
+                MISSING if node_id == sampler_id else UNRESOLVED_RUNTIME,
+                source_node_id=node_id,
+                source_input=guider[0] if guider is not None else None,
+                detail=f"{_node_title(node)} has no traceable {field} input.",
+                resolver="sampler_guider_trace",
+            )
+        node_id = str(guider[1][0])
+    return _unresolved(
+        UNRESOLVED_RUNTIME,
+        source_node_id=node_id,
+        source_input="guider",
+        detail=f"A cycle was found while resolving the sampler's {field} input.",
+        resolver="cycle_guard",
+    )
+
+
+def _model_studio_filename(
+    node_id: str, node: dict[str, Any], output_index: int
+) -> ResolvedValue:
+    source_kind_match = _find_input(node, ("source_kind",))
+    source_kind = (
+        str(source_kind_match[1]).strip().casefold()
+        if source_kind_match is not None else "checkpoint"
+    )
+    input_name = "checkpoint_name"
+    folder = "checkpoints"
+    if source_kind == "diffusion":
+        input_name, folder = "diffusion_name", "diffusion_models"
+        secondary = _find_input(node, ("secondary_diffusion_name",))
+        secondary_name = (
+            secondary[1].strip()
+            if secondary is not None and isinstance(secondary[1], str) else ""
+        )
+        if output_index == 3 and secondary_name and secondary_name not in MODEL_STUDIO_EMPTY_ASSETS:
+            input_name = "secondary_diffusion_name"
+    match = _find_input(node, (input_name,))
+    filename = match[1].strip() if match is not None and isinstance(match[1], str) else ""
+    if output_index not in (0, 3) or not filename or filename in MODEL_STUDIO_EMPTY_ASSETS:
+        return _unresolved(
+            UNRESOLVED_RUNTIME,
+            source_node_id=node_id,
+            source_input=input_name,
+            detail="The Model Studio output has no traceable model filename.",
+            resolver="model_loader_trace",
+        )
+    try:
+        import folder_paths
+        available = folder_paths.get_filename_list(folder)
+    except (ImportError, AttributeError, KeyError, OSError, TypeError):
+        # Standalone graph inspection can run without a live model catalog.
+        available = ()
+    try:
+        filename = recover_catalog_name(filename, available, label="Archived model")
+    except ValueError as error:
+        return _unresolved(
+            AMBIGUOUS,
+            source_node_id=node_id,
+            source_input=input_name,
+            detail=str(error),
+            resolver="model_catalog_recovery",
+        )
+    return _literal(
+        filename,
+        source_node_id=node_id,
+        source_input=input_name,
+        resolver="model_loader_trace",
+        status=RESOLVED_UPSTREAM,
+    )
+
+
 def _trace_model(
     nodes: dict[str, dict[str, Any]], sampler_id: str
 ) -> tuple[ResolvedValue, list[dict[str, Any]]]:
-    sampler = nodes[sampler_id]
-    model_match = _find_input(sampler, MODEL_INPUT_ALIASES)
-    if model_match is None:
-        return (
-            _unresolved(
-                MISSING,
-                source_node_id=sampler_id,
-                source_input=None,
-                detail="The selected sampler has no traceable model input.",
-                resolver="model_trace",
-            ),
-            [],
-        )
-    model_input, model_reference = model_match
+    model_match = _sampler_execution_input(
+        nodes, sampler_id, MODEL_INPUT_ALIASES, "model"
+    )
+    if isinstance(model_match, ResolvedValue):
+        return model_match, []
+    owner_id, model_input, model_reference = model_match
     if not _is_link(model_reference, nodes):
         if isinstance(model_reference, str) and model_reference:
             return (
                 _literal(
                     model_reference,
-                    source_node_id=sampler_id,
+                    source_node_id=owner_id,
                     source_input=model_input,
                     resolver="model_literal",
                 ),
@@ -1663,7 +1761,7 @@ def _trace_model(
         return (
             _unresolved(
                 UNRESOLVED_RUNTIME,
-                source_node_id=sampler_id,
+                source_node_id=owner_id,
                 source_input=model_input,
                 detail="The model input is not linked to a traceable loader.",
                 resolver="model_trace",
@@ -1671,14 +1769,15 @@ def _trace_model(
             [],
         )
 
-    queue: deque[str] = deque([str(model_reference[0])])
-    visited: set[str] = set()
+    queue: deque[tuple[str, int]] = deque([(str(model_reference[0]), model_reference[1])])
+    visited: set[tuple[str, int]] = set()
     loras: list[dict[str, Any]] = []
     while queue:
-        node_id = queue.popleft()
-        if node_id in visited:
+        node_id, output_index = queue.popleft()
+        marker = (node_id, output_index)
+        if marker in visited:
             continue
-        visited.add(node_id)
+        visited.add(marker)
         node = nodes[node_id]
         inputs = _node_inputs(node)
         class_hint = _class_type(node).casefold()
@@ -1734,30 +1833,15 @@ def _trace_model(
             )
 
         if class_hint in MODEL_STUDIO_NODE_IDS:
-            source_kind_match = _find_input(node, ("source_kind",))
-            source_kind = (
-                str(source_kind_match[1]).strip().casefold()
-                if source_kind_match is not None
-                else "checkpoint"
-            )
-            filename_match = _find_input(
-                node,
-                ("diffusion_name",)
-                if source_kind == "diffusion"
-                else ("checkpoint_name",),
-            )
-        else:
-            filename_match = _find_input(node, MODEL_FILENAME_ALIASES)
+            return _model_studio_filename(node_id, node, output_index), loras
+        filename_match = _find_input(node, MODEL_FILENAME_ALIASES)
         if (
             filename_match is not None
             and isinstance(filename_match[1], str)
             and filename_match[1]
-            and (
-                class_hint in MODEL_STUDIO_NODE_IDS
-                or any(
-                    token in class_hint
-                    for token in ("loader", "checkpoint", "unet", "diffusion")
-                )
+            and any(
+                token in class_hint
+                for token in ("loader", "checkpoint", "unet", "diffusion")
             )
         ):
             return (
@@ -1776,15 +1860,14 @@ def _trace_model(
             match = _find_input(node, (alias,))
             if match is None:
                 continue
-            upstream_id = _link_node_id(match[1], nodes)
-            if upstream_id is not None and upstream_id not in visited:
-                queue.append(upstream_id)
+            if _is_link(match[1], nodes):
+                upstream = (str(match[1][0]), match[1][1])
+                queue.append(upstream)
                 followed = True
         if not followed:
             for raw in inputs.values():
-                upstream_id = _link_node_id(raw, nodes)
-                if upstream_id is not None and upstream_id not in visited:
-                    queue.append(upstream_id)
+                if _is_link(raw, nodes):
+                    queue.append((str(raw[0]), raw[1]))
 
     return (
         _unresolved(
@@ -1949,18 +2032,13 @@ def _extract_prompt(
             source_input=f"{polarity}_prompt",
             resolver="explicit_input",
         )
-    sampler = nodes[sampler_id]
-    match = _find_input(sampler, (polarity, f"{polarity}_conditioning"))
-    if match is None:
-        return _unresolved(
-            MISSING,
-            source_node_id=sampler_id,
-            source_input=None,
-            detail=f"The selected sampler has no {polarity} conditioning input.",
-            resolver="prompt_trace",
-        )
+    match = _sampler_execution_input(
+        nodes, sampler_id, (polarity, f"{polarity}_conditioning"), polarity
+    )
+    if isinstance(match, ResolvedValue):
+        return match
     return _resolve_prompt_text(
-        nodes, match[1], polarity, visited={sampler_id}
+        nodes, match[2], polarity, visited={sampler_id}
     )
 
 
@@ -2108,6 +2186,9 @@ def _model_stem(value: Any) -> str:
 
 
 def _hash_cache_path(folder_paths_module: Any) -> Path:
+    owned = awiw_storage_path("GenerationArchive", "model_hash_cache.json")
+    if owned is not None:
+        return owned
     try:
         user_directory = folder_paths_module.get_user_directory()
     except (AttributeError, TypeError):
@@ -2219,10 +2300,10 @@ def _find_model_path(
     source_input: Any,
 ) -> tuple[str, Path] | None:
     input_name = str(source_input or "").casefold()
-    if input_name in {"unet_name", "diffusion_model_name", "diffusion_name"}:
-        folders = ("diffusion_models", "checkpoints")
+    if input_name in {"unet_name", "diffusion_model_name", "diffusion_name", "secondary_diffusion_name"}:
+        folders = ("diffusion_models",)
     elif input_name in {"ckpt_name", "checkpoint_name"}:
-        folders = ("checkpoints", "diffusion_models")
+        folders = ("checkpoints",)
     else:
         folders = ("checkpoints", "diffusion_models")
     for folder in folders:

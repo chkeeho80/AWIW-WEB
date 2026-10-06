@@ -52,8 +52,8 @@ test('new LTX presets enable audio while saved settings without the flag remain 
   }
 });
 
-for (const mode of ['text', 'image']) test(`LTX ${mode} jointly samples synchronized audio and video and roundtrips its native graph`, () => {
-  const schemas = videoFixtureSchemas(), result = build({ mode, generateAudio: true, fps: 25, frames: 41, memoryMode: 'conservative' }, schemas);
+for (const mode of ['text', 'image']) for (const memoryMode of ['balanced', 'conservative']) test(`LTX ${mode} ${memoryMode} jointly samples synchronized audio and video and roundtrips its native graph`, () => {
+  const schemas = videoFixtureSchemas(), result = build({ mode, generateAudio: true, fps: 25, frames: 41, memoryMode }, schemas);
   const [audioVaeId, audioVae] = ofType(result, 'VAELoader').find(([, row]) => row.inputs.vae_name === result.settings.models.audioVae);
   assert.equal(audioVae.inputs.vae_name, 'LTX23_audio_vae_bf16.safetensors');
   const [audioLatentId, audioLatent] = ofType(result, 'LTXVEmptyLatentAudio')[0];
@@ -64,7 +64,7 @@ for (const mode of ['text', 'image']) test(`LTX ${mode} jointly samples synchron
   assert.deepEqual(ofType(result, 'LTXVScheduler')[0][1].inputs.latent, [videoId, 0]);
   const [samplerId, sampler] = ofType(result, 'SamplerCustomAdvanced')[0]; assert.deepEqual(sampler.inputs.latent_image, [concatId, 0]);
   const [separateId, separate] = ofType(result, 'LTXVSeparateAVLatent')[0]; assert.deepEqual(separate.inputs.av_latent, [samplerId, 0]);
-  assert.deepEqual(ofType(result, 'VAEDecodeTiled')[0][1].inputs.samples, [separateId, 0]);
+  assert.deepEqual(ofType(result, memoryMode === 'conservative' ? 'VAEDecodeTiled' : 'VAEDecode')[0][1].inputs.samples, [separateId, 0]);
   const [decodedId, decoded] = ofType(result, 'LTXVAudioVAEDecode')[0]; assert.deepEqual(decoded.inputs, { samples: [separateId, 1], audio_vae: [audioVaeId, 0] });
   assert.deepEqual(ofType(result, 'CreateVideo')[0][1].inputs.audio, [decodedId, 0]); assert.equal(ofType(result, 'CreateVideo')[0][1].inputs.fps, 25);
   assert.deepEqual(normalizeWorkflow(result.graph, schemas).prompt, result.prompt);
@@ -106,7 +106,33 @@ test('conservative mode actually applies smaller spatial/temporal VAE tiles and 
     assert.equal(decode.tile_size, 256); assert.equal(decode.temporal_size, 16);
     const clip = ofType(result, recipeId === 'ltx23' ? 'DualCLIPLoader' : 'CLIPLoader')[0][1].inputs;
     assert.equal(clip.device, 'cpu');
+    assert.equal(ofType(result, 'VAEDecode').length, 0);
+    assert.deepEqual(normalizeWorkflow(result.graph, videoFixtureSchemas()).prompt, result.prompt);
   }
+});
+
+test('balanced decoding preserves the complete sampled sequence without forcing temporal tiles', () => {
+  for (const recipeId of ['ltx23', 'wan22-i2v']) {
+    const result = build({ recipeId, frames: 241, fps: 24, seed: 234 });
+    const [decodeId, decode] = ofType(result, 'VAEDecode')[0];
+    const [sampleId] = ofType(result, recipeId === 'ltx23' ? 'SamplerCustomAdvanced' : 'KSamplerAdvanced').at(-1);
+    assert.deepEqual(decode.inputs.samples, [sampleId, 0]);
+    assert.equal(result.prompt[decode.inputs.vae[0]].inputs.vae_name, result.settings.models.vae);
+    assert.equal(ofType(result, 'VAEDecodeTiled').length, 0);
+    assert.deepEqual(ofType(result, 'CreateVideo')[0][1].inputs.images, [decodeId, 0]);
+    assert.equal(ofType(result, 'CreateVideo')[0][1].inputs.fps, 24);
+    assert.equal(ofType(result, recipeId === 'ltx23' ? 'EmptyLTXVLatentVideo' : 'WanImageToVideo')[0][1].inputs.length, 241);
+  }
+});
+
+test('standard decoding is required and the tiled decoder is only required for lower-memory mode', () => {
+  const nativeOnly = videoFixtureSchemas(); delete nativeOnly.VAEDecodeTiled;
+  assert.ok(inspectVideoCatalog({ schemas: nativeOnly }).recipes.filter(recipe => recipe.family !== 'h3').every(recipe => recipe.available));
+  assert.doesNotThrow(() => build({}, nativeOnly));
+  assert.throws(() => build({ memoryMode: 'conservative' }, nativeOnly), /VAEDecodeTiled/);
+  const tiledOnly = videoFixtureSchemas(); delete tiledOnly.VAEDecode;
+  assert.ok(inspectVideoCatalog({ schemas: tiledOnly }).recipes.every(recipe => !recipe.available && recipe.missingNodes.includes('VAEDecode')));
+  assert.throws(() => build({}, tiledOnly), /VAEDecode/);
 });
 
 test('custom installed file selection is explicit and survives without filename rewriting', () => {

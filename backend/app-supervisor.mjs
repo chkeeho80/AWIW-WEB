@@ -1,0 +1,216 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, open, readFile, unlink } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const actions = new Set(['restart', 'stop']);
+const restorableStates = new Set(['starting', 'starting-slow', 'running']);
+
+export function createManagedActionRequest(deliver) {
+  if (typeof deliver !== 'function') throw new TypeError('An IPC delivery callback is required.');
+  return async action => {
+    if (!actions.has(action)) throw new TypeError('Unknown server action.');
+    let delivered = false;
+    try { delivered = await deliver({ type: 'awiw:action', action }); } catch {}
+    if (delivered !== true) throw new Error('The server action could not be delivered.');
+  };
+}
+
+export function compactRuntimeRestarts(items) {
+  if (!Array.isArray(items)) return [];
+  const result = [], seen = new Set();
+  for (const item of items.slice(0, 32)) {
+    if (!item || typeof item.environmentId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(item.environmentId)
+      || typeof item.presetId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(item.presetId)
+      || seen.has(item.environmentId)) continue;
+    seen.add(item.environmentId);
+    result.push({ environmentId: item.environmentId, presetId: item.presetId });
+  }
+  return result;
+}
+
+export async function captureOwnedRuntimeRestarts(comfy) {
+  const environments = await comfy.listEnvironments();
+  const result = [];
+  for (const environment of environments) {
+    const { runtime } = await comfy.runtime.readRuntime({ environmentId: environment.id, view: 'summary' });
+    if (runtime?.owned === true && restorableStates.has(runtime.state) && runtime.presetId) {
+      result.push({ environmentId: environment.id, presetId: runtime.presetId });
+    }
+  }
+  return compactRuntimeRestarts(result);
+}
+
+export async function restoreOwnedRuntimeRestarts(comfy, items, onError = () => {}) {
+  for (const item of compactRuntimeRestarts(items)) {
+    try { await comfy.runtime.startRuntime({ ...item, view: 'summary' }); }
+    catch (error) { onError({ environmentId: item.environmentId, message: error.message }); }
+  }
+}
+
+// Only this parent's private child channel accepts lifecycle commands. No
+// control port or PID-based process termination is involved.
+export function createAppSupervisor({ spawnWorker, onReady = () => {}, onDiagnostic = () => {},
+  maxCrashRestarts = 2, restartDelayMs = 500, newInstanceId = randomUUID } = {}) {
+  if (typeof spawnWorker !== 'function') throw new TypeError('spawnWorker is required.');
+  if (!Number.isInteger(maxCrashRestarts) || maxCrashRestarts < 0 || !Number.isFinite(restartDelayMs) || restartDelayMs < 0) {
+    throw new TypeError('Supervisor recovery bounds must be non-negative.');
+  }
+  let current, state = 'idle', finished = false, crashRestarts = 0, restartTimer;
+  let resolveDone, resolveReady, rejectReady, readySettled = false;
+  const done = new Promise(resolve => { resolveDone = resolve; });
+  const firstReady = new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; });
+  // Callers may await completion without awaiting the startup promise.
+  firstReady.catch(() => {});
+  const report = detail => { try { onDiagnostic(detail); } catch {} };
+
+  function finish(result) {
+    if (finished) return;
+    finished = true;
+    clearTimeout(restartTimer);
+    state = result.ok ? 'stopped' : 'failed';
+    if (!readySettled) { readySettled = true; rejectReady(new Error(result.reason)); }
+    resolveDone(result);
+  }
+
+  function shutdown(record, action) {
+    if (current !== record || finished) return;
+    if (record.action === 'stop' || record.action === action) return;
+    record.action = action;
+    state = action === 'stop' ? 'stopping' : 'restarting';
+    try {
+      record.child.send({ type: 'awiw:shutdown', action, instanceId: record.instanceId }, error => {
+        if (error) report({ type: 'shutdown-channel-error', message: error.message });
+      });
+    } catch (error) { report({ type: 'shutdown-channel-error', message: error.message }); }
+  }
+
+  function launch(restore = []) {
+    if (finished) return;
+    state = 'starting';
+    const record = { instanceId: newInstanceId(), ready: false, action: null, closed: false };
+    current = record;
+    try { record.child = spawnWorker({ instanceId: record.instanceId, restore }); }
+    catch (error) { finish({ ok: false, reason: 'The server process could not start.', error }); return; }
+    record.child.on('message', message => {
+      if (finished || current !== record || message?.instanceId !== record.instanceId) return;
+      if (message.type === 'awiw:ready' && !record.ready && !record.action) {
+        if (!Number.isInteger(message.port) || message.port < 1 || message.port > 65535) return;
+        record.ready = true;
+        state = 'running';
+        const ready = { instanceId: record.instanceId, port: message.port, pid: record.child.pid };
+        if (!readySettled) { readySettled = true; resolveReady(ready); }
+        try { onReady(ready); } catch (error) { report({ type: 'ready-callback-error', message: error.message }); }
+      } else if (message.type === 'awiw:action' && record.ready && actions.has(message.action)) {
+        shutdown(record, message.action);
+      } else if (message.type === 'awiw:closed' && message.action === record.action) {
+        record.closed = true;
+        record.restore = compactRuntimeRestarts(message.restore);
+      } else if (message.type === 'awiw:startup-error') {
+        record.startupFailed = true;
+        report({ type: 'startup-error', message: String(message.message || 'Server startup failed.') });
+      }
+    });
+    record.child.once('error', error => {
+      report({ type: 'worker-error', message: error.message });
+      if (!record.child.pid) finish({ ok: false, reason: 'The server process could not start.', error });
+    });
+    record.child.once('exit', (code, signal) => {
+      if (finished || current !== record) return;
+      current = undefined;
+      const clean = record.closed && code === 0;
+      if (record.action === 'stop') {
+        finish({ ok: clean, reason: clean ? 'Server stopped.' : 'Server cleanup did not complete.', code, signal });
+      } else if (record.action === 'restart') {
+        // The closed acknowledgement proves service cleanup finished; exit
+        // proves the old process no longer owns databases or the listen port.
+        if (clean) launch(record.restore);
+        else finish({ ok: false, reason: 'Server cleanup failed; restart was canceled.', code, signal });
+      } else if (!record.ready || record.startupFailed) {
+        finish({ ok: false, reason: 'Server startup failed. See the runtime log.', code, signal });
+      } else if (crashRestarts < maxCrashRestarts) {
+        crashRestarts += 1;
+        state = 'recovering';
+        report({ type: 'crash-recovery', attempt: crashRestarts, limit: maxCrashRestarts, code, signal });
+        restartTimer = setTimeout(() => launch(), restartDelayMs);
+      } else {
+        finish({ ok: false, reason: 'Server recovery limit reached. See the runtime log.', code, signal });
+      }
+    });
+  }
+
+  return {
+    start() { if (state === 'idle') launch(); return firstReady; },
+    stop() {
+      if (finished) return done;
+      if (current) shutdown(current, 'stop');
+      else finish({ ok: true, reason: 'Server stopped.' });
+      return done;
+    },
+    done,
+    get state() { return state; },
+    get crashRestarts() { return crashRestarts; },
+  };
+}
+
+export function isProcessAlive(pid) {
+  if (!Number.isInteger(pid) || pid < 1) return false;
+  try { process.kill(pid, 0); return true; }
+  catch (error) { return error.code !== 'ESRCH'; }
+}
+
+function validOwner(value) {
+  return value?.version === 1 && Number.isInteger(value.pid) && value.pid > 0
+    && typeof value.supervisorId === 'string' && /^[a-f0-9-]{36}$/.test(value.supervisorId)
+    && Number.isInteger(value.port) && value.port > 0 && value.port <= 65535;
+}
+
+// The lock stays owned by the supervisor during a restart. Reclaimers take a
+// second exclusive lock and recheck the original nonce before removing it.
+export async function acquireAppLock({ dataDir, port, projectRoot, pid = process.pid,
+  supervisorId = randomUUID(), processAlive = isProcessAlive } = {}) {
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new TypeError('PORT must be between 1 and 65535.');
+  const runtimeDir = join(resolve(dataDir), 'runtime');
+  await mkdir(runtimeDir, { recursive: true });
+  const path = join(runtimeDir, 'app-server.lock'), reclaimPath = path + '.reclaim';
+  const owner = { version: 1, pid, supervisorId, port, projectRoot: resolve(projectRoot), startedAt: new Date().toISOString() };
+  let malformed = false;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    try {
+      const handle = await open(path, 'wx');
+      try { await handle.writeFile(JSON.stringify(owner)); } finally { await handle.close(); }
+      return { owned: true, owner, path, runtimeDir, async release() {
+        try {
+          const current = JSON.parse(await readFile(path, 'utf8'));
+          if (current.pid === pid && current.supervisorId === supervisorId) await unlink(path);
+        } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      } };
+    } catch (error) { if (error.code !== 'EEXIST') throw error; }
+    let existing;
+    try { existing = JSON.parse(await readFile(path, 'utf8')); }
+    catch (error) { if (error.code === 'ENOENT') continue; malformed = true; await delay(50); continue; }
+    if (!validOwner(existing)) { malformed = true; await delay(50); continue; }
+    if (processAlive(existing.pid)) return { owned: false, existing, path, runtimeDir };
+    let reclaim;
+    try { reclaim = await open(reclaimPath, 'wx'); }
+    catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      // Never delete another claimant's marker: PID checks cannot make a
+      // read-then-unlink atomic if a new claimant replaces an old marker.
+      try {
+        const value = JSON.parse(await readFile(reclaimPath, 'utf8'));
+        if (validOwner(value) && !processAlive(value.pid)) {
+          throw new Error('An interrupted launch left runtime/app-server.lock.reclaim; inspect it before launching again.');
+        }
+      } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
+      await delay(50); continue;
+    }
+    try {
+      await reclaim.writeFile(JSON.stringify(owner));
+      const confirmed = JSON.parse(await readFile(path, 'utf8'));
+      if (confirmed.supervisorId === existing.supervisorId && confirmed.pid === existing.pid && !processAlive(confirmed.pid)) await unlink(path);
+    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    finally { await reclaim.close(); await unlink(reclaimPath).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
+  }
+  throw new Error(malformed ? 'The server lock is unreadable; inspect runtime/app-server.lock before launching again.' : 'Another launch is claiming the server. Try again shortly.');
+}

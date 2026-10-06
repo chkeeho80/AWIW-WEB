@@ -7,9 +7,10 @@ import copy
 import hashlib
 import json
 import math
+import sys
 import threading
 import uuid
-from numbers import Real
+from numbers import Integral, Real
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ try:
     from ..._awiw_core.atomic_io import atomic_replace
     from ..._awiw_core.http import request_json_object
     from ..._awiw_core.storage_migration import (
+        awiw_storage_path,
         legacy_storage_path,
         resolve_storage_path,
     )
@@ -24,6 +26,7 @@ except ImportError:  # Support direct component imports in tests and ComfyUI too
     from _awiw_core.atomic_io import atomic_replace
     from _awiw_core.http import request_json_object
     from _awiw_core.storage_migration import (
+        awiw_storage_path,
         legacy_storage_path,
         resolve_storage_path,
     )
@@ -128,6 +131,9 @@ class PresetRevisionRequiredError(ValueError):
 
 
 def _default_library_path() -> Path:
+    owned = awiw_storage_path("SamplerStudio", "sampler_presets.json")
+    if owned is not None:
+        return owned
     try:
         import folder_paths
 
@@ -270,10 +276,14 @@ def _clean_optional_text(value: Any, field: str, maximum: int) -> str | None:
 def _clean_integer(value: Any, field: str, minimum: int, maximum: int) -> int:
     if isinstance(value, bool) or not isinstance(value, Real):
         raise ValueError(f"{field} must be an integer")
-    number = float(value)
-    if not math.isfinite(number) or not number.is_integer():
-        raise ValueError(f"{field} must be an integer")
-    integer = int(number)
+    if isinstance(value, Integral):
+        # Native seeds are uint64; a float round-trip would change valid integers.
+        integer = int(value)
+    else:
+        number = float(value)
+        if not math.isfinite(number) or not number.is_integer():
+            raise ValueError(f"{field} must be an integer")
+        integer = int(number)
     if not minimum <= integer <= maximum:
         raise ValueError(f"{field} must be between {minimum} and {maximum}")
     return integer
@@ -1117,6 +1127,47 @@ def resolve_effective_settings_for_model(
     )
 
 
+def _sampler_preview_callback(model: Any, steps: int):
+    """Use native RGB previews when this node opts in to a default-off launch."""
+
+    import comfy.utils
+    import latent_preview
+
+    method = latent_preview.args.preview_method
+    method = getattr(method, "value", method)
+    arguments = sys.argv[1:]
+    explicitly_disabled = any(
+        argument == "--preview-method=none"
+        or (
+            argument == "--preview-method"
+            and index + 1 < len(arguments)
+            and arguments[index + 1] == "none"
+        )
+        for index, argument in enumerate(arguments)
+    )
+    latent_format = model.model.latent_format
+    factors = getattr(latent_format, "latent_rgb_factors", None)
+    if method != "none" or explicitly_disabled or factors is None:
+        return latent_preview.prepare_callback(model, steps)
+
+    # Construct ComfyUI's previewer directly: changing its process-wide args
+    # would also alter other nodes and the user's selected preview policy.
+    previewer = latent_preview.Latent2RGBPreviewer(
+        factors,
+        getattr(latent_format, "latent_rgb_factors_bias", None),
+        getattr(latent_format, "latent_rgb_factors_reshape", None),
+    )
+    progress = comfy.utils.ProgressBar(steps)
+
+    def callback(step, x0, _x, total_steps):
+        if getattr(x0, "is_nested", False):
+            x0 = x0.tensors[0]
+        preview = previewer.decode_latent_to_preview_image("JPEG", x0)
+        progress.update_absolute(step + 1, total_steps, preview)
+
+    return callback
+
+
 def _native_ksampler(
     model: Any,
     positive: Any,
@@ -1131,7 +1182,6 @@ def _native_ksampler(
     import torch
     import comfy.sample
     import comfy.utils
-    import latent_preview
 
     latent_image = latent["samples"]
     latent_image = comfy.sample.fix_empty_latent_channels(
@@ -1145,7 +1195,7 @@ def _native_ksampler(
     noise_mask = latent.get("noise_mask")
 
     if preview_enabled:
-        callback = latent_preview.prepare_callback(model, settings["steps"])
+        callback = _sampler_preview_callback(model, settings["steps"])
     else:
         progress = comfy.utils.ProgressBar(settings["steps"])
 

@@ -28,7 +28,7 @@ Gemma 추가 파일 약 4.59GB를 공개 배포처에서 내려받아 고정된 
 
 ## 검증
 
-전체 자동 테스트: **817개 중 816개 통과, 기존 건너뜀 1개, 실패 0개**. [전체 로그](../.test-data/prompt-compose-review/full-tests.log)
+전체 자동 테스트: **817개 중 816개 통과, 기존 건너뜀 1개, 실패 0개**. [전체 로그](../.development/legacy/test-data/prompt-compose-review/full-tests.log)
 
 검증 범위에는 초안·꺼 둔 블록·가져온 원문의 보존, 자동 저장 HTTP 경계, 후보 적용과 창 닫기, 실행 중 창을 닫아도 작업 유지, 설정 저장·재시작, 계열 검증, 선택한 파일만 다운로드가 포함된다. 테스트의 가짜 DOM은 여러 이벤트 리스너와 AbortSignal 해제를 실제 브라우저처럼 처리하도록 고쳤다.
 
@@ -51,8 +51,8 @@ Gemma 추가 파일 약 4.59GB를 공개 배포처에서 내려받아 고정된 
 
 따라서 상호 검토는 참고 정보로 유지한다. 검토 의견만으로 사용자의 초안이나 의미를 자동 변경하지 않으며, 프로그램이 확인할 수 있는 언어·필수 문구·구문 문제만 한 번 보정한다. **기능 검증 통과가 프롬프트 품질이나 검토자의 정확성을 입증하는 것은 아니다.**
 
-[상세 한글 평가](../.test-data/prompt-compose-review/model-evaluation-notes.ko.md) · [실제 입력과 결과](../.test-data/prompt-compose-review/gemma-evaluation.json) · [기능 조건 확인](../.test-data/prompt-compose-review/result-checks.json)
+[상세 한글 평가](../.development/legacy/test-data/prompt-compose-review/model-evaluation-notes.ko.md) · [실제 입력과 결과](../.development/legacy/test-data/prompt-compose-review/gemma-evaluation.json) · [기능 조건 확인](../.development/legacy/test-data/prompt-compose-review/result-checks.json)
 
 ## 화면 기록
 
-[넓은 편집 화면](../.test-data/prompt-compose-review/02-compose-wide.png) · [후보 선택 창](../.test-data/prompt-compose-review/03-candidates.png) · [좁은 편집 화면](../.test-data/prompt-compose-review/04-compose-compact.png)
+[넓은 편집 화면](../.development/legacy/test-data/prompt-compose-review/02-compose-wide.png) · [후보 선택 창](../.development/legacy/test-data/prompt-compose-review/03-candidates.png) · [좁은 편집 화면](../.development/legacy/test-data/prompt-compose-review/04-compose-compact.png)

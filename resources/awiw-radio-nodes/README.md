@@ -79,12 +79,12 @@ one `generate_custom_voice` call for each spoken line.
 ```json
 {
   "cast": [
-    {"id": "narrator", "name": "Narrator", "speaker": "sohee", "instruct": "Warm and unhurried."},
-    {"id": "traveller", "name": "Traveller", "speaker": "aiden", "instruct": "A little surprised."}
+    {"id": "narrator", "name": "Narrator", "speaker": "sohee", "instruct": "Warm and unhurried.", "role": "narrator"},
+    {"id": "traveller", "name": "Traveller", "speaker": "aiden", "instruct": "A little surprised.", "role": "character"}
   ],
   "lines": [
     {"id": "line-1", "castId": "narrator", "text": "The station was quiet.", "pause": 0.35},
-    {"id": "line-2", "castId": "traveller", "text": "Is anyone still here?", "pause": 0.5}
+    {"id": "line-2", "castId": "traveller", "text": "Is anyone still here?", "pause": 0.5, "note": "The traveller looks through the doorway.", "instruct": "Ask quietly, then hesitate."}
   ]
 }
 ```
@@ -95,6 +95,25 @@ Supported speakers: `vivian`, `serena`, `uncle_fu`, `dylan`, `eric`, `ryan`,
 are at most 500 characters. Cast/line IDs are unique, at most 80 characters, and
 contain only ASCII letters, digits, underscores and hyphens. Every line refers
 to an existing role. Pauses are finite seconds from zero to five, default 0.35.
+
+Only each line's `text` is spoken. Optional `note` is a nonspoken scene note of
+at most 500 characters. Optional line `instruct` is a delivery instruction of at
+most 250 characters, combined after that cast member's `instruct` with a newline
+(at most 751 characters together). Neither scene notes, display names nor role
+labels are prepended to speech or delivery instructions. The node does not guess
+which parts of a user's text are directions or silently remove them.
+
+Optional cast `role` is `character` or `narrator`; an omitted role keeps the old
+contract and is treated as a character by the Composer. A narrator's actual
+spoken narration belongs in their lines' `text`. Scene notes remain silent even
+when assigned to a narrator. Existing scripts without these optional fields
+remain unchanged. Direct node JSON remains limited to 64,000 characters.
+
+The Composer archives roles, notes and delivery instructions in its generation
+recipe, and omits notes/roles from the speech node JSON. A note-only edit therefore
+does not change speech inputs. When updating this package, copy the revised
+`contract.py` and `worker.py` into the installed package and restart ComfyUI;
+model files and speech-environment dependencies do not need reinstalling.
 
 Output is standard `AUDIO`: CPU float32 waveform `[1, 1, samples]`, 24 kHz mono,
 at most 600 seconds including pauses. One model loads once for the entire drama.

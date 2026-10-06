@@ -6,7 +6,7 @@
 
 ## 배포본과 경로
 
-- `resources/awiw-comfy-nodes`가 AWIW에 포함되는 노드 전용 배포본입니다. 개발용 `.tmp`나 사용자의 설치 폴더를 런타임에 참조하지 않습니다.
+- `resources/awiw-comfy-nodes`가 AWIW에 포함되는 노드 전용 배포본입니다. 개발용 `.development`나 사용자의 설치 폴더를 런타임에 참조하지 않습니다.
 - 현재 22개 canonical 노드, 런타임 파일 150개, 약 2.91 MB입니다. 모델이나 별도 웹 서비스, 런처, 개인 시스템 프롬프트는 포함하지 않습니다.
 - 설치 위치는 선택한 ComfyUI의 `custom_nodes/Anythingwhatiwant`입니다. 특정 개발자의 경로를 기본값으로 배포하지 않습니다.
 - 번들의 manifest에 버전, 경로, 크기, SHA-256을 저장합니다. 설치 전에 경로와 해시를 확인하고 준비 폴더에서 검증합니다.

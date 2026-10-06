@@ -47,4 +47,4 @@
 - 백엔드 통합: 두 이미지의 공유 조회, GET·일괄 준비 중 네트워크 없음, 수동 연결 유지, 변경된 파일명 관계 갱신 등을 검증.
 - 화면: 비차단 자동 조회·조회 후 카드 갱신·미저장 프롬프트와 커서 유지·닫힌 이미지에 늦은 응답이 반영되지 않음을 검증.
 
-실행 기록: `.test-data/filename-lookup-full-tests.log`, `.test-data/live-filename-result.json`.
+실행 기록: `.development/legacy/test-data/filename-lookup-full-tests.log`, `.development/legacy/test-data/live-filename-result.json`.

@@ -1,5 +1,7 @@
 import {getLocale} from './i18n.js';
 import {isMotionReduced} from './motion.js';
+import {createAssetDetailRegions} from './asset-detail-regions.js';
+export {createAssetDetailRegions} from './asset-detail-regions.js';
 
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const label=(en,ko)=>getLocale()==='ko'?ko:en;
@@ -7,13 +9,24 @@ const label=(en,ko)=>getLocale()==='ko'?ko:en;
 // Content slots are rendered by the owning workspace; shared chrome, layout and
 // motion give models and images the same exploration behavior.
 export function renderAssetDetail({type,id,title='',subtitle='',visual='',content='',related='',actions='',toolbar='',loading=false,error=''}){
-  const wide=typeof matchMedia!=='function'||matchMedia('(min-width: 1200px)').matches;
+  const names={visual:label(type==='audio'?'Listen':'Preview',type==='audio'?'듣기':'미리보기'),details:label('Details','상세정보'),related:label('Related assets','연관 자산')};
+  const prefix='asset-detail-'+String(type||'asset').replace(/[^a-z0-9-]/gi,'');
+  const chevron=direction=>`<img class="icon" src="/public/icons/chevron-${direction}.svg" alt="">`;
+  const toggle=(name,direction,extraClass='')=>`<button class="asset-region-toggle${extraClass?' '+extraClass:''}" type="button" data-asset-region-toggle="${name}" aria-controls="${prefix}-${name}" aria-expanded="true" aria-label="${escape(label('Collapse '+names[name],names[name]+' 접기'))}" title="${escape(label('Collapse '+names[name],names[name]+' 접기'))}">${chevron(direction)}</button>`;
+  const closed=(name,direction)=>`<button class="asset-detail-closed asset-region-rail" type="button" data-asset-region-toggle="${name}" aria-controls="${prefix}-${name}" aria-expanded="false" aria-label="${escape(label('Expand '+names[name],names[name]+' 펼치기'))}" hidden><span class="asset-region-toggle" aria-hidden="true">${chevron(direction)}</span><span class="asset-region-label">${escape(names[name])}</span></button>`;
+  const boundary=(side,left,right)=>`<div class="asset-detail-divider asset-region-rail" data-asset-detail-divider="${side}"><div class="asset-region-resize" data-asset-detail-resize="${side}" aria-label="${escape(label('Resize '+names[side],names[side]+' 너비 조절'))}" aria-controls="${prefix}-${side}"></div><div class="asset-detail-divider-controls">${toggle(left,'left')}${toggle(right,'right')}</div><div class="asset-region-resize" data-asset-detail-resize="${side}" aria-label="${escape(label('Resize '+names[side],names[side]+' 너비 조절'))}" aria-controls="${prefix}-${side}"></div></div>`;
   return `<section class="asset-detail" data-asset-detail="${escape(type)}" data-asset-id="${escape(id)}" aria-label="${escape(label('Asset details','자산 상세정보'))}">
     <header class="asset-detail-header"><div class="asset-detail-heading"><span class="eyebrow">${escape(type==='audio'?label('MUSIC','음악'):type==='video'?label('VIDEO','동영상'):type==='image'?label('IMAGE','이미지'):label('MODEL','모델'))}</span><h2 tabindex="-1" data-asset-title>${escape(title)}</h2>${subtitle?`<p>${escape(subtitle)}</p>`:''}</div>
     <div class="asset-detail-actions">${actions}<button class="button asset-detail-back" type="button" data-asset-back aria-label="${escape(label('Previous asset','이전 자산'))}"><span aria-hidden="true">←</span> ${escape(label('Back','뒤로'))}</button><button class="button asset-detail-close" type="button" data-asset-close aria-label="${escape(label('Back to library','목록으로 돌아가기'))}"><img class="icon" src="/public/icons/x.svg" alt="">${escape(label('Close','닫기'))}</button></div></header>
     ${toolbar?`<div class="asset-detail-toolbar" role="group" aria-label="${escape(label('Asset actions','자산 작업'))}">${toolbar}</div>`:''}
     ${error?`<div class="asset-detail-error" role="alert">${escape(error)}</div>`:''}
-    <div class="asset-detail-grid"><div class="asset-detail-visual" data-asset-hero>${visual}</div><div class="asset-detail-content" tabindex="0" aria-label="${escape(label('Details','상세정보'))}">${loading?`<div class="asset-detail-loading" role="status">${escape(label('Loading details…','상세정보를 불러오는 중…'))}</div>`:''}${content}</div><details class="asset-detail-related" ${wide?'open':''}><summary>${escape(label('Related assets','연관 자산'))}<img class="icon" src="/public/icons/chevron-down.svg" alt=""></summary><div class="asset-detail-related-content">${related||`<p class="asset-detail-empty">${escape(label('No related assets have been identified yet.','아직 확인된 연관 자산이 없습니다.'))}</p>`}</div></details></div>
+    <div class="asset-detail-grid">
+      <div class="asset-detail-visual" data-asset-hero data-asset-region="visual" data-asset-region-name="${escape(names.visual)}" id="${prefix}-visual"><div class="asset-region-header"><span>${escape(names.visual)}</span>${toggle('visual','left','asset-detail-stack-toggle')}</div><div class="asset-detail-visual-body">${visual}</div>${closed('visual','right')}</div>
+      ${boundary('visual','visual','details')}
+      <div class="asset-detail-content" data-asset-region="details" data-asset-region-name="${escape(names.details)}" id="${prefix}-details" tabindex="0" aria-label="${escape(names.details)}"><div class="asset-region-header"><span>${escape(names.details)}</span>${toggle('details','left','asset-detail-stack-toggle')}</div><div class="asset-detail-content-body">${loading?`<div class="asset-detail-loading" role="status">${escape(label('Loading details…','상세정보를 불러오는 중…'))}</div>`:''}${content}</div>${closed('details','left')}</div>
+      ${boundary('related','details','related')}
+      <details class="asset-detail-related" data-asset-region="related" data-asset-region-name="${escape(names.related)}" data-asset-region-default-collapsed="${type==='audio'&&!related}" id="${prefix}-related" open><summary class="asset-detail-related-heading asset-region-header" data-asset-region-toggle="related" aria-controls="${prefix}-related-body" aria-expanded="true"><span class="asset-detail-expanded-title">${escape(names.related)}</span>${chevron('down')}<span class="asset-detail-related-closed"><span class="asset-region-toggle" aria-hidden="true">${chevron('left')}</span><span class="asset-region-label">${escape(names.related)}</span></span></summary><div class="asset-detail-related-content" id="${prefix}-related-body">${related||`<p class="asset-detail-empty">${escape(label('No related assets have been identified yet.','아직 확인된 연관 자산이 없습니다.'))}</p>`}</div></details>
+    </div>
   </section>`;
 }
 
@@ -38,43 +51,91 @@ export function captureAssetOrigin(element){
 }
 
 export function createAssetDetailMotion({getRoot}){
-  let pending=null,origin=null,running=null,clone=null,token=0,lastId='',closing=false;
+  let pending=null,origin=null,transition=null,token=0,lastId='',closing=null;
+  const regions=createAssetDetailRegions({getRoot});
   const root=()=>getRoot?.();
   const section=()=>root()?.querySelector?.('[data-asset-detail]');
-  function stop(){token++;running?.cancel?.();running=null;clone?.remove?.();clone=null;root()?.classList?.remove('asset-motion-entering','asset-motion-leaving');}
+  function reveal(flight){flight?.destination?.classList?.remove('asset-motion-destination');if(flight)flight.destination=null;}
+  function revealRoot(r){for(const node of r?.querySelectorAll?.('.asset-motion-destination')||[])node.classList?.remove('asset-motion-destination');}
+  function finish(flight){
+    reveal(flight);flight?.clone?.remove?.();
+    if(flight&&transition===flight){revealRoot(flight.root);flight.root?.classList?.remove('asset-motion-entering','asset-motion-leaving');transition=null;}
+  }
+  function stop(){
+    token++;const flight=transition;transition=null;
+    try{flight?.animation?.cancel?.();}finally{finish(flight);revealRoot(flight?.root);revealRoot(root());flight?.root?.classList?.remove('asset-motion-entering','asset-motion-leaving');root()?.classList?.remove('asset-motion-entering','asset-motion-leaving');}
+  }
+  function destination(flight,image){
+    // A video poster, native player and Play overlay form one visual. Hiding the
+    // holder preserves playback identity and layout while the clone owns it.
+    const node=image?.closest?.('[data-asset-video-holder]')||image;
+    if(node===flight.destination)return;
+    reveal(flight);flight.destination=node;node?.classList?.add('asset-motion-destination');
+  }
+  function originTarget(saved){
+    if(saved?.element?.isConnected)return saved.element;
+    if(saved?.modelId)return [...root()?.querySelectorAll?.('[data-m-select]')||[]].find(e=>e.dataset.mSelect===saved.modelId)||null;
+    if(saved?.imageId)return [...root()?.querySelectorAll?.('[data-g-action="inspect"]')||[]].find(e=>e.dataset.value===saved.imageId)||null;
+    return null;
+  }
+  function prepare(snapshot,{reverse=false,detailId='',saved=null}={}){
+    if(reduceMotion()||!snapshot?.rect||!snapshot.src||typeof globalThis.document?.createElement!=='function')return null;
+    const img=document.createElement('img');
+    if(typeof img.animate!=='function')return null;
+    img.className='asset-motion-image';img.alt='';img.setAttribute('aria-hidden','true');img.src=snapshot.src;
+    const from=snapshot.rect;Object.assign(img.style,{position:'fixed',left:from.left+'px',top:from.top+'px',width:from.width+'px',height:from.height+'px',objectFit:'cover',pointerEvents:'none',zIndex:'85'});
+    const flight={clone:img,animation:null,destination:null,root:root(),detailId,reverse,saved,token};
+    transition=flight;return flight;
+  }
   function capture(element){pending=captureAssetOrigin(element);if(pending&&!pending.fromDetail)origin=pending;return pending;}
   function sync(){
     const r=root(),detail=section();if(!r)return;
     r.classList?.toggle('asset-detail-active',!!detail);
     if(detail){const top=Math.max(0,detail.getBoundingClientRect?.().top||0);detail.style?.setProperty('--asset-detail-top',top+'px');}
+    regions.sync();
+    const flight=transition;if(!flight)return;
+    if(flight.root!==r||reduceMotion()||(!flight.reverse&&detail?.dataset.assetId!==flight.detailId)||(flight.reverse&&detail)){stop();return;}
+    // Owners call sync after rendering async metadata. Transfer the mask to the
+    // current media node before that new destination can be painted.
+    destination(flight,imageFor(flight.reverse?originTarget(flight.saved):r.querySelector?.('[data-asset-hero]')));
   }
-  async function fly(snapshot,destination,{reverse=false}={}){
-    if(reduceMotion()||!snapshot?.rect||!destination||typeof document?.createElement!=='function')return;
-    const mine=token,img=document.createElement('img');img.className='asset-motion-image';img.alt='';img.setAttribute('aria-hidden','true');img.src=snapshot.src;
-    const from=snapshot.rect,to=destination;Object.assign(img.style,{position:'fixed',left:from.left+'px',top:from.top+'px',width:from.width+'px',height:from.height+'px',objectFit:'cover',pointerEvents:'none',zIndex:'85'});
-    document.body.append(img);clone=img;
-    if(typeof img.animate!=='function'){img.remove();clone=null;return;}
-    running=img.animate([{left:from.left+'px',top:from.top+'px',width:from.width+'px',height:from.height+'px',borderRadius:reverse?'10px':'7px',opacity:1},{left:to.left+'px',top:to.top+'px',width:to.width+'px',height:to.height+'px',borderRadius:reverse?'7px':'10px',opacity:1}],{duration:reverse?260:360,easing:'cubic-bezier(.22,.8,.22,1)',fill:'both'});
-    await running.finished.catch(()=>{});if(mine!==token)return;img.remove();clone=null;running=null;
+  async function fly(flight,snapshot,image){
+    if(!flight)return;
+    try{
+      const to=bounds(image,!flight.reverse);if(!to||flight.token!==token||reduceMotion())return;
+      destination(flight,image);const from=snapshot.rect,img=flight.clone,reverse=flight.reverse;
+      document.body.append(img);
+      flight.animation=img.animate([{left:from.left+'px',top:from.top+'px',width:from.width+'px',height:from.height+'px',borderRadius:reverse?'10px':'7px',opacity:1},{left:to.left+'px',top:to.top+'px',width:to.width+'px',height:to.height+'px',borderRadius:reverse?'7px':'10px',opacity:1}],{duration:reverse?260:360,easing:'cubic-bezier(.22,.8,.22,1)',fill:'both'});
+      await flight.animation.finished;
+    }catch{
+      // Unsupported/failed animation still reveals the actual destination.
+    }finally{finish(flight);}
   }
   function enter(){
     const detail=section();if(!detail)return;sync();const id=detail.dataset.assetId;if(id===lastId&&!pending)return;lastId=id;
     const snapshot=pending;pending=null;stop();const mine=token;const r=root();r?.classList?.add('asset-motion-entering');
     if(typeof window!=='undefined'&&window.scrollY>0)window.scrollTo({top:0,left:0,behavior:'instant'});sync();
-    frame(async()=>{if(mine!==token||!section())return;const img=imageFor(root()?.querySelector?.('[data-asset-hero]'));await fly(snapshot,bounds(img,true));if(mine!==token)return;r?.classList?.remove('asset-motion-entering');section()?.querySelector?.('[data-asset-title]')?.focus?.({preventScroll:true});});
+    const image=imageFor(r?.querySelector?.('[data-asset-hero]')),flight=bounds(image,true)?prepare(snapshot,{detailId:id}):null;
+    if(flight)destination(flight,image);
+    frame(async()=>{
+      if(mine!==token)return;
+      if(root()!==r||section()?.dataset.assetId!==id){stop();return;}
+      await fly(flight,snapshot,imageFor(r?.querySelector?.('[data-asset-hero]')));
+      if(mine!==token)return;r?.classList?.remove('asset-motion-entering');section()?.querySelector?.('[data-asset-title]')?.focus?.({preventScroll:true});
+    });
   }
   async function leave(update){
-    if(closing)return;closing=true;stop();const snapshot=captureAssetOrigin(root()?.querySelector?.('[data-asset-hero]')),saved=origin;lastId='';pending=null;
+    if(closing)return;const job={};closing=job;stop();const mine=token,snapshot=captureAssetOrigin(root()?.querySelector?.('[data-asset-hero]')),saved=origin;lastId='';pending=null;
     try{
-      await update?.();sync();if(typeof window!=='undefined'&&saved)window.scrollTo({left:saved.scrollX,top:saved.scrollY,behavior:'instant'});
-      let target=saved?.element?.isConnected?saved.element:null;
-      if(!target&&saved?.modelId)target=[...root()?.querySelectorAll?.('[data-m-select]')||[]].find(e=>e.dataset.mSelect===saved.modelId);
-      if(!target&&saved?.imageId)target=[...root()?.querySelectorAll?.('[data-g-action="inspect"]')||[]].find(e=>e.dataset.value===saved.imageId);
-      const targetImg=imageFor(target),rect=bounds(targetImg);
-      if(snapshot&&rect){root()?.classList?.add('asset-motion-leaving');await fly(snapshot,rect,{reverse:true});root()?.classList?.remove('asset-motion-leaving');}
-      target?.focus?.({preventScroll:true});
-    }finally{closing=false;origin=null;}
+      await update?.();if(mine!==token)return;sync();
+      // A guarded owner update may have been canceled by newer navigation.
+      if(section())return;
+      if(typeof window!=='undefined'&&saved)window.scrollTo({left:saved.scrollX,top:saved.scrollY,behavior:'instant'});
+      const target=originTarget(saved),targetImg=imageFor(target),flight=bounds(targetImg)?prepare(snapshot,{reverse:true,saved}):null;
+      if(flight){root()?.classList?.add('asset-motion-leaving');await fly(flight,snapshot,targetImg);}
+      if(mine===token)originTarget(saved)?.focus?.({preventScroll:true});
+    }finally{if(closing===job)closing=null;if(mine===token)origin=null;}
   }
-  function dispose(){stop();pending=null;lastId='';closing=false;root()?.classList?.remove('asset-detail-active');}
+  function dispose(){stop();regions.dispose();pending=null;origin=null;lastId='';closing=null;root()?.classList?.remove('asset-detail-active');}
   return {capture,enter,leave,sync,dispose};
 }

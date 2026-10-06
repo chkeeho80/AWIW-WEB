@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {createComfy} from '../src/comfy.js';
+import {describeHubBundle} from '../backend/comfy-model-hub-status.mjs';
 
 const flush=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve));};
 const bundle={id:'anima',name:'Anima',components:[{id:'model',label:'Diffusion model',role:'diffusion_models',required:true,defaultVariantId:'bf16',variants:[{id:'bf16',filename:'anima-base-v1.0.safetensors',status:'present',sizeBytes:123,installedPaths:['D:\\models\\diffusion_models\\anima-base-v1.0.safetensors'],matches:[{path:'D:\\models\\diffusion_models\\anima-base-v1.0.safetensors',match:'filename',configured:true}],destinations:[{id:'d',path:'D:\\models\\diffusion_models'}]}]}]};
@@ -15,10 +16,10 @@ test('real Comfy shell sends Hub Check existing files through its POST wrapper a
   globalThis.fetch=async(url,options={})=>{
     calls.push({url,options});
     if(url==='/api/comfy/environments')return{ok:true,json:async()=>({items:[{id:'one',name:'MyComfyUI',url:'http://localhost:8188/',connection:'disconnected'}]})};
-    if(url==='/api/comfy/model-hub?environmentId=one')return{ok:true,json:async()=>({bundles:[structuredClone(bundle)],inventory:{folders:[]},jobs:[]})};
+    if(url==='/api/comfy/model-hub?environmentId=one')return{ok:true,json:async()=>({bundles:[describeHubBundle(structuredClone(bundle))],inventory:{folders:[]},jobs:[]})};
     if(url==='/api/comfy/model-hub/inventory/check'){
       const checked=structuredClone(bundle);checked.components[0].variants[0].status='verified';checked.components[0].variants[0].matches[0].match='sha256';
-      return{ok:true,json:async()=>({bundle:checked,inventory:{folders:[]}})};
+      return{ok:true,json:async()=>({bundle:describeHubBundle(checked),inventory:{folders:[]}})};
     }
     if(url==='/api/comfy/model-hub/jobs')return{ok:true,json:async()=>({jobs:[]})};
     assert.fail('Unexpected fetch '+url);

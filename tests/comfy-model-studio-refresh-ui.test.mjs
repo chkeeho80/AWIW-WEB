@@ -32,7 +32,7 @@ const deferred = () => {
 };
 
 let harnessId = 0;
-async function harness(t, request) {
+async function harness(t, request, { settings = {}, choices = {} } = {}) {
     const dom = new JSDOM('<!doctype html><body></body>', { url: 'http://localhost:8188' });
     const saved = new Map();
     for (const name of ['document', 'window', 'CustomEvent', 'HTMLElement', 'getComputedStyle']) {
@@ -48,11 +48,11 @@ async function harness(t, request) {
         .replace('import { app } from "/scripts/app.js";', 'const { app } = globalThis.__modelRefreshUI;')
         .replace(/from "(\.\.?\/[^"\n]+)"/g, (_match, specifier) => `from ${JSON.stringify(new URL(specifier, moduleUrl).href)}`);
     const frontend = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}#${++harnessId}`);
-    const initialValues = { preset_id: presetId, preset_name: 'My saved settings', ...manualSettings };
+    const initialValues = { preset_id: presetId, preset_name: 'My saved settings', ...manualSettings, ...settings };
     const node = { id: 3, type: frontend.NODE_ID, comfyClass: frontend.NODE_ID, graph,
         constructor: { nodeData: { inputs: { preset_id: { awiw_preset_options: snapshot(false).profiles } } } },
         pos: [0, 0], size: [430, 360], properties: {}, mode: 0, inputs: [], outputs: [],
-        widgets: Object.entries(initialValues).map(([name, value]) => ({ name, value, type: 'combo', options: { values: [value] } })),
+        widgets: Object.entries(initialValues).map(([name, value]) => ({ name, value, type: 'combo', options: { values: choices[name] ?? [value] } })),
         setDirtyCanvas() {}, setSize(size) { this.size = [...size]; },
         addDOMWidget(name, type, element, options) {
             const widget = { name, type, element, options, node: this,
@@ -163,4 +163,75 @@ test('a refresh response cannot update a removed Model Studio panel', async t =>
     assert.equal(ui.state.records, previousRecords);
     assert.equal(ui.state.busy, false);
     assert.equal(ui.state.catalogNotice, null);
+});
+
+test('Model Studio source controls hide ignored loader options without changing saved values', async t => {
+    const ui = await harness(t, async () => snapshot(false), {
+        settings: { source_kind: 'checkpoint', clip_mode: 'embedded', weight_dtype: 'fp8_e4m3fn_fast' },
+        choices: { source_kind: ['checkpoint', 'diffusion'], clip_mode: ['embedded', 'single', 'dual'] },
+    });
+    const before = ui.values();
+    const widgetOrder = ui.node.widgets.map(widget => widget.name);
+    const advanced = ui.panel.root.querySelector('.awiw-model-v3-advanced-section');
+    const hidden = name => ui.panel.controls.get(name).wrapper.hidden;
+    const chooseSource = (name, value) => {
+        const control = ui.panel.controls.get(name).control;
+        const index = ui.widget(name).options.values.indexOf(value);
+        assert.ok(index >= 0);
+        control.children[index].click();
+    };
+
+    assert.equal(advanced.hidden, true);
+    assert.equal(hidden('weight_dtype'), true);
+    assert.equal(hidden('clip_type'), true);
+    assert.equal(hidden('clip_device'), true);
+    chooseSource('source_kind', 'diffusion');
+    assert.equal(advanced.hidden, false);
+    assert.equal(hidden('weight_dtype'), false);
+    assert.equal(hidden('clip_type'), true);
+    chooseSource('clip_mode', 'single');
+    assert.equal(hidden('clip_type'), false);
+    assert.equal(hidden('clip_device'), false);
+    chooseSource('clip_mode', 'dual');
+    assert.equal(hidden('clip_type'), false);
+    assert.equal(hidden('clip_device'), false);
+    chooseSource('source_kind', 'checkpoint');
+    assert.equal(hidden('weight_dtype'), true);
+    assert.equal(hidden('clip_type'), false, 'external encoders still use CLIP loader settings with a checkpoint');
+    chooseSource('clip_mode', 'embedded');
+    assert.equal(advanced.hidden, true);
+    assert.deepEqual(ui.values(), before, 'switching source modes must preserve every hidden loader setting');
+    assert.deepEqual(ui.node.widgets.map(widget => widget.name), widgetOrder, 'visibility changes must not add or reorder serialized widgets');
+});
+
+test('Model Studio labels native automatic dtype and passes every native option through unchanged', async t => {
+    const nativeChoices = ['default', 'fp8_e4m3fn', 'fp8_e4m3fn_fast', 'fp8_e5m2', 'future_native_dtype'];
+    const ui = await harness(t, async () => snapshot(false), { choices: { weight_dtype: nativeChoices } });
+    const control = ui.panel.controls.get('weight_dtype').control;
+    assert.deepEqual(control._awiwValues, nativeChoices);
+    assert.deepEqual([...control.options].map(option => option.textContent), ['Auto (ComfyUI)', ...nativeChoices.slice(1)]);
+    assert.equal(ui.widget('weight_dtype').value, 'default', 'the display label must not change the serialized native default');
+    for (const value of nativeChoices) {
+        control.value = String(nativeChoices.indexOf(value));
+        control.dispatchEvent(new window.Event('change'));
+        assert.equal(ui.widget('weight_dtype').value, value);
+        assert.equal(ui.values().weight_dtype, value);
+    }
+    assert.deepEqual(ui.widget('weight_dtype').options.values, nativeChoices, 'the UI must not replace or filter ComfyUI dtype options');
+    const help = ui.panel.root.querySelector('.awiw-model-v3-advanced-section .awiw-v3-panel__section-note').textContent;
+    assert.match(help, /ComfyUI's native loader policy/);
+    assert.match(help, /ComfyUI detects file quantization/);
+    assert.match(help, /FP8 fast is a manual runtime preference and is not always faster/);
+});
+
+test('Model Studio keeps a saved future dtype when current native choices do not yet list it', async t => {
+    const nativeChoices = ['default', 'fp8_e4m3fn'];
+    const ui = await harness(t, async () => snapshot(false), {
+        settings: { weight_dtype: 'saved_future_dtype' }, choices: { weight_dtype: nativeChoices },
+    });
+    const control = ui.panel.controls.get('weight_dtype').control;
+    assert.equal(control.options[control.selectedIndex].textContent, 'saved_future_dtype');
+    ui.panel.sync();
+    assert.equal(ui.values().weight_dtype, 'saved_future_dtype');
+    assert.deepEqual(ui.widget('weight_dtype').options.values, nativeChoices);
 });

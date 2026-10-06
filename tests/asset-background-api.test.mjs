@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,rename,rm} from 'node:fs/promises';
 import {join,resolve,sep} from 'node:path';
@@ -8,7 +9,7 @@ import {createApp} from '../server.mjs';
 
 test('A fresh install has no user paths; cached thumbnail HTTP validation does not reopen originals',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'awiw-background-api-')),folder=join(dir,'Arbitrary collection 이름'),dataDir=join(dir,'state');await mkdir(folder);
-  const app=await createApp({dataDir});await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+app.server.address().port;
+  const app=await createApp({dataDir});await listenForFetch(app.server);const base='http://127.0.0.1:'+app.server.address().port;
   t.after(async()=>{await app.close();assert.ok(resolve(dir).startsWith(resolve(tmpdir())+sep));await rm(dir,{recursive:true,force:true});});
   const call=async(path,method='GET',body)=>{const response=await fetch(base+path,{method,headers:method==='GET'?{}:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:method==='GET'?undefined:JSON.stringify(body||{})});assert.ok(response.ok,await response.clone().text());return response.json();};
   assert.deepEqual((await call('/api/model-sources')).items,[]);assert.deepEqual((await call('/api/gallery/sources')).items,[]);assert.deepEqual((await call('/api/assets/progress')).items,[]);

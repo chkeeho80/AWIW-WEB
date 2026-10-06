@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -16,7 +17,7 @@ test('Music authoring shares the local runtime and exposes durable candidates th
   };
   const app=await createApp({dataDir:directory,promptAiOptions:{runtime}});
   t.after(async()=>{await app.close();assert.equal(closed,1);assert.ok(resolve(directory).startsWith(resolve(tmpdir())+sep));await rm(directory,{recursive:true,force:true});});
-  await new Promise(done=>app.server.listen(0,'127.0.0.1',done));
+  await listenForFetch(app.server);
   const base='http://127.0.0.1:'+app.server.address().port;
   const input={kind:'draft',style:'Acoustic folk',materials:{theme:'Paper boats returning home',language:'en'}};
   const blocked=await fetch(base+'/api/music/ai/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
@@ -44,7 +45,7 @@ test('Music idea requests expose complete lyrics with bounded materials through 
   };
   const app=await createApp({dataDir:directory,promptAiOptions:{runtime}});
   t.after(async()=>{await app.close();assert.ok(resolve(directory).startsWith(resolve(tmpdir())+sep));await rm(directory,{recursive:true,force:true});});
-  await new Promise(done=>app.server.listen(0,'127.0.0.1',done));
+  await listenForFetch(app.server);
   const base='http://127.0.0.1:'+app.server.address().port;
   const input={kind:'ideas',materials:{language:'en'}};
   const response=await fetch(base+'/api/music/ai/runs',{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(input)});
@@ -65,7 +66,7 @@ test('Music refinement accepts a Korean draft above 8KB while byte and character
   };
   const app=await createApp({dataDir:directory,promptAiOptions:{runtime}});
   t.after(async()=>{await app.close();assert.ok(resolve(directory).startsWith(resolve(tmpdir())+sep));await rm(directory,{recursive:true,force:true});});
-  await new Promise(done=>app.server.listen(0,'127.0.0.1',done));
+  await listenForFetch(app.server);
   const base='http://127.0.0.1:'+app.server.address().port;
   const lyrics='[Verse]\n'+'늦은 기차 창가에 앉아 익숙한 거리를 바라보며 내일을 기다려\n'.repeat(180)+'\n[Chorus]\n집으로 돌아오는 길에 불빛을 남겨 줘';
   const input={kind:'refine',style:'Acoustic folk',lyrics,materials:{theme:'늦은 기차로 돌아오는 길',language:'ko'},direction:'후렴을 짧게 다듬어 줘'};

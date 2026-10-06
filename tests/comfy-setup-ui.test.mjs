@@ -26,7 +26,7 @@ async function analyze(f,path='C:/fixture/ComfyUI') {f.host.click('mode','existi
 
 test('첫 화면에는 두 가지 선택만 있고 진입·안내 열기로 폴더나 시스템을 자동 검색하지 않는다',async t=>{
   const f=fixture(t);await settle();
-  assert.match(f.ui.render(),/I already have ComfyUI/);assert.match(f.ui.render(),/I need to install ComfyUI/);
+  assert.match(f.ui.render(),/I already have ComfyUI/);assert.match(f.ui.render(),/Install with AWIW/);assert.match(f.ui.render(),/Manual installation guide/);
   assert.deepEqual(f.calls,[]);assert.deepEqual(f.picks,[]);assert.doesNotMatch(f.ui.render(),/name="url"|data-csetup-field="path"/);
   f.host.click('mode','guide');await settle();
   assert.deepEqual(f.calls,[]);assert.match(f.ui.render(),/Check hardware/);assert.match(f.ui.render(),/official portable guide/i);assert.match(f.ui.render(),/official manual guide/i);
@@ -70,6 +70,23 @@ test('기존 환경 수정은 값을 유지하되 확인 없이 저장하지 않
   f.inspect=inspection(undefined,{python:{path:'C:/custom/python.exe',exists:true,candidates:[]}});f.host.click('inspect');await settle();assert.equal(f.calls.at(-1).body.python,'C:/custom/python.exe');
   f.host.click('register');await settle();assert.equal(f.saved[0].id,'saved-1');assert.equal(f.saved[0].url,'http://127.0.0.1:9000');
   f.ui.setEditing({id:'saved-1',root:'C:/fixture/ComfyUI',python:'C:/custom/python.exe',url:'http://127.0.0.1:9000'});f.host.input('path','D:/another');f.inspect=inspection('D:/another');f.host.click('inspect');await settle();assert.deepEqual(f.calls.at(-1).body,{path:'D:/another'});
+});
+
+test('기존 등록 수정에서는 바깥 뒤로가기만 쓰고 새 등록에는 연결 방법 선택을 유지한다',async t=>{
+  const f=fixture(t);f.ui.setEditing({id:'saved-1',name:'Existing environment',root:'C:/fixture/ComfyUI',python:'C:/custom/python.exe',url:'http://127.0.0.1:9000'});
+  assert.doesNotMatch(f.ui.render(),/data-csetup-action="mode" data-value="choice"/);assert.deepEqual(f.calls,[]);
+  f.ui.reset();f.host.click('mode','existing');await settle();
+  assert.match(f.ui.render(),/data-csetup-action="mode" data-value="choice"/);assert.match(f.ui.render(),/Back to setup choices/);
+  assert.deepEqual(f.calls,[]);assert.deepEqual(f.saved,[]);
+});
+
+test('내장 환경 수정은 외부 환경 지원 안내를 숨기고 외부 수정과 새 등록에는 유지한다',async t=>{
+  const f=fixture(t),environment={id:'saved-1',name:'AWIW built-in',root:'C:/app/ComfyUI',python:'C:/app/ComfyUI/venv/Scripts/python.exe',url:'http://127.0.0.1:8189'};
+  f.ui.setEditing({...environment,ownership:'internal'});assert.doesNotMatch(f.ui.render(),/Existing ComfyUI versions and nodes/);
+  assert.match(f.ui.render(),/value="C:\/app\/ComfyUI"/);
+  f.ui.setEditing({...environment,ownership:'external'});assert.match(f.ui.render(),/Existing ComfyUI versions and nodes/);
+  f.ui.reset();f.host.click('mode','existing');await settle();assert.match(f.ui.render(),/Existing ComfyUI versions and nodes/);
+  assert.deepEqual(f.calls,[]);assert.deepEqual(f.saved,[]);
 });
 
 test('공통 시스템 폴더 선택기를 사용하고 선택 후 분석과 등록은 명시적으로 시작한다',async t=>{

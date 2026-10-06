@@ -4,7 +4,6 @@ import { element, installStyleOnce } from "../_awiw_core/dom.js";
 import {
     mountV3Panel,
     refreshV3PanelLifecycle,
-    V3_PANEL_CONFIGURE_OPEN_PROPERTY,
 } from "../_awiw_core/v3_panel.js";
 import { registerV3PanelThemeExtension } from "../_awiw_core/v3_theme.js";
 import {
@@ -36,20 +35,23 @@ import {
 const NODE_ID = "Anythingwhatiwant_UpscaleStudio";
 const EXTENSION_NAME = "Anythingwhatiwant.UpscaleStudio";
 const STYLE_ID = "anythingwhatiwant-upscale-studio-style";
+const RESELECT_REQUIRED_PROPERTY = "awiw_upscale_studio_reselect_required";
+const REMOVED_EXTERNAL_MODEL = "External SeedVR2 removed - select a native model and VAE";
+const RESELECT_MESSAGE = "External SeedVR2 support was removed. Select an installed native diffusion model and VAE before running this workflow.";
 const SETTING_NAMES = new Set([
-    "backend", "core_model", "core_vae", "external_model", "external_vae",
+    "core_model", "core_vae",
     "scale_mode", "custom_scale", "max_edge", "steps", "cfg",
     "sampler_name", "scheduler", "color_correction", "tile_size",
-    "tile_overlap", "external_device", "external_offload_device",
-    "cache_model", "blocks_to_swap", "attention_mode", "seed_value",
+    "tile_overlap", "seed_value",
 ]);
 const AUTO_IMAGE_SOURCE = prioritizedImageAuto([
     IMAGE_REFINER_NODE_IDS,
     VAE_DECODE_NODE_IDS,
 ]);
-const SUBGRAPH_CONTROL_NAMES = Object.freeze(["backend", "scale_mode"]);
+const SUBGRAPH_CONTROL_NAMES = Object.freeze(["scale_mode"]);
 const NODE_STATES = new WeakMap();
 const ACTIVE_STATES = new Set();
+let activePromptId = "";
 
 
 registerV3PanelThemeExtension(app);
@@ -60,9 +62,75 @@ function isCanonicalNode(node) {
 }
 
 
-function backend(value) {
-    const normalized = String(value ?? "").trim().toLowerCase();
-    return ["auto", "core", "external"].includes(normalized) ? normalized : "auto";
+function reselectRequired(node, values) {
+    return Boolean(node.properties?.[RESELECT_REQUIRED_PROPERTY])
+        || values.core_model === REMOVED_EXTERNAL_MODEL
+        || values.core_vae === REMOVED_EXTERNAL_MODEL;
+}
+
+
+function validNativeModelSelection(node, name) {
+    const widget = (node.widgets ?? []).find((candidate) => candidate?.name === name);
+    const value = String(widget?.value ?? "").trim();
+    if (!value || value === REMOVED_EXTERNAL_MODEL || value.startsWith("No native SeedVR2")) return false;
+    let choices = widget?.options?.values;
+    if (typeof choices === "function") {
+        try { choices = choices(widget); } catch { return false; }
+    }
+    return Array.isArray(choices) && choices.includes(widget.value);
+}
+
+
+function modelValues(node) {
+    return Object.fromEntries((node.widgets ?? [])
+        .filter((widget) => widget?.name === "core_model" || widget?.name === "core_vae")
+        .map((widget) => [widget.name, widget.value]));
+}
+
+
+function writeNativeModelSelection(state, name, value, panel) {
+    const required = reselectRequired(state.node, modelValues(state.node));
+    state.writingModel = name;
+    let changed;
+    try { changed = panel.writeWidget(name, value); }
+    finally { state.writingModel = null; }
+    if (!changed && !required) return false;
+    if (validNativeModelSelection(state.node, name)) state.reselectedModels.add(name);
+    else state.reselectedModels.delete(name);
+    if (state.reselectedModels.size === 2
+        && validNativeModelSelection(state.node, "core_model")
+        && validNativeModelSelection(state.node, "core_vae")) {
+        const hadMarker = Boolean(state.node.properties?.[RESELECT_REQUIRED_PROPERTY]);
+        delete state.node.properties?.[RESELECT_REQUIRED_PROPERTY];
+        state.reselectedModels.clear();
+        if (hadMarker) state.node.graph?.change?.();
+    }
+    return true;
+}
+
+
+function nativeModelControl(state, name, label) {
+    return {
+        name,
+        label,
+        readValue: (_values, node, widget) => reselectRequired(node, modelValues(node))
+            && !state.reselectedModels.has(name) ? REMOVED_EXTERNAL_MODEL : widget.value,
+        writeValue: (value, _values, panel) => writeNativeModelSelection(state, name, value, panel),
+    };
+}
+
+
+function installModelSerializationGuards(node, state) {
+    for (const widget of node.widgets ?? []) {
+        if (!["core_model", "core_vae"].includes(widget?.name)
+            || state.serializationWidgets.has(widget)) continue;
+        const previous = widget.serializeValue;
+        widget.serializeValue = function (...args) {
+            if (reselectRequired(node, modelValues(node))) return REMOVED_EXTERNAL_MODEL;
+            return typeof previous === "function" ? previous.apply(this, args) : this.value;
+        };
+        state.serializationWidgets.add(widget);
+    }
 }
 
 
@@ -78,19 +146,6 @@ function requestedScale(values) {
     if (selected === "4x") return 4;
     const custom = Number(values.custom_scale);
     return Number.isFinite(custom) ? Math.max(1, Math.min(8, custom)) : 4;
-}
-
-
-function externalConfigurationIssue(values) {
-    const device = String(values.external_device ?? "");
-    const offload = String(values.external_offload_device ?? "none");
-    if (Boolean(values.cache_model) && offload === "none") {
-        return "Cache model needs a real offload device";
-    }
-    if (Number(values.blocks_to_swap) > 0 && (offload === "none" || offload === device)) {
-        return "BlockSwap needs an offload device different from the inference device";
-    }
-    return "";
 }
 
 
@@ -121,14 +176,6 @@ function installStyles() {
 
         .awiw-v3-panel[data-awiw-v3-identity="upscale"] .awiw-v3-panel__primary-fields {
             grid-template-columns:minmax(0,1fr);
-        }
-        .awiw-v3-panel[data-awiw-v3-identity="upscale"] .awiw-v3-panel__primary .awiw-v3-panel__segments {
-            grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px;
-        }
-        .awiw-v3-panel[data-awiw-v3-identity="upscale"] .awiw-v3-panel__primary .awiw-v3-panel__segments button {
-            height:27px; min-height:27px; min-width:0; padding:0 5px;
-            overflow:visible; font-size:7.5px; font-weight:790; letter-spacing:.035em;
-            text-overflow:clip; white-space:nowrap;
         }
 
         .awiw-upscale-v3-scale-rail {
@@ -309,11 +356,12 @@ function firstValue(output, name, fallback = null) {
 function parseExecution(output) {
     const raw = firstValue(output, "upscale_studio_status", null);
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    if (raw.backend && String(raw.backend).trim().toLowerCase() !== "core") return null;
     return {
         status: String(raw.status ?? "complete"),
-        backend: String(raw.backend ?? ""),
         model: String(raw.model ?? ""),
         vae: String(raw.vae ?? ""),
+        vaeMode: ["auto", "tiled"].includes(raw.vae_mode) ? raw.vae_mode : "",
         attention: String(raw.attention ?? ""),
         scaleMode: String(raw.scale_mode ?? ""),
         requestedScale: Number(raw.requested_scale),
@@ -322,12 +370,7 @@ function parseExecution(output) {
         inputSize: String(raw.input_size ?? ""),
         targetSize: String(raw.target_size ?? ""),
         message: String(raw.message ?? ""),
-        actualSeed: Number.isFinite(Number(raw.actual_seed ?? raw.seed))
-            ? normalizedV3Seed(raw.actual_seed ?? raw.seed)
-            : null,
-        backendSeed: Number.isFinite(Number(raw.backend_seed))
-            ? normalizedV3Seed(raw.backend_seed)
-            : null,
+        actualSeed: normalizedV3Seed(raw.actual_seed ?? raw.seed, null),
         seedSource: String(raw.seed_source ?? "local").trim().toLowerCase() === "linked"
             ? "linked"
             : "local",
@@ -343,6 +386,9 @@ function stateFor(node) {
         panel: null,
         source: null,
         lastExecution: null,
+        pendingExecution: null,
+        executionPromptId: "",
+        executionFailure: "",
         running: false,
         executionInstalled: false,
         connectionInstalled: false,
@@ -350,6 +396,10 @@ function stateFor(node) {
         seedView: null,
         scaleRail: null,
         seedExecutionSignature: "",
+        reselectedModels: new Set(),
+        writingModel: null,
+        serializationInstalled: false,
+        serializationWidgets: new WeakSet(),
     };
     NODE_STATES.set(node, state);
     return state;
@@ -362,6 +412,7 @@ function seedContext(state, values = null) {
         values?.seed_value
             ?? state.panel?.readWidget?.("seed_value")
             ?? (state.node?.widgets ?? []).find((widget) => widget?.name === "seed_value")?.value,
+        null,
     );
     const signature = v3SeedSourceSignature(source, local);
     if (
@@ -403,21 +454,12 @@ function seedPresentation(state, values) {
         ? state.lastExecution.actualSeed
         : storedSeed?.value;
     const executionSeedSource = state.lastExecution?.seedSource ?? storedSeed?.source;
-    const backendSeed = Number.isFinite(state.lastExecution?.backendSeed)
-        ? state.lastExecution.backendSeed
-        : storedSeed?.backendValue;
     if (Number.isFinite(executionSeed)) {
-        let executionSource = executionSeedSource === "linked"
+        const executionSource = executionSeedSource === "linked"
             ? (source.external && !source.blocked
                 ? `${mode} · ${label}`
                 : "WIRED · Linked execution seed")
             : "LOCAL · Local fixed seed";
-        if (
-            Number.isFinite(backendSeed)
-            && backendSeed !== executionSeed
-        ) {
-            executionSource += ` · External backend seed ${backendSeed}`;
-        }
         return {
             state: "LAST SEED",
             value: executionSeed,
@@ -432,35 +474,69 @@ function seedPresentation(state, values) {
 }
 
 
-function acceptExecution(state, output) {
+function promptIdFrom(event) {
+    return String(event?.detail?.prompt_id ?? "").trim();
+}
+
+
+function executionMatches(promptId) {
+    return !promptId || !activePromptId || promptId === activePromptId;
+}
+
+
+function acceptExecution(state, output, promptId = activePromptId) {
     if (!state?.panel || state.panel.disposed || !ACTIVE_STATES.has(state)) return false;
+    if (reselectRequired(state.node, state.panel.values())) return false;
+    if (!executionMatches(promptId)) return false;
     const execution = parseExecution(output ?? {});
     if (!execution) return false;
     const context = seedContext(state);
-    state.running = false;
-    state.lastExecution = execution;
-    state.seedExecutionSignature = context.signature;
-    storeV3LastSeed(state.node, execution.actualSeed, {
-        signature: context.signature,
-        source: execution.seedSource,
-        backendValue: execution.backendSeed,
-    });
-    state.panel.sync();
-    return true;
-}
-
-
-function beginExecution(state) {
-    if (!state?.panel || state.panel.disposed || !ACTIVE_STATES.has(state)) return false;
+    // Expanded nodes publish their UI before the generated graph has run.
+    // Commit the result only after this prompt reports execution_success.
     state.running = true;
+    state.executionPromptId = promptId;
+    state.executionFailure = "";
+    state.lastExecution = null;
+    state.pendingExecution = execution;
+    state.seedExecutionSignature = context.signature;
     state.panel.sync();
     return true;
 }
 
 
-function finishExecution(state) {
+function beginExecution(state, promptId = activePromptId) {
+    if (!state?.panel || state.panel.disposed || !ACTIVE_STATES.has(state)) return false;
+    if (reselectRequired(state.node, state.panel.values())) return false;
+    if (!executionMatches(promptId)) return false;
+    if (!state.running || state.executionPromptId !== promptId) {
+        state.lastExecution = null;
+        state.pendingExecution = null;
+        state.seedExecutionSignature = "";
+    }
+    state.running = true;
+    state.executionPromptId = promptId;
+    state.executionFailure = "";
+    state.panel.sync();
+    return true;
+}
+
+
+function finishExecution(state, event, outcome) {
     if (!state?.running) return false;
+    if (promptIdFrom(event) !== state.executionPromptId) return false;
     state.running = false;
+    if (outcome === "success" && state.pendingExecution) {
+        state.lastExecution = { ...state.pendingExecution, status: "complete" };
+        storeV3LastSeed(state.node, state.lastExecution.actualSeed, {
+            signature: state.seedExecutionSignature,
+            source: state.lastExecution.seedSource,
+        });
+    } else if (outcome !== "success") {
+        state.lastExecution = null;
+        state.seedExecutionSignature = "";
+        state.executionFailure = outcome;
+    }
+    state.pendingExecution = null;
     state.panel?.sync();
     return true;
 }
@@ -469,11 +545,50 @@ function finishExecution(state) {
 function invalidateExecution(state) {
     state.running = false;
     state.lastExecution = null;
+    state.pendingExecution = null;
+    state.executionPromptId = "";
+    state.executionFailure = "";
     state.seedExecutionSignature = "";
 }
 
 
 function installNodeHooks(node, state) {
+    installModelSerializationGuards(node, state);
+    if (!state.serializationInstalled) {
+        const previousSerialize = node.onSerialize;
+        node.onSerialize = function (info, ...args) {
+            const result = previousSerialize?.call(this, info, ...args);
+            if (info && reselectRequired(node, modelValues(node))) {
+                info.properties ??= {};
+                info.properties[RESELECT_REQUIRED_PROPERTY] = true;
+                if (!Array.isArray(info.widgets_values)) {
+                    const widgets = new Map((node.widgets ?? []).map((widget) => [widget.name, widget.value]));
+                    info.widgets_values = [...SETTING_NAMES].map((name) => widgets.get(name));
+                }
+                info.widgets_values[0] = REMOVED_EXTERNAL_MODEL;
+                info.widgets_values[1] = REMOVED_EXTERNAL_MODEL;
+            }
+            return result;
+        };
+        const previousConfigure = node.onConfigure;
+        node.onConfigure = function (info, ...args) {
+            const result = previousConfigure?.call(this, info, ...args);
+            if (info?.properties?.[RESELECT_REQUIRED_PROPERTY]
+                || reselectRequired(node, modelValues(node))) {
+                node.properties ??= {};
+                node.properties[RESELECT_REQUIRED_PROPERTY] = true;
+                for (const widget of node.widgets ?? []) {
+                    if (widget?.name === "core_model" || widget?.name === "core_vae") widget.value = REMOVED_EXTERNAL_MODEL;
+                }
+                state.reselectedModels.clear();
+                invalidateExecution(state);
+                state.panel?.sync();
+            }
+            installModelSerializationGuards(node, state);
+            return result;
+        };
+        state.serializationInstalled = true;
+    }
     if (!state.executionInstalled) {
         const previous = node.onExecuted;
         state.executionWrapper = function (output, ...args) {
@@ -500,6 +615,9 @@ function installNodeHooks(node, state) {
         state.widgetWrapper = function (name, value, prior, ...args) {
             const result = previous?.call(this, name, value, prior, ...args);
             if (SETTING_NAMES.has(String(name)) && !Object.is(value, prior)) {
+                if ((name === "core_model" || name === "core_vae") && state.writingModel !== name) {
+                    state.reselectedModels.delete(name);
+                }
                 invalidateExecution(state);
                 state.panel?.sync();
             }
@@ -541,6 +659,13 @@ function sourceBlocked(state) {
 }
 
 
+function vaeModeLabel(mode) {
+    if (mode === "auto") return "VAE Auto · ComfyUI memory handling";
+    if (mode === "tiled") return "VAE manual tiles";
+    return "";
+}
+
+
 function installPreviewPanel(node) {
     if (!isCanonicalNode(node)) return null;
     if (typeof globalThis.document?.createElement !== "function") return null;
@@ -557,30 +682,27 @@ function installPreviewPanel(node) {
     state.seedView = seedView;
     const scaleRail = createScaleRail(state);
     state.scaleRail = scaleRail;
+    const migrationNotice = element("p", "awiw-v3-panel__notice", RESELECT_MESSAGE);
+    migrationNotice.dataset.tone = "error";
+    migrationNotice.setAttribute?.("role", "alert");
     const panel = mountV3Panel({
         node,
         canvas: app.canvas,
         title: "Upscale Studio",
-        subtitle: "Restore detail. Scale with the engine you choose.",
+        subtitle: "Restore detail with native ComfyUI SeedVR2.",
         identity: "upscale",
         minimumWidth: 300,
         configurePresentation: "integrated",
         primaryFields: [
-            {
-                name: "backend",
-                label: "Backend",
-                hideLabel: true,
-                kind: "segmented",
-                optionLabel: { auto: "AUTO", core: "COMFY CORE", external: "EXTERNAL" },
-            },
+            nativeModelControl(state, "core_model", "Diffusion model"),
+            nativeModelControl(state, "core_vae", "VAE"),
         ],
         status: (values) => {
             const seed = seedContext(state, values);
+            if (reselectRequired(node, values)) return "RESELECT MODELS";
             if (state.running) return "UPSCALING";
+            if (state.executionFailure) return state.executionFailure === "interrupted" ? "CANCELLED" : "FAILED";
             if (state.lastExecution) return "DONE";
-            if (backend(values.backend) === "external" && externalConfigurationIssue(values)) {
-                return "CHECK SETTINGS";
-            }
             return sourceBlocked(state) || seed.source.blocked ? "PENDING" : "READY";
         },
         overview: (values) => {
@@ -589,15 +711,17 @@ function installPreviewPanel(node) {
                 state.source?.resolve?.(),
                 { empty: "No Image Refiner or VAE Decode image" },
             );
-            const selectedBackend = backend(values.backend);
             const scale = requestedScale(values);
             const edge = Number(values.max_edge) || 0;
-            const policy = selectedBackend === "auto"
-                ? "AUTO · Core preferred · compatible External fallback"
-                : selectedBackend === "core"
-                    ? "COMFY CORE · native SeedVR2"
-                    : "EXTERNAL · optional SeedVR2 node pack";
-            const externalIssue = externalConfigurationIssue(values);
+            const policy = "COMFY CORE · native SeedVR2";
+            if (reselectRequired(node, values)) {
+                return {
+                    eyebrow: "UPSCALE · REQUIRES NATIVE MODELS",
+                    badge: "RESELECT MODELS",
+                    title: "Choose a native diffusion model and VAE",
+                    meta: [RESELECT_MESSAGE, source.label],
+                };
+            }
             if (state.running) {
                 return {
                     eyebrow: "UPSCALE · RUNNING",
@@ -605,9 +729,19 @@ function installPreviewPanel(node) {
                     title: `Restoring detail at ${scale.toFixed(scale % 1 ? 2 : 0)}×`,
                     meta: [
                         policy,
+                        vaeModeLabel(Number(values.tile_size) === 0 ? "auto" : "tiled"),
                         edge ? `MAX EDGE ${edge}px` : "MAX EDGE unlimited",
                         source.label,
                     ],
+                };
+            }
+            if (state.executionFailure) {
+                const interrupted = state.executionFailure === "interrupted";
+                return {
+                    eyebrow: "UPSCALE · WORKFLOW STOPPED",
+                    badge: interrupted ? "CANCELLED" : "FAILED",
+                    title: interrupted ? "Upscale interrupted" : "Workflow did not complete",
+                    meta: ["No completed upscale result was confirmed. Check the ComfyUI execution log.", source.label],
                 };
             }
             const execution = state.lastExecution;
@@ -616,7 +750,7 @@ function installPreviewPanel(node) {
                     && Number.isFinite(execution.effectiveScale)
                     && execution.effectiveScale < execution.requestedScale - 1e-9;
                 return {
-                    eyebrow: `UPSCALED · ${execution.backend.toUpperCase()}`,
+                    eyebrow: "UPSCALED · COMFY CORE",
                     badge: limited ? "EDGE LIMITED" : "DONE",
                     title: execution.targetSize || "Upscale complete",
                     meta: [
@@ -626,37 +760,24 @@ function installPreviewPanel(node) {
                             : "",
                         basename(execution.model),
                         `VAE ${basename(execution.vae)}`,
+                        vaeModeLabel(execution.vaeMode),
                         execution.attention
-                            ? `${execution.backend === "external" ? "ATTENTION REQUEST" : "ATTENTION"} ${execution.attention}`
+                            ? `ATTENTION ${execution.attention}`
                             : "",
                         execution.message,
                         source.label,
                     ].filter(Boolean),
                 };
             }
-            const backendDetail = selectedBackend === "auto"
-                ? "Choose Comfy Core or External to edit that engine's saved recipe"
-                : selectedBackend === "core"
-                    ? `${basename(values.core_model, "No Core model")} · VAE ${basename(values.core_vae)}`
-                    : `${basename(values.external_model, "No External model")} · VAE ${basename(values.external_vae)}`;
-            const attention = selectedBackend === "external"
-                ? `ATTENTION ${values.attention_mode} · external request`
-                : selectedBackend === "core"
-                    ? "ATTENTION ComfyUI global setting"
-                    : "";
             return {
-                eyebrow: `UPSCALE · ${selectedBackend.toUpperCase()}`,
-                badge: selectedBackend === "external" && externalIssue
-                    ? "CHECK SETTINGS"
-                    : sourceBlocked(state)
-                        ? source.badge
-                        : selectedBackend.toUpperCase(),
+                eyebrow: "UPSCALE · COMFY CORE",
+                badge: sourceBlocked(state) ? source.badge : "COMFY CORE",
                 title: `${scale.toFixed(scale % 1 ? 2 : 0)}× · ${edge ? `maximum long edge ${edge} px` : "unlimited long edge"}`,
                 meta: [
                     policy,
-                    backendDetail,
-                    attention,
-                    selectedBackend !== "core" ? externalIssue : "",
+                    `${basename(values.core_model, "No Core model")} · VAE ${basename(values.core_vae)}`,
+                    vaeModeLabel(Number(values.tile_size) === 0 ? "auto" : "tiled"),
+                    "ATTENTION ComfyUI global setting",
                     source.label,
                 ].filter(Boolean),
             };
@@ -668,89 +789,33 @@ function installPreviewPanel(node) {
                 sync(values) { scaleRail.sync(values); },
             },
         ],
-        configureLabel: (values) => {
-            const selected = backend(values.backend);
-            const label = selected === "core" ? "Comfy Core" : "External";
-            return `Configure · ${label} · ${requestedScale(values)}× · ${String(values.color_correction ?? "lab")}`;
-        },
+        configureLabel: (values) => `Configure · Comfy Core · ${requestedScale(values)}× · ${String(values.color_correction ?? "lab")}`,
         sections: [
-            {
-                title: "ComfyUI Core engine",
-                note: "Native SeedVR2. Attention follows ComfyUI's process-wide startup setting.",
-                noteLayout: "stacked",
-                className: "awiw-upscale-v3-section awiw-upscale-v3-section--core",
-                visible: (values) => backend(values.backend) === "core",
-                fields: [
-                    { name: "core_model", label: "Diffusion model", wide: false, className: "awiw-upscale-v3-span-3" },
-                    { name: "core_vae", label: "VAE", wide: false, className: "awiw-upscale-v3-span-3" },
-                ],
-            },
-            {
-                title: "External engine",
-                note: "Optional SeedVR2 node pack. Requested attention may fall back inside the extension.",
-                noteLayout: "stacked",
-                className: "awiw-upscale-v3-section awiw-upscale-v3-section--external-engine",
-                visible: (values) => backend(values.backend) === "external",
-                fields: [
-                    { name: "external_model", label: "DiT / GGUF model", wide: false, className: "awiw-upscale-v3-span-3" },
-                    { name: "external_vae", label: "VAE", wide: false, className: "awiw-upscale-v3-span-3" },
-                ],
-            },
             {
                 title: "Core one-pass recipe",
                 note: "SeedVR2 distilled default: 1 step · CFG 1. Sampler and scheduler remain explicit.",
                 noteLayout: "stacked",
                 className: "awiw-upscale-v3-section awiw-upscale-v3-section--core-recipe",
-                visible: (values) => backend(values.backend) === "core",
                 fields: [
+                    { name: "steps", label: "Steps", wide: false, className: "awiw-upscale-v3-span-3" },
+                    { name: "cfg", label: "CFG", wide: false, className: "awiw-upscale-v3-span-3" },
                     { name: "sampler_name", label: "Sampler", wide: false, className: "awiw-upscale-v3-span-3" },
                     { name: "scheduler", label: "Scheduler", wide: false, className: "awiw-upscale-v3-span-3" },
                 ],
             },
             {
                 title: "Color & VAE tiles",
-                note: "1024 / 128 is the fast default. Use 512 only when VRAM is tight.",
+                note: "0 = Auto lets ComfyUI handle VAE memory. Set 64 or more to use manual tiles.",
                 noteLayout: "stacked",
                 className: "awiw-upscale-v3-section awiw-upscale-v3-section--processing",
-                visible: (values) => backend(values.backend) !== "auto",
                 fields: [
                     { name: "color_correction", label: "Color correction", wide: false, className: "awiw-upscale-v3-span-2" },
-                    { name: "tile_size", label: "Tile size", wide: false, className: "awiw-upscale-v3-span-2" },
-                    { name: "tile_overlap", label: "Overlap", wide: false, className: "awiw-upscale-v3-span-2" },
-                ],
-            },
-            {
-                title: "External tuning",
-                note: "Device, offload, cache and attention apply only to the optional External backend.",
-                noteLayout: "stacked",
-                className: "awiw-upscale-v3-section awiw-upscale-v3-section--external-tuning",
-                visible: (values) => backend(values.backend) === "external",
-                fields: [
-                    { name: "external_device", label: "Device", wide: false, className: "awiw-upscale-v3-span-2" },
-                    { name: "external_offload_device", label: "Offload", wide: false, className: "awiw-upscale-v3-span-2" },
-                    { name: "attention_mode", label: "Attention", wide: false, className: "awiw-upscale-v3-span-2" },
-                    {
-                        name: "blocks_to_swap",
-                        label: "Blocks to swap",
-                        wide: false,
-                        className: "awiw-upscale-v3-span-3",
-                        hint: (values) => Number(values.blocks_to_swap) > 0
-                            && (String(values.external_offload_device) === "none"
-                                || String(values.external_offload_device) === String(values.external_device))
-                            ? "NEEDS DISTINCT OFFLOAD"
-                            : "",
-                    },
-                    {
-                        name: "cache_model",
-                        label: "Cache model",
-                        kind: "toggle",
-                        wide: false,
-                        className: "awiw-upscale-v3-span-3",
-                        hint: (values) => Boolean(values.cache_model)
-                            && String(values.external_offload_device) === "none"
-                            ? "NEEDS OFFLOAD"
-                            : "",
-                    },
+                    { name: "tile_size", label: "VAE tile size", hint: "0 = Auto", wide: false, className: "awiw-upscale-v3-span-2",
+                        writeValue: (value, _values, panel) => Number.isFinite(Number(value))
+                            && panel.writeWidget("tile_size", Number(value) <= 0 ? 0 : Math.max(64, Number(value))) },
+                    { name: "tile_overlap", label: "Overlap", wide: false, className: "awiw-upscale-v3-span-2",
+                        disabled: (values) => Number(values.tile_size) === 0,
+                        hint: (values) => Number(values.tile_size) === 0 ? "Ignored in Auto" : "Manual tiles only" },
                 ],
             },
             {
@@ -758,14 +823,13 @@ function installPreviewPanel(node) {
                 note: "Locked whenever a WIRED, AUTO, or SELECTED Seed source is active",
                 noteLayout: "stacked",
                 className: "awiw-upscale-v3-section awiw-upscale-v3-section--seed",
-                visible: (values) => backend(values.backend) !== "auto",
                 fields: [{
                     name: "seed_value",
                     label: "Local seed",
                     className: "awiw-upscale-v3-span-6",
                     disabled: () => resolveV3SeedSource(state.node, NODE_ID, app).external,
                     hint: () => resolveV3SeedSource(state.node, NODE_ID, app).external
-                        ? "Overridden by the active external Seed source"
+                        ? "Overridden by the active linked Seed source"
                         : "Used for the next run",
                 }],
             },
@@ -775,18 +839,12 @@ function installPreviewPanel(node) {
     if (!panel) return null;
     state.panel = panel;
     ACTIVE_STATES.add(state);
+    panel.primary.append(migrationNotice);
     panel.overviewRoot.append(seedView.root);
     panel.addSyncHook((values) => {
-        const autoMode = backend(values.backend) === "auto";
-        const visibilityChanged = panel.details.hidden !== autoMode;
-        panel.details.hidden = autoMode;
-        if (autoMode && panel.details.open) {
-            panel.details.open = false;
-            node.properties ??= {};
-            node.properties[V3_PANEL_CONFIGURE_OPEN_PROPERTY] = false;
-            panel.layout.setView("compact");
-        }
-        if (visibilityChanged) panel.layout.invalidate("backend-configure-mode");
+        const required = reselectRequired(node, values);
+        migrationNotice.hidden = !required;
+        migrationNotice.dataset.visible = String(required);
         syncV3SeedStatusView(seedView, seedPresentation(state, values));
     });
     state.source = createV3ImageSourcePicker({
@@ -819,7 +877,7 @@ api.addEventListener("executed", (event) => {
         app,
         (candidate) => candidate.node,
     );
-    if (state) acceptExecution(state, event?.detail?.output ?? {});
+    if (state) acceptExecution(state, event?.detail?.output ?? {}, promptIdFrom(event));
 });
 
 
@@ -830,13 +888,23 @@ api.addEventListener("executing", (event) => {
         app,
         (candidate) => candidate.node,
     );
-    if (state) beginExecution(state);
+    if (state) beginExecution(state, promptIdFrom(event));
 });
 
 
-for (const eventName of ["execution_error", "execution_interrupted", "execution_success"]) {
-    api.addEventListener(eventName, () => {
-        for (const state of ACTIVE_STATES) finishExecution(state);
+api.addEventListener("execution_start", (event) => {
+    activePromptId = promptIdFrom(event);
+    for (const state of ACTIVE_STATES) {
+        if (!state.running) continue;
+        invalidateExecution(state);
+        state.panel?.sync();
+    }
+});
+
+
+for (const [eventName, outcome] of [["execution_error", "error"], ["execution_interrupted", "interrupted"], ["execution_success", "success"]]) {
+    api.addEventListener(eventName, (event) => {
+        for (const state of ACTIVE_STATES) finishExecution(state, event, outcome);
     });
 }
 

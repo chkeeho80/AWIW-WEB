@@ -44,10 +44,13 @@ export function createComfyExecution({esc=value=>String(value),eventTarget=globa
     refs.root.title=[refs.workflowHint,refs.nodeBar.title,elapsed].join('\n');
     if(refs.timer){
       const status=snapshot?.status||'waiting';
+      const known=value!=='—';
       refs.timer.dataset.state=status;
-      refs.timerText.textContent=value==='—'?'--:--':value;
-      refs.timer.title=`${elapsed} · ${tr(status)}`;
-      setAttribute(refs.timer,'aria-label',refs.timer.title);
+      refs.timer.hidden=!known;
+      if(timerHost)timerHost.hidden=!known;
+      refs.timerText.textContent=known?value:'';
+      refs.timer.title=known?`${elapsed} · ${tr(status)}`:'';
+      setAttribute(refs.timer,'aria-label',known?refs.timer.title:null);
     }
   }
   function updateClock(){
@@ -142,8 +145,8 @@ export function createComfyExecution({esc=value=>String(value),eventTarget=globa
     const get=name=>host.querySelector(`[data-execution-${name}]`);
     refs={root:get('root'),workflowBar:get('workflow-bar'),workflowFill:get('workflow-fill'),nodeBar:get('node-bar'),nodeFill:get('node-fill')};
     if(timerHost){
-      timerHost.innerHTML=`<span class="comfy-execution-timer" data-execution-timer role="timer" aria-live="off">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg><span data-execution-time>--:--</span>
+      timerHost.innerHTML=`<span class="comfy-execution-timer" data-execution-timer role="timer" aria-live="off" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg><span data-execution-time></span>
       </span>`;
       refs.timer=timerHost.querySelector('[data-execution-timer]');
       refs.timerText=timerHost.querySelector('[data-execution-time]');

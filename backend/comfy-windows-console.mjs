@@ -89,13 +89,18 @@ export async function spawnWindowsConsole({ executable, cwd, env, limit }) {
   return child;
 }
 
-function startPtyHost(executable, options) {
+export function startPtyHost(executable, options, forkHost = fork) {
   return new Promise((resolve, reject) => {
-    const host = fork(new URL('./comfy-windows-pty-host.mjs', import.meta.url), [], {
+    const host = forkHost(new URL('./comfy-windows-pty-host.mjs', import.meta.url), [], {
       windowsHide: true, execArgv: [], stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     });
     const events = new EventEmitter();
-    let started = false, result, stderr = '';
+    let started = false, result, closed, stderr = '';
+    const pendingData = [];
+    const receiveData = text => {
+      if (events.listenerCount('data')) events.emit('data', text);
+      else pendingData.push(text);
+    };
     const timeout = setTimeout(() => { host.send({ type: 'stop' }); reject(new Error('The Windows console did not start in time.')); }, 8000);
     host.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-2000); });
     host.on('error', error => { clearTimeout(timeout); reject(error); });
@@ -104,17 +109,20 @@ function startPtyHost(executable, options) {
         started = true; clearTimeout(timeout);
         resolve({ pid: message.pid,
           write: text => { if (!host.connected || result) throw new Error('This shell is no longer writable.'); host.send({ type: 'write', text }); },
-          onData: fn => events.on('data', fn), onExit: fn => events.on('exit', fn),
+          // IPC messages can share a nextTick batch. Preserve the first prompt
+          // and a fast exit until the awaiting caller has installed listeners.
+          onData: fn => { events.on('data', fn); for (const text of pendingData.splice(0)) fn(text); },
+          onExit: fn => { events.on('exit', fn); if (closed) fn(closed); },
         });
-      } else if (message.type === 'data') events.emit('data', message.data);
+      } else if (message.type === 'data') receiveData(message.data);
       else if (message.type === 'exit') result = message;
       else if (message.type === 'failure') { clearTimeout(timeout); reject(new Error(message.message)); }
-      else if (message.type === 'input-error') events.emit('data', `\r\n[AWIW] Input is unavailable: ${message.message}\r\n`);
+      else if (message.type === 'input-error') receiveData(`\r\n[AWIW] Input is unavailable: ${message.message}\r\n`);
     });
     host.on('close', (code, signal) => {
       clearTimeout(timeout);
       if (!started) reject(new Error(`Windows console host ended before startup. ${stderr}`.trim()));
-      else events.emit('exit', result || { exitCode: code, signal });
+      else { closed = result || { exitCode: code, signal }; events.emit('exit', closed); }
     });
     host.send({ type: 'start', executable, options });
   });

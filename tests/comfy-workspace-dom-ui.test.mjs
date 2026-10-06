@@ -8,7 +8,7 @@ const settle=async()=>{for(let n=0;n<3;n++)await new Promise(resolve=>setImmedia
 const environment={id:'one',url:'http://127.0.0.1:8188/'};
 const nodeStatus=()=>({state:'update-available',canInstall:false,canUpdate:false,runtime:'running',loaded:true,installedVersion:'0.1.0',bundleVersion:'0.2.0',targetPath:'C:\\ComfyUI\\custom_nodes\\Anythingwhatiwant'});
 
-function setup(t,{getNodeStatus=async()=>nodeStatus()}={}){
+function setup(t,{getNodeStatus=async()=>nodeStatus(),getValidation=async()=>({valid:true,nodeCount:1,errors:[],warnings:[]})}={}){
   // A real DOM detaches old children and aborts their listeners on navigation;
   // a static fake isConnected flag cannot exercise that lifecycle.
   const dom=new JSDOM('<main id="workspace-content"><div data-workspace-host></div></main>',{url:'http://127.0.0.1:4173/#comfy/workspace',pretendToBeVisual:true});
@@ -25,6 +25,7 @@ function setup(t,{getNodeStatus=async()=>nodeStatus()}={}){
   const workspace=createComfyWorkspace({esc:String,api:async(path,body)=>{
     requests.push({path,body});
     if(path.endsWith('/node-pack'))return getNodeStatus();
+    if(path.endsWith('/validate-workflow'))return getValidation();
     if(path.endsWith('/check'))return{connection:'connected'};
     throw new Error(`Unexpected request: ${path}`);
   }});
@@ -68,7 +69,8 @@ test('late node status from the old host cannot overwrite a remounted workspace'
 test('workspace keeps execution progress and its timer without a second resource monitor or sensor poller',async t=>{
   const x=setup(t),host=x.mount();await settle();
   const frame=document.querySelector('iframe'),timer=host.querySelector('[role="timer"]');
-  assert.ok(timer);assert.equal(timer.querySelector('[data-execution-time]').textContent,'--:--');
+  assert.ok(timer);assert.equal(timer.querySelector('[data-execution-time]').textContent,'');
+  assert.equal(timer.hidden,true);assert.equal(host.querySelector('[data-canvas-timer]').hidden,true);
   assert.equal(host.querySelectorAll('[role="progressbar"]').length,2);
   assert.equal(host.querySelector('.comfy-resource-monitor'),null);
   assert.ok(![...x.intervals.values()].some(({ms})=>ms===2000));
@@ -83,4 +85,18 @@ test('workspace keeps execution progress and its timer without a second resource
   assert.equal(next.querySelectorAll('[role="progressbar"]').length,2);
   assert.equal(document.querySelector('iframe'),frame);
   assert.equal(x.requests.filter(request=>request.path==='/system/resources').length,0);
+});
+
+test('workflow inspection opens from the toolbar without importing, saving, submitting or replacing the native canvas',async t=>{
+  const x=setup(t),host=x.mount();await settle();const frame=document.querySelector('iframe');
+  host.querySelector('[data-canvas="workflow-check"]').click();
+  const dialog=host.querySelector('.comfy-workflow-check-dialog');assert.equal(dialog.open,true);
+  const json=dialog.querySelector('textarea');json.value='{"1":{"class_type":"PreviewImage","inputs":{}}}';
+  json.dispatchEvent(new window.Event('input'));dialog.querySelector('[data-workflow-check-run]').click();await settle();
+  assert.match(dialog.querySelector('[data-workflow-check-result]').textContent,/No structural errors/);
+  assert.equal(document.querySelector('iframe'),frame);
+  assert.equal(x.requests.filter(request=>request.path.endsWith('/validate-workflow')).length,1);
+  assert.ok(x.requests.every(request=>['/check','/node-pack','/validate-workflow'].some(suffix=>request.path.endsWith(suffix))));
+  x.navigateAway();assert.equal(document.querySelector('.comfy-workflow-check-dialog'),null);x.mount();await settle();
+  assert.equal(document.querySelector('iframe'),frame);
 });

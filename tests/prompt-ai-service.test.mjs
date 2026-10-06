@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, readdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -497,7 +498,7 @@ test('HTTP dispatch keeps legacy Prompts intact while AI work enforces the same 
   const dataDir = await mkdtemp(path.join(os.tmpdir(), 'awiw-prompt-ai-http-'));
   const runtime = fakeRuntime(), app = await createApp({ dataDir, promptAiOptions: { runtime } });
   t.after(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true }); });
-  await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+  await listenForFetch(app.server);
   const url = 'http://127.0.0.1:' + app.server.address().port;
   const request = async (route, options = {}) => {
     const response = await fetch(url + '/api/prompts/' + route, options);

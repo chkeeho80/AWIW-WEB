@@ -32,7 +32,7 @@ The VAE size mismatch establishes different bytes, not whether the local VAE is 
 
 Focused tests cover actual HTTP library integration, remembered/active Launcher context, renamed files in additional YAML paths, stale hash invalidation, explicit folder checks, outside-path duplicate blocking, conflict paths, UI selection/cancellation, and exact-versus-related source metadata.
 
-- Full suite: 2,180 tests, 2,178 passed, 0 failed, 2 skipped (48.96 seconds), `.tmp/model-hub-inventory-full-tests-elevated.log`. The initial sandboxed run stalled in the unrelated Windows terminal test; only that test process tree was stopped and the suite reran successfully with normal process access and a bounded timeout.
+- Full suite: 2,180 tests, 2,178 passed, 0 failed, 2 skipped (48.96 seconds), `.development/legacy/tmp/model-hub-inventory-full-tests-elevated.log`. The initial sandboxed run stalled in the unrelated Windows terminal test; only that test process tree was stopped and the suite reran successfully with normal process access and a bounded timeout.
 - AWIW applied at PID 29764; ComfyUI remained stopped and no active tasks were interrupted.
 - Live catalog request took 129 ms: Flux and Anima alias files returned `verified`; `D:\models\vae\flux2-vae.safetensors` returned its actual path and `conflict`, with exact size comparison.
 - Live browser: Anima explicit file check completed, with diffusion model, text encoder and VAE all SHA256 verified across C: and D:. Source details visibly separated exact archive/HF matches from the different Civitai file. The VAE comparison was expanded and inspected. Browser mouse automation did not activate one action; keyboard activation and an added real-container DOM-click integration test both worked.

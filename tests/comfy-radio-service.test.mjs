@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdtemp, mkdir, readdir, rm, writeFile, readFile, stat, open, symlink } from 'node:fs/promises';
@@ -269,7 +270,7 @@ test('Radio shares owned-job cancellation, busy memory guards, playable output c
     if (url.pathname === '/view') { outputReads++; assert.equal(url.searchParams.get('filename'), 'drama.flac'); res.setHeader('Content-Type', 'audio/flac'); return res.end(audioBytes); }
     res.statusCode = 404; reply({});
   });
-  await new Promise(done => remote.listen(0, '127.0.0.1', done));
+  await listenForFetch(remote);
   t.after(async () => {
     pauseSchema = false; schemaGate.resolve(); await service?.close(); globalThis.WebSocket = previousWebSocket;
     remote.closeAllConnections(); await new Promise(done => remote.close(done));

@@ -1,12 +1,18 @@
 .awiw-data/
-.test-data/
 node_modules/
+/runtimes/
+/output/
 *.log
 
 # Local verification runs and generated output
-/.tmp/
-/.tmp-*
+/.development/*
+!/.development/README.md
 /.awiw-*.json
+
+# Raw verification captures may contain local paths and personal creative work.
+# Curated, synthetic product screenshots are kept separately in docs/images.
+/docs/screenshots/
+/docs/verification/
 
 # Python execution caches
 __pycache__/
@@ -37,4 +43,5 @@ __pycache__/
 .DS_Store
 Thumbs.db
 Desktop.ini
+AWIW.lnk
 .idea/

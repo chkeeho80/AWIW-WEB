@@ -50,7 +50,7 @@
 :root[data-theme="dark"] .prompt-v2-card[data-color="sky"] { background:#22303b; }
 :root[data-theme="dark"] .prompt-v2-card[data-color="violet"] { background:#2f2739; }
 :root[data-theme="dark"] .prompt-v2-card[data-color="sand"] { background:#342e24; }
-:root[data-theme="dark"] .toast, :root[data-theme="dark"] .sidebar-tooltip { background:var(--surface-3); color:var(--ink); border:1px solid var(--border-strong); }
+:root[data-theme="dark"] .sidebar-tooltip { background:var(--surface-3); color:var(--ink); border:1px solid var(--border-strong); }
 .theme-settings { margin:0 0 22px; padding:0 0 22px; border:0; border-bottom:1px solid var(--line); min-width:0; }
 .theme-settings legend { padding:0; margin-bottom:12px; font-weight:600; font-size:13px; }
 .theme-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }

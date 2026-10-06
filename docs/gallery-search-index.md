@@ -36,9 +36,9 @@ Gallery의 `Filters`에서 최소 너비·최소 높이·기본 모델의 정확
 
 ## 검증
 
-검색 시험은 `node scripts/benchmark-gallery-search.mjs --count=3000 --payload-kib=64`로 재현할 수 있습니다. `.test-data/search-benchmarks`에 합성 SQL 자료만 만들며 사용자 이미지·모델이나 외부 API를 사용하지 않습니다. 이 시험은 **DB 검색과 검색 색인 준비**를 측정하며 이미지 디코딩·WebP 생성 성능 시험이 아닙니다.
+검색 시험은 `node scripts/benchmark-gallery-search.mjs --count=3000 --payload-kib=64`로 재현할 수 있습니다. 현재 명령은 `.development/benchmarks/search-benchmarks`에 합성 SQL 자료만 만들고, 보고서는 `.development/benchmarks/gallery-search-benchmark-3000-64.json`에 저장합니다. 아래의 당시 측정 자료는 `.development/legacy/test-data`에 보존돼 있습니다. 사용자 이미지·모델이나 외부 API를 사용하지 않습니다. 이 시험은 **DB 검색과 검색 색인 준비**를 측정하며 이미지 디코딩·WebP 생성 성능 시험이 아닙니다.
 
-최종 `npm test`는 **총 280개 중 279개 통과, 실패 0개, 건너뜀 1개**입니다. 건너뛴 검사는 기존 Windows 개별 파일 심볼릭 링크 권한 항목입니다. [전체 검사 기록](../.test-data/search-tests-final.log)에 결과를 남겼습니다. 검색 정확도뿐 아니라 기존 DB 이관·중단 후 재개·실패 시 이전 결과 보존·일시정지·원본과 편집 문구 보존·필터 입력·늦은 응답 처리도 검사했습니다.
+최종 `npm test`는 **총 280개 중 279개 통과, 실패 0개, 건너뜀 1개**입니다. 건너뛴 검사는 기존 Windows 개별 파일 심볼릭 링크 권한 항목입니다. [전체 검사 기록](../.development/legacy/test-data/search-tests-final.log)에 결과를 남겼습니다. 검색 정확도뿐 아니라 기존 DB 이관·중단 후 재개·실패 시 이전 결과 보존·일시정지·원본과 편집 문구 보존·필터 입력·늦은 응답 처리도 검사했습니다.
 
 ### 검색·백그라운드 처리 측정
 
@@ -72,11 +72,11 @@ Gallery의 `Filters`에서 최소 너비·최소 높이·기본 모델의 정확
 
 **16.62초는 실제 이미지 4만 장을 스캔하고 썸네일을 만드는 시간이 아닙니다.** 이미 DB에 저장된 합성 메타데이터에서 검색 색인을 만드는 시간입니다. 실제 파일의 크기·메타데이터 길이·저장장치·CPU에 따라 최초 등록 시간과 검색 시간은 달라집니다.
 
-측정 자료는 `.test-data/gallery-search-benchmark-3000-64.json`, `.test-data/gallery-search-benchmark-40000-8.json`에 있습니다. 4만 건 시험은 `node scripts/benchmark-gallery-search.mjs --count=40000 --payload-kib=8`로 재현할 수 있습니다.
+측정 자료는 `.development/legacy/test-data/gallery-search-benchmark-3000-64.json`, `.development/legacy/test-data/gallery-search-benchmark-40000-8.json`에 있습니다. 4만 건 시험은 `node scripts/benchmark-gallery-search.mjs --count=40000 --payload-kib=8`로 재현할 수 있습니다.
 
 ### 실제 데이터 적용
 
-서버를 종료한 상태에서 데이터 폴더를 `.test-data/before-gallery-search-20260922-203245`에 백업한 뒤 새 버전을 실행했습니다. 적용 전후 등록 정보, 이미지 ID·파일 식별·전체 메타데이터·편집 내용·요약·즐겨찾기, 모델 ID·파일 식별·해시의 비교용 해시가 모두 일치했습니다. 기존 Gallery 폴더 1개·이미지 5개, 모델 582개는 유지됐으며 Gallery 검색 정보도 5/5 준비됐습니다. 원본 자산은 변경하지 않았고 외부 API로 새 식별값을 전송하지 않았습니다.
+서버를 종료한 상태에서 데이터 폴더를 `.development/legacy/test-data/before-gallery-search-20260922-203245`에 백업한 뒤 새 버전을 실행했습니다. 적용 전후 등록 정보, 이미지 ID·파일 식별·전체 메타데이터·편집 내용·요약·즐겨찾기, 모델 ID·파일 식별·해시의 비교용 해시가 모두 일치했습니다. 기존 Gallery 폴더 1개·이미지 5개, 모델 582개는 유지됐으며 Gallery 검색 정보도 5/5 준비됐습니다. 원본 자산은 변경하지 않았고 외부 API로 새 식별값을 전송하지 않았습니다.
 
 이 확인은 현재 등록된 소규모 실데이터의 이관 검증입니다. 사용자의 전체 이미지 폴더를 초기 상태에서 다시 등록하는 시험은 아직 하지 않았습니다.
 

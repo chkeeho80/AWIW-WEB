@@ -20,15 +20,15 @@
 
 ## Files and deployment
 
-Node-only source: `.tmp/awiw-nodes-clean`.
-Final package: `.tmp/awiw-nodes-workflow-lora-preview-layout-v3`.
+Node-only source: `.development/legacy/tmp/awiw-nodes-clean`.
+Final package: `.development/legacy/tmp/awiw-nodes-workflow-lora-preview-layout-v3`.
 Installed: `C:\ComfyUI\custom_nodes\Anythingwhatiwant`.
 Final node runtime delta from the previous release:
 `web/WorkflowTemplates/workflow_recipes.js`,
 `web/WorkflowTemplates/workflow_open.js`, `docs/WORKFLOW_TEMPLATES.md`.
 Parent app: `src/comfy-workflow-templates.js`.
-Original runtime backup: `.tmp/workflow-lora-preview-before` for recipe/docs;
-`.tmp/workflow-lora-preview-v3-before` for workflow_open.js.
+Original runtime backup: `.development/legacy/tmp/workflow-lora-preview-before` for recipe/docs;
+`.development/legacy/tmp/workflow-lora-preview-v3-before` for workflow_open.js.
 158 runtime hashes verified; all 13 user prompt files preserved. No restart.
 
 ## Verification

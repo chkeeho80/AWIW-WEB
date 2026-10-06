@@ -2,6 +2,7 @@ import { inspectVideoCatalog, compileVideoWorkflow, videoOutputPrefix } from './
 import { imageOutputLocation } from './comfy-image-service.mjs';
 import { preflightVideoOutput } from './comfy-video-output.mjs';
 import { inspectLtxAudioModels } from './comfy-video-audio-models.mjs';
+import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -18,7 +19,7 @@ function installedModels(catalog) {
 
 // Recipe operations are independent of HTTP and share Comfy's owned execution
 // lifecycle. Callers provide settings and opaque source IDs, never a raw graph.
-export function createComfyVideoService({ getEnvironment, request, check, submit, listJobs, getJob, sources, storageInspector }) {
+export function createComfyVideoService({ getEnvironment, request, check, submit, listJobs, getJob, sources, storageInspector, assertModelNoticeAcknowledged, validateExecutionBinding }) {
   const pending = new Set(), preparing = new Map(); let closed = false, closing;
   function run(operation, preparingId = null) {
     if (closed) return Promise.reject(fail(503, 'Video generation is shutting down.'));
@@ -67,37 +68,53 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
   }
   async function prepare(environmentId, body = {}) {
     if (!plain(body) || !plain(body.settings ?? body)) throw fail(400, 'Provide Video generation settings.');
-    const now = new Date(), settings = structuredClone(body.settings ?? body), inspected = await inspect(environmentId);
-    let sourceImage;
+    const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
+    const now = new Date(), settings = structuredClone(body.settings ?? body);
+    if (settings.recipeId === 'minimax-h3' && assertModelNoticeAcknowledged) await assertModelNoticeAcknowledged('minimax-h3');
+    const inspected = await inspect(environmentId);
+    let sourceImage, lastSourceImage;
     const mode = settings.mode ?? inspectVideoCatalog(inspected).recipes.find(recipe => recipe.id === settings.recipeId)?.defaults?.mode;
     if (mode === 'image') {
       if (typeof settings.sourceId !== 'string' || !settings.sourceId) throw fail(400, 'Choose a starting image before generating video.');
       await sources.get(environmentId, settings.sourceId);
       // Validate everything before creating an input in the connected ComfyUI.
       sourceImage = 'awiw_video_inputs/source.png';
+      if (settings.lastSourceId) {
+        if (typeof settings.lastSourceId !== 'string') throw fail(400, 'Choose a saved ending image.');
+        await sources.get(environmentId, settings.lastSourceId);
+        lastSourceImage = 'awiw_video_inputs/ending.png';
+      }
     }
-    const input = { settings, schemas: inspected.schemas, connection: inspected.connection, sourceImage, now };
+    const input = { settings, schemas: inspected.schemas, connection: inspected.connection, sourceImage, lastSourceImage, now };
     let prepared = compileVideoWorkflow(input);
     let audioValidation;
-    if (prepared.settings.generateAudio) {
+    if (prepared.recipeId === 'ltx23' && prepared.settings.generateAudio) {
       const models = await inspectStorage(environmentId, [{ role: 'diffusion_models', name: prepared.settings.models.primary }, { role: 'vae', name: prepared.settings.models.audioVae }]);
       audioValidation = await inspectLtxAudioModels({
         primaryPath: models.models.find(item => item.role === 'diffusion_models' && item.name === prepared.settings.models.primary)?.path,
         audioVaePath: models.models.find(item => item.role === 'vae' && item.name === prepared.settings.models.audioVae)?.path,
       });
     }
-    await preflightVideoOutput({ prefix: videoOutputPrefix(prepared.settings, now), location: imageOutputLocation(inspected.environment, inspected.connection) });
+    const beforeMutation = () => captureComfyExecutionBinding(validateExecutionBinding, environmentId, binding);
+    await beforeMutation();
+    await preflightVideoOutput({ prefix: videoOutputPrefix(prepared.settings, now), location: imageOutputLocation(inspected.environment, inspected.connection), beforeMutation });
     if (sourceImage) {
-      input.sourceImage = await sources.upload(environmentId, settings.sourceId);
+      await captureComfyExecutionBinding(validateExecutionBinding, environmentId, binding);
+      input.sourceImage = await sources.upload(environmentId, settings.sourceId, { beforeMutation });
+      if (lastSourceImage) {
+        await captureComfyExecutionBinding(validateExecutionBinding, environmentId, binding);
+        input.lastSourceImage = settings.lastSourceId === settings.sourceId ? input.sourceImage : await sources.upload(environmentId, settings.lastSourceId, { beforeMutation });
+      }
       prepared = compileVideoWorkflow(input);
     }
-    return { ...prepared, ...(audioValidation ? { audioValidation } : {}) };
+    return withComfyExecutionBinding({ ...prepared, ...(audioValidation ? { audioValidation } : {}) }, binding);
   }
   async function generate(environmentId, body = {}) {
     const prepared = await prepare(environmentId, body);
     const result = await submit(getEnvironment(environmentId), {
       prompt: prepared.prompt, graph: prepared.graph, name: prepared.name || 'Composer Video',
       video: { settings: prepared.settings, recipeId: prepared.recipeId },
+      ...(prepared.executionBinding === undefined ? {} : { executionBinding: prepared.executionBinding }),
     });
     return { ...result, settings: prepared.settings, graph: prepared.graph };
   }
@@ -117,6 +134,7 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
     throw fail(405, 'This Video action does not support that method.');
   }
   return {
+    readSourceImage: (id, sourceId) => run(() => sources.read(id, sourceId)),
     catalog: id => run(() => catalog(id)), storage: (id, body) => run(() => storage(id, body)), prepare: (id, body) => run(() => prepare(id, body), id),
     generate: (id, body) => run(() => generate(id, body), id), isPreparing: id => id == null ? preparing.size > 0 : preparing.has(id), listJobs, getJob, handle,
     close() { if (closing) return closing; closed = true; closing = Promise.allSettled([...pending]).then(() => sources.close()); return closing; },

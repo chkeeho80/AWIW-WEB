@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { join, relative, resolve, sep } from 'node:path';
+import sharp from 'sharp';
+import { createGalleryService } from '../backend/gallery.mjs';
+import { ensureDevelopmentDirectory, workspaceRoot } from '../tools/development-paths.mjs';
+
+test('fixed AWIW generated outputs remain gallery assets across engine replacement while private data registration stays blocked',async t=>{
+ const parent=await ensureDevelopmentDirectory(workspaceRoot,'runs'),root=await mkdtemp(join(parent,'owned-output-test-')),dataDir=join(root,'data'),engine=join(root,'engine');
+ await mkdir(engine);await writeFile(join(engine,'engine-only.txt'),'Replaceable engine fixture');
+ let gallery=await createGalleryService({dataDir,appRoot:root,preparationDelayMs:60000});
+ t.after(async()=>{await gallery.close();const local=relative(parent,resolve(root));assert.ok(local.startsWith('owned-output-test-')&&!local.includes(sep)&&!local.includes('..'));await rm(root,{recursive:true,force:true});});
+ const source=await gallery.addManagedOutputSource();
+ assert.equal(source.path,join(root,'output','comfy'));assert.equal((await gallery.addManagedOutputSource()).id,source.id);
+ const managed={setup:{managed:true,origin:'awiw'}};
+ assert.equal((await gallery.addManagedOutputSource(managed)).id,source.id);
+ const image=await sharp({create:{width:32,height:24,channels:3,background:'#456789'}}).png().toBuffer();
+ await writeFile(join(source.path,'generated.png'),image);await gallery.scanSource(source.id);await gallery.waitForScans();
+ const asset=gallery.listImages().items.find(row=>row.file==='generated.png');assert.ok(asset);
+ await assert.rejects(gallery.handle({method:'POST',path:'/api/gallery/sources',body:{path:dataDir,managedOutput:true}}),e=>e.statusCode===400);
+ await gallery.close();
+ assert.equal(relative(root,resolve(engine)),'engine');await rm(engine,{recursive:true,force:true});await mkdir(engine);
+ gallery=await createGalleryService({dataDir,appRoot:root,preparationDelayMs:60000});await gallery.waitForScans();
+ assert.equal((await gallery.addManagedOutputSource(managed)).id,source.id);
+ assert.equal((await gallery.addManagedOutputSource()).id,source.id);
+ assert.equal(gallery.listImages().items.find(row=>row.file==='generated.png').id,asset.id);
+ assert.deepEqual((await gallery.readImageForEdit(asset.id)).buffer,image);
+ assert.deepEqual(await readFile(join(source.path,'generated.png')),image);
+});

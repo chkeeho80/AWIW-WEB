@@ -25,7 +25,7 @@
 
 ## 화면 기록
 
-- [좌우 런처](../.test-data/comfy-launcher-layout/launcher-desktop.png)
-- [AWIW 폴더 선택창](../.test-data/comfy-launcher-layout/folder-browser.png)
+- [좌우 런처](../.development/legacy/test-data/comfy-launcher-layout/launcher-desktop.png)
+- [AWIW 폴더 선택창](../.development/legacy/test-data/comfy-launcher-layout/folder-browser.png)
 
 Windows 관련 코드는 로컬 백엔드의 전용 어댑터에 두었다. 프런트엔드는 선택 결과와 취소 여부를 받는 공통 인터페이스를 사용한다. 다른 운영체제의 네이티브 선택창은 이번에 추가하지 않았으며 AWIW 선택창으로 연결된다.

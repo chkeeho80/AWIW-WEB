@@ -25,4 +25,4 @@
 - 이전에 OTHER였던 3개는 저장된 Civitai 정보에 따라 XL, F1D, PONY로 보완됐다.
 - 테스트에서 검색·폴더·메타데이터·상태 필터, 단일 Other 구조, 카테고리 간 모델 ID 중복·누락, 페이지 추가·자동 갱신, 오래된 매칭 배제, 파일 변경과 오프라인 상태를 확인했다.
 
-검사 로그: `.test-data/single-other-category-tests.log`
+검사 로그: `.development/legacy/test-data/single-other-category-tests.log`

@@ -84,4 +84,4 @@ The Model Hub includes Kijai's standalone `LTX23_audio_vae_bf16.safetensors`, pi
 
 Sources: https://docs.comfy.org/tutorials/video/ltx/ltx-2-3 and https://huggingface.co/Kijai/LTX2.3_comfy/blob/6d980fde0d330f2fed6ff8dfdfddb06d88a004e5/vae/LTX23_audio_vae_bf16.safetensors .
 
-Verification used the installed ComfyUI object-info schema and local model headers: text-to-video and image-to-video graphs round-trip back to the same native prompt with audio connected. No GPU generation was submitted. Evidence: `.tmp/ltx-audio-native-prepare-proof.json`.
+Verification used the installed ComfyUI object-info schema and local model headers: text-to-video and image-to-video graphs round-trip back to the same native prompt with audio connected. No GPU generation was submitted. Evidence: `.development/legacy/tmp/ltx-audio-native-prepare-proof.json`.

@@ -4,6 +4,10 @@
 
 이 노드는 특정 Image Saver 확장에 기대지 않습니다. ComfyUI가 실행 시 전달하는 `PROMPT`, `DYNPROMPT`, `EXTRA_PNGINFO`, 현재 노드 ID를 이용해 연결된 이미지의 계보를 직접 검사하고 Pillow로 선택한 형식을 저장합니다. `DYNPROMPT`를 함께 사용하므로 실행 중 확장된 서브그래프 노드도 현재 실행 그래프에 존재하면 추적 대상에 포함됩니다. KJNodes 계열의 `SetNode`/`GetNode`처럼 화면에서는 이름으로 이어지지만 실제 링크가 없는 연결도 워크플로 정보에서 짝을 확인해 이미지 계보를 이어서 추적합니다.
 
+Model Studio는 연결된 MODEL 출력 번호를 구분합니다. 보조 모델 출력에 별도 diffusion 모델이 설정되어 있으면 그 파일을, 별도 모델이 없으면 실제 실행과 같은 기본 모델을 기록합니다. Model Studio가 이동한 파일명을 현재 목록에서 유일하게 복구하는 경우에는 복구한 이름으로 기록합니다. 같은 이름의 후보가 여러 개면 추측하지 않고 경고를 남깁니다. checkpoint와 diffusion 해시는 각각 해당 종류의 폴더에서만 찾습니다.
+
+기본 `SamplerCustomAdvanced`는 연결된 `BasicGuider`, `CFGGuider`, `DualModelGuider`의 모델과 conditioning을 추적합니다. 기록의 대표 모델은 conditional 모델이며, 원본 workflow에는 다른 모델 연결도 보존됩니다. negative conditioning을 사용하지 않는 기본 guider는 빈 negative 문자열로 기록하고, 알 수 없는 guider 경로나 순환 연결은 미확인 상태로 남깁니다.
+
 ## 사용법
 
 1. 최종 이미지 출력선을 `images`에 직접 연결하거나 `Image source`에서 저장할 IMAGE 출력을 선택합니다. 직접 연결한 선이 언제나 우선합니다.

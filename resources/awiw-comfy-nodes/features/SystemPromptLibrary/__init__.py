@@ -15,16 +15,16 @@ from pathlib import Path, PurePosixPath
 try:
     from ..._awiw_core.atomic_io import atomic_replace
     from ..._awiw_core.http import request_json_object
-    from ..._awiw_core.storage_migration import legacy_storage_path
+    from ..._awiw_core.storage_migration import legacy_storage_path, awiw_storage_path
 except ImportError:
     from _awiw_core.atomic_io import atomic_replace
     from _awiw_core.http import request_json_object
-    from _awiw_core.storage_migration import legacy_storage_path
+    from _awiw_core.storage_migration import legacy_storage_path, awiw_storage_path
 
 
 MODULE_DIR = Path(__file__).resolve().parent
 PACKAGE_ROOT = MODULE_DIR.parents[1]
-PROMPTS_DIR = MODULE_DIR / "prompts"
+PROMPTS_DIR = awiw_storage_path("SystemPromptLibrary", "prompts") or MODULE_DIR / "prompts"
 LEGACY_PROMPTS_DIR = legacy_storage_path(
     PACKAGE_ROOT,
     "system_prompt_library",
@@ -310,8 +310,19 @@ def _migrate_legacy_prompt_library(
     _remove_empty_legacy_directories(source_root)
 
 
-_migrate_legacy_prompt_library(PRE_LAYOUT_PROMPTS_DIR)
-_migrate_legacy_prompt_library()
+if awiw_storage_path() is None:
+    _migrate_legacy_prompt_library(PRE_LAYOUT_PROMPTS_DIR)
+    _migrate_legacy_prompt_library()
+else:
+    # Seed shipped examples without moving any existing external user files.
+    PROMPTS_DIR.mkdir(parents=True, exist_ok=True)
+    for example in (MODULE_DIR / "prompts").glob("*.txt"):
+        if _is_regular_file_without_symlinks(example):
+            try:
+                with (PROMPTS_DIR / example.name).open("xb") as target:
+                    target.write(example.read_bytes())
+            except FileExistsError:
+                pass
 
 
 class PromptRevisionError(ValueError):

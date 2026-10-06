@@ -15,12 +15,12 @@ from pathlib import Path
 CORE = (
     '__init__', 'asset_names', 'atomic_io', 'http', 'model_paths',
     'node_contracts', 'node_migrations', 'prompt_ai', 'region_edit',
-    'scheduler_compat', 'storage_migration', 'v3', 'v3_registry',
+    'scheduler_compat', 'storage_migration', 'upscale_migration', 'v3', 'v3_registry',
 )
 WEB_CORE = (
     'content_fit_layout', 'dom', 'frontend_node_badge', 'graph_context',
     'header_icons', 'image_source_picker', 'live_graph', 'model_source_picker',
-    'node_migration', 'prompt_handoff', 'subgraph_controls', 'v3_execution',
+    'node_migration', 'prompt_handoff', 'subgraph_controls', 'upscale_migration', 'v3_execution',
     'v3_identity', 'v3_image_source', 'v3_panel', 'v3_seed', 'v3_theme',
     'wireless_autolink', 'wireless_selection', 'workflow_timer',
 )

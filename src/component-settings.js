@@ -3,13 +3,13 @@ export function createComponentSettings({preferences, tr, escapeHtml:esc, naviga
   function render() {
     if (!preferences) return '';
     const s = preferences.get();
-    return `<section class="panel settings-panel"><h2>${tr('Asset navigation', '자산관리 메뉴')}</h2>
+    return `<section class="settings-section settings-components-section"><h3>${tr('Asset navigation', '자산관리 메뉴')}</h3>
       <label class="settings-row" for="component-visibility"><span>${tr('Supporting models', '보조 모델 표시')}</span>
       <select id="component-visibility" ${!s.loaded || s.busy ? 'disabled' : ''}>
         ${[['auto',tr('Show after Comfy registration','Comfy 등록 후 자동 표시')],['show',tr('Always show','항상 표시')],['hide',tr('Hide','숨기기')]].map(([value,label])=>`<option value="${value}" ${s.visibility===value?'selected':''}>${label}</option>`).join('')}
       </select></label>
-      <p class="small muted">${tr('Manage VAEs, encoders and other supporting files in Assets → Components. Once enabled automatically, it stays available after removing a Comfy connection. You can also enable it for other generation tools.','Assets → 보조 모델에서 VAE·인코더 등을 관리합니다. 자동으로 표시된 메뉴는 Comfy 연결을 해제해도 유지됩니다. 다른 생성 도구를 사용할 때도 직접 켤 수 있습니다.')}</p>
-      <p class="small muted">${tr('Showing this category does not start a scan. Choose folders in Components when you are ready.','메뉴를 표시하는 것만으로 스캔이 시작되지는 않습니다. 보조 모델 화면에서 폴더를 선택해 시작하세요.')}</p>
+      <p class="settings-field-note muted">${tr('Manage VAEs, encoders and supporting files in Assets → Components. Automatic visibility stays on after a Comfy connection is removed.','Assets → 보조 모델에서 VAE·인코더 등을 관리합니다. 자동으로 표시된 메뉴는 Comfy 연결을 해제해도 유지됩니다.')}</p>
+      <p class="settings-field-note muted">${tr('You can show this category for other tools. Scanning starts only after choosing folders in Components.','다른 도구를 사용할 때도 메뉴를 켤 수 있습니다. 스캔은 보조 모델에서 폴더를 선택한 후 시작됩니다.')}</p>
       ${s.error?`<p class="notice warning" role="alert">${esc(s.error)}</p><button type="button" class="button" data-component-setting-retry>${tr('Retry','다시 시도')}</button>`:!s.loaded?`<p class="small muted" role="status">${tr('Loading library preferences…','메뉴 설정을 불러오는 중…')}</p>`:''}
       ${s.visible?`<button type="button" class="button" data-component-setting-open>${tr('Open Components','보조 모델 열기')}</button>`:''}</section>`;
   }

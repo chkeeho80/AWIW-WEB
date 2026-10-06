@@ -1,14 +1,16 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createComfyService, validateComfyUrl } from '../backend/comfy.mjs';
+import { createComfyImageService } from '../backend/comfy-image-service.mjs';
 import { normalizeWorkflow, resultFiles } from '../backend/comfy-workflows.mjs';
 const schema = { CLIPTextEncode: { input: { required: { text: ['STRING', { multiline: true }], clip: ['CLIP'] } }, output: ['CONDITIONING'] }, CheckpointLoaderSimple: { input: { required: { ckpt_name: [['actual.safetensors']] } }, output: ['MODEL', 'CLIP', 'VAE'] }, SaveImage: { input: { required: { images: ['IMAGE'], filename_prefix: ['STRING', { default: 'ComfyUI' }] } }, output: [] } };
 const prompt = { '1': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: 'actual.safetensors' } }, '2': { class_type: 'CLIPTextEncode', inputs: { text: 'Test', clip: ['1', 1] } } };
-async function fixture(t, { token = '', historyReady = true } = {}) {
+async function fixture(t, { token = '', historyReady = true, executionManager, captureBindingValidator } = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), 'awiw-comfy-')); let posted, deleted, failPrompt = false, historyRequests = 0, handedOff;
   const server = createServer(async (req, res) => {
     if (token) assert.equal(req.headers.authorization, `Bearer ${token}`);
@@ -23,12 +25,13 @@ async function fixture(t, { token = '', historyReady = true } = {}) {
     if (url.pathname === '/view') { assert.equal(url.searchParams.get('filename'), 'test.png'); res.setHeader('Content-Type', 'image/png'); return res.end(Buffer.from([137, 80, 78, 71])); }
     res.statusCode = 404; res.end('{}');
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const service = await createComfyService({ dataDir });
+  await listenForFetch(server);
+  const service = await createComfyService({ dataDir, ...(captureBindingValidator ? { serviceFactories:{image:options=>{captureBindingValidator(options.validateExecutionBinding);return createComfyImageService(options);}} } : {}) });
   const call = (path, body, method = body ? 'POST' : 'GET', query) => service.handle({ method, path: '/api/comfy' + path, body, query });
   const environment = (await call('/environments', { name: 'Fixture', url: `http://127.0.0.1:${server.address().port}`, token })).data;
+  if (executionManager) service.attachExecutionManager(executionManager);
   t.after(async () => { await service.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); await rm(dataDir, { recursive: true, force: true }); });
-  return { call, environment, dataDir, get handedOff(){return handedOff;}, get posted() { return posted; }, get deleted() { return deleted; }, get historyRequests() { return historyRequests; }, complete() { historyReady = true; }, fail() { failPrompt = true; } };
+  return { call, environment, dataDir, attachExecutionManager:manager=>service.attachExecutionManager(manager), get handedOff(){return handedOff;}, get posted() { return posted; }, get deleted() { return deleted; }, get historyRequests() { return historyRequests; }, complete() { historyReady = true; }, fail() { failPrompt = true; } };
 }
 
 test('native workspace handoff saves an unchanged graph under a unique Comfy workflow name',async t=>{
@@ -49,6 +52,42 @@ test('Comfy connection, schema, API workflow persistence and submit preserve act
   const queue = (await f.call(path + '/queue')).data.items; assert.equal(queue[0].own, true); assert.equal(queue[1].own, false);
   await assert.rejects(f.call(path + '/cancel', { promptId: 'external' }), /Only jobs/);
   await f.call(path + '/cancel', { promptId: 'job-1' }); assert.deepEqual(f.deleted, { delete: ['job-1'] });
+});
+
+test('native cancellation cannot contact a replacement installation for an older queued job', async t => {
+  let current='first';
+  const binding=env=>({adapterId:'comfy',environmentId:env,registryId:'comfy:'+env,identity:current});
+  const manager={refresh:async()=>{},selection:()=>({environment:null}),busy:()=>false,
+    bindingForEnvironment:({environmentId})=>binding(environmentId),
+    assertBinding:supplied=>{if(supplied.identity!==current)throw Object.assign(new Error('Installation changed.'),{statusCode:409,code:'execution_binding_changed'});return binding(supplied.environmentId);},
+    acquire:async({environmentId})=>({binding:binding(environmentId),attachOwner:async()=>{},release:async()=>{}}),observeOwner:async()=>{}};
+  const f=await fixture(t,{executionManager:manager,historyReady:false}),base=`/environments/${f.environment.id}`;
+  await f.call(base+'/submit',{workflow:prompt});current='replacement';
+  await assert.rejects(f.call(base+'/cancel',{promptId:'job-1'}),{code:'execution_binding_changed'});
+  assert.equal(f.deleted,undefined);assert.equal(f.historyRequests,0);
+  const native=JSON.parse(await readFile(join(f.dataDir,'comfy','state.json'),'utf8'));
+  assert.equal(native.jobs[0].status,'queued');assert.equal(native.jobs[0].executionBinding.identity,'first');
+});
+
+test('an unbound historical job cannot send cancellation to an unidentified current installation',async t=>{
+  const f=await fixture(t,{historyReady:false}),base=`/environments/${f.environment.id}`;
+  await f.call(base+'/submit',{workflow:prompt});
+  const before=await readFile(join(f.dataDir,'comfy','state.json'),'utf8');f.attachExecutionManager({});
+  await assert.rejects(f.call(base+'/cancel',{promptId:'job-1'}),error=>error.code==='execution_owner_unverified'&&/originating installation/.test(error.message));
+  assert.equal(f.deleted,undefined);assert.equal(f.historyRequests,0);
+  assert.equal(await readFile(join(f.dataDir,'comfy','state.json'),'utf8'),before);
+});
+
+test('execution capture returns the authoritative profile instead of caller supplied provenance', async t => {
+  let validate;
+  const canonical={adapterId:'comfy',environmentId:'',registryId:'',identity:'same-installation',profileRevision:'current',profile:{software:{version:'verified'}}};
+  const manager={refresh:async()=>{},selection:()=>({environment:null}),bindingForEnvironment:()=>structuredClone(canonical),
+    assertBinding:value=>{assert.equal(value.identity,canonical.identity);return structuredClone(canonical);}};
+  const f=await fixture(t,{executionManager:manager,captureBindingValidator:value=>{validate=value;}});
+  canonical.environmentId=f.environment.id;canonical.registryId='comfy:'+f.environment.id;
+  const forged={...structuredClone(canonical),profileRevision:'invented',profile:{software:{version:'caller supplied'}}};
+  const captured=await validate(f.environment.id,forged);assert.deepEqual(captured,canonical);assert.notDeepEqual(captured,forged);
+  captured.profile.software.version='mutated';assert.equal((await validate(f.environment.id,forged)).profile.software.version,'verified');
 });
 test('Comfy outputs are scoped to exact history entries and preserve validation errors', async t => {
   const f = await fixture(t), path = `/environments/${f.environment.id}`;

@@ -39,7 +39,7 @@
 
 관찰 구간 기준 약 7배 개선됐다. 같은 파일 묶음을 두 번 처리한 통제 실험은 아니며, 파일 크기·포맷·워크플로 복잡도와 캐시 상태에 따라 속도는 달라진다. 남은 전체 작업의 완료 시간을 보장하는 수치로 사용하지 않는다.
 
-측정 원자료는 `.test-data/gallery-sync-perf-before.json`, `.test-data/gallery-sync-perf-after.json`에 있다. 브라우저에서도 기존 이미지와 워크플로 표시를 유지한 상태로 진행률이 증가하는 것을 확인했다.
+측정 원자료는 `.development/legacy/test-data/gallery-sync-perf-before.json`, `.development/legacy/test-data/gallery-sync-perf-after.json`에 있다. 브라우저에서도 기존 이미지와 워크플로 표시를 유지한 상태로 진행률이 증가하는 것을 확인했다.
 
 ## 검증과 남은 사항
 

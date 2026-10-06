@@ -51,9 +51,9 @@ test('Windows drive and UNC roots use Windows separators without losing the shar
   {sourceId:'drive',folder:'Folder\\Child',count:1},
   {sourceId:'share',folder:'Folder\\Child',count:2},
  ]);
- assert.equal(roots[0].children[0].children[0].fullPath,'D:\\Folder\\Child');
- assert.equal(roots[1].children[0].children[0].fullPath,'\\\\nas\\Media\\Folder\\Child');
- assert.equal(roots[1].children[0].children[0].path,'Folder\\Child');
+ assert.equal(roots.find(root=>root.sourceId==='drive').children[0].children[0].fullPath,'D:\\Folder\\Child');
+ assert.equal(roots.find(root=>root.sourceId==='share').children[0].children[0].fullPath,'\\\\nas\\Media\\Folder\\Child');
+ assert.equal(roots.find(root=>root.sourceId==='share').children[0].children[0].path,'Folder\\Child');
 });
 
 test('POSIX paths preserve backslashes as filename characters rather than splitting them',()=>{
@@ -86,4 +86,39 @@ test('folder construction leaves cached API objects unchanged and sorts sibling 
  const original=structuredClone({sources,folders});
  assert.deepEqual(buildGalleryFolderTree(sources,folders)[0].children.map(node=>node.name),['alpha','zebra']);
  assert.deepEqual({sources,folders},original);
+});
+
+test('Gallery count ordering sorts sibling sets while preserving hierarchy, identities and subtree totals',()=>{
+ const sources=[{id:'z',name:'Library 10',path:'/z',count:8},{id:'a',name:'Library 2',path:'/a',count:8},{id:'b',name:'Archive',path:'/b',count:1}];
+ const folders=[{sourceId:'z',folder:'Branch 10/Leaf',count:2},{sourceId:'z',folder:'Branch 2/Leaf',count:5},{sourceId:'z',folder:'Branch 2/Other',count:1},{sourceId:'a',folder:'Separate',count:8}];
+ const before=structuredClone({sources,folders}),tree=buildGalleryFolderTree(sources,folders,'en','count-desc');
+ assert.deepEqual(tree.map(node=>node.sourceId),['a','z','b']);
+ const z=tree.find(node=>node.sourceId==='z');
+ assert.deepEqual(z.children.map(node=>[node.name,node.count]),[['Branch 2',6],['Branch 10',2]]);
+ assert.deepEqual(z.children[0].children.map(node=>[node.path,node.count]),[['Branch 2/Leaf',5],['Branch 2/Other',1]]);
+ assert.equal(folderTreeKey(z.children[0].children[0].sourceId,z.children[0].children[0].path),'["z","Branch 2/Leaf"]');
+ const ascending=buildGalleryFolderTree(sources,folders,'en','count');
+ assert.deepEqual(ascending.map(node=>node.sourceId),['b','a','z']);
+ assert.deepEqual(ascending.find(node=>node.sourceId==='z').children.map(node=>node.name),['Branch 10','Branch 2']);
+ assert.deepEqual({sources,folders},before);
+});
+
+test('Gallery descendant file timestamps propagate to intermediate folders and registered roots',()=>{
+ const sources=[{id:'first',name:'First',path:'/first',count:4,lastScanAt:'2099-01-01'},{id:'second',name:'Second',path:'/second',count:1},{id:'empty',name:'Empty',path:'/empty',count:0,lastScanAt:'2099-01-01'}];
+ const folders=[
+  {sourceId:'first',folder:'',count:1,latestModified:'2024-01-01',oldestModified:'2024-01-01'},
+  {sourceId:'first',folder:'Parent/Newest',count:2,latestModified:'2026-09-01',oldestModified:'2025-06-01'},
+  {sourceId:'first',folder:'Parent/Oldest',count:1,latestModified:'2025-01-01',oldestModified:'2020-01-01'},
+  {sourceId:'second',folder:'Album',count:1,latestModified:'2026-10-01',oldestModified:'2022-01-01'},
+ ];
+ const before=structuredClone({sources,folders}),recent=buildGalleryFolderTree(sources,folders,'en','recent');
+ assert.deepEqual(recent.map(node=>node.sourceId),['second','first','empty']);
+ const first=recent.find(node=>node.sourceId==='first'),parent=first.children[0];
+ assert.equal(first.latestModified,'2026-09-01');assert.equal(first.oldestModified,'2020-01-01');
+ assert.equal(parent.latestModified,'2026-09-01');assert.equal(parent.oldestModified,'2020-01-01');
+ assert.deepEqual(parent.children.map(node=>node.name),['Newest','Oldest']);
+ const oldest=buildGalleryFolderTree(sources,folders,'en','oldest');
+ assert.deepEqual(oldest.map(node=>node.sourceId),['first','second','empty']);
+ assert.deepEqual(oldest[0].children[0].children.map(node=>node.name),['Oldest','Newest']);
+ assert.deepEqual({sources,folders},before);
 });

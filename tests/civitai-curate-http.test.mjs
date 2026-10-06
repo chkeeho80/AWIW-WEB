@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -25,7 +26,7 @@ test('HTTP Curate returns provisional results before a slow source, then correct
     return Response.json({ items: [{ id: number + 1, username: name, type: 'image', createdAt: new Date(Date.UTC(2026, 8, 24) + number * 1000).toISOString(), meta: { prompt: 'Fixture' } }], metadata: {} });
   };
   const app = await createApp({ dataDir: root, civitaiOptions: { fetchImpl: upstream } });
-  await new Promise(done => app.server.listen(0, '127.0.0.1', done));
+  await listenForFetch(app.server);
   const base = 'http://127.0.0.1:' + app.server.address().port + '/api/civitai/curate/';
   t.after(async () => {
     releaseSlow(); releaseCancel(); await app.close();

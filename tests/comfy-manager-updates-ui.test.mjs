@@ -45,14 +45,15 @@ const node=(id,extra={})=>({id,name:id,path:'/fixture/'+id,head:'a'.repeat(40),g
 const row=(id,availability='available',extra={})=>({id,name:id,installed:'abc123',latest:'def456',availability,state:availability,canReview:availability==='available',reasonCode:availability==='available'?'update_available':'up_to_date',...extra});
 const inventory=()=>({root:'/fixture',core:{version:'0.1.0',head:'a'.repeat(40)},nodes:[node('Node A'),node('Node B'),node('Current node'),node('Local node')],jobs:[],check:{checkedAt:'2026-09-24T00:00:00Z',rows:[row('core','available',{installed:'0.1.0',latest:'0.2.0',state:'excluded',canReview:false,reasonCode:'local_changes',trackedChanges:[' M main.py'],untrackedChanges:['?? personal.bat']}),row('Current node','current'),row('Node B'),row('Local node','unknown',{state:'excluded',canReview:false,reasonCode:'not_git'}),row('Node A')]}});
 async function settle(){for(let i=0;i<10;i++)await tick();}
-function fixture(t,{leaf='updates',chooseFolder,folderPicker}={}){
+function fixture(t,{leaf='updates',chooseFolder,folderPicker,respond={}}={}){
   const original={document:globalThis.document,setInterval:globalThis.setInterval,clearInterval:globalThis.clearInterval,FormData:globalThis.FormData};
-  const f={host:new Element(),calls:[],timers:[],operation:running(),data:inventory(),routes:[],toasts:[]};
+  const f={host:new Element(),calls:[],timers:[],operation:running(),data:inventory(),routes:[],toasts:[],respond};
   globalThis.document={hidden:false,activeElement:null,documentElement:{lang:'en'},querySelector:()=>({})};
   globalThis.FormData=class extends original.FormData { constructor(form){if(form?.testBody){super();for(const [key,value] of Object.entries(form.testBody))this.append(key,value);}else super(form);} };
   globalThis.setInterval=fn=>{f.timers.push(fn);return f.timers.length;};globalThis.clearInterval=()=>{};setLocale('en');
   f.ui=createComfyManager({chooseFolder,folderPicker,navigate:(...route)=>f.routes.push(route),toast:message=>f.toasts.push(message),api:async(path,body)=>{
-    f.calls.push({path,body});const action=path.split('/').at(-1);
+    f.calls.push({path,body});const action=path.split('?')[0].split('/').at(-1);
+    if(f.respond[action])return await f.respond[action](path,body);
     if(action==='management')return structuredClone({...f.data,operation:f.operation});
     if(action==='jobs')return structuredClone({jobs:f.data.jobs,operation:f.operation});
     if(action==='update-check')return structuredClone(f.data.check);
@@ -78,9 +79,9 @@ test('Updates groups actionable nodes first, explains an excluded core update, a
   assert.match(html,/Untracked local files/);assert.match(html,/personal\.bat/);assert.match(html,/Modified tracked source files/);assert.match(html,/main\.py/);
   assert.equal(f.host.querySelector('[data-cm="core-update"]').disabled,true);
   assert.match(html,/Available node updates \(2\)/);assert.ok(html.indexOf('Node B')<html.indexOf('Current node'));
-  assert.match(html,/<details class="cm-update-group"><summary>Other installed nodes \(1\)/);
-  assert.match(html,/<details class="cm-update-group"><summary>Up to date or newer \(1\)/);
-  assert.match(html,/<details class="cm-update-advanced"><summary>Advanced update options/);
+  assert.match(html,/<details class="cm-update-group"[^>]*><summary>Other installed nodes \(1\)/);
+  assert.match(html,/<details class="cm-update-group"[^>]*><summary>Up to date or newer \(1\)/);
+  assert.match(html,/<details class="cm-update-advanced"[^>]*><summary>Advanced update options/);
   assert.equal(f.host.querySelectorAll('[data-cm-target]').length,2);
 });
 
@@ -179,6 +180,114 @@ test('preparing a review has a distinct progress message and genuine failures st
   resolve({id:'plan-1',description:'Ready',warnings:[],commands:[],operation:running()});await settle();
   f.host.click('close-review');f.reviewWait=null;f.reviewError='A selected package changed after the check';f.host.click('batch-update');await settle();
   assert.match(f.host.innerHTML,/role="alert">A selected package changed after the check/);
+});
+
+const deferred=()=>{let resolve,reject;const promise=new Promise((done,fail)=>{resolve=done;reject=fail;});return {promise,resolve,reject};};
+
+test('initial Updates inventory failure keeps Refresh available and retries on the same screen',async t=>{
+  const f=fixture(t,{respond:{management:async()=>{throw new Error('Inventory temporarily unavailable');}}});await settle();
+  assert.match(f.host.innerHTML,/role="alert">Inventory temporarily unavailable/);
+  assert.equal(f.host.querySelector('[data-cm="refresh"]').disabled,false);
+  assert.doesNotMatch(f.host.innerHTML,/role="status"/,'a failed read is not presented as still loading');
+  delete f.respond.management;f.host.click('refresh');await settle();
+  assert.match(f.host.innerHTML,/Available node updates \(2\)/);
+  assert.doesNotMatch(f.host.innerHTML,/Inventory temporarily unavailable/);
+  assert.equal(f.calls.filter(call=>call.path.includes('/management?')).length,2);
+});
+
+test('inventory and status polling request compact completed records without changing action routes',async t=>{
+  const f=fixture(t);await settle();await f.timers[0]();
+  assert.ok(f.calls.some(call=>call.path==='/environments/fixture/management?includeCompletedOutput=0'));
+  assert.ok(f.calls.some(call=>call.path==='/environments/fixture/jobs?includeCompletedOutput=0'));
+  f.host.click('select-updates');f.host.click('batch-update');await settle();
+  assert.ok(f.calls.some(call=>call.path==='/environments/fixture/review'));
+});
+
+test('an older status poll cannot replace newer Refresh and Review readiness',async t=>{
+  const f=fixture(t);await settle();const pending=deferred();f.respond.jobs=()=>pending.promise;
+  const poll=f.timers[0]();f.operation=stopped();f.host.click('refresh');await settle();
+  f.host.click('select-updates');f.host.click('batch-update');await settle();
+  const dialog=f.host.querySelector('dialog');assert.equal(f.host.querySelector('[data-cm="apply"]').disabled,false);
+  pending.resolve({jobs:[],operation:running()});await poll;await settle();
+  assert.equal(f.host.querySelector('dialog'),dialog);
+  assert.equal(f.host.querySelector('[data-cm="apply"]').disabled,false);
+  assert.doesNotMatch(f.host.querySelector('[data-cm-readiness]').innerHTML,/stop ComfyUI/);
+});
+
+test('an older status poll cannot regress an applied operation or unlock its busy environment',async t=>{
+  const f=fixture(t);await settle();f.operation=stopped();f.host.click('refresh');await settle();
+  f.host.click('select-updates');f.host.click('batch-update');await settle();
+  const pending=deferred();f.respond.jobs=()=>pending.promise;const poll=f.timers[0]();
+  f.applyJob={id:'new-operation',kind:'nodes-update',name:'New operation',status:'running',canCancel:true,output:'new output'};
+  f.operation={...stopped(),canApply:false,canReview:false,blocker:{kind:'management'}};
+  f.host.click('apply');await settle();
+  assert.match(f.host.innerHTML,/New operation/);assert.equal(f.host.querySelector('[data-cm="select-updates"]').disabled,true);
+  pending.resolve({jobs:[],operation:stopped()});await poll;await settle();
+  assert.equal(f.host.querySelector('[data-cm="select-updates"]').disabled,true);
+  assert.match(f.host.querySelector('.cm-jobs-host').cmJobsMarkup,/New operation/);
+  assert.equal(f.calls.filter(call=>call.path.endsWith('/apply')).length,1);
+});
+
+test('an older status poll cannot undo cancellation confirmed by an explicit action',async t=>{
+  const f=fixture(t);await settle();
+  f.data.jobs=[{id:'cancel-me',kind:'nodes-update',name:'Current update',status:'running',canCancel:true,output:'running output'}];
+  f.host.click('refresh');await settle();const old=structuredClone(f.data.jobs),pending=deferred();let reads=0;
+  f.respond.jobs=()=>++reads===1?pending.promise:structuredClone({jobs:f.data.jobs,operation:stopped()});
+  const poll=f.timers[0]();f.host.click('cancel-job');await settle();
+  assert.match(f.host.innerHTML,/Canceled/);assert.equal(f.host.querySelector('[data-cm="cancel-job"]'),null);
+  pending.resolve({jobs:old,operation:running()});await poll;await settle();
+  assert.match(f.host.querySelector('.cm-jobs-host').cmJobsMarkup,/Canceled/);
+  assert.doesNotMatch(f.host.querySelector('.cm-jobs-host').cmJobsMarkup,/data-cm="cancel-job"|running output/);
+});
+
+test('a failed completion inventory refresh retries despite an unchanged terminal job status',async t=>{
+  const f=fixture(t);await settle();
+  f.data.jobs=[{id:'completed-operation',kind:'nodes-update',name:'Finished update',status:'running',output:''}];
+  f.host.click('refresh');await settle();
+  f.data.jobs[0].status='complete';f.respond.management=async()=>{throw new Error('Temporary inventory failure');};
+  await f.timers[0]();await settle();
+  assert.match(f.host.querySelector('.cm-jobs-host').cmJobsMarkup,/Complete/,'the result remains visible even if inventory fails');
+  const requests=f.calls.filter(call=>call.path.includes('/management?')).length;
+  f.data.check.rows=f.data.check.rows.map(row=>({...row,state:'current',availability:'current',canReview:false}));
+  delete f.respond.management;await f.timers[0]();await settle();
+  assert.equal(f.calls.filter(call=>call.path.includes('/management?')).length,requests+1);
+  assert.equal(f.host.querySelector('[data-cm="select-updates"]').disabled,true);
+  assert.match(f.host.innerHTML,/Available node updates \(0\)/);
+  await f.timers[0]();assert.equal(f.calls.filter(call=>call.path.includes('/management?')).length,requests+1,'successful inventory clears the pending retry');
+});
+
+test('a delayed completion inventory read cannot replace a newer explicit Refresh',async t=>{
+  const f=fixture(t);await settle();
+  f.data.jobs=[{id:'finished',kind:'nodes-update',name:'Finished update',status:'running',output:''}];
+  f.host.click('refresh');await settle();f.data.jobs[0].status='complete';
+  const old=structuredClone({...f.data,operation:running()}),pending=deferred();f.respond.management=()=>pending.promise;
+  const poll=f.timers[0]();await settle();
+  f.data.check.rows=f.data.check.rows.map(row=>({...row,state:'current',availability:'current',canReview:false}));
+  f.operation=stopped();delete f.respond.management;f.host.click('refresh');await settle();
+  assert.match(f.host.innerHTML,/Available node updates \(0\)/);
+  pending.resolve(old);await poll;await settle();
+  assert.match(f.host.innerHTML,/Available node updates \(0\)/);
+  assert.doesNotMatch(f.host.innerHTML,/stop ComfyUI in Launcher/);
+});
+
+test('a pending completion refresh is deferred while review is open and resumes after closing it',async t=>{
+  const f=fixture(t);await settle();f.host.click('select-updates');f.host.click('batch-update');await settle();
+  f.data.jobs=[{id:'elsewhere',kind:'node-disable',name:'Other completed action',status:'complete',output:''}];
+  const before=f.calls.filter(call=>call.path.includes('/management?')).length;
+  await f.timers[0]();await settle();assert.ok(f.host.querySelector('dialog'));
+  assert.equal(f.calls.filter(call=>call.path.includes('/management?')).length,before);
+  f.host.click('close-review');await f.timers[0]();await settle();
+  assert.equal(f.calls.filter(call=>call.path.includes('/management?')).length,before+1);
+});
+
+test('old environment polling and inventory retries cannot change the newly mounted environment',async t=>{
+  const f=fixture(t);await settle();const pending=deferred();f.respond.jobs=()=>pending.promise;const poll=f.timers[0]();
+  f.data.check.rows=[];f.operation=stopped();delete f.respond.jobs;f.ui.mount(f.host,{environmentId:'new-environment',leaf:'updates'});await settle();
+  const before=f.calls.length;
+  pending.resolve({jobs:[{id:'old-job',kind:'nodes-update',name:'Wrong environment',status:'complete'}],operation:running()});await poll;await settle();
+  assert.equal(f.calls.length,before,'an old completion must not queue a new environment inventory load');
+  assert.doesNotMatch(f.host.innerHTML,/Wrong environment|stop ComfyUI in Launcher/);
+  assert.match(f.host.innerHTML,/Available node updates \(0\)/);
 });
 
 test('Korean local-file and runtime guidance is complete and Custom Nodes retains its existing controls',async t=>{

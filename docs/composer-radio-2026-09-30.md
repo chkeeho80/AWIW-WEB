@@ -1,5 +1,7 @@
 # Radio Drama 1차 구현 · 2026-09-30
 
+기본 화면 구성과 대본 작성 지침의 최신 개선은 [2026-10-03 쉬운 작성 흐름](radio-composer-simple-flow-2026-10-03.md)에 정리했다. 아래 실행 결과와 서버 상태는 당시의 검증 기록이다.
+
 Composer → Radio Drama (`#composer/radio`)에서 줄거리, 배역, 대사를 편집하고 로컬 음성 모델로 오디오를 만든다. 줄거리 예시는 미리 작성한 예시로 표시한다. AI 대본은 기존 Prompt/Music 글쓰기 런타임을 공유하며 사용자가 읽고 적용해야 편집 대사로 들어간다. 배역·줄거리·대사가 바뀌면 이전 제안을 적용하기 전에 교체 여부를 확인하며, 적용 직후 되돌리기를 지원한다.
 
 배역을 먼저 등록하면 AI도 그 인물만 사용한다. 각 대사의 순서, 배역, 문장, 뒤에 쉬는 시간(0–5초)을 편집할 수 있다. 최대 8배역·60대사·대사당 1,000자·전체 12,000자이며, 음성 출력은 한 편당 10분까지 지원한다. AI의 작성 길이는 참고 목표이고 실제 오디오를 그 시간에 잘라내는 옵션이 아니다. 긴 이야기는 편으로 나눈다.
@@ -43,10 +45,10 @@ Composer → Radio Drama (`#composer/radio`)에서 줄거리, 배역, 대사를 
 
 실제 한국어 두 배역·세 대사에 배경 오디오를 반복 혼합하여 15.16초, 24kHz, 모노 FLAC을 저장했다. Native Comfy 생성은 약 46초였고 출력 파일·브라우저 구간 재생(HTTP 206)·메타데이터 복원을 확인했다. 별도의 사용자 드래프트와 데이터베이스에서 로컬 AI 대본 추천·명시적 적용과 브라우저 화면을 검증했다. 음성 품질, 긴 대본의 연기 일관성은 사용하며 추가 확인할 부분이다.
 
-자동 검사는 Radio UI·AI HTTP·워크플로 컴파일·등록 자산 사본·출력 보존·취소·메모리 가드·갤러리 메타데이터·기록 이동과 기존 Music 동작을 확인한다. 실제 한국어 생성 결과는 `.tmp/radio-native-result.flac`에 보관했다.
+자동 검사는 Radio UI·AI HTTP·워크플로 컴파일·등록 자산 사본·출력 보존·취소·메모리 가드·갤러리 메타데이터·기록 이동과 기존 Music 동작을 확인한다. 실제 한국어 생성 결과는 `.development/legacy/tmp/radio-native-result.flac`에 보관했다.
 
-현재 AWIW 서버에 적용한 뒤 두 배역·두 대사를 다시 생성했다. 7.6초 FLAC을 약 32.5초에 저장했고, 출력 폴더는 `D:\Output_Backup\AWIW\Radio\2026-09-30`, 파일은 `Radio_00002.flac`이다. 제목·배역·대본이 실제 파일에서 복원되고 HTTP 206 구간 재생이 제공된다. `.tmp/radio-production-result.flac`와 `.tmp/radio-composer-proof.jpg`에 결과와 1920×1080 화면 증빙을 보관했다. 현재 서버와 MyComfyUI는 실행 중이며 생성 대기열은 비어 있다.
+현재 AWIW 서버에 적용한 뒤 두 배역·두 대사를 다시 생성했다. 7.6초 FLAC을 약 32.5초에 저장했고, 출력 폴더는 `D:\Output_Backup\AWIW\Radio\2026-09-30`, 파일은 `Radio_00002.flac`이다. 제목·배역·대본이 실제 파일에서 복원되고 HTTP 206 구간 재생이 제공된다. `.development/legacy/tmp/radio-production-result.flac`와 `.development/legacy/tmp/radio-composer-proof.jpg`에 결과와 1920×1080 화면 증빙을 보관했다. 현재 서버와 MyComfyUI는 실행 중이며 생성 대기열은 비어 있다.
 
-AI 보조 확장에서는 관련 자동 검사 129개를 통과했다. 별도 로컬 서버에서 Qwen3 8B로 이야기 후보 3개, 한 줄 다듬기, 연기 지시 제안을 실제 실행하고 적용·되돌리기를 확인했다. Gemma 4 E4B로 대본 3개를 작성하고 두 번째 후보의 대사가 정확히 편집란에 들어가는지, 목소리가 유지되고 되돌리기가 작동하는지도 확인했다. 연기 제안이 매번 쉼을 변경하거나 대본의 모든 의미상 모순을 없애는 것은 보장하지 않는다. 결과는 `.tmp/radio-ideas-ui-live.json`, `.tmp/radio-polish-ui-live.json`, `.tmp/radio-performance-ui-live.json`, `.tmp/radio-scripts-gemma-ui-live.json`, 화면은 `.tmp/radio-assistance-proof.png`에 보관한다. 이번 변경에서는 음성 생성 노드나 음성 모델을 추가하지 않았다.
+AI 보조 확장에서는 관련 자동 검사 129개를 통과했다. 별도 로컬 서버에서 Qwen3 8B로 이야기 후보 3개, 한 줄 다듬기, 연기 지시 제안을 실제 실행하고 적용·되돌리기를 확인했다. Gemma 4 E4B로 대본 3개를 작성하고 두 번째 후보의 대사가 정확히 편집란에 들어가는지, 목소리가 유지되고 되돌리기가 작동하는지도 확인했다. 연기 제안이 매번 쉼을 변경하거나 대본의 모든 의미상 모순을 없애는 것은 보장하지 않는다. 결과는 `.development/legacy/tmp/radio-ideas-ui-live.json`, `.development/legacy/tmp/radio-polish-ui-live.json`, `.development/legacy/tmp/radio-performance-ui-live.json`, `.development/legacy/tmp/radio-scripts-gemma-ui-live.json`, 화면은 `.development/legacy/tmp/radio-assistance-proof.png`에 보관한다. 이번 변경에서는 음성 생성 노드나 음성 모델을 추가하지 않았다.
 
-대사 작성 흐름 개선에서는 Radio UI 37개와 AI HTTP 31개, 총 68개 검사를 통과했다. 별도 로컬 서버의 Gemma 4 E4B로 이야기 후보를 선택한 뒤 그 제목·줄거리·배역이 대본 요청에 그대로 전달되는지 확인했다. 대본 두 번째 후보의 실제 9대사가 적용되고 목소리가 유지되며 생성 버튼이 활성화되는 것을 브라우저에서 검증했다. 음성 생성은 자동으로 시작하지 않았다. 결과는 .tmp/radio-dialogue-flow-live.json, 화면은 .tmp/radio-dialogue-flow-proof.png에 보관한다. 이 개선은 프런트엔드 변경이므로 서버 재시작 없이 새로고침하면 적용된다.
+대사 작성 흐름 개선에서는 Radio UI 37개와 AI HTTP 31개, 총 68개 검사를 통과했다. 별도 로컬 서버의 Gemma 4 E4B로 이야기 후보를 선택한 뒤 그 제목·줄거리·배역이 대본 요청에 그대로 전달되는지 확인했다. 대본 두 번째 후보의 실제 9대사가 적용되고 목소리가 유지되며 생성 버튼이 활성화되는 것을 브라우저에서 검증했다. 음성 생성은 자동으로 시작하지 않았다. 결과는 .development/legacy/tmp/radio-dialogue-flow-live.json, 화면은 .development/legacy/tmp/radio-dialogue-flow-proof.png에 보관한다. 이 개선은 프런트엔드 변경이므로 서버 재시작 없이 새로고침하면 적용된다.

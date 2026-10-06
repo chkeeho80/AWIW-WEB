@@ -52,6 +52,54 @@ test('failed continuation remains retryable after parallel work without skipping
   const second = await f.call('query', { rules, limit: 1, cursor: first.nextCursor }); assert.deepEqual(second.items.map(item => item.id), [3]);
 });
 
+test('offline first-page fallback respects the requested limit without changing cached pages or cursor page sizes', async t => {
+  let offline = false;
+  const f = await fixture(t, () => {
+    if (offline) throw Object.assign(new Error('fixture offline'), { statusCode: 503 });
+    return { items: [6, 5, 4, 3, 2, 1].map(image), metadata: {} };
+  });
+  const feed = await f.call('feeds', { name: 'Cached feed', rules: { sort: 'Newest' } });
+  const first = await f.call('query', { feedId: feed.id, limit: 3 });
+  assert.deepEqual(first.items.map(item => item.id), [6, 5, 4]);
+  assert.ok(first.nextCursor);
+  offline = true;
+  const stale = await f.call('query', { feedId: feed.id, limit: 1, refresh: true });
+  assert.equal(stale.stale, true); assert.equal(stale.nextCursor, null);
+  assert.deepEqual(stale.items.map(item => item.id), [6]);
+  assert.equal((await f.call(`feeds/${feed.id}/cache`)).result.items.length, 3);
+  const second = await f.call('query', { feedId: feed.id, limit: 2, cursor: first.nextCursor });
+  assert.deepEqual(second.items.map(item => item.id), [3, 2]);
+  assert.equal(f.calls.length, 2, 'Continuation uses its retained buffer, independent of first-page fallback.');
+});
+
+test('direct cancellation leaves the original cursor retryable and never substitutes cached results', async t => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'awiw-query-cancel-'));
+  let waiting = false, blocked = false, cache = null;
+  const feed = { id: 'feed', revision: 1, rules: normalizeCurateRules({ sort: 'Newest' }), mature: false };
+  const engine = await createCurateQueries({ dataDir,
+    client: { async request(path, { signal }) {
+      if (new URL(path, 'https://civitai.com').searchParams.has('cursor')) {
+        if (waiting) { blocked = true; return abortable(signal); }
+        return { items: [image(2), image(1)], metadata: {} };
+      }
+      return { items: [image(4), image(3)], metadata: { nextCursor: 'next' } };
+    } }, normalizeRules: normalizeCurateRules, image: raw => ({ ...raw, reasons: [] }),
+    getFeed: () => feed, getCache: () => cache, saveCache: async (_, value) => { cache = value; },
+  });
+  t.after(async () => { await engine.close(); await rm(dataDir, { recursive: true, force: true }); });
+  const first = await engine.query({ feedId: feed.id, limit: 1 });
+  assert.deepEqual(first.items.map(item => item.id), [4]);
+  waiting = true;
+  const controller = new AbortController();
+  const pending = engine.query({ feedId: feed.id, limit: 2, cursor: first.nextCursor }, { signal: controller.signal });
+  const rejected = assert.rejects(pending, { statusCode: 499 });
+  await until(() => blocked); controller.abort(); await rejected;
+  waiting = false;
+  const retried = await engine.query({ feedId: feed.id, limit: 2, cursor: first.nextCursor });
+  assert.deepEqual(retried.items.map(item => item.id), [3, 2]);
+  assert.deepEqual(cache.result.items.map(item => item.id), [4]);
+});
+
 test('background jobs expose provisional data, support shared-request cancellation, and finish without provisional cursors', async t => {
   let release;
   const f = await fixture(t, (url, { signal }) => url.searchParams.get('username') === 'fast' ? { items: [image(1)], metadata: {} } : Promise.race([new Promise(resolve => { release = () => resolve({ items: [image(2)], metadata: {} }); }), abortable(signal)]));

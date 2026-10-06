@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -53,7 +54,7 @@ async function fixture(t) {
     }));
     return id;
   }
-  await new Promise(done => app.server.listen(0, '127.0.0.1', done));
+  await listenForFetch(app.server);
   const url = 'http://127.0.0.1:' + app.server.address().port;
   return { app, db, dataDir, all, sources, model, match, get calls() { return calls; }, async request(query = '') {
     const response = await fetch(url + '/api/models?' + query);

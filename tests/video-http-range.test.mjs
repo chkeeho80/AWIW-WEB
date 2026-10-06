@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import {mkdtemp,rm,writeFile,open,mkdir,readFile} from 'node:fs/promises';
 import {get} from 'node:http';
@@ -18,7 +19,7 @@ test('Gallery clip previews cross the real server boundary with range, environme
  const source=await app.gallery.addSource(folder,{watch:false});await app.gallery.waitForScans();
  const asset=app.gallery.listImages({sourceId:source.id,mediaType:'video'}).items[0];assert.ok(asset);
  const resolved=await createComfyVideoAssetResolver({gallery:app.gallery}).resolve(asset.id);
- await new Promise(done=>app.server.listen(0,'127.0.0.1',done));const base='http://127.0.0.1:'+app.server.address().port;
+ await listenForFetch(app.server);const base='http://127.0.0.1:'+app.server.address().port;
  const route=`/api/comfy/environments/${env.id}/video/project-sources/asset/${asset.id}/file`,url=base+route+'?revision='+resolved.revision;
  const range=await fetch(url,{headers:{Range:'bytes=0-6'}});assert.equal(range.status,206);assert.equal(range.headers.get('content-type'),'video/mp4');assert.deepEqual(Buffer.from(await range.arrayBuffer()),bytes.subarray(0,7));
  const head=await fetch(url,{method:'HEAD'});assert.equal(head.status,200);assert.equal(head.headers.get('content-length'),String(bytes.length));
@@ -46,7 +47,7 @@ test('cached Civitai video supports browser seeking, HEAD, range fallback and ca
   let remoteCalls=0;
   const app=await createApp({dataDir,civitaiOptions:{fetchImpl:async()=>{remoteCalls++;return new Response(bytes,{headers:{'Content-Type':'video/mp4'}});}}});
   t.after(async()=>{await app.close();const target=resolve(dataDir);assert.ok(target.startsWith(resolve(tmpdir())+sep)&&target.includes('awiw-video-http-'));await rm(target,{recursive:true,force:true});});
-  await new Promise(done=>app.server.listen(0,'127.0.0.1',done));
+  await listenForFetch(app.server);
   const base='http://127.0.0.1:'+app.server.address().port;
   const version=app.civitai.storeVersion({id:81,modelId:80,images:[{type:'video',url:'https://image.civitai.com/range-fixture.mp4',width:200,height:300}],files:[]});
   const url=base+version.images[0].videoUrl;
@@ -69,7 +70,7 @@ test('HTTP preview disconnects explicitly close handles before media delivery, d
   await writeFile(path,Buffer.alloc(4*1024*1024,0x37));
   const app=await createApp({dataDir,civitaiOptions:{fetchImpl:()=>{throw Error('This test must not use a remote connection.');}}});
   t.after(async()=>{await app.close();const target=resolve(dataDir);assert.ok(target.startsWith(resolve(tmpdir())+sep)&&target.includes('awiw-video-abort-'));await rm(target,{recursive:true,force:true});});
-  await new Promise(done=>app.server.listen(0,'127.0.0.1',done));const base='http://127.0.0.1:'+app.server.address().port;
+  await listenForFetch(app.server);const base='http://127.0.0.1:'+app.server.address().port;
   const original=app.civitai.handle;
   const waitClosed=async handle=>{for(let i=0;i<100&&handle.fd!==-1;i++)await pause(5);assert.equal(handle.fd,-1,'The HTTP request must close the FileHandle without relying on garbage collection.');};
   for(const stage of ['media','stat','stream']){

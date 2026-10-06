@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -34,7 +35,7 @@ async function fixture(t, { http = false } = {}) {
   const library = app?.library || await createLibrary({ dataDir });
   let actions, url;
   if (app) {
-    await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+    await listenForFetch(app.server);
     url = `http://127.0.0.1:${app.server.address().port}`;
   }
   t.after(async () => {

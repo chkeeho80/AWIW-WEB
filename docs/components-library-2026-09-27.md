@@ -14,7 +14,7 @@ Implemented `Assets > Components` for VAE, text encoders, CLIP Vision, ControlNe
 
 ## Verification
 
-- Full suite: 2,212 tests, 2,210 passed, 2 skipped, 0 failed (`.tmp/components-full-tests-final.log`). An existing timing-dependent console ownership test was made deterministic with an explicit fixture release barrier.
+- Full suite: 2,212 tests, 2,210 passed, 2 skipped, 0 failed (`.development/legacy/tmp/components-full-tests-final.log`). An existing timing-dependent console ownership test was made deterministic with an explicit fixture release barrier.
 - Isolated backend tests exercise actual files, scanning, hashing, cached proof reuse, changed-file invalidation, registration reuse, and pause/resume.
 - Live browser: Comfy already registered and stopped; Components appeared automatically. Discovery displayed both `C:\ComfyUI\models` and `D:\models` supporting folders. Hide reduced Assets navigation to Models/Gallery; automatic was restored and Components returned.
 - Live user folders were discovered but not registered or scanned automatically. Current Components library is empty until the user chooses folders and starts scanning.
@@ -43,6 +43,25 @@ The Components screen reads idle registered libraries every 15 seconds and activ
 
 Regression verification includes an actual filesystem rename between two registered, watched component folders through `createApp`. Before the fix, the destination stayed available with an idle hash; afterward its SHA256 matched the original file's bytes without a second manual preparation request, while the original record became missing. The focused Components, video UI and shared DOM run passed 74 tests at this checkpoint. Production diagnosis found four available files with idle hashes after the earlier 76-file preparation had completed; live catch-up verification is pending application.
 
-Final focused verification passed 125 tests, including startup catch-up without rescanning, pause/restart/resume, newly queued file revisions, obsolete removed records/sources, failure retry boundaries, SHA priority, supplementary hashing and Model Hub inventory. Log: `.tmp/video-components-final-tests.log`. The pending production file identities were recorded in `.tmp/components-pending-before-fix.json` for comparison after application.
+Final focused verification passed 125 tests, including startup catch-up without rescanning, pause/restart/resume, newly queued file revisions, obsolete removed records/sources, failure retry boundaries, SHA priority, supplementary hashing and Model Hub inventory. Log: `.development/legacy/tmp/video-components-final-tests.log`. The pending production file identities were recorded in `.development/legacy/tmp/components-pending-before-fix.json` for comparison after application.
 
-After the user restarted AWIW, automatic catch-up computed all four missing SHA256 values with zero failures: Gemma 3 12B FP8 text encoder, LTX23 video VAE, LTX23 audio VAE and Wan 2.1 VAE at their new C: locations. No manual hash-start request was needed. The visible Components page updated to Preparation complete, 4/4 files and Fingerprint ready without another refresh. ComfyUI was restored with the saved MyComfyUI preset. Evidence: `.tmp/components-move-hashes-applied-proof.json` and `.tmp/components-hashes-recovered.png`. Original files and missing-file records were not deleted.
+After the user restarted AWIW, automatic catch-up computed all four missing SHA256 values with zero failures: Gemma 3 12B FP8 text encoder, LTX23 video VAE, LTX23 audio VAE and Wan 2.1 VAE at their new C: locations. No manual hash-start request was needed. The visible Components page updated to Preparation complete, 4/4 files and Fingerprint ready without another refresh. ComfyUI was restored with the saved MyComfyUI preset. Evidence: `.development/legacy/tmp/components-move-hashes-applied-proof.json` and `.development/legacy/tmp/components-hashes-recovered.png`. Original files and missing-file records were not deleted.
+
+
+## Components screen cleanup (2026-10-03)
+
+The library now separates type navigation, a compact file list and the selected file inspector. Selecting a row stays in Components; the inspector offers the existing full asset detail and reviewed file-management actions. Full filenames, paths and SHA256 appear once in the inspector rather than repeatedly across every row.
+
+Folder choices display their full paths, distinguishing identical folder names on different drives. A single registered folder or ComfyUI environment uses a static label. Status and name/date sorting use the existing bounded query API. Type counts reflect the search/folder scope; the file count reflects the selected type/status. Missing files remain visible and retain any previously recorded fingerprint with an access/verification caveat.
+
+Folder registration opens in a modal, keeping the library in place. Folder discovery remains read-only, and registration/hashing still require an explicit action. Opening a filter or native folder picker postpones quiet refresh; IME composition, focus, selection and scroll preservation remain intact. Explicit filters and pagination reset only the file list scroll.
+
+Presentation is isolated in `src/components-browser.js`; `src/components.js` retains requests and action ownership. `GET /api/components` now requests the existing summary projection, while full detail still returns inspection metadata. The current 60-item page decreased from 185,532 to 141,861 response bytes without changing the 79 library records or their hashes.
+
+Verification:
+
+- Combined Components backend, watcher, UI and common choice-picker checks: 51 passed, zero failed.
+- Live 1920x1080: three columns, page controls visible, no outer/horizontal overflow. 3840x2160: workspace width capped at 1900px. 1280x720: inspector moves below the list; filters remain usable.
+- Live type filtering, missing-file filtering, sort, pagination, keyboard selection, full detail/back, reviewed file dialog, folder modal/Escape and single-environment display checked. No production registration, hashing or file changes were triggered.
+- Restart applied the summary route; AWIW is running and ComfyUI is ready with the original MyComfyUI preset and an empty queue.
+- Screenshots and runtime proof: `.development/legacy/tmp/components-cleanup/` (before, after, missing file, folder dialog, 4K, narrow viewport, validation JSON).

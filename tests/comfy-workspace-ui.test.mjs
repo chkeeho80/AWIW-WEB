@@ -130,6 +130,34 @@ test('reload timeout exposes a retry without destroying the workflow iframe',asy
   assert.equal(f.b.anchor.children[0].children[0],f.frame);await f.click('reload');assert.ok(f.dialog()?.open);await f.click('cancel-reload');
 });
 
+test('an unconfirmed reload restores existing canvas integrations, then accepts only a newly ready document',async t=>{
+  const oldWindow=globalThis.window,listeners=new Set(),posts=[];
+  const scope={addEventListener(type,fn){if(type==='message')listeners.add(fn);},removeEventListener(type,fn){if(type==='message')listeners.delete(fn);}};
+  globalThis.window=scope;t.after(()=>{globalThis.window=oldWindow;});
+  const f=await reloadFixture(t);
+  f.frame.contentWindow={postMessage(message,origin){posts.push({message,origin});}};
+  const send=data=>{const event={source:f.frame.contentWindow,origin:new URL(env.url).origin,data:{channel:'awiw-comfy-workflow-import',version:1,...data}};for(const fn of [...listeners])fn(event);};
+  send({type:'ready',sessionId:'old'});
+  await f.click('reload');await f.click('confirm-reload');
+  const baselineProbe=posts.filter(post=>post.message.channel==='awiw-comfy-workflow-import'&&post.message.type==='discover').at(-1);
+  assert.ok(baselineProbe);send({type:'result',requestId:baselineProbe.message.requestId,ok:true,data:{sessionId:'old',formats:['comfy-ui']}});
+  assert.equal(f.frame.listeners.get('load').size,1,'only the read-only reload controller remains attached');
+  send({type:'ready',sessionId:'old'});f.b.interval(10000);await tick();assert.match(f.status(),/reloading/i);
+  f.b.expire();await tick();
+  const existingProbe=posts.filter(post=>post.message.channel==='awiw-comfy-workflow-import'&&post.message.type==='discover').at(-1);
+  assert.ok(existingProbe);send({type:'result',requestId:existingProbe.message.requestId,ok:true,data:{sessionId:'old',formats:['comfy-ui']}});
+  assert.equal(f.host.querySelector('[data-canvas-status]').dataset.state,'reloadUnconfirmed');
+  assert.ok(f.frame.listeners.get('load').size>=6,'timeout reattaches integrations to the retained canvas');
+  assert.equal(f.host.querySelector('[data-canvas="reload"]').disabled,false);
+  assert.equal(f.toasts.some(value=>value==='Canvas reloaded.'),false);
+  send({type:'ready',sessionId:'new'});
+  const probe=posts.filter(post=>post.message.channel==='awiw-comfy-workflow-import'&&post.message.type==='discover').at(-1);
+  assert.ok(probe);send({type:'result',requestId:probe.message.requestId,ok:true,data:{sessionId:'new',formats:['comfy-ui']}});
+  assert.equal(f.status(),'Connected');assert.equal(f.toasts.filter(value=>value==='Canvas reloaded.').length,1);
+  assert.equal(f.frame.navigations.length,2);assert.equal(f.b.anchor.children[0].children[0],f.frame);
+  assert.ok(posts.every(post=>['discover','subscribe','unsubscribe'].includes(post.message.type)),'reload never sends a mutating workflow command');
+});
+
 test('a pending reload survives route navigation without a hidden environment changing current status',async t=>{
   const f=await reloadFixture(t);await f.click('reload');await f.click('confirm-reload');const url=f.frame.src;
   f.workspace.unmount();assert.equal(f.b.anchor.children[0].children[0],f.frame);

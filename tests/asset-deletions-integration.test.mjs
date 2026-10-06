@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -22,7 +23,7 @@ async function fixture(t){
   const originalFetch=globalThis.fetch,external=[];const rejectExternal=async url=>{external.push(String(url));throw new Error('No external requests are allowed in deletion integration tests.');};globalThis.fetch=rejectExternal;
   let app;
   t.after(async()=>{try{await app?.close();}finally{globalThis.fetch=originalFetch;const relative=path.relative(path.resolve(tmpdir()),path.resolve(root));assert.ok(relative&&!relative.startsWith('..')&&!path.isAbsolute(relative)&&path.basename(root).startsWith('awiw-delete-http-'));await fs.rm(root,{recursive:true,force:true});}});
-  app=await createApp({dataDir,civitaiOptions:{fetchImpl:rejectExternal}});await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));const base=`http://127.0.0.1:${app.server.address().port}`;
+  app=await createApp({dataDir,civitaiOptions:{fetchImpl:rejectExternal}});await listenForFetch(app.server);const base=`http://127.0.0.1:${app.server.address().port}`;
   const request=async(route,{method='GET',body,guard=true,origin}={})=>{const mutation=method!=='GET',response=await originalFetch(base+route,{method,headers:{...(mutation?{'Content-Type':'application/json',...(guard?{'X-AWIW-Request':'1'}:{})}:{}),...(origin?{Origin:origin}:{})},...(mutation?{body:JSON.stringify(body||{})}:{})});return{status:response.status,data:await response.json()};};
   const modelSource=await app.library.addSource(models);await app.modelActions.handle({method:'PUT',path:'/api/model-actions/watch',body:{sourceId:modelSource.id,enabled:false}});await app.library.scanSource(modelSource.id);await until(()=>app.library.listSources().find(s=>s.id===modelSource.id),s=>s.status==='ready'&&!app.library.isSourceBusy(s.id));
   await app.gallery.addSource(gallery);await app.gallery.waitForPreparation();const model=app.library.listModels({q:'Owned'}).items[0],galleryImage=app.gallery.listImages().items[0];

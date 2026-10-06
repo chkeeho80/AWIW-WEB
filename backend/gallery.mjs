@@ -1,12 +1,18 @@
-import { DatabaseSync } from 'node:sqlite';
+import { openGalleryDatabase } from './gallery-schema.mjs';
 import { promises as fs, constants, watch as watchDirectory } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { managedComfyPaths, managedComfyOutputDirectory } from './comfy-managed-paths.mjs';
 import { randomUUID,createHash } from 'node:crypto';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
-import { GALLERY_METADATA_REVISION,GALLERY_EXIF_METADATA_REVISION,GALLERY_AUDIO_METADATA_REVISION,galleryMetadataRevision,normalizeCachedGeneration,generationModelReferences } from './gallery-metadata.mjs';
+import { GALLERY_METADATA_REVISION,galleryMetadataRevision,galleryMetadataRevisionSql,normalizeCachedGeneration,generationModelReferences } from './gallery-metadata.mjs';
+import { encodeGalleryMetadata, decodeGalleryMetadata } from './gallery-metadata-codec.mjs';
 import { filterGenerationModelRelations } from './gallery-model-relations.mjs';
 import { createImageMetadataReader } from './gallery-metadata-reader.mjs';
-import { createGallerySearch,normalizeSearch } from './gallery-search.mjs';
+import { createGallerySearch } from './gallery-search.mjs';
+import { normalizeGalleryTags } from './gallery-tags.mjs';
+import { createGalleryQueries, galleryMediaScope as mediaScope } from './gallery-queries.mjs';
+import { galleryAssetSummary as dto, workflowPresence } from './gallery-records.mjs';
 import { createGalleryPresence } from './gallery-presence.mjs';
 import { createGalleryRelationsIndex } from './gallery-relations-index.mjs';
 import { createGalleryModelLinks } from './gallery-model-links.mjs';
@@ -15,17 +21,10 @@ import { registerSourceBatch } from './source-registration.mjs';
 import { createGalleryPreparationIssues } from './gallery-preparation-issues.mjs';
 import { createGalleryThumbnailRenderer } from './gallery-thumbnail.mjs';
 import { createGalleryVideoProcessor } from './gallery-video.mjs';
-import {AUDIO_FORMATS,AUDIO_MIME,isAudio,audioThumbnail} from './gallery-audio.mjs';
+import {AUDIO_MIME,isAudio,audioThumbnail} from './gallery-audio.mjs';
+import { isVideo, galleryMediaTypeSql } from './gallery-media-types.mjs';
 
 const MIME={...AUDIO_MIME,'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime','.m4v':'video/mp4','.mkv':'video/x-matroska','.avi':'video/x-msvideo'};
-const VIDEO_FORMATS=['mp4','webm','mov','m4v','mkv','avi'];
-const isVideo=format=>VIDEO_FORMATS.includes(String(format).toLowerCase());
-const mediaScope=(mediaType,prefix='i.')=>{
-  if(!mediaType||mediaType==='all')return{sql:'',args:[]};
-  if(!['image','video','audio'].includes(mediaType))throw failure(400,'Choose images, videos, audio or all media.');
-  const formats=mediaType==='audio'?AUDIO_FORMATS:mediaType==='video'?VIDEO_FORMATS:[...VIDEO_FORMATS,...AUDIO_FORMATS];
-  return{sql:`${prefix}format ${mediaType==='image'?'NOT IN':'IN'} (${formats.map(()=>'?').join(',')})`,args:formats};
-};
 const key=p=>process.platform==='win32'?path.resolve(p).toLowerCase():path.resolve(p);
 const inside=(root,p)=>{const r=path.relative(key(root),key(p));return r===''||r!=='..'&&!r.startsWith('..'+path.sep)&&!path.isAbsolute(r);};
 const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
@@ -34,78 +33,40 @@ const identity=s=>[s.dev,s.ino].map(String).join(':');
 const json=(s,fallback=null)=>{try{return JSON.parse(s);}catch{return fallback;}};
 const now=()=>new Date().toISOString();
 const finite=(n,d,min,max)=>Number.isInteger(Number(n))&&Number(n)>=min&&Number(n)<=max?Number(n):d;
-const workflowPresence=metadata=>{
-  if(!['available','not_found'].includes(metadata?.status))return{hasWorkflow:null,hasPromptGraph:null};
-  return{hasWorkflow:Array.isArray(metadata.workflow?.nodes),hasPromptGraph:!!metadata.promptGraph&&typeof metadata.promptGraph==='object'&&!Array.isArray(metadata.promptGraph)};
-};
-// Old cached records predate the compact flags. Inspect only each requested
-// page's cached JSON, without reopening originals or migrating the library.
-const workflowColumns=[['hasWorkflow','workflow.nodes','array','has_workflow'],['hasPromptGraph','promptGraph','object','has_prompt_graph']].map(([name,jsonPath,type,column])=>`CASE WHEN json_valid(i.summary) AND json_type(i.summary,'$.${name}') IN ('true','false') THEN json_extract(i.summary,'$.${name}') WHEN json_valid(i.metadata) THEN COALESCE(json_type(i.metadata,'$.${jsonPath}')='${type}',0) ELSE NULL END AS ${column}`).join(',');
-const metadataRevisionSql=(prefix='')=>`CASE WHEN lower(${prefix}format) IN ('webp','jpg','jpeg') THEN ${GALLERY_EXIF_METADATA_REVISION} WHEN lower(${prefix}format) IN ('flac','mp3','wav','ogg','oga','opus','m4a','aac') THEN ${GALLERY_AUDIO_METADATA_REVISION} ELSE ${GALLERY_METADATA_REVISION} END`;
+const metadataRevisionSql=galleryMetadataRevisionSql;
 
-export async function createGalleryService({dataDir,library,resolveResources,getRelationCatalog,createRelationResolver,subscribeRelations,getCachedVersion,requestFilenameLookup,watchDebounceMs=800,preparationDelayMs=0,videoProcessorOptions={},onActivity=()=>{}}={}){
+export async function createGalleryService({dataDir,appRoot=fileURLToPath(new URL('..',import.meta.url)),library,resolveResources,getRelationCatalog,createRelationResolver,subscribeRelations,getCachedVersion,requestFilenameLookup,watchDebounceMs=800,preparationDelayMs=0,videoProcessorOptions={},onActivity=()=>{}}={}){
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(event);}catch{ /* Logging cannot block the operation. */ }};
   await fs.mkdir(dataDir,{recursive:true});
-  const db=new DatabaseSync(path.join(dataDir,'gallery.sqlite3'));
-  db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
-    CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY,path TEXT NOT NULL,path_key TEXT UNIQUE NOT NULL,name TEXT NOT NULL,identity TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'idle',error TEXT NOT NULL DEFAULT '',scan TEXT,last_scan_at TEXT);
-    CREATE TABLE IF NOT EXISTS images(id TEXT PRIMARY KEY,source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,relative_path TEXT NOT NULL,relative_key TEXT NOT NULL,file TEXT NOT NULL,folder TEXT NOT NULL,format TEXT NOT NULL,size INTEGER NOT NULL,modified TEXT NOT NULL,signature TEXT NOT NULL,availability TEXT NOT NULL DEFAULT 'available',seen_token TEXT NOT NULL,metadata TEXT,metadata_revision INTEGER DEFAULT 0,width INTEGER DEFAULT 0,height INTEGER DEFAULT 0,favorite INTEGER DEFAULT 0,annotation TEXT NOT NULL DEFAULT '{}',UNIQUE(source_id,relative_key));
-    CREATE INDEX IF NOT EXISTS images_source ON images(source_id,folder);
-    CREATE INDEX IF NOT EXISTS images_modified ON images(modified);
-    CREATE INDEX IF NOT EXISTS images_recent_page ON images(modified DESC,id ASC);
-    CREATE INDEX IF NOT EXISTS images_favorite_count ON images(favorite);
-    CREATE TABLE IF NOT EXISTS collections(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,created TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS collection_images(collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,image_id TEXT NOT NULL REFERENCES images(id) ON DELETE CASCADE,PRIMARY KEY(collection_id,image_id));
-    CREATE TABLE IF NOT EXISTS preparation(image_id TEXT PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE,source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,signature TEXT NOT NULL,metadata_state TEXT NOT NULL DEFAULT 'pending',thumbnail_state TEXT NOT NULL DEFAULT 'pending',error TEXT NOT NULL DEFAULT '');
-    CREATE TABLE IF NOT EXISTS gallery_deletion_receipts(operation_id TEXT PRIMARY KEY,image_id TEXT NOT NULL,delete_metadata INTEGER NOT NULL,result TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS gallery_move_receipts(operation_id TEXT PRIMARY KEY,image_id TEXT NOT NULL,result TEXT NOT NULL);
-    CREATE INDEX IF NOT EXISTS preparation_pending ON preparation(metadata_state,thumbnail_state,source_id);
-    CREATE INDEX IF NOT EXISTS preparation_thumbnails ON preparation(thumbnail_state,source_id);
-    CREATE INDEX IF NOT EXISTS preparation_source ON preparation(source_id);
-    CREATE INDEX IF NOT EXISTS preparation_metadata_queue ON preparation(source_id,metadata_state);
-    CREATE INDEX IF NOT EXISTS preparation_thumbnail_queue ON preparation(source_id,thumbnail_state);
-    CREATE INDEX IF NOT EXISTS preparation_progress ON preparation(source_id,metadata_state,thumbnail_state,image_id);
-    CREATE INDEX IF NOT EXISTS images_progress_availability ON images(id,availability);`);
-  const sourceColumns=new Set(db.prepare('PRAGMA table_info(sources)').all().map(c=>c.name));
-  if(!sourceColumns.has('watch_enabled'))db.exec('ALTER TABLE sources ADD COLUMN watch_enabled INTEGER NOT NULL DEFAULT 0');
-  if(!sourceColumns.has('watch_error'))db.exec("ALTER TABLE sources ADD COLUMN watch_error TEXT NOT NULL DEFAULT ''");
-  if(!sourceColumns.has('progress'))db.exec('ALTER TABLE sources ADD COLUMN progress TEXT');
-  if(!sourceColumns.has('paused'))db.exec('ALTER TABLE sources ADD COLUMN paused INTEGER NOT NULL DEFAULT 0');
-  const imageColumns=new Set(db.prepare('PRAGMA table_info(images)').all().map(c=>c.name));
-  if(!imageColumns.has('summary'))db.exec("ALTER TABLE images ADD COLUMN summary TEXT NOT NULL DEFAULT '{}'");
-  if(!imageColumns.has('metadata_signature')){db.exec("ALTER TABLE images ADD COLUMN metadata_signature TEXT NOT NULL DEFAULT '';UPDATE images SET metadata_signature=signature WHERE metadata IS NOT NULL");}
-  if(!imageColumns.has('thumbnail_signature'))db.exec("ALTER TABLE images ADD COLUMN thumbnail_signature TEXT NOT NULL DEFAULT ''");
-  const searchIndex=createGallerySearch(db);
-  const presenceIndex=createGalleryPresence(db,{metadataRevisionSql});
-  const modelLinks=createGalleryModelLinks(db,{getCachedVersion});
+  const db=openGalleryDatabase(dataDir);
+  let searchIndex,presenceIndex,modelLinks,relationIndex,preparationIssues,cacheReal;
   let relationResolver=null,relationCatalogDirty=true,relationTimer=null,relating=null;
-  const relationIndex=createGalleryRelationsIndex(db,{prepareReferences:modelLinks.prepare,decorateRelations:modelLinks.decorate,resolveResources:references=>(relationResolver||resolveResources||fallbackRelations)(references,{remote:false})});
-  const preparationIssues=createGalleryPreparationIssues(db);
-  const cacheDir=path.join(dataDir,'gallery-thumbnails');await fs.mkdir(cacheDir,{recursive:true});
-  if((await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery thumbnail cache cannot be a symbolic link.');
-  const cacheReal=await fs.realpath(cacheDir);
+  const cacheDir=path.join(dataDir,'gallery-thumbnails');
+  // These factories own only SQLite projections. Close the catalog if their
+  // setup or cache validation fails, before any workers or watchers can start.
+  try{
+    searchIndex=createGallerySearch(db);
+    presenceIndex=createGalleryPresence(db,{metadataRevisionSql});
+    modelLinks=createGalleryModelLinks(db,{getCachedVersion});
+    relationIndex=createGalleryRelationsIndex(db,{prepareReferences:modelLinks.prepare,decorateRelations:modelLinks.decorate,resolveResources:references=>(relationResolver||resolveResources||fallbackRelations)(references,{remote:false})});
+    preparationIssues=createGalleryPreparationIssues(db);
+    await fs.mkdir(cacheDir,{recursive:true});
+    if((await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery thumbnail cache cannot be a symbolic link.');
+    cacheReal=await fs.realpath(cacheDir);
+  }catch(cause){
+    try{db.close();}catch(error){throw new AggregateError([cause,error],'Gallery initialization and database cleanup failed.',{cause});}
+    throw cause;
+  }
   const scans=new Map(),watchers=new Map(),watchStarts=new Set(),removingSources=new Set(),thumbnailJobs=new Map(),thumbnailJobSources=new Map(),thumbnailWaiters=[],deletionSources=new Map(),metadataJobs=new Map(),thumbnailRequests=new Map();
-  let closed=false,closePromise=null,thumbnailActive=0,preparing=null,preparationTimer=null,folderCache=null,preparationSourceCursor=0,searchTimer=null,searching=null;
+  let closed=false,catalogDisposed=false,stopPromise=null,closePromise=null,thumbnailActive=0,preparing=null,preparationTimer=null,preparationSourceCursor=0,searchTimer=null,searching=null;
   const renderThumbnail=createGalleryThumbnailRenderer({scratchDir:cacheReal,validateScratch:async()=>{if(key(await fs.realpath(cacheDir))!==key(cacheReal)||(await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery thumbnail cache moved.');}});
   const videoProcessor=createGalleryVideoProcessor({...videoProcessorOptions,scratchDir:cacheReal,validateScratch:async()=>{if(key(await fs.realpath(cacheDir))!==key(cacheReal)||(await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery thumbnail cache moved.');}});
   const startup=new Set(),progressTimes=new Map(),progressTimers=new Map();
   const metadataReader=createImageMetadataReader();
+  const queries=createGalleryQueries({db,searchIndex,presenceIndex,isScanning:id=>scans.has(id),isWatching:id=>!!watchers.get(id)?.watcher});
+  const {listSources,listImages,listCollections}=queries;
   function source(id){const row=db.prepare('SELECT * FROM sources WHERE id=?').get(id);if(!row)throw failure(404,'The Gallery folder could not be found.');return row;}
   function row(id){const r=db.prepare('SELECT i.*,p.metadata_state,p.thumbnail_state,s.path AS source_path,s.identity AS source_identity,s.name AS source_name,s.status AS source_status FROM images i JOIN sources s ON s.id=i.source_id LEFT JOIN preparation p INDEXED BY preparation_image_status ON p.image_id=i.id AND p.signature=i.signature WHERE i.id=?').get(id);if(!r)throw failure(404,'The image could not be found.');return r;}
-  const dto=r=>{
-    const summary=json(r.summary,{}),metadataStatus=summary.metadataStatus||'not_read',requiredRevision=galleryMetadataRevision(r.format);
-    let flags={hasWorkflow:null,hasPromptGraph:null};
-    if(['available','not_found'].includes(metadataStatus)){
-      const cached=Object.hasOwn(r,'has_workflow')?{hasWorkflow:r.has_workflow===null?null:!!r.has_workflow,hasPromptGraph:r.has_prompt_graph===null?null:!!r.has_prompt_graph}:typeof summary.hasWorkflow==='boolean'&&typeof summary.hasPromptGraph==='boolean'?summary:workflowPresence(json(r.metadata));
-      flags=Object.fromEntries(['hasWorkflow','hasPromptGraph'].map(name=>[name,typeof summary[name]==='boolean'?summary[name]:cached[name]??null]));
-      // The previous EXIF reader skipped embedded workflow tags. Keep known
-      // positives, but do not call legacy negative results "no workflow".
-      if(requiredRevision>GALLERY_METADATA_REVISION&&r.metadata_revision<requiredRevision)for(const name of Object.keys(flags))if(flags[name]===false)flags[name]=null;
-    }
-    const metadataCurrent=r.metadata_signature===r.signature&&r.metadata_revision===requiredRevision,metadataReady=metadataCurrent&&!['failed','skipped'].includes(r.metadata_state),thumbnailStatus=r.thumbnail_state||(r.thumbnail_signature===r.signature?'ready':'pending'),thumbnailSkipped=thumbnailStatus==='skipped',preparationSkipped=metadataCurrent&&(r.metadata_state==='skipped'||thumbnailSkipped)&&!['pending','failed'].includes(r.metadata_state)&&!['pending','failed'].includes(thumbnailStatus);
-    return{id:r.id,sourceId:r.source_id,sourceName:r.source_name,file:r.file,name:path.parse(r.file).name,folder:r.folder,relativePath:r.relative_path,format:r.format,mediaType:isAudio(r.format)?'audio':isVideo(r.format)?'video':'image',...(isVideo(r.format)?{videoUrl:`/api/gallery/images/${encodeURIComponent(r.id)}/file`,duration:summary.duration??null,frameRate:summary.video?.frameRate??null,hasAudio:typeof summary.video?.hasAudio==='boolean'?summary.video.hasAudio:null}:{}),...(isAudio(r.format)?{audioUrl:`/api/gallery/images/${encodeURIComponent(r.id)}/file`,duration:summary.audio?.duration??null,audio:summary.audio||{}}:{}),size:r.size,modified:r.modified,width:r.width,height:r.height,favorite:!!r.favorite,availability:r.source_status==='error'?'unverified':r.availability,stale:!!r.metadata_signature&&r.metadata_signature!==r.signature||!!r.thumbnail_signature&&r.thumbnail_signature!==r.signature,cacheState:metadataReady&&['failed','skipped'].includes(thumbnailStatus)?'partial':(!!r.metadata_signature&&r.metadata_signature!==r.signature||!!r.thumbnail_signature&&r.thumbnail_signature!==r.signature)?'stale':r.metadata_signature===r.signature&&!['failed','skipped'].includes(r.metadata_state)&&r.thumbnail_signature===r.signature?'ready':preparationSkipped?'partial':r.metadata_state==='failed'||thumbnailStatus==='failed'?'partial':'pending',preparationStatus:preparationSkipped?'skipped':r.metadata_state==='failed'||thumbnailStatus==='failed'?'failed':metadataReady&&r.thumbnail_signature===r.signature?'ready':'pending',thumbnailStatus,metadataStatus,...flags,summary,previewUrl:`/api/gallery/images/${encodeURIComponent(r.id)}/file`,thumbnailUrl:`/api/gallery/images/${encodeURIComponent(r.id)}/thumbnail?v=${createHash('sha256').update(r.thumbnail_signature||r.signature).digest('hex').slice(0,16)}`};
-  };
-  function listSources(q={}){const scope=mediaScope(q.mediaType);return db.prepare('SELECT s.*,(SELECT COUNT(*) FROM images i WHERE i.source_id=s.id'+(scope.sql?' AND '+scope.sql:'')+') AS count FROM sources s ORDER BY name COLLATE NOCASE').all(...scope.args).map(r=>({id:r.id,path:r.path,name:r.name,status:r.status,error:r.error,scan:json(r.scan),progress:json(r.progress),paused:!!r.paused,lastScanAt:r.last_scan_at,count:r.count,watchEnabled:!!r.watch_enabled,watching:!!watchers.get(r.id)?.watcher,watchError:r.watch_error}));}
   const thumbName=(r,sig=r.signature)=>createHash('sha256').update('awiw-thumb-v1:384:webp:'+r.id+':'+sig).digest('hex')+'.webp';
   function writeProgress(id,p){p.updatedAt=now();db.prepare('UPDATE sources SET progress=? WHERE id=?').run(JSON.stringify(p),id);const s=source(id);if(s)onActivity({kind:'scan',sourceKind:'gallery',data:{id,name:s.name,path:s.path,progress:p},issues:['error','complete'].includes(p.status)?preparationIssues.list({sourceId:id,limit:50}).items:[]});}
   function clearProgressTimer(id){clearTimeout(progressTimers.get(id));progressTimers.delete(id);}
@@ -127,6 +88,23 @@ export async function createGalleryService({dataDir,library,resolveResources,get
     if(counts.metadataSkipped)p.metadata.skipped=counts.metadataSkipped;
     const search=searchIndex.counts('WHERE i.source_id=?',[id]);p.search={completed:search.completed,total:search.total,failed:search.failed};
     const relations=relationIndex.counts(id);p.relations={completed:relations.completed,total:relations.total,failed:relations.failed,pending:relations.pending};
+    // Cache three compact projections at the same throttled publication. GETs
+    // only select this saved view and never walk cached metadata or originals.
+    const mediaCounts=Object.fromEntries(db.prepare(`SELECT ${galleryMediaTypeSql('i.')} AS mediaType,COUNT(*) AS total,
+      SUM(metadata_state='ready') AS metadataReady,SUM(metadata_state='failed') AS metadataFailed,SUM(metadata_state='skipped') AS metadataSkipped,
+      SUM(thumbnail_state='ready') AS thumbnailReady,SUM(thumbnail_state='failed') AS thumbnailFailed,SUM(thumbnail_state='skipped') AS thumbnailSkipped,
+      SUM(metadata_state='pending' OR thumbnail_state='pending') AS pending FROM preparation p INDEXED BY preparation_progress
+      JOIN images i INDEXED BY images_progress_media_availability ON i.id=p.image_id WHERE p.source_id=? AND i.availability='available' GROUP BY mediaType`).all(id).map(row=>[row.mediaType,row]));
+    const mediaSearch=searchIndex.countsByMedia(id),mediaRelations=relationIndex.countsByMedia(id),empty={total:0,completed:0,failed:0,pending:0};
+    p.media=Object.fromEntries(['image','video','audio'].map(mediaType=>{
+      const counts=mediaCounts[mediaType]||{},search=mediaSearch[mediaType]||empty,relations=mediaRelations[mediaType]||empty;
+      const failed=(counts.metadataFailed||0)+(counts.thumbnailFailed||0)+search.failed+relations.failed,pending=counts.pending||search.pending||relations.pending;
+      const metadata={completed:counts.metadataReady||0,total:counts.total||0,failed:counts.metadataFailed||0},thumbnails={completed:counts.thumbnailReady||0,total:counts.total||0,failed:counts.thumbnailFailed||0};
+      if(counts.metadataSkipped)metadata.skipped=counts.metadataSkipped;if(counts.thumbnailSkipped)thumbnails.skipped=counts.thumbnailSkipped;
+      return[mediaType,{metadata,thumbnails,search:{completed:search.completed,total:search.total,failed:search.failed},relations,
+        status:s.paused||s.status==='paused'?'paused':s.status==='error'?'error':pending?'running':failed?'error':'complete',
+        phase:pending?'preparing':'complete',current:'',error:s.status==='error'?p.error:failed?`${failed} preparation task(s) failed. Other assets remain available. Resume to retry.`:''}];
+    }));
     const failed=(counts.metadataFailed||0)+(counts.thumbnailFailed||0)+search.failed+relations.failed,pending=counts.pending||search.pending||relations.pending;
     if(!['error','paused'].includes(s.status)){p.phase=pending?'preparing':'complete';}p.status=s.paused||s.status==='paused'?'paused':s.status==='error'?'error':pending?'running':failed?'error':'complete';p.current=pending?p.current:'';if(s.status==='ready')p.error=failed?`${failed} preparation task(s) failed. Other assets remain available. Resume to retry.`:'';writeProgress(id,p);
   }
@@ -155,7 +133,7 @@ export async function createGalleryService({dataDir,library,resolveResources,get
         .then(more=>{relating=null;if(!closed&&more)scheduleRelations();});
     },25);relationTimer.unref?.();
   }
-  const unsubscribeRelations=subscribeRelations?.(event=>{if(event?.type==='filename-lookup')relationIndex.invalidateReferences([event.reference]);scheduleRelations({catalogChanged:true});});
+  const unsubscribeRelations=subscribeRelations?.(event=>{if(closed)return;if(event?.type==='filename-lookup')relationIndex.invalidateReferences([event.reference]);scheduleRelations({catalogChanged:true});});
   const unsubscribeModels=library?.subscribe?.(event=>{if(['scan-started','scan-finished','hash-finished','source-removed','model-record-removed','file-action'].includes(event.type))scheduleRelations({catalogChanged:true});});
   function enqueuePreparation(r,{cachedNames=null}={}){
     if(deletionSources.has(r.source_id)||r.availability==='missing')return;
@@ -208,20 +186,27 @@ export async function createGalleryService({dataDir,library,resolveResources,get
     await fs.unlink(path.join(cacheDir,name)).catch(()=>{});
   }
   async function thumbnail(id,options={}){
+    if(closed)throw failure(503,'Gallery is closed.');
     const r=row(id);
     if(removingSources.has(r.source_id)||deletionSources.has(r.source_id))throw failure(409,'This Gallery folder has an active file operation.');
     // Include cache lookup and queue admission: a request may yield before a
     // renderer job exists, so waiting for thumbnailJobs alone leaves a race.
     const task=thumbnailFile(id,options);thumbnailRequests.set(task,r.source_id);try{return await task;}finally{thumbnailRequests.delete(task);}
   }
+  async function thumbnailCache(filename){
+    const cached=await cacheFile(filename);
+    if(closed){await cached?.handle.close();throw failure(503,'Gallery is closed.');}
+    return cached;
+  }
   async function thumbnailFile(id,{fresh=false,background=false}={}){
+    if(closed)throw failure(503,'Gallery is closed.');
     const r=row(id);
     if(removingSources.has(r.source_id)||deletionSources.has(r.source_id))throw failure(409,'This Gallery folder has an active file operation.');
     // A registered asset owns its derived file even while the original is offline
     // or being replaced. Original-file actions still go through openFile().
-    if(!fresh&&r.thumbnail_signature){const cached=await cacheFile(thumbName(r,r.thumbnail_signature));if(cached)return cached;}
+    if(!fresh&&r.thumbnail_signature){const cached=await thumbnailCache(thumbName(r,r.thumbnail_signature));if(cached)return cached;}
     const name=thumbName(r);
-    const cached=await cacheFile(name);if(cached){db.prepare('UPDATE images SET thumbnail_signature=? WHERE id=? AND signature=?').run(r.signature,id,r.signature);db.prepare("UPDATE preparation SET thumbnail_state='ready',thumbnail_error='',thumbnail_reason='',thumbnail_limit_bytes=NULL WHERE image_id=? AND signature=?").run(id,r.signature);return cached;}
+    const cached=await thumbnailCache(name);if(cached){db.prepare('UPDATE images SET thumbnail_signature=? WHERE id=? AND signature=?').run(r.signature,id,r.signature);db.prepare("UPDATE preparation SET thumbnail_state='ready',thumbnail_error='',thumbnail_reason='',thumbnail_limit_bytes=NULL WHERE image_id=? AND signature=?").run(id,r.signature);return cached;}
     const omitted=db.prepare("SELECT thumbnail_error,thumbnail_reason FROM preparation WHERE image_id=? AND signature=? AND thumbnail_state='skipped'").get(id,r.signature);
     if(omitted)throw Object.assign(failure(413,omitted.thumbnail_error),{reasonCode:omitted.thumbnail_reason});
     if(!thumbnailJobs.has(name)){
@@ -232,6 +217,7 @@ export async function createGalleryService({dataDir,library,resolveResources,get
         let original=null;
         try{
           original=await openFile(r);
+          if(closed)throw failure(503,'Gallery is closed.');
           const output=await (isAudio(r.format)?audioThumbnail:isVideo(r.format)?videoProcessor.thumbnail:renderThumbnail)({...original,filename:r.file,width:r.width,height:r.height,assertCurrent:async()=>{if(closed)throw failure(503,'Gallery is closed.');if(signature(await original.handle.stat({bigint:true}))!==r.signature)throw failure(409,'The asset changed while creating its thumbnail.');}});
           if(closed||removingSources.has(r.source_id)||row(id).signature!==r.signature)throw failure(409,'The image index changed while creating its thumbnail.');
           if(key(await fs.realpath(cacheDir))!==key(cacheReal)||(await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery thumbnail cache moved.');
@@ -245,9 +231,10 @@ export async function createGalleryService({dataDir,library,resolveResources,get
     }
     try{await thumbnailJobs.get(name);}catch(error){if(!closed){preparationIssues.record(id,r.signature,'thumbnails',error);preparationProgress(r.source_id);}throw error;}if(closed)throw failure(503,'Gallery is closed.');
     const current=row(id);if(current.signature!==r.signature)throw failure(409,'The image changed. Request its new thumbnail.');
-    const result=await cacheFile(name);if(!result)throw failure(503,'The thumbnail was evicted. Try again.');return result;
+    const result=await thumbnailCache(name);if(!result)throw failure(503,'The thumbnail was evicted. Try again.');return result;
   }
   async function readMetadata(r,options={}){
+    if(closed)throw failure(503,'Gallery is closed.');
     if(deletionSources.has(r.source_id))throw failure(409,'This Gallery folder has an active file operation.');
     const task=readMetadataFile(r,options);metadataJobs.set(task,r.source_id);try{return await task;}finally{metadataJobs.delete(task);}
   }
@@ -258,7 +245,9 @@ export async function createGalleryService({dataDir,library,resolveResources,get
       if(signature(await opened.handle.stat({bigint:true}))!==r.signature||closed||row(r.id).signature!==r.signature)throw failure(409,'The image changed while reading metadata.');
       const previous=r.metadata_signature===r.signature?json(r.summary,{}):{};
       const summary={...previous,metadataSource:metadata.source,metadataStatus:metadata.status,...workflowPresence(metadata),width:metadata.width,height:metadata.height,referenceCount:metadata.references.length,civitaiStatus:previous.civitaiStatus||'not-checked',...(metadata.video?{video:metadata.video,duration:metadata.video.duration}: {}),...(metadata.audio?{audio:metadata.audio,duration:metadata.audio.duration}: {})};
-      db.prepare('UPDATE images SET metadata=?,metadata_revision=?,metadata_signature=?,width=?,height=?,summary=? WHERE id=? AND signature=?').run(JSON.stringify(metadata),galleryMetadataRevision(r.format),r.signature,metadata.width||0,metadata.height||0,JSON.stringify(summary),r.id,r.signature);
+      // Compact storage may omit duplicate graph bodies. Publish both presence
+      // flags in the same UPDATE so list/presence SQL never has to restore them.
+      db.prepare('UPDATE images SET metadata=?,metadata_revision=?,metadata_signature=?,width=?,height=?,summary=? WHERE id=? AND signature=?').run(encodeGalleryMetadata(metadata),galleryMetadataRevision(r.format),r.signature,metadata.width||0,metadata.height||0,JSON.stringify(summary),r.id,r.signature);
       if(metadata.status==='invalid')preparationIssues.record(r.id,r.signature,'metadata',new Error(metadata.error||'The embedded image metadata could not be read.'));
       else if(metadata.status==='unsupported')preparationIssues.record(r.id,r.signature,'metadata',Object.assign(new Error('This image format is not supported by the metadata reader.'),{reasonCode:'metadata-unsupported'}));
       else db.prepare("UPDATE preparation SET metadata_state='ready',metadata_error='',metadata_reason='' WHERE image_id=? AND signature=?").run(r.id,r.signature);
@@ -318,11 +307,12 @@ export async function createGalleryService({dataDir,library,resolveResources,get
       }catch(error){if(currentWatch(id,item)){stopWatch(id);db.prepare("UPDATE sources SET status='error',error=?,watch_error=? WHERE id=?").run(error.message,error.message,id);const p=json(source(id).progress);if(p){p.status='error';p.error=error.message;writeProgress(id,p);}}}
     })().finally(()=>watchStarts.delete(task));watchStarts.add(task);return task;
   }
-  async function addSource(p,{scan=true,watch=true}={}){
+  async function registerSource(p,{scan=true,watch=true,managedOutput=false}={}){
     if(typeof watch!=='boolean')throw failure(400,'Folder watching must be enabled or disabled.');
     if(typeof p!=='string'||!path.isAbsolute(p)||p.length>32768)throw failure(400,'Enter the full image folder path.');
     const full=await fs.realpath(p).catch(()=>{throw failure(400,'The image folder does not exist.');});const info=await fs.lstat(full,{bigint:true});if(!info.isDirectory())throw failure(400,'Choose a folder.');
-    if(inside(dataDir,full)||inside(full,dataDir))throw failure(400,'Choose an image folder separate from the AWIW data folder.');
+    const ownedOutput=managedOutput&&key(full)===key(managedComfyPaths(appRoot).outputDirectory);
+    if((inside(dataDir,full)||inside(full,dataDir))&&!ownedOutput)throw failure(400,'Choose an image folder separate from the AWIW data folder.');
     const existing=db.prepare('SELECT * FROM sources').all();if(existing.some(s=>inside(s.path,full)||inside(full,s.path)))throw failure(409,'This folder overlaps an existing Gallery folder.');
     const id='gallery_source_'+randomUUID();db.prepare('INSERT INTO sources(id,path,path_key,name,identity,watch_enabled) VALUES(?,?,?,?,?,?)').run(id,full,key(full),path.basename(full)||full,identity(info),watch?1:0);
     onActivity({kind:'source',sourceKind:'gallery',data:{id,name:path.basename(full)||full,path:full}});
@@ -330,6 +320,18 @@ export async function createGalleryService({dataDir,library,resolveResources,get
     // starting a second full reconciliation for registration or batch imports.
     if(watch)await startWatch(id,{reconcile:false});
     if(scan)await scanSource(id);return listSources().find(s=>s.id===id);
+  }
+  const addSource=(p,options)=>registerSource(p,options);
+  async function addManagedOutputSource(environment){
+    // Every AWIW managed environment uses the same visible product output root.
+    // Browser requests cannot opt into indexing private application state.
+    const output=environment?managedComfyOutputDirectory(environment,{appRoot}):managedComfyPaths(appRoot).outputDirectory;
+    if(!output)throw failure(400,'Choose an AWIW managed environment.');
+    await fs.mkdir(output,{recursive:true});
+    if(key(await fs.realpath(output))!==key(output)||(await fs.lstat(output)).isSymbolicLink())throw failure(403,'The AWIW output folder was redirected.');
+    const existing=listSources().find(s=>key(s.path)===key(output));
+    if(existing)return existing;
+    return registerSource(output,{managedOutput:true});
   }
   async function scanSource(id,{watchEntry=null,paths=null,trigger=watchEntry?'watch':'manual'}={}){
     if(closed)throw failure(503,'Gallery is closed.');if(removingSources.has(id))throw failure(409,'This Gallery folder is being removed.');
@@ -389,7 +391,7 @@ export async function createGalleryService({dataDir,library,resolveResources,get
             }
             db.exec('COMMIT');
           }catch(error){db.exec('ROLLBACK');throw error;}
-          folderCache=null;db.prepare('UPDATE sources SET scan=? WHERE id=?').run(JSON.stringify({count:progress.indexed,skipped}),id);writeProgress(id,progress);scheduleSearch();await yieldTurn();
+          queries.invalidateFolders();db.prepare('UPDATE sources SET scan=? WHERE id=?').run(JSON.stringify({count:progress.indexed,skipped}),id);writeProgress(id,progress);scheduleSearch();await yieldTurn();
         }
         await validateRoot(s);assertActive();
         const candidates=targets.some(t=>!t.relative)?db.prepare('SELECT id,relative_path,availability FROM images WHERE source_id=?').all(id):targets.flatMap(t=>{
@@ -419,43 +421,6 @@ export async function createGalleryService({dataDir,library,resolveResources,get
     db.prepare("UPDATE preparation SET metadata_error=CASE WHEN metadata_state='failed' THEN '' ELSE metadata_error END,metadata_reason=CASE WHEN metadata_state='failed' THEN '' ELSE metadata_reason END,thumbnail_error=CASE WHEN thumbnail_state='failed' THEN '' ELSE thumbnail_error END,thumbnail_reason=CASE WHEN thumbnail_state='failed' THEN '' ELSE thumbnail_reason END,metadata_state=CASE WHEN metadata_state='failed' THEN 'pending' ELSE metadata_state END,thumbnail_state=CASE WHEN thumbnail_state='failed' THEN 'pending' ELSE thumbnail_state END,error='' WHERE source_id=?").run(id);
     searchIndex.retry(id);relationIndex.retry(id);scheduleSearch();
     return scanSource(id);
-  }
-  function listImages(q={}){
-    const where=[],args=[],scope=mediaScope(q.mediaType);
-    if(q.sourceId&&q.sourceId!=='all'){where.push('i.source_id=?');args.push(q.sourceId);}
-    if(q.folder!==undefined&&q.folder!=='all'){where.push('(i.folder=? OR i.folder LIKE ? ESCAPE \'!\')');const folder=String(q.folder);args.push(folder,folder.replace(/[!%_]/g,c=>'!'+c)+path.sep+'%');}
-    if(q.format&&q.format!=='all'){where.push('i.format=?');args.push(q.format);}
-    if(scope.sql){where.push(scope.sql);args.push(...scope.args);}
-    if(q.favorite==='true'||q.favorite===true)where.push('i.favorite=1');
-    if(q.collectionId){where.push('EXISTS(SELECT 1 FROM collection_images ci WHERE ci.image_id=i.id AND ci.collection_id=?)');args.push(q.collectionId);}
-    // Readiness is scoped before metadata-dependent filters: an unprepared
-    // image may eventually match a dimension/base/resource filter.
-    const coverage=searchIndex.counts(where.length?'WHERE '+where.join(' AND '):'',[...args]);
-    const metadataPending=db.prepare(`SELECT COUNT(*) AS n FROM images i WHERE ${where.length?where.join(' AND ')+' AND ':''}(i.metadata_signature='' OR i.metadata_signature<>i.signature OR i.metadata_revision<>${metadataRevisionSql('i.')})`).get(...args).n;
-    const metadataFailed=db.prepare(`SELECT COUNT(*) AS n FROM preparation p JOIN images i ON i.id=p.image_id WHERE p.metadata_state='failed' ${where.length?'AND '+where.join(' AND '):''}`).get(...args).n;
-    const presencePending=presenceIndex.pending(where.join(' AND '),args);let presenceFiltered=false;
-    for(const kind of ['metadata','workflow']){const condition=presenceIndex.query(kind,q[kind]);if(condition){where.push(condition);presenceFiltered=true;}}
-    for(const [field,column,operator]of [['minWidth','width','>='],['maxWidth','width','<='],['minHeight','height','>='],['maxHeight','height','<=']])if(q[field]!==undefined&&q[field]!==''){
-      const value=Number(q[field]);if(!Number.isSafeInteger(value)||value<0||value>1000000)throw failure(400,'Image dimensions must be whole numbers between 0 and 1,000,000.');where.push(`i.${column}${operator}?`);args.push(value);
-    }
-    if(q.baseModel){where.push('i.id IN(SELECT image_id FROM gallery_search_docs WHERE base_model=?)');args.push(normalizeSearch(q.baseModel));}
-    if(q.resourceKind||q.resourceName||q.resourceVersionId){const filters=[];if(q.resourceKind){filters.push('kind=?');args.push(normalizeSearch(q.resourceKind));}if(q.resourceName){filters.push('instr(name,?)>0');args.push(normalizeSearch(q.resourceName));}if(q.resourceVersionId){filters.push('version_id=?');args.push(String(q.resourceVersionId));}where.push(`i.id IN(SELECT image_id FROM gallery_search_references WHERE ${filters.join(' AND ')})`);}
-    if(q.q){const search=searchIndex.query(q.q);where.push(search.sql);args.push(...search.args);}
-    const clause=where.length?' WHERE '+where.join(' AND '):'',sort={recent:'i.modified DESC',oldest:'i.modified ASC',name:'i.file COLLATE NOCASE ASC',largest:'i.size DESC'}[q.sort]||'i.modified DESC';
-    const catalog=presenceFiltered?' INDEXED BY images_presence_catalog':'';
-    const total=db.prepare('SELECT COUNT(*) AS n FROM images i'+catalog+clause).get(...args).n,offset=finite(q.offset,0,0,1000000),limit=finite(q.limit,60,1,120);
-    // Presence filters commonly match most of a large library. Select only
-    // ordered IDs before loading summaries or the legacy workflow JSON fallback;
-    // otherwise SQLite materializes every matching blob while sorting a page.
-    // The same covering catalog includes scope and dimensions, so combining
-    // these filters never reads overflow payloads just to select candidate IDs.
-    const page=presenceFiltered?`WITH gallery_page AS MATERIALIZED (SELECT i.id FROM images i${catalog}${clause} ORDER BY ${sort},i.id LIMIT ? OFFSET ?) `:'';
-    const from=presenceFiltered?'gallery_page page JOIN images i ON i.id=page.id':'images i';
-    const tail=presenceFiltered?' ORDER BY '+sort+',i.id':clause+' ORDER BY '+sort+',i.id LIMIT ? OFFSET ?';
-    const items=db.prepare(page+'SELECT i.id,i.source_id,i.file,i.folder,i.relative_path,i.format,i.size,i.modified,i.width,i.height,i.favorite,i.availability,i.summary,i.signature,i.metadata_signature,i.thumbnail_signature,i.metadata_revision,p.metadata_state,p.thumbnail_state,'+workflowColumns+',s.name AS source_name,s.status AS source_status FROM '+from+' JOIN sources s ON s.id=i.source_id LEFT JOIN preparation p INDEXED BY preparation_image_status ON p.image_id=i.id AND p.signature=i.signature'+tail).all(...args,limit,offset).map(dto);
-    folderCache??=Object.create(null);
-    const folders=folderCache[q.mediaType||'all']??=db.prepare('SELECT source_id AS sourceId,folder,COUNT(*) AS count FROM images i'+(scope.sql?' WHERE '+scope.sql:'')+' GROUP BY source_id,folder ORDER BY folder COLLATE NOCASE').all(...scope.args);
-    return{items,total,offset,limit,folders,favorites:db.prepare('SELECT COUNT(*) AS n FROM images i WHERE favorite=1'+(scope.sql?' AND '+scope.sql:'')).get(...scope.args).n,searchIndex:{...coverage,metadataPending,metadataFailed,presencePending,partial:!!(coverage.pending||coverage.failed||metadataPending||metadataFailed||presencePending)}};
   }
   async function fallbackRelations(references){
     if(!library?.listModels)return references.map(reference=>({reference,candidates:[],remote:null,status:'unresolved'}));
@@ -494,7 +459,8 @@ export async function createGalleryService({dataDir,library,resolveResources,get
     return{items,total:model.availability==='available'?result.total:0,coverage,limit,offset,relationIndex:result.index};
   }
   async function detail(id,{remote=false,_attempt=0}={}){
-    let r=row(id),metadata=json(r.metadata);if(!Array.isArray(metadata?.references)||!Array.isArray(metadata?.parameters))metadata=null;
+    if(closed)throw failure(503,'Gallery is closed.');
+    let r=row(id),metadata=decodeGalleryMetadata(r.metadata);if(!Array.isArray(metadata?.references)||!Array.isArray(metadata?.parameters))metadata=null;
     if(remote){const checked=await openFile(r);await checked.handle.close();if(r.metadata_signature!==r.signature)metadata=null;}
     const requiredRevision=galleryMetadataRevision(r.format),legacyExif=requiredRevision>GALLERY_METADATA_REVISION&&r.metadata_revision<requiredRevision;
     if(r.availability==='missing')metadata||={status:'not_read',source:'',metadataFormat:'unknown',positive:'',negative:'',parameters:[],references:[],workflow:null,promptGraph:null,keys:[],raw:{},width:r.width,height:r.height};
@@ -503,7 +469,6 @@ export async function createGalleryService({dataDir,library,resolveResources,get
     // This never reopens an original or requires a full library metadata scan.
     metadata=normalizeCachedGeneration(metadata,{filename:r.file});
     const generationReferences=generationModelReferences(metadata);
-    const annotation=json(r.annotation,{}),effective={...metadata,...Object.fromEntries(['positive','negative'].filter(k=>typeof annotation[k]==='string').map(k=>[k,annotation[k]]))};
     const modelLinksRevision=modelLinks.revision(r,generationReferences),linkedReferences=modelLinks.prepare(r,generationReferences);
     let relations;try{relations=resolveResources?await resolveResources(linkedReferences,{remote}):await fallbackRelations(linkedReferences);}catch(e){relations=linkedReferences.map(reference=>({reference,candidates:[],remote:null,status:'error',error:e.message}));}
     relations=modelLinks.decorate(relations);
@@ -527,21 +492,36 @@ export async function createGalleryService({dataDir,library,resolveResources,get
     if(db.prepare("SELECT 1 FROM gallery_search_queue WHERE image_id=? AND state='pending'").get(id)){
       searchIndex.update(id);preparationProgress(current.source_id);scheduleSearch();
     }
+    // Resource resolution may yield while another request saves local edits.
+    // Read their compact record at publication so tags and effective prompts
+    // reflect the latest saved annotation rather than the earlier snapshot.
+    const annotation=json(db.prepare('SELECT annotation FROM images WHERE id=?').get(id)?.annotation,{});
+    if(Object.hasOwn(annotation,'tags'))annotation.tags=normalizeGalleryTags(annotation.tags);
+    const effective={...metadata,...Object.fromEntries(['positive','negative'].filter(k=>typeof annotation[k]==='string').map(k=>[k,annotation[k]]))};
     return{...dto({...current,metadata_signature:r.metadata_signature,metadata_revision:r.metadata_revision,summary:summaryText}),width:metadata.width,height:metadata.height,path:path.join(r.source_path,r.relative_path),sourcePath:r.source_path,metadata:effective,originalMetadata:metadata,generationReferences,modelLinksRevision,annotation,relations,collections:db.prepare('SELECT collection_id FROM collection_images WHERE image_id=?').all(id).map(x=>x.collection_id)};
   }
+  function assertFileOperation(id){
+    // Stop rejects new work, but a leased file operation must still be able to
+    // commit or roll back filesystem changes before the catalog is disposed.
+    if(catalogDisposed||closed&&![...deletionSources.values()].some(entry=>!entry.released&&entry.snapshots.has(id)))throw failure(503,'Gallery is closed.');
+  }
   function getDeletionAsset(id){
-    if(closed)throw failure(503,'Gallery is closed.');const r=row(id),full=path.resolve(r.source_path,r.relative_path);
+    assertFileOperation(id);const r=row(id),full=path.resolve(r.source_path,r.relative_path);
     if(!inside(r.source_path,full)||key(full)===key(r.source_path))throw failure(409,'The recorded image path is outside its Gallery folder.');
     return{id,kind:'image',sourceId:r.source_id,path:full,name:r.file,signature:r.signature,root:r.source_path,rootIdentity:r.source_identity,availability:dto(r).availability};
   }
   async function acquireAssetLease(ids,{sourceIds=[]}={}){
+    if(closed)throw failure(503,'Gallery is closed.');
     const snapshots=new Map([...new Set(ids)].map(id=>[id,getDeletionAsset(id)])),sources=[...new Set([...sourceIds,...[...snapshots.values()].map(a=>a.sourceId)])];
     for(const sourceId of sources){source(sourceId);if(removingSources.has(sourceId)||deletionSources.has(sourceId))throw failure(409,'This Gallery folder has an active file operation.');}
-    const entries=sources.map(sourceId=>{const entry={snapshots,released:false,rescan:false};deletionSources.set(sourceId,entry);clearProgressTimer(sourceId);return[sourceId,entry];});clearPreparationTimer();
+    let finish;const finished=new Promise(resolve=>{finish=resolve;});
+    const entries=sources.map(sourceId=>{const entry={snapshots,released:false,rescan:false,finished};deletionSources.set(sourceId,entry);clearProgressTimer(sourceId);return[sourceId,entry];});clearPreparationTimer();
     if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}
     const release=()=>{
-      for(const [sourceId,entry] of entries){if(entry.released)continue;entry.released=true;if(deletionSources.get(sourceId)===entry)deletionSources.delete(sourceId);
-        if(closed)continue;if(entry.rescan&&!source(sourceId).paused)void scanSource(sourceId,{trigger:'file-action'}).catch(()=>{});preparationProgress(sourceId,true);}
+      const released=[];
+      for(const [sourceId,entry] of entries){if(entry.released)continue;entry.released=true;if(deletionSources.get(sourceId)===entry)deletionSources.delete(sourceId);released.push([sourceId,entry]);}
+      finish();
+      for(const [sourceId,entry] of released){if(closed)continue;if(entry.rescan&&!source(sourceId).paused)void scanSource(sourceId,{trigger:'file-action'}).catch(()=>{});preparationProgress(sourceId,true);}
       if(!closed){schedulePreparation();scheduleSearch();scheduleRelations();}
     };
     try{
@@ -559,13 +539,14 @@ export async function createGalleryService({dataDir,library,resolveResources,get
   }
   const acquireDeletionLease=id=>acquireAssetLease([id]);
   function assertMoveDestination({sourceId,path:target,id}){
+    if(catalogDisposed)throw failure(503,'Gallery is closed.');
     const s=source(sourceId);if(!inside(s.path,target)||key(s.path)===key(target))throw failure(409,'The destination is outside its registered Gallery folder.');
     const relative=path.relative(s.path,target),relativeKey=process.platform==='win32'?relative.toLowerCase():relative;
     if(db.prepare('SELECT id FROM images WHERE source_id=? AND relative_key=? AND id<>?').get(sourceId,relativeKey,id))throw failure(409,'The destination already has a saved Gallery record. Choose another folder.');
   }
-  function getMoveReceipt(operationId){const receipt=db.prepare('SELECT result FROM gallery_move_receipts WHERE operation_id=?').get(operationId);return receipt?json(receipt.result):null;}
+  function getMoveReceipt(operationId){if(catalogDisposed)throw failure(503,'Gallery is closed.');const receipt=db.prepare('SELECT result FROM gallery_move_receipts WHERE operation_id=?').get(operationId);return receipt?json(receipt.result):null;}
   async function commitMove({id,operationId,sourceId,path:target,previousPath,signature:expectedSignature}){
-    if(closed)throw failure(503,'Gallery is closed.');const receipt=getMoveReceipt(operationId);if(receipt){if(receipt.id!==id)throw failure(409,'The move operation identity was reused.');return receipt;}
+    assertFileOperation(id);const receipt=getMoveReceipt(operationId);if(receipt){if(receipt.id!==id)throw failure(409,'The move operation identity was reused.');return receipt;}
     const r=row(id),entry=deletionSources.get(r.source_id),snapshot=entry?.snapshots.get(id),destination=source(sourceId);
     if(!snapshot||!deletionSources.has(sourceId))throw failure(409,'The source and destination need a file-operation lease.');
     if(key(path.join(r.source_path,r.relative_path))!==key(previousPath))throw failure(409,'The indexed image location changed.');
@@ -582,19 +563,20 @@ export async function createGalleryService({dataDir,library,resolveResources,get
     }
     if(signature(await fs.lstat(target,{bigint:true}))!==nextSignature)throw failure(409,'The moved image changed during cache preparation.');
     const relative=path.relative(destination.path,target),relativeKey=process.platform==='win32'?relative.toLowerCase():relative,result={kind:'image',id,sourceId,path:target,availability:'available'};
+    assertFileOperation(id);
     db.exec('BEGIN IMMEDIATE');try{
       db.prepare("UPDATE images SET source_id=?,relative_path=?,relative_key=?,file=?,folder=?,size=?,modified=?,signature=?,metadata_signature=?,thumbnail_signature=?,availability='available' WHERE id=?").run(sourceId,relative,relativeKey,path.basename(target),path.dirname(relative)==='.'?'':path.dirname(relative),Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),nextSignature,r.metadata_signature===r.signature?nextSignature:r.metadata_signature,thumbnailSignature,id);
       db.prepare('UPDATE preparation SET source_id=?,signature=? WHERE image_id=?').run(sourceId,nextSignature,id);
       db.prepare('INSERT INTO gallery_move_receipts VALUES(?,?,?)').run(operationId,id,JSON.stringify(result));db.exec('COMMIT');
     }catch(error){db.exec('ROLLBACK');throw error;}
-    folderCache=null;return result;
+    queries.invalidateFolders();return result;
   }
   function getDeletionReceipt(operationId){
-    if(closed)throw failure(503,'Gallery is closed.');const receipt=db.prepare('SELECT result FROM gallery_deletion_receipts WHERE operation_id=?').get(operationId);
+    if(catalogDisposed)throw failure(503,'Gallery is closed.');const receipt=db.prepare('SELECT result FROM gallery_deletion_receipts WHERE operation_id=?').get(operationId);
     return receipt?json(receipt.result):null;
   }
   async function commitDeletion({id,deleteMetadata,operationId}={}){
-    if(closed)throw failure(503,'Gallery is closed.');
+    assertFileOperation(id);
     if(typeof deleteMetadata!=='boolean'||typeof operationId!=='string'||!operationId||operationId.length>200)throw failure(400,'Provide a deletion operation and metadata choice.');
     const receipt=db.prepare('SELECT * FROM gallery_deletion_receipts WHERE operation_id=?').get(operationId);
     if(receipt){if(receipt.image_id!==id||receipt.delete_metadata!==Number(deleteMetadata))throw failure(409,'The deletion operation identity was reused.');return json(receipt.result);}
@@ -607,25 +589,27 @@ export async function createGalleryService({dataDir,library,resolveResources,get
       parent=path.join(parent,part);try{const info=await fs.lstat(parent);if(!info.isDirectory()||info.isSymbolicLink()||key(await fs.realpath(parent))!==key(parent))throw failure(409,'The deleted image location changed.');}catch(cause){if(cause.code==='ENOENT')break;throw cause;}
     }
     const absent=async()=>{try{await fs.lstat(current.path);}catch(cause){if(cause.code==='ENOENT')return;throw failure(409,'The deleted image location cannot be verified.');}throw failure(409,'The image file still exists or was replaced.');};
-    await absent();await validateRoot(s);await absent();if(closed)throw failure(503,'Gallery is closed.');
+    await absent();await validateRoot(s);await absent();assertFileOperation(id);
     const r=row(id),result={kind:'image',id,recordRemoved:deleteMetadata,availability:deleteMetadata?'removed':'missing'};
     if(deleteMetadata)for(const sig of new Set([r.signature,r.thumbnail_signature].filter(Boolean))){const name=thumbName(r,sig),cached=await cacheFile(name);if(cached){await cached.handle.close();await fs.unlink(path.join(cacheDir,name));}}
     // Cache I/O yields; prove the original has not reappeared before committing.
-    await validateRoot(s);await absent();if(closed)throw failure(503,'Gallery is closed.');
+    await validateRoot(s);await absent();assertFileOperation(id);
     db.exec('BEGIN IMMEDIATE');try{
       if(deleteMetadata)db.prepare('DELETE FROM images WHERE id=?').run(id);
       else{db.prepare("UPDATE images SET availability='missing' WHERE id=?").run(id);db.prepare('DELETE FROM preparation WHERE image_id=?').run(id);}
       db.prepare('INSERT INTO gallery_deletion_receipts VALUES(?,?,?,?)').run(operationId,id,Number(deleteMetadata),JSON.stringify(result));db.exec('COMMIT');
     }catch(cause){db.exec('ROLLBACK');throw cause;}
-    folderCache=null;return result;
+    queries.invalidateFolders();return result;
   }
   async function handle({method,path:route,query={},body={}}){
     if(!/^\/api\/gallery(?:\/|$)/.test(route))return null;if(closed)throw failure(503,'Gallery is closed.');
+    const annotationBody=body;
     const q=query instanceof URLSearchParams?Object.fromEntries(query):query||{};body=body||{};
     if(route==='/api/gallery/preparation/issues'){
       if(method!=='GET')throw failure(405,'Method not allowed');
       if(q.sourceId)source(q.sourceId);
-      return{data:preparationIssues.list({sourceId:q.sourceId,offset:finite(q.offset,0,0,100000000),limit:finite(q.limit,50,1,200)})};
+      mediaScope(q.mediaType);
+      return{data:preparationIssues.list({sourceId:q.sourceId,mediaType:q.mediaType,offset:finite(q.offset,0,0,100000000),limit:finite(q.limit,50,1,200)})};
     }
     if(route==='/api/gallery/sources/batch'){
       if(method!=='POST')throw failure(405,'Method not allowed');
@@ -640,7 +624,7 @@ export async function createGalleryService({dataDir,library,resolveResources,get
       if(method==='POST'&&['/scan','/resume'].includes(match[2]))return{status:202,data:await resumeSource(id)};
       if(method==='POST'&&['/cancel','/pause'].includes(match[2]))return{data:await pauseSource(id)};
       if(method==='POST'&&match[2]==='/watch'){if(typeof body.enabled!=='boolean')throw failure(400,'Folder watching must be enabled or disabled.');db.prepare("UPDATE sources SET watch_enabled=?,watch_error='' WHERE id=?").run(body.enabled?1:0,id);if(body.enabled)await startWatch(id);else stopWatch(id);return{data:listSources().find(s=>s.id===id)};}
-      if(method==='DELETE'&&!match[2]){if(deletionSources.has(id))throw failure(409,'Wait for this folder file operation before removing it.');removingSources.add(id);clearProgressTimer(id);progressTimes.delete(id);try{stopWatch(id);const scan=scans.get(id);if(scan){scan.cancel=true;await scan.promise;}await preparing;await Promise.allSettled([...thumbnailJobs].filter(([name])=>thumbnailJobSources.get(name)===id).map(([,job])=>job));if(closed)throw failure(503,'Gallery is closed.');const old=db.prepare("SELECT id,signature,thumbnail_signature FROM images WHERE source_id=?").all(id);const removedSource=source(id);db.prepare('DELETE FROM sources WHERE id=?').run(id);onActivity({kind:'source',sourceKind:'gallery',action:'removed',data:removedSource});folderCache=null;for(const r of old)for(const sig of new Set([r.signature,r.thumbnail_signature].filter(Boolean))){const cached=await cacheFile(thumbName(r,sig));if(cached){await cached.handle.close();await fs.unlink(path.join(cacheDir,thumbName(r,sig))).catch(()=>{});}}return{data:{removed:true}};}finally{removingSources.delete(id);}}
+      if(method==='DELETE'&&!match[2]){if(deletionSources.has(id))throw failure(409,'Wait for this folder file operation before removing it.');removingSources.add(id);clearProgressTimer(id);progressTimes.delete(id);try{stopWatch(id);const scan=scans.get(id);if(scan){scan.cancel=true;await scan.promise;}await preparing;await Promise.allSettled([...thumbnailJobs].filter(([name])=>thumbnailJobSources.get(name)===id).map(([,job])=>job));if(closed)throw failure(503,'Gallery is closed.');const old=db.prepare("SELECT id,signature,thumbnail_signature FROM images WHERE source_id=?").all(id);const removedSource=source(id);db.prepare('DELETE FROM sources WHERE id=?').run(id);onActivity({kind:'source',sourceKind:'gallery',action:'removed',data:removedSource});queries.invalidateFolders();for(const r of old)for(const sig of new Set([r.signature,r.thumbnail_signature].filter(Boolean))){const cached=await cacheFile(thumbName(r,sig));if(cached){await cached.handle.close();await fs.unlink(path.join(cacheDir,thumbName(r,sig))).catch(()=>{});}}return{data:{removed:true}};}finally{removingSources.delete(id);}}
     }
     if(route==='/api/gallery/images'&&method==='GET')return{data:listImages(q)};
     if(route==='/api/gallery/batch'&&method==='POST'){
@@ -677,21 +661,76 @@ export async function createGalleryService({dataDir,library,resolveResources,get
         const before=row(id),verified=await openFile(before);await verified.handle.close();
         const current=row(id);if(current.signature!==before.signature)throw failure(409,'The image changed. Reload its details before changing model links.');
         if(current.metadata_revision!==galleryMetadataRevision(current.format))throw failure(409,'Image metadata is still being prepared. Reload its details shortly.');
-        const references=generationModelReferences(normalizeCachedGeneration(json(current.metadata,{}),{filename:current.file}));
+        const references=generationModelReferences(normalizeCachedGeneration(decodeGalleryMetadata(current.metadata,{}),{filename:current.file}));
         if(method==='POST')modelLinks.link(current,references,body);else modelLinks.unlink(current,references,body);
         scheduleRelations();return{data:await detail(id)};
       }
       if(match[2]==='/favorite'&&method==='POST'){row(id);db.prepare('UPDATE images SET favorite=? WHERE id=?').run(body.favorite?1:0,id);return{data:{id,favorite:!!body.favorite}};}
-      if(match[2]==='/annotation'&&method==='POST'){row(id);const annotation={};for(const k of ['positive','negative','notes'])if(body[k]!==undefined){if(typeof body[k]!=='string'||body[k].length>32768)throw failure(400,'Image annotations are limited to 32,768 characters.');annotation[k]=body[k];}if(body.reset===true)db.prepare("UPDATE images SET annotation='{}' WHERE id=?").run(id);else db.prepare('UPDATE images SET annotation=? WHERE id=?').run(JSON.stringify(annotation),id);return{data:await detail(id)};}
+      if(match[2]==='/annotation'&&method==='POST'){
+        if(!annotationBody||typeof annotationBody!=='object'||Array.isArray(annotationBody))throw failure(400,'Image annotations must be an object.');
+        const current=row(id),saved=json(current.annotation,{});
+        const annotation=saved&&typeof saved==='object'&&!Array.isArray(saved)?{...saved}:{};
+        for(const k of ['positive','negative','notes'])if(body[k]!==undefined){if(typeof body[k]!=='string'||body[k].length>32768)throw failure(400,'Image annotations are limited to 32,768 characters.');annotation[k]=body[k];}
+        if(body.tags!==undefined)annotation.tags=normalizeGalleryTags(body.tags,{strict:true});
+        // Publish the saved annotation and its search projection together.
+        // A manual edit is immediately searchable even when its source is paused.
+        db.exec('SAVEPOINT gallery_annotation_write');
+        try{
+          db.prepare('UPDATE images SET annotation=? WHERE id=?').run(JSON.stringify(body.reset===true?{}:annotation),id);
+          searchIndex.update(id);db.exec('RELEASE gallery_annotation_write');
+        }catch(error){db.exec('ROLLBACK TO gallery_annotation_write; RELEASE gallery_annotation_write');throw error;}
+        preparationProgress(current.source_id);scheduleSearch();
+        return{data:await detail(id)};
+      }
       if(match[2]==='/collections'&&method==='POST'){row(id);if(!Array.isArray(body.ids)||body.ids.length>100)throw failure(400,'Choose at most 100 collections.');const ids=[...new Set(body.ids)];if(ids.some(cid=>!db.prepare('SELECT id FROM collections WHERE id=?').get(String(cid))))throw failure(400,'A collection no longer exists.');db.exec('BEGIN');try{db.prepare('DELETE FROM collection_images WHERE image_id=?').run(id);for(const cid of ids)db.prepare('INSERT INTO collection_images VALUES(?,?)').run(cid,id);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}return{data:{id,collections:ids}};}
     }
     if(route==='/api/gallery/collections'){
-      if(method==='GET'){const scope=mediaScope(q.mediaType);return{data:{items:db.prepare('SELECT c.*,(SELECT COUNT(*) FROM collection_images ci JOIN images i ON i.id=ci.image_id WHERE ci.collection_id=c.id'+(scope.sql?' AND '+scope.sql:'')+') AS count FROM collections c ORDER BY c.name COLLATE NOCASE').all(...scope.args)}};}
+      if(method==='GET')return{data:{items:listCollections(q)}};
       if(method==='POST'){const name=typeof body.name==='string'?body.name.trim():'';if(!name||name.length>120)throw failure(400,'Enter a collection name (up to 120 characters).');if(db.prepare('SELECT id FROM collections WHERE name=?').get(name))throw failure(409,'A collection already uses this name.');const id='collection_'+randomUUID();db.prepare('INSERT INTO collections VALUES(?,?,?)').run(id,name,now());return{status:201,data:{id,name}};}
     }
     match=route.match(/^\/api\/gallery\/collections\/([^/]+)$/);
     if(match&&method==='DELETE'){db.prepare('DELETE FROM collections WHERE id=?').run(match[1]);return{data:{removed:true}};}
     throw failure(405,'This Gallery action is not supported.');
+  }
+  // Stop producers before HTTP drains their consumers. In particular, waiting
+  // for prepareOne() before terminating its metadata worker can deadlock close.
+  // This phase deliberately leaves SQLite open for admitted requests to unwind.
+  function stop(){
+    if(stopPromise)return stopPromise;
+    const cleanup=[];
+    const attempt=work=>{try{cleanup.push(Promise.resolve(work()));}catch(error){cleanup.push(Promise.reject(error));}};
+    closed=true;attempt(()=>unsubscribeRelations?.());attempt(()=>unsubscribeModels?.());
+    if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}
+    for(const id of progressTimers.keys())clearProgressTimer(id);progressTimes.clear();
+    clearPreparationTimer();if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}
+    for(const id of watchers.keys())attempt(()=>stopWatch(id));
+    for(const waiting of thumbnailWaiters.splice(0))waiting.reject(failure(503,'Gallery is closed.'));
+    for(const scan of scans.values())scan.cancel=true;
+    attempt(()=>metadataReader.close());attempt(()=>videoProcessor.close());
+    stopPromise=Promise.allSettled(cleanup).then(results=>{
+      const errors=results.filter(result=>result.status==='rejected').map(result=>result.reason);
+      if(errors.length)throw new AggregateError(errors,'Gallery background work could not be stopped.',{cause:errors[0]});
+    });
+    return stopPromise;
+  }
+  function close(){
+    if(closePromise)return closePromise;
+    const stopped=stop();
+    closePromise=(async()=>{
+      const errors=[];
+      try{await stopped;}catch(error){errors.push(...(error instanceof AggregateError?error.errors:[error]));}
+      await Promise.allSettled([...startup,...watchStarts]);
+      await Promise.allSettled([...scans.values()].map(scan=>scan.promise));
+      await Promise.allSettled([preparing,searching,relating]);
+      // Include requests still validating a file/cache before a worker exists.
+      // Their finally blocks own the original descriptors and need the catalog
+      // until they settle; renderer jobs alone do not cover that admission gap.
+      await Promise.allSettled([...metadataJobs.keys(),...thumbnailRequests.keys(),...thumbnailJobs.values()]);
+      await Promise.allSettled([...new Set([...deletionSources.values()].map(entry=>entry.finished))]);
+      try{db.close();catalogDisposed=true;}catch(error){errors.push(error);}
+      if(errors.length)throw new AggregateError(errors,'Gallery cleanup failed.',{cause:errors[0]});
+    })();
+    return closePromise;
   }
   for(const item of db.prepare('SELECT id,watch_enabled,paused FROM sources').all()){
     const persisted=source(item.id);
@@ -702,5 +741,5 @@ export async function createGalleryService({dataDir,library,resolveResources,get
     const task=(async()=>{await yieldTurn();if(closed||removingSources.has(item.id)||source(item.id).paused)return;if(item.watch_enabled)await startWatch(item.id);else await scanSource(item.id,{trigger:'startup'});})().finally(()=>startup.delete(task));startup.add(task);
   }
   scheduleSearch();
-  return{activityTarget(type,id){if(type==='image'){const r=db.prepare('SELECT file,favorite,format FROM images WHERE id=?').get(id);return r?{name:r.file,favorite:Boolean(r.favorite),mediaType:isAudio(r.format)?'audio':isVideo(r.format)?'video':'image'}:null;}if(type==='collection')return db.prepare('SELECT name FROM collections WHERE id=?').get(id)||null;return null;},activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:json(s.progress),sourceKind:'gallery'})),handle,close(){if(closePromise)return closePromise;closed=true;unsubscribeRelations?.();unsubscribeModels?.();if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}for(const id of progressTimers.keys())clearProgressTimer(id);progressTimes.clear();clearPreparationTimer();if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}closePromise=(async()=>{for(const id of watchers.keys())stopWatch(id);for(const waiting of thumbnailWaiters.splice(0))waiting.reject(failure(503,'Gallery is closed.'));for(const s of scans.values())s.cancel=true;await Promise.allSettled([...startup,...watchStarts]);await Promise.allSettled([...scans.values()].map(s=>s.promise));await videoProcessor.close();await preparing;await searching;await relating;await Promise.allSettled([...thumbnailJobs.values()]);await metadataReader.close();db.close();})();return closePromise;},async waitForScans(){await Promise.allSettled([...startup,...watchStarts]);await Promise.all([...scans.values()].map(s=>s.promise));},async waitForSearch(options={}){for(;;){if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}if(searching)await searching;if(closed)return;const result=searchIndex.step(options),presence=presenceIndex.step();for(const id of result.sources)preparationProgress(id);if(!result.more&&!presence.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},async waitForPreparation(){await this.waitForScans();for(;;){clearPreparationTimer();if(preparing)await preparing;const more=await prepareOne();if(!more)break;}await this.waitForSearch();await this.waitForRelations();},async waitForRelations(options={}){await this.waitForSearch(options);for(;;){if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}if(relating)await relating;if(closed)return;refreshRelationCatalog();const result=await relationIndex.step(options);for(const id of result.sources)preparationProgress(id);if(!result.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},refreshRelations(){scheduleRelations({catalogChanged:true});},listSources,addSource,scanSource,pauseSource,resumeSource,listImages,detail,readImageForEdit,relatedImages,getDeletionAsset,acquireDeletionLease,acquireAssetLease,assertMoveDestination,commitMove,getMoveReceipt,commitDeletion,getDeletionReceipt};
+  return{queries,listCollections,activityTarget(type,id){if(type==='image'){const r=db.prepare('SELECT file,favorite,format FROM images WHERE id=?').get(id);return r?{name:r.file,favorite:Boolean(r.favorite),mediaType:isAudio(r.format)?'audio':isVideo(r.format)?'video':'image'}:null;}if(type==='collection')return db.prepare('SELECT name FROM collections WHERE id=?').get(id)||null;return null;},activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:json(s.progress),sourceKind:'gallery'})),handle,stop,close,async waitForScans(){await Promise.allSettled([...startup,...watchStarts]);await Promise.all([...scans.values()].map(s=>s.promise));},async waitForSearch(options={}){for(;;){if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}if(searching)await searching;if(closed)return;const result=searchIndex.step(options),presence=presenceIndex.step();for(const id of result.sources)preparationProgress(id);if(!result.more&&!presence.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},async waitForPreparation(){await this.waitForScans();for(;;){clearPreparationTimer();if(preparing)await preparing;const more=await prepareOne();if(!more)break;}await this.waitForSearch();await this.waitForRelations();},async waitForRelations(options={}){await this.waitForSearch(options);for(;;){if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}if(relating)await relating;if(closed)return;refreshRelationCatalog();const result=await relationIndex.step(options);for(const id of result.sources)preparationProgress(id);if(!result.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},refreshRelations(){scheduleRelations({catalogChanged:true});},listSources,addSource,addManagedOutputSource,scanSource,pauseSource,resumeSource,listImages,detail,readImageForEdit,relatedImages,getDeletionAsset,acquireDeletionLease,acquireAssetLease,assertMoveDestination,commitMove,getMoveReceipt,commitDeletion,getDeletionReceipt};
 }

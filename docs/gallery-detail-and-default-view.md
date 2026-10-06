@@ -34,4 +34,4 @@
 - 1366×768 및 1024×600 브라우저에서 9개 상세 버튼 모두 처음 보이는 화면 안에 배치되는 것을 확인했다.
 - 스캔 중 provider 조회를 하지 않는 것, 캐시 교정 시 원본 파일을 열지 않는 것, 변경 없는 상세 조회의 읽기 전용 동작을 회귀 테스트로 확인했다.
 - 백엔드 관련 54개, 최종 관련 모델 필터·상세 캐시·갤러리 및 모델 화면 79개 테스트가 통과했다. 두 실행에는 일부 중복 테스트가 있다.
-- 로그: `.test-data/gallery-detail-semantics-backend.log`, `.test-data/gallery-five-improvements-final.log`. 실제 데이터 확인: `.test-data/gallery-five-improvements-live.json`.
+- 로그: `.development/legacy/test-data/gallery-detail-semantics-backend.log`, `.development/legacy/test-data/gallery-five-improvements-final.log`. 실제 데이터 확인: `.development/legacy/test-data/gallery-five-improvements-live.json`.

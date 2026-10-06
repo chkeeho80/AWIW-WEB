@@ -11,7 +11,7 @@ import {createGalleryService} from '../backend/gallery.mjs';
 const option=(name,fallback)=>Number(process.argv.find(v=>v.startsWith('--'+name+'='))?.split('=')[1]||fallback);
 const count=option('count',3000),payloadKiB=option('payload-kib',64);
 if(!Number.isInteger(count)||count<300||count>50000||!Number.isInteger(payloadKiB)||payloadKiB<1||payloadKiB>128||count*payloadKiB>3200000)throw new Error('Use 300..50000 rows and 1..128 KiB; total at most 3,200,000 KiB.');
-const workspace=resolve(import.meta.dirname,'..'),root=join(workspace,'.test-data','search-benchmarks',Date.now()+'-'+count),dataDir=join(root,'database');
+const workspace=resolve(import.meta.dirname,'..'),root=join(workspace,'.development','benchmarks','search-benchmarks',Date.now()+'-'+count),dataDir=join(root,'database');
 await mkdir(dataDir,{recursive:true});
 const report={at:new Date().toISOString(),count,payloadKiB,root,fixture:'Synthetic stored metadata; no image originals and no network',condition:'Local development PC, warm OS cache; search latency is not full browser render time'};
 const statistics=values=>{const a=[...values].sort((a,b)=>a-b);return{samples:values.length,firstMs:+values[0].toFixed(2),medianMs:+a[Math.floor(a.length/2)].toFixed(2),p95Ms:+a[Math.min(a.length-1,Math.floor(a.length*.95))].toFixed(2),maxMs:+a.at(-1).toFixed(2)};};
@@ -57,4 +57,4 @@ try{
  const restart=performance.now();gallery=await createGalleryService({dataDir,preparationDelayMs:60000});const first=gallery.listImages({q:'rare_search_token'});report.restartFirstSearchMs=+(performance.now()-restart).toFixed(2);assert.equal(first.total,expected-1);report.afterRestart=first.searchIndex;
  report.databaseBytes=(await stat(join(dataDir,'gallery.sqlite3'))).size;report.completedAt=new Date().toISOString();
 }catch(error){report.error=error.stack;process.exitCode=1;}
-finally{db?.close();await gallery?.close();const filename=join(workspace,'.test-data',`gallery-search-benchmark-${count}-${payloadKiB}.json`);await writeFile(filename,JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));}
+finally{db?.close();await gallery?.close();const filename=join(workspace,'.development','benchmarks',`gallery-search-benchmark-${count}-${payloadKiB}.json`);await writeFile(filename,JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));}

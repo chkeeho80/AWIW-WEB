@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createPromptsService, normalizePromptsState } from '../backend/prompts.mjs';
-import { createDraft, renderPrompt, insertMaterial, switchFormat, openImportedDraft, reconcileEnabledPrompt, addDraftMaterial, updateDraftMaterial, composeDraftOutput, finalizeDraft, finalIsStale, PROMPT_TEXT_LIMIT } from '../src/prompts-core.js';
+import { createDraft, renderPrompt, insertMaterial, switchFormat, openImportedDraft, reconcileEnabledPrompt, addDraftMaterial, updateDraftMaterial, composeDraftOutput, finalizeDraft, finalIsStale, PROMPT_TEXT_LIMIT, RETAINED_DRAFT_LIMIT } from '../src/prompts-core.js';
 async function fixture(t) {
   const dataDir = await mkdtemp(path.join(os.tmpdir(), 'awiw-prompts-')); let service = await createPromptsService({ dataDir });
   t.after(async () => { service.close(); await rm(dataDir, { recursive: true, force: true }); });
@@ -39,9 +39,9 @@ test('retained handoff drafts and exact source copies survive restart and portab
 
 test('import keeps a disabled-only active draft and preserves overflowing retained drafts as explicit imported Saved entries', async t => {
   const f=await fixture(t),first=await f.call('GET','state');first.state.draft=createDraft({positive:'disabled but valuable'});first.state.draft.variants.natural.positive.units[0].enabled=false;
-  first.state.retainedDrafts=Array.from({length:7},(_,n)=>({id:'held'+n,draft:createDraft({title:'Held '+n,positive:'current '+n})}));await f.call('PUT','state',first);
+  first.state.retainedDrafts=Array.from({length:RETAINED_DRAFT_LIMIT},(_,n)=>({id:'held'+n,draft:createDraft({title:'Held '+n,positive:'current '+n})}));await f.call('PUT','state',first);
   const document=portable(normalizePromptsState({draft:createDraft({positive:'incoming active'}),retainedDrafts:[{id:'incoming',draft:createDraft({title:'Incoming held',negative:'negative-only'})}]}));
-  const merged=await f.call('POST','import',{document});assert.equal(merged.state.draft.variants.natural.positive.units[0].text,'disabled but valuable');assert.equal(merged.state.draft.variants.natural.positive.units[0].enabled,false);assert.equal(merged.state.retainedDrafts.length,7);assert.ok(merged.state.saved.some(item=>item.title==='Incoming held'));assert.ok(merged.state.saved.some(item=>renderPrompt(item.variants.natural.positive)==='incoming active'));
+  const merged=await f.call('POST','import',{document});assert.equal(merged.state.draft.variants.natural.positive.units[0].text,'disabled but valuable');assert.equal(merged.state.draft.variants.natural.positive.units[0].enabled,false);assert.equal(merged.state.retainedDrafts.length,RETAINED_DRAFT_LIMIT);assert.ok(merged.state.saved.some(item=>item.title==='Incoming held'));assert.ok(merged.state.saved.some(item=>renderPrompt(item.variants.natural.positive)==='incoming active'));
 });
 test('stale browser revision cannot overwrite newer edits and invalid state is atomic', async t => {
   const f = await fixture(t), first = await f.call('GET', 'state');
@@ -166,4 +166,73 @@ test('Saved selection distinguishes Draft from Final across restart and export w
   const legacy = structuredClone(draft); delete legacy.savedView;
   assert.equal(normalizePromptsState({ draft: legacy }).draft.savedView, 'final', 'missing legacy selection follows the previous Final-first presentation');
   assert.equal(normalizePromptsState({ draft: { positive: 'Old draft.' } }).draft.savedView, 'draft');
+});
+
+const workRecord=(type,id,changes={})=>({type,id,saveKind:'auto',updated_at:null,deleted_at:null,restored_at:null,...changes});
+test('deleted Prompt work archives its exact source and Final while Saved assets and bookkeeping survive restart',async t=>{
+  const f=await fixture(t),initial=await f.call('GET','state');
+  const original=createDraft({title:'Exact deleted work',source:'asset-original',positive:'Original source.',negative:'Original exclusions.'});
+  original.sourceSnapshot={source:'asset-original',positive:'Imported source.',negative:'Imported exclusions.',reference:{type:'gallery',id:'asset-original'}};finalizeDraft(original,{text:'Personally edited Final.'});
+  initial.state.draft=original;initial.state.saved=[{id:'asset',...structuredClone(original)}];initial.state.workMetadata={currentId:'work',rows:[workRecord('draft','work',{saveKind:'manual'}),workRecord('saved','asset',{saveKind:'manual'})]};
+  const before=await f.call('PUT','state',initial),deleted=structuredClone(before);
+  deleted.state.draft=createDraft();deleted.state.archivedDrafts=[{id:'work',draft:structuredClone(original)}];deleted.state.workMetadata.currentId=null;
+  deleted.state.workMetadata.rows.forEach(row=>row.deleted_at='2026-10-05T00:00:00.000Z');
+  const written=await f.call('PUT','state',deleted);await f.restart();assert.deepEqual(await f.call('GET','state'),written);
+  assert.deepEqual(written.state.archivedDrafts[0].draft,original);assert.deepEqual(written.state.saved,before.state.saved);assert.equal(written.state.retainedDrafts.length,0);
+  const legacy=structuredClone(written);delete legacy.state.workMetadata;delete legacy.state.archivedDrafts;
+  const preserved=await f.call('PUT','state',legacy);assert.deepEqual(preserved.state.archivedDrafts,written.state.archivedDrafts);assert.deepEqual(preserved.state.workMetadata,written.state.workMetadata);
+  const revive=structuredClone(preserved);revive.state.draft=original;delete revive.state.workMetadata;
+  await assert.rejects(f.call('PUT','state',revive),{statusCode:409});assert.deepEqual(await f.call('GET','state'),preserved);
+});
+
+test('stale Prompt PUT and recovery import cannot restore tombstoned work without a newer explicit restore',async t=>{
+  const f=await fixture(t),initial=await f.call('GET','state'),original=createDraft({title:'Gone',positive:'Keep this exact body.'});finalizeDraft(original,{text:'Keep this exact Final.'});
+  initial.state.draft=original;initial.state.retainedDrafts=[{id:'closed',draft:createDraft({title:'Closed',positive:'Closed work.'})}];initial.state.workMetadata={currentId:'work',rows:[workRecord('draft','work'),workRecord('draft','closed')]};
+  const before=await f.call('PUT','state',initial),deleted=structuredClone(before);
+  deleted.state.archivedDrafts=[{id:'work',draft:original},...deleted.state.retainedDrafts];deleted.state.retainedDrafts=[];deleted.state.draft=createDraft();deleted.state.workMetadata.currentId=null;deleted.state.workMetadata.rows.forEach(row=>row.deleted_at='2026-10-05T01:00:00.000Z');
+  const written=await f.call('PUT','state',deleted);await assert.rejects(f.call('PUT','state',before),{statusCode:409});
+  const stale=structuredClone(before);stale.revision=written.revision;
+  const preserved=await f.call('PUT','state',stale);assert.equal(preserved.state.workMetadata.currentId,null);assert.deepEqual(preserved.state.archivedDrafts,written.state.archivedDrafts);assert.equal(preserved.state.retainedDrafts.length,0);
+  const imported=await f.call('POST','import',{document:portable(before.state)});assert.deepEqual(imported.state.archivedDrafts,written.state.archivedDrafts);assert.equal(imported.state.saved.length,0);assert.equal(imported.state.retainedDrafts.length,0);assert.equal(imported.state.draft.title,'');
+  const restored=structuredClone(imported);restored.state.retainedDrafts=[{id:'work',draft:original}];restored.state.archivedDrafts=restored.state.archivedDrafts.filter(row=>row.id!=='work');
+  Object.assign(restored.state.workMetadata.rows.find(row=>row.id==='work'),{deleted_at:null,restored_at:'2026-10-05T02:00:00.000Z'});
+  const result=await f.call('PUT','state',restored);assert.deepEqual(result.state.retainedDrafts[0].draft,original);assert.deepEqual(result.state.archivedDrafts.map(row=>row.id),['closed']);
+});
+
+test('old deleted Prompt metadata and archived imports cannot re-delete a restored work or erase its restore timestamp',async t=>{
+  const f=await fixture(t),initial=await f.call('GET','state'),body=createDraft({title:'Restored work',positive:'Source.'});finalizeDraft(body,{text:'Final.'});
+  initial.state.archivedDrafts=[{id:'work',draft:body}];initial.state.workMetadata={currentId:null,rows:[workRecord('draft','work',{deleted_at:'2026-10-05T01:00:00.000Z'})]};
+  const deleted=await f.call('PUT','state',initial),restore=structuredClone(deleted);restore.state.retainedDrafts=[{id:'work',draft:body}];restore.state.archivedDrafts=[];Object.assign(restore.state.workMetadata.rows[0],{deleted_at:null,restored_at:'2026-10-05T02:00:00.000Z'});
+  const restored=await f.call('PUT','state',restore),older=structuredClone(restored);older.state.workMetadata.rows=deleted.state.workMetadata.rows;
+  const kept=await f.call('PUT','state',older);assert.equal(kept.state.workMetadata.rows[0].deleted_at,null);assert.equal(kept.state.workMetadata.rows[0].restored_at,'2026-10-05T02:00:00.000Z');assert.deepEqual(kept.state.retainedDrafts,restored.state.retainedDrafts);
+  const oldCollection=structuredClone(deleted);oldCollection.revision=kept.revision;await assert.rejects(f.call('PUT','state',oldCollection),{statusCode:409});assert.deepEqual(await f.call('GET','state'),kept);
+  const imported=await f.call('POST','import',{document:portable(deleted.state)});assert.deepEqual(imported.state.retainedDrafts,restored.state.retainedDrafts);assert.deepEqual(imported.state.archivedDrafts,[]);assert.equal(imported.state.workMetadata.rows[0].deleted_at,null);
+  const withoutRestore=structuredClone(imported);delete withoutRestore.state.workMetadata.rows[0].restored_at;const maintained=await f.call('PUT','state',withoutRestore);assert.equal(maintained.state.workMetadata.rows[0].restored_at,'2026-10-05T02:00:00.000Z');
+});
+
+test('archived Prompt works are outside the active draft limit and invalid bookkeeping never partially writes',async t=>{
+  const f=await fixture(t),initial=await f.call('GET','state');initial.state.draft=createDraft({positive:'Active.'});initial.state.retainedDrafts=Array.from({length:RETAINED_DRAFT_LIMIT},(_,n)=>({id:'active'+n,draft:createDraft({positive:'Active '+n})}));initial.state.archivedDrafts=[{id:'archived',draft:createDraft({positive:'Archived.'})}];initial.state.workMetadata={currentId:'current',rows:[workRecord('draft','archived',{deleted_at:'2026-10-05T00:00:00.000Z'})]};
+  const written=await f.call('PUT','state',initial);assert.equal(written.state.retainedDrafts.length,RETAINED_DRAFT_LIMIT);assert.equal(written.state.archivedDrafts.length,1);
+  for(const mutate of [state=>state.workMetadata.rows[0].deleted_at='bad date',state=>state.workMetadata.rows[0].saveKind='invented',state=>state.workMetadata.rows.push({...state.workMetadata.rows[0]})]){const bad=structuredClone(written);mutate(bad.state);await assert.rejects(f.call('PUT','state',bad),{statusCode:400});assert.deepEqual(await f.call('GET','state'),written);}
+});
+
+test('an older deletion or same-ID PUT rejects edits authored before a Prompt restoration without replacing newer bodies',async t=>{
+  const f=await fixture(t),initial=await f.call('GET','state'),original=createDraft({positive:'Archived source.'});finalizeDraft(original,{text:'Archived Final.'});initial.state.archivedDrafts=[{id:'work',draft:original}];initial.state.workMetadata={currentId:null,rows:[workRecord('draft','work',{deleted_at:'2026-10-05T01:00:00.000Z'})]};
+  const deleted=await f.call('PUT','state',initial),restoration=structuredClone(deleted);restoration.state.archivedDrafts=[];restoration.state.draft=original;restoration.state.workMetadata.currentId='work';Object.assign(restoration.state.workMetadata.rows[0],{deleted_at:null,restored_at:'2026-10-05T02:00:00.000Z'});
+  const restored=await f.call('PUT','state',restoration),editing=structuredClone(restored);editing.state.draft.variants.natural.positive=reconcileEnabledPrompt(editing.state.draft.variants.natural.positive,'New source after restoration.');editing.state.draft.final.text='New Final after restoration.';const edited=await f.call('PUT','state',editing);
+  for(const state of [deleted.state,{...restored.state,draft:original,workMetadata:{currentId:'work',rows:[workRecord('draft','work')]}},{...restored.state,draft:createDraft(),retainedDrafts:[{id:'work',draft:original}],workMetadata:{currentId:null,rows:[workRecord('draft','work')]}}]){await assert.rejects(f.call('PUT','state',{revision:edited.revision,state}),{statusCode:409});assert.deepEqual(await f.call('GET','state'),edited);}
+});
+
+test('a deleted Saved prompt preserves its exact body on ordinary PUT and can only be changed after explicit restore or asset deletion',async t=>{
+  const f=await fixture(t),initial=await f.call('GET','state'),body=createDraft({title:'Deleted asset',positive:'Original asset source.'});finalizeDraft(body,{text:'Original asset Final.'});initial.state.saved=[{id:'asset',...body}];initial.state.workMetadata={currentId:null,rows:[workRecord('saved','asset',{saveKind:'manual',deleted_at:'2026-10-05T01:00:00.000Z'})]};
+  const deleted=await f.call('PUT','state',initial),modified=structuredClone(deleted);modified.state.saved[0].final.text='Stale changed Final.';const kept=await f.call('PUT','state',modified);assert.deepEqual(kept.state.saved,deleted.state.saved);
+  const omitted=structuredClone(kept);omitted.state.saved=[];const stillKept=await f.call('PUT','state',omitted);assert.deepEqual(stillKept.state.saved,deleted.state.saved);
+  const restored=structuredClone(stillKept);Object.assign(restored.state.workMetadata.rows[0],{deleted_at:null,restored_at:'2026-10-05T02:00:00.000Z'});restored.state.saved[0].final.text='Explicitly restored edited Final.';const changed=await f.call('PUT','state',restored);assert.equal(changed.state.saved[0].final.text,'Explicitly restored edited Final.');
+  const redeleted=structuredClone(changed);redeleted.state.workMetadata.rows[0].deleted_at='2026-10-05T03:00:00.000Z';const trash=await f.call('PUT','state',redeleted),permanent=structuredClone(trash);permanent.state.saved=[];permanent.permanentSavedDeletes=['asset'];const removed=await f.call('PUT','state',permanent);assert.equal(removed.state.saved.length,0);assert.equal(removed.state.workMetadata.rows.length,0);await f.restart();assert.deepEqual(await f.call('GET','state'),removed);
+});
+
+test('portable Saved metadata follows a remapped import identity and never tombstones an unrelated local asset',async t=>{
+  const f=await fixture(t),initial=await f.call('GET','state');initial.state.saved=[{id:'collision',...createDraft({title:'Local live asset',positive:'Local source.'})}];initial.state.workMetadata={currentId:null,rows:[workRecord('saved','collision',{saveKind:'manual'})]};const local=await f.call('PUT','state',initial);
+  const incoming=normalizePromptsState({saved:[{id:'collision',...createDraft({title:'Incoming deleted asset',positive:'Incoming source.'})}],workMetadata:{currentId:null,rows:[workRecord('saved','collision',{deleted_at:'2026-10-05T01:00:00.000Z'})]}});
+  const merged=await f.call('POST','import',{document:portable(incoming)}),copy=merged.state.saved.find(row=>row.id!=='collision');assert.ok(copy);assert.deepEqual(merged.state.saved.find(row=>row.id==='collision'),local.state.saved[0]);assert.equal(merged.state.workMetadata.rows.find(row=>row.id==='collision').deleted_at,null);assert.equal(merged.state.workMetadata.rows.find(row=>row.id==='collision').saveKind,'manual');assert.equal(merged.state.workMetadata.rows.find(row=>row.id===copy.id).deleted_at,'2026-10-05T01:00:00.000Z');
 });

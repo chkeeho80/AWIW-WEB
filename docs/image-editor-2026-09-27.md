@@ -23,11 +23,13 @@ API 기준 경로: `/api/comfy/environments/:id/image/edit`
 | `GET catalog` | 선택·편집 기능 준비 상태 |
 | `POST sources` | 등록된 Gallery ID, 소유한 결과의 promptId/fileIndex, 기존 sourceId로 불변 소스 준비 |
 | `POST segment` | sourceId와 원본 픽셀 좌표의 포함/제외 지점으로 마스크 생성 |
-| `POST generate` | sourceId, 해당 소스의 maskId 또는 PNG maskDataUrl, remove/replace, replacementPrompt로 편집 |
+| `POST generate` | sourceId, 해당 소스의 maskId 또는 PNG maskDataUrl, remove/replace, replacementPrompt, optional engine으로 편집 |
 | `GET jobs/:promptId` | 기존 작업 진행 상태와 마스크/결과 참조 |
 | `GET/HEAD sources/:id/file`, `masks/:id/file` | 현재 환경이 소유한 이미지 읽기 |
 
 임의 파일 경로는 받지 않는다. Gallery의 기존 등록 경로·파일 변경 검사와 Comfy의 작업 소유권 검사를 공유한다. 소스 64 MiB/40 MP, 마스크 10 MiB, 선택 지점 64개로 제한한다. 연결 중단으로 제출 여부가 불확실하면 자동 재제출하지 않는다.
+
+2026-10-03의 [일반 편집 개선](general-image-edit-2026-10-03.md)에서는 Modify/Add/Remove, 선택적 사진 참조, 전체 이미지 선택과 Union 조건 입력·샘플링 수정을 적용했다. 새 화면은 준비된 Union을 우선 선택하며 전체 이미지/사진 참조에는 참조 편집을 명시적으로 선택한다. 기존 API의 `engine` 생략 기본값은 `reference-edit`로 유지한다. 잘못된 engine은 400, 준비되지 않은 명시적 Union 요청은 409로 업로드 전에 거부한다.
 
 ## 실제 검증
 

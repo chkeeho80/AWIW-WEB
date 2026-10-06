@@ -47,7 +47,7 @@ export function normalizeWorkflow(value, schemas = {}) {
         readControls(Object.entries({ ...option.inputs?.required, ...option.inputs?.optional }), name + '.');
         continue;
       }
-      const hasWidget = input?.widget || (!options.forceInput && (Array.isArray(type) || ['STRING', 'INT', 'FLOAT', 'BOOLEAN', 'COMBO'].includes(type)));
+      const hasWidget = input?.widget || (!options.forceInput && (Array.isArray(type) || ['STRING', 'INT', 'FLOAT', 'BOOLEAN', 'COMBO', 'VIDEO_EDIT'].includes(type)));
       let widgetValue;
       if (hasWidget) {
         widgetValue = widgets[widgetIndex++];

@@ -7,6 +7,8 @@ import { promisify } from 'node:util';
 import { hasTrackedChanges, assertGitUpdatePathsSafe } from './comfy-git-state.mjs';
 import { verifyComfyDependencies } from './comfy-dependency-check.mjs';
 import { readComfyNodeVersion, parseComfyNodeVersion } from './comfy-node-version.mjs';
+import { installBase, directoryIdentity, assertInstallAvailable, verifyInstallBase, verifyContainedUnlinkedPath } from './comfy-maintenance-paths.mjs';
+import { ensureRecoveryDirectory, moveRecoveryTree } from './comfy-recovery-storage.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const digest = data => createHash('sha256').update(data).digest('hex');
@@ -16,6 +18,11 @@ const ID = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,179}$/;
 const VERSION = /^\d+\.\d+\.\d+$/;
 const semver = value => String(value || '').replace(/^v/, '').split('.').map(Number);
 const compare = (a, b) => { const aa = semver(a), bb = semver(b); for (let i = 0; i < 3; i++) if (aa[i] !== bb[i]) return aa[i] - bb[i]; return 0; };
+async function sourceIdentity(path) {
+  const info = await lstat(path);
+  if (!info.isDirectory() || info.isSymbolicLink()) throw fail(409, 'The installation source changed after review. Review again.');
+  return `${await realpath(path)}:${info.dev}:${info.ino}:${info.birthtimeMs}`;
+}
 const apiId = value => { if (!ID.test(value || '')) throw fail(400, 'Choose a valid Registry package.'); return encodeURIComponent(value); };
 const apiVersion = value => { if (!VERSION.test(value || '')) throw fail(400, 'Choose an exact published package version.'); return encodeURIComponent(value); };
 const officialCore = remote => /^https:\/\/github\.com\/(?:Comfy-Org|comfyanonymous)\/ComfyUI(?:\.git)?\/?$/i.test(remote || '');
@@ -78,8 +85,20 @@ export function inspectRegistryArchive(data) {
   return { files, totalBytes, sha256: digest(data) };
 }
 
-export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, rootFor, pythonFor, packagePath, fingerprint, treeSize, fetchImpl = fetch, runCommand, append, persist, inspectPackages = async python => { const result = await promisify(execFile)(python, ['-I', '-m', 'pip', '--isolated', 'list', '--format=json', '--disable-pip-version-check'], { shell: false, windowsHide: true, timeout: 30000, maxBuffer: 5 * 1024 ** 2 }); return JSON.parse(result.stdout); } }) {
+export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, rootFor, pythonFor, packagePath, fingerprint, treeSize, recoveryBaseFor = env => join(env.root, 'awiw-backups'), fetchImpl = fetch, runCommand, append, persist, inspectPackages = async python => { const result = await promisify(execFile)(python, ['-I', '-m', 'pip', '--isolated', 'list', '--format=json', '--disable-pip-version-check'], { shell: false, windowsHide: true, timeout: 30000, maxBuffer: 5 * 1024 ** 2 }); return JSON.parse(result.stdout); } }) {
   const checks = new Map();
+  async function verifyRoot(env, plan) {
+    if (await rootFor(env) !== plan.root || await sourceIdentity(plan.root) !== plan.rootIdentity) throw fail(409, 'The installation folder changed after review. Review again.');
+  }
+  async function verifySource(env, plan, target) {
+    await verifyRoot(env, plan);
+    const current = target.path === plan.root ? plan.root : await packagePath(plan.root, target.id);
+    if (current !== target.path || await realpath(current) !== target.path || await sourceIdentity(current) !== target.pathIdentity) throw fail(409, `${target.name} changed after review. Review again.`);
+  }
+  async function verifyEnvironmentDirectories(plan) {
+    await verifyContainedUnlinkedPath(plan.root, plan.venv);
+    await verifyContainedUnlinkedPath(plan.venv, dirname(plan.python));
+  }
   async function download(url, limit = 5 * 1024 ** 2) {
     const parsed = new URL(url);
     if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hash || parsed.port && parsed.port !== '443' || !['api.github.com', 'api.comfy.org', 'cdn.comfy.org', 'storage.googleapis.com'].includes(parsed.hostname) && !parsed.hostname.endsWith('.comfy.org')) throw fail(400, 'The package source is not a supported official HTTPS endpoint.');
@@ -178,8 +197,9 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
   async function environment(plan, env) {
     plan.python = await pythonFor(env, plan.root); plan.venv = dirname(dirname(plan.python));
     if (!inside(plan.root, plan.venv) || !await exists(join(plan.venv, 'pyvenv.cfg'))) throw fail(409, 'This operation changes Python dependencies and needs a dedicated virtual environment inside ComfyUI with pyvenv.cfg. Embedded/shared Python environments are not modified.');
+    await verifyEnvironmentDirectories(plan);
     plan.venv = await realpath(plan.venv); if (!inside(plan.root, plan.venv)) throw fail(409, 'The Python environment is outside this installation.');
-    plan.venvProof = await fingerprint(plan.venv); const size = await treeSize(plan.venv); plan.venvDigest = size.digest; plan.backupBytes = size.bytes;
+    plan.venvProof = await fingerprint(plan.venv); const size = await treeSize(plan.venv); plan.venvDigest = size.digest; plan.backupBytes = size.bytes; plan.backupFiles = size.files;
     const packages = await inspectPackages(plan.python);
     if (!Array.isArray(packages)) throw fail(409, 'Installed Python package versions could not be inspected.');
     plan.preservedPackages = packages.filter(item => ['torch', 'torchvision', 'torchaudio'].includes(String(item.name).toLowerCase())).map(item => { if (!/^[a-zA-Z0-9.+_-]+$/.test(item.version || '')) throw fail(409, 'An installed runtime package has an unsupported version identifier.'); return { name: item.name.toLowerCase(), version: item.version }; });
@@ -204,7 +224,8 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
   }
   async function review(env, body, plan) {
     const finalizeCommands = () => {
-      plan.commands = plan.commands.map(command => command[1] === '-m' && command[2] === 'pip' && command[3] === 'install' ? [command[0], '-I', '-m', 'pip', '--isolated', 'install', '--constraint', join(plan.root, 'awiw-backups', 'management', plan.id, 'runtime-constraints.txt'), ...command.slice(4)] : command);
+      plan.recoveryBase ||= recoveryBaseFor({ ...env, root: plan.root });
+      plan.commands = plan.commands.map(command => command[1] === '-m' && command[2] === 'pip' && command[3] === 'install' ? [command[0], '-I', '-m', 'pip', '--isolated', 'install', '--constraint', join(plan.recoveryBase, 'management', plan.id, 'runtime-constraints.txt'), ...command.slice(4)] : command);
       if (plan.requiresEnvironment) {
         const check = [plan.python, '-I', '-m', 'pip', '--isolated', 'check'];
         plan.commands.unshift(check); plan.commands.push([...check]);
@@ -212,6 +233,7 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
       }
     };
     if (['core-update', 'nodes-update', 'git-update'].includes(plan.kind)) {
+      plan.rootIdentity = await sourceIdentity(plan.root);
       plan.targets = [];
       const core = plan.kind === 'core-update' || plan.kind === 'git-update' && !body.name;
       if (plan.kind === 'nodes-update' && !Array.isArray(body.names)) throw fail(400, 'Select update packages as a list.');
@@ -219,6 +241,8 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
       if (!Array.isArray(names) || !names.length || names.length > 128) throw fail(400, 'Select between 1 and 128 update targets.');
       for (const name of names) {
         const target = name ? await packagePath(plan.root, name) : plan.root, info = await repoInfo(target);
+        const pathIdentity = await sourceIdentity(target);
+        if (await realpath(target) !== target || name && !inside(plan.root, target)) throw fail(409, 'The custom-node package is outside the reviewed installation.');
         if (!info.git || hasTrackedChanges(info) || !core && !info.branch) throw fail(409, 'Updates require a Git checkout without tracked source changes. Local changes are preserved.');
         const remote = repositoryUrl(info.remote); let commit, releaseTag = null;
         if (core) {
@@ -235,7 +259,7 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
         const packaging = !metadata.requirements.length && (metadata.manifests.includes('pyproject.toml') || metadata.manifests.includes('setup.py'));
         const installed = core ? { version: parseComfyNodeVersion('version.py', await git(target, ['show', `${info.head}:comfyui_version.py`]).catch(() => '')), versionSource: 'comfyui_version.py' } : await readComfyNodeVersion({ root: target, git, revision: info.head });
         const latest = core ? { version: releaseTag.replace(/^v/, ''), versionSource: 'official-release' } : await readComfyNodeVersion({ root: target, git, revision: commit });
-        plan.targets.push({ id: name || 'core', name: name || 'ComfyUI', path: target, head: info.head, branch: info.branch, commit, releaseTag, installedVersion: installed.version, latestVersion: latest.version, installedRevision: info.head, latestRevision: commit, installedVersionSource: installed.versionSource, latestVersionSource: latest.versionSource, changed, ...metadata, runInstallScript, packaging });
+        plan.targets.push({ id: name || 'core', name: name || 'ComfyUI', path: target, pathIdentity, head: info.head, branch: info.branch, commit, releaseTag, installedVersion: installed.version, latestVersion: latest.version, installedRevision: info.head, latestRevision: commit, installedVersionSource: installed.versionSource, latestVersionSource: latest.versionSource, changed, ...metadata, runInstallScript, packaging });
       }
       plan.requiresEnvironment = plan.targets.some(item => item.requirements.length || item.packaging || item.runInstallScript);
       if (plan.requiresEnvironment) await environment(plan, env);
@@ -246,13 +270,15 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
       return true;
     }
     if (plan.kind !== 'node-registry-install') return false;
+    plan.rootIdentity = await sourceIdentity(plan.root);
     const nodeId = body.nodeId; apiId(nodeId); const version = body.version; apiVersion(version);
     const detail = await json(`https://api.comfy.org/nodes/${nodeId}/install?version=${version}`);
     if (detail.node_id !== nodeId || detail.version !== version || detail.status !== 'NodeVersionStatusActive' || detail.deprecated === true) throw fail(409, 'The selected Registry version is unavailable, inactive or deprecated.');
     const archive = await download(detail.downloadUrl, 128 * 1024 ** 2), inspected = inspectRegistryArchive(archive);
-    const name = body.name || nodeId; if (!ID.test(name)) throw fail(400, 'Choose a valid package folder name.');
-    const base = await realpath(join(plan.root, 'custom_nodes')); if (!inside(plan.root, base)) throw fail(409, 'The custom_nodes folder is outside this installation.');
-    plan.destination = join(base, name); if (await exists(plan.destination)) throw fail(409, 'A package already uses this folder name.');
+    const name = body.name || nodeId; if (!ID.test(name) || /\.disabled$/i.test(name)) throw fail(400, 'Choose a valid package folder name without the disabled suffix.');
+    const base = await installBase(plan.root);
+    Object.assign(plan, { installBase: base, installBaseProof: await directoryIdentity(base), destination: join(base, name) });
+    await assertInstallAvailable(base, name);
     const dependencies = detail.dependencies || []; if (!Array.isArray(dependencies) || dependencies.length > 1000 || dependencies.some(value => typeof value !== 'string' || !value.trim() || value.length > 4000 || /[\0\r\n]/.test(value) || value.startsWith('-'))) throw fail(502, 'Registry dependency declarations are invalid.');
     const manifests = inspected.files.filter(file => ['requirements.txt', 'pyproject.toml', 'setup.py', 'install.py'].includes(file.path)).map(file => file.path);
     const dependencyFiles = await requirementEvidence(manifests.includes('requirements.txt') ? ['requirements.txt'] : [], async name => { const entry = inspected.files.find(file => file.path === name); if (!entry) throw fail(409, `Included requirements file is missing: ${name}`); return entry.data.toString('utf8'); });
@@ -266,46 +292,71 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
     if (manifests.includes('install.py') && !plan.runInstallScript) plan.warnings.push('install.py is present and will not run. Select its execution before review if this package requires it.');
     plan.warnings.push('Downloads the exact published version again and verifies its reviewed SHA-256 before extracting it.'); finalizeCommands(); return true;
   }
-  async function recoverEnvironment(plan, job) {
+  async function recoverEnvironment(env, plan, job) {
     if (!job.environmentBackup || !job.environmentReady) return;
+    await verifyRoot(env, plan);
     const failed = join(dirname(job.environmentBackup), 'failed-environment');
-    if (!inside(plan.root, plan.venv) || !inside(plan.root, failed)) throw fail(409, 'Invalid environment recovery path.');
-    await rename(plan.venv, failed); await rename(job.environmentBackup, plan.venv); job.environmentReady = false; job.recovery = 'restored'; append(job, 'Restored the dedicated Python environment.\n');
+    const base = plan.recoveryBase || join(plan.root, 'awiw-backups');
+    if (!inside(plan.root, plan.venv) || !inside(base, failed)) throw fail(409, 'Invalid environment recovery path.');
+    await verifyContainedUnlinkedPath(plan.root, plan.venv);
+    await verifyContainedUnlinkedPath(base, job.environmentBackup);
+    await verifyContainedUnlinkedPath(base, failed, { allowMissing: true });
+    if (await exists(failed)) throw fail(409, 'The failed-environment recovery destination is occupied.');
+    await moveRecoveryTree({ sourceRoot: plan.root, source: plan.venv, destinationRoot: base, destination: failed, guard: () => verifyRoot(env, plan) });
+    await verifyRoot(env, plan);
+    await verifyContainedUnlinkedPath(base, job.environmentBackup);
+    await verifyContainedUnlinkedPath(plan.root, plan.venv, { allowMissing: true });
+    await moveRecoveryTree({ sourceRoot: base, source: job.environmentBackup, destinationRoot: plan.root, destination: plan.venv, guard: () => verifyRoot(env, plan) });
+    job.environmentReady = false; job.recovery = 'restored'; append(job, 'Restored the dedicated Python environment.\n');
   }
   async function execute(env, plan, job) {
-    const recoveryRoot = join(plan.root, 'awiw-backups', 'management', plan.id);
+    await verifyRoot(env, plan);
+    if (plan.installBase) await verifyInstallBase(plan);
+    if (plan.requiresEnvironment) await verifyEnvironmentDirectories(plan);
+    const recoveryBase = plan.recoveryBase || recoveryBaseFor({ ...env, root: plan.root });
+    plan.recoveryBase = recoveryBase;
+    await ensureRecoveryDirectory(recoveryBase);
+    const recoveryRoot = join(recoveryBase, 'management', plan.id);
+    await verifyContainedUnlinkedPath(recoveryBase, recoveryRoot, { allowMissing: true });
     job.backup = recoveryRoot; job.recovery = 'preparing'; await mkdir(recoveryRoot, { recursive: true });
+    await verifyContainedUnlinkedPath(recoveryBase, recoveryRoot);
     const changed = []; let environmentMutated = false;
     const checkCanceled = () => { if (job.cancelRequested) throw fail(409, 'The action was canceled.'); };
     const constraints = join(recoveryRoot, 'runtime-constraints.txt');
-    const pip = (args, cwd) => { environmentMutated = true; return runCommand(job, plan.python, ['-I', '-m', 'pip', '--isolated', 'install', '--constraint', constraints, ...args], cwd); };
-    const verifyDependencies = phase => verifyComfyDependencies({ plan, job, phase, runCommand, append, persist });
-    const verifyRuntime = async () => { if (!plan.requiresEnvironment || !plan.preservedPackages?.length) return; const packages = await inspectPackages(plan.python); for (const preserved of plan.preservedPackages) if (!packages.some(item => item.name.toLowerCase() === preserved.name && item.version === preserved.version)) throw fail(409, `${preserved.name} changed unexpectedly; restoring the previous environment.`); };
+    const pip = async (args, cwd) => { await verifyRoot(env, plan); await verifyEnvironmentDirectories(plan); await verifyContainedUnlinkedPath(recoveryBase, recoveryRoot); environmentMutated = true; return runCommand(job, plan.python, ['-I', '-m', 'pip', '--isolated', 'install', '--constraint', constraints, ...args], cwd); };
+    const verifyDependencies = async phase => { await verifyRoot(env, plan); await verifyEnvironmentDirectories(plan); return verifyComfyDependencies({ plan, job, phase, runCommand, append, persist }); };
+    const verifyRuntime = async () => { if (!plan.requiresEnvironment || !plan.preservedPackages?.length) return; await verifyRoot(env, plan); await verifyEnvironmentDirectories(plan); const packages = await inspectPackages(plan.python); for (const preserved of plan.preservedPackages) if (!packages.some(item => item.name.toLowerCase() === preserved.name && item.version === preserved.version)) throw fail(409, `${preserved.name} changed unexpectedly; restoring the previous environment.`); };
     try {
       checkCanceled();
       if (plan.requiresEnvironment) {
         if (await fingerprint(plan.venv) !== plan.venvProof || (await treeSize(plan.venv)).digest !== plan.venvDigest) throw fail(409, 'The Python environment changed after review.');
         job.stage = 'backing-up-environment'; job.environmentBackup = join(recoveryRoot, 'environment'); await persist();
+        await verifyRoot(env, plan); await verifyEnvironmentDirectories(plan); await verifyContainedUnlinkedPath(recoveryBase, recoveryRoot);
         await cp(plan.venv, job.environmentBackup, { recursive: true, dereference: false, preserveTimestamps: true, force: false, errorOnExist: true }); job.environmentReady = true; await persist();
+        await verifyContainedUnlinkedPath(recoveryBase, recoveryRoot);
         await writeFile(constraints, (plan.preservedPackages || []).map(item => `${item.name}==${item.version}`).join('\n') + '\n');
       }
       if (plan.targets) {
         // Validate the complete batch before changing the first checkout.
-        for (const item of plan.targets) { const now = await repoInfo(item.path); if (hasTrackedChanges(now) || now.head !== item.head || now.branch !== item.branch) throw fail(409, `${item.name} changed after review.`); await assertGitUpdatePathsSafe(git, item.path, item.head, item.commit); }
+        for (const item of plan.targets) { await verifySource(env, plan, item); const now = await repoInfo(item.path); if (hasTrackedChanges(now) || now.head !== item.head || now.branch !== item.branch) throw fail(409, `${item.name} changed after review.`); await assertGitUpdatePathsSafe(git, item.path, item.head, item.commit); }
         job.sourceRecovery = plan.targets.map((item, index) => ({ path: item.path, originalHead: item.head, targetHead: item.commit, branch: item.branch, backupRef: `awiw-backup/${plan.id}/${index}` }));
         await writeFile(join(recoveryRoot, 'recovery.json'), JSON.stringify({ sourceRecovery: job.sourceRecovery, pythonEnvironment: plan.venv || null, environmentBackup: job.environmentBackup || null }, null, 2)); await persist();
         if (plan.requiresEnvironment) await verifyDependencies('before');
         for (const [index, item] of plan.targets.entries()) {
+          await verifySource(env, plan, item);
           const backupRef = `awiw-backup/${plan.id}/${index}`; await git(item.path, ['branch', backupRef, item.head]);
           checkCanceled(); job.stage = `updating-${index + 1}-of-${plan.targets.length}`; await persist();
+          await verifySource(env, plan, item);
           const now = await repoInfo(item.path);
           if (hasTrackedChanges(now) || now.head !== item.head || now.branch !== item.branch) throw fail(409, `${item.name} changed after review.`);
           await assertGitUpdatePathsSafe(git, item.path, item.head, item.commit);
+          await verifySource(env, plan, item);
           await git(item.path, ['merge', '--ff-only', '--no-overwrite-ignore', item.commit]); changed.push(item);
+          await verifySource(env, plan, item);
           if ((await repoInfo(item.path)).head !== item.commit) throw fail(409, 'Updated source revision could not be verified.');
-          for (const file of item.requirements) await pip(['-r', join(item.path, file)], item.path);
-          if (item.packaging) await pip([item.path], item.path);
-          if (item.runInstallScript) { environmentMutated = true; await runCommand(job, plan.python, [join(item.path, 'install.py')], item.path); }
+          for (const file of item.requirements) { await verifySource(env, plan, item); await pip(['-r', join(item.path, file)], item.path); }
+          if (item.packaging) { await verifySource(env, plan, item); await pip([item.path], item.path); }
+          if (item.runInstallScript) { await verifySource(env, plan, item); await verifyEnvironmentDirectories(plan); environmentMutated = true; await runCommand(job, plan.python, [join(item.path, 'install.py')], item.path); }
           append(job, `${item.name}: ${item.head} → ${item.commit}\nRecovery reference: ${backupRef}\n`);
         }
       } else {
@@ -321,24 +372,35 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
         if (plan.dependencies.length) await pip(plan.dependencies, staging);
         if (plan.manifests.includes('requirements.txt')) await pip(['-r', join(staging, 'requirements.txt')], staging);
         else if (plan.manifests.includes('pyproject.toml') || plan.manifests.includes('setup.py')) await pip([staging], staging);
-        if (plan.runInstallScript) { environmentMutated = true; await runCommand(job, plan.python, [join(staging, 'install.py')], staging); }
+        if (plan.runInstallScript) { await verifyRoot(env, plan); await verifyEnvironmentDirectories(plan); environmentMutated = true; await runCommand(job, plan.python, [join(staging, 'install.py')], staging); }
         if (plan.requiresEnvironment) await verifyDependencies('after');
         await verifyRuntime();
         await writeFile(join(staging, '.awiw-registry.json'), JSON.stringify({ nodeId: plan.nodeId, version: plan.version, sha256: plan.archiveSha256, installedAt: new Date().toISOString(), lifecycleExecuted: plan.runInstallScript }));
         checkCanceled(); if (await exists(plan.destination)) throw fail(409, 'The destination appeared while installing.');
-        await rename(staging, plan.destination); append(job, `Installed Registry package ${plan.nodeId} ${plan.version}.\n`);
+        await verifyRoot(env, plan); await verifyInstallBase(plan);
+        await moveRecoveryTree({ sourceRoot: recoveryBase, source: staging, destinationRoot: plan.root, destination: plan.destination,
+          guard: async () => { await verifyRoot(env, plan); if (await directoryIdentity(plan.installBase) !== plan.installBaseProof) throw fail(409, 'The package destination changed during publication.'); } });
+        append(job, `Installed Registry package ${plan.nodeId} ${plan.version}.\n`);
       }
       if (plan.targets && plan.requiresEnvironment) await verifyDependencies('after');
       if (plan.targets) await verifyRuntime();
       if (plan.targets) checkCanceled();
       job.recovery = 'retained'; delete job.stage; checks.delete(env.id);
     } catch (error) {
-      job.stage = 'restoring'; await persist(); const errors = [];
+      job.stage = 'restoring';
+      // Recording recovery must not prevent recovering files already changed.
+      // Keep a storage failure separate from an actual source/Python failure.
+      let storageError;
+      try { await persist(); } catch (failure) { storageError = failure; }
+      const errors = [];
       for (const item of changed.reverse()) {
-        try { const now = await repoInfo(item.path); if (now.head !== item.commit || hasTrackedChanges(now)) throw new Error('Source changed outside this operation; recovery reference retained.'); await assertGitUpdatePathsSafe(git, item.path, item.commit, item.head); await git(item.path, ['reset', '--keep', item.head]); } catch (failure) { errors.push(`${item.name}: ${failure.message}`); }
+        try { await verifySource(env, plan, item); const now = await repoInfo(item.path); if (now.head !== item.commit || hasTrackedChanges(now)) throw new Error('Source changed outside this operation; recovery reference retained.'); await assertGitUpdatePathsSafe(git, item.path, item.commit, item.head); await verifySource(env, plan, item); await git(item.path, ['reset', '--keep', item.head]); } catch (failure) { errors.push(`${item.name}: ${failure.message}`); }
       }
-      try { if (environmentMutated) await recoverEnvironment(plan, job); } catch (failure) { errors.push(failure.message); }
-      job.recovery = errors.length ? 'blocked' : changed.length || environmentMutated ? 'restored' : 'not-needed'; if (errors.length) error.message += ' Recovery needs attention: ' + errors.join('; '); throw error;
+      try { if (environmentMutated) await recoverEnvironment(env, plan, job); } catch (failure) { errors.push(failure.message); }
+      job.recovery = errors.length ? 'blocked' : changed.length || environmentMutated ? 'restored' : 'not-needed';
+      if (errors.length) error.message += ' Recovery needs attention: ' + errors.join('; ');
+      if (storageError) error.message += ' Recovery status could not be saved: ' + storageError.message;
+      throw error;
     }
   }
   return { inventory, check, registry, review, execute, async search(query) { if (typeof query !== 'string' || query.trim().length < 2 || query.length > 200) throw fail(400, 'Enter between 2 and 200 search characters.'); return json('https://api.comfy.org/nodes/search?' + new URLSearchParams({ page: '1', limit: '30', search: query.trim(), include_banned: 'false' })); } };

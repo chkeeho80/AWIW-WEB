@@ -46,7 +46,7 @@ The first live recipe test exposed a conflict between the legacy cleanup instruc
 
 ## Final verification and deployment
 
-- Full Windows test run: **2,082 tests, 2,080 passed, zero failed, two skipped** in 49.2 s. The skipped tests require Unix venv symlinks / file-symlink support unavailable on this Windows host. Log: `.tmp/backlog-full-tests-2026-09-27-final.log`.
+- Full Windows test run: **2,082 tests, 2,080 passed, zero failed, two skipped** in 49.2 s. The skipped tests require Unix venv symlinks / file-symlink support unavailable on this Windows host. Log: `.development/legacy/tmp/backlog-full-tests-2026-09-27-final.log`.
 - A stale Updates integration fixture was replaced by a real JSDOM + HTTP list-to-reader test. Product validation was not weakened to make the fixture pass.
 - Follow-up workspace remount tests verified detached old hosts, late responses and nested-button clicks. No application change was needed.
 - Live reference analysis identified the synthetic red sphere and returned nine editable ingredients in 14.2 seconds.

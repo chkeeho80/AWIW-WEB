@@ -196,29 +196,38 @@ test('popup remains inside an open dialog top layer and option captions are rend
   assert.equal(x.popup().querySelector('[data-index="1"]').textContent, '<img src=x onerror=alert(1)>');
 });
 
-test('Comfy uses the shared environment picker on every leaf and switching still mounts the selected environment', async t => {
+test('Comfy shows the shared environment picker in Launcher and preserves its selection across other leaves', async t => {
   const dom = new JSDOM('<main></main>', { url: 'http://localhost:4173/#comfy/model-hub', pretendToBeVisual: true });
   const keys = ['window', 'document', 'location', 'AbortController', 'CustomEvent', 'localStorage', 'fetch'];
   const saved = new Map(keys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const key of keys.filter(key => key !== 'fetch')) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value: dom.window[key] });
   let environments = [{ id: 'home', name: 'Home Comfy', connection: 'connected' }];
   globalThis.fetch = async url => {
+    if (url === '/api/comfy/setup/managed') return { ok: true, json: async () => ({ builtin: null }) };
     assert.equal(url, '/api/comfy/environments');
     return { ok: true, json: async () => ({ items: environments }) };
   };
   const mounts = [], stub = { mount(host, options) { mounts.push(options); }, unmount() {} };
-  const comfy = createComfy({ components: { launcher: stub, workspace: stub, manager: stub, terminal: stub, modelHub: stub } });
+  const launcher = { mount(host, options) { mounts.push(options); host.innerHTML = options.renderEnvironment(); }, unmount() {} };
+  const comfy = createComfy({ components: { launcher, workspace: stub, manager: stub, terminal: stub, modelHub: stub } });
   t.after(() => { comfy.unmount(); dom.window.close(); for (const [key, descriptor] of saved) descriptor ? Object.defineProperty(globalThis, key, descriptor) : delete globalThis[key]; });
   const root = document.querySelector('main');
-  for (const leaf of ['launcher', 'workspace', 'console', 'model-hub', 'custom-nodes', 'updates']) {
+  comfy.mount(root, 'launcher');
+  await settle();
+  assert.equal(root.querySelector('[data-comfy-env]').value, 'home');
+  assert.ok(root.querySelector('[data-comfy-env]').closest('.comfy-launcher-environment'));
+  assert.equal(root.querySelector('.choice-picker-name').textContent, 'Home Comfy');
+  assert.equal(root.querySelector('.choice-picker-trigger').hidden, true);
+  assert.equal(root.querySelector('[data-comfy-env]').hidden, true);
+  for (const leaf of ['workspace', 'console', 'model-hub', 'custom-nodes', 'updates']) {
     comfy.mount(root, leaf);
     await settle();
-    assert.equal(root.querySelector('.choice-picker-name').textContent, 'Home Comfy');
-    assert.equal(root.querySelector('.choice-picker-trigger').hidden, true);
-    assert.equal(root.querySelector('[data-comfy-env]').hidden, true);
+    assert.equal(root.querySelector('[data-comfy-env]'), null);
+    assert.equal(root.querySelector('.choice-picker'), null);
+    assert.equal(mounts.at(-1).environmentId, 'home');
   }
   environments = [...environments, { id: 'remote', name: 'Remote Comfy', connection: 'disconnected' }];
-  comfy.mount(root, 'model-hub');
+  comfy.mount(root, 'launcher');
   await settle();
   root.querySelector('.choice-picker-trigger').click();
   document.querySelector('.choice-picker-option[data-index="1"]').click();
@@ -226,6 +235,16 @@ test('Comfy uses the shared environment picker on every leaf and switching still
   assert.equal(mounts.at(-1).environmentId, 'remote');
   assert.equal(root.querySelector('.choice-picker-trigger').textContent, 'Remote Comfy');
   assert.equal(document.querySelectorAll('.choice-picker').length, 1);
+  for (const leaf of ['workspace', 'console', 'model-hub', 'custom-nodes', 'updates']) {
+    comfy.mount(root, leaf);
+    await settle();
+    assert.equal(root.querySelector('[data-comfy-env]'), null);
+    assert.equal(document.querySelector('.choice-picker'), null);
+    assert.equal(mounts.at(-1).environmentId, 'remote');
+  }
+  comfy.mount(root, 'launcher');
+  await settle();
+  assert.equal(root.querySelector('.choice-picker-trigger').textContent, 'Remote Comfy');
   comfy.unmount();
   assert.equal(document.querySelector('.choice-picker'), null);
 });

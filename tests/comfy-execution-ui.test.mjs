@@ -209,10 +209,11 @@ test('Korean hover details and accessible rail labels remain localized without v
   h.snapshot(frame,sample({status:'interrupted',endedAt:initialNow}));assert.match(h.get('root').title,/중단됨/);assert.equal(h.get('root').hidden,true);
 });
 
-test('optional toolbar timer shows an accessible placeholder without adding text to the rails',t=>{
+test('optional toolbar timer stays hidden before a known execution start without taking toolbar space',t=>{
   const h=browser(t,{timer:true}),timer=h.timerHost.querySelector('[role="timer"]');
-  assert.equal(timer.querySelector('[data-execution-time]').textContent,'--:--');
-  assert.equal(timer.getAttribute('aria-live'),'off');assert.match(timer.getAttribute('aria-label'),/Elapsed time: —/);
+  assert.equal(timer.querySelector('[data-execution-time]').textContent,'');
+  assert.equal(timer.hidden,true);assert.equal(h.timerHost.hidden,true);
+  assert.equal(timer.getAttribute('aria-live'),'off');assert.equal(timer.getAttribute('aria-label'),null);
   assert.equal(timer.querySelector('svg').getAttribute('aria-hidden'),'true');
   assert.equal(h.get('root').textContent.trim(),'');assert.equal(h.get('root').hidden,true);
   assert.equal(h.intervals.size,0);
@@ -220,9 +221,22 @@ test('optional toolbar timer shows an accessible placeholder without adding text
   assert.equal(h.timerHost.innerHTML,'');assert.equal(h.get('root').textContent.trim(),'');
 });
 
+test('queued idle state keeps timer hidden and a restored execution snapshot supplies its genuine elapsed time',t=>{
+  const h=connected(t,{timer:true}),timer=h.timerHost.querySelector('[role="timer"]'),value=timer.querySelector('[data-execution-time]');
+  h.snapshot(h.frame,sample({status:'idle',promptId:null,startedAt:null,completed:0,total:null,percent:null,node:null,queueRemaining:2}));
+  h.advance(5000);assert.equal(timer.hidden,true);assert.equal(h.timerHost.hidden,true);assert.equal(value.textContent,'');
+  h.snapshot(h.frame,sample({status:'success',startedAt:initialNow-65000,endedAt:initialNow}));
+  assert.equal(timer.hidden,false);assert.equal(h.timerHost.hidden,false);assert.equal(value.textContent,'01:05');
+  h.advance(5000);assert.equal(value.textContent,'01:05');
+  h.frame.dispatchEvent(new h.dom.window.Event('load'));
+  assert.equal(timer.hidden,true);assert.equal(h.timerHost.hidden,true);
+  h.snapshot(h.frame,sample({startedAt:h.now()-9000}));
+  assert.equal(timer.hidden,false);assert.equal(value.textContent,'00:09');
+});
+
 test('toolbar timer updates every second in place, formats hours and resets for a new prompt',t=>{
   const h=connected(t,{timer:true}),timer=h.timerHost.querySelector('[role="timer"]'),value=timer.querySelector('[data-execution-time]');
-  h.snapshot(h.frame);assert.equal(value.textContent,'00:05');assert.equal(timer.dataset.state,'running');
+  h.snapshot(h.frame);assert.equal(value.textContent,'00:05');assert.equal(timer.dataset.state,'running');assert.equal(timer.hidden,false);assert.equal(h.timerHost.hidden,false);
   h.advance(999);assert.equal(value.textContent,'00:05');h.advance(1);assert.equal(value.textContent,'00:06');
   assert.equal(h.timerHost.querySelector('[role="timer"]'),timer);
   h.snapshot(h.frame,sample({startedAt:h.now()-3723000}));assert.equal(value.textContent,'01:02:03');
@@ -250,7 +264,7 @@ test('timer unmount and host replacement remove old content, timers and subscrip
   const h=connected(t,{timer:true});h.snapshot(h.frame);
   const replacement=h.dom.window.document.createElement('span');h.timerHost.after(replacement);
   h.controller.mount(h.host,{timerHost:replacement});
-  assert.equal(h.timerHost.innerHTML,'');assert.equal(h.intervals.size,0);assert.equal(replacement.querySelector('[data-execution-time]').textContent,'--:--');
+  assert.equal(h.timerHost.innerHTML,'');assert.equal(h.intervals.size,0);assert.equal(replacement.querySelector('[data-execution-time]').textContent,'');assert.equal(replacement.hidden,true);
   h.controller.setFrame(h.frame);h.snapshot(h.frame);h.controller.unmount();
   assert.equal(replacement.innerHTML,'');assert.equal(h.host.innerHTML,'');assert.equal(h.intervals.size,0);
   const posts=h.posts.length;h.advance(20000);h.ready(h.frame);assert.equal(h.posts.length,posts);

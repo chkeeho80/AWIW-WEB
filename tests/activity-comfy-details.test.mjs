@@ -17,7 +17,7 @@ const factValue = (record, prefix, locale = 'En') => record.detail.facts.find(it
 const errorText = (record, locale = 'En') => record.detail.errors.map(item => item['message' + locale] || item.message).join('\n');
 
 async function fixture(t) {
-  const sandbox = resolve('.test-data');
+  const sandbox = resolve('.development', 'runs');
   await mkdir(sandbox, { recursive: true });
   const dataDir = await mkdtemp(join(sandbox, 'activity-comfy-details-'));
   let service = await createActivityService({ dataDir, clock: () => now });

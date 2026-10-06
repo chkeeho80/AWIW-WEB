@@ -66,7 +66,7 @@ modes and configure their extra requirements in ComfyUI. Upscale Studio offers
 2K or 4K as the longest edge (2048 or 4096 pixels), preserving the base image's
 aspect ratio and rounding the shorter edge to a pixel. A target must be larger
 than the base image. The recipe writes a concrete custom scale and maximum edge;
-it retains the installed model/device defaults and AUTO backend. Installed
+it retains the installed native model, VAE, sampler and tile defaults. Installed
 SeedVR2 model/VAE files are required; inclusion does not download or verify those
 files. The generated graph runs normally in ComfyUI, with no pause/resume or
 staged execution layer.

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,readFile,writeFile,rm,readdir,stat,rename} from 'node:fs/promises';
 import {join,resolve,relative,sep,isAbsolute} from 'node:path';
@@ -25,7 +26,7 @@ async function poster(service,id){const response=await service.handle({method:'G
 test('video-only folders are indexed with mixed images, media filters and cached WebP posters',async t=>{
  const f=await fixture(t),all=f.service.listImages();assert.equal(all.total,2);assert.ok(all.folders.some(folder=>folder.folder==='videos only'&&folder.count===1));
  const clip=f.service.listImages({mediaType:'video'}).items[0];assert.equal(clip.format,'mp4');assert.equal(clip.mediaType,'video');assert.equal(clip.videoUrl,`/api/gallery/images/${clip.id}/file`);
- assert.equal(f.service.listImages({mediaType:'image'}).total,1);assert.equal(f.service.listImages({mediaType:'video',format:'webm'}).total,0);assert.throws(()=>f.service.listImages({mediaType:'audio'}));
+ assert.equal(f.service.listImages({mediaType:'image'}).total,1);assert.equal(f.service.listImages({mediaType:'video',format:'webm'}).total,0);assert.equal(f.service.listImages({mediaType:'audio'}).total,0);assert.throws(()=>f.service.listImages({mediaType:'unsupported'}));
  const original=await readFile(join(f.source,'videos only','clip.mp4'));await f.service.waitForPreparation();const detail=await f.service.detail(clip.id);
  assert.equal(detail.metadata.status,'not_found');assert.equal(detail.width,128);assert.equal(detail.height,96);assert.ok(detail.duration>=0.9&&detail.duration<=1.1);assert.equal(detail.frameRate,12);assert.equal(detail.hasAudio,false);assert.equal(detail.preparationStatus,'ready');assert.equal(detail.hasWorkflow,false);
  const bytes=await poster(f.service,clip.id);assert.equal((await sharp(bytes).metadata()).format,'webp');assert.deepEqual(await readFile(join(f.source,'videos only','clip.mp4')),original);
@@ -50,7 +51,10 @@ test('separate media views share records while folder, source, favorite and coll
  }
  assert.equal(f.service.listImages({mediaType:'video',collectionId}).items[0].id,clip.id);
  assert.equal(f.service.listImages({mediaType:'image',collectionId}).items[0].id,image.id);
- for(const path of ['/api/gallery/sources','/api/gallery/collections'])await assert.rejects(f.service.handle({method:'GET',path,query:{mediaType:'audio'}}),error=>error.statusCode===400);
+ for(const path of ['/api/gallery/sources','/api/gallery/collections']){
+  const audio=await f.service.handle({method:'GET',path,query:{mediaType:'audio'}});assert.equal(audio.data.items[0].count,0);
+  await assert.rejects(f.service.handle({method:'GET',path,query:{mediaType:'unsupported'}}),error=>error.statusCode===400);
+ }
  // Reading a view never triggers preparation or registers another source.
  assert.equal(f.service.listSources().length,1);assert.equal(f.service.listImages({mediaType:'video'}).items[0].frameRate,null);
 });
@@ -71,8 +75,9 @@ test('folder watching reconciles video additions, deletions and new nested folde
 
 test('local video files support browser byte ranges and preserve registered-root validation',async t=>{
  const f=await fixture(t);await f.service.close();const app=await createApp({dataDir:f.dataDir});let closed=false;t.after(()=>closed?undefined:app.close());await app.gallery.waitForScans();
- await new Promise(done=>app.server.listen(0,'127.0.0.1',done));const base='http://127.0.0.1:'+app.server.address().port,item=app.gallery.listImages({mediaType:'video'}).items[0],bytes=await readFile(join(f.source,'videos only','clip.mp4'));
+ await listenForFetch(app.server);const base='http://127.0.0.1:'+app.server.address().port,item=app.gallery.listImages({mediaType:'video'}).items[0],bytes=await readFile(join(f.source,'videos only','clip.mp4'));
  const url=base+item.videoUrl,response=await fetch(url,{headers:{Range:'bytes=0-63'}});assert.equal(response.status,206);assert.equal(response.headers.get('content-type'),'video/mp4');assert.equal(response.headers.get('accept-ranges'),'bytes');assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes.subarray(0,64));
+ const original=await fetch(url);assert.equal(original.status,200);assert.equal(Number(original.headers.get('content-length')),bytes.length);assert.deepEqual(Buffer.from(await original.arrayBuffer()),bytes,'A full download must preserve every original byte, including embedded metadata');
  await assert.rejects(app.studio.handle({method:'POST',path:'/api/civitai/studio/drafts',body:{imageIds:[item.id]}}),error=>error.statusCode===400&&/Video publishing/.test(error.message));
  const head=await fetch(url,{method:'HEAD'});assert.equal(head.status,200);assert.equal(Number(head.headers.get('content-length')),bytes.length);
  const impossible=await fetch(url,{headers:{Range:`bytes=${bytes.length}-`}});assert.equal(impossible.status,416);await impossible.arrayBuffer();

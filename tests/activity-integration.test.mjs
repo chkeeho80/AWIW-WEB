@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
@@ -15,7 +16,7 @@ async function until(read, predicate) {
 }
 
 async function fixture(t) {
-  const sandbox = resolve('.test-data');
+  const sandbox = resolve('.development', 'runs');
   await mkdir(sandbox, { recursive: true });
   const root = await mkdtemp(join(sandbox, 'activity-integration-'));
   const dataDir = join(root, '.awiw-data'), originalFetch = globalThis.fetch, external = [];
@@ -33,7 +34,7 @@ async function fixture(t) {
   });
   async function start() {
     app = await createApp({ dataDir, civitaiOptions: { fetchImpl: rejectExternal } });
-    await new Promise(done => app.server.listen(0, '127.0.0.1', done));
+    await listenForFetch(app.server);
     base = 'http://127.0.0.1:' + app.server.address().port;
   }
   await start();

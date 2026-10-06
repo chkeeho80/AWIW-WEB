@@ -3,6 +3,7 @@ import { fail } from './civitai-client.mjs';
 import { createCurateProvider } from './civitai-curate-provider.mjs';
 import { createCurateBuffers } from './civitai-curate-buffers.mjs';
 import { requireContentRatings, mediaAllowed } from './civitai-content-ratings.mjs';
+import { curateStoredQueryRules } from './civitai-curate-query-input.mjs';
 
 const TTL = 10 * 60_000, MAX_DURATION = 15 * 60_000;
 const abortError = signal => signal.reason?.statusCode ? signal.reason : fail(499, 'The feed request was cancelled.');
@@ -31,7 +32,120 @@ export async function createCurateQueries({ dataDir, client, normalizeRules, ima
     return structuredClone({ jobId: job.id, status: job.status, progress: job.progress, ...(job.result ? { result: job.result } : {}), ...(job.error ? { error: job.error, errorStatus: job.errorStatus } : {}) });
   };
 
-  async function query(body, { signal: outerSignal, onProgress } = {}) {
+  function summarySnapshot(job) {
+    if (!job?.mcp) throw fail(404, 'This Curate query receipt is unavailable.');
+    if (job.feedId) {
+      let current;
+      try { current = getFeed(job.feedId); } catch { /* Removed feeds invalidate their retained receipts. */ }
+      if (current?.revision !== job.feedRevision) throw fail(409, 'The saved feed changed. Start a query using its current revision.');
+    }
+    return {
+      ...snapshot(job),
+      requestId: job.requestId,
+      cancelRequested: job.cancelRequested === true,
+      canCancel: job.status === 'running' && !job.controller.signal.aborted,
+      expiresAt: job.status === 'running' ? null : new Date(job.expires).toISOString(),
+    };
+  }
+
+  function createJob(body, { id = 'query_' + randomUUID(), mcp = false, intent = '', prefs = ratings() } = {}) {
+    const job = {
+      id, mcp, intent,
+      requestId: mcp ? body.requestId : undefined,
+      feedId: mcp ? body.feedId : undefined,
+      feedRevision: mcp ? body.feedRevision : undefined,
+      cancelRequested: false,
+      ratingScope: ratingScope(prefs),
+      status: 'running',
+      progress: { completed: 0, total: 0 },
+      controller: new AbortController(),
+      expires: Date.now() + TTL,
+    };
+    jobs.set(job.id, job);
+    job.promise = query(structuredClone(body), {
+      signal: job.controller.signal,
+      reservationId: mcp ? id : undefined,
+      onProgress(progress, result) {
+        if (job.status !== 'running') return;
+        job.progress = progress;
+        if (result) job.result = result;
+      },
+    }).then(result => {
+      if (job.status !== 'running') return;
+      job.status = 'done';
+      job.result = result;
+      job.expires = Date.now() + TTL;
+    }, error => {
+      // An explicit cancellation is a terminal receipt even if the provider
+      // resolves later. Its requested status does not claim provider completion.
+      if (job.cancelRequested) return;
+      job.status = 'failed';
+      job.error = error.message;
+      job.errorStatus = error.statusCode || 503;
+      delete job.result;
+      job.expires = Date.now() + TTL;
+    });
+    return job;
+  }
+
+  function cancelJob(job) {
+    if (job.status === 'running') {
+      job.cancelRequested = true;
+      job.status = 'failed';
+      job.error = 'The feed request was cancelled.';
+      job.errorStatus = 499;
+      job.expires = Date.now() + TTL;
+      delete job.result;
+      job.controller.abort(fail(499, job.error));
+    }
+  }
+
+  function admitJob() {
+    if (closed || resetting) throw fail(503, 'Civitai settings are changing. Retry the feed shortly.');
+    if (active.size >= 8 || [...jobs.values()].filter(job => job.status === 'running').length >= 8) {
+      throw fail(503, 'Several feeds are already loading. Cancel one or wait for it to finish.');
+    }
+    while (jobs.size >= 32) {
+      const key = [...jobs].find(([, job]) => job.status !== 'running')?.[0];
+      if (!key) throw fail(503, 'Several feeds are already loading. Retry shortly.');
+      jobs.delete(key);
+    }
+  }
+
+  async function startSummary(body) {
+    await prune();
+    if (closed || resetting) throw fail(503, 'Civitai settings are changing. Retry the feed shortly.');
+    const prefs = ratings();
+    const intent = JSON.stringify([body, ratingScope(prefs)]);
+    const id = 'query_' + body.requestId;
+    const previous = jobs.get(id);
+    if (previous) {
+      if (!previous.mcp || previous.intent !== intent) throw fail(409, 'This Curate request ID already belongs to another query intent.');
+      return { ...summarySnapshot(previous), reused: true };
+    }
+    const feed = body.feedId ? getFeed(body.feedId) : null;
+    if (feed) {
+      if (feed.revision !== body.feedRevision) throw fail(409, 'The saved feed revision changed.');
+      curateStoredQueryRules(feed.rules);
+    }
+    const rules = feed?.rules || body.rules;
+    const mature = prefs ? prefs.mask !== 1 : feed ? feed.mature : false;
+    const signature = JSON.stringify([feed?.id || '', feed?.revision || 0, rules, mature,
+      ...(prefs ? [prefs.revision, prefs.mask] : [])]);
+    const cursor = body.cursor ? sessions.get(body.cursor) : null;
+    if (body.cursor && (!cursor || cursor.signature !== signature || cursor.inUse || cursor.admissionId)) {
+      throw fail(409, 'The query page changed or is already loading.');
+    }
+    admitJob();
+    if (cursor) cursor.admissionId = id;
+    const job = createJob(body, { id, mcp: true, intent, prefs });
+    void job.promise.finally(() => {
+      if (cursor?.admissionId === id) delete cursor.admissionId;
+    });
+    return { ...summarySnapshot(job), reused: false };
+  }
+
+  async function query(body, { signal: outerSignal, onProgress, reservationId } = {}) {
     if (closed || resetting) throw fail(503, 'Civitai settings are changing. Retry the feed shortly.');
     if (active.size >= 8) throw fail(503, 'Several feeds are already loading. Cancel one or wait for it to finish.');
     const prefs = ratings(), scope = ratingScope(prefs);
@@ -43,7 +157,7 @@ export async function createCurateQueries({ dataDir, client, normalizeRules, ima
     if (closed || resetting || active.size >= 8) throw fail(503, 'Several feeds are already loading or settings are changing. Retry shortly.');
     const original = cursor ? sessions.get(cursor) : null;
     if (cursor && (!/^curate_[a-f0-9-]{36}$/.test(cursor) || !original || original.signature !== signature)) throw fail(409, 'The feed or its page session changed. Refresh the feed.');
-    if (original?.inUse) throw fail(409, 'This page is already loading.');
+    if (original?.inUse || original?.admissionId && original.admissionId !== reservationId) throw fail(409, 'This page is already loading.');
     if (original) original.inUse = true;
     const controller = new AbortController(), signal = outerSignal ? AbortSignal.any([outerSignal, controller.signal]) : controller.signal;
     let finish;
@@ -51,6 +165,7 @@ export async function createCurateQueries({ dataDir, client, normalizeRules, ima
     const timeout = setTimeout(() => controller.abort(fail(504, 'This feed took too long to load. Retry or narrow its filters.')), MAX_DURATION); timeout.unref();
     const owner = 'query_' + randomUUID();
     const session = original ? structuredClone(original) : { signature, streams: new Map(), seen: [], next: 0, expires: Date.now() + TTL };
+    delete session.admissionId;
     const total = streamCount(rules), ordered = ['Newest', 'Oldest'].includes(rules.sort), localFilters = rules.includeTerms.length || rules.excludeTerms.length, perStream = localFilters ? 4 : limit;
     const used = new Map(), page = [], pageById = new Map(), seen = new Set(session.seen), completed = new Set(), preview = new Map();
     let requests = 0, scanned = 0, pendingCursor = null;
@@ -135,7 +250,7 @@ export async function createCurateQueries({ dataDir, client, normalizeRules, ima
       controller.abort(error); if (original) original.inUse = false;
       if (pendingCursor) await releaseSession(pendingCursor);
       const cached = feed && !cursor ? getCache(feed.id) : null;
-      if (![409, 428, 499, 504].includes(error.statusCode) && !cancelled && ratingScope(ratings()) === scope && cached?.signature === signature) return { ...cached.result, items: cached.result.items.filter(raw => !prefs || mediaAllowed(raw, prefs.mask)), partial: false, nextCursor: null, stale: true, error: error.message };
+      if (![409, 428, 499, 504].includes(error.statusCode) && !cancelled && ratingScope(ratings()) === scope && cached?.signature === signature) return { ...cached.result, items: cached.result.items.filter(raw => !prefs || mediaAllowed(raw, prefs.mask)).slice(0, limit), partial: false, nextCursor: null, stale: true, error: error.message };
       throw error;
     } finally { clearTimeout(timeout); try { await buffers.release(owner); } finally { active.delete(operation); finish(); } }
   }
@@ -144,15 +259,24 @@ export async function createCurateQueries({ dataDir, client, normalizeRules, ima
     const prefs = ratings();
     if ([...jobs.values()].filter(job => job.status === 'running').length >= 8) throw fail(503, 'Several feeds are already loading. Cancel one or wait for it to finish.');
     while (jobs.size >= 32) { const key = [...jobs].find(([, job]) => job.status !== 'running')?.[0]; if (!key) break; jobs.delete(key); }
-    const job = { id: 'query_' + randomUUID(), ratingScope: ratingScope(prefs), status: 'running', progress: { completed: 0, total: 0 }, controller: new AbortController(), expires: Date.now() + TTL };
-    jobs.set(job.id, job);
-    job.promise = query(structuredClone(body), { signal: job.controller.signal, onProgress(progress, result) { if (job.status === 'running') { job.progress = progress; if (result) job.result = result; } } }).then(result => { if (job.status === 'running') { job.status = 'done'; job.result = result; job.expires = Date.now() + TTL; } }, error => { job.status = 'failed'; job.error = error.message; job.errorStatus = error.statusCode || 503; delete job.result; job.expires = Date.now() + TTL; });
+    const job = createJob(body, { prefs });
     return snapshot(job);
   }
   return {
-    query, start,
+    query, start, startSummary,
+    async getSummary(id) {
+      await prune();
+      return summarySnapshot(jobs.get(id));
+    },
+    async cancelSummary(id) {
+      await prune();
+      const job = jobs.get(id);
+      summarySnapshot(job);
+      cancelJob(job);
+      return summarySnapshot(job);
+    },
     async get(id) { await prune(); const job = jobs.get(id); if (!job) throw fail(404, 'This feed request expired. Refresh the feed.'); return snapshot(job); },
-    async cancel(id) { const job = jobs.get(id); if (!job) throw fail(404, 'This feed request expired.'); if (job.status === 'running') { job.status = 'failed'; job.error = 'The feed request was cancelled.'; job.errorStatus = 499; delete job.result; job.controller.abort(fail(499, job.error)); } return snapshot(job); },
+    async cancel(id) { const job = jobs.get(id); if (!job) throw fail(404, 'This feed request expired.'); cancelJob(job); return snapshot(job); },
     invalidateFeed(id) { for (const operation of active) if (operation.feedId === id) operation.controller.abort(fail(409, 'The feed was edited while loading. Refresh to use its new rules.')); },
     async resetProviderCache(afterClear) { if (resetting) return resetting; resetting = (async () => { for (const operation of active) operation.controller.abort(fail(409, 'Civitai settings changed. Refresh the feed.')); provider.clear(); await Promise.allSettled([...active].map(operation => operation.done)); for (const key of [...sessions.keys()]) await releaseSession(key); jobs.clear(); await afterClear?.(); })(); try { await resetting; } finally { resetting = null; } },
     async close() { closed = true; clearInterval(timer); for (const job of jobs.values()) job.controller.abort(fail(499, 'The feed service is closing.')); for (const operation of active) operation.controller.abort(fail(499, 'The feed service is closing.')); await provider.close(); await Promise.allSettled([...active].map(operation => operation.done)); await Promise.allSettled([...jobs.values()].map(job => job.promise)); await buffers.close(); sessions.clear(); jobs.clear(); },

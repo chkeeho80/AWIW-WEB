@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createGallerySearch } from '../backend/gallery-search.mjs';
 import { createGalleryRelationsIndex, GALLERY_RELATIONS_REVISION } from '../backend/gallery-relations-index.mjs';
+import { galleryMetadataRevision, GALLERY_METADATA_REVISION } from '../backend/gallery-metadata.mjs';
 import { createCivitaiService } from '../backend/civitai.mjs';
 import { modelHashes, referenceHashes, hashMatch, nameMatch } from '../backend/resource-evidence.mjs';
 
@@ -189,6 +190,32 @@ test('paused sources and unavailable metadata do not spin or fabricate completed
   assert.equal(f.index.counts('source').pending, 1); assert.equal(f.index.counts('other').pending, 1); assert.equal(f.index.hasWork(), false);
   await f.ready({ includePaused: true }); assert.equal(f.index.counts('source').completed, 1); assert.equal(f.index.counts('other').pending, 1);
   f.db.exec("UPDATE images SET metadata_signature=signature WHERE id='waiting'"); await f.ready(); assert.equal(f.index.counts('other').completed, 1);
+});
+
+test('current audio metadata completes persisted relation jobs while legacy audio waits for metadata refresh', async t => {
+  const f = await fixture(t), formats = ['flac', 'mp3', 'wav', 'ogg', 'oga', 'opus', 'm4a', 'aac'];
+  for (const format of formats) {
+    f.add(format, format === 'flac' ? [ref()] : []);
+    f.db.prepare('UPDATE images SET file=?,format=?,metadata_revision=? WHERE id=?').run(`track.${format}`, format, galleryMetadataRevision(format), format);
+  }
+  f.add('legacy');
+  f.db.prepare("UPDATE images SET file='old.flac',format='flac',metadata_revision=? WHERE id='legacy'").run(GALLERY_METADATA_REVISION);
+  f.reopen();
+  while (f.search.step().more) { /* Search is ready before relation preparation. */ }
+  await f.index.step({ maxItems: 1 });
+  assert.equal(f.index.hasWork(), true, 'Current audio is eligible for work even when no metadata task remains.');
+  await f.ready();
+  assert.deepEqual(f.index.counts(), { total: 9, completed: 8, pending: 1, failed: 0, partial: true });
+  assert.equal(f.index.forModel('model').items[0].imageId, 'flac');
+  for (const format of formats) assert.equal(f.index.forImage(format).state, 'ready');
+  assert.equal(f.index.forImage('legacy').state, 'pending');
+  assert.equal(f.index.hasWork(), false, 'Legacy audio must wait without repeatedly scheduling relation work.');
+  f.db.prepare("UPDATE images SET metadata_revision=? WHERE id='legacy'").run(galleryMetadataRevision('flac'));
+  await f.ready();
+  assert.deepEqual(f.index.counts(), { total: 9, completed: 9, pending: 0, failed: 0, partial: false });
+  f.reopen();
+  assert.equal(f.index.hasWork(), false);
+  assert.equal(f.index.counts().pending, 0);
 });
 
 test('an asynchronous catalog/metadata change cannot publish stale evidence as current', async t => {

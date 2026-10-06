@@ -45,13 +45,13 @@ discovery can retry; uncertain writes never retry automatically.
 
 The installed node pack received only MultilineText's three frontend files,
 its documentation and the updated manifest. Previous files are backed up in
-`.tmp/prompt-send-install-before`. The verified distribution is
-`.tmp/awiw-nodes-prompt-send-final`; editable source stays in
-`.tmp/awiw-nodes-clean`. No server or ComfyUI restart was needed.
+`.development/legacy/tmp/prompt-send-install-before`. The verified distribution is
+`.development/legacy/tmp/awiw-nodes-prompt-send-final`; editable source stays in
+`.development/legacy/tmp/awiw-nodes-clean`. No server or ComfyUI restart was needed.
 
 The original user browser tab was left open. Save its workflow, then reload
 AWIW once to load the new frontend and node extension. Test-only saved prompt
 was removed, and the complete Prompts state was compared with its pre-test
 snapshot (identical apart from the storage revision). The empty QA workflow
-was moved out of ComfyUI into `.tmp/prompt-send-qa-empty-workflow.json`. Both
+was moved out of ComfyUI into `.development/legacy/tmp/prompt-send-qa-empty-workflow.json`. Both
 temporary browser tabs were closed and the generation queue remained empty.

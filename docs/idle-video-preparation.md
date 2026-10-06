@@ -28,7 +28,7 @@
 
 최종 전체 자동 검사: **409개 중 408개 통과, 실패 0개, 기존 Windows 파일 링크 검사 1개 건너뜀**입니다.
 
-실행 기록: `.test-data/video-prefetch-tests.log`, `.test-data/video-prefetch-extra-tests.log`. 실제 데이터 보존·캐시 확인 기록: `.test-data/video-prefetch-before.json`, `.test-data/video-prefetch-after.json`.
+실행 기록: `.development/legacy/test-data/video-prefetch-tests.log`, `.development/legacy/test-data/video-prefetch-extra-tests.log`. 실제 데이터 보존·캐시 확인 기록: `.development/legacy/test-data/video-prefetch-before.json`, `.development/legacy/test-data/video-prefetch-after.json`.
 
 ## 남아 있는 특성
 

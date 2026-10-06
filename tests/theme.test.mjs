@@ -7,7 +7,7 @@ import { renderThemeSettings } from '../src/theme-settings.js';
 
 const initializer = new Script(await readFile(new URL('../src/theme-init.js', import.meta.url), 'utf8'), { filename: 'theme-init.js' });
 
-function setup(t, { saved, systemDark = false, storageUnavailable = false } = {}) {
+function setup(t, { saved, savedSidebar, systemDark = false, storageUnavailable = false } = {}) {
   const dom = new JSDOM('<!doctype html><html><head><meta name="theme-color" content="#f6f7f5"></head><body></body></html>', {
     url: 'http://127.0.0.1:4173/', runScripts: 'outside-only',
   });
@@ -15,6 +15,7 @@ function setup(t, { saved, systemDark = false, storageUnavailable = false } = {}
   const { window } = dom, { document } = window;
   const storage = window.localStorage;
   if (saved !== undefined) storage.setItem('awiw.theme', saved);
+  if (savedSidebar !== undefined) storage.setItem('awiw.sidebar-collapsed', savedSidebar);
   if (storageUnavailable) Object.defineProperty(window, 'localStorage', {
     get() { throw new window.DOMException('Storage is unavailable', 'SecurityError'); },
   });
@@ -49,6 +50,14 @@ function renderControls(t, fixture, locale = 'en') {
 function selectedControl(document) {
   return [...document.querySelectorAll('input[name="appearance-theme"]:checked')].map(input => input.value);
 }
+
+test('navigation starts collapsed before the body exists and honors a remembered expansion', t => {
+  const fresh = setup(t);
+  assert.equal(fresh.document.body, null);
+  assert.ok(fresh.document.documentElement.classList.contains('sidebar-collapsed'));
+  const expanded = setup(t, { savedSidebar: 'false' });
+  assert.equal(expanded.document.documentElement.classList.contains('sidebar-collapsed'), false);
+});
 
 test('a remembered dark appearance reaches the document and browser chrome before the body exists', t => {
   const f = setup(t, { saved: 'dark' });

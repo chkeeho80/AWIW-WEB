@@ -3,6 +3,47 @@
   "checkedAt": "2026-09-27T11:09:30.084Z",
   "bundles": [
     {
+      "id": "qwen-image-2.1-fun-union",
+      "name": "Qwen Image 2.1 · Fun Union editing branch",
+      "family": "Qwen",
+      "role": "dependency",
+      "summary": "Official auxiliary control and inpainting branch for the existing Qwen Image 2.1 base. AWIW Image editing uses its native inpainting path; the base model, text encoder and VAE must already be installed.",
+      "sources": [
+        {
+          "id": "upstream",
+          "label": "Alibaba PAI · Qwen Image 2.1 Fun Union",
+          "url": "https://huggingface.co/alibaba-pai/Qwen-Image-2.1-Fun-Controlnet-Union",
+          "kind": "upstream"
+        }
+      ],
+      "dependencies": [{ "label": "Requires the Qwen Image 2.1 base model, text encoder and VAE.", "url": "https://huggingface.co/Qwen/Qwen-Image-2.1" }],
+      "components": [
+        {
+          "id": "union",
+          "label": "Control and inpainting branch",
+          "role": "model_patches",
+          "required": true,
+          "defaultVariantId": "qwen21-fun-union",
+          "variants": [
+            {
+              "id": "qwen21-fun-union",
+              "label": "Official Union branch",
+              "filename": "Qwen-Image-2.1-Fun-Controlnet-Union.safetensors",
+              "repo": "alibaba-pai/Qwen-Image-2.1-Fun-Controlnet-Union",
+              "path": "Qwen-Image-2.1-Fun-Controlnet-Union.safetensors",
+              "revision": "8a4702014d4dabb5f896fcba917e2ee0a961465f",
+              "sha256": "65d6b66d734da9e7ff5ef04e7db3a133553a52a3f29a7fcb3e9cce8fa21dcfcd",
+              "sizeBytes": 7550979904,
+              "sourceUrl": "https://huggingface.co/alibaba-pai/Qwen-Image-2.1-Fun-Controlnet-Union/blob/8a4702014d4dabb5f896fcba917e2ee0a961465f/Qwen-Image-2.1-Fun-Controlnet-Union.safetensors",
+              "gated": false,
+              "license": "qwen-research",
+              "note": "Auxiliary branch, not a replacement base model. Uses the Qwen research license linked by the publisher. Requires native ComfyUI Qwen Image 2.1 Fun Union support."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "krea2",
       "name": "Krea 2",
       "family": "Krea",
@@ -407,7 +448,7 @@
       "name": "FLUX.1 Dev · all-in-one",
       "family": "FLUX",
       "role": "generation",
-      "summary": "Official ComfyUI checkpoint including text encoders. Use Checkpoint mode; this is not the split-file FLUX preset.",
+      "summary": "ComfyUI FP8 checkpoint including text encoders. Use Checkpoint mode. The separate original FLUX diffusion file belongs to the split-file bundle, not this checkpoint bundle.",
       "sources": [
         {
           "label": "Comfy-Org · FLUX.1 Dev",
@@ -436,22 +477,7 @@
               "gated": false,
               "license": "other",
               "presetCompatible": false,
-              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
-            },
-            {
-              "id": "flux1-dev",
-              "label": "Original",
-              "filename": "flux1-dev.safetensors",
-              "repo": "Comfy-Org/flux1-dev",
-              "path": "flux1-dev.safetensors",
-              "revision": "83c446ef27a6ac1e9e36ecf13257283aa12cf22a",
-              "sha256": "4610115bb0c89560703c892c59ac2742fa821e60ef5871b33493ba544683abd7",
-              "sizeBytes": 23802932552,
-              "sourceUrl": "https://huggingface.co/Comfy-Org/flux1-dev/blob/83c446ef27a6ac1e9e36ecf13257283aa12cf22a/flux1-dev.safetensors",
-              "gated": false,
-              "license": "other",
-              "presetCompatible": false,
-              "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
+              "note": "Choose this file in Checkpoint mode in Model Studio. The split-file FLUX automatic preset does not load this complete checkpoint."
             }
           ]
         }
@@ -1246,6 +1272,82 @@
       ]
     },
     {
+      "id": "minimax-h3",
+      "name": "MiniMax H3 · Video and audio",
+      "family": "h3",
+      "role": "videoGeneration",
+      "summary": "Optional native ComfyUI FL2VA profile for text-to-video and first/last-frame image-to-video, with generated audio. Uses the base pruned INT8 model; Turbo and reference-to-video weights are separate profiles. Review the MiniMax H3 license before obtaining the files.",
+      "sources": [
+        {"id": "comfy", "label": "Comfy-Org · MiniMax H3 files", "url": "https://huggingface.co/Comfy-Org/MiniMax-H3", "kind": "comfy"},
+        {"id": "upstream", "label": "MiniMax · H3", "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3", "kind": "upstream"},
+        {"id": "license", "label": "MiniMax H3 Community License", "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE", "kind": "license"},
+        {"id": "license-application", "label": "MiniMax · Separate license application", "url": "https://platform.minimax.io/h3-license", "kind": "license"},
+        {"id": "workflow", "label": "ComfyUI · Native H3 FL2VA template", "url": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_minimax_h3_i2v.json", "kind": "comfy"}
+      ],
+      "dependencies": [
+        {"label": "Requires native ComfyUI MiniMax H3 support. This profile uses the base model without a Turbo LoRA.", "url": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_minimax_h3_i2v.json"},
+        {"label": "The H3 community license excludes the Republic of Korea, the United States, the European Union and the United Kingdom. Users in these territories can apply for a separate license from MiniMax.", "url": "https://platform.minimax.io/h3-license"}
+      ],
+      "components": [
+        {
+          "id": "primary", "label": "H3 FL2VA diffusion model", "role": "diffusion_models", "required": true,
+          "defaultVariantId": "minimax_h3_fl2va_pruned_int8_convrot",
+          "variants": [{
+            "id": "minimax_h3_fl2va_pruned_int8_convrot", "label": "Base pruned INT8 ConvRot",
+            "filename": "minimax_h3_fl2va_pruned_int8_convrot.safetensors", "repo": "Comfy-Org/MiniMax-H3",
+            "path": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+            "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+            "sha256": "e889202c41dafb67b10d67b97f0d8541508036a6090af23425a5c2615d03c47a", "sizeBytes": 20970379616,
+            "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+            "gated": false, "license": "minimax-h3-community-license-agreement", "presetCompatible": true,
+            "note": "Optional base FL2VA weights for the native H3 profile. Install into ComfyUI/models/diffusion_models after obtaining the applicable license."
+          }]
+        },
+        {
+          "id": "textEncoder", "label": "H3 Qwen3-VL 32B text encoder", "role": "text_encoders", "required": true,
+          "defaultVariantId": "qwen3vl_32b_minimax_h3_nvfp4_awq",
+          "variants": [{
+            "id": "qwen3vl_32b_minimax_h3_nvfp4_awq", "label": "NVFP4 AWQ",
+            "filename": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "repo": "Comfy-Org/MiniMax-H3",
+            "path": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+            "sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6", "sizeBytes": 15687142551,
+            "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "gated": false, "license": "apache-2.0", "presetCompatible": true,
+            "note": "Qwen3-VL encoder is identified as Apache-2.0 in the upstream H3 license. Install into ComfyUI/models/text_encoders; H3 model use remains subject to the H3 license."
+          }]
+        },
+        {
+          "id": "vae", "label": "H3 video VAE", "role": "vae", "required": true,
+          "defaultVariantId": "minimax_h3_video_vae_int8_convrot",
+          "variants": [{
+            "id": "minimax_h3_video_vae_int8_convrot", "label": "INT8 ConvRot",
+            "filename": "minimax_h3_video_vae_int8_convrot.safetensors", "repo": "Comfy-Org/MiniMax-H3",
+            "path": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+            "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+            "sha256": "52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e", "sizeBytes": 2811065184,
+            "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/vae/minimax_h3_video_vae_int8_convrot.safetensors",
+            "gated": false, "license": "minimax-h3-community-license-agreement", "presetCompatible": true,
+            "note": "Matching H3 video VAE. Install into ComfyUI/models/vae after obtaining the applicable license."
+          }]
+        },
+        {
+          "id": "audioVae", "label": "H3 audio VAE", "role": "vae", "required": false,
+          "defaultVariantId": "minimax_h3_audio_vae_fp32",
+          "variants": [{
+            "id": "minimax_h3_audio_vae_fp32", "label": "FP32",
+            "filename": "minimax_h3_audio_vae_fp32.safetensors", "repo": "Comfy-Org/MiniMax-H3",
+            "path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+            "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+            "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48", "sizeBytes": 605254808,
+            "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/vae/minimax_h3_audio_vae_fp32.safetensors",
+            "gated": false, "license": "minimax-h3-community-license-agreement", "presetCompatible": true,
+            "note": "Required when generating audio. Install into ComfyUI/models/vae after obtaining the applicable license."
+          }]
+        }
+      ]
+    },
+    {
       "id": "wan22-i2v",
       "name": "Wan 2.2 · Image to video",
       "family": "Wan",
@@ -1515,6 +1617,65 @@
               "license": "ltx-2-community-license-agreement",
               "presetCompatible": true,
               "note": "Community conversion distributed by Kijai, not an official Lightricks or Comfy-Org file. Required when Generate audio is enabled; it is not loaded for silent video."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ace-step-1.5",
+      "name": "ACE-Step1.5",
+      "family": "ACE-Step1.5",
+      "role": "musicGeneration",
+      "summary": "Official Comfy-Org all-in-one Turbo checkpoint for native ACE-Step 1.5 music generation from style and lyrics. One checkpoint provides the model, text encoders and audio VAE used by the official workflow. Apache-2.0.",
+      "sources": [
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · ACE-Step 1.5",
+          "url": "https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files",
+          "kind": "comfy"
+        },
+        {
+          "id": "upstream",
+          "label": "ACE-Step · Ace-Step1.5",
+          "url": "https://huggingface.co/ACE-Step/Ace-Step1.5",
+          "kind": "upstream"
+        },
+        {
+          "id": "workflow",
+          "label": "Official ComfyUI · ACE-Step 1.5 Music Generation AIO",
+          "url": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/audio_ace_step_1_5_checkpoint.json",
+          "kind": "comfy"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "ComfyUI with native ACE-Step 1.5 nodes; no custom-node package required",
+          "route": "#comfy/updates"
+        }
+      ],
+      "components": [
+        {
+          "id": "checkpoint",
+          "label": "Complete music checkpoint",
+          "role": "checkpoints",
+          "required": true,
+          "defaultVariantId": "ace_step_1.5_turbo_aio",
+          "variants": [
+            {
+              "id": "ace_step_1.5_turbo_aio",
+              "label": "Turbo · all-in-one",
+              "filename": "ace_step_1.5_turbo_aio.safetensors",
+              "repo": "Comfy-Org/ace_step_1.5_ComfyUI_files",
+              "path": "checkpoints/ace_step_1.5_turbo_aio.safetensors",
+              "revision": "6707deb277e9e0907fd9c14ce6b6f1d695c6a3fc",
+              "sha256": "67b0f43aa5c51c840bd0228e6a935d8ff416ec87e5df2fc0637da17a561252bc",
+              "sizeBytes": 10025478736,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/blob/6707deb277e9e0907fd9c14ce6b6f1d695c6a3fc/checkpoints/ace_step_1.5_turbo_aio.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true,
+              "note": "Complete Turbo checkpoint used by the official ComfyUI AIO workflow. Split diffusion weights and separate encoders or VAE are not required for this preset. Apache-2.0."
             }
           ]
         }

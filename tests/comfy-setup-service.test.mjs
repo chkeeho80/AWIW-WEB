@@ -54,5 +54,5 @@ test('registration blocks unresolved Python, invalid ports and remote entry', as
 
 test('legacy automatic installation is unavailable through the public Comfy service', async t => {
   const f = await fixture(t);
-  await assert.rejects(f.call('/environments/unused/review', { kind: 'install', target: join(f.dataDir, 'never-created') }), error => error.statusCode === 410 && /official installation guide/.test(error.message));
+  await assert.rejects(f.call('/environments/unused/review', { kind: 'install', target: join(f.dataDir, 'never-created') }), error => error.statusCode === 410 && /Install with AWIW/.test(error.message));
 });

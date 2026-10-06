@@ -12,6 +12,126 @@ const ref = (compiled, name, slot = 0) => [find(compiled, name)[0], slot];
 const build = (settings = {}, schemas = imageFixtureSchemas(), snapshot = imageFixtureSnapshot()) =>
   compileImageWorkflow({ settings: { recipeId: 'krea2-turbo', prompt: 'A quiet forest', ...settings }, schemas, snapshot });
 
+function addBundleFiles(schemas, snapshot) {
+  const selections = { modelName: 'custom\\named-model.safetensors', clipName1: 'custom/encoder.safetensors',
+    clipName2: 'custom/encoder-2.safetensors', vaeName: 'custom/vae.safetensors' };
+  const model = schemas[prefix + 'ModelStudio'];
+  for (const [key, asset, slot] of [['modelName', 'diffusion_models', 'diffusion_name'],
+    ['clipName1', 'text_encoders', 'clip_name1'], ['clipName2', 'text_encoders', 'clip_name2'], ['vaeName', 'vae', 'vae_name']]) {
+    snapshot.assets[asset].push(selections[key]);
+    const spec = model.input.required[slot] ?? model.input.optional[slot];
+    (Array.isArray(spec[0]) ? spec[0] : spec[1].options).push(selections[key]);
+  }
+  return selections;
+}
+
+test('bundle catalog exposes exact installed slot files including custom names and recipe defaults', () => {
+  const schemas = imageFixtureSchemas(), snapshot = imageFixtureSnapshot();
+  const custom = addBundleFiles(schemas, snapshot), before = structuredClone(snapshot);
+  snapshot.assets.diffusion_models.push('catalog-only.safetensors');
+  const recipes = listImageRecipes(snapshot, schemas), qwen = recipes.find(recipe => recipe.id === 'qwen-image-2.1');
+  assert.deepEqual(Object.keys(qwen.modelFields), ['modelName', 'clipName1', 'vaeName']);
+  for (const key of Object.keys(qwen.modelFields)) assert.ok(qwen.modelFields[key].choices.includes(custom[key]));
+  assert.equal(qwen.modelFields.modelName.selected, 'qwen21.safetensors');
+  assert.equal(qwen.modelFields.clipName1.type, 'qwen_image');
+  assert.equal(qwen.modelFields.vaeName.selected, 'vae-qwen21.safetensors');
+  assert.equal(qwen.modelFields.modelName.choices.includes('catalog-only.safetensors'), false, 'live slot schema is also an allowlist');
+  assert.equal(qwen.modelFields.modelName.choices.includes(custom.clipName1), false, 'other asset groups are not model files');
+  assert.match(qwen.modelCompatibilityNote, /do not prove compatibility/);
+  assert.deepEqual(Object.keys(recipes.find(recipe => recipe.id === 'flux1-dev').modelFields), ['modelName', 'clipName1', 'clipName2', 'vaeName']);
+  assert.equal(recipes.find(recipe => recipe.id === 'sdxl-checkpoint').modelFields.vaeName.selected, '');
+  qwen.modelFields.modelName.choices.push('mutated');
+  assert.deepEqual(snapshot.profiles, before.profiles);
+  assert.equal(snapshot.assets.diffusion_models.includes('mutated'), false);
+});
+
+for (const [recipeId, clipType, clipMode] of [['krea2-turbo', 'krea2', 'single'], ['qwen-image-2.1', 'qwen_image', 'single'],
+  ['flux1-dev', 'flux', 'dual'], ['qwen-image', 'qwen_image', 'single'], ['anima-base-v1', 'stable_diffusion', 'single'],
+  ['z-image-base', 'lumina2', 'single'], ['z-image-turbo', 'lumina2', 'single']]) {
+  test(`${recipeId} manual files reach native loader, portable graph and provenance without changing the recipe family`, () => {
+    const schemas = imageFixtureSchemas(), snapshot = imageFixtureSnapshot(), custom = addBundleFiles(schemas, snapshot);
+    const { clipName2, ...single } = custom, selections = clipMode === 'dual' ? custom : single;
+    const baseline = build({ recipeId }, schemas, snapshot);
+    const result = build({ recipeId, ...selections, loras: [{ name: 'watercolor.safetensors', strengthModel: 0.6 }] }, schemas, snapshot);
+    const model = inputs(result, 'ModelStudio');
+    assert.equal(model.preset_id, 'manual');
+    assert.equal(model.diffusion_name, custom.modelName); assert.equal(model.clip_name1, custom.clipName1);
+    assert.equal(model.clip_name2, clipMode === 'dual' ? clipName2 : ''); assert.equal(model.vae_name, custom.vaeName);
+    assert.equal(model.source_kind, 'diffusion'); assert.equal(model.clip_type, clipType); assert.equal(model.clip_mode, clipMode);
+    assert.equal(inputs(result, 'EmptyLatentStudio').family, inputs(baseline, 'EmptyLatentStudio').family);
+    assert.equal(inputs(result, 'PromptEncoder').negative_mode, inputs(baseline, 'PromptEncoder').negative_mode);
+    assert.equal(inputs(result, 'SamplerStudio').preset, inputs(baseline, 'SamplerStudio').preset);
+    assert.equal(JSON.parse(inputs(result, 'LoRAStudio').lora_stack_json).rows[0].strength_model, 0.6);
+    for (const [key, value] of Object.entries(selections)) {
+      assert.equal(result.settings[key], value); assert.equal(result.graph.extra.awiw_template[key], value);
+    }
+    const provenance = result.graph.extra.awiw_composer;
+    assert.equal(provenance.model_bundle.model_name, custom.modelName);
+    assert.deepEqual(provenance.model_bundle.encoder_names, clipMode === 'dual' ? [custom.clipName1, clipName2] : [custom.clipName1]);
+    assert.deepEqual(provenance.components.map(component => component.name), [custom.modelName, custom.clipName1,
+      ...(clipMode === 'dual' ? [clipName2] : []), custom.vaeName]);
+    assert.deepEqual(normalizeWorkflow(result.graph, schemas).prompt, result.prompt);
+    assert.deepEqual(build(result.settings, schemas, snapshot).prompt, result.prompt, 'saved manual settings reuse the same files');
+  });
+}
+
+test('legacy empty overrides still resolve exact defaults while one selected component makes a manual bundle', () => {
+  const schemas = imageFixtureSchemas(), snapshot = imageFixtureSnapshot(), custom = addBundleFiles(schemas, snapshot);
+  const defaultResult = build({ modelName: '', clipName1: '', clipName2: '', vaeName: '' }, schemas, snapshot);
+  assert.equal(inputs(defaultResult, 'ModelStudio').preset_id, 'builtin:krea2');
+  assert.deepEqual([defaultResult.settings.modelName, defaultResult.settings.clipName1, defaultResult.settings.vaeName],
+    ['krea.safetensors', 'clip-krea.safetensors', 'vae-krea.safetensors']);
+  const changed = build({ clipName1: custom.clipName1 }, schemas, snapshot);
+  assert.equal(inputs(changed, 'ModelStudio').preset_id, 'manual');
+  assert.equal(inputs(changed, 'ModelStudio').diffusion_name, 'krea.safetensors');
+  assert.equal(inputs(changed, 'ModelStudio').vae_name, 'vae-krea.safetensors');
+  assert.equal(changed.settings.clipName1, custom.clipName1);
+});
+
+test('a complete explicit manual bundle works with no preset files and never silently selects missing defaults', () => {
+  const schemas = imageFixtureSchemas(), snapshot = imageFixtureSnapshot(), custom = addBundleFiles(schemas, snapshot);
+  snapshot.profiles = snapshot.profiles.filter(profile => profile.id !== 'builtin:flux1-dev');
+  const recipe = listImageRecipes(snapshot, schemas).find(recipe => recipe.id === 'flux1-dev');
+  assert.equal(recipe.available, true); assert.equal(recipe.manualReady, true); assert.equal(recipe.defaultReady, false);
+  assert.equal(recipe.setupRequired, true);
+  assert.ok(Object.values(recipe.modelFields).every(field => field.selected === ''));
+  assert.throws(() => build({ recipeId: 'flux1-dev' }, schemas, snapshot), { code: 'catalog_unavailable' });
+  const { vaeName, ...incomplete } = custom;
+  assert.throws(() => build({ recipeId: 'flux1-dev', ...incomplete }, schemas, snapshot), { code: 'catalog_unavailable' });
+  const result = build({ recipeId: 'flux1-dev', ...custom }, schemas, snapshot);
+  assert.equal(inputs(result, 'ModelStudio').preset_id, 'manual');
+  assert.equal(inputs(result, 'ModelStudio').clip_type, 'flux');
+  assert.equal(result.settings.vaeName, vaeName);
+});
+
+test('manual slot choices reject stale files, wrong file groups, unsupported extra encoders and malformed selections', () => {
+  const schemas = imageFixtureSchemas(), snapshot = imageFixtureSnapshot(), custom = addBundleFiles(schemas, snapshot);
+  for (const patch of [{ modelName: custom.clipName1 }, { clipName1: custom.vaeName }, { vaeName: custom.modelName },
+    { modelName: '../arbitrary.safetensors' }, { clipName2: custom.clipName2 }, { clipName1: null }, { clipName1: {} },
+    { clipName1: 'x\0.safetensors' }, { clipName1: 'x'.repeat(1025) },
+    { recipeId: 'sdxl-checkpoint', modelName: 'sdxl.safetensors', clipName1: custom.clipName1 }]) {
+    assert.throws(() => build(patch, schemas, snapshot), { code: 'invalid_model' });
+  }
+  snapshot.assets.text_encoders = snapshot.assets.text_encoders.filter(name => name !== custom.clipName1);
+  assert.throws(() => build({ clipName1: custom.clipName1 }, schemas, snapshot), { code: 'invalid_model' });
+});
+
+test('manual readiness cannot bypass missing nodes, unsupported loader types or unsupported Qwen runtime', () => {
+  const schemas = imageFixtureSchemas(), snapshot = imageFixtureSnapshot(), custom = addBundleFiles(schemas, snapshot);
+  const { clipName2, ...selections } = custom;
+  schemas[prefix + 'ModelStudio'].input.required.clip_type[1].options = ['flux'];
+  let recipe = listImageRecipes(snapshot, schemas).find(recipe => recipe.id === 'krea2-turbo');
+  assert.equal(recipe.available, false); assert.equal(recipe.manualReady, false);
+  assert.throws(() => build(selections, schemas, snapshot), { code: 'unsupported_runtime' });
+  const current = imageFixtureSchemas(); addBundleFiles(current, imageFixtureSnapshot());
+  delete current[prefix + 'ModelStudio'];
+  assert.throws(() => build(selections, current, snapshot), { code: 'missing_nodes' });
+  snapshot.profiles.find(profile => profile.id === 'builtin:qwen-image-2.1').runtime_supported = false;
+  recipe = listImageRecipes(snapshot, imageFixtureSchemas()).find(recipe => recipe.id === 'qwen-image-2.1');
+  assert.equal(recipe.manualReady, false); assert.equal(recipe.available, false);
+  assert.throws(() => build({ recipeId: 'qwen-image-2.1', ...selections }, imageFixtureSchemas(), snapshot), { code: 'unsupported_runtime' });
+});
+
 for (const legacyCombos of [false, true]) test(`catalog and recipes compile with ${legacyCombos ? 'legacy' : 'V3'} live combo schemas`, () => {
   const schemas = imageFixtureSchemas({ legacyCombos }), snapshot = imageFixtureSnapshot();
   const recipes = listImageRecipes(snapshot, schemas);
@@ -115,7 +235,9 @@ test('Flux Dev requires both resolved encoders and preserves the dual-CLIP loade
     const profile = snapshot.profiles.find(profile => profile.id === 'builtin:flux1-dev');
     Object.assign(profile.components.encoders[1], { status, resolved: null });
     const recipe = listImageRecipes(snapshot, imageFixtureSchemas()).find(recipe => recipe.id === 'flux1-dev');
-    assert.equal(recipe.available, false);
+    assert.equal(recipe.available, true, 'all installed loader slots still allow an explicit manual bundle');
+    assert.equal(recipe.manualReady, true);
+    assert.equal(recipe.setupRequired, true);
     assert.equal(recipe.reasonCode, status === 'missing' ? 'missing_files' : 'ambiguous_files');
     assert.throws(() => build({ recipeId: 'flux1-dev' }, imageFixtureSchemas(), snapshot), { code: recipe.reasonCode });
   }
@@ -279,6 +401,13 @@ test('optional processing is blocked when its runtime or model dependencies are 
   assert.throws(() => build({ includeUpscale: true }, absentModel), { code: 'processing_unavailable' });
   const absentFinalizer = imageFixtureSchemas(); delete absentFinalizer[prefix + 'ImageRefinerFinalize'];
   assert.throws(() => build({ includeRefiner: true }, absentFinalizer), { code: 'processing_unavailable' });
+  const externalOnly = imageFixtureSchemas();
+  delete externalOnly.SeedVR2Conditioning;
+  for (const type of ['SeedVR2LoadDiTModel', 'SeedVR2LoadVAEModel', 'SeedVR2VideoUpscaler']) externalOnly[type] = { input: {} };
+  externalOnly[prefix + 'UpscaleStudio'].input.required.external_model = ['COMBO', { options: ['external.safetensors'], default: 'external.safetensors' }];
+  externalOnly[prefix + 'UpscaleStudio'].input.required.external_vae = ['COMBO', { options: ['external-vae.safetensors'], default: 'external-vae.safetensors' }];
+  assert.equal(listImageRecipes(imageFixtureSnapshot(), externalOnly)[0].optionalUpscale, false);
+  assert.throws(() => build({ includeUpscale: true }, externalOnly), { code: 'processing_unavailable' });
 });
 
 test('preflight tracks the native Upscale Studio dependency contract', () => {
@@ -291,4 +420,72 @@ test('preflight tracks the native Upscale Studio dependency contract', () => {
     assert.equal(listImageRecipes(imageFixtureSnapshot(), schemas)[0].processing.upscale.available, false,
       `${type} is required by the native upscale backend`);
   }
+});
+
+test('native automatic VAE defaults are preserved and preflight checks the matching dependencies', () => {
+  const schemas = imageFixtureSchemas();
+  schemas[prefix + 'UpscaleStudio'].input.required.tile_size[1].default = 0;
+  schemas.VAEEncode = { input: { required: {} } };
+  schemas.VAEDecode = { input: { required: {} } };
+  delete schemas.VAEEncodeTiled;
+  delete schemas.VAEDecodeTiled;
+  assert.equal(listImageRecipes(imageFixtureSnapshot(), schemas)[0].optionalUpscale, true);
+  assert.equal(inputs(build({ includeUpscale: true }, schemas), 'UpscaleStudio').tile_size, 0);
+  for (const type of ['VAEEncode', 'VAEDecode']) {
+    const absent = structuredClone(schemas); delete absent[type];
+    assert.throws(() => build({ includeUpscale: true }, absent), { code: 'processing_unavailable' });
+  }
+  const manual = imageFixtureSchemas();
+  assert.equal(listImageRecipes(imageFixtureSnapshot(), manual)[0].optionalUpscale, true);
+  delete manual.VAEDecodeTiled;
+  assert.equal(listImageRecipes(imageFixtureSnapshot(), manual)[0].optionalUpscale, false);
+});
+
+test('Composer VAE choices override installed defaults and stay exact across editable workflow and result reuse', () => {
+  const schemas = imageFixtureSchemas();
+  schemas.VAEEncode = { input: { required: {} } };
+  schemas.VAEDecode = { input: { required: {} } };
+  schemas[prefix + 'UpscaleStudio'].input.required.tile_overlap[1].default = 128;
+  for (const [tileSize, tileOverlap] of [[0, 128], [64, 0], [2048, 256], [4096, 1024]]) {
+    const result = build({ includeUpscale: true, upscale: { target: '4k', tileSize, tileOverlap } }, schemas);
+    assert.equal(inputs(result, 'UpscaleStudio').tile_size, tileSize);
+    assert.equal(inputs(result, 'UpscaleStudio').tile_overlap, tileOverlap);
+    assert.deepEqual(result.settings.upscale, { target: '4k', tileSize, tileOverlap });
+    assert.deepEqual(result.graph.extra.awiw_composer.settings.upscale, result.settings.upscale);
+    assert.equal(result.graph.extra.awiw_template.upscale.tileSize, tileSize);
+    assert.equal(result.graph.extra.awiw_template.upscale.tileOverlap, tileOverlap);
+    assert.deepEqual(normalizeWorkflow(result.graph, schemas).prompt, result.prompt);
+    assert.deepEqual(build(result.settings, schemas).settings.upscale, result.settings.upscale);
+  }
+  const inherited = build({ includeUpscale: true, upscale: { target: '2k' } }, schemas);
+  assert.deepEqual(inherited.settings.upscale, { target: '2k', tileSize: 1024, tileOverlap: 128 },
+    'requests without an override retain and record the connected node defaults');
+});
+
+test('upscale preflight uses the requested VAE mode even when it differs from installed defaults', () => {
+  const tiledOnly = imageFixtureSchemas();
+  const modes = listImageRecipes(imageFixtureSnapshot(), tiledOnly)[0].processing.upscale.vaeModes;
+  assert.equal(modes.auto.available, false);
+  assert.equal(modes.manual.available, true);
+  assert.throws(() => build({ includeUpscale: true, upscale: { tileSize: 0 } }, tiledOnly),
+    error => error.code === 'processing_unavailable' && /VAEEncode.*VAEDecode/.test(error.message));
+  assert.equal(inputs(build({ includeUpscale: true, upscale: { tileSize: 2048, tileOverlap: 128 } }, tiledOnly), 'UpscaleStudio').tile_size, 2048);
+  const autoOnly = structuredClone(tiledOnly);
+  autoOnly.VAEEncode = { input: { required: {} } }; autoOnly.VAEDecode = { input: { required: {} } };
+  delete autoOnly.VAEEncodeTiled; delete autoOnly.VAEDecodeTiled;
+  assert.equal(inputs(build({ includeUpscale: true, upscale: { tileSize: 0 } }, autoOnly), 'UpscaleStudio').tile_size, 0);
+  assert.throws(() => build({ includeUpscale: true, upscale: { tileSize: 2048 } }, autoOnly),
+    error => error.code === 'processing_unavailable' && /VAEEncodeTiled.*VAEDecodeTiled/.test(error.message));
+});
+
+test('invalid VAE tile and overlap settings fail before upscale submission', () => {
+  for (const upscale of [
+    { tileSize: null }, { tileSize: '0' }, { tileSize: -64 }, { tileSize: 1 }, { tileSize: 65 }, { tileSize: 4160 },
+    { tileOverlap: null }, { tileOverlap: '128' }, { tileOverlap: -8 }, { tileOverlap: 7 }, { tileOverlap: 1032 },
+    { tileSize: 64, tileOverlap: 64 }, { tileSize: 128, tileOverlap: 256 }, { tile_size: 512 },
+  ]) assert.throws(() => build({ includeUpscale: true, upscale }), { code: 'invalid_upscale' }, JSON.stringify(upscale));
+  const schemas = imageFixtureSchemas();
+  schemas[prefix + 'UpscaleStudio'].input.required.tile_overlap[1].default = 128;
+  assert.throws(() => build({ includeUpscale: true, upscale: { tileSize: 64 } }, schemas), { code: 'invalid_upscale' },
+    'the inherited overlap must also fit the requested manual tile');
 });

@@ -59,19 +59,19 @@ a subsequently added LoRA Studio can take model and CLIP priority.
 
 ## Distribution
 
-Editable node-only source: `.tmp/awiw-nodes-clean`.
-Package: `.tmp/awiw-nodes-workflow-templates-final`.
+Editable node-only source: `.development/legacy/tmp/awiw-nodes-clean`.
+Package: `.development/legacy/tmp/awiw-nodes-workflow-templates-final`.
 Installed in `C:\ComfyUI\custom_nodes\Anythingwhatiwant`:
 four new `web/WorkflowTemplates` modules plus `docs/WORKFLOW_TEMPLATES.md`.
 158 runtime/document/data files verified, with all 13 user system-prompt files
-preserved. Previous manifest backed up in `.tmp/workflow-templates-install-before`.
+preserved. Previous manifest backed up in `.development/legacy/tmp/workflow-templates-install-before`.
 Original development tree and `D:\Anythingwhatiwant` backup remain untouched.
 
 Focused commands:
 
 ```powershell
 node --test tests/comfy-workflow-templates-ui.test.mjs tests/comfy-workspace-ui.test.mjs tests/comfy-node-bridge.test.mjs tests/comfy-prompt-send-ui.test.mjs tests/comfy-lora-send-ui.test.mjs
-node --test .tmp/workflow-recipes.test.mjs .tmp/workflow-open.test.mjs
-& C:/ComfyUI/venv/Scripts/python.exe -B tools/verify-node-only-pack.py .tmp/awiw-nodes-workflow-templates-final --user-prompts C:/ComfyUI/custom_nodes/Anythingwhatiwant/features/SystemPromptLibrary/prompts
-& C:/ComfyUI/venv/Scripts/python.exe -B .tmp/node-only-native-registration.py .tmp/awiw-nodes-workflow-templates-final
+node --test .development/legacy/tmp/workflow-recipes.test.mjs .development/legacy/tmp/workflow-open.test.mjs
+& C:/ComfyUI/venv/Scripts/python.exe -B tools/verify-node-only-pack.py .development/legacy/tmp/awiw-nodes-workflow-templates-final --user-prompts C:/ComfyUI/custom_nodes/Anythingwhatiwant/features/SystemPromptLibrary/prompts
+& C:/ComfyUI/venv/Scripts/python.exe -B .development/legacy/tmp/node-only-native-registration.py .development/legacy/tmp/awiw-nodes-workflow-templates-final
 ```

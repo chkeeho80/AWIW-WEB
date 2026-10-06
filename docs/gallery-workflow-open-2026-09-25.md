@@ -70,7 +70,7 @@ bundle and manifest have been regenerated and verified: 150 public files,
 2,882,233 bytes, and 22 canonical nodes. The current installation received
 three changed/new JavaScript modules, the workflow documentation, and a merged
 manifest preserving all 13 private prompt records. Old files are backed up in
-`.tmp/workflow-import-install-before` and `.tmp/workflow-import-ready-before`.
+`.development/legacy/tmp/workflow-import-install-before` and `.development/legacy/tmp/workflow-import-ready-before`.
 Only static extensions changed, so no Comfy/backend restart was needed.
 
 ## Validation status

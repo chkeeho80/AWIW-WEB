@@ -47,13 +47,13 @@
 
 ## 반영 경로와 복구 자료
 
-- 수정 소스: `C:\GitHub\AWIW-WEB\.tmp\awiw-nodes-clean`
-- 검증 패키지: `C:\GitHub\AWIW-WEB\.tmp\awiw-nodes-optimized`
+- 수정 소스: `C:\GitHub\AWIW-WEB\.development\legacy\tmp\awiw-nodes-clean`
+- 검증 패키지: `C:\GitHub\AWIW-WEB\.development\legacy\tmp\awiw-nodes-optimized`
 - 설치본: `C:\ComfyUI\custom_nodes\Anythingwhatiwant`
-- 변경 파일 8개 및 이전 manifest 백업: `C:\GitHub\AWIW-WEB\.tmp\node-optimize-install-before`
+- 변경 파일 8개 및 이전 manifest 백업: `C:\GitHub\AWIW-WEB\.development\legacy\tmp\node-optimize-install-before`
 - 원본 `C:\GitHub\Anythingwhatiwant`와 사용자 백업 `D:\Anythingwhatiwant`는 수정하지 않음.
 - 설치 후 manifest에 포함된 151개 파일의 해시 확인. 사용자 시스템 프롬프트 13개 보존. 테스트·백업 파일은 custom_nodes에 넣지 않음.
 - AWIW 서버는 유지하고, 큐가 비어 있음을 확인한 뒤 ComfyUI만 같은 프리셋·실행 옵션으로 재시작.
-- QA 탭을 닫고 이번에 만든 QA 워크플로 파일만 `.tmp/node-optimize-qa-workflow.json`으로 이동해 ComfyUI에 테스트 파일을 남기지 않음. 사용자 워크플로는 저장·덮어쓰기하지 않음.
+- QA 탭을 닫고 이번에 만든 QA 워크플로 파일만 `.development/legacy/tmp/node-optimize-qa-workflow.json`으로 이동해 ComfyUI에 테스트 파일을 남기지 않음. 사용자 워크플로는 저장·덮어쓰기하지 않음.
 
-재현 자료는 `.tmp/node-python-before-after.py`, `.tmp/node-python-before-after.json`, `.tmp/benchmark-wireless.mjs`, `.tmp/node-wireless-before.json`, `.tmp/node-wireless-after.json`과 `.tmp/node-optimize-*.log`에 있다. Python 비교 기준은 수정 전 패키지 `.tmp/awiw-nodes-lora-final`이다.
+재현 자료는 `.development/legacy/tmp/node-python-before-after.py`, `.development/legacy/tmp/node-python-before-after.json`, `.development/legacy/tmp/benchmark-wireless.mjs`, `.development/legacy/tmp/node-wireless-before.json`, `.development/legacy/tmp/node-wireless-after.json`과 `.development/legacy/tmp/node-optimize-*.log`에 있다. Python 비교 기준은 수정 전 패키지 `.development/legacy/tmp/awiw-nodes-lora-final`이다.

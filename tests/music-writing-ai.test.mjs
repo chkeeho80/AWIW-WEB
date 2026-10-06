@@ -211,3 +211,11 @@ test('a result observed before its creation POST resolves cannot replace changed
   assert.equal(f.root.querySelector('[data-cm-ai-action=apply-idea]').disabled,true);f.click('apply-idea','idea-1');assert.equal(f.applied.length,0);release();await until(()=>!f.root.querySelector('[data-cm-ai-action=ideas]').disabled);
   f.click('apply-idea','idea-1');assert.equal(f.applied.length,0);assert.ok(f.root.querySelector('[data-cm-ai-action=confirm]'));f.click('confirm','idea-1');assert.equal(f.applied.length,1);
 });
+
+test('restoring another Music work clears candidates and ignores globally active requests until its own request IDs are restored',async context=>{
+  const f=await setup(context,{draft:{style:'Piano song'}});f.click('ideas');await until(()=>f.current);assert.equal(f.ai.isBusy(),true);f.finish([idea()]);await until(()=>f.root.querySelector('[data-cm-ai-action=apply-idea]'));const previous=f.ai.snapshot();assert.deepEqual(previous.runIds,['run-1']);
+  const direction=f.root.querySelector('[data-cm-ai-direction]');direction.value='The second song';direction.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));const settings=f.ai.snapshot();assert.equal(settings.direction,'The second song');
+  f.ai.restore({direction:'A clean work',runIds:[],selectedRunId:''});await until(()=>!f.root.querySelector('[data-cm-ai-action=ideas]').disabled);assert.equal(f.root.querySelector('[data-cm-ai-action=apply-idea]'),null);assert.equal(f.root.querySelector('[data-cm-ai-history-select]'),null);assert.equal(f.root.querySelector('[data-cm-ai-direction]').value,'A clean work');
+  f.current={id:'other-work',kind:'ideas',status:'running',input:{style:'A different song'},candidates:[]};f.runs=[f.current,...f.runs];await pause(50);assert.equal(f.ai.isBusy(),false);assert.equal(f.root.querySelector('[data-cm-ai-action=cancel]'),null);assert.equal(f.ai.snapshot().runIds.length,0);
+  f.ai.restore(previous);await until(()=>f.root.querySelector('[data-cm-ai-action=apply-idea]'));assert.equal(f.root.querySelector('[data-cm-ai-history-select]').value,'run-1');assert.equal(f.root.querySelector('[data-cm-ai-direction]').value,previous.direction);assert.equal(f.applied.length,0);
+});

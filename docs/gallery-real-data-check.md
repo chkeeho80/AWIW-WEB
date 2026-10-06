@@ -64,7 +64,7 @@
 - 서버 재시작 후 같은 이미지 ID, 같은 연결 요약, 같은 썸네일 파일의 식별 정보·내용이 유지됐습니다. Civitai 재조회 없이 DB 캐시로 상세를 열었습니다.
 - 원본 5개의 파일 크기·수정 시각·SHA-256이 작업 전과 같았습니다. 원본 보존 확인용 이미지 해시는 로컬에서만 비교했습니다.
 - 격리된 파일로 종료 중 추가·변경·삭제, 재시작 중 추가, 감시 해제, 접근 불가 폴더, 취소·종료 경합을 확인했습니다. 실제 사용자 폴더에 감시 테스트용 파일을 쓰거나 삭제하지 않았습니다.
-- [전체 자동 검사 로그](../.test-data/real-gallery-tests.log): **총 191개, 통과 190개, 실패 0개, 건너뜀 1개**. 건너뛴 항목은 이 Windows 환경에서 개별 파일 심볼릭 링크 생성 권한이 필요한 검사입니다.
-- [첫 썸네일 요청 기록](../.test-data/real-gallery-first.json), [서버 재시작 후 기록](../.test-data/real-gallery-restarted.json).
+- [전체 자동 검사 로그](../.development/legacy/test-data/real-gallery-tests.log): **총 191개, 통과 190개, 실패 0개, 건너뜀 1개**. 건너뛴 항목은 이 Windows 환경에서 개별 파일 심볼릭 링크 생성 권한이 필요한 검사입니다.
+- [첫 썸네일 요청 기록](../.development/legacy/test-data/real-gallery-first.json), [서버 재시작 후 기록](../.development/legacy/test-data/real-gallery-restarted.json).
 
 초기화와 기존 모델 폴더 등록 해제는 아직 하지 않았습니다. 사용자가 직접 폴더를 추가하는 초기 상태 확인은 이번 실제 연결을 확인한 다음 단계입니다.

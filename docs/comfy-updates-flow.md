@@ -36,9 +36,9 @@
 
 ## 화면 기록
 
-- [데스크톱 화면](../.test-data/comfy-updates-flow/updates-1366.png)
-- [좁은 창](../.test-data/comfy-updates-flow/updates-720.png)
-- [실행 중 업데이트 확인 창](../.test-data/comfy-updates-flow/review-running.png)
+- [데스크톱 화면](../.development/legacy/test-data/comfy-updates-flow/updates-1366.png)
+- [좁은 창](../.development/legacy/test-data/comfy-updates-flow/updates-720.png)
+- [실행 중 업데이트 확인 창](../.development/legacy/test-data/comfy-updates-flow/review-running.png)
 
 확인 창 준비는 원격 변경 내용과 Python 환경의 복구 범위를 읽기 때문에 즉시 끝나지 않을 수 있다. 준비 중임을 별도로 표시한다. 실제 설치본의 업데이트 적용 결과는 이번 검증 범위에 포함하지 않는다.
 
@@ -58,4 +58,4 @@ Comfy 종료 상태는 정상 반영되고 있었다. 실제 차단 원인은 �
 - 임시 저장소에서 개인 파일 보존, 무시된 파일·유니코드·Windows 대소문자·파일/폴더 충돌, 검토 후 생성된 파일, 여러 노드의 순차 적용 및 복구 충돌을 검사했다.
 - 실제 설치 환경에서 `Review ComfyUI update`로 검토 창을 열고 `Apply reviewed changes` 버튼이 활성화되는 것을 확인했다. 버전은 `0.31.0 → 0.37.0`, 적용 조건은 준비 완료로 표시됐다.
 - 실제 업데이트는 실행하지 않았다. 설치 커밋은 `7d11ec31cb700d881fdf2d73731ecde0093b9540`, 개인 파일 목록은 기존과 동일하며 Comfy는 종료 상태다.
-- [실제 Core 업데이트 검토 화면](../.test-data/comfy-updates-untracked/core-review-ready.png)
+- [실제 Core 업데이트 검토 화면](../.development/legacy/test-data/comfy-updates-untracked/core-review-ready.png)

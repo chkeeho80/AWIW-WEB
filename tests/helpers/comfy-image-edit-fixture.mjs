@@ -2,7 +2,9 @@ const files = {
   sam: 'SAM3/sam3.1_multiplex_fp16.safetensors', model: 'QWEN/qwen_image_2.1_bf16.safetensors',
   clip: 'encoders/qwen3vl_8b_bf16.safetensors', vae: 'qwen_image_2.1_vae_bf16.safetensors',
 };
-function fixture({ legacyCombos = false } = {}) {
+function fixture({ legacyCombos = false, nativeInpaint = false, canny = true, depthGuide = false, poseGuide = false, poseModel = false,
+  dwposeGuide = false, auxGuides = false,
+  patchModels = ['Qwen/Qwen-Image-2.1-Fun-Controlnet-Union.safetensors'] } = {}) {
   const combo = values => legacyCombos ? [values] : ['COMBO', { options: values }];
   const integer = (min, max, more = {}) => ['INT', { min, max, ...more }];
   const node = (required, output, optional = {}, extra = {}) => ({ input: { required, optional }, output,
@@ -30,11 +32,68 @@ function fixture({ legacyCombos = false } = {}) {
       positive: ['CONDITIONING'], negative: ['CONDITIONING'], latent_image: ['LATENT'], denoise: ['FLOAT', { min: 0, max: 1 }],
     }, ['LATENT']),
     VAEDecode: node({ samples: ['LATENT'], vae: ['VAE'] }, ['IMAGE']),
-    ImageScale: node({ image: ['IMAGE'], upscale_method: combo(['bilinear', 'lanczos']), width: integer(0, 16384), height: integer(0, 16384), crop: combo(['disabled', 'center']) }, ['IMAGE']),
+    ImageScale: node({ image: ['IMAGE'], upscale_method: combo(['nearest-exact', 'bilinear', 'lanczos']), width: integer(0, 16384), height: integer(0, 16384), crop: combo(['disabled', 'center']) }, ['IMAGE']),
     ImageCompositeMasked: node({ destination: ['IMAGE'], source: ['IMAGE'], x: integer(0, 16384), y: integer(0, 16384), resize_source: ['BOOLEAN'] }, ['IMAGE'], { mask: ['MASK'] }),
     JoinImageWithAlpha: node({ image: ['IMAGE'], alpha: ['MASK'] }, ['IMAGE']),
     SaveImage: node({ images: ['IMAGE'], filename_prefix: ['STRING'] }, ['IMAGE'], {}, { output_node: true }),
   };
+  if (canny) schemas.Canny = node({ image: ['IMAGE'], low_threshold: ['FLOAT', { min: 0.01, max: 0.99, step: 0.01, default: 0.4 }],
+    high_threshold: ['FLOAT', { min: 0.01, max: 0.99, step: 0.01, default: 0.8 }] }, ['IMAGE']);
+  if (nativeInpaint) {
+    schemas.ManualSigmas = node({ sigmas: ['STRING'] }, ['SIGMAS']);
+    schemas.KSamplerSelect = node({ sampler_name: combo(['euler', 'heun']) }, ['SAMPLER']);
+    schemas.SamplerCustom = node({ model: ['MODEL'], add_noise: ['BOOLEAN'],
+      noise_seed: integer(0, Number.MAX_SAFE_INTEGER, { control_after_generate: true }), cfg: ['FLOAT', { min: 0, max: 100 }],
+      positive: ['CONDITIONING'], negative: ['CONDITIONING'], sampler: ['SAMPLER'], sigmas: ['SIGMAS'], latent_image: ['LATENT'],
+    }, ['LATENT', 'LATENT']);
+    schemas.ModelPatchLoader = node({ name: combo(patchModels) }, ['MODEL_PATCH']);
+    schemas.ZImageFunControlnet = node({ model: ['MODEL'], model_patch: ['MODEL_PATCH'], vae: ['VAE'],
+      strength: ['FLOAT', { min: -10, max: 10, default: 1 }] }, ['MODEL'], {
+      image: ['IMAGE'], inpaint_image: ['IMAGE'], mask: ['MASK'],
+      start_percent: ['FLOAT', { min: 0, max: 1, default: 0 }], end_percent: ['FLOAT', { min: 0, max: 1, default: 1 }],
+    }, { description: 'Applies a Z-Image or Qwen Image 2.1 Fun ControlNet loaded with Load Model Patch.', search_aliases: ['qwen image 2.1 controlnet'] });
+    schemas.LatentUpscale = node({ samples: ['LATENT'], upscale_method: combo(['nearest-exact', 'bilinear', 'area', 'bicubic', 'bislerp']),
+      width: integer(0, 16384), height: integer(0, 16384), crop: combo(['disabled', 'center']) }, ['LATENT']);
+  }
+  if (depthGuide) {
+    schemas.UNETLoader.input.required.unet_name = combo([files.model, 'Lotus/lotus-depth-d-v1-1.safetensors']);
+    schemas.VAELoader.input.required.vae_name = combo([files.vae, 'vae-ft-mse-840000-ema-pruned.safetensors']);
+    schemas.VAEEncode = node({ pixels: ['IMAGE'], vae: ['VAE'] }, ['LATENT']);
+    schemas.LotusConditioning = node({}, ['CONDITIONING']);
+    schemas.DisableNoise = node({}, ['NOISE']);
+    schemas.BasicGuider = node({ model: ['MODEL'], conditioning: ['CONDITIONING'] }, ['GUIDER']);
+    schemas.KSamplerSelect = node({ sampler_name: combo(['euler', 'heun']) }, ['SAMPLER']);
+    schemas.BasicScheduler = node({ model: ['MODEL'], scheduler: combo(['normal', 'simple']), steps: integer(1, 10000),
+      denoise: ['FLOAT', { min: 0, max: 1 }] }, ['SIGMAS']);
+    schemas.SetFirstSigma = node({ sigmas: ['SIGMAS'], sigma: ['FLOAT', { min: 0, max: 20000 }] }, ['SIGMAS']);
+    schemas.SamplerCustomAdvanced = node({ noise: ['NOISE'], guider: ['GUIDER'], sampler: ['SAMPLER'], sigmas: ['SIGMAS'], latent_image: ['LATENT'] }, ['LATENT', 'LATENT']);
+    schemas.ImageInvert = node({ image: ['IMAGE'] }, ['IMAGE']);
+  }
+  if (poseGuide) {
+    if (poseModel) schemas.CheckpointLoaderSimple.input.required.ckpt_name = combo([files.sam, 'SDPose/sdpose_wholebody_fp16.safetensors']);
+    schemas.SDPoseKeypointExtractor = node({ model: ['MODEL'], vae: ['VAE'], image: ['IMAGE'], batch_size: integer(1, 4096) }, ['POSE_KEYPOINT'], { bboxes: ['BOUNDING_BOX'] });
+    schemas.SDPoseDrawKeypoints = node({ keypoints: ['POSE_KEYPOINT'], draw_body: ['BOOLEAN'], draw_hands: ['BOOLEAN'], draw_face: ['BOOLEAN'], draw_feet: ['BOOLEAN'],
+      stick_width: integer(1, 10), face_point_size: integer(1, 10), score_threshold: ['FLOAT', { min: 0, max: 1 }], draw_head: ['BOOLEAN'] }, ['IMAGE']);
+  }
+  // Mirror comfyui_controlnet_aux define_preprocessor_inputs: only image is
+  // required; named widgets are optional. These declare callable adapters,
+  // not installed weight files. SDPose alone deliberately does not add DWPose.
+  const enabledAux = new Set(Array.isArray(auxGuides) ? auxGuides : auxGuides ? ['hed', 'lineart', 'mlsd', 'scribble'] : []);
+  const resolution = integer(64, 16384, { default: 512, step: 64 });
+  if (dwposeGuide || enabledAux.has('pose')) {
+    schemas.DWPreprocessor = node({ image: ['IMAGE'] }, ['IMAGE', 'POSE_KEYPOINT'], {
+      detect_hand: combo(['enable', 'disable']), detect_body: combo(['enable', 'disable']), detect_face: combo(['enable', 'disable']), resolution,
+      bbox_detector: combo(['None', 'yolox_l.torchscript.pt', 'yolox_l.onnx', 'yolo_nas_l_fp16.onnx', 'yolo_nas_m_fp16.onnx', 'yolo_nas_s_fp16.onnx']),
+      pose_estimator: combo(['dw-ll_ucoco_384_bs5.torchscript.pt', 'dw-ll_ucoco_384.onnx', 'dw-ll_ucoco.onnx']),
+      scale_stick_for_xinsr_cn: combo(['disable', 'enable']),
+    });
+  }
+  if (enabledAux.has('hed')) schemas.HEDPreprocessor = node({ image: ['IMAGE'] }, ['IMAGE'], { safe: combo(['enable', 'disable']), resolution });
+  if (enabledAux.has('lineart')) schemas.LineArtPreprocessor = node({ image: ['IMAGE'] }, ['IMAGE'], { coarse: combo(['disable', 'enable']), resolution });
+  if (enabledAux.has('mlsd')) schemas['M-LSDPreprocessor'] = node({ image: ['IMAGE'] }, ['IMAGE'], {
+    score_threshold: ['FLOAT', { default: .1, min: .01, max: 2 }], dist_threshold: ['FLOAT', { default: .1, min: .01, max: 20 }], resolution,
+  });
+  if (enabledAux.has('scribble')) schemas.FakeScribblePreprocessor = node({ image: ['IMAGE'] }, ['IMAGE'], { safe: combo(['enable', 'disable']), resolution });
   const component = name => ({ status: 'ready', resolved: name, candidates: [name] });
   const snapshot = { profiles: [{ id: 'builtin:qwen-image-2.1', status: 'ready', runtime_supported: true,
     components: { model: component(files.model), encoders: [component(files.clip)], vae: component(files.vae) },

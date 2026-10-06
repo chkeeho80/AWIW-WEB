@@ -4,15 +4,12 @@ import { validatePrompt } from './comfy-workflows.mjs';
 
 const PREFIX = 'Anythingwhatiwant_';
 const scalarTypes = new Set(['STRING', 'INT', 'FLOAT', 'BOOLEAN', 'COMBO']);
-const settingKeys = new Set(['recipeId', 'prompt', 'negativePrompt', 'width', 'height', 'modelName', 'vaeName',
+const settingKeys = new Set(['recipeId', 'prompt', 'negativePrompt', 'width', 'height', 'modelName', 'clipName1', 'clipName2', 'vaeName',
   'generation', 'loras', 'output', 'includeRefiner', 'refiner', 'includeUpscale', 'upscale']);
-// Mirrors Upscale Studio's installed-backend capability gate. These are node
+// Mirrors Upscale Studio's native capability gate. These are node
 // dependencies, not an alternate upscale recipe; native execution still owns it.
-const upscaleBackends = {
-  core: ['UNETLoader', 'VAELoader', 'ImageScaleBy', 'ImageFromBatch', 'ImageBatch', 'SeedVR2Preprocess',
-    'VAEEncodeTiled', 'SeedVR2Conditioning', 'KSampler', 'VAEDecodeTiled', 'SeedVR2PostProcessing'],
-  external: ['SeedVR2LoadDiTModel', 'SeedVR2LoadVAEModel', 'SeedVR2VideoUpscaler'],
-};
+const upscaleDependencies = ['UNETLoader', 'VAELoader', 'ImageScaleBy', 'ImageFromBatch', 'ImageBatch', 'SeedVR2Preprocess',
+  'SeedVR2Conditioning', 'KSampler', 'SeedVR2PostProcessing'];
 const fail = (code, message) => Object.assign(new Error(message), { code, statusCode: 400 });
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const choicesOf = spec => Array.isArray(spec?.[0]) ? spec[0] : spec?.[1]?.options;
@@ -57,25 +54,39 @@ export function imageWorkflowSnapshot(snapshot, schemas) {
     samplers: schemaChoices(schemas, 'SamplerStudio', 'sampler_name'),
     schedulers: schemaChoices(schemas, 'SamplerStudio', 'scheduler'),
     vaes: [...(snapshot?.assets?.vae ?? [])],
+    modelSlots: Object.fromEntries([['checkpoint', 'checkpoint_name'], ['diffusion', 'diffusion_name'],
+      ['clip1', 'clip_name1'], ['clip2', 'clip_name2'], ['vae', 'vae_name']]
+      .map(([slot, name]) => [slot, schemaChoices(schemas, 'ModelStudio', name)])),
+    modelCapabilities: { sourceKinds: schemaChoices(schemas, 'ModelStudio', 'source_kind'),
+      clipModes: schemaChoices(schemas, 'ModelStudio', 'clip_mode'), clipTypes: schemaChoices(schemas, 'ModelStudio', 'clip_type'),
+      vaeModes: schemaChoices(schemas, 'ModelStudio', 'vae_mode') },
   } };
 }
 
-function processingAvailability(schemas) {
+function processingAvailability(schemas, tileSize) {
   const refinerReady = [`${PREFIX}ImageRefiner`, `${PREFIX}ImageRefinerFinalize`].every(type => schemas[type]?.input);
   const upscaleSchema = schemas[`${PREFIX}UpscaleStudio`];
   const definitions = definitionsOf(upscaleSchema);
+  const selectedTileSize = tileSize ?? (definitions.tile_size && defaultValue(definitions.tile_size));
   const fileReady = name => {
     const value = definitions[name] && defaultValue(definitions[name]);
     return typeof value === 'string' && /\.(safetensors|sft|pt|pth|bin|gguf)$/i.test(value)
       && choicesOf(definitions[name])?.includes(value);
   };
-  const backend = Object.keys(upscaleBackends).find(name => upscaleSchema?.input
-    && upscaleBackends[name].every(type => schemas[type]?.input)
-    && fileReady(`${name}_model`) && fileReady(`${name}_vae`));
+  const coreReady = Boolean(upscaleSchema?.input
+    && upscaleDependencies.every(type => schemas[type]?.input)
+    && fileReady('core_model') && fileReady('core_vae'));
+  const vaeModes = Object.fromEntries([['auto', ['VAEEncode', 'VAEDecode']], ['manual', ['VAEEncodeTiled', 'VAEDecodeTiled']]]
+    .map(([mode, dependencies]) => {
+      const available = coreReady && dependencies.every(type => schemas[type]?.input);
+      return [mode, { available, reason: available ? '' : coreReady
+        ? `Update ComfyUI to provide ${dependencies.filter(type => !schemas[type]?.input).join(', ')} for ${mode === 'auto' ? 'automatic' : 'manual tiled'} VAE processing.`
+        : 'Install the native ComfyUI SeedVR2 nodes, model and VAE to use Upscale Studio.' }];
+    }));
+  const selectedMode = vaeModes[selectedTileSize === 0 ? 'auto' : 'manual'];
   return {
     refiner: { available: refinerReady, reason: refinerReady ? '' : 'Install or update the AWIW Image Refiner nodes.' },
-    upscale: { available: Boolean(backend), backend: backend ?? '',
-      reason: backend ? '' : 'Install a complete native or external SeedVR2 backend, model and VAE to use Upscale Studio.' },
+    upscale: { ...selectedMode, backend: selectedMode.available ? 'core' : '', vaeModes },
   };
 }
 
@@ -83,14 +94,18 @@ export function listImageRecipes(snapshot, schemas = {}) {
   const processing = processingAvailability(schemas);
   return listRecipes(imageWorkflowSnapshot(snapshot, schemas)).map(recipe => {
     const missingNodes = recipe.nodeTypes.filter(type => !schemas[type]?.input);
+    const modelReady = recipe.defaultReady || recipe.manualReady;
+    const unsupportedLoader = !modelReady && recipe.available;
     return { ...recipe, optionalMultilineText: false,
       optionalRefiner: processing.refiner.available, optionalUpscale: processing.upscale.available,
       processing: structuredClone(processing),
-      missingNodes, available: recipe.available && !missingNodes.length,
-      reasonCode: missingNodes.length ? 'missing_nodes' : recipe.reasonCode,
+      missingNodes, manualReady: recipe.manualReady && !missingNodes.length,
+      available: modelReady && !missingNodes.length,
+      reasonCode: missingNodes.length ? 'missing_nodes' : unsupportedLoader ? 'unsupported_runtime' : recipe.reasonCode,
       reason: missingNodes.length ? missingNodes.some(type => !type.startsWith(PREFIX))
         ? `Update ComfyUI to provide the required ${missingNodes.filter(type => !type.startsWith(PREFIX)).join(', ')} node.`
-        : 'Install or update the AWIW nodes in this ComfyUI environment.' : recipe.reason,
+        : 'Install or update the AWIW nodes in this ComfyUI environment.' : unsupportedLoader
+          ? 'The connected Model Studio does not support the loader slots and types required by this recipe.' : recipe.reason,
     };
   });
 }
@@ -189,14 +204,26 @@ export function compileImageWorkflow({ settings, schemas, snapshot } = {}) {
   const recipe = listImageRecipes(source, schemas).find(recipe => recipe.id === settings.recipeId);
   if (!recipe) throw fail('unknown_recipe', 'Choose an available Image recipe.');
   if (!recipe.available) throw fail(recipe.reasonCode || 'recipe_unavailable', recipe.reason);
+  if (recipe.setupRequired && Object.entries(recipe.modelFields).some(([key, field]) => !settings[key] || !field.choices.includes(settings[key]))) {
+    throw fail(recipe.reasonCode || 'invalid_model', recipe.setupReason);
+  }
   try { validateRecipeInputs(settings); }
   catch (error) { error.statusCode ??= 400; throw error; }
+  const upscaleDefinitions = definitionsOf(schemas[`${PREFIX}UpscaleStudio`]);
+  const selectedUpscale = settings.includeUpscale === true ? { ...settings.upscale,
+    tileSize: settings.upscale?.tileSize ?? (upscaleDefinitions.tile_size && defaultValue(upscaleDefinitions.tile_size)),
+    tileOverlap: settings.upscale?.tileOverlap ?? (upscaleDefinitions.tile_overlap && defaultValue(upscaleDefinitions.tile_overlap)),
+  } : settings.upscale;
+  try { if (settings.includeUpscale === true) validateRecipeInputs({ ...settings, upscale: selectedUpscale }); }
+  catch (error) { error.statusCode ??= 400; throw error; }
+  const processing = processingAvailability(schemas, selectedUpscale?.tileSize);
   for (const [flag, name] of [['includeRefiner', 'refiner'], ['includeUpscale', 'upscale']]) {
-    if (settings[flag] === true && !recipe.processing[name].available) throw fail('processing_unavailable', recipe.processing[name].reason);
+    if (settings[flag] === true && !processing[name].available) throw fail('processing_unavailable', processing[name].reason);
   }
   const prepared = {
     recipeId: settings.recipeId, prompt: '', negativePrompt: '', width: recipe.defaults.width, height: recipe.defaults.height,
-    modelName: '', vaeName: '', loras: [], includeRefiner: false, includeUpscale: false, ...structuredClone(settings),
+    modelName: '', clipName1: '', clipName2: '', vaeName: '', loras: [], includeRefiner: false, includeUpscale: false, ...structuredClone(settings),
+    ...(selectedUpscale ? { upscale: structuredClone(selectedUpscale) } : {}),
     generation: { seed: recipe.defaults.seed, steps: recipe.defaults.steps, cfg: recipe.defaults.cfg,
       sampler: recipe.defaults.sampler, scheduler: recipe.defaults.scheduler, ...settings.generation },
   };
@@ -219,10 +246,14 @@ export function compileImageWorkflow({ settings, schemas, snapshot } = {}) {
     patchWirelessInputs({ output: prompt, workflow: graph });
     validatePrompt(prompt);
     materializeLinks(graph, prompt, schemas);
-    const normalized = { ...prepared, output: built.settings.output,
+    const normalized = { ...prepared, modelName: built.settings.modelName, clipName1: built.settings.clipName1,
+      clipName2: built.settings.clipName2, vaeName: built.settings.vaeName, output: built.settings.output,
       refiner: built.settings.refiner ?? undefined,
-      upscale: built.settings.upscale ? { target: built.settings.upscale.target } : undefined };
-    graph.extra.awiw_composer = { version: 1, kind: 'image', settings: structuredClone(normalized) };
+      upscale: built.settings.upscale ? { target: built.settings.upscale.target,
+        tileSize: built.settings.upscale.tileSize, tileOverlap: built.settings.upscale.tileOverlap } : undefined };
+    graph.extra.awiw_composer = { version: 1, kind: 'image', settings: structuredClone(normalized),
+      model_bundle: structuredClone(graph.extra.awiw_template.model_bundle),
+      components: structuredClone(graph.extra.awiw_template.components) };
     return { prompt, graph, settings: normalized, recipeId: recipe.id, name: built.name };
   } catch (error) {
     error.statusCode ??= 400;

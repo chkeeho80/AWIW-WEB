@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
 import { createComfyService } from '../backend/comfy.mjs';
 import { normalizeWorkflow } from '../backend/comfy-workflows.mjs';
 import { imageFixtureSchemas, imageFixtureSnapshot } from './helpers/comfy-image-fixture.mjs';
@@ -12,19 +14,27 @@ import { imageOutputLocation } from '../backend/comfy-image-service.mjs';
 const settings = () => ({ recipeId: 'sdxl-checkpoint', modelName: 'sdxl.safetensors', prompt: 'A quiet forest 한글', negativePrompt: 'blur',
   generation: { seed: 42, steps: 12, cfg: 6, sampler: 'euler', scheduler: 'normal' }, output: { format: 'png', quality: 95, embedWorkflow: true } });
 
+function previewPacket(promptId, nodeId) {
+  const metadata = Buffer.from(JSON.stringify({ prompt_id: promptId, node_id: nodeId, image_type: 'image/jpeg' }));
+  const head = Buffer.alloc(8); head.writeUInt32BE(4, 0); head.writeUInt32BE(metadata.length, 4);
+  return Buffer.concat([head, metadata, Buffer.from([255, 216, 255, 224, 1, 2, 255, 217])]);
+}
+
 async function fixture(t) {
   const directory = await mkdtemp(join(tmpdir(), 'awiw-image-service-'));
   const OriginalWebSocket = globalThis.WebSocket, sockets = [];
   globalThis.WebSocket = class extends EventTarget {
     readyState = 1;
     constructor(url) { super(); this.url = url; sockets.push(this); }
+    send(data) { this.sent = data; }
     close() { this.readyState = 3; }
     emit(type, data) { this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type, data }) })); }
   };
   const schemas = imageFixtureSchemas(), snapshot = imageFixtureSnapshot();
-  const posted = [], cancellations = [], deletes = [], records = {}, historyRequests = [];
+  const posted = [], cancellations = [], deletes = [], records = {}, historyRequests = [], viewRequests = [];
   const removed = new Set();
-  let offline = false, missingPack = false, mode = 'queued', targetedCancel = true, earlyEvents = null, outputFailure = false;
+  let offline = false, missingPack = false, mode = 'queued', targetedCancel = true, earlyEvents = null, outputFailure = false, viewHold = null, modelFailure = false;
+  let baseImage = { buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2]), mime: 'image/png' };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost'); let body = '';
     for await (const chunk of req) body += chunk;
@@ -40,6 +50,8 @@ async function fixture(t) {
     }
     if (url.pathname === '/prompt') {
       posted.push(body); const promptId = `image-${posted.length}`;
+      if (modelFailure) { res.statusCode = 400; return reply({ error: { message: 'The selected encoder is incompatible with the diffusion model.' },
+        node_errors: { '1': { errors: [{ type: 'model_incompatible', message: 'Wrong encoder architecture' }] } } }); }
       earlyEvents?.(promptId, sockets.at(-1));
       return reply({ prompt_id: promptId, number: posted.length });
     }
@@ -57,13 +69,19 @@ async function fixture(t) {
       const id = url.pathname.split('/')[2]; return reply(id ? (records[id] ? { [id]: records[id] } : {}) : records);
     }
     if (url.pathname === '/view') {
+      viewRequests.push(Object.fromEntries(url.searchParams));
+      await viewHold?.();
       if (outputFailure) { res.statusCode = 404; return reply({ error: { message: 'The result was removed from ComfyUI.' } }); }
+      if (url.searchParams.get('filename') === 'base.png') {
+        assert.equal(url.searchParams.get('type'), 'temp');
+        res.setHeader('Content-Type', baseImage.mime); return res.end(baseImage.buffer);
+      }
       assert.equal(url.searchParams.get('filename'), 'result.png');
       res.setHeader('Content-Type', 'image/png'); return res.end(Buffer.from([137, 80, 78, 71]));
     }
     res.statusCode = 404; reply({});
   });
-  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  await listenForFetch(server);
   let service = await createComfyService({ dataDir: directory });
   const environment = (await service.handle({ method: 'POST', path: '/api/comfy/environments', body: { name: 'Image fixture', url: `http://127.0.0.1:${server.address().port}` } })).data;
   const base = `/api/comfy/environments/${environment.id}`;
@@ -74,12 +92,15 @@ async function fixture(t) {
     assert.ok(resolve(directory).startsWith(resolve(tmpdir()) + sep));
     await rm(directory, { recursive: true, force: true });
   });
-  return { call, posted, cancellations, deletes, records, historyRequests, directory, environment, schemas, snapshot,
+  return { call, posted, cancellations, deletes, records, historyRequests, viewRequests, directory, environment, schemas, snapshot,
     get service() { return service; },
     async restart(editState) { await service.close(); if (editState) { const path = join(directory, 'comfy', 'state.json'), saved = JSON.parse(await readFile(path, 'utf8')); editState(saved); await writeFile(path, JSON.stringify(saved)); } service = await createComfyService({ dataDir: directory }); },
     mode(value) { mode = value; }, offline(value = true) { offline = value; }, missingPack(value = true) { missingPack = value; }, targetedCancel(value) { targetedCancel = value; },
+    modelFailure(value = true) { modelFailure = value; },
     earlyEvents(callback) { earlyEvents = callback; }, outputFailure(value = true) { outputFailure = value; },
+    holdView(callback) { viewHold = callback; }, baseImage(value) { baseImage = value; },
     emit(type, data) { sockets.at(-1).emit(type, data); },
+    get socket() { return sockets.at(-1); },
     finish(id = 'image-1', status = { completed: true, status_str: 'success', messages: [] }) {
       records[id] = { prompt: [1, id, posted[Number(id.split('-')[1]) - 1]?.prompt], status,
         outputs: { '8': { images: [{ filename: 'result.png', subfolder: 'AWIW', type: 'output' }, { filename: '../invalid.png', type: 'output' }] } } };
@@ -87,12 +108,65 @@ async function fixture(t) {
   };
 }
 
+function installManualBundle(f) {
+  const selections = { modelName: 'custom/user-model.safetensors', clipName1: 'custom/user-encoder.safetensors',
+    clipName2: 'custom/user-encoder-2.safetensors', vaeName: 'custom/user-vae.safetensors' };
+  for (const [key, asset, slot] of [['modelName', 'diffusion_models', 'diffusion_name'], ['clipName1', 'text_encoders', 'clip_name1'],
+    ['clipName2', 'text_encoders', 'clip_name2'], ['vaeName', 'vae', 'vae_name']]) {
+    f.snapshot.assets[asset].push(selections[key]);
+    const spec = f.schemas.Anythingwhatiwant_ModelStudio.input.required[slot];
+    spec[1].options.push(selections[key]);
+  }
+  return selections;
+}
+
+test('Image prepare and generate use complete manual files when the recommended preset is absent', async t => {
+  const f = await fixture(t), selections = installManualBundle(f);
+  f.snapshot.profiles = f.snapshot.profiles.filter(profile => profile.id !== 'builtin:flux1-dev');
+  const recipe = (await f.call('/image/catalog')).data.recipes.find(recipe => recipe.id === 'flux1-dev');
+  assert.equal(recipe.available, true); assert.equal(recipe.setupRequired, true); assert.equal(recipe.manualReady, true);
+  await assert.rejects(f.call('/image/prepare', { settings: { recipeId: 'flux1-dev', prompt: 'A calm robot' } }), /Choose every/);
+  assert.equal(f.posted.length, 0);
+  const input = { recipeId: 'flux1-dev', prompt: 'A calm robot', ...selections };
+  const prepared = (await f.call('/image/prepare', { settings: input })).data;
+  const generated = (await f.call('/image/generate', { settings: input })).data;
+  assert.equal(f.posted.length, 1); assert.equal(f.posted[0].prompt['1'].inputs.preset_id, 'manual');
+  assert.equal(f.posted[0].prompt['1'].inputs.diffusion_name, selections.modelName);
+  assert.equal(f.posted[0].prompt['1'].inputs.clip_name2, selections.clipName2);
+  assert.deepEqual(normalizeWorkflow(generated.graph, f.schemas).prompt, f.posted[0].prompt);
+  for (const key of Object.keys(selections)) assert.equal(generated.settings[key], selections[key]);
+  input.modelName = 'mutated'; input.clipName1 = 'mutated';
+  const job = (await f.call('/image/jobs/image-1')).data;
+  assert.deepEqual(job.graph.extra.awiw_composer.model_bundle, prepared.graph.extra.awiw_composer.model_bundle);
+  assert.equal(job.settings.modelName, selections.modelName); assert.equal(job.settings.clipName1, selections.clipName1);
+  f.finish(); await f.restart();
+  const restored = (await f.call('/image/jobs/image-1')).data;
+  assert.equal(restored.settings.modelName, selections.modelName);
+  assert.deepEqual(restored.graph.extra.awiw_composer.components.map(component => component.name), Object.values(selections));
+});
+
+test('manual selection is revalidated against the current slot catalog and native incompatibility never retries a default', async t => {
+  const f = await fixture(t), selections = installManualBundle(f), { clipName2, ...single } = selections;
+  const input = { recipeId: 'krea2-turbo', prompt: 'A calm robot', ...single };
+  await f.call('/image/prepare', { settings: input });
+  f.schemas.Anythingwhatiwant_ModelStudio.input.required.clip_name1[1].options = ['clip-krea.safetensors'];
+  await assert.rejects(f.call('/image/generate', { settings: input }), /installed text encoder/);
+  assert.equal(f.posted.length, 0);
+  f.schemas.Anythingwhatiwant_ModelStudio.input.required.clip_name1[1].options.push(single.clipName1);
+  f.modelFailure();
+  await assert.rejects(f.call('/image/generate', { settings: input }), error => error.statusCode === 400 && /incompatible/.test(error.message));
+  assert.equal(f.posted.length, 1); assert.equal(f.posted[0].prompt['1'].inputs.diffusion_name, single.modelName);
+  assert.equal(f.posted[0].prompt['1'].inputs.clip_name1, single.clipName1);
+  assert.equal((await f.call('/image/jobs')).data.items.length, 0, 'failed submission has no fabricated successful job');
+});
+
 test('Image catalog and prepare use current schemas, producing a connected editable graph without execution', async t => {
   const f = await fixture(t), catalog = (await f.call('/image/catalog')).data;
   assert.equal(catalog.environment.connection, 'connected');
   assert.ok(catalog.recipes.find(recipe => recipe.id === 'sdxl-checkpoint').available);
   assert.deepEqual(catalog.options.loras, ['watercolor.safetensors']);
   const prepared = (await f.call('/image/prepare', { settings: settings() })).data;
+  assert.equal(Object.values(prepared.prompt).find(node => node.class_type === 'Anythingwhatiwant_SamplerStudio').inputs.preview_enabled, true, 'The image sampler requests native previews when the launch policy enables them');
   assert.ok(prepared.graph.links.length > 0); assert.equal(f.posted.length, 0);
   const translated = normalizeWorkflow(prepared.graph, f.schemas).prompt;
   for (const [id, node] of Object.entries(prepared.prompt)) assert.deepEqual(translated[id].inputs, node.inputs, `${id} editable graph keeps the executed values`);
@@ -119,6 +193,146 @@ test('Image generation snapshots settings and graph, ignores injected prompts an
   await assert.rejects(f.call('/image/jobs/outside-awiw'), error => error.statusCode === 404);
   const state = JSON.parse(await readFile(join(f.directory, 'comfy', 'state.json'), 'utf8'));
   assert.deepEqual(state.jobs[0].settings, job.settings); assert.deepEqual(state.jobs[0].graph, job.graph);
+});
+
+test('native preview negotiation and owned frame delivery stay ephemeral and clear on terminal execution', async t => {
+  const f = await fixture(t);
+  await f.call('/image/generate', { settings: settings() });
+  f.mode('running');
+  assert.equal(f.socket.binaryType, 'arraybuffer');
+  f.socket.dispatchEvent(new Event('open'));
+  assert.deepEqual(JSON.parse(f.socket.sent), { type: 'feature_flags', data: { supports_preview_metadata: true } });
+  f.emit('execution_start', { prompt_id: 'image-1' });
+  f.emit('progress', { prompt_id: 'image-1', node: '5', value: 1, max: 12 });
+  f.socket.dispatchEvent(new MessageEvent('message', { data: previewPacket('outside-awiw', '5') }));
+  assert.equal((await f.call('/image/jobs/image-1')).data.preview, undefined);
+  f.socket.dispatchEvent(new MessageEvent('message', { data: previewPacket('image-1', '5') }));
+  const job = (await f.call('/image/jobs/image-1')).data;
+  assert.equal(job.preview.promptId, 'image-1');
+  const route = new URL(job.preview.url, 'http://localhost');
+  const frame = await f.call('/preview', undefined, 'GET', route.searchParams);
+  assert.equal(frame.mime, 'image/jpeg'); assert.ok(Buffer.isBuffer(frame.buffer));
+  assert.equal((await f.call('/image/jobs')).data.items[0].preview.revision, job.preview.revision);
+  assert.equal(JSON.parse(await readFile(join(f.directory, 'comfy', 'state.json'), 'utf8')).jobs[0].preview, undefined);
+  await assert.rejects(f.call('/preview', undefined, 'GET', new URLSearchParams({ promptId: 'outside-awiw', revision: job.preview.revision })), error => error.statusCode === 404);
+  f.emit('execution_success', { prompt_id: 'image-1' });
+  f.socket.dispatchEvent(new MessageEvent('message', { data: previewPacket('image-1', '5') }));
+  assert.equal((await f.call('/image/jobs/image-1')).data.preview, undefined);
+  await assert.rejects(f.call('/preview', undefined, 'GET', route.searchParams), error => error.statusCode === 404);
+});
+
+test('decoded base images are proxied during optional processing and terminal history lag without creating outputs', async t => {
+  const f = await fixture(t);
+  await f.call('/image/generate', { settings: { ...settings(), includeUpscale: true, upscale: { target: '2k' } } });
+  const nodeId = name => Object.entries(f.posted[0].prompt).find(([, entry]) => entry.class_type === `Anythingwhatiwant_${name}`)[0];
+  const output = { image_preview_images: [{ filename: 'base.png', subfolder: '', type: 'temp' }] };
+  f.mode('running'); f.emit('execution_start', { prompt_id: 'image-1' });
+  f.emit('executed', { prompt_id: 'outside-awiw', node: nodeId('ImagePreview'), output });
+  f.emit('executed', { prompt_id: 'image-1', node: nodeId('SamplerStudio'), output });
+  assert.equal((await f.call('/image/jobs/image-1')).data.basePreview, undefined);
+  f.emit('executed', { prompt_id: 'image-1', node: nodeId('ImagePreview'), output });
+  f.emit('executing', { prompt_id: 'image-1', node: nodeId('UpscaleStudio') });
+  const job = (await f.call('/image/jobs/image-1')).data;
+  assert.equal(job.stage.id, 'upscaling'); assert.equal(job.files.length, 0);
+  assert.equal(job.basePreview.kind, 'base'); assert.equal(job.basePreview.promptId, 'image-1');
+  assert.equal((await f.call('/image/jobs')).data.items[0].basePreview.revision, job.basePreview.revision);
+  const query = new URL(job.basePreview.url, 'http://localhost').searchParams;
+  const frame = await f.call('/preview', undefined, 'GET', query);
+  assert.equal(frame.mime, 'image/png'); assert.equal(frame.kind, 'base'); assert.equal(frame.buffer.length, 10);
+  assert.deepEqual(f.viewRequests, [{ filename: 'base.png', subfolder: '', type: 'temp' }]);
+  f.emit('execution_success', { prompt_id: 'image-1' });
+  const finishing = (await f.call('/image/jobs/image-1')).data;
+  assert.equal(finishing.status, 'complete'); assert.ok(finishing.basePreview); assert.equal(finishing.files.length, 0);
+  assert.equal((await f.call('/preview', undefined, 'GET', query)).mime, 'image/png');
+  const saved = JSON.parse(await readFile(join(f.directory, 'comfy', 'state.json'), 'utf8')).jobs[0];
+  assert.equal(saved.basePreview, undefined); assert.equal(saved.preview, undefined); assert.equal(saved.files.length, 0);
+  f.finish(); f.records['image-1'].outputs[nodeId('ImagePreview')] = output;
+  const final = (await f.call('/image/jobs/image-1')).data;
+  assert.equal(final.basePreview, undefined); assert.equal(final.files.filter(file => file.type === 'output').length, 1);
+  await assert.rejects(f.call('/preview', undefined, 'GET', query), error => error.statusCode === 404);
+});
+
+test('base preview reads disappear on disconnect and cancellation and reject unsafe native temp descriptors', async t => {
+  const f = await fixture(t); await f.call('/image/generate', { settings: settings() }); f.mode('running');
+  const node = Object.entries(f.posted[0].prompt).find(([, entry]) => entry.class_type === 'Anythingwhatiwant_ImagePreview')[0];
+  const emit = filename => f.emit('executed', { prompt_id: 'image-1', node, output: { image_preview_images: [{ filename, type: 'temp' }] } });
+  f.emit('execution_start', { prompt_id: 'image-1' }); emit('../base.png');
+  assert.equal((await f.call('/image/jobs/image-1')).data.basePreview, undefined);
+  emit('base.png'); const first = (await f.call('/image/jobs/image-1')).data.basePreview;
+  f.socket.dispatchEvent(new Event('close'));
+  await assert.rejects(f.call('/preview', undefined, 'GET', new URL(first.url, 'http://localhost').searchParams), error => error.statusCode === 404);
+  f.emit('progress', { prompt_id: 'image-1', node: '5', value: 1, max: 12 }); emit('base.png');
+  assert.ok((await f.call('/image/jobs/image-1')).data.basePreview);
+  await f.call('/cancel', { promptId: 'image-1' }); emit('base.png');
+  assert.equal((await f.call('/image/jobs/image-1')).data.basePreview, undefined);
+});
+
+test('concurrent base reads share a bounded upstream request and discard a result canceled while loading', async t => {
+  const f = await fixture(t); await f.call('/image/generate', { settings: settings() }); f.mode('running');
+  const node = Object.entries(f.posted[0].prompt).find(([, entry]) => entry.class_type === 'Anythingwhatiwant_ImagePreview')[0];
+  f.emit('execution_start', { prompt_id: 'image-1' });
+  f.emit('executed', { prompt_id: 'image-1', node, output: { image_preview_images: [{ filename: 'base.png', type: 'temp' }] } });
+  const job = (await f.call('/image/jobs/image-1')).data, query = new URL(job.basePreview.url, 'http://localhost').searchParams;
+  let release; const blocked = new Promise(resolve => { release = resolve; }); f.holdView(() => blocked);
+  const requests = [f.call('/preview', undefined, 'GET', query), f.call('/preview', undefined, 'GET', query)];
+  const results = Promise.allSettled(requests);
+  for (let attempt = 0; attempt < 100 && !f.viewRequests.length; attempt++) await pause(2);
+  assert.equal(f.viewRequests.length, 1, 'both reads use the same owned temporary-image request');
+  await f.call('/cancel', { promptId: 'image-1' }); release();
+  for (const result of await results) { assert.equal(result.status, 'rejected'); assert.equal(result.reason.statusCode, 404); }
+});
+
+test('the base proxy rejects an upstream MIME mismatch instead of returning provider HTML as pixels', async t => {
+  const f = await fixture(t); await f.call('/image/generate', { settings: settings() }); f.mode('running');
+  const node = Object.entries(f.posted[0].prompt).find(([, entry]) => entry.class_type === 'Anythingwhatiwant_ImagePreview')[0];
+  f.emit('execution_start', { prompt_id: 'image-1' });
+  f.emit('executed', { prompt_id: 'image-1', node, output: { image_preview_images: [{ filename: 'base.png', type: 'temp' }] } });
+  const job = (await f.call('/image/jobs/image-1')).data, query = new URL(job.basePreview.url, 'http://localhost').searchParams;
+  f.baseImage({ buffer: Buffer.from('<html>error</html>'), mime: 'image/png' });
+  await assert.rejects(f.call('/preview', undefined, 'GET', query), error => error.statusCode === 502);
+  f.baseImage({ buffer: Buffer.from([255, 216, 255, 224]), mime: 'image/jpeg' });
+  assert.equal((await f.call('/preview', undefined, 'GET', query)).mime, 'image/jpeg', 'a later valid retry remains available');
+});
+
+test('external execution and disconnected websocket cannot leave a legacy frame attributed to the current job', async t => {
+  const f = await fixture(t); await f.call('/image/generate', { settings: settings() });
+  f.mode('running');
+  f.emit('execution_start', { prompt_id: 'image-1' });
+  f.emit('progress', { prompt_id: 'image-1', node: '5', value: 1, max: 12 });
+  const legacy = Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 255, 216, 255, 224]);
+  f.socket.dispatchEvent(new MessageEvent('message', { data: legacy }));
+  assert.ok((await f.call('/image/jobs/image-1')).data.preview);
+  f.emit('execution_start', { prompt_id: 'outside-awiw' });
+  f.socket.dispatchEvent(new MessageEvent('message', { data: legacy }));
+  assert.equal((await f.call('/image/jobs/image-1')).data.preview, undefined);
+  f.emit('progress', { prompt_id: 'image-1', node: '5', value: 2, max: 12 });
+  f.socket.dispatchEvent(new MessageEvent('message', { data: legacy }));
+  assert.ok((await f.call('/image/jobs/image-1')).data.preview);
+  f.socket.dispatchEvent(new Event('close'));
+  f.socket.dispatchEvent(new MessageEvent('message', { data: legacy }));
+  assert.equal((await f.call('/image/jobs/image-1')).data.preview, undefined);
+});
+
+test('preview reads reject mutated queries, superseded sockets and packets after a targeted cancellation request', async t => {
+  const f = await fixture(t); await f.call('/image/generate', { settings: settings() }); f.mode('running');
+  f.emit('execution_start', { prompt_id: 'image-1' }); f.emit('progress', { prompt_id: 'image-1', node: '5', value: 1, max: 12 });
+  f.socket.dispatchEvent(new MessageEvent('message', { data: previewPacket('image-1', '5') }));
+  const preview = (await f.call('/image/jobs/image-1')).data.preview, query = new URL(preview.url, 'http://localhost').searchParams;
+  await assert.rejects(f.call('/preview', {}, 'POST', query), error => error.statusCode === 405);
+  const repeated = new URLSearchParams(query); repeated.append('promptId', 'outside');
+  await assert.rejects(f.call('/preview', undefined, 'GET', repeated), error => error.statusCode === 400);
+  const retired = f.socket; retired.close(); await f.call('/check', {});
+  assert.notEqual(f.socket, retired);
+  retired.emit('progress', { prompt_id: 'image-1', node: '5', value: 2, max: 12 });
+  retired.dispatchEvent(new MessageEvent('message', { data: previewPacket('image-1', '5') }));
+  assert.equal((await f.call('/image/jobs/image-1')).data.preview, undefined);
+  f.emit('progress', { prompt_id: 'image-1', node: '5', value: 2, max: 12 });
+  f.socket.dispatchEvent(new MessageEvent('message', { data: previewPacket('image-1', '5') }));
+  assert.ok((await f.call('/image/jobs/image-1')).data.preview);
+  await f.call('/cancel', { promptId: 'image-1' });
+  f.emit('progress', { prompt_id: 'image-1', node: '5', value: 3, max: 12 });
+  f.socket.dispatchEvent(new MessageEvent('message', { data: previewPacket('image-1', '5') }));
+  assert.equal((await f.call('/image/jobs/image-1')).data.preview, undefined);
 });
 
 test('Image output folders reach the native archive and survive job storage and restart', async t => {
@@ -175,6 +389,51 @@ test('Image jobs expose owned websocket progress without a canvas and ignore oth
   job = (await f.call('/image/jobs/image-1')).data; assert.equal(job.progress.node.percent, 50);
   f.finish(); job = (await f.call('/image/jobs/image-1')).data;
   assert.equal(job.status, 'complete'); assert.equal(job.progress.percent, 100); assert.equal(job.files.length, 1);
+});
+
+test('Image list and detail stages follow actual execution from base sampling through polish, upscale children and saving', async t => {
+  const f = await fixture(t);
+  const submitted = (await f.call('/image/generate', { settings: { ...settings(), includeRefiner: true,
+    includeUpscale: true, upscale: { target: '4k' } } })).data;
+  assert.equal(submitted.job.stage.id, 'queued');
+  const nodeId = name => Object.entries(f.posted[0].prompt).find(([, entry]) => entry.class_type === `Anythingwhatiwant_${name}`)[0];
+  const assertStage = async (id, name) => {
+    const detail = (await f.call('/image/jobs/image-1')).data;
+    const listed = (await f.call('/image/jobs')).data.items[0];
+    const expected = { id, nodeId: name ? nodeId(name) : null, nodeType: name ? `Anythingwhatiwant_${name}` : null };
+    assert.deepEqual(detail.stage, expected); assert.deepEqual(listed.stage, expected);
+    assert.equal(listed.prompt, undefined, 'stage metadata is usable without exposing the full prompt');
+    return detail;
+  };
+  f.mode('running'); f.emit('execution_start', { prompt_id: 'image-1' });
+  await assertStage('preparing');
+  f.emit('executing', { prompt_id: 'image-1', node: nodeId('SamplerStudio') });
+  await assertStage('preparing-sampling', 'SamplerStudio');
+  f.emit('progress', { prompt_id: 'image-1', node: nodeId('SamplerStudio'), value: 12, max: 12 });
+  await assertStage('sampling', 'SamplerStudio');
+  f.emit('executing', { prompt_id: 'image-1', node: nodeId('VAEDecodeStudio') });
+  await assertStage('decoding', 'VAEDecodeStudio');
+  f.emit('executing', { prompt_id: 'image-1', node: nodeId('ImageRefiner') });
+  await assertStage('polishing', 'ImageRefiner');
+  const upscaleId = nodeId('UpscaleStudio');
+  f.emit('executing', { prompt_id: 'image-1', node: upscaleId });
+  await assertStage('upscaling', 'UpscaleStudio');
+  // The parent's prepared UI output is emitted before its native children run.
+  f.emit('executed', { prompt_id: 'image-1', node: upscaleId, output: { upscale_studio_status: [{ status: 'prepared' }] } });
+  f.emit('executing', { prompt_id: 'image-1', node: `${upscaleId}.0.0.core_model_loader`, display_node: upscaleId });
+  await assertStage('upscaling', 'UpscaleStudio');
+  f.emit('progress_state', { prompt_id: 'image-1', nodes: {
+    [upscaleId]: { node_id: upscaleId, state: 'running', value: 0, max: 1 },
+    [`${upscaleId}.0.0.core_sampler`]: { node_id: `${upscaleId}.0.0.core_sampler`, display_node_id: upscaleId,
+      parent_node_id: upscaleId, real_node_id: upscaleId, state: 'running', value: 1, max: 4 },
+  } });
+  const upscaling = await assertStage('upscaling', 'UpscaleStudio');
+  assert.equal(upscaling.progress.node.percent, 25); assert.equal(upscaling.status, 'running');
+  f.emit('executing', { prompt_id: 'outside-awiw', node: nodeId('GenerationArchive') });
+  await assertStage('upscaling', 'UpscaleStudio');
+  f.emit('executing', { prompt_id: 'image-1', node: nodeId('GenerationArchive') });
+  await assertStage('saving', 'GenerationArchive');
+  f.finish(); await assertStage('complete');
 });
 
 test('cached Image execution events received before submit confirmation remain owned and complete', async t => {

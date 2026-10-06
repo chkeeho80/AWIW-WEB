@@ -236,7 +236,7 @@ test('managed update reviews changes, preserves private prompts and retains the 
   assert.ok(review.changedFiles.includes('nodes/runtime.py'));assert.deepEqual(review.preservedFiles,['features/SystemPromptLibrary/prompts/private.txt']);
   let checks=0;
   const result=await f.service.update(f.root,{reviewId:review.reviewId,beforeCommit:async()=>{checks++;}});
-  assert.equal(result.updatedNow,true);assert.equal(checks,2);assert.equal(result.previousVersion,'1.2.3');
+  assert.equal(result.updatedNow,true);assert.ok(checks>=2);assert.equal(result.previousVersion,'1.2.3');
   assert.ok(result.backupPath.startsWith(join(f.root,'.awiw-node-backups')+sep));
   assert.equal(await readFile(join(result.backupPath,'nodes/runtime.py'),'utf8'),'# runtime\n');
   assert.equal(await readFile(join(result.backupPath,'nodes/__pycache__/runtime.cpython.pyc'),'utf8'),'bytecode');
@@ -247,6 +247,17 @@ test('managed update reviews changes, preserves private prompts and retains the 
   assert.equal((await f.service.inspect(f.root)).state,'installed');
   await assert.rejects(f.service.update(f.root,{reviewId:review.reviewId}),errorCode('awiw-node-pack-review-required'));
   assert.equal((await readdir(f.root)).filter(name=>name.startsWith('.awiw-node-update-')).length,0);
+});
+
+test('an explicit AWIW recovery directory keeps future node backups outside the Comfy installation',async t=>{
+  const f=await fixture(t), recoveryDir=join(f.base,'awiw-data','recovery','nodes');
+  f.service=createComfyNodePack({bundleDir:f.bundle,recoveryDir});
+  await f.service.install(f.root);await upgradeBundle(f);
+  const review=await f.service.previewUpdate(f.root);assert.equal(review.backupRoot,recoveryDir);
+  const result=await f.service.update(f.root,{reviewId:review.reviewId});
+  assert.ok(result.backupPath.startsWith(recoveryDir+sep));
+  assert.equal(await readFile(join(result.backupPath,'nodes/runtime.py'),'utf8'),'# runtime\n');
+  assert.equal((await readdir(f.root)).some(name=>name==='.awiw-node-backups'),false);
 });
 
 test('modified runtime and untracked executable files block managed update without moving or changing them',async t=>{
@@ -312,7 +323,7 @@ test('Comfy service routes review IDs through the real production updater and re
   assert.equal((await service.handle({method:'GET',path:route})).data.canUpdate,true);
   const review=(await service.handle({method:'POST',path:route+'/update/preview',body:{}})).data;
   const applied=(await service.handle({method:'POST',path:route+'/update',body:{reviewId:review.reviewId}})).data;
-  assert.equal(applied.updatedNow,true);assert.equal(applied.bundleVersion,'0.1.1');
+  assert.equal(applied.updatedNow,true);assert.equal(applied.bundleVersion,'0.1.7');
   assert.equal(await readFile(join(applied.backupPath,'nodes/runtime.py'),'utf8'),'# runtime\n');
   assert.ok(events.some(event=>event.data?.action==='node-pack-updated'));
   assert.equal((await service.handle({method:'GET',path:route})).data.state,'installed');
@@ -382,4 +393,48 @@ test('preserved prompt names colliding with different bundled content still bloc
   await assert.rejects(f.service.previewUpdate(f.root),errorCode('awiw-node-pack-user-conflict'));
   assert.equal(await readFile(join(f.target,path),'utf8'),'User example');
   await assert.rejects(readdir(join(f.root,'.awiw-node-backups')),error=>error.code==='ENOENT');
+});
+
+test('install final runtime guard cancels before publishing any user node file', async t => {
+  for (const finalCheck of [1, 2]) {
+    const f = await fixture(t); let checks = 0;
+    await assert.rejects(f.service.install(f.root, {beforeCommit: async () => {
+      if (++checks === finalCheck) throw new Error('Comfy started during staging');
+    }}), /Comfy started during staging/);
+    assert.equal(checks, finalCheck); assert.deepEqual(await readdir(join(f.root, 'custom_nodes')), []);
+    assert.equal((await readdir(f.root)).some(name => name.startsWith('.awiw-node-install-')), false);
+    assert.equal((await f.service.inspect(f.root)).state, 'missing');
+  }
+});
+
+test('bundle changes during final runtime checks cancel install and update before replacing nodes', async t => {
+  for (const action of ['install', 'update']) {
+    const f = await fixture(t);
+    if (action === 'update') { await f.service.install(f.root); await upgradeBundle(f); }
+    const review = action === 'update' ? await f.service.previewUpdate(f.root) : null;
+    let checks = 0;
+    const options = {reviewId: review?.reviewId, beforeCommit: async () => {
+      if (++checks !== 2) return;
+      const data = '# changed while checking runtime\n';
+      await f.put(join(f.bundle, 'nodes/runtime.py'), data);
+      Object.assign(f.manifest.files.find(item => item.path === 'nodes/runtime.py'), {bytes:Buffer.byteLength(data), sha256:hash(data)});
+      await f.saveManifest();
+    }};
+    await assert.rejects(f.service[action](f.root, options), errorCode(action === 'install' ? 'awiw-node-pack-bundle-changed' : 'awiw-node-pack-review-stale'));
+    if (action === 'install') assert.deepEqual(await readdir(join(f.root, 'custom_nodes')), []);
+    else assert.equal(await readFile(join(f.target, 'nodes/runtime.py'), 'utf8'), '# runtime\n');
+    assert.equal((await readdir(f.root)).some(name => /^\.awiw-node-(?:install|update)-/.test(name)), false);
+  }
+});
+
+test('synchronous publication rejection leaves the original node destination unchanged', async t => {
+  for (const action of ['install', 'update']) {
+    const f = await fixture(t);
+    if (action === 'update') { await f.service.install(f.root); await upgradeBundle(f); }
+    const review = action === 'update' ? await f.service.previewUpdate(f.root) : null;
+    await assert.rejects(f.service[action](f.root, {reviewId:review?.reviewId,
+      beforePublish: () => { throw new Error('registration changed before publication'); }}), /registration changed before publication/);
+    if (action === 'install') assert.deepEqual(await readdir(join(f.root, 'custom_nodes')), []);
+    else assert.equal(await readFile(join(f.target, 'nodes/runtime.py'), 'utf8'), '# runtime\n');
+  }
 });

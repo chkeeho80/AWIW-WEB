@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {createComfyModelHub} from '../src/comfy-model-hub.js';
 import {setLocale} from '../src/i18n.js';
+import {describeHubBundle} from '../backend/comfy-model-hub-status.mjs';
+import {modelHubDefaultVariant} from '../src/comfy-model-hub-status.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const flush=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));};
@@ -19,7 +21,8 @@ function fixture(t,{data=catalog(),handler,locale='en',chooseFolder}={}){
   const timers=new Set();globalThis.setInterval=callback=>{timers.add(callback);return callback;};globalThis.clearInterval=callback=>timers.delete(callback);
   dom.window.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};dom.window.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};
   const host=dom.window.document.querySelector('main'),calls=[],toasts=[];
-  const api=async(path,body)=>{calls.push({path,body});const result=await handler?.(path,body);if(result!==undefined)return result;if(path.startsWith('/model-hub?'))return structuredClone(data);if(path==='/model-hub/review')return reviewed(body);if(path==='/model-hub/downloads')return {job:job()};if(path==='/model-hub/jobs')return {jobs:data.jobs};assert.fail('Unexpected API: '+path);};
+  const response=value=>({...value,...(Array.isArray(value?.bundles)?{bundles:value.bundles.map(describeHubBundle)}:{}),...(value?.bundle?{bundle:describeHubBundle(value.bundle)}:{})});
+  const api=async(path,body)=>{calls.push({path,body});const result=await handler?.(path,body);if(result!==undefined)return response(result);if(path.startsWith('/model-hub?'))return response(structuredClone(data));if(path==='/model-hub/review')return reviewed(body);if(path==='/model-hub/downloads')return {job:job()};if(path==='/model-hub/jobs')return {jobs:data.jobs};assert.fail('Unexpected API: '+path);};
   const controller=createComfyModelHub({api,esc,toast:message=>toasts.push(message),chooseFolder});setLocale(locale);controller.mount(host,{environmentId:'one'});
   t.after(()=>{controller.unmount();dom.window.close();setLocale('en');for(const[key,value]of Object.entries(saved)){if(value)Object.defineProperty(globalThis,key,value);else delete globalThis[key];}});
   return{host,controller,calls,toasts,timers,dom,click(action){const button=host.querySelector(`[data-model-hub="${action}"]`);assert.ok(button,action);button.click();},change(selector,value){const input=host.querySelector(selector);assert.ok(input,selector);if(input.type==='checkbox')input.checked=value;else input.value=value;input.dispatchEvent(new dom.window.Event('change',{bubbles:true}));},async poll(){for(const timer of timers)timer();await flush();}};
@@ -57,7 +60,7 @@ test('untrusted source markup is escaped and javascript links are omitted',async
   const data=catalog();data.bundles[0].name='<img src=x onerror=alert(1)>';data.bundles[0].sources=[{label:'Bad',url:'javascript:alert(1)'}];data.bundles[0].components[0].variants[0].sourceUrl='javascript:alert(1)';const f=fixture(t,{data});await flush();assert.equal(f.host.querySelector('img'),null);assert.match(f.host.textContent,/<img src=x/);assert.equal(f.host.querySelector('a[href^="javascript:"]'),null);
 });
 test('destination absence blocks review; partial/unknown inventory cannot claim all files are installed',async t=>{
-  const data=catalog();data.bundles[0].components[0].variants[0]={...variant('bf16'),status:'unknown',destinations:[]};const f=fixture(t,{data});await flush();assert.equal(f.host.querySelector('[data-model-hub="review"]').disabled,true);assert.match(f.host.textContent,/No compatible model folder/);assert.equal(f.host.querySelector('.mh-detail-heading .mh-badge').dataset.status,'unknown');
+  const data=catalog();data.bundles[0].components[0].variants[0]={...variant('bf16'),status:'unknown',destinations:[]};const f=fixture(t,{data});await flush();assert.equal(f.host.querySelector('[data-model-hub="review"]').disabled,true);assert.match(f.host.textContent,/No compatible model folder/);assert.equal(f.host.querySelector('.mh-detail-heading .mh-badge').dataset.status,'partial');assert.match(f.host.querySelector('.mh-detail-heading .mh-badge').textContent,/need checking/);
 });
 test('environment switch discards a late review and resets the previous environment selections',async t=>{
   let finish;const f=fixture(t,{handler:(path,body)=>path==='/model-hub/review'?new Promise(resolve=>{finish=()=>resolve(reviewed(body));}):undefined});await flush();f.change('[data-hub-variant="model"]','fp8');f.click('review');await flush();f.controller.mount(f.host,{environmentId:'two'});finish();await flush();assert.equal(f.host.querySelector('dialog'),null);assert.equal(f.host.querySelector('[data-hub-variant="model"]').value,'bf16');assert.equal(f.calls.some(c=>c.path==='/model-hub/downloads'),false);assert.equal(f.timers.size,1);
@@ -111,9 +114,182 @@ test('untrusted local paths are escaped and a wrong-bundle check cannot replace 
 });
 
 test('unhashed renamed candidates are offered a check without claiming they are missing or installed',async t=>{
-  const data=catalog();data.bundles[0].components[0].variants[0]=variant('bf16',{status:'missing',candidateCount:2});const f=fixture(t,{data});await flush();const item=f.host.querySelector('[data-hub-include="model"]').closest('article');assert.match(item.textContent,/Possible files · check needed/);assert.match(item.textContent,/2 files have a matching size but a different name/);assert.doesNotMatch(item.textContent,/SHA256 verified|Missing/);assert.equal(f.calls.length,1);
+  const data=catalog();data.bundles[0].components[0].variants[0]=variant('bf16',{status:'candidates',candidateCount:2});const f=fixture(t,{data});await flush();const item=f.host.querySelector('[data-hub-include="model"]').closest('article');assert.match(item.textContent,/Possible files · check needed/);assert.match(item.textContent,/Found 2 possible local files/);assert.doesNotMatch(item.textContent,/SHA256 verified|Missing/);assert.equal(f.calls.length,1);
 });
 
 test('review discovering an outside-path exact file offers Launcher and does not offer download',async t=>{
   const f=fixture(t,{handler:path=>{if(path==='/model-hub/review')throw Object.assign(new Error('An identical model already exists outside the configured ComfyUI model paths.'),{code:'existing-outside-model-paths'});}});await flush();f.click('review');await flush();assert.ok(f.host.querySelector('[role="alert"] a[href="#comfy/launcher"]'));assert.equal(f.host.querySelector('dialog'),null);assert.equal(f.calls.some(call=>call.path==='/model-hub/downloads'),false);
+});
+
+test('verified compatible alternatives are selected automatically and count as available without the default files',async t=>{
+  const data=catalog();
+  data.bundles[0].components[0].variants[1]=variant('fp8',{status:'verified',presetCompatible:true,installedPaths:['D:\\Models\\fp8.safetensors']});
+  data.bundles[0].components[1].variants[0].status='verified';
+  const f=fixture(t,{data});await flush();
+  assert.equal(f.host.querySelector('[data-hub-variant="model"]').value,'fp8');
+  assert.equal(f.host.querySelector('.mh-detail-heading .mh-badge').dataset.status,'verified');
+  assert.match(f.host.querySelector('.mh-detail-heading .mh-badge').textContent,/Published files verified/);
+  assert.match(f.host.querySelector('.mh-selection-note').textContent,/existing verified variant/);
+  assert.match(f.host.querySelector('[data-hub-variant="model"]').textContent,/BF16 · Selected file not found/);
+  f.click('review');await flush();
+  assert.equal(f.calls.find(call=>call.path==='/model-hub/review').body.files[0].variantId,'fp8');
+});
+
+test('refresh keeps a deliberate missing variant choice while bundle availability still acknowledges an existing alternative',async t=>{
+  const data=catalog();data.bundles[0].components[0].variants[1]=variant('fp8',{status:'verified',presetCompatible:true});data.bundles[0].components[1].variants[0].status='verified';
+  const f=fixture(t,{data});await flush();f.change('[data-hub-variant="model"]','bf16');await f.controller.refresh();
+  assert.equal(f.host.querySelector('[data-hub-variant="model"]').value,'bf16');
+  const card=f.host.querySelector('[data-hub-include="model"]').closest('article');
+  assert.equal(card.querySelector('.mh-badge').dataset.status,'missing');
+  assert.equal(f.host.querySelector('.mh-detail-heading .mh-badge').dataset.status,'verified');
+  const use=card.querySelector('[data-hub-existing-variant]');assert.equal(use.dataset.value,'fp8');use.click();
+  assert.equal(f.host.querySelector('[data-hub-variant="model"]').value,'fp8');
+});
+
+test('refresh preserves an automatic existing choice while it remains verified even when the default becomes available',async t=>{
+  const data=catalog();data.bundles[0].components[0].variants[1]=variant('fp8',{status:'verified',presetCompatible:true});
+  const f=fixture(t,{data});await flush();assert.equal(f.host.querySelector('[data-hub-variant="model"]').value,'fp8');
+  data.bundles[0].components[0].variants[0].status='verified';await f.controller.refresh();
+  assert.equal(f.host.querySelector('[data-hub-variant="model"]').value,'fp8');
+});
+
+test('a missing automatic default adopts a newly verified compatible alternative after an inventory refresh',async t=>{
+  const data=catalog(),f=fixture(t,{data});await flush();assert.equal(f.host.querySelector('[data-hub-variant="model"]').value,'bf16');
+  data.bundles[0].components[0].variants[1]=variant('fp8',{status:'verified',presetCompatible:true});await f.controller.refresh();
+  assert.equal(f.host.querySelector('[data-hub-variant="model"]').value,'fp8');
+});
+
+test('a deliberately selected verified variant stays selected if the file disappears and another variant is verified',async t=>{
+  const data=catalog();data.bundles[0].components[0].variants[0].status='verified';
+  const f=fixture(t,{data});await flush();f.change('[data-hub-variant="model"]','bf16');
+  data.bundles[0].components[0].variants[0].status='missing';data.bundles[0].components[0].variants[1]=variant('fp8',{status:'verified',presetCompatible:true});await f.controller.refresh();
+  assert.equal(f.host.querySelector('[data-hub-variant="model"]').value,'bf16');
+  assert.equal(f.host.querySelector('[data-hub-include="model"]').closest('article').querySelector('.mh-badge').dataset.status,'missing');
+});
+
+test('an automatic choice awaiting re-verification is kept until another verified alternative exists',async t=>{
+  const data=catalog();data.bundles[0].components[0].variants[1]=variant('fp8',{status:'verified',presetCompatible:true});
+  const f=fixture(t,{data});await flush();data.bundles[0].components[0].variants[1].status='present';await f.controller.refresh();
+  assert.equal(f.host.querySelector('[data-hub-variant="model"]').value,'fp8');
+  data.bundles[0].components[0].variants[0].status='verified';await f.controller.refresh();
+  assert.equal(f.host.querySelector('[data-hub-variant="model"]').value,'bf16');
+});
+
+test('verified unsupported-preset alternative is visible and can be selected explicitly without being substituted automatically',async t=>{
+  const data=catalog();data.bundles[0].components[0].variants[1]=variant('fp8',{status:'verified',presetCompatible:false});data.bundles[0].components[1].variants[0].status='verified';
+  const f=fixture(t,{data});await flush();
+  assert.equal(f.host.querySelector('[data-hub-variant="model"]').value,'bf16');
+  assert.equal(f.host.querySelector('.mh-detail-heading .mh-badge').dataset.status,'verified');
+  f.host.querySelector('[data-hub-existing-variant="model"]').click();
+  assert.equal(f.host.querySelector('[data-hub-variant="model"]').value,'fp8');
+  assert.match(f.host.querySelector('.mh-variant-note').textContent,/not enabled in the automatic preset/);
+  assert.doesNotMatch(f.host.querySelector('.mh-variant-note').textContent,/expects the default|uses the recommended default/);
+});
+
+test('filename-only alternatives and stale preferred IDs cannot be substituted for a missing published file',async t=>{
+  const data=catalog();data.bundles[0].components[0].preferredVariantId='fp8';data.bundles[0].components[0].variants[1]=variant('fp8',{status:'present',presetCompatible:true});
+  assert.equal(modelHubDefaultVariant(data.bundles[0].components[0]).id,'bf16');
+  const f=fixture(t,{data});await flush();assert.equal(f.host.querySelector('[data-hub-variant="model"]').value,'bf16');
+  assert.equal(f.host.querySelector('[data-hub-existing-variant="model"]'),null);
+  assert.equal(f.host.querySelector('.mh-detail-heading .mh-badge').dataset.status,'present');
+  assert.match(f.host.querySelector('.mh-detail-heading .mh-badge').textContent,/check needed/);
+});
+
+test('an unverified renamed candidate remains check-needed at both component and bundle levels',async t=>{
+  const data=catalog();data.bundles[0].components[0].variants[0]=variant('bf16',{status:'candidates',candidateCount:2});data.bundles[0].components[1].variants[0].status='candidates';
+  const f=fixture(t,{data});await flush();assert.equal(f.host.querySelector('.mh-detail-heading .mh-badge').dataset.status,'candidates');
+  assert.match(f.host.querySelector('.mh-detail-heading .mh-badge').textContent,/Possible files · check needed/);
+  assert.equal(f.host.querySelector('[data-hub-variant="model"]').value,'bf16');
+});
+
+test('separate bundle absence refers to listed published files without claiming the model family is missing',async t=>{
+  const available=bundle('split',{family:'Example'}),absent=bundle('all-in-one',{name:'Example · all-in-one',family:'Example'});
+  for(const component of available.components)for(const item of component.variants)item.status='verified';
+  for(const component of absent.components)for(const item of component.variants)item.status='missing';
+  const f=fixture(t,{data:catalog({bundles:[available,absent]})});await flush();f.controller.selectBundle('all-in-one');
+  assert.match(f.host.querySelector('.mh-detail-heading .mh-badge').textContent,/Listed files not found/);
+  assert.match(f.host.querySelector('.mh-availability-help').textContent,/custom models and other bundles are checked separately/);
+  assert.equal(f.host.querySelector('[data-value="split"] .mh-badge').dataset.status,'verified');
+});
+
+test('download source failure is explained separately from a verified local file and safely escapes source diagnostics',async t=>{
+  const data=catalog();data.bundles[0].components[0].variants[0]=variant('bf16',{status:'verified',remoteStatus:'unavailable',remoteReason:'<img src=x onerror=alert(1)> Connection unavailable'});data.bundles[0].components[1].variants[0].status='verified';
+  const f=fixture(t,{data});await flush();const card=f.host.querySelector('[data-hub-include="model"]').closest('article');
+  assert.equal(f.host.querySelector('.mh-detail-heading .mh-badge').dataset.status,'verified');
+  assert.match(card.querySelector('.mh-source-status summary').textContent,/Source check unavailable/);
+  assert.equal(card.querySelector('.mh-source-status').open,false);
+  assert.match(card.querySelector('.mh-source-status').textContent,/existing local file is available/);
+  assert.match(card.textContent,/<img src=x/);assert.equal(card.querySelector('img'),null);
+});
+
+test('filename matches outside Comfy paths explicitly require both identity checking and folder configuration',async t=>{
+  const data=catalog();data.bundles[0].components[0].variants[0]=variant('bf16',{status:'candidates',candidateCount:1,matches:[{path:'E:\\Archive\\bf16.safetensors',match:'filename',configured:false}]});
+  const f=fixture(t,{data});await flush();const card=f.host.querySelector('[data-hub-include="model"]').closest('article');
+  assert.match(card.textContent,/Filename match · outside ComfyUI paths · identity check needed/);
+  assert.doesNotMatch(card.textContent,/Same SHA256 · available to ComfyUI/);
+});
+
+test('Korean bundle status describes one required published variant without hiding manual settings',async t=>{
+  const data=catalog();data.bundles[0].components[0].variants[1]=variant('fp8',{status:'verified',presetCompatible:true});data.bundles[0].components[1].variants[0].status='verified';
+  const f=fixture(t,{data,locale:'ko'});await flush();
+  assert.match(f.host.querySelector('.mh-detail-heading .mh-badge').textContent,/배포 구성 파일 확인됨/);
+  assert.match(f.host.querySelector('.mh-availability-help').textContent,/필수 구성마다 파일 종류 하나만/);
+  assert.equal(f.host.querySelector('[data-hub-variant="model"]').value,'fp8');
+});
+
+test('selecting a model near the bottom preserves the model list vertical scroll position',async t=>{
+  const data=catalog({bundles:Array.from({length:12},(_,index)=>bundle('model-'+index,{name:'Model '+index}))});
+  const f=fixture(t,{data});await flush();const list=f.host.querySelector('.mh-bundles');list.scrollTop=540;
+  list.querySelector('[data-value="model-11"]').click();
+  const next=f.host.querySelector('.mh-bundles');assert.notEqual(next,list);assert.equal(next.scrollTop,540);
+  assert.equal(next.querySelector('[data-value="model-11"]').getAttribute('aria-pressed'),'true');
+  assert.equal(f.host.querySelector('.mh-detail-heading h2').textContent,'Model 11');
+});
+
+test('model refresh and variant changes preserve vertical and narrow-screen horizontal list scroll',async t=>{
+  const data=catalog({bundles:Array.from({length:12},(_,index)=>bundle('model-'+index,{name:'Model '+index}))});
+  const f=fixture(t,{data});await flush();f.controller.selectBundle('model-10');
+  let list=f.host.querySelector('.mh-bundles');list.scrollTop=430;list.scrollLeft=720;
+  await f.controller.refresh();list=f.host.querySelector('.mh-bundles');assert.equal(list.scrollTop,430);assert.equal(list.scrollLeft,720);
+  f.change('[data-hub-variant="model"]','fp8');list=f.host.querySelector('.mh-bundles');assert.equal(list.scrollTop,430);assert.equal(list.scrollLeft,720);
+  f.controller.selectBundle('model-11');list=f.host.querySelector('.mh-bundles');assert.equal(list.scrollTop,430);assert.equal(list.scrollLeft,720);
+});
+
+test('mounting another environment starts a fresh model list rather than copying the previous environment scroll',async t=>{
+  const f=fixture(t);await flush();const list=f.host.querySelector('.mh-bundles');list.scrollTop=350;list.scrollLeft=580;
+  f.controller.mount(f.host,{environmentId:'two'});await flush();
+  assert.equal(f.host.querySelector('.mh-bundles').scrollTop,0);assert.equal(f.host.querySelector('.mh-bundles').scrollLeft,0);
+});
+
+test('file selection keeps detail reading position while switching bundles starts at the new files',async t=>{
+  const f=fixture(t);await flush();
+  f.host.querySelector('.mh-detail-body').scrollTop=260;
+  f.change('[data-hub-variant="model"]','fp8');
+  assert.equal(f.host.querySelector('.mh-detail-body').scrollTop,260);
+  await f.controller.refresh();
+  assert.equal(f.host.querySelector('.mh-detail-body').scrollTop,260);
+  f.controller.selectBundle('qwen-image-2.1');
+  assert.equal(f.host.querySelector('.mh-detail-body').scrollTop,0);
+  assert.equal(f.host.querySelector('.mh-detail-heading h2').textContent,'Qwen Image 2.1');
+});
+
+test('download jobs localize engine, saved ranges and resume actions without displaying private transfer metadata',async t=>{
+  for(const locale of ['en','ko'])await t.test(locale,async t=>{
+    const data=catalog({jobs:[
+      job({transfer:{engine:'aria2',resumed:true,executable:'private-executable',version:'private-version',providerUrl:'private-provider-url'}}),
+      job({id:'job_resume',status:'canceled',retryable:true,resumeAvailable:true,transfer:{engine:'aria2'}}),
+      job({id:'job_restart',status:'failed',retryable:true,resumeAvailable:false,transfer:{engine:'builtin'}}),
+      job({id:'job_unknown',status:'failed',retryable:true,transfer:{engine:'<img src=x onerror=alert(1)>',resumed:'yes'}}),
+    ]});
+    const f=fixture(t,{data,locale,handler:path=>path.endsWith('/retry')?{job:job({id:'job_new',transfer:{engine:'aria2',resumed:true}})}:undefined});await flush();
+    const jobs=f.host.querySelector('.mh-jobs');assert.equal(jobs.querySelectorAll('article').length,4);
+    assert.match(jobs.textContent,locale==='ko'?/기본 다운로더/:/Built-in downloader/);
+    assert.match(jobs.textContent,locale==='ko'?/저장된 부분 이어받는 중/:/Resuming saved data/);
+    assert.match(jobs.textContent,locale==='ko'?/이어받기 가능/:/Resume available/);
+    assert.match(jobs.textContent,locale==='ko'?/미완료 파일은 처음부터 다시 받아요/:/Retry restarts incomplete files/);
+    const resume=jobs.querySelector('[data-model-hub="retry-job"][data-value="job_resume"]');
+    assert.equal(resume.textContent,locale==='ko'?'이어받기':'Resume download');
+    assert.equal(jobs.querySelector('img'),null);assert.doesNotMatch(jobs.textContent,/private-executable|private-version|private-provider-url|<img/);
+    resume.click();await flush();assert.ok(f.calls.some(call=>call.path==='/model-hub/jobs/job_resume/retry'));
+  });
 });

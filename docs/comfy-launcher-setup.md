@@ -50,4 +50,4 @@ Windows에서는 NVIDIA 조회 도구와 시스템 GPU 목록을 조합합니다
 - 영어·한국어 화면, 폴더 탐색, 하드웨어 추천, 640px 화면에서 가로 넘침 없는 배치를 확인했습니다.
 - 실제 사용 화면의 Comfy 등록 목록은 빈 상태로 유지했습니다. 자산·프롬프트 데이터는 초기화하지 않았습니다.
 
-검증 자료: `.test-data/comfy-launcher-setup/tests.log`, `hardware.json`, `01-entry.png`, `02-hardware.png`, `03-inspection.png`, `04-korean-narrow.png`, `05-final-entry.png`.
+검증 자료: `.development/legacy/test-data/comfy-launcher-setup/tests.log`, `hardware.json`, `01-entry.png`, `02-hardware.png`, `03-inspection.png`, `04-korean-narrow.png`, `05-final-entry.png`.

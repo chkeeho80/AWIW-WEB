@@ -6,8 +6,8 @@
 
 - 원본 개발 소스: `C:\GitHub\Anythingwhatiwant` (기준 HEAD `1854e7a`, 수정하지 않음)
 - 사용자가 옮긴 기존 설치본: `D:\Anythingwhatiwant` (수정하지 않음)
-- 검증용 소스: `C:\GitHub\AWIW-WEB\.tmp\awiw-nodes-clean`
-- 배포 준비본: `C:\GitHub\AWIW-WEB\.tmp\awiw-nodes-package`
+- 검증용 소스: `C:\GitHub\AWIW-WEB\.development\legacy\tmp\awiw-nodes-clean`
+- 배포 준비본: `C:\GitHub\AWIW-WEB\.development\legacy\tmp\awiw-nodes-package`
 - 설치 대상: `C:\ComfyUI\custom_nodes\Anythingwhatiwant`
 
 설치 완료. 대상 폴더가 없는 것을 확인한 후 새로 생성했고, 복사 후 전체 150개 파일과 manifest를 검증했다. 기존 폴더를 덮어쓰거나 삭제하지 않았다. 백업과 원본 개발 소스는 그대로 보존했다.
@@ -52,7 +52,7 @@ ComfyUI 사용자 디렉터리의 기존 Model Studio·Sampler Studio 프리셋,
 | 패키징 | 기존 출력 보존, 입력 오류 시 출력 미생성, 빈 프롬프트·선택 상태 보존 확인 |
 | 설치본 무결성 | 150개 파일 + manifest, SHA-256·Python 구문·사용자 파일 13개 일치 |
 
-테스트 수에는 서로 다른 실행환경에서 반복 확인한 항목이 있으므로 합계로 독립 기능 수를 의미하지 않는다. 관련 로그는 `.tmp/node-only-*.log`에 있다.
+테스트 수에는 서로 다른 실행환경에서 반복 확인한 항목이 있으므로 합계로 독립 기능 수를 의미하지 않는다. 관련 로그는 `.development/legacy/tmp/node-only-*.log`에 있다.
 
 등록 검증에서는 설치된 공식 Comfy V3 API를 사용하되, 호스트 저장소·카탈로그·서버는 임시 대역으로 격리했다. 네트워크·모델 파일 접근·CUDA 초기화·임시 폴더 밖 쓰기를 차단한 상태에서 통과했다.
 

@@ -1,4 +1,6 @@
 import { createActivityService } from './backend/activity.mjs';
+import { createTaskController } from './backend/task-control.mjs';
+import { createSettingsService } from './backend/settings.mjs';
 import { describeActivityRequest } from './backend/activity-requests.mjs';
 import { createReadStream } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
@@ -7,19 +9,28 @@ import { pipeline } from 'node:stream/promises';
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLibrary } from './backend/library.mjs';
+import { createModelQueries } from './backend/model-queries.mjs';
 import { browseDirectories } from './backend/directories.mjs';
 import { createNativeFolderPicker } from './backend/native-folder-picker.mjs';
 import { registerSourceBatch } from './backend/source-registration.mjs';
 import { createCivitaiService } from './backend/civitai.mjs';
 import { createGalleryService } from './backend/gallery.mjs';
 import { createComfyService } from './backend/comfy.mjs';
-import { createComfyVideoAssetResolver } from './backend/comfy-video-asset-resolver.mjs';
+import { createComfyPreviewResponder } from './backend/comfy-preview-http.mjs';
+import { createComfyVideoAssetResolver, createRegisteredGalleryMediaResolver } from './backend/comfy-video-asset-resolver.mjs';
+import { AUDIO_MIME } from './backend/gallery-audio.mjs';
+import { VIDEO_AUDIO_UPLOAD_JSON_LIMIT } from './backend/comfy-video-audio-sources.mjs';
 import { createComfyModelHub } from './backend/comfy-model-hub.mjs';
 import { createComponentsService } from './backend/components.mjs';
 import { createPromptsService } from './backend/prompts.mjs';
+import { createComposerWorksService } from './backend/composer-works.mjs';
 import { createPromptAiService } from './backend/prompt-ai.mjs';
+import { createImageEditPromptAssistService } from './backend/image-edit-prompt-assist.mjs';
+import { createImageEditGuidanceService } from './backend/image-edit-guidance.mjs';
 import { createMusicAiService } from './backend/music-ai.mjs';
 import { createRadioAiService } from './backend/radio-ai.mjs';
+import { createVideoIdeasService } from './backend/video-ideas.mjs';
+import { createImageRemixService } from './backend/image-remix.mjs';
 import { createRadioAudioAssets } from './backend/comfy-radio-assets.mjs';
 import { createPromptReferencesService } from './backend/prompt-references.mjs';
 import { createCivitaiStudioService } from './backend/civitai-studio.mjs';
@@ -31,6 +42,15 @@ import { createCivitaiUpdatesService } from './backend/civitai-updates.mjs';
 import { createCivitaiCurate } from './backend/civitai-curate.mjs';
 import { createHashEnrichment } from './backend/hash-enrichment.mjs';
 import { singleByteRange } from './backend/http-range.mjs';
+import { createServiceLifecycle } from './backend/service-lifecycle.mjs';
+import { createHttpLifecycle } from './backend/http-lifecycle.mjs';
+import { createAppRuntime } from './backend/app-runtime.mjs';
+import { createExecutionEnvironmentManager } from './backend/execution-environments.mjs';
+import { createComfyExecutionAdapter } from './backend/comfy-execution-adapter.mjs';
+import { createComfyEnvironmentMigration } from './backend/comfy-environment-migration.mjs';
+import { createLocalAiExecutionAdapter } from './backend/local-ai-execution-adapter.mjs';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { createAppRuntimeSources } from './backend/app-runtime-sources.mjs';
 
 const root = await realpath(dirname(fileURLToPath(import.meta.url)));
 const contentTypes = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.avif':'image/avif','.ico':'image/x-icon','.woff':'font/woff','.woff2':'font/woff2'};
@@ -49,6 +69,7 @@ function isPublicFile(path) {
   return local==='index.html'||segments[0]==='src'||segments[0]==='public';
 }
 function send(request,response,status,data,headers={}) {
+  if(response.destroyed||response.writableEnded)return;
   const json=typeof data!=='string',body=json?JSON.stringify(data):data+'\n';
   response.writeHead(status,{...securityHeaders,'Content-Type':json?'application/json; charset=utf-8':'text/plain; charset=utf-8','Content-Length':Buffer.byteLength(body),...headers});
   response.end(request.method==='HEAD'?undefined:body);
@@ -128,19 +149,45 @@ async function serveHandle(request,response,file){
   }catch(error){if(!disconnected())throw error;}
   finally{stream?.destroy();await close();}
 }
-export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root,'.awiw-data'),civitaiOptions={},hashEnrichmentOptions={},promptAiOptions={},modelHubOptions={},provenanceOptions={},nativeFolderPicker}={}) {
-  const activity=await createActivityService({dataDir:resolve(dataDir)});
+// Close consumers before the services they use. Activity remains available
+// while final job states are persisted; its polling stops before workers close.
+const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','httpDrain','activityObserver','settings',
+  'environmentMigration','hashEnrichment','components','assetDeletions','assetMoves','assetProvenance',
+  'modelHub','studio','updates','curate','modelActions','imageEditPromptAssist','imageEditGuidance','imageRemix','videoIdeas','comfy','executionEnvironments','gallery','civitai',
+  'promptReferences','radioAi','musicAi','promptAi','prompts','composerWorks','library','activity'];
+
+export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root,'.awiw-data'),appRoot=root,civitaiOptions={},hashEnrichmentOptions={},promptAiOptions={},modelHubOptions={},provenanceOptions={},nativeFolderPicker,serviceFactories={},httpShutdownOptions={},appRuntime={}}={}) {
+  const lifecycle=createServiceLifecycle({order:appCloseOrder});
+  const servePreview=createComfyPreviewResponder();
+  const start=(name,factory,options)=>lifecycle.start(name,()=> (serviceFactories[name]||factory)(options));
+  try {
+  const activity=await start('activity',createActivityService,{dataDir:resolve(dataDir)});
+  lifecycle.register('activityObserver',async()=>{activity.stop();await activity.drainOperations();});
   let importingActivity=true;
   const onActivity=event=>activity.capture({...event,imported:importingActivity});
   const folderPicker=nativeFolderPicker||createNativeFolderPicker();
-  const library=await createLibrary({dataDir:resolve(dataDir),onActivity});
+  lifecycle.register('folderPicker',()=>folderPicker.close());
+  const library=await start('library',createLibrary,{dataDir:resolve(dataDir),onActivity});
   let gallery;
-  const civitai=await createCivitaiService({...civitaiOptions,dataDir:resolve(dataDir),library,galleryProvider:()=>gallery,onActivity});
-  gallery=await createGalleryService({dataDir:resolve(dataDir),library,resolveResources:civitai.resolveResources,getRelationCatalog:civitai.relationCatalog,createRelationResolver:civitai.createResourceResolver,subscribeRelations:civitai.subscribeRelations,getCachedVersion:civitai.getCachedVersion,requestFilenameLookup:civitai.requestFilenameLookup,onActivity});
-  let modelHub,components;
+  const civitai=await start('civitai',createCivitaiService,{...civitaiOptions,dataDir:resolve(dataDir),library,galleryProvider:()=>gallery,onActivity});
+  gallery=await start('gallery',createGalleryService,{dataDir:resolve(dataDir),appRoot:resolve(appRoot),library,resolveResources:civitai.resolveResources,getRelationCatalog:civitai.relationCatalog,createRelationResolver:civitai.createResourceResolver,subscribeRelations:civitai.subscribeRelations,getCachedVersion:civitai.getCachedVersion,requestFilenameLookup:civitai.requestFilenameLookup,onActivity});
+  let modelHub,components,imageEditPromptAssist,imageEditGuidance,imageRemix,executionEnvironments,environmentMigration;
+  const executionAdmissionContext=new AsyncLocalStorage();
   const videoAssets=createComfyVideoAssetResolver({gallery});
-  const comfy=await createComfyService({dataDir:resolve(dataDir),library,readGalleryImage:id=>gallery.readImageForEdit(id),resolveGalleryVideo:videoAssets.resolve,radioAudioAssets:createRadioAudioAssets({gallery}),onActivity,onEnvironmentRegistered:()=>components?.activate(),externalEnvironmentBusy:id=>Boolean(modelHub?.busy(id))});
-  modelHub=await createComfyModelHub({...modelHubOptions,dataDir:resolve(dataDir),getEnvironment:id=>comfy.getModelHubEnvironment(id),getLocalModels:query=>library.findModelIdentityCandidates(query),onVerified:proof=>library.acceptVerifiedHash(proof),onActivity,onFilesPublished:async({files})=>{
+  const audioAssets=createRegisteredGalleryMediaResolver({gallery,mediaTypes:AUDIO_MIME,mediaLabel:'audio',maxBytes:128*1024*1024});
+  const comfy=await start('comfy',createComfyService,{dataDir:resolve(dataDir),appRoot:resolve(appRoot),library,readGalleryImage:id=>gallery.readImageForEdit(id),resolveGalleryVideo:videoAssets.resolve,resolveGalleryAudio:audioAssets.resolve,radioAudioAssets:createRadioAudioAssets({gallery}),onActivity,onEnvironmentRegistered:async item=>{components?.activate();if(item.setup?.managed&&item.setup.origin==='awiw')await gallery.addManagedOutputSource?.(item);await executionEnvironments?.refresh();},externalEnvironmentBusy:id=>Boolean(modelHub?.busy(id)),promptAssist:()=>imageEditPromptAssist,imageEditGuidance:()=>imageEditGuidance,imageRemix:()=>imageRemix});
+  executionEnvironments=await start('executionEnvironments',createExecutionEnvironmentManager,{dataDir:resolve(dataDir),adapters:{comfy:createComfyExecutionAdapter({comfy,migration:()=>environmentMigration})}});
+  comfy.attachExecutionManager?.(executionEnvironments,{excludedOperations:()=>executionAdmissionContext.getStore()||[]});
+  await executionEnvironments.refresh();
+  for(const item of comfy.listEnvironments().filter(item=>item.setup?.managed&&item.setup.origin==='awiw'))await gallery.addManagedOutputSource?.(item);
+  environmentMigration=await start('environmentMigration',createComfyEnvironmentMigration,{dataDir:resolve(dataDir),getEnvironment:id=>comfy.environments.get(id),library,
+    readPresets:async id=>(await comfy.runtime.readLaunchOptions({environmentId:id})).presets,
+    savePreset:async(id,body)=>comfy.runtime.updateLaunchPreset({environmentId:id,action:'save',...body}),
+    configureModelPaths:({targetEnvironmentId,sources})=>comfy.runtime.configureImportedModelPaths({environmentId:targetEnvironmentId,sources}),
+    saveWorkflow:body=>comfy.workflows.save(body),isBusy:id=>comfy.executionAdmissionBusy(id),
+    acquireEnvironments:({sourceEnvironmentId,targetEnvironmentId})=>executionEnvironments.acquireMany({environments:[sourceEnvironmentId,targetEnvironmentId].map(environmentId=>({adapterId:'comfy',environmentId})),consumer:'comfy-migration',kind:'environment-mutation'}),
+    withEnvironmentAdmission:(lease,operation)=>executionAdmissionContext.run(lease.leases.map(row=>row.id),operation)});
+  modelHub=await start('modelHub',createComfyModelHub,{...modelHubOptions,getDownloadTransfer:modelHubOptions.getDownloadTransfer||(()=>civitai.settings().downloadTransfer),dataDir:resolve(dataDir),getEnvironment:id=>comfy.getModelHubEnvironment(id),getLocalModels:query=>library.findModelIdentityCandidates(query),onVerified:proof=>library.acceptVerifiedHash(proof),onActivity,onFilesPublished:async({files})=>{
     const containing=(folder,file)=>{const rel=relative(resolve(folder),resolve(file));return rel!==''&&!isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+sep);};
     const scans=new Map(),warnings=[];
     for(const file of files||[]){
@@ -154,22 +201,36 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       await library.scanSource(id,{paths});await library.waitForScan(id);
       for(const file of files||[])if(paths.includes(file.path)){const proof=await modelHub.verifiedHash(file.path);if(proof)await library.acceptVerifiedHash(proof);}
     }catch(error){warnings.push(error.message);}
+    // Publication can create a previously absent declared component folder.
+    // Keep this in the same owner as periodic Launcher path reconciliation.
+    if(components)try{await components.refreshFolders();}catch(error){warnings.push(error.message);}
     return{warnings};
   }});
-  components=await createComponentsService({dataDir:resolve(dataDir),library,getEnvironment:id=>comfy.getModelHubEnvironment(id),listEnvironments:()=>comfy.listEnvironments(),getVerifiedHash:file=>modelHub.verifiedHash(file),onActivity});
-  const prompts=await createPromptsService({dataDir:resolve(dataDir),onSaved:data=>onActivity({kind:'prompt-saved',data})});
-  const promptAi=await createPromptAiService({...promptAiOptions,dataDir:resolve(dataDir),onActivity});
-  const musicAi=await createMusicAiService({dataDir:resolve(dataDir),runtime:promptAi.runtime,onActivity});
-  const radioAi=await createRadioAiService({dataDir:resolve(dataDir),runtime:promptAi.runtime,onActivity});
-  const promptReferences=await createPromptReferencesService({dataDir:resolve(dataDir),runtime:promptAi.runtime,onActivity});
-  const studio=await createCivitaiStudioService({dataDir:resolve(dataDir),client:civitai.client,civitai,tokenProvider:civitai.tokenProvider,galleryProvider:()=>gallery,onActivity});
-  const modelActions=await createModelActionsService({dataDir:resolve(dataDir),library,onActivity});
-  const assetDeletions=await createAssetDeletionsService({dataDir:resolve(dataDir),library,gallery,assertModelRemovable:modelActions.assertModelRecordRemovable,onActivity});
-  const assetMoves=await createAssetMovesService({dataDir:resolve(dataDir),library,gallery,assertModelRemovable:modelActions.assertModelRecordRemovable,onActivity});
-  const assetProvenance=await createAssetProvenanceService({...provenanceOptions,dataDir:resolve(dataDir),library,civitai,onActivity});
+  components=await start('components',createComponentsService,{dataDir:resolve(dataDir),library,getEnvironment:id=>comfy.getModelHubEnvironment(id),listEnvironments:()=>comfy.listEnvironments(),getVerifiedHash:file=>modelHub.verifiedHash(file),onActivity});
+  const prompts=await start('prompts',createPromptsService,{dataDir:resolve(dataDir),onSaved:data=>onActivity({kind:'prompt-saved',data})});
+  const composerWorks=await start('composerWorks',createComposerWorksService,{dataDir:resolve(dataDir)});
+  const promptAi=await start('promptAi',createPromptAiService,{...promptAiOptions,runtimeOptions:{...promptAiOptions.runtimeOptions,runtimeRoot:promptAiOptions.runtimeOptions?.runtimeRoot??resolve(appRoot,'runtimes','local-ai'),executionManager:executionEnvironments},dataDir:resolve(dataDir),onActivity});
+  if(promptAi.runtime?.execution){executionEnvironments.registerAdapter('local-ai',createLocalAiExecutionAdapter({runtime:promptAi.runtime}));await executionEnvironments.refresh();}
+  imageEditPromptAssist=await start('imageEditPromptAssist',createImageEditPromptAssistService,{runtime:promptAi.runtime,
+    getEnvironment:id=>comfy.environments.get(id),isComfyBusy:id=>comfy.isImageEditPromptBusy(id)});
+  imageEditGuidance=await start('imageEditGuidance',createImageEditGuidanceService,{runtime:promptAi.runtime,textEncoderRuntime:comfy.imageRemixRuntime,
+    getEnvironment:id=>comfy.environments.get(id),readSourceImage:(id,sourceId)=>comfy.imageEdits.readSourceImage(id,sourceId),isComfyBusy:id=>comfy.isImageEditGuidanceBusy(id)});
+  const musicAi=await start('musicAi',createMusicAiService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,onActivity});
+  const radioAi=await start('radioAi',createRadioAiService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,onActivity});
+  const videoIdeas=await start('videoIdeas',createVideoIdeasService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.videoIdeasRuntime,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),onActivity});
+  imageRemix=await start('imageRemix',createImageRemixService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.imageRemixRuntime,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),onActivity});
+  const promptReferences=await start('promptReferences',createPromptReferencesService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,onActivity});
+  const studio=await start('studio',createCivitaiStudioService,{dataDir:resolve(dataDir),client:civitai.client,civitai,tokenProvider:civitai.tokenProvider,galleryProvider:()=>gallery,onActivity});
+  const modelActions=await start('modelActions',createModelActionsService,{dataDir:resolve(dataDir),library,onActivity});
+  const assetDeletions=await start('assetDeletions',createAssetDeletionsService,{dataDir:resolve(dataDir),library,gallery,assertModelRemovable:modelActions.assertModelRecordRemovable,onActivity});
+  const assetMoves=await start('assetMoves',createAssetMovesService,{dataDir:resolve(dataDir),library,gallery,assertModelRemovable:modelActions.assertModelRecordRemovable,onActivity});
+  const assetProvenance=await start('assetProvenance',createAssetProvenanceService,{...provenanceOptions,dataDir:resolve(dataDir),library,civitai,onActivity});
   library.attachProvenanceMetadata();
-  const updates=await createCivitaiUpdatesService({dataDir:resolve(dataDir),getContentRatings:()=>civitai.contentRatings()});
-  const curate=await createCivitaiCurate({dataDir:resolve(dataDir),client:civitai.client,mediaURL:civitai.mediaURL,resolveResources:civitai.resolveResources,getContentRatings:()=>civitai.contentRatings(),legacyFeeds:async()=>(await civitai.handle({method:'GET',path:'/api/civitai/curates'})).data.items});
+  const updates=await start('updates',createCivitaiUpdatesService,{dataDir:resolve(dataDir),getContentRatings:()=>civitai.contentRatings()});
+  const curate=await start('curate',createCivitaiCurate,{dataDir:resolve(dataDir),client:civitai.client,mediaURL:civitai.mediaURL,resolveResources:civitai.resolveResources,getContentRatings:()=>civitai.contentRatings(),legacyFeeds:async()=>(await civitai.handle({method:'GET',path:'/api/civitai/curates'})).data.items});
+  civitai.setSettingsEffects({onCredentialsChanged:()=>curate.resetProviderCache(),onContentRatingsChanged:()=>curate.invalidateContentRatings()});
+  const settings=await start('settings',createSettingsService,{civitai,components});
+  activity.setTaskController(createTaskController({library,gallery,civitai,components,modelHub,comfy,promptReferences,radioAi,musicAi,promptAi,videoIdeas,imageRemix}));
   const activitySources=()=>[...library.activitySources(),...gallery.activitySources()];
   activity.seedSources(activitySources());
   for(const [kind,items]of Object.entries({scan:activitySources(),'source-sync':civitai.sourceSync.list(),civitai:civitai.activityJobs(),'model-operation':modelActions.activityOperations(),'comfy-job':comfy.activityJobs(),'comfy-runtime':comfy.activityRuns(),'prompt-ai':promptAi.activityJobs(),studio:studio.activityDrafts(),'prompt-saved':prompts.activitySaved()}))for(const data of items)activity.capture({kind,data,sourceKind:data.sourceKind,imported:true});
@@ -181,10 +242,18 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   for(const data of promptReferences.activityJobs())activity.capture({kind:'prompt-reference',data,imported:true});
   for(const data of radioAi.activityJobs())activity.capture({kind:'radio-ai',data,imported:true});
   for(const data of musicAi.activityJobs())activity.capture({kind:'music-ai',data,imported:true});
+  for(const data of videoIdeas.activityJobs())activity.capture({kind:'video-ai',data,imported:true});
+  for(const data of imageRemix.activityJobs())activity.capture({kind:'image-remix',data,imported:true});
   for(const data of modelHub.activityJobs())activity.capture({kind:'comfy-model-download',data,imported:true});
   for(const data of components.activityJobs())activity.capture({kind:'component-hash',data,imported:true});
-  const services=[activity,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curate,modelActions,gallery,civitai,comfy,promptReferences,radioAi,musicAi,promptAi,prompts];
-  const hashEnrichment=await createHashEnrichment({
+  let activeMutations=0;
+  const runtimeOptions={...createAppRuntimeSources({civitai,comfy,modelHub,modelActions,assetMoves,assetDeletions,promptReferences,promptAi,radioAi,musicAi,videoIdeas,imageRemix,imageEditPromptAssist,imageEditGuidance,studio}),...appRuntime};
+  const runtimeControl=createAppRuntime({...runtimeOptions,getActiveTasks:async()=>{
+    const tasks=await runtimeOptions.getActiveTasks();
+    return activeMutations?[...tasks,{id:'http-mutations',action:'request',status:'running',titleEn:'Saving or preparing a request',titleKo:'저장 또는 요청 준비 중'}]:tasks;
+  }});
+  const services=[runtimeControl,executionEnvironments,environmentMigration,activity,settings,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curate,modelActions,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,radioAi,musicAi,videoIdeas,imageRemix,promptAi,prompts,composerWorks];
+  const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,
     isForegroundBusy:()=>library.isForegroundBusy()||
       library.listSources().some(source=>source.status==='scanning'||source.progress?.status==='running')||
@@ -194,8 +263,11 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         (source.civitaiSync.pending>0||['waiting','queued','running'].includes(source.civitaiSync.status))),
     isSourcePaused:id=>civitai.sourceSync.list().some(source=>source.id===id&&source.civitaiSync.status==='paused'),
   });
-  const server=createServer(async(request,response)=>{
+  const modelQueries=createModelQueries({library,civitai,hashEnrichment,assetProvenance});
+  const server=createServer((request,response)=>httpLifecycle.track(request,response,async signal=>{
+    let activeMutation=false;
     try{
+      if(lifecycle.closing)throw failure(503,'The local server is shutting down.');
       if(!allowedRequest(request)){send(request,response,403,{error:{message:'Only requests from this local app are allowed.'}});return;}
       let pathname,url;
       try{url=new URL(request.url,'http://127.0.0.1');pathname=decodeURIComponent(url.pathname);}
@@ -206,11 +278,17 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         if(!['GET','HEAD','POST','PUT','DELETE'].includes(method))throw failure(405,'Method not allowed');
         const mutation=['POST','PUT','DELETE'].includes(method);
         if(mutation&&request.headers['x-awiw-request']!=='1')throw failure(403,'The AWIW request header is required.');
+        if(mutation&&runtimeControl.state!=='running'&&!pathname.startsWith('/api/app/runtime'))throw failure(503,'The local server is preparing to stop or restart.');
+        // Cover uploads and generation preparation before their owner has a job.
+        if(mutation&&!pathname.startsWith('/api/app/runtime')){activeMutations++;activeMutation=true;}
         // Music writing accepts up to 16,000 lyric characters plus style and
         // materials. Allow their UTF-8/JSON representation without enlarging
         // unrelated API requests; field limits still apply in the service.
-        const maxBytes=['/api/music/ai/runs','/api/radio/ai/runs'].includes(pathname)?256*1024:/^\/api\/comfy\/environments\/[^/]+\/video\/sources$/.test(pathname)?24*1024*1024:/^\/api\/asset-(?:moves|deletions)\//.test(pathname)?256*1024:pathname==='/api/directories/pick'?64*1024:/^\/api\/(model-sources|gallery\/sources)\/batch$/.test(pathname)?4*1024*1024:/^\/api\/civitai\/studio\/drafts\/[^/]+\/attachments$/.test(pathname)?42*1024*1024:/^\/api\/(comfy|prompts|gallery|civitai)(\/|$)/.test(pathname)?16*1024*1024:8192;
-        const body=mutation?await readJson(request,maxBytes):null;
+        // Settings owners bound characters; routing and escaped credentials
+        // need separate byte caps for their full Unicode/JSON representation.
+        const maxBytes=/^\/api\/composer\/works\/(image|music|radio)$/.test(pathname)?32*1024*1024+4096:pathname==='/api/settings/downloads'?256*1024:pathname==='/api/settings/civitai'?32*1024:['/api/music/ai/runs','/api/radio/ai/runs'].includes(pathname)?256*1024:/^\/api\/comfy\/environments\/[^/]+\/video\/audio\/sources$/.test(pathname)?VIDEO_AUDIO_UPLOAD_JSON_LIMIT:/^\/api\/comfy\/environments\/[^/]+\/video\/sources$/.test(pathname)?24*1024*1024:/^\/api\/asset-(?:moves|deletions)\//.test(pathname)?256*1024:pathname==='/api/directories/pick'?64*1024:/^\/api\/(model-sources|gallery\/sources)\/batch$/.test(pathname)?4*1024*1024:/^\/api\/civitai\/studio\/drafts\/[^/]+\/attachments$/.test(pathname)?42*1024*1024:/^\/api\/(comfy|prompts|gallery|civitai)(\/|$)/.test(pathname)?16*1024*1024:8192;
+        const body=mutation?await readJson(request,['/api/video/ideas/runs','/api/video/ideas/revisions'].includes(pathname)?128*1024:maxBytes):null;
+        signal.throwIfAborted();
         if(mutation&&pathname.startsWith('/api/gallery/sources'))await library.yieldBackgroundHashes();
         // Read a small before-change snapshot only for changes recorded here.
         // This preserves removed names and avoids logging no-op preferences.
@@ -235,13 +313,16 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           }
         }
         for(const service of services){
-          const previousRatingRevision=service===civitai&&method==='POST'&&pathname==='/api/civitai/content-ratings'?civitai.contentRatings().revision:null;
-          const result=await service.handle({method,path:pathname,query:url.searchParams,body:body||{}});
+          signal.throwIfAborted();
+          const result=await service.handle({method,path:pathname,query:url.searchParams,body:body||{},signal});
           if(!result)continue;
           activity.capture(describeActivityRequest(activityContext,result));
-          if(service===civitai&&method==='POST'&&pathname==='/api/civitai/settings'&&Object.hasOwn(body||{},'apiKey'))await curate.resetProviderCache();
-          if(previousRatingRevision!==null&&civitai.contentRatings().revision!==previousRatingRevision)await curate.invalidateContentRatings();
+          if(result.afterResponse){
+            response.once('finish',()=>setImmediate(()=>Promise.resolve().then(()=>result.afterResponse()).catch(()=>console.error('AWIW server action could not be completed.'))));
+            response.once('close',()=>{if(!response.writableFinished)result.abandonResponse?.();});
+          }
           if(result.file)await serveHandle(request,response,result.file);
+          else if(Buffer.isBuffer(result.buffer))servePreview(request,response,result,securityHeaders);
           else send(request,response,result.status||200,result.data??{});
           return;
         }
@@ -292,13 +373,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           send(request,response,200,hashEnrichment.getStatus());return;
         }
         if(pathname==='/api/models'&&method==='GET'){
-          const query=Object.fromEntries(['q','group','sourceId','status','base','family','metadata','sort','scope','componentKind'].map(key=>[key,url.searchParams.get(key)||undefined]).filter(([,v])=>v!==undefined));
-          for(const key of ['offset','limit']){
-            if(url.searchParams.has(key)){const n=Number(url.searchParams.get(key));if(!Number.isInteger(n)||n<0||(key==='limit'&&n<1))throw failure(400,'The page range is invalid.');query[key]=n;}
-          }
-          query.limit=Math.min(query.limit||60,120);
-          const result=await library.listModels(query);result.items=result.items.map(item=>assetProvenance.decorate(civitai.decorate(hashEnrichment.decorateModel(item))));
-          send(request,response,200,result);return;
+          const query=Object.fromEntries(['q','group','sourceId','folder','status','base','family','metadata','sort','scope','componentKind','view','offset','limit'].map(key=>[key,url.searchParams.get(key)??undefined]).filter(([,v])=>v!==undefined));
+          send(request,response,200,modelQueries.list(query));return;
         }
         const relatedImages=pathname.match(/^\/api\/models\/([^/]+)\/related-images$/);
         if(relatedImages){
@@ -314,8 +390,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         const model=pathname.match(/^\/api\/models\/([^/]+)(\/hash|\/preview)?$/);
         if(model){
           if(!model[2]&&method==='GET'){
-            const detail=await library.getModel(model[1]);if(!detail)throw failure(404,'The model could not be found.');
-            send(request,response,200,assetProvenance.decorate(civitai.decorate(hashEnrichment.decorateModel(detail))));return;
+            send(request,response,200,modelQueries.read(model[1]));return;
           }
           if(model[2]==='/hash'&&method==='POST'){
             send(request,response,202,await library.hashModel(model[1]));return;
@@ -337,32 +412,52 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       const info=await stat(path);if(!info.isFile())throw failure(404,'Not found');
       serveFile(request,response,path,info,contentTypes[extname(path).toLowerCase()]||'application/octet-stream');
     }catch(error){
-      if(request.aborted||response.destroyed||response.writableEnded)return;
+      if(signal.aborted||request.aborted||response.destroyed||response.writableEnded)return;
       if(response.headersSent){response.destroy();return;}
-      const code=error.statusCode||(['ENOENT','ENOTDIR','EACCES','EPERM'].includes(error.code)?404:500);
+      const shutdownAbort=lifecycle.closing&&(error.name==='AbortError'||error.code==='ABORT_ERR');
+      const code=error.statusCode||(shutdownAbort?503:['ENOENT','ENOTDIR','EACCES','EPERM'].includes(error.code)?404:500);
       if(code===500)console.error('AWIW request failed:',error.message);
-      const detail={message:code===500?'The request failed. Check the local server.':error.message};
+      const detail={message:shutdownAbort?'The local server is shutting down.':code===500?'The request failed. Check the local server.':error.message};
       if(code!==500&&typeof error.code==='string')detail.code=error.code;
+      if(error.committed===true)detail.committed=true;
       if(code!==500&&typeof error.sourceUrl==='string'&&/^https:\/\/huggingface\.co\//.test(error.sourceUrl))detail.sourceUrl=error.sourceUrl;
       send(request,response,code,{error:detail});
-    }
+    }finally{if(activeMutation)activeMutations--;}
+  }));
+  const httpLifecycle=createHttpLifecycle(server,httpShutdownOptions);
+  lifecycle.register('httpStop',()=>httpLifecycle.stop());
+  lifecycle.register('requestProducersStop',async()=>{
+    // Signal request-producing workers without disposing their stores. An
+    // accepted mutation still retains all dependencies until httpDrain settles.
+    activity.stopObserving();
+    const results=await Promise.allSettled([modelHub,gallery,imageEditPromptAssist,imageEditGuidance,comfy,studio,updates,civitai.sourceSync].map(service=>Promise.resolve().then(()=>service.stop?.())));
+    const errors=results.filter(result=>result.status==='rejected').map(result=>result.reason);
+    if(errors.length)throw new AggregateError(errors,'Request producers could not all be stopped.');
   });
+  lifecycle.register('httpDrain',()=>httpLifecycle.drain());
   server.requestTimeout=30000;
   server.headersTimeout=15000;
   library.reconcileSources?.();
-  return {server,activity,library,civitai,gallery,comfy,modelHub,components,prompts,promptAi,promptReferences,musicAi,radioAi,studio,modelActions,assetDeletions,assetMoves,assetProvenance,updates,curate,hashEnrichment,async close(){
-    const stopped=new Promise(resolveClose=>server.listening?server.close(resolveClose):resolveClose());
-    server.closeIdleConnections();
-    await folderPicker.close();
-    await stopped;activity.stop();await hashEnrichment.close();for(const service of services)if(service!==activity)await service.close();await library.close();activity.close();
-  }};
+  return {server,activity,settings,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,prompts,promptAi,imageEditPromptAssist,imageEditGuidance,promptReferences,musicAi,radioAi,videoIdeas,imageRemix,studio,modelActions,assetDeletions,assetMoves,assetProvenance,updates,curate,hashEnrichment,close:()=>lifecycle.close()};
+  } catch(error) { return lifecycle.rollback(error); }
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const port=Number(process.env.PORT||4173);
   if(!Number.isInteger(port)||port<0||port>65535)throw new Error('PORT must be an integer between 0 and 65535.');
-  const app=await createApp();
-  app.server.on('error',async(error)=>{console.error('AWIW WEB could not start: '+error.message);await app.close();process.exitCode=1;});
-  app.server.listen(port,'127.0.0.1',()=>{console.log('AWIW WEB: http://127.0.0.1:'+app.server.address().port);console.log('Models: local SQLite library. Press Ctrl+C to stop.');});
+  const app=await createApp({appRuntime:{requestAction:async()=>{await app.close();process.exit(0);}}});
+  app.server.on('error',async(error)=>{
+    console.error('AWIW WEB could not start: '+error.message);
+    try{await app.close();}catch(closeError){console.error('AWIW WEB cleanup failed:',closeError);}
+    process.exitCode=1;
+  });
+  app.server.listen(port,'127.0.0.1',()=>{console.log('AWIW WEB: http://127.0.0.1:'+app.server.address().port);console.log('Models: local SQLite library. Press Ctrl+C to stop.');
+    if(process.env.AWIW_PREPARE_BUILTIN!=='0')void app.comfy.prepareDefault().then(async()=>{await app.executionEnvironments.refresh();}).catch(error=>console.error('Built-in runtime preparation: '+error.message));
+  });
   let closing=false;
-  for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{if(closing)return;closing=true;await app.close();process.exit(0);});
+  for(const signal of ['SIGINT','SIGTERM'])process.on(signal,async()=>{
+    if(closing)return;closing=true;
+    let exitCode=0;
+    try{await app.close();}catch(error){console.error('AWIW WEB cleanup failed:',error);exitCode=1;}
+    process.exit(exitCode);
+  });
 }

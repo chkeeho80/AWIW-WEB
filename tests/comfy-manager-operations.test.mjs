@@ -16,7 +16,7 @@ const git = async (cwd, args) => { const result = (await exec('git', ['-c', 'cor
 const has = file => stat(file).then(() => true).catch(() => false);
 async function repoInfo(path) { try { const [head, branch, status, remote] = await Promise.all([git(path, ['rev-parse', 'HEAD']), git(path, ['branch', '--show-current']), git(path, ['status', '--porcelain=v1', '-z']), git(path, ['remote', 'get-url', 'origin'])]); return { git: true, head, branch, ...parseGitStatus(status), remote }; } catch { return { git: false }; } }
 const dependencyResult = (lines = []) => ({ captured: true, complete: true, exitCode: lines.length ? 1 : 0, signal: null, stdout: lines.length ? lines.join('\n') + '\n' : 'No broken requirements found.\n', stderr: '' });
-async function fixture(t, { run = async () => {}, check = async () => dependencyResult(), fetchImpl, inspectPackages = async () => [{ name: 'torch', version: '2.9.0+cu130' }] } = {}) {
+async function fixture(t, { run = async () => {}, check = async () => dependencyResult(), fetchImpl, persist = async () => {}, inspectPackages = async () => [{ name: 'torch', version: '2.9.0+cu130' }], applicationRecovery = false } = {}) {
   const cleanup = [];
   const temp = await mkdtemp(join(tmpdir(), 'awiw-manager-ops-')), root = join(temp, 'ComfyUI'), venv = join(root, 'venv'), seed = join(temp, 'seed');
   await mkdir(seed); await git(seed, ['init', '-b', 'main']); await git(seed, ['config', 'user.email', 'fixture@example.invalid']); await git(seed, ['config', 'user.name', 'Fixture']);
@@ -25,11 +25,12 @@ async function fixture(t, { run = async () => {}, check = async () => dependency
   await mkdir(join(root, 'custom_nodes')); await mkdir(join(venv, 'bin'), { recursive: true }); await writeFile(join(venv, 'pyvenv.cfg'), 'fixture'); await writeFile(join(venv, 'marker'), 'original');
   await mkdir(join(root, 'models')); await writeFile(join(root, 'models', 'preserve.txt'), 'original asset');
   const initial = await git(root, ['rev-parse', 'HEAD']), calls = [], env = { id: 'test', root, python: join(venv, 'bin', 'python'), url: 'http://127.0.0.1:1' };
-  const operations = createComfyManagerOperations({ git, repoInfo, repositoryUrl: () => 'https://github.com/Comfy-Org/ComfyUI.git', rootFor: async () => root, pythonFor: async () => env.python, packagePath: async (_, name) => join(root, 'custom_nodes', name), fingerprint: async file => file, treeSize: async () => ({ bytes: 100, digest: 'fixture' }), fetchImpl: fetchImpl || (async () => Response.json({ tag_name: 'v1.1.0', draft: false, prerelease: false })), runCommand: async (...args) => { calls.push(args); return args[2].at(-1) === 'check' ? check(...args) : run(...args); }, append: (job, value) => { job.output = (job.output || '') + value; }, persist: async () => {}, inspectPackages });
+  const recoveryBase = applicationRecovery ? join(temp, 'awiw-data', 'recovery', 'comfy') : join(root, 'awiw-backups');
+  const operations = createComfyManagerOperations({ git, repoInfo, repositoryUrl: () => 'https://github.com/Comfy-Org/ComfyUI.git', rootFor: async () => root, pythonFor: async () => env.python, packagePath: async (_, name) => join(root, 'custom_nodes', name), fingerprint: async file => file, treeSize: async () => ({ bytes: 100, digest: 'fixture' }), recoveryBaseFor: () => recoveryBase, fetchImpl: fetchImpl || (async () => Response.json({ tag_name: 'v1.1.0', draft: false, prerelease: false })), runCommand: async (...args) => { calls.push(args); return args[2].at(-1) === 'check' ? check(...args) : run(...args); }, append: (job, value) => { job.output = (job.output || '') + value; }, persist, inspectPackages });
   async function updateSeed(requirements = true) { await writeFile(join(seed, 'comfyui_version.py'), '__version__ = "1.1.0"'); if (requirements) await writeFile(join(seed, 'requirements.txt'), '# fixture requirements'); await git(seed, ['add', '.']); await git(seed, ['commit', '-m', 'update']); await git(seed, ['tag', 'v1.1.0']); }
   const plan = kind => ({ id: createHash('sha256').update(Math.random().toString()).digest('hex').slice(0, 16), root, kind, warnings: [], commands: [] });
   t.after(async () => { for (const close of cleanup) await close(); assert.ok(relative(tmpdir(), temp).startsWith('awiw-manager-ops-')); await rm(temp, { recursive: true, force: true }); });
-  return { temp, root, venv, seed, initial, calls, operations, env, updateSeed, plan, cleanup };
+  return { temp, root, venv, seed, initial, calls, operations, env, updateSeed, plan, cleanup, recoveryBase };
 }
 function zip(entries) {
   const table = Array.from({ length: 256 }, (_, n) => { for (let i = 0; i < 8; i++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1; return n >>> 0; });
@@ -59,6 +60,21 @@ test('official stable Core update applies requirements with runtime constraints 
   assert.equal(await readFile(join(f.root, 'models', 'preserve.txt'), 'utf8'), 'original asset'); assert.ok(await has(join(job.backup, 'environment', 'marker')));
 });
 
+test('application recovery storage restores failed Core update without creating backups in ComfyUI', async t => {
+  const f = await fixture(t, { applicationRecovery: true, run: async () => {
+    await writeFile(join(f.venv, 'marker'), 'changed by attempted update'); throw new Error('fixture dependency failure');
+  } });
+  await f.updateSeed(); const plan = f.plan('core-update'); await f.operations.review(f.env, {}, plan);
+  const job = { output: '' }; await assert.rejects(f.operations.execute(f.env, plan, job), /fixture dependency failure/);
+  assert.equal(job.recovery, 'restored'); assert.equal(plan.recoveryBase, f.recoveryBase);
+  assert.equal(job.backup, join(f.recoveryBase, 'management', plan.id));
+  assert.equal(await has(join(f.root, 'awiw-backups')), false);
+  assert.equal(await git(f.root, ['rev-parse', 'HEAD']), f.initial);
+  assert.equal(await readFile(join(f.venv, 'marker'), 'utf8'), 'original');
+  assert.equal(await readFile(join(job.backup, 'failed-environment', 'marker'), 'utf8'), 'changed by attempted update');
+  assert.equal(await readFile(join(f.root, 'models', 'preserve.txt'), 'utf8'), 'original asset');
+});
+
 test('batch node failure restores every updated source and the original Python environment', async t => {
   const f = await fixture(t, { run: async (job, python, args, cwd) => { await writeFile(join(f.venv, 'marker'), 'changed'); if (cwd.endsWith('node-b')) throw new Error('fixture dependency failure'); } });
   for (const name of ['node-a', 'node-b']) { await git(f.temp, ['clone', f.seed, join(f.root, 'custom_nodes', name)]); await writeFile(join(f.root, 'custom_nodes', name, 'personal.txt'), 'user bytes'); }
@@ -66,6 +82,76 @@ test('batch node failure restores every updated source and the original Python e
   const job = { output: '' }; await assert.rejects(f.operations.execute(f.env, plan, job), /fixture dependency failure/);
   assert.equal(job.recovery, 'restored'); assert.equal(await readFile(join(f.venv, 'marker'), 'utf8'), 'original');
   for (const name of ['node-a', 'node-b']) { assert.equal(await git(join(f.root, 'custom_nodes', name), ['rev-parse', 'HEAD']), f.initial); assert.equal(await readFile(join(f.root, 'custom_nodes', name, 'personal.txt'), 'utf8'), 'user bytes'); }
+});
+
+test('a recovery status write failure cannot skip restoring changed Core source and Python', async t => {
+  const operationError = new Error('fixture dependency failure');
+  let recoveryWriteFailed = false;
+  const job = { output: '' };
+  const f = await fixture(t, {
+    run: async () => { await writeFile(join(f.venv, 'marker'), 'changed'); throw operationError; },
+    persist: async () => { if (job.stage === 'restoring') { recoveryWriteFailed = true; throw new Error('fixture storage full'); } },
+  });
+  await f.updateSeed(); const plan = f.plan('core-update'); await f.operations.review(f.env, {}, plan);
+  await assert.rejects(f.operations.execute(f.env, plan, job), error => {
+    assert.equal(error, operationError);
+    assert.match(error.message, /fixture dependency failure/);
+    assert.match(error.message, /Recovery status could not be saved: fixture storage full/);
+    assert.doesNotMatch(error.message, /Recovery needs attention/);
+    return true;
+  });
+  assert.equal(recoveryWriteFailed, true); assert.equal(job.recovery, 'restored');
+  assert.equal(await git(f.root, ['rev-parse', 'HEAD']), f.initial);
+  assert.equal(await readFile(join(f.venv, 'marker'), 'utf8'), 'original');
+  assert.equal(await readFile(join(f.root, 'models', 'preserve.txt'), 'utf8'), 'original asset');
+  assert.equal(await readFile(join(dirname(job.environmentBackup), 'failed-environment', 'marker'), 'utf8'), 'changed');
+});
+
+test('a recovery status write failure still restores every previously changed batch source', async t => {
+  const job = { output: '' };
+  const f = await fixture(t, {
+    run: async (_job, _python, _args, cwd) => {
+      await writeFile(join(f.venv, 'marker'), 'changed');
+      if (cwd.endsWith('node-b')) throw new Error('fixture batch failure');
+    },
+    persist: async () => { if (job.stage === 'restoring') throw new Error('fixture storage full'); },
+  });
+  for (const name of ['node-a', 'node-b']) {
+    await git(f.temp, ['clone', f.seed, join(f.root, 'custom_nodes', name)]);
+    await writeFile(join(f.root, 'custom_nodes', name, 'personal.txt'), 'user bytes');
+  }
+  await f.updateSeed(); const plan = f.plan('nodes-update');
+  await f.operations.review(f.env, { names: ['node-a', 'node-b'] }, plan);
+  await assert.rejects(f.operations.execute(f.env, plan, job), /fixture batch failure.*Recovery status could not be saved/);
+  assert.equal(job.recovery, 'restored');
+  assert.equal(await readFile(join(f.venv, 'marker'), 'utf8'), 'original');
+  for (const name of ['node-a', 'node-b']) {
+    assert.equal(await git(join(f.root, 'custom_nodes', name), ['rev-parse', 'HEAD']), f.initial);
+    assert.equal(await readFile(join(f.root, 'custom_nodes', name, 'personal.txt'), 'utf8'), 'user bytes');
+  }
+});
+
+test('storage failure and a genuine source recovery conflict are both reported while Python is restored', async t => {
+  const job = { output: '' };
+  const f = await fixture(t, {
+    run: async () => {
+      await writeFile(join(f.venv, 'marker'), 'changed');
+      await writeFile(join(f.root, 'main.py'), '# new user edit');
+      throw new Error('fixture dependency failure');
+    },
+    persist: async () => { if (job.stage === 'restoring') throw new Error('fixture storage full'); },
+  });
+  await f.updateSeed(); const plan = f.plan('core-update'); await f.operations.review(f.env, {}, plan);
+  await assert.rejects(f.operations.execute(f.env, plan, job), error => {
+    assert.match(error.message, /fixture dependency failure/);
+    assert.match(error.message, /Recovery needs attention:.*Source changed outside this operation/);
+    assert.match(error.message, /Recovery status could not be saved: fixture storage full/);
+    return true;
+  });
+  assert.equal(job.recovery, 'blocked');
+  assert.equal(await readFile(join(f.venv, 'marker'), 'utf8'), 'original');
+  assert.equal(await readFile(join(f.root, 'main.py'), 'utf8'), '# new user edit');
+  assert.equal(await git(f.root, ['rev-parse', 'HEAD']), plan.targets[0].commit);
 });
 
 test('dirty or changed-after-review source cannot be overwritten and malformed batches are rejected', async t => {

@@ -1,0 +1,43 @@
+.ies-landing{display:grid;align-content:center;gap:22px;max-width:900px;width:100%;margin:auto;padding:34px 24px;min-height:380px}
+.ies-intro h2{margin:0 0 10px;font-size:22px;font-weight:650;letter-spacing:-.02em}
+.ies-intro p,.ies-original{margin:0;color:var(--muted);font-size:13px;line-height:1.7}
+.ies-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.ies-choice{display:flex;align-items:flex-start;gap:15px;padding:22px;text-align:left;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.ies-choice:hover:not(:disabled){border-color:var(--accent);background:var(--surface-2)}
+.ies-choice:focus-visible,.ies-drop:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.ies-choice:disabled{opacity:.55;cursor:wait}
+.ies-choice-icon{width:34px;height:34px;display:grid;place-items:center;flex-shrink:0;border-radius:8px;color:var(--accent);background:var(--accent-soft)}
+.ies-choice-icon .icon{width:19px;height:19px}
+.ies-choice-copy{display:grid;gap:7px;min-width:0}
+.ies-choice-copy strong{font-size:14px;font-weight:600}
+.ies-choice-copy small{font-size:12px;line-height:1.6;color:var(--muted)}
+.ies-drop{display:grid;place-items:center;gap:7px;padding:24px 16px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:12px;text-align:center;background:var(--background)}
+.ies-drop strong{color:var(--ink);font-size:13px;font-weight:500}
+.ies-drop.is-dragging{border-color:var(--accent);background:var(--accent-soft)}
+.ies-original{font-size:11px;text-align:center}
+.ies-status{min-height:18px;margin:0;font-size:12px;color:var(--muted);line-height:1.6}
+.ies-error{margin:0;font-size:12px;color:var(--danger);line-height:1.6;overflow-wrap:anywhere}
+.ies-dialog{display:flex;flex-direction:column;gap:16px;width:min(870px,calc(100vw - 40px));max-height:calc(100dvh - 48px);padding:22px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ies-dialog:not([open]){display:none}
+.ies-dialog::backdrop{background:#0009}
+.ies-dialog header{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;flex-shrink:0}
+.ies-dialog h2{margin:0 0 7px;font-size:18px}
+.ies-dialog header p{margin:0;font-size:12px;color:var(--muted);line-height:1.6}
+.ies-dialog header .button{flex-shrink:0}
+.ies-dialog input[type=search]{width:100%;min-width:0;padding:10px 12px;background:var(--background);color:var(--ink);border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13px}
+.ies-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;min-height:140px;overflow:auto;overscroll-behavior:contain;padding:2px 4px 2px 0;scrollbar-gutter:stable}
+.ies-card{display:flex;flex-direction:column;gap:7px;padding:9px;min-width:0;border:1px solid var(--line);border-radius:8px}
+.ies-thumb{display:grid;place-items:center;aspect-ratio:4/3;overflow:hidden;border-radius:5px;background:var(--surface-2);color:var(--muted)}
+.ies-thumb img{width:100%;height:100%;object-fit:contain}
+.ies-thumb .icon{width:22px;height:22px}
+.ies-card strong,.ies-folder{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ies-card strong{font-size:12px;font-weight:550}
+.ies-card small{font-size:10px;color:var(--muted);line-height:1.5}
+.ies-card .button{margin-top:auto;font-size:11px;padding:6px 8px}
+.ies-empty{grid-column:1/-1;align-self:center;padding:24px 12px;text-align:center;color:var(--muted);font-size:12px;line-height:1.7}
+.ies-dialog footer,.ies-dialog footer>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ies-dialog footer{flex-shrink:0;font-size:11px;color:var(--muted)}
+.ies-dialog .ies-error-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ies-dialog .ies-error-row[hidden]{display:none}
+@media(max-width:1080px){.ies-landing{padding:24px 18px;gap:18px;min-height:340px}.ies-choice{padding:18px}.ies-dialog{max-height:calc(100dvh - 32px);padding:18px}.ies-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.ies-landing{padding:18px 0;min-height:300px}.ies-intro h2{font-size:20px}.ies-choices{grid-template-columns:1fr;gap:12px}.ies-choice{padding:16px}.ies-drop{padding:20px 12px}.ies-dialog{width:calc(100vw - 24px);padding:16px}.ies-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ies-dialog footer{flex-wrap:wrap}}

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import {promises as fs} from 'node:fs';
 import path from 'node:path';
@@ -67,6 +68,27 @@ test('new component sources disable automatic remote sync and model source scope
   const result=await f.call('/sources',{folders:[{path:path.dirname(file),kind:'adapter'}]});assert.equal(result.sources[0].civitaiAutoSync,false);assert.equal((await f.done()).status,'complete');
   assert.equal(f.library.listModels({scope:'components'}).items[0].componentKind,'adapter');assert.equal(f.library.listSources({scope:'models'}).length,0);
   const empty=path.join(f.root,'empty');await fs.mkdir(empty);await f.library.addSource(empty);assert.equal(f.library.listSources({scope:'models'}).length,1);
+});
+
+test('component pages keep bounded file identities without transferring full inspection metadata',async t=>{
+  const f=await fixture(t),header=Buffer.from(JSON.stringify({
+    __metadata__:{'modelspec.title':'Shared VAE',description:'Inspection details '.repeat(200)},
+    weight:{dtype:'F32',shape:[1],data_offsets:[0,4]},
+  })),length=Buffer.alloc(8);length.writeBigUInt64LE(BigInt(header.length));
+  const bytes=Buffer.concat([length,header,Buffer.alloc(4)]);
+  const first=await f.file('vae/a.safetensors',bytes);await f.file('vae/b.safetensors',bytes);
+  const registered=await f.call('/sources',{folders:[{path:path.dirname(first),kind:'vae'}]});
+  assert.equal((await f.done()).status,'complete');
+  const page=await f.call('',null,{kind:'vae',sourceId:registered.sources[0].id,status:'available',sort:'name',limit:1,offset:0});
+  assert.equal(page.total,2);assert.equal(page.items.length,1);assert.equal(page.items[0].summary,true);
+  const item=page.items[0],detail=f.library.getModel(item.id);
+  assert.equal(detail.metadata.description,'Inspection details '.repeat(200));
+  assert.equal(Object.hasOwn(item,'metadata'),false);
+  for(const field of ['id','name','file','path','sourceId','componentKind','sizeBytes','availability','hash','hashStatus'])assert.deepEqual(item[field],detail[field],field);
+  assert.equal(item.path,first);assert.equal(item.hash,sha(bytes));
+  assert.equal(page.facets.kinds.find(facet=>facet.id==='vae').count,2);
+  const next=await f.call('',null,{kind:'vae',sourceId:item.sourceId,sort:'name',limit:1,offset:1});
+  assert.equal(next.items.length,1);assert.notEqual(next.items[0].id,item.id);assert.equal(next.items[0].summary,true);
 });
 
 test('pause and restart require deliberate resume, preserving progress and avoiding any implicit scan',async t=>{
@@ -198,7 +220,7 @@ test('removing missing records or a source skips obsolete automatic queue entrie
 test('HTTP Comfy registration activates Components before any settings GET and removal never resets it',async t=>{
   const root=await fs.realpath(await fs.mkdtemp(path.join(tmpdir(),'awiw-components-http-')));let app=await createApp({dataDir:root});
   t.after(async()=>{await app.close();const temporary=await fs.realpath(tmpdir());assert.ok(root.startsWith(temporary+path.sep));await fs.rm(root,{recursive:true,force:true});});
-  await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+app.server.address().port;
+  await listenForFetch(app.server);const base='http://127.0.0.1:'+app.server.address().port;
   const request=async(route,method='GET',body)=>{const response=await fetch(base+route,{method,headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:body?JSON.stringify(body):undefined});return{status:response.status,data:await response.json()};};
   const added=await request('/api/comfy/environments','POST',{name:'Registered only',url:'http://127.0.0.1:18189'});assert.equal(added.status,201);
   assert.equal((await request('/api/comfy/environments/'+added.data.id,'DELETE')).status,200);

@@ -1,0 +1,156 @@
+const internalErrors = new WeakSet();
+const fail = (statusCode, message) => { const error = Object.assign(new Error(message), { statusCode }); internalErrors.add(error); return error; };
+const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+  && !types.isProxy(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+const fields = value => {
+  if (!plain(value)) throw fail(400, 'Use plain request objects.');
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  if (Reflect.ownKeys(descriptors).some(key => typeof key !== 'string')
+    || Object.values(descriptors).some(field => field.get || field.set || !field.enumerable)) throw fail(400, 'Use plain JSON fields.');
+  return descriptors;
+};
+
+function jsonBody(body) {
+  let bytes = 0, values = 0;
+  const ancestors = new Set(), limit = 3_500_000;
+  const string = value => {
+    if (value.length > limit - bytes) throw fail(413, 'The request body exceeds the byte limit.');
+    const encoded = JSON.stringify(value); bytes += Buffer.byteLength(encoded); return encoded;
+  };
+  const visit = (value, depth = 0) => {
+    if (depth > 64 || ++values > 200_000) throw fail(400, 'The JSON request structure is too large.');
+    let text;
+    if (value === null || typeof value === 'boolean' || typeof value === 'number') {
+      if (typeof value === 'number' && !Number.isFinite(value)) throw fail(400, 'Use finite JSON numbers.');
+      text = JSON.stringify(value); bytes += text.length;
+    } else if (typeof value === 'string') text = string(value);
+    else {
+      if (types.isProxy(value)) throw fail(400, 'Use plain JSON values.');
+      if (ancestors.has(value)) throw fail(400, 'Circular JSON values are not supported.');
+      const array = Array.isArray(value), descriptors = array ? Object.getOwnPropertyDescriptors(value) : fields(value);
+      if (array && (Reflect.ownKeys(descriptors).some(key => typeof key !== 'string' || key !== 'length' && !/^(0|[1-9]\d*)$/.test(key))
+        || Object.keys(descriptors).length !== value.length + 1 || Object.values(descriptors).some(field => field.get || field.set))) throw fail(400, 'Use dense JSON arrays.');
+      ancestors.add(value); bytes += 2;
+      const entries = Object.entries(descriptors).filter(([key]) => !array || key !== 'length'), output = [];
+      for (const [key, field] of entries) {
+        if (!field.enumerable) throw fail(400, 'Use plain JSON fields.');
+        if (output.length) bytes++;
+        const prefix = array ? '' : string(key) + ':';
+        if (!array) bytes++;
+        output.push(prefix + visit(field.value, depth + 1));
+      }
+      ancestors.delete(value); text = (array ? '[' : '{') + output.join(',') + (array ? ']' : '}');
+    }
+    if (bytes > limit) throw fail(413, 'The request body exceeds the byte limit.');
+    return text;
+  };
+  return visit(body);
+}
+
+function safePath(value) {
+  if (typeof value !== 'string' || value.length > 8192 || /[?#\s]/.test(value) || /%(?![\da-f]{2})/i.test(value)
+    || value.includes(':') && /[a-z][a-z\d+.-]*:/i.test(value)) throw fail(400, 'Use a supported API request path.');
+  let decoded = value;
+  const check = text => {
+    if (/[\\\u0000-\u001f\u007f]/.test(text) || /[a-z][a-z\d+.-]*:/i.test(text)
+      && /:\/\//.test(text) || /(?:^|\/)\.{1,2}(?:\/|$)/.test(text) || /%(?:2f|5c)/i.test(text)) throw fail(400, 'Use a supported API request path.');
+  };
+  for (let index = 0; index < 4; index++) {
+    check(decoded);
+    if (!/%[\da-f]{2}/i.test(decoded)) break;
+    try { const next = decodeURIComponent(decoded); if (next === decoded) break; decoded = next; }
+    catch { throw fail(400, 'Use valid API path encoding.'); }
+    if (index === 3 && /%[\da-f]{2}/i.test(decoded)) throw fail(400, 'Use simple API path encoding.');
+  }
+  check(decoded);
+}
+
+export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl = fetch, timeoutMs = 30000, maxResponseBytes = 1_000_000 } = {}) {
+  if (typeof url !== 'string' || !/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?\/?$/i.test(url)) throw fail(400, 'Use an HTTP loopback AWIW server address.');
+  let base;
+  try { base = new URL(url); } catch { throw fail(400, 'Use an HTTP loopback AWIW server address.'); }
+  if (base.hostname === 'localhost') base.hostname = '127.0.0.1';
+  if (base.port === '0' || typeof fetchImpl !== 'function' || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000
+    || !Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1 || maxResponseBytes > 32_000_000) throw fail(400, 'Use supported HTTP client limits.');
+  const controllers = new Set(), pending = new Set();
+  let closed = false, closePromise;
+  const run = async (request, options) => {
+    if (closed) throw fail(503, 'The AWIW client is closed.');
+    const requestFields = fields(request), optionFields = fields(options);
+    if (Object.keys(requestFields).some(key => !['method', 'path', 'query', 'body'].includes(key))
+      || Object.keys(optionFields).some(key => key !== 'signal')) throw fail(400, 'Use supported API request fields.');
+    const signal = optionFields.signal?.value;
+    if (signal !== undefined && !(signal instanceof AbortSignal)) throw fail(400, 'Use a valid cancellation signal.');
+    if (signal?.aborted) throw fail(499, 'The AWIW request was cancelled.');
+    const method = requestFields.method?.value ?? 'GET', path = requestFields.path?.value;
+    if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method) || typeof path !== 'string' || !path.startsWith('/api/')) throw fail(400, 'Use a supported API request.');
+    safePath(path);
+    const target = new URL(path, base);
+    if (target.origin !== base.origin || !target.pathname.startsWith('/api/')) throw fail(400, 'Use a supported API request.');
+    if (requestFields.query?.value !== undefined) for (const [key, field] of Object.entries(fields(requestFields.query.value))) {
+      const value = field.value;
+      if (typeof value !== 'string' && typeof value !== 'boolean' && (typeof value !== 'number' || !Number.isFinite(value))) throw fail(400, 'Use primitive API query values.');
+      if (key.length > 8192 || String(value).length > 8192 || /[\u0000-\u001f\u007f]/.test(key + String(value))) throw fail(400, 'Use a supported API query.');
+      target.searchParams.set(key, String(value));
+      if (target.href.length > 8192) throw fail(400, 'The API request URL is too long.');
+    }
+    if (target.href.length > 8192) throw fail(400, 'The API request URL is too long.');
+    const body = requestFields.body?.value === undefined ? undefined : jsonBody(requestFields.body.value);
+    if (body !== undefined && method === 'GET') throw fail(400, 'GET requests cannot contain a body.');
+    const controller = new AbortController(); controllers.add(controller);
+    const abort = (status, message) => { if (!controller.signal.aborted) controller.abort(fail(status, message)); };
+    const callerAbort = () => abort(499, 'The AWIW request was cancelled.');
+    signal?.addEventListener('abort', callerAbort, { once: true });
+    const timer = setTimeout(() => abort(504, 'The AWIW request timed out.'), timeoutMs);
+    let rejectAbort;
+    const cancelled = new Promise((_, reject) => { rejectAbort = () => reject(controller.signal.reason); controller.signal.addEventListener('abort', rejectAbort, { once: true }); });
+    const race = promise => Promise.race([promise, cancelled]);
+    const discard = stream => { try { Promise.resolve(stream?.cancel()).catch(() => {}); } catch {} };
+    let response, reader;
+    try {
+      if (signal?.aborted) callerAbort();
+      const fetching = Promise.resolve().then(() => {
+        if (controller.signal.aborted) throw controller.signal.reason;
+        return fetchImpl(target.href, { method, redirect: 'manual', signal: controller.signal,
+          headers: { Accept: 'application/json', 'x-awiw-request': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body }) });
+      }).then(value => { if (controller.signal.aborted) discard(value?.body); return value; });
+      response = await race(fetching);
+      if (response.redirected || response.status >= 300 && response.status < 400) throw fail(502, 'AWIW redirects are not supported.');
+      if (!response.ok) throw fail(Number.isInteger(response.status) && response.status >= 400 && response.status <= 599 ? response.status : 502, 'The AWIW API request failed.');
+      if (!/^application\/(?:[a-z\d.+-]+\+)?json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')) throw fail(502, 'The AWIW API did not return JSON.');
+      const length = response.headers.get('content-length');
+      if (length !== null && (!/^\d+$/.test(length) || Number(length) > maxResponseBytes)) throw fail(502, 'The AWIW JSON response exceeds the byte limit.');
+      if (!response.body?.getReader) throw fail(502, 'The AWIW API returned an empty JSON response.');
+      reader = response.body.getReader();
+      const chunks = []; let bytes = 0;
+      for (;;) {
+        const item = await race(reader.read()); if (item.done) break;
+        if (!(item.value instanceof Uint8Array) || (bytes += item.value.byteLength) > maxResponseBytes) throw fail(502, 'The AWIW JSON response exceeds the byte limit.');
+        chunks.push(item.value);
+      }
+      try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, bytes))); }
+      catch { throw fail(502, 'The AWIW API returned invalid JSON.'); }
+    } catch (error) {
+      if (controller.signal.aborted) throw controller.signal.reason;
+      if (internalErrors.has(error)) throw error;
+      throw fail(502, 'The AWIW server could not be reached.');
+    } finally {
+      if (reader) { discard(reader); try { reader.releaseLock(); } catch {} }
+      else discard(response?.body);
+      clearTimeout(timer); signal?.removeEventListener('abort', callerAbort);
+      controller.signal.removeEventListener('abort', rejectAbort); controllers.delete(controller);
+    }
+  };
+  return Object.freeze({
+    request(request, options = {}) {
+      const call = run(request, options); pending.add(call);
+      call.finally(() => pending.delete(call)).catch(() => {}); return call;
+    },
+    close() {
+      if (closePromise) return closePromise;
+      closed = true; for (const controller of controllers) controller.abort(fail(503, 'The AWIW client is closed.'));
+      closePromise = Promise.allSettled([...pending]).then(() => undefined); return closePromise;
+    },
+  });
+}
+import { types } from 'node:util';

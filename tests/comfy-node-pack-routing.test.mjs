@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile, readdir, rm, realpath } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, relative, isAbsolute } from 'node:path';
+import { createServer } from 'node:net';
+import { createComfyService } from '../backend/comfy.mjs';
+
+test('Comfy router shares node-pack disk facts while preserving private UI detail and strict MCP inputs', async t => {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'awiw-node-pack-routing-')));
+  const root = join(base, 'ComfyUI'), dataDir = join(base, 'data');
+  await mkdir(root); await mkdir(dataDir);
+  await writeFile(join(root, 'main.py'), 'raise RuntimeError("never execute")');
+  await writeFile(join(root, 'folder_paths.py'), 'raise RuntimeError("never import")');
+  const listener = createServer();
+  await new Promise(done => listener.listen(0, '127.0.0.1', done));
+  const port = listener.address().port; await new Promise(done => listener.close(done));
+  const service = await createComfyService({ dataDir });
+  t.after(async () => {
+    await service.close();
+    const child = relative(await realpath(tmpdir()), await realpath(base));
+    assert.ok(child && !child.startsWith('..') && !isAbsolute(child));
+    await rm(base, { recursive: true, force: true });
+  });
+  const item = (await service.environments.save({ name: 'Routing fixture', root, url: `http://127.0.0.1:${port}/` })).item;
+  const path = `/api/comfy/environments/${item.id}/node-pack`;
+  const call = (suffix, method = 'GET', body = {}, query = new URLSearchParams()) => service.handle({ path: path + suffix, method, body, query });
+  const browser = (await call('')).data, summary = (await call('/mcp')).data;
+  assert.equal(browser.state, 'missing'); assert.equal(browser.runtime, 'stopped');
+  assert.equal(browser.canInstall, true); assert.equal(summary.canInstall, true);
+  assert.equal(summary.environmentId, item.id); assert.equal(summary.state, browser.state);
+  assert.equal(summary.bundleVersion, browser.bundleVersion);
+  assert.equal(browser.targetPath, join(root, 'custom_nodes', 'Anythingwhatiwant'));
+  assert.equal(JSON.stringify(summary).includes(base), false);
+  assert.doesNotMatch(JSON.stringify(summary), /targetPath|reason|backupPath|preservedFiles/);
+  assert.deepEqual(summary.issueCodes, ['nodes-missing']);
+  const status = code => error => error.statusCode === code;
+  await assert.rejects(call('/mcp', 'GET', {}, new URLSearchParams({ targetPath: root })), status(400));
+  await assert.rejects(call('/mcp/install', 'POST', { root }), status(400));
+  await assert.rejects(call('/mcp/update/preview', 'POST', { overwrite: true }), status(400));
+  await assert.rejects(call('/mcp/update', 'POST', { reviewId: '../private' }), status(400));
+  await assert.rejects(call('/mcp/install', 'GET'), status(405));
+  await assert.rejects(call('/mcp/update/preview', 'POST'), status(409));
+  assert.deepEqual((await readdir(root)).sort(), ['folder_paths.py', 'main.py']);
+});

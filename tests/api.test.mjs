@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -15,7 +16,7 @@ async function setup(t) {
   const temp=await mkdtemp(join(tmpdir(),'awiw-api-'));
   const source=join(temp,'models','loras'),dataDir=join(temp,'data');await mkdir(source,{recursive:true});
   let app,url;
-  async function start(){app=await createApp({dataDir});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));url='http://127.0.0.1:'+app.server.address().port;}
+  async function start(){app=await createApp({dataDir});await listenForFetch(app.server);url='http://127.0.0.1:'+app.server.address().port;}
   await start();
   t.after(async()=>{await app.close();const target=resolve(temp);assert.ok(target.startsWith(resolve(tmpdir())+sep));assert.ok(target.includes('awiw-api-'));await rm(target,{recursive:true,force:true});});
   return {source,temp,dataDir,get url(){return url;},async restart(){await app.close();await start();}};

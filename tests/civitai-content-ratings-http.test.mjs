@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -11,7 +12,7 @@ test('one HTTP preference scopes Search and Curate, invalidates jobs and preserv
   const version={id:11,modelId:10,name:'Fixture v1',files:[],images};
   const model={id:10,name:'Fixture model',type:'LORA',creator:{username:'fixture'},modelVersions:[version]};
   const app=await createApp({dataDir,civitaiOptions:{fetchImpl:async raw=>{const url=new URL(raw);calls.push(url);return Response.json(url.pathname==='/api/v1/models'?{items:[model],metadata:{}}:url.pathname==='/api/v1/model-versions/11'?version:url.pathname==='/api/v1/images'?{items:images,metadata:{}}:{});}}});
-  await new Promise(done=>app.server.listen(0,'127.0.0.1',done));
+  await listenForFetch(app.server);
   t.after(async()=>{await app.close();const target=resolve(dataDir);assert.ok(target.startsWith(resolve(tmpdir())+sep)&&target.split(sep).at(-1).startsWith('awiw-ratings-http-'));await rm(target,{recursive:true,force:true});});
   const base='http://127.0.0.1:'+app.server.address().port+'/api/civitai/';
   async function request(path,body,guard=true){const response=await fetch(base+path,{...(body?{method:'POST',headers:{'Content-Type':'application/json',...(guard?{'X-AWIW-Request':'1'}:{})},body:JSON.stringify(body)}:{})});return {status:response.status,data:await response.json()};}

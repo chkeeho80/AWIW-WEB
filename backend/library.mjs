@@ -6,19 +6,26 @@ import sharp from 'sharp';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { inspectModel, MODEL_EXTENSIONS } from './metadata.mjs';
 import { computeModelHashes, HASH_PROFILE_VERSION, SHA256_PROFILE_VERSION } from './model-hashing.mjs';
-import { classifyModelFamily, effectiveModelFamily, FAMILY_ORDER } from '../src/model-families.js';
+import { classifyModelFamily, effectiveModelFamily } from '../src/model-families.js';
 import { classifyComponent, COMPONENT_KINDS } from './component-kinds.mjs';
+import { initializeLibrarySchema } from './library-schema.mjs';
+import { createLibraryQueries } from './library-queries.mjs';
 
-const GROUPS = [['checkpoints', 'Checkpoints'], ['diffusion', 'Diffusion'], ['loras', 'LoRAs'], ['other', 'Other']];
-const STATUSES = [['available', 'Available'], ['missing', 'Missing local file'], ['unverified', 'Unverified']];
 const PREVIEWS = [['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp']];
-const availabilitySql = "CASE WHEN s.status IN ('ready','scanning','paused') THEN m.availability ELSE 'unverified' END";
 const keyPath = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 const inside = (root, file) => { const relative = path.relative(keyPath(root), keyPath(file)); return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative)); };
 const error = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const signature = stat => [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].map(String).join(':');
 const identity = stat => [stat.dev, stat.ino].map(String).join(':');
 const safeJson = (value, fallback) => { try { return JSON.parse(value); } catch { return fallback; } };
+
+function closeFailedInitialization(db, cause) {
+  try { db.close(); }
+  catch (cleanup) {
+    throw new AggregateError([cause, cleanup], 'The model library failed to initialize and close its database.', { cause });
+  }
+  throw cause;
+}
 
 export async function createLibrary({ dataDir, onActivity = () => {} }) {
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(event);}catch{ /* Logging cannot block the operation. */ }};
@@ -27,132 +34,12 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
   const previewCacheDir = path.join(dataDir, 'model-previews');
   await fs.mkdir(previewCacheDir, { recursive: true });
   const db = new DatabaseSync(path.join(dataDir, 'library.sqlite3'));
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA foreign_keys = ON;
-    PRAGMA busy_timeout = 5000;
-    CREATE TABLE IF NOT EXISTS sources (
-      id TEXT PRIMARY KEY, path TEXT NOT NULL, path_key TEXT NOT NULL UNIQUE,
-      name TEXT NOT NULL, identity TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'idle',
-      error TEXT NOT NULL DEFAULT '', last_scan_at TEXT, scan TEXT
-    );
-    CREATE TABLE IF NOT EXISTS models (
-      id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
-      relative_path TEXT NOT NULL, relative_key TEXT NOT NULL, name TEXT NOT NULL,
-      file TEXT NOT NULL, folder TEXT NOT NULL, extension TEXT NOT NULL,
-      size_bytes INTEGER NOT NULL, modified_at TEXT NOT NULL, signature TEXT NOT NULL,
-      group_id TEXT NOT NULL, kind TEXT NOT NULL, base TEXT NOT NULL, format TEXT NOT NULL,
-      metadata TEXT NOT NULL DEFAULT '{}', trigger_words TEXT NOT NULL DEFAULT '[]',
-      metadata_error TEXT NOT NULL DEFAULT '', availability TEXT NOT NULL DEFAULT 'available',
-      hash TEXT NOT NULL DEFAULT '', hash_status TEXT NOT NULL DEFAULT 'idle', hash_error TEXT NOT NULL DEFAULT '',
-      preview_relative TEXT, preview_mime TEXT, seen_token TEXT NOT NULL,
-      UNIQUE(source_id, relative_key)
-    );
-    CREATE INDEX IF NOT EXISTS models_source ON models(source_id);
-    CREATE INDEX IF NOT EXISTS models_verified_sha256 ON models(hash) WHERE hash<>'';
-    CREATE INDEX IF NOT EXISTS models_file_size ON models(size_bytes);
-    CREATE INDEX IF NOT EXISTS models_group ON models(group_id);
-    CREATE TABLE IF NOT EXISTS model_action_commits(operation_id TEXT PRIMARY KEY, model_id TEXT NOT NULL, action TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS model_action_snapshots(model_id TEXT PRIMARY KEY, data TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS model_deletion_receipts(operation_id TEXT PRIMARY KEY, model_id TEXT NOT NULL, delete_metadata INTEGER NOT NULL, result TEXT NOT NULL, signature TEXT NOT NULL DEFAULT '');
-    UPDATE sources SET status = 'paused', error = 'The previous scan was interrupted. It will continue in the background.', scan = NULL WHERE status = 'scanning';
-    UPDATE sources SET status = 'error', error = 'A previous file hash was interrupted. Scan this folder again.', scan = NULL
-      WHERE id IN (SELECT source_id FROM models WHERE hash_status = 'hashing');
-    UPDATE models SET hash_status = 'error', hash = '', hash_error = 'The previous hash was interrupted.', availability = 'unverified' WHERE hash_status = 'hashing';
-  `);
-  // Additive migration: preserve existing source/model IDs and the SHA-256 cache.
-  const columns = new Set(db.prepare('PRAGMA table_info(models)').all().map(column => column.name));
-  db.exec('BEGIN');
   try {
-    const deletionColumns=new Set(db.prepare('PRAGMA table_info(model_deletion_receipts)').all().map(column=>column.name));
-    if(!deletionColumns.has('signature'))db.exec("ALTER TABLE model_deletion_receipts ADD COLUMN signature TEXT NOT NULL DEFAULT ''");
-    db.exec('CREATE INDEX IF NOT EXISTS model_deletion_retained_revision ON model_deletion_receipts(model_id,signature,delete_metadata)');
-    if (!columns.has('metadata_details')) db.exec("ALTER TABLE models ADD COLUMN metadata_details TEXT NOT NULL DEFAULT '{}'");
-    if (!columns.has('hashes')) db.exec("ALTER TABLE models ADD COLUMN hashes TEXT NOT NULL DEFAULT '[]'");
-    if (!columns.has('hash_profile_version')) db.exec('ALTER TABLE models ADD COLUMN hash_profile_version INTEGER NOT NULL DEFAULT 0');
-    if (!columns.has('dependency_signature')) db.exec("ALTER TABLE models ADD COLUMN dependency_signature TEXT NOT NULL DEFAULT ''");
-    if (!columns.has('metadata_revision')) db.exec('ALTER TABLE models ADD COLUMN metadata_revision INTEGER NOT NULL DEFAULT 0');
-    if (!columns.has('preview_cache')) db.exec("ALTER TABLE models ADD COLUMN preview_cache TEXT NOT NULL DEFAULT ''");
-    if (!columns.has('component_kind')) {
-      db.exec("ALTER TABLE models ADD COLUMN component_kind TEXT NOT NULL DEFAULT ''");
-      const write=db.prepare('UPDATE models SET component_kind=? WHERE id=?');
-      for(const row of db.prepare('SELECT m.id,m.kind,m.group_id,m.relative_path,s.path FROM models m JOIN sources s ON s.id=m.source_id').all())write.run(classifyComponent({kind:row.kind,group:row.group_id,path:path.join(row.path,row.relative_path)}),row.id);
-    }
-    db.exec('CREATE INDEX IF NOT EXISTS models_component_kind ON models(component_kind); CREATE TABLE IF NOT EXISTS component_roots(source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,path TEXT NOT NULL,path_key TEXT NOT NULL UNIQUE,kind TEXT NOT NULL);');
-    const sourceColumns = new Set(db.prepare('PRAGMA table_info(sources)').all().map(column => column.name));
-    if (!sourceColumns.has('progress')) db.exec('ALTER TABLE sources ADD COLUMN progress TEXT');
-    if (!sourceColumns.has('user_paused')) db.exec('ALTER TABLE sources ADD COLUMN user_paused INTEGER NOT NULL DEFAULT 0');
-    if (!sourceColumns.has('civitai_auto')) db.exec('ALTER TABLE sources ADD COLUMN civitai_auto INTEGER NOT NULL DEFAULT 0');
-    for (const row of db.prepare("SELECT id,progress FROM sources WHERE status='paused' AND progress IS NOT NULL").all()) {
-      const progress=safeJson(row.progress,null);
-      if(progress?.status==='running')db.prepare('UPDATE sources SET progress=? WHERE id=?').run(JSON.stringify({...progress,status:'paused',updatedAt:new Date().toISOString()}),row.id);
-    }
-    if (!columns.has('family')) {
-      db.exec("ALTER TABLE models ADD COLUMN family TEXT NOT NULL DEFAULT 'OTHER'");
-      // Backfill only indexed paths and cached metadata. No original assets are opened.
-      const writeFamily = db.prepare('UPDATE models SET family=?, metadata_details=? WHERE id=?');
-      for (const row of db.prepare('SELECT m.*, s.path AS source_path FROM models m JOIN sources s ON s.id=m.source_id').all()) {
-        const detail = safeJson(row.metadata_details, {});
-        const classification = classifyModelFamily({group:row.group_id, path:path.join(row.source_path, row.relative_path), sourceRoot:row.source_path,
-          base:row.base, metadata:safeJson(row.metadata, {}), ...detail});
-        writeFamily.run(classification.family, JSON.stringify({...detail, familySource:classification.familySource, familyEvidence:classification.familyEvidence}), row.id);
-      }
-    }
-    db.exec('CREATE INDEX IF NOT EXISTS models_family ON models(group_id, family)');
-    db.exec('CREATE TABLE IF NOT EXISTS library_migrations(name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
-    if (!db.prepare('SELECT 1 FROM library_migrations WHERE name=?').get('qwen-image-21-family-v1')) {
-      // New family vocabulary must also reach already indexed assets. Use only
-      // their cached evidence, preserving explicit classifications and folder priority.
-      const writeFamily = db.prepare('UPDATE models SET family=?, metadata_details=? WHERE id=?');
-      for (const row of db.prepare("SELECT m.*,s.path AS source_path FROM models m JOIN sources s ON s.id=m.source_id WHERE m.family IN ('QWEN','OTHER') AND m.group_id IN ('diffusion','loras')").all()) {
-        const detail = safeJson(row.metadata_details, {});
-        if (['manual', 'user'].includes(detail.familySource)) continue;
-        const classification = classifyModelFamily({group:row.group_id, path:path.join(row.source_path,row.relative_path), sourceRoot:row.source_path,
-          base:row.base, metadata:safeJson(row.metadata,{}), ...detail});
-        if (classification.family !== 'QWEN21') continue;
-        writeFamily.run('QWEN21',JSON.stringify({...detail,familySource:classification.familySource,familyEvidence:classification.familyEvidence}),row.id);
-      }
-      db.prepare('INSERT INTO library_migrations(name,applied_at) VALUES(?,?)').run('qwen-image-21-family-v1',new Date().toISOString());
-    }
-    db.exec("UPDATE models SET hash_profile_version=1 WHERE hash_status='ready' AND hash<>'' AND hash_profile_version=0");
-    db.exec("UPDATE models SET hashes='[]', hash_profile_version=0 WHERE hash_status='error' AND hash_error='The previous hash was interrupted.'");
-    db.exec('PRAGMA user_version=4');
-    db.exec('COMMIT');
-  } catch (cause) { db.exec('ROLLBACK'); db.close(); throw cause; }
+    initializeLibrarySchema(db);
+  } catch (cause) {
+    closeFailedInitialization(db, cause);
+  }
   const tasks = new Map();
-  // Only the provider's cached match index is joined here; filtering never opens
-  // original models or fetches remote metadata, and runs before LIMIT/OFFSET.
-  let civitaiMetadataAttached = false, provenanceMetadataAttached = false;
-  db.function('awiw_model_revision', { deterministic: true }, (id, sourcePath, relativePath, size, modifiedAt, hash) =>
-    [id, path.join(sourcePath, relativePath), size, modifiedAt, hash].join('|'));
-  db.function('awiw_model_family', { deterministic: true }, (group, family, base) => effectiveModelFamily({group, family}, base).family);
-  const matchDataSql = "CASE WHEN json_valid(cm.data) THEN cm.data ELSE '{}' END";
-  function civitaiFamilyBaseSql() {
-    if (!civitaiMetadataAttached) return 'NULL';
-    return `CASE WHEN m.family='OTHER' AND (${availabilitySql})='available'
-      AND cm.revision=awiw_model_revision(m.id,s.path,m.relative_path,m.size_bytes,m.modified_at,m.hash)
-      AND json_type(${matchDataSql}, '$.version')='object'
-      AND json_extract(${matchDataSql}, '$.status') IN ('matched','unavailable')
-      THEN json_extract(${matchDataSql}, '$.version.baseModel') ELSE NULL END`;
-  }
-  const modelFamilySql = () => civitaiMetadataAttached ? `CASE WHEN m.family='OTHER' THEN awiw_model_family(m.group_id,m.family,${civitaiFamilyBaseSql()}) ELSE m.family END` : 'm.family';
-  const modelsFromSql = () => 'FROM models m JOIN sources s ON s.id=m.source_id' +
-    (civitaiMetadataAttached ? ' LEFT JOIN civitai_metadata.matches cm ON cm.asset_id=m.id' : '');
-  function attachCivitaiMetadata() {
-    if (civitaiMetadataAttached) return;
-    db.prepare('ATTACH DATABASE ? AS civitai_metadata').run(path.join(dataDir, 'civitai.sqlite3'));
-    civitaiMetadataAttached = true;
-  }
-  function attachProvenanceMetadata() {
-    if (provenanceMetadataAttached) return;
-    db.prepare('ATTACH DATABASE ? AS provenance_metadata').run(path.join(dataDir, 'asset-provenance.sqlite3'));
-    provenanceMetadataAttached = true;
-  }
-  const verifiedProvenanceSql = () => provenanceMetadataAttached ? `m.hash_status='ready' AND (${availabilitySql})='available' AND EXISTS (
-    SELECT 1 FROM provenance_metadata.sources ps WHERE ps.sha256=lower(m.hash) AND ps.hidden=0
-      AND json_valid(ps.data) AND json_extract(ps.data,'$.verified')=1
-      AND length(trim(COALESCE(json_extract(ps.data,'$.metadata.name'),'')))>0
-  )` : '0';
   const subscribers = new Set();
   const emit = (type, sourceId, detail={}) => { for (const listener of subscribers) { try { listener({type, sourceId, ...detail}); } catch {} } };
   const subscribe = listener => { subscribers.add(listener); return () => subscribers.delete(listener); };
@@ -192,7 +79,16 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     previewRevision: row.preview_cache || (row.dependency_signature ? createHash('sha256').update(row.dependency_signature).digest('hex').slice(0,16) : row.modified_at),
     hasCachedPreview: Boolean(row.preview_cache),
     hasPreview: Boolean(row.preview_cache || row.preview_relative) && row.availability !== 'missing', sourceStatus: row.source_status });
-  const rawModel = id => db.prepare(`SELECT m.*, s.path AS source_path, s.status AS source_status, ${civitaiFamilyBaseSql()} AS civitai_family_base ${modelsFromSql()} WHERE m.id = ?`).get(id);
+  let queries;
+  try {
+    queries = createLibraryQueries({ db, dataDir, ensureOpen, toModel: modelDto });
+  } catch (cause) {
+    closeFailedInitialization(db, cause);
+  }
+  const {
+    attachCivitaiMetadata, attachProvenanceMetadata, rawModel, getModel,
+    listModels, listResourceModels, findModelsBySha256, findModelIdentityCandidates,
+  } = queries;
 
   async function validateRoot(source) {
     let stat, resolved;
@@ -271,10 +167,13 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
   }
   function listSources({scope='all'}={}) {
     ensureOpen();if(!['all','models','components'].includes(scope))throw error(400,'Unknown source scope.');
+    const componentOnly=new Set(db.prepare('SELECT path_key FROM component_roots').all().map(row=>row.path_key));
+    const modifiedScope=scope==='models'?" AND component_kind=''":scope==='components'?" AND component_kind<>''":'';
+    const modified=db.prepare(`SELECT MAX(NULLIF(modified_at,'')) AS latestModified, MIN(NULLIF(modified_at,'')) AS oldestModified FROM models WHERE source_id=?${modifiedScope}`);
     return db.prepare('SELECT * FROM sources ORDER BY name, path').all().map(sourceDto).map(source=>{
       const componentCount=db.prepare("SELECT COUNT(*) AS count FROM models WHERE source_id=? AND component_kind<>''").get(source.id).count,totalCount=source.modelCount;
-      return{...source,componentCount,totalCount,modelCount:scope==='models'?totalCount-componentCount:scope==='components'?componentCount:totalCount};
-    }).filter(source=>scope==='all'||(scope==='models'?source.modelCount>0||source.totalCount===0:source.componentCount>0));
+      return{...source,...modified.get(source.id),componentCount,totalCount,modelCount:scope==='models'?totalCount-componentCount:scope==='components'?componentCount:totalCount};
+    }).filter(source=>scope==='all'||(scope==='models'?source.modelCount>0||source.totalCount===0&&!componentOnly.has(keyPath(source.path)):source.componentCount>0));
   }
   function setSourceAutoSync(id, enabled) {
     ensureOpen(); requireSource(id);
@@ -465,7 +364,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     for(const row of db.prepare('SELECT id FROM models WHERE source_id=?').all(id))hashEnrichments.delete(row.id);
     const removedSource=sourceDto(requireSource(id));
     db.prepare('DELETE FROM sources WHERE id=?').run(id);
-    emit('source-removed', id); onActivity({kind:'source',sourceKind:'models',action:'removed',data:removedSource});
+    emit('source-removed', id, {path:removedSource.path}); onActivity({kind:'source',sourceKind:'models',action:'removed',data:removedSource});
     return true;
   }
   async function removeModelRecord(id, { assertRemovable = () => {} } = {}) {
@@ -515,104 +414,6 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
       return { removed: true, id };
     } finally { release(); }
   }
-  function listModels({ q = '', group = 'all', sourceId = 'all', status = 'all', base = 'all', family = 'all', metadata = 'all', sort = 'recent', scope='all', componentKind='all', offset = 0, limit = 60 } = {}) {
-    ensureOpen();
-    if (![q, group, sourceId, status, base, family, metadata, sort].every(value => typeof value === 'string')) throw error(400, 'Model filters must be strings.');
-    if (!Number.isInteger(Number(offset)) || Number(offset) < 0 || !Number.isInteger(Number(limit)) || Number(limit) < 1 || Number(limit) > 500) throw error(400, 'Invalid model page.');
-    if (!['all', ...GROUPS.map(([id]) => id)].includes(group) || !['all', ...STATUSES.map(([id]) => id)].includes(status)) throw error(400, 'Unknown model filter.');
-    if (!['all', 'synced', 'missing'].includes(metadata)) throw error(400, 'Unknown model metadata filter.');
-    if(!['all','models','components'].includes(scope)||!['all',...COMPONENT_KINDS.map(([id])=>id)].includes(componentKind))throw error(400,'Unknown component scope or kind.');
-    family = family.toUpperCase();
-    if (family !== 'ALL' && !Object.values(FAMILY_ORDER).flat().includes(family)) throw error(400, 'Unknown model family.');
-    const ordering = { recent: 'm.modified_at DESC, m.id', oldest: 'm.modified_at ASC, m.id', name: 'm.name COLLATE NOCASE, m.id', 'name-desc': 'm.name COLLATE NOCASE DESC, m.id' }[sort];
-    if (!ordering) throw error(400, 'Unknown model ordering.');
-    const clauses = [], params = [], effectiveFamily = modelFamilySql();
-    if(scope==='models')clauses.push("m.component_kind=''");
-    if(scope==='components')clauses.push("m.component_kind<>''");
-    if (sourceId !== 'all') { clauses.push('m.source_id=?'); params.push(sourceId); }
-    if (q.trim()) {
-      const localSearch = `instr(lower(m.name || ' ' || m.file || ' ' || m.folder || ' ' || m.base || ' ' || ${effectiveFamily}), lower(?)) > 0`;
-      // Search the same retained, current-file titles exposed by Civitai's
-      // decorate(), before counting and paging the library results.
-      const civitaiSearch = civitaiMetadataAttached ? `(${availabilitySql})='available'
-        AND cm.revision=awiw_model_revision(m.id,s.path,m.relative_path,m.size_bytes,m.modified_at,m.hash)
-        AND json_type(${matchDataSql}, '$.version')='object'
-        AND json_extract(${matchDataSql}, '$.status') IN ('matched','unavailable')
-        AND instr(lower(COALESCE(json_extract(${matchDataSql}, '$.version.modelName'),'') || ' ' || COALESCE(json_extract(${matchDataSql}, '$.version.name'),'')),lower(?))>0` : '';
-      const sourceSearch = provenanceMetadataAttached ? `m.hash_status='ready' AND (${availabilitySql})='available' AND EXISTS (SELECT 1 FROM provenance_metadata.sources ps WHERE ps.sha256=lower(m.hash) AND ps.hidden=0 AND json_extract(CASE WHEN json_valid(ps.data) THEN ps.data ELSE '{}' END,'$.verified')=1 AND instr(lower(COALESCE(json_extract(CASE WHEN json_valid(ps.data) THEN ps.data ELSE '{}' END,'$.metadata.name'),'') || ' ' || COALESCE(json_extract(CASE WHEN json_valid(ps.data) THEN ps.data ELSE '{}' END,'$.metadata.version'),'')),lower(?))>0)` : '';
-      const searchFields = [localSearch, civitaiSearch, sourceSearch].filter(Boolean);
-      clauses.push('(' + searchFields.map(field => '(' + field + ')').join(' OR ') + ')');
-      params.push(...searchFields.map(() => q.trim()));
-    }
-    if (metadata !== 'all') {
-      const matchData = "CASE WHEN json_valid(cm.data) THEN cm.data ELSE '{}' END";
-      // Keep retained last-known metadata during refresh/errors and a remote
-      // deletion, exactly as decorate() does. A changed/offline local file is stale.
-      const hasMetadata = civitaiMetadataAttached ? `(${availabilitySql})='available' AND EXISTS (
-        SELECT 1 FROM civitai_metadata.matches cm WHERE cm.asset_id=m.id
-          AND cm.revision=awiw_model_revision(m.id,s.path,m.relative_path,m.size_bytes,m.modified_at,m.hash)
-          AND json_type(${matchData}, '$.version')='object'
-          AND json_extract(${matchData}, '$.status') IN ('matched','unavailable')
-      )` : '0';
-      const knownMetadata = `(${hasMetadata}) OR (${verifiedProvenanceSql()})`;
-      clauses.push(metadata === 'synced' ? `(${knownMetadata})` : `NOT (${knownMetadata})`);
-    }
-    const scopeWhere = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-    const from = modelsFromSql();
-    const scopeTotal = db.prepare(`SELECT COUNT(*) AS count ${from} ${scopeWhere}`).get(...params).count;
-    // Navigation categories partition the library. An unknown family appears
-    // only in Other, while its saved type remains available on the model DTO.
-    const category = `CASE WHEN m.group_id='other' OR ${effectiveFamily}='OTHER' THEN 'other' ELSE m.group_id END`;
-    const groupCounts = db.prepare(`SELECT ${category} AS id, COUNT(*) AS count ${from} ${scopeWhere} GROUP BY ${category}`).all(...params);
-    const statusCounts = db.prepare(`SELECT ${availabilitySql} AS id, COUNT(*) AS count ${from} ${scopeWhere} GROUP BY ${availabilitySql}`).all(...params);
-    const bases = db.prepare(`SELECT DISTINCT m.base ${from} ${scopeWhere} ORDER BY m.base COLLATE NOCASE`).all(...params).map(row => row.base);
-    const baseGroups = db.prepare(`SELECT m.group_id AS 'group', m.base AS base, COUNT(*) AS count ${from} ${scopeWhere} GROUP BY m.group_id, m.base ORDER BY m.group_id, m.base COLLATE NOCASE`).all(...params).map(row => ({...row}));
-    const familyGroups = db.prepare(`SELECT m.group_id AS 'group', ${effectiveFamily} AS family, COUNT(*) AS count ${from} ${scopeWhere} GROUP BY m.group_id, ${effectiveFamily} ORDER BY m.group_id, family`).all(...params).map(row => ({...row}));
-    const kindCounts=db.prepare(`SELECT m.component_kind AS id,COUNT(*) AS count ${from} ${scopeWhere} GROUP BY m.component_kind`).all(...params);
-    if(componentKind!=='all'){clauses.push('m.component_kind=?');params.push(componentKind);}
-    if (group !== 'all') { clauses.push(`${category}=?`); params.push(group); }
-    if (base !== 'all') { clauses.push('m.base=?'); params.push(base); }
-    if (family !== 'ALL') { clauses.push(`${effectiveFamily}=?`); params.push(family); }
-    if (status !== 'all') { clauses.push(`${availabilitySql}=?`); params.push(status); }
-    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-    const total = db.prepare(`SELECT COUNT(*) AS count ${from} ${where}`).get(...params).count;
-    const items = db.prepare(`SELECT m.*, s.path AS source_path, s.status AS source_status, ${civitaiFamilyBaseSql()} AS civitai_family_base ${from} ${where} ORDER BY ${ordering} LIMIT ? OFFSET ?`).all(...params, Number(limit), Number(offset)).map(modelDto);
-    return { items, total, facets: { total:scopeTotal, kinds:COMPONENT_KINDS.map(([id,label])=>({id,label,count:kindCounts.find(row=>row.id===id)?.count||0})), groups: GROUPS.map(([id, label]) => ({ id, label, count: groupCounts.find(row => row.id === id)?.count || 0 })), bases, baseGroups, familyGroups,
-      statuses: STATUSES.map(([id, label]) => ({ id, label, count: statusCounts.find(row => row.id === id)?.count || 0 })) } };
-  }
-  function listResourceModels() {
-    ensureOpen();
-    // Relation resolution needs identity evidence, not browsing facets or the
-    // model's potentially large metadata/preview documents.
-    return db.prepare(`SELECT m.id,m.name,m.file,m.kind,m.relative_path,m.size_bytes,m.modified_at,m.hash,m.hash_status,m.hashes,
-      s.path AS source_path,${availabilitySql} AS availability FROM models m JOIN sources s ON s.id=m.source_id`).all().map(row => ({
-      id:row.id,name:row.name,file:row.file,kind:row.kind,path:path.join(row.source_path,row.relative_path),
-      sizeBytes:row.size_bytes,modifiedAt:row.modified_at,availability:row.availability,hash:row.hash,hashStatus:row.hash_status,
-      hashes:row.hashes !== '[]' ? safeJson(row.hashes,[]) : row.hash ? [{algorithm:'SHA256',digest:row.hash.toUpperCase(),status:'ready'}] : [],
-    }));
-  }
-  function findModelsBySha256(hash){
-    ensureOpen();if(typeof hash!=='string'||!/^[a-f0-9]{64}$/i.test(hash))return[];
-    return db.prepare("SELECT m.id,m.file,m.relative_path,m.availability,s.path,s.status FROM models m JOIN sources s ON s.id=m.source_id WHERE m.hash=? AND m.hash_status='ready' ORDER BY m.id").all(hash.toLowerCase()).map(r=>({id:r.id,file:r.file,path:path.join(r.path,r.relative_path),availability:['ready','scanning','paused'].includes(r.status)?r.availability:'unverified'}));
-  }
-  // This internal lookup supplies identity candidates, not proof that a file is
-  // still present. Consumers must compare the saved stat signature with disk.
-  function findModelIdentityCandidates({sha256s=[],sizeBytes=[]}={}){
-    ensureOpen();
-    const hashes=[...new Set((Array.isArray(sha256s)?sha256s:[]).filter(v=>typeof v==='string'&&/^[a-f0-9]{64}$/i.test(v)).map(v=>v.toLowerCase()))].slice(0,256);
-    const sizes=[...new Set((Array.isArray(sizeBytes)?sizeBytes:[]).filter(v=>Number.isSafeInteger(v)&&v>0))].slice(0,256);
-    if(!hashes.length&&!sizes.length)return[];
-    const clauses=[],params=[];
-    if(hashes.length){clauses.push(`(m.hash<>'' AND m.hash_status='ready' AND m.hash IN (${hashes.map(()=>'?').join(',')}))`);params.push(...hashes);}
-    if(sizes.length){clauses.push(`m.size_bytes IN (${sizes.map(()=>'?').join(',')})`);params.push(...sizes);}
-    return db.prepare(`SELECT m.id,m.file,m.relative_path,m.size_bytes,m.signature,m.hash,m.hash_status,s.path
-      FROM models m JOIN sources s ON s.id=m.source_id
-      WHERE m.availability='available' AND s.status IN ('ready','scanning','paused') AND (${clauses.join(' OR ')}) ORDER BY m.id`).all(...params).map(row=>({
-      id:row.id,file:row.file,path:path.join(row.path,row.relative_path),sizeBytes:row.size_bytes,signature:row.signature,
-      sha256:row.hash_status==='ready'?row.hash:'',hashStatus:row.hash_status,
-    }));
-  }
-  function getModel(id) { ensureOpen(); const row = rawModel(id); return row ? modelDto(row) : null; }
   function listComponentRoots(){ensureOpen();return db.prepare('SELECT source_id AS sourceId,path,kind FROM component_roots').all().map(row=>({...row}));}
   function setComponentRoot(sourceId,folder,kind){
     ensureOpen();const source=requireSource(sourceId);
@@ -620,7 +421,11 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     const normalized=path.resolve(folder);
     db.prepare('INSERT INTO component_roots VALUES(?,?,?,?) ON CONFLICT(path_key) DO UPDATE SET source_id=excluded.source_id,kind=excluded.kind').run(sourceId,normalized,keyPath(normalized),kind);
     // This additive classification does not open files or change identity hashes.
-    for(const row of db.prepare('SELECT id,relative_path FROM models WHERE source_id=?').all(sourceId))if(inside(normalized,path.join(source.path,row.relative_path)))db.prepare('UPDATE models SET component_kind=? WHERE id=?').run(kind,row.id);
+    const roots=db.prepare('SELECT path,kind FROM component_roots WHERE source_id=? ORDER BY length(path) DESC').all(sourceId);
+    for(const row of db.prepare('SELECT id,relative_path FROM models WHERE source_id=?').all(sourceId)){
+      const full=path.join(source.path,row.relative_path);
+      if(inside(normalized,full))db.prepare('UPDATE models SET component_kind=? WHERE id=?').run(roots.find(root=>inside(root.path,full)).kind,row.id);
+    }
   }
   async function acceptVerifiedHash(proof){
     ensureOpen();

@@ -67,6 +67,6 @@
 - 내장 캔버스: `src/comfy-workspace.js`, `backend/comfy.mjs`
 - 관리: `backend/comfy-management.mjs`, `backend/comfy-manager-operations.mjs`, `src/comfy-manager.js`
 - 콘솔: `backend/comfy-terminal.mjs`, `src/comfy-terminal.js`
-- 실제 화면 기록: `.test-data/comfy-functional-review/`
+- 실제 화면 기록: `.development/legacy/test-data/comfy-functional-review/`
 - [ComfyUI 공식 서버 경로 문서](https://docs.comfy.org/development/comfyui-server/comms_routes): 실제 웹 화면과 workflow userdata 경로 확인.
 - [공식 Registry OpenAPI](https://github.com/Comfy-Org/registry-backend/blob/main/openapi.yml), [공식 Comfy CLI](https://github.com/Comfy-Org/comfy-cli): Registry 버전 및 배포 패키지 계약 확인.

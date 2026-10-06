@@ -20,4 +20,4 @@ The relevant sound helper, music composer interaction, AI authoring, and lyric-d
 
 Actual browser verification used an isolated data directory at port 4177 with the registered ComfyUI music catalog. It checked custom-style controls, independent male/warm selections, their visible effective style, and draft persistence without creating audio or changing the user's active draft. Production port 4173 serves all changed frontend files directly; no server restart is needed.
 
-Screenshots: `../.tmp/music-voice-controls-proof.png` and `../.tmp/music-voice-style-proof.png`.
+Screenshots: `../.development/legacy/tmp/music-voice-controls-proof.png` and `../.development/legacy/tmp/music-voice-style-proof.png`.

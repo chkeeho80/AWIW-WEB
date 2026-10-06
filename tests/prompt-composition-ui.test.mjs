@@ -24,7 +24,7 @@ async function fixture(t, seed = () => {}, options = {}) {
   seed(first.state); await call('PUT', 'state', first);
   const catalog = await call('GET', 'catalog');
   const descriptors = new Map(['fetch','localStorage','document','window','navigator'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
-  const stored = new Map(), handlers = new Map(), notices = [], clipboard = [];
+  const stored = new Map(), handlers = new Map(), notices = [], feedback = [], clipboard = [];
   const modal = { showModal() {}, addEventListener() {} };
   const root = {
     isConnected: true, innerHTML: '', contains() { return true; }, querySelectorAll() { return []; },
@@ -58,18 +58,157 @@ async function fixture(t, seed = () => {}, options = {}) {
     try { return Response.json(await call(method, route, options.body ? JSON.parse(options.body) : undefined)); }
     catch (error) { return Response.json({ error: { message: error.message } }, { status: error.statusCode || 500 }); }
   };
-  client = createPrompts({ icon: () => '', escapeHtml: escape, toast: message => notices.push(message), navigate() {}, ...options });
+  client = createPrompts({ icon: () => '', escapeHtml: escape, toast: (message, detail) => { notices.push(message); feedback.push({ message, kind: detail?.kind }); }, navigate() {}, ...options });
   client.mount(root, 'prompt');
   await until(() => root.innerHTML, html => html.includes('data-p-source="positive"'));
   const dispatch = async (name, event) => { await Promise.all([...handlers.get(name)].map(handler => handler(event))); await pause(0); };
   return {
-    client, root, catalog, clipboard, notices, call,
+    client, root, catalog, clipboard, notices, feedback, call,
     current: () => JSON.parse(stored.get(recoveryKey)).state,
+    recovery: () => JSON.parse(stored.get(recoveryKey)),
     click: (action, value = '') => dispatch('click', { target: { closest: selector => selector === '[data-p-action]' ? { dataset: { pAction: action, pValue: value } } : null } }),
     input: (dataset, value) => dispatch('input', { target: { dataset, value } }),
     change: (dataset, checked) => dispatch('change', { target: { dataset, checked, type: 'checkbox', matches: () => false } }),
   };
 }
+
+test('prompt autosave stays quiet and manual save confirms only after persistence completes', async t => {
+  const f = await fixture(t);
+  await f.input({ pSource: 'positive' }, 'A quietly saved draft.');
+  await until(() => f.call('GET', 'state'), value => draftOutput(value.state.draft).positive === 'A quietly saved draft.');
+  assert.deepEqual(f.feedback, [], 'routine draft autosave does not notify');
+
+  const realFetch = globalThis.fetch;
+  let release, writing = false;
+  const pending = new Promise(resolve => { release = resolve; });
+  globalThis.fetch = async (url, request = {}) => {
+    if (request.method === 'PUT') { writing = true; await pending; }
+    return realFetch(url, request);
+  };
+  try {
+    await f.click('save-current'); await until(() => writing, Boolean);
+    assert.deepEqual(f.feedback, [], 'a pending disk write is not a saved result');
+    assert.equal((await f.call('GET', 'state')).state.saved.length, 0);
+    release();
+    await until(() => f.feedback, value => value.length === 1);
+    assert.equal(f.feedback[0].kind, 'success');
+    assert.match(f.feedback[0].message, /Saved to your local prompt collection/);
+    const persisted = await f.call('GET', 'state');
+    assert.equal(draftOutput(persisted.state.saved[0]).positive, 'A quietly saved draft.');
+  } finally { release(); globalThis.fetch = realFetch; }
+});
+
+test('failed manual prompt save retains recovery content and notifies failure before a successful retry', async t => {
+  const f = await fixture(t), realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, request = {}) => request.method === 'PUT'
+    ? Response.json({ error: { message: 'Fixture disk unavailable' } }, { status: 503 })
+    : realFetch(url, request);
+  try {
+    await f.input({ pSource: 'positive' }, 'Keep this exact failed-save draft.');
+    await f.click('save-current');
+    await until(() => f.feedback, value => value.length === 1);
+    assert.equal(f.feedback[0].kind, 'error');
+    assert.match(f.feedback[0].message, /Could not save prompts: Fixture disk unavailable/);
+    assert.doesNotMatch(f.feedback[0].message, /Saved to your local prompt collection/);
+    assert.match(f.root.innerHTML, /data-p-action="save-details"/);
+    assert.equal(draftOutput(f.current().saved[0]).positive, 'Keep this exact failed-save draft.');
+    assert.equal((await f.call('GET', 'state')).state.saved.length, 0);
+    globalThis.fetch = realFetch;
+    await f.click('retry');
+    await until(() => f.feedback, value => value.length === 2);
+    assert.equal(f.feedback[1].kind, 'success');
+    const persisted = await f.call('GET', 'state');
+    assert.equal(persisted.state.saved.length, 1, 'retry does not create another saved asset');
+    assert.equal(draftOutput(persisted.state.saved[0]).positive, 'Keep this exact failed-save draft.');
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('prompt clipboard feedback waits for the actual write and reports rejected or unavailable clipboard', async t => {
+  const f = await fixture(t);
+  let complete, copied;
+  navigator.clipboard.writeText = value => { copied = value; return new Promise(resolve => { complete = resolve; }); };
+  await f.click('copy-current');
+  assert.equal(copied, 'My own description.');
+  assert.deepEqual(f.feedback, [], 'clipboard invocation alone is not success');
+  complete();
+  await until(() => f.feedback, value => value.length === 1);
+  assert.deepEqual(f.feedback[0], { message: 'Copied', kind: 'success' });
+
+  navigator.clipboard.writeText = async () => { throw new Error('Denied'); };
+  await f.click('copy-current');
+  await until(() => f.feedback, value => value.length === 2);
+  assert.equal(f.feedback[1].kind, 'error');
+  assert.match(f.feedback[1].message, /Select the output text and copy it/);
+  navigator.clipboard = undefined;
+  await f.click('copy-current');
+  await until(() => f.feedback, value => value.length === 3);
+  assert.equal(f.feedback[2].kind, 'error');
+  assert.equal(f.feedback.filter(value => value.kind === 'success').length, 1);
+});
+
+test('manual prompt save completes persistence but suppresses obsolete feedback after unmount and remount', async t => {
+  for (const failed of [false, true]) await t.test(failed ? 'late failure' : 'late success', async t => {
+    const f = await fixture(t), realFetch = globalThis.fetch;
+    let release, writing = false;
+    const gate = new Promise(resolve => { release = resolve; });
+    globalThis.fetch = async (url, request = {}) => {
+      if (request.method === 'PUT') {
+        writing = true; await gate;
+        if (failed) return Response.json({ error: { message: 'Delayed disk failure' } }, { status: 503 });
+      }
+      return realFetch(url, request);
+    };
+    try {
+      await f.click('save-current'); await until(() => writing, Boolean);
+      f.client.unmount(); f.client.mount(f.root, 'prompt'); release();
+      if (failed) await until(() => f.root.innerHTML, value => value.includes('Delayed disk failure'));
+      else await until(() => f.recovery(), value => !value.dirty);
+      await pause(0);
+      assert.deepEqual(f.feedback, [], 'the departed manual action must not announce its result in a new mount');
+      globalThis.fetch = realFetch;
+      if (failed) await f.click('retry'); else await f.click('save-current');
+      await until(() => f.feedback, value => value.length === 1);
+      assert.equal(f.feedback[0].kind, 'success', 'a current manual action still reports its actual result');
+      const persisted = await f.call('GET', 'state');
+      assert.equal(persisted.state.saved.length, 1); assert.equal(draftOutput(persisted.state.saved[0]).positive, 'My own description.');
+    } finally { release(); globalThis.fetch = realFetch; }
+  });
+});
+
+test('a delayed prompt save does not announce against a different active working draft', async t => {
+  const f = await fixture(t), realFetch = globalThis.fetch;
+  let release, writing = false;
+  const gate = new Promise(resolve => { release = resolve; });
+  globalThis.fetch = async (url, request = {}) => { if (request.method === 'PUT') { writing = true; await gate; } return realFetch(url, request); };
+  try {
+    await f.click('save-current'); await until(() => writing, Boolean);
+    await f.click('new'); assert.equal(draftOutput(f.current().draft).positive, '');
+    release(); await until(() => f.recovery(), value => !value.dirty); await pause(0);
+    assert.deepEqual(f.feedback, [], 'the former active draft cannot claim a save for the newly selected draft');
+    const persisted = await f.call('GET', 'state');
+    assert.equal(persisted.state.saved.length, 1, 'suppressing obsolete UI feedback does not cancel the earlier save');
+    assert.equal(draftOutput(persisted.state.saved[0]).positive, 'My own description.');
+    assert.equal(draftOutput(persisted.state.draft).positive, '');
+  } finally { release(); globalThis.fetch = realFetch; }
+});
+
+test('late clipboard results cannot notify a new mount or different working draft', async t => {
+  for (const outcome of ['unmounted success', 'remounted failure', 'different draft']) await t.test(outcome, async t => {
+    const f = await fixture(t), immediateWrite = navigator.clipboard.writeText;
+    let resolve, reject;
+    navigator.clipboard.writeText = () => new Promise((accept, fail) => { resolve = accept; reject = fail; });
+    await f.click('copy-current');
+    if (outcome === 'different draft') await f.click('new');
+    else { f.client.unmount(); if (outcome === 'remounted failure') f.client.mount(f.root, 'prompt'); }
+    if (outcome === 'remounted failure') reject(new Error('Late denied clipboard')); else resolve();
+    await pause(0); assert.deepEqual(f.feedback, []);
+    navigator.clipboard.writeText = immediateWrite;
+    if (outcome === 'unmounted success') f.client.mount(f.root, 'prompt');
+    if (outcome === 'different draft') await f.input({ pSource: 'positive' }, 'The current draft.');
+    await f.click('copy-current'); await until(() => f.feedback, value => value.length === 1);
+    assert.deepEqual(f.feedback[0], { message: 'Copied', kind: 'success' });
+  });
+});
 
 test('Prompt assets and asset handoff use their owned routes while retaining the working draft', async t => {
   const moves = [], f = await fixture(t, () => {}, { navigate: (...route) => moves.push(route) });

@@ -1,16 +1,18 @@
 import { inflateSync } from 'node:zlib';
+import { AUDIO_FORMATS } from './gallery-media-types.mjs';
 
 export const GALLERY_METADATA_REVISION = 2;
 export const GALLERY_EXIF_METADATA_REVISION = 3;
 export const GALLERY_AUDIO_METADATA_REVISION = 3;
-export const galleryMetadataRevision = format => /^(webp|jpe?g)$/i.test(String(format)) ? GALLERY_EXIF_METADATA_REVISION : /^(flac|mp3|wav|ogg|oga|opus|m4a|aac)$/i.test(String(format)) ? GALLERY_AUDIO_METADATA_REVISION : GALLERY_METADATA_REVISION;
+export const galleryMetadataRevision = format => /^(webp|jpe?g)$/i.test(String(format)) ? GALLERY_EXIF_METADATA_REVISION : AUDIO_FORMATS.includes(String(format).toLowerCase()) ? GALLERY_AUDIO_METADATA_REVISION : GALLERY_METADATA_REVISION;
+export const galleryMetadataRevisionSql = (prefix = '') => `CASE WHEN lower(${prefix}format) IN ('webp','jpg','jpeg') THEN ${GALLERY_EXIF_METADATA_REVISION} WHEN lower(${prefix}format) IN (${AUDIO_FORMATS.map(format => `'${format}'`).join(',')}) THEN ${GALLERY_AUDIO_METADATA_REVISION} ELSE ${GALLERY_METADATA_REVISION} END`;
 
 const MAX_TEXT = 1024 * 1024;
 const MAX_TOTAL = 8 * MAX_TEXT;
 const MAX_CHUNKS = 65536;
 const fail = message => Object.assign(new Error(message), { code: 'INVALID_METADATA' });
 const bounded = (v, n = 32768) => typeof v === 'string' ? v.replaceAll('\0', '').trim().slice(0, n) : '';
-const parse = value => {
+export const parseGenerationJson = value => {
   if (typeof value !== 'string') return value;
   try { return JSON.parse(value); } catch {
     // Python JSON writers used by Comfy nodes may emit bare nonfinite values
@@ -20,6 +22,7 @@ const parse = value => {
     try { return JSON.parse(normalized); } catch { return null; }
   }
 };
+const parse = parseGenerationJson;
 const scalar = value => ['string', 'number', 'boolean'].includes(typeof value) ? String(value).slice(0, 2048) : '';
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 
@@ -168,7 +171,7 @@ function referenceKind(value) {
   return s.includes('lora')||s.includes('locon')||s.includes('lycoris')?'lora':s.includes('checkpoint')?'checkpoint':s.includes('diffusion')||s.includes('unet')?'diffusion':'model';
 }
 
-const RESOURCE_FOLDERS={checkpoints:'checkpoint',diffusion_models:'diffusion',unet:'diffusion',loras:'lora',vae:'vae',text_encoders:'text_encoder',clip:'text_encoder',clip_vision:'text_encoder',upscale_models:'upscaler',controlnet:'controlnet',embeddings:'embedding',ipadapter:'adapter'};
+const RESOURCE_FOLDERS={checkpoints:'checkpoint',diffusion_models:'diffusion',unet:'diffusion',loras:'lora',vae:'vae',text_encoders:'text_encoder',clip:'text_encoder',clip_vision:'text_encoder',upscale_models:'upscaler',controlnet:'controlnet',embeddings:'embedding',ipadapter:'adapter',model_patches:'adapter'};
 function resourceKind(value,airKind) {
   const explicit=referenceKind(value.type||value.resourceType||value.kind||airKind||(value.weight!==undefined?'lora':'model'));
   // `folder` is an embedded resource category, not the user's disk path.
@@ -178,6 +181,7 @@ function inputReferenceKind(field,nodeType) {
   if(/^(?:ckpt|checkpoint)_name$/.test(field))return 'checkpoint';
   if(/^(?:secondary_)?(?:unet|diffusion)_name$/.test(field))return 'diffusion';
   if(field==='vae_name')return 'vae';
+  if(field==='name'&&nodeType==='ModelPatchLoader')return 'adapter';
   if(field==='model_name')return referenceKind(nodeType);
   return '';
 }
@@ -209,10 +213,26 @@ function comfyValues(nodes) {
     else if (port === 0 && type === 'Seed (rgthree)') { const seed = get('seed'); if (Number.isSafeInteger(seed) && seed >= 0) output = seed; }
     else if (port === 0 && /^(Int|Float|Cfg|Seed) Literal \(Image Saver\)$/.test(type)) output = get(type.split(' ')[0].toLowerCase());
     else if (port === 0 && /^(Sampler|Scheduler) Selector \(Image Saver\)$/.test(type)) output = get(type.startsWith('Sampler') ? 'sampler_name' : 'scheduler');
+    else if (port === 0 && type === 'KSamplerSelect') output = get('sampler_name');
     else if (port === 0 && type === 'Reroute') output = get(Object.keys(input)[0]);
     else if (port === 0 && /^CLIPTextEncode(?:SDXL|SDXLRefiner|Flux)?$/.test(type)) {
       output = Object.hasOwn(input, 'text') ? get('text') : join(['text_g', 'text_l', 'clip_l', 't5xxl'].filter(k => Object.hasOwn(input, k)).map(get));
-    } else if ((port === 0 || port === 1) && type === 'ControlNetApplyAdvanced') output = get(port === 0 ? 'positive' : 'negative');
+    } else if ([0, 1, 2, 3].includes(port) && type === 'Anythingwhatiwant_PromptEncoder') {
+      // Native PromptEncoder's string outputs are the effective encoded text.
+      // Connected generators/LoRA text must resolve; widget previews are stale.
+      const positive = port === 0 || port === 2;
+      const linked = positive ? 'positive_in' : 'negative_in';
+      const body = input[linked] == null ? get(positive ? 'positive_prompt' : 'negative_prompt') : get(linked);
+      if (positive) {
+        const enabled = input.lora_prompt_enabled ?? true;
+        const addition = enabled === false || input.lora_prompt == null ? '' : enabled === true ? get('lora_prompt') : undefined;
+        if (typeof body === 'string' && typeof addition === 'string') {
+          const tail = addition.trim().replace(/^[ ,]+/, ''), head = body.trimEnd();
+          output = !addition.trim() ? body : !body.trim() ? addition.trim() : !tail ? head : head + (/[,;:]$/.test(head) ? ' ' : ', ') + tail;
+        }
+      } else if (typeof body === 'string' && (port === 3 || (input.negative_mode ?? 'normal') === 'normal')) output = body;
+    } else if ((port === 0 || port === 1) && type === 'TextEncodeQwenImage21') output = get(port === 0 ? 'prompt' : 'negative_prompt');
+    else if ((port === 0 || port === 1) && type === 'ControlNetApplyAdvanced') output = get(port === 0 ? 'positive' : 'negative');
     else if (port === 0 && ['ControlNetApply', 'ConditioningSetArea', 'ConditioningSetAreaPercentage', 'ConditioningSetMask', 'ConditioningSetTimestepRange'].includes(type)) output = get('conditioning');
     else if (port === 0 && type === 'ConditioningCombine') output = join([get('conditioning_1'), get('conditioning_2')]);
     else if (port === 0 && ['StringStrip', 'StringMultiReplace'].includes(type)) {
@@ -299,6 +319,20 @@ function comfySelection(nodes, filename) {
   return { entries, selected, resolve };
 }
 
+function manualSigmaSteps(nodes, link, resolve) {
+  if (!Array.isArray(link) || link.length !== 2 || link[1] !== 0 || nodes[String(link[0])]?.class_type !== 'ManualSigmas') return null;
+  const text = resolve(unwrap(nodes[String(link[0])].inputs?.sigmas));
+  // Only a literal decimal list is reconstructable. Comfy's ManualSigmas
+  // parser does not support scientific notation, and unknown scheduler code
+  // or its displayed node title must not become guessed generation settings.
+  if (typeof text !== 'string' || text.length > 32768) return null;
+  const tokens = text.trim().split(/[\s,]+/);
+  if (tokens.length < 2 || tokens.length > 10001 || tokens.some(token => !/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(token))) return null;
+  const sigmas = tokens.map(Number);
+  if (sigmas.some((value, index) => !Number.isFinite(value) || value < 0 || index > 0 && value >= sigmas[index - 1])) return null;
+  return sigmas.length - 1;
+}
+
 export function normalizeGeneration(raw, options = {}) {
   const result={status:'not_found',source:'',metadataFormat:'unknown',positive:'',negative:'',parameters:[],references:[],workflow:null,promptGraph:null,keys:Object.keys(raw).slice(0,64),raw};
   const params=new Map(), refs=new Map();
@@ -341,12 +375,26 @@ export function normalizeGeneration(raw, options = {}) {
       if(map['lora hashes'])for(const pair of map['lora hashes'].replace(/^"|"$/g,'').split(/,\s*/)){const m=pair.match(/^(.+):\s*([\da-f]{8,64})$/i);if(m)addRef({kind:'lora',name:m[1],hash:m[2].toUpperCase(),algorithm:''});}
     }
   }
+  // Native archive parameters describe the executed text (including generated
+  // prompts), while its graph can contain authoring widgets and LoRA tags.
+  const archive=parse(folded.anythingwhatiwant_generation_archive);
+  const nativeParameters=result.metadataFormat==='parameters-text'&&archive?.schema_version===1&&object(archive.fields);
   const graph=parse(folded.prompt);
   if(object(graph)&&Object.keys(graph).length<=4096&&Object.values(graph).some(n=>object(n)&&n.class_type)){
     result.promptGraph=graph;result.source='ComfyUI API graph';result.metadataFormat='comfy-api';
     const nodes=graph;
     const { entries, selected, resolve } = comfySelection(nodes, options.filename);
-    if(selected){const inputs=selected[1].inputs||{};result.positive=bounded(resolve(inputs.positive));result.negative=bounded(resolve(inputs.negative));for(const[k,v]of Object.entries(inputs))if(PARAMS[k.toLowerCase()])addParam(k,resolve(v));}
+    if(selected){
+      const inputs=selected[1].inputs||{},positive=resolve(inputs.positive),negative=resolve(inputs.negative);
+      // Unsupported graph nodes cannot erase text already saved in the file.
+      if(!nativeParameters&&typeof positive==='string')result.positive=bounded(positive);
+      if(!nativeParameters&&typeof negative==='string')result.negative=bounded(negative);
+      for(const[k,v]of Object.entries(inputs))if(PARAMS[k.toLowerCase()])addParam(k,resolve(v));
+      if(selected[1].class_type==='SamplerCustom'){
+        const steps=manualSigmaSteps(nodes,inputs.sigmas,resolve);
+        if(steps!==null){addParam('steps',steps);addParam('scheduler','Manual sigmas');}
+      }
+    }
     const loraNames=(value,depth=0)=>{
       if(depth>8)return;
       if(typeof value==='string'){if(value&&!/^(none|null|disabled|off)$/i.test(value))addRef({kind:'lora',name:value});return;}
@@ -392,13 +440,42 @@ export function normalizeGeneration(raw, options = {}) {
 
 const FORMAT_LABELS={'parameters-text':'Generation parameters','comfy-api':'ComfyUI API graph','comfy-workflow':'ComfyUI workflow',structured:'Structured metadata','prompt-text':'Embedded prompt',unknown:''};
 
+function repairCachedComfyGeneration(metadata, raw, options, reparsed) {
+  const embedded=Object.entries(raw).find(([key])=>key.toLowerCase()==='prompt')?.[1];
+  const graph=metadata.promptGraph||(typeof embedded==='string'&&embedded.length>MAX_TEXT?null:parse(embedded));
+  if(!object(graph)||Object.keys(graph).length>4096||!Object.values(graph).some(node=>object(node)&&['TextEncodeQwenImage21','Anythingwhatiwant_PromptEncoder'].includes(node.class_type)))return metadata;
+  const fresh=reparsed||normalizeGeneration({...raw,prompt:graph,...(metadata.workflow?{workflow:metadata.workflow}:{})},options);
+  const empty=value=>value===undefined||value===null||typeof value==='string'&&!value.trim();
+  const patch={};
+  for(const key of ['positive','negative'])if(empty(metadata[key])&&!empty(fresh[key]))patch[key]=fresh[key];
+  const parameters=Array.isArray(metadata.parameters)?[...metadata.parameters]:[];
+  let newParameters=false;
+  for(const fact of fresh.parameters){
+    const matching=parameters.filter(value=>value?.label===fact.label);
+    if(matching.some(value=>!empty(value.value)))continue;
+    const index=parameters.findIndex(value=>value?.label===fact.label);
+    if(index<0)parameters.push(fact);
+    else parameters[index]={...parameters[index],value:fact.value};
+    newParameters=true;
+  }
+  if(newParameters)patch.parameters=parameters;
+  const references=Array.isArray(metadata.references)?[...metadata.references]:[];
+  const identity=ref=>[referenceKind(ref.kind),ref.name||ref.hash||ref.air||ref.versionId||ref.modelId].join('|');
+  const known=new Set(references.map(identity));
+  for(const ref of fresh.references){const key=identity(ref);if(!known.has(key)){known.add(key);references.push(ref);}}
+  if(references.length!==(metadata.references?.length||0))patch.references=references;
+  // Only missing facts are repaired. Hand-curated prompts/parameters, resource
+  // annotations and the preserved graph/raw objects remain authoritative.
+  return Object.keys(patch).length?{...metadata,...patch}:metadata;
+}
+
 // Correct presentation/roles from the already cached embedded text. This does
 // not touch the original image, rebuild thumbnails or invalidate 40k scan rows.
 // Preserve cached prompt reconstruction, annotations, raw text and graph objects.
 export function normalizeCachedGeneration(metadata, options = {}) {
   if(!object(metadata))return metadata;
-  if(Object.hasOwn(FORMAT_LABELS,metadata.metadataFormat))return metadata;
   const raw=object(metadata.raw)?metadata.raw:{};
+  if(Object.hasOwn(FORMAT_LABELS,metadata.metadataFormat))return repairCachedComfyGeneration(metadata,raw,options);
   const reparsed=normalizeGeneration({...raw,...(metadata.promptGraph?{prompt:metadata.promptGraph}:{}),...(metadata.workflow?{workflow:metadata.workflow}:{})},options);
   let metadataFormat=reparsed.metadataFormat;
   if(metadataFormat==='unknown'){
@@ -407,7 +484,7 @@ export function normalizeCachedGeneration(metadata, options = {}) {
     else if(metadata.source==='Embedded prompt')metadataFormat='prompt-text';
   }
   const references=reparsed.references.length?reparsed.references:(metadata.references||[]).map(ref=>({...ref,kind:referenceKind(ref.kind)}));
-  return {...metadata,source:FORMAT_LABELS[metadataFormat],metadataFormat,references};
+  return repairCachedComfyGeneration({...metadata,source:FORMAT_LABELS[metadataFormat],metadataFormat,references},raw,options,reparsed);
 }
 
 // Generic model references are lookup candidates, not confirmed generation

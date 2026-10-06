@@ -35,13 +35,13 @@ Gallery는 파일 상태와 메타데이터 해석 버전, 썸네일 상태를 �
 
 자동 검사에서는 변경 없는 재검색, 원본이 잠시 사라진 상태의 캐시 표시, 변경된 파일의 결과 교체, 일시정지·재시작, 폴더 감시, 등록 해제와 진행 중 작업의 충돌, 늦게 도착한 상세 응답, 편집 상태 유지, HTTP 캐시 재검증을 확인합니다.
 
-이 단계 당시의 `npm test` 결과는 **총 263개 중 262개 통과, 실패 0개, 건너뜀 1개**입니다. [당시 전체 검사 기록](../.test-data/background-tests-final.log)에 남겼습니다. 건너뛴 항목은 기존 Windows 개별 파일 심볼릭 링크 권한 검사입니다. 시작 시 예약된 재확인이 그 사이 수동 스캔을 마친 폴더를 다시 스캔하는 충돌도 재현해 수정했습니다.
+이 단계 당시의 `npm test` 결과는 **총 263개 중 262개 통과, 실패 0개, 건너뜀 1개**입니다. [당시 전체 검사 기록](../.development/legacy/test-data/background-tests-final.log)에 남겼습니다. 건너뛴 항목은 기존 Windows 개별 파일 심볼릭 링크 권한 검사입니다. 시작 시 예약된 재확인이 그 사이 수동 스캔을 마친 폴더를 다시 스캔하는 충돌도 재현해 수정했습니다.
 
-대량 시험은 `node scripts/benchmark-assets.mjs --count=40000`으로 재현할 수 있습니다. 이 명령은 `.test-data/asset-benchmarks` 안에 별도 파일과 데이터베이스를 만듭니다. 실제 사용자 자산을 읽거나 등록하지 않습니다. 재현 자료는 시험 뒤에도 남기므로 필요한 경우 이 생성 폴더만 별도로 정리할 수 있습니다.
+대량 시험은 `node scripts/benchmark-assets.mjs --count=40000`으로 재현할 수 있습니다. 현재 명령은 `.development/benchmarks/asset-benchmarks` 안에 별도 파일과 데이터베이스를 만들고, 보고서는 `.development/benchmarks/asset-benchmark-40000.json`에 저장합니다. 아래의 당시 측정 자료는 `.development/legacy/test-data`에 보존돼 있습니다. 실제 사용자 자산을 읽거나 등록하지 않습니다. 재현 자료는 시험 뒤에도 남기므로 필요한 경우 이 생성 폴더만 별도로 정리할 수 있습니다.
 
 ### 4만 파일 시험
 
-[측정 원본](../.test-data/asset-benchmark-40000.json)과 [진행 기록](../.test-data/asset-benchmark-40000.log)을 남겼습니다.
+[측정 원본](../.development/legacy/test-data/asset-benchmark-40000.json)과 [진행 기록](../.development/legacy/test-data/asset-benchmark-40000.log)을 남겼습니다.
 
 | 확인 항목 | 결과 |
 | --- | --- |
@@ -56,13 +56,13 @@ Gallery는 파일 상태와 메타데이터 해석 버전, 썸네일 상태를 �
 
 변경 시험 후 DB에는 제거된 파일의 기록도 남으므로 전체 기록은 40,001개이고, 현재 준비 대상은 40,000개입니다. 제거된 항목은 누락 상태로 구분됩니다. 이 시험은 소형 PNG를 사용했고 이후 추가한 목록용 인덱스 이전 프로세스에서 실행됐습니다.
 
-추가로 큰 메타데이터를 가진 목록의 비용을 확인했습니다. [별도 쿼리 시험](../.test-data/gallery-query-benchmark.json)은 3,000건에 각 64KiB의 합성 메타데이터를 넣었습니다. 당시 목록용 인덱스 적용 후 첫 60개 조회 중앙값은 88.11ms에서 1.97ms로 줄었습니다. 같은 조건에서 메타데이터를 포함한 검색은 약 416~543ms가 걸렸습니다. 이는 JSON 문자열 전체 검색을 사용하던 당시의 측정이며, 현재는 후속 검색 색인으로 해당 검색 경로를 교체했습니다. 새 구조의 측정은 [검색 DB 개선 기록](gallery-search-index.md)에서 별도로 다룹니다. 두 시험 모두 다른 작업이 함께 실행된 개발 PC의 결과이며 사용자별 속도를 보장하지 않습니다.
+추가로 큰 메타데이터를 가진 목록의 비용을 확인했습니다. [별도 쿼리 시험](../.development/legacy/test-data/gallery-query-benchmark.json)은 3,000건에 각 64KiB의 합성 메타데이터를 넣었습니다. 당시 목록용 인덱스 적용 후 첫 60개 조회 중앙값은 88.11ms에서 1.97ms로 줄었습니다. 같은 조건에서 메타데이터를 포함한 검색은 약 416~543ms가 걸렸습니다. 이는 JSON 문자열 전체 검색을 사용하던 당시의 측정이며, 현재는 후속 검색 색인으로 해당 검색 경로를 교체했습니다. 새 구조의 측정은 [검색 DB 개선 기록](gallery-search-index.md)에서 별도로 다룹니다. 두 시험 모두 다른 작업이 함께 실행된 개발 PC의 결과이며 사용자별 속도를 보장하지 않습니다.
 
 ### 기존 실제 데이터 보존
 
 서버를 종료하고 기존 데이터 폴더를 별도 백업한 뒤 새 버전으로 재시작했습니다. 모델 582개의 ID·경로·기존 계산 해시·파일 크기·수정 시각이 같았고, 모델 폴더 6개와 Gallery 폴더 1개의 등록이 유지됐습니다. Gallery의 기존 이미지 5개는 SHA-256까지 비교해 원본이 바뀌지 않은 것을 확인했습니다.
 
-기존 실제 이미지의 Civitai 연결 정보도 유지됐고 256×384px, 18,144바이트 WebP가 재사용됐습니다. 사용자의 전체 이미지 폴더를 새로 등록하거나 초기화하지 않았습니다. [최종 재시작 후 등록·파일 상태 비교](../.test-data/background-real-final.json), [실제 이미지 확인](../.test-data/real-gallery-background.json)에 결과가 있습니다.
+기존 실제 이미지의 Civitai 연결 정보도 유지됐고 256×384px, 18,144바이트 WebP가 재사용됐습니다. 사용자의 전체 이미지 폴더를 새로 등록하거나 초기화하지 않았습니다. [최종 재시작 후 등록·파일 상태 비교](../.development/legacy/test-data/background-real-final.json), [실제 이미지 확인](../.development/legacy/test-data/real-gallery-background.json)에 결과가 있습니다.
 
 ## 현재 한계
 

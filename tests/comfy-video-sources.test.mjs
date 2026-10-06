@@ -25,6 +25,10 @@ test('Video starting images are persisted, environment-scoped and uploaded with 
   assert.equal(image.width, 48); assert.equal(image.height, 32);
   assert.match(image.url, /^\/api\/comfy\/environments\/env-a\/video\/sources\/edit_[a-f0-9-]+\/file$/);
   assert.throws(() => sources.get('env-b', image.id), { statusCode: 404 });
+  await assert.rejects(sources.read('env-b', image.id), { statusCode: 404 });
+  const local = await sources.read('env-a', image.id);
+  assert.equal(local.name, 'portrait.png');
+  assert.equal((await sharp(local.buffer).metadata()).width, 48);
   await assert.rejects(sources.upload('env-b', image.id), { statusCode: 404 });
   assert.equal(uploads.length, 0);
   const filename = await sources.upload('env-a', image.id);
@@ -33,6 +37,28 @@ test('Video starting images are persisted, environment-scoped and uploaded with 
   const { file } = await sources.handle({ method: 'GET', path: image.url });
   try { assert.equal((await sharp(await file.handle.readFile()).metadata()).width, 48); } finally { await file.handle.close(); }
   assert.deepEqual(await sources.source('env-a', { sourceId: image.id }), image);
+});
+
+test('a project can copy verified starting images for another selected engine without uploading or moving the original', async t => {
+  const { sources, uploads, dataUrl } = await fixture(t);
+  const original = await sources.source('old-engine', { dataUrl, name:'Authored reference.png' });
+  const copied = await sources.clone('old-engine', original.id, 'new-engine');
+  assert.notEqual(copied.id, original.id);assert.equal(copied.name, original.name);
+  assert.match(copied.url, /\/environments\/new-engine\//);
+  assert.deepEqual((await sources.read('new-engine', copied.id)).buffer, (await sources.read('old-engine', original.id)).buffer);
+  assert.equal(uploads.length, 0);assert.throws(()=>sources.get('old-engine', copied.id),{statusCode:404});
+  const unchanged = await sources.clone('old-engine', original.id, 'old-engine');assert.equal(unchanged.id,original.id);
+  await assert.rejects(sources.clone('wrong-owner', original.id, 'new-engine'),{statusCode:404});
+});
+
+test('stored authoring images remain readable after their old engine registration is removed', async t => {
+  let removed=false;
+  const {sources,dataUrl}=await fixture(t,{getEnvironment:id=>{if(removed&&id==='retired')throw Object.assign(Error('Registration removed'),{statusCode:404});return{id};}});
+  const original=await sources.source('retired',{dataUrl,name:'Keep this draft image.png'});removed=true;
+  assert.equal(sources.get('retired',original.id).id,original.id);assert.ok((await sources.read('retired',original.id)).buffer.length);
+  const file=await sources.handle({method:'GET',path:original.url});await file.file.handle.close();
+  const copied=await sources.clone('retired',original.id,'current');assert.equal(copied.name,original.name);
+  await assert.rejects(sources.upload('retired',original.id),{statusCode:404});
 });
 
 test('Video source normalization rejects non-images, SVG URLs, arbitrary paths and malformed base64', async t => {
@@ -80,6 +106,7 @@ test('Video source byte tampering cannot reach Comfy upload', async t => {
   const file = join(directory, source.id + '.png'), bytes = await readFile(file);
   bytes[bytes.length - 1] ^= 1; await writeFile(file, bytes);
   await assert.rejects(sources.upload('env', source.id), { statusCode: 409 });
+  await assert.rejects(sources.read('env', source.id), { statusCode: 409 });
   assert.equal(uploads.length, 0);
 });
 
@@ -96,4 +123,17 @@ test('Video source shutdown waits for an active upload and rejects new work', as
   await assert.rejects(sources.source('env', { dataUrl }), { statusCode: 503 });
   assert.equal(finished, false); release();
   assert.match(await uploading, /^awiw_video_inputs\//); await closing; assert.equal(finished, true);
+});
+
+test('The final installation guard rejects replacement after verified source reads and before native upload', async t => {
+  const { sources, uploads, dataUrl } = await fixture(t), source = await sources.source('env', { dataUrl });
+  let entered, release, current = 'original';
+  const started = new Promise(done => { entered = done; });
+  const upload = sources.upload('env', source.id, { beforeMutation: async () => {
+    entered(); await new Promise(done => { release = done; });
+    if (current !== 'original') throw Object.assign(new Error('The installation changed.'), { statusCode:409, code:'execution_binding_changed' });
+  } });
+  await started; current = 'replacement'; release();
+  await assert.rejects(upload, error => error.code === 'execution_binding_changed');
+  assert.equal(uploads.length, 0); assert.equal((await sources.read('env', source.id)).width, 48);
 });

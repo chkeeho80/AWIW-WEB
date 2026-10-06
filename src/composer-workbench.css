@@ -1,0 +1,211 @@
+/* One viewport frame for each independent Composer workspace. */
+:root {
+  --composer-toolbar-height:48px;
+  --composer-panel-header-height:40px;
+  --composer-panel-padding:12px;
+  --composer-control-height:32px;
+  --composer-icon-size:32px;
+  --composer-workbench-gap:0px;
+  --composer-execution-height:68px;
+  --composer-divider-width:var(--panel-divider-width,12px);
+  --composer-collapsed-width:var(--panel-collapsed-width,20px);
+  --composer-region-surface:var(--surface);
+}
+body.composer-page #main .workspace-primary {
+  padding:0;
+}
+body.composer-page :is(.p-compose,.ci-workspace,.cv-workspace,.cm-workspace,.cr-workspace) {
+  width:100%; max-width:none; align-self:stretch; margin:0;
+  gap:var(--composer-workbench-gap);
+}
+body.composer-page :is(.cm-workspace,.cr-workspace) { padding-top:0; }
+body.composer-page .composer-workbench-toolbar {
+  box-sizing:border-box; height:var(--composer-toolbar-height);
+  min-height:var(--composer-toolbar-height); flex:0 0 var(--composer-toolbar-height);
+  width:100%; min-width:0; margin:0; padding:6px 12px;
+  border:0; border-bottom:1px solid var(--line); border-radius:0;
+  background:var(--composer-region-surface); box-shadow:none;
+}
+body.composer-page:has([data-p-compose]) .p-compose-toolbar {
+  padding:6px 12px; gap:12px;
+}
+body.composer-page .p-draft-tabs .p-working-draft-close {
+  width:32px; min-width:32px; height:32px; min-height:32px; flex:0 0 32px;
+}
+/* Writing tools stay light; the mask lets every theme use its own accent. */
+body.composer-page :is(.p-compose-toolbar .composer-icon-button,.composer-control-bare) {
+  position:relative; border:0; border-radius:0; background:transparent;
+  box-shadow:none; color:var(--muted);
+}
+body.composer-page :is(.p-compose-toolbar .composer-icon-button,.composer-control-bare)::before {
+  content:""; position:absolute; width:18px; height:18px;
+  background:currentColor;
+  mask:var(--composer-control-icon) center / contain no-repeat;
+}
+body.composer-page :is(.p-compose-toolbar .composer-icon-button,.composer-control-bare) img { opacity:0; }
+body.composer-page :is(.p-compose-toolbar .composer-icon-button,.composer-control-bare):is(:hover,:focus-visible,[aria-pressed=true],[aria-expanded=true]) {
+  color:var(--accent); background:transparent;
+}
+body.composer-page:has([data-p-compose]) :is(.p-ai-idea,.p-recipe-summary,.p-source-snapshot,.p-editing-options,.p-subject-options,.p-combination-preview) {
+  border:0;
+}
+body.composer-page .ie-header { min-height:44px; padding:4px 14px; }
+body.composer-page .ie-header > div { display:flex; align-items:center; gap:12px; min-width:0; }
+body.composer-page .ie-header p { margin:0; }
+body.composer-page .ie-memory-guide { border:0; border-radius:0; padding:12px 0; background:transparent; }
+body.composer-page :is(.ci-mode-tabs,.cv-workspace-switch) {
+  display:inline-flex; align-items:center; align-self:center; gap:3px; height:36px;
+  padding:3px; border:0; border-radius:8px; background:var(--background);
+}
+body.composer-page :is(.ci-mode-tabs,.cv-workspace-switch) > button {
+  height:30px; min-height:30px; padding:0 14px; border:0; border-radius:6px;
+  color:var(--muted); background:transparent; font-size:12px; font-weight:600;
+  transition:color 140ms ease,background 140ms ease;
+}
+body.composer-page :is(.ci-mode-tabs,.cv-workspace-switch) > button:is([aria-selected=true],[aria-pressed=true]) {
+  color:var(--accent); background:var(--accent-soft); box-shadow:none;
+}
+body.composer-page :is(.ci-mode-tabs,.cv-workspace-switch) > button:hover { color:var(--accent); }
+body.composer-page .composer-panel-header {
+  box-sizing:border-box; display:flex; align-items:center; justify-content:space-between;
+  height:var(--composer-panel-header-height); min-height:var(--composer-panel-header-height);
+  flex:0 0 var(--composer-panel-header-height); padding:0 12px; gap:12px;
+  background:var(--composer-region-surface); border:0; border-bottom:1px solid var(--line);
+}
+body.composer-page .composer-panel-header :is(h2,h3,.cv-inspector-heading) {
+  margin:0; font-size:13px; line-height:1.4; font-weight:650;
+}
+body.composer-page .composer-panel-header .composer-icon-button {
+  width:32px; min-width:32px; height:32px; min-height:32px; align-self:center;
+  flex:0 0 32px; padding:0; margin:0; border:0;
+  border-radius:0; background:transparent;
+}
+body.composer-page .composer-panel-header .button:not(.composer-icon-button) {
+  min-height:32px; height:32px; padding:0 10px; font-size:11px;
+}
+body.composer-page :is(.cm-workspace,.cr-workspace) :is(input:not([type=checkbox]):not([type=radio]),select,.choice-picker-trigger) {
+  box-sizing:border-box; height:32px; min-height:32px; padding:5px 9px; font-size:12px;
+}
+body.composer-page :is(.cm-workspace,.cr-workspace) :is(.cm-actions,.cr-actions) > .button:not(.composer-icon-button) {
+  min-height:32px; padding:5px 10px; font-size:11px;
+}
+/* Divider buttons and named rails use their own width and full-height geometry. */
+body.composer-page :is(.cm-workspace,.cr-workspace) .composer-icon-button:not(.composer-region-collapse,.composer-region-rail) {
+  width:32px; min-width:32px; height:32px; min-height:32px; padding:0;
+}
+body.composer-page .composer-execution {
+  width:100%; margin:0; min-height:var(--composer-execution-height);
+  padding:10px 14px; border:0; border-top:1px solid var(--line); border-radius:0; gap:18px;
+}
+.composer-execution-actions .button.primary {
+  min-width:154px; min-height:38px; height:38px;
+  padding:0 16px; font-size:12px; line-height:1.4;
+  display:inline-flex; align-items:center; justify-content:center;
+}
+body.composer-page .composer-execution .button.composer-icon-button {
+  flex:0 0 32px; width:32px; min-width:32px; height:32px; min-height:32px;
+  padding:0; border-color:transparent; background:transparent; box-shadow:none;
+}
+body.composer-page .composer-execution .button.composer-icon-button:is(:hover,:focus-visible):not(:disabled) {
+  background:var(--surface-hover);
+}
+.composer-execution-actions :is(.p-editor-actions,.cv-submit,.ie-dock-actions) {
+  display:flex; align-items:center; gap:8px; padding:0; margin:0;
+}
+.composer-execution .p-save-status { margin:0; min-height:0; font-size:11px; }
+.composer-execution-actions > :empty { display:none; }
+
+/* Region boundaries are attached to the workspace rather than floating cards. */
+.composer-region-divider {
+  position:relative; box-sizing:border-box;
+  width:var(--composer-divider-width); min-width:var(--composer-divider-width); min-height:0;
+  align-self:stretch; z-index:2; background:var(--composer-region-surface);
+  border-inline:1px solid var(--line);
+}
+.composer-region-divider::before {
+  content:""; position:absolute; top:calc(50% - 60px); left:calc(50% - 1px);
+  width:2px; height:16px; border-radius:1px; background:var(--line); pointer-events:none;
+}
+.composer-region-resize {
+  position:absolute; inset:0; cursor:col-resize; touch-action:none; outline:none;
+}
+.composer-region-resize:is(:hover,:focus-visible),.composer-regions-resizing .composer-region-resize { background:var(--accent-soft); }
+.composer-region-resize:focus-visible { box-shadow:inset 0 0 0 1px var(--accent); }
+.composer-region-resize[aria-disabled=true] { cursor:default; }
+.composer-region-collapse-controls {
+  position:absolute; top:50%; left:0; right:0; transform:translateY(-50%);
+  display:flex; flex-direction:column; z-index:1;
+}
+.composer-region-divider > .composer-region-collapse {
+  position:absolute; top:50%; left:0; transform:translateY(-50%); z-index:1;
+}
+.composer-region-divider .composer-region-collapse {
+  box-sizing:border-box; display:grid; place-items:center; width:100%; min-width:0;
+  height:36px; min-height:36px; padding:0; margin:0;
+  border:0; border-radius:0;
+  background:var(--composer-region-surface); color:var(--muted); cursor:pointer;
+}
+.composer-region-divider .composer-region-collapse:is(:hover,:focus-visible) { color:var(--accent); background:var(--accent-soft); }
+.composer-region-divider .composer-region-collapse:focus-visible { outline-offset:-2px; }
+.composer-region-divider .composer-region-collapse .icon { width:10px; height:14px; }
+/* All closed regions have the same named rail and full-height hit area. */
+body.composer-page .composer-region-rail {
+  box-sizing:border-box; width:var(--composer-collapsed-width); min-width:0; min-height:0; height:100%; flex:1 1 auto;
+  padding:12px 0; margin:0; border:0; border-radius:0;
+  align-items:center; flex-direction:column; justify-content:flex-start; gap:12px;
+  background:var(--composer-region-surface); color:var(--muted); cursor:pointer;
+}
+body.composer-page :is(.ci-column,.ie-canvas-panel,.ie-settings)[data-collapsed=true] > .composer-region-rail { display:flex; }
+body.composer-page :is(.p-materials-slot,.cm-author,.cm-side,.cr-preparation,.cr-side) > .composer-region-rail { display:none; }
+body.composer-page .p-compose-grid[data-materials=closed] .materials-panel { display:none; }
+@media(min-width:1000px) {
+  body.composer-page .p-compose-grid[data-materials=closed] .p-materials-slot > .composer-region-rail,
+  body.composer-page .cm-columns[data-cm-idea-collapsed=true] > .cm-author > .composer-region-rail,
+  body.composer-page .cm-columns[data-cm-listen-collapsed=true] > .cm-side > .composer-region-rail,
+  body.composer-page .cr-columns[data-cr-idea-collapsed=true] .cr-preparation > .composer-region-rail,
+  body.composer-page .cr-columns[data-cr-listen-collapsed=true] > .cr-side > .composer-region-rail { display:flex; }
+}
+body.composer-page .composer-region-rail img { width:14px; height:14px; flex:0 0 14px; }
+body.composer-page .composer-region-rail span { writing-mode:vertical-rl; font-size:11px; line-height:1.4; font-weight:600; white-space:nowrap; }
+body.composer-page .composer-region-rail:hover { color:var(--accent); background:var(--accent-soft); }
+body.composer-page .composer-region-rail:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.composer-is-resizing,.composer-is-resizing * { cursor:col-resize!important; user-select:none!important; }
+.composer-regions-resizing * { transition:none!important; }
+
+/* Music and Radio keep their own authoring tools, with the same region surfaces. */
+body.composer-page :is(.cm-columns,.cr-columns) { gap:0; }
+body.composer-page :is(.cm-author,.cm-writing,.cm-side,.cr-preparation,.cr-side) { padding:0; }
+body.composer-page :is(.cm-card,.cr-card) { border:0; border-radius:0; background:transparent; padding:12px; box-shadow:none; }
+body.composer-page :is(.cm-author,.cm-writing,.cr-preparation,.cr-card[data-cr-dialogue]) { border:0; }
+body.composer-page :is(.cm-author,.cr-preparation,.cm-side,.cr-side) { gap:0; }
+body.composer-page :is(.p-compose-grid,.p-materials-slot,.materials-panel,.p-compose-editor,.ci-columns,.ci-column,.ie-layout,.ie-canvas-panel,.ie-settings,.cv-editing-grid,.cv-inspector,.cv-results,.cv-media-bin,.cv-timeline,.cm-columns,.cm-author,.cm-writing,.cm-side,.cr-columns,.cr-preparation,.cr-card[data-cr-dialogue],.cr-side) {
+  background:var(--composer-region-surface);
+}
+body.composer-page :is(.cr-character,.cr-line) { border:0; border-radius:0; background:transparent; padding:8px 0; }
+body.composer-page :is(.cr-lines,.cr-cast) { gap:12px; }
+body.composer-page :is(.cm-duration,.cm-writing-ai,.cr-ai,.cr-result) { border:0; }
+@media(min-width:1000px) {
+  body.composer-page .composer-execution {
+    flex:0 0 auto; height:var(--composer-execution-height); flex-wrap:nowrap;
+  }
+  .composer-execution-actions { flex-wrap:nowrap; }
+  body.composer-page .composer-execution:has(:is(.ie-error,.ci-error,.ci-dock-notices):not(:empty)) { height:auto; }
+}
+@media(max-width:999px) {
+  .composer-region-divider { display:none; }
+  body.composer-page .composer-region-rail { width:100%; height:40px; flex-direction:row; padding:0 12px; }
+  body.composer-page .composer-region-rail span { writing-mode:horizontal-tb; }
+  body.composer-page:has([data-p-compose]) .p-compose-grid[data-materials=closed] .p-materials-slot {
+    height:40px; max-height:40px; opacity:1;
+  }
+  body.composer-page .p-compose-grid[data-materials=closed] .p-materials-slot > .composer-region-rail { display:flex; }
+  body.composer-page .composer-workbench-toolbar { height:auto; flex-basis:auto; }
+  body.composer-page :is(.ci-mode-bar,.cv-project-bar) { flex-wrap:wrap; }
+}
+@media(prefers-reduced-motion:reduce) {
+  body.composer-page :is(.ci-mode-tabs,.cv-workspace-switch) > button { transition:none; }
+}
+:root[data-motion=reduced] body.composer-page :is(.ci-mode-tabs,.cv-workspace-switch) > button { transition:none; }
+@media(max-width:580px) {
+  body.composer-page .ie-header > div { display:block; }
+}

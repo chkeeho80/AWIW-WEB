@@ -11,26 +11,33 @@ export async function writeAll(handle, chunk, signal) {
   }
 }
 
-export const fileIdentity = info => ({ dev: info.dev, ino: info.ino, size: info.size, modified: info.mtimeMs });
-const sameFile = (info, identity) => info?.isFile() && !info.isSymbolicLink() && info.dev === identity?.dev && info.ino === identity?.ino;
-const sameFolder = (info, identity) => info.isDirectory() && info.dev === identity?.dev && info.ino === identity?.ino;
+export const fileIdentity = info => ({ dev: typeof info.dev === 'bigint' ? String(info.dev) : info.dev, ino: typeof info.ino === 'bigint' ? String(info.ino) : info.ino, size: Number(info.size), modified: typeof info.mtimeNs === 'bigint' ? Number(info.mtimeNs / 1_000_000_000n) * 1000 + Number(info.mtimeNs % 1_000_000_000n) / 1e6 : info.mtimeMs });
+export const identityMatches = (info, identity) => identity && ['dev', 'ino'].every(key => typeof identity[key] === 'string' ? String(info[key]) === identity[key] : Number(info[key]) === identity[key]);
+const sameFile = (info, identity) => info?.isFile() && !info.isSymbolicLink() && identityMatches(info, identity);
+const sameFolder = (info, identity) => info.isDirectory() && identityMatches(info, identity);
 
 // Only a path recorded by this job and still identifying its exact inode may be
 // cleaned or recognized after restart. Never enumerate/delete arbitrary .part files.
-export async function recoverDownloadStage(job) {
+export async function recoverDownloadStage(job, { discard = false } = {}) {
   const stage = job.staging;
-  if (!stage || !/^job_[a-f0-9-]{36}$/.test(job.id) || typeof stage.root !== 'string') return { recovered: false, cleaned: false };
-  const temporary = path.join(stage.root, '.awiw-' + job.id + '.part');
+  const ownerId = stage?.ownerId || job.id;
+  if (!stage || !/^job_[a-f0-9-]{36}$/.test(ownerId) || typeof stage.root !== 'string') return { recovered: false, cleaned: false };
+  const temporary = path.join(stage.root, '.awiw-' + ownerId + '.part');
   if (stage.path !== temporary) return { recovered: false, cleaned: false };
   try {
-    if (await fs.realpath(stage.root) !== stage.root || !sameFolder(await fs.stat(stage.root), stage.rootIdentity)) return { recovered: false, cleaned: false };
+    if (await fs.realpath(stage.root) !== stage.root || !sameFolder(await fs.stat(stage.root, { bigint: true }), stage.rootIdentity)) return { recovered: false, cleaned: false };
     let recovered = false;
     if (job.verifiedDigest && job.destination && path.dirname(job.destination) === stage.root && stage.verifiedIdentity) {
-      const info = await fs.lstat(job.destination).catch(() => null);
-      recovered = sameFile(info, stage.verifiedIdentity) && info.size === stage.verifiedIdentity.size && info.mtimeMs === stage.verifiedIdentity.modified;
+      const info = await fs.lstat(job.destination, { bigint: true }).catch(() => null);
+      recovered = sameFile(info, stage.verifiedIdentity) && Number(info.size) === stage.verifiedIdentity.size && fileIdentity(info).modified === stage.verifiedIdentity.modified;
     }
-    const info = await fs.lstat(temporary).catch(() => null); let cleaned = false;
+    const info = await fs.lstat(temporary, { bigint: true }).catch(() => null); let cleaned = false;
+    const control = await fs.lstat(temporary + '.aria2', { bigint: true }).catch(() => null);
+    if (!discard && !recovered && stage.resumable && Number(info?.nlink) === 1 && Number(control?.nlink) === 1 && sameFile(info, stage.fileIdentity) && sameFile(control, stage.controlIdentity)) return { recovered: false, cleaned: false, retained: true };
     if (sameFile(info, stage.fileIdentity)) { await fs.unlink(temporary); cleaned = true; }
+    if (sameFile(control, stage.controlIdentity)) await fs.unlink(temporary + '.aria2');
+    const controlTemporary = await fs.lstat(temporary + '.aria2__temp', { bigint: true }).catch(() => null);
+    if (sameFile(controlTemporary, stage.controlTemporaryIdentity)) await fs.unlink(temporary + '.aria2__temp');
     return { recovered, cleaned };
   } catch { return { recovered: false, cleaned: false }; }
 }

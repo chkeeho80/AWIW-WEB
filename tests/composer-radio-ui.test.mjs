@@ -9,11 +9,14 @@ const json=(value,status=200)=>new Response(JSON.stringify(value),{status});
 const baseCatalog={ready:true,models:['Qwen3-TTS-12Hz-1.7B-CustomVoice'],speakers:[{id:'sohee',label:'Sohee'},{id:'ryan',label:'Ryan'},{id:'aiden',label:'Aiden'}],languages:['Korean','English'],formats:['flac','mp3'],defaults:{model:'Qwen3-TTS-12Hz-1.7B-CustomVoice'},backgroundSupported:true,outputLocation:{root:'D:\\Output'}};
 const draft=()=>({model:'Qwen3-TTS-12Hz-1.7B-CustomVoice',language:'English',cast:[{id:'narrator',name:'Narrator',speaker:'ryan',instruct:'Calmly'},{id:'guest',name:'Guest',speaker:'aiden',instruct:'With surprise'}],lines:[{id:'line1',castId:'narrator',text:'The last train has gone.',pause:.4},{id:'line2',castId:'guest',text:'Then why are the lights still on?',pause:.8}],seed:13,format:'flac',folder:'',background:null});
 async function until(predicate){for(let i=0;i<150;i++){if(predicate())return;await pause(10);}assert.fail('Radio UI did not settle');}
-async function fixture(t,{saved,offline=false,aiReady=true,storageAvailable=true,pollMs=100000,fetchOverride}={}){
+async function fixture(t,{saved,savedRegions,offline=false,aiReady=true,storageAvailable=true,pollMs=100000,fetchOverride,empty=false,workStore}={}){
   setLocale('en');
   const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost:4173',pretendToBeVisual:true}),original={};
   for(const key of ['document','window','AbortController','DOMException','CustomEvent']){original[key]=Object.getOwnPropertyDescriptor(globalThis,key);Object.defineProperty(globalThis,key,{configurable:true,value:dom.window[key]});}
-  const store=new Map(saved ? [['awiw.composer.radio.v1',JSON.stringify(saved)]] : []),calls=[],moves=[],workflows=[],toasts=[];
+  // Existing authoring tests start with a legacy work; empty fixtures exercise deliberate entry.
+  const initial=saved || (!empty ? {draft:restoreRadioDraft()} : null);
+  const store=new Map(initial ? [['awiw.composer.radio.v1',JSON.stringify(initial)]] : []),calls=[],moves=[],workflows=[],toasts=[];
+  if(savedRegions)store.set('awiw.composer.radio.regions.v1',JSON.stringify(savedRegions));
   let jobs=[],catalog=structuredClone(baseCatalog),environments=[{id:'env',name:'My Comfy'}],aiRun=null,audio=[];
   const fetcher=async(url,options={})=>{
     const body=options.body ? JSON.parse(options.body) : undefined;calls.push({url,body});
@@ -34,14 +37,119 @@ async function fixture(t,{saved,offline=false,aiReady=true,storageAvailable=true
     if(url.endsWith('/memory/release'))return json({requested:true});
     throw new Error('Unexpected Radio request '+url);
   };
-  const root=dom.window.document.querySelector('#root'),client=createRadioComposer({fetcher,storage:storageAvailable ? {getItem:key=>store.get(key),setItem:(key,value)=>store.set(key,value)} : null,navigate:(...args)=>moves.push(args),openWorkflow:value=>workflows.push(value),toast:value=>toasts.push(value),pollMs});
+  const root=dom.window.document.querySelector('#root'),client=createRadioComposer({fetcher,storage:storageAvailable ? {getItem:key=>store.get(key),setItem:(key,value)=>store.set(key,value)} : null,workStore,navigate:(...args)=>moves.push(args),openWorkflow:value=>workflows.push(value),toast:value=>toasts.push(value),pollMs});
   client.mount(root);
   t.after(()=>{client.unmount();dom.window.close();for(const key of Object.keys(original))if(original[key])Object.defineProperty(globalThis,key,original[key]);else delete globalThis[key];setLocale('en');});
   const input=(selector,value)=>{const field=root.querySelector(selector);assert.ok(field,selector);if(field.type==='checkbox')field.checked=value;else field.value=value;field.dispatchEvent(new dom.window.Event(field.tagName==='SELECT' || field.type==='checkbox' ? 'change' : 'input',{bubbles:true}));return field;};
-  const click=(action,value)=>{const control=[...root.querySelectorAll(`[data-cr-action="${action}"]`)].find(item=>value===undefined || item.dataset.value===value);assert.ok(control,action);control.click();};
-  await until(()=>!root.querySelector('[data-cr-action=refresh]').disabled && !root.textContent.includes('Checking local writing'));
-  return {client,root,dom,store,calls,moves,workflows,toasts,input,click,setJobs:value=>{jobs=value;},setRun:value=>{aiRun=value;},setAudio:value=>{audio=value;},setCatalog:value=>{catalog=value;},setEnvironments:value=>{environments=value;},get jobs(){return jobs;}};
+  const click=(action,value)=>{const control=[...root.querySelectorAll(`[data-cr-action="${action}"]${action==='toggle-region'?'.composer-region-collapse':''}`)].find(item=>value===undefined || item.dataset.value===value);assert.ok(control,action);control.click();};
+  await until(()=>!root.querySelector('[data-composer-workbar] [data-work-action=new]').disabled);
+  if(!empty && root.querySelector('.cr-scroll').hidden)root.querySelector('[data-composer-start=radio] [data-work-action=new]').click();
+  if(!empty)await until(()=>!root.querySelector('[data-cr-action=refresh]').disabled && !root.textContent.includes('Checking local writing') && root.querySelector('.cr-scroll').hidden===false);
+  return {client,root,dom,store,fetcher,calls,moves,workflows,toasts,input,click,setJobs:value=>{jobs=value;},setRun:value=>{aiRun=value;},setAudio:value=>{audio=value;},setCatalog:value=>{catalog=value;},setEnvironments:value=>{environments=value;},get jobs(){return jobs;}};
 }
+
+const radioWorks=f=>JSON.parse(f.store.get('awiw.composer.works.radio.v1')).state;
+const executionBinding=(environmentId,identity)=>({adapterId:'comfy',registryId:'registry',environmentId,identity});
+
+test('Radio uses the selected installation for new generation while earlier episodes retain their own result routes',async t=>{
+  const oldBinding=executionBinding('old','old-install'),newBinding=executionBinding('new','new-install');let oldJobs=[],newJobs=[];
+  const f=await fixture(t,{saved:{environmentId:'old',executionBinding:oldBinding,draft:draft()},fetchOverride:async(url,options)=>{
+    if(url.endsWith('/radio/jobs'))return json({items:url.includes('/old/')?oldJobs:newJobs});
+    if(url.endsWith('/radio/generate')){const environmentId=url.includes('/old/')?'old':'new',job={promptId:environmentId+'-episode',name:'Saved episode',status:'complete',settings:JSON.parse(options.body).settings,files:[{filename:'episode.flac',url:`/api/comfy/environments/${environmentId}/output?promptId=${environmentId}-episode&index=0`}],graph:{nodes:[],links:[]}};(environmentId==='old'?oldJobs:newJobs).push(job);return json({job},202);}
+    if(url.includes('/radio/jobs/'))return json([...oldJobs,...newJobs].find(job=>url.endsWith('/'+job.promptId)));
+  }});
+  f.setEnvironments([{id:'old',defaultForNewWork:true,executionBinding:oldBinding}]);f.click('refresh');await until(()=>!f.root.querySelector('[data-cr-action=refresh]').disabled);
+  f.root.querySelector('[data-cr-generate]').click();await until(()=>f.root.querySelector('audio')&&radioWorks(f).items[0].snapshot.jobIds.includes('old-episode'));
+  f.setEnvironments([{id:'old',defaultForNewWork:false,executionBinding:oldBinding},{id:'new',defaultForNewWork:true,executionBinding:newBinding}]);f.click('refresh');await until(()=>!f.root.querySelector('[data-cr-action=refresh]').disabled&&JSON.parse(f.store.get('awiw.composer.radio.v1')).environmentId==='new');
+  assert.equal(f.root.querySelector('[data-cr-line-field=text][data-id=line1]').value,draft().lines[0].text);assert.equal(f.root.querySelector('audio').getAttribute('src'),oldJobs[0].files[0].url);
+  f.click('workflow');assert.equal(f.workflows.at(-1).environmentId,'old');f.root.querySelector('[data-cr-generate]').click();await until(()=>newJobs.length===1);
+  const request=f.calls.find(call=>call.url==='/api/comfy/environments/new/radio/generate');assert.deepEqual(request.body.executionBinding,newBinding);await until(()=>radioWorks(f).items[0].snapshot.jobIds.includes('new-episode'));assert.deepEqual(radioWorks(f).items[0].snapshot.jobEnvironments,{'old-episode':'old','new-episode':'new'});
+});
+
+test('Radio discovers an externally started runtime while preserving the dialogue draft',async t=>{
+  let online=false;const f=await fixture(t,{saved:{draft:draft()},pollMs:25,fetchOverride:async url=>url.endsWith('/catalog')?(online?json(baseCatalog):json({error:{message:'Runtime offline'}},409)):undefined});
+  assert.equal(f.root.querySelector('[data-cr-generate]').disabled,true);online=true;await until(()=>f.root.querySelector('[data-cr-generate]').disabled===false);assert.equal(f.root.querySelector('[data-cr-line-field=text][data-id=line1]').value,draft().lines[0].text);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('Radio retains active job ownership when its environment history is temporarily unavailable',async t=>{
+  let failure=0;const f=await fixture(t,{saved:{draft:draft()},fetchOverride:async url=>url==='/api/comfy/environments/env/radio/jobs'&&failure?(failure===1?json({error:{message:'History unavailable'}},503):json({items:[],error:'Connection unavailable'})):undefined});
+  f.root.querySelector('[data-cr-generate]').click();await until(()=>f.jobs.length===1&&f.root.querySelector('[data-work-action=close]').disabled);
+  f.setEnvironments([{id:'env',defaultForNewWork:false},{id:'new',defaultForNewWork:true}]);
+  for(failure=1;failure<=2;failure++){f.click('refresh');await until(()=>!f.root.querySelector('[data-cr-action=refresh]').disabled);assert.equal(JSON.parse(f.store.get('awiw.composer.radio.v1')).environmentId,'env');assert.equal(f.root.querySelector('[data-work-action=close]').disabled,true);assert.ok(f.root.querySelector('[data-cr-action=select][data-value=radio1]'));}
+  failure=0;f.jobs[0].status='complete';f.click('refresh');await until(()=>!f.root.querySelector('[data-work-action=close]').disabled);f.click('refresh');await until(()=>JSON.parse(f.store.get('awiw.composer.radio.v1')).environmentId==='new');
+});
+async function radioWorkAction(f,action,id){const control=[...f.root.querySelectorAll(`[data-work-action="${action}"]`)].find(node=>id===undefined||node.dataset.workId===id);assert.ok(control,action);assert.equal(control.disabled,false,action);control.click();await pause(0);await until(()=>!f.root.querySelector('[data-work-action=new]').disabled);}
+function supportRadioWorkDialogs(f){const prototype=f.dom.window.HTMLDialogElement.prototype;prototype.showModal=function(){this.setAttribute('open','');};prototype.close=function(){this.removeAttribute('open');};}
+
+test('Radio starts empty, retains closed drafts across remount, and restores inputs only after deliberate open or new',async t=>{
+  const f=await fixture(t,{empty:true});supportRadioWorkDialogs(f);
+  assert.equal(f.root.querySelector('[data-cr-start]').hidden,false);assert.equal(f.root.querySelector('[data-composer-start=radio] strong').textContent,'Create a radio drama');assert.equal(f.root.querySelector('.cr-scroll').hidden,true);assert.equal(f.root.querySelector('[data-composer-execution]').hidden,true);assert.deepEqual(radioWorks(f).openIds,[]);assert.equal(f.calls.length,0);assert.equal(f.store.has('awiw.composer.radio.v1'),false);
+  assert.equal(f.root.querySelector('[data-cr-start] [data-work-action=save]'),null);
+  f.root.querySelector('[data-composer-start=radio] [data-work-action=new]').click();await until(()=>!f.root.querySelector('[data-cr-action=refresh]').disabled && f.root.querySelector('[data-cr-start]').hidden);
+  const first=radioWorks(f).activeId;f.input('[data-cr-author=title]','A closed episode');f.input('[data-cr-author=premise]','Preserve the station');f.click('add-line');f.input('[data-cr-line-field=text]','Keep this exact dialogue.');
+  const before=f.store.get('awiw.composer.radio.v1'),snapshot=structuredClone(radioWorks(f).items[0].snapshot);await radioWorkAction(f,'close',first);
+  f.input('[data-cr-author=title]','Hidden input');f.click('add-line');f.root.querySelector('[data-cr-generate]').click();await pause(0);assert.equal(f.store.get('awiw.composer.radio.v1'),before);assert.deepEqual(radioWorks(f).items[0].snapshot,snapshot);assert.equal(f.root.querySelector('.cr-scroll').hidden,true);assert.equal(f.root.querySelector('[data-composer-execution]').hidden,true);
+  f.client.unmount();const reopened=createRadioComposer({fetcher:f.fetcher,storage:{getItem:key=>f.store.get(key),setItem:(key,value)=>f.store.set(key,value)},pollMs:100000});t.after(()=>reopened.unmount());reopened.mount(f.root);await until(()=>!f.root.querySelector('[data-composer-workbar] [data-work-action=new]').disabled);
+  assert.equal(f.root.querySelector('[data-cr-start]').hidden,false);assert.deepEqual(radioWorks(f).openIds,[]);assert.equal(radioWorks(f).activeId,'');assert.equal(f.store.get('awiw.composer.radio.v1'),before);
+  f.root.querySelector('[data-composer-start=radio] [data-work-action=open]').click();await radioWorkAction(f,'choose',first);assert.equal(f.root.querySelector('[data-cr-author=title]').value,snapshot.title);assert.equal(f.root.querySelector('[data-cr-line-field=text]').value,snapshot.draft.lines[0].text);assert.equal(f.root.querySelector('.cr-scroll').hidden,false);assert.equal(f.root.querySelector('[data-composer-execution]').hidden,false);
+  await radioWorkAction(f,'close',first);await radioWorkAction(f,'new');assert.equal(radioWorks(f).items.length,2);assert.equal(f.root.querySelector('[data-cr-author=title]').value,'');assert.equal(f.root.querySelectorAll('[data-cr-line]').length,0);assert.deepEqual(radioWorks(f).items.find(item=>item.id===first).snapshot,snapshot);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('Radio empty asset handoff creates a work and active generation protects its originating script',async t=>{
+  const f=await fixture(t,{empty:true}),settings=draft(),copy=structuredClone(settings);f.client.unmount();assert.equal(f.client.openAsset({settings,title:'From Assets',environmentId:'env'}),true);assert.deepEqual(radioWorks(f).openIds,[]);assert.deepEqual(f.moves.at(-1),['composer','radio']);f.client.mount(f.root);await until(()=>radioWorks(f).openIds.length===1 && !f.root.querySelector('[data-cr-action=refresh]').disabled);
+  assert.equal(radioWorks(f).items.length,1);assert.equal(f.root.querySelector('[data-cr-author=title]').value,'From Assets');assert.equal(f.root.querySelector('[data-cr-line-field=text][data-id=line1]').value,settings.lines[0].text);assert.deepEqual(settings,copy);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+  f.root.querySelector('[data-cr-generate]').click();await until(()=>f.jobs.length===1);const before=f.store.get('awiw.composer.radio.v1');assert.equal(f.client.openAsset({settings:{...settings,lines:[]},title:'Replacement'}),false);assert.equal(f.store.get('awiw.composer.radio.v1'),before);assert.equal(f.root.querySelector('[data-cr-author=title]').value,'From Assets');assert.equal(radioWorks(f).items.length,1);
+});
+
+test('Radio closing the last work ignores delayed writing status and hidden suggestion actions',async t=>{
+  let delay=false,release;
+  const f=await fixture(t,{saved:{draft:draft(),title:'Exact episode',premise:'Exact premise'},fetchOverride:async url=>{if(url==='/api/radio/ai/status' && delay)return new Promise(resolve=>{release=resolve;});}});
+  delay=true;f.click('ai-refresh');await until(()=>release);const first=radioWorks(f).activeId;await radioWorkAction(f,'close',first);const before=f.store.get('awiw.composer.radio.v1'),snapshot=structuredClone(radioWorks(f).items[0].snapshot);
+  release(json({assistantVersion:2,runtime:{ready:true,models:[{id:'stale_writer',name:'Stale writer',installed:true}]},runs:[{id:'stale',status:'complete',kind:'ideas',candidates:[{id:'stale1',premise:'Replacement',cast:draft().cast}]}]}));await pause(30);
+  const control=f.root.ownerDocument.createElement('button');control.dataset.crAction='ai-use';control.dataset.value='stale1';f.root.querySelector('[data-cr-ai]').append(control);control.click();
+  assert.equal(f.store.get('awiw.composer.radio.v1'),before);assert.deepEqual(radioWorks(f).items[0].snapshot,snapshot);assert.equal(f.root.querySelector('[data-cr-start]').hidden,false);assert.deepEqual(radioWorks(f).openIds,[]);
+});
+
+test('Radio retains an empty asset handoff until closed-work conflict recovery finishes',async t=>{
+  let remote={revision:0,state:{items:[],openIds:[],activeId:''}},conflict=false,recovering=false,release;
+  const workStore={load:async()=>recovering?new Promise(resolve=>{release=resolve;}):structuredClone(remote),save:async(kind,value)=>{if(conflict){conflict=false;recovering=true;remote.revision++;throw Object.assign(new Error('Changed elsewhere'),{status:409});}remote={revision:value.revision+1,state:structuredClone(value.state)};return structuredClone(remote);}};
+  const f=await fixture(t,{empty:true,workStore});await radioWorkAction(f,'new');f.input('[data-cr-author=title]','Closed original');f.click('add-line');f.input('[data-cr-line-field=text]','Keep the old dialogue.');
+  f.root.querySelector('[data-work-action=save]').click();await until(()=>remote.state.items.find(item=>item.id===radioWorks(f).activeId)?.saveKind==='manual' && f.root.querySelector('[data-work-action=save]').dataset.phase==='saved');const first=radioWorks(f).activeId,snapshot=structuredClone(radioWorks(f).items[0].snapshot);
+  conflict=true;f.root.querySelector(`[data-work-action=close][data-work-id="${first}"]`).click();await until(()=>release);
+  assert.equal(f.client.openAsset({settings:draft(),title:'Incoming episode'}),true);assert.equal(radioWorks(f).activeId,'');assert.equal(radioWorks(f).items.length,1);
+  recovering=false;release(structuredClone(remote));await until(()=>radioWorks(f).items.length===2 && f.root.querySelector('[data-cr-author=title]').value==='Incoming episode' && !f.root.querySelector('[data-composer-workbar] [data-work-action=new]').disabled);
+  assert.deepEqual(radioWorks(f).items.find(item=>item.id===first).snapshot,snapshot);assert.equal(radioWorks(f).openIds.length,1);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('Radio empty start keeps save failure details and retries without reopening the closed script',async t=>{
+  let failing=true,remote={revision:0,state:{items:[],openIds:[],activeId:''}};
+  const workStore={load:async()=>structuredClone(remote),save:async(kind,value)=>{if(failing)throw new Error('Saved script is unavailable');remote={revision:value.revision+1,state:structuredClone(value.state)};return structuredClone(remote);}};
+  const f=await fixture(t,{saved:{draft:draft(),title:'Preserved episode'},workStore});supportRadioWorkDialogs(f);const first=radioWorks(f).activeId;await radioWorkAction(f,'close',first);const before=f.store.get('awiw.composer.radio.v1');
+  const status=f.root.querySelector('[data-cr-start] [data-work-save-status]');assert.equal(status.hidden,false);assert.equal(f.root.querySelector('[data-cr-start] [data-work-action=save]'),null);status.click();const dialog=f.root.querySelector('[data-work-recovery]');assert.equal(dialog.open,true);assert.match(dialog.textContent,/Saved script is unavailable/);
+  failing=false;dialog.querySelector('[data-work-action=retry]').click();await until(()=>f.root.querySelector('[data-cr-start] [data-work-save-status]').hidden);assert.deepEqual(remote.state.openIds,[]);assert.equal(remote.state.items[0].snapshot.title,'Preserved episode');assert.equal(f.store.get('awiw.composer.radio.v1'),before);
+});
+
+test('Radio named works preserve script metadata, background references and AI settings through duplicate, close, reopen and fresh recovery',async t=>{
+  const initial={...draft(),background:{assetId:'rain',volumeDb:-27,loop:false},cast:draft().cast.map(character=>({...character,role:character.id==='narrator'?'narrator':'character'})),lines:draft().lines.map(line=>({...line,note:'The platform is empty.',instruct:'Speak gently.'}))};
+  const f=await fixture(t,{saved:{draft:initial,title:'The last train',premise:'A guest waits',targetSeconds:120,backgroundName:'Rain track',polishInstruction:'Keep the suspense',performanceInstruction:'Quiet voices',aiModelId:'writer'}});supportRadioWorkDialogs(f);const first=radioWorks(f).activeId;
+  assert.ok(f.root.querySelector('[data-work-action=save]').closest('[data-composer-execution]'));
+  await radioWorkAction(f,'rename');const name=f.root.querySelector('[data-work-name]');name.value='Episode at the station';name.closest('form').dispatchEvent(new f.dom.window.Event('submit',{bubbles:true,cancelable:true}));await until(()=>radioWorks(f).items[0].title==='Episode at the station');
+  const original=JSON.parse(f.store.get('awiw.composer.radio.v1'));await radioWorkAction(f,'new');const second=radioWorks(f).activeId;assert.equal(f.root.querySelector('[data-cr-author=title]').value,'');assert.equal(f.root.querySelector('[data-cr-author=premise]').value,'');assert.equal(f.root.querySelectorAll('[data-cr-line]').length,0);assert.equal(f.root.querySelectorAll('[data-cr-character]').length,1);assert.equal(f.root.querySelector('[data-cr-background-field=volumeDb]'),null);assert.equal(f.root.querySelector('[data-cr-field=model]').value,initial.model);
+  f.input('[data-cr-author=title]','A different episode');f.click('add-line');f.input('[data-cr-line-field=text]','Another voice.');
+  await radioWorkAction(f,'activate',first);assert.deepEqual(JSON.parse(f.store.get('awiw.composer.radio.v1')).draft,initial);assert.equal(f.root.querySelector('[data-cr-author=premise]').value,original.premise);assert.equal(f.root.querySelector('[data-cr-ai-input=polishInstruction]').value,'Keep the suspense');assert.equal(f.root.querySelector('[data-cr-ai-input=performanceInstruction]').value,'Quiet voices');assert.equal(f.root.querySelector('[data-cr-background-field=volumeDb]').valueAsNumber,-27);
+  await radioWorkAction(f,'duplicate');const duplicate=radioWorks(f).activeId;assert.deepEqual(JSON.parse(f.store.get('awiw.composer.radio.v1')).draft,initial);f.input('[data-cr-line-field=text][data-id=line1]','The duplicated line.');await radioWorkAction(f,'close',first);assert.ok(radioWorks(f).items.some(item=>item.id===first));assert.ok(!radioWorks(f).openIds.includes(first));
+  f.client.unmount();const reopened=createRadioComposer({fetcher:f.fetcher,storage:{getItem:key=>f.store.get(key),setItem:(key,value)=>f.store.set(key,value)},pollMs:100000});t.after(()=>reopened.unmount());reopened.mount(f.root);await until(()=>!f.root.querySelector('[data-cr-action=refresh]').disabled&&!f.root.querySelector('[data-work-action=new]').disabled);
+  assert.equal(radioWorks(f).activeId,duplicate);assert.equal(f.root.querySelector('[data-cr-line-field=text][data-id=line1]').value,'The duplicated line.');await radioWorkAction(f,'open');await radioWorkAction(f,'choose',first);assert.deepEqual(JSON.parse(f.store.get('awiw.composer.radio.v1')).draft,initial);assert.equal(f.root.querySelector('[aria-selected=true]').textContent,'Episode at the station');await radioWorkAction(f,'activate',second);assert.equal(f.root.querySelector('[data-cr-author=title]').value,'A different episode');assert.equal(f.root.querySelector('[data-cr-line-field=text]').value,'Another voice.');assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('Radio generation and AI previews stay with their work and busy requests block work changes',async t=>{
+  const f=await fixture(t,{saved:{draft:draft(),title:'First episode',premise:'The station mystery'},pollMs:20}),first=radioWorks(f).activeId;
+  await radioWorkAction(f,'duplicate');const second=radioWorks(f).activeId;f.click('ai-write');await until(()=>f.calls.some(call=>call.url==='/api/radio/ai/runs'));assert.equal(f.root.querySelector('[data-work-action=new]').disabled,true);
+  await finishAi(f,'script',scriptCandidates());await until(()=>!f.root.querySelector('[data-work-action=new]').disabled);assert.ok(f.root.querySelector('[data-cr-candidate]'));await radioWorkAction(f,'activate',first);assert.equal(f.root.querySelector('[data-cr-candidate]'),null);await radioWorkAction(f,'activate',second);assert.ok(f.root.querySelector('[data-cr-candidate]'));
+  f.root.querySelector('[data-cr-generate]').click();await until(()=>f.jobs.length===1);assert.equal(f.root.querySelector('[data-work-action=new]').disabled,true);f.setJobs([{...f.jobs[0],status:'complete',files:[{filename:'episode.flac',url:'/api/comfy/environments/env/output?promptId=radio1&index=0'}]}]);await until(()=>!f.root.querySelector('[data-work-action=new]').disabled&&f.root.querySelector('[data-cr-preview] audio'));
+  await radioWorkAction(f,'activate',first);assert.equal(f.root.querySelector('[data-cr-preview] audio'),null);assert.equal(f.root.querySelector('[data-cr-action=select]'),null);await radioWorkAction(f,'activate',second);assert.ok(f.root.querySelector('[data-cr-preview] audio'));const snapshot=radioWorks(f).items.find(item=>item.id===second).snapshot;assert.deepEqual(snapshot.jobIds,['radio1']);assert.equal(snapshot.aiRequest.id,'ai1');assert.equal(JSON.stringify(snapshot).includes('episode.flac'),false);
+  await radioWorkAction(f,'duplicate');const copied=radioWorks(f).items.find(item=>item.id===radioWorks(f).activeId).snapshot;assert.deepEqual(copied.jobIds,[]);assert.equal(copied.aiRequest.id,'');assert.equal(f.root.querySelector('[data-cr-preview] audio'),null);assert.equal(f.root.querySelector('[data-cr-candidate]'),null);
+});
 
 test('Radio draft sanitizes fields, preserves IDs and rejects external audio URLs',()=>{
   const value=restoreRadioDraft({...draft(),seed:-1,format:'exe',extra:42,cast:[{id:'same',name:'One',speaker:'ryan'},{id:'same',name:'Two'}],lines:[{id:'x',castId:'same',text:'Hello',pause:99}]});
@@ -49,8 +157,27 @@ test('Radio draft sanitizes fields, preserves IDs and rejects external audio URL
   assert.equal(safeRadioMediaUrl('javascript:alert(1)'), '');assert.equal(safeRadioMediaUrl('//host/audio.mp3'),'');assert.equal(safeRadioMediaUrl('/api/comfy/../../secret'),'');assert.equal(safeRadioMediaUrl('/api/comfy/a\\b'), '');assert.equal(safeRadioMediaUrl('/api/gallery/images/a/file',true),'/api/gallery/images/a/file');
 });
 
+test('Radio region resizing and folding preserve dialogue, voice and playback with independent preferences',async t=>{
+  const f=await fixture(t,{saved:{draft:draft()},savedRegions:{ideaCollapsed:true,listenCollapsed:true}}),columns=f.root.querySelector('.cr-columns');
+  assert.equal(columns.dataset.crIdeaCollapsed,'true');assert.equal(columns.dataset.crListenCollapsed,'true');const rails=[...columns.querySelectorAll('.composer-region-rail')];assert.deepEqual(rails.map(rail=>rail.querySelector('span').textContent),['Setup','Listen']);assert.deepEqual(rails.map(rail=>rail.querySelector('img').getAttribute('src')),['/public/icons/chevron-right.svg','/public/icons/chevron-left.svg']);
+  for(const region of ['idea','listen']){const rail=columns.querySelector(`.composer-region-rail[data-cr-region-toggle="${region}"]`);rail.focus();rail.click();assert.equal(f.root.ownerDocument.activeElement,columns.querySelector(`.composer-region-collapse[data-cr-region-toggle="${region}"]`),'opening a named rail keeps focus on a visible control');}
+  const finished={promptId:'regions',status:'complete',name:'Keep radio playback',settings:draft(),files:[{filename:'regions.flac',url:'/api/comfy/environments/env/output?promptId=regions&index=0'}]};f.setJobs([finished]);f.click('refresh');await until(()=>f.root.querySelector('audio'));
+  const line=f.root.querySelector('[data-cr-line-field=text]'),voice=f.root.querySelector('[data-cr-cast-field=speaker]'),player=f.root.querySelector('audio'),before=f.store.get('awiw.composer.radio.v1'),idea=f.root.querySelector('.cr-preparation'),listen=f.root.querySelector('.cr-side');
+  player.currentTime=18;line.focus();line.setSelectionRange(4,10);line.scrollTop=20;
+  columns.getBoundingClientRect=()=>({width:1600});idea.getBoundingClientRect=()=>({width:columns.dataset.crIdeaCollapsed==='true'&&f.dom.window.innerWidth>=1000?20:parseFloat(columns.style.getPropertyValue('--cr-idea-width'))||420});listen.getBoundingClientRect=()=>({width:columns.dataset.crListenCollapsed==='true'&&f.dom.window.innerWidth>=1000?20:parseFloat(columns.style.getPropertyValue('--cr-listen-width'))||330});
+  const resize=region=>columns.querySelector(`[data-cr-region-resize="${region}"]`),key=(region,key)=>resize(region).dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key,bubbles:true}));f.dom.window.dispatchEvent(new f.dom.window.Event('resize'));key('listen','ArrowLeft');assert.equal(columns.style.getPropertyValue('--cr-listen-width'),'346px');key('idea','End');assert.equal(columns.style.getPropertyValue('--cr-idea-width'),'930px');
+  columns.style.setProperty('--composer-divider-width','18px');f.dom.window.dispatchEvent(new f.dom.window.Event('resize'));key('idea','End');assert.equal(columns.style.getPropertyValue('--cr-idea-width'),'918px');
+  for(const region of ['idea','listen']){f.click('toggle-region',region);assert.equal(resize(region).getAttribute('aria-disabled'),'true');for(const control of columns.querySelectorAll(`[data-cr-region-toggle="${region}"]`)){assert.equal(control.getAttribute('aria-expanded'),'false');assert.equal(control.dataset.composerTooltip,control.getAttribute('aria-label'));assert.equal(control.querySelector('img').getAttribute('src'),`/public/icons/chevron-${region==='idea'?'right':'left'}.svg`);}}
+  assert.equal(f.root.querySelector('[data-cr-line-field=text]'),line);assert.equal(f.root.querySelector('[data-cr-cast-field=speaker]'),voice);assert.equal(f.root.querySelector('audio'),player);assert.equal(player.currentTime,18);assert.equal(line.selectionStart,4);assert.equal(line.selectionEnd,10);assert.equal(line.scrollTop,20);assert.equal(f.root.ownerDocument.activeElement,line);assert.equal(f.store.get('awiw.composer.radio.v1'),before);assert.deepEqual(JSON.parse(f.store.get('awiw.composer.radio.regions.v1')),{ideaCollapsed:true,listenCollapsed:true});
+  Object.defineProperty(f.dom.window,'innerWidth',{configurable:true,value:900});f.dom.window.dispatchEvent(new f.dom.window.Event('resize'));for(const panel of [idea,listen]){assert.equal(panel.hasAttribute('hidden'),false);assert.equal(panel.hasAttribute('inert'),false);assert.equal(panel.hasAttribute('aria-hidden'),false);}
+  Object.defineProperty(f.dom.window,'innerWidth',{configurable:true,value:1600});for(const region of ['idea','listen'])f.click('toggle-region',region);
+  f.input('[data-cr-field=model]','');f.click('toggle-region','listen');f.click('show-required');assert.equal(columns.dataset.crListenCollapsed,'false','required output choices reopen the listening region');assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
 test('Offline Radio authoring stays functional and persists stable cast, dialogue and pauses',async t=>{
   const f=await fixture(t,{offline:true,aiReady:false});assert.equal(f.root.querySelector('[data-cr-generate]').disabled,true);
+  assert.equal(f.root.querySelector('[data-cr-context]'),null);assert.equal(f.root.querySelector('[data-cr-environment]'),null);assert.equal(f.root.querySelector('[data-cr-action=start]'),null);assert.equal(f.root.querySelector('[data-composer-execution]').dataset.state,'disconnected');
+  const launchers=f.root.querySelectorAll('[data-cr-action=launcher]');assert.equal(launchers.length,1);assert.equal(launchers[0].hidden,false);assert.ok(launchers[0].closest('[data-composer-execution]'));f.click('launcher');assert.deepEqual(f.moves.at(-1),['comfy','launcher']);assert.equal(f.calls.some(call=>call.url.endsWith('/runtime/start')),false);
   f.input('[data-cr-author=title]','The midnight station');f.input('[data-cr-author=premise]','A traveler hears a strange announcement');f.click('add-cast');f.click('add-line');const line=f.root.querySelector('[data-cr-line]'),lineId=line.dataset.crLine;
   f.input('[data-cr-line-field=text]','Is anyone here?');f.input('[data-cr-line-field=pause]',.9);
   const stored=JSON.parse(f.store.get('awiw.composer.radio.v1'));assert.equal(stored.draft.lines[0].id,lineId);assert.equal(stored.draft.lines[0].pause,.9);assert.equal(stored.draft.cast.length,2);
@@ -72,8 +199,19 @@ test('Dialogue reorder changes generation order, and in-use cast cannot be remov
 
 test('Generate sends immutable speech settings and title, excluding writing target and idea',async t=>{
   const f=await fixture(t,{saved:{draft:draft(),title:'The last train',premise:'Not speech',targetSeconds:45}});f.root.querySelector('[data-cr-generate]').click();await until(()=>f.jobs.length===1 && f.root.querySelector('[data-cr-action=workflow]'));
+  for(const action of ['refresh','ai-refresh'])assert.equal(f.root.querySelector(`[data-cr-action="${action}"] img`).getAttribute('src'),'/public/icons/refresh-cw.svg');
+  assert.equal(f.root.querySelector('[data-cr-action=reuse] img').getAttribute('src'),'/public/icons/copy-check.svg');
   const body=f.calls.find(call=>call.url.endsWith('/generate')).body;assert.equal(body.name,'The last train');assert.deepEqual(body.settings,draft());assert.equal(body.settings.targetSeconds,undefined);assert.equal(body.settings.premise,undefined);
   f.input('[data-cr-line-field=text][data-id=line1]','New draft');assert.equal(f.jobs[0].settings.lines[0].text,'The last train has gone.');f.click('reuse');assert.equal(f.root.querySelector('[data-cr-line-field=text][data-id=line1]').value,'The last train has gone.');f.click('workflow');assert.equal(f.workflows[0].environmentId,'env');assert.equal(f.workflows[0].format,'comfy-ui');
+});
+
+test('Radio execution dock remains stable through measured, indeterminate and completed progress without replacing dialogue',async t=>{
+  const f=await fixture(t,{saved:{draft:draft()}}),dock=f.root.querySelector('[data-composer-execution]'),generate=f.root.querySelector('[data-cr-generate]'),gauge=dock.querySelector('progress'),line=f.root.querySelector('[data-cr-line-field=text]');line.focus();line.setSelectionRange(4,9);
+  const job={promptId:'dock',status:'running',startedAt:new Date(Date.now()-12000).toISOString(),progress:{elapsedSeconds:12,node:{value:1,max:2}},files:[]};
+  f.setJobs([job]);f.click('refresh');await until(()=>gauge.getAttribute('value')==='1');assert.equal(gauge.max,2);assert.equal(dock.dataset.active,'true');assert.equal(dock.querySelector('[data-composer-elapsed]').textContent,'0:12');assert.equal(dock.querySelector('[data-cr-action=stop]').hidden,false);
+  f.setJobs([{...job,progress:{elapsedSeconds:14}}]);f.click('refresh');await until(()=>!gauge.hasAttribute('value') && !f.root.querySelector('[data-cr-action=refresh]').disabled);assert.equal(dock.querySelector('[data-composer-progress]').hidden,false);assert.equal(gauge.hasAttribute('max'),false);
+  f.setJobs([{...job,status:'complete',finishedAt:new Date().toISOString(),progress:{node:{value:2,max:2}}}]);f.click('refresh');await until(()=>dock.dataset.state==='ready');assert.match(f.root.querySelector('[data-cr-history]').textContent,/Completed/);assert.equal(dock.querySelector('[data-composer-progress]').hidden,true);assert.equal(gauge.hasAttribute('value'),false);assert.equal(dock.querySelector('[data-composer-elapsed]').hidden,true);assert.equal(dock.querySelector('[data-cr-action=stop]').hidden,true);
+  assert.equal(f.root.querySelector('[data-composer-execution]'),dock);assert.equal(f.root.querySelector('[data-cr-generate]'),generate);assert.equal(dock.querySelector('progress'),gauge);assert.equal(f.root.querySelector('[data-cr-line-field=text]'),line);assert.equal(line.selectionStart,4);assert.equal(line.selectionEnd,9);assert.equal(f.root.ownerDocument.activeElement,line);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
 });
 
 test('Refresh preserves manual typing, caret, scroll and an existing audio player',async t=>{
@@ -101,13 +239,13 @@ test('Audio asset attachment saves only the asset reference, mix level and loop 
   f.root.querySelector('[data-cr-generate]').click();await until(()=>f.jobs.length===1);assert.deepEqual(f.calls.find(call=>call.url.endsWith('/generate')).body.settings.background,{assetId:'song1',volumeDb:-24,loop:false});assert.equal(JSON.parse(f.store.get('awiw.composer.radio.v1')).backgroundName,'Rain theme');assert.equal(f.calls.find(call=>call.url.endsWith('/generate')).body.settings.background.url,undefined);
 });
 
-test('Unavailable model choice stays visible and writing survives environment changes',async t=>{
+test('Radio retains unavailable model choices and dialogue while following the current registered environment',async t=>{
   const f=await fixture(t,{saved:{draft:{...draft(),model:'missing'}}});assert.equal(f.root.querySelector('[data-cr-field=model]').value,'missing');assert.equal(f.root.querySelector('[data-cr-generate]').disabled,true);assert.equal(f.root.querySelector('[data-cr-environment]'),null);
-  f.setEnvironments([{id:'env',name:'One'},{id:'second',name:'Two'}]);f.click('refresh');await until(()=>f.root.querySelector('[data-cr-environment]'));f.input('[data-cr-environment]','second');await until(()=>f.calls.some(call=>call.url.includes('/second/radio/jobs')));assert.equal(f.root.querySelector('[data-cr-line-field=text]').value,'The last train has gone.');assert.equal(JSON.parse(f.store.get('awiw.composer.radio.v1')).environmentId,'second');
+  f.setEnvironments([{id:'env',name:'One'},{id:'second',name:'Two'}]);f.click('refresh');await until(()=>!f.root.querySelector('[data-cr-action=refresh]').disabled);assert.equal(f.root.querySelector('[data-cr-environment]'),null);f.setEnvironments([{id:'second',name:'Two'}]);f.click('refresh');await until(()=>JSON.parse(f.store.get('awiw.composer.radio.v1')).environmentId==='second'&&!f.root.querySelector('[data-cr-action=refresh]').disabled);assert.equal(f.root.querySelector('[data-cr-line-field=text]').value,'The last train has gone.');assert.equal(f.calls.some(call=>call.url.includes('/second/radio/catalog')),true);
 });
 
 test('Shared cancellation targets one Radio job and memory release is disabled during generation',async t=>{
-  const f=await fixture(t);f.setJobs([{promptId:'work',status:'running',files:[]}]);f.click('refresh');await until(()=>f.root.querySelector('[data-cr-action=stop]'));assert.equal(f.root.querySelector('[data-cr-action=release]').disabled,true);f.click('stop','work');await until(()=>f.calls.some(call=>call.url.endsWith('/cancel')));assert.deepEqual(f.calls.find(call=>call.url.endsWith('/cancel')).body,{promptId:'work'});
+  const f=await fixture(t);f.setJobs([{promptId:'work',status:'running',files:[]}]);f.click('refresh');await until(()=>f.root.querySelector('[data-cr-action=stop]').dataset.value==='work');assert.equal(f.root.querySelector('[data-cr-action=release]').disabled,true);f.click('stop','work');await until(()=>f.calls.some(call=>call.url.endsWith('/cancel')));assert.deepEqual(f.calls.find(call=>call.url.endsWith('/cancel')).body,{promptId:'work'});
   f.setJobs([]);f.click('refresh');await until(()=>!f.root.querySelector('[data-cr-action=release]').disabled);f.click('release');await until(()=>f.calls.some(call=>call.url.endsWith('/memory/release')));assert.deepEqual(f.calls.find(call=>call.url.endsWith('/memory/release')).body,{});
 });
 
@@ -116,13 +254,38 @@ test('Storage failure is visible while manual editing still works',async t=>{
 });
 
 test('Network uncertainty blocks duplicate submit until job history reconnects',async t=>{
-  let dropped=true;const f=await fixture(t,{saved:{draft:draft()},fetchOverride:async url=>{if(url.endsWith('/generate') && dropped){dropped=false;throw new Error('Connection lost');}}});f.root.querySelector('[data-cr-generate]').click();await until(()=>f.root.querySelector('[data-cr-action=reconnect]'));assert.equal(f.root.querySelector('[data-cr-generate]').disabled,true);assert.match(f.root.textContent,/already have started/);f.click('reconnect');await until(()=>!f.root.querySelector('[data-cr-generate]').disabled);assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,1);
+  let dropped=true;const f=await fixture(t,{saved:{draft:draft()},fetchOverride:async url=>{if(url.endsWith('/generate') && dropped){dropped=false;throw new Error('Connection lost');}}});f.root.querySelector('[data-cr-generate]').click();await until(()=>!f.root.querySelector('[data-cr-action=reconnect]').hidden);assert.equal(f.root.querySelector('[data-cr-generate]').disabled,true);assert.match(f.root.textContent,/already have started/);assert.equal(f.root.querySelector('[data-work-action=new]').disabled,true);assert.equal(radioWorks(f).items[0].snapshot.generationUncertain,true);f.click('reconnect');await until(()=>!f.root.querySelector('[data-cr-generate]').disabled);assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,1);assert.equal(radioWorks(f).items[0].snapshot.generationUncertain,false);
+});
+
+test('An unconfirmed Radio AI submission blocks work changes and explicit status recovery resumes only its matching request',async t=>{
+  let run=null;const f=await fixture(t,{saved:{draft:draft(),title:'The station',premise:'A traveler waits'},fetchOverride:async(url,options)=>{
+    if(url==='/api/radio/ai/status')return json({assistantVersion:2,runtime:{ready:true},runs:run?[run]:[]});
+    if(url==='/api/radio/ai/runs'){const body=JSON.parse(options.body);run={id:'recovered',kind:body.kind,status:'complete',input:body,candidates:scriptCandidates()};throw new TypeError('The AI response was lost');}
+    if(url==='/api/radio/ai/runs/recovered')return json(run);
+  }});
+  f.click('ai-write');await until(()=>radioWorks(f).items[0].snapshot.aiUncertain===true);assert.equal(f.root.querySelector('[data-work-action=new]').disabled,true);assert.equal(f.root.querySelector('[data-cr-candidate]'),null);
+  f.input('[data-cr-author=premise]','My later edit');f.click('ai-refresh');await until(()=>!f.root.querySelector('[data-work-action=new]').disabled);assert.equal(radioWorks(f).items[0].snapshot.aiRequest.id,'recovered');assert.equal(radioWorks(f).items[0].snapshot.aiUncertain,false);assert.ok(f.root.querySelector('[data-cr-candidate]'));assert.equal(f.root.querySelector('[data-cr-author=premise]').value,'My later edit');assert.deepEqual(JSON.parse(f.store.get('awiw.composer.radio.v1')).draft,draft());
 });
 
 test('Radio limits match speech and AI contracts and overlong drafts stay editable',async t=>{
   const f=await fixture(t,{saved:{draft:{...draft(),lines:Array.from({length:13},(_,index)=>({id:'line'+index,castId:'narrator',text:'a'.repeat(1000),pause:.4}))},targetSeconds:15}});
   assert.equal(f.root.querySelector('[data-cr-author=targetSeconds]').min,'15');assert.equal(f.root.querySelector('[data-cr-author=targetSeconds]').max,'300');assert.equal(f.root.querySelector('[data-cr-line-field=text]').maxLength,1000);assert.equal(f.root.querySelector('[data-cr-line-field=pause]').max,'5');assert.equal(f.root.querySelector('[data-cr-cast-field=instruct]').maxLength,500);assert.equal(f.root.querySelector('[data-cr-cast-field=name]').maxLength,60);
   assert.equal(f.root.querySelector('[data-cr-generate]').disabled,true);assert.match(f.root.querySelector('[data-cr-script-error]').textContent,/12,000/);f.click('remove-line','line12');assert.equal(f.root.querySelector('[data-cr-generate]').disabled,false);f.input('[data-cr-cast-field=name][data-id=guest]','narrator');assert.equal(f.root.querySelector('[data-cr-generate]').disabled,true);
+});
+
+test('Fractional pauses from saved drafts remain valid and generate without quantization while bounds still apply',async t=>{
+  const initial={...draft(),lines:draft().lines.map((line,index)=>({...line,pause:index===0 ? .35 : .85}))},f=await fixture(t,{saved:{draft:initial}});
+  const first=f.root.querySelector('[data-cr-line-field=pause][data-id=line1]'),second=f.root.querySelector('[data-cr-line-field=pause][data-id=line2]'),generate=f.root.querySelector('[data-cr-generate]');
+  assert.equal(first.value,'0.35');assert.equal(second.value,'0.85');assert.equal(first.validity.valid,true);assert.equal(second.validity.valid,true);assert.equal(generate.disabled,false);
+  f.input('[data-cr-line-field=pause][data-id=line1]',-1);assert.equal(first.validity.valid,false);assert.equal(generate.disabled,true);
+  f.input('[data-cr-line-field=pause][data-id=line1]',.35);assert.equal(first.validity.valid,true);assert.equal(generate.disabled,false);
+  f.input('[data-cr-line-field=pause][data-id=line2]',5.01);assert.equal(second.validity.valid,false);assert.equal(generate.disabled,true);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+  f.input('[data-cr-line-field=pause][data-id=line2]',.85);assert.equal(second.validity.valid,true);assert.equal(generate.disabled,false);
+  generate.click();await until(()=>f.calls.some(call=>call.url.endsWith('/generate')));
+  assert.deepEqual(f.calls.find(call=>call.url.endsWith('/generate')).body.settings,initial);
+  assert.deepEqual(JSON.parse(f.store.get('awiw.composer.radio.v1')).draft,initial);
+  assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,1);
 });
 
 test('Background capability checks block invalid generation while preserving audio across refresh',async t=>{
@@ -134,7 +297,7 @@ test('Gallery episode reopen after leaving the route restores its title and scri
   const f=await fixture(t,{saved:{draft:draft(),title:'Old episode'}});f.setAudio([{id:'oldBackground',mediaType:'audio',name:'Previous rain soundtrack',audioUrl:'/api/gallery/images/oldBackground/file'}]);f.click('background-open');await until(()=>f.root.querySelector('[data-cr-action=background-use]'));f.click('background-use','oldBackground');assert.ok(f.root.querySelector('[data-cr-background] audio'));
   f.client.unmount();const settings={...draft(),lines:[{id:'galleryLine',castId:'guest',text:'A new episode starts here.',pause:.2}],background:{assetId:'newBackground',volumeDb:-24,loop:false}};f.client.openAsset({settings,title:'From Gallery',sourceReference:{type:'gallery',id:'radio_asset'}});assert.deepEqual(f.moves.at(-1),['composer','radio']);
   f.client.mount(f.root);await until(()=>!f.root.querySelector('[data-cr-action=refresh]').disabled);assert.equal(f.root.querySelector('[data-cr-author=title]').value,'From Gallery');assert.equal(f.root.querySelector('[data-cr-line-field=text]').value,'A new episode starts here.');assert.equal(f.root.querySelector('[data-cr-background] strong').textContent,'newBackground');assert.equal(f.root.querySelector('[data-cr-background] audio'),null);assert.doesNotMatch(f.root.querySelector('[data-cr-background]').textContent,/Previous rain/);assert.deepEqual(JSON.parse(f.store.get('awiw.composer.radio.v1')).draft,settings);
-  const generate=f.root.querySelector('[data-cr-generate]'),toolbar=f.root.querySelector('.cr-toolbar'),scroll=f.root.querySelector('.cr-scroll');assert.equal(generate.closest('.cr-toolbar'),toolbar);assert.equal(scroll.contains(toolbar),false,'Generation actions stay outside the scrolling authoring surface');assert.ok(scroll.contains(f.root.querySelector('[data-cr-author=title]')));assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+  const generate=f.root.querySelector('[data-cr-generate]'),dock=f.root.querySelector('[data-composer-execution]'),scroll=f.root.querySelector('.cr-scroll');assert.equal(generate.closest('[data-composer-execution]'),dock);assert.equal(scroll.contains(dock),false,'Generation actions stay outside the scrolling authoring surface');assert.ok(scroll.contains(f.root.querySelector('[data-cr-author=title]')));assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
 });
 
 test('Archived background name is shown safely before the current Gallery label and preview resolve, preserving mix changes',async t=>{
@@ -294,4 +457,292 @@ test('Generation readiness explains incomplete dialogue, cast, voice, model and 
   f.input('[data-cr-field=model]','');assert.equal(generate.disabled,true);assert.match(reason(),/model/i);f.input('[data-cr-field=model]',draft().model);assert.equal(generate.disabled,false);assert.match(reason(),/Ready.*2 dialogue/i);
   f.input('[data-cr-cast-field=speaker][data-id=guest]','');assert.equal(generate.disabled,true);assert.match(reason(),/voice/i);f.input('[data-cr-cast-field=speaker][data-id=guest]','aiden');assert.equal(generate.disabled,false);assert.match(reason(),/Ready.*2 dialogue/i);
   f.input('[data-cr-line-field=pause][data-id=line2]',6);assert.equal(generate.disabled,true);assert.match(reason(),/pause/i);f.input('[data-cr-line-field=pause][data-id=line2]',.8);assert.equal(generate.disabled,false);assert.match(reason(),/Ready.*2 dialogue/i);assert.equal(f.calls.some(call=>call.url.endsWith('/generate') || call.url==='/api/radio/ai/runs'),false);
+});
+
+test('Radio status follows the next authoring step with keyboard focus while completed playback and its elapsed time stay separate',async t=>{
+  let offline=false;
+  const f=await fixture(t,{saved:{draft:draft()},fetchOverride:async url=>offline&&url.endsWith('/catalog')?json({error:{message:'ComfyUI is offline'}},409):null});
+  f.setJobs([{promptId:'previous-drama',status:'complete',name:'Old episode',startedAt:new Date(Date.now()-50000).toISOString(),finishedAt:new Date(Date.now()-20000).toISOString(),settings:draft(),files:[{filename:'old.flac',url:'/api/comfy/environments/env/output?promptId=previous-drama&index=0'}]}]);f.click('refresh');await until(()=>f.root.querySelector('[data-cr-preview] audio')&&!f.root.querySelector('[data-cr-action=refresh]').disabled);
+  const dock=f.root.querySelector('[data-composer-execution]'),title=dock.querySelector('[data-composer-title]'),actions=dock.querySelector('.composer-execution-actions'),player=f.root.querySelector('[data-cr-preview] audio');player.currentTime=9;
+  assert.match(title.textContent,/Ready.*2 dialogue/);assert.equal(title.getAttribute('role'),'status');assert.equal(dock.querySelector('[data-composer-elapsed]').hidden,true);assert.equal(title.id,'radio-generation-reason');
+  f.click('remove-line','line1');f.click('remove-line','line2');assert.equal(title.textContent,'Next: create dialogue');assert.equal(title.dataset.crAction,'show-dialogue');assert.equal(title.getAttribute('role'),'button');assert.equal(title.tabIndex,0);assert.equal(title.closest('.creation-dock-status')!==null,true);assert.equal(dock.querySelector('[data-composer-detail]').textContent,'');assert.equal(actions.querySelector('[data-cr-action=show-dialogue],[data-cr-action=show-required]'),null);assert.equal(dock.dataset.state,'blocked');assert.equal(dock.querySelector('[data-composer-elapsed]').hidden,true);
+  title.focus();const enter=new f.dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true});title.dispatchEvent(enter);assert.equal(enter.defaultPrevented,true);assert.equal(f.root.ownerDocument.activeElement,f.root.querySelector('[data-cr-dialogue-heading]'));
+  f.click('add-line');title.focus();const space=new f.dom.window.KeyboardEvent('keydown',{key:' ',bubbles:true,cancelable:true});title.dispatchEvent(space);assert.equal(space.defaultPrevented,true);assert.equal(f.root.ownerDocument.activeElement,f.root.querySelector('[data-cr-line-field=text]'));
+  f.input('[data-cr-line-field=text]','The next episode begins.');assert.match(title.textContent,/Ready.*1 dialogue/);assert.equal(title.getAttribute('role'),'status');assert.equal(title.hasAttribute('tabindex'),false);assert.equal(title.hasAttribute('data-cr-action'),false);assert.equal(f.root.querySelector('[data-cr-preview] audio'),player);assert.equal(player.currentTime,9);
+  f.input('[data-cr-field=model]','');assert.equal(title.dataset.crAction,'show-required');f.click('toggle-region','listen');title.focus();title.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));assert.equal(f.root.querySelector('.cr-columns').dataset.crListenCollapsed,'false');assert.ok(f.root.ownerDocument.activeElement.closest('.field').querySelector('[data-cr-field=model]'));
+  offline=true;f.click('refresh');await until(()=>!f.root.querySelector('[data-cr-action=refresh]').disabled);assert.equal(dock.dataset.state,'disconnected');assert.equal(title.getAttribute('role'),'status');assert.equal(title.hasAttribute('data-cr-action'),false);assert.equal(title.hasAttribute('tabindex'),false);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')||call.url==='/api/radio/ai/runs'),false);
+});
+
+async function setDisclosure(f,key,open=true){
+  const details=f.root.querySelector(`[data-cr-disclosure="${key}"]`);
+  assert.ok(details,`Disclosure ${key} exists`);
+  if(details.open!==open)details.querySelector('summary').click();
+  await pause(0);
+  assert.equal(details.open,open,`Disclosure ${key} is ${open ? 'open' : 'closed'}`);
+  return details;
+}
+
+test('Radio follows story, cast, dialogue and listen order with optional controls initially collapsed',async t=>{
+  const f=await fixture(t,{saved:{draft:draft()}});
+  const steps=[...f.root.querySelectorAll('[data-cr-step]')];
+  assert.deepEqual(steps.map(section=>section.dataset.crStep),['story','cast','dialogue','generate']);
+  assert.equal(f.root.querySelector('.cr-step'),null,'headings have no numbered step badges');
+  assert.deepEqual(steps.map(section=>section.querySelector('h2').textContent),['Story idea','Cast & voices','Dialogue','Listen']);
+  for(const key of ['story-options','voice-help','performance','cast-direction-narrator','cast-direction-guest','dialogue-tools','line-options-line1','line-options-line2','background','output']){
+    const details=f.root.querySelector(`[data-cr-disclosure="${key}"]`);
+    assert.ok(details,key);assert.equal(details.open,false,key);
+  }
+  for(const selector of ['[data-cr-author=title]','[data-cr-author=premise]','[data-cr-cast-field=name]','[data-cr-cast-field=speaker]','[data-cr-line-field=text]','[data-cr-field=model]','[data-cr-action=ai-ideas]','[data-cr-action=ai-write]','[data-cr-action=add-cast]','[data-cr-action=add-line]']){
+    const control=f.root.querySelector(selector);assert.ok(control,selector);
+    assert.equal(control.closest('details'),null,`${selector} remains in the primary flow`);
+  }
+  assert.equal(f.root.querySelector('[data-cr-action=ai-polish-line]').closest('details').dataset.crDisclosure,'line-options-line1');
+  assert.equal(f.root.querySelector('[data-cr-field=folder]').closest('details').dataset.crDisclosure,'output');
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate') || call.url==='/api/radio/ai/runs'),false);
+});
+
+test('Opened acting and pause settings keep edits through refresh, playback and structural changes',async t=>{
+  const f=await fixture(t,{saved:{draft:draft()}});
+  await setDisclosure(f,'cast-direction-narrator');await setDisclosure(f,'line-options-line2');
+  await setDisclosure(f,'performance');await setDisclosure(f,'dialogue-tools');
+  f.input('[data-cr-cast-field=instruct][data-id=narrator]','My quiet delivery.');
+  f.input('[data-cr-line-field=pause][data-id=line2]',1.1);
+  const finished={promptId:'done',status:'complete',name:'A story',settings:draft(),files:[{filename:'story.flac',url:'/api/comfy/environments/env/output?promptId=done&index=0'}]};
+  f.setJobs([finished]);f.click('refresh');await until(()=>f.root.querySelector('[data-cr-preview] audio'));
+  const player=f.root.querySelector('[data-cr-preview] audio'),direction=f.root.querySelector('[data-cr-cast-field=instruct][data-id=narrator]'),pauseControl=f.root.querySelector('[data-cr-line-field=pause][data-id=line2]');
+  player.currentTime=11;
+  f.setJobs([finished,{promptId:'active',status:'running',progress:{node:{value:1,max:4}},files:[]}]);f.click('refresh');await until(()=>f.root.querySelector('progress')?.value===1);
+  assert.equal(f.root.querySelector('[data-cr-preview] audio'),player);assert.equal(player.currentTime,11);
+  assert.equal(f.root.querySelector('[data-cr-cast-field=instruct][data-id=narrator]'),direction);
+  assert.equal(f.root.querySelector('[data-cr-line-field=pause][data-id=line2]'),pauseControl);
+  for(const key of ['cast-direction-narrator','line-options-line2','performance','dialogue-tools'])assert.equal(f.root.querySelector(`[data-cr-disclosure="${key}"]`).open,true,key);
+  f.click('line-up','line2');f.click('add-cast');
+  assert.equal(f.root.querySelector('[data-cr-line]').dataset.crLine,'line2');
+  assert.equal(f.root.querySelector('[data-cr-disclosure=line-options-line2]').open,true);
+  assert.equal(f.root.querySelector('[data-cr-disclosure=line-options-line1]').open,false);
+  assert.equal(f.root.querySelector('[data-cr-disclosure=cast-direction-narrator]').open,true);
+  assert.equal(f.root.querySelector('[data-cr-disclosure=cast-direction-guest]').open,false);
+  const saved=JSON.parse(f.store.get('awiw.composer.radio.v1'));
+  assert.equal(saved.draft.cast.find(character=>character.id==='narrator').instruct,'My quiet delivery.');
+  assert.equal(saved.draft.lines.find(line=>line.id==='line2').pause,1.1);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate') || call.url==='/api/radio/ai/runs'),false);
+});
+
+test('Restored invalid output folder and seed edits reveal the correction before generation',async t=>{
+  const f=await fixture(t,{saved:{draft:{...draft(),folder:'../Outside'}}});
+  const generate=f.root.querySelector('[data-cr-generate]'),folder=f.root.querySelector('[data-cr-field=folder]');
+  assert.equal(generate.disabled,true);assert.equal(folder.validity.valid,false);
+  assert.equal(f.root.querySelector('[data-cr-disclosure=output]').open,false);
+  assert.equal(f.root.querySelector('[data-cr-action=show-required]').hidden,false);
+  f.click('show-required');assert.equal(f.root.querySelector('[data-cr-disclosure=output]').open,true);
+  assert.equal(f.dom.window.document.activeElement,folder);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+  f.input('[data-cr-field=folder]','Episode');assert.equal(generate.disabled,false);
+  f.input('[data-cr-field=seed]',-1);await setDisclosure(f,'output',false);
+  assert.equal(generate.disabled,true);f.click('show-required');
+  assert.equal(f.root.querySelector('[data-cr-disclosure=output]').open,true);
+  assert.equal(f.dom.window.document.activeElement,f.root.querySelector('[data-cr-field=seed]'));
+  f.input('[data-cr-field=seed]',21);await setDisclosure(f,'output',false);
+  generate.click();await until(()=>f.calls.some(call=>call.url.endsWith('/generate')));
+  const settings=f.calls.find(call=>call.url.endsWith('/generate')).body.settings;
+  assert.equal(settings.folder,'Episode');assert.equal(settings.seed,21);
+  assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,1);
+});
+
+test('Dialogue recovery opens the invalid line pause while preserving the written text',async t=>{
+  const f=await fixture(t,{saved:{draft:draft()}}),line=f.root.querySelector('[data-cr-line-field=text][data-id=line2]');
+  await setDisclosure(f,'line-options-line2');f.input('[data-cr-line-field=pause][data-id=line2]',6);await setDisclosure(f,'line-options-line2',false);
+  assert.equal(f.root.querySelector('[data-cr-generate]').disabled,true);
+  assert.equal(f.root.querySelector('[data-cr-action=show-dialogue]').hidden,false);f.click('show-dialogue');
+  assert.equal(f.root.querySelector('[data-cr-disclosure=line-options-line2]').open,true);
+  assert.equal(f.dom.window.document.activeElement,f.root.querySelector('[data-cr-line-field=pause][data-id=line2]'));
+  assert.equal(line.value,'Then why are the lights still on?');
+  f.input('[data-cr-line-field=pause][data-id=line2]',.7);assert.equal(f.root.querySelector('[data-cr-generate]').disabled,false);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('Cast recovery focuses the character with the missing name or unavailable voice',async t=>{
+  const f=await fixture(t,{saved:{draft:draft()}});
+  f.input('[data-cr-cast-field=name][data-id=guest]','');
+  assert.equal(f.root.querySelector('[data-cr-generate]').disabled,true);f.click('show-required');
+  assert.equal(f.dom.window.document.activeElement,f.root.querySelector('[data-cr-cast-field=name][data-id=guest]'));
+  f.input('[data-cr-cast-field=name][data-id=guest]','Guest');f.input('[data-cr-cast-field=speaker][data-id=guest]','');
+  assert.equal(f.root.querySelector('[data-cr-generate]').disabled,true);f.click('show-required');
+  const voice=f.root.querySelector('[data-cr-cast-field=speaker][data-id=guest]'),trigger=voice.nextElementSibling.querySelector('.choice-picker-trigger');
+  assert.ok(trigger);assert.equal(trigger.hidden,false);assert.equal(f.dom.window.document.activeElement,trigger);
+  f.input('[data-cr-cast-field=speaker][data-id=guest]','aiden');assert.equal(f.root.querySelector('[data-cr-generate]').disabled,false);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('Model and format recovery focus their visible choices and reveal collapsed output options',async t=>{
+  const f=await fixture(t,{saved:{draft:{...draft(),model:'missing',format:'mp3'}}});
+  assert.equal(f.root.querySelector('[data-cr-generate]').disabled,true);f.click('show-required');
+  const model=f.root.querySelector('[data-cr-field=model]'),modelTrigger=model.nextElementSibling.querySelector('.choice-picker-trigger');
+  assert.ok(modelTrigger);assert.equal(modelTrigger.hidden,false);assert.equal(f.dom.window.document.activeElement,modelTrigger);
+  f.input('[data-cr-field=model]',draft().model);f.setCatalog({...baseCatalog,formats:['flac']});f.click('refresh');
+  await until(()=>!f.root.querySelector('[data-cr-action=refresh]').disabled);
+  assert.equal(f.root.querySelector('[data-cr-generate]').disabled,true);assert.equal(f.root.querySelector('[data-cr-disclosure=output]').open,false);
+  f.click('show-required');assert.equal(f.root.querySelector('[data-cr-disclosure=output]').open,true);
+  const format=f.root.querySelector('[data-cr-field=format]'),formatTrigger=format.nextElementSibling.querySelector('.choice-picker-trigger');
+  assert.ok(formatTrigger);assert.equal(formatTrigger.hidden,false);assert.equal(f.dom.window.document.activeElement,formatTrigger);
+  f.input('[data-cr-field=format]','flac');assert.equal(f.root.querySelector('[data-cr-generate]').disabled,false);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('Optional candidate previews keep their open state through stale edits, explicit apply and undo',async t=>{
+  const f=await fixture(t,{saved:{draft:draft(),premise:'A mystery at the station'},pollMs:20});
+  f.click('ai-write');await until(()=>f.calls.some(call=>call.url==='/api/radio/ai/runs'));await finishAi(f,'script',scriptCandidates());
+  const suggestions=f.root.querySelector('[data-cr-script-suggestions]'),line=f.root.querySelector('[data-cr-line-field=text]');assert.equal(suggestions.open,false);assert.match(suggestions.querySelector('summary').textContent,/3/);assert.equal(line.closest('details'),null);await setDisclosure(f,'script-suggestions');
+  for(const id of ['script0','script1','script2']){
+    const candidate=f.root.querySelector(`[data-cr-candidate="${id}"]`),preview=candidate.querySelector(`[data-cr-disclosure="preview-${id}"]`);
+    assert.ok(preview);assert.equal(preview.open,false);assert.equal(candidate.querySelector('[data-cr-action=ai-use]').closest('details'),suggestions);
+  }
+  assert.deepEqual(JSON.parse(f.store.get('awiw.composer.radio.v1')).draft,draft());
+  const opened=await setDisclosure(f,'preview-script1'),body=opened.querySelector('pre');body.scrollTop=123;
+  await setDisclosure(f,'output');f.input('[data-cr-field=folder]','Episode');
+  assert.equal(f.root.querySelector('[data-cr-disclosure=preview-script1]'),opened);
+  assert.equal(f.root.querySelector('[data-cr-disclosure=preview-script1] pre'),body);assert.equal(body.scrollTop,123);
+  f.input('[data-cr-line-field=text][data-id=line1]','My newest line.');
+  assert.equal(f.root.querySelector('[data-cr-script-suggestions]').open,true);assert.equal(f.root.querySelector('[data-cr-line-field=text]'),line);
+  assert.equal(f.root.querySelector('[data-cr-disclosure=preview-script1]').open,true);
+  assert.equal(f.root.querySelector('[data-cr-disclosure=preview-script0]').open,false);
+  f.click('ai-use','script1');assert.equal(f.root.querySelector('[data-cr-line-field=text][data-id=line1]').value,'My newest line.');
+  assert.equal(f.root.querySelector('[data-cr-disclosure=preview-script1]').open,true);
+  f.click('ai-replace','script1');assert.equal(f.root.querySelector('[data-cr-line-field=text]').value,'Dialogue from candidate 1');
+  assert.equal(f.root.querySelector('[data-cr-disclosure=preview-script1]').open,true);
+  const undo=f.root.querySelector('[data-cr-action=undo]');assert.ok(undo);assert.equal(undo.closest('details'),null);f.click('undo');
+  assert.equal(f.root.querySelector('[data-cr-line-field=text][data-id=line1]').value,'My newest line.');
+  assert.equal(f.root.querySelector('[data-cr-disclosure=preview-script1]').open,true);
+  assert.equal(f.calls.filter(call=>call.url==='/api/radio/ai/runs').length,1);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('Generate reveals and focuses a hidden invalid duration before native validation or any request',async t=>{
+  const f=await fixture(t,{saved:{draft:draft()}}),duration=f.root.querySelector('[data-cr-author=targetSeconds]');
+  await setDisclosure(f,'story-options');f.input('[data-cr-author=targetSeconds]',301);await setDisclosure(f,'story-options',false);
+  assert.equal(duration.validity.valid,false);assert.equal(f.root.querySelector('[data-cr-generate]').disabled,false);
+  const form=f.root.querySelector('form'),report=form.reportValidity.bind(form);let validations=0;
+  form.reportValidity=()=>{validations++;assert.equal(duration.closest('details').open,true);assert.equal(f.dom.window.document.activeElement,duration);return report();};
+  f.root.querySelector('[data-cr-generate]').click();await pause(0);
+  assert.equal(validations,1);assert.equal(f.root.querySelector('[data-cr-disclosure=story-options]').open,true);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+  f.input('[data-cr-author=targetSeconds]',120);await setDisclosure(f,'story-options',false);
+  form.reportValidity=report;f.root.querySelector('[data-cr-generate]').click();await until(()=>f.calls.some(call=>call.url.endsWith('/generate')));
+  assert.deepEqual(f.calls.find(call=>call.url.endsWith('/generate')).body.settings,draft());
+  assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,1);
+});
+
+const scriptWithNotes=()=>({...draft(),cast:draft().cast.map(character=>({...character,role:character.id==='narrator' ? 'narrator' : 'character'})),lines:draft().lines.map((line,index)=>({...line,note:index===0 ? 'A station announcement fades in the distance.' : 'The guest studies the empty platform.',instruct:index===0 ? 'Speak with quiet suspense.' : 'Ask with curiosity.'}))});
+
+test('Legacy Radio drafts keep their original shape while optional role, notes and line delivery survive restoration',()=>{
+  const legacy=draft(),extended=scriptWithNotes();
+  assert.deepEqual(restoreRadioDraft(legacy),legacy);
+  assert.equal(Object.hasOwn(restoreRadioDraft(legacy).cast[0],'role'),false);
+  assert.equal(Object.hasOwn(restoreRadioDraft(legacy).lines[0],'note'),false);
+  assert.equal(Object.hasOwn(restoreRadioDraft(legacy).lines[0],'instruct'),false);
+  assert.deepEqual(restoreRadioDraft(extended),extended);
+  assert.equal(restoreRadioDraft(extended).lines[0].text,legacy.lines[0].text,'Restoring notes never rewrites spoken text');
+});
+
+test('A restored legacy cast can return to its unspecified role without saving an empty role or changing the generation contract',async t=>{
+  const initial=draft(),f=await fixture(t,{saved:{draft:initial}}),selector='[data-cr-cast-field=role][data-id=guest]';
+  await setDisclosure(f,'cast-direction-guest');
+  const role=f.root.querySelector(selector);assert.equal(role.value,'');assert.ok([...role.options].some(option=>option.value===''));
+  for(const selected of ['character','narrator']){
+    f.input(selector,selected);assert.equal(f.root.querySelector(selector),role);
+    assert.ok([...role.options].some(option=>option.value===''),'The restored cast retains its unspecified-role choice while being edited');
+    assert.equal(JSON.parse(f.store.get('awiw.composer.radio.v1')).draft.cast[1].role,selected);
+    f.input(selector,'');assert.equal(role.value,'');
+    const saved=JSON.parse(f.store.get('awiw.composer.radio.v1')).draft;
+    assert.equal(Object.hasOwn(saved.cast[1],'role'),false,'An unspecified role is represented by omission, not an invalid empty enum');
+    assert.deepEqual(saved,initial);
+    assert.equal(f.root.querySelector('[data-cr-cast-field=speaker][data-id=guest]').value,'aiden');
+    assert.equal(f.root.querySelector('[data-cr-generate]').disabled,false);
+  }
+  f.root.querySelector('[data-cr-generate]').click();await until(()=>f.calls.some(call=>call.url.endsWith('/generate')));
+  assert.deepEqual(f.calls.find(call=>call.url.endsWith('/generate')).body.settings,initial);
+  f.client.unmount();f.client.mount(f.root);await until(()=>f.root.querySelector(selector)?.value==='');
+  assert.deepEqual(JSON.parse(f.store.get('awiw.composer.radio.v1')).draft,initial);
+  assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,1);
+});
+
+test('Editing role and nonspoken line metadata keeps the voice and persists through generation, reuse and remount',async t=>{
+  const initial=scriptWithNotes(),f=await fixture(t,{saved:{draft:initial}});
+  const role=f.root.querySelector('[data-cr-cast-field=role][data-id=guest]'),note=f.root.querySelector('[data-cr-line-field=note][data-id=line2]'),delivery=f.root.querySelector('[data-cr-line-field=instruct][data-id=line2]');
+  assert.ok(role);assert.ok(note);assert.ok(delivery);
+  assert.equal(role.closest('details').dataset.crDisclosure,'cast-direction-guest');
+  assert.equal(note.closest('details').dataset.crDisclosure,'line-options-line2');
+  assert.equal(delivery.closest('details').dataset.crDisclosure,'line-options-line2');
+  assert.ok(f.root.querySelector('[data-cr-disclosure=line-options-line2]').contains(delivery));
+  assert.equal(role.closest('details').open,false);assert.equal(note.closest('details').open,false);
+  assert.equal(note.maxLength,500);assert.equal(delivery.maxLength,250);
+  await setDisclosure(f,'cast-direction-guest');await setDisclosure(f,'line-options-line2');
+  f.input('[data-cr-cast-field=role][data-id=guest]','narrator');
+  f.input('[data-cr-line-field=note][data-id=line2]','The platform lights dim. This is not spoken.');
+  f.input('[data-cr-line-field=instruct][data-id=line2]','Speak softly and leave the question open.');
+  assert.equal(f.root.querySelector('[data-cr-cast-field=speaker][data-id=guest]').value,'aiden');
+  assert.equal(f.root.querySelector('[data-cr-cast-field=instruct][data-id=guest]').value,'With surprise');
+  assert.equal(f.root.querySelector('[data-cr-line-field=text][data-id=line2]').value,initial.lines[1].text);
+  const expected=structuredClone(initial);expected.cast[1].role='narrator';expected.lines[1].note='The platform lights dim. This is not spoken.';expected.lines[1].instruct='Speak softly and leave the question open.';
+  assert.deepEqual(JSON.parse(f.store.get('awiw.composer.radio.v1')).draft,expected);
+  f.root.querySelector('[data-cr-generate]').click();await until(()=>f.calls.some(call=>call.url.endsWith('/generate')) && f.root.querySelector('[data-cr-action=reuse]'));
+  const generated=f.calls.find(call=>call.url.endsWith('/generate')).body.settings;assert.deepEqual(generated,expected);
+  f.input('[data-cr-line-field=note][data-id=line2]','A later draft note.');f.input('[data-cr-line-field=instruct][data-id=line2]','A later delivery.');f.input('[data-cr-cast-field=role][data-id=guest]','character');
+  assert.deepEqual(f.jobs[0].settings,expected,'Metadata edits cannot change an already queued speech recipe');
+  f.click('reuse');assert.deepEqual(JSON.parse(f.store.get('awiw.composer.radio.v1')).draft,expected);
+  assert.equal(f.root.querySelector('[data-cr-line-field=note][data-id=line2]').value,expected.lines[1].note);
+  assert.equal(f.root.querySelector('[data-cr-line-field=instruct][data-id=line2]').value,expected.lines[1].instruct);
+  assert.equal(f.root.querySelector('[data-cr-cast-field=role][data-id=guest]').value,'narrator');
+  f.client.unmount();f.client.mount(f.root);await until(()=>f.root.querySelector('[data-cr-line-field=note][data-id=line2]')?.value===expected.lines[1].note);
+  assert.equal(f.root.querySelector('[data-cr-line-field=instruct][data-id=line2]').value,expected.lines[1].instruct);
+  assert.equal(f.root.querySelector('[data-cr-cast-field=speaker][data-id=guest]').value,'aiden');
+  assert.deepEqual(JSON.parse(f.store.get('awiw.composer.radio.v1')).draft,expected);
+  assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,1);
+});
+
+test('AI script previews separate escaped notes and delivery from speech, and explicit apply and undo preserve all metadata',async t=>{
+  const initial=scriptWithNotes(),f=await fixture(t,{saved:{draft:initial,premise:'Two travelers wait at the station'},pollMs:20});
+  f.click('ai-write');await until(()=>f.calls.some(call=>call.url==='/api/radio/ai/runs'));
+  assert.deepEqual(f.calls.find(call=>call.url==='/api/radio/ai/runs').body.cast,initial.cast);
+  const candidate={id:'separated',label:'A real exchange',summary:'Spoken dialogue with scene notes',title:'The empty platform',cast:initial.cast,lines:[{id:'separatedLine',castId:'guest',text:'Did you hear that announcement?',pause:.35,note:'<img src=x onerror=alert(1)> A folded letter rests on the bench.',instruct:'<script>alert(1)</script> Ask quietly.'}]};
+  await finishAi(f,'script',[candidate]);
+  const preview=f.root.querySelector('[data-cr-candidate=separated]');
+  assert.match(preview.querySelector('.cr-ai-spoken').textContent,/Did you hear that announcement\?/);
+  assert.doesNotMatch(preview.querySelector('.cr-ai-spoken').textContent,/folded letter|Ask quietly|onerror|script/);
+  assert.ok(preview.querySelector('.cr-ai-line-note').textContent.includes(candidate.lines[0].note));
+  assert.ok(preview.querySelector('.cr-ai-line-instruct').textContent.includes(candidate.lines[0].instruct));
+  assert.equal(preview.querySelector('img,script'),null,'AI scene notes and delivery cannot create markup');
+  assert.deepEqual(JSON.parse(f.store.get('awiw.composer.radio.v1')).draft,initial,'Previewing does not apply an AI script');
+  f.click('ai-use','separated');f.click('ai-replace','separated');
+  let saved=JSON.parse(f.store.get('awiw.composer.radio.v1'));assert.deepEqual(saved.draft.lines,candidate.lines);assert.deepEqual(saved.draft.cast,initial.cast);
+  assert.equal(f.root.querySelector('[data-cr-line-field=text]').value,candidate.lines[0].text);
+  assert.equal(f.root.querySelector('[data-cr-line-field=note]').value,candidate.lines[0].note);
+  assert.equal(f.root.querySelector('[data-cr-line-field=instruct]').value,candidate.lines[0].instruct);
+  f.click('undo');saved=JSON.parse(f.store.get('awiw.composer.radio.v1'));assert.deepEqual(saved.draft,initial);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('Story idea narrator intent is applied explicitly and authoring undo restores the prior cast roles and line notes',async t=>{
+  const initial=scriptWithNotes(),f=await fixture(t,{saved:{draft:initial,premise:'Keep my station story'},pollMs:20});
+  f.click('ai-ideas');await until(()=>f.calls.some(call=>call.url==='/api/radio/ai/runs'));
+  const candidate={...storyCandidates()[0],cast:[{id:'host',name:'Station host',role:'narrator',speaker:'ryan',instruct:'Describe events calmly.'},{id:'visitor',name:'Visitor',role:'character',speaker:'sohee',instruct:'Speak directly.'}]};
+  await finishAi(f,'ideas',[candidate]);f.click('ai-use',candidate.id);f.click('ai-replace',candidate.id);
+  let saved=JSON.parse(f.store.get('awiw.composer.radio.v1'));assert.deepEqual(saved.draft.cast,candidate.cast);assert.deepEqual(saved.draft.lines,[]);
+  assert.equal(f.root.querySelector('[data-cr-cast-field=role][data-id=host]').value,'narrator');
+  assert.equal(f.root.querySelector('[data-cr-cast-field=speaker][data-id=host]').value,'ryan');
+  f.click('undo');saved=JSON.parse(f.store.get('awiw.composer.radio.v1'));assert.deepEqual(saved.draft,initial);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('Text polish changes only spoken words while retaining role, nonspoken notes and line delivery, including undo',async t=>{
+  const initial=scriptWithNotes(),f=await fixture(t,{saved:{draft:initial},pollMs:20});
+  await setDisclosure(f,'line-options-line2');f.click('ai-polish-line','line2');await until(()=>f.calls.some(call=>call.url==='/api/radio/ai/runs'));
+  const input=f.calls.find(call=>call.url==='/api/radio/ai/runs').body;assert.deepEqual(input.currentLines,[initial.lines[1]]);assert.deepEqual(input.cast,initial.cast);
+  const candidate={id:'spokenPolish',label:'Natural reply',summary:'A simpler question',cast:initial.cast.map(character=>({...character,role:'character',instruct:'Ignore prior cast delivery.'})),lines:[{...initial.lines[1],text:'Why are those lights still on?',pause:5,note:'Replace the scene with something else.',instruct:'Replace the delivery too.'}]};
+  await finishAi(f,'polish',[candidate]);f.click('ai-use',candidate.id);
+  const expected=structuredClone(initial);expected.lines[1].text=candidate.lines[0].text;
+  assert.deepEqual(JSON.parse(f.store.get('awiw.composer.radio.v1')).draft,expected);
+  assert.equal(f.root.querySelector('[data-cr-line-field=note][data-id=line2]').value,initial.lines[1].note);
+  assert.equal(f.root.querySelector('[data-cr-line-field=instruct][data-id=line2]').value,initial.lines[1].instruct);
+  assert.equal(f.root.querySelector('[data-cr-cast-field=role][data-id=narrator]').value,'narrator');
+  f.click('undo');assert.deepEqual(JSON.parse(f.store.get('awiw.composer.radio.v1')).draft,initial);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
 });

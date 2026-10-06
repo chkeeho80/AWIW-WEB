@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -30,9 +31,9 @@ function pngText(buffer, entries) {
 }
 async function removeTemp(directory) { assert.ok(resolve(directory).startsWith(resolve(tmpdir()) + sep)); await rm(directory, { recursive: true, force: true }); }
 const temp = (t, prefix) => mkdtemp(join(tmpdir(), prefix));
-async function fixture(t) {
+async function fixture(t, engineOptions = {}) {
   const directory = await temp(t, 'awiw-edit-service-');
-  const { schemas, snapshot } = imageEditFixture();
+  const { schemas, snapshot } = imageEditFixture(engineOptions);
   const original = await png(), mask = await selection(), final = await png(160, 120, { r: 190, g: 30, b: 40, alpha: 1 });
   const posted = [], uploads = [], records = {}, outputs = new Map(), viewRequests = [], canceled = [], deletes = [];
   const removed = new Set();
@@ -90,8 +91,12 @@ async function fixture(t) {
       res.statusCode = 404; reply({});
     } catch (error) { res.statusCode = 500; res.end(JSON.stringify({ error: error.message })); }
   });
-  await new Promise(done => server.listen(0, '127.0.0.1', done));
-  const options = { dataDir: directory, readGalleryImage: async id => { assert.equal(id, 'gallery-image'); return { buffer: original, name: 'Source.png' }; } };
+  await listenForFetch(server);
+  const options = { dataDir: directory,
+    // Recipe tests use stable hardware samples rather than the developer PC's
+    // available RAM, which can be occupied by independent real-model testing.
+    resourceMonitor: { snapshot: async () => ({ sampledAt: new Date().toISOString(), memory: { totalBytes: 64 * 1024 ** 3, usedBytes: 32 * 1024 ** 3 }, gpus: [] }), close() {} },
+    readGalleryImage: async id => { assert.equal(id, 'gallery-image'); return { buffer: original, name: 'Source.png' }; } };
   let service = await createComfyService(options);
   const environment = (await service.handle({ method: 'POST', path: '/api/comfy/environments', body: { name: 'Editing fixture', url: `http://127.0.0.1:${server.address().port}` } })).data;
   const base = `/api/comfy/environments/${environment.id}`;
@@ -125,6 +130,8 @@ test('editing assets keep full resolution and alpha; masks are nonempty, dimensi
   assert.throws(() => decodeEditMaskData('data:image/jpeg;base64,AAAA'), { statusCode: 400 });
   const mask = await store.mask('one', first.id, await selection()), region = await store.region('one', first.id, mask.id);
   assert.deepEqual(region.crop, { x: 33, y: 13, width: 74, height: 74 });
+  assert.deepEqual(region.selectionBounds, { x: 32, y: 32, width: 10, height: 10 },
+    'selection geometry is crop-relative and comes from the original mask before feathering');
   assert.deepEqual((await sharp(region.cropBuffer).metadata()).width, 74);
   const blend = await pixels(region.maskBuffer); assert.ok(blend.some(x => x > 0 && x < 255), 'feather creates soft boundary pixels');
   await assert.rejects(store.region('one', second.id, mask.id), /another image/);
@@ -139,6 +146,61 @@ test('offline editing catalog is actionable and Gallery sources remain available
   assert.deepEqual(await pixels(await f.open(source.url)), await pixels(f.original));
   await assert.rejects(f.call('/image/edit/segment', { sourceId: source.id, points: [{ x: 70, y: 50, label: 1 }] }), { statusCode: 409 });
   assert.equal(f.uploads.length, 0); assert.equal(f.posted.length, 0);
+});
+
+test('uploaded PNG, JPEG, WebP and AVIF sources are immutable, normalized and available offline after restart', async t => {
+  const f = await fixture(t); f.offline();
+  const expected = new Map();
+  for (const [format, mime] of [['png', 'png'], ['jpeg', 'jpeg'], ['webp', 'webp'], ['avif', 'avif']]) {
+    const buffer = await sharp(f.original)[format]().toBuffer();
+    const source = (await f.call('/image/edit/sources', { imageDataUrl: `data:image/${mime};base64,${buffer.toString('base64')}`,
+      name: `../Reference.${format}` })).data;
+    assert.deepEqual([source.width, source.height, source.name], [160, 120, `Reference.${format}`]);
+    const stored = await f.open(source.url);
+    assert.equal((await sharp(stored).metadata()).format, 'png');
+    expected.set(source.id, { source, stored });
+  }
+  await f.restart();
+  for (const { source, stored } of expected.values()) {
+    assert.deepEqual((await f.call('/image/edit/sources', { sourceId: source.id })).data, source);
+    assert.deepEqual(await f.open(source.url), stored);
+  }
+  const again = (await f.call('/image/edit/sources', { imageDataUrl: dataUrl(f.original), name: 'Source.png' })).data;
+  assert.equal(expected.has(again.id), false, 'each upload receives its own immutable editing source');
+  assert.equal(f.uploads.length, 0); assert.equal(f.posted.length, 0);
+});
+
+test('source uploads reject ambiguity, arbitrary paths, remote URLs, malformed bytes and raw-size overflow', async t => {
+  const f = await fixture(t);
+  for (const body of [
+    { imageDataUrl: dataUrl(f.original), assetId: 'gallery-image' },
+    { imageDataUrl: dataUrl(f.original), sourceId: 'edit_source' },
+    { imageDataUrl: dataUrl(f.original), promptId: 'edit-job-1', fileIndex: 0 },
+    { imageDataUrl: 'https://example.com/image.png' }, { imageDataUrl: 'C:/private.png' },
+    { imageDataUrl: 'data:image/gif;base64,R0lGODlh' }, { imageDataUrl: 'data:image/png;base64,AAAA' },
+    { imageDataUrl: 'data:image/png;base64,AA=A' }, { imageDataUrl: false },
+    { imageDataUrl: 'data:image/png;base64,' + Buffer.alloc(10 * 1024 * 1024 + 1).toString('base64') },
+  ]) await assert.rejects(f.call('/image/edit/sources', body), error => [400, 413].includes(error.statusCode));
+  assert.equal(f.uploads.length, 0); assert.equal(f.posted.length, 0);
+});
+
+test('source and mask IDs reject arrays and objects instead of coercing them into SQLite parameters', async t => {
+  const f = await fixture(t), source = (await f.call('/image/edit/sources', { assetId: 'gallery-image' })).data;
+  const segmented = (await f.call('/image/edit/segment', { sourceId: source.id, points: [{ x: 70, y: 50, label: 1 }] })).data;
+  f.finish(segmented.promptId, 'segment');
+  const mask = (await f.call('/image/edit/jobs/' + segmented.promptId)).data.mask;
+  const uploads = f.uploads.length, jobs = f.posted.length;
+  for (const sourceId of [[source.id], { 0: source.id }, {}, 1, true]) {
+    await assert.rejects(f.call('/image/edit/sources', { sourceId }), { statusCode: 404 });
+    await assert.rejects(f.call('/image/edit/segment', { sourceId, points: [{ x: 70, y: 50, label: 1 }] }), { statusCode: 404 });
+    await assert.rejects(f.call('/image/edit/generate', { sourceId, maskId: mask.id, operation: 'remove' }), { statusCode: 404 });
+  }
+  for (const maskId of [[mask.id], { 0: mask.id }, {}, 1, true]) {
+    await assert.rejects(f.call('/image/edit/generate', { sourceId: source.id, maskId, operation: 'remove' }), { statusCode: 404 });
+  }
+  assert.equal(f.uploads.length, uploads); assert.equal(f.posted.length, jobs);
+  assert.deepEqual((await f.call('/image/edit/sources', { sourceId: source.id })).data, source);
+  assert.equal((await f.call('/image/edit/jobs/' + segmented.promptId)).data.mask.id, mask.id);
 });
 
 test('mask growth keeps every selected edge and thin feature fully editable before feathering outward', async t => {
@@ -264,6 +326,240 @@ test('editing validates points, masks and generation settings before upload; omi
   assert.deepEqual(created.job.edit.crop, { x: 0, y: 0, width: 160, height: 120 }, 'Remove uses full-scene context for this small image');
 });
 
+for (const operation of ['modify', 'add', 'replace']) test(`${operation} accepts text and scene context with an environment-scoped visual reference`, async t => {
+  const f = await fixture(t, { nativeInpaint: true });
+  const source = (await f.call('/image/edit/sources', { assetId: 'gallery-image' })).data;
+  const referenceBuffer = await png(48, 64, { r: 12, g: 30, b: 180, alpha: 1 });
+  const reference = (await f.call('/image/edit/sources', { imageDataUrl: dataUrl(referenceBuffer), name: 'Blue vase.png' })).data;
+  const created = (await f.call('/image/edit/generate', { sourceId: source.id, maskDataUrl: dataUrl(f.mask), operation,
+    replacementPrompt: 'Match the blue ceramic material', scenePrompt: 'A softly lit interior', referenceSourceId: reference.id,
+    engine: 'reference-edit', seed: 9, referenceFile: 'C:/private.png', prompt: { injected: true },
+    selectionBounds: { x: 0, y: 0, width: 160, height: 120 } })).data;
+  assert.equal(created.settings.engine, 'reference-edit');
+  assert.equal(created.settings.operation, operation);
+  assert.equal(created.settings.scenePrompt, 'A softly lit interior');
+  assert.deepEqual(created.settings.selectionBounds, { x: 32, y: 32, width: 10, height: 10 },
+    'callers cannot replace mask-derived placement with an arbitrary rectangle');
+  assert.equal(created.job.edit.referenceSourceId, reference.id);
+  assert.equal(f.uploads.length, 4);
+  assert.deepEqual(await pixels(f.uploads[3].buffer), await pixels(referenceBuffer));
+  assert.equal(created.settings.referenceFile.endsWith(f.uploads[3].name), true);
+  assert.notEqual(created.settings.referenceFile, 'C:/private.png', 'caller-provided paths cannot replace the opaque upload');
+  const prompt = f.posted[0].prompt, encoded = Object.values(prompt).find(node => node.class_type === 'TextEncodeQwenImage21').inputs;
+  assert.equal(prompt[encoded['images.image_1'][0]].inputs.image.endsWith(f.uploads[1].name), true);
+  assert.equal(prompt[encoded['images.image_2'][0]].inputs.image, created.settings.referenceFile);
+  assert.equal(encoded['images.image_3'], undefined);
+  assert.equal(Object.values(prompt).some(node => node.class_type === 'MaskToImage'), false);
+  const mask = Object.entries(prompt).find(([, node]) => node.class_type === 'LoadImageMask');
+  assert.equal(mask[1].inputs.image.endsWith(f.uploads[2].name), true);
+  assert.deepEqual(Object.values(prompt).filter(node => Object.values(node.inputs).some(value => Array.isArray(value) && value[0] === mask[0])).map(node => node.class_type),
+    ['ImageCompositeMasked']);
+  assert.match(encoded.prompt, /<image2>/); assert.doesNotMatch(encoded.prompt, /<image3>|selection mask/i);
+  assert.match(encoded.prompt, /A softly lit interior/); assert.match(encoded.prompt, /Match the blue ceramic material/);
+  f.finish(created.promptId, 'edit');
+  const completed = (await f.call('/image/edit/jobs/' + created.promptId)).data;
+  assert.equal(completed.status, 'complete');
+  assert.deepEqual(await sharp(await f.open(completed.result.url)).extractChannel('alpha').raw().toBuffer(),
+    await sharp(f.original).extractChannel('alpha').raw().toBuffer());
+  await f.restart(); f.offline();
+  const restored = (await f.call('/image/edit/jobs/' + created.promptId)).data;
+  assert.equal(restored.edit.referenceSourceId, reference.id);
+  assert.equal(restored.settings.referenceFile, created.settings.referenceFile);
+  assert.equal(restored.settings.scenePrompt, 'A softly lit interior');
+  assert.deepEqual(restored.settings.selectionBounds, created.settings.selectionBounds);
+  assert.deepEqual(await pixels(await f.open(reference.url)), await pixels(referenceBuffer), 'the input reference remains reusable');
+});
+
+test('text-only modify and add edits stay available without an optional reference image', async t => {
+  const f = await fixture(t), source = (await f.call('/image/edit/sources', { assetId: 'gallery-image' })).data;
+  for (const operation of ['modify', 'add']) {
+    const created = (await f.call('/image/edit/generate', { sourceId: source.id, maskDataUrl: dataUrl(f.mask), operation,
+      replacementPrompt: 'Repair the selected area', seed: 1 })).data;
+    assert.equal(created.settings.operation, operation); assert.equal(created.settings.scenePrompt, '');
+    assert.equal(created.settings.referenceFile, undefined); assert.equal(created.job.edit.referenceSourceId, undefined);
+    const encoded = Object.values(f.posted.at(-1).prompt).find(node => node.class_type === 'TextEncodeQwenImage21').inputs;
+    assert.equal(encoded['images.image_3'], undefined);
+  }
+  assert.equal(f.uploads.length, 6);
+});
+
+test('modify and add reject empty or malformed instructions, scene context and references before Comfy uploads', async t => {
+  const f = await fixture(t), source = (await f.call('/image/edit/sources', { assetId: 'gallery-image' })).data;
+  for (const operation of ['modify', 'add', 'replace']) {
+    const body = { sourceId: source.id, maskDataUrl: dataUrl(f.mask), operation, replacementPrompt: 'Make this area blue' };
+    for (const extra of [{ replacementPrompt: '' }, { replacementPrompt: '  ' }, { replacementPrompt: null },
+      { replacementPrompt: 12 }, { replacementPrompt: 'x'.repeat(8001) }, { scenePrompt: false },
+      { scenePrompt: null }, { scenePrompt: {} }, { scenePrompt: 'x'.repeat(4001) }])
+      await assert.rejects(f.call('/image/edit/generate', { ...body, ...extra }), { statusCode: 400 });
+    for (const referenceSourceId of ['C:/private.png', 'https://example.com/ref.png', 'edit_not-owned'])
+      await assert.rejects(f.call('/image/edit/generate', { ...body, referenceSourceId }), { statusCode: 404 });
+    for (const referenceSourceId of [false, 0, null, {}, []])
+      await assert.rejects(f.call('/image/edit/generate', { ...body, referenceSourceId }), { statusCode: 400 });
+  }
+  assert.equal(f.uploads.length, 0); assert.equal(f.posted.length, 0);
+});
+
+test('instruction and scene limits accept their exact boundary rather than silently truncating', async t => {
+  const f = await fixture(t), source = (await f.call('/image/edit/sources', { assetId: 'gallery-image' })).data;
+  const replacementPrompt = 'x'.repeat(8000), scenePrompt = 'y'.repeat(4000);
+  const created = (await f.call('/image/edit/generate', { sourceId: source.id, maskDataUrl: dataUrl(f.mask), operation: 'modify',
+    replacementPrompt, scenePrompt })).data;
+  assert.equal(created.settings.replacementPrompt, replacementPrompt); assert.equal(created.settings.scenePrompt, scenePrompt);
+  const encoded = Object.values(f.posted[0].prompt).find(node => node.class_type === 'TextEncodeQwenImage21').inputs;
+  assert.equal(encoded.prompt.includes(replacementPrompt), true); assert.equal(encoded.prompt.includes(scenePrompt), true);
+});
+
+test('a desired-photo reference requires only the two existing image sockets', async t => {
+  const f = await fixture(t), source = (await f.call('/image/edit/sources', { assetId: 'gallery-image' })).data;
+  const reference = (await f.call('/image/edit/sources', { imageDataUrl: dataUrl(await png(48, 64)) })).data;
+  f.schemas.TextEncodeQwenImage21.input.required.images[1].template.names = ['image_1', 'image_2'];
+  assert.equal((await f.call('/image/edit/catalog')).data.editing.available, true);
+  const created = (await f.call('/image/edit/generate', { sourceId: source.id, maskDataUrl: dataUrl(f.mask), operation: 'add',
+    replacementPrompt: 'Place a vase here', referenceSourceId: reference.id })).data;
+  const prompt = f.posted[0].prompt, encoded = Object.values(prompt).find(node => node.class_type === 'TextEncodeQwenImage21').inputs;
+  assert.equal(prompt[encoded['images.image_2'][0]].inputs.image, created.settings.referenceFile);
+  assert.equal(encoded['images.image_3'], undefined);
+  assert.equal(f.uploads.length, 4); assert.equal(f.posted.length, 1);
+});
+
+test('references cannot cross environments or make native Union silently fall back', async t => {
+  const f = await fixture(t, { nativeInpaint: true }), source = (await f.call('/image/edit/sources', { assetId: 'gallery-image' })).data;
+  const reference = (await f.call('/image/edit/sources', { imageDataUrl: dataUrl(await png(48, 64)), name: 'Reference.png' })).data;
+  const other = (await f.service.handle({ method: 'POST', path: '/api/comfy/environments', body: { name: 'Other', url: 'http://127.0.0.1:19' } })).data;
+  const foreign = (await f.service.handle({ method: 'POST', path: `/api/comfy/environments/${other.id}/image/edit/sources`,
+    body: { imageDataUrl: dataUrl(f.original) } })).data;
+  const body = { sourceId: source.id, maskDataUrl: dataUrl(f.mask), operation: 'add', replacementPrompt: 'Place a vase here' };
+  await assert.rejects(f.call('/image/edit/generate', { ...body, referenceSourceId: foreign.id }), { statusCode: 404 });
+  await assert.rejects(f.call('/image/edit/generate', { ...body, engine: 'native-inpaint', referenceSourceId: reference.id }),
+    { statusCode: 409, code: 'reference_unsupported' });
+  await assert.rejects(f.call('/image/edit/generate', { ...body, operation: 'remove', referenceSourceId: reference.id }),
+    { statusCode: 409, code: 'reference_unsupported' });
+  assert.equal(f.uploads.length, 0); assert.equal(f.posted.length, 0);
+});
+
+for (const operation of ['modify', 'add', 'remove', 'replace']) test(`native ${operation} conditioning, recipe and patch persist after restart`, async t => {
+  const f = await fixture(t, { nativeInpaint: true });
+  const catalog = (await f.call('/image/edit/catalog')).data;
+  assert.equal(catalog.editing.engine, 'reference-edit');
+  assert.equal(catalog.editing.recipeId, 'qwen-image-2.1-edit');
+  assert.equal(catalog.editing.nativeInpaint.available, true);
+  assert.equal(catalog.editing.preferredEngine, 'native-inpaint');
+  const source = (await f.call('/image/edit/sources', { assetId: 'gallery-image' })).data;
+  const created = (await f.call('/image/edit/generate', { sourceId: source.id, maskDataUrl: dataUrl(f.mask), operation, seed: 41,
+    replacementPrompt: 'A small ceramic vase', engine: 'native-inpaint', modelPatch: 'wrong.safetensors', conditioning: 'caller-chosen' })).data;
+  assert.equal(created.settings.engine, 'native-inpaint');
+  assert.equal(created.settings.conditioning, 'text-only');
+  assert.equal(created.settings.steps, 40);
+  assert.equal(created.settings.modelPatch, 'Qwen/Qwen-Image-2.1-Fun-Controlnet-Union.safetensors');
+  assert.equal(created.job.recipeId, 'qwen-image-2.1-union-inpaint');
+  assert.equal(f.uploads.length, 3);
+  const branch = Object.values(f.posted[0].prompt).find(node => node.class_type === 'ZImageFunControlnet');
+  const maskNode = f.posted[0].prompt[branch.inputs.mask[0]];
+  assert.equal(maskNode.class_type, 'LoadImageMask');assert.equal(maskNode.inputs.channel, 'red');
+  const cropNode = f.posted[0].prompt[branch.inputs.inpaint_image[0]];
+  assert.equal(cropNode.class_type, 'LoadImage');
+  assert.equal(cropNode.inputs.image.endsWith(f.uploads[1].name), true);
+  const encoded = Object.values(f.posted[0].prompt).find(node => node.class_type === 'TextEncodeQwenImage21').inputs;
+  assert.deepEqual(Object.keys(encoded).filter(key => key.startsWith('images.')), []);
+  assert.equal(encoded.vae, undefined);
+  assert.doesNotMatch(encoded.prompt, /<image\d+>/);
+  const sampled = Object.values(f.posted[0].prompt).find(node => node.class_type === 'SamplerCustom').inputs;
+  assert.equal(sampled.add_noise, true); assert.equal(sampled.noise_seed, 41); assert.equal(sampled.cfg, 1);
+  assert.equal(f.posted[0].prompt[sampled.sigmas[0]].class_type, 'ManualSigmas');
+  assert.equal(Object.values(f.posted[0].prompt).some(node => node.class_type === 'KSampler'), false);
+  assert.equal(Object.values(f.posted[0].prompt).some(node => node.class_type === 'MaskToImage'), false);
+  f.finish(created.promptId, 'edit');
+  const result = (await f.call('/image/edit/jobs/' + created.promptId)).data;
+  assert.equal(result.status, 'complete');
+  assert.deepEqual(await sharp(await f.open(result.result.url)).extractChannel('alpha').raw().toBuffer(),
+    await sharp(f.original).extractChannel('alpha').raw().toBuffer());
+  delete f.schemas.ModelPatchLoader;
+  await f.restart();
+  const unavailable = (await f.call('/image/edit/catalog')).data;
+  assert.equal(unavailable.editing.nativeInpaint.available, false,
+    'removing optional native support changes readiness, not the engine recorded on an existing result');
+  assert.equal(unavailable.editing.preferredEngine, 'reference-edit');
+  const restored = (await f.call('/image/edit/jobs/' + created.promptId)).data;
+  assert.equal(restored.settings.engine, 'native-inpaint');
+  assert.equal(restored.settings.conditioning, created.settings.conditioning);
+  assert.equal(restored.settings.modelPatch, created.settings.modelPatch);
+  assert.equal(restored.recipeId, created.job.recipeId);
+});
+
+test('installed Union keeps omitted and explicit reference choices on the same editor after restart', async t => {
+  const f = await fixture(t, { nativeInpaint: true });
+  const source = (await f.call('/image/edit/sources', { assetId: 'gallery-image' })).data;
+  const catalog = (await f.call('/image/edit/catalog')).data;
+  assert.equal(catalog.editing.nativeInpaint.available, true);
+  assert.equal(catalog.editing.engine, 'reference-edit');
+  assert.equal(catalog.editing.preferredEngine, 'native-inpaint', 'UI preference does not change the existing API default');
+  for (const choice of [{}, { engine: 'reference-edit' }]) {
+    const created = (await f.call('/image/edit/generate', { sourceId: source.id, maskDataUrl: dataUrl(f.mask),
+      operation: 'remove', seed: 41, ...choice, modelPatch: 'caller-patch.safetensors', conditioning: 'text-only' })).data;
+    assert.equal(created.settings.engine, 'reference-edit');
+    assert.equal(created.settings.modelPatch, '');
+    assert.equal(created.settings.conditioning, undefined, 'native-only settings are not accepted from the caller');
+    assert.equal(created.job.recipeId, 'qwen-image-2.1-edit');
+    const prompt = f.posted.at(-1).prompt, nodes = Object.values(prompt);
+    assert.equal(nodes.some(node => ['ModelPatchLoader', 'ZImageFunControlnet'].includes(node.class_type)), false);
+    const encoded = nodes.find(node => node.class_type === 'TextEncodeQwenImage21').inputs;
+    assert.deepEqual(Object.keys(encoded).filter(key => key.startsWith('images.')), ['images.image_1', 'images.image_2']);
+    assert.equal(prompt[encoded['images.image_2'][0]].class_type, 'MaskToImage');
+    f.finish(created.promptId, 'edit');
+    await f.call('/image/edit/jobs/' + created.promptId);
+    await f.restart();
+    const restored = (await f.call('/image/edit/jobs/' + created.promptId)).data;
+    assert.equal(restored.settings.engine, 'reference-edit');
+    assert.equal(restored.settings.modelPatch, '');
+    assert.equal(restored.recipeId, created.job.recipeId);
+  }
+});
+
+test('invalid engine values are rejected before uploading source data or submitting a job', async t => {
+  const f = await fixture(t, { nativeInpaint: true });
+  const source = (await f.call('/image/edit/sources', { assetId: 'gallery-image' })).data;
+  for (const engine of [null, '', 'auto', 'untrusted-caller-engine', 0, false, {}, []]) {
+    await assert.rejects(f.call('/image/edit/generate', { sourceId: source.id, maskDataUrl: dataUrl(f.mask),
+      operation: 'remove', engine }), { statusCode: 400, code: 'invalid_engine' });
+  }
+  assert.equal(f.uploads.length, 0);
+  assert.equal(f.posted.length, 0);
+});
+
+test('an explicit unavailable Union engine never uploads, submits or falls back', async t => {
+  const cases = [
+    ['missing node', {}, () => {}],
+    ['missing weights', { nativeInpaint: true, patchModels: ['unrelated.safetensors'] }, () => {}],
+    ['ambiguous weights', { nativeInpaint: true, patchModels: ['a/Qwen-Image-2.1-Fun-Controlnet-Union.safetensors',
+      'b/Qwen-Image-2.1-Fun-Controlnet-Union.safetensors'] }, () => {}],
+    ['incompatible node', { nativeInpaint: true }, f => { f.schemas.ZImageFunControlnet.input.optional.mask = ['IMAGE']; }],
+  ];
+  for (const [name, options, change] of cases) await t.test(name, async subtest => {
+    const f = await fixture(subtest, options); change(f);
+    const source = (await f.call('/image/edit/sources', { assetId: 'gallery-image' })).data;
+    const catalog = (await f.call('/image/edit/catalog')).data;
+    assert.equal(catalog.editing.available, true, 'reference editing remains usable');
+    assert.equal(catalog.editing.nativeInpaint.available, false);
+    assert.equal(catalog.editing.preferredEngine, 'reference-edit');
+    await assert.rejects(f.call('/image/edit/generate', { sourceId: source.id, maskDataUrl: dataUrl(f.mask),
+      operation: 'remove', engine: 'native-inpaint' }), { statusCode: 409, code: 'native_inpaint_unavailable' });
+    assert.equal(f.uploads.length, 0);
+    assert.equal(f.posted.length, 0);
+  });
+});
+
+test('missing native weights do not prevent a reference edit or falsely advertise native readiness', async t => {
+  const f = await fixture(t, { nativeInpaint: true, patchModels: ['unrelated.safetensors'] });
+  const catalog = (await f.call('/image/edit/catalog')).data;
+  assert.equal(catalog.editing.available, true);assert.equal(catalog.editing.engine, 'reference-edit');
+  assert.equal(catalog.editing.nativeInpaint.available, false);assert.equal(catalog.editing.nativeInpaint.reasonCode, 'missing_model');
+  assert.equal(catalog.editing.preferredEngine, 'reference-edit');
+  const source = (await f.call('/image/edit/sources', { assetId: 'gallery-image' })).data;
+  const created = (await f.call('/image/edit/generate', { sourceId: source.id, maskDataUrl: dataUrl(f.mask), operation: 'remove' })).data;
+  assert.equal(created.settings.engine, 'reference-edit');assert.equal(created.settings.modelPatch, '');
+  assert.equal(Object.values(f.posted[0].prompt).some(node => node.class_type === 'ModelPatchLoader'), false);
+});
+
 test('editing sources and jobs cannot cross environments or select arbitrary paths or mask output as source', async t => {
   const f = await fixture(t), source = (await f.call('/image/edit/sources', { assetId: 'gallery-image' })).data;
   const other = (await f.service.handle({ method: 'POST', path: '/api/comfy/environments', body: { name: 'Other', url: 'http://127.0.0.1:19' } })).data;
@@ -273,6 +569,44 @@ test('editing sources and jobs cannot cross environments or select arbitrary pat
   await assert.rejects(f.service.handle({ method: 'GET', path: `/api/comfy/environments/${other.id}/image/edit/jobs/${created.promptId}` }), { statusCode: 404 });
   f.finish(created.promptId, 'segment');
   await assert.rejects(f.call('/image/edit/sources', { promptId: created.promptId, fileIndex: 0 }), { statusCode: 400 });
+});
+
+test('explicit editor reuse copies verified cached images and selections to another engine while originals stay unchanged and offline',async t=>{
+  const f=await fixture(t,{nativeInpaint:true}),source=(await f.call('/image/edit/sources',{assetId:'gallery-image'})).data;
+  const reference=(await f.call('/image/edit/sources',{imageDataUrl:dataUrl(f.final),name:'Reference.png'})).data;
+  const selected=(await f.call('/image/edit/segment',{sourceId:source.id,points:[{x:70,y:50,label:1}]})).data;f.finish(selected.promptId,'segment');
+  const mask=(await f.call('/image/edit/jobs/'+selected.promptId)).data.mask;
+  const guide=(await f.call('/image/edit/guide',{sourceId:source.id,mode:'grayscale'})).data.guide;
+  const other=(await f.service.handle({method:'POST',path:'/api/comfy/environments',body:{name:'New engine',url:'http://127.0.0.1:19'}})).data;
+  const target=`/api/comfy/environments/${other.id}/image/edit`,before={uploads:f.uploads.length,posted:f.posted.length};f.offline();
+  const body={sourceEnvironmentId:f.environment.id,sourceId:source.id,referenceSourceId:reference.id,maskId:mask.id,guideId:guide.id};
+  const copied=(await f.service.handle({method:'POST',path:target+'/transfer',body})).data;
+  assert.notEqual(copied.source.id,source.id);assert.equal(copied.mask.width,source.width);assert.equal(copied.guide.sourceId,copied.source.id);assert.equal(copied.guide.mode,'grayscale');
+  for(const [key,original] of Object.entries({source,reference,mask,guide})){assert.deepEqual(await f.open(copied[key].url),await f.open(original.url));assert.ok(copied[key].url.startsWith(target+'/'));}
+  assert.deepEqual((await f.service.handle({method:'POST',path:target+'/transfer',body})).data,copied,'Repeated checks reuse immutable cached copies');
+  assert.deepEqual({uploads:f.uploads.length,posted:f.posted.length},before,'Retargeting neither contacts the previous Comfy nor submits generation');
+  const adopted=(await f.service.handle({method:'POST',path:target+'/sources',body:{sourceId:source.id,sourceEnvironmentId:f.environment.id}})).data;assert.equal(adopted.id,copied.source.id);
+  await assert.rejects(f.service.handle({method:'POST',path:target+'/transfer',body:{...body,sourceId:reference.id}}),{statusCode:409});
+  await assert.rejects(f.service.handle({method:'POST',path:target+'/transfer',body:{sourceId:source.id}}),{statusCode:404});
+  await assert.rejects(f.service.handle({method:'POST',path:target+'/transfer',body:{sourceEnvironmentId:f.environment.id,path:'C:/secret.png'}}),{statusCode:404});
+  assert.deepEqual((await f.call('/image/edit/sources',{sourceId:source.id})).data,source);
+});
+
+test('historical AWIW editing files remain readable after their origin registration is removed',async t=>{
+  const f=await fixture(t,{nativeInpaint:true}),source=(await f.call('/image/edit/sources',{assetId:'gallery-image'})).data;
+  const selected=(await f.call('/image/edit/segment',{sourceId:source.id,points:[{x:70,y:50,label:1}]})).data;f.finish(selected.promptId,'segment');
+  const mask=(await f.call('/image/edit/jobs/'+selected.promptId)).data.mask;
+  const guide=(await f.call('/image/edit/guide',{sourceId:source.id,mode:'grayscale'})).data.guide;
+  const before=new Map(await Promise.all([source,mask,guide].map(async row=>[row.url,await f.open(row.url)])));
+  const target=(await f.service.environments.save({name:'Replacement',url:'http://127.0.0.1:19'})).item;
+  await f.service.environments.remove(f.environment.id);
+  for(const row of [source,mask,guide])assert.deepEqual(await f.open(row.url),before.get(row.url));
+  assert.deepEqual((await f.service.imageEdits.readSourceImage(f.environment.id,source.id)).buffer,before.get(source.url));
+  await assert.rejects(f.service.handle({method:'GET',path:source.url.replace(source.id,'edit_00000000-0000-0000-0000-000000000000')}),{statusCode:404});
+  await assert.rejects(f.call('/image/edit/catalog'),{statusCode:404});
+  await assert.rejects(f.call('/image/edit/segment',{sourceId:source.id,points:[{x:70,y:50,label:1}]}),{statusCode:404});
+  const copied=(await f.service.handle({method:'POST',path:`/api/comfy/environments/${target.id}/image/edit/transfer`,body:{sourceEnvironmentId:f.environment.id,sourceId:source.id,maskId:mask.id,guideId:guide.id}})).data;
+  assert.deepEqual(await f.open(copied.source.url),before.get(source.url));assert.equal(copied.guide.sourceId,copied.source.id);
 });
 
 test('editing failed output validation cannot silently become a wrong-size candidate', async t => {
@@ -307,19 +641,21 @@ test('selection cancellation stays scoped to its owned queue entry and running p
   await assert.rejects(f.call('/cancel', { promptId: 'not-owned' }), { statusCode: 403 });
 });
 
-test('verified editing download preserves raw PNG workflow chunks after result normalization and restart', async t => {
+test('editing download and Apply share protected pixels and native PNG workflow chunks after restart', async t => {
   const f = await fixture(t), source = (await f.call('/image/edit/sources', { assetId: 'gallery-image' })).data;
   const created = (await f.call('/image/edit/generate', { sourceId: source.id, maskDataUrl: dataUrl(f.mask), operation: 'remove' })).data;
   const final = pngText(f.final, { prompt: JSON.stringify(f.posted[0].prompt), workflow: JSON.stringify(f.posted[0].extra_data.extra_pnginfo.workflow) });
   f.finish(created.promptId, 'edit', final);
   const result = (await f.call('/image/edit/jobs/' + created.promptId)).data.result;
-  assert.equal(result.downloadUrl, `/api/comfy/environments/${f.environment.id}/output?promptId=${created.promptId}&index=0`);
-  assert.notEqual(result.url, result.downloadUrl);
-  assert.deepEqual(await f.open(result.downloadUrl), final, 'download keeps every original PNG byte including generation text');
-  assert.ok(final.includes(Buffer.from('tEXtworkflow\0')));
+  assert.equal(result.downloadUrl, result.url);
+  const downloaded = await f.open(result.downloadUrl);
+  assert.deepEqual(downloaded, await f.open(result.url), 'download and Apply read the exact same protected PNG');
+  for (const key of ['prompt', 'workflow']) assert.ok(downloaded.includes(Buffer.from(`tEXt${key}\0`)), `${key} survives protection and normalization`);
+  assert.deepEqual(await sharp(downloaded).extractChannel('alpha').raw().toBuffer(), await sharp(f.original).extractChannel('alpha').raw().toBuffer());
+  assert.deepEqual((await pixels(downloaded)).subarray(0, 4), (await pixels(f.original)).subarray(0, 4), 'unselected pixels retain the original RGB and alpha');
   await f.restart(); f.offline();
   const recovered = (await f.call('/image/edit/jobs/' + created.promptId)).data.result;
-  assert.equal(recovered.downloadUrl, result.downloadUrl); assert.deepEqual(await f.open(recovered.downloadUrl), final);
+  assert.equal(recovered.downloadUrl, result.downloadUrl); assert.deepEqual(await f.open(recovered.downloadUrl), downloaded);
 });
 
 test('legacy queued cancellation cannot falsely mark a job canceled after it begins or completes', async t => {

@@ -49,6 +49,18 @@ test('Radio archive round trips immutable cast voices, directions, dialogue, pau
   assert.equal(result.settings.background.filename, '밤비.flac');
 });
 
+test('Radio archive retains nonspoken notes, explicit narrator role and line delivery independently of speech inputs', () => {
+  const value=settings();value.cast[0].role='narrator';value.cast[1].role='character';
+  Object.assign(value.lines[0],{note:'해설자는 창밖을 가리킨다.',instruct:'Brief and calm.'});
+  const result=compileRadioWorkflow({settings:value,schemas:schemas(),backgroundFile,backgroundRevision:revision,backgroundName:'밤비.flac'});
+  const parsed=radioSettingsFromGraph(result.prompt,result.graph);
+  assert.deepEqual(parsed,result.settings);assert.equal(parsed.lines[0].note,value.lines[0].note);assert.equal(parsed.cast[0].role,'narrator');
+  const fallback=radioSettingsFromGraph(result.prompt);
+  assert.equal(Object.hasOwn(fallback.lines[0],'note'),false);assert.equal(Object.hasOwn(fallback.cast[0],'role'),false);
+  assert.equal(fallback.lines[0].instruct,value.lines[0].instruct);assert.equal(fallback.lines[0].text,value.lines[0].text);
+  parsed.lines[0].note='Changed';assert.equal(result.settings.lines[0].note,value.lines[0].note);
+});
+
 test('Native speech graph fallback requires a real connected audio saver and never derives asset paths', () => {
   const result = compiled(), parsed = radioSettingsFromGraph(result.prompt);
   assert.deepEqual(parsed.cast, result.settings.cast); assert.deepEqual(parsed.lines, result.settings.lines);

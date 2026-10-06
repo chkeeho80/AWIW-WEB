@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
+import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { createComfyNodePackService, probeNodePackRuntime } from '../backend/comfy-node-pack-service.mjs';
@@ -16,15 +17,16 @@ function fixture(options = {}) {
   const disk = () => ({ state: control.disk, targetPath: root + '/custom_nodes/Anythingwhatiwant', bundleVersion: '0.1.0', bundleId: 'test-bundle', canInstall: control.disk === 'missing',canUpdate:control.disk==='update-available' });
   const service = createComfyNodePackService({
     pack: {
-      inspect: async value => { calls.inspect.push(value); return disk(); },
-      install: async value => {
+      inspect: async value => { calls.inspect.push(value); return options.inspect ? options.inspect(value) : disk(); },
+      install: async (value, args) => {
         calls.install.push(value);
-        if (options.install) return options.install(value);
+        if (options.install) return options.install(value, args);
+        await args.beforeCommit();
         const installedNow = control.disk === 'missing';
         control.disk = 'installed';
         return { ...disk(), installedNow, restartRequired: installedNow };
       },
-      previewUpdate:async value=>{calls.preview.push(value);return {reviewId:'review',fromVersion:'0.0.9',toVersion:'0.1.0'};},
+      previewUpdate:async value=>{calls.preview.push(value);return options.preview ? options.preview(value) : {reviewId:'review',fromVersion:'0.0.9',toVersion:'0.1.0'};},
       update:async(value,args)=>{calls.update.push({value,reviewId:args.reviewId});if(options.update)return options.update(value,args);await args.beforeCommit();control.disk='installed';return {...disk(),updatedNow:true,previousVersion:'0.0.9',backupPath:root+'/.awiw-node-backups/test/Anythingwhatiwant'};},
     },
     getEnvironment: id => { const value = environments.get(id); if (!value) throw Object.assign(new Error('Unknown environment.'), { statusCode: 404 }); return value; },
@@ -134,9 +136,19 @@ test('remote, URL-only, token-protected and non-root connections report unavaila
   const cases = [
     { url: 'http://remote.example:8188/' },
     { root: '' },
+    { root: 'relative/ComfyUI' },
+    { root: '\\\\server\\share\\ComfyUI' },
+    { root: '//server/share/ComfyUI' },
+    { root: '\\\\?\\C:\\ComfyUI' },
+    { root: '\\\\.\\C:\\ComfyUI' },
+    { root: resolve('ComfyUI') + '\u0000' },
+    { root: resolve('ComfyUI') + '\u202e' },
     { token: 'private-token' },
     { url: 'https://127.0.0.1:8188/' },
     { url: 'http://localhost:8188/comfy/' },
+    { url: 'http://user:private@localhost:8188/' },
+    { url: 'http://localhost:8188/?secret=private' },
+    { url: 'http://localhost:8188/#private' },
   ];
   for (const value of cases) {
     const f = fixture();
@@ -267,6 +279,7 @@ test('update rechecks runtime and registered URL immediately before disk replace
       await args.beforeCommit();throw new Error('must not commit');
     }});
     f.control.disk='update-available';
+    await f.call('POST','/update/preview');
     await assert.rejects(f.call('POST','/update','one',{reviewId:'review'}),status(409));
     assert.deepEqual(f.calls.activity,[]);assert.equal(f.service.busy('one'),false);
   }
@@ -298,6 +311,114 @@ test('a same-folder alias starting while files are staged is caught before commi
   const f=fixture({probe:env=>env.id==='alias'&&aliasRunning?'running':'stopped',update:async(_root,args)=>{aliasRunning=true;await args.beforeCommit();throw new Error('must not commit');}});
   f.environments.set('alias',{...f.environment,id:'alias',url:'http://127.0.0.1:8288/'});
   f.control.disk='update-available';
+  await f.call('POST','/update/preview');
   await assert.rejects(f.call('POST','/update','one',{reviewId:'review'}),status(409));
   assert.deepEqual(f.calls.activity,[]);assert.equal(f.service.busy('one'),false);
+});
+
+test('MCP summaries omit installation paths, private prompts and raw error messages', async () => {
+  const f = fixture({preview: async () => ({reviewId: randomUUID(), expiresAt: new Date(Date.now() + 60000).toISOString(),
+    fromVersion: '0.0.9', toVersion: '0.1.0', addedFiles: ['web/new.js'], changedFiles: ['nodes/runtime.py'],
+    removedFiles: ['private-file-name.py'], preservedFiles: ['features/SystemPromptLibrary/prompts/my-secret.txt'],
+    targetPath: 'C:\\private\\ComfyUI', backupRoot: 'C:\\private\\backups'})});
+  const summary = (await f.call('GET', '/mcp')).data;
+  assert.equal(summary.environmentId, 'one'); assert.equal(summary.state, 'missing');
+  assert.deepEqual(summary.issueCodes, ['nodes-missing']);
+  assert.equal(summary.bundleVersion, '0.1.0'); assert.equal(summary.installedVersion, null);
+  assert.equal('targetPath' in summary, false); assert.equal('bundleId' in summary, false); assert.equal('reason' in summary, false);
+  f.control.disk = 'update-available';
+  const review = (await f.call('POST', '/mcp/update/preview')).data;
+  assert.equal(review.addedFileCount, 1); assert.equal(review.changedFileCount, 1); assert.equal(review.removedFileCount, 1);
+  assert.equal(review.preservedUserPromptCount, 1); assert.doesNotMatch(JSON.stringify(review), /private|my-secret|runtime\.py|backups/);
+  const updated = (await f.call('POST', '/mcp/update', 'one', {reviewId: review.reviewId})).data;
+  assert.equal(updated.updatedNow, true); assert.equal(updated.backupAvailable, true);
+  assert.equal(updated.previousVersion, '0.0.9'); assert.equal('backupPath' in updated, false);
+  const errorFixture = fixture({inspect: async () => { throw Object.assign(new Error('C:\\secret\\prompts\\secret-token'), {cause: new Error('private')}); }});
+  await assert.rejects(errorFixture.call('GET', '/mcp'), error => error.statusCode === 500
+    && error.code === 'awiw-node-pack-operation-failed' && !error.cause && !/secret|token|private/.test(error.message));
+});
+
+test('MCP routes validate encoded IDs, exact bodies and query keys before file access', async () => {
+  const f = fixture();
+  assert.equal((await f.call('GET', '/mcp', '%6fne')).data.environmentId, 'one');
+  for (const id of ['one%2Fprivate', 'one%5Cprivate', 'one%00', '%', '..', 'one%20'])
+    await assert.rejects(f.call('GET', '/mcp', id), status(400));
+  await assert.rejects(f.service.handle({method:'GET', path:'/api/comfy/environments/one/node-pack/mcp', query: new URLSearchParams('path=private')}), status(400));
+  await assert.rejects(f.call('GET', '/mcp', 'one', {targetPath: 'private'}), status(400));
+  for (const body of [null, [], {replace:true}, {targetPath:'private'}, {root:'private'}])
+    await assert.rejects(f.call('POST', '/mcp/install', 'one', body), status(400));
+  for (const reviewId of [undefined, '', 'not-a-uuid', 'a'.repeat(101)])
+    await assert.rejects(f.call('POST', '/mcp/update', 'one', {reviewId}), status(400));
+  assert.equal(f.calls.inspect.length, 1); assert.deepEqual(f.calls.install, []); assert.deepEqual(f.calls.update, []);
+});
+
+test('final installation guard detects changed full identity, new aliases and peer actions', async () => {
+  for (const change of ['python', 'name', 'token', 'clientId', 'new-alias', 'peer-busy']) {
+    const f = fixture({install: async (_root, args) => {
+      if (change === 'new-alias') f.environments.set('new-alias', {...f.environment, id:'new-alias', url:'http://127.0.0.1:8388/'});
+      else if (change === 'peer-busy') f.control.busy = true;
+      else f.environment[change] = `changed-${change}`;
+      await args.beforeCommit(); throw new Error('must not commit');
+    }});
+    await assert.rejects(f.call('POST', '/install'), status(409));
+    assert.equal(f.service.busy('one'), false); assert.deepEqual(f.calls.activity, []);
+  }
+});
+
+test('synchronous publication guard catches catalog changes after awaited final file checks', async () => {
+  for (const action of ['install', 'update']) {
+    const mutate = async (_root, args) => {
+      await args.beforeCommit(); f.environment.python = 'changed-after-runtime-check';
+      args.beforePublish(); throw new Error('must not publish');
+    };
+    const f = fixture({[action]:mutate});
+    if (action === 'update') { f.control.disk = 'update-available'; await f.call('POST', '/update/preview'); }
+    await assert.rejects(f.call('POST', `/${action}`, 'one', action === 'update' ? {reviewId:'review'} : {}), status(409));
+    assert.deepEqual(f.calls.activity, []); assert.equal(f.service.busy('one'), false);
+  }
+});
+
+test('final guard rechecks peer actions after an awaited runtime probe', async () => {
+  let probeCalls = 0;
+  const f = fixture({probe: async () => { if (++probeCalls === 1) f.control.busy = true; return 'stopped'; }});
+  await assert.rejects(f.call('POST', '/install'), status(409));
+  assert.deepEqual(f.calls.install, []); assert.equal(f.service.busy('one'), false);
+});
+
+test('update reviews belong to the original registration and full private identity', async () => {
+  for (const change of ['python', 'token', 'name', 'alias', 'removed', 'expired']) {
+    const f = fixture(); f.control.disk = 'update-available';
+    f.environments.set('alias', {...f.environment, id:'alias', url:'http://127.0.0.1:8288/'});
+    await f.call('POST', '/update/preview');
+    if (change === 'removed') f.environments.delete('one');
+    else if (!['alias', 'expired'].includes(change)) f.environment[change] = `changed-${change}`;
+    if (change === 'expired') {
+      const originalNow = Date.now; Date.now = () => originalNow() + 11 * 60 * 1000;
+      try { await assert.rejects(f.call('POST', '/update', 'one', {reviewId:'review'}), status(409)); }
+      finally { Date.now = originalNow; }
+    } else await assert.rejects(f.call('POST', '/update', change === 'alias' ? 'alias' : 'one', {reviewId:'review'}), status(change === 'removed' ? 404 : 409));
+    assert.deepEqual(f.calls.update, []); assert.deepEqual(f.calls.activity, []);
+  }
+});
+
+test('close is idempotent, drains admitted status reads and rejects all later node-pack operations', async () => {
+  const entered = deferred(), release = deferred();
+  const f = fixture({inspect: async () => { entered.resolve(); await release.promise; return f.disk(); }});
+  const pending = f.call('GET', '/mcp'); await entered.promise;
+  const close = f.service.close(); assert.equal(close, f.service.close());
+  let closed = false; close.then(() => { closed = true; }); await Promise.resolve(); assert.equal(closed, false);
+  await assert.rejects(f.call('GET', '/mcp'), status(503));
+  await assert.rejects(f.call('POST', '/mcp/install'), status(503));
+  release.resolve(); assert.equal((await pending).data.state, 'missing'); await close; assert.equal(closed, true);
+});
+
+test('status reads reject a registration or same-root peer changed while inspection was pending', async () => {
+  for (const change of ['python', 'peer']) {
+    const entered = deferred(), release = deferred();
+    const f = fixture({inspect: async () => { entered.resolve(); await release.promise; return f.disk(); }});
+    const pending = f.call('GET', '/mcp'); await entered.promise;
+    if (change === 'python') f.environment.python = 'changed';
+    else f.environments.set('alias', {...f.environment, id:'alias', url:'http://127.0.0.1:8288/'});
+    release.resolve(); await assert.rejects(pending, status(409));
+  }
 });

@@ -85,4 +85,4 @@ Civitai도 `versions`의 응답과 `matches` 내부 버전 스냅샷이 일부 �
 
 실제 DB 크기·테이블·인덱스·행 수, 대표 실행 계획, 한정된 메타데이터 표본과 관련 코드를 확인했다. DB 전체 무결성, 모든 필터 조합의 성능, 캐시 폴더 전체 용량, 압축에 따른 CPU 비용, 백업·복구 시나리오까지 인증한 보고서는 아니다. 실행 중인 DB 원본에는 변경을 가하지 않았다.
 
-원시 측정은 `.test-data/database-storage-audit.json`, `.test-data/database-storage-plans.json`, `.test-data/database-storage-duplication.json`에 저장했다. 메타데이터 내용이나 API 키는 출력하지 않았다.
+원시 측정은 `.development/legacy/test-data/database-storage-audit.json`, `.development/legacy/test-data/database-storage-plans.json`, `.development/legacy/test-data/database-storage-duplication.json`에 저장했다. 메타데이터 내용이나 API 키는 출력하지 않았다.

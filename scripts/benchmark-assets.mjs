@@ -10,7 +10,7 @@ const count=Number(process.argv.find(x=>x.startsWith('--count='))?.split('=')[1]
 const port=Number(process.argv.find(x=>x.startsWith('--port='))?.split('=')[1]||0);
 if(!Number.isInteger(count)||count<1||count>50000)throw new Error('Use --count=1 through --count=50000.');
 if(!Number.isInteger(port)||port<0||port>65535)throw new Error('Invalid benchmark port.');
-const workspace=resolve(import.meta.dirname,'..'),root=join(workspace,'.test-data','asset-benchmarks',Date.now()+'-'+count),source=join(root,'Unrelated collection 이름'),dataDir=join(root,'database');
+const workspace=resolve(import.meta.dirname,'..'),root=join(workspace,'.development','benchmarks','asset-benchmarks',Date.now()+'-'+count),source=join(root,'Unrelated collection 이름'),dataDir=join(root,'database');
 await mkdir(source,{recursive:true});
 const png=await sharp({create:{width:96,height:144,channels:3,background:'#719477'}}).png().toBuffer();
 const paths=Array.from({length:count},(_,n)=>join(source,'set-'+Math.floor(n/250),'image-'+String(n).padStart(6,'0')+'.png'));
@@ -60,4 +60,4 @@ try{
   if(updated){const thumb=await fetch(base+updated.thumbnailUrl);report.changedThumbnail=createHash('sha256').update(Buffer.from(await thumb.arrayBuffer())).digest('hex')!==digest;}
   report.completedAt=stamp();
 }catch(error){report.error=error.stack;process.exitCode=1;}
-finally{await app?.close();await writeFile(join(workspace,'.test-data','asset-benchmark-'+count+'.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({report:'.test-data/asset-benchmark-'+count+'.json',error:report.error||null}));}
+finally{await app?.close();await writeFile(join(workspace,'.development','benchmarks','asset-benchmark-'+count+'.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({report:'.development/benchmarks/asset-benchmark-'+count+'.json',error:report.error||null}));}

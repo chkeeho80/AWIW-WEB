@@ -1,9 +1,8 @@
 import sharp from 'sharp';
 import { normalizeRadioSettings } from './comfy-radio-workflow.mjs';
+export { AUDIO_FORMATS, isAudio } from './gallery-media-types.mjs';
 
-export const AUDIO_FORMATS=['flac','mp3','wav','ogg','oga','opus','m4a','aac'];
 export const AUDIO_MIME={'.flac':'audio/flac','.mp3':'audio/mpeg','.wav':'audio/wav','.ogg':'audio/ogg','.oga':'audio/ogg','.opus':'audio/ogg','.m4a':'audio/mp4','.aac':'audio/aac'};
-export const isAudio=format=>AUDIO_FORMATS.includes(String(format).toLowerCase());
 
 // Only explicit native Music inputs are a generation recipe. A track title or
 // artist tag is descriptive metadata, never an instruction for generation.

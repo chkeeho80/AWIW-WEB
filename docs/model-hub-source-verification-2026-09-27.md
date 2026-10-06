@@ -34,7 +34,7 @@ Asset `model_a9727b8c-3880-40e5-98b7-659012401d5d`, `gsENCHANTEDBRUSHSTROKES_lcm
 `node --test tests/*.test.mjs`:
 
 - 2157 tests, 2155 passed, 0 failed, 2 skipped, about49.6seconds.
-- Log: `.tmp/model-hub-full-tests.log`.
+- Log: `.development/legacy/tmp/model-hub-full-tests.log`.
 - Covers provider identity, archived/current-file distinction, thumbnail proxy/cache and HTTP bytes, metadata filters, model path precedence, immutable source checks, hash/size validation, overwrite protection, concurrent review consumption, cancel/retry/recovery, library registration, activity, and workflow UI preservation.
 
 ## Boundaries

@@ -42,7 +42,7 @@
 
 실제 연결 준비 41,637 / 41,637개 완료, 대기 0개·실패 0개를 확인했다. 같은 Adonis Anima 모델의 전체 관련 이미지 129개가 유지된 상태에서 첫 24개 조회 API는 재시작 전 183 / 97 / 100ms, 재시작 후 114 / 83 / 92ms였다. 변경 전의 약 6.6초와 비교한 API 응답 시간이며 이미지 전송·브라우저 그리기 시간은 별도다.
 
-서버 재시작 후에도 연결 41,637개와 썸네일 41,637개가 준비 완료 상태로 유지됐고, 원본 변경 확인 결과도 추가·갱신·누락 0개였다. 전체 연결 준비를 다시 수행하지 않고 저장된 결과를 이용하는 것을 확인했다. 측정 자료는 `.test-data/relations-complete-before-restart.json`, `.test-data/relations-complete-after-restart.json`에 기록했다.
+서버 재시작 후에도 연결 41,637개와 썸네일 41,637개가 준비 완료 상태로 유지됐고, 원본 변경 확인 결과도 추가·갱신·누락 0개였다. 전체 연결 준비를 다시 수행하지 않고 저장된 결과를 이용하는 것을 확인했다. 측정 자료는 `.development/legacy/test-data/relations-complete-before-restart.json`, `.development/legacy/test-data/relations-complete-after-restart.json`에 기록했다.
 
 ## 주요 변경 파일
 
@@ -51,4 +51,4 @@
 - `backend/gallery-thumbnail.mjs`, `backend/gallery-preparation-issues.mjs`: 대용량 썸네일 처리, 자동 재시도와 오류 표시.
 - `src/models.js`, `src/asset-progress.js`, `src/asset-activity.js`: 진행 상태와 자동 화면 갱신.
 
-테스트 로그: `.test-data/relations-large-full-suite.log`.
+테스트 로그: `.development/legacy/test-data/relations-large-full-suite.log`.

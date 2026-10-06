@@ -38,14 +38,27 @@ async function request(route, body) {
 }
 
 // The panel owns only its own DOM. Polling never remounts Compose or its fields.
-export function createPromptAi({ getDraft, setSubjectReplacement, openCandidate, applyRefinement, focusCompose, toast = () => {}, api = request, pollMs = 1800, scheduleTask = setTimeout, cancelTask = clearTimeout } = {}) {
-  const state = { topic:'', feedback:'', requiredPhrases:'', runtime:null, activeRun:null, runs:[], run:null, hidden:true, pending:false, error:'', applied:new Set(), optionsOpen:false, ideaOpen:null, dialog:null, selectedModelIds:[], settingsModelIds:[], settingsDirty:false, refineSetup:false, operation:'cleanup', refineOutputFormat:'natural' };
-  let root = null, events = null, timer = null, epoch = 0, polling = false, lastPoll = 0;
+export function createPromptAi({ getDraft, setSubjectReplacement, openCandidate, applyRefinement, focusCompose, onExecutionChange = () => {}, toast = () => {}, api = request, pollMs = 1800, scheduleTask = setTimeout, cancelTask = clearTimeout } = {}) {
+  const state = { topic:'', feedback:'', requiredPhrases:'', runtime:null, activeRun:null, runs:[], run:null, hidden:true, pending:false, error:'', connectionError:'', applied:new Set(), optionsOpen:false, ideaOpen:null, dialog:null, selectedModelIds:[], settingsModelIds:[], settingsDirty:false, refineSetup:false, operation:'cleanup', refineOutputFormat:'natural' };
+  let root = null, events = null, timer = null, epoch = 0, polling = false, lastPoll = 0, savingSettings = false;
   const painted = new WeakMap();
 
-  function runtimeReady() { return state.runtime?.ready === true || state.runtime?.status === 'ready'; }
+  function runtimeReady() { return !state.connectionError && (state.runtime?.ready === true || state.runtime?.status === 'ready'); }
   function runtimeBusy() { return ['preparing','downloading','verifying','extracting','installing'].includes(state.runtime?.status); }
   function busy() { return state.pending || busyRun(state.activeRun); }
+  const errorMessage = () => state.connectionError || state.error;
+  function execution() {
+    const current=busyRun(state.activeRun) ? state.activeRun : null, preparing=runtimeBusy()&&!current, active=busy()||preparing, disconnected=!!state.connectionError;
+    // A pending new request has no observed stages or start time yet. History is
+    // only an elapsed-time source when no current request is being submitted.
+    const run=current || (!active ? state.run : null);
+    const status=disconnected ? 'disconnected' : active ? current?.status === 'queued' ? 'queued' : 'running' : state.error ? 'failed' : run?.status === 'canceled' ? 'canceled' : run?.status === 'failed' ? 'failed' : 'ready';
+    const start=Date.parse(run?.startedAt), end=active ? Date.now() : Date.parse(run?.finishedAt);
+    const title=disconnected ? tr('retry') : tr(preparing?'preparing':current?.phase || 'preparingRun');
+    const preparation=state.runtime?.preparation || state.runtime?.progress;
+    const value=preparing?preparation?.downloadedBytes ?? preparation?.completedBytes:current?.completedStages, max=preparing?preparation?.totalBytes:current?.totalStages;
+    return {state:status,active,runId:current?.id || '',cancelAction:preparing?'cancel-prepare':'cancel',canCancel:!disconnected&&(preparing||Boolean(current?.id)),title:active ? title.startsWith('promptAi.')?tr('activeRequest'):title : '',detail:errorMessage(),value:active&&!disconnected?value ?? null:null,max:active&&!disconnected?max ?? null:null,elapsedMs:!disconnected&&!preparing&&Number.isFinite(start)&&Number.isFinite(end)&&end>=start?end-start:null};
+  }
   function setRuntime(runtime, preferences) {
     state.runtime=runtime;
     const pair=preferences?.modelIds || runtime?.selectedModelIds || runtime?.defaultModelIds;
@@ -145,6 +158,7 @@ export function createPromptAi({ getDraft, setSubjectReplacement, openCandidate,
   }
   function paint() {
     if (!root?.isConnected) return;
+    onExecutionChange(execution());
     const subjectPanel=root.querySelector('[data-p-ai-subject-replacement]');
     if(subjectPanel){
       subjectPanel.hidden=!state.refineSetup || typeof setSubjectReplacement!=='function';
@@ -162,8 +176,8 @@ export function createPromptAi({ getDraft, setSubjectReplacement, openCandidate,
     // Keep an open native select and keyboard focus stable while results stream.
     const history = root.querySelector('[data-p-ai-history]');
     if (history && !history.contains?.(globalThis.document?.activeElement)) { update('[data-p-ai-history]',historyView()); history.hidden = !state.runs.length; }
-    const error = root.querySelector('[data-p-ai-error]'); if (error) { error.textContent=state.error; error.hidden=!state.error; }
-    for(const error of root.querySelectorAll?.('[data-p-ai-modal-error]') || []) { error.textContent=state.error; error.hidden=!state.error; }
+    const message=errorMessage(),error = root.querySelector('[data-p-ai-error]'); if (error) { error.textContent=message; error.hidden=!message; }
+    for(const error of root.querySelectorAll?.('[data-p-ai-modal-error]') || []) { error.textContent=message; error.hidden=!message; }
     for (const action of ['generate','refine']) { const node=root.querySelector(`[data-p-ai-action="${action}"]`); if (node) node.disabled=busy() || !runtimeReady(); }
     const saveSettings=root.querySelector('[data-p-ai-action="save-settings"]'); if(saveSettings)saveSettings.disabled=busy() || runtimeBusy() || !state.settingsDirty || !validPair();
     const refineSetup=root.querySelector('[data-p-ai-action="refine-setup"]'); if(refineSetup)refineSetup.disabled=busy() || !runtimeReady();
@@ -192,12 +206,12 @@ export function createPromptAi({ getDraft, setSubjectReplacement, openCandidate,
         const requestedId=state.run.id, next=await api(`runs/${encodeURIComponent(requestedId)}`); if(token!==epoch) return;
         const nextRun=next.run || next; if(state.run?.id===requestedId)state.run=nextRun; keepRun(nextRun);
       }
-      paint();
-    } catch(error) { if(token===epoch) { state.error=tr('requestError',{message:error.message}); paint(); } }
+      state.connectionError=''; paint();
+    } catch(error) { if(token===epoch) { state.connectionError=tr('requestError',{message:error.message}); paint(); } }
     finally { polling=false; if(token===epoch) schedule(); }
   }
   async function start(kind, { previousRun, candidateId }={}) {
-    if(busy()) return;
+    if(busy() || state.connectionError) return;
     const draft=getDraft?.() || {}, previous=previousRun?.input;
     const topic=kind==='refine' ? draft.title || '' : previous?.topic || state.topic.trim();
     if(kind==='draft' && !topic) throw new Error(tr('needsTopic'));
@@ -215,6 +229,7 @@ export function createPromptAi({ getDraft, setSubjectReplacement, openCandidate,
     } finally { state.pending=false; paint(); schedule(); }
   }
   async function action(name,value) {
+    const token=epoch;
     state.error='';
     try {
       if(name==='generate') await start('draft');
@@ -226,9 +241,9 @@ export function createPromptAi({ getDraft, setSubjectReplacement, openCandidate,
       if(name==='save-settings') {
         if(busy() || runtimeBusy())return;
         if(!validPair())throw new Error(tr('distinctModels'));
-        state.pending=true; paint();
-        try { const data=await api('preferences',{modelIds:[...state.settingsModelIds]}); state.settingsDirty=false; setRuntime(data.runtime,data.preferences); toast(tr('settingsSaved')); }
-        finally { state.pending=false; }
+        const modelIds=[...state.settingsModelIds];savingSettings=true;state.pending=true;paint();
+        try { const data=await api('preferences',{modelIds});if(token!==epoch||!root)return;const unchanged=JSON.stringify(state.settingsModelIds)===JSON.stringify(modelIds);state.settingsDirty=!unchanged;setRuntime(data.runtime,data.preferences);if(unchanged)toast(tr('settingsSaved'),{kind:'success'}); }
+        finally { if(token===epoch){savingSettings=false;state.pending=false;} }
       }
       if(name==='regenerate' || name==='direction') await start('draft',{previousRun:state.run,candidateId:name==='direction'?value:undefined});
       if(name==='prepare' || name==='cancel-prepare') { if(name==='prepare' && (state.settingsDirty || busy()))return; state.pending=true; paint(); try { const data=await api(`runtime/${name==='prepare'?'prepare':'cancel'}`,{}); setRuntime(data.runtime || data,data.preferences); } finally { state.pending=false; } schedule(); }
@@ -255,7 +270,7 @@ export function createPromptAi({ getDraft, setSubjectReplacement, openCandidate,
           } else { state.dialog='candidates'; state.hidden=false; }
         } catch(error) { state.dialog='candidates';state.hidden=false;throw error; }
       }
-    } catch(error) { state.error=error.message; }
+    } catch(error) { if(name==='save-settings'&&(token!==epoch||error.name==='AbortError'))return;state.error=error.message;if(name==='save-settings')toast(error.message,{kind:'error'}); }
     paint();
   }
   function mount(element) {
@@ -275,6 +290,6 @@ export function createPromptAi({ getDraft, setSubjectReplacement, openCandidate,
     }
     paint(); if(Date.now()-lastPoll>1500) void poll(); else schedule();
   }
-  function unmount() { epoch++; cancelTask(timer); events?.abort(); for(const dialog of root?.querySelectorAll?.('[data-p-ai-dialog]') || [])if(dialog.open)dialog.close?.(); root=null; }
-  return {render,renderToolbar,renderDraftTools,mount,unmount,syncDraft,openRemix:()=>action('refine-setup')};
+  function unmount() { epoch++;if(savingSettings){savingSettings=false;state.pending=false;}cancelTask(timer); events?.abort(); for(const dialog of root?.querySelectorAll?.('[data-p-ai-dialog]') || [])if(dialog.open)dialog.close?.(); root=null; }
+  return {render,renderToolbar,renderDraftTools,mount,unmount,syncDraft,execution,openRemix:()=>action('refine-setup')};
 }

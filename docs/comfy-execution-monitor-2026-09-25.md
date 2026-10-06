@@ -62,14 +62,14 @@ Pocket was not changed.
 ## Distribution and verification
 
 The authoritative shipping source is `resources/awiw-comfy-nodes`. Old dated
-notes referencing `.tmp/awiw-nodes-clean` describe an earlier staging source;
+notes referencing `.development/legacy/tmp/awiw-nodes-clean` describe an earlier staging source;
 that staging directory is no longer current. The rebuilt bundle has 149 runtime
 files / 2,866,308 bytes / 22 canonical Python nodes, version 0.1.0, and no private
 prompts. The builder's explicit allowlist includes the two new helpers.
 
 Only four JS files and the installed manifest were updated in the current
 ComfyUI installation. The old installed files are backed up under
-`.tmp/execution-monitor-backup-*`; its 13 user-prompt manifest entries were
+`.development/legacy/tmp/execution-monitor-backup-*`; its 13 user-prompt manifest entries were
 preserved. No server restart is needed for these static extension files.
 
 Verification: 148 focused tests passed (state, relay, UI, workspace, legacy timer,

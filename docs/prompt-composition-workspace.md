@@ -58,8 +58,8 @@ AI 결과를 초안에 적용하면 현재 조합이 편집 가능한 문장으�
 
 ## 확인 자료
 
-- 화면: [완성된 Compose](../.test-data/prompt-composition-v3/07-final-compose.png), [재료 선택](../.test-data/prompt-composition-v3/02-material-selected.png), [AI 편집](../.test-data/prompt-composition-v3/03-ai-edit.png), [좁은 창](../.test-data/prompt-composition-v3/05-narrow.png), [한국어](../.test-data/prompt-composition-v3/06-korean.png)
-- 검사 기록: [전체 검사](../.test-data/prompt-composition-v3/full-tests.log), [최종 관련 검사](../.test-data/prompt-composition-v3/final-focused-tests.log)
-- 실제 AI 평가: [한글 상세 기록](../.test-data/prompt-composition-v3/purpose-evaluation-notes.ko.md)
+- 화면: [완성된 Compose](../.development/legacy/test-data/prompt-composition-v3/07-final-compose.png), [재료 선택](../.development/legacy/test-data/prompt-composition-v3/02-material-selected.png), [AI 편집](../.development/legacy/test-data/prompt-composition-v3/03-ai-edit.png), [좁은 창](../.development/legacy/test-data/prompt-composition-v3/05-narrow.png), [한국어](../.development/legacy/test-data/prompt-composition-v3/06-korean.png)
+- 검사 기록: [전체 검사](../.development/legacy/test-data/prompt-composition-v3/full-tests.log), [최종 관련 검사](../.development/legacy/test-data/prompt-composition-v3/final-focused-tests.log)
+- 실제 AI 평가: [한글 상세 기록](../.development/legacy/test-data/prompt-composition-v3/purpose-evaluation-notes.ko.md)
 
 주요 변경 파일은 `src/prompts.js`, `src/prompts.css`, `src/prompts-core.js`, `src/prompt-ai.js`, `src/prompt-ai.css`, 각 언어 파일, `backend/prompts.mjs`, `backend/prompt-ai.mjs`, `backend/prompt-ai-workflow.mjs`다.

@@ -3,7 +3,7 @@ import { parseCivitaiImageResources } from './civitai-image-page.mjs';
 import { normalizeMediaRating } from './civitai-content-ratings.mjs';
 
 export const fail = (statusCode, message) => Object.assign(new Error(message), {statusCode});
-function networkFailure(error){
+export function networkFailure(error){
   // Fetch may wrap several socket errors in TypeError.cause/AggregateError.
   // Keep only known codes: raw messages, URLs, addresses and request credentials
   // must never become a persisted synchronization error or browser response.
@@ -73,30 +73,54 @@ export function normalizeVersion(raw,model={}) {
   const images=(Array.isArray(raw.images)?raw.images:[]).slice(0,50).flatMap(i=>{const url=allowedMedia(i.url),username=typeof i.username==='string'&&i.username.trim()?i.username:typeof i.user?.username==='string'?i.user.username:'';return url?[{id:i.id||null,url,username:plainText(username,200),width:Number(i.width)||0,height:Number(i.height)||0,type:i.type==='video'?'video':'image',...ratingMetadata(i),meta:i.meta&&typeof i.meta==='object'?i.meta:null}]:[];});
   return {id:raw.id,modelId:raw.modelId,name:plainText(raw.name,512),modelName:plainText(model.name||raw.model?.name,512),type:plainText(model.type||raw.model?.type,100),baseModel:plainText(raw.baseModel,200),air:plainText(raw.air,512),description:plainText(raw.description||model.description),creator:plainText(model.creator?.username,200),tags:(model.tags||[]).filter(x=>typeof x==='string').slice(0,200),triggerWords:(raw.trainedWords||[]).filter(x=>typeof x==='string').slice(0,200),createdAt:raw.createdAt||null,updatedAt:raw.updatedAt||null,availability:raw.availability||raw.status||'Unknown',...ratingMetadata({...raw,...raw.model,...model}),files,images};
 }
-export async function readBounded(response,maxBytes=8*1024*1024) {
-  if(Number(response.headers.get('content-length'))>maxBytes){await response.body?.cancel();throw fail(502,'The provider response is too large.');}
+class ResponseSizeError extends Error {
+  constructor(){super('The provider response is too large.');this.statusCode=502;}
+}
+async function discardResponse(response){try{await response.body?.cancel();}catch{}}
+export async function readBounded(response,maxBytes=8*1024*1024,{signal}={}) {
+  if(Number(response.headers.get('content-length'))>maxBytes){await discardResponse(response);throw new ResponseSizeError();}
+  const reader=response.body?.getReader();
+  if(!reader){signal?.throwIfAborted();return Buffer.alloc(0);}
   const chunks=[];let size=0;
-  for await(const chunk of response.body||[]){size+=chunk.length;if(size>maxBytes){throw fail(502,'The provider response is too large.');}chunks.push(chunk);}
-  return Buffer.concat(chunks);
+  const cancel=()=>{void reader.cancel().catch(()=>{});};
+  signal?.addEventListener('abort',cancel,{once:true});
+  try{
+    signal?.throwIfAborted();
+    while(true){
+      const {done,value}=await reader.read();signal?.throwIfAborted();if(done)break;
+      size+=value.length;if(size>maxBytes)throw new ResponseSizeError();chunks.push(value);
+    }
+    return Buffer.concat(chunks);
+  }finally{
+    signal?.removeEventListener('abort',cancel);
+    await reader.cancel().catch(()=>{});reader.releaseLock();
+  }
 }
 export function createCivitaiClient({fetchImpl=fetch,tokenProvider=()=>'',baseUrl='https://civitai.com'}={}) {
+  async function responseBytes(response,limit,signal,requestSignal){
+    try{return await readBounded(response,limit,{signal:requestSignal});}
+    catch(error){if(signal?.aborted)throw fail(499,'The operation was cancelled.');if(error instanceof ResponseSizeError)throw error;throw networkFailure(error);}
+  }
   async function imageResources(imageId,{signal}={}) {
     if(!Number.isSafeInteger(imageId)||imageId<1)throw fail(400,'The Civitai image ID is invalid.');
+    const requestSignal=signal?AbortSignal.any([signal,AbortSignal.timeout(25000)]):AbortSignal.timeout(25000);
     let response;
-    try { response=await fetchImpl('https://civitai.com/images/'+imageId,{headers:{Accept:'text/html','User-Agent':'AWIW-WEB/0.3'},redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(25000)]):AbortSignal.timeout(25000)}); }
+    try { response=await fetchImpl('https://civitai.com/images/'+imageId,{headers:{Accept:'text/html','User-Agent':'AWIW-WEB/0.3'},redirect:'error',signal:requestSignal}); }
     catch(error){if(signal?.aborted)throw fail(499,'The operation was cancelled.');throw networkFailure(error);}
-    if(response.status===404){await response.body?.cancel();return [];}
-    if(!response.ok){await response.body?.cancel();throw fail(502,'The public Civitai image page could not be read.');}
-    if(!/^text\/html(?:;|$)/i.test(response.headers.get('content-type')||'')){await response.body?.cancel();throw fail(502,'Civitai did not return an image page.');}
-    const bytes=await readBounded(response,2*1024*1024);
+    if(response.status===404){await discardResponse(response);return [];}
+    if(!response.ok){await discardResponse(response);throw fail(502,'The public Civitai image page could not be read.');}
+    if(!/^text\/html(?:;|$)/i.test(response.headers.get('content-type')||'')){await discardResponse(response);throw fail(502,'Civitai did not return an image page.');}
+    const bytes=await responseBytes(response,2*1024*1024,signal,requestSignal);
     return parseCivitaiImageResources(bytes.toString('utf8'));
   }
-  async function request(path,{signal,method='GET',body,limit=8*1024*1024}={}) {
+  async function request(path,{signal,method='GET',body,limit=8*1024*1024,expectedCredentialHash}={}) {
     const token=await tokenProvider();
+    if(expectedCredentialHash!==undefined&&(!/^[a-f0-9]{64}$/.test(expectedCredentialHash)||createHash('sha256').update(token||'').digest('hex')!==expectedCredentialHash))throw fail(409,'The Civitai credential changed. Review the current account before continuing.');
+    const requestSignal=signal?AbortSignal.any([signal,AbortSignal.timeout(25000)]):AbortSignal.timeout(25000);
     let response;
-    try{response=await fetchImpl(baseUrl+path,{method,headers:{Accept:'application/json','User-Agent':'AWIW-WEB/0.3',...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(25000)]):AbortSignal.timeout(25000)});}catch(error){if(signal?.aborted)throw fail(499,'The operation was cancelled.');throw networkFailure(error);}
-    if(!response.ok){const retry=response.headers.get('retry-after'),retryAfterMs=retry?(Number.isFinite(Number(retry))?Math.max(0,Number(retry)*1000):Math.max(0,Date.parse(retry)-Date.now())):0;await response.body?.cancel();throw Object.assign(fail([401,403,404,429,503,504].includes(response.status)?response.status:502,response.status===404?'No public Civitai result was found.':response.status===429?'Civitai is rate limiting requests. Retry later.':response.status===401||response.status===403?'Civitai refused this request. Check the API key and resource access.':'Civitai returned an error ('+response.status+').'),{retryAfterMs:Number.isFinite(retryAfterMs)?Math.min(retryAfterMs,24*60*60*1000):0});}
-    const data=await readBounded(response,limit);try{return JSON.parse(data.toString('utf8'));}catch{throw fail(502,'Civitai returned an invalid JSON response.');}
+    try{response=await fetchImpl(baseUrl+path,{method,headers:{Accept:'application/json','User-Agent':'AWIW-WEB/0.3',...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,redirect:'error',signal:requestSignal});}catch(error){if(signal?.aborted)throw fail(499,'The operation was cancelled.');throw networkFailure(error);}
+    if(!response.ok){const retry=response.headers.get('retry-after'),retryAfterMs=retry?(Number.isFinite(Number(retry))?Math.max(0,Number(retry)*1000):Math.max(0,Date.parse(retry)-Date.now())):0;await discardResponse(response);throw Object.assign(fail([401,403,404,429,503,504].includes(response.status)?response.status:502,response.status===404?'No public Civitai result was found.':response.status===429?'Civitai is rate limiting requests. Retry later.':response.status===401||response.status===403?'Civitai refused this request. Check the API key and resource access.':'Civitai returned an error ('+response.status+').'),{retryAfterMs:Number.isFinite(retryAfterMs)?Math.min(retryAfterMs,24*60*60*1000):0});}
+    const data=await responseBytes(response,limit,signal,requestSignal);try{return JSON.parse(data.toString('utf8'));}catch{throw fail(502,'Civitai returned an invalid JSON response.');}
   }
   async function version(id,options={}) {
     const raw=await request('/api/v1/model-versions/'+Number(id),options);

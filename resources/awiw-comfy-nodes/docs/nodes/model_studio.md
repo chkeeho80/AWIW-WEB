@@ -11,7 +11,10 @@ slot indices and links in both Classic and Nodes 2.0 renderers.
 ## Source modes
 
 - **Checkpoint** calls ComfyUI's `CheckpointLoaderSimple`. Its embedded CLIP
-  and VAE can be kept or replaced with external files.
+  and VAE can be kept or replaced with external files. With external replacements,
+  Model Studio calls the same native checkpoint loading service with only the
+  embedded components still needed enabled. It avoids constructing a discarded
+  embedded CLIP or VAE; the checkpoint file itself is still read normally.
 - **Diffusion** calls `UNETLoader` and requires an external single or dual CLIP
   plus an external VAE. An optional secondary model can supply a separate
   unconditional pass.
@@ -19,6 +22,26 @@ slot indices and links in both Classic and Nodes 2.0 renderers.
 The current UI exposes one or two text encoders. The persisted profile schema
 already permits one through four encoder identities so a future UI can add
 triple and quadruple loaders without migrating saved bundles.
+
+## Precision and native loading
+
+**Weight dtype** applies to standalone diffusion models. **Auto (ComfyUI)**
+stores the native `default` value and lets ComfyUI choose its precision and detect
+the file's quantization format. INT8, ConvRot, W6A8 and other quantized file
+formats are not separate weight-dtype choices. Model Studio inherits the formats
+supported by the installed ComfyUI; it does not convert model files or infer
+quantization from filenames.
+
+Manual FP8 choices remain available from the native loader. FP8 fast also requests
+FP8 compute optimization, so it is a separate preference rather than a guarantee
+of faster execution or identical results on every device. Checkpoint loading uses
+ComfyUI's native automatic policy. Its inactive diffusion dtype control is hidden;
+CLIP type and device are hidden when the embedded CLIP is used. Hidden values are
+retained for switching modes and saved workflows.
+
+ComfyUI 0.38's native fast-disk detection, memory management and model-specific
+optimizations remain in its loader services. Model Studio does not replace them
+with a second cache, disk detector or memory policy.
 
 ## Recommendations
 

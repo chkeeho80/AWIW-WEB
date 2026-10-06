@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -15,7 +16,7 @@ function model() {
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'awiw-source-batch-')), dataDir = join(root, 'data');
   let app, url;
-  async function start() { app = await createApp({ dataDir }); await new Promise(done => app.server.listen(0, '127.0.0.1', done)); url = 'http://127.0.0.1:' + app.server.address().port; }
+  async function start() { app = await createApp({ dataDir }); await listenForFetch(app.server); url = 'http://127.0.0.1:' + app.server.address().port; }
   await start();
   t.after(async () => { await app.close(); const target = resolve(root); assert.ok(target.startsWith(resolve(tmpdir()) + sep) && target.includes('awiw-source-batch-')); await rm(target, { recursive: true, force: true }); });
   return { root, get app() { return app; }, get url() { return url; }, async restart() { await app.close(); await start(); }, async request(route, method = 'GET', body) {

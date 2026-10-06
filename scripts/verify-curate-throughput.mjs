@@ -25,7 +25,7 @@ const client = { async request(path, { signal } = {}) {
   }
   finally { stats.active--; }
 } };
-const parent = resolve('.test-data'); await mkdir(parent, { recursive: true });
+const parent = resolve('.development', 'benchmarks'); await mkdir(parent, { recursive: true });
 const dataDir = await mkdtemp(join(parent, 'curate-benchmark-')); let service;
 try {
   const sequentialStart = performance.now();

@@ -9,8 +9,8 @@ class Target extends EventTarget {
   contains(target) { return target === this; }
 }
 function fixture({ hover = true, play } = {}) {
-  const holder = new Target(), button = new Target(), video = new Target();
-  holder.dataset.videoState = 'poster'; holder.closest = () => holder; holder.querySelector = selector => selector === '[data-video-play]' ? button : null;
+  const holder = new Target(), button = new Target(), video = new Target(), poster = new Target(), icon = new Target();
+  holder.dataset.videoState = 'poster'; holder.closest = () => holder; holder.querySelector = selector => selector === '[data-video-play]' ? button : selector === 'img.asset-video-poster' ? poster : selector === 'img' ? icon : null;
   video.dataset = { assetVideo: hover ? 'hover' : 'detail', videoSrc: '/api/civitai/media/sample' };
   video.isConnected = true; video.currentTime = 0; video.readyState = 0; video.paused = true;
   video.calls = { play: 0, pause: 0, load: 0, source: 0 }; video.attributes = new Map();
@@ -21,7 +21,7 @@ function fixture({ hover = true, play } = {}) {
   video.play = () => { video.calls.play++; video.paused = false; video.readyState = 2; return play ? play() : Promise.resolve(); };
   video.pause = () => { video.calls.pause++; video.paused = true; video.emit('pause'); };
   video.load = () => { video.calls.load++; video.readyState = 0; };
-  return { video, holder, button };
+  return { video, holder, button, poster, icon };
 }
 function setup(t, fixtures, { reduce = false } = {}) {
   const document = new Target(); document.hidden = false; let offscreen, disconnected = false;
@@ -64,6 +64,16 @@ test('detail Play is explicit and polling preserves a user pause and playback po
   assert.equal(clip.video.paused, true); assert.equal(clip.video.currentTime, 4.5);
   f.fixtures.length = 0; f.controller.sync(); assert.equal(clip.video.hasAttribute('src'), false); assert.equal(clip.video.currentTime, 0);
   f.controller.dispose(); assert.equal(f.isDisconnected(), true);
+});
+
+test('a failed video poster reveals the fallback while keeping IMG play icons and explicit playback available', async t => {
+  const clip = fixture({ hover: false }); setup(t, [clip]);
+  clip.poster.emit('error');
+  assert.equal(clip.poster.hidden, true, 'The failed thumbnail must be hidden even when an IMG icon precedes it.');
+  assert.equal(clip.icon.hidden, false); assert.equal(clip.button.hidden, false);
+  assert.equal(clip.holder.dataset.videoState, 'poster'); assert.equal(clip.video.calls.source, 0);
+  clip.button.emit('click'); await Promise.resolve();
+  assert.equal(clip.holder.dataset.videoState, 'playing'); assert.equal(clip.video.calls.play, 1);
 });
 
 test('reduced motion and touch keep cards still while detail play can recover from a rejected play', async t => {

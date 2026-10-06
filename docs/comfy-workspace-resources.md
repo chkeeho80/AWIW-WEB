@@ -32,7 +32,7 @@
 | 1024 × 600 | 600px | 592px |
 | 720 × 540 | 540px | 532px |
 
-- [실제 화면](../.test-data/comfy-workspace-resources/workspace-1366.png)
+- [실제 화면](../.development/legacy/test-data/comfy-workspace-resources/workspace-1366.png)
 - 백엔드 반영 전에 Comfy 실행·대기 작업이 없음을 확인했고 기존 실행 옵션으로 다시 시작했다. 원래 워크플로 탭은 새로고침하지 않고 보존했으며 수정 화면은 별도 탭에서 확인했다.
 
 ## 현재 센서 지원 범위
@@ -45,5 +45,5 @@ CPU와 RAM은 Node의 OS 정보를 사용한다. GPU 사용률·VRAM·온도는 
 - 연결 상태는 녹색 점과 문구로 구분하고, CPU·RAM·GPU·VRAM·온도에는 항목별 색 배경과 진한 수치를 적용했다. 높은 사용률은 80%부터 주황색, 95%부터 붉은색으로 강조한다. GPU 온도는 80°C/90°C를 표시 강조 기준으로 사용하며 장치별 고장 판정은 아니다.
 - 좁은 창에서는 버튼을 이름 툴팁과 접근성 이름이 있는 아이콘으로 줄인다. 버튼은 화면 안에 유지하고 리소스 부분만 가로 스크롤하며 키보드로도 접근할 수 있다.
 - 관련 UI 검사 9개 통과. 실제 1920·1366·720px 너비에서 배치와 페이지 넘침을 확인했다. 1366×768에서는 표시줄 높이가 50px이고 캔버스 시작점은 기존 320px에서 278.5px로 올라왔다.
-- [한 줄 표시줄](../.test-data/comfy-workspace-resources/toolbar-single-row.png), [좁은 창](../.test-data/comfy-workspace-resources/toolbar-narrow.png)
+- [한 줄 표시줄](../.development/legacy/test-data/comfy-workspace-resources/toolbar-single-row.png), [좁은 창](../.development/legacy/test-data/comfy-workspace-resources/toolbar-narrow.png)
 - 이번 변경은 프론트엔드만 수정했으며 실행 중인 Comfy는 재시작하지 않았다.

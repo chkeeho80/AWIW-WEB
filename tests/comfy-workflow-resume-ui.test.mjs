@@ -16,11 +16,12 @@ function fixture(t,{locale='en',destination='launcher',leaf='launcher'}={}) {
   globalThis.fetch=async(url,options={})=>{
     calls.push({url,options});
     if(url==='/api/comfy/environments')return {ok:true,json:async()=>({items:[env,{...env,id:'two',name:'Second ComfyUI',url:'http://localhost:8189/'}]})};
+    if(url==='/api/comfy/setup/managed')return {ok:true,json:async()=>({builtin:null})};
     if(url==='/api/comfy/environments/one/check')return {ok:true,json:async()=>({...env,connection:connected?'connected':'disconnected'})};
     assert.fail('Unexpected request: '+url);
   };
   const workspace={mount(){},unmount(){},getMetadataWorkflowResume:()=>pending,clearMetadataWorkflowResume(){pending=null;cleared++;}};
-  const comfy=createComfy({navigate:(...route)=>routes.push(route),components:{workspace,launcher:{mount(){launcherMounts++;},unmount(){}},modelHub:{mount(){},unmount(){}},manager:{mount(){},unmount(){}}}});
+  const comfy=createComfy({navigate:(...route)=>routes.push(route),components:{workspace,launcher:{mount(slot,{renderEnvironment}){launcherMounts++;slot.innerHTML=renderEnvironment();},unmount(){}},modelHub:{mount(){},unmount(){}},manager:{mount(){},unmount(){}}}});
   setLocale(locale);comfy.mount(host,leaf);
   t.after(()=>{comfy.unmount();dom.window.close();setLocale('en');for(const[key,value]of Object.entries(saved)){if(value)Object.defineProperty(globalThis,key,value);else delete globalThis[key];}});
   return {comfy,host,calls,routes,get cleared(){return cleared;},get launcherMounts(){return launcherMounts;},connect(){connected=true;},
@@ -35,7 +36,8 @@ test('Launcher retains source, enables continuation after connection check, and 
   assert.match(banner().textContent,/Source <image>\.jpg/);assert.equal(banner().querySelector('image'),null);
   assert.match(banner().textContent,/Start ComfyUI below/);
   assert.equal(f.host.querySelector('[data-comfy="resume-metadata"]').disabled,true);
-  assert.equal(f.routes.length,0);assert.equal(f.calls.length,1);
+  assert.equal(f.routes.length,0);assert.deepEqual(f.calls.map(call=>call.url),['/api/comfy/environments','/api/comfy/setup/managed']);
+  assert.ok(f.calls.every(call=>call.options.method==='GET'));
   const mounts=f.launcherMounts;f.connect();f.click('check');await flush();
   assert.equal(f.launcherMounts,mounts,'Connection updates must not remount Launcher or replace its log pane');
   assert.match(banner().textContent,/ComfyUI is connected/);
@@ -64,5 +66,5 @@ test('Korean Launcher explains how to continue the pending image workflow',async
 });
 
 for(const [destination,leaf]of [['models','model-hub'],['updates','updates']])test(`${leaf} returns to the preserved workflow even when ComfyUI is stopped`,async t=>{
-  const f=fixture(t,{destination,leaf});await flush();assert.match(f.host.querySelector('.comfy-metadata-resume').textContent,/Your workflow selections are kept/);assert.equal(f.host.querySelector('[data-comfy="resume-metadata"]').disabled,false);assert.equal(f.calls.length,1);f.click('resume-metadata');assert.deepEqual(f.routes,[['comfy','workspace']]);assert.equal(f.calls.some(call=>call.url.includes('/runtime/start')),false);
+  const f=fixture(t,{destination,leaf});await flush();assert.match(f.host.querySelector('.comfy-metadata-resume').textContent,/Your workflow selections are kept/);assert.equal(f.host.querySelector('[data-comfy="resume-metadata"]').disabled,false);assert.deepEqual(f.calls.map(call=>call.url),['/api/comfy/environments','/api/comfy/setup/managed']);assert.ok(f.calls.every(call=>call.options.method==='GET'));f.click('resume-metadata');assert.deepEqual(f.routes,[['comfy','workspace']]);assert.equal(f.calls.some(call=>call.url.includes('/runtime/start')),false);
 });

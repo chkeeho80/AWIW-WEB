@@ -1,22 +1,25 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm, stat } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { createComfyService } from '../backend/comfy.mjs';
+import { createComfyTerminal } from '../backend/comfy-terminal.mjs';
 
 const sleep = ms => new Promise(resolveWait => setTimeout(resolveWait, ms));
+const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 const quote = value => process.platform === 'win32' ? `"${value}"` : `'${value.replaceAll("'", "'\\''")}'`;
-async function fixture(t) {
+async function fixture(t, { serviceFactories = {} } = {}) {
   const base = await mkdtemp(join(tmpdir(), 'awiw-comfy-ownership-')), root = join(base, 'ComfyUI');
   await mkdir(join(root, 'custom_nodes', 'fixture-node'), { recursive: true }); await mkdir(join(root, 'comfy'));
   await writeFile(join(root, 'main.py'), 'console.log("AWIW_OWNERSHIP_RUNTIME_FIXTURE");setInterval(()=>{},1000);');
   await writeFile(join(root, 'comfy/cli_args.py'), 'parser.add_argument("--listen")\nparser.add_argument("--port")');
   await writeFile(join(root, 'custom_nodes/fixture-node/__init__.py'), '# synthetic package, never imported');
-  const listener = createServer(); await new Promise(done => listener.listen(0, '127.0.0.1', done));
+  const listener = createServer(); await listenForFetch(listener);
   const port = listener.address().port; await new Promise(done => listener.close(done));
-  const service = await createComfyService({ dataDir: join(base, 'data') });
+  const service = await createComfyService({ dataDir: join(base, 'data'), serviceFactories });
   const request = async (path, body, method = body ? 'POST' : 'GET') => (await service.handle({ path: '/api/comfy' + path, body, method })).data;
   const environment = await request('/environments', { name: 'Ownership fixture', root, python: process.execPath, url: `http://127.0.0.1:${port}/` });
   const call = (suffix, body, method) => request(`/environments/${environment.id}${suffix ? '/' + suffix : ''}`, body, method);
@@ -116,4 +119,30 @@ test('simultaneous installation apply and terminal execution cannot both acquire
   await f.until('jobs', result => result.jobs.every(item => !['running', 'queued'].includes(item.status)));
   assert.equal(results.filter(result => result.status === 'fulfilled').length, 1, 'installation mutation and arbitrary terminal command must not overlap');
   assert.equal(results.find(result => result.status === 'rejected').reason.statusCode, 409);
+});
+
+test('pending asynchronous console admission blocks installation apply before shell creation or command input', async t => {
+  let gate;
+  const f = await fixture(t, { serviceFactories: {
+    terminal: options => createComfyTerminal({ ...options, isEnvironmentBusy: async id => {
+      const pending = gate;
+      if (pending) { pending.entered.resolve(); await pending.release.promise; }
+      return options.isEnvironmentBusy(id);
+    } }),
+  } });
+  const plan = await f.call('review', { kind: 'node-disable', name: 'fixture-node' });
+  let id;
+  for (const action of ['create', 'command']) {
+    gate = { entered: deferred(), release: deferred() };
+    const pending = f.call('terminal', action === 'create' ? { action } : { action, sessionId: id, command: 'echo RESERVED_CONSOLE_ADMISSION' });
+    try {
+      await gate.entered.promise;
+      await assert.rejects(f.call('apply', { planId: plan.id }), conflict, `${action} admission must reserve the environment before awaiting its busy check`);
+      assert.equal((await stat(join(f.root, 'custom_nodes/fixture-node'))).isDirectory(), true);
+      assert.deepEqual((await f.call('jobs')).jobs, [], 'rejected installation admission must not create a job');
+    } finally { gate.release.resolve(); gate = undefined; }
+    const result = await pending; id = result.session.id;
+    await f.until('terminal', value => value.session.status === 'ready');
+  }
+  await f.call('terminal', { action: 'end', sessionId: id });
 });

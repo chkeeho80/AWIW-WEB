@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -13,7 +14,7 @@ import { JSDOM } from 'jsdom';
 async function until(read, accepts,diagnostic=()=> '') {const end=Date.now()+10000;while(Date.now()<end){const value=await read();if(accepts(value))return value;await pause(20);}assert.fail('Workspace operation timed out. '+diagnostic());}
 async function setup(t) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'awiw-workspaces-http-')),dataDir=path.join(dir,'data'),models=path.join(dir,'models'),images=path.join(dir,'images');await fs.mkdir(models);await fs.mkdir(images);
-  let app,url;async function start(){app=await createApp({dataDir});await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));url='http://127.0.0.1:'+app.server.address().port;}
+  let app,url;async function start(){app=await createApp({dataDir});await listenForFetch(app.server);url='http://127.0.0.1:'+app.server.address().port;}
   await start();
   t.after(async()=>{await app.close();const relative=path.relative(path.resolve(os.tmpdir()),path.resolve(dir));assert.ok(relative&&!path.isAbsolute(relative)&&!relative.startsWith('..')&&path.basename(dir).startsWith('awiw-workspaces-http-'));await fs.rm(dir,{recursive:true,force:true});});
   const request=async(route,{method='GET',body,mark=true,headers={}}={})=>{const response=await fetch(url+route,{method,headers:{...(body!==undefined?{'Content-Type':'application/json'}:{}),...(method!=='GET'&&mark?{'X-AWIW-Request':'1'}:{}),...headers},...(body!==undefined?{body:JSON.stringify(body)}:{})});return {status:response.status,data:await response.json()};};
@@ -127,6 +128,12 @@ test('the actual Prompt client autosave wrapper sends the required marker to the
     Object.defineProperty(globalThis,'document',{configurable:true,value:{activeElement:null}});Object.defineProperty(globalThis,'window',{configurable:true,value:{addEventListener(){}}});Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)}});
     Object.defineProperty(globalThis,'fetch',{configurable:true,value:async(url,options)=>{const response=await originalFetch(typeof url==='string'&&url.startsWith('/')?ctx.url+url:url,options);if(options?.method==='PUT')requests.push({headers:options.headers,status:response.status});return response;}});
     const notices=[];client=createPrompts({icon:()=>'',escapeHtml:value=>String(value),toast:value=>notices.push(value),navigate(){}});root.innerHTML=client.render();client.mount(root,'prompt');
+    await until(()=>root.innerHTML,html=>html.includes('data-composer-start="prompt"'));
+    assert.equal(root.innerHTML.includes('data-p-source="positive"'),false);
+    assert.equal(requests.length,0,'Opening an empty Composer must not create or save an implicit work.');
+    // Start a work through the production delegated click handler before typing.
+    const newWorkControl={dataset:{pAction:'new',pValue:''}};
+    await handlers.get('click')({target:{closest:selector=>selector==='[data-p-action]'?newWorkControl:null}});
     await until(()=>root.innerHTML,html=>html.includes('data-p-source="positive"'));
     handlers.get('input')({target:{dataset:{pSource:'positive'},value:'Written through the real client'}});
     await until(()=>ctx.request('/api/prompts/state'),result=>draftOutput(result.data.state.draft).positive==='Written through the real client');

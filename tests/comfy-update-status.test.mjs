@@ -47,11 +47,15 @@ test('review and check cannot overlap, and a busy console has a distinct actiona
   const f = await fixture(t); let release;
   f.pause(new Promise(resolve => { release = resolve; }));
   const first = f.call('review', { kind: 'core-update' });
-  assert.equal(f.service.hasActiveAction('test'), true);
   try {
+    assert.equal(f.service.hasActiveAction('test'), true);
     await assert.rejects(f.call('review', { kind: 'nodes-update' }), error => error.code === 'management_busy');
     await assert.rejects(f.call('update-check', {}), error => error.code === 'management_busy');
     assert.equal((await f.call('jobs')).data.operation.canReview, false);
+    const summary = await f.service.handle({ method: 'GET', path: '/api/comfy/environments/test/management/mcp/jobs',
+      query: new URLSearchParams() });
+    assert.equal(summary.data.operation.canReview, false);
+    assert.equal(summary.data.operation.blocker.code, 'management_busy');
   } finally { release(); await first; }
   assert.equal(f.service.hasActiveAction('test'), false); assert.equal(f.counts().reviewCount, 1);
   f.setActivity({ runtime: { state: 'running', owned: true, pid: 123 }, consoleBusy: true });

@@ -14,6 +14,34 @@ const task = (id, override = {}) => ({
 });
 const result = (items, extra = {}) => ({ items, total: items.length, counts: { active: items.filter(item => item.status === 'running').length, attention: items.filter(item => item.status === 'failed').length, recent: items.filter(item => item.status === 'complete').length, history: items.length }, nextCursor: null, ...extra });
 
+test('Tasks shows sanitized download engines and resumes through the existing retry control in both languages', async t => {
+  for (const language of ['en', 'ko']) await t.test(language, async t => {
+    const retry = { action: 'retry', labelEn: 'Retry', labelKo: '다시 시도', method: 'POST', url: '/api/civitai/jobs/job-resume/retry' };
+    const items = [
+      task('resume', { domain: 'civitai', action: 'download', status: 'canceled', resumeAvailable: true, transfer: { engine: 'aria2', version: 'private-version', executable: 'private-executable', providerUrl: 'private-provider-url' }, controls: [retry] }),
+      task('active', { domain: 'comfy', action: 'model-download', transfer: { engine: 'aria2', resumed: true } }),
+      task('restart', { domain: 'comfy', action: 'model-download', status: 'failed', resumeAvailable: false, transfer: { engine: 'builtin' }, controls: [{ ...retry, url: '/api/comfy/model-hub/jobs/job-restart/retry' }] }),
+      task('unknown', { domain: 'civitai', action: 'download', transfer: { engine: '<img src=x onerror=alert(1)>' } }),
+    ];
+    const f = setup(t, { items, language });
+    await until(() => f.root.querySelectorAll('[data-ac-item]').length === 4);
+    assert.match(f.root.textContent, language === 'ko' ? /기본 다운로더/ : /Built-in downloader/);
+    assert.match(f.root.textContent, language === 'ko' ? /이어받기 가능/ : /Resume available/);
+    assert.match(f.root.textContent, language === 'ko' ? /저장된 부분 이어받는 중/ : /Resuming saved data/);
+    assert.equal(f.root.querySelector('img'), null); assert.doesNotMatch(f.root.textContent, /private-version|private-executable|private-provider-url|<img/);
+    f.click('[data-ac-action="select"][data-ac-id="restart"]'); await until(() => f.root.querySelector('.activity-facts'));
+    const restart = f.root.querySelector('[data-ac-control="retry"]');
+    assert.equal(restart.textContent, language === 'ko' ? '다시 시도' : 'Retry');
+    assert.match(restart.title, language === 'ko' ? /미완료 파일은 처음부터 다시 받아요/ : /Retry restarts incomplete files/);
+    f.click('[data-ac-action="select"][data-ac-id="resume"]'); await until(() => f.root.querySelector('[data-ac-detail="resume"] .activity-facts'));
+    const resume = f.root.querySelector('[data-ac-control="retry"]');
+    assert.equal(resume.textContent, language === 'ko' ? '이어받기' : 'Resume download');
+    assert.match(resume.title, language === 'ko' ? /배포 정보를 확인/ : /checks the source/);
+    resume.click(); await until(() => f.posts().length === 1);
+    assert.equal(f.posts()[0].path, '/api/activity/resume/control'); assert.deepEqual(f.posts()[0].body, { action: 'retry' });
+  });
+});
+
 function setup(t, { items = [task('private-uuid')], view = 'tasks', params, language = 'en', onList, onDetail, onPost, fakeClock = false } = {}) {
   const keys = ['window', 'document', 'CustomEvent', 'fetch'], original = new Map(keys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   setLocale(language);
@@ -92,8 +120,8 @@ test('Music and Radio AI scoped history uses Composer filters and localized labe
       f.ui.unmount(); f.root.innerHTML = f.ui.render('history', { scope, domain: 'assets' }); f.ui.mount(f.root, 'history', { scope, domain: 'assets' });
       await until(() => f.lists().at(-1).query.get('scope') === scope && f.root.querySelector('[data-ac-item]'));
       assert.equal(f.lists().at(-1).query.get('domain'), 'prompts');
-      assert.equal(f.root.querySelector('[data-ac-field="domain"]').value, 'prompts');
-      assert.ok(f.root.querySelector('[data-ac-part="scope"]').textContent.includes(label));
+      assert.equal(f.root.querySelector('[data-ac-action="scope"][aria-current="page"]').dataset.acId, scope);
+      assert.ok(f.root.querySelector('[data-ac-part="summary"]').textContent.includes(label));
       assert.doesNotMatch(f.root.textContent, /Unknown activity scope|알 수 없는 기록 범위/);
     }
   });
@@ -175,7 +203,7 @@ test('history loads more in place, deduplicates records, and starts a fresh page
   assert.ok(f.root.textContent.includes('Second updated'));
   assert.equal(f.root.querySelector('[data-ac-scroll]').scrollTop, 80);
   assert.equal(f.root.querySelector('[data-ac-action="more"]'), null);
-  f.input('domain', 'comfy', 'change'); await until(() => f.root.textContent.includes('Comfy update'));
+  f.click('[data-ac-action="category"][data-ac-id="comfy"]'); await until(() => f.root.textContent.includes('Comfy update'));
   assert.equal(f.root.querySelectorAll('[data-ac-item]').length, 1);
   assert.equal(f.lists().at(-1).query.has('before'), false);
   assert.equal(f.root.querySelector('[data-ac-scroll]').scrollTop, 0);
@@ -206,17 +234,102 @@ test('timeline dates show when the record began; later completion dates stay in 
   assert.ok(f.root.querySelector('.activity-facts').textContent.includes('Finished'));
 });
 
-test('supported controls submit the exact local operation once and update the task status', async t => {
+test('supported controls submit one stable activity action and update the task status', async t => {
   const waiting = deferred();
   const f = setup(t, { items: [task('scan', { controls: [{ action: 'pause', labelEn: 'Pause', labelKo: '일시 정지', method: 'POST', url: '/api/gallery/sources/source-one/pause', body: { reason: 'user' } }] })], onPost: async (call, data) => { await waiting.promise; data.items = [task('scan', { status: 'paused', controls: [] })]; return { ok: true }; } });
   await until(() => f.root.querySelector('[data-ac-item]'));
   f.click('[data-ac-action="select"]'); await until(() => f.root.querySelector('.activity-facts'));
   f.click('[data-ac-action="control"]'); f.click('[data-ac-action="control"]');
-  assert.equal(f.posts().length, 1); assert.equal(f.posts()[0].path, '/api/gallery/sources/source-one/pause');
-  assert.equal(f.posts()[0].headers['X-AWIW-Request'], '1'); assert.deepEqual(f.posts()[0].body, { reason: 'user' });
+  assert.equal(f.posts().length, 1); assert.equal(f.posts()[0].path, '/api/activity/scan/control');
+  assert.equal(f.posts()[0].headers['X-AWIW-Request'], '1'); assert.deepEqual(f.posts()[0].body, { action: 'pause' });
   assert.equal(f.root.querySelector('[data-ac-action="control"]').disabled, true);
   waiting.resolve(); await until(() => f.root.querySelector('.activity-state').textContent === 'Paused');
   assert.equal(f.root.querySelector('[data-ac-action="control"]'), null);
+});
+
+test('each record keeps its log disclosure and detail scroll after selecting another record', async t => {
+  const f = setup(t, { items: [task('first'), task('second')] });
+  await until(() => f.root.querySelectorAll('[data-ac-item]').length === 2);
+  f.click('[data-ac-action="select"][data-ac-id="first"]'); await until(() => f.root.querySelector('.activity-facts'));
+  f.root.querySelector('[data-ac-log]').open = true; f.root.querySelector('[data-ac-detail]').scrollTop = 90;
+  f.click('[data-ac-action="select"][data-ac-id="second"]'); await until(() => f.root.querySelector('[data-ac-detail="second"] .activity-facts'));
+  assert.equal(f.root.querySelector('[data-ac-log]').open, false);
+  f.root.querySelector('[data-ac-detail]').scrollTop = 20;
+  f.click('[data-ac-action="select"][data-ac-id="first"]');
+  assert.equal(f.root.querySelector('[data-ac-log]').open, true);
+  assert.equal(f.root.querySelector('[data-ac-detail]').scrollTop, 90);
+  f.root.querySelector('[data-ac-log]').open = false;
+  f.click('[data-ac-action="select"][data-ac-id="second"]');
+  assert.equal(f.root.querySelector('[data-ac-log]').open, false);
+  assert.equal(f.root.querySelector('[data-ac-detail]').scrollTop, 20);
+  f.click('[data-ac-action="select"][data-ac-id="first"]');
+  assert.equal(f.root.querySelector('[data-ac-log]').open, false, 'Closing a log is retained as well');
+});
+
+test('a detail failure waits for explicit retry or a changed record instead of repeating on every poll', async t => {
+  let attempts = 0;
+  const f = setup(t, { fakeClock: true, onDetail: () => { if (++attempts === 1) throw new Error('Log unavailable'); return { detail: { facts: [], log: 'Recovered log' } }; } });
+  await until(() => f.root.querySelector('[data-ac-item]'));
+  f.click('[data-ac-action="select"]'); await until(() => f.root.textContent.includes('Log unavailable'));
+  t.mock.timers.tick(2500); await until(() => f.lists().length === 2 && !f.root.querySelector('[data-ac-action="refresh"]').disabled);
+  assert.equal(attempts, 1); assert.ok(f.root.textContent.includes('Log unavailable'));
+  f.click('[data-ac-action="read"]'); await until(() => f.root.textContent.includes('Recovered log'));
+  assert.equal(attempts, 2); assert.doesNotMatch(f.root.textContent, /Log unavailable/);
+});
+
+test('changing selection aborts an old detail read and a late response cannot appear under the selected record', async t => {
+  const first = deferred();
+  const f = setup(t, { items: [task('first'), task('second')], onDetail: call => call.path.endsWith('/first') ? first.promise : { detail: { facts: [], log: 'Second record log' } } });
+  await until(() => f.root.querySelector('[data-ac-item]'));
+  f.click('[data-ac-action="select"][data-ac-id="first"]');
+  const request = f.calls.find(call => call.path.endsWith('/first'));
+  f.click('[data-ac-action="select"][data-ac-id="second"]'); await until(() => f.root.textContent.includes('Second record log'));
+  assert.equal(request.signal.aborted, true);
+  first.resolve({ detail: { facts: [], log: 'Old record log' } }); await tick(); await tick();
+  assert.doesNotMatch(f.root.textContent, /Old record log/);
+});
+
+test('hidden Activity pauses polling and returning to it immediately refreshes without overlapping an active read', async t => {
+  const second = deferred();
+  let reads = 0;
+  const f = setup(t, { fakeClock: true, onList: () => ++reads === 2 ? second.promise : result([task('visible')]) });
+  let visibility = 'visible'; const doc = f.dom.window.document;
+  Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => visibility });
+  await until(() => f.root.querySelector('[data-ac-item]'));
+  visibility = 'hidden'; doc.dispatchEvent(new f.dom.window.Event('visibilitychange'));
+  t.mock.timers.tick(30000); await tick(); assert.equal(reads, 1);
+  visibility = 'visible'; doc.dispatchEvent(new f.dom.window.Event('visibilitychange'));
+  await until(() => reads === 2);
+  visibility = 'hidden'; doc.dispatchEvent(new f.dom.window.Event('visibilitychange'));
+  visibility = 'visible'; doc.dispatchEvent(new f.dom.window.Event('visibilitychange'));
+  assert.equal(reads, 2, 'Visibility changes must not overlap the delayed refresh');
+  second.resolve(result([task('refreshed')])); await until(() => f.root.querySelector('[data-ac-item="refreshed"]'));
+  t.mock.timers.tick(2500); await until(() => reads === 3);
+});
+
+test('list failures back off, retain known rows, and recover through explicit refresh', async t => {
+  let fail = false;
+  const f = setup(t, { fakeClock: true, onList: () => { if (fail) throw new Error('History database busy'); return result([task('known')]); } });
+  await until(() => f.root.querySelector('[data-ac-item]')); fail = true;
+  t.mock.timers.tick(2500); await until(() => f.root.textContent.includes('History database busy'));
+  assert.ok(f.root.querySelector('[data-ac-item="known"]'));
+  t.mock.timers.tick(2500); await tick(); assert.equal(f.lists().length, 2, 'A failed read does not retry at the normal fast interval');
+  fail = false; f.click('[data-ac-action="refresh"]'); await until(() => !f.root.textContent.includes('History database busy') && !f.root.querySelector('[data-ac-action="refresh"]').disabled);
+  t.mock.timers.tick(2500); await until(() => f.lists().length === 4);
+});
+
+test('failed record controls release their pending state and keep the failure visible across successful polling', async t => {
+  const controls = [{ action: 'pause', labelEn: 'Pause', method: 'POST', url: '/api/gallery/sources/one/pause' }];
+  const f = setup(t, { fakeClock: true, items: [task('one', { controls }), task('two', { controls })], onPost: () => Response.json({ error: { message: 'This source cannot pause yet.' } }, { status: 409 }) });
+  await until(() => f.root.querySelector('[data-ac-item]'));
+  f.click('[data-ac-action="select"][data-ac-id="one"]'); await until(() => f.root.querySelector('.activity-facts'));
+  f.click('[data-ac-action="control"]'); await until(() => f.root.textContent.includes('This source cannot pause yet.'));
+  assert.equal(f.root.querySelector('[data-ac-action="control"]').disabled, false);
+  t.mock.timers.tick(2500); await until(() => f.lists().length === 2 && !f.root.querySelector('[data-ac-action="refresh"]').disabled);
+  assert.match(f.root.textContent, /This source cannot pause yet/);
+  f.click('[data-ac-action="select"][data-ac-id="two"]'); await until(() => f.root.querySelector('[data-ac-detail="two"] .activity-facts'));
+  assert.doesNotMatch(f.root.textContent, /This source cannot pause yet/);
+  assert.equal(f.root.querySelector('[data-ac-action="control"]').disabled, false);
 });
 
 test('errors explain what happened; dismiss hides only a terminal task and history remains reachable', async t => {
@@ -263,6 +376,8 @@ test('Korean history controls submit category and date filters, with reversed da
   f.input('to', '2026-09-20', 'change'); await until(() => f.lists().at(-1).query.get('to') === new Date('2026-09-20T23:59:59.999').toISOString());
   const count = f.lists().length; f.input('to', '2026-08-01', 'change');
   assert.equal(f.lists().length, count); assert.ok(f.root.textContent.includes('종료일은 시작일과 같거나 이후여야 합니다.'));
+  f.dom.window.document.dispatchEvent(new f.dom.window.Event('visibilitychange')); f.click('[data-ac-action="refresh"]');
+  assert.equal(f.lists().length, count, 'Visibility and manual refresh keep reversed dates blocked');
 });
 
 test('Activity deep links replace stale filters, select exact records, and generic navigation restores ordinary filters', async t => {
@@ -283,8 +398,8 @@ test('Activity deep links replace stale filters, select exact records, and gener
   navigate('scope=model-files&domain=assets');
   await until(()=>f.lists().at(-1).query.get('scope')==='model-files');
   assert.equal(f.lists().at(-1).query.has('id'),false);
-  assert.equal(f.root.querySelector('[data-ac-field="domain"]').value,'assets');
-  assert.ok(f.root.querySelector('[data-ac-part="scope"]').textContent.includes('Model file history'));
+  assert.equal(f.root.querySelector('[data-ac-action="scope"][aria-current="page"]').dataset.acId,'model-files');
+  assert.ok(f.root.querySelector('[data-ac-part="summary"]').textContent.includes('Model file history'));
   navigate(new URLSearchParams());
   await until(()=>f.lists().at(-1).query.get('q')==='previous search');
   assert.equal(f.lists().at(-1).query.has('scope'),false);
@@ -304,11 +419,111 @@ test('browser Back re-applies the previous Activity link and scoped reset opens 
   const popped=new Promise(resolve=>f.dom.window.addEventListener('popstate',resolve,{once:true}));
   f.dom.window.history.back();await popped;
   await until(()=>f.lists().at(-1).query.get('scope')==='model-files');
-  assert.equal(f.root.querySelector('[data-ac-field="domain"]').value,'assets');
-  f.click('[data-ac-action="clear-scope"]');
-  assert.equal(f.navigation.at(-1),'activity/all');
-  f.dom.window.history.replaceState({},'', '#activity/all');renderRoute();
+  assert.equal(f.root.querySelector('[data-ac-action="scope"][aria-current="page"]').dataset.acId,'model-files');
+  f.click('[data-ac-action="category"][data-ac-id=""]');
   await until(()=>!f.lists().at(-1).query.has('scope'));
   assert.equal(f.lists().at(-1).query.get('domain'),'');
   f.dom.window.removeEventListener('popstate',renderRoute);
+});
+
+test('category tree filters both views while preserving search, status and dates', async t => {
+  for (const view of ['tasks', 'history']) await t.test(view, async t => {
+    const f = setup(t, { view });
+    await until(() => f.root.querySelector('[data-ac-item]'));
+    assert.equal(f.root.querySelector('[data-ac-field="domain"]'), null);
+    f.input('q', 'model'); f.submit();
+    f.input('status', 'attention', 'change');
+    if (view === 'history') f.input('from', '2026-09-01', 'change');
+    f.input('q', 'unsubmitted text');
+    f.click('[data-ac-action="scope"][data-ac-id="comfy-model-downloads"]');
+    await until(() => f.lists().at(-1).query.get('scope') === 'comfy-model-downloads' && f.root.querySelector('[data-ac-item]'));
+    const selected = f.root.querySelector('[aria-current="page"]');
+    assert.equal(selected.dataset.acId, 'comfy-model-downloads');
+    assert.equal(f.lists().at(-1).query.get('domain'), 'comfy');
+    assert.equal(f.lists().at(-1).query.get('q'), 'model');
+    assert.equal(f.lists().at(-1).query.get('status'), 'attention');
+    assert.equal(f.root.querySelector('[data-ac-field="q"]').value, 'unsubmitted text');
+    if (view === 'history') assert.equal(f.lists().at(-1).query.get('from'), new Date('2026-09-01T00:00:00').toISOString());
+    f.click('[data-ac-action="category"][data-ac-id="comfy"]');
+    await until(() => !f.lists().at(-1).query.has('scope') && f.root.querySelector('[data-ac-item]'));
+    assert.equal(f.lists().at(-1).query.get('domain'), 'comfy');
+    f.click('[data-ac-action="category"][data-ac-id=""]');
+    await until(() => f.lists().at(-1).query.get('domain') === '' && f.root.querySelector('[data-ac-item]'));
+    assert.equal(f.lists().at(-1).query.get('q'), 'model');
+    assert.equal(f.lists().at(-1).query.get('status'), 'attention');
+  });
+});
+
+test('category presentation survives polling and hiding the sidebar preserves result nodes', async t => {
+  const f = setup(t, { fakeClock: true });
+  await until(() => f.root.querySelector('[data-ac-item]'));
+  const queries = f.lists().length;
+  f.click('[data-ac-action="toggle-category"][data-ac-id="comfy"]');
+  const disclosure = f.root.querySelector('[data-ac-action="toggle-category"][data-ac-id="comfy"]');
+  disclosure.focus();
+  f.root.querySelector('.asset-navigation-content').scrollTop = 75;
+  t.mock.timers.tick(2500); await until(() => f.lists().length > queries); await tick();
+  assert.equal(f.root.querySelector('#activity-category-comfy').hidden, true);
+  assert.equal(f.dom.window.document.activeElement, disclosure);
+  assert.equal(f.root.querySelector('.asset-navigation-content').scrollTop, 75);
+  const row = f.root.querySelector('[data-ac-item]'), search = f.root.querySelector('[data-ac-field="q"]');
+  const before = f.lists().length;
+  f.click('[data-asset-navigation-toggle]');
+  assert.equal(f.root.querySelector('[data-asset-navigation-body]').hidden, true);
+  assert.equal(f.root.querySelector('[data-ac-item]'), row);
+  assert.equal(f.root.querySelector('[data-ac-field="q"]'), search);
+  assert.equal(f.lists().length, before);
+  f.ui.unmount(); f.root.innerHTML = f.ui.render('history'); f.ui.mount(f.root, 'history');
+  assert.equal(f.root.querySelector('[data-asset-navigation-body]').hidden, true, 'Tasks and Activity share sidebar presentation');
+  f.click('[data-asset-navigation-toggle]');
+  assert.equal(f.root.querySelector('[data-asset-navigation-body]').hidden, false, 'A remount leaves one toggle listener');
+});
+
+test('the newest category wins over stale requests and selected scope survives ordinary remounts', async t => {
+  const waiting = [];
+  const f = setup(t, { onList: call => {
+    if (!call.query.get('domain')) return result([task('initial')]);
+    const request = deferred(); waiting.push({ request, call }); return request.promise;
+  } });
+  await until(() => f.root.querySelector('[data-ac-item]'));
+  f.click('[data-ac-action="scope"][data-ac-id="model-files"]');
+  f.click('[data-ac-action="scope"][data-ac-id="comfy-runtime"]');
+  assert.equal(waiting[0].call.signal.aborted, true);
+  waiting[1].request.resolve(result([task('new', { domain: 'comfy', titleEn: 'Current session' })]));
+  await until(() => f.root.textContent.includes('Current session'));
+  waiting[0].request.resolve(result([task('old', { titleEn: 'Stale model operation' })])); await tick(); await tick();
+  assert.doesNotMatch(f.root.textContent, /Stale model operation/);
+  f.ui.unmount(); f.root.innerHTML = f.ui.render('tasks'); f.ui.mount(f.root, 'tasks');
+  assert.equal(f.lists().at(-1).query.get('scope'), 'comfy-runtime');
+  assert.equal(f.root.querySelector('[aria-current="page"]').dataset.acId, 'comfy-runtime');
+  waiting.at(-1).request.resolve(result([task('new', { domain: 'comfy' })]));
+});
+
+test('returning from an explicit activity link restores the previous local subcategory', async t => {
+  const f = setup(t, { view: 'history' });
+  await until(() => f.root.querySelector('[data-ac-item]'));
+  f.click('[data-ac-action="scope"][data-ac-id="comfy-runtime"]');
+  await until(() => f.lists().at(-1).query.get('scope') === 'comfy-runtime');
+  const remount = params => { f.ui.unmount(); f.root.innerHTML = f.ui.render('history', params); f.ui.mount(f.root, 'history', params); };
+  remount('scope=model-files');
+  await until(() => f.lists().at(-1).query.get('scope') === 'model-files');
+  remount(new URLSearchParams());
+  await until(() => f.lists().at(-1).query.get('scope') === 'comfy-runtime');
+  assert.equal(f.lists().at(-1).query.get('domain'), 'comfy');
+  assert.equal(f.root.querySelector('[aria-current="page"]').dataset.acId, 'comfy-runtime');
+});
+
+test('choosing a category leaves a record deep link and remounts the selected category', async t => {
+  const f = setup(t, { view: 'history', params: 'scope=model-files&id=private-uuid' });
+  f.dom.window.history.replaceState({}, '', '#activity/all?scope=model-files&id=private-uuid');
+  await until(() => f.root.querySelector('[data-ac-item]'));
+  f.click('[data-ac-action="scope"][data-ac-id="comfy-runtime"]');
+  await until(() => f.lists().at(-1).query.get('scope') === 'comfy-runtime');
+  assert.equal(f.dom.window.location.hash, '#activity/all');
+  assert.equal(f.lists().at(-1).query.has('id'), false);
+  assert.equal(f.root.querySelector('[data-ac-part="scope"]').textContent, '');
+  const params = new URLSearchParams(f.dom.window.location.hash.split('?')[1] || '');
+  f.ui.unmount(); f.root.innerHTML = f.ui.render('history', params); f.ui.mount(f.root, 'history', params);
+  await until(() => f.lists().at(-1).query.get('scope') === 'comfy-runtime');
+  assert.equal(f.root.querySelector('[aria-current="page"]').dataset.acId, 'comfy-runtime');
 });

@@ -21,6 +21,9 @@ async function fixture(t,{enabled=false,count=0,status='ready'}={}){
       if(typeof mode==='number')return new Response('{}',{status:mode,headers:mode===429?{'retry-after':'30'}:{}});
       return Response.json({id:11,modelId:10,name:'Version',baseModel:'Pony',files:mode.emptyFiles?[]:(mode.duplicateHash?[12,13]:[12]).map(id=>({id,name:'remote.safetensors',hashes:{SHA256:mode.wrongHash?'F'.repeat(64):digest},metadata:{format:'SafeTensor'}})),images:mode.preview===false?[]:[{type:'image',url:'https://image.civitai.com/test/preview.jpg'}]});
     }
+    // These fixtures represent uploads that are absent from the public version
+    // endpoint; a saved match is not authority to revive a withdrawn file.
+    if(url.endsWith('/model-versions/11'))return new Response('{}',{status:404});
     if(url.endsWith('/models/10'))return Response.json({id:10,name:'Real remote title',creator:{username:'Test'},tags:[]});
     if(url.startsWith('https://image.civitai.com/'))return imageError?new Response('{}',{status:imageError===true?503:imageError,headers:imageError===429?{'retry-after':'30'}:{}}):new Response(Buffer.from([255,216,255,224,0,2,255,217]));
     throw new Error('Unexpected fake request: '+url);

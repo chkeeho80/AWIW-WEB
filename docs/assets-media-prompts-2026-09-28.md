@@ -18,10 +18,10 @@ Related-model links, Composer library buttons and activity destinations use the 
 - Prompt assets remain internally scrollable at 1000 x 600 with fixed application navigation.
 - Browser console has no errors in the inspected flows. No generation jobs were submitted and production user media were not modified.
 
-Screenshots: `.tmp/assets-prompts-verified.png`, `.tmp/assets-videos-verified.png`.
+Screenshots: `.development/legacy/tmp/assets-prompts-verified.png`, `.development/legacy/tmp/assets-videos-verified.png`.
 
 ## Applied
 
 User restarted AWIW on 2026-09-28. Live scoped queries partition all 43,310 media records into 41,667 images and 1,643 videos; source counts match their respective lists. New video facts are exposed. Saved prompt storage is unchanged (0 saved entries, existing revision 48).
 
-The server serves the new canonical navigation. MyComfyUI was restarted with its saved preset and reports running/owned with no runtime error. No generation was submitted. Proof: `.tmp/assets-split-applied-proof.json`. The isolated verification server and browser tab were closed, and the temporary viewport was reset.
+The server serves the new canonical navigation. MyComfyUI was restarted with its saved preset and reports running/owned with no runtime error. No generation was submitted. Proof: `.development/legacy/tmp/assets-split-applied-proof.json`. The isolated verification server and browser tab were closed, and the temporary viewport was reset.

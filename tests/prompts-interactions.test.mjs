@@ -4,9 +4,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
+import { JSDOM } from 'jsdom';
 import { createPromptsService } from '../backend/prompts.mjs';
 import { createPrompts } from '../src/prompts.js';
-import { createDraft, insertMaterial, switchFormat, draftOutput } from '../src/prompts-core.js';
+import { createDraft, insertMaterial, switchFormat, draftOutput, finalizeDraft } from '../src/prompts-core.js';
 
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function until(read,accept){for(let i=0;i<250;i++){const value=await read();if(accept(value))return value;await pause(10);}assert.fail('Prompt interaction did not settle.');}
@@ -42,7 +43,7 @@ test('actual Prompt actions keep off text, replace the chosen channel, edit Save
     await click('edit-view','blocks');assert.match(root.innerHTML,/Off lighting\./);assert.doesNotMatch(root.innerHTML,/data-p-source="positive"/);
     await click('edit-view','text');assert.match(root.innerHTML,/data-p-source="positive"/);
     await click('compose-view','output');assert.match(root.innerHTML,/data-compose-view="output"/);assert.equal(draftOutput(current().draft).positive,'Scene.');
-    await click('compose-view','edit');await click('toggle-materials');assert.match(root.innerHTML,/data-materials="closed"/);await click('toggle-materials');
+    await click('compose-view','edit');assert.match(root.innerHTML,/data-materials="open"/);await click('toggle-materials');assert.match(root.innerHTML,/data-materials="closed"/);await click('toggle-materials');
     input({pSource:'positive'},'Edited scene.');let state=current();assert.equal(draftOutput(state.draft).positive,'Edited scene.');assert.equal(state.draft.variants.natural.positive.units.at(-1).enabled,false);assert.equal(state.draft.variants.natural.positive.units.at(-1).provenance.insertedText,'Off lighting.');
     await click('go','library');await click('preview','library:negative');await change({pField:'target'},'negative');await click('replace-item','library:negative');assert.match(root.innerHTML,/Replace Negative\?/);await click('confirm');
     state=current();assert.equal(draftOutput(state.draft).positive,'Edited scene.');assert.equal(draftOutput(state.draft).negative,'No letters.');assert.deepEqual(state.draft.variants.tags,tagsVariant);assert.equal(state.draft.title,'Original work');assert.equal(state.draft.variants.natural.negative.units[0].provenance.sourceId,'negative');
@@ -54,4 +55,253 @@ test('actual Prompt actions keep off text, replace the chosen channel, edit Save
     client.openFromAsset(imported);assert.equal(draftOutput(current().draft).positive,'Edited image source');assert.equal(current().draft.sourceSnapshot.positive,'Exact image source');assert.equal(current().retainedDrafts.length,1);
     await until(()=>call('GET','state'),record=>record.state.draft.sourceSnapshot?.positive==='Exact image source'&&draftOutput(record.state.draft).positive==='Edited image source');assert.equal(notices.length,1,'only Saved confirmation toast is expected');
   }finally{client?.unmount();for(const[key,descriptor]of descriptors)if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];service.close();await rm(dir,{recursive:true,force:true});}
+});
+
+async function domFixture(t, seed = () => {}, options = {}) {
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), 'awiw-prompt-handoff-'));
+  const service = await createPromptsService({ dataDir });
+  const call = async (method, route, body) => (await service.handle({ method, path: '/api/prompts/' + route, body })).data;
+  const initial = await call('GET', 'state');
+  initial.state.draft = createDraft({ title: 'Saved A', positive: 'Original A.', negative: 'Keep this negative.' });
+  seed(initial.state); await call('PUT', 'state', initial);
+  const dom = new JSDOM('<main id="root"></main>', { url: 'http://localhost/' });
+  dom.window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+  const descriptors = new Map(['fetch','localStorage','document','window','AbortController','DOMException'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const key of ['document','window','AbortController','DOMException']) Object.defineProperty(globalThis, key, { configurable: true, value: dom.window[key] });
+  const stored = new Map(), sent = [], notices = [], cleanups = [];
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value) } });
+  globalThis.fetch = async (url, request = {}) => {
+    const route = String(url).slice('/api/prompts/'.length);
+    if (route === 'ai/status') return Response.json({ runtime: { ready: false, models: [], defaultModelIds: [] }, activeRun: null });
+    if (route.startsWith('ai/runs') && request.method !== 'POST') return Response.json({ runs: [] });
+    try { return Response.json(await call(request.method || 'GET', route, request.body ? JSON.parse(request.body) : undefined)); }
+    catch (error) { return Response.json({ error: { message: error.message } }, { status: error.statusCode || 500 }); }
+  };
+  const root = dom.window.document.querySelector('#root');
+  const client = createPrompts({ icon: () => '', escapeHtml: escape, toast: value => notices.push(value), navigate() {}, openImagePrompt: value => sent.push(value), openComfyPrompt() {}, ...options });
+  const current = () => JSON.parse(stored.get('awiw.prompts.recovery.v1')).state;
+  t.after(async () => {
+    try {
+      for (const cleanup of cleanups) cleanup();
+      client.unmount();
+      await until(() => JSON.parse(stored.get('awiw.prompts.recovery.v1') || '{}'), value => !value.dirty);
+    } finally {
+      dom.window.close();
+      for (const [key, descriptor] of descriptors) if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key];
+      service.close(); await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+  client.mount(root, 'prompt');
+  await until(() => root.querySelector('[data-p-source="positive"]'), Boolean);
+  return {
+    client, root, dom, stored, sent, notices, call, current, cleanup: callback => cleanups.push(callback),
+    control: (action, value = '') => [...root.querySelectorAll(`[data-p-action="${action}"]`)].find(node => node.dataset.pValue === value),
+    async click(action, value = '') { const control = this.control(action, value); assert.ok(control, action); control.click(); await pause(0); },
+    async input(selector, value) { const field = root.querySelector(selector); assert.ok(field, selector); field.value = value; field.dispatchEvent(new dom.window.Event('input', { bubbles: true })); await pause(0); },
+    settled: () => until(() => JSON.parse(stored.get('awiw.prompts.recovery.v1')), value => !value.dirty),
+  };
+}
+
+test('saved prompt navigation moves real actions into its footer and collapse preserves search and favorite scope', async t => {
+  const f = await domFixture(t, state => {
+    state.saved = [{ ...structuredClone(state.draft), id: 'favorite-a', favorite: true }, { ...createDraft({ title: 'Other prompt', positive: 'Another idea.' }), id: 'other-b' }];
+  });
+  await f.click('go', 'saved');
+  const footer = f.root.querySelector('.asset-navigation-actions');
+  for (const action of ['go', 'import', 'export']) assert.ok(footer.querySelector(`[data-p-action="${action}"]`), action);
+  assert.equal(f.root.querySelector('.p-saved-scroll .results-meta'), null, 'Saved prompt counts stay outside the scrolling cards');
+  assert.ok(f.root.querySelector('.asset-list-footer .results-meta'));
+  assert.equal(f.root.querySelector('.p-topbar,.p-saved-workspace .panel-title'), null);
+  await f.click('saved-scope', 'favorites');
+  assert.equal(f.root.querySelectorAll('[data-p-saved]').length, 1);
+  await f.input('[data-p-field="query"]', 'Original');
+  const search = f.root.querySelector('[data-p-field="query"]'), card = f.root.querySelector('[data-p-saved]');
+  search.focus(); search.setSelectionRange(2, 5);
+  f.root.querySelector('[data-asset-navigation-toggle]').click();
+  assert.equal(f.root.querySelector('[data-p-field="query"]'), search);
+  assert.equal(f.root.querySelector('[data-p-saved]'), card);
+  assert.equal(f.dom.window.document.activeElement, search);
+  assert.equal(search.selectionStart, 2); assert.equal(search.selectionEnd, 5);
+  assert.equal(f.root.querySelector('[data-asset-navigation-body]').hidden, true);
+  assert.equal(f.stored.get('awiw.asset-navigation.prompts.collapsed'), 'true');
+  const format = f.root.querySelector('[data-p-field="format"]');
+  format.focus(); format.value = 'natural'; format.dispatchEvent(new f.dom.window.Event('change', { bubbles: true })); await pause(0);
+  assert.equal(f.root.querySelector('[data-asset-navigation-layout]').dataset.assetNavigationCollapsed, 'true');
+  assert.equal(f.root.querySelector('[data-p-field="query"]').value, 'Original');
+  assert.equal(f.control('saved-scope', 'favorites').getAttribute('aria-pressed'), 'true');
+  assert.equal(f.dom.window.document.activeElement.dataset.focus, 'saved-format');
+  assert.equal(f.current().saved.length, 2, 'navigation changes do not alter saved prompts');
+});
+
+test('reopening a retained Saved prompt restores the complete unsaved working copy', async t => {
+  const f = await domFixture(t, state => {
+    state.draft.source = 'original.png';
+    state.draft.sourceSnapshot = { source: 'original.png', positive: 'Original source.', negative: 'Original negative.', reference: { type: 'gallery', id: 'original-image' } };
+    state.draft.materials = [{ id: 'parked-light', sourceType: 'lighting', sourceId: 'light', name: 'Parked lighting', text: 'Soft light.', authoring_format: 'natural', enabled: false }];
+    state.draft.variants.natural.positive = insertMaterial(state.draft.variants.natural.positive, 'Off block.', { sourceType: 'library', sourceId: 'off', name: 'Parked block' });
+    state.draft.variants.natural.positive.units[1].enabled = false;
+    switchFormat(state.draft, 'tags'); switchFormat(state.draft, 'natural');
+  });
+  await f.click('finalize'); await f.click('save-current'); await f.settled();
+  const id = f.current().draft.savedId, saved = structuredClone(f.current().saved[0]);
+  await f.input('[data-p-final]', 'Unsaved Final A.');
+  await f.click('compose-view', 'edit'); await f.input('[data-p-source="positive"]', 'Unsaved Draft A.');
+  const working = structuredClone(f.current().draft);
+  f.client.openFromAsset({ positive: 'Imported B.', source: 'B.png', sourceReference: { type: 'gallery', id: 'B' } });
+  const imported = structuredClone(f.current().draft);
+  assert.deepEqual(f.current().retainedDrafts[0].draft, working);
+  await f.click('go', 'saved'); await f.click('saved-open', id); await f.settled();
+  assert.deepEqual(f.current().draft, working, 'reopen must activate the retained edits rather than the older asset snapshot');
+  assert.deepEqual(f.current().retainedDrafts.map(item => item.draft), [imported], 'the active imported draft is retained once, without a second copy of A');
+  assert.deepEqual(f.current().saved[0], saved, 'reopen must not save over the asset');
+  const persisted = await f.call('GET', 'state');
+  assert.deepEqual(persisted.state.draft, working);
+  assert.deepEqual(persisted.state.retainedDrafts.map(item => item.draft), [imported]);
+});
+
+test('Create image follows editable Final availability and waits for successful persistence', async t => {
+  const persisted = [], sent = [], f = await domFixture(t, undefined, {
+    async openImagePrompt(value) { persisted.push(await f.call('GET', 'state')); sent.push(value); },
+  });
+  await f.click('compose-view', 'output');
+  assert.equal(f.control('image-final').disabled, true);
+  await f.click('finalize');
+  assert.equal(f.control('image-final').disabled, false);
+  await f.input('[data-p-final]', ' \n ');
+  assert.equal(f.control('image-final').disabled, true, 'clearing Final must update Create image immediately');
+  await f.input('[data-p-final]', '  달빛 고양이 🐈\nExact edited Final.  ');
+  assert.equal(f.control('image-final').disabled, false, 'typing a new Final must re-enable Create image immediately');
+  const text = f.current().draft.final.text, realFetch = globalThis.fetch;
+  let release, saving = false;
+  const gate = new Promise(resolve => { release = resolve; });
+  f.cleanup(() => { release(); globalThis.fetch = realFetch; });
+  globalThis.fetch = async (url, request = {}) => {
+    if (request.method === 'PUT') { saving = true; await gate; }
+    return realFetch(url, request);
+  };
+  await f.click('image-final'); await until(() => saving, Boolean);
+  assert.equal(f.control('image-final').disabled, true, 'Create image must show that its draft is still being saved');
+  assert.equal(f.control('send-final').disabled, true);
+  await f.click('image-final'); assert.equal(sent.length, 0);
+  release(); await until(() => sent.length, value => value === 1);
+  await until(() => f.control('image-final').disabled, value => !value);
+  assert.deepEqual(sent, [{ text, negativePrompt: 'Keep this negative.', name: 'Saved A' }]);
+  assert.equal(persisted[0].state.draft.final.text, text, 'persistence must finish before the Image handoff');
+  assert.equal(f.current().saved.length, 0, 'Image handoff must not create a saved prompt asset');
+  globalThis.fetch = async (url, request = {}) => request.method === 'PUT' ? Response.json({ error: { message: 'Fixture disk unavailable' } }, { status: 500 }) : realFetch(url, request);
+  await f.input('[data-p-final]', 'Preserve this failed-save Final.'); await f.click('image-final');
+  await until(() => f.root.textContent, text => text.includes('Fixture disk unavailable'));
+  assert.equal(sent.length, 1, 'a failed save must not navigate to Image');
+  assert.equal(f.current().draft.final.text, 'Preserve this failed-save Final.');
+  globalThis.fetch = realFetch; await f.click('retry'); await f.settled();
+});
+
+test('Create image from saved assets uses their snapshot and restores per-asset button availability', async t => {
+  const f = await domFixture(t, state => {
+    const valid = finalizeDraft(createDraft({ title: 'Saved Final', positive: 'Exact saved Final.', negative: 'Saved negative.' }));
+    const empty = finalizeDraft(createDraft({ title: 'Empty Final', positive: 'Draft only.' }), { text: '' });
+    state.saved = [{ ...valid, id: 'valid-final', savedId: 'valid-final', savedView: 'final' }, { ...empty, id: 'empty-final', savedId: 'empty-final', savedView: 'final' }];
+  });
+  await f.click('finalize'); await f.input('[data-p-final]', ''); await f.click('go', 'saved');
+  assert.equal(f.control('saved-image', 'valid-final').disabled, false);
+  assert.equal(f.control('saved-image', 'empty-final').disabled, true);
+  const realFetch = globalThis.fetch;
+  let release, saving = false;
+  const gate = new Promise(resolve => { release = resolve; });
+  f.cleanup(() => { release(); globalThis.fetch = realFetch; });
+  globalThis.fetch = async (url, request = {}) => {
+    if (request.method === 'PUT') { saving = true; await gate; }
+    return realFetch(url, request);
+  };
+  await f.click('saved-image', 'valid-final'); await until(() => saving, Boolean);
+  assert.equal(f.control('saved-image', 'valid-final').disabled, true);
+  assert.equal(f.control('saved-image', 'empty-final').disabled, true);
+  release(); await until(() => f.sent.length, value => value === 1);
+  await until(() => f.control('saved-image', 'valid-final').disabled, value => !value);
+  assert.equal(f.control('saved-image', 'empty-final').disabled, true);
+  assert.deepEqual(f.sent[0], { text: 'Exact saved Final.', negativePrompt: 'Saved negative.', name: 'Saved Final' });
+  assert.equal(f.current().draft.final.text, '', 'sending a saved asset must retain the active unsaved Final');
+  globalThis.fetch = realFetch; await f.settled();
+});
+
+test('Prompt Save keeps its icon and puts saving status in its tooltip without saving an implicit asset', async t => {
+  const f=await domFixture(t),save=f.control('save-current'),image=save.querySelector('img');
+  assert.equal(save.hasAttribute('data-p-status'),true);
+  assert.equal(save.getAttribute('aria-label'),'Save work');
+  assert.equal(save.dataset.state,'saved');assert.equal(save.getAttribute('aria-busy'),'false');
+  assert.match(save.dataset.composerTooltip,/Save work.*Saved locally/);
+  assert.equal(save.textContent,'');assert.equal(f.root.querySelector('.p-save-status'),null);
+  assert.equal(f.control('save-details'),undefined);
+  const realFetch=globalThis.fetch;let release,saving=false;
+  const gate=new Promise(resolve=>{release=resolve;});
+  f.cleanup(()=>{release();globalThis.fetch=realFetch;});
+  globalThis.fetch=async(url,request={})=>{if(request.method==='PUT'){saving=true;await gate;}return realFetch(url,request);};
+  await f.click('finalize');await f.input('[data-p-final]','Exact Final while saving.');
+  const activeSave=f.control('save-current'),activeImage=activeSave.querySelector('img');
+  await until(()=>saving,Boolean);
+  assert.equal(activeSave.dataset.state,'saving');assert.equal(activeSave.getAttribute('aria-busy'),'true');
+  assert.match(activeSave.dataset.composerTooltip,/Saving/);assert.equal(activeSave.textContent,'');
+  assert.equal(activeSave.getAttribute('aria-label'),'Save work');assert.equal(f.control('save-details'),undefined);
+  release();await f.settled();await until(()=>activeSave.dataset.state,state=>state==='saved');
+  assert.equal(activeSave.querySelector('img'),activeImage,'status painting must preserve the icon node');
+  assert.equal(image.getAttribute('src'),activeImage.getAttribute('src'));
+  assert.equal(activeSave.getAttribute('aria-busy'),'false');assert.match(activeSave.title,/Saved locally/);
+  assert.equal(f.current().saved.length,0,'automatic draft persistence must not create an asset');
+  await f.click('save-current');await f.settled();
+  const state=await f.call('GET','state');assert.equal(state.state.saved.length,1);
+  assert.equal(state.state.saved[0].savedView,'final');assert.equal(state.state.saved[0].final.text,'Exact Final while saving.');
+  assert.equal(draftOutput(state.state.saved[0]).positive,'Original A.');
+});
+
+test('Prompt save failures use a compact warning with full details and retain native Retry', async t => {
+  const f=await domFixture(t),realFetch=globalThis.fetch,error='Disk "D:\\prompts" unavailable.\nKeep the source, Final, and recovery copy.';
+  f.cleanup(()=>{globalThis.fetch=realFetch;});
+  globalThis.fetch=async(url,request={})=>request.method==='PUT'?Response.json({error:{message:error}},{status:503}):realFetch(url,request);
+  await f.input('[data-p-source="positive"]','Source retained through save failure.');await f.click('save-current');
+  const warning=await until(()=>f.control('save-details'),Boolean),save=f.control('save-current');
+  assert.ok(warning.classList.contains('composer-save-warning'));assert.equal(warning.getAttribute('aria-haspopup'),'dialog');
+  assert.equal(warning.textContent,'');assert.ok(warning.dataset.composerTooltip.includes(error));
+  assert.equal(save.dataset.state,'error');assert.equal(save.getAttribute('aria-busy'),'false');
+  assert.equal(save.textContent,'');assert.ok(save.title.includes(error));
+  assert.equal(f.root.querySelector('.p-save-status'),null);
+  assert.ok(f.root.querySelector('[data-p-save-warning] [role=alert]').textContent.includes(error));
+  assert.equal(f.current().draft.savedId,f.current().saved[0].id);
+  await f.click('save-details');
+  const dialog=f.root.querySelector('[data-p-dialog]');assert.equal(dialog.hasAttribute('open'),true);
+  assert.equal(dialog.querySelector('[data-p-save-error-detail]').textContent,'Could not save prompts: '+error);
+  assert.ok(dialog.querySelector('[data-p-action=retry]'));assert.ok(dialog.querySelector('[data-p-action=export]'));
+  globalThis.fetch=realFetch;dialog.querySelector('[data-p-action=retry]').click();
+  await f.settled();await until(()=>f.root.querySelector('[data-p-dialog]'),value=>!value);
+  assert.equal(f.control('save-details'),undefined);assert.equal(f.control('save-current').dataset.state,'saved');
+  assert.match(f.control('save-current').dataset.composerTooltip,/Saved locally/);
+  const state=await f.call('GET','state');
+  assert.equal(draftOutput(state.state.draft).positive,'Source retained through save failure.');
+  assert.equal(state.state.saved.length,1);assert.equal(state.state.saved[0].savedView,'draft');
+  assert.equal(draftOutput(state.state.saved[0]).positive,'Source retained through save failure.');
+});
+
+test('Prompt revision conflicts keep the backend detail and offer native merge and export from the warning', async t => {
+  const f=await domFixture(t,state=>{
+    state.draft.source='original.png';state.draft.sourceSnapshot={source:'original.png',positive:'Exact original source.',negative:'Exact original negative.',reference:{type:'gallery',id:'original-image'}};
+    finalizeDraft(state.draft,{text:'Exact editable Final preserved.'});
+  }),remote=await f.call('GET','state');
+  remote.state.saved=[{...createDraft({title:'Other browser asset',positive:'Remote prompt.'}),id:'remote-asset'}];
+  await f.call('PUT','state',remote);
+  await f.input('[data-p-source="positive"]','Local source kept during conflict.');await f.click('save-current');
+  const kept=structuredClone(f.current().draft);
+  const warning=await until(()=>f.control('save-details'),Boolean);
+  assert.match(warning.dataset.composerTooltip,/Another browser/);
+  await f.click('save-details');const dialog=f.root.querySelector('[data-p-dialog]');
+  assert.ok(dialog.querySelector('[data-p-save-error-detail]').textContent.length);
+  assert.match(dialog.textContent,/Another browser changed this collection/);
+  assert.equal(dialog.querySelector('[data-p-action=retry]'),null);
+  assert.ok(dialog.querySelector('[data-p-action=export]'));assert.ok(dialog.querySelector('[data-p-action=merge-current]'));
+  dialog.querySelector('[data-p-action=merge-current]').click();
+  await f.settled();await until(()=>f.root.querySelector('[data-p-dialog]'),value=>!value);
+  assert.equal(f.control('save-details'),undefined);
+  const state=await f.call('GET','state');
+  assert.ok(state.state.saved.some(item=>item.id==='remote-asset'),'merge keeps the other browser asset');
+  assert.ok(state.state.saved.some(item=>draftOutput(item).positive==='Local source kept during conflict.'),'merge keeps the local saved prompt');
+  const recovered=state.state.saved.find(item=>draftOutput(item).positive==='Local source kept during conflict.');
+  for(const key of ['sourceSnapshot','variants','materials','final'])assert.deepEqual(recovered[key],kept[key],'native recovery keeps complete '+key);
 });

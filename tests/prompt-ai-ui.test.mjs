@@ -45,15 +45,16 @@ test('source remix review shows escaped original and candidate evidence without 
 
 async function setup(t,{runtime={ready:true,status:'ready',models:[]},initialRun=null,requestRun=run({status:'running',phase:'drafting',completedStages:0,candidates:[]})}={}){
   setLocale('en');
-  const f={surface:new Surface(),calls:[],refinementCalls:[],openCalls:[],toasts:[],timers:new Map(),data:{runtime,activeRun:initialRun?.status==='running'?initialRun:null,runs:initialRun?[initialRun]:[]},requestRun,runs:new Map(initialRun?[[initialRun.id,initialRun]]:[]),collection:{draft:createDraft({positive:'Existing scene.',negative:'Existing exclusion.',title:'My work'}),retainedDrafts:[]}};
+  const f={surface:new Surface(),calls:[],refinementCalls:[],openCalls:[],toasts:[],feedback:[],timers:new Map(),data:{runtime,activeRun:initialRun?.status==='running'?initialRun:null,runs:initialRun?[initialRun]:[]},requestRun,runs:new Map(initialRun?[[initialRun.id,initialRun]]:[]),collection:{draft:createDraft({positive:'Existing scene.',negative:'Existing exclusion.',title:'My work'}),retainedDrafts:[]}};
   let serial=0;
-  f.ai=createPromptAi({getDraft:()=>draftOutput(f.collection.draft),openCandidate:value=>{f.openCalls.push(value);f.collection=openImportedDraft(f.collection,value);return true;},applyRefinement:(value,context)=>{f.refinementCalls.push({value,context});if(f.applyError)throw new Error(f.applyError);if(f.rejectRefinement)return false;f.collection=openImportedDraft(f.collection,value);return true;},toast:message=>f.toasts.push(message),scheduleTask:(fn,ms)=>{const id=++serial;f.timers.set(id,{fn,ms});return id;},cancelTask:id=>f.timers.delete(id),api:async(route,body)=>{
+  f.executionUpdates=[];
+  f.ai=createPromptAi({onExecutionChange:value=>f.executionUpdates.push(value),getDraft:()=>draftOutput(f.collection.draft),openCandidate:value=>{f.openCalls.push(value);f.collection=openImportedDraft(f.collection,value);return true;},applyRefinement:(value,context)=>{f.refinementCalls.push({value,context});if(f.applyError)throw new Error(f.applyError);if(f.rejectRefinement)return false;f.collection=openImportedDraft(f.collection,value);return true;},toast:(message,options)=>{f.toasts.push(message);f.feedback.push({message,...options});},scheduleTask:(fn,ms)=>{const id=++serial;f.timers.set(id,{fn,ms});return id;},cancelTask:id=>f.timers.delete(id),api:async(route,body)=>{
     f.calls.push({route,body});if(f.error===route)throw new Error('Local inference failed.');
     if(route==='status')return structuredClone(f.data);
-    if(route==='runs' && body){f.requestRun={...f.requestRun,input:body};f.runs.set(f.requestRun.id,f.requestRun);f.data.activeRun=f.requestRun;return structuredClone(f.requestRun);}
+    if(route==='runs' && body){if(f.startGate)await f.startGate;f.requestRun={...f.requestRun,input:body};f.runs.set(f.requestRun.id,f.requestRun);f.data.activeRun=f.requestRun;return structuredClone(f.requestRun);}
     if(route==='runtime/prepare'){f.data.runtime={status:'downloading',progress:{downloadedBytes:20,totalBytes:100}};return {runtime:f.data.runtime};}
     if(route==='runtime/cancel'){f.data.runtime={status:'not_ready'};return {runtime:f.data.runtime};}
-    if(route==='preferences'){f.data.preferences={modelIds:body.modelIds};f.data.runtime={...f.data.runtime,defaultModelIds:body.modelIds,selectedModelIds:body.modelIds};return {preferences:f.data.preferences,runtime:f.data.runtime};}
+    if(route==='preferences'){if(f.preferencesGate)await f.preferencesGate;f.data.preferences={modelIds:body.modelIds};f.data.runtime={...f.data.runtime,defaultModelIds:body.modelIds,selectedModelIds:body.modelIds};return {preferences:f.data.preferences,runtime:f.data.runtime};}
     if(route.endsWith('/cancel')){const result={...f.runs.get(route.split('/')[1]),status:'canceled'};f.runs.set(result.id,result);f.data.activeRun=null;return result;}
     if(route.startsWith('runs/'))return structuredClone(f.runs.get(route.split('/')[1]));
     throw new Error(`Unexpected route ${route}`);
@@ -62,6 +63,44 @@ async function setup(t,{runtime={ready:true,status:'ready',models:[]},initialRun
   f.poll=async()=>{const entry=[...f.timers.entries()].at(-1);assert.ok(entry,'poll scheduled');f.timers.delete(entry[0]);entry[1].fn();await settle();};
   t.after(()=>{f.ai.unmount();setLocale('en');});return f;
 }
+
+test('execution dock observer reports real stages and preparation bytes with matching cancellation',async t=>{
+  const running=run({status:'running',phase:'reviewing',completedStages:3,totalStages:6});
+  const f=await setup(t,{initialRun:running});
+  assert.equal(f.executionUpdates.at(-1).active,true);
+  assert.equal(f.ai.execution().value,3);assert.equal(f.ai.execution().max,6);
+  assert.equal(f.ai.execution().runId,'run-1');assert.equal(f.ai.execution().cancelAction,'cancel');
+  f.surface.click('cancel','run-1');await settle();
+  assert.equal(f.executionUpdates.at(-1).active,false);assert.equal(f.ai.execution().state,'canceled');
+  f.data.runtime={status:'downloading',preparation:{completedBytes:40,totalBytes:200}};
+  await f.poll();
+  assert.equal(f.ai.execution().value,40);assert.equal(f.ai.execution().max,200);
+  assert.equal(f.ai.execution().cancelAction,'cancel-prepare');assert.equal(f.ai.execution().canCancel,true);
+  f.surface.click('cancel-prepare');await settle();
+  assert.equal(f.executionUpdates.at(-1).active,false);
+});
+
+test('a pending new request never borrows completion progress or elapsed time from selected history',async t=>{
+  const old=run({startedAt:new Date(Date.now()-3600000).toISOString(),finishedAt:new Date(Date.now()-3500000).toISOString()}),current=run({id:'run-2',status:'running',phase:'drafting',startedAt:new Date().toISOString(),completedStages:0,candidates:[]});
+  const f=await setup(t,{initialRun:old,requestRun:current});f.surface.change('history',old.id);await settle();const draft=structuredClone(f.collection.draft),field=f.surface.topic;field.selectionStart=2;field.selectionEnd=4;
+  let release;f.startGate=new Promise(resolve=>release=resolve);f.surface.input('topic','A new request');f.surface.click('generate');await settle();
+  const waiting=f.ai.execution();assert.equal(waiting.state,'running');assert.equal(waiting.active,true);assert.equal(waiting.title,'Starting your request…');assert.equal(waiting.value,null);assert.equal(waiting.max,null);assert.equal(waiting.elapsedMs,null);assert.equal(waiting.runId,'');assert.equal(waiting.canCancel,false);
+  release();await settle();const started=f.ai.execution();assert.equal(started.runId,'run-2');assert.equal(started.value,0);assert.equal(started.max,6);assert.ok(started.elapsedMs>=0 && started.elapsedMs<2000);assert.equal(started.canCancel,true);assert.ok(f.runs.has(old.id));
+  assert.deepEqual(f.collection.draft,draft);assert.equal(f.surface.topic,field);assert.equal(field.selectionStart,2);assert.equal(field.selectionEnd,4);assert.equal(f.calls.filter(call=>call.route==='runs').length,1);assert.equal(f.calls.some(call=>call.route.endsWith('/cancel')),false);
+});
+
+test('failed status polling clears observed progress without losing the exact server job and recovers on the next successful check',async t=>{
+  const current=run({status:'running',phase:'reviewing',completedStages:3,startedAt:new Date(Date.now()-12000).toISOString()}),f=await setup(t,{initialRun:current}),draft=structuredClone(f.collection.draft),field=f.surface.topic;
+  f.surface.input('topic','Still writing');field.selectionStart=3;field.selectionEnd=7;f.error='status';await f.poll();
+  const disconnected=f.ai.execution();assert.equal(disconnected.state,'disconnected');assert.equal(disconnected.active,true);assert.equal(disconnected.runId,current.id);assert.equal(disconnected.canCancel,false);assert.equal(disconnected.value,null);assert.equal(disconnected.max,null);assert.equal(disconnected.elapsedMs,null);assert.match(disconnected.detail,/Request could not be completed/);assert.equal(f.surface.generate.disabled,true);
+  f.error='';f.data.activeRun={...current,completedStages:4};f.runs.set(current.id,f.data.activeRun);await f.poll();const resumed=f.ai.execution();assert.equal(resumed.state,'running');assert.equal(resumed.runId,current.id);assert.equal(resumed.value,4);assert.equal(resumed.max,6);assert.equal(resumed.canCancel,true);assert.equal(resumed.detail,'');assert.ok(resumed.elapsedMs>=12000);
+  assert.deepEqual(f.collection.draft,draft);assert.equal(f.surface.topic,field);assert.equal(field.value,'Still writing');assert.equal(field.selectionStart,3);assert.equal(field.selectionEnd,7);f.surface.click('cancel',resumed.runId);await settle();assert.equal(f.calls.filter(call=>call.route.endsWith('/cancel')).length,1);assert.equal(f.calls.find(call=>call.route.endsWith('/cancel')).route,`runs/${current.id}/cancel`);assert.equal(f.ai.execution().active,false);
+});
+
+test('ordinary validation errors stay failures rather than disconnected and are retained across successful status checks',async t=>{
+  const f=await setup(t);f.surface.click('generate');await settle();const invalid=f.ai.execution();assert.equal(invalid.state,'failed');assert.equal(invalid.active,false);assert.match(invalid.detail,/subject|idea/i);assert.equal(f.calls.some(call=>call.route==='runs'),false);
+  await f.poll();assert.equal(f.ai.execution().state,'failed');assert.equal(f.ai.execution().detail,invalid.detail);assert.equal(f.surface.generate.disabled,false);
+});
 
 test('AI 후보 준비는 현재 편집을 바꾸지 않으며 선택 시 기존 초안 전체를 보관한다',async t=>{
   const f=await setup(t);
@@ -208,6 +247,22 @@ test('다른 계열 모델 두 개만 서버에 저장하고 다음 생성 요�
   f.surface.click('save-settings');await settle();assert.deepEqual(f.calls.find(call=>call.route==='preferences').body.modelIds,['a8','b3']);assert.equal(f.surface.saveSettings.disabled,true);
   f.surface.click('close-dialog');f.surface.input('topic','A quiet town');f.surface.click('generate');await settle();
   assert.deepEqual(f.calls.find(call=>call.route==='runs').body.modelIds,['a8','b3']);assert.equal(f.surface.dialogs.settings.open,false);assert.equal(f.surface.dialogs.candidates.open,true);
+});
+
+test('manual AI model settings saves announce only confirmed success and explicit failures',async t=>{
+  const models=[{id:'a4',family:'a',installed:true},{id:'a8',family:'a',installed:true},{id:'b3',family:'b',installed:true}],f=await setup(t,{runtime:{ready:true,status:'ready',models,defaultModelIds:['a4','b3']}});
+  f.surface.click('settings');f.surface.change('model-0','a8');let release;f.preferencesGate=new Promise(resolve=>{release=resolve;});
+  f.surface.click('save-settings');await settle();assert.deepEqual(f.feedback,[]);release();await settle();
+  assert.deepEqual(f.feedback,[{message:'Model selection saved.',kind:'success'}]);
+  f.surface.change('model-0','a4');f.error='preferences';f.surface.click('save-settings');await settle();
+  assert.deepEqual(f.feedback[1],{message:'Local inference failed.',kind:'error'});assert.equal(f.surface.saveSettings.disabled,false);assert.match(f.ai.render(),/<option value="a4" selected>/);
+});
+
+test('AI model settings completion after remount cannot toast or overwrite the new selection',async t=>{
+  const models=[{id:'a4',family:'a',installed:true},{id:'a8',family:'a',installed:true},{id:'b3',family:'b',installed:true},{id:'b8',family:'b',installed:true}],f=await setup(t,{runtime:{ready:true,status:'ready',models,defaultModelIds:['a4','b3']}});
+  f.surface.click('settings');f.surface.change('model-0','a8');let release;f.preferencesGate=new Promise(resolve=>{release=resolve;});f.surface.click('save-settings');await settle();
+  f.ai.unmount();f.ai.mount(f.surface);f.surface.click('settings');f.surface.change('model-1','b8');await settle();assert.equal(f.surface.saveSettings.disabled,false);
+  release();await settle();assert.deepEqual(f.feedback,[]);assert.match(f.ai.render(),/<option value="b8" selected>/);assert.equal(f.surface.saveSettings.disabled,false);
 });
 
 test('모델 설정의 저장되지 않은 선택은 폴링 동안 유지되고 작업 중에는 설정을 저장하지 않는다',async t=>{

@@ -11,7 +11,6 @@ const dynamic = {
   preset: ['builtin:comfy-default', 'builtin:comfyui-official-sd15', 'builtin:comfyui-official-krea2-turbo', 'builtin:comfyui-official-qwen-image-2.1', 'builtin:comfyui-official-flux1-dev'],
   sampler_name: ['euler', 'heun', 'er_sde', 'res_multistep'], scheduler: ['normal', 'simple'],
   core_model: ['seedvr2.safetensors'], core_vae: ['seedvr2-vae.safetensors'],
-  external_model: ['No external SeedVR2 model installed'], external_vae: ['No external SeedVR2 VAE installed'],
 };
 
 // The node-only pack contract is maintained independently of the JS recipe.
@@ -61,6 +60,7 @@ export function imageFixtureSnapshot() {
       suggested_settings: { source_kind: 'diffusion', diffusion_name: `${name}.safetensors`, secondary_diffusion_name: '',
         clip_mode: id === 'flux1-dev' ? 'dual' : 'single', clip_type: clipType, encoder_names: [`clip-${name}.safetensors`, ...(id === 'flux1-dev' ? ['clip-flux1-second.safetensors'] : [])], vae_mode: 'external', vae_name: `vae-${name}.safetensors` },
     })),
-    assets: { checkpoints: ['sd15.safetensors', 'sdxl.safetensors'], vae: ['vae-krea.safetensors', 'vae-qwen21.safetensors', 'alternate-vae.safetensors'] },
+    assets: { checkpoints: [...dynamic.checkpoint_name], diffusion_models: [...dynamic.diffusion_name],
+      text_encoders: [...new Set([...dynamic.clip_name1, ...dynamic.clip_name2])], vae: [...dynamic.vae_name] },
   };
 }

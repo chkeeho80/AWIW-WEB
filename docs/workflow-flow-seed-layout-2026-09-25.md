@@ -21,9 +21,9 @@ Four native SeedMemory Python tests passed. No image generation was run.
 Live localhost workspace: nine nodes created, seed field 0 and sampler displays
 AUTO · Seed Memory; selected portrait resolution reserves image space.
 
-Source: .tmp/awiw-nodes-clean
-Package: .tmp/awiw-nodes-workflow-flow-seed
+Source: .development/legacy/tmp/awiw-nodes-clean
+Package: .development/legacy/tmp/awiw-nodes-workflow-flow-seed
 Install: C:\ComfyUI\custom_nodes\Anythingwhatiwant
-Backup: .tmp/workflow-flow-seed-before
+Backup: .development/legacy/tmp/workflow-flow-seed-before
 Runtime delta: web/WorkflowTemplates/workflow_recipes.js, docs/WORKFLOW_TEMPLATES.md
 158 runtime file hashes verified; all 13 user prompt files preserved.

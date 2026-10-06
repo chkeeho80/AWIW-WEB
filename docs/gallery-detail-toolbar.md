@@ -12,6 +12,6 @@
 - 1366×768, 1000×700, 390×844에서 고정 영역 및 가로 넘침 확인.
 - 이동한 미리보기 버튼으로 전체 이미지 열기·닫기 정상, 기존 내용 위치 유지.
 - 관련 자동 테스트 113개 통과. 메타데이터 준비 완료 후 Prompt·워크플로 버튼 갱신과 동작 포함.
-- 테스트 로그: `.test-data/gallery-detail-toolbar-tests.log`.
+- 테스트 로그: `.development/legacy/test-data/gallery-detail-toolbar-tests.log`.
 
 원본 이미지와 데이터베이스는 변경하지 않았다.

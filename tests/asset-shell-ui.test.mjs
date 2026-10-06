@@ -61,7 +61,7 @@ test('leaving Tasks aborts its request and a late response cannot contaminate Se
  const late=deferred();let first=true;
  const f=utilitiesSetup(t,url=>{
   if(url.startsWith('/api/activity?')){if(first){first=false;return late.promise;}return Response.json({items:[],total:0,counts:{},nextCursor:null});}
-  if(url==='/api/civitai/settings')return Response.json({});
+  if(url==='/api/settings/downloads')return Response.json({});
   if(url==='/api/model-sources')return Response.json({items:[]});
   assert.fail('Unexpected URL '+url);
  });

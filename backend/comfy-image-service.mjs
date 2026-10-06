@@ -1,6 +1,7 @@
 import { compileImageWorkflow, listImageRecipes, imageWorkflowSnapshot } from './comfy-image-workflow.mjs';
 import { workflowOptions } from '../resources/awiw-comfy-nodes/web/WorkflowTemplates/workflow_recipes.js';
 import { win32, posix } from 'node:path';
+import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -41,7 +42,7 @@ export function imageOutputLocation(environment, connection) {
 
 // This application service owns Image recipes, not HTTP or the browser canvas.
 // A future API/MCP adapter can use the same catalog/prepare/generate operations.
-export function createComfyImageService({ getEnvironment, request, check, submit, listJobs, getJob }) {
+export function createComfyImageService({ getEnvironment, request, check, submit, listJobs, getJob, resolveRemixProvenance, validateExecutionBinding }) {
   async function inspect(environmentId) {
     const environment = getEnvironment(environmentId), connection = await check(environment);
     if (connection.connection !== 'connected') throw fail(409, 'ComfyUI is not running or cannot be reached. Open Launcher, start the selected environment, then try again.');
@@ -63,17 +64,32 @@ export function createComfyImageService({ getEnvironment, request, check, submit
   }
   async function prepare(environmentId, body = {}) {
     if (!plain(body) || !plain(body.settings ?? body)) throw fail(400, 'Provide Image generation settings.');
+    const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     const { schemas, snapshot } = await inspect(environmentId);
-    return compileImageWorkflow({ settings: body.settings ?? body, schemas, snapshot });
+    return withComfyExecutionBinding(compileImageWorkflow({ settings: body.settings ?? body, schemas, snapshot }), binding);
   }
   async function generate(environmentId, body = {}) {
     // Always compile against a fresh live catalog; a client cannot submit a stale
     // prepared graph or smuggle a different graph into this recipe operation.
-    const prepared = await prepare(environmentId, body);
+    const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body?.executionBinding);
+    let remix;
+    if (body.remix !== undefined) {
+      if (!plain(body.remix) || Object.keys(body.remix).some(key => !['runId', 'candidateId'].includes(key))
+        || typeof body.remix.runId !== 'string' || typeof body.remix.candidateId !== 'string') throw fail(400, 'Choose a recorded image remix candidate.');
+      if (typeof resolveRemixProvenance !== 'function') throw fail(409, 'Image remix provenance is unavailable.');
+      remix = await resolveRemixProvenance(environmentId, body.remix, body.settings?.prompt);
+      if (!plain(remix)) throw fail(409, 'The image remix candidate could not be verified.');
+    }
+    const prepared = await prepare(environmentId, withComfyExecutionBinding(body, binding));
+    if (remix) {
+      prepared.settings.remix = structuredClone(remix);
+      prepared.graph.extra.awiw_composer.settings.remix = structuredClone(remix);
+    }
     const result = await submit(getEnvironment(environmentId), {
       prompt: prepared.prompt, graph: prepared.graph,
       name: body.name || prepared.name || 'Composer Image',
       image: { settings: prepared.settings, recipeId: prepared.recipeId },
+      ...(prepared.executionBinding === undefined ? {} : { executionBinding: prepared.executionBinding }),
     });
     return { ...result, settings: prepared.settings, graph: prepared.graph };
   }

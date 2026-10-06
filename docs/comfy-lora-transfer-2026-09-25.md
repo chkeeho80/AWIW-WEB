@@ -14,10 +14,10 @@ Insertion preserves existing rows, order, weights, enabled state and trigger sel
 
 ## Node source and installation
 
-- Editable node-only source: `.tmp/awiw-nodes-clean`.
-- Package: `.tmp/awiw-nodes-lora-final`, built using `tools/build-node-only-pack.py`.
+- Editable node-only source: `.development/legacy/tmp/awiw-nodes-clean`.
+- Package: `.development/legacy/tmp/awiw-nodes-lora-final`, built using `tools/build-node-only-pack.py`.
 - Installed: `C:\ComfyUI\custom_nodes\Anythingwhatiwant`.
-- Pre-change runtime-file backup: `.tmp/lora-transfer-install-before`.
+- Pre-change runtime-file backup: `.development/legacy/tmp/lora-transfer-install-before`.
 - Original `C:\GitHub\Anythingwhatiwant` and user backup `D:\Anythingwhatiwant` were not edited.
 
 The runtime update replaces six changed/new files plus the manifest; all 151 manifest files were checked after copying. All 13 user prompt files remain unchanged. No test or backup folder was installed into custom_nodes.
@@ -40,4 +40,4 @@ In a separate test workflow, both `C:\ComfyUI\models\loras` and additive `D:\mod
 
 Fresh-frame verification confirmed new-node placement uses the actual canvas viewport and pan/zoom. Temporary placement diagnostics were removed after inspection. Early requests while Comfy restores another workflow are rejected as stale and can be refreshed with **Check again**; they never mutate the wrong graph.
 
-The saved QA workflow was moved out of the user's workflow folder to `.tmp/lora-transfer-saved-workflow.json`. Agent-created browser tabs were closed after returning to the existing workflow. The user's existing browser canvas was not reloaded during testing.
+The saved QA workflow was moved out of the user's workflow folder to `.development/legacy/tmp/lora-transfer-saved-workflow.json`. Agent-created browser tabs were closed after returning to the existing workflow. The user's existing browser canvas was not reloaded during testing.

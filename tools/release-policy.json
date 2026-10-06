@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "rootFiles": ["index.html", "server.mjs", "start.cmd", "package.json", "package-lock.json"],
+  "runtimeScripts": ["scripts/run-awiw.mjs", "scripts/app-server-worker.mjs", "scripts/start-awiw.ps1"],
+  "manifestTrees": { "resources/awiw-comfy-nodes": "node-only-manifest.json" },
+  "trees": {
+    "backend": [".mjs", ".js", ".json"],
+    "mcp": [".mjs", ".js", ".json"],
+    "src": [".mjs", ".js", ".css", ".json", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".ico", ".woff", ".woff2"],
+    "public": [".css", ".js", ".json", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".ico", ".woff", ".woff2", ".txt"],
+    "resources": [".py", ".js", ".mjs", ".json", ".ps1", ".md", ".txt", ".svg", ".png", ".jpg", ".jpeg", ".webp"]
+  },
+  "requiredFiles": ["index.html", "server.mjs", "package.json", "package-lock.json", "scripts/run-awiw.mjs", "scripts/app-server-worker.mjs", "scripts/start-awiw.ps1", "backend/execution-environments.mjs", "backend/execution-environments-http.mjs", "backend/execution-environments-contracts.mjs", "backend/local-ai-execution-adapter.mjs", "backend/comfy-execution-adapter.mjs", "backend/comfy-execution-binding.mjs", "backend/comfy-environment-identity.mjs", "backend/comfy-environment-migration.mjs", "backend/comfy-migration-model-paths.mjs", "backend/comfy-managed-install.mjs", "backend/comfy-managed-paths.mjs", "backend/comfy-managed-model-paths.mjs", "backend/comfy-managed-provision.mjs", "backend/comfy-managed-release.mjs", "backend/comfy-recovery-storage.mjs", "resources/awiw-comfy-nodes/node-only-manifest.json", "resources/awiw-comfy-nodes/__init__.py", "resources/awiw-comfy-nodes/_awiw_core/storage_migration.py", "resources/comfy-managed-process.ps1"],
+  "excludedDirectoryNames": ["node_modules", "tests", "test", "__tests__", "__pycache__", "fixtures", "benchmarks", "models", "runtimes", "venv", ".venv", "logs"],
+  "excludedExtensions": [".log", ".sqlite", ".sqlite3", ".db", ".pem", ".key", ".p12", ".pfx", ".safetensors", ".gguf", ".ckpt", ".pt", ".pth", ".onnx", ".pyc", ".pyo"]
+}

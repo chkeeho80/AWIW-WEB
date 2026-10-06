@@ -122,3 +122,20 @@ test('A non-file cached destination is rejected without leaving copy debris',asy
   const f=await fixture(t),revision=createHash('sha256').update(JSON.stringify([f.record.id,key(f.sourcePath),f.record.signature])).digest('hex');await fs.mkdir(path.join(f.input,'awiw_radio',revision+'.flac'),{recursive:true});
   await assert.rejects(f.stage(),failure(403));assert.deepEqual(await f.privateFiles(),[revision+'.flac']);assert.equal(f.closed.length,f.opened.length);assert.ok((await fs.stat(path.join(f.input,'awiw_radio',revision+'.flac'))).isDirectory());
 });
+
+test('An installation replacement prevents creation of the native audio input cache',async t=>{
+  const f=await fixture(t);
+  await assert.rejects(f.service.stage('audio_1',f.environment,f.connection,{beforeMutation:async()=>{
+    await Promise.resolve();throw Object.assign(new Error('The installation changed.'),{statusCode:409,code:'execution_binding_changed'});
+  }}),error=>error.code==='execution_binding_changed');
+  assert.deepEqual(await fs.readdir(f.input),[]);assert.equal(f.opened.length,0);assert.deepEqual(await fs.readFile(f.sourcePath),f.bytes);
+});
+
+test('Replacement during the final Gallery recheck discards the staged copy before publication',async t=>{
+  const f=await fixture(t),original=f.gallery.getDeletionAsset;let replaced=false;
+  f.gallery.getDeletionAsset=async id=>{const record=await original(id);if(f.recordCalls>=3){await Promise.resolve();replaced=true;}return record;};
+  await assert.rejects(f.service.stage('audio_1',f.environment,f.connection,{beforeMutation:async()=>{
+    if(replaced)throw Object.assign(new Error('The installation changed.'),{statusCode:409,code:'execution_binding_changed'});
+  }}),error=>error.code==='execution_binding_changed');
+  assert.equal(f.closed.length,f.opened.length);assert.deepEqual(await f.privateFiles(),[]);assert.deepEqual(await fs.readFile(f.sourcePath),f.bytes);
+});

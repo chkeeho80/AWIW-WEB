@@ -150,7 +150,7 @@ const SCHEMAS = [
       "Presence penalty",
       "Thinking",
       "Use default template",
-      "Strip reasoning",
+      "Remove inline reasoning",
       "Trim output",
       "Cleanup output",
       "Replacement rules",
@@ -174,7 +174,8 @@ const SCHEMAS = [
     "source": "nodes/prompt_generator.py",
     "factory": "create_prompt_generator_finalizer",
     "inputs": [
-      "generated_text · STRING"
+      "generated_text · STRING",
+      "generated_reasoning · STRING"
     ],
     "outputs": [
       "prompt · STRING"
@@ -569,11 +570,8 @@ const SCHEMAS = [
       "image · IMAGE"
     ],
     "controls": [
-      "Backend",
       "Core model",
       "Core VAE",
-      "External model",
-      "External VAE",
       "Scale",
       "Custom scale",
       "Maximum edge",
@@ -582,13 +580,8 @@ const SCHEMAS = [
       "Sampler",
       "Scheduler",
       "Color correction",
-      "Tile size",
+      "VAE tile size",
       "Tile overlap",
-      "External device",
-      "External offload device",
-      "Cache external model",
-      "Blocks to swap",
-      "External attention",
       "Local seed"
     ]
   }
@@ -643,9 +636,9 @@ const CONTENT = {
     bilingual(['Polish does not run diffusion and cannot invent semantic detail.', 'Object Fix requires the supported SAM3 checkpoint. Optional depth guidance also needs compatible assets.', 'Refine creates new detail; exact preservation of every texture is not guaranteed.'], ['Polish는 확산 생성을 하지 않으며 원본에 없는 의미적 디테일을 만들지 않습니다.', 'Object Fix에는 지원되는 SAM3 체크포인트가 필요합니다. 선택적 깊이 가이드도 호환 자산이 필요합니다.', 'Refine은 새로운 디테일을 생성하므로 모든 질감이 원본과 같음을 보장하지 않습니다.']),
     ['VAEDecodeStudio','UpscaleStudio','GenerationArchive']),
   UpscaleStudio: detail('core',
-    bilingual('Enlarge images with installed SeedVR2 models using a native or compatible extension backend.', '설치된 SeedVR2 모델과 네이티브 또는 호환 확장 백엔드로 이미지를 확대합니다.'),
-    bilingual(['Choose the source image and installed SeedVR2 model/VAE.', 'Use Auto backend or choose Core/External explicitly.', 'Select 2×, 4× or a custom scale and set the maximum edge.'], ['원본 이미지와 설치된 SeedVR2 모델·VAE를 선택합니다.', 'Auto 백엔드를 쓰거나 Core·External을 직접 선택합니다.', '2배·4배·사용자 배율과 최대 긴 변 크기를 설정합니다.']),
-    bilingual(['No model or extension is downloaded automatically.', 'Maximum edge can reduce the requested scale while preserving aspect ratio; 0 disables the cap.', 'Resolution Studio’s ordinary resize does not perform this AI restoration.'], ['모델이나 확장을 자동으로 다운로드하지 않습니다.', '최대 긴 변 제한을 넘으면 비율을 유지하며 실제 배율을 줄입니다. 0은 제한을 끕니다.', 'Resolution Studio의 일반 리사이즈와 달리 AI 복원을 수행합니다.']),
+    bilingual('Enlarge images with installed native ComfyUI SeedVR2 models.', '설치된 ComfyUI 내장 SeedVR2 모델로 이미지를 확대합니다.'),
+    bilingual(['Choose the source image and installed native SeedVR2 model/VAE.', 'Select 2×, 4× or a custom scale and set the maximum edge.'], ['원본 이미지와 설치된 내장 SeedVR2 모델·VAE를 선택합니다.', '2배·4배·사용자 배율과 최대 긴 변 크기를 설정합니다.']),
+    bilingual(['No model or extension is downloaded automatically.', 'VAE tile size 0 uses native automatic memory handling; 64 or more preserves manual tiles. Overlap applies only to manual tiles.', 'Maximum edge can reduce the requested scale while preserving aspect ratio; 0 disables the cap. SeedVR2 crops the final dimensions to even pixels.', 'Resolution Studio’s ordinary resize does not perform this AI restoration.'], ['모델이나 확장을 자동으로 다운로드하지 않습니다.', 'VAE 타일 크기 0은 내장 자동 메모리 처리를 사용합니다. 64 이상은 수동 타일이며 Overlap은 이때만 적용됩니다.', '최대 긴 변 제한을 넘으면 비율을 유지하며 실제 배율을 줄입니다. 0은 제한을 끕니다. 최종 크기는 SeedVR2가 짝수 픽셀로 자릅니다.', 'Resolution Studio의 일반 리사이즈와 달리 AI 복원을 수행합니다.']),
     ['ImageRefiner','SeedMemory','GenerationArchive']),
   SeedMemory: detail('utility',
     bilingual('Reuse a fixed seed, generate a new seed per run, and recall recent accepted seeds.', '고정 시드·실행마다 새 시드·최근 사용 시드 재사용을 한곳에서 다룹니다.'),

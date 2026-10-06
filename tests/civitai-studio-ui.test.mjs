@@ -40,7 +40,7 @@ class Surface {
   querySelector(selector){return this.querySelectorAll(selector)[0]||null;}
   addEventListener(type,fn,options={}){const listeners=this.listeners.get(type)||new Set();listeners.add(fn);this.listeners.set(type,listeners);options.signal?.addEventListener('abort',()=>listeners.delete(fn),{once:true});}
   emit(type,target){for(const fn of this.listeners.get(type)||[])fn({target,preventDefault(){}});}
-  click(action,value=''){this.emit('click',{closest:()=>({dataset:{sAction:action,sValue:value,value}})});}
+  click(action,value=''){this.emit('click',{closest:selector=>selector==='[data-s-action]'?{dataset:{sAction:action,sValue:value,value}}:null});}
   input(field,value){this.emit('input',{dataset:{sField:field},value,hasAttribute:()=>false});}
   metadata(value){this.emit('input',{dataset:{},value,hasAttribute:name=>name==='data-s-meta'});}
   draftSearch(value){this.emit('input',{dataset:{sDraftSearch:''},value,hasAttribute:name=>name==='data-s-draft-search'});}
@@ -57,6 +57,7 @@ async function setup(t,configuration={}){
   const make=body=>({id:'draft_'+(++sequence),kind:body.kind||'images',title:body.title||'',detail:'',content:body.content||'',tags:[],rating:'PG',category:null,coverId:'',modelVersionId:null,revision:1,state:'local',error:'',remote:null,attachments:[],images:(body.imageIds||[]).map(id=>({galleryId:id,name:id+'.png',width:10,height:10,size:20,positive:id+' prompt',negative:'blur',hideMeta:false,resources:[],references:[],meta:{seed:1}}))});
   globalThis.fetch=async(url,options={})=>{
     const route=String(url).replace('/api/civitai/studio',''),method=options.method||'GET',body=options.body?JSON.parse(options.body):null;calls.push({route,method,body});let result;
+    if(configuration.beforeRequest){const response=await configuration.beforeRequest({route,method,body,options});if(response!==undefined)return response;}
     if(method==='GET'&&route.startsWith('/resources?')){
       const query=new URL('http://local'+route).searchParams,versions=configuration.searchResult?.versions||(configuration.searchResult?.items||[]).flatMap(model=>model.versions||[]),filtered=versions.filter(v=>query.get('source')==='favorites'?favorites.has(v.id):query.get('source')==='recent'?recent.has(v.id):query.get('source')==='mine'?!username?false:true:true),offset=Number((query.get('cursor')||'local:0').split(':')[1]),limit=configuration.resourcePageSize||filtered.length;
       result={items:filtered.slice(offset,offset+limit).map(v=>({...v,favorite:favorites.has(v.id)})),nextCursor:offset+limit<filtered.length?'local:'+(offset+limit):null,username,hasApiKey:false};
@@ -77,6 +78,10 @@ async function setup(t,configuration={}){
     else if(method==='GET'&&route==='/templates')result={items:configuration.templates||[]};
     else if(method==='POST'&&route==='/drafts'){result=make(body);records.set(result.id,result);}
     else if(method==='POST'&&route==='/import'){result=make(body.document);records.set(result.id,result);}
+    else if(method==='POST'&&/^\/drafts\/[^/]+\/attachments$/.test(route)){
+      const id=route.split('/')[2],current=records.get(id);assert.equal(body.revision,current.revision);
+      result={...structuredClone(current),revision:current.revision+1,attachments:[...current.attachments,{id:'attachment_1',name:body.name,size:2}]};records.set(id,result);
+    }
     else if(method==='POST'&&/^\/drafts\/[^/]+\/(cover|images)$/.test(route)){
       const id=route.split('/')[2],current=records.get(id);assert.equal(body.revision,current.revision);
       result=structuredClone(current);result.revision++;
@@ -96,17 +101,35 @@ async function setup(t,configuration={}){
     }
     assert.notEqual(result,undefined,'Unexpected local request '+method+' '+route);return Response.json(result);
   };
-  const root=new Surface(),prompts=[],editors=[];
+  const root=new Surface(),prompts=[],editors=[],feedback=[];
   const articleEditorFactory=(host,options)=>{
     const dom=new SurfaceNode(root,'div',{'data-rich-editor':'','class':'studio-rich-editor'},host);host.appendChild(dom);
     const editor={dom,content:options.content,images:options.images,formats:[],sets:0,destroyed:false,getMarkdown(){return this.content;},setContent(content){this.content=content;this.sets++;},replaceContent(content){if(this.readOnly)return false;this.emitChange(content);return true;},setImages(images){this.images=images;},setReadOnly(value){this.readOnly=value;},focus(){dom.focus();},format(action){this.formats.push(action);options.onSelection([action]);this.focus();},insertImage(id,alt){this.emitChange(this.content+'\n!['+alt+'](gallery:'+id+')');},getLink(){return '';},destroy(){this.destroyed=true;dom.remove();},emitChange(content){this.content=content;options.onChange(content);}};
     editors.push(editor);return editor;
   };
-  const ui=createCivitaiStudio({articleEditorFactory,openPrompt:value=>prompts.push(value)});ui.mount(root);
+  const ui=createCivitaiStudio({articleEditorFactory,openPrompt:value=>prompts.push(value),toast:(message,options)=>feedback.push({message,...options})});ui.mount(root);
   t.after(async()=>{await ui.unmount();Object.assign(globalThis,originals);if(originalStorage)Object.defineProperty(globalThis,'localStorage',originalStorage);else delete globalThis.localStorage;});
-  await until(()=>root.html.includes('Prepare everything here.')||root.html.includes('studio-editor-header'));
-  return{ui,root,records,calls,prompts,storage,get rich(){return editors.at(-1);},editors,setSaveError:value=>saveError=value,async images(ids=['image_one']){ui.open({imageIds:ids,source:'gallery'});await until(()=>records.size>0&&root.html.includes(ids[0]+'.png'));return [...records.values()].at(-1);}};
+  if(!configuration.skipInitialWait)await until(()=>root.html.includes('Prepare everything here.')||root.html.includes('studio-editor-header'));
+  return{ui,root,records,calls,prompts,storage,feedback,get rich(){return editors.at(-1);},editors,setSaveError:value=>saveError=value,async images(ids=['image_one']){ui.open({imageIds:ids,source:'gallery'});await until(()=>records.size>0&&root.html.includes(ids[0]+'.png'));return [...records.values()].at(-1);}};
 }
+
+test('Studio reports manual save confirmation and failures while automatic saves stay quiet',async t=>{
+  let hold=false,release;
+  const f=await setup(t,{beforeSave:async()=>{if(hold){hold=false;await new Promise(resolve=>{release=resolve;});}}}),draft=await f.images();
+  f.root.input('title','Quiet automatic save');await until(()=>f.records.get(draft.id).revision===2);assert.deepEqual(f.feedback,[]);
+  hold=true;f.root.input('title','Manual confirmed save');f.root.click('save');await until(()=>release);assert.deepEqual(f.feedback,[]);
+  release();await until(()=>f.feedback.length===1);assert.deepEqual(f.feedback,[{message:'Saved locally',kind:'success'}]);
+  f.setSaveError(true);f.root.input('title','Keep the failed edit');f.root.click('save');await until(()=>f.feedback.length===2);
+  assert.deepEqual(f.feedback[1],{message:'Injected local save failure',kind:'error'});assert.equal(f.records.get(draft.id).title,'Manual confirmed save');
+  f.setSaveError(false);f.root.click('save');await until(()=>f.feedback.length===3);assert.equal(f.feedback[2].kind,'success');assert.equal(f.records.get(draft.id).title,'Keep the failed edit');
+});
+
+test('Studio manual save completion after navigation keeps durable edits without a stale popup',async t=>{
+  let release;
+  const f=await setup(t,{beforeSave:async()=>{await new Promise(resolve=>{release=resolve;});}}),draft=await f.images();
+  f.root.input('title','Saved while leaving Studio');f.root.click('save');await until(()=>release);const leaving=f.ui.unmount();release();await leaving;await delay(10);
+  assert.deepEqual(f.feedback,[]);assert.equal(f.records.get(draft.id).title,'Saved while leaving Studio');
+});
 
 test('Studio generation JSON survives resource redraw, validation errors and workspace unmount',async t=>{
   const f=await setup(t),draft=await f.images();
@@ -219,8 +242,42 @@ test('resource search adds the selected named version to the image and excludes 
 });
 
 test('Studio layout class is removed when leaving and restored only when mounted again',async t=>{
- const f=await setup(t),original=globalThis.document,classes=new Set();globalThis.document={body:{classList:{add:name=>classes.add(name),remove:name=>classes.delete(name)}}};t.after(()=>{globalThis.document=original;});
- f.ui.unmount();assert.ok(!classes.has('studio-page'));f.ui.mount(f.root);assert.ok(classes.has('studio-page'));f.ui.unmount();assert.ok(!classes.has('studio-page'));
+ const f=await setup(t),original=globalThis.document,classes=new Set();globalThis.document={body:{classList:{add:(...names)=>names.forEach(name=>classes.add(name)),remove:(...names)=>names.forEach(name=>classes.delete(name))}}};t.after(()=>{globalThis.document=original;});
+ f.ui.unmount();assert.ok(!classes.has('studio-page'));f.ui.mount(f.root);assert.ok(classes.has('studio-page'));assert.ok(classes.has('civitai-workbench-page'));f.ui.unmount();assert.ok(!classes.has('studio-page'));assert.ok(!classes.has('civitai-workbench-page'));
+});
+
+test('Studio regions collapse without saving or replacing unfinished image metadata',async t=>{
+ const f=await setup(t);await f.images(['image_one','image_two']);
+ const raw=f.root.querySelector('[data-s-meta]');raw.value='{"seed":';f.root.metadata(raw.value);
+ const writes=f.calls.filter(call=>call.method==='POST').length;
+ const drafts=f.root.querySelector('[data-civitai-region-key="studio-drafts"]'),tools=f.root.querySelector('[data-civitai-region-key="studio-tools"]');
+ f.root.emit('click',drafts.querySelector('[data-civitai-region-toggle]'));
+ f.root.emit('click',tools.querySelector('[data-civitai-region-toggle]'));
+ assert.equal(drafts.getAttribute('data-civitai-region-collapsed'),'true');assert.equal(tools.getAttribute('data-civitai-region-collapsed'),'true');
+ assert.equal(drafts.querySelector('.civitai-region-label').textContent,'Local drafts');assert.equal(tools.querySelector('.civitai-region-label').textContent,'Images');
+ assert.equal(f.root.querySelector('[data-s-meta]'),raw);assert.equal(raw.value,'{"seed":');
+ assert.equal(f.calls.filter(call=>call.method==='POST').length,writes);assert.ok(!f.calls.some(call=>/submit|upload/.test(call.route)));
+ f.root.click('open-drafts');await until(()=>f.root.querySelector('[data-s-dialog="draftsOpen"]')?.open);
+ assert.equal(f.root.querySelector('[data-civitai-region-key="studio-drafts"]').getAttribute('data-civitai-region-collapsed'),'true');
+ assert.equal(f.root.querySelector('[data-civitai-region-key="studio-tools"]').getAttribute('data-civitai-region-collapsed'),'true');assert.equal(f.root.metadataValue(),'{"seed":');
+ f.root.metadata('{"seed":42}');
+});
+
+test('persistent Studio draft search keeps the article editor and search focus',async t=>{
+ const draft={...savedDraft(),category:{id:9,name:'tutorial'}},other={...savedDraft('draft_two'),title:'Another article'},storage=new Map([['awiw.studio.last.v1',JSON.stringify({id:draft.id,kind:'article'})]]),f=await setup(t,{records:new Map([[draft.id,draft],[other.id,other]]),storage,cachedCategories:[draft.category]});
+ const editor=f.rich,search=f.root.querySelector('[data-s-nav-draft-search]');editor.emitChange('Retained writing');
+ search.value='Saved';search.focus();search.setSelectionRange(5,5);const writes=f.calls.filter(call=>call.method==='POST').length;f.root.emit('input',search);
+ const next=f.root.querySelector('[data-s-nav-draft-search]');assert.equal(next.value,'Saved');assert.equal(globalThis.document.activeElement,next);assert.equal(next.selectionStart,5);
+ assert.equal(f.rich,editor);assert.equal(editor.content,'Retained writing');assert.equal(f.root.querySelector('[data-s-dialog="draftsOpen"]'),null);assert.equal(f.root.querySelector('.studio-draft-navigation').querySelectorAll('.studio-draft-link').length,1);
+ assert.equal(f.calls.filter(call=>call.method==='POST').length,writes);assert.ok(!f.calls.some(call=>/submit|upload/.test(call.route)));
+});
+
+test('submitted Studio images stay read-only while their region controls remain usable',async t=>{
+ const image={galleryId:'image_one',name:'one.png',width:10,height:20,size:20,positive:'Saved prompt',negative:'',hideMeta:false,resources:[],references:[],meta:{seed:4}},draft={...savedDraft(),kind:'images',state:'submitted',remote:{id:123},images:[image]},storage=new Map([['awiw.studio.last.v1',JSON.stringify({id:draft.id,kind:draft.kind})]]),f=await setup(t,{records:new Map([[draft.id,draft]]),storage});
+ assert.equal(f.root.querySelector('[data-s-field="image.positive"]').matches(':disabled'),true);
+ assert.equal(f.root.querySelector('[data-s-action="pick"]').disabled,true);assert.equal(f.root.querySelector('[data-s-action="review"]').disabled,true);
+ const tools=f.root.querySelector('[data-civitai-region-key="studio-tools"]'),toggle=tools.querySelector('[data-civitai-region-toggle]');assert.equal(toggle.closest('fieldset[disabled]'),null);f.root.emit('click',toggle);
+ assert.equal(tools.getAttribute('data-civitai-region-collapsed'),'true');assert.equal(f.calls.filter(call=>call.method==='POST').length,0);
 });
 
 test('image list and editing panes preserve separate positions while selecting a new image resets only its details',async t=>{
@@ -259,7 +316,7 @@ test('article cover selects exactly one image without editing the body, and can 
 
 test('body image insertion reuses an attached image without changing the cover or staging it again',async t=>{
  const image={galleryId:'image_one',name:'one.png',width:10,height:10,size:20,positive:'',negative:'',hideMeta:false,resources:[],references:[],meta:{}},draft={...savedDraft(),coverId:'image_one',images:[image]},storage=new Map([['awiw.studio.last.v1',JSON.stringify({id:draft.id,kind:'article'})]]),f=await setup(t,{records:new Map([[draft.id,draft]]),storage,galleryResult:{items:[{id:'image_one',file:'one.png',thumbnailUrl:'/thumb-one'}],total:1}});
- const editor=f.rich;f.root.click('pick-body');await until(()=>f.root.html.includes('Insert body images'));
+ const editor=f.rich;f.root.click('pick-body');await until(()=>f.root.querySelector('[data-s-pick="image_one"]'));
  const el=f.root.querySelector('[data-s-pick="image_one"]');assert.equal(el.disabled,false);el.checked=true;f.root.emit('change',el);f.root.click('add-picked');await until(()=>editor.content.includes('gallery:image_one'));await f.ui.flush();
  assert.equal(f.rich,editor);assert.equal(f.records.get(draft.id).coverId,'image_one');assert.equal(f.records.get(draft.id).images.length,1);assert.ok(!f.calls.some(call=>call.method==='POST'&&call.route.endsWith('/images')));
 });
@@ -414,4 +471,84 @@ test('local writing templates are previewed first and applied only by an explici
  assert.equal(f.rich.content,'Saved body');assert.equal(f.records.get(draft.id).revision,1);assert.match(f.root.html,/Local writing templates/);
  f.root.click('template-apply');assert.equal(f.rich.content,'Saved body');globalThis.confirm=()=>true;f.root.click('template-apply');await until(()=>f.rich.content===template.content);
  f.root.click('save');await until(()=>f.records.get(draft.id).revision===2);assert.equal(f.records.get(draft.id).coverId,'keep-cover');assert.deepEqual(f.records.get(draft.id).category,draft.category);assert.equal(f.records.get(draft.id).content,template.content);
+});
+
+
+test('optional Studio category and template failures do not prevent restoring a saved draft',async t=>{
+ const draft=savedDraft(),storage=new Map([['awiw.studio.last.v1',JSON.stringify({id:draft.id,kind:draft.kind})]]);let fail=true;
+ const f=await setup(t,{records:new Map([[draft.id,draft]]),storage,beforeRequest:({route,method})=>{if(fail&&method==='GET'&&['/categories','/templates'].includes(route))return Response.json({error:{message:'Optional library unavailable'}},{status:503});}});
+ assert.equal(f.rich.content,'Saved body');assert.match(f.root.html,/Optional library unavailable/);assert.ok(!f.root.html.includes('data-s-action="retry-library"'));
+ fail=false;f.root.click('templates');await until(()=>!f.root.html.includes('Optional library unavailable'));
+ assert.equal(f.rich.content,'Saved body');assert.equal(f.records.get(draft.id).revision,1);
+});
+
+test('a failed Studio draft list exposes a real retry that restores the selected local draft',async t=>{
+ const draft=savedDraft(),storage=new Map([['awiw.studio.last.v1',JSON.stringify({id:draft.id,kind:draft.kind})]]);let fail=true;
+ const f=await setup(t,{records:new Map([[draft.id,draft]]),storage,beforeRequest:({route,method})=>{if(fail&&method==='GET'&&route==='/drafts')return Response.json({error:{message:'Draft library offline'}},{status:503});}});
+ assert.match(f.root.html,/Draft library offline/);assert.ok(f.root.querySelector('[data-s-action="retry-library"]'));
+ fail=false;f.root.click('retry-library');await until(()=>f.root.html.includes('studio-editor-header'));
+ assert.equal(f.rich.content,'Saved body');assert.ok(!f.root.html.includes('Draft library offline'));assert.equal(f.records.size,1);
+});
+
+test('a delayed saved-draft restore cannot replace a new draft created while it loads',async t=>{
+ const draft=savedDraft(),gate=deferred(),storage=new Map([['awiw.studio.last.v1',JSON.stringify({id:draft.id,kind:draft.kind})]]);
+ const f=await setup(t,{skipInitialWait:true,records:new Map([[draft.id,draft]]),storage,beforeRequest:async({route,method})=>{if(method==='GET'&&route==='/drafts/'+draft.id)await gate.promise;}});
+ await until(()=>f.calls.some(c=>c.method==='GET'&&c.route==='/drafts/'+draft.id));f.root.click('new');await until(()=>f.records.size===2&&f.root.html.includes('studio-editor-header'));
+ const created=[...f.records.values()].at(-1);f.root.input('title','My new draft');gate.resolve();await delay(30);
+ assert.equal(f.root.querySelector('.studio-editor-scroll').dataset.sDraft,created.id);await f.ui.flush();assert.equal(f.records.get(created.id).title,'My new draft');assert.equal(f.records.get(draft.id).title,'Saved article');
+});
+
+test('a delayed revision refresh cannot replace writing started in the open Studio draft',async t=>{
+ const draft=savedDraft(),gate=deferred(),storage=new Map([['awiw.studio.last.v1',JSON.stringify({id:draft.id,kind:draft.kind})]]);let gateRefresh=false,entered=false;
+ const f=await setup(t,{records:new Map([[draft.id,draft]]),storage,beforeRequest:async({route,method})=>{if(gateRefresh&&method==='GET'&&route==='/drafts/'+draft.id){entered=true;await gate.promise;}}});
+ await f.ui.unmount();f.records.set(draft.id,{...draft,revision:2,content:'Newer saved text'});gateRefresh=true;f.ui.mount(f.root);await until(()=>entered);
+ f.rich.emitChange('Writing begun while revision refresh waits');gate.resolve();await delay(30);
+ assert.equal(f.rich.content,'Writing begun while revision refresh waits');assert.equal(f.records.get(draft.id).content,'Newer saved text');assert.ok(f.storage.has('awiw.studio.recovery.v1.'+draft.id));
+});
+
+test('Studio Gallery search cancels and ignores an older result after the next search finishes',async t=>{
+ const old=deferred();let oldSignal;
+ const f=await setup(t,{beforeRequest:async({route,options})=>{if(route.startsWith('/api/gallery/images?')){const query=new URL('http://local'+route).searchParams.get('q');if(!query){oldSignal=options.signal;await old.promise;return Response.json({items:[{id:'old',file:'old.png'}],total:1});}return Response.json({items:[{id:'new',file:'new.png'}],total:1});}}});await f.images();
+ f.root.click('pick');await until(()=>oldSignal);globalThis.FormData=class{constructor(target){this.target=target;}get(){return this.target.query;}};
+ f.root.emit('submit',{query:'new',hasAttribute:key=>key==='data-s-gallery-search'});await until(()=>f.root.querySelector('[data-s-pick="new"]'));assert.equal(oldSignal.aborted,true);
+ old.resolve();await delay(30);assert.ok(f.root.querySelector('[data-s-pick="new"]'));assert.equal(f.root.querySelector('[data-s-pick="old"]'),null);
+});
+
+test('closing Studio Gallery invalidates a delayed failure and reopening can recover',async t=>{
+ const gate=deferred();let entered=false,signal;
+ const f=await setup(t,{galleryResult:{items:[{id:'next',file:'next.png'}],total:1},beforeRequest:async({route,options})=>{if(route.startsWith('/api/gallery/images?')&&!entered){entered=true;signal=options.signal;await gate.promise;return Response.json({error:{message:'Old Gallery error'}},{status:503});}}});await f.images();
+ f.root.click('pick');await until(()=>entered);f.root.click('close-picker');assert.equal(signal.aborted,true);gate.resolve();await delay(30);assert.ok(!f.root.html.includes('Old Gallery error'));assert.equal(f.root.querySelector('[data-s-dialog="picker"]'),null);
+ f.root.click('pick');await until(()=>f.root.querySelector('[data-s-pick="next"]'));assert.ok(!f.root.html.includes('Old Gallery error'));
+});
+
+test('Studio Gallery lookup failures keep the picker open and its retry fetches images',async t=>{
+ let fail=true;const f=await setup(t,{galleryResult:{items:[{id:'ready',file:'ready.png'}],total:1},beforeRequest:({route})=>{if(fail&&route.startsWith('/api/gallery/images?'))return Response.json({error:{message:'Gallery index unavailable'}},{status:503});}});await f.images();
+ f.root.click('pick');await until(()=>f.root.html.includes('Gallery index unavailable'));assert.ok(f.root.querySelector('[data-s-action="gallery-retry"]'));assert.ok(!f.root.html.includes('No indexed Gallery images'));
+ fail=false;f.root.click('gallery-retry');await until(()=>f.root.querySelector('[data-s-pick="ready"]'));assert.ok(!f.root.html.includes('Gallery index unavailable'));
+});
+
+test('an imported file read cannot replace a different Studio draft selected while reading',async t=>{
+ const other={...savedDraft('draft_other'),content:'Other draft body'},gate=deferred(),f=await setup(t,{records:new Map([[other.id,other]])});await f.images();
+ f.root.emit('change',{dataset:{},files:[{size:100,text:()=>gate.promise}],hasAttribute:key=>key==='data-s-import'});f.root.click('draft',other.id);await until(()=>f.rich?.content==='Other draft body');
+ gate.resolve(JSON.stringify({kind:'article',content:'Imported late'}));await delay(30);
+ assert.equal(f.rich.content,'Other draft body');assert.ok(!f.calls.some(c=>c.route==='/import'));assert.equal(f.records.size,2);
+});
+
+test('an attachment file read cannot attach to a different Studio draft selected while reading',async t=>{
+ const original=globalThis.FileReader,readers=[];globalThis.FileReader=class{constructor(){readers.push(this);}readAsDataURL(){}};t.after(()=>{globalThis.FileReader=original;});
+ const first=savedDraft(),second={...savedDraft('draft_2'),content:'Second article'},storage=new Map([['awiw.studio.last.v1',JSON.stringify({id:first.id,kind:first.kind})]]),f=await setup(t,{records:new Map([[first.id,first],[second.id,second]]),storage});
+ f.root.emit('change',{dataset:{},files:[{name:'notes.txt',size:100}],hasAttribute:key=>key==='data-s-attachment'});await until(()=>readers.length===1);f.root.click('draft',second.id);await until(()=>f.rich.content==='Second article');
+ readers[0].result='data:text/plain;base64,SGk=';readers[0].onload();await delay(30);
+ assert.equal(f.rich.content,'Second article');assert.ok(!f.calls.some(c=>c.route.endsWith('/attachments')));assert.deepEqual(f.records.get(second.id).attachments,[]);
+});
+
+
+test('Studio attachment staging saves edits made while reading before accepting the server snapshot',async t=>{
+ const original=globalThis.FileReader,readers=[];globalThis.FileReader=class{constructor(){readers.push(this);}readAsDataURL(){}};t.after(()=>{globalThis.FileReader=original;});
+ const draft=savedDraft(),storage=new Map([['awiw.studio.last.v1',JSON.stringify({id:draft.id,kind:draft.kind})]]),f=await setup(t,{records:new Map([[draft.id,draft]]),storage});
+ f.root.emit('change',{dataset:{},files:[{name:'notes.txt',size:100}],hasAttribute:key=>key==='data-s-attachment'});await until(()=>readers.length===1);f.rich.emitChange('Written while the selected file loads');
+ readers[0].result='data:text/plain;base64,SGk=';readers[0].onload();await until(()=>f.records.get(draft.id).attachments.length===1);
+ assert.equal(f.records.get(draft.id).content,'Written while the selected file loads');assert.equal(f.rich.content,'Written while the selected file loads');
+ assert.deepEqual(f.calls.filter(c=>c.method==='POST'&&c.route.startsWith('/drafts/'+draft.id)).map(c=>[c.route,c.body.revision]),[['/drafts/'+draft.id,1],['/drafts/'+draft.id+'/attachments',2]]);
+ assert.ok(!f.calls.some(c=>/submit|upload/.test(c.route)));
 });

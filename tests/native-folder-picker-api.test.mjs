@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -10,7 +11,7 @@ async function fixture(t,pick) {
   const dir=await mkdtemp(join(tmpdir(),'awiw-folder-picker-api-'));
   let closed=false;
   const app=await createApp({dataDir:dir,nativeFolderPicker:{pick,close:async()=>{closed=true;}}});
-  await new Promise(done=>app.server.listen(0,'127.0.0.1',done));
+  await listenForFetch(app.server);
   const url='http://127.0.0.1:'+app.server.address().port+'/api/directories/pick';
   t.after(async()=>{await app.close();assert.equal(closed,true);assert.ok(resolve(dir).startsWith(resolve(tmpdir())+sep));await rm(dir,{recursive:true,force:true});});
   return {url,headers:{'Content-Type':'application/json','X-AWIW-Request':'1'}};

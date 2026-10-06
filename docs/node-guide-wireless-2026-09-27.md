@@ -34,7 +34,7 @@ Images appear first with bilingual example captions and a keyboard-accessible en
 Capture validation:
 
 - Every path in `src/comfy-node-guide-images.js` resolves to a nonempty file under `public/assets/node-guide/`: **21/21**, totaling **854,696 bytes**.
-- The main capture session visually checked the corrected crops in `.tmp/node-guide-captures/contact-sheet.png`.
+- The main capture session visually checked the corrected crops in `.development/legacy/tmp/node-guide-captures/contact-sheet.png`.
 - `node --test tests/comfy-node-guide-ui.test.mjs tests/comfy-node-guide-data.test.mjs`: **24 passed**, covering image fallback, approved local paths, bilingual captions, enlargement/escape/focus cleanup, and the existing guide behavior.
 
 - Deployed validation: live port 4173 showed the actual Model Studio image and connection rules; enlargement, Escape, and focus restoration passed. Proof: [Actual guide](node-guide-actual-2026-09-27.png).

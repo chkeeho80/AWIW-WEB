@@ -107,6 +107,47 @@ test('script limits allow 8 characters, 60 short lines, and 12000 spoken charact
   const extraText = structuredClone(base); extraText.lines[0].text += 'x'; bad(() => normalizeRadioScript(extraText));
 });
 
+test('optional cast roles, scene notes and line delivery stay separate from spoken text', () => {
+  const settings=settingsFixture();
+  settings.cast[0].role='narrator';settings.cast[1].role='character';
+  Object.assign(settings.lines[0],{note:'  민지가 봉투를 집어 든다.  ',instruct:'  A brief, curious question.  '});
+  Object.assign(settings.lines[1],{note:'',instruct:''});
+  const before=structuredClone(settings),script=normalizeRadioScript(settings);
+  assert.equal(script.cast[0].role,'narrator');assert.equal(script.cast[1].role,'character');
+  assert.deepEqual(script.lines[0],{...settings.lines[0],note:'민지가 봉투를 집어 든다.',instruct:'A brief, curious question.'});
+  assert.equal(script.lines[0].text,settings.lines[0].text);assert.deepEqual(settings,before);
+  assert.deepEqual(script.lines[1],settings.lines[1],'explicit empty optional fields stay explicit');
+  const legacy=normalizeRadioScript(settingsFixture());
+  assert.equal(Object.hasOwn(legacy.cast[0],'role'),false);
+  assert.equal(Object.hasOwn(legacy.lines[0],'note'),false);assert.equal(Object.hasOwn(legacy.lines[0],'instruct'),false);
+  for(const value of [null,false,0,{},[],undefined,'', 'voiceover']){
+    const badRole=settingsFixture();badRole.cast[0].role=value;bad(()=>normalizeRadioScript(badRole));
+  }
+  for(const [key,max]of [['note',500],['instruct',250]]){
+    const atLimit=settingsFixture();atLimit.lines[0][key]='x'.repeat(max);assert.equal(normalizeRadioScript(atLimit).lines[0][key].length,max);
+    for(const value of [null,false,0,{},[],undefined,'\0','\x01','x'.repeat(max+1)]){
+      const invalid=settingsFixture();invalid.lines[0][key]=value;bad(()=>normalizeRadioScript(invalid));
+    }
+  }
+});
+
+test('speech compilation excludes scene notes and role labels while its recipe retains them', () => {
+  const settings=settingsFixture();settings.cast[0].role='narrator';settings.cast[1].role='character';
+  Object.assign(settings.lines[0],{note:'Do not say this scene description.',instruct:'Speak this line gently.'});
+  const result=compile(settings),speech=entry(result,'AWIWRadioSpeech')[1],payload=JSON.parse(speech.inputs.script_json);
+  assert.deepEqual(payload.cast,settings.cast.map(({role,...member})=>member));
+  assert.deepEqual(payload.lines,settings.lines.map(({note,...line})=>line));
+  assert.equal(Object.hasOwn(payload.lines[0],'note'),false);assert.equal(Object.hasOwn(payload.cast[0],'role'),false);
+  assert.equal(payload.lines[0].text,settings.lines[0].text);assert.equal(payload.lines[0].instruct,settings.lines[0].instruct);
+  assert.deepEqual(result.settings,settings);assert.deepEqual(result.graph.extra.awiw_composer.settings,settings);
+  const memoOnly=structuredClone(settings);memoOnly.lines[0].note='A revised scene description.';memoOnly.cast[0].role='character';
+  assert.equal(entry(compile(memoOnly),'AWIWRadioSpeech')[1].inputs.script_json,speech.inputs.script_json,'nonspoken metadata does not change the speech node input/cache');
+  const largest=settingsFixture();
+  largest.cast=Array.from({length:8},(_,i)=>({id:'cast'+i,name:'Name '+i,speaker:'sohee',instruct:'c'.repeat(500),role:'character'}));
+  largest.lines=Array.from({length:60},(_,i)=>({id:'line'+i,castId:'cast'+i%8,text:'x'.repeat(200),pause:0,note:'n'.repeat(500),instruct:'i'.repeat(250)}));
+  assert.ok(entry(compile(largest),'AWIWRadioSpeech')[1].inputs.script_json.length<64000);
+});
+
 test('voice-only compile submits ordered dialogue and archives an independent generation recipe', () => {
   const schemas = schemasFixture(), settings = settingsFixture(), before = structuredClone({ schemas, settings });
   const result = compile(settings, schemas), [speechId, speech] = entry(result, 'AWIWRadioSpeech'), [, saver] = entry(result, 'SaveAudioAdvanced');

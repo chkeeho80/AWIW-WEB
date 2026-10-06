@@ -32,4 +32,4 @@ JPG의 AutoV2처럼 짧은 해시가 하나의 Civitai 파일을 식별하고, �
 
 전체 자동 검증은 714개 중 **713개 통과, 실패 0개, 환경상 건너뜀 1개**다. 서버 적용 후 전체 41,637개 이미지의 관계 색인은 백그라운드에서 갱신하며, 메타데이터와 썸네일 준비 완료 상태는 그대로 유지한다.
 
-검증 과정에서 원본 이미지나 모델 파일은 수정하지 않는다. 전체 실행 기록은 `.test-data/gallery-filename-matching-full-suite.log`에 둔다.
+검증 과정에서 원본 이미지나 모델 파일은 수정하지 않는다. 전체 실행 기록은 `.development/legacy/test-data/gallery-filename-matching-full-suite.log`에 둔다.

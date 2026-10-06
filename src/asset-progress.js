@@ -140,7 +140,9 @@ function meter(label, completed, total, { failed = 0, skipped = 0, discovering =
 }
 function phaseLabel(p) { return localIsFinished(p) ? tr('completed') : p.status === 'paused' ? tr('phasePaused') : p.status === 'error' ? tr('phaseError') : p.status === 'complete' || p.phase === 'complete' ? tr('completed') : tr(p.phase); }
 function stages(p) {
-  return meter(tr(p.phase === 'discovering' ? 'discovering' : 'indexingLabel'), p.phase === 'discovering' ? p.discovered : p.indexed, p.phase === 'discovering' ? null : p.total, { discovering: p.phase === 'discovering', active: p.status === 'running' }) + localStages.filter(key => p[key]).map(key => meter(tr(key), p[key].completed, p[key].total, { failed: p[key].failed, skipped: p[key].skipped, active: p.status === 'running' && (p.phase === 'preparing' || p[key].total === null) })).join('');
+  const scopedPreparation = ['image', 'video', 'audio'].includes(p.mediaType) && p.scanScope !== 'shared';
+  const index = scopedPreparation ? '' : meter(tr(p.phase === 'discovering' ? 'discovering' : 'indexingLabel'), p.phase === 'discovering' ? p.discovered : p.indexed, p.phase === 'discovering' ? null : p.total, { discovering: p.phase === 'discovering', active: p.status === 'running' });
+  return index + localStages.filter(key => p[key]).map(key => meter(tr(key), p[key].completed, p[key].total, { failed: p[key].failed, skipped: p[key].skipped, active: p.status === 'running' && (p.phase === 'preparing' || p[key].total === null) })).join('');
 }
 function renderLocalSourceProgress(source, { compact = false } = {}) {
   const p = sourceProgress(source); if (!p) return '';
@@ -149,7 +151,7 @@ function renderLocalSourceProgress(source, { compact = false } = {}) {
   if (duration) facts.push(tr('elapsed', { time: duration < 60 ? duration + 's' : Math.floor(duration / 60) + 'm ' + duration % 60 + 's' }));
   return `<section class="asset-progress-source ${compact ? 'compact' : ''}" data-progress-source="${esc(source.id || source.sourceId || '')}" data-progress-status="${esc(p.status)}" aria-label="${esc(source.name || '')}"><div class="asset-progress-source-heading"><strong>${esc(phaseLabel(p))}</strong>${source.name ? `<span>${esc(source.name)}</span>` : ''}</div><div class="asset-progress-stages">${stages(p)}</div>${facts.length ? `<p class="asset-progress-facts">${facts.map(esc).join(' · ')}</p>` : ''}${!compact && p.current ? `<p class="asset-progress-current" title="${esc(p.current)}"><span>${esc(tr('current'))}</span> ${esc(p.current)}</p>` : ''}${p.error ? `<p class="asset-progress-error">${esc(p.error)}</p>` : ''}</section>`;
 }
-function renderLocalAssetProgress(sources, { actions = '', localDismissed = false, dismissLocalAction = '' } = {}) {
+function renderLocalAssetProgress(sources, { actions = '', localDismissed = false, dismissLocalAction = '', localHelp = '' } = {}) {
   const contributors = sources.map(source => ({ source, progress: sourceProgress(source) })).filter(({ progress }) => progress);
   const entries = contributors.filter(({ progress }) => ['running', 'paused', 'error'].includes(progress.status) || progress.status === 'complete' && localHasIssues(progress));
   if (!entries.length) return '';
@@ -157,10 +159,12 @@ function renderLocalAssetProgress(sources, { actions = '', localDismissed = fals
   if (finished && localDismissed) return '';
   const running = entries.filter(({ progress }) => progress.status === 'running'), active = finished ? contributors : running.length ? running : entries, progress = active.map(item => item.progress);
   const sum = key => progress.reduce((n, p) => n + number(p[key]), 0), aggregate = { status: finished ? 'complete' : running.length ? 'running' : progress.some(p => p.status === 'error') ? 'error' : 'paused', phase: finished ? 'complete' : progress.some(p => p.phase === 'discovering') ? 'discovering' : progress.some(p => p.phase === 'indexing') ? 'indexing' : 'preparing', discovered: sum('discovered'), indexed: sum('indexed'), total: progress.some(p => p.total === null) ? null : sum('total') };
+  aggregate.mediaType = progress.every(p => p.mediaType === progress[0].mediaType) ? progress[0].mediaType : undefined;
+  aggregate.scanScope = progress.some(p => p.scanScope === 'shared') ? 'shared' : undefined;
   for (const key of localStages) { const present = progress.filter(p => p[key]); aggregate[key] = present.length ? { completed: present.reduce((n, p) => n + p[key].completed, 0), total: present.some(p => p[key].total === null) ? null : present.reduce((n, p) => n + p[key].total, 0), failed: present.reduce((n, p) => n + p[key].failed, 0), skipped: present.reduce((n, p) => n + p[key].skipped, 0) } : null; }
   const label = finished ? 'localFinished' : aggregate.status === 'running' ? 'running' : aggregate.status === 'error' ? 'attention' : 'paused';
   const controls = actions + (finished ? dismissLocalAction : '');
-  return `<section class="asset-progress-banner asset-progress-local-banner" aria-label="${esc(tr(label))}"><div class="asset-progress-heading"><div><strong>${esc(tr(label))}</strong><span>${esc(tr('folders', { count: count(active.length) }))}</span></div>${controls ? `<div class="asset-progress-actions">${controls}</div>` : ''}</div><div class="asset-progress-stages">${stages(aggregate)}</div><p class="asset-progress-help">${esc(tr(finished ? 'localFinishedHelp' : 'help'))}</p></section>`;
+  return `<section class="asset-progress-banner asset-progress-local-banner" aria-label="${esc(tr(label))}"><div class="asset-progress-heading"><div><strong>${esc(tr(label))}</strong><span>${esc(tr('folders', { count: count(active.length) }))}</span></div>${controls ? `<div class="asset-progress-actions">${controls}</div>` : ''}</div><div class="asset-progress-stages">${stages(aggregate)}</div><p class="asset-progress-help">${esc(finished ? tr('localFinishedHelp') : localHelp || tr('help'))}</p></section>`;
 }
 
 function civitaiStatusLabel(p) {
@@ -190,8 +194,8 @@ export function renderCivitaiSourceProgress(source, { compact = false, showCurre
 export function renderSourceProgress(source, options = {}) {
   return renderLocalSourceProgress(source, options) + renderCivitaiSourceProgress(source, options);
 }
-export function renderAssetProgress(sources, { actions = '', localDismissed = false, dismissLocalAction = '', remoteDismissed = false, dismissRemoteAction = '' } = {}) {
-  const local = renderLocalAssetProgress(sources, { actions, localDismissed, dismissLocalAction });
+export function renderAssetProgress(sources, { actions = '', localDismissed = false, dismissLocalAction = '', localHelp = '', remoteDismissed = false, dismissRemoteAction = '' } = {}) {
+  const local = renderLocalAssetProgress(sources, { actions, localDismissed, dismissLocalAction, localHelp });
   const contributors = sources.map(source => ({ source, progress: civitaiSourceProgress(source) })).filter(({ progress }) => progress?.enabled && progress.status !== 'disabled');
   const entries = contributors.filter(({ progress }) => ['waiting', 'queued', 'running', 'paused', 'error'].includes(progress.status));
   if (!entries.length) return local;

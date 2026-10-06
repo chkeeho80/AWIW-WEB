@@ -142,9 +142,7 @@ function parseExecution(output) {
             : {},
         effectMean8bit: numeric("effect_mean_8bit"),
         effectChangedPercent: numeric("effect_changed_percent"),
-        actualSeed: Number.isFinite(Number(raw.actual_seed ?? raw.seed))
-            ? normalizedV3Seed(raw.actual_seed ?? raw.seed)
-            : null,
+        actualSeed: normalizedV3Seed(raw.actual_seed ?? raw.seed, null),
         seedSource: String(raw.seed_source ?? "local").trim().toLowerCase() === "linked"
             ? "linked"
             : "local",

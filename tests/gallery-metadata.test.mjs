@@ -93,6 +93,63 @@ test('custom text reconstruction fails closed for unknown operations, regex, cyc
   assert.equal(result.positive,'');assert.equal(result.negative,'blur, low detail');assert.equal(result.parameters.find(p=>p.label==='Steps').value,'16');
  }
 });
+
+test('unresolved conditioning never erases embedded generation parameters',()=>{
+ const graph=multiOutputGraph();graph.replace.class_type='UnrecognizedRewrite';
+ const result=normalizeGeneration({UserComment:'executed watercolor forest\nNegative prompt: blur, low detail\nSteps: 16, Seed: 12345',prompt:graph},{filename:'example_RAW_00001_.png'});
+ assert.equal(result.positive,'executed watercolor forest');assert.equal(result.negative,'blur, low detail');
+ assert.equal(result.promptGraph,graph);
+});
+
+function nativePromptGraph(inputs={}){
+ return {
+  encoder:{class_type:'Anythingwhatiwant_PromptEncoder',inputs:{positive_prompt:'a quiet lake',negative_prompt:'noise',negative_mode:'normal',...inputs}},
+  sampler:{class_type:'Anythingwhatiwant_SamplerStudio',inputs:{positive:['encoder',0],negative:['encoder',1],steps:8}},
+  decode:{class_type:'Anythingwhatiwant_VAEDecodeStudio',inputs:{samples:['sampler',0]}},
+  archive:{class_type:'Anythingwhatiwant_GenerationArchive',inputs:{images:['decode',0]}},
+ };
+}
+
+test('native PromptEncoder follows effective inputs and LoRA joins without guessing generated text',()=>{
+ const linked=nativePromptGraph({positive_in:['text',0],lora_prompt:', watercolor',generator_enabled:false});
+ linked.text={class_type:'PrimitiveStringMultiline',inputs:{value:'고요한 호수 🌲,'}};
+ assert.equal(normalizeGeneration({prompt:linked}).positive,'고요한 호수 🌲, watercolor');
+ const disabled=nativePromptGraph({lora_prompt:['unknown',0],lora_prompt_enabled:false});
+ disabled.unknown={class_type:'CustomPromptGenerator',inputs:{text:'stale preview'}};
+ assert.equal(normalizeGeneration({prompt:disabled}).positive,'a quiet lake');
+ disabled.encoder.inputs.lora_prompt_enabled=true;
+ assert.equal(normalizeGeneration({prompt:disabled}).positive,'');
+ disabled.encoder.inputs.positive_in=['unknown',0];disabled.encoder.inputs.lora_prompt_enabled=false;
+ assert.equal(normalizeGeneration({prompt:disabled}).positive,'');
+ const empty=nativePromptGraph({positive_in:'',negative_in:''});
+ assert.equal(normalizeGeneration({prompt:empty}).positive,'');assert.equal(normalizeGeneration({prompt:empty}).negative,'');
+ const zero=nativePromptGraph({negative_mode:'zero_out'});
+ assert.equal(normalizeGeneration({prompt:zero}).negative,'');
+ zero.sampler.inputs.negative=['encoder',3];
+ assert.equal(normalizeGeneration({prompt:zero}).negative,'noise','Explicit string output remains text even when conditioning is zeroed');
+});
+
+test('native runtime parameters retain effective prompts instead of authoring widgets and tags',()=>{
+ const graph=nativePromptGraph({positive_prompt:'authoring widget, <lora:style:1>',negative_prompt:'unused widget',negative_mode:'zero_out'});
+ const result=normalizeGeneration({UserComment:'executed generated lake\nSteps: 8, Seed: 42',prompt:graph,anythingwhatiwant_generation_archive:JSON.stringify({schema_version:1,fields:{positive_prompt:{value:'executed generated lake',status:'RESOLVED_OVERRIDE'}}})});
+ assert.equal(result.positive,'executed generated lake');assert.equal(result.negative,'');
+});
+
+test('cached native prompts recover from preserved text without replacing curated facts or mutating the cache',()=>{
+ const graph=nativePromptGraph({positive_in:['unknown',0],negative_mode:'zero_out'});
+ graph.unknown={class_type:'CustomPromptGenerator',inputs:{text:'stale preview'}};
+ const raw={prompt:JSON.stringify(graph),UserComment:'실제로 생성한 호수 🌲\nNegative prompt: noise\nSteps: 8, Seed: 42'};
+ const workflow={nodes:[{type:'Anythingwhatiwant_PromptEncoder'}]};
+ const cached={status:'available',metadataFormat:'comfy-api',source:'ComfyUI API graph',positive:'',negative:'curated negative',parameters:[{label:'Steps',value:'99'}],references:[],promptGraph:graph,workflow,raw};
+ const before=JSON.stringify(cached),fixed=normalizeCachedGeneration(cached);
+ assert.equal(fixed.positive,'실제로 생성한 호수 🌲');assert.equal(fixed.negative,'curated negative');
+ assert.equal(fixed.parameters.find(p=>p.label==='Steps').value,'99');
+ assert.equal(fixed.parameters.find(p=>p.label==='Seed').value,'42');
+ assert.equal(fixed.raw,raw);assert.equal(fixed.promptGraph,graph);assert.equal(fixed.workflow,workflow);
+ assert.equal(JSON.stringify(cached),before);assert.equal(normalizeCachedGeneration(fixed),fixed);
+ const curated={...cached,positive:'curated positive'};
+ assert.equal(normalizeCachedGeneration(curated).positive,'curated positive');
+});
 test('Unicode whole-word stripping and literal replacement preserve punctuation and dollar/backslash text',()=>{
  const graph=multiOutputGraph();graph.original.inputs.value='삭제 숲, 삭제하지마 caption';graph.strip.inputs.strings_to_remove='삭제';graph.replace.inputs.replacement_pairs='caption::$&\\literal';
  const result=normalizeGeneration({prompt:graph},{filename:'example_RAW_00001_.png'});

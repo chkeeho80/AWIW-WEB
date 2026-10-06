@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import {promises as fs} from 'node:fs';
 import path from 'node:path';
@@ -11,7 +12,7 @@ async function fixture(t,{provenanceFetch}={}){
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'awiw-asset-http-')),from=path.join(root,'from'),to=path.join(root,'to');await fs.mkdir(from);await fs.mkdir(to);await fs.mkdir(path.join(to,'empty'));await fs.writeFile(path.join(from,'sample.ckpt'),'model fixture');
  const external=[];const originalFetch=globalThis.fetch;globalThis.fetch=async url=>{external.push(String(url));throw new Error('External network forbidden in fixtures.');};let app;
  t.after(async()=>{try{await app?.close();}finally{globalThis.fetch=originalFetch;const relative=path.relative(path.resolve(os.tmpdir()),path.resolve(root));assert.ok(relative&&!relative.startsWith('..')&&!path.isAbsolute(relative)&&path.basename(root).startsWith('awiw-asset-http-'));await fs.rm(root,{recursive:true,force:true});}});
- app=await createApp({dataDir:path.join(root,'data'),civitaiOptions:{fetchImpl:globalThis.fetch},provenanceOptions:{fetchImpl:provenanceFetch||globalThis.fetch}});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+app.server.address().port;
+ app=await createApp({dataDir:path.join(root,'data'),civitaiOptions:{fetchImpl:globalThis.fetch},provenanceOptions:{fetchImpl:provenanceFetch||globalThis.fetch}});await listenForFetch(app.server);const base='http://127.0.0.1:'+app.server.address().port;
  const source=await app.library.addSource(from),destination=await app.library.addSource(to);for(const s of [source,destination]){await app.modelActions.handle({method:'PUT',path:'/api/model-actions/watch',body:{sourceId:s.id,enabled:false}});await app.library.scanSource(s.id);for(let i=0;i<500&&app.library.listSources().find(x=>x.id===s.id).status==='scanning';i++)await delay(5);}
  const item=app.library.listModels().items[0];const request=async(route,body,guard=true,method=body===undefined?'GET':'POST')=>{const r=await originalFetch(base+route,{method,headers:{...(method!=='GET'?{'Content-Type':'application/json',...(guard?{'X-AWIW-Request':'1'}:{})}:{})},...(method!=='GET'?{body:JSON.stringify(body)}:{})});return{status:r.status,data:await r.json()};};return{app,request,raw:(route,options)=>originalFetch(base+route,options),root,source,destination,item,external};
 }

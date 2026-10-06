@@ -29,11 +29,13 @@ export async function createComfyVideoSources({ directory, getEnvironment, reque
       url: `/api/comfy/environments/${encodeURIComponent(environmentId)}/video/sources/${asset.id}/file` };
   }
   function get(environmentId, sourceId) {
-    getEnvironment(environmentId);
     return dto(environmentId, assets.get(environmentId, sourceId, 'source'));
   }
+  // Local assistants read only verified, environment-owned starting images.
+  function read(environmentId, sourceId) {
+    return run(() => assets.read(environmentId, sourceId, 'source'));
+  }
   async function source(environmentId, body) {
-    getEnvironment(environmentId);
     if (!plain(body) || [body.dataUrl, body.assetId, body.promptId, body.sourceId].filter(Boolean).length !== 1
       || Object.keys(body).some(key => !['dataUrl', 'name', 'assetId', 'promptId', 'fileIndex', 'sourceId'].includes(key))) {
       throw fail(400, 'Choose one uploaded image, Gallery image or generated image.');
@@ -54,7 +56,7 @@ export async function createComfyVideoSources({ directory, getEnvironment, reque
     const saved = await assets.source(environmentId, buffer, { name });
     return dto(environmentId, saved);
   }
-  async function upload(environmentId, sourceId) {
+  async function upload(environmentId, sourceId, { beforeMutation } = {}) {
     const environment = getEnvironment(environmentId);
     const original = await assets.read(environmentId, sourceId, 'source');
     if (original.buffer.length > EDIT_MAX_BYTES) throw fail(413, 'The normalized starting image is too large.');
@@ -62,18 +64,27 @@ export async function createComfyVideoSources({ directory, getEnvironment, reque
     const formData = new FormData();
     formData.set('image', new Blob([original.buffer], { type: 'image/png' }), name);
     formData.set('type', 'input'); formData.set('subfolder', subfolder); formData.set('overwrite', 'false');
+    await beforeMutation?.();
     const result = await request(environment, 'upload/image', { method: 'POST', formData });
     if (result?.name !== name || result?.subfolder !== subfolder || result?.type !== 'input') throw fail(502, 'ComfyUI did not confirm the starting image upload.');
     return `${subfolder}/${name}`;
   }
+  async function cloneSource(environmentId, sourceId, targetEnvironmentId) {
+    getEnvironment(targetEnvironmentId);
+    const original = await assets.read(environmentId, sourceId, 'source');
+    if (environmentId === targetEnvironmentId) return dto(environmentId, original);
+    // Preserve the authored source and copy only verified AWIW-owned bytes.
+    // Uploading into the selected engine remains a separate guarded operation.
+    return dto(targetEnvironmentId, await assets.source(targetEnvironmentId, original.buffer, { name: original.name }));
+  }
   async function handle({ method, path, body = {} }) {
     const route = path.match(/^\/api\/comfy\/environments\/([^/]+)\/video\/sources(?:\/([^/]+)\/(file))?$/);
     if (!route) return null;
-    const [, environmentId, id, file] = route; getEnvironment(environmentId);
+    const [, environmentId, id, file] = route;
     if (method === 'POST' && !id) return { status: 201, data: await run(() => source(environmentId, body)) };
     if (['GET', 'HEAD'].includes(method) && id && file) return run(async () => ({ file: await assets.open(environmentId, id, 'source') }));
     throw fail(405, 'This starting-image action does not support that method.');
   }
-  return { get, source: (id, body) => run(() => source(id, body)), upload: (id, sourceId) => run(() => upload(id, sourceId)), handle,
+  return { get, read, clone: (id, sourceId, target) => run(() => cloneSource(id, sourceId, target)), source: (id, body) => run(() => source(id, body)), upload: (id, sourceId, options) => run(() => upload(id, sourceId, options)), handle,
     close() { if (closing) return closing; closed = true; closing = Promise.allSettled([...pending]).then(() => assets.close()); return closing; } };
 }

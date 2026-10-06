@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compileEditWorkflow, compileSelectionWorkflow, inspectEditCapabilities } from '../backend/comfy-image-edit-workflow.mjs';
+import { compileEditWorkflow, compileSelectionWorkflow, compileStructureGuideWorkflow, inspectEditCapabilities } from '../backend/comfy-image-edit-workflow.mjs';
 import { validatePrompt } from '../backend/comfy-workflows.mjs';
 
 import { imageEditFixture as fixture, imageEditFiles as files } from './helpers/comfy-image-edit-fixture.mjs';
@@ -41,7 +41,11 @@ for (const legacyCombos of [true, false]) test(`installed capabilities and workf
   const inventory = fixture({ legacyCombos });
   const capabilities = inspectEditCapabilities(inventory);
   assert.deepEqual(capabilities.selection, { available: true, model: files.sam, reason: '' });
-  assert.deepEqual(capabilities.editing, { available: true, recipeId: 'qwen-image-2.1-edit', reason: '' });
+  assert.equal(capabilities.editing.available, true);
+  assert.equal(capabilities.editing.recipeId, 'qwen-image-2.1-edit');
+  assert.equal(capabilities.editing.engine, 'reference-edit');
+  assert.equal(capabilities.editing.reason, '');
+  assert.equal(capabilities.editing.nativeInpaint.available, false);
   assertGraphLinks(compileSelectionWorkflow({ ...selectionArgs(), ...inventory }));
   assertGraphLinks(compileEditWorkflow({ ...editArgs(), ...inventory }));
 });
@@ -133,6 +137,82 @@ test('remove receives a full 40-step edit by default while replacement and expli
   assert.equal(get(compileEditWorkflow({ ...args, operation: 'remove', steps: 28 }), 'KSampler').steps, 28);
 });
 
+for (const operation of ['modify', 'add', 'replace']) test(`${operation} uses the requested change and optional scene context in the reference editor`, () => {
+  const result = compileEditWorkflow({ ...editArgs(), operation, replacementPrompt: 'Make this area blue ceramic',
+    scenePrompt: 'A softly lit interior', referenceFile: 'awiw-edits/reference.png' });
+  assertGraphLinks(result);
+  assert.equal(result.settings.operation, operation);
+  assert.equal(result.settings.replacementPrompt, 'Make this area blue ceramic');
+  assert.equal(result.settings.scenePrompt, 'A softly lit interior');
+  assert.equal(result.settings.referenceFile, 'awiw-edits/reference.png');
+  const encoded = get(result, 'TextEncodeQwenImage21');
+  assert.equal(from(result, encoded['images.image_1']).inputs.image, editArgs().cropFile);
+  assert.equal(from(result, encoded['images.image_2']).inputs.image, 'awiw-edits/reference.png');
+  assert.equal(encoded['images.image_3'], undefined);
+  assert.equal(Object.values(result.prompt).some(node => node.class_type === 'MaskToImage'), false,
+    'the binary selection must not become a second VAE/vision reference');
+  const mask = find(result, 'LoadImageMask');
+  assert.deepEqual(get(result, 'ImageCompositeMasked').mask, [mask[0], 0]);
+  assert.deepEqual(Object.values(result.prompt).filter(node => Object.values(node.inputs).some(value => Array.isArray(value) && value[0] === mask[0])).map(node => node.class_type),
+    ['ImageCompositeMasked'], 'the physical selection mask only controls final compositing');
+  assert.match(encoded.prompt, /Make this area blue ceramic/);
+  assert.match(encoded.prompt, /A softly lit interior/);
+  assert.match(encoded.prompt, /<image2>/, 'the target photo has an explicit role in the instruction');
+  assert.doesNotMatch(encoded.prompt, /<image3>|selection mask|selected white area/i);
+  assert.match(encoded.prompt, /lighting|perspective|style/);
+  if (operation === 'modify') assert.doesNotMatch(encoded.prompt, /Replace the selected white area/,
+    'changing color, material or repairing an object must not always request replacing that object');
+});
+
+test('optional references are absent from ordinary reference edits and cannot enter a native Union graph', () => {
+  const ordinary = compileEditWorkflow({ ...editArgs(), operation: 'modify', replacementPrompt: 'Repair the fingers' });
+  assert.equal(ordinary.settings.referenceFile, undefined);
+  assert.equal(get(ordinary, 'TextEncodeQwenImage21')['images.image_3'], undefined);
+  assert.throws(() => compileEditWorkflow({ ...editArgs(), ...fixture({ nativeInpaint: true }),
+    operation: 'add', engine: 'native-inpaint', referenceFile: 'awiw-edits/reference.png' }),
+    { statusCode: 409, code: 'reference_unsupported' });
+  for (const referenceFile of ['../outside.png', 'C:/outside.png', 'https://example.com/ref.png'])
+    assert.throws(() => compileEditWorkflow({ ...editArgs(), referenceFile }), { code: 'invalid_file' });
+});
+
+test('desired-photo instructions locate a lower-right selection using crop-relative bounds', () => {
+  const selectionBounds = { x: 327, y: 429, width: 40, height: 30 }, args = { ...editArgs(), operation: 'add',
+    replacementPrompt: 'A blue ceramic vase', referenceFile: 'awiw-edits/reference.png', selectionBounds };
+  const before = structuredClone(args), result = compileEditWorkflow(args);
+  assert.match(get(result, 'TextEncodeQwenImage21').prompt, /lower right area of <image1>/);
+  assert.deepEqual(result.settings.selectionBounds, selectionBounds);
+  assert.notEqual(result.settings.selectionBounds, selectionBounds, 'the saved recipe owns its geometry');
+  assert.deepEqual(args, before);
+  assert.deepEqual([get(result, 'ImageCompositeMasked').x, get(result, 'ImageCompositeMasked').y], [237, 119],
+    'instruction localization cannot move the crop when compositing it onto the full original');
+  for (const invalid of [null, {}, { ...selectionBounds, width: 0 }, { ...selectionBounds, x: -1 },
+    { ...selectionBounds, y: 529 }, { ...selectionBounds, x: 380 }, { ...selectionBounds, width: '40' },
+    { ...selectionBounds, y: 429.5 }]) {
+    assert.throws(() => compileEditWorkflow({ ...args, selectionBounds: invalid }), { code: 'invalid_selection' });
+  }
+});
+
+for (const operation of ['modify', 'add', 'remove', 'replace']) test(`native ${operation} uses only target text, explicit mask control and a full default schedule`, () => {
+  const args = { ...editArgs(), ...fixture({ nativeInpaint: true }), engine: 'native-inpaint', operation,
+    replacementPrompt: 'A small ceramic vase', scenePrompt: 'Sunlit tabletop next to a window' };
+  delete args.steps;
+  const result = compileEditWorkflow(args);
+  assertGraphLinks(result);
+  const encoded = get(result, 'TextEncodeQwenImage21'), sampled = get(result, 'SamplerCustom');
+  assert.equal(result.settings.steps, 40);
+  assert.equal(result.settings.conditioning, 'text-only');
+  assert.equal(result.settings.scenePrompt, args.scenePrompt);
+  assert.match(encoded.prompt, /Sunlit tabletop next to a window/);
+  if (operation !== 'remove') assert.match(encoded.prompt, /A small ceramic vase/);
+  else assert.doesNotMatch(encoded.prompt, /A small ceramic vase/);
+  assert.doesNotMatch(encoded.prompt, /<image\d+>/);
+  assert.equal(encoded.vae, undefined);
+  assert.deepEqual(Object.keys(encoded).filter(key => key.startsWith('images.')), []);
+  assert.deepEqual(sampled.positive, [find(result, 'TextEncodeQwenImage21')[0], 0]);
+  assert.deepEqual(sampled.negative, [find(result, 'TextEncodeQwenImage21')[0], 1]);
+  assert.equal(get(result, 'ManualSigmas').sigmas.split(',').length, 41);
+});
+
 test('missing selection and editing dependencies disable only their respective capabilities', () => {
   const inventory = fixture();
   delete inventory.schemas.SAM3_Detect;
@@ -182,4 +262,246 @@ test('incompatible live schemas cannot silently create invalid links or exceed r
   const missingInput = fixture(); missingInput.schemas.KSampler.input.required.extra_model = ['MODEL'];
   assert.throws(() => compileEditWorkflow({ ...editArgs(), ...missingInput }), { code: 'incompatible_node' });
   assert.throws(() => compileEditWorkflow({ ...editArgs(), crop: { x: 0, y: 0, width: 16385, height: 400 } }), { code: 'incompatible_node' });
+});
+
+for (const legacyCombos of [false, true]) test(`native Union inpaint connects the real mask branch with ${legacyCombos ? 'legacy' : 'V3'} combos`, () => {
+  const inventory = fixture({ nativeInpaint: true, legacyCombos }), result = compileEditWorkflow({ ...editArgs(), ...inventory, engine: 'native-inpaint' });
+  assertGraphLinks(result);
+  const capability = inspectEditCapabilities(inventory).editing;
+  assert.equal(capability.engine, 'reference-edit', 'installed optional weights must not change the default editor');
+  assert.equal(capability.recipeId, 'qwen-image-2.1-edit');
+  assert.equal(capability.nativeInpaint.available, true);
+  assert.equal(result.recipeId, 'qwen-image-2.1-union-inpaint');
+  assert.equal(result.settings.engine, 'native-inpaint');
+  assert.equal(result.settings.conditioning, 'text-only');
+  assert.equal(result.settings.modelPatch, 'Qwen/Qwen-Image-2.1-Fun-Controlnet-Union.safetensors');
+  assert.equal(get(result, 'ModelPatchLoader').name, result.settings.modelPatch);
+  const branch = get(result, 'ZImageFunControlnet'), encoded = get(result, 'TextEncodeQwenImage21');
+  assert.equal(from(result, branch.model_patch).class_type, 'ModelPatchLoader');
+  assert.equal(from(result, branch.model).class_type, 'UNETLoader');
+  assert.equal(from(result, branch.vae).class_type, 'VAELoader');
+  assert.equal(from(result, branch.inpaint_image).inputs.image, 'awiw-edits/crop.png');
+  assert.equal(from(result, branch.mask).class_type, 'LoadImageMask');
+  assert.equal(from(result, branch.mask).inputs.channel, 'red', 'white-change mask is passed directly without inversion');
+  assert.equal(branch.image, undefined, 'an RGB source is not a structural control map');
+  assert.deepEqual([branch.strength, branch.start_percent, branch.end_percent], [1, 0, 1]);
+  const sampled = get(result, 'SamplerCustom');
+  assert.equal(from(result, sampled.model).class_type, 'ZImageFunControlnet');
+  assert.equal(sampled.cfg, 1);
+  assert.equal(sampled.add_noise, true);
+  assert.equal(sampled.noise_seed, editArgs().seed);
+  assert.equal(from(result, sampled.sampler).class_type, 'KSamplerSelect');
+  assert.equal(get(result, 'KSamplerSelect').sampler_name, 'euler');
+  assert.equal(from(result, sampled.sigmas).class_type, 'ManualSigmas');
+  const sigmas = get(result, 'ManualSigmas').sigmas.split(',').map(Number);
+  assert.equal(sigmas.length, editArgs().steps + 1);
+  assert.ok(sigmas.every(Number.isFinite));
+  assert.ok(sigmas.every((value, index) => index === 0 || value < sigmas[index - 1]));
+  assert.equal(sigmas[0], 1); assert.equal(sigmas.at(-2), .02); assert.equal(sigmas.at(-1), 0);
+  assert.equal(Object.values(result.prompt).some(node => node.class_type === 'KSampler'), false,
+    'Union uses its explicit dynamic-shift schedule rather than the base model simple schedule');
+  assert.equal(Object.keys(encoded).some(key => key.startsWith('images.')), false, 'native replacement retains text-only target conditioning');
+  assert.equal(encoded.vae, undefined, 'reference latents must not be added to the text conditioning');
+  assert.doesNotMatch(encoded.prompt, /<image\d+>/, 'there is no vision slot for an image-reference instruction');
+  assert.equal(Object.values(result.prompt).some(node => node.class_type === 'EmptyImage'), false);
+  const latent = get(result, 'LatentUpscale');
+  assert.deepEqual(latent.samples, [find(result, 'TextEncodeQwenImage21')[0], 2], 'resize the exact empty 64-channel Qwen latent');
+  assert.deepEqual(result.settings.samplingSize, { width: 864, height: 1184 });
+  assert.deepEqual([latent.width, latent.height], [432, 592], 'core eight-pixel resize widgets must account for the Qwen sixteen-pixel VAE');
+  assert.deepEqual(sampled.latent_image, [find(result, 'LatentUpscale')[0], 0]);
+  const composites = Object.values(result.prompt).filter(node => node.class_type === 'ImageCompositeMasked');
+  assert.deepEqual(composites.at(-1).inputs.mask, branch.mask, 'final composite uses the same feathered mask');
+  assert.deepEqual([composites.at(-1).inputs.x, composites.at(-1).inputs.y], [237, 119]);
+  assert.equal(from(result, get(result, 'JoinImageWithAlpha').alpha).inputs.image, 'awiw-edits/source.png');
+  assert.equal(from(result, get(result, 'SaveImage').images).class_type, 'JoinImageWithAlpha');
+});
+
+test('installing Union does not silently change the default graph or a requested reference edit', () => {
+  const args = editArgs(), original = compileEditWorkflow(args), installed = fixture({ nativeInpaint: true });
+  const capability = inspectEditCapabilities(installed).editing;
+  assert.equal(capability.nativeInpaint.available, true);
+  assert.equal(capability.engine, 'reference-edit');
+  assert.equal(capability.recipeId, original.recipeId);
+  for (const choice of [{}, { engine: 'reference-edit' }]) {
+    const edited = compileEditWorkflow({ ...args, ...installed, ...choice });
+    assert.deepEqual(edited.prompt, original.prompt, 'adding the optional patch cannot alter source-and-mask reference conditioning');
+    assert.deepEqual(edited.settings, original.settings);
+    assert.equal(edited.recipeId, 'qwen-image-2.1-edit');
+  }
+});
+
+test('invalid engine choices fail instead of being treated as automatic fallback', () => {
+  for (const engine of [null, '', 'auto', 'unknown', 0, false, {}, []]) {
+    assert.throws(() => compileEditWorkflow({ ...editArgs(), ...fixture({ nativeInpaint: true }), engine }),
+      { statusCode: 400, code: 'invalid_engine' });
+  }
+});
+
+test('native branch is never advertised by an old node, ambiguous or unrelated patch filename', () => {
+  const situations = [
+    ['missing_node', value => { value.schemas.ZImageFunControlnet.description = 'Applies Z-Image ControlNet.'; value.schemas.ZImageFunControlnet.search_aliases = ['z-image controlnet']; }],
+    ['incompatible_node', value => { value.schemas.ZImageFunControlnet.input.optional.mask = ['IMAGE']; }],
+    ['incompatible_node', value => { value.schemas.ModelPatchLoader.output = ['MODEL']; }],
+    ['incompatible_node', value => { value.schemas.LatentUpscale.input.required.samples = ['IMAGE']; }],
+    ['incompatible_node', value => { value.schemas.LatentUpscale.input.required.upscale_method = [['bilinear']]; }],
+    ['incompatible_node', value => { delete value.schemas.ManualSigmas; }],
+    ['incompatible_node', value => { value.schemas.ManualSigmas.output = ['LATENT']; }],
+    ['incompatible_node', value => { value.schemas.SamplerCustom.input.required.sigmas = ['LATENT']; }],
+    ['incompatible_node', value => { value.schemas.KSamplerSelect.input.required.sampler_name = [['heun']]; }],
+    ['incompatible_node', value => { value.schemas.ZImageFunControlnet.input.required.new_socket = ['CONDITIONING']; }],
+    ['missing_model', value => { value.schemas.ModelPatchLoader.input.required.name = [['qwen_image_controlnet.safetensors', 'custom_Qwen-Image-2.1-Fun-Controlnet-Union.safetensors']]; }],
+    ['ambiguous_model', value => { value.schemas.ModelPatchLoader.input.required.name = [['a/Qwen-Image-2.1-Fun-Controlnet-Union.safetensors', 'b/Qwen-Image-2.1-Fun-Controlnet-Union.safetensors']]; }],
+  ];
+  for (const [code, change] of situations) {
+    const inventory = fixture({ nativeInpaint: true }); change(inventory);
+    const capability = inspectEditCapabilities(inventory).editing;
+    assert.equal(capability.available, true, 'the existing reference editor remains available');
+    assert.equal(capability.nativeInpaint.available, false);
+    assert.equal(capability.nativeInpaint.reasonCode, code);
+    assert.ok(capability.nativeInpaint.reason);
+    assert.equal(capability.engine, 'reference-edit');
+    assert.equal(compileEditWorkflow({ ...editArgs(), ...inventory }).recipeId, 'qwen-image-2.1-edit');
+    assert.throws(() => compileEditWorkflow({ ...editArgs(), ...inventory, engine: 'native-inpaint' }),
+      { statusCode: 409, code: 'native_inpaint_unavailable' }, 'an explicit native choice must never silently use the reference engine');
+  }
+  assert.throws(() => compileEditWorkflow({ ...editArgs(), engine: 'native-inpaint' }),
+    { statusCode: 409, code: 'native_inpaint_unavailable' });
+});
+
+test('native removal sends the masked source only to Union and keeps text conditioning free of the object reference', () => {
+  const inventory = fixture({ nativeInpaint: true });
+  const result = compileEditWorkflow({ ...editArgs(), ...inventory, engine: 'native-inpaint', operation: 'remove', replacementPrompt: 'OLD TEXT' });
+  assertGraphLinks(result);
+  const encoded = get(result, 'TextEncodeQwenImage21'), branch = get(result, 'ZImageFunControlnet');
+  assert.doesNotMatch(encoded.prompt, /OLD TEXT|<image\d+>|wood|teapot|table/i, 'native default instructions must not leak old replacement text or a regression-specific scene');
+  assert.equal(result.settings.conditioning, 'text-only');
+  assert.deepEqual(Object.keys(encoded).filter(key => key.startsWith('images.')), []);
+  assert.equal(encoded.vae, undefined, 'an unmasked reference must not reintroduce the selected object through reference latents');
+  assert.equal(from(result, branch.inpaint_image).inputs.image, editArgs().cropFile);
+  assert.equal(from(result, branch.mask).class_type, 'LoadImageMask');
+  assert.equal(from(result, branch.mask).inputs.channel, 'red');
+  assert.equal(Object.values(result.prompt).some(node => node.class_type === 'MaskToImage'), false, 'native masks are never additional vision references');
+  assert.deepEqual(get(result, 'LatentUpscale').samples, [find(result, 'TextEncodeQwenImage21')[0], 2]);
+  assert.equal(result.settings.replacementPrompt, '');
+  inventory.schemas.ZImageFunControlnet.input.required.strength[1].max = 0.5;
+  assert.throws(() => compileEditWorkflow({ ...editArgs(), ...inventory, engine: 'native-inpaint' }), { code: 'incompatible_node' });
+});
+
+test('native latent dimensions preserve portrait and landscape context and bound extreme crop ratios', () => {
+  const inventory = fixture({ nativeInpaint: true });
+  for (const [width, height] of [[512, 768], [768, 512], [1, 32767], [32767, 1]]) {
+    // Source/crop dimensions in this compiler must also fit the ImageScale
+    // schema, so use a schema limit matching the accepted source range.
+    inventory.schemas.ImageScale.input.required.width[1].max = 32767;
+    inventory.schemas.ImageScale.input.required.height[1].max = 32767;
+    const result = compileEditWorkflow({ ...editArgs(), ...inventory, engine: 'native-inpaint', crop: { x: 0, y: 0, width, height } });
+    const size = result.settings.samplingSize, resized = get(result, 'LatentUpscale');
+    assert.ok(size.width >= 128 && size.width <= 4096 && size.height >= 128 && size.height <= 4096);
+    assert.equal(size.width % 32, 0); assert.equal(size.height % 32, 0);
+    assert.equal(resized.width / 8, size.width / 16); assert.equal(resized.height / 8, size.height / 16);
+    if (Math.max(width / height, height / width) < 2) assert.ok(Math.abs(size.width / size.height - width / height) < 0.03);
+  }
+});
+
+test('structure guide preview compiles a model-free native Canny workflow with recorded thresholds', () => {
+  const { schemas } = fixture();
+  for (const node of ['UNETLoader', 'CLIPLoader', 'VAELoader', 'SAM3_Detect']) delete schemas[node];
+  schemas.PreviewImage.output = [];
+  const args = { schemas, sourceFile: 'awiw-edits/source.png', lowThreshold: 0.15, highThreshold: 0.35 }, before = structuredClone(args);
+  const result = compileStructureGuideWorkflow(args);
+  assert.deepEqual(args, before);
+  assertGraphLinks(result);
+  assert.deepEqual(Object.values(result.prompt).map(node => node.class_type), ['LoadImage', 'Canny', 'PreviewImage']);
+  assert.deepEqual(get(result, 'Canny'), { image: [find(result, 'LoadImage')[0], 0], low_threshold: 0.15, high_threshold: 0.35 });
+  assert.equal(from(result, get(result, 'PreviewImage').images).class_type, 'Canny');
+  assert.equal(result.recipeId, 'canny-structure-guide');
+  assert.equal(result.graph.extra.awiw_composer.kind, 'image-structure-guide');
+  assert.deepEqual(result.settings, { sourceFile: args.sourceFile, structureGuide: { mode: 'canny', lowThreshold: 0.15, highThreshold: 0.35 }, extractor: 'native-canny' });
+  assert.deepEqual(result.graph.extra.awiw_composer.settings, result.settings);
+});
+
+test('structure preview rejects malformed ordering and live threshold limits before producing a workflow', () => {
+  const { schemas } = fixture();
+  const args = { schemas, sourceFile: 'awiw-edits/source.png' };
+  assert.throws(() => compileStructureGuideWorkflow({ ...args, lowThreshold: 0.5, highThreshold: 0.2 }), { code: 'invalid_structure_guide' });
+  assert.throws(() => compileStructureGuideWorkflow({ ...args, lowThreshold: '0.1' }), { code: 'invalid_structure_guide' });
+  assert.throws(() => compileStructureGuideWorkflow({ ...args, lowThreshold: 0, highThreshold: 1 }), { code: 'incompatible_node' });
+  for (const sourceFile of ['../outside.png', 'C:/outside.png', 'https://example.com/source.png']) {
+    assert.throws(() => compileStructureGuideWorkflow({ ...args, sourceFile }), { code: 'invalid_file' });
+  }
+  delete schemas.Canny;
+  assert.throws(() => compileStructureGuideWorkflow(args), { statusCode: 409, code: 'structure_guide_unavailable' });
+});
+
+for (const legacyCombos of [false, true]) test(`prepared structure controls use the separate Union image socket with ${legacyCombos ? 'legacy' : 'V3'} graph contracts`, () => {
+  const inventory = fixture({ nativeInpaint: true, legacyCombos });
+  const args = { ...editArgs(), ...inventory, engine: 'native-inpaint', guideFile: 'awiw-edits/cropped-guide.png',
+    structureGuide: { mode: 'canny', lowThreshold: 0.12, highThreshold: 0.3 }, controlStrength: 0.65,
+    maskExpansion: 12, feather: 4, contextPadding: 192 };
+  const before = structuredClone(args), result = compileEditWorkflow(args), branch = get(result, 'ZImageFunControlnet');
+  assert.deepEqual(args, before);
+  assertGraphLinks(result);
+  assert.equal(from(result, branch.image).inputs.image, args.guideFile);
+  assert.equal(from(result, branch.inpaint_image).inputs.image, args.cropFile);
+  assert.equal(from(result, branch.mask).class_type, 'LoadImageMask');
+  assert.equal(branch.strength, 0.65);
+  assert.deepEqual([branch.start_percent, branch.end_percent], [0, 1]);
+  const encoded = get(result, 'TextEncodeQwenImage21');
+  assert.equal(encoded.vae, undefined);
+  assert.equal(Object.keys(encoded).some(key => key.startsWith('images.')), false);
+  assert.equal(Object.values(result.prompt).some(node => node.class_type === 'Canny'), false, 'generation uses the exact prepared map rather than re-detecting a possibly changed source');
+  assert.deepEqual(result.settings.structureGuide, args.structureGuide);
+  assert.equal(result.settings.guideFile, args.guideFile);
+  assert.equal(result.settings.controlStrength, args.controlStrength);
+  assert.deepEqual(Object.fromEntries(['maskExpansion', 'feather', 'contextPadding'].map(key => [key, result.settings[key]])), { maskExpansion: 12, feather: 4, contextPadding: 192 });
+  assert.deepEqual(result.graph.extra.awiw_composer.settings, result.settings);
+});
+
+test('guide and control changes are explicit and cannot silently enter reference editing or lose native validation', () => {
+  const args = { ...editArgs(), ...fixture({ nativeInpaint: true }), engine: 'native-inpaint' };
+  const guide = { mode: 'canny', lowThreshold: 0.1, highThreshold: 0.2 };
+  for (const values of [{ structureGuide: guide }, { guideFile: 'awiw-edits/guide.png' }]) {
+    assert.throws(() => compileEditWorkflow({ ...args, ...values }), { code: 'invalid_structure_guide' });
+  }
+  for (const values of [{ structureGuide: guide, guideFile: 'awiw-edits/guide.png' }, { guideFile: 'awiw-edits/guide.png' }, { controlStrength: 0.5 }]) {
+    assert.throws(() => compileEditWorkflow({ ...args, ...values, engine: 'reference-edit' }), { code: 'structure_guide_unsupported', statusCode: 409 });
+  }
+  for (const controlStrength of ['1', null, false, NaN, Infinity]) {
+    assert.throws(() => compileEditWorkflow({ ...args, controlStrength }), { code: 'invalid_control_strength' });
+  }
+  assert.throws(() => compileEditWorkflow({ ...args, controlStrength: 10.1 }), { code: 'incompatible_node' });
+  const limited = structuredClone(args); limited.schemas.ZImageFunControlnet.input.required.strength[1].max = 0.5;
+  assert.throws(() => compileEditWorkflow({ ...limited, controlStrength: 0.6 }), { code: 'incompatible_node' });
+  assert.equal(get(compileEditWorkflow({ ...limited, controlStrength: 0.4 }), 'ZImageFunControlnet').strength, 0.4);
+  const noSocket = structuredClone(args); delete noSocket.schemas.ZImageFunControlnet.input.optional.image;
+  assert.equal(inspectEditCapabilities(noSocket).editing.nativeInpaint.available, true, 'ordinary inpainting does not require the extra guide socket');
+  assert.throws(() => compileEditWorkflow({ ...noSocket, structureGuide: guide, guideFile: 'awiw-edits/guide.png' }), { code: 'structure_guide_unavailable', statusCode: 409 });
+});
+
+test('ordinary editing keeps the previous graph defaults and records actual mask processing separately from the crop', () => {
+  const args = { ...editArgs(), ...fixture({ nativeInpaint: true }), engine: 'native-inpaint' }, result = compileEditWorkflow(args);
+  assert.equal(get(result, 'ZImageFunControlnet').image, undefined);
+  assert.equal(get(result, 'ZImageFunControlnet').strength, 1);
+  assert.equal(result.settings.structureGuide, null);
+  assert.equal(result.settings.guideFile, undefined);
+  assert.equal(result.settings.maskExpansion, 3);
+  assert.equal(result.settings.feather, 1);
+  assert.equal(result.settings.contextPadding, null);
+  assert.deepEqual(result.settings.crop, args.crop);
+  for (const values of [{ maskExpansion: '3' }, { maskExpansion: 33 }, { maskExpansion: -1 }, { feather: 17 }, { feather: 0.5 }, { contextPadding: 0 }, { contextPadding: 1024 }, { contextPadding: '192' }]) {
+    assert.throws(() => compileEditWorkflow({ ...args, ...values }), { code: 'invalid_region_options' });
+  }
+});
+
+test('native editing rejects disabling its source branch and removal rejects preserving the removed outlines', () => {
+  const args = { ...editArgs(), ...fixture({ nativeInpaint: true }), engine: 'native-inpaint' };
+  for (const operation of ['modify', 'add', 'remove']) {
+    for (const controlStrength of [0, -0.1]) {
+      assert.throws(() => compileEditWorkflow({ ...args, operation, controlStrength }), { code: 'invalid_control_strength' });
+    }
+    assert.equal(get(compileEditWorkflow({ ...args, operation, controlStrength: .01 }), 'ZImageFunControlnet').strength, .01);
+  }
+  assert.throws(() => compileEditWorkflow({ ...args, operation: 'remove',
+    structureGuide: { mode: 'canny', lowThreshold: .1, highThreshold: .2 }, guideFile: 'awiw-edits/guide.png' }),
+  { code: 'structure_guide_remove_conflict', statusCode: 409 });
 });

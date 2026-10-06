@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -62,7 +63,7 @@ test('Radio writing exposes an editable script through the guarded HTTP API with
   });
   const app = await createApp({ dataDir, promptAiOptions: { runtime } });
   t.after(async () => { await app.close(); assert.equal(runtime.closeCalls, 1); assert.ok(path.resolve(dataDir).startsWith(path.resolve(tmpdir()) + path.sep)); await rm(dataDir, { recursive: true, force: true }); });
-  await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+  await listenForFetch(app.server);
   const base = 'http://127.0.0.1:' + app.server.address().port;
   const post = headers => fetch(base + '/api/radio/ai/runs', { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(input) });
   const blocked = await post({}); assert.equal(blocked.status, 403); await blocked.arrayBuffer(); assert.equal(runtime.calls.length, 0);
@@ -103,14 +104,47 @@ test('Script inputs are bounded and cast identities cannot be duplicated or inve
   assert.deepEqual(radioScriptSchema(request).properties.lines.items.properties.castId.enum, input.cast.map(member => member.id));
 });
 
-test('Candidate validation rejects unknown speakers, changed cast, excessive dialogue and spoken directions', () => {
+test('Radio AI preserves optional roles and nonspoken metadata without changing legacy input shapes', () => {
+  const legacy = normalizeRadioAiInput({ ...polishing(), currentLines: currentLines() });
+  assert.deepEqual(legacy.currentLines, currentLines());
+  assert.equal(Object.hasOwn(legacy.cast[0], 'role'), false);
+  assert.equal(Object.hasOwn(legacy.currentLines[0], 'note'), false);
+  const source = { ...polishing(), cast: [{ ...voicedCast()[0], role: 'character' }, { ...voicedCast()[1], role: 'narrator' }], currentLines: currentLines().map((line, index) => ({ ...line, note: '수동 메모: 짧은 쉬름 ' + index, instruct: 'Ask with curiosity.' })) };
+  const normalized = normalizeRadioAiInput(source);
+  assert.deepEqual(normalized.currentLines, source.currentLines);
+  assert.deepEqual(normalized.cast, source.cast);
+  for (const replacement of [{ note: 'x'.repeat(501) }, { instruct: 'x'.repeat(251) }, { note: null }, { instruct: 1 }, { note: 'Bad\x01note' }]) {
+    assert.throws(() => normalizeRadioAiInput({ ...source, currentLines: [{ ...source.currentLines[0], ...replacement }] }), { statusCode: 400 });
+  }
+  for (const role of ['actor', '', null]) assert.throws(() => normalizeRadioAiInput({ ...input, cast: [{ ...input.cast[0], role }] }), { statusCode: 400 });
+});
+
+test('New script grammar separates spoken text, unspoken notes and delivery while carrying explicit narrator context', () => {
+  for (const language of ['Korean', 'English']) {
+    const source = normalizeRadioAiInput({ ...input, language, cast: [{ ...input.cast[0], role: 'character' }, { ...input.cast[1], role: 'narrator' }] });
+    const schema = radioScriptSchema(source), item = schema.properties.lines.items;
+    assert.ok(item.required.includes('note')); assert.ok(item.required.includes('instruct'));
+    assert.equal(item.properties.note.maxLength, 500); assert.equal(item.properties.instruct.maxLength, 100);
+    const messages = radioScriptMessages(source), material = JSON.parse(messages[1].content).storyMaterial;
+    assert.deepEqual(material.cast, source.cast);
+    assert.match(messages[0].content, /text=.*note=.*instruct=/);
+    assert.match(messages[0].content, language === 'Korean' ? /읽지 않을 행동/ : /unspoken action/);
+    assert.match(messages[0].content, language === 'Korean' ? /효과음으로 자동 재생되지 않습니다/ : /never spoken or automatically played/);
+    assert.match(messages[0].content, language === 'Korean' ? /20~40자의.*한 구절/ : /one short delivery phrase/);
+    const result = normalizeRadioScript({ ...output(), lines: [{ castId: 'actor_a', text: 'Whose is this?', pause: 0.3, note: 'Picks up an envelope.', instruct: 'Ask quietly.' }] }, source);
+    assert.equal(result.lines[0].note, 'Picks up an envelope.'); assert.equal(result.lines[0].instruct, 'Ask quietly.');
+    assert.deepEqual(result.cast, source.cast);
+  }
+});
+
+test('Candidate validation rejects unknown speakers, changed cast and excessive dialogue without rewriting literal speech', () => {
   const source = normalizeRadioAiInput(input);
   const invalid = [
     null, { ...output(), title: '' }, { ...output(), cast: [input.cast[0]] },
     { ...output(), cast: [input.cast[0], { ...input.cast[1], name: 'Changed' }] },
     { ...output(), cast: [input.cast[0], input.cast[0]] }, { ...output(), cast: [input.cast[0], {}] },
     { ...output(), lines: [{ castId: 'unknown', text: 'Hello', pause: 0 }] },
-    { ...output(), lines: [{ castId: 'actor_a', text: '[웃으며] 안녕하세요.', pause: 0 }] }, { ...output(), lines: [{ castId: 'actor_a', text: 'Invalid\x01control', pause: 0 }] },
+    { ...output(), lines: [{ castId: 'actor_a', text: 'Invalid\x01control', pause: 0 }] },
     { ...output(), lines: [{ castId: 'actor_a', text: 'x'.repeat(1001), pause: 0 }] },
     { ...output(), lines: [{ castId: 'actor_a', text: 'Hello', pause: 6 }] },
     { ...output(), lines: [{ castId: 'actor_a', text: 'Hello', pause: '1' }] },
@@ -122,6 +156,8 @@ test('Candidate validation rejects unknown speakers, changed cast, excessive dia
   const candidate = normalizeRadioScript(value, source), second = normalizeRadioScript(value, source);
   assert.deepEqual(candidate.cast, input.cast); assert.notEqual(candidate.lines[0].id, value.lines[0].id);
   assert.notEqual(candidate.lines[0].id, second.lines[0].id); assert.equal(candidate.lines[0].text, value.lines[0].text);
+  const literal = '[웃으며] 안녕하세요.';
+  assert.equal(normalizeRadioScript({ ...output(), lines: [{ castId: 'actor_a', text: literal, pause: 0 }] }, source).lines[0].text, literal);
 });
 
 test('Requests preserve the current source snapshot and selected writer across restart', async t => {
@@ -256,13 +292,14 @@ test('Assistant inputs validate mode-specific context and immutable line, direct
     { ...polishing(), currentLines: [{ ...currentLines()[0], id: '../line' }] },
     { ...polishing(), currentLines: [currentLines()[0], currentLines()[0]] },
     { ...polishing(), currentLines: [{ ...currentLines()[0], castId: 'unknown' }] },
-    { ...polishing(), currentLines: [{ ...currentLines()[0], text: '[효과음] 문이 열립니다.' }] },
     { ...polishing(), currentLines: [{ ...currentLines()[0], pause: 6 }] },
   ];
   invalid.forEach(value => assert.throws(() => normalizeRadioAiInput(value), error => error.statusCode === 400));
+  const literal = '[효과음] 문이 열립니다.';
+  assert.equal(normalizeRadioAiInput({ ...polishing(), currentLines: [{ ...currentLines()[0], text: literal }] }).currentLines[0].text, literal);
 });
 
-test('Three script candidates use different concrete plot plans and persisted candidate IDs, without duplicate storage', async t => {
+test('Three script candidates use distinct dialogue approaches and persisted candidate IDs, without duplicate storage', async t => {
   const f = await fixture(t), created = await f.service.startRun(input), run = await until(() => f.service.readRun(created.id));
   assert.equal(run.status, 'complete'); assert.equal(new Set(run.candidates.map(item => item.id)).size, 3); assert.equal(new Set(run.candidates.map(item => item.label)).size, 3);
   const systems = f.runtime.calls.map(call => call.messages[0].content);
@@ -291,13 +328,183 @@ test('Each writing language uses a direct localized task and concrete plot route
   assert.match(radioScriptMessages(english)[0].content, /spoken line in English/);
 });
 
-test('Near-duplicate scripts retry once with an explicit new-incident direction before completing', async t => {
+test('Near-duplicate scripts retry once with a different clue and solution while preserving fixed story facts', async t => {
   const runtime = fakeRuntime((args, count) => distinctOutput(count === 2 ? 1 : count === 3 ? 2 : count === 4 ? 3 : 1));
   const events = [], f = await fixture(t, runtime, { onActivity: event => events.push(event.data) });
   const created = await f.service.startRun(input), run = await until(() => f.service.readRun(created.id));
   assert.equal(run.status, 'complete'); assert.equal(runtime.calls.length, 4); assert.match(runtime.calls[2].messages[0].content, /직전 시도는 앞 후보와 너무 비슷/);
   assert.ok(events.some(event => event.phase === 'retrying')); assert.equal(run.candidates.length, 3);
   assert.equal(radioCandidatesTooSimilar(output(), output()), true); assert.equal(radioCandidatesTooSimilar(distinctOutput(1), distinctOutput(2)), false);
+});
+
+test('Script requests deliver existing character directions and preserve the story while varying dialogue in both languages', () => {
+  for (const language of ['Korean', 'English']) {
+    const source = normalizeRadioAiInput({ ...input, language, premise: 'At the same bus stop, the two friends find the blue umbrella and return it before the last bus leaves.', instruction: 'Keep that ending. Make the friends speak differently.', cast: [
+      { ...input.cast[0], speaker: 'sohee', instruct: 'Curious; quick short questions.' },
+      { ...input.cast[1], speaker: 'ryan', instruct: 'Careful; pauses before choosing a word.' },
+    ] });
+    for (let index = 0; index < 3; index++) {
+      const messages = radioScriptMessages(source, { index, previous: [{ title: 'Previous', summary: 'A tag identifies the owner.' }] });
+      const material = JSON.parse(messages[1].content).storyMaterial;
+      assert.equal(material.premise, source.premise); assert.equal(material.instruction, source.instruction);
+      assert.deepEqual(material.cast, input.cast);
+      assert.deepEqual(material.characterDirections, source.cast.map(member => ({ castId: member.id, name: member.name, instruct: member.instruct })));
+      assert.deepEqual(radioScriptSchema(source).properties.cast.items.required, ['id', 'name'], 'Character direction is source context, not a new generated cast field');
+      assert.equal(material.otherCandidates[0].lines, undefined, 'Do not feed old dialogue back as the next script');
+      if (language === 'Korean') {
+        assert.match(messages[0].content, /시작:.*중간:.*끝:/);
+        assert.match(messages[0].content, /결말이 지정돼 있으면 그대로/);
+        assert.match(messages[0].content, /배역마다 원하는 것과 말의 길이/);
+        assert.match(messages[0].content, /summary는 계획이며 lines에 붙여 넣을 해설이 아닙니다/);
+        assert.match(messages[0].content, /6~9개 발화/);
+        assert.match(messages[0].content, /물건의 유무·소유자·봉인 상태/);
+        assert.match(messages[0].content, /본인은 저\/나로 부르고 자기 이름을 다른 사람처럼 말하지/);
+      } else {
+        assert.match(messages[0].content, /Opening:.*Turn:.*Ending:/);
+        assert.match(messages[0].content, /If the ending is fixed, preserve it/);
+        assert.match(messages[0].content, /distinct want, vocabulary, utterance length/);
+        assert.match(messages[0].content, /not narration to paste into lines/);
+        assert.match(messages[0].content, /6 to 9 utterances/);
+        assert.match(messages[0].content, /Object presence, ownership, seals/);
+        assert.match(messages[0].content, /I\/me, never their own name as a different person/);
+      }
+      assert.equal(radioScriptSchema(source).properties.lines.maxItems, 12, 'The shorter soft target does not change the existing hard line limit');
+    }
+  }
+});
+
+test('Repeated short sentence padding across character turns triggers the existing retry while intentional refrains remain allowed', async t => {
+  const repeated = { ...output(), lines: Array.from({ length: 4 }, (_, index) => ({ castId: 'actor_b', text: `아빠가 말했어요. 이번에 확인할 단서는 ${index + 1}번 표예요.`, pause: 0.3 })) };
+  const source = normalizeRadioAiInput(input);
+  assert.throws(() => assertRadioGeneratedQuality(repeated, source), error => error.code === 'radio-ai-degenerate-result' && error.retryReason === 'repetition');
+  assert.doesNotThrow(() => assertRadioGeneratedQuality(repeated, { ...source, instruction: '아빠가 말했어요를 반복하는 후렴을 유지해 줘.' }));
+  assert.doesNotThrow(() => normalizeRadioAiInput({ ...polishing(), currentLines: repeated.lines.map((line, index) => ({ id: 'manual_' + index, ...line })) }));
+  const runtime = fakeRuntime((args, count) => count === 1 ? repeated : distinctOutput(count - 1));
+  const f = await fixture(t, runtime), created = await f.service.startRun(input), run = await until(() => f.service.readRun(created.id));
+  assert.equal(run.status, 'complete'); assert.equal(runtime.calls.length, 4);
+  assert.match(runtime.calls[1].messages[0].content, /같은 글자나 문장이 비정상적으로 반복/);
+  assert.ok(run.candidates.every(candidate => candidate.lines.every(line => !line.text.includes('아빠가 말했어요'))));
+});
+
+test('New scripts reject clear third-person staging and long scene summaries without deleting manual speech or narrator turns', () => {
+  const source = normalizeRadioAiInput(input);
+  const staging = '지우는 봉투를 집어든다. 민수가 말한다. 편지를 돌려주세요.';
+  const synopsis = Array.from({ length: 12 }, (_, index) => `그날 ${index + 1}번째 버스가 지나가고 사람들은 정류장 문 앞에서 긴 시간을 보냈습니다.`).join(' ');
+  const result = wording => ({ ...output(), lines: [{ castId: 'actor_a', text: wording, pause: 0.3 }] });
+  for (const wording of [staging, synopsis, '지우: 이 우산, 제 거예요.']) {
+    assert.throws(() => assertRadioGeneratedQuality(result(wording), source), error => error.code === 'radio-ai-non-dialogue-result' && error.retryReason === 'dialogue' && error.retryableOutput === true);
+    assert.equal(normalizeRadioScript(result(wording), source).lines[0].text, wording, 'History normalization preserves text rather than applying new-output checks');
+  }
+  const natural = '지우가 봉투를 집어든다고 했어. 민수한테 확인해 볼래?';
+  assert.doesNotThrow(() => assertRadioGeneratedQuality(result(natural), source));
+  assert.doesNotThrow(() => assertRadioGeneratedQuality(result('지우는 항상 웃는다. 나도 그렇게 해 볼까?'), source), 'One spoken observation about someone is not enough to infer staging');
+  assert.doesNotThrow(() => assertRadioGeneratedQuality(result(synopsis), { ...source, instruction: '마지막에 긴 독백을 넣어 줘.' }));
+  assert.doesNotThrow(() => assertRadioGeneratedQuality(result(synopsis), { ...source, cast: [source.cast[0]] }), 'A supplied single character can perform a monologue');
+  assert.doesNotThrow(() => assertRadioGeneratedQuality(result(staging), { ...source, cast: [{ ...source.cast[0], name: '해설자' }, source.cast[1]] }), 'An explicit narrator may narrate');
+  const manual = { ...polishing(), currentLines: [{ id: 'manual_line', castId: 'actor_a', text: staging, pause: 0.3 }] };
+  assert.equal(normalizeRadioAiInput(manual).currentLines[0].text, staging);
+  assert.doesNotThrow(() => assertRadioGeneratedQuality({ ...result(staging), lines: manual.currentLines }, manual), 'Polish does not impose a new scene structure on a user-authored turn');
+
+  const english = normalizeRadioAiInput({ ...input, language: 'English', cast: [{ id: 'actor_a', name: 'Mina' }, { id: 'actor_b', name: 'Jun' }] });
+  assert.throws(() => assertRadioGeneratedQuality(result('Mina picks up the envelope. Jun says, please return the letter.'), english), { code: 'radio-ai-non-dialogue-result' });
+  assert.doesNotThrow(() => assertRadioGeneratedQuality(result('Mina says she will bring the envelope. Shall we wait here?'), english));
+});
+
+test('A script with narration inside a character turn gets one dialogue-specific retry and publishes only its usable replacement', async t => {
+  const runtime = fakeRuntime((args, count) => count === 1 ? { ...output(), lines: [{ castId: 'actor_a', text: '지우는 봉투를 집어든다. 민수가 말한다. 편지를 돌려주세요.', pause: 0.3 }] } : distinctOutput(count - 1));
+  const f = await fixture(t, runtime), created = await f.service.startRun(input), run = await until(() => f.service.readRun(created.id));
+  assert.equal(run.status, 'complete'); assert.equal(runtime.calls.length, 4); assert.equal(run.candidates.length, 3);
+  assert.match(runtime.calls[1].messages[0].content, /긴 줄거리 요약이나 3인칭 행동 지문/);
+  assert.doesNotMatch(runtime.calls[1].messages[0].content, /직전 시도는 앞 후보와 너무 비슷/);
+  assert.ok(run.candidates.every(candidate => candidate.lines.every(line => !line.text.includes('봉투를 집어든다'))));
+  assert.deepEqual(run.input.cast, input.cast); assert.equal(run.selectedCandidateId, undefined); assert.equal(run.audio, undefined);
+  await f.restart(); assert.equal(f.service.readRun(created.id).status, 'complete');
+});
+
+test('Generated character speech detects clear self staging and quoted attribution but preserves reported dialogue and explicit narration', () => {
+  const source = normalizeRadioAiInput(input);
+  const result = (wording, castId = 'actor_b') => ({ ...output(), lines: [{ castId, text: wording, pause: 0.3, note: '', instruct: '' }] });
+  for (const wording of [
+    '아니요, 그건... 민수 씨는 편지를 열어보기로 결심했어요. 어쩌면 가족을 찾을 수 있을지도 몰라요.',
+    '민수 씨는 봉투를 집어든다. "이게 누구 거예요?"',
+    '민수는 조용히 말한다. “제가 돌려드릴게요.”',
+    '민수는 봉인을 풀고, 지우는 편지를 읽는다. 결국 편지의 내용은 기대와 달랐다.',
+    '민수는 편지를 읽는다.',
+    '민수는 봉투를 연다.',
+    '민수 님: 이 편지를 주세요.',
+    '(지문: 봉투를 집어 든다.) 이 편지를 주세요.',
+    '[웃으며] 이 편지를 주세요.',
+  ]) assert.throws(() => assertRadioGeneratedQuality(result(wording), source), { code: 'radio-ai-non-dialogue-result', retryReason: 'dialogue' });
+  for (const wording of [
+    '지우가 봉투를 집어 들었다고 했어요. 한번 확인해 볼까요?',
+    '지우는 "내일 다시 오세요"라고 말했어요. 이제 어쩌죠?',
+    '그분이 말한 건 “기다려 주세요”였어요. 조금 더 기다릴까요?',
+    '지우는 편지를 읽는다고 했어요. 봉인을 풀면 안 된다고 전해주세요.',
+    '민수는 항상 웃는다. 나도 그렇게 해 볼까?',
+  ]) assert.doesNotThrow(() => assertRadioGeneratedQuality(result(wording), source));
+  const manual = { ...polishing(), currentLines: [{ ...currentLines()[0], text: '[literal] [text]를 그대로 읽어 주세요.' }] };
+  assert.equal(normalizeRadioAiInput(manual).currentLines[0].text, manual.currentLines[0].text);
+  assert.doesNotThrow(() => assertRadioGeneratedQuality({ ...output(), lines: manual.currentLines }, normalizeRadioAiInput(manual)));
+  const staged = result('민수 씨는 편지를 열어보기로 결심했어요. “열어볼게요.”');
+  assert.doesNotThrow(() => assertRadioGeneratedQuality(staged, { ...source, cast: [source.cast[0], { ...source.cast[1], role: 'narrator' }] }));
+  const narratorSource = { ...source, cast: [source.cast[0], { ...source.cast[1], role: 'narrator' }] };
+  for (const wording of ['민수: 봉투가 열렸다.', '[효과음: 문이 열린다] 봉투가 열렸다.', '(연기: 조용히) 봉투가 열렸다.']) {
+    assert.throws(() => assertRadioGeneratedQuality(result(wording), narratorSource), { code: 'radio-ai-non-dialogue-result' });
+  }
+  assert.doesNotThrow(() => assertRadioGeneratedQuality(staged, { ...source, cast: [source.cast[0], { ...source.cast[1], name: '해설자' }] }));
+  assert.throws(() => assertRadioGeneratedQuality(result('해설자: 이 편지를 주세요.'), { ...source, cast: [source.cast[0], { ...source.cast[1], name: '해설자', role: 'character' }] }), { code: 'radio-ai-non-dialogue-result' });
+  assert.throws(() => assertRadioGeneratedQuality(staged, { ...source, cast: [source.cast[0], { ...source.cast[1], instruct: 'I am not a narrator.' }] }), { code: 'radio-ai-non-dialogue-result' });
+  const english = normalizeRadioAiInput({ ...input, language: 'English', cast: [{ id: 'actor_a', name: 'Mina' }, { id: 'actor_b', name: 'Jun' }] });
+  assert.throws(() => assertRadioGeneratedQuality(result('Jun quietly says, “Whose is this?”'), english), { code: 'radio-ai-non-dialogue-result' });
+  assert.doesNotThrow(() => assertRadioGeneratedQuality(result('Mina says, “Please wait here.” Do you think we should?'), english));
+  assert.doesNotThrow(() => assertRadioGeneratedQuality(result('Mina said she would bring the envelope. Shall we wait here?'), english));
+});
+
+test('Dialogue retry includes only four bounded failed utterances and leaves other source or saved candidates unchanged', async t => {
+  const malformed = { ...output(), lines: Array.from({ length: 6 }, (_, index) => ({ castId: 'actor_b', text: `민수 씨: 문제 발화 ${index + 1}. ` + Array.from({ length: 110 }, (_, char) => String.fromCharCode(44032 + index * 200 + char)).join(''), pause: 0.3, note: '', instruct: '' })) };
+  const f = await fixture(t, fakeRuntime((args, count) => count === 1 ? malformed : distinctOutput(count - 1)));
+  const created = await f.service.startRun(input), run = await until(() => f.service.readRun(created.id));
+  assert.equal(run.status, 'complete'); assert.equal(f.runtime.calls.length, 4);
+  assert.equal(JSON.parse(f.runtime.calls[0].messages[1].content).repair, undefined);
+  const retried = JSON.parse(f.runtime.calls[1].messages[1].content);
+  assert.equal(retried.repair.lines.length, 4); assert.deepEqual(retried.repair.lines.map(line => line.number), [1, 2, 3, 4]);
+  assert.equal(retried.repair.lines[0].text, malformed.lines[0].text);
+  assert.equal(retried.repair.lines.some(line => line.text.includes('문제 발화 5')), false);
+  assert.deepEqual(retried.storyMaterial.cast, input.cast); assert.equal(retried.storyMaterial.currentLines, undefined);
+  assert.ok(run.candidates.every(candidate => candidate.lines.every(line => !line.text.includes('문제 발화'))));
+  assert.equal(run.input.currentLines.length, 0); assert.equal(run.audio, undefined);
+  const bounded = JSON.parse(radioScriptMessages(normalizeRadioAiInput(input), { retry: true, retryReason: 'dialogue', repairLines: Array.from({ length: 10 }, (_, index) => ({ number: index + 1, castId: 'actor_b', text: 'x'.repeat(1000) })) })[1].content).repair;
+  assert.equal(bounded.lines.length, 4); assert.ok(bounded.lines.every(line => line.text.length === 500));
+});
+
+test('Role and nonspoken line metadata survive candidate history while legacy missing properties remain absent', async t => {
+  const source = { ...input, cast: [{ ...input.cast[0], role: 'character' }, { ...input.cast[1], role: 'narrator' }] };
+  const f = await fixture(t, fakeRuntime((args, count) => {
+    const result = distinctOutput(count); result.lines[0].note = '0.3초의 짧은 쉬름이 있다.'; result.lines[0].instruct = '잠시 쉬름을 두고 조심스럽게 말한다.'; return result;
+  }));
+  const created = await f.service.startRun(source), complete = await until(() => f.service.readRun(created.id));
+  await f.restart(); const restored = f.service.readRun(created.id);
+  assert.deepEqual(restored, complete); assert.equal(restored.candidates[0].cast[1].role, 'narrator');
+  assert.equal(restored.candidates[0].lines[0].note, '0.3초의 짧은 쉼이 있다.'); assert.equal(restored.candidates[0].lines[0].instruct, '잠시 쉼을 두고 조심스럽게 말한다.');
+  assert.equal(restored.candidates[0].lines[0].text, output().lines[0].text);
+  assert.equal(Object.hasOwn(restored.candidates[0].lines[1], 'note'), false); assert.equal(Object.hasOwn(restored.candidates[0].lines[1], 'instruct'), false);
+});
+
+test('Saved older script turns still restore verbatim even when a new generation would require dialogue repair', async t => {
+  const f = await fixture(t), created = await f.service.startRun(input);
+  const complete = await until(() => f.service.readRun(created.id));
+  const oldText = '지우는 봉투를 집어든다. 민수가 말한다. 편지를 돌려주세요.';
+  const candidateId = complete.candidates[0].id, lineId = complete.candidates[0].lines[0].id;
+  await f.restart(async () => {
+    const file = path.join(f.dataDir, 'radio-ai', 'runs.json');
+    const saved = JSON.parse(await readFile(file, 'utf8'));
+    saved.runs[0].candidates[0].lines[0].text = oldText;
+    await writeFile(file, JSON.stringify(saved));
+  });
+  const restored = f.service.readRun(created.id);
+  assert.equal(restored.status, 'complete'); assert.equal(restored.candidates[0].id, candidateId);
+  assert.equal(restored.candidates[0].lines[0].id, lineId); assert.equal(restored.candidates[0].lines[0].text, oldText);
+  assert.equal(f.runtime.calls.length, 3, 'Restoring history does not silently regenerate or filter an older result');
 });
 
 test('A repeated second candidate fails after one retry but keeps the first valid suggestion and its progress', async t => {
@@ -349,9 +556,30 @@ test('Ideas accept an empty seed and return three distinct plots with proposed s
   await f.restart(); assert.deepEqual(f.service.readRun(created.id), run);
 });
 
+test('Story ideas declare character or narrator roles and legacy history does not gain invented role metadata', async t => {
+  const premises = ['분실한 우산을 찾아 돌려주고 마지막 버스를 탄다.', '겨울 시장의 정전으로 냉장고가 멈춰 이웃들이 식재료를 나눈다.', '옥상의 새장 문을 닫으려던 아이가 날아든 새의 발목에 쪽지를 발견한다.'];
+  const f = await fixture(t, fakeRuntime((args, count) => {
+    assert.ok(args.schema.properties.cast.items.required.includes('role'));
+    assert.deepEqual(args.schema.properties.cast.items.properties.role.enum, ['character', 'narrator']);
+    assert.match(args.messages[0].content, /role=narrator/);
+    return { title: '새 이야기 ' + count, summary: 'A distinct concrete result ' + count, premise: premises[count - 1], cast: [{ name: '민지', role: 'character', speaker: 'sohee', instruct: 'Curious.' }, { name: '해설', role: 'narrator', speaker: 'ryan', instruct: 'Calm.' }] };
+  }));
+  const created = await f.service.startRun({ ...input, kind: 'ideas', instruction: '별도의 해설자도 넣어 줘.' }), run = await until(() => f.service.readRun(created.id));
+  assert.equal(run.status, 'complete'); assert.deepEqual(run.candidates[0].cast.map(member => member.role), ['character', 'narrator']);
+  await f.restart(async () => {
+    const file = path.join(f.dataDir, 'radio-ai', 'runs.json'), saved = JSON.parse(await readFile(file, 'utf8'));
+    delete saved.runs[0].candidates[0].cast[0].role;
+    await writeFile(file, JSON.stringify(saved));
+  });
+  const restored = f.service.readRun(created.id);
+  assert.equal(Object.hasOwn(restored.candidates[0].cast[0], 'role'), false);
+  assert.equal(restored.candidates[0].cast[1].role, 'narrator');
+  assert.equal(restored.candidates[0].cast[0].id, run.candidates[0].cast[0].id);
+});
+
 test('Ideas reject unsupported voices, duplicate proposed names, oversized acting directions and near duplicate plots', async t => {
   const base = { title: 'Idea', summary: 'A specific story.', premise: 'A surprise arrives and two friends solve a problem.', cast: [{ name: 'A', speaker: 'sohee', instruct: '' }] };
-  const cases = [{ ...base, cast: [{ name: 'A', speaker: 'unknown', instruct: '' }] }, { ...base, cast: [base.cast[0], base.cast[0]] }, { ...base, cast: [{ ...base.cast[0], instruct: 'x'.repeat(501) }] }, base];
+  const cases = [{ ...base, cast: [{ name: 'A', speaker: 'unknown', instruct: '' }] }, { ...base, cast: [base.cast[0], base.cast[0]] }, { ...base, cast: [{ ...base.cast[0], instruct: 'x'.repeat(501) }] }, { ...base, cast: [{ ...base.cast[0], role: 'actor' }] }, base];
   for (const result of cases) {
     const f = await fixture(t, fakeRuntime(() => result)), created = await f.service.startRun({ ...input, kind: 'ideas' }), run = await until(() => f.service.readRun(created.id));
     assert.equal(run.status, 'failed'); assert.equal(run.candidates.length, result === base ? 1 : 0);
@@ -373,6 +601,21 @@ test('Scoped dialogue polish keeps title, voices, line identities and pauses whi
   await f.restart(); assert.deepEqual(f.service.readRun(created.id), run);
 });
 
+test('Ordinary polish changes only speech and cannot add, replace or drop line notes, delivery instructions or cast roles', async t => {
+  const body = { ...polishing(), cast: [{ ...voicedCast()[0], role: 'character' }, { ...voicedCast()[1], role: 'narrator' }], currentLines: [{ ...currentLines()[0], note: 'Keeps the envelope sealed.', instruct: 'Ask gently.' }, currentLines()[1]] };
+  const f = await fixture(t, fakeRuntime(args => {
+    const context = JSON.parse(args.messages[1].content).storyMaterial;
+    assert.deepEqual(context.currentLines, body.currentLines);
+    assert.equal(args.schema.properties.lines.items.required.includes('note'), false);
+    return { title: '', cast: input.cast, lines: body.currentLines.map((line, index) => ({ ...line, text: line.text + ' 같이 해요.', pause: 2, note: index === 0 ? 'Changed by the model.' : 'Invented note.', instruct: 'Invented acting.' })) };
+  }));
+  const created = await f.service.startRun(body), complete = await until(() => f.service.readRun(created.id));
+  assert.equal(complete.status, 'complete');
+  assert.deepEqual(complete.candidate.lines, body.currentLines.map(line => ({ ...line, text: line.text + ' 같이 해요.' })));
+  assert.deepEqual(complete.candidate.cast, body.cast);
+  await f.restart(); assert.deepEqual(f.service.readRun(created.id), complete);
+});
+
 test('Polish refuses changed identities, inserted dialogue, changed titles and unchanged wording', async t => {
   const body = polishing(), base = { title: '', cast: input.cast, lines: currentLines().map(line => ({ ...line, text: line.text + ' 좋아요.' })) };
   const cases = [{ ...base, title: 'Changed' }, { ...base, lines: [...base.lines].reverse() }, { ...base, lines: [{ ...base.lines[0], castId: 'actor_b' }, base.lines[1]] }, { ...base, lines: [...base.lines, { ...base.lines[0], id: 'inserted' }] }, { ...base, lines: currentLines().map(line => ({ ...line, pause: 2 })) }];
@@ -392,6 +635,19 @@ test('Performance advice preserves cast IDs, names and voices and maps pauses to
   assert.equal(run.status, 'complete'); assert.equal(run.candidate.lines, undefined); assert.equal(run.candidate.title, '');
   assert.deepEqual(run.candidate.cast.map(member => member.id), input.cast.map(member => member.id)); assert.deepEqual(run.candidate.cast.map(member => member.speaker), ['sohee', 'ryan']);
   assert.deepEqual(run.candidate.pauses, currentLines().map(line => ({ lineId: line.id, pause: 0.8 }))); assert.deepEqual(run.input.currentLines, currentLines());
+  await f.restart(); assert.deepEqual(f.service.readRun(created.id), run);
+});
+
+test('Performance advice retains narrator roles and all source line metadata without inventing a dialogue replacement', async t => {
+  const body = { ...polishing(), kind: 'performance', cast: [{ ...voicedCast()[0], role: 'character' }, { ...voicedCast()[1], role: 'narrator' }], currentLines: [{ ...currentLines()[0], note: 'Envelope remains sealed.', instruct: 'Ask calmly.' }] };
+  const f = await fixture(t, fakeRuntime(args => {
+    const context = JSON.parse(args.messages[1].content).material;
+    assert.deepEqual(context.currentLines, body.currentLines); assert.deepEqual(context.cast, body.cast);
+    return { summary: 'Speak with restrained curiosity.', cast: input.cast.map(member => ({ ...member, instruct: 'Warm and calm.' })), pauses: [{ lineId: body.currentLines[0].id, pause: 0.8 }] };
+  }));
+  const created = await f.service.startRun(body), run = await until(() => f.service.readRun(created.id));
+  assert.equal(run.status, 'complete'); assert.deepEqual(run.input.currentLines, body.currentLines); assert.equal(run.candidate.lines, undefined);
+  assert.deepEqual(run.candidate.cast.map(member => member.role), ['character', 'narrator']);
   await f.restart(); assert.deepEqual(f.service.readRun(created.id), run);
 });
 
@@ -458,6 +714,20 @@ test('A degenerate generated candidate uses the existing single retry and publis
   const f = await fixture(t, runtime), created = await f.service.startRun(input), run = await until(() => f.service.readRun(created.id));
   assert.equal(run.status, 'complete'); assert.equal(runtime.calls.length, 4); assert.equal(run.candidates.length, 3); assert.match(runtime.calls[1].messages[0].content, /같은 글자나 문장이 비정상적으로 반복/);
   assert.ok(run.candidates.every(candidate => candidate.lines.every(line => !line.text.includes('요'.repeat(16)))));
+});
+
+test('Generated delivery instruction loops trigger the same bounded retry while unchanged manual delivery remains intact', async t => {
+  const repeated = '0.5초 쉬기 전에 말한다. 편지를 바라보며 말한다. 끝말의 마무리가 중요하다. '.repeat(6);
+  const result = { ...output(), lines: [{ ...output().lines[0], note: '', instruct: repeated }] };
+  assert.throws(() => assertRadioGeneratedQuality(result, normalizeRadioAiInput(input)), { code: 'radio-ai-degenerate-result' });
+  const manual = { ...polishing(), currentLines: [{ ...currentLines()[0], instruct: '따뜻하고 조용한 목소리로 말해 주세요. '.repeat(8) }] };
+  const normalized = normalizeRadioAiInput(manual);
+  assert.ok(normalized.currentLines[0].instruct.length > 100); assert.ok(normalized.currentLines[0].instruct.length <= 250);
+  assert.doesNotThrow(() => assertRadioGeneratedQuality({ ...output(), lines: normalized.currentLines }, normalized));
+  const f = await fixture(t, fakeRuntime((args, count) => count === 1 ? { ...output(), lines: [{ ...output().lines[0], note: '', instruct: '조심스럽게말한다'.repeat(12) }] } : distinctOutput(count - 1)));
+  const created = await f.service.startRun(input), run = await until(() => f.service.readRun(created.id));
+  assert.equal(run.status, 'complete'); assert.equal(f.runtime.calls.length, 4);
+  assert.equal(run.candidates.some(candidate => candidate.lines.some(line => line.instruct?.includes('조심스럽게말한다'.repeat(6)))), false);
 });
 
 test('Repeated degenerate second-stage output fails after one correction while preserving the first usable candidate', async t => {

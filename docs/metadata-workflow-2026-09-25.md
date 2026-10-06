@@ -57,7 +57,7 @@
 Rebuilt the allowlisted 150-file node distribution and refreshed the public
 manifest. Updated only nine changed files under the installed
 `C:\ComfyUI\custom_nodes\Anythingwhatiwant`, after verifying existing hashes and
-backing them up under `.tmp/metadata-workflow-before`. All 161 installed manifest
+backing them up under `.development/legacy/tmp/metadata-workflow-before`. All 161 installed manifest
 entries verified afterward; the 13 private system prompt files were retained.
 
 AWIW and ComfyUI were stopped at turn start. Started AWIW on 4173 and ComfyUI on

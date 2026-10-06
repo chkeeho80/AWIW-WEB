@@ -37,6 +37,21 @@ test('timeline video cache never fetches foreign jobs or non-video outputs', asy
   assert.equal(f.count(), 0);
 });
 
+test('only original native video outputs carry their recorded fixed-frame timing into exports', async t => {
+  const settings = { width: 512, height: 768, fps: 16, frames: 241 }, files = [{ filename: 'clip.mp4' }, { filename: 'clip.mp4', role: 'download' }];
+  let job = { status: 'complete', origin: 'composer-video', settings, files };
+  const f = await fixture(t, { getJob: async () => job });
+  const source = await f.service.resolve('env', 'owned', 0);
+  assert.deepEqual(source.generation, settings);
+  source.generation.frames = 1;
+  assert.equal((await f.service.resolve('env', 'owned', 0)).generation.frames, 241, 'The caller cannot mutate the recorded generation.');
+  assert.equal((await f.service.resolve('env', 'owned', 1)).generation, undefined);
+  job = { ...job, origin: 'workspace' };
+  assert.equal((await f.service.resolve('env', 'owned', 0)).generation, undefined);
+  job = { ...job, origin: 'composer-video', settings: { ...settings, fps: '16' } };
+  assert.equal((await f.service.resolve('env', 'owned', 0)).generation, undefined);
+});
+
 test('timeline cache rejects oversize streams and leaves no partially published file', async t => {
   const f = await fixture(t, { maxBytes: 8 });
   await assert.rejects(f.service.resolve('env', 'owned', 0), { statusCode: 413 });

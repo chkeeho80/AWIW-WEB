@@ -27,4 +27,4 @@
 - 실제 실행 화면에서는 현재 누락된 모델의 버튼과 확인 화면을 열고 취소했다. 사용자의 실제 모델 기록은 제거하지 않았다.
 - 전체 검사 중 발견된 기존 Comfy 테스트의 공유 객체 참조 문제는 테스트에서 중단 전 작업 ID를 보관하도록 수정했다. Comfy 구현은 변경하지 않았다.
 
-검사 로그: `.test-data/missing-model-record-tests.log`
+검사 로그: `.development/legacy/test-data/missing-model-record-tests.log`

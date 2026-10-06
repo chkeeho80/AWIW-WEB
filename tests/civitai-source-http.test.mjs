@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import {join,resolve,sep} from 'node:path';
@@ -21,7 +22,7 @@ async function fixture(t,{hashEnrichmentOptions}={}){
     if(String(remote).startsWith('https://image.civitai.com/'))return new Response(png,{headers:{'content-type':'image/png'}});
     return new Response('{}',{status:404});
   };
-  async function start(){app=await createApp({dataDir,civitaiOptions:{fetchImpl},hashEnrichmentOptions});await new Promise(done=>app.server.listen(0,'127.0.0.1',done));url='http://127.0.0.1:'+app.server.address().port;}
+  async function start(){app=await createApp({dataDir,civitaiOptions:{fetchImpl},hashEnrichmentOptions});await listenForFetch(app.server);url='http://127.0.0.1:'+app.server.address().port;}
   await start();
   t.after(async()=>{release();await app.close();const target=resolve(root);assert.ok(target.startsWith(resolve(tmpdir())+sep)&&target.includes('awiw-source-http-'));await rm(target,{recursive:true,force:true});});
   return {root,bytes,calls,release,get app(){return app;},async restart(){await app.close();await start();},async request(route,body){const response=await fetch(url+route,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:body===undefined?undefined:JSON.stringify(body)});return {status:response.status,data:await response.json()};}};

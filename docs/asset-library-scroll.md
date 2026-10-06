@@ -17,6 +17,6 @@
 - 갤러리 60개에서 120개로 추가 로딩 후 결과 목록 스크롤 위치 유지.
 - 상세정보 왕복과 형식 필터 변경 확인.
 - 1366×900, 1280×720, 720×800, 390×844 화면 검증. 좁은 화면에서 문서 가로 넘침 없음. 테스트용 화면 크기는 원래대로 복원.
-- 관련 자동 테스트 159개 통과, 실패 0개. 로그: `.test-data/asset-scroll-tests.log`.
+- 관련 자동 테스트 159개 통과, 실패 0개. 로그: `.development/legacy/test-data/asset-scroll-tests.log`.
 
 공유 레이아웃은 `src/asset-library-controls.css`, 목록 갱신은 `src/asset-dom.js`, 화면 상태 복원은 `src/models.js`와 `src/gallery.js`에서 처리한다.
