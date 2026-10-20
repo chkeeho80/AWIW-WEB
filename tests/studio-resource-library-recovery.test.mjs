@@ -14,7 +14,7 @@ function fixture(t, options = {}) {
   db.exec('CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)');
   const versions = new Map([1, 2, 3].map(id => [id, version(id)])), calls = [];
   const civitai = {
-    getCachedVersion: id => versions.get(id), contentRatings: () => ({ configured: false }),
+    getCachedVersion: id => { options.onCachedVersion?.(id); return versions.get(id); }, contentRatings: () => ({ configured: false }),
     async handle(request) { calls.push(request); return options.handle ? options.handle(request) : { data: { versions: [...versions.values()], nextCursor: null } }; }
   };
   const library = createStudioResourceLibrary({ db, civitai, tokenProvider: options.tokenProvider, draftResources: options.draftResources });
@@ -57,6 +57,23 @@ test('draft history seeding and its completion marker commit together and a fail
   f.db.exec('DROP TRIGGER reject_history_marker');
   assert.deepEqual((await f.operations.listResources({ source: 'recent' })).items.map(item => item.id), [1, 2]);
   assert.equal(JSON.parse(f.db.prepare("SELECT value FROM settings WHERE key='studioResourceHistorySeeded'").get().value), true);
+});
+
+for (const advanceMs of [1, 25]) test(`draft seed preserves newest-first input order when cache reads advance the clock by ${advanceMs}ms`, async t => {
+  const seedTime = 1_700_000_000_000, ids = [1, 3, 2];
+  let now = seedTime, seedReads = 0;
+  t.mock.method(Date, 'now', () => now);
+  const f = fixture(t, {
+    draftResources: () => { seedReads++; return ids.map(versionId => ({ versionId })); },
+    onCachedVersion: () => { now += advanceMs; },
+  });
+  assert.deepEqual((await f.operations.listResources({ source: 'recent' })).items.map(item => item.id), ids);
+  const rows = f.rows();
+  assert.deepEqual(ids.map(id => rows.find(row => row.version_id === id).selected_at), ids.map((_id, index) => seedTime - index - 1));
+  assert.equal(JSON.parse(f.db.prepare("SELECT value FROM settings WHERE key='studioResourceHistorySeeded'").get().value), true);
+  assert.deepEqual((await f.operations.listResources({ source: 'recent' })).items.map(item => item.id), ids);
+  assert.deepEqual(f.rows(), rows, 'Reading an already seeded history cannot reseed or rewrite its ranks.');
+  assert.equal(seedReads, 1);
 });
 
 test('invalid local cursor rejects before history is seeded', async t => {

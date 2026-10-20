@@ -13,6 +13,18 @@ const sageReady = () => ({ revision: MANAGED_SAGE_REVISION, status: 'ready', ver
 const receiptName = '.awiw-managed-install.json';
 const rejected = code => error => error.statusCode === code;
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
+async function waitForFixtureCancellation(control, prepare, admitted) {
+  const aborted = deferred(), onAbort = () => aborted.resolve();
+  control.signal.addEventListener('abort', onAbort, { once: true });
+  try {
+    if (control.signal.aborted) await control.guard();
+    await prepare();
+    await control.guard();
+    admitted();
+    await aborted.promise;
+    await control.guard();
+  } finally { control.signal.removeEventListener('abort', onAbort); }
+}
 async function until(read, predicate = value => Boolean(value)) {
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline) { const value = await read(); if (predicate(value)) return value; await new Promise(done => setTimeout(done, 5)); }
@@ -20,7 +32,7 @@ async function until(read, predicate = value => Boolean(value)) {
 }
 async function fixture(t, { hooks = {}, setup = {}, beforeCreate } = {}) {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'awiw-managed-install-test-')));
-  const dir = join(base, 'state'), target = join(base, 'runtime'), calls = [], environments = [], releases = [], committed = new Map();
+  const dir = join(base, 'state'), target = join(base, 'runtime'), calls = [], environments = [], releases = [], committed = new Map(), terminalWaiters = new Map();
   await mkdir(dir);
   const put = async (file, value) => { await mkdir(dirname(file), { recursive: true }); await writeFile(file, value); };
   const gate = () => { const item = deferred(); releases.push(item.resolve); return item; };
@@ -43,7 +55,9 @@ async function fixture(t, { hooks = {}, setup = {}, beforeCreate } = {}) {
   const service = await createComfyManagedSetup({ dir, appRoot: base, platform: 'win32', arch: 'x64', provision,
     systemInspector: async () => ({ gpus: [] }), getEnvironments: () => environments, now: () => clock,
     createStateStore: options => createAtomicStateStore({ ...options, onRecordCommitted: job => {
-      committed.set(job.id, job); options.onRecordCommitted(job);
+      committed.set(job.id, job);
+      if (!['queued', 'running'].includes(job.status)) { terminalWaiters.get(job.id)?.resolve(); terminalWaiters.delete(job.id); }
+      options.onRecordCommitted(job);
     } }),
     registerLocal: async input => { calls.push('register'); if (hooks.register) await hooks.register(input);
       const item = { id: 'fixture-environment', ...input, url: `http://127.0.0.1:${input.port}/` }; environments.push(item); return { item }; },
@@ -62,7 +76,16 @@ async function fixture(t, { hooks = {}, setup = {}, beforeCreate } = {}) {
     const job = committed.get(id);
     return job && !['queued', 'running'].includes(job.status) ? service.job(id) : null;
   });
-  return { base, dir, target, calls, environments, service, review, terminal, put, gate, hooks, setClock: value => { clock = value; } };
+  // The caller's test timeout bounds this exact post-commit event, not filesystem throughput.
+  const committedTerminal = async id => {
+    const job = committed.get(id);
+    if (!job || ['queued', 'running'].includes(job.status)) {
+      if (!terminalWaiters.has(id)) terminalWaiters.set(id, deferred());
+      await terminalWaiters.get(id).promise;
+    }
+    return service.job(id);
+  };
+  return { base, dir, target, calls, environments, service, review, terminal, committedTerminal, put, gate, hooks, setClock: value => { clock = value; } };
 }
 
 async function registrationCrashFixture(t, { jobFields = {}, receiptFields = {}, environmentFields = {}, duplicate = false } = {}) {
@@ -283,31 +306,59 @@ test('managed installation verifies all prerequisites before registration and st
   assert.equal(f.environments[0].root, join(f.target, 'ComfyUI'));
 });
 
-for (const failedStage of ['tools', 'dependencies', 'nodes', 'verify']) test(`failure in ${failedStage} preserves files and never registers or starts`, async t => {
+for (const failedStage of ['tools', 'dependencies', 'nodes', 'verify']) test(`failure in ${failedStage} preserves files and never registers or starts`, { timeout: 120000 }, async t => {
   const f = await fixture(t, { hooks: { [failedStage]: async job => {
     await writeFile(join(job.target, 'retained.txt'), 'Partial work can be inspected and resumed.'); throw new Error('fixture failure');
   } } });
   const job = await f.service.start({ reviewId: (await f.review()).reviewId });
-  const final = await f.terminal(job.id);
+  const final = await f.committedTerminal(job.id);
   assert.equal(final.status, 'failed'); assert.equal(final.stage, failedStage); assert.match(final.error, /fixture failure/);
   assert.equal(final.steps.find(step => step.id === failedStage).status, 'failed');
   assert.equal(await readFile(join(f.target, 'retained.txt'), 'utf8'), 'Partial work can be inspected and resumed.');
   assert.ok(!f.calls.includes('register') && !f.calls.includes('start')); assert.deepEqual(f.environments, []);
 });
 
-test('canceling an admitted dependency operation waits for its cancellation and never registers', async t => {
-  let admitted = false;
-  const f = await fixture(t, { hooks: { dependencies: async (job, control) => {
-    await writeFile(join(job.target, 'keep.txt'), 'Do not delete on cancel.');
-    admitted = true;
-    await new Promise(done => control.signal.addEventListener('abort', done, { once: true }));
-    await control.guard();
-  } } });
+test('canceling an admitted dependency operation waits for its cancellation and never registers', { timeout: 120000 }, async t => {
+  const admitted = deferred();
+  const f = await fixture(t, { hooks: { dependencies: (job, control) => waitForFixtureCancellation(control,
+    () => writeFile(join(job.target, 'keep.txt'), 'Do not delete on cancel.'), admitted.resolve) } });
   const job = await f.service.start({ reviewId: (await f.review()).reviewId });
-  await until(() => admitted);
+  await admitted.promise;
   await f.service.cancel(job.id);
-  const final = await f.terminal(job.id);
+  const final = await f.committedTerminal(job.id);
   assert.equal(final.status, 'canceled'); assert.deepEqual(f.environments, []);
+  assert.ok(!f.calls.includes('register') && !f.calls.includes('start'));
+  assert.equal(await readFile(join(f.target, 'keep.txt'), 'utf8'), 'Do not delete on cancel.');
+});
+
+test('a terminal fixture barrier waits for the exact job commit after held verification', { timeout: 120000 }, async t => {
+  const entered = deferred(), f = await fixture(t), release = f.gate();
+  f.hooks.verify = async () => { entered.resolve(); await release.promise; throw new Error('fixture failure'); };
+  const job = await f.service.start({ reviewId: (await f.review()).reviewId });
+  await entered.promise;
+  let settled = false;
+  const terminal = f.committedTerminal(job.id).then(value => { settled = true; return value; });
+  await Promise.resolve();
+  assert.equal(settled, false); assert.equal((await f.service.job(job.id)).status, 'running');
+  release.resolve();
+  const final = await terminal;
+  assert.equal(final.id, job.id); assert.equal(final.status, 'failed'); assert.equal(final.stage, 'verify');
+  assert.match(final.error, /fixture failure/); assert.deepEqual(f.environments, []);
+  assert.equal((await f.committedTerminal(job.id)).id, job.id);
+});
+
+test('cancellation during a dependency file write cannot strand the fixture abort waiter', { timeout: 120000 }, async t => {
+  const writing = deferred(); let admitted = false;
+  const f = await fixture(t), finishWrite = f.gate();
+  f.hooks.dependencies = (job, control) => waitForFixtureCancellation(control, async () => {
+    writing.resolve(); await finishWrite.promise;
+    await writeFile(join(job.target, 'keep.txt'), 'Do not delete on cancel.');
+  }, () => { admitted = true; });
+  const job = await f.service.start({ reviewId: (await f.review()).reviewId });
+  await writing.promise;
+  await f.service.cancel(job.id); finishWrite.resolve();
+  const final = await f.committedTerminal(job.id);
+  assert.equal(final.status, 'canceled'); assert.equal(admitted, false); assert.deepEqual(f.environments, []);
   assert.ok(!f.calls.includes('register') && !f.calls.includes('start'));
   assert.equal(await readFile(join(f.target, 'keep.txt'), 'utf8'), 'Do not delete on cancel.');
 });
