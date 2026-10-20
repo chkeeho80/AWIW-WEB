@@ -376,6 +376,86 @@ test('local AI preparation verifies packages, keeps licenses, installs atomicall
   assert.equal((await restarted.status()).ready,true);await restarted.prepare();await sleep(20);assert.equal((await restarted.status()).preparation.status,'complete');assert.equal(requests.length,3);
 });
 
+async function preparationOutcome(runtime){
+  await runtime.prepare();
+  for(let index=0;index<150;index++){
+    const state=await runtime.status();if(state.preparation.status!=='running')return state;await sleep(10);
+  }
+  assert.fail('Preparation outcome fixture timed out');
+}
+
+test('runtime directory publication retries a temporary lock without re-extracting or registering before success',async t=>{
+  const calls=[];let extractions=0,f;
+  f=await fixture(t,{runtimeOptions:{
+    extractArchive:async(...args)=>{extractions++;await extractLocalAiZip(...args);},
+    renameRuntimeDirectory:async(from,to)=>{
+      calls.push([from,to]);
+      assert.equal(await fs.readFile(path.join(from,'llama-server.exe'),'utf8'),'test engine');
+      assert.equal(await fs.lstat(path.join(f.dataDir,'local-ai/installed.json')).catch(()=>null),null);
+      if(calls.length===1)throw Object.assign(new Error('Temporary package publication lock'),{code:'EPERM'});
+      await fs.rename(from,to);
+    },
+  }});
+  const state=await f.prepared();
+  assert.equal(state.runtime.installed,true);assert.equal(calls.length,2);assert.deepEqual(calls[1],calls[0]);
+  assert.equal(extractions,1);assert.equal(f.requests.filter(row=>row.url.endsWith('/engine')).length,1);
+  const receipts=JSON.parse(await fs.readFile(path.join(f.dataDir,'local-ai/installed.json'),'utf8'));
+  assert.equal(receipts.runtimes.engine.sha256,f.spec.runtimes['win32-x64'].sha256);
+  assert.equal(f.children.length,0);
+});
+
+test('exhausted runtime directory locks preserve the original error and never register an uninstalled runtime',async t=>{
+  const calls=[],failure=Object.assign(new Error('Persistent package publication lock'),{code:'EPERM'});
+  const f=await fixture(t,{runtimeOptions:{renameRuntimeDirectory:async(...paths)=>{calls.push(paths);throw failure;}}});
+  const state=await preparationOutcome(f.runtime);
+  assert.equal(state.preparation.status,'error');assert.equal(state.preparation.error,failure.message);
+  assert.equal(calls.length,6);assert.ok(calls.every(paths=>paths[0]===calls[0][0]&&paths[1]===calls[0][1]));
+  assert.equal(state.ready,false);assert.equal(state.runtime.installed,false);
+  assert.equal(await fs.lstat(path.join(f.runtimeRoot,'engine')).catch(()=>null),null);
+  assert.equal(await fs.lstat(path.join(f.dataDir,'local-ai/installed.json')).catch(()=>null),null);
+  assert.equal((await fs.readdir(f.runtimeRoot)).some(name=>name.endsWith('.staging')),false);
+  assert.equal(f.children.length,0);
+});
+
+test('a non-lock runtime directory error is not retried or registered',async t=>{
+  let attempts=0;const failure=Object.assign(new Error('Package publication has no disk space'),{code:'ENOSPC'});
+  const f=await fixture(t,{runtimeOptions:{renameRuntimeDirectory:async()=>{attempts++;throw failure;}}});
+  const state=await preparationOutcome(f.runtime);
+  assert.equal(state.preparation.status,'error');assert.equal(state.preparation.error,failure.message);assert.equal(attempts,1);
+  assert.equal(state.runtime.installed,false);assert.equal(await fs.lstat(path.join(f.dataDir,'local-ai/installed.json')).catch(()=>null),null);
+  assert.equal(await fs.lstat(path.join(f.runtimeRoot,'engine')).catch(()=>null),null);assert.equal(f.children.length,0);
+});
+
+test('cancellation during a runtime directory lock prevents the next publication attempt and receipt',async t=>{
+  let attempts=0,cancellation,f;
+  f=await fixture(t,{runtimeOptions:{renameRuntimeDirectory:async()=>{
+    attempts++;cancellation=f.runtime.cancelPreparation();
+    throw Object.assign(new Error('Locked while canceled'),{code:'EPERM'});
+  }}});
+  const state=await preparationOutcome(f.runtime);await cancellation;
+  assert.equal(state.preparation.status,'cancelled');assert.equal(state.preparation.error,'');assert.equal(attempts,1);
+  assert.equal(state.runtime.installed,false);assert.equal(await fs.lstat(path.join(f.dataDir,'local-ai/installed.json')).catch(()=>null),null);
+  assert.equal(await fs.lstat(path.join(f.runtimeRoot,'engine')).catch(()=>null),null);
+  assert.equal((await fs.readdir(f.runtimeRoot)).some(name=>name.endsWith('.staging')),false);assert.equal(f.children.length,0);
+});
+
+test('a target ownership change during a runtime directory lock prevents another rename or registration',async t=>{
+  let attempts=0,f;const linkedTarget=()=>path.join(f.runtimeRoot,'engine');
+  f=await fixture(t,{runtimeOptions:{renameRuntimeDirectory:async(from,to)=>{
+    attempts++;const outside=path.join(f.fixtureRoot,'outside');await fs.mkdir(outside);
+    await fs.symlink(outside,to,process.platform==='win32'?'junction':'dir');
+    throw Object.assign(new Error('Target changed while locked'),{code:'EPERM'});
+  }}});
+  try{
+    const state=await preparationOutcome(f.runtime);
+    assert.equal(state.preparation.status,'error');assert.match(state.preparation.error,/symbolic link/);assert.equal(attempts,1);
+    assert.equal((await fs.lstat(linkedTarget())).isSymbolicLink(),true);
+    assert.deepEqual(await fs.readdir(path.join(f.fixtureRoot,'outside')),[]);
+    assert.equal(state.runtime.installed,false);assert.equal(await fs.lstat(path.join(f.dataDir,'local-ai/installed.json')).catch(()=>null),null);
+    assert.equal(f.children.length,0);
+  }finally{await fs.unlink(linkedTarget());}
+});
+
 test('a missing or overlapping runtime location cannot silently use the user data directory',async t=>{
   const {dataDir,runtimeRoot}=await fixture(t);
   for(const location of [undefined,'relative-runtime'])await assert.rejects(createLocalAiRuntime({dataDir,runtimeRoot:location}),{code:'local-ai-runtime-required'});
