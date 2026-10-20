@@ -15,7 +15,9 @@ concurrency:
 jobs:
   contracts-and-release:
     runs-on: windows-latest
-    timeout-minutes: 45
+    # The hosted Windows runner took about 3x the local full-suite time.
+    # Keep every test and its existing 120s limit; allow the suite to finish.
+    timeout-minutes: 90
     defaults:
       run:
         shell: pwsh
@@ -38,13 +40,17 @@ jobs:
       - name: Prepare isolated check paths
         run: |
           node --input-type=module -e 'import {ensureDevelopmentDirectory} from "./tools/development-paths.mjs"; for (const name of ["ci", "ci/data", "ci/node-data", "ci/temp"]) await ensureDevelopmentDirectory(undefined,"runs",...name.split("/"));'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $proof = Join-Path $env:GITHUB_WORKSPACE '.development/runs/ci'
+          $data = Join-Path $proof 'data'
+          $nodeData = Join-Path $proof 'node-data'
+          $temp = Join-Path $proof 'temp'
           # Synthetic Comfy main.py fixtures use Node's CommonJS entrypoint.
-          Set-Content -LiteralPath (Join-Path $proof 'temp/package.json') -Encoding utf8 -Value '{"private":true,"type":"commonjs"}'
-          "AWIW_DATA_DIR=$proof/data" >> $env:GITHUB_ENV
-          "AWIW_NODE_DATA_DIR=$proof/node-data" >> $env:GITHUB_ENV
-          "TEMP=$proof/temp" >> $env:GITHUB_ENV
-          "TMP=$proof/temp" >> $env:GITHUB_ENV
+          Set-Content -LiteralPath (Join-Path $temp 'package.json') -Encoding utf8 -Value '{"private":true,"type":"commonjs"}'
+          "AWIW_DATA_DIR=$data" >> $env:GITHUB_ENV
+          "AWIW_NODE_DATA_DIR=$nodeData" >> $env:GITHUB_ENV
+          "TEMP=$temp" >> $env:GITHUB_ENV
+          "TMP=$temp" >> $env:GITHUB_ENV
           $python = (Get-Command python).Source
           "AWIW_TEST_PYTHON=$python" >> $env:GITHUB_ENV
           "AWIW_TEST_COMFY_PYTHON=$python" >> $env:GITHUB_ENV
