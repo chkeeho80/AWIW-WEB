@@ -47,7 +47,8 @@ test('Korean menus and instructions use localized workspace names', async () => 
       const uiText = value.replace(/\bPrompt Encoder\b/g, '');
       assert.doesNotMatch(uiText, englishMenu, `${namespace}.${key}: English workspace name in Korean UI`);
       if (key === 'title') assert.doesNotMatch(value, /^(?:Image|Video|Music)$/u, `${namespace}: English page title`);
-      assert.doesNotMatch(value, /비디오(?!(?:\s*메모리|\s*램|\s*RAM|\s*VRAM))/u, `${namespace}.${key}: use 영상 for ordinary video UI`);
+      // 뮤직비디오 is the established category name; ordinary video stays 영상.
+      assert.doesNotMatch(value, /(?<!뮤직)비디오(?!(?:\s*메모리|\s*램|\s*RAM|\s*VRAM))/u, `${namespace}.${key}: use 영상 for ordinary video UI`);
     }
   }
 });

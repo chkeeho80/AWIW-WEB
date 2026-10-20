@@ -73,6 +73,28 @@ const noticeButton=(f,name)=>f.root.querySelector(`[data-cvmn-${name}]`);
 const draftOf=f=>JSON.parse(f.store.get('awiw.composer.video.v1')).draft;
 const executionBinding=(environmentId,identity)=>({adapterId:'comfy',registryId:'registry',environmentId,identity});
 
+test('explicit save and generation commit the restored legacy settings without a prior background rewrite', async t => {
+  for (const intent of ['save', 'generate']) await t.test(intent, async t => {
+    const legacy = { ...recipe.defaults, recipeId: recipe.id, mode: 'text', prompt: 'The tree moves gently in the wind.' };
+    const project = storedProject(legacy);
+    const f = await fixture(t, { saved: projectStorage(project), initialProjects: [project] });
+    await pause(750);
+    assert.equal(f.calls.filter(call => call.url.endsWith('/save')).length, 0);
+    assert.equal(f.project().scenes[0].settings.decodingProfileId, undefined);
+    if (intent === 'save') {
+      f.click('save-project');
+      await until(() => f.project().saveKind === 'manual' && !f.root.querySelector('[data-cv-action=save-project]').disabled);
+    } else {
+      f.root.querySelector('button[type=submit]').click();
+      await until(() => f.jobs().some(job => job.status === 'queued'));
+      assert.equal(f.jobs()[0].settings.decodingProfileId, 'standard');
+      assert.equal(f.jobs()[0].settings.models.videoDecoder, '');
+    }
+    assert.equal(f.calls.filter(call => call.url.endsWith('/save')).length, 1);
+    assert.equal(f.project().scenes[0].settings.decodingProfileId, 'standard');
+  });
+});
+
 const guidanceHardware={fingerprint:'test-hardware',gpuName:'Execution GPU',deviceType:'cuda',vramBytes:12*1024**3,vramFreeBytes:0,ramBytes:32*1024**3,ramFreeBytes:8*1024**3};
 const guidanceCatalog=(environmentId='env',overrides={})=>({version:1,environmentId,checkedAt:'2026-10-16T12:00:00.000Z',hardware:guidanceHardware,observations:[],...overrides});
 const nativeLtxRecipe=()=>({...structuredClone(recipe),family:'ltx23',durationLimits:{scope:'technical-node-range'},

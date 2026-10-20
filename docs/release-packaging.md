@@ -14,6 +14,8 @@
 
 `resources` 아래의 노드 소스는 제품 리소스입니다. Comfy의 `custom_nodes`에 설치된 복사본도 정상적인 설치 결과입니다. 노드가 Comfy에 설치돼 있다는 이유로 AWIW의 사용자 데이터베이스나 초안 저장 위치까지 Comfy 안으로 옮기지는 않습니다.
 
+`resources/awiw-comfy-nodes`와 `resources/awiw-ace-edit-nodes`는 manifest가 원문 크기·SHA-256을 고정한 패키지입니다. 이 두 경로는 `.gitattributes`의 `-text`로 Git의 줄바꿈 변환에서 제외합니다. 파일마다 승인된 LF·CRLF를 그대로 보존하며, 새 clone이나 archive에서 무결성 검사가 실패했다는 이유로 manifest 해시를 다시 만들지 않습니다. 원문·Git blob·배포할 바이트를 먼저 대조합니다.
+
 ## 개발 자료 보관과 복구
 
 새 검증 실행 결과는 `.development/runs`, 성능 시험용 자료와 보고서는 `.development/benchmarks`, 실험 자료는 `.development/scratch`에 보관합니다. 도구에서 출력 폴더를 안전하게 만들어야 할 때는 `tools/development-paths.mjs`의 공통 기능을 사용합니다. 기존 테스트가 잠깐 사용하는 폐기 가능한 시험 자료는 운영체제의 임시 폴더를 계속 사용해도 됩니다. 이런 시험 자료는 제품 파일이나 사용자 데이터가 아닙니다.
@@ -59,4 +61,6 @@ node tools/verify-release-startup.mjs .development/releases/AWIW-BUILD
 
 배포 검증에는 새로운 데이터 폴더로 앱을 오프라인에서 시작하기, 정적 파일·API 응답 확인, 실제 실행용 모듈 확인, 정상 종료가 포함됩니다. 이 검사에서는 대형 AI 엔진을 설치하거나 실행하지 않고, 실제 사용자 데이터도 읽지 않습니다. 엔진 설치와 실제 모델 생성은 별도의 확인 과정으로 검증합니다.
 
-현재 검증된 배포본은 `.development/releases/AWIW-2026-10-06T06-56-08-186Z-2fd5dcd7-fa7a-4a1b-be86-09bfea86b1e7`입니다. Windows x64용이며 검증된 배포 파일 3,040개, 총 390,926,718바이트, 포함된 Node 버전은 25.2.1입니다. 새 데이터로 시작한 검사에서 실제 이미지 처리, ffmpeg/ffprobe, HTTP·정적 파일 응답과 종료가 모두 통과했습니다. 실행 환경의 루트 경로도 개발 설치와 분리돼 있었고, 이 검사 중 엔진 설치는 수행하지 않았습니다. 증빙은 `.development/runs/release-startup-capc06/result.json`입니다. 제품 소스를 변경하면 배포본을 다시 만들고 이 검증도 다시 수행합니다.
+2026-10-06에 검증한 배포본은 `.development/releases/AWIW-2026-10-06T06-56-08-186Z-2fd5dcd7-fa7a-4a1b-be86-09bfea86b1e7`입니다. Windows x64용이며 검증된 배포 파일 3,040개, 총 390,926,718바이트, 포함된 Node 버전은 25.2.1입니다. 새 데이터로 시작한 검사에서 실제 이미지 처리, ffmpeg/ffprobe, HTTP·정적 파일 응답과 종료가 모두 통과했습니다. 실행 환경의 루트 경로도 개발 설치와 분리돼 있었고, 이 검사 중 엔진 설치는 수행하지 않았습니다. 증빙은 `.development/runs/release-startup-capc06/result.json`입니다.
+
+2026-10-20 안정화에서는 고정 번들의 Git 줄바꿈 문제까지 수정한 제품 코드로 배포본을 다시 만들었습니다. Windows x64·Node 25.2.1, 파일 4,427개·407,040,794바이트의 manifest 검증과 새 데이터의 독립 기동이 통과했습니다. 이미지 처리·ffmpeg/ffprobe·HTTP 응답을 확인했으며, 사용자 모델·키·등록 폴더를 복사하거나 엔진을 설치하지 않았습니다. 실행한 소스와 배포 경로는 `.development/runs/stabilization-round2-2026-10-20/release-final-build-result.json`, 기동 결과는 같은 폴더의 `release-final-startup-result.json`에 기록했습니다. 이 결과는 전체 테스트나 원격 CI 통과를 뜻하지 않습니다. 제품 소스를 변경하면 배포본을 다시 만들고 이 검증도 다시 수행합니다.

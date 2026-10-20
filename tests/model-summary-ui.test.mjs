@@ -63,12 +63,18 @@ async function fixture(t) {
     const parsed = new URL(url, 'http://localhost'), method = options.method || 'GET';
     calls.push({ path: parsed.pathname, query: parsed.searchParams, method });
     assert.equal(method, 'GET', 'Reading summaries and reviewing actions never mutates an asset.');
-    if (parsed.pathname === '/api/model-sources') return Response.json({ items: [source] });
-    if (parsed.pathname === '/api/models') {
+    if (parsed.pathname === '/api/model-assets/sources') {
+      assert.equal(parsed.searchParams.get('purpose'), 'all');
+      assert.equal(parsed.searchParams.get('scope'), null);
+      return Response.json({ items: [source] });
+    }
+    if (parsed.pathname === '/api/model-assets') {
       assert.equal(parsed.searchParams.get('view'), 'summary');
+      assert.equal(parsed.searchParams.get('purpose'), 'all');
+      assert.equal(parsed.searchParams.get('scope'), 'all');
       return Response.json({ items, total: 2, facets: { total: 2, groups: [{ id: 'loras', count: 2 }], statuses: [{ id: 'available', count: 1 }, { id: 'missing', count: 1 }], familyGroups: [{ group: 'loras', family: 'IL', count: 2 }] } });
     }
-    if (parsed.pathname === '/api/models/video-model') {
+    if (parsed.pathname === '/api/model-assets/video-model') {
       if (holdDetail) await new Promise(resolve => { releaseDetail = resolve; });
       return Response.json(full());
     }
@@ -106,7 +112,7 @@ test('summary list retains video posters, warnings, list facts and batch-delete 
   assert.doesNotMatch(f.root.html, /data-m-action="batch-delete"[^>]*disabled/);
   f.root.click({ mAction: 'batch-delete' });
   assert.match(f.dialogs.at(-1).innerHTML, /X:\/Models\/video\.safetensors/);
-  assert.ok(f.calls.every(call => ['/api/model-sources', '/api/models'].includes(call.path)));
+  assert.ok(f.calls.every(call => ['/api/model-assets/sources', '/api/model-assets'].includes(call.path)));
 });
 
 test('skinny list opens full detail and preserves examples, triggers, metadata, hashes, provenance and LoRA handoff', async t => {
@@ -132,7 +138,7 @@ test('skinny list opens full detail and preserves examples, triggers, metadata, 
   f.root.click({ mAction: 'detail-tab', value: 'sources' });
   await until(() => f.root.html.includes('Verified official source'));
   assert.match(f.root.html, /SHA-256 match/); assert.match(f.root.html, /Saved source description/);
-  assert.equal(f.calls.filter(call => call.path === '/api/models/video-model').length, 1);
+  assert.equal(f.calls.filter(call => call.path === '/api/model-assets/video-model').length, 1);
   assert.ok(f.calls.every(call => call.method === 'GET'));
 });
 
@@ -144,8 +150,8 @@ test('quiet summary refresh updates list state without replacing full detail wit
   await f.poll();
   assert.match(f.root.html, /Refreshed model title/); assert.match(f.root.html, /Full detail description/);
   assert.match(f.root.html, /first trigger/); assert.match(f.root.html, /Folder temporarily offline/);
-  const before = f.calls.filter(call => call.path === '/api/models').length;
+  const before = f.calls.filter(call => call.path === '/api/model-assets').length;
   await f.ui.closeDetail({ history: false });
-  assert.equal(f.calls.filter(call => call.path === '/api/models').length, before);
+  assert.equal(f.calls.filter(call => call.path === '/api/model-assets').length, before);
   assert.match(f.root.html, /Refreshed model title/); assert.match(f.root.html, /2 \/ 2 models loaded/);
 });

@@ -466,7 +466,15 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     if(closed)throw failure(503,'Gallery is closed.');if(removingSources.has(id))throw failure(409,'This Gallery folder is being removed.');
     if(deletionSources.has(id))throw failure(409,'This Gallery folder has an active file operation.');
     if(watchEntry&&!currentWatch(id,watchEntry))return;
-    const s=source(id);if(scans.has(id))return listSources().find(x=>x.id===id);
+    const s=source(id),active=scans.get(id);
+    if(active){
+      // The active traversal may already have enumerated the changed folder.
+      // Keep one follow-up reconciliation instead of acknowledging and losing
+      // an explicit refresh. Overlapping requests share that full scan; normal
+      // watcher notifications still use their existing debounced subtree scan.
+      if(!active.followup||!watchEntry)active.followup={trigger,watchEntry};
+      return listSources().find(x=>x.id===id);
+    }
     if(s.paused)return listSources().find(x=>x.id===id);
     // A successful notification for one file cannot verify a previously failed
     // folder traversal. Recover that source with a complete reconciliation.
@@ -536,15 +544,33 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
         assertActive();progress.phase='preparing';db.prepare("UPDATE sources SET status='ready',error='',scan=?,last_scan_at=? WHERE id=?").run(JSON.stringify({count:progress.indexed,skipped}),now(),id);writeProgress(id,progress);
       }catch(error){
         if(!closed&&!removingSources.has(id)){const paused=control.cancel||source(id).paused;progress.status=paused?'paused':'error';progress.error=paused?'':error.message;db.prepare("UPDATE sources SET status=?,error=?,scan=? WHERE id=?").run(paused?'paused':'error',paused?'':error.message,JSON.stringify({count:progress.indexed,skipped}),id);writeProgress(id,progress);}
-      }finally{scans.delete(id);if(!closed&&!removingSources.has(id)){preparationProgress(id,true);schedulePreparation();scheduleSearch();}}
+      }finally{
+        scans.delete(id);
+        if(!closed&&!removingSources.has(id)){
+          if(control.followup&&!source(id).paused&&!deletionSources.has(id))void scanSource(id,control.followup).catch(()=>{});
+          preparationProgress(id,true);schedulePreparation();scheduleSearch();
+        }
+      }
     })();return listSources().find(x=>x.id===id);
   }
   async function pauseSource(id){
     const s=source(id);db.prepare("UPDATE sources SET paused=1,status='paused' WHERE id=?").run(id);const scan=scans.get(id);if(scan)scan.cancel=true;const item=watchers.get(id);if(item){clearTimeout(item.timer);item.cancelReconcile=true;}
     const p=json(s.progress);if(p){p.status='paused';writeProgress(id,p);}return listSources().find(x=>x.id===id);
   }
+  async function waitForScans(){
+    // A finishing scan can admit its coalesced successor. Drain until the
+    // source owner is idle rather than observing only the first snapshot.
+    for(;;){
+      const pending=[...startup,...watchStarts,...[...scans.values()].map(scan=>scan.promise)];
+      if(!pending.length)return;
+      await Promise.allSettled(pending);
+    }
+  }
   async function resumeSource(id){
-    source(id);db.prepare("UPDATE sources SET paused=0,error='' WHERE id=?").run(id);const scan=scans.get(id);if(scan)await scan.promise;
+    source(id);db.prepare("UPDATE sources SET paused=0,error='' WHERE id=?").run(id);
+    // Admit the refresh through the same owner while a prior scan drains.
+    // Waiting here would release concurrent API requests in separate waves,
+    // each scheduling another traversal after the first follow-up began.
     // A deliberate rescan can retry videos after decoder installation or a
     // temporary limit. Ordinary watcher events do not loop over omissions.
     for(const stage of ['metadata','thumbnail'])db.prepare(`UPDATE preparation SET ${stage}_state='pending',${stage}_error='',${stage}_reason='' WHERE source_id=? AND ${stage}_state='skipped' AND ${stage}_reason LIKE 'video-%'`).run(id);
@@ -982,5 +1008,5 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     const task=(async()=>{await yieldTurn();if(closed||removingSources.has(item.id)||source(item.id).paused)return;if(item.watch_enabled)await startWatch(item.id);else await scanSource(item.id,{trigger:'startup'});})().finally(()=>startup.delete(task));startup.add(task);
   }
   scheduleSearch();
-  return{queries,listCollections,activityTarget(type,id){if(type==='image'){const r=db.prepare('SELECT i.file,i.favorite,i.format,i.relative_path,s.path AS source_path FROM images i JOIN sources s ON s.id=i.source_id WHERE i.id=?').get(id);return r?{name:r.file,path:path.join(r.source_path,r.relative_path),favorite:Boolean(r.favorite),mediaType:isAudio(r.format)?'audio':isVideo(r.format)?'video':'image'}:null;}if(type==='collection')return db.prepare('SELECT name FROM collections WHERE id=?').get(id)||null;return null;},activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:json(s.progress),sourceKind:'gallery'})),handle,stop,close,async waitForScans(){await Promise.allSettled([...startup,...watchStarts]);await Promise.all([...scans.values()].map(s=>s.promise));},async waitForSearch(options={}){for(;;){if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}if(searching)await searching;if(closed)return;const result=searchIndex.step(options),presence=presenceIndex.step();for(const id of result.sources)preparationProgress(id);if(!result.more&&!presence.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},async waitForPreparation(){await this.waitForScans();for(;;){clearPreparationTimer();if(preparing)await preparing;const more=await prepareOne();if(!more)break;}await this.waitForSearch();await this.waitForRelations();},async waitForRelations(options={}){await this.waitForSearch(options);for(;;){if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}if(relating)await relating;if(closed)return;refreshRelationCatalog();const result=await relationIndex.step(options);for(const id of result.sources)preparationProgress(id);if(!result.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},refreshRelations(){scheduleRelations({catalogChanged:true});},listSources,addSource,addManagedOutputSource,indexImageAsset,indexSavedFilm,indexGeneratedMusic,refreshSavedFilm,scanSource,pauseSource,resumeSource,listImages,detail,readImageForEdit,relatedImages,getDeletionAsset,refreshDeletionAsset,acquireDeletionLease,acquireAssetLease,assertMoveDestination,commitMove,getMoveReceipt,commitDeletion,getDeletionReceipt,removeImageRecord};
+  return{queries,listCollections,activityTarget(type,id){if(type==='image'){const r=db.prepare('SELECT i.file,i.favorite,i.format,i.relative_path,s.path AS source_path FROM images i JOIN sources s ON s.id=i.source_id WHERE i.id=?').get(id);return r?{name:r.file,path:path.join(r.source_path,r.relative_path),favorite:Boolean(r.favorite),mediaType:isAudio(r.format)?'audio':isVideo(r.format)?'video':'image'}:null;}if(type==='collection')return db.prepare('SELECT name FROM collections WHERE id=?').get(id)||null;return null;},activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:json(s.progress),sourceKind:'gallery'})),handle,stop,close,waitForScans,async waitForSearch(options={}){for(;;){if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}if(searching)await searching;if(closed)return;const result=searchIndex.step(options),presence=presenceIndex.step();for(const id of result.sources)preparationProgress(id);if(!result.more&&!presence.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},async waitForPreparation(){await this.waitForScans();for(;;){clearPreparationTimer();if(preparing)await preparing;const more=await prepareOne();if(!more)break;}await this.waitForSearch();await this.waitForRelations();},async waitForRelations(options={}){await this.waitForSearch(options);for(;;){if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}if(relating)await relating;if(closed)return;refreshRelationCatalog();const result=await relationIndex.step(options);for(const id of result.sources)preparationProgress(id);if(!result.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},refreshRelations(){scheduleRelations({catalogChanged:true});},listSources,addSource,addManagedOutputSource,indexImageAsset,indexSavedFilm,indexGeneratedMusic,refreshSavedFilm,scanSource,pauseSource,resumeSource,listImages,detail,readImageForEdit,relatedImages,getDeletionAsset,refreshDeletionAsset,acquireDeletionLease,acquireAssetLease,assertMoveDestination,commitMove,getMoveReceipt,commitDeletion,getDeletionReceipt,removeImageRecord};
 }

@@ -1354,15 +1354,15 @@ test('ordinary audio has playback and download but no invented generation recipe
  await f.ui.open('image_0',{navigate:false});assert.equal(folderControl(f.root,'music'),undefined);assert.equal(folderControl(f.root,'radio'),undefined);f.root.click('radio');assert.match(f.ui.render(),/no recognized Music Composer recipe/);assert.match(f.ui.render(),/download="recording.wav"/);
 });
 
-test('Radio audio shows its cast and dialogue and reopens the exact recipe only in Radio Composer',async t=>{
+test('Radio audio shows its cast and dialogue and reopens the exact recipe only in Experimental Radio Drama',async t=>{
  const opened=[],settings={model:'Qwen3-TTS-1.7B-CustomVoice',language:'Korean',cast:[{id:'narrator',name:'Narrator <script>',speaker:'sohee',instruct:'Quiet <b>delivery</b>'},{id:'guest',name:'Guest',speaker:'ryan',instruct:''}],lines:[{id:'line-1',castId:'narrator',text:'Welcome <img src=x onerror=bad>',pause:.4},{id:'line-2',castId:'guest',text:'Hello!',pause:0}],seed:0,format:'flac',folder:'AWIW/Radio',background:{assetId:'bgm-original',filename:'Quiet <sea>.flac',revision:'asset-revision',volumeDb:-18,loop:true}};
  const before=structuredClone(settings),f=await setup(t,{count:1,itemOverrides:{0:{mediaType:'audio',format:'flac',file:'episode.flac',audio:{title:'Last train'}}},metadataOverride:{radio:{settings},music:{settings:{style:'Wrong music style',lyrics:'Wrong music lyrics'}},audio:{title:'Last train',duration:14,sampleRate:24000,channels:1},references:[]},relations:[],callbacks:{mediaType:'audio',openRadio:data=>opened.push(data),openMusic(){assert.fail('Radio must not open in Music Composer');}}});
  await f.ui.open('image_0',{navigate:false});const markup=f.ui.render();
  assert.match(markup,/Explore radio drama/);assert.match(markup,/Radio drama generation settings/);assert.match(markup,/Narrator &lt;script&gt;/);assert.match(markup,/Quiet &lt;b&gt;delivery&lt;\/b&gt;/);assert.match(markup,/Welcome &lt;img src=x onerror=bad&gt;/);assert.match(markup,/Guest: Hello!/);assert.match(markup,/Pause after: 0.4 seconds/);assert.match(markup,/Quiet &lt;sea&gt;.flac/);assert.match(markup,/-18 dB/);assert.match(markup,/<dt>Seed<\/dt><dd>0<\/dd>/);
- assert.doesNotMatch(markup,/Wrong music|Musical style|<h4>Lyrics/);assert.equal(folderControl(f.root,'music'),undefined);assert.equal(folderControl(f.root,'radio')?.label,'Use in Radio Drama composer');
+ assert.doesNotMatch(markup,/Wrong music|Musical style|<h4>Lyrics/);assert.equal(folderControl(f.root,'music'),undefined);assert.equal(folderControl(f.root,'radio')?.label,'Use in Experimental Radio Drama');
  f.root.click('music');f.root.click('radio');await until(()=>opened.length===1);
  assert.deepEqual(opened,[{settings,title:'Last train',sourceReference:{type:'gallery',id:'image_0'}}]);assert.deepEqual(settings,before);assert.ok(f.calls.every(call=>call.method==='GET'),'Opening saved Radio settings performs no asset mutation or generation');
- setLocale('ko');assert.match(f.ui.render(),/라디오 드라마 살펴보기/);assert.match(f.ui.render(),/배역과 목소리/);assert.match(f.ui.render(),/대사 뒤 쉬는 시간: 0.4초/);assert.match(f.ui.render(),/라디오 드라마 컴포저에서 사용/);assert.doesNotMatch(f.ui.render(),/gallery\.radio/);
+ setLocale('ko');assert.match(f.ui.render(),/라디오 드라마 살펴보기/);assert.match(f.ui.render(),/배역과 목소리/);assert.match(f.ui.render(),/대사 뒤 쉬는 시간: 0.4초/);assert.match(f.ui.render(),/실험실 라디오 드라마에서 사용/);assert.doesNotMatch(f.ui.render(),/gallery\.radio/);
 });
 
 test('Radio settings remain inspectable without a composer callback and preserve non-looping background metadata',async t=>{

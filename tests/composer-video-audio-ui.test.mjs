@@ -130,9 +130,11 @@ const models = { primary: 'ltx.safetensors', secondary: '', textEncoder: 'text.s
 const defaults = { mode: 'text', negativePrompt: '', width: 640, height: 384, frames: 49, fps: 24, seed: 0, steps: 20, cfg: 3, memoryMode: 'balanced', generateAudio: false, models, loras: [], sourceId: '', lastSourceId: '', output: { format: 'mp4', folder: '', embedWorkflow: true } };
 const recipe = { id: 'ltx23', name: 'LTX', available: true, modes: ['text', 'image'], defaults, models: { primary: [models.primary], secondary: [], textEncoders: [models.textEncoder], projections: [models.projection], vaes: [models.vae] }, limits: { width: { min: 256, max: 1280, step: 32 }, height: { min: 256, max: 1280, step: 32 }, frames: { min: 9, max: 241, step: 8, offset: 1 }, fps: { min: 8, max: 60 }, steps: { min: 2, max: 60 }, cfg: { min: 1, max: 10 } } };
 
-async function composerFixture(t, { audioTrack = null, saved, offline = false, fetchOverride } = {}) {
+async function composerFixture(t, { audioTrack = null, saved, offline = false, fetchOverride, projectChanges = {}, sceneSettings } = {}) {
   const f = domFixture(t, '<div id="root"></div>'), calls = [], store = new Map(saved ? [['awiw.composer.video.v1', JSON.stringify(saved)]] : []), toasts = [];
   const project = { id: 'project-one', environmentId: 'env', name: 'Soundtrack project', revision: 1, scenes: [{ id: 'setup-one', name: 'Generation 1', settings: { ...defaults, recipeId: 'ltx23', prompt: 'A tree in the wind.' }, random: true, candidates: [] }], clips: [], timeline: [0, 1].map(index => ({ id: 'clip-' + index, name: 'Video ' + index, source: { kind: 'asset', assetId: 'video-' + index }, sourceInfo: { duration: 4, width: 640, height: 384, fps: 24, hasAudio: index === 0, filename: 'clip.mp4', url: '/api/comfy/environments/env/video/project-sources/asset/video-' + index + '/file?revision=v1', revision: 'v1' }, trimStart: 0, trimEnd: null })), audioTrack, clipNames: [], hiddenJobIds: [], run: null, exports: [] };
+  Object.assign(project, structuredClone(projectChanges));
+  if (sceneSettings) project.scenes[0].settings = structuredClone(sceneSettings);
   const fetcher = async (url, options = {}) => {
     const body = options.body && JSON.parse(options.body); calls.push({ url, body, headers: options.headers }); const custom = await fetchOverride?.(url, options); if (custom) return custom;
     if (url.endsWith('/environments')) return json({ items: [{ id: 'env', name: 'My Comfy', root: 'C:/Comfy' }] });
@@ -161,6 +163,46 @@ test('offline composer imports audio, autosaves an opaque reference and exports 
   assert.equal(f.project.revision, save.body.revision + 1); assert.deepEqual(f.project.audioTrack.source, save.body.audioTrack.source); assert.deepEqual(f.toasts, []); assert.equal(f.root.querySelector('.creation-dock').textContent.includes('Project saved'), false); assert.match(f.root.querySelector('[data-cv-storage]').title, /Project saved/);
   f.click('export'); await until(() => f.root.querySelector('.cv-export-dialog').open); assert.match(f.root.querySelector('[data-cv-export-help]').textContent, /soundtrack is mixed with the video sound/); const format = f.root.querySelector('[data-cv-export=format]'); format.value = 'webp'; format.dispatchEvent(new f.dom.window.Event('change', { bubbles: true })); assert.match(f.root.querySelector('[data-cv-export-help]').textContent, /cannot contain sound/);
   format.value = 'mp4'; format.dispatchEvent(new f.dom.window.Event('change', { bubbles: true })); f.click('confirm-export'); await until(() => f.calls.some(call => call.url.endsWith('/export'))); assert.equal(f.calls.find(call => call.url.endsWith('/export')).body.revision, save.body.revision + 1); assert.ok(f.project.audioTrack); assert.deepEqual(f.toasts, []);
+});
+
+test('opening and refreshing a legacy manual work leaves stored settings intact until an author edits', async t => {
+  let clipSupported = false;
+  const settings = { ...defaults, recipeId: 'ltx23', prompt: 'Keep this saved scene.', loras: [{ name: 'legacy-lora.safetensors', strengthModel: .7 }] };
+  const f = await composerFixture(t, {
+    sceneSettings: settings,
+    projectChanges: { saveKind: 'manual', savedAt: '2026-10-01T00:00:00.000Z' },
+    fetchOverride: async url => {
+      if (!url.endsWith('/video/catalog')) return;
+      // Inventory arrives after the work; the loader supplies an omitted weight.
+      await pause(60);
+      return json({ recipes: [{ ...recipe, loraSupport: { clip: clipSupported } }], options: { memoryModes: [{ id: 'balanced' }] } });
+    },
+  });
+  await pause(750);
+  assert.equal(f.calls.filter(call => call.url.endsWith('/save')).length, 0);
+  assert.deepEqual(f.project.scenes[0].settings, settings);
+  assert.equal(f.project.saveKind, 'manual');
+  assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).recovery['env:project-one'], undefined);
+
+  clipSupported = true;
+  f.click('refresh');
+  await until(() => !f.root.querySelector('[data-cv-action=refresh]').disabled);
+  f.click('view-generate');
+  await pause(750);
+  assert.equal(f.calls.filter(call => call.url.endsWith('/save')).length, 0, 'Catalog hydration, refresh and a view change are reads');
+  assert.deepEqual(f.project.scenes[0].settings, settings);
+  assert.equal(f.project.savedAt, '2026-10-01T00:00:00.000Z');
+
+  const input = f.root.querySelector('[data-cv-field=prompt]');
+  input.value = 'An intentional new camera movement.';
+  input.dispatchEvent(new f.dom.window.Event('input', { bubbles: true }));
+  await until(() => f.project.scenes[0].settings.prompt === input.value && f.root.querySelector('[data-cv-storage]').dataset.state === 'saved');
+  const saves = f.calls.filter(call => call.url.endsWith('/save'));
+  assert.equal(saves.length, 1);
+  assert.equal(saves[0].body.revision, 1);
+  assert.equal(saves[0].body.saveKind, 'auto');
+  assert.equal(saves[0].body.scenes[0].settings.decodingProfileId, 'standard');
+  assert.equal(saves[0].body.scenes[0].settings.loras[0].strengthClip, .7);
 });
 
 test('soundtrack edits survive quiet refresh and recovery records retain only a pinned source reference', async t => {

@@ -1395,19 +1395,34 @@ test('H3 uses its 17-frame offset grid and minimum; long shots request splitting
   assert.equal(f.calls.generations.length, 0);
 });
 
-test('offline planning duration limits reflect native recipe frame grids and the selected FPS', () => {
+test('offline planning distinguishes authoring and training policy from observed native frame bounds', () => {
   assert.deepEqual(directorRecipeDurationLimits(), { minSeconds: 4, maxSeconds: 15, maxShots: 96 });
   const h3 = directorRecipeDurationLimits({ recipeId: 'minimax-h3' });
   assert.equal(h3.fps, 24); assert.equal(h3.minFrames, 124); assert.equal(h3.maxFrames, 362);
-  assert.equal(h3.minSeconds, 4); assert.equal(h3.nativeMinSeconds, 124 / 24); assert.equal(h3.maxSeconds, 15);
-  const ltx = directorRecipeDurationLimits({ recipeId: 'ltx23', fps: 30 });
+  assert.equal(h3.minSeconds, 4); assert.equal(h3.nativeMinSeconds, undefined); assert.equal(h3.maxSeconds, 15);
+  assert.equal(h3.nativeLimitsKnown, false); assert.equal(h3.limitsSource, 'training-policy');
+  const offlineLtx = directorRecipeDurationLimits({ recipeId: 'ltx23', fps: 30 });
+  assert.equal(offlineLtx.nativeLimitsKnown, false); assert.equal(offlineLtx.limitsSource, 'authoring-policy');
+  assert.equal(offlineLtx.maxSeconds, 15); assert.equal(offlineLtx.maxFrames, undefined);
+  const catalog = { recipes: copy(profiles) };
+  const ltx = directorRecipeDurationLimits({ recipeId: 'ltx23', fps: 30, catalog });
   assert.equal(ltx.minSeconds, 4); assert.equal(ltx.maxSeconds, 8.03);
-  assert.equal(directorRecipeDurationLimits({ recipeId: 'ltx23', fps: 24 }).maxSeconds, 10.04);
+  assert.equal(ltx.nativeLimitsKnown, true); assert.equal(ltx.limitsSource, 'native-node');
+  assert.equal(directorRecipeDurationLimits({ recipeId: 'ltx23', fps: 24, catalog }).maxSeconds, 10.04);
+  assert.equal(directorRecipeDurationLimits({ recipeId: 'minimax-h3', catalog }).nativeMinSeconds, 124 / 24);
   assert.equal(directorRecipeDurationLimits({ recipeId: 'wan22-i2v', fps: 16 }).maxSeconds, 15);
   assert.throws(() => directorRecipeDurationLimits({ recipeId: 'minimax-h3', fps: 30 }), error => error.statusCode === 400);
   assert.throws(() => directorRecipeDurationLimits({ recipeId: 'unknown' }), error => error.statusCode === 400);
   const f = fixture({ offline: true });
   assert.deepEqual(f.execution.durationLimits(project({ environmentId: '' })), directorRecipeDurationLimits({ recipeId: 'ltx23', fps: 24 }));
+});
+
+test('missing native bounds stay unknown while invalid observed frame grids are rejected', () => {
+  const missing = directorRecipeDurationLimits({ recipeId: 'ltx23', catalog: { recipes: [{ id: 'ltx23', limits: { frames: null } }] } });
+  assert.equal(missing.nativeLimitsKnown, false); assert.equal(missing.maxFrames, undefined);
+  for (const frames of [{ min: 9, max: 241, step: 0 }, { min: 9, max: 241, step: 8, offset: .5 }, { min: 4, max: 5, step: 8, offset: 1 }]) {
+    assert.throws(() => directorRecipeDurationLimits({ recipeId: 'ltx23', catalog: { recipes: [{ id: 'ltx23', limits: { frames } }] } }), error => error.statusCode === 400);
+  }
 });
 
 test('service-only random and memory preferences never reach Video prepare and map to existing project controls', async () => {

@@ -22,6 +22,7 @@ import { directorTimelineFixture, directorTimelineScheduleFixture, directorTimel
 const ready = { ready: true, selectedModelIds: ['writer'], runtime: { installed: true }, models: [{ id: 'writer', name: 'Local writer', installed: true, context: 16384 }] };
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 const opening = () => ({ name: 'A journey home', idea: 'A woman follows a lost cat home, finds its owner, and returns to the station.', targetSeconds: 60, language: 'English', environmentId: 'env-test', recipeId: 'minimax-h3', videoSettings: { width: 640, height: 360, fps: 24, steps: 12, models: { primary: 'test-model' } } });
+const nativeLtxCatalog = { recipes: [{ id: 'ltx23', limits: { frames: { min: 9, max: 241, step: 8, offset: 1 } } }] };
 const referenceInputs = () => [
   { id: 'mara', sourceId: 'image-mara', label: 'Mara', role: 'character', description: 'A woman in a red coat.' },
   { id: 'village', sourceId: 'image-village', label: 'Village', role: 'location', description: 'A quiet hillside village.' },
@@ -963,7 +964,7 @@ test('shared catalog discovery omits an empty environment so local planning work
   assert.equal(project.ai.status, 'complete'); assert.ok(scopes.every(scope => scope === undefined));
 });
 test('recipe/FPS limits split AI planning into executable LTX shots and reject impossible targets before inference', async t => {
-  const durationCalls = [], execution = { durationLimits(project) { durationCalls.push([project.recipeId, project.videoSettings.fps]); return directorRecipeDurationLimits({ recipeId: project.recipeId, fps: project.videoSettings.fps }); } };
+  const durationCalls = [], execution = { durationLimits(project) { durationCalls.push([project.recipeId, project.videoSettings.fps]); return directorRecipeDurationLimits({ recipeId: project.recipeId, fps: project.videoSettings.fps, catalog: nativeLtxCatalog }); } };
   const f = await fixture(t, runtimeFixture(), { execution });
   let project = await f.service.create({ ...opening(), recipeId: 'ltx23', targetSeconds: 60, videoSettings: { fps: 30 } });
   project = await planConfirmedFixture(f, project.id, { revision: project.revision }); project = await until(() => f.service.read(project.id));
@@ -1089,7 +1090,7 @@ test('shot/time boundaries and English compiler output are validated before any 
   assert.throws(() => normalizeDirectorShots({ shots: [shot] }, expected, { language: 'Korean' }), error => error.statusCode === 422 && /English/.test(error.message));
   shot.prompt = 'A woman opens the door, says "안녕하세요" and walks inside.';
   assert.equal(normalizeDirectorShots({ shots: [shot] }, expected, { language: 'Korean', authored: '대사 "안녕하세요"' }).shots[0].prompt, shot.prompt);
-  const ltx30 = directorRecipeDurationLimits({ recipeId: 'ltx23', fps: 30 });
+  const ltx30 = directorRecipeDurationLimits({ recipeId: 'ltx23', fps: 30, catalog: nativeLtxCatalog });
   for (const seconds of [8.03, 60, 400.5, 769.92, 770, 770.88]) {
     const shots = directorScaffold(seconds, ltx30).flatMap(scene => scene.shots);
     assert.ok(shots.length <= 96 && shots.every(shot => shot.duration >= 4 && shot.duration <= 8.03));

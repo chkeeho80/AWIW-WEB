@@ -279,8 +279,14 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const optionsHtml = suggested.length ? `<optgroup label="${tr('suggestedFiles')}">${options(suggested)}</optgroup>${others.length ? `<optgroup label="${tr('otherFiles')}">${options(others)}</optgroup>` : ''}` : options(available);
     return `<label class="field"><span>${esc(label)}</span><select data-cv-field="${key}" required>${selected && !available.some(item => item.value === selected) ? `<option value="${esc(selected)}" selected disabled>${esc(selected)} · ${tr('missing')}</option>` : ''}${empty || !selected ? `<option value=""${!selected ? ' selected' : ''}>${tr('chooseModel')}</option>` : ''}${optionsHtml}</select></label>`;
   };
-  function persist() {
-    if(state.project){const current=scene();if(current&&!noticeBlocked()){const settings=clone(state.draft);if(!settings.lastSourceId&&!Object.hasOwn(current.settings||{},'lastSourceId'))delete settings.lastSourceId;current.settings=settings;current.random=state.random;}state.dirty=fingerprint(state.project)!==baseline;
+  function persist({ commitRestoredSettings = false } = {}) {
+    if(state.project){const current=scene();if(current&&!noticeBlocked()){
+      // Restoration supplies UI defaults and current loader capabilities. Reading
+      // an older work is not an edit, so retain its stored settings until the
+      // editable draft actually differs from that restored view.
+      if(commitRestoredSettings||payloadFingerprint(state.draft)!==payloadFingerprint(restoreDraft(current.settings))){const settings=clone(state.draft);if(!settings.lastSourceId&&!Object.hasOwn(current.settings||{},'lastSourceId'))delete settings.lastSourceId;current.settings=settings;}
+      if(state.random!==(current.random!==false))current.random=state.random;
+    }state.dirty=fingerprint(state.project)!==baseline;
       if(authoringFingerprint(state.project)!==baselineAuthoring)state.project.saveKind='auto';
       projectRefs[state.environmentId]={id:state.project.id,sceneId:state.sceneId,clipId:state.clipId};
       if(state.dirty)recovery[state.environmentId+':'+state.project.id]={revision:state.project.revision,...projectPayload(state.project)};
@@ -480,7 +486,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   async function saveProject({manual=true}={}){
     if(!state.project)return false;
     const own=epoch,id=state.project.id;
-    try{persist();await flushSave({saveKind:manual?'manual':'auto'});}
+    try{persist({commitRestoredSettings:manual});await flushSave({saveKind:manual?'manual':'auto'});}
     catch(error){if(own!==epoch||state.project?.id!==id)return false;throw error;}
     if(own!==epoch||state.project?.id!==id||state.dirty||state.saveError)return false;
     paintProjectHeader();toast(tr('savedProject'),{kind:'success'});return true;
@@ -1217,7 +1223,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       try{if(!await checkNotice({isCurrent:current})||!current())return;}
       finally{if(own===epoch){noticeTransition=false;paintForm();}}
     }
-    persist();
+    persist({commitRestoredSettings:true});
     state.submitting = true; state.error = ''; paintToolbar(); host.querySelector('fieldset').disabled = true;
     try {
       await flushSave();if(own!==epoch)return;const data = await api(projectRoute('/generate'), { revision:state.project.revision,sceneIds:requestedSceneIds,executionEnvironmentId:state.generationEnvironmentId });

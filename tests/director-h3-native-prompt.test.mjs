@@ -586,6 +586,9 @@ function approvedOpeningAliasFixture({ empty = false } = {}) {
   f.project.language = 'English'; f.project.story.pipeline = 'narrative-first-v1'; f.project.story.script = f.shot.action;
   f.project.story.storyboard = { sourceRanges: [{ eventId: f.shot.beatId, mode: 'temporal-source-coverage', startOffset: 0,
     endOffset: f.shot.action.length, sourceText: f.shot.action }] };
+  // This synthetic opening observes the envelope as well as Mara. Bind that
+  // intended camera crop explicitly; an omitted prop list means no prop proof.
+  for (const segment of f.shot.timeline.segments) segment.camera.framedPropIds = empty ? [] : ['prop_raw_id'];
   f.shot.timeline.firstPicture = { version: 1, text: empty ? 'A wide empty snowfield beneath steady violet light.' : 'Mara stands beside a bench beneath steady violet light.' };
   f.bind(); f.shot.timelineProvenance = directorTimelineProvenance(f.shot, { authorityDigest: directorTimelineAuthorityDigest(f.project, f.shot) });
   f.settings.referenceSourceIds = empty ? [f.settings.guideSourceId] : ['cast-canon', f.settings.guideSourceId];
