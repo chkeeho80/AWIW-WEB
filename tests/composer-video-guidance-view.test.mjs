@@ -29,7 +29,9 @@ test('duration guidance leads with the request and separates preset, official sc
   assert.match(text, /LTX Fast family workflow · up to 20 s/);
   assert.match(text, /not a support guarantee for the selected checkpoint and generation workflow.*does not change the current preset range/);
   assert.equal(document.querySelector('.cv-duration-guidance-request strong').textContent, 'Requested 10 s · 640 × 384 · 24 fps');
-  assert.match(document.querySelector('summary').textContent, /No recommended length data for this hardware and settings/);
+  assert.equal(document.querySelector('.cv-duration-guidance-request span').textContent, 'Not yet verified at these settings');
+  assert.match(document.querySelector('.cv-duration-guidance-machine + p').textContent, /No recommended length data for this hardware and settings/);
+  assert.equal(document.querySelector('summary').textContent, 'Length & hardware');
   assert.match(text, /Requested 10 s → 10\.04 s · 241 frames/);
   assert.match(text, /Longer video extension is not connected/);
   assert.equal(document.querySelector('[data-cv-action=guidance-apply-start]'), null);
@@ -87,7 +89,9 @@ test('legacy estimated-start recommendations and status codes never expose an in
   const document = documentFor(value);
   assert.equal(document.querySelector('aside').dataset.status, 'unverified');
   assert.equal(document.querySelector('[data-cv-action=guidance-apply-start]'), null);
-  assert.match(document.querySelector('summary').textContent, /No recommended length data/);
+  assert.equal(document.querySelector('.cv-duration-guidance-request span').textContent, 'Not yet verified at these settings');
+  assert.match(document.querySelector('.cv-duration-guidance-machine + p').textContent, /No recommended length data/);
+  assert.equal(document.querySelector('summary').textContent, 'Length & hardware');
   assert.doesNotMatch(document.body.textContent, /2\.04|Suggested start|suggested start|640 × 384 preset|also sets memory mode/);
 });
 

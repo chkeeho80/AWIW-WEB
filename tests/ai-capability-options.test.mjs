@@ -11,7 +11,7 @@ test('UI scope identities match the registry while one full-app option preserves
   const markup = renderToolPermissionOptions('ai', value => value);
   assert.equal((markup.match(/type="checkbox"/g) || []).length, 1);
   assert.match(markup, /ai-capability-app-use/); assert.doesNotMatch(markup, /data-ai-capability="(?:assets-read|image-create|creative-use)"/);
-  assert.match(markup, /current and future.*Selected assets.*require confirmation.*Existing permissions stay unchanged/);
+  assert.match(markup, /current and future.*Selected assets.*Confirm deletion, installation, downloads and external uploads in your chat service.*no second AWIW click is needed.*service controls Ask\/Always allow.*Existing permissions stay unchanged/);
 });
 test('legacy selections remain distinct and are never implicitly upgraded to creative scope', () => {
   for (let bits = 0; bits < 2 ** LEGACY_MCP_CAPABILITY_IDS.length; bits++) {

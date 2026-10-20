@@ -14,7 +14,16 @@ const quote = value => process.platform === 'win32' ? `"${value}"` : `'${value.r
 async function fixture(t, { serviceFactories = {} } = {}) {
   const base = await mkdtemp(join(tmpdir(), 'awiw-comfy-ownership-')), root = join(base, 'ComfyUI');
   await mkdir(join(root, 'custom_nodes', 'fixture-node'), { recursive: true }); await mkdir(join(root, 'comfy'));
-  await writeFile(join(root, 'main.py'), 'console.log("AWIW_OWNERSHIP_RUNTIME_FIXTURE");setInterval(()=>{},1000);');
+  await writeFile(join(root, 'main.py'), `
+    const {createServer}=require('node:http');
+    const port=Number(process.argv[process.argv.indexOf('--port')+1]);
+    createServer((req,res)=>{
+      res.setHeader('Content-Type','application/json');
+      if(req.url==='/system_stats')return res.end(JSON.stringify({system:{comfyui_version:'ownership-fixture'},devices:[]}));
+      if(req.url==='/queue')return res.end(JSON.stringify({queue_running:[],queue_pending:[]}));
+      res.statusCode=404;res.end('{}');
+    }).listen(port,'127.0.0.1',()=>console.log('AWIW_OWNERSHIP_RUNTIME_FIXTURE'));
+  `);
   await writeFile(join(root, 'comfy/cli_args.py'), 'parser.add_argument("--listen")\nparser.add_argument("--port")');
   await writeFile(join(root, 'custom_nodes/fixture-node/__init__.py'), '# synthetic package, never imported');
   const listener = createServer(); await listenForFetch(listener);
@@ -64,7 +73,8 @@ test('running terminal commands block Launcher startup and both review/apply of 
 
 test('owned Launcher runtime blocks installation edits and registration changes while allowing an independent diagnostic console', async t => {
   const f = await fixture(t); await f.call('runtime/start', {});
-  const running = await f.until('runtime', result => result.runtime.owned && result.logs.entries.some(entry => entry.text.includes('AWIW_OWNERSHIP_RUNTIME_FIXTURE')));
+  const running = await f.until('runtime', result => result.runtime.owned && result.runtime.state === 'running'
+    && result.runtime.readyAt && result.logs.entries.some(entry => entry.text.includes('AWIW_OWNERSHIP_RUNTIME_FIXTURE')));
   const management = await f.call('management');
   assert.equal(management.runtime.owned, true, 'Updates must see the same owned process as Launcher');
   assert.equal(management.operation.runtime.pid, running.runtime.pid);

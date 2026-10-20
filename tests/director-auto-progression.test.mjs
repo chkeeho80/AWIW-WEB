@@ -20,6 +20,33 @@ import { directorNativePropFixture, directorNativePropCoverageSchema } from './h
 // Explicit transport fixtures do not claim native semantic or pixel quality.
 const copy = value => structuredClone(value);
 const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
+async function waitForFixturePromise(promise, { signal, label, timeoutMs = 5000 }) {
+  // Keep deliberately late runtime replies possible after an AI cancellation,
+  // but never let a canceled test or missing fixture callback hold teardown.
+  signal.throwIfAborted();
+  let timer, abort;
+  const deadline = new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`Director fixture timed out waiting for ${label}.`)), timeoutMs);
+    abort = () => reject(signal.reason || Object.assign(new Error('Director fixture canceled.'), { name: 'AbortError' }));
+    signal.addEventListener('abort', abort, { once: true });
+  });
+  try { return await Promise.race([promise, deadline]); }
+  finally { clearTimeout(timer); signal.removeEventListener('abort', abort); }
+}
+async function waitForFixtureGate(f, gate, t) {
+  let arrived = false;
+  void gate.arrived.promise.then(() => { arrived = true; });
+  const deadline = Date.now() + 5000;
+  while (!arrived) {
+    t.signal.throwIfAborted();
+    const project = await f.read();
+    if (arrived) return;
+    if (!['queued', 'running'].includes(project.ai?.status))
+      throw new Error(`Director fixture gate was not reached before planning ${project.ai?.status}: ${project.ai?.error || 'no planning error'}`);
+    if (Date.now() >= deadline) throw new Error('Director fixture timed out waiting for the mocked response to arrive.');
+    await tick(undefined, { signal: t.signal });
+  }
+}
 const actions = ['Clara approaches the bench.', 'Clara lifts the letter into her right hand.', 'Clara carries the letter toward the house.', 'Clara enters the house holding the letter.'];
 const narrative = { title: 'Return home', synopsis: 'Clara retrieves a letter and returns home.', bible: 'Clara keeps her red coat and the same letter.', script: actions.join(' '), endingPrompt: actions.at(-1),
   characters: [{ id: 'clara', name: 'Clara', appearance: 'Woman in a red coat.', referenceIds: [] }], locations: [{ id: 'yard', name: 'Yard and house entrance', description: 'Gate, bench, path and doorway.', referenceIds: [] }] };
@@ -35,7 +62,8 @@ const readRequest = args => {
 };
 async function fixture(t, { idea = 'Make 4 shots showing Clara returning home with a letter.' } = {}) {
   const dataDir = await mkdtemp(path.join(os.tmpdir(), 'director-auto-progression-'));
-  const calls = [], controls = { truncated: 0, malformed: 0, gate: null, repeated: false, endpoint: 'Path position ', semantic: null, wrongFirstEnd: false };
+  const calls = [], gates = new Set(), controls = { truncated: 0, malformed: 0, gate: null, repeated: false, endpoint: 'Path position ', semantic: null, wrongFirstEnd: false };
+  const createGate = () => { const gate = { arrived: deferred(), release: deferred() }; gates.add(gate); return gate; };
   let letterId;
   const runtime = { async status() { return { ready: true, runtime: { installed: true }, selectedModelIds: ['writer'], models: [{ id: 'writer', installed: true, context: 16384 }] }; }, async generate(args) {
     calls.push(args); const data = readRequest(args), props = args.schema.properties || {}; let value;
@@ -104,7 +132,7 @@ async function fixture(t, { idea = 'Make 4 shots showing Clara returning home wi
       if (i) Object.assign(end.props[0], { location: 'In Clara right hand', ownerId: 'clara' });
       value = directorTimelineScheduleFixture(args, { openingActors: start.actors, endActors: end.actors, endProps: end.props, connection: i ? 'continue' : 'cut' });
     } else if (props.windows && !props.dialogueWindows) {
-      if (controls.gate) { controls.gate.arrived.resolve(); await controls.gate.release.promise; }
+      if (controls.gate) { controls.gate.arrived.resolve(); await waitForFixturePromise(controls.gate.release.promise, { signal: t.signal, label: 'shot response release' }); }
       if (controls.truncated-- > 0) throw Object.assign(new Error('The AI answer reached its token limit.'), { code: 'ai-output-truncated', partialOutput: '{"action":"Incomplete', reasoningCharacters: 0 });
       if (controls.malformed-- > 0) throw Object.assign(new Error('Invalid complete JSON: trailing comma.'), { code: 'invalid-ai-output', rejectedOutput: '  {"action":"invalid",}  ', syntaxDetail: 'Unexpected trailing comma' });
       value = directorTimelineFixture(args, { sound: { ambience: 'Soft wind', effects: 'Footsteps', music: '' } });
@@ -124,9 +152,9 @@ async function fixture(t, { idea = 'Make 4 shots showing Clara returning home wi
     validateLocalAiOutput(value, args.schema); return value;
   } };
   const options = { dataDir, runtime: directorSemanticComparisonRuntimeFixture(runtime), pollMs: 0 }; let service = await createDirectorService(options), project;
-  t.after(async () => { controls.gate?.release.resolve(); await service.close(); assert.ok(path.resolve(dataDir).startsWith(path.resolve(os.tmpdir()) + path.sep)); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { for (const gate of gates) gate.release.resolve(); controls.gate?.release.resolve(); await service.close(); assert.ok(path.resolve(dataDir).startsWith(path.resolve(os.tmpdir()) + path.sep)); await rm(dataDir, { recursive: true, force: true }); });
   project = await service.create({ idea, environmentId: 'env', recipeId: 'minimax-h3', targetSeconds: 40, language: 'English', videoSettings: { generateAudio: false } });
-  const f = { get service() { return service; }, calls, controls, get project() { return project; }, async read() { return project = await service.read(project.id); }, async restart() { await service.close(); service = await createDirectorService(options); return this.read(); } };
+  const f = { get service() { return service; }, calls, controls, createGate, get project() { return project; }, async read() { return project = await service.read(project.id); }, async restart() { await service.close(); service = await createDirectorService(options); return this.read(); } };
   await service.story(project.id, { revision: project.revision }); project = await finish(f); assert.equal(project.ai.status, 'complete', project.ai.error);
   project = await service.confirmStory(project.id, { revision: project.revision, storyId: project.story.id }); return f;
 }
@@ -343,16 +371,18 @@ test('global and nested checkpoint repairs remain independently bounded and reta
 test('canceling a provisional checkpoint rejects its late pass and never compiles a future shot or publishes partial approval', async t => {
   const f = await fixture(t), prior = await plan(f); assert.equal(prior.ai.status, 'complete', prior.ai.error);
   const before = copy({ story: prior.story, plan: prior.plan, review: prior.planSemanticReview }), offset = f.calls.length;
-  const gate = { arrived: deferred(), release: deferred() }; t.after(() => gate.release.resolve());
-  f.controls.semantic = async () => { gate.arrived.resolve(); await gate.release.promise; return { passed: true, summary: 'Late synthetic checkpoint pass.', issues: [] }; };
-  await f.service.plan(prior.id, { revision: prior.revision }); await gate.arrived.promise;
-  const running = await f.read(); assert.deepEqual({ story: running.story, plan: running.plan, review: running.planSemanticReview }, before);
-  f.service.cancelAi(prior.id); gate.release.resolve(); const p = await finish(f);
-  assert.equal(p.ai.status, 'canceled'); assert.deepEqual({ story: p.story, plan: p.plan, review: p.planSemanticReview }, before);
-  const newCalls = f.calls.slice(offset); assert.equal(newCalls.filter(call => call.schema.properties?.dialogueWindows).length, 1);
-  assert.equal(newCalls.filter(call => call.schema.properties?.windows && !call.schema.properties?.dialogueWindows).length, 1);
-  assert.equal(newCalls.filter(call => call.schema.properties?.passed !== undefined).length, 1);
-  assert.equal(p.ai.semanticCheckpoints?.length || 0, 0);
+  const gate = f.createGate();
+  f.controls.semantic = async () => { gate.arrived.resolve(); await waitForFixturePromise(gate.release.promise, { signal: t.signal, label: 'checkpoint response release' }); return { passed: true, summary: 'Late synthetic checkpoint pass.', issues: [] }; };
+  try {
+    await f.service.plan(prior.id, { revision: prior.revision }); await waitForFixtureGate(f, gate, t);
+    const running = await f.read(); assert.deepEqual({ story: running.story, plan: running.plan, review: running.planSemanticReview }, before);
+    f.service.cancelAi(prior.id); gate.release.resolve(); const p = await finish(f);
+    assert.equal(p.ai.status, 'canceled'); assert.deepEqual({ story: p.story, plan: p.plan, review: p.planSemanticReview }, before);
+    const newCalls = f.calls.slice(offset); assert.equal(newCalls.filter(call => call.schema.properties?.dialogueWindows).length, 1);
+    assert.equal(newCalls.filter(call => call.schema.properties?.windows && !call.schema.properties?.dialogueWindows).length, 1);
+    assert.equal(newCalls.filter(call => call.schema.properties?.passed !== undefined).length, 1);
+    assert.equal(p.ai.semanticCheckpoints?.length || 0, 0);
+  } finally { gate.release.resolve(); }
 });
 test('a forged raw action in timed direction is rejected twice and cannot replace the previous complete plan or exact original story', async t => {
   const f = await fixture(t), prior = await plan(f); assert.equal(prior.ai.status, 'complete', prior.ai.error);
@@ -380,9 +410,11 @@ test('two malformed shot answers preserve raw witnesses without replacing the sa
   const saved = await f.restart(); assert.deepEqual({ story: saved.story, plan: saved.plan }, before);
 });
 test('a late successful shot answer after cancellation cannot replace the saved production directions', async t => {
-  const f = await fixture(t), prior = await plan(f), before = copy({ story: prior.story, plan: prior.plan }), gate = f.controls.gate = { arrived: deferred(), release: deferred() };
-  await f.service.plan(prior.id, { revision: prior.revision }); await gate.arrived.promise; f.service.cancelAi(prior.id); gate.release.resolve(); const p = await finish(f);
-  assert.equal(p.ai.status, 'canceled'); assert.deepEqual({ story: p.story, plan: p.plan }, before);
+  const f = await fixture(t), prior = await plan(f), before = copy({ story: prior.story, plan: prior.plan }), gate = f.controls.gate = f.createGate();
+  try {
+    await f.service.plan(prior.id, { revision: prior.revision }); await waitForFixtureGate(f, gate, t); f.service.cancelAi(prior.id); gate.release.resolve(); const p = await finish(f);
+    assert.equal(p.ai.status, 'canceled'); assert.deepEqual({ story: p.story, plan: p.plan }, before);
+  } finally { gate.release.resolve(); }
 });
 test('saved passed text receipts cannot manufacture pixel approval or approve edited production directions', async t => {
   const f = await fixture(t); let p = await plan(f); const receipt = copy(p.plan.review), supplied = { ...copy(p.plan), progressReview: { status: 'passed', scope: 'preproduction-text', checks: [{ ending: true }] }, review: { ...receipt, semanticApproval: true, scope: 'sampled-video-pixels' } };

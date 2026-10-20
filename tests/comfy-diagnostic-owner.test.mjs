@@ -96,7 +96,14 @@ test('fixed diagnostic HTTP and direct operations share one owner without changi
   const f = await fixture(t);
   assert.ok(Object.isFrozen(f.service.diagnosticOperations));
   assert.deepEqual(Object.keys(f.service.diagnosticOperations).sort(), ['cancel', 'get', 'list', 'readLog', 'run']);
-  assert.equal(Object.keys(f.service.operations).length, 17);
+  // Pin the existing UI entry points, while allowing separate new management
+  // adapters to be added without pretending diagnostic ownership changed.
+  for (const name of ['getInventory', 'getJobs', 'checkUpdates', 'reviewAction', 'applyAction', 'stopOwnedRuntime',
+    'runDiagnostic', 'cancelJob', 'getConsole', 'consoleAction', 'searchRegistry', 'getRegistryPackage',
+    'reviewMaintenanceAction', 'getMaintenanceReview', 'applyMaintenanceAction', 'cancelMaintenanceJob', 'checkMaintenanceUpdates']) {
+    assert.equal(typeof f.service.operations[name], 'function', name);
+  }
+  for (const name of ['reviewSourceAction', 'getSourceReview']) assert.equal(typeof f.service.operations[name], 'function', name);
   assert.equal(Object.hasOwn(f.service.operations, 'diagnosticOperations'), false);
   for (const helper of ['python', 'dependencies', 'packages', 'torch']) {
     const requestId = randomUUID();

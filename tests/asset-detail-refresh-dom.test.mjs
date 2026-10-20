@@ -91,9 +91,13 @@ test('Models keeps related image scroll and connected thumbnails across actual r
   const f=surface(t);let revision=0;
   const models=[0,1].map(index=>({id:'model_'+index,name:'Local model '+index,file:'local-'+index+'.safetensors',group:'diffusion',kind:'Diffusion',family:'SDXL',availability:'available',sourceId:'source',hasPreview:true,hashStatus:'ready',metadataSummary:{}}));
   globalThis.fetch=async url=>{const parsed=new URL(url,'http://localhost');
-    if(parsed.pathname==='/api/model-sources')return Response.json({items:[{id:'source',name:'Models',status:'ready',path:'X:/Models',modelCount:2}]});
-    if(parsed.pathname==='/api/models')return Response.json({items:models,total:2,facets:{groups:[{id:'diffusion',count:2}],familyGroups:[]}});
-    const match=parsed.pathname.match(/^\/api\/models\/(model_\d+)(\/related-images)?$/);
+    if(parsed.pathname==='/api/model-assets/sources'){
+      assert.equal(parsed.searchParams.get('purpose'),'all');
+      assert.equal(parsed.searchParams.get('scope'),null,'The standalone Models fixture uses the default complete-library scope');
+      return Response.json({items:[{id:'source',name:'Models',status:'ready',path:'X:/Models',modelCount:2}]});
+    }
+    if(parsed.pathname==='/api/model-assets')return Response.json({items:models,total:2,facets:{groups:[{id:'diffusion',count:2}],familyGroups:[]}});
+    const match=parsed.pathname.match(/^\/api\/(?:model-assets|models)\/(model_\d+)(\/related-images)?$/);
     if(match?.[2])return Response.json({items:Array.from({length:24},(_,n)=>({id:'image_'+n,file:'image-'+n+'.png',thumbnailUrl:'/api/gallery/images/image_'+n+'/thumbnail',confidence:'exact'})),total:24,relationIndex:{pending:revision?0:2},coverage:{indexedImages:24,metadataReadImages:revision?24:20}});
     if(match)return Response.json({...models.find(item=>item.id===match[1]),metadata:{caption:'Cached metadata'},hashStatus:'ready'});
     assert.fail('Unexpected Models request '+url);

@@ -70,7 +70,12 @@ test('environment service and HTTP share credential redaction, token-preserving 
     assert.equal(item.token, undefined); assert.equal(item.clientId, undefined);
     assert.equal(item.name, 'Private environment');
   }
-  assert.deepEqual((await f.call('/environments')).data.items, f.service.environments.list());
+  const runtimeRows = (await f.call('/environments')).data.items;
+  assert.deepEqual(runtimeRows.map(({ runtimeState, runtimeCheckedAt, currentForNewWork, ...registration }) => registration), f.service.environments.list());
+  assert.equal(runtimeRows[0].runtimeState, 'ready');
+  assert.ok(Number.isFinite(Date.parse(runtimeRows[0].runtimeCheckedAt)));
+  assert.equal(runtimeRows[0].currentForNewWork, true, 'HTTP annotates the live choice without changing its saved registration');
+  assert.equal(f.service.environments.list()[0].runtimeState, undefined);
   const checked = await f.service.execution.check(id);
   checked.system.devices[0].name = 'Untrusted caller';
   created.item.name = 'Untrusted caller';

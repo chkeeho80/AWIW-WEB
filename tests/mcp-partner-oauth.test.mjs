@@ -9,6 +9,7 @@ import { createRemoteMcpOAuth, REMOTE_MCP_SCOPE as READ, REMOTE_MCP_IMAGE_SCOPE 
 import { createRemotePlanningMcp } from '../mcp/remote-http.mjs';
 import { partnerToolNames, CREATIVE_CAPABILITY, CREATIVE_SCOPE, APP_CAPABILITY, APP_SCOPE, LEGACY_MCP_CAPABILITY_IDS, scopesForCapabilities } from '../mcp/capabilities.mjs';
 import { createAwiwTools } from '../mcp/tools.mjs';
+import { APP_GATEWAY_NAMES } from '../mcp/app-tool-gateway.mjs';
 import { IMAGE_CREATE_TOOLS, PLANNING_READONLY_TOOLS } from '../mcp/profiles.mjs';
 import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
 import { ensureDevelopmentDirectory } from '../tools/development-paths.mjs';
@@ -85,7 +86,11 @@ async function listTools(t, oauth, bearer, toolCapabilities, path = '/mcp-image'
     tools.push(...body.result.tools);cursor=body.result.nextCursor;assert.ok(pageCount<1000,'Tool catalog must finish its bounded page sequence.');
   }while(cursor);
   const {nextCursor:_cursor,...result}=first.result;
-  return {status,body:{...first,result:{...result,tools}}};
+  return {status,body:{...first,result:{...result,tools}},async callTool(name,args){
+    const response=await endpoint.handler(new Request('http://localhost:54321'+path,{method:'POST',headers:{host:'localhost:54321',authorization:'Bearer '+bearer,
+      accept:'application/json, text/event-stream','content-type':'application/json','MCP-Protocol-Version':'2025-11-25'},body:JSON.stringify({jsonrpc:'2.0',method:'tools/call',params:{name,arguments:args},id:++pageCount})}));
+    assert.equal(response.status,200);return (await response.json()).result;
+  }};
 }
 
 test('saved legacy read and image grants keep exact tools while a known Claude client requests separate Partner approval', async t => {
@@ -453,7 +458,14 @@ test('full app permission requires a separate consent and preserves Creative sco
   const tools = await listTools(t, full.oauth, granted.access_token, [APP_CAPABILITY]);
   assert.equal(tools.status, 200);
   const factoryNames = createAwiwTools({}, { profile: 'partner', capabilities: [APP_CAPABILITY] }).map(value => value.name);
-  assert.deepEqual(tools.body.result.tools.map(value => value.name).sort(), [...factoryNames, 'awiw_show_media', 'awiw_media_chunk'].sort());
+  assert.deepEqual(tools.body.result.tools.map(value => value.name).sort(), [...Object.values(APP_GATEWAY_NAMES), 'awiw_show_media', 'awiw_media_chunk'].sort());
+  const discovered=[];let cursor;
+  do{
+    const page=await tools.callTool(APP_GATEWAY_NAMES.list,{includeDetails:false,limit:50,...(cursor?{cursor}:{})});
+    assert.notEqual(page.isError,true);assert.equal(page.structuredContent.data.authorizedToolCount,factoryNames.length);
+    discovered.push(...page.structuredContent.data.items.map(item=>item.name));cursor=page.structuredContent.data.nextCursor;
+  }while(cursor);
+  assert.deepEqual(discovered.sort(),factoryNames.sort(),'The stable entry catalog exposes every authorized native function through discovery');
   assert.ok(factoryNames.includes('awiw_civitai_studio_draft_submit')); assert.ok(factoryNames.includes('awiw_settings_civitai_update'));
   const preserved = await full.token({ grant_type: 'refresh_token', client_id: creative.client.client_id,
     refresh_token: creative.token.refresh_token, resource: PARTNER });
@@ -503,7 +515,10 @@ test('future implemented factory tools use the same app bearer and grant through
   assert.equal(result.newApprovals, 0); assert.equal(result.unexpectedFetches, 0);
   for (const value of result.results) {
     assert.equal(value.exposed, value.kind === 'creative'); assert.equal(value.called, value.kind === 'creative');
-    if (value.kind === 'creative') assert.ok(value.toolCount > baseline.body.result.tools.length);
+    if (value.kind === 'creative') {
+      assert.equal(value.toolCount,baseline.body.result.tools.length,'A future function must not change the imported gateway catalog');
+      assert.equal(value.authorizedToolCount,createAwiwTools({}, {profile:'partner',capabilities:[APP_CAPABILITY]}).length+1);
+    }
     else assert.equal(value.toolCount, partnerToolNames([CREATIVE_CAPABILITY]).length);
   }
   const directory = await ensureDevelopmentDirectory(process.cwd(), 'app-wide-mcp-2026-10-19');

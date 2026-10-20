@@ -55,6 +55,7 @@ const { createRemoteMcpOAuth } = await import('../../backend/remote-mcp-oauth.mj
 const { createRemotePlanningMcp } = await import('../../mcp/remote-http.mjs');
 const { CREATIVE_CAPABILITY, APP_CAPABILITY, LEGACY_MCP_CAPABILITY_IDS, partnerToolNames } = await import('../../mcp/capabilities.mjs');
 const { createAwiwTools } = await import('../../mcp/tools.mjs');
+const { APP_GATEWAY_NAMES } = await import('../../mcp/app-tool-gateway.mjs');
 const broadCapability = appMode ? APP_CAPABILITY : CREATIVE_CAPABILITY;
 const persistence = { enabled: true, directory: input.directory, platform: 'win32',
   protect: async value => Buffer.from('synthetic:' + value).toString('base64'),
@@ -95,10 +96,19 @@ try {
         const names = (await client.listTools()).tools.map(value => value.name);
         const selected = kind === 'creative' ? [broadCapability] : appMode ? [CREATIVE_CAPABILITY] : [...LEGACY_MCP_CAPABILITY_IDS];
         const expected = partnerToolNames(selected, { tools: createAwiwTools({}, { profile: 'partner', capabilities: selected }) });
-        assert.deepEqual([...names].sort(), [...expected, ...(appMode && kind === 'creative' ? ['awiw_show_media', 'awiw_media_chunk'] : [])].sort());
-        assert.equal(names.includes(name), kind === 'creative');
+        const gateway=appMode&&kind==='creative';let exposed=names.includes(name),authorizedToolCount=expected.length;
+        assert.deepEqual([...names].sort(), (gateway?[...Object.values(APP_GATEWAY_NAMES),'awiw_show_media','awiw_media_chunk']:expected).sort());
+        if(gateway){
+          assert.equal(names.includes(name),false,'The imported entry catalog remains stable after a native function is added');
+          const discovered=await client.callTool({name:APP_GATEWAY_NAMES.list,arguments:{query:name,limit:5}});
+          assert.notEqual(discovered.isError,true);const data=discovered.structuredContent.data;
+          assert.equal(data.authorizedToolCount,expected.length);assert.equal(data.total,1);assert.equal(data.items[0].name,name);
+          assert.equal(data.items[0].details.invocation.gatewayName,APP_GATEWAY_NAMES.read);
+          exposed=true;authorizedToolCount=data.authorizedToolCount;
+        }
+        assert.equal(exposed,kind==='creative');
         const callsBefore = state.calls;
-        const result = await client.callTool({ name, arguments: { marker: 'synthetic-upgrade' } }).catch(() => ({ isError: true }));
+        const result = await client.callTool(gateway?{name:APP_GATEWAY_NAMES.read,arguments:{toolName:name,argumentsJson:JSON.stringify({marker:'synthetic-upgrade'})}}:{ name, arguments: { marker: 'synthetic-upgrade' } }).catch(() => ({ isError: true }));
         if (kind === 'creative') {
           assert.notEqual(result.isError, true);
           assert.deepEqual(result.structuredContent, { data: { fixture: true, marker: 'synthetic-upgrade' } });
@@ -108,7 +118,7 @@ try {
           assert.equal(state.calls, callsBefore, 'excluded future tool must never execute for an old bearer');
         }
         assert.ok(requests.includes('tools/list')); assert.ok(requests.includes('tools/call'));
-        results.push({ era, kind, toolCount: names.length, exposed: names.includes(name), called: result.isError !== true });
+        results.push({ era, kind, toolCount: names.length, authorizedToolCount, exposed, called: result.isError !== true });
       } finally { await client.close(); }
     }
   }
