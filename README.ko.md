@@ -71,7 +71,7 @@ npm start
 **이미지:** Krea2 Turbo, Qwen Image, SD / SDXL, FLUX.1 Dev, FLUX.3 Image Klein, Anima, Z-Image와 Union 가이드·선택적인 SeedVR2 업스케일. Qwen·FLUX.3·Fun Union AI 편집과 크롭·리사이즈·색보정·LUT·HDR 출력을 제공합니다.<br>
 **영상:** Wan 2.2(이미지 기반 영상), LTX 2.3, MiniMax H3와 H3 4스텝 v1.2·Ref2VA 프로필. H3 기본 VAE를 유지하며 LightVAE를 빠른 복원 옵션으로 선택할 수 있습니다. **음악:** YuE2, ACE-Step 1.5 Turbo AIO.
 
-**음성:** Qwen3-TTS 1.7B CustomVoice 음성 생성과 Qwen3-ASR 0.6B 및 선택 대안 Whisper large-v3-turbo 받아쓰기를 별도 로컬 실행 환경에서 지원합니다. 음성은 오디오 자산으로, 수정한 받아쓰기 결과는 프롬프트 자산으로 저장해 다시 사용할 수 있습니다. 자산 재사용 시 새 작업으로 열어 기존 편집을 보존합니다.
+**음성:** Qwen3-TTS 1.7B CustomVoice를 기본으로, 저메모리용 0.6B와 참조 음성용 CosyVoice3를 선택합니다. Qwen3-ASR 0.6B와 선택 대안 Whisper large-v3-turbo 받아쓰기는 별도 로컬 실행 환경에서 지원합니다. 음성은 오디오 자산으로, 수정한 받아쓰기 결과는 저장된 Voice 작업으로 보관합니다. 해당 작업을 다시 열어 글을 수정하거나 음성 생성에 재사용하며, Prompt 자산으로 등록하지 않습니다. 오디오 자산 재사용 시 새 작업으로 열어 기존 편집을 보존합니다.
 
 정확한 모델 파일과 노드가 필요하며 속도와 결과 품질은 모델·설정·하드웨어에 따라 달라집니다. H3 v1.2는 실제 GPU 생성과 약 15초 단일 영상의 사용자 오디오 확인까지 완료했지만, 이것이 최소 GPU 사양이나 모든 길이·입력의 검증을 뜻하지는 않습니다. 영상 컴포저는 모델·워크플로 제한, 안내 정보와 현재 설정에 맞는 실제 완료 기록을 구분합니다. H3 최초 선택 시 모델 라이선스 안내를 확인합니다.
 
@@ -89,6 +89,8 @@ npm start
 ## 더 알아보기
 
 [설치와 기능 안내](docs/README.md) · [현재 지원 안내](docs/current-support.md) · [데이터와 백업](docs/user-data-backup.md) · [로컬 API·MCP](docs/local-mcp.md) · [MCP 제공 범위](docs/mcp-coverage-checklist-2026-10-02.md)
+
+개발 검사의 실행 방법, Python 의존성별 검사·건너뜀 구분과 Windows CI는 [검증 안내](docs/verification.md)에 정리했습니다. 자동 계약 검사, 실제 모델 실행, 결과물 품질 확인은 별도 검증입니다.
 
 *화면은 사용자 자산 없이 독립된 예제 데이터와 가상 생성 엔진으로 촬영한 실제 UI입니다. [화면 자료 출처](docs/images/README.md)를 확인할 수 있으며, 예시는 생성 품질이나 속도를 입증하지 않습니다.*
 

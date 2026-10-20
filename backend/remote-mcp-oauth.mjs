@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { Provider, errors } from 'oidc-provider';
 import { createDurableRemoteOAuthStore } from './remote-mcp-oauth-storage.mjs';
 import { IMAGE_CREATE_PROFILE, PLANNING_READONLY_PROFILE } from '../mcp/profiles.mjs';
+import { sanitizeMcpActor } from '../mcp/actor.mjs';
 
 import { MCP_CAPABILITIES, normalizeMcpCapabilities, scopesForCapabilities, capabilitiesFromScopes, expandMcpCapabilities, CREATIVE_CAPABILITY, CREATIVE_SCOPE, APP_CAPABILITY, APP_SCOPE, PARTNER_PROFILE } from '../mcp/capabilities.mjs';
 
@@ -237,6 +238,14 @@ export async function createRemoteMcpOAuth({ issuer, resource, ownerBaseUrl, per
   // request still reaches the local, exact-scope consent screen before issue.
   class CapabilityAdapter extends store.Adapter {
     constructor(model) { super(model); this.modelName=model; }
+    async upsert(id, payload, expiresIn) {
+      // oidc-provider owns Grant serialization and discards unknown model
+      // fields. Keep our bounded approval provenance in the existing encrypted
+      // adapter record across later provider writes without changing its TTL.
+      const previous = this.modelName === 'Grant' ? await super.find(id) : undefined;
+      return super.upsert(id, this.modelName === 'Grant' && previous?.awiwApproval
+        ? { ...payload, awiwApproval: previous.awiwApproval } : payload, expiresIn);
+    }
     async find(id) { const value=await super.find(id); return value && this.modelName==='Client' && partnerConfigured
       ? {...value,scope:[...new Set([...(value.scope||'').split(' ').filter(Boolean),...supportedScopes])].join(' ')} : value; }
   }
@@ -364,15 +373,22 @@ export async function createRemoteMcpOAuth({ issuer, resource, ownerBaseUrl, per
       // callbacks, never a caller-supplied name, header or scope. Reuse the
       // existing full-App gateway for Claude, Gemini and Grok while keeping other
       // clients and all existing grants unchanged.
-      if (policy.profile === PARTNER_PROFILE && policy.capabilities?.includes(APP_CAPABILITY)) {
-        const client = await provider.Client.find(access.clientId);
-        if (Array.isArray(client?.redirectUris) && client.redirectUris.length) {
-          if (client.redirectUris.every(uri => callbackFamily(uri) === 'claude')) return { ...policy, clientProvider: 'claude' };
-          if (client.redirectUris.every(uri => callbackFamily(uri) === 'google')) return { ...policy, clientProvider: 'gemini' };
-          if (client.redirectUris.every(uri => callbackFamily(uri) === 'grok')) return { ...policy, clientProvider: 'grok' };
-        }
-      }
-      return policy;
+      const client = await provider.Client.find(access.clientId);
+      const callbacks = Array.isArray(client?.redirectUris) ? client.redirectUris : [];
+      const family = callbacks.length && callbacks.every(uri => callbackFamily(uri) === callbackFamily(callbacks[0]))
+        ? callbackFamily(callbacks[0]) : undefined;
+      const clientProvider = family === 'google' ? 'gemini' : ['claude', 'grok'].includes(family) ? family : 'other';
+      const storedGrant = await new store.Adapter('Grant').find(access.grantId);
+      const approval = storedGrant?.awiwApproval;
+      const registeredRedirectOrigins = [...new Set(callbacks.map(uri => new URL(uri).origin))];
+      const exactApproval = approval && Number.isFinite(Date.parse(approval.approvedAt))
+        && registeredRedirectOrigins.includes(approval.redirectOrigin);
+      const actor = sanitizeMcpActor({ version: 1, kind: 'oauth', provider: clientProvider,
+        clientId: access.clientId, grantId: access.grantId, grantIssuedAt: new Date(grant.iat * 1000).toISOString(),
+        approvalMetadata: exactApproval ? 'recorded' : 'legacy',
+        ...(exactApproval ? { approvedAt: approval.approvedAt, redirectOrigin: approval.redirectOrigin } : {}),
+        registeredRedirectOrigins, clientNameSelfReported: client?.clientName });
+      return { ...policy, clientProvider, ...(actor ? { actor } : {}) };
     } catch { return null; }
   }
 
@@ -401,6 +417,13 @@ export async function createRemoteMcpOAuth({ issuer, resource, ownerBaseUrl, per
       grant.addResourceScope(policy.resource, policy.scope);
       grant.addOIDCScope(scopes.join(' '));
       const grantId = await grant.save();
+      // The selected redirect was already validated by oidc-provider. Persist
+      // only its origin and the owner's actual decision time, never code/token.
+      const grantAdapter = new store.Adapter('Grant');
+      const savedGrant = await grantAdapter.find(grantId);
+      await grantAdapter.upsert(grantId, { ...savedGrant, awiwApproval: {
+        approvedAt: item.approvedAt, redirectOrigin: new URL(item.redirectUri).origin,
+      } }, grant.remainingTTL);
       await provider.interactionFinished(req, res, { login: { accountId: 'local-owner', remember: false }, consent: { grantId } }, { mergeWithLastSubmission: false });
       waiting.delete(id);
       return;
@@ -449,7 +472,7 @@ export async function createRemoteMcpOAuth({ issuer, resource, ownerBaseUrl, per
     registrationDiagnostic() { return closed || !lastRegistration ? null : structuredClone(lastRegistration); },
     async validateBearer(token) { return Boolean(await authorizeBearer(token, expectedResource)); },
     pending() { pruneWaiting(); return [...waiting.values()].filter(item => !item.decision).map(({ clientId, decision, ...item }) => ({ ...item, redirectOrigin: new URL(item.redirectUri).origin })); },
-    approve(id) { pruneWaiting(); const item = waiting.get(id); if (closed || !item || item.decision) return false; item.decision = 'approve'; return true; },
+    approve(id) { pruneWaiting(); const item = waiting.get(id); if (closed || !item || item.decision) return false; item.decision = 'approve'; item.approvedAt = new Date().toISOString(); return true; },
     deny(id) { pruneWaiting(); const item = waiting.get(id); if (closed || !item || item.decision) return false; item.decision = 'deny'; return true; },
     approvedCount() { return closed ? 0 : store.approvedCount(); },
     imageApprovedCount() { return closed || !imageEnabled ? 0 : store.approvedCount({ resource: imageResource, scope: REMOTE_MCP_IMAGE_SCOPE }); },

@@ -1,5 +1,6 @@
 // Pure Activity filter catalog; no SQLite owner is imported by MCP registration.
 export const ACTIVITY_SCOPES = {
+  'mcp-calls': { domain:'mcp', actions:['mcp-call'] },
   'model-files': { domain:'assets', actions:['rename','move','quarantine','restore','model-delete'] },
   'comfy-updates': { domain:'comfy', actions:['core-update','nodes-update','git-update'] },
   'comfy-nodes': { domain:'comfy', actions:['node-git-install','node-local-install','node-registry-install','node-dependencies','node-enable','node-disable','node-remove','node-restore'] },

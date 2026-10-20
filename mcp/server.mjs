@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/server';
+import { randomUUID } from 'node:crypto';
 import * as z from 'zod/v4';
 import { composerValidationHint } from './awiw-http-client.mjs';
 import { createAwiwTools } from './tools.mjs';
@@ -11,6 +12,7 @@ import { registerMediaTools } from './media-tools.mjs';
 import { mediaResultEnvelope } from './media-results.mjs';
 import { mapCivitaiVisitLinks } from '../src/civitai-visit-links.js';
 import { civitaiVisitResult } from './civitai-visit-result.mjs';
+import { sanitizeMcpActor, mcpActorLabel } from './actor.mjs';
 
 const outputSchema = z.strictObject({ data: z.record(z.string(), z.unknown()) });
 const messages = {
@@ -25,7 +27,16 @@ const messages = {
   429: 'The provider is limiting requests. Wait before trying the read again.',
 };
 
-export function createAwiwMcpServer({ http, profile, capabilities, connectionLabel = 'External AI', toolPresentation = 'direct', executionConfirmation = 'local', ...options }) {
+export function createAwiwMcpServer({ http, profile, capabilities, actor: suppliedActor, onToolCall,
+  connectionLabel = 'External AI', toolPresentation = 'direct', executionConfirmation = 'local', ...options }) {
+  if (onToolCall !== undefined && typeof onToolCall !== 'function') throw new TypeError('Use a tool-call observer.');
+  const actor = sanitizeMcpActor(suppliedActor);
+  connectionLabel = mcpActorLabel(actor, connectionLabel);
+  let auditObserverFailures = 0;
+  const observeTool = async event => {
+    if (!onToolCall) return;
+    try { await onToolCall(structuredClone(event)); } catch { auditObserverFailures++; }
+  };
   const scopes = mcpScopeOptions(options);
   validateMcpProfile(profile, { ...scopes, capabilities });
   if (!['local', 'client'].includes(executionConfirmation) || executionConfirmation === 'client'
@@ -59,6 +70,9 @@ export function createAwiwMcpServer({ http, profile, capabilities, connectionLab
       + 'For task control, read Activity first and use only the latest availableActions. Task control is not idempotent: after a lost reply read Activity before repeating it, especially retry. Dismissal hides finished Tasks while retaining history and logs. '
       + 'Use one stable requestId for each intended submission, and reuse it after a timeout or lost reply while its AWIW job record is retained. IDs outside retained history do not guarantee deduplication. Cancelling an MCP wait does not undo an accepted generation; use the owned-job cancel tool when enabled. Output URLs refer to the local AWIW server, and are not remote downloads. No arbitrary shell, repository path or global queue controls are exposed; node installation is limited to the separately enabled named or reviewed tools.',
   });
+  // A failed observer must not turn an already accepted action into a retryable
+  // tool failure. Diagnostics retain only a count, never the observer error.
+  server.awiwAuditDiagnostic = () => ({ observerFailures: auditObserverFailures });
   const registrations = [], dispatchers = new Map();
   for (const tool of selectMcpProfileTools(createAwiwTools(http, { ...scopes, profile, capabilities }), profile, capabilities)) {
     const { name, execute, appEffect: _effect, prepareApproval: _prepareApproval, ...definition } = tool;
@@ -71,14 +85,15 @@ export function createAwiwMcpServer({ http, profile, capabilities, connectionLab
         ? ' This is a consequential action. Confirm its exact target and effects with the user in the chat service before calling, using the host tool-permission flow. An admitted call executes through the existing AWIW receipt owner without another local approval button. Host approval/Always allow settings are the client trust boundary, not a server-verified human attestation. Running means execution has already started, not another approval wait: read awiw_operation_get with the same approvalRequestId until terminal before reporting the outcome; never blindly retry.'
         : ' Execution requires local AWIW owner confirmation. Calling prepares a pending request only; it never grants its own approval. Read awiw_operation_get with the same approvalRequestId for the result.') } : definition;
     registrations.push({ name, definition: { ...advertised, outputSchema } });
-    const callback = async (input, ctx) => {
+    const runTool = async (input, ctx) => {
       try {
         let data;
         if (approvalRequired) {
           const { approvalRequestId, arguments: arguments_ } = advertised.inputSchema.parse(input);
           const parsed = definition.inputSchema.parse(arguments_);
           data = await http.request({ method: 'POST', path: executionConfirmation === 'client' ? '/api/mcp/operations/host-request' : '/api/mcp/operations/request',
-            body: { operationId: approvalRequestId, toolName: name, input: parsed, connectionLabel } }, { signal: ctx.mcpReq.signal });
+            body: { operationId: approvalRequestId, toolName: name, input: parsed, connectionLabel,
+              ...(actor ? { actor } : {}) } }, { signal: ctx.mcpReq.signal });
         } else data = await execute(input, { signal: ctx.mcpReq.signal });
         if (['awiw_media_results_get','awiw_civitai_image_results_get'].includes(name)) return civitaiVisitResult(mediaResultEnvelope(data), http);
         let image;
@@ -179,6 +194,25 @@ export function createAwiwMcpServer({ http, profile, capabilities, connectionLab
           ...(validation ? { validation } : {}) } };
         // Never forward provider errors, raw HTML or command lines to the client.
         return { isError: true, content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
+      }
+    };
+    const callback = async (input, ctx) => {
+      const id = randomUUID(), effect = appOperationEffect(tool);
+      const base = { id, toolName: name, ...(toolPresentation === 'gateway' ? {
+        gatewayName: approvalRequired ? APP_GATEWAY_NAMES.ownerRequest
+          : effect.confirmation === 'none' && definition.annotations?.readOnlyHint ? APP_GATEWAY_NAMES.read : APP_GATEWAY_NAMES.action,
+      } : {}), ...(actor ? { actor } : {}) };
+      await observeTool({ ...base, phase: 'started', at: new Date().toISOString() });
+      try {
+        const result = await runTool(input, ctx);
+        const statusCode = result?.isError ? result.structuredContent?.error?.status : undefined;
+        await observeTool({ ...base, phase: result?.isError ? 'failed' : 'completed', at: new Date().toISOString(),
+          ...(Number.isInteger(statusCode) ? { statusCode } : {}) });
+        return result;
+      } catch (error) {
+        await observeTool({ ...base, phase: 'failed', at: new Date().toISOString(),
+          statusCode: Number.isInteger(error?.statusCode) ? error.statusCode : 500 });
+        throw error;
       }
     };
     dispatchers.set(name, { callback, schema: advertised.inputSchema });

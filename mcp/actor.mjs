@@ -1,0 +1,48 @@
+import { redactSensitiveText } from '../backend/sensitive-text.mjs';
+
+const plain = value => value && typeof value === 'object' && !Array.isArray(value);
+const identifier = value => typeof value === 'string' && /^[A-Za-z0-9._~-]{1,512}$/.test(value);
+const timestamp = value => typeof value === 'string' && value.length <= 32 && Number.isFinite(Date.parse(value))
+  ? new Date(value).toISOString() : undefined;
+const httpsOrigin = value => {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.origin === value && !url.username && !url.password ? value : undefined;
+  } catch { return undefined; }
+};
+
+// This metadata comes from the transport owner after authentication, never
+// initialize.clientInfo, a tool argument, a header or a model's confirmation.
+// Identifiers are provenance, not bearer credentials. Names remain explicitly
+// self-reported and cannot select a provider, grant or execution permission.
+export function sanitizeMcpActor(value) {
+  if (!plain(value) || value.version !== 1) return undefined;
+  if (value.kind === 'managed-tunnel' && value.provider === 'chatgpt') return {
+    version: 1, kind: 'managed-tunnel', provider: 'chatgpt', approvalMetadata: 'managed-client',
+    humanConfirmationVerified: false,
+  };
+  if (value.kind !== 'oauth' || !['claude', 'grok', 'gemini', 'other'].includes(value.provider)
+    || !identifier(value.clientId) || !identifier(value.grantId)
+    || !['recorded', 'legacy'].includes(value.approvalMetadata)) return undefined;
+  const grantIssuedAt = timestamp(value.grantIssuedAt);
+  const origins = Array.isArray(value.registeredRedirectOrigins) && value.registeredRedirectOrigins.length <= 8
+    ? [...new Set(value.registeredRedirectOrigins.map(httpsOrigin).filter(Boolean))] : [];
+  if (!grantIssuedAt || !origins.length) return undefined;
+  const approvedAt = timestamp(value.approvedAt), redirectOrigin = httpsOrigin(value.redirectOrigin);
+  if (value.approvalMetadata === 'recorded' && (!approvedAt || !origins.includes(redirectOrigin))) return undefined;
+  const clientNameSelfReported = typeof value.clientNameSelfReported === 'string'
+    ? redactSensitiveText(value.clientNameSelfReported).replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 120) : '';
+  return { version: 1, kind: 'oauth', provider: value.provider, clientId: value.clientId, grantId: value.grantId,
+    grantIssuedAt, approvalMetadata: value.approvalMetadata,
+    ...(value.approvalMetadata === 'recorded' ? { approvedAt, redirectOrigin } : {}),
+    registeredRedirectOrigins: origins, ...(clientNameSelfReported ? { clientNameSelfReported } : {}),
+    humanConfirmationVerified: false };
+}
+
+export const managedChatGptActor = () => sanitizeMcpActor({ version: 1, kind: 'managed-tunnel', provider: 'chatgpt' });
+
+export function mcpActorLabel(value, fallback = 'External AI') {
+  const actor = sanitizeMcpActor(value);
+  if (!actor) return typeof fallback === 'string' ? redactSensitiveText(fallback).slice(0, 80) : 'External AI';
+  return ({ claude: 'Claude web', grok: 'Grok web', gemini: 'Gemini web', chatgpt: 'ChatGPT web' })[actor.provider] || 'OAuth MCP client';
+}

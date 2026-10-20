@@ -6,7 +6,7 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
   const e = escapeHtml, tr = (en, ko) => getLocale() === 'ko' ? ko : en;
   const fresh = () => ({ items: [], counts: {}, total: 0, nextCursor: null, visibleLimit: 50, scope:'', linkedId:'', sourceKind:'', sourceId:'', routeKey:null, routeDefaults:null, domain: '', status: 'all', q: '', qDraft: '', from: '', to: '', selected: '', selecting:false, checked:[], loading: true, more: false, error: '', loaded: false });
   const states = { tasks: fresh(), history: fresh() }, details = new Map(), detailErrors = new Map(), actionErrors = new Map(), detailErrorVersions = new Map(), pending = new Set(), requests = new Set(), logStates = new Map(), reads = new Map();
-  const expandedCategories = new Set(['assets', 'prompts', 'comfy', 'civitai']);
+  const expandedCategories = new Set(['assets', 'prompts', 'comfy', 'civitai', 'mcp']);
   const navigation = createAssetNavigationPanel({ key: 'activity', labels: {
     hide: () => tr('Hide categories', '카테고리 접기'),
     show: () => tr('Show categories', '카테고리 펼치기'),

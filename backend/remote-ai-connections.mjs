@@ -46,6 +46,7 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
   clientFactory = createMcpTunnelClient, transportFactory = createRemotePlanningMcp, oauthFactory = createRemoteMcpOAuth, spawnImpl = spawn,
   tailscaleFactory = createTailscaleFunnel, forgetOAuthPersistence = forgetRemoteMcpOAuthPersistence,
   oauthPersistenceStatus = remoteMcpOAuthPersistenceStatus,
+  onToolCall,
   fetchImpl = fetch, lookupImpl = lookup, createToken = () => randomBytes(32).toString('base64url'), probeDelayMs = 2000,
   stageTimeouts = {}, startTimeoutMs, dnsLookupTimeoutMs = 8000, nowImpl = Date.now, stopTimeoutMs = 10000 } = {}) {
   const directory = resolve(dataDir, 'ai-connections', 'remote');
@@ -309,7 +310,7 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
       if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{32,128}$/.test(token)) throw new Error('Invalid generated key');
       // The private readiness token is never offered to users. External clients
       // obtain resource-bound tokens only through the OAuth approval flow.
-      protocol = transportFactory({ baseUrl, token, connectionLabel: 'Claude web', allowImageGeneration: configuration.allowImageGeneration, ...(partnerConfigured() ? {toolCapabilities:configuration.toolCapabilities} : {}),
+      protocol = transportFactory({ baseUrl, token, ...(onToolCall ? { onToolCall } : {}), allowImageGeneration: configuration.allowImageGeneration, ...(partnerConfigured() ? {toolCapabilities:configuration.toolCapabilities} : {}),
         getResource: pathname => runtime.url ? new URL(pathname, runtime.url).href : null,
         authorizeBearer: (value, resource) => oauth?.authorizeBearer
           ? oauth.authorizeBearer(value, resource) : resource === runtime.url && (oauth?.validateBearer(value) || false),

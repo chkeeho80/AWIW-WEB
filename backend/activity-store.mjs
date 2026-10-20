@@ -56,7 +56,7 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
   }
   function record(input) {
     if (closed || !input?.id) return;
-    if (!['assets','comfy','civitai','prompts'].includes(input.domain) || ![...ACTIVE,...TERMINAL].includes(input.status)) throw fail(400,'Invalid activity record.');
+    if (!['assets','comfy','civitai','prompts','mcp'].includes(input.domain) || ![...ACTIVE,...TERMINAL].includes(input.status)) throw fail(400,'Invalid activity record.');
     const fingerprint=activityId(JSON.stringify(input));if(fingerprints.get(input.id)===fingerprint)return;
     const previous = db.prepare('SELECT summary,detail,dismissed_at FROM activity WHERE id=?').get(input.id);
     const old = previous ? JSON.parse(previous.summary) : null;
@@ -133,7 +133,7 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     if(q.scope&&!scope)throw fail(400,'Unknown activity scope.');
     if(scope&&q.domain&&q.domain!=='all'&&q.domain!==scope.domain)throw fail(400,'The activity category does not match this scope.');
     const selectedDomain=scope?.domain||q.domain;
-    if(selectedDomain&&selectedDomain!=='all'){if(!['assets','comfy','civitai','prompts'].includes(selectedDomain))throw fail(400,'Unknown activity category.');scopeWhere.push('domain=?');scopeParams.push(selectedDomain);}
+    if(selectedDomain&&selectedDomain!=='all'){if(!['assets','comfy','civitai','prompts','mcp'].includes(selectedDomain))throw fail(400,'Unknown activity category.');scopeWhere.push('domain=?');scopeParams.push(selectedDomain);}
     if(scope){scopeWhere.push('action IN ('+scope.actions.map(()=>'?').join(',')+')');scopeParams.push(...scope.actions);}
     if(q.sourceId!==undefined||q.sourceKind!==undefined){
       if(typeof q.sourceId!=='string'||!q.sourceId.length||q.sourceId.length>200||/[\u0000-\u001f\u007f]/.test(q.sourceId)||!['gallery','models'].includes(q.sourceKind))throw fail(400,'Choose a Gallery or model folder for its activity history.');

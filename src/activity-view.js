@@ -12,8 +12,9 @@ export const workspaceRoute = item => {
   }
   return item?.route?.replace(/^#assets\/gallery(?=\?|$)/, '#assets/images').replace(/^#composer\/radio(?=\?|$)/, '#director/radio');
 };
-const domains = { assets: ['Assets', '자산'], comfy: ['Comfy', 'Comfy'], civitai: ['Civitai', 'Civitai'], prompts: ['Composer', '컴포저'] };
+const domains = { assets: ['Assets', '자산'], comfy: ['Comfy', 'Comfy'], civitai: ['Civitai', 'Civitai'], prompts: ['Composer', '컴포저'], mcp: ['External AI', '외부 AI'] };
 const scopes = {
+  'mcp-calls': { domain:'mcp', label:['MCP execution history','MCP 실행 기록'] },
   'model-files': { domain:'assets', label:['Model file history','모델 파일 기록'] },
   'comfy-updates': { domain:'comfy', label:['Comfy update history','Comfy 업데이트 기록'] },
   'comfy-nodes': { domain:'comfy', label:['Custom node history','커스텀 노드 기록'] },
@@ -26,6 +27,7 @@ const scopes = {
   'civitai-downloads': { domain:'civitai', label:['Civitai download history','Civitai 다운로드 기록'] },
 };
 const scopeLabels = {
+  'mcp-calls': ['MCP calls', 'MCP 호출'],
   'model-files': ['Model files', '모델 파일'],
   'comfy-updates': ['Updates', '업데이트'],
   'comfy-nodes': ['Custom nodes', '커스텀 노드'],
@@ -49,6 +51,7 @@ const categoryPaths = {
   prompts: '<path d="m3 18 11-11 4 4L7 22l-4-4ZM13 8l4 4M5 3v4M3 5h4M19 3v4M17 5h4M20 17v4M18 19h4"/>',
   comfy: '<path d="M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6zM12 9v3M6 15v-3h12v3"/>',
   civitai: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2 6-6 2 2-6 6-2Z"/>',
+  mcp: '<path d="M9 7H6a4 4 0 0 0 0 8h3m6-8h3a4 4 0 0 1 0 8h-3M8 11h8m-8 2h8"/>',
 };
 const categoryIcon = key => `<svg class="activity-category-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${categoryPaths[key] || categoryPaths.all}</svg>`;
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
@@ -97,7 +100,7 @@ export function createActivityView({ state: snapshot, view, details, detailError
   function categories() {
     const s = state();
     const choice = (text, action, id, selected, child = false) => `<button type="button" class="activity-category-button${child ? ' is-child' : ''}" data-ac-action="${action}" data-ac-id="${e(id)}" data-ac-key="${action}:${e(id)}"${selected ? ' aria-current="page"' : ''}>${child ? '' : categoryIcon(id || 'all')}<span>${e(text)}</span></button>`;
-    return `<nav class="activity-category-tree" aria-label="${e(tr('Categories', '카테고리'))}">${choice(tr('All categories', '모든 카테고리'), 'category', '', !s.domain && !s.scope)}${['assets', 'prompts', 'comfy', 'civitai'].map(key => {
+    return `<nav class="activity-category-tree" aria-label="${e(tr('Categories', '카테고리'))}">${choice(tr('All categories', '모든 카테고리'), 'category', '', !s.domain && !s.scope)}${['assets', 'prompts', 'comfy', 'civitai', 'mcp'].map(key => {
       const open = expandedCategories.has(key), childrenId = `activity-category-${key}`;
       const children = Object.entries(scopes).filter(([, config]) => config.domain === key);
       return `<div class="activity-category-group${s.domain === key ? ' is-current-group' : ''}" data-domain="${key}"><div class="activity-category-row"><button type="button" class="activity-category-disclosure" data-ac-action="toggle-category" data-ac-id="${key}" data-ac-key="toggle-category:${key}" aria-expanded="${open}" aria-controls="${childrenId}" aria-label="${e((open ? tr('Collapse', '접기') : tr('Expand', '펼치기')) + ' · ' + domain(key))}"><svg class="activity-category-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg></button>${choice(domain(key), 'category', key, s.domain === key && !s.scope)}</div><div id="${childrenId}" class="activity-category-children"${open ? '' : ' hidden'}>${children.map(([scope]) => choice(tr(...scopeLabels[scope]), 'scope', scope, s.scope === scope, true)).join('')}</div></div>`;

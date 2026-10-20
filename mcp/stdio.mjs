@@ -4,6 +4,7 @@ import { createAwiwMcpServer } from './server.mjs';
 import { MCP_HELP, parseMcpArgs } from './cli.mjs';
 import { splitMcpOptions } from './scopes.mjs';
 import { createMcpDiscoveryReporter, observeMcpDiscovery } from './discovery-diagnostics.mjs';
+import { managedChatGptActor } from './actor.mjs';
 
 try {
   const { profile, capabilities, ...options } = parseMcpArgs(process.argv.slice(2));
@@ -16,14 +17,20 @@ try {
     const discoveryPath = process.env.AWIW_MCP_DISCOVERY_FILE;
     const toolPresentation = process.env.AWIW_MCP_TOOL_PRESENTATION ?? 'direct';
     const executionConfirmation = process.env.AWIW_MCP_EXECUTION_CONFIRMATION ?? 'local';
+    const managedChatGpt = process.env.AWIW_MCP_MANAGED_CHATGPT === '1';
     delete process.env.AWIW_MCP_DISCOVERY_FILE;
     delete process.env.AWIW_MCP_TOOL_PRESENTATION;
     delete process.env.AWIW_MCP_EXECUTION_CONFIRMATION;
+    delete process.env.AWIW_MCP_MANAGED_CHATGPT;
     if (!['local', 'client'].includes(executionConfirmation) || executionConfirmation === 'client'
       && !(profile === 'partner' && capabilities?.includes('app-use'))) throw new TypeError('Invalid execution confirmation mode.');
     const reporter = await createMcpDiscoveryReporter(discoveryPath).catch(() => null);
     const transport = observeMcpDiscovery(new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: 4_000_000 }), reporter);
-    const handle = serveStdio(() => createAwiwMcpServer({ http, profile, capabilities, toolPresentation, executionConfirmation, ...scopes }), {
+    const handle = serveStdio(() => createAwiwMcpServer({ http, profile, capabilities, toolPresentation, executionConfirmation,
+      ...(managedChatGpt ? { actor: managedChatGptActor(), onToolCall: async event => {
+        try { await http.request({ method: 'POST', path: '/api/mcp/audit', body: event }, { signal: AbortSignal.timeout(2000) }); }
+        catch { process.stderr.write('AWIW MCP audit event could not be recorded.\n'); throw new Error('Audit observer unavailable.'); }
+      } } : {}), ...scopes }), {
       transport, legacy: 'serve', onerror: () => process.stderr.write('AWIW MCP transport error.\n'),
     });
     let closing;
