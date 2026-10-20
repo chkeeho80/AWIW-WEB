@@ -16,7 +16,7 @@ import { directorReviewScopes, directorReviewMessages, directorReviewCategories 
 import { directorMaterialTasks } from '../backend/director-production.mjs';
 import { directorContinuityFixture } from './helpers/director-continuity-fixture.mjs';
 import { unpackDirectorNarrativePlanFacts } from '../backend/director-narrative-plan.mjs';
-import { directorTimelineFixture, directorTimelineStartFixture, directorTimelineScheduleFixture, directorFirstPictureFixture, readDirectorTimelineRequest } from './helpers/director-timeline-fixture.mjs';
+import { directorTimelineFixture, directorTimelineStartFixture, directorTimelineScheduleFixture, directorTimelineFixtureStage, directorFirstPictureFixture, readDirectorTimelineRequest } from './helpers/director-timeline-fixture.mjs';
 import { directorTimelineAuthorityDigest } from '../backend/director-plan.mjs';
 import { directorTimelineCurrent } from '../backend/director-shot-contract.mjs';
 import { directorCameraAuthorityCurrent } from '../backend/director-camera-authority.mjs';
@@ -151,7 +151,7 @@ function reply(args) {
     openingStill: 'Mara stands on the station floor beside a resting paper letter, hands empty, facing along the village path.',
     initialActors: { mara: { presence: 'in-scene', position: 'Station floor beside letter', facing: 'screen right', travel: 'none', pose: 'Standing with empty hands', sourceCueId: data.sourceCues.find(cue => cue.startOffset >= data.openingSource.range.startOffset && cue.endOffset <= data.openingSource.range.endOffset).id } },
     ...(props.props ? { props: [{ id: 'letter', description: 'One paper letter.', initialState: { exists: true, location: 'On the station floor', ownerId: '', visibility: 'visible' } }] } : {}) };
-  if (props.dialogueWindows) {
+  if (props.dialogueWindows || directorTimelineFixtureStage(args) === 'physics') {
     const position = data.currentSlot.position, final = data.finalShot, start = directorTimelineStartFixture(args);
     if (data.openingActorsRequired) start.actors = [{ id: 'mara', position: 'Station floor beside letter', facing: 'screen right', travel: 'none', pose: 'Standing with empty hands' }];
     const end = { actors: [{ id: 'mara', position: final ? 'Beside closed postbox' : 'Path position ' + position, facing: 'screen right', travel: 'left to right', pose: final ? 'Standing with empty hands' : 'Standing holding letter in right hand' }],
@@ -341,7 +341,9 @@ test('whole-story progression precedes scoped single-shot writers with exact all
     assert.deepEqual(call.schema.properties.events.items.properties.id.enum,[project.story.beats[index].id]);
     assert.equal(request.finalSlot,index===events.length-1);
   }
-  const writers = f.runtime.calls.filter(call => call.schema.properties?.windows && !call.schema.properties?.dialogueWindows);
+  const writers = f.runtime.calls.filter(call => call.schema.properties?.windows?.type === 'array' && !call.schema.properties?.dialogueWindows);
+  assert.equal(f.runtime.calls.filter(call => call.schema.properties?.windows?.type === 'object' && !call.schema.properties?.dialogueWindows).length, 3,
+    'Each shot has a separate physics writer before the picture-and-sound writer.');
   const pictures = f.runtime.calls.filter(call => call.schema.properties?.firstPicture && !call.schema.properties?.windows);
   assert.equal(writers.length, 3); assert.equal(project.plan.shots.reduce((sum, shot) => sum + shot.duration, 0), 24);
   assert.equal(pictures.length, 3);

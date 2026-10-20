@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createDirectorService, directorShotRepairContext } from '../backend/director.mjs';
 import { unpackDirectorNarrativePlanFacts } from '../backend/director-narrative-plan.mjs';
 import { unpackDirectorPlanSemanticReviewFacts } from '../backend/director-plan-semantic-review.mjs';
-import { directorTimelineScheduleFixture, directorTimelineFixture, directorFirstPictureFixture } from './helpers/director-timeline-fixture.mjs';
+import { directorTimelineScheduleFixture, directorTimelineFixture, directorFirstPictureFixture, directorTimelineFixtureStage, directorTimelineFixtureWindows } from './helpers/director-timeline-fixture.mjs';
 import { directorStoryCoverageFixture } from './helpers/director-story-coverage-fixture.mjs';
 import { directorNativePropFixture } from './helpers/director-native-prop-fixture.mjs';
 
@@ -148,7 +148,8 @@ test('actual sequential service repair passes only its target correction and the
         openingStill: 'Mira stands at the room door, ready to walk toward the bench.',
         initialActors: { mira: { presence: 'in-scene', ...Object.fromEntries(Object.entries(placement('At the door.')).filter(([key]) => key !== 'id')),
           sourceCueId: context.sourceCues[0].id } } };
-      else if (schema.dialogueWindows) {
+      else if (directorTimelineFixtureStage(args) === 'performance') value = directorTimelineScheduleFixture(args);
+      else if (directorTimelineFixtureStage(args) === 'physics' || schema.dialogueWindows) {
         const index = context.currentSlot.position - 1;
         requests.push(clone(envelope));
         const start = current.startingState || { actors: [placement('At the door.')], props: [] };
@@ -156,9 +157,9 @@ test('actual sequential service repair passes only its target correction and the
           endActors: [placement(index ? 'At the window.' : 'At the bench.')], openingProps: [], endProps: [],
           connection: current.inheritedStart ? 'continue' : 'cut' });
         if (!index && firstDraft) {
-          firstDraft = false; value.windows.at(-1).actors.mira.position = 'Rejected unrelated destination.';
+          firstDraft = false; directorTimelineFixtureWindows(value).at(-1).actors.mira.position = 'Rejected unrelated destination.';
         }
-      } else if (schema.windows) value = directorTimelineFixture(args);
+      } else if (directorTimelineFixtureStage(args) === 'direction') value = directorTimelineFixture(args);
       else if (schema.firstPicture) value = directorFirstPictureFixture(args);
       else if (schema.passed) {
         const text = JSON.stringify(envelope), rejected = text.includes('Rejected unrelated destination.');

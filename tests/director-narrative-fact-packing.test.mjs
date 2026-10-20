@@ -119,7 +119,7 @@ test('a complete two-actor eight-prop schedule shares its oversized grammar even
   const f = schemaLimitFixture(), before = copy(f);
   const scope = directorNarrativeScheduleScope(f.project, f.allocation, 0, [], { contextTokens: 16384 });
   const original = expandGeneratedSchema(scope.schema);
-  assert.equal(encodedLength(original), 16530, 'the valid unshared schedule exceeds the independent 16,384-character runtime limit');
+  assert.ok(encodedLength(original) > 16384, 'the complete unshared schedule exceeds the independent 16,384-character runtime limit');
   const estimate = text => Math.ceil([...text].reduce((sum, character) => sum + (character.codePointAt(0) < 128 ? 1 / 3 : Math.max(2, Math.ceil(Buffer.byteLength(character) / 2))), 0));
   const originalBudget = 16384 - scope.maxTokens - estimate(JSON.stringify(original)) - 512;
   assert.ok(scope.inputTokens < originalBudget, 'this is schema overflow alone, not the existing input-overflow fallback');

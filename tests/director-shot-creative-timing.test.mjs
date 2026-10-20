@@ -32,7 +32,7 @@ function raw(i, roles = ['established-condition', 'established-condition', 'esta
 function picture(i) {
   return { firstPicture: 'A stands beside a gate under steady rain, wearing a blue coat.',
     windows: [0, 1, 2, 3].map(() => ({ camera: { shotSize: 'medium', angle: 'eye-level', movement: 'static', focusEntityId: i.characterIds[0] || 'set',
-        framedActorIds: [...i.characterIds], endPicture: 'scene' },
+        framedActorIds: [...i.characterIds], framedPropIds: [], viewInstruction: 'Hold the actors and the gate in the same steady view.', endPicture: 'scene' },
       sound: { ambience: '', effects: '', music: '' } })) };
 }
 
@@ -58,7 +58,8 @@ test('creative condition-only prose can map independently while retaining comple
   assert.equal(current.creativeSourceTiming, true);
   assert.equal(current.sourceAction, i.sourceAction);
   assert.deepEqual(current.sourceCues, i.sourceCues);
-  assert.match(scope.messages[0].content, /Only condition-only cues can map independently/);
+  assert.match(scope.messages[0].content, /role labels are fallible planning annotations, not timing authority/);
+  assert.match(scope.messages[0].content, /Independent timed Plan review checks the realization/);
   assert.match(scope.messages[0].content, /causal order/);
   assert.doesNotMatch(scope.messages[0].content, /once to windows 0–3 in written\/sourceSequence order/);
   const schedule = normalizeDirectorShotSchedule(value, i), result = normalizeDirectorShotTimeline(picture(i), i, { schedule });
@@ -69,7 +70,7 @@ test('creative condition-only prose can map independently while retaining comple
   assert.deepEqual(i, original);
 });
 
-test('creative performed changes keep source progression while condition descriptions remain freely placed', () => {
+test('creative timing preserves fallible proposals while an explicit source sequence enforces chronology', () => {
   const i = fixture(['The door is closed. ', 'A opens the door. ', 'A walks through the doorway. ', 'The walls are blue.']);
   const v = raw(i, ['established-condition', 'performed-event', 'performed-event', 'established-condition']);
   v.sourceWindows = { 0: 3, 1: 1, 2: 2, 3: 0 };
@@ -79,9 +80,17 @@ test('creative performed changes keep source progression while condition descrip
   assert.deepEqual(accepted.sourceWindows, v.sourceWindows, 'The existing door and wall descriptions do not consume chronological action slots.');
   const reversed = clone(v); reversed.sourceWindows[1] = 2; reversed.sourceWindows[2] = 1;
   validateLocalAiOutput(reversed, schema);
-  assert.throws(() => normalizeDirectorShotSchedule(reversed, i), error => error.retryableOutput
-    && /performed.*progression|source progression/i.test(error.message));
-  assert.deepEqual(v, before, 'Normalization rejects the action inversion without rewriting the proposed roles or source.');
+  const proposal = normalizeDirectorShotSchedule(reversed, i);
+  assert.deepEqual(proposal.sourceWindows, reversed.sourceWindows);
+  assert.equal(proposal.semanticApproval, undefined);
+  assert.equal(proposal.sourceRoles.semanticApproval, false, 'A role label cannot approve or reject the causal meaning of a proposal.');
+  const authored = { ...i, sourceSequence: i.sourceCues.map(cue => ({ kind: 'cue', index: cue.index })) };
+  const chronological = { ...clone(v), sourceWindows: { 0: 0, 1: 1, 2: 2, 3: 3 } };
+  normalizeDirectorShotSchedule(chronological, authored);
+  chronological.sourceWindows[1] = 2; chronological.sourceWindows[2] = 1;
+  assert.throws(() => normalizeDirectorShotSchedule(chronological, authored), error => error.retryableOutput
+    && /interleaved sourceSequence/.test(error.message));
+  assert.deepEqual(v, before, 'Neither path rewrites the complete original source or role proposal.');
 });
 
 test('manual or unflagged source still requires its exact written chronology', () => {
@@ -113,7 +122,7 @@ test('creative prose does not reorder exact speech or override an explicit inter
   const messages = directorShotScheduleMessages(i);
   assert.deepEqual(JSON.parse(messages.at(-1).content).CURRENT.sourceSequence, i.sourceSequence,
     'The complete authored interleaving remains literal input rather than a prose-order guess.');
-  assert.match(messages[0].content, /all explicit temporal and human instructions/);
+  assert.match(messages[0].content, /full temporal\/human instructions/);
 });
 
 test('typed terminal treatment retains its final-window authority even in descriptive prose', () => {

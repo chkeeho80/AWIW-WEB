@@ -1089,12 +1089,24 @@ test('front first-picture focus distinguishes empty or subset camera cast from t
       text: 'Soft morning light and the white letter belong to this opening. Preserve the current camera crop. EXACT HUMAN TAIL' }];
     const candidate = 'A gray-coated courier and a blue-coated observer have already opened the door together in the soft morning light.';
     bindFirstPicture(project, 0, candidate);
-    const allocation = allocationFor({ project, plan }), before = copy({ project, plan, allocation });
+    const allocation = allocationFor({ project, plan }), oversized = copy({ project, plan, allocation });
+    assert.throws(() => directorPlanSemanticReviewCheckpointScope(project, plan, allocation, 0, { contextTokens: 8192 }), error =>
+      error.code === 'director_plan_semantic_review_context_too_large' && error.inputTokens > error.inputBudget);
+    assert.deepEqual({ project, plan, allocation }, oversized, 'The larger complete first-picture case is rejected without trimming any input.');
+    // This separate compact authored case isolates crop/scene membership at the
+    // same 8K budget. Every supplied word remains in the complete request.
+    const compactCandidate = 'The gray courier and blue observer already opened the door in morning light.';
+    project.comments[0].text = 'Soft morning light; white letter; keep crop. EXACT HUMAN TAIL';
+    project.story.characters[0].appearance = 'Gray coat.';
+    project.story.characters[1].appearance = 'Blue coat.';
+    project.story.locations[0].description = 'Door left; table right; clear path.';
+    bindFirstPicture(project, 0, compactCandidate);
+    const before = copy({ project, plan, allocation });
     const scope = directorPlanSemanticReviewCheckpointScope(project, plan, allocation, 0, { contextTokens: 8192 });
     const raw = JSON.parse(scope.messages[1].content), input = data(scope), focus = input.currentShotFocus;
     assert.equal(Object.keys(raw.currentShotFocus)[0], 'allocatedSource', 'The intended event is read before the candidate first picture.');
     assertLiteral(raw.currentShotFocus.firstPictureFocus);
-    assert.equal(focus.firstPictureFocus.firstPicture.text, candidate, 'the conflicting candidate is evidence, not silently corrected');
+    assert.equal(focus.firstPictureFocus.firstPicture.text, compactCandidate, 'the conflicting candidate is evidence, not silently corrected');
     assert.deepEqual(focus.firstPictureFocus.framedActorIds, visibleIds);
     assert.deepEqual(Object.keys(input.completeShotDirections[0].timedDirection.segments[0].START.actors), ['courier', 'observer']);
     assert.equal(focus.allocatedSource.sourceText, shot.action);

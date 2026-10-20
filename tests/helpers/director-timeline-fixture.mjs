@@ -1,5 +1,21 @@
 import { unpackDirectorNarrativePlanFacts } from '../../backend/director-narrative-plan.mjs';
 
+// These are distinct current request contracts. Performance actors are prose,
+// physics actors are keyed END states, and picture windows own camera/sound.
+export function directorTimelineFixtureStage(args) {
+  const properties = args.schema?.properties || {}, window = properties.windows;
+  if (window?.type === 'object' && readDirectorTimelineRequest(args).boundPerformanceDraft) return 'physics';
+  if (properties.dialogueWindows && window?.items?.properties.sceneActivity) return 'performance';
+  if (properties.dialogueWindows) return 'schedule';
+  if (window?.items?.properties.camera) return 'direction';
+  if (properties.firstPicture && !window) return 'first-picture';
+  return null;
+}
+
+export function directorTimelineFixtureWindows(value) {
+  return Array.isArray(value.windows) ? value.windows : Object.values(value.windows);
+}
+
 export function readDirectorTimelineRequest(args) {
   const request = Object.assign({}, ...args.messages.filter(message => message.role === 'user').map(message => {
     const data = unpackDirectorNarrativePlanFacts(JSON.parse(message.content));

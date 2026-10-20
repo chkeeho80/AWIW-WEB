@@ -623,7 +623,8 @@ function compiledOpeningProject({ visibleIds = ['mara'], preexistingClara = fals
     + ' of Mara in her red coat, standing by the sea at dusk, looking toward the water with both hands at her sides.'
     + (visibleIds.includes('clara') ? ' Clara sits at the far window wearing a white dress.' : '') : sourceAction);
   const directed = normalizeDirectorShotTimeline({ firstPicture: firstPictureText, windows: [0, 1, 2, 3].map(() => ({
-    camera: { shotSize, angle: 'eye-level', movement: 'static', focusEntityId: visibleIds[0] || shot.locationId, framedActorIds: visibleIds, endPicture: 'scene' },
+    camera: { shotSize, angle: 'eye-level', movement: 'static', focusEntityId: visibleIds[0] || shot.locationId, framedActorIds: visibleIds,
+      framedPropIds: group.props.filter(prop => prop.initialState.visibility === 'visible' && visibleIds.includes(prop.initialState.ownerId)).map(prop => prop.id), endPicture: 'scene' },
     sound: { ambience: 'waves', effects: 'none', music: 'none' } })) }, input, { schedule });
   Object.assign(shot, { connection: directed.connection, timeline: directed.timeline, camera: directed.camera, sound: directed.sound,
     continuity: { ...shot.continuity, ...directed.continuity } });
@@ -638,7 +639,7 @@ test('automatic opening cache requires the exact current native composition cont
   Object.assign(p, await f.run(p, { action: 'images', shotIds: ['find'] }));
   const originals = structuredClone(p.materials.artifacts), first = originals.find(item => item.kind === 'opening');
   const firstCount = f.calls.filter(call => call[0] === 'image').length, originalSource = p.story.script;
-  assert.equal(first.provenance.firstPromptAuthority.nativePromptContract.referenceRoleVersion, 1);
+  assert.equal(first.provenance.firstPromptAuthority.nativePromptContract.referenceRoleVersion, 2);
   assert.equal(first.provenance.firstPromptAuthority.nativePromptContract.version, 2);
   assert.equal(first.provenance.initialOpeningDepiction.receipt.input.purpose, 'initial');
   assert.equal(first.provenance.firstPromptAuthority.nativePromptContract.promptDigest.length, 64);

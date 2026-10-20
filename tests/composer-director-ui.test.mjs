@@ -1478,6 +1478,8 @@ test('a fresh references-only project saves multiple images, preserves in-flight
     if(properties.subjects)return {description:'A courier wearing a charcoal jacket.',subjects:['One courier in a charcoal jacket'],setting:'A rooftop garden',style:'Cinematic evening light',uncertainties:[]};
     const data=Object.assign({},...args.messages.filter(message=>message.role==='user').map(message=>JSON.parse(message.content)));
     if(properties.characters&&properties.script){const draft=makeStory(),referenceIds=data.authority.references.map(item=>item.id);return {title:draft.title,synopsis:draft.synopsis,bible:draft.bible,script:draft.script,endingPrompt:draft.endingPrompt,characters:draft.characters.map(({id,name,appearance})=>({id,name,appearance,referenceIds})),locations:draft.locations.map(({id,name,description})=>({id,name,description,referenceIds}))};}
+    if(properties.scenes)return {scenes:[{title:'Finding and tending the garden',startState:'The courier stands at the garden entrance.',
+      action:storyBeats.map(beat=>beat.description).join(' '),endState:storyBeats.at(-1).result,characterIds:['courier'],locationId:'rooftop'}]};
     if(properties.shots)return {shots:Object.fromEntries(data.allocation.map((slot,index)=>{
       const beat=storyBeats[index];return [slot.id,{title:beat.title,connection:index?'continue':'cut',characterIds:['courier'],locationId:'rooftop',
         startState:index?storyBeats[index-1].result:'The courier stands at the garden entrance.',action:beat.description,endState:beat.result,
@@ -1511,7 +1513,8 @@ test('a fresh references-only project saves multiple images, preserves in-flight
   assert.ok(f.root.querySelector('[data-cd-source-plan-ready]'));assert.doesNotMatch(f.root.querySelector('[data-cd-plan-review]').textContent,/Plan review passed/);
   assert.equal(planned.story.worldPrepared,false);assert.equal(planned.story.storyboard,undefined);assert.equal(planned.plan.progressReview,undefined);assert.equal(planned.analysisModelId,'vision');
   assert.equal(planned.planSemanticReview,undefined);
-  assert.equal(calls.filter(call=>call.schema.properties?.shots).length,1,'One author writes all three timed scenes without another planner or reviewer.');
+  assert.equal(calls.filter(call=>call.schema.properties?.scenes).length,1,'One complete event outline precedes timed shot writing.');
+  assert.equal(calls.filter(call=>call.schema.properties?.shots).length,1,'One shot author realizes the one event as three timed shots.');
   for(const key of ['passed','entries','sequence','events','layoutSourceId','windows','dialogueWindows','continuity','camera'])
     assert.equal(calls.filter(call=>call.schema.properties?.[key]).length,0,'The source-scenes lifecycle does not invoke '+key+' stages.');
   assert.ok(planned.plan.simplePlan.authored.every(scene=>scene.segments.length===2));
@@ -1520,7 +1523,8 @@ test('a fresh references-only project saves multiple images, preserves in-flight
   const length=f.root.querySelector('[data-cd-shot=duration]');assert.equal(length.value,'9.67');assert.equal(length.checkValidity(),true,'App-allocated hundredths must pass native input validation.');
   const savedBefore=f.calls.filter(call=>call.url.endsWith('/save')).length;f.click('save');await until(()=>f.calls.filter(call=>call.url.endsWith('/save')).length>savedBefore&&!f.root.querySelector('[data-cd-action=save]').disabled);assert.deepEqual((await service.read(initial.id)).plan.shots.map(shot=>shot.duration),[9.67,9.66,9.67]);
   f.root.querySelector('[data-cd-step=story]').click();assert.equal(f.root.querySelector('[data-cd-stage-page=plan]').hidden,true);f.click('plan');await until(()=>f.calls.filter(call=>call.url.endsWith('/plan')).length===2&&!f.root.querySelector('[data-cd-action=plan]').disabled);const replanned=await service.read(initial.id);assert.notEqual(replanned.ai.id,planned.ai.id);assert.equal(replanned.ai.status,'complete',replanned.ai.error);assert.equal(replanned.plan.review,undefined);assert.ok(simplePlanCurrent(replanned.plan,replanned));assert.deepEqual(replanned.plan.shots.map(shot=>shot.duration),[9.67,9.66,9.67]);assert.equal(f.root.querySelector('[data-cd-error]').hidden,true);
-  assert.equal(calls.filter(call=>call.schema.properties?.shots).length,2,'Each explicit Plan click makes exactly one scene-author call.');
+  assert.equal(calls.filter(call=>call.schema.properties?.scenes).length,2,'Each explicit Plan click rebuilds its complete event outline.');
+  assert.equal(calls.filter(call=>call.schema.properties?.shots).length,2,'Each explicit Plan click makes exactly one shot-author call for this one-event outline.');
 });
 
 test('legacy plans with fractional clip lengths can be saved and edited without weakening the duration bounds',async t=>{

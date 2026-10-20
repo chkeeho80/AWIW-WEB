@@ -28,6 +28,8 @@ const referenceInputs = () => [
   { id: 'village', sourceId: 'image-village', label: 'Village', role: 'location', description: 'A quiet hillside village.' },
 ];
 const isStagingRequest = args => Boolean(args.schema.properties?.windows && !args.schema.properties?.dialogueWindows);
+const isPhysicalStagingRequest = args => isStagingRequest(args) && Boolean(args.schema.properties?.connection);
+const isPictureDirectionRequest = args => isStagingRequest(args) && !args.schema.properties?.connection;
 const isCameraRequest = args => Boolean(args.schema.properties?.camera && !args.schema.properties?.continuity);
 const isStoryCoverageRequest = args => Boolean(args.schema.properties?.checks?.items?.properties?.sourceRef
   || args.schema.properties?.checks?.items?.oneOf?.some(branch => branch.properties?.sourceRef));
@@ -35,13 +37,26 @@ const isSemanticReviewRequest = args => Boolean(args.schema.properties?.passed |
 const isProgressionRequest = args => Boolean(args.schema.properties?.entries && !args.schema.properties?.sequence);
 const isProgressionReviewRequest = args => Boolean(args.schema.properties?.sequence && args.schema.properties?.entries);
 const planningWriterCalls = calls => calls.filter(call => !isSemanticReviewRequest(call));
+function assertPlanningStages(calls, shotCount) {
+  // Each slot has independently bounded detail, timed performance/source allocation, physical
+  // START/END, picture/sound direction and first-picture requests. Reviews stay separate.
+  for (const matches of [call => Boolean(call.schema.properties?.events),
+    call => Boolean(call.schema.properties?.dialogueWindows && call.schema.properties?.windows),
+    isPhysicalStagingRequest, isPictureDirectionRequest, call => Boolean(call.schema.properties?.firstPicture)]) {
+    assert.equal(calls.filter(matches).length, shotCount);
+  }
+  const progressionPages = calls.filter(isProgressionRequest).length;
+  const progressionReviews = calls.filter(isProgressionReviewRequest).length;
+  assert.equal(planningWriterCalls(calls).length, shotCount * 5 + 3 + progressionPages + progressionReviews,
+    'Five slot writers (detail, performance/allocation, physics, picture/sound, first picture) plus inventory, set and progression calls');
+}
 const readRequest = readDirectorTimelineRequest;
 function assertLocalPlanningSampling(calls) {
   for (const call of calls) {
     const meaningReview = isProgressionReviewRequest(call) || isSemanticReviewRequest(call);
     const physicalSchedule = Boolean(call.schema.properties?.dialogueWindows && call.schema.properties?.windows);
     const interactionInventory = Boolean(call.schema.properties?.causalProps || call.schema.properties?.propStates);
-    const groundedTranslation = meaningReview || physicalSchedule || interactionInventory;
+    const groundedTranslation = meaningReview || physicalSchedule || interactionInventory || isPhysicalStagingRequest(call);
     assert.equal(call.samplingProfile, groundedTranslation ? 'grounded' : 'default',
       `Sampling profile for ${Object.keys(call.schema.properties).join(',')}`);
     assert.equal(call.reasoningTokens, groundedTranslation ? 1024 : 0,
@@ -444,7 +459,7 @@ test('references enter bounded story and shot calls with stable selected identit
   const f = await fixture(t, runtime);
   let p = await f.service.create({ ...opening(), references: referenceInputs() });
   await planConfirmedFixture(f, p.id, { revision: p.revision }); p = await until(() => f.service.read(p.id));
-  assert.equal(p.ai.status, 'complete', p.ai.error); assert.equal(planningWriterCalls(runtime.calls).length, 29);
+  assert.equal(p.ai.status, 'complete', p.ai.error); assertPlanningStages(runtime.calls, p.plan.shots.length);
   assert.equal(p.plan.review.semanticApproval, false); assert.equal(runtime.calls.filter(call => call.schema.properties?.issues && !call.schema.properties?.checks && !isSemanticReviewRequest(call)).length, 0);
   assert.ok(runtime.calls.some(isSemanticReviewRequest), 'Automatic planning must inspect textual meaning, independently of structural validation.');
   assert.equal(p.planSemanticReview?.status, 'passed');
@@ -533,25 +548,25 @@ test('native Director admission pins one immutable binding through story, shots,
   const f=await fixture(t,runtimeFixture(),{textEncoderRuntime:native,modelState:async()=>({ready:true,models:[{id:'native-writer',provider:'comfy',environmentId:'live-engine',context:16384,available:true,installed:true,compatibility:'supported'}]})});
   let project=await f.service.create(opening());const queued=await planConfirmedFixture(f, project.id,{revision:project.revision,executionEnvironmentId:'live-engine',modelId:'native-writer'});
   assert.deepEqual(queued.ai.executionBinding,binding);queued.ai.executionBinding.profile.version='caller edit';
-  project=await until(()=>f.service.read(project.id));assert.equal(project.ai.status,'complete',project.ai.error);assert.deepEqual(project.ai.executionBinding,binding);assert.equal(planningWriterCalls(native.calls).length,30);
+  project=await until(()=>f.service.read(project.id));assert.equal(project.ai.status,'complete',project.ai.error);assert.deepEqual(project.ai.executionBinding,binding);assertPlanningStages(native.calls, project.plan.shots.length);
   project=await f.service.save(project.id,{revision:project.revision,comments:[{text:'Keep the red coat through every scene.'}]});
   await f.service.revise(project.id,{revision:project.revision,executionEnvironmentId:'live-engine',modelId:'native-writer'});project=await until(()=>f.service.read(project.id));
-  assert.equal(project.ai.status,'complete',project.ai.error);assert.equal(native.calls.filter(call=>!isSemanticReviewRequest(call)&&!call.schema.properties?.checks&&!call.schema.properties?.progressChecks&&!call.schema.properties?.verdict).length,37);assert.equal(validations.filter(value=>value===null).length,2);
+  assert.equal(project.ai.status,'complete',project.ai.error);assert.equal(native.calls.filter(call=>!isSemanticReviewRequest(call)&&!call.schema.properties?.checks&&!call.schema.properties?.progressChecks&&!call.schema.properties?.verdict).length,43);assert.equal(validations.filter(value=>value===null).length,2);
   assert.equal(native.calls.filter(call=>call.schema.properties?.issues&&!call.schema.properties?.checks&&!isSemanticReviewRequest(call)).length,0);
   for(const call of native.calls){assert.equal(call.environmentId,'live-engine');assert.deepEqual(call.executionBinding,binding);assert.equal(Object.isFrozen(call.executionBinding),true);assert.equal(Object.isFrozen(call.executionBinding.profile),true);}
   assert.equal(f.runtime.calls.length,0);
 });
 
 test('a native Director installation change between story and shots fails without replacing the earlier plan',async t=>{
-  let identity='original';const binding=()=>({adapterId:'comfy',environmentId:'live-engine',registryId:'comfy:live-engine',identity}),native=runtimeFixture();
+  let identity='original', callsAtChange;const binding=()=>({adapterId:'comfy',environmentId:'live-engine',registryId:'comfy:live-engine',identity}),native=runtimeFixture();
   const validations=[],f=await fixture(t,runtimeFixture(),{textEncoderRuntime:native,
     modelState:async()=>({ready:true,models:[{id:'native-writer',provider:'comfy',environmentId:'live-engine',context:16384,available:true,installed:true,compatibility:'supported'}]}),
     validateExecutionBinding:async(id,provided)=>{assert.equal(id,'live-engine');validations.push(provided?structuredClone(provided):null);if(provided?.identity&&provided.identity!==identity)throw Object.assign(new Error('This Comfy registration changed.'),{code:'execution_binding_changed',statusCode:409});return binding();},
-    onActivity:event=>{if(event.data.phase==='directing-shot')identity='replacement';},
+    onActivity:event=>{if(event.data.phase==='directing-shot'){callsAtChange=native.calls.length;identity='replacement';}},
   });
   let project=await f.service.create(opening());project=await f.service.save(project.id,{revision:project.revision,plan:{title:'Keep the earlier plan',synopsis:'An earlier saved story.',bible:'Keep every saved detail.',shots:[{title:'Old shot',scene:1,duration:8,description:'The woman opens the gate.',prompt:'The woman opens the red gate and stops in the village.',connection:'cut',sourceId:'saved-image'}]}});const previous=structuredClone(project.plan);
   await planConfirmedFixture(f, project.id,{revision:project.revision,executionEnvironmentId:'live-engine',modelId:'native-writer'});project=await until(()=>f.service.read(project.id));
-  assert.equal(project.ai.status,'failed');assert.equal(project.ai.errorCode,'execution_binding_changed');assert.equal(project.ai.completedStages,13);assert.equal(native.calls.length,12);assert.ok(native.calls.every(call=>!isStagingRequest(call)));assert.deepEqual(project.plan,previous);assert.equal(project.environmentId,'env-test');assert.equal(project.ai.executionBinding.identity,'original');
+  assert.equal(project.ai.status,'failed');assert.equal(project.ai.errorCode,'execution_binding_changed');assert.equal(project.ai.completedStages,14);assert.equal(native.calls.length,13);assert.equal(native.calls.length,callsAtChange,'A changed installation cannot admit another inference after the phase boundary.');assert.deepEqual(project.plan,previous);assert.equal(project.environmentId,'env-test');assert.equal(project.ai.executionBinding.identity,'original');
   assert.ok(validations.slice(1).every(value=>value.identity==='original'));assert.equal(f.runtime.calls.length,0);
 });
 
@@ -597,7 +612,7 @@ test('Director plans a bounded screenplay and stable short shots without requiri
   assert.ok(project.plan.script.includes('Mara')); assert.ok(project.plan.bible.includes('red coat'));
   assert.ok(project.plan.shots.every(shot => /^shot_[a-f0-9-]{36}$/.test(shot.id)));
   assert.equal(project.plan.shots[0].connection, 'cut'); assert.equal(project.ai.completedStages, project.ai.totalStages);
-  assert.equal(planningWriterCalls(f.runtime.calls).length, 29); assert.deepEqual(environmentCalls, []);
+  assertPlanningStages(f.runtime.calls, project.plan.shots.length); assert.deepEqual(environmentCalls, []);
   assert.equal(project.plan.review.semanticApproval, false); assert.equal(f.runtime.calls.filter(call => call.schema.properties?.issues && !call.schema.properties?.checks && !isSemanticReviewRequest(call)).length, 0);
   assert.ok(f.runtime.calls.some(isSemanticReviewRequest));
   assert.equal(project.planSemanticReview?.status, 'passed');
@@ -667,9 +682,10 @@ test('Director plans a bounded screenplay and stable short shots without requiri
   assert.equal(project.story.script, testStory().script);
   assert.notEqual(project.story.productionScript, project.story.script);
   assert.equal(project.story.storyboard.progressionPlan.semanticApproval, false);
-  const stagingCalls = f.runtime.calls.filter(isStagingRequest);
+  const stagingCalls = f.runtime.calls.filter(isPhysicalStagingRequest);
   const cameraCalls = f.runtime.calls.filter(isCameraRequest);
   assert.equal(stagingCalls.length, 6); assert.equal(cameraCalls.length, 0);
+  assert.equal(f.runtime.calls.filter(isPictureDirectionRequest).length, 6);
   for (const [index, call] of stagingCalls.entries()) {
     const request = readRequest(call);
     assert.equal(request.confirmedNarrative, undefined);
@@ -684,8 +700,13 @@ test('Director plans a bounded screenplay and stable short shots without requiri
       endIds: project.plan.shots[index].continuity.end.actors.map(actor => actor.id),
     });
     assert.equal(call.schema.properties.continuity, undefined);
-    assert.equal(call.schema.properties.windows.minItems, 4); assert.equal(call.schema.properties.windows.maxItems, 4);
-    assert.equal(project.plan.shots[index].continuity.end.actors[0].pose, 'Standing upright.');
+    assert.equal(call.schema.properties.windows.type, 'object');
+    assert.deepEqual(Object.keys(call.schema.properties.windows.properties), ['0', '1', '2', '3']);
+    assert.deepEqual(call.schema.properties.windows.required, ['0', '1', '2', '3']);
+    assert.equal(call.schema.properties.windows.additionalProperties, false);
+    const modeledEnd = directorTimelineFixture(call).windows['3'].actors.mara;
+    const { presence, ...physicalEnd } = modeledEnd;
+    assert.deepEqual(project.plan.shots[index].continuity.end.actors[0], { id: 'mara', ...physicalEnd }, 'The accepted physical END preserves the actual synthetic model reply.');
     const { stateDigest } = project.plan.shots[index].continuity;
     assert.match(stateDigest, /^[a-f0-9]{64}$/);
     assert.equal(project.plan.shots[index].timeline.segments.length, 4);
@@ -732,7 +753,7 @@ test('scoped AI revisions retain unaffected shots and image IDs, marking only se
   assert.ok(project.plan.shots[1].prompt.includes('turns toward the owner'));
   for (const index of [0, 2, 3, 4, 5]) assert.deepEqual(project.plan.shots[index], before.plan.shots[index]);
 });
-test('long narrative plans retain complete screenplay context and global revisions update a bounded plan', async t => {
+test('oversized complete plans fail without replacement while bounded plans retain full context through global revisions', async t => {
   const runtime = runtimeFixture(args => {
     const output = outputFor(args), request = JSON.parse(args.messages.at(-1).content);
     if (request.currentStory) { output.bible = 'Mara wears a blue coat throughout. The same cat and village remain consistent.'; output.script = 'Mara in a blue coat follows the cat to its owner and returns to the station.'; output.characters[0].appearance = 'A woman in a blue coat.'; }
@@ -741,10 +762,21 @@ test('long narrative plans retain complete screenplay context and global revisio
   });
   const f = await fixture(t, runtime);
   let project = await f.service.create({ ...opening(), targetSeconds: 240 });
+  const confirmed = await seedConfirmedFixture(f, project.id), previous = structuredClone({ story: confirmed.story, plan: confirmed.plan });
   project = await planConfirmedFixture(f, project.id, { revision: project.revision }); project = await until(() => f.service.read(project.id));
-  assert.equal(project.ai.status, 'complete', project.ai.error);assert.equal(project.plan.shots.length,24);assert.equal(project.story.script,testStory().script);
-  assert.equal(runtime.calls.filter(isStagingRequest).length,24);
-  for(const call of runtime.calls.filter(isStagingRequest)){
+  assert.equal(project.ai.status, 'failed');
+  assert.match(project.ai.errorCode, /^director_plan_(semantic_review|story_coverage)_context_too_large$/);
+  assert.match(project.ai.error, /16384-token.*Nothing was truncated/);
+  assert.deepEqual({ story: project.story, plan: project.plan }, previous, 'A complete timed candidate cannot replace saved authority without the required global review.');
+  assert.equal(runtime.calls.filter(isPhysicalStagingRequest).length, 24);
+  assert.equal(runtime.calls.filter(isPictureDirectionRequest).length, 24);
+  assert.ok(runtime.calls.filter(isProgressionRequest).every(call => readRequest(call).originalStory.script === confirmed.story.script));
+
+  const earlierCalls=runtime.calls.length;project=await f.service.create({...opening(),targetSeconds:120});await planConfirmedFixture(f,project.id,{revision:project.revision});project=await until(()=>f.service.read(project.id));
+  assert.equal(project.ai.status, 'complete', project.ai.error); assert.equal(project.plan.shots.length, 12);
+  const currentPlanCalls = runtime.calls.slice(earlierCalls), progressionPages = currentPlanCalls.filter(isProgressionRequest),
+    progressionReviews = currentPlanCalls.filter(isProgressionReviewRequest);
+  for(const call of currentPlanCalls.filter(isPhysicalStagingRequest)){
     const request=readRequest(call), shot=project.plan.shots[request.currentSlot.position-1];
     assert.equal(request.confirmedNarrative,undefined);assert.equal(request.previousPlannedShots,undefined);assert.equal(request.allocation,undefined);
     assert.equal(request.currentEvent.description,shot.action);
@@ -756,16 +788,11 @@ test('long narrative plans retain complete screenplay context and global revisio
       assert.deepEqual(request.immediatePreviousCamera,project.plan.shots[request.currentSlot.position-2].timeline.segments.at(-1).camera);
     }
   }
-  const earlierCalls=runtime.calls.length;project=await f.service.create({...opening(),targetSeconds:120});await planConfirmedFixture(f,project.id,{revision:project.revision});project=await until(()=>f.service.read(project.id));
-  assert.equal(project.ai.status, 'complete', project.ai.error); assert.equal(project.plan.shots.length, 12);
-  const currentPlanCalls = runtime.calls.slice(earlierCalls), progressionPages = currentPlanCalls.filter(isProgressionRequest),
-    progressionReviews = currentPlanCalls.filter(isProgressionReviewRequest);
   assert.ok(progressionPages.length >= 1); assert.equal(progressionReviews.length, 1);
   assert.deepEqual(progressionPages.flatMap(call => readRequest(call).requestedEntries.map(slot => slot.eventId)),
     progressionReviews.map(readRequest)[0].slots.map(slot => slot.eventId), 'Bounded native pages cover every allocated event once, in order.');
-  assert.equal(planningWriterCalls(currentPlanCalls).length, project.plan.shots.length * 4 + 3 + progressionPages.length + progressionReviews.length,
-    'Each shot has detail, schedule, direction and first-picture calls; shared extraction, coverage, set and actual progression pages remain separately counted.');
-  assert.equal(runtime.calls.slice(earlierCalls).filter(isStagingRequest).length, 12);
+  assertPlanningStages(currentPlanCalls, project.plan.shots.length);
+  assert.equal(currentPlanCalls.filter(isPhysicalStagingRequest).length, 12);
   assert.ok(runtime.calls.filter(isStagingRequest).every(call => readRequest(call).CURRENT.duration === 10));
   const originalIds = project.plan.shots.map(shot => shot.id);
   project = await f.service.save(project.id, { revision: project.revision, comments: [{ shotId: '', text: 'Change her coat to blue throughout the story.' }] });
@@ -782,7 +809,7 @@ test('long narrative plans retain complete screenplay context and global revisio
   const replannedCalls = runtime.calls.slice(beforeReplan);
   assert.equal(replannedCalls.filter(call => call.schema.properties?.events).length, 12);
   assert.equal(replannedCalls.filter(call => call.schema.properties?.layoutSourceId).length, 1);
-  assert.equal(replannedCalls.filter(isStagingRequest).length, 12);
+  assert.equal(replannedCalls.filter(isPhysicalStagingRequest).length, 12);
   assert.equal(replannedCalls.filter(call => call.schema.properties?.scenes || call.schema.properties?.beats).length, 0);
   assert.ok(replannedCalls.some(isSemanticReviewRequest));
   assert.equal(project.planSemanticReview.status, 'passed');
@@ -972,7 +999,7 @@ test('recipe/FPS limits split AI planning into executable LTX shots and reject i
   assert.ok(project.plan.shots.every(shot => shot.duration >= 4 && shot.duration <= 8.03));
   assert.equal(project.plan.shots.reduce((sum, shot) => sum + shot.duration, 0), 60);
   assert.deepEqual(durationCalls[0], ['ltx23', 30]);
-  const shotCalls = f.runtime.calls.filter(isStagingRequest);
+  const shotCalls = f.runtime.calls.filter(isPhysicalStagingRequest);
   assert.equal(shotCalls.length, 8); assert.ok(shotCalls.every(call => call.schema.properties.duration === undefined));
   assert.ok(shotCalls.map(call => readRequest(call).CURRENT).every(shot => shot.duration >= 4 && shot.duration <= 8.03));
   const allocationCall = f.runtime.calls.find(call => call.schema.properties?.events);
@@ -999,10 +1026,10 @@ test('explicit shot counts preserve three five-second shots without counting peo
   let p = await f.service.create({ ...opening(), idea: 'Three calm five-second shots of a paper boat that comes to rest beside a lantern. No people.', targetSeconds: 15 });
   await planConfirmedFixture(f, p.id, { revision: p.revision }); p = await until(() => f.service.read(p.id));
   assert.equal(p.ai.status, 'complete'); assert.deepEqual(p.plan.shots.map(shot => shot.duration), [5, 5, 5]);
-  assert.equal(planningWriterCalls(f.runtime.calls).length, 17); assert.deepEqual(f.runtime.calls.filter(isStagingRequest).map(call=>readRequest(call).CURRENT.duration), [5,5,5]);
+  assertPlanningStages(f.runtime.calls, p.plan.shots.length); assert.deepEqual(f.runtime.calls.filter(isPhysicalStagingRequest).map(call=>readRequest(call).CURRENT.duration), [5,5,5]);
   const impossible = await f.service.create({ ...opening(), idea: 'Four shots of a boat.', targetSeconds: 15 });
   await assert.rejects(planConfirmedFixture(f, impossible.id, { revision: impossible.revision }), { code: 'director_duration_requires_split' });
-  assert.equal(planningWriterCalls(f.runtime.calls).length, 17);
+  assertPlanningStages(f.runtime.calls, p.plan.shots.length);
 });
 
 test('the compiler adds the canonical final outcome without rejecting paraphrases, and failed writing preserves the prior plan', async t => {
@@ -1018,7 +1045,7 @@ test('the compiler adds the canonical final outcome without rejecting paraphrase
       output.events.at(-1).description = 'The small boat glides ashore and settles by the lantern light.';
       return output;
     }
-    if (!isStagingRequest(args)) return output;
+    if (!isPhysicalStagingRequest(args)) return output;
     if (broken) throw new Error('Writer unavailable during the next plan.');
     writerCalls++;
     assert.equal(args.schema.properties.action, undefined);
@@ -1031,14 +1058,14 @@ test('the compiler adds the canonical final outcome without rejecting paraphrase
   await f.service.story(p.id, { revision: p.revision }); p = await until(() => f.service.read(p.id));
   p = await f.service.confirmStory(p.id, { revision: p.revision, storyId: p.story.id });
   await planConfirmedFixture(f, p.id, { revision: p.revision }); p = await until(() => f.service.read(p.id));
-  assert.equal(p.ai.status, 'complete', p.ai.error); assert.equal(runtime.calls.filter(call => call.schema.properties?.characters || isStagingRequest(call)).length, 4); assert.equal(writerCalls, 3);
+  assert.equal(p.ai.status, 'complete', p.ai.error); assert.equal(runtime.calls.filter(call => call.schema.properties?.characters || isPhysicalStagingRequest(call)).length, 4); assert.equal(writerCalls, 3);
   assert.equal(p.plan.endingPrompt, endpoint); assert.ok(p.plan.shots.at(-1).prompt.includes(endpoint));
   assert.match(p.plan.shots.at(-1).prompt, /Source cue: The small boat glides ashore/);
   assert.equal(p.plan.shots.at(-1).promptProvenance.rawPrompt, 'The small boat glides ashore and settles by the lantern light.');
   assert.ok(runtime.calls.filter(isStagingRequest).every(call => !unpackDirectorNarrativePlanFacts(JSON.parse(call.messages.at(-1).content)).correction));
   const saved = structuredClone(p.plan); broken = true;
   await planConfirmedFixture(f, p.id, { revision: p.revision }); p = await until(() => f.service.read(p.id));
-  assert.equal(p.ai.status, 'failed'); assert.equal(runtime.calls.filter(call => call.schema.properties?.characters || isStagingRequest(call)).length, 5); assert.deepEqual(p.plan, saved);
+  assert.equal(p.ai.status, 'failed'); assert.equal(runtime.calls.filter(call => call.schema.properties?.characters || isPhysicalStagingRequest(call)).length, 5); assert.deepEqual(p.plan, saved);
   await f.restart(); assert.deepEqual((await f.service.read(p.id)).plan, saved);
 });
 
@@ -1062,7 +1089,7 @@ test('global story revision can replace the ending while scoped revisions preser
   await f.service.revise(p.id, { revision: p.revision }); p = await until(() => f.service.read(p.id));
   assert.equal(p.ai.status, 'complete', p.ai.error); assert.equal(p.plan.endingPrompt, changedEnding);
   assert.ok(p.plan.shots.at(-1).prompt.includes(changedEnding)); assert.ok(!p.plan.shots.at(-1).prompt.includes(firstEnding));
-  assert.equal(runtime.calls.filter(call => !isSemanticReviewRequest(call) && !call.schema.properties?.checks && !call.schema.properties?.progressChecks && !call.schema.properties?.verdict).length, 37); // map/review + six events + extraction/coverage + set + six schedules/directions/first pictures, scoped revision, canonical story + six event-owned revision calls
+  assert.equal(runtime.calls.filter(call => !isSemanticReviewRequest(call) && !call.schema.properties?.checks && !call.schema.properties?.progressChecks && !call.schema.properties?.verdict).length, 43); // map/review + six five-stage slots + extraction/coverage/set, scoped revision, canonical story + six event-owned revision calls
   assert.equal(runtime.calls.filter(call => call.schema.properties?.issues && !call.schema.properties?.checks && !isSemanticReviewRequest(call)).length, 0);
 });
 test('an 8K narrative planning overflow preserves the prior plan and every complete earlier input without truncation', async t => {

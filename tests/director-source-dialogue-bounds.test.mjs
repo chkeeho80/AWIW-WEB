@@ -14,7 +14,10 @@ function fixture({ text = 'The intended words remain exact.', delivery = 'Softly
       locations: [{ id: 'room', name: 'Room', description: 'A room with a window.', referenceIds: [] }] } };
   const allocation = { targetSeconds: 10, shots: [{ id: 'shot_one', beatId: 'event_one', position: 1, duration: 10 }] };
   const raw = { id: 'event_one', title: 'The exchange', description: 'Erik speaks and waits.', cause: 'Erik is ready to speak.',
-    result: 'Erik has spoken and waits.', characterIds: ['erik'], locationId: 'room', dialogue: [] };
+    result: 'Erik has spoken and waits.', characterIds: ['erik'], locationId: 'room',
+    // Expanded-event authorship now owns the complete spoken occurrences.
+    // The source compiler verifies them; it does not replace an empty reply.
+    dialogue: Array.from({ length: count }, () => ({ characterId: 'erik', text, delivery })) };
   const fields = directorNarrativeEventSchema(project, allocation, 0).properties.events.items.properties;
   const event = normalizeDirectorNarrativeEvent({ events: [Object.fromEntries(Object.entries(raw).filter(([key]) => Object.hasOwn(fields, key)))] }, project, allocation, 0);
   const story = normalizeDirectorNarrativeStoryboard({ events: [event] }, project, allocation); project.story = story;

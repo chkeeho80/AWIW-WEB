@@ -1143,9 +1143,9 @@ test('reviewed advisory cast transport names whole-shot registration separately 
   assert.deepEqual(packet.castCountLedger, { registeredUnion: { ids: ['clara'], count: 1 }, requiredIds: { start: ['clara'], end: ['clara'] },
     requiredCounts: { start: 1, end: 1 }, observedC1ToC6: [1, 1, 0, 0, 1, 1], endpointDifferences: { start: 0, end: 0 } });
   assert.deepEqual(packet.blindFrameObservations, result.reviewInputDiagnostics.blindFrameObservations);
-  assert.match(call.messages[0].content, /whole-shot identities, not a sample minimum/);
-  assert.match(call.messages[0].content, /even when requested framing includes an actor/);
-  assert.match(call.messages[0].content, /neither zero nor matching counts alone proves a pass/);
+  assert.match(call.messages[0].content, /whole-shot (?:identities,|cast registry\/union is) not a sample minimum/);
+  assert.match(call.messages[0].content, /even when requested framing includes an actor|View-only crops\/reframing do not prove actor travel\/replacement\/disappearance\/reset/);
+  assert.match(call.messages[0].content, /neither zero nor matching counts alone proves a pass|Zero\/equal counts or keywords alone prove no approval/);
   assert.equal(result.passed, false); assert.equal(result.checks.cast, false);
   assert.deepEqual(result.sampleInspectionAttempts[0].raw.verdicts.cast, defect);
   assert.deepEqual(result.boundaryInspection.verdicts.cast, defect); assert.deepEqual(result.verdicts.cast, defect);
@@ -1163,7 +1163,7 @@ test('cast registration request naming leaves manual, unreviewed and human-requi
     assert.deepEqual(packet.castCountLedger.requiredIds.union, packet.expected.cast.map(actor => actor.id));
     assert.equal(packet.castCountLedger.requiredCounts.union, packet.expected.cast.length);
     assert.equal(Object.hasOwn(packet.castCountLedger, 'registeredUnion'), false);
-    assert.match(qaCalls(f)[0].messages[0].content, /current required START\/END\/union IDs/);
+    assert.match(qaCalls(f)[0].messages[0].content, /current required START\/END\/union IDs|camera-visible castTiming START\/END IDs and physicalStartIds\/physicalEndIds differ/);
   }
   assert.equal(qaCalls(human)[0].schema.properties.verdicts.properties.camera.$ref, '#/$defs/cameraVerdict');
 });
@@ -1569,10 +1569,10 @@ test('every visual authority branch preserves represented figures while unresolv
     f.controls.provider = () => failedReply({ cast: defect });
     const before = structuredClone(f.project), result = await f.inspector.inspect({ ...f, ...(mode !== 'manual-story' ? { previousTake: undefined } : {}) });
     const call = qaCalls(f)[0], packet = parseTransport(call.messages[1].content[0].text);
-    assert.match(call.messages[0].content, /Distinguish physical participants from source-authored reflections/);
-    assert.match(call.messages[0].content, /reflections, photographs, screens or visions/);
-    assert.match(call.messages[0].content, /source wording alone is not pixel proof/);
-    assert.match(call.messages[0].content, /Keywords\/count equality cannot approve them/);
+    assert.match(call.messages[0].content, /Distinguish physical participants from source-authored reflections|Interpret reflections\/photos\/screens\/visions\/repeated appearances through canonical identity/);
+    assert.match(call.messages[0].content, /reflections, photographs, screens or visions|reflections\/photos\/screens\/visions/);
+    assert.match(call.messages[0].content, /source wording alone is not pixel proof|Expected text\/R tiles supply no unseen hands, figures or events/);
+    assert.match(call.messages[0].content, /Keywords\/count equality cannot approve them|Zero\/equal counts or keywords alone prove no approval/);
     assert.equal(packet.expected.shot.action, action); assert.equal(packet.expected.requiredCastCount, 1);
     assert.deepEqual(packet.castCountLedger.observedC1ToC6, [1, 1, 1, 2, 1, 1]);
     assert.deepEqual(packet.blindFrameObservations, { frames: result.frameObservations.frames, pairs: result.frameObservations.pairs, displayedTrim: result.displayedTrim });

@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createDirectorService } from '../../backend/director.mjs';
 import { unpackDirectorNarrativePlanFacts } from '../../backend/director-narrative-plan.mjs';
 import { unpackDirectorPlanSemanticReviewFacts } from '../../backend/director-plan-semantic-review.mjs';
-import { directorTimelineScheduleFixture, directorTimelineFixture, directorFirstPictureFixture } from './director-timeline-fixture.mjs';
+import { directorTimelineScheduleFixture, directorTimelineFixture, directorFirstPictureFixture, directorTimelineFixtureStage } from './director-timeline-fixture.mjs';
 import { directorStoryCoverageFixture } from './director-story-coverage-fixture.mjs';
 import { directorSourceInterpretationFixture } from './director-continuity-fixture.mjs';
 import { directorFocusedProgressionRepairFixture } from './director-progression-review-evidence-fixture.mjs';
@@ -154,9 +154,9 @@ export async function narrativePropsServiceFixture(t, scenario, { humanScript = 
         ...(schema.props ? { props: scenario.props.map(({ id, description, initialState }) => ({ id, description, initialState: copy(initialState) })) } : {}) };
       if (schema.cues) return { cues: Object.fromEntries(Object.keys(schema.cues.properties).map(key => [key,
         { role: 'performed-event', evidence: 'The fixture supplies this complete performed source development.' }])) };
-      if (schema.dialogueWindows) {
+      if (schema.dialogueWindows || directorTimelineFixtureStage(args) === 'physics') {
         const index = context.currentSlot.position - 1;
-        schedules.push(call);
+        if (schema.dialogueWindows) schedules.push(call);
         const incoming = current.startingState || { actors: scenario.actors.map(a => placement(a.id)), props: scenario.props.map(item => ({ id: item.id, ...copy(item.initialState) })) };
         const finalProps = incoming.props.map(item => ({ ...item, ...copy(scenario.endProps[index]?.[item.id] || {}) }));
         return directorTimelineScheduleFixture(args, { openingActors: incoming.actors, endActors: incoming.actors,

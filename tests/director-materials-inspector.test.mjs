@@ -108,6 +108,18 @@ function groundedFixtureState(raw, schema, inventory = mockOpeningInventory()) {
 const blindFrame = ({ framing = 'waist-up', hands = 'visible', facts = 'The golden dog sits upright beside a garden gate with its forelimbs visible near its chest.' } = {}) => ({
   subjectCount: 1, framing, bodyRegions: { head: 'visible', shoulders: 'visible', torso: 'visible', hands,
     hips: framing === 'full-body' ? 'visible' : 'outside-frame', legs: framing === 'full-body' ? 'visible' : 'outside-frame', feet: framing === 'full-body' ? 'visible' : 'outside-frame' }, facts });
+
+test('synthetic reviewed intent still needs a literal current target and independent observations and preserves a negative decision', () => {
+  const observedEvidence = { frame: { facts: 'The synthetic candidate shows an empty shore with no dog or sled.' }, inventory: { items: [] } };
+  const input = { sourceAuthority: {}, reviewedPlanOpening: { source: 'reviewed-production-plan', firstPicture: { text: 'One dog sits on a wooden sled beside the garden gate.' } }, observedEvidence };
+  const decision = { passed: false, reason: 'The observed empty shore does not establish the required dog and wooden support.', neededChanges: ['Show the source-required dog seated on its wooden sled.'] };
+  const reply = directorOpeningIntentFixtureReply(input, decision);
+  assert.equal(reply.passed, false); assert.equal(reply.comparison, decision.reason); assert.deepEqual(reply.neededChanges, decision.neededChanges);
+  assert.throws(() => directorOpeningIntentFixtureReply({ ...input, observedEvidence: {} }, decision), /literal source and independently observed facts/);
+  assert.throws(() => directorOpeningIntentFixtureReply({ sourceAuthority: {}, observedEvidence }, decision), /literal source and independently observed facts/);
+  assert.throws(() => directorOpeningIntentFixtureReply({ sourceAuthority: {}, unrelated: input.reviewedPlanOpening, observedEvidence }, decision), /literal source and independently observed facts/);
+  assert.throws(() => directorOpeningIntentFixtureReply({ ...input, reviewedPlanOpening: { firstPicture: input.reviewedPlanOpening.firstPicture } }, decision), /literal source and independently observed facts/);
+});
 const matchingOpeningState = args => {
   const { currentOpening } = requestData(args);
   return { actorStates: currentOpening.actorLabels.filter(actor => !currentOpening.visibleActorIds || currentOpening.visibleActorIds.includes(actor.id)).map(actor => ({ id: actor.id, verdict: 'matches',
@@ -783,6 +795,9 @@ function compileSourceFixturePicture(f, shot) {
   shot.continuity.end = structuredClone(shot.continuity.start);
   const actors = Object.fromEntries(shot.continuity.start.actors.map(({ id, ...state }) => [id, { presence: 'in-scene', ...state }]));
   const ids = shot.camera.frameCast?.startIds || Object.keys(actors);
+  // This synthetic full-scene camera explicitly selects its visible START
+  // objects. Hidden or future objects remain only in the physical ledger.
+  const framedPropIds = shot.continuity.start.props.filter(prop => prop.exists && prop.visibility === 'visible').map(prop => prop.id);
   shot.camera.frameCast = { startIds: ids, endIds: shot.camera.frameCast?.endIds || ids };
   shot.timeline = { version: 1, duration: 10, opening: { actors, props: structuredClone(shot.continuity.start.props) },
     firstPicture: { version: 1, text: 'A single current-camera view depicts the complete source-requested ready-to-act instant in its current setting, before any later action.' },
@@ -791,7 +806,7 @@ function compileSourceFixturePicture(f, shot) {
         ? Object.fromEntries(Object.entries({ presence: 'in-scene', ...structuredClone(shot.continuity.end.actors.find(actor => actor.id === id) || state) }).filter(([key]) => key !== 'id'))
         : structuredClone(state) }])),
       propChanges: index === 3 ? Object.fromEntries(shot.continuity.end.props.map(({ id, ...state }) => [id, state])) : {},
-      camera: { ...shot.camera, framedActorIds: ids, direction: 'A stable current view.', endPicture: 'scene' }, dialogue: [], sound: {} })) };
+      camera: { ...shot.camera, framedActorIds: ids, framedPropIds, direction: 'A stable current view.', endPicture: 'scene' }, dialogue: [], sound: {} })) };
   shot.timelineProvenance = directorTimelineProvenance(shot, { authorityDigest: directorTimelineAuthorityDigest(f.project, shot) });
 }
 
@@ -831,7 +846,7 @@ function cameraScopedPropOpening(f, source) {
     firstPicture: { version: 1, text: 'One dog sits on a wooden sled beside the garden gate.' },
     segments: [0, 1, 2, 3].map(index => ({ index, startSeconds: index * 2.5, endSeconds: (index + 1) * 2.5,
       actors: { max: { action: '', endState: structuredClone(actor) } }, propChanges: {},
-      camera: { ...shot.camera, framedActorIds: ['max'], direction: 'A stable view of the seated dog.', endPicture: 'scene' }, dialogue: [], sound: {} })) };
+      camera: { ...shot.camera, framedActorIds: ['max'], framedPropIds: ['sled'], direction: 'A stable view of the seated dog.', endPicture: 'scene' }, dialogue: [], sound: {} })) };
   shot.timelineProvenance = directorTimelineProvenance(shot, { authorityDigest: directorTimelineAuthorityDigest(f.project, shot) });
   return shot;
 }

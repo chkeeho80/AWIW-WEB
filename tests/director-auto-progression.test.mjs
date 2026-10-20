@@ -11,7 +11,7 @@ import { unpackDirectorNarrativePlanFacts } from '../backend/director-narrative-
 import { unpackDirectorPlanSemanticReviewFacts } from '../backend/director-plan-semantic-review.mjs';
 import { directorShotStateReviewScopes, directorShotStateReviewMessages } from '../backend/director-shot-state-review.mjs';
 import { directorShotProgressScopes, directorShotProgressMessages, directorShotProgressSchema, normalizeDirectorShotProgress } from '../backend/director-shot-progress.mjs';
-import { directorTimelineFixture, directorTimelineScheduleFixture, directorFirstPictureFixture, readDirectorTimelineRequest } from './helpers/director-timeline-fixture.mjs';
+import { directorTimelineFixture, directorTimelineScheduleFixture, directorFirstPictureFixture, readDirectorTimelineRequest, directorTimelineFixtureStage, directorTimelineFixtureWindows } from './helpers/director-timeline-fixture.mjs';
 import { directorStoryCoverageFixture } from './helpers/director-story-coverage-fixture.mjs';
 import { directorSourceInterpretationFixture } from './helpers/director-continuity-fixture.mjs';
 import { directorFocusedProgressionRepairFixture } from './helpers/director-progression-review-evidence-fixture.mjs';
@@ -123,7 +123,8 @@ async function fixture(t, { idea = 'Make 4 shots showing Clara returning home wi
       initialActors: { clara: { presence: 'in-scene', position: 'Gate', facing: 'Toward house', travel: 'none', pose: 'Standing with empty hands',
         sourceCueId: data.sourceCues.find(cue => cue.startOffset >= data.openingSource.range.startOffset && cue.endOffset <= data.openingSource.range.endOffset).id } },
       ...(props.props ? { props: [{ id: letterId, description: 'One white letter.', initialState: { exists: true, location: 'On the bench', ownerId: '', visibility: 'visible' } }] } : {}) };
-    else if (props.dialogueWindows) {
+    else if (directorTimelineFixtureStage(args) === 'performance') value = directorTimelineScheduleFixture(args);
+    else if (directorTimelineFixtureStage(args) === 'physics' || props.dialogueWindows) {
       const i = data.currentSlot.position - 1, start = copy(data.startingState || { actors: [],
         props: [{ id: letterId, exists: true, location: 'On the bench', ownerId: '', visibility: 'visible' }] });
       if (data.openingActorsRequired) start.actors = [{ id: 'clara', position: 'Gate', facing: 'Toward house', travel: 'none', pose: 'Standing with empty hands' }];
@@ -131,7 +132,7 @@ async function fixture(t, { idea = 'Make 4 shots showing Clara returning home wi
       if (controls.wrongFirstEnd && i === 0) end.actors[0].position = 'Wrong uncaused place';
       if (i) Object.assign(end.props[0], { location: 'In Clara right hand', ownerId: 'clara' });
       value = directorTimelineScheduleFixture(args, { openingActors: start.actors, endActors: end.actors, endProps: end.props, connection: i ? 'continue' : 'cut' });
-    } else if (props.windows && !props.dialogueWindows) {
+    } else if (directorTimelineFixtureStage(args) === 'direction') {
       if (controls.gate) { controls.gate.arrived.resolve(); await waitForFixturePromise(controls.gate.release.promise, { signal: t.signal, label: 'shot response release' }); }
       if (controls.truncated-- > 0) throw Object.assign(new Error('The AI answer reached its token limit.'), { code: 'ai-output-truncated', partialOutput: '{"action":"Incomplete', reasoningCharacters: 0 });
       if (controls.malformed-- > 0) throw Object.assign(new Error('Invalid complete JSON: trailing comma.'), { code: 'invalid-ai-output', rejectedOutput: '  {"action":"invalid",}  ', syntaxDetail: 'Unexpected trailing comma' });
@@ -177,14 +178,14 @@ test('automatic planning preserves the whole screenplay and consecutive typed en
     && cue.startOffset >= worldInput.openingSource.range.startOffset && cue.endOffset <= worldInput.openingSource.range.endOffset));
   assert.equal(p.story.storyboard.progressionPlan.version, 2);
   assert.deepEqual(p.story.storyboard.progressionPlan.speechOwnership, {});
-  const schedules = f.calls.filter(call => call.schema.properties?.dialogueWindows); assert.equal(schedules.length, 4);
-  const writers = f.calls.filter(call => call.schema.properties?.windows && !call.schema.properties?.dialogueWindows); assert.equal(writers.length, 4);
+  const schedules = f.calls.filter(call => directorTimelineFixtureStage(call) === 'physics'); assert.equal(schedules.length, 4);
+  const writers = f.calls.filter(call => directorTimelineFixtureStage(call) === 'direction'); assert.equal(writers.length, 4);
   const reviews = f.calls.filter(call => call.schema.properties?.passed !== undefined);
   assert.equal(reviews.length, 5, 'one focused checkpoint per shot plus one final global review');
   const pictures = f.calls.filter(call => call.schema.properties?.firstPicture && !call.schema.properties?.windows); assert.equal(pictures.length, 4);
-  const compilation = f.calls.filter(call => call.schema.properties?.dialogueWindows || call.schema.properties?.windows || call.schema.properties?.firstPicture || call.schema.properties?.passed !== undefined);
-  assert.deepEqual(compilation.map(call => call.schema.properties?.passed !== undefined ? readRequest(call).reviewScope.kind : call.schema.properties?.dialogueWindows ? 'schedule' : call.schema.properties?.windows ? 'direction' : 'first-picture'),
-    [...Array.from({ length: 4 }, () => ['schedule', 'direction', 'first-picture', 'shot-checkpoint']).flat(), readRequest(reviews.at(-1)).reviewScope.kind]);
+  const compilation = f.calls.filter(call => directorTimelineFixtureStage(call) === 'physics' || call.schema.properties?.windows || call.schema.properties?.firstPicture || call.schema.properties?.passed !== undefined);
+  assert.deepEqual(compilation.map(call => call.schema.properties?.passed !== undefined ? readRequest(call).reviewScope.kind : directorTimelineFixtureStage(call)),
+    [...Array.from({ length: 4 }, () => ['performance', 'physics', 'direction', 'first-picture', 'shot-checkpoint']).flat(), readRequest(reviews.at(-1)).reviewScope.kind]);
   assert.notEqual(readRequest(reviews.at(-1)).reviewScope.kind, 'shot-checkpoint');
   assert.equal(p.planSemanticReview.version, 2); assert.equal(p.planSemanticReview.checkpoints.length, 4);
   assert.equal(p.planSemanticReview.globalReview.passed, true); assert.ok(p.planSemanticReview.checkpoints.every(receipt => receipt.coverage.wholePlanApproval === false));
@@ -205,7 +206,7 @@ test('automatic planning preserves the whole screenplay and consecutive typed en
     assert.equal(call.schema.properties?.windows.minItems, 4); assert.equal(call.schema.properties?.windows.maxItems, 4);
     assert.equal(p.plan.shots[i].timeline.segments.length, 4);
     assert.equal(data.CURRENT.physicalSchedule, true);
-    assert.equal(schedules[i].schema.properties?.windows.items.properties.actors.properties.clara.properties.presence.type, 'string');
+    assert.equal(schedules[i].schema.properties?.windows.properties['0'].properties.actors.properties.clara.properties.presence.type, 'string');
     assert.deepEqual(data.CURRENT.fixedSchedule.windows.map(window => window.actors.clara), p.plan.shots[i].timeline.segments.map(window => window.actors.clara.endState));
     assert.deepEqual(data.CURRENT.fixedSchedule.windows.map(window => window.performances.clara), p.plan.shots[i].timeline.segments.map(window => window.actors.clara.action));
     assert.deepEqual(data.CURRENT.ranges.map(range => [range.startSeconds, range.endSeconds]), p.plan.shots[i].timeline.segments.map(range => [range.startSeconds, range.endSeconds]));
@@ -228,7 +229,7 @@ test('automatic planning preserves the whole screenplay and consecutive typed en
     } else assert.equal(data.openingActorsRequired, true);
   }
   assert.equal(p.ai.completedStages, p.ai.totalStages);
-  assert.equal(p.ai.totalStages, 32, 'progression plus independent review, four events, registry plus coverage/start/world, five stages per shot, final global and source-coverage reviews');
+  assert.equal(p.ai.totalStages, 36, 'progression plus independent review, four events, registry plus coverage/start/world, separate performance/physics/picture/still/checkpoint stages per shot, final global and source-coverage reviews');
   assert.equal(f.calls.filter(call => call.schema.properties?.cues).length, 0, 'Authored idea directions retain their existing timing without automatic source-role inference.');
 });
 
@@ -237,12 +238,11 @@ test('a blank brief interprets exact source roles within each physical schedule 
   assert.equal(p.ai.status, 'complete', p.ai.error);
   const roles = f.calls.filter(call => call.schema.properties?.cues);
   assert.equal(roles.length, 0); assert.equal(p.ai.sourceRoleInterpretations?.length || 0, 0);
-  const compilation = f.calls.filter(call => call.schema.properties?.cues || call.schema.properties?.dialogueWindows
+  const compilation = f.calls.filter(call => call.schema.properties?.cues || directorTimelineFixtureStage(call) === 'physics'
     || call.schema.properties?.windows || call.schema.properties?.firstPicture || call.schema.properties?.passed !== undefined);
   assert.deepEqual(compilation.map(call => call.schema.properties?.cues ? 'source-roles'
-    : call.schema.properties?.dialogueWindows ? 'schedule' : call.schema.properties?.windows ? 'direction'
-      : call.schema.properties?.firstPicture ? 'first-picture' : readRequest(call).reviewScope.kind),
-  [...Array.from({ length: 4 }, () => ['schedule', 'direction', 'shot-checkpoint']).flat(),
+    : directorTimelineFixtureStage(call) || readRequest(call).reviewScope.kind),
+  [...Array.from({ length: 4 }, () => ['performance', 'physics', 'direction', 'shot-checkpoint']).flat(),
     readRequest(compilation.at(-1)).reviewScope.kind]);
   assert.equal(p.ai.firstPictureRenderings.length, 4);
   for (const [index, rendering] of p.ai.firstPictureRenderings.entries()) {
@@ -251,12 +251,14 @@ test('a blank brief interprets exact source roles within each physical schedule 
     assert.deepEqual(rendering.firstPicture, p.plan.shots[index].timeline.firstPicture);
     assert.ok(Date.parse(rendering.completedAt) <= Date.parse(p.ai.semanticCheckpoints[index].reviewedAt));
   }
-  const schedules = f.calls.filter(call => call.schema.properties?.dialogueWindows);
+  const schedules = f.calls.filter(call => directorTimelineFixtureStage(call) === 'physics');
   assert.equal(schedules.length, 4);
   for (const [index, call] of schedules.entries()) {
     const data = readRequest(call).CURRENT, receipt = p.ai.shotSchedules[index];
     assert.equal(receipt.shotId, p.plan.shots[index].id); assert.equal(receipt.modelId, 'writer');
-    assert.ok(call.schema.properties?.sourceRoles);
+    const performance = f.calls.find(candidate => directorTimelineFixtureStage(candidate) === 'performance'
+      && readRequest(candidate).currentSlot.position === index + 1);
+    assert.ok(performance.schema.properties?.sourceRoles, 'Only the bound performance stage authors source timing/role selectors.');
     assert.equal(receipt.schedule.sourceRoles.semanticApproval, false);
     assert.deepEqual(receipt.schedule.sourceRoles.cues.map(cue => cue.text), data.sourceCues.map(cue => cue.text));
     for (const cue of data.sourceCues) {
@@ -265,7 +267,7 @@ test('a blank brief interprets exact source roles within each physical schedule 
     }
   }
   assert.equal(p.idea, before.idea); assert.equal(p.script, before.script); assert.equal(p.style, before.style);
-  assert.equal(p.story.script, before.story.script); assert.equal(p.ai.completedStages, 32);
+  assert.equal(p.story.script, before.story.script); assert.equal(p.ai.completedStages, 36);
 });
 
 test('a rejected current endpoint is repaired before the next shot inherits it without adding normal-path review calls', async t => {
@@ -285,7 +287,7 @@ test('a rejected current endpoint is repaired before the next shot inherits it w
     return { passed: true, summary: 'Explicit mocked whole-plan text review; no pixel approval.', issues: [] };
   };
   const p = await plan(f); assert.equal(p.ai.status, 'complete', p.ai.error); assert.equal(p.story.script, script);
-  const schedules = f.calls.filter(call => call.schema.properties?.dialogueWindows), details = f.calls.filter(call => call.schema.properties?.windows && !call.schema.properties?.dialogueWindows);
+  const schedules = f.calls.filter(call => directorTimelineFixtureStage(call) === 'physics'), details = f.calls.filter(call => directorTimelineFixtureStage(call) === 'direction');
   assert.equal(schedules.length, 5); assert.equal(details.length, 5);
   assert.deepEqual(schedules.map(call => readRequest(call).currentSlot.position), [1, 1, 2, 3, 4]);
   assert.equal(readRequest(schedules[2]).startingState.actors[0].position, 'Path position 1');
@@ -323,7 +325,7 @@ test('three current-shot rejections stop before later compilation and preserve t
     repairDirection: 'Establish the allocated approach result before carrying it into the next event.', origin: 'shot_plan' }] });
   const p = await plan(f); assert.equal(p.ai.status, 'failed'); assert.equal(p.ai.errorCode, 'director_semantic_plan_repair_failed', p.ai.error);
   assert.deepEqual({ story: p.story, plan: p.plan, review: p.planSemanticReview }, before);
-  const newCalls = f.calls.slice(offset), schedules = newCalls.filter(call => call.schema.properties?.dialogueWindows), details = newCalls.filter(call => call.schema.properties?.windows && !call.schema.properties?.dialogueWindows);
+  const newCalls = f.calls.slice(offset), schedules = newCalls.filter(call => directorTimelineFixtureStage(call) === 'physics'), details = newCalls.filter(call => directorTimelineFixtureStage(call) === 'direction');
   assert.equal(schedules.length, 3); assert.equal(details.length, 3); assert.ok(schedules.every(call => readRequest(call).currentSlot.position === 1));
   const reviews = newCalls.filter(call => call.schema.properties?.passed !== undefined);
   assert.equal(reviews.length, 3); assert.ok(reviews.every(call => readRequest(call).reviewScope.kind === 'shot-checkpoint'));
@@ -351,9 +353,9 @@ test('global and nested checkpoint repairs remain independently bounded and reta
   };
   const p = await plan(f); assert.equal(p.ai.status, 'failed'); assert.equal(p.ai.errorCode, 'director_semantic_plan_repair_failed', p.ai.error);
   assert.deepEqual({ story: p.story, plan: p.plan, review: p.planSemanticReview }, before);
-  const newCalls = f.calls.slice(offset), schedules = newCalls.filter(call => call.schema.properties?.dialogueWindows);
+  const newCalls = f.calls.slice(offset), schedules = newCalls.filter(call => directorTimelineFixtureStage(call) === 'physics');
   assert.deepEqual(schedules.map(call => readRequest(call).currentSlot.position), [1, 2, 3, 4, 1, 1, 2, 3, 4, 1, 2, 3, 4]);
-  assert.equal(newCalls.filter(call => call.schema.properties?.windows && !call.schema.properties?.dialogueWindows).length, 13);
+  assert.equal(newCalls.filter(call => directorTimelineFixtureStage(call) === 'direction').length, 13);
   assert.equal(newCalls.filter(call => call.schema.properties?.passed !== undefined).length, 16);
   assert.equal(globalReviews, 3); assert.equal(p.ai.semanticReviews.length, 3);
   assert.equal(p.ai.semanticCheckpoints.filter(receipt => !receipt.passed).length, 1);
@@ -378,8 +380,8 @@ test('canceling a provisional checkpoint rejects its late pass and never compile
     const running = await f.read(); assert.deepEqual({ story: running.story, plan: running.plan, review: running.planSemanticReview }, before);
     f.service.cancelAi(prior.id); gate.release.resolve(); const p = await finish(f);
     assert.equal(p.ai.status, 'canceled'); assert.deepEqual({ story: p.story, plan: p.plan, review: p.planSemanticReview }, before);
-    const newCalls = f.calls.slice(offset); assert.equal(newCalls.filter(call => call.schema.properties?.dialogueWindows).length, 1);
-    assert.equal(newCalls.filter(call => call.schema.properties?.windows && !call.schema.properties?.dialogueWindows).length, 1);
+    const newCalls = f.calls.slice(offset); assert.equal(newCalls.filter(call => directorTimelineFixtureStage(call) === 'physics').length, 1);
+    assert.equal(newCalls.filter(call => directorTimelineFixtureStage(call) === 'direction').length, 1);
     assert.equal(newCalls.filter(call => call.schema.properties?.passed !== undefined).length, 1);
     assert.equal(p.ai.semanticCheckpoints?.length || 0, 0);
   } finally { gate.release.resolve(); }
@@ -389,7 +391,7 @@ test('a forged raw action in timed direction is rejected twice and cannot replac
   const before = copy({ story: prior.story, plan: prior.plan, review: prior.planSemanticReview }), offset = f.calls.length;
   f.controls.repeated = true; const p = await plan(f);
   assert.equal(p.ai.status, 'failed'); assert.match(p.ai.error, /action.*not expected/);
-  const writers = f.calls.slice(offset).filter(call => call.schema.properties?.windows && !call.schema.properties?.dialogueWindows);
+  const writers = f.calls.slice(offset).filter(call => directorTimelineFixtureStage(call) === 'direction');
   assert.equal(writers.length, 2); assert.ok(writers.every(call => call.schema.properties?.action === undefined));
   assert.equal(p.ai.outputRepairs.length, 2);
   assert.ok(p.ai.outputRepairs.every(item => item.output.action === actions[0]));
@@ -399,7 +401,7 @@ test('a forged raw action in timed direction is rejected twice and cannot replac
 });
 test('one incomplete shot answer retries the same full scope once and retains its exact discarded partial output', async t => {
   const f = await fixture(t); f.controls.truncated = 1; const p = await plan(f); assert.equal(p.ai.status, 'complete', p.ai.error);
-  const calls = f.calls.filter(call => call.schema.properties?.windows && !call.schema.properties?.dialogueWindows); assert.equal(calls.length, 5); assert.equal(calls[0].maxTokens, calls[1].maxTokens);
+  const calls = f.calls.filter(call => directorTimelineFixtureStage(call) === 'direction'); assert.equal(calls.length, 5); assert.equal(calls[0].maxTokens, calls[1].maxTokens);
   const original = readRequest(calls[0]), retry = readRequest(calls[1]); assert.match(retry.correction, /discarded.*complete requested JSON.*Preserve all supplied facts/); delete retry.correction; assert.deepEqual(retry, original);
   assert.equal(p.ai.outputRepairs[0].partialOutput, '{"action":"Incomplete'); assert.equal(p.ai.outputRepairs[0].incomplete, true);
 });

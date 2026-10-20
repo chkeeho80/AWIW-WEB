@@ -45,7 +45,11 @@ export function bindDirectorOpeningProofFixture(project, shot, evidence, options
 export function directorOpeningIntentFixtureReply(input, decision = {}) {
   if (decision.sourceSetup || decision.observedSetup) return structuredClone(decision);
   const authority = input.sourceAuthority || input.target, observed = unpackDirectorNarrativePlanFacts(input.observedEvidence);
-  const source = [authority?.sourcePassage?.sourceText, authority?.currentAction, authority?.humanDirections?.idea,
+  // Reviewed intent transports its approved first instant rather than replaying
+  // archived later source. This literal target is still separate from pixels.
+  const candidateTarget = input.reviewedPlanOpening || authority?.reviewedPlanOpening;
+  const reviewed = candidateTarget?.source === 'reviewed-production-plan' ? candidateTarget : null;
+  const source = [reviewed?.firstPicture?.text, authority?.sourcePassage?.sourceText, authority?.currentAction, authority?.humanDirections?.idea,
     authority?.humanDirections?.script, authority?.humanDirections?.style].find(value => typeof value === 'string' && value.trim());
   const facts = [observed?.frame?.facts, ...(observed?.inventory?.items || []).map(item => item.facts)]
     .find(value => typeof value === 'string' && value.trim());

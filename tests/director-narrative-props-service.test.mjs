@@ -3,6 +3,7 @@ import { directorSemanticComparisonEvidenceFixture } from './helpers/director-se
 import assert from 'node:assert/strict';
 import { narrativePropsServiceFixture, narrativePropScenarios, actor, prop } from './helpers/director-narrative-props-service-fixture.mjs';
 import { directorNativePropBranches, directorNativePropCoverageSchema, directorNativePropRecord, directorNativePropSlot } from './helpers/director-native-prop-fixture.mjs';
+import { directorTimelineFixtureStage } from './helpers/director-timeline-fixture.mjs';
 
 const copy = value => structuredClone(value);
 const canonicalProps = scenario => scenario.props.map(({ id, description, initialState }) => ({ id, description, initialState: copy(initialState) }));
@@ -57,10 +58,30 @@ function assertNormalRegistryFlow(f) {
   assert.ok(calls.findIndex(call => call.schema.properties?.causalProps) < calls.findIndex(call => call.schema.properties?.layoutSourceId));
   assert.ok(calls.findIndex(call => call.schema.properties?.layoutSourceId) < calls.findIndex(call => call.schema.properties?.dialogueWindows));
   assert.equal(schedules.length, 2);
-  for (const call of schedules) {
-    const context = call.envelope.completeContext || call.envelope;
-    assert.deepEqual(context.preparedSet.props.map(prop => [prop.id, prop.description]), scenario.props.map(prop => [prop.id, prop.description]),
-      'timed writing receives exact registry identities and descriptions without naming or category heuristics');
+  const physicalCalls = calls.filter(call => ['physics', 'schedule'].includes(directorTimelineFixtureStage(call)));
+  assert.equal(physicalCalls.length, 2, 'Each event receives one actual physical realization of the source-bound registry.');
+  for (const call of physicalCalls) {
+    assert.deepEqual(call.envelope.CURRENT.propDefinitions.map(prop => [prop.id, prop.description]), scenario.props.map(prop => [prop.id, prop.description]),
+      'physical writing receives exact registry identities and descriptions without naming or category heuristics');
+  }
+  for (const call of schedules.filter(call => directorTimelineFixtureStage(call) === 'performance')) {
+    assert.equal(call.envelope.CURRENT.propDefinitions, undefined, 'The unapproved prose performer does not author physical custody.');
+    const receipt = project.ai.performanceDraftDiagnostics.find(item => item.inputArchiveSha256 === call.envelope.writerTaskArchive.archiveRef.sha256);
+    assert.ok(receipt, 'Omitted automatic proposals remain in the exact linked operation-local archive.');
+    assert.deepEqual(receipt.inputArchive.input.propDefinitions.map(prop => [prop.id, prop.description]), scenario.props.map(prop => [prop.id, prop.description]));
+    assert.deepEqual(receipt.inputArchive.context.preparedSet.props.map(prop => [prop.id, prop.description]), scenario.props.map(prop => [prop.id, prop.description]));
+    assert.equal(call.envelope.writerTaskArchive.semanticApproval, false);
+    assert.equal(call.envelope.writerTaskArchive.pixelApproval, false);
+    const physical = physicalCalls.find(item => item.envelope.completeContext.currentSlot.id === receipt.shotId);
+    assert.ok(physical);
+    assert.deepEqual(physical.envelope.boundPerformanceDraft.raw, receipt.responses.at(-1).rawOutput,
+      'Physics receives the exact accepted performer reply, including every timing selector and scene/actor clause.');
+    const shot = project.plan.shots.find(item => item.id === receipt.shotId);
+    for (const [index, window] of receipt.responses.at(-1).rawOutput.windows.entries()) {
+      assert.equal(shot.timeline.segments[index].sceneActivity, window.sceneActivity);
+      assert.deepEqual(Object.fromEntries(Object.entries(shot.timeline.segments[index].actors).map(([id, value]) => [id, value.action])), window.actors,
+        'The physical realization cannot rewrite an accepted performer clause.');
+    }
   }
   const focused = checkpoints.filter(call => ['shot-checkpoint', 'shot-detail'].includes(call.envelope.reviewScope.kind));
   assert.equal(focused.length, 2);

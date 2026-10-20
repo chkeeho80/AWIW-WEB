@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  directorNarrativePlanAllocation, normalizeDirectorNarrativeStoryboard,
+  directorNarrativePlanAllocation, normalizeDirectorNarrativeStoryboard, directorNarrativeScreenplayRanges,
   directorNarrativeWorldTasks, normalizeDirectorNarrativeWorld, applyDirectorNarrativeWorlds,
   directorNarrativeSourceRolesScopes, normalizeDirectorNarrativeSourceRolesBatch,
   normalizeDirectorNarrativeSourceRoles, unpackDirectorNarrativePlanFacts,
 } from '../backend/director-narrative-plan.mjs';
 
-function fixture() {
+function fixture({ legacySource = true } = {}) {
   const script = Array.from({ length: 8 }, (_, index) =>
-    `The landscape region ${index} retains its visible stone texture, soft reflected light, distant mountain outline and gentle flowing river under the same night sky.`).join(' ');
+    `The landscape region ${index} retains visible stone texture, soft light, distant mountains and a gentle river under the same night sky.`).join(' ');
   const project = { id: 'role-budget-film', targetSeconds: 10, language: 'English', spokenLanguage: 'English',
     idea: '', script: '', style: '', references: [], comments: [], recipeId: 'minimax-h3-ref2va',
     videoSettings: { generateAudio: true }, story: { id: 'source', status: 'confirmed', title: 'One landscape',
@@ -27,6 +27,13 @@ function fixture() {
   project.story = normalizeDirectorNarrativeStoryboard({ events: [{ id: allocation.shots[0].beatId,
     title: 'One landscape', description: script, cause: 'One starting scene.', result: 'The same scene remains.',
     characterIds: [], locationId: 'landscape', dialogue: [] }] }, project, allocation);
+  if (legacySource) {
+    // A saved pre-expansion storyboard owns literal screenplay timing. Current
+    // expanded production events instead author their roles inline in performance.
+    delete project.story.productionScript;
+    delete project.story.storyboard.productionSource;
+    project.story.storyboard.sourceRanges = directorNarrativeScreenplayRanges(script, allocation);
+  }
   const [task] = directorNarrativeWorldTasks(project.story);
   const world = normalizeDirectorNarrativeWorld({ layoutSourceId: 'landscape',
     axis: { fromLandmarkId: 'set_left', toLandmarkId: 'set_right', filmingSide: 'near' },
@@ -36,7 +43,7 @@ function fixture() {
 }
 
 const payload = scope => unpackDirectorNarrativePlanFacts(JSON.parse(scope.messages.find(message => message.role === 'user').content));
-test('eight complete cues use bounded output batches while every 8K request retains all source authority', () => {
+test('legacy literal source cues use bounded output batches while every 8K request retains all source authority', () => {
   const { project, allocation, script } = fixture(), before = structuredClone(project);
   const scopes = directorNarrativeSourceRolesScopes(project, allocation, 0, [], { contextTokens: 8192 });
   assert.ok(scopes.length >= 2);
@@ -63,6 +70,12 @@ test('eight complete cues use bounded output batches while every 8K request reta
   assert.deepEqual(project, before);
   const incomplete = structuredClone(merged); delete incomplete.cues['7'];
   assert.throws(() => normalizeDirectorNarrativeSourceRoles(incomplete, project, allocation, 0));
+});
+
+test('expanded production events use inline creative role proposals rather than legacy literal-source batches', () => {
+  const { project, allocation } = fixture({ legacySource: false }), before = structuredClone(project);
+  assert.deepEqual(directorNarrativeSourceRolesScopes(project, allocation, 0), []);
+  assert.deepEqual(project, before);
 });
 
 test('a manual story retains its authored direction and skips automatic source-role batches', () => {
