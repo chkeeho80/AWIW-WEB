@@ -12,7 +12,7 @@ import { ensureDevelopmentDirectory } from '../tools/development-paths.mjs';
 const key = 'synthetic_fixture_key_for_remote_1234567890';
 const pause = ms => new Promise(resolveDone => setTimeout(resolveDone, ms));
 async function until(check) { for (let i = 0; i < 200; i++) { if (await check()) return; await pause(5); } throw new Error('State did not settle'); }
-async function fixture(t, overrides = {}) {
+async function fixture(t, overrides = {}, setupChild = () => {}) {
   const parent = await ensureDevelopmentDirectory(undefined, 'remote-mcp-2026-10-19', 'unit-tests');
   const dataDir = await mkdtemp(join(parent, 'data-'));
   const spawns = [], probes = [], lookups = [], closedProtocols = [], protocols = [], approvals = [], denials = [], closedOAuth = [];
@@ -33,6 +33,7 @@ async function fixture(t, overrides = {}) {
       const child = new EventEmitter(); child.pid = 45678; child.exitCode = null; child.signalCode = null;
       child.stdout = new PassThrough(); child.stderr = new PassThrough();
       child.kill = () => { child.killedByOwner = true; setImmediate(() => { child.exitCode = 0; child.emit('close', 0); }); return true; };
+      setupChild(child);
       spawns.push({ executable, args, options, child });
       setImmediate(() => child.stderr.write('https://synthetic-test-relay.trycloudflare.com\nRegistered tunnel connection\n'));
       return child;
@@ -155,10 +156,17 @@ test('stop and shutdown cancel a preparation before it can spawn', async t => {
 });
 
 test('an automatic stop that cannot confirm exit reports an error without an unhandled rejection and can be retried', async t => {
-  const f = await fixture(t, { startTimeoutMs: 35, stopTimeoutMs: 15, fetchImpl: async () => { throw new Error('Synthetic unavailable relay'); } });
+  let clock = Date.parse('2026-10-20T00:00:00Z');
+  const f = await fixture(t, { nowImpl: () => clock, startTimeoutMs: 35, stopTimeoutMs: 15,
+    fetchImpl: async () => { throw new Error('Synthetic unavailable relay'); } }, child => {
+    // Preparation may exhaust its deadline before Start returns to the test.
+    // Establish the stuck child at spawn, then deterministically take that path.
+    child.kill = () => true;
+    clock += 36;
+  });
   await f.post('start', { allowPublicAccess: true });
   await until(() => f.spawns.length === 1);
-  const child = f.spawns[0].child; child.kill = () => true;
+  const child = f.spawns[0].child;
   await until(async () => (await f.service.snapshot()).runtime.lastError?.code === 'remote_stop_unconfirmed');
   const state = await f.service.snapshot(); assert.equal(state.runtime.state, 'error'); assert.equal(state.runtime.pid, child.pid);
   assert.equal(f.closedProtocols.length, 1, 'The public MCP endpoint closes even if its relay process is stuck');

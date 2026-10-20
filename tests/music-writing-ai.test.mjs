@@ -20,7 +20,7 @@ async function setup(context,{draft={},runtime={ready:true},initialRun=null,auth
   const f={dom,root:dom.window.document.querySelector('#root'),draft:{style:'',lyrics:'',materials:materials(),styleLocked:false,...draft},authorSource,runtime,current:initialRun,runs:initialRun?[initialRun]:[],calls:[],applied:[],undo:[],toasts:[],moves:[]};
   f.ai=createMusicWritingAi({escapeHtml:esc,getDraft:()=>structuredClone(f.draft),getAuthorSource:()=>f.authorSource,applyDraft:value=>{f.undo.push(structuredClone(f.draft));f.applied.push(value);Object.assign(f.draft,structuredClone(value));},undoDraft:()=>{f.draft=f.undo.pop();},canUndo:()=>f.undo.length>0,navigate:(...args)=>f.moves.push(args),toast:value=>f.toasts.push(value),pollMs:20,fetcher:async(url,options={})=>{
     const body=options.body?JSON.parse(options.body):undefined;f.calls.push({url,body});
-    if(url==='/api/music/ai/status')return json({runtime:f.runtime,runs:f.runs,activeRun:['queued','running'].includes(f.current?.status)?f.current:null});
+    if(url==='/api/music/ai/status'){if(f.statusGate)await f.statusGate;return json({runtime:f.runtime,runs:f.runs,activeRun:['queued','running'].includes(f.current?.status)?f.current:null});}
     if(url==='/api/prompts/ai/status')return json({runtime:f.runtime,runs:[],activeRun:null});
     if(url==='/api/music/ai/runs'){
       if(f.rejectRequest)throw new TypeError('Local writing interrupted');
@@ -98,6 +98,7 @@ test('ideas history distinguishes request kind and polling preserves preview and
 
 test('errors and cancellation retain the manual draft and return actions to a usable state',async context=>{
   const f=await setup(context,{draft:{style:'My sound',lyrics:'My words'}});f.rejectRequest=true;f.click('ideas');await until(()=>f.root.querySelector('[data-cm-ai-error]').textContent.includes('Local writing interrupted'));
+  await until(()=>!f.ai.isBusy());
   assert.equal(f.root.querySelector('[data-cm-ai-action=ideas]').disabled,false);assert.equal(f.draft.lyrics,'My words');assert.equal(f.applied.length,0);
   f.rejectRequest=false;f.click('ideas');await until(()=>f.root.querySelector('[data-cm-ai-action=cancel]'));f.click('cancel',f.current.id);await until(()=>!f.root.querySelector('[data-cm-ai-action=ideas]').disabled);assert.equal(f.current.status,'canceled');assert.equal(f.draft.style,'My sound');assert.equal(f.draft.lyrics,'My words');
 });
@@ -168,8 +169,17 @@ test('undo while the legacy POST is pending revokes automatic apply even when it
 });
 
 test('a legacy follow-up request failure preserves the complete manual draft and allows trying again',async context=>{
-  const draft=legacyDraft(),f=await setup(context,{draft,initialRun:legacyRun(draft)});await f.selectHistory('legacy-ideas');f.rejectRequest=true;f.click('apply-idea','legacy-idea');
-  await until(()=>f.root.querySelector('[data-cm-ai-error]').textContent.includes('Local writing interrupted'));assert.equal(f.applied.length,0);assert.deepEqual(f.draft,draft);assert.equal(f.root.querySelector('[data-cm-ai-action=apply-idea]').disabled,false);
+  const draft=legacyDraft(),f=await setup(context,{draft,initialRun:legacyRun(draft)});await f.selectHistory('legacy-ideas');
+  let releaseStatus;f.statusGate=new Promise(resolve=>{releaseStatus=resolve;});context.after(()=>releaseStatus());
+  const previousStatusReads=f.calls.filter(call=>call.url==='/api/music/ai/status').length;
+  f.rejectRequest=true;f.click('apply-idea','legacy-idea');
+  await until(()=>f.root.querySelector('[data-cm-ai-error]').textContent.includes('Local writing interrupted'));
+  await until(()=>f.calls.filter(call=>call.url==='/api/music/ai/status').length>previousStatusReads);
+  assert.equal(f.ai.snapshot().uncertain,true,'A transport failure must be reconciled before retrying a possibly accepted POST.');
+  assert.equal(f.root.querySelector('[data-cm-ai-action=apply-idea]').disabled,true);
+  assert.equal(f.applied.length,0);assert.deepEqual(f.draft,draft);
+  f.statusGate=null;releaseStatus();await until(()=>!f.ai.isBusy());
+  assert.equal(f.ai.snapshot().uncertain,false);assert.equal(f.applied.length,0);assert.deepEqual(f.draft,draft);assert.equal(f.root.querySelector('[data-cm-ai-action=apply-idea]').disabled,false);
   f.rejectRequest=false;f.click('apply-idea','legacy-idea');await until(()=>f.current.sourceIdea);f.finish([completedLegacy()]);await until(()=>f.applied.length===1);
 });
 

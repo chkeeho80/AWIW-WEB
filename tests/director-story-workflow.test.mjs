@@ -1051,9 +1051,11 @@ test('changing the selected image analyst invalidates a previous model cache wit
 });
 
 
-test('canceling after verified pixel analysis preserves the old story and plan while keeping the completed observations', async t => {
-  let release, waiting;
-  const f = await fixture(t, { respond(args) { if (waiting && args.schema.properties?.characters) return new Promise(resolve => { release = () => resolve(reply(args)); }); return reply(args); } });
+test('canceling after verified pixel analysis preserves the old story and plan while keeping the completed observations', { timeout: 120000 }, async t => {
+  let release, waiting, enterStory;
+  const storyEntered = new Promise(resolve => { enterStory = resolve; });
+  t.after(() => release?.());
+  const f = await fixture(t, { respond(args) { if (waiting && args.schema.properties?.characters) return new Promise(resolve => { release = () => resolve(reply(args)); enterStory(); }); return reply(args); } });
   let project = await planned(f), oldStory = structuredClone(project.story), oldPlan = structuredClone(project.plan);
   project = await f.service.save(project.id, { revision: project.revision, references: refs() }); oldStory = structuredClone(project.story);
   for (let index = 0; index < oldPlan.shots.length; index++) {
@@ -1068,7 +1070,7 @@ test('canceling after verified pixel analysis preserves the old story and plan w
   }
   oldPlan = structuredClone(project.plan); waiting = true;
   await f.service.story(project.id, { revision: project.revision });
-  for (let count = 0; count < 1000 && !release; count++) await tick(); assert.equal(typeof release, 'function');
+  await storyEntered; assert.equal(typeof release, 'function');
   project = f.service.cancelAi(project.id); release(); project = await finished(f, project.id);
   assert.equal(project.ai.status, 'canceled'); assert.deepEqual(project.story, oldStory); assert.deepEqual(project.plan, oldPlan);
   assert.equal(project.referenceAnalysis.length, 1); assert.equal(project.referenceAnalysis[0].description, 'A visible woman wearing a red coat.');
