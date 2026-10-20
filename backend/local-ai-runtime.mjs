@@ -8,6 +8,7 @@ import {createInflateRaw} from 'node:zlib';
 import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {LOCAL_AI_CATALOG} from './local-ai-catalog.mjs';
+import {replaceAtomicFile} from './atomic-file-replace.mjs';
 
 const error = (code,message,statusCode=503) => Object.assign(new Error(message),{code,statusCode});
 const stopped = () => error('generation-cancelled','Local AI work was cancelled.',499);
@@ -159,7 +160,7 @@ export async function extractLocalAiZip(archive,destination,{signal,maxBytes=3*1
   }finally{await handle.close();}
 }
 
-export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI_CATALOG,platform=process.platform,arch=process.arch,fetchImpl=fetch,spawnProcess=spawn,allocatePort=availablePort,extractArchive=extractLocalAiZip,startupTimeoutMs=180000,generationTimeoutMs=240000,downloadTimeoutMs=1800000,idleMs=120000,stopTimeoutMs=3000,killTimeoutMs=1000,executionManager=null,onNativeRequestFailure,nowMs=Date.now,threads=Math.max(1,Math.min(8,os.availableParallelism()-1))}={}){
+export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI_CATALOG,platform=process.platform,arch=process.arch,fetchImpl=fetch,spawnProcess=spawn,allocatePort=availablePort,extractArchive=extractLocalAiZip,renameRuntimeDirectory=(from,to)=>fs.rename(from,to),startupTimeoutMs=180000,generationTimeoutMs=240000,downloadTimeoutMs=1800000,idleMs=120000,stopTimeoutMs=3000,killTimeoutMs=1000,executionManager=null,onNativeRequestFailure,nowMs=Date.now,threads=Math.max(1,Math.min(8,os.availableParallelism()-1))}={}){
   if(onNativeRequestFailure!==undefined&&typeof onNativeRequestFailure!=='function')throw error('invalid-ai-execution','Use a valid local AI diagnostic callback.',400);
   if(!dataDir)throw error('local-ai-storage-required','Local AI requires an application data directory.',500);
   if(typeof runtimeRoot!=='string'||!path.isAbsolute(runtimeRoot))throw error('local-ai-runtime-required','Local AI requires an absolute application runtime directory.',500);
@@ -369,7 +370,13 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
         try{
           await extractArchive(archive,temporary,{signal});signal.throwIfAborted();const executable=path.resolve(temporary,spec.executable);
           if(!inside(temporary,executable)||(await fs.lstat(executable)).isSymbolicLink()||!(await fs.stat(executable)).isFile())throw error('invalid-runtime-archive','The AI runtime archive does not contain its expected executable.');
-          const target=runtimeDir(spec);await assertPrivate(target);if(await fs.lstat(target).catch(()=>null))await fs.rm(target,{recursive:true});await fs.rename(temporary,target);
+          const target=runtimeDir(spec);await assertPrivate(target);if(await fs.lstat(target).catch(()=>null))await fs.rm(target,{recursive:true});
+          // The shared helper also publishes an already-verified staged directory:
+          // only rename is retried; extraction and the existing removal policy stay outside it.
+          // renameRuntimeDirectory is an internal dependency port, never an API setting.
+          await replaceAtomicFile(temporary,target,{rename:renameRuntimeDirectory,beforeAttempt:async()=>{
+            signal.throwIfAborted();await assertPrivate(runtimesDir);await assertPrivate(temporary);await assertPrivate(target);signal.throwIfAborted();
+          }});
           receipts.runtimes[spec.id]={id:spec.id,sha256:spec.sha256,identity:identity(await fs.stat(path.join(target,spec.executable)))};await persist();await fs.unlink(archive);
         }finally{await assertPrivate(temporary);await fs.rm(temporary,{recursive:true,force:true});}
       }
