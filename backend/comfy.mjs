@@ -4,6 +4,11 @@ import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { normalizeWorkflow, resultFiles, RESULT_FILES_VERSION } from './comfy-workflows.mjs';
 import { createComfyTransport, validateComfyUrl } from './comfy-transport.mjs';
+import { createComfyImageHdr } from './comfy-image-hdr.mjs';
+import { createComposerModelPurposeFilter } from './composer-model-purpose-filter.mjs';
+import { filterImageModelInputs } from './comfy-image-workflow.mjs';
+import { filterVideoModelInputs } from './comfy-video-workflow.mjs';
+import { createComfyRuntimeEnvironmentReader } from './comfy-runtime-environments.mjs';
 import { createComfyCatalog } from './comfy-catalog.mjs';
 import { comfyEnvironmentIdentity } from './comfy-environment-operations.mjs';
 import { createComfyEnvironmentMcpHttpHandler } from './comfy-environment-mcp-http.mjs';
@@ -29,22 +34,29 @@ import { prepareComfyLoraTransfer } from './comfy-lora-transfer.mjs';
 import { createComfyNodePack } from './comfy-node-pack.mjs';
 import { createComfyNodePackService } from './comfy-node-pack-service.mjs';
 import { createComfyImageService, imageOutputLocation } from './comfy-image-service.mjs';
+import { createComfyImageMcp } from './comfy-image-mcp.mjs';
 import { createComfyImageEditService } from './comfy-image-edit-service.mjs';
 import { assessImageEditResources } from './comfy-image-edit-resources.mjs';
 import { createComfyVideoService } from './comfy-video-service.mjs';
+import { recordVideoNodeTiming } from './comfy-video-timings.mjs';
 import { createComfyModelNotices } from './comfy-model-notices.mjs';
 import { createComfyVideoPromptService } from './comfy-video-prompt-service.mjs';
 import { createVideoIdeasComfyRuntime, VIDEO_IDEAS_COMFY_RECIPE_ID, VIDEO_IDEAS_COMFY_OUTPUT_ID, IMAGE_REMIX_COMFY_RECIPE_ID, IMAGE_REMIX_COMFY_OUTPUT_ID } from './video-ideas-comfy-runtime.mjs';
 import { extractKnownPreview, VIDEO_PROMPT_OUTPUT_NODE_ID, VIDEO_PROMPT_RECIPE_ID } from './comfy-video-prompt-workflow.mjs';
 import { createComfyMusicService } from './comfy-music-service.mjs';
+import { createComfyMusicSources } from './comfy-music-sources.mjs';
 import { createComfyRadioService } from './comfy-radio-service.mjs';
 import { createComfyVideoSources } from './comfy-video-sources.mjs';
-import { createVideoAudioSources } from './comfy-video-audio-sources.mjs';
+import { createVideoAudioSources, VIDEO_AUDIO_UPLOAD_LIMIT } from './comfy-video-audio-sources.mjs';
+import { AUDIO_MIME } from './gallery-audio.mjs';
 import { createComfyVideoProjects } from './comfy-video-projects.mjs';
 import { createComfyVideoProjectMedia } from './comfy-video-project-media.mjs';
+import { createComfyVideoRelaySource } from './comfy-video-relay-source.mjs';
 import { createComfyVideoOutputCache } from './comfy-video-output-cache.mjs';
 import { createComfyVideoDelivery } from './comfy-video-delivery.mjs';
+import { createComfyVideoJobAssets } from './comfy-video-job-assets.mjs';
 import { createComfyVideoMemory } from './comfy-video-memory.mjs';
+import { createDirectorInspectionMemory } from './director-inspection-memory.mjs';
 import { createComfyVideoUpscaleService } from './comfy-video-upscale-service.mjs';
 import { createVideoUpscaleMedia } from './comfy-video-upscale-media.mjs';
 import { createVideoStorageInspector } from './comfy-video-storage.mjs';
@@ -62,23 +74,23 @@ const decodeVideoEnvironment = value => {
   catch { throw fail(400, 'Choose a valid video environment identifier.'); }
 };
 const cleanText = (value, max = 300) => String(value ?? '').trim().slice(0, max);
-const composerJob = job => ['composer-image', 'composer-image-remix', 'composer-video', 'composer-video-prompt', 'composer-video-ideas', 'composer-video-upscale', 'composer-music', 'composer-radio'].includes(job?.origin);
+const composerJob = job => ['composer-image', 'composer-image-remix', 'composer-video', 'composer-video-prompt', 'composer-video-ideas', 'composer-video-upscale', 'composer-music', 'composer-radio', 'composer-radio-preview'].includes(job?.origin);
 const trackedJob = job => Boolean(job?.prompt);
 const nativeTextRecipes = {
   'composer-video-ideas': { recipeId: VIDEO_IDEAS_COMFY_RECIPE_ID, outputNodeId: VIDEO_IDEAS_COMFY_OUTPUT_ID },
   'composer-image-remix': { recipeId: IMAGE_REMIX_COMFY_RECIPE_ID, outputNodeId: IMAGE_REMIX_COMFY_OUTPUT_ID },
 };
 
-export async function createComfyService({ dataDir, appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, radioAudioAssets, promptAssist = () => null, imageEditGuidance = () => null, imageRemix = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {} }) {
+export async function createComfyService({ dataDir, appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, radioAudioAssets, filmSave, promptAssist = () => null, imageEditGuidance = () => null, imageRemix = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {} }) {
   const lifecycle = createServiceLifecycle({ order: [
-    'managed-setup', 'jobs', 'connections', 'catalog', 'connection-checks', 'consumers-stop', 'node-pack', 'video-upscale-media', 'video-upscale', 'video-upscale-cache', 'output-downloads', 'video-output-cache',
-    'video-projects', 'video-delivery', 'video-project-media', 'video-audio-sources', 'video-storage', 'image-edits',
-    'music', 'radio', 'image-remix-runtime', 'video-ideas-runtime', 'video-prompt', 'video', 'video-sources', 'observation', 'resources', 'runtime', 'terminal',
+    'managed-setup', 'mcp-images', 'jobs', 'connections', 'catalog', 'connection-checks', 'consumers-stop', 'node-pack', 'video-upscale-media', 'video-upscale', 'video-upscale-cache', 'output-downloads', 'video-output-cache',
+    'video-job-assets', 'music-job-assets', 'radio-job-assets', 'video-projects', 'video-delivery', 'video-project-media', 'video-audio-sources', 'video-storage', 'image-edits',
+    'music', 'music-sources', 'radio', 'image-remix-runtime', 'video-ideas-runtime', 'video-prompt', 'video', 'video-sources', 'observation', 'resources', 'runtime', 'terminal',
     'management', 'model-notices', 'state',
   ] });
   const factories = { management: createComfyManagement, runtime: createComfyRuntime, managedSetup: createComfyManagedSetup, terminal: createComfyTerminal,
     nodePack: createComfyNodePackService, image: createComfyImageService, imageEdits: createComfyImageEditService,
-    music: createComfyMusicService, radio: createComfyRadioService, video: createComfyVideoService, videoPrompt: createComfyVideoPromptService,
+    music: createComfyMusicService, musicSources: createComfyMusicSources, radio: createComfyRadioService, video: createComfyVideoService, videoPrompt: createComfyVideoPromptService,
     videoIdeasRuntime: createVideoIdeasComfyRuntime, imageRemixRuntime: createVideoIdeasComfyRuntime,
     videoSources: createComfyVideoSources, videoAudioSources: createVideoAudioSources, videoStorage: createVideoStorageInspector,
     videoOutputCache: createComfyVideoOutputCache, videoProjectMedia: createComfyVideoProjectMedia,
@@ -87,7 +99,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   let executionManager, excludedExecutionOperations=()=>[];
   const sharedMutationBusy=id=>Boolean(executionManager?.busy({adapterId:'comfy',environmentId:id},{kind:'environment-mutation',excludeOperationIds:excludedExecutionOperations()}));
   let stopping = false, observer, previews, observation = Promise.resolve(), stopConnections = () => {},
-    videoProjects, videoDelivery, videoUpscale, projectsClosing, deliveryClosing;
+    videoProjects, videoDelivery, videoJobAssets, musicJobAssets, radioJobAssets, videoUpscale, projectsClosing, deliveryClosing;
   const resources = createComfyResourceOperations({ readSnapshot: () => resourceMonitor.snapshot(),
     isClosing: () => stopping || lifecycle.closing });
   const resourceHttp = createComfyResourceHttpHandler({ operations: resources });
@@ -206,11 +218,11 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   }
   async function submitWorkflow(item, body = {}) {
     if (!executionManager) return nativeSubmitWorkflow(item, body);
-    const lease=await executionManager.acquire({adapterId:'comfy',environmentId:item.id,consumer:body.image?'composer-image':body.video?'composer-video':body.music?'composer-music':body.radio?'composer-radio':'comfy',kind:'generation',...(body.executionBinding!==undefined?{binding:body.executionBinding}:{})});
+    const lease=await executionManager.acquire({adapterId:'comfy',environmentId:item.id,consumer:body.image?'composer-image':body.video?'composer-video':body.music?'composer-music':body.radioPreview?'composer-radio-preview':body.radio?'composer-radio':'comfy',kind:'generation',...(body.executionBinding!==undefined?{binding:body.executionBinding}:{})});
     let dispatched=false;
     try {
       const result=await nativeSubmitWorkflow(item,{...body,
-        async assertExecutionAdmission(){await validateExecutionBinding(item.id,lease.binding);},
+        async assertExecutionAdmission(){await body.assertExecutionAdmission?.();await validateExecutionBinding(item.id,lease.binding);await body.assertExecutionAdmission?.();},
         onNativeDispatch(){dispatched=true;body.onNativeDispatch?.();}});
       await lease.attachOwner({kind:'prompt',id:result.prompt_id});
       const job=state.jobs.find(row=>row.promptId===result.prompt_id&&row.environmentId===item.id);
@@ -248,7 +260,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       pending.events = pending.events.filter(event => event.data.prompt_id !== promptId);
       pending.bytes = pending.events.reduce((size, event) => size + event.bytes, 0);
       if (--pending.count === 0) pendingSubmissions.delete(item.id);
-      for (const event of events) receiveExecutionEvent(item, event.type, event.data, false);
+      for (const event of events) receiveExecutionEvent(item, event.type, event.data, false, event.receivedAt);
     };
     let result;
     try {
@@ -267,16 +279,24 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       name: cleanText(body.name, 160) || 'Workflow', submittedAt: job.submittedAt || new Date().toISOString(),
       prompt: structuredClone(normalized.prompt), graph: JSON.parse(JSON.stringify(graph)), files: [],
       outputNodeIds: Object.entries(normalized.prompt).filter(([, node]) => schemas[node.class_type]?.output_node).map(([id]) => id) });
-    const composer = body.videoUpscale || body.videoIdeas || body.imageRemix || body.promptAssist || body.radio || body.music || body.video || body.image;
+    const composer = body.videoUpscale || body.videoIdeas || body.imageRemix || body.promptAssist || body.radioPreview || body.radio || body.music || body.video || body.image;
     if (composer) Object.assign(job, {
-      origin: body.videoUpscale ? 'composer-video-upscale' : body.videoIdeas ? 'composer-video-ideas' : body.imageRemix ? 'composer-image-remix' : body.promptAssist ? 'composer-video-prompt' : body.radio ? 'composer-radio' : body.music ? 'composer-music' : body.video ? 'composer-video' : 'composer-image', recipeId: composer.recipeId,
-      ...(body.promptAssist || body.videoUpscale || body.videoIdeas || body.imageRemix ? { outputNodeId: composer.outputNodeId } : {}),
+      origin: body.videoUpscale ? 'composer-video-upscale' : body.videoIdeas ? 'composer-video-ideas' : body.imageRemix ? 'composer-image-remix' : body.promptAssist ? 'composer-video-prompt' : body.radioPreview ? 'composer-radio-preview' : body.radio ? 'composer-radio' : body.music ? 'composer-music' : body.video ? 'composer-video' : 'composer-image', recipeId: composer.recipeId,
+      ...(body.radioPreview ? {purpose:'voice-preview',previewRequestId:composer.requestId} : {}),
+      ...(body.promptAssist || body.videoUpscale || body.videoIdeas || body.imageRemix || body.video?.relay ? { outputNodeId: composer.outputNodeId } : {}),
+      ...(body.video?.relay ? { relay: structuredClone(composer.relay), durationSeconds: composer.durationSeconds } : {}),
       ...(body.image?.purpose ? { purpose: body.image.purpose, edit: structuredClone(body.image.edit) } : {}),
       settings: JSON.parse(JSON.stringify(composer.settings)),
+      ...(body.video?.resourceSnapshot ? { resourceSnapshot: structuredClone(body.video.resourceSnapshot) } : {}),
+      ...(composer.preparationTimings ? { preparationTimings: structuredClone(composer.preparationTimings) } : {}),
     });
     if (!body.jobReservation) state.jobs.push(job);
     const projectJobs = videoProjects?.referencedPromptIds() || new Set();
-    state.jobs = state.jobs.filter((value, index) => index >= state.jobs.length - 2000 || projectJobs.has(value.promptId));
+    // Keep uncertain/in-flight MCP submissions while ordinary completed jobs
+    // share the existing 2000-row history window. A missing old request ID is
+    // never evidence that it did not execute and must not be retried blindly.
+    state.jobs = state.jobs.filter((value, index) => (value.mcpImageRequest === true || value.mcpComposerRequest === true) && ['submitting', 'unknown', 'queued', 'running'].includes(value.status)
+      || index >= state.jobs.length - 2000 || projectJobs.has(value.promptId));
     executionTracker(job);
     release(result.prompt_id);
     await save(); log(item.id, 'execution', 'Workflow submitted.', { promptId: result.prompt_id });
@@ -323,8 +343,8 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       return null;
     } catch (error) { return error.message; }
   }
-  async function listComposerJobs(environmentId, origin) {
-    const item = env(environmentId), jobs = state.jobs.filter(job => job.environmentId === environmentId && job.origin === origin && !job.purpose).slice(-40).reverse();
+  async function listComposerJobs(environmentId, origin, {purpose}={}) {
+    const item = env(environmentId), jobs = state.jobs.filter(job => job.environmentId === environmentId && job.origin === origin && (purpose?job.purpose===purpose:!job.purpose)).slice(-40).reverse();
     const error = await refreshComposerJobs(item, jobs);
     return { items: jobs.map(job => composerJobSnapshot(job)), connection: publicEnv(item), ...(error ? { error } : {}) };
   }
@@ -336,10 +356,32 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   }
   const listImageJobs = environmentId => listComposerJobs(environmentId, 'composer-image');
   const getImageJob = (environmentId, promptId) => getComposerJob(environmentId, promptId, 'composer-image');
-  const listRadioJobs = environmentId => listComposerJobs(environmentId, 'composer-radio');
-  const getRadioJob = (environmentId, promptId) => getComposerJob(environmentId, promptId, 'composer-radio');
-  const listMusicJobs = environmentId => listComposerJobs(environmentId, 'composer-music');
-  const getMusicJob = (environmentId, promptId) => getComposerJob(environmentId, promptId, 'composer-music');
+  const listRadioJobs = async environmentId => {
+    const result=await listComposerJobs(environmentId,'composer-radio');
+    return {...result,items:await Promise.all(result.items.map(job=>withAssetRegistration(job,radioJobAssets)))};
+  };
+  const getRadioJob = async (environmentId,promptId) => withAssetRegistration(await getComposerJob(environmentId,promptId,'composer-radio'),radioJobAssets);
+  const listRadioPreviewJobs = environmentId => listComposerJobs(environmentId,'composer-radio-preview',{purpose:'voice-preview'});
+  const getRadioPreviewJob = (environmentId,promptId) => getComposerJob(environmentId,promptId,'composer-radio-preview');
+  const findRadioPreviewJob = (environmentId,requestId) => {
+    const job=state.jobs.find(row=>row.environmentId===environmentId&&row.origin==='composer-radio-preview'&&row.previewRequestId===requestId);
+    return job?getRadioPreviewJob(environmentId,job.promptId):null;
+  };
+  function beginAssetRegistration(job, assets) {
+    // Indexing may wait for an existing Gallery folder scan. Native results
+    // remain available immediately; the registration receipt arrives on poll.
+    if(assets)void assets.ensure(job).catch(()=>{});
+  }
+  function withAssetRegistration(job, assets) {
+    beginAssetRegistration(job,assets);
+    const recorded=state.jobs.find(item=>item.environmentId===job.environmentId&&item.promptId===job.promptId);
+    return recorded?.assetRegistrations?{...job,assetRegistrations:structuredClone(recorded.assetRegistrations)}:job;
+  }
+  const listMusicJobs = async environmentId => {
+    const result=await listComposerJobs(environmentId,'composer-music');
+    return {...result,items:await Promise.all(result.items.map(job=>withAssetRegistration(job,musicJobAssets)))};
+  };
+  const getMusicJob = async (environmentId, promptId) => withAssetRegistration(await getComposerJob(environmentId, promptId, 'composer-music'),musicJobAssets);
   const getVideoPromptJob = async (environmentId, promptId) => {
     const job = await getComposerJob(environmentId, promptId, 'composer-video-prompt');
     return { ...job, suggestionPending: job.status === 'complete' && !job.outputsFinalized,
@@ -348,13 +390,13 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   const getRawVideoJob = (environmentId, promptId) => getComposerJob(environmentId, promptId, 'composer-video');
   const listVideoJobs = async environmentId => {
     const result = await listComposerJobs(environmentId, 'composer-video');
-    return { ...result, items: await Promise.all(result.items.map(job => videoDelivery ? videoDelivery.apply(job) : job)) };
+    return { ...result, items: await Promise.all(result.items.map(async job => {const registered=await withAssetRegistration(job,videoJobAssets);return videoDelivery?videoDelivery.apply(registered):registered;})) };
   };
   const getVideoJob = async (environmentId, promptId) => {
-    const job = await getRawVideoJob(environmentId, promptId);
+    const job = await withAssetRegistration(await getRawVideoJob(environmentId, promptId),videoJobAssets);
     return videoDelivery ? videoDelivery.apply(job) : job;
   };
-  function receiveExecutionEvent(item, type, data = {}, persist = true) {
+  function receiveExecutionEvent(item, type, data = {}, persist = true, observedAt = Date.now()) {
     if (stopping || lifecycle.closing) return;
     if (!state.environments.some(value => value.id === item.id && connectionIdentity(value) === connectionIdentity(item))) return;
     const current = live.get(item.id); if (!current) return;
@@ -367,7 +409,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       const pending = pendingSubmissions.get(item.id);
       if (pending && typeof data.prompt_id === 'string' && data.prompt_id.length <= 256) {
         const bytes = JSON.stringify(data).length;
-        pending.events.push({ type, data, bytes }); pending.bytes += bytes;
+        pending.events.push({ type, data, bytes, receivedAt: observedAt }); pending.bytes += bytes;
         while (pending.events.length > 256 || pending.bytes > 2_000_000) pending.bytes -= pending.events.shift().bytes;
       }
       return;
@@ -377,6 +419,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       current.activePromptId = job.promptId;
     }
     if (trackedJob(job)) {
+      recordVideoNodeTiming(job, type, data, observedAt);
       const tracker = executionTracker(job);
       if (!(job.status === 'canceled' && type === 'execution_error')) tracker.event(type, { ...data, prompt_id: job.promptId });
       if (type === 'execution_start') job.startedAt = Number.isFinite(data.timestamp) ? new Date(data.timestamp).toISOString() : new Date().toISOString();
@@ -494,6 +537,9 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     pending.then(finished, finished);
     return pending;
   }
+  const readRuntimeEnvironments = createComfyRuntimeEnvironmentReader({
+    getEnvironments: () => state.environments, publicEnvironment: publicEnv, readHealth,
+  });
   async function history(item, promptId) {
     const value = await request(item, promptId ? `history/${encodeURIComponent(promptId)}` : 'history?max_items=40');
     let changed = false;
@@ -511,7 +557,8 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
         changed = true;
       }
       if (!job.startedAt && Number.isFinite(started?.timestamp)) { job.startedAt = new Date(started.timestamp).toISOString(); changed = true; }
-      const files = resultFiles(record).map((file, index) => ({ ...file, index, url: `/api/comfy/environments/${item.id}/output?promptId=${encodeURIComponent(id)}&index=${index}` }));
+      const delivery = job.relay && job.outputNodeId ? { ...record, outputs: { [job.outputNodeId]: record.outputs?.[job.outputNodeId] } } : record;
+      const files = resultFiles(delivery).filter(file => !job.relay || file.type === 'output').map((file, index) => ({ ...file, index, url: `/api/comfy/environments/${item.id}/output?promptId=${encodeURIComponent(id)}&index=${index}` }));
       if (JSON.stringify(files) !== JSON.stringify(job.files)) { job.files = files; changed = true; }
       if (job.origin === 'composer-video-prompt' && status === 'complete' && record.status?.completed) {
         // Only the saved helper graph's designated text output is a suggestion.
@@ -562,6 +609,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       }
     }
     if (changed) await save();
+    for(const id of Object.keys(value)){const job=state.jobs.find(job=>job.environmentId===item.id&&job.promptId===id);if(job)beginAssetRegistration(job,job.origin==='composer-radio'?radioJobAssets:job.origin==='composer-music'?musicJobAssets:videoJobAssets);}
     return Object.entries(value).map(([id, record]) => ({ promptId: id, status: record.status || {}, own: state.jobs.some(j => j.environmentId === item.id && j.promptId === id), files: resultFiles(record).map((file, index) => ({ ...file, index, url: `/api/comfy/environments/${item.id}/output?promptId=${encodeURIComponent(id)}&index=${index}` })), workflow: record.prompt?.[2] || null, messages: record.status?.messages || [] })).reverse();
   }
   async function inventory(item) {
@@ -574,10 +622,41 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   }
   let runtime, terminal, nodePackService, catalog, managedSetup;
   const nodePackBusy = id => Boolean(nodePackService?.busy(id));
+  async function inspectUpdateRuntime(item) {
+    const id = item.id, activity = runtime?.activity(id);
+    const blockedUpdate = (code, message, kind = 'runtime') => ({ canStopForUpdate: false, blocker: { kind, code, message } });
+    if (!activity?.owned) return blockedUpdate('runtime_unowned', 'This ComfyUI process was not started by AWIW. Stop it yourself before applying updates.');
+    if (activity.state !== 'running') return blockedUpdate('runtime_transition', 'Wait until ComfyUI finishes starting or stopping before applying updates.');
+    // Do not include management.hasActiveAction here: Apply deliberately owns
+    // that reservation while this fresh check and the owned stop are in flight.
+    const preparing = () => Boolean(sharedMutationBusy(id) || catalog?.environmentBusy(id) || terminal?.isBusy(id)
+      || nodePackBusy(id) || managedSetup?.isEnvironmentBusy?.(id) || managedSetup?.isAcceleratorBusy?.(id)
+      || externalEnvironmentBusy(id) || pendingSubmissions.get(id)?.count || videoProjects?.busy(id) || videoUpscale?.busy(id)
+      || videoService.isPreparing?.(id) || videoPromptService.isPreparing?.(id) || videoIdeasRuntime.isPreparing?.(id)
+      || imageRemixRuntime.isPreparing?.(id) || musicService.isPreparing?.(id) || radioService.isPreparing?.(id)
+      || promptAssist()?.busy?.(id) || imageEditGuidance()?.busy?.(id));
+    if (preparing()) return blockedUpdate('generation_busy', 'Generation or another environment operation is preparing or running. Wait until it finishes before stopping ComfyUI for this update.', 'generation');
+    const snapshot = await runtime.operations.readRuntime({ environmentId: id, view: 'summary' });
+    if (!snapshot.runtime?.owned || snapshot.runtime.state !== 'running' || !snapshot.runtime.id)
+      return blockedUpdate('runtime_changed', 'The owned ComfyUI session changed. Refresh its status before applying updates.');
+    let queue;
+    try { queue = await healthTransport.request(item, 'queue', { reportErrors: false }); }
+    catch { return blockedUpdate('update_readiness_unavailable', 'ComfyUI generation work could not be checked safely. Refresh its status before applying updates.'); }
+    if (!Array.isArray(queue?.queue_running) || !Array.isArray(queue?.queue_pending))
+      return blockedUpdate('update_readiness_unavailable', 'ComfyUI did not confirm its generation queue. No process will be stopped.');
+    if (queue.queue_running.length || queue.queue_pending.length || preparing())
+      return blockedUpdate('generation_busy', 'ComfyUI has running, queued or preparing generation work. Wait until it finishes before applying this update.', 'generation');
+    const current = await runtime.operations.readRuntime({ environmentId: id, view: 'summary' });
+    if (!current.runtime?.owned || current.runtime.state !== 'running' || current.runtime.id !== snapshot.runtime.id)
+      return blockedUpdate('runtime_changed', 'The owned ComfyUI session changed. Refresh its status before applying updates.');
+    return { canStopForUpdate: true, runId: current.runtime.id };
+  }
   const management = await lifecycle.start('management', () => factories.management({ dir, recoveryDir:join(resolve(dataDir),'recovery','comfy'), getEnv: env, saveEnvironments: save, log, onActivity,
     isEnvironmentBusy: id => Boolean(sharedMutationBusy(id) || catalog?.environmentBusy(id) || runtime?.isActive(id) || terminal?.isBusy(id) || nodePackBusy(id) || videoProjects?.busy(id)),
-    getEnvironmentActivity: id => ({ runtime: runtime?.activity(id) || { state: 'stopped', owned: false, pid: null }, consoleBusy: Boolean(terminal?.isBusy(id)), maintenanceBusy: nodePackBusy(id) }) }));
-  const maintenanceBusy = id => nodePackBusy(id) || management.hasActiveAction(id) || management.jobs().some(job => job.environmentId === id && ['queued', 'running'].includes(job.status));
+    getEnvironmentActivity: id => ({ runtime: runtime?.activity(id) || { state: 'stopped', owned: false, pid: null }, consoleBusy: Boolean(terminal?.isBusy(id)), maintenanceBusy: nodePackBusy(id) }),
+    inspectUpdateRuntime,
+    stopUpdateRuntime: (item, { runId }) => runtime.operations.stopRuntime({ environmentId: item.id, runId, view: 'summary' }) }));
+  const maintenanceBusy = id => nodePackBusy(id) || management.hasActiveAction(id) || Boolean(managedSetup?.isAcceleratorBusy?.(id)) || management.jobs().some(job => job.environmentId === id && ['queued', 'running'].includes(job.status));
   const managementBusy = id => Boolean(catalog?.environmentBusy(id)) || maintenanceBusy(id) || sharedMutationBusy(id);
   runtime = await lifecycle.start('runtime', () => factories.runtime({ dir, appRoot, getEnv: env, log, onActivity,
     isClosing: () => stopping || lifecycle.closing,
@@ -595,14 +674,37 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     pack: createComfyNodePack({bundleDir: fileURLToPath(new URL('../resources/awiw-comfy-nodes', import.meta.url)),recoveryDir:join(resolve(dataDir),'recovery','awiw-nodes')}),
     getEnvironment: env, getEnvironments:()=>state.environments, request, isBusy: nodePackExternalBusy, runtimeActive: id => runtime.isActive(id), onActivity,
   }));
+  const modelPurposeFilter = createComposerModelPurposeFilter({
+    getContext: id => ({ environment: publicEnv(env(id)), launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) }),
+    getLocalModels: query => library?.findModelIdentityCandidates?.(query) || [],
+    getPurposeCandidates: query => library?.findModelPurposeCandidates?.(query) || [],
+  });
   const imageService = factories.image({ getEnvironment: env, request, check, validateExecutionBinding, submit: submitWorkflow, listJobs: listImageJobs, getJob: getImageJob,
+    filterModelInputs: async (environmentId, input) => {
+      const schema = input.schemas?.Anythingwhatiwant_ModelStudio;
+      const allowed = Object.fromEntries(await Promise.all([['checkpoints','checkpoint_name'],['diffusion_models','diffusion_name']].map(async ([role, field]) => {
+        const specs = [schema?.input?.required?.[field], schema?.input?.optional?.[field]];
+        const choices = specs.flatMap(spec => Array.isArray(spec?.[0]) ? spec[0] : Array.isArray(spec?.[1]?.options) ? spec[1].options : []);
+        const names = [...new Set([...(input.snapshot.assets?.[role] || []), ...choices])];
+        return [role, await modelPurposeFilter.filter(environmentId, { purpose: input.purpose, role, names, bundleRoles: ['generation'] })];
+      })));
+      return filterImageModelInputs(input, allowed);
+    },
     resolveRemixProvenance: (environmentId, proof, prompt) => {
       const service = imageRemix();
       if (typeof service?.resolveProvenance !== 'function') throw fail(409, 'Image remix provenance is unavailable.');
       return service.resolveProvenance(environmentId, proof, prompt);
     } });
-  const musicService = await lifecycle.start('music', () => factories.music({ getEnvironment: env, request, check, validateExecutionBinding, submit: submitWorkflow, listJobs: listMusicJobs, getJob: getMusicJob }));
-  const radioService = await lifecycle.start('radio', () => factories.radio({ getEnvironment: env, request, check, validateExecutionBinding, submit: submitWorkflow, listJobs: listRadioJobs, getJob: getRadioJob, audioAssets: radioAudioAssets }));
+  const imageMcp = await lifecycle.start('mcp-images', () => createComfyImageMcp({ images: imageService, getEnvironment: env,
+    getState: () => state, saveState: save, isClosing: () => stopping || lifecycle.closing,
+    getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))),
+    indexImage: (filename, options) => {
+      if (typeof indexImageAsset !== 'function') throw fail(503, 'Image asset registration is unavailable. The saved original remains intact.');
+      return indexImageAsset(filename, options);
+    } }));
+  const musicSources = await lifecycle.start('music-sources', () => factories.musicSources({ directory: join(dir, 'music-sources'), resolveAsset: resolveGalleryAudio }));
+  const musicService = await lifecycle.start('music', () => factories.music({ getEnvironment: env, request, check, validateExecutionBinding, sources: musicSources, submit: submitWorkflow, listJobs: listMusicJobs, getJob: getMusicJob }));
+  const radioService = await lifecycle.start('radio', () => factories.radio({ getEnvironment: env, request, check, validateExecutionBinding, submit: submitWorkflow, listJobs: listRadioJobs, getJob: getRadioJob, listPreviewJobs:listRadioPreviewJobs, getPreviewJob:getRadioPreviewJob, findPreviewJob:findRadioPreviewJob, audioAssets: radioAudioAssets }));
   async function readImageJobFile(environmentId, promptId, index) {
     if (!Number.isSafeInteger(index) || index < 0) throw fail(400, 'Choose a recorded generated image.');
     const job = await getImageJob(environmentId, promptId), file = job.files?.[index];
@@ -629,7 +731,15 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   const videoStorage = await lifecycle.start('video-storage', () => factories.videoStorage({ getContext: id => ({ environment: publicEnv(env(id)),
     launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) }) }));
   const videoService = await lifecycle.start('video', () => factories.video({ getEnvironment: env, request, check, validateExecutionBinding, submit: submitWorkflow,
-    listJobs: listVideoJobs, getJob: getVideoJob, sources: videoSources, storageInspector: videoStorage, assertModelNoticeAcknowledged: modelNotices.assertAcknowledged }));
+    filterModelInputs: async (environmentId, input) => {
+      const spec = input.schemas?.UNETLoader?.input?.required?.unet_name;
+      const names = Array.isArray(spec?.[0]) ? spec[0] : Array.isArray(spec?.[1]?.options) ? spec[1].options : [];
+      const diffusion_models = await modelPurposeFilter.filter(environmentId, { purpose: input.purpose, role: 'diffusion_models', names, bundleRoles: ['videoGeneration'] });
+      return filterVideoModelInputs(input, { diffusion_models });
+    },
+    listJobs: listVideoJobs, getJob: getVideoJob,
+    listDurationJobs: id => ({ items: state.jobs.filter(job => job.environmentId === id && job.origin === 'composer-video').slice(-100).map(job => composerJobSnapshot(job)) }),
+    sources: videoSources, storageInspector: videoStorage, assertModelNoticeAcknowledged: modelNotices.assertAcknowledged }));
   const videoPromptService = await lifecycle.start('video-prompt', () => factories.videoPrompt({ getEnvironment: env, request, check,
     submit: submitWorkflow, getJob: getVideoPromptJob, sources: videoSources,
     cancelJob: async (environmentId, promptId) => {
@@ -637,7 +747,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       if (['complete', 'failed', 'canceled'].includes(job.status)) return { promptId, requested: false, status: job.status };
       return cancelOwnedJob(env(environmentId), promptId);
     } }));
-  const videoIdeasRuntime = await lifecycle.start('video-ideas-runtime', () => factories.videoIdeasRuntime({ getEnvironment: env, request, check,
+  const videoIdeasRuntime = await lifecycle.start('video-ideas-runtime', () => factories.videoIdeasRuntime({ getEnvironment: env, request, check, validateExecutionBinding,
     submit: submitWorkflow, sources: videoSources,
     getJob: async (environmentId, promptId) => {
       const job = await getComposerJob(environmentId, promptId, 'composer-video-ideas');
@@ -647,7 +757,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       await getComposerJob(environmentId, promptId, 'composer-video-ideas');
       return cancelOwnedJob(env(environmentId), promptId);
     } }));
-  const imageRemixRuntime = await lifecycle.start('image-remix-runtime', () => factories.imageRemixRuntime({ getEnvironment: env, request, check,
+  const imageRemixRuntime = await lifecycle.start('image-remix-runtime', () => factories.imageRemixRuntime({ getEnvironment: env, request, check, validateExecutionBinding,
     purpose: 'image-remix', submit: submitWorkflow, sources: videoSources,
     getJob: async (environmentId, promptId) => {
       const job = await getComposerJob(environmentId, promptId, 'composer-image-remix');
@@ -662,11 +772,12 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   const getUpscaleJob = (id, promptId) => getComposerJob(id, promptId, 'composer-video-upscale');
   const upscaleCache = await lifecycle.start('video-upscale-cache', () => factories.videoUpscaleOutputCache({ directory: join(dir, 'video-upscale-results'),
     getJob: getUpscaleJob, getEnvironment: env, validateUrl: validateComfyUrl, ephemeral: true, maxBytes: 64 * 1024 * 1024, timeoutMs: 60000 }));
-  videoUpscale = await lifecycle.start('video-upscale', () => factories.videoUpscale({ getEnvironment: env, request, check, submit: submitWorkflow,
+  videoUpscale = await lifecycle.start('video-upscale', () => factories.videoUpscale({ getEnvironment: env, request, check, submit: submitWorkflow, validateExecutionBinding,
     getJob: getUpscaleJob, resolveOutput: upscaleCache.resolve, cancelJob: (id, promptId) => cancelOwnedJob(env(id), promptId) }));
   const upscaleMedia = await lifecycle.start('video-upscale-media', () => factories.videoUpscaleMedia({ processWindow: videoUpscale.processWindow }));
   const videoAudioSources = await lifecycle.start('video-audio-sources', () => factories.videoAudioSources({ directory: join(dir, 'video-audio-sources') }));
   const videoProjectMedia = await lifecycle.start('video-project-media', () => factories.videoProjectMedia({ directory: join(dir, 'video-project-media'),
+    filmSave,
     resolveJobFile: videoOutputCache.resolve, resolveAssetFile: resolveGalleryVideo,
     resolveAudioFile: async (environmentId, source) => {
       env(environmentId);
@@ -677,15 +788,95 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     upscale: { validate: videoUpscale.validate, run: videoUpscale.run, processClip: upscaleMedia.processClip } }));
   videoDelivery = await factories.videoDelivery({ directory: join(dir, 'video-deliveries'), media: videoProjectMedia,
     getJob: getRawVideoJob, getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))) });
+  videoJobAssets = await lifecycle.start('video-job-assets', () => createComfyVideoJobAssets({
+    getJob: (environmentId, promptId) => {
+      env(environmentId);
+      const job=state.jobs.find(item=>item.environmentId===environmentId&&item.promptId===promptId&&item.origin==='composer-video');
+      if(!job)throw fail(404,'This Video composer result does not belong to the selected environment.');
+      const snapshot=composerJobSnapshot(job);
+      // The native file is already saved even while its optional delivery
+      // conversion is running. Registering that original must not wait for it.
+      return { ...(videoDelivery.view?.(snapshot)||snapshot), status: job.status };
+    },
+    getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))),
+    indexVideo: (filename, options) => {
+      if(typeof indexVideoAsset!=='function')throw fail(503,'Video asset registration is unavailable. The original saved video remains unchanged.');
+      return indexVideoAsset(filename, options);
+    },
+    onRegistration: async (environmentId,promptId,fileIndex,registration) => {
+      const job=state.jobs.find(item=>item.environmentId===environmentId&&item.promptId===promptId&&item.origin==='composer-video');
+      if(!job)return;
+      job.assetRegistrations={...job.assetRegistrations,[fileIndex]:structuredClone(registration)};
+      await save();
+    },
+  }));
+  musicJobAssets = await lifecycle.start('music-job-assets', () => createComfyVideoJobAssets({ kind:'music',
+    getJob:(environmentId,promptId)=>{
+      env(environmentId);
+      const job=state.jobs.find(item=>item.environmentId===environmentId&&item.promptId===promptId&&item.origin==='composer-music');
+      if(!job)throw fail(404,'This Music composer result does not belong to the selected environment.');
+      return composerJobSnapshot(job);
+    },
+    getOutputLocation:async id=>imageOutputLocation(env(id),await check(env(id))),
+    indexVideo:(filename,options)=>{
+      if(typeof indexMusicAsset!=='function')throw fail(503,'Music asset registration is unavailable. The original saved audio remains unchanged.');
+      return indexMusicAsset(filename,options);
+    },
+    onRegistration:async(environmentId,promptId,fileIndex,registration)=>{
+      const job=state.jobs.find(item=>item.environmentId===environmentId&&item.promptId===promptId&&item.origin==='composer-music');
+      if(!job)return;job.assetRegistrations={...job.assetRegistrations,[fileIndex]:structuredClone(registration)};await save();
+    },
+  }));
+  radioJobAssets = await lifecycle.start('radio-job-assets', () => createComfyVideoJobAssets({ kind:'radio',
+    getJob:(environmentId,promptId)=>{
+      env(environmentId);
+      const job=state.jobs.find(item=>item.environmentId===environmentId&&item.promptId===promptId&&item.origin==='composer-radio');
+      if(!job)throw fail(404,'This Radio composer result does not belong to the selected environment.');
+      return composerJobSnapshot(job);
+    },
+    getOutputLocation:async id=>imageOutputLocation(env(id),await check(env(id))),
+    indexVideo:(filename,options)=>{
+      if(typeof indexMusicAsset!=='function')throw fail(503,'Radio asset registration is unavailable. The original saved audio remains unchanged.');
+      return indexMusicAsset(filename,options);
+    },
+    onRegistration:async(environmentId,promptId,fileIndex,registration)=>{
+      const job=state.jobs.find(item=>item.environmentId===environmentId&&item.promptId===promptId&&item.origin==='composer-radio');
+      if(!job)return;job.assetRegistrations={...job.assetRegistrations,[fileIndex]:structuredClone(registration)};await save();
+    },
+  }));
   lifecycle.register('video-delivery', () => deliveryClosing || videoDelivery.close());
   const videoMemory = createComfyVideoMemory({ getEnvironment: env, request,
     isBusy: id => Boolean(videoProjects?.busy(id) || videoUpscale?.busy(id) || videoService.isPreparing?.(id) || videoPromptService.isPreparing?.(id) || videoIdeasRuntime.isPreparing?.(id) || imageRemixRuntime.isPreparing?.(id) || musicService.isPreparing?.(id) || radioService.isPreparing?.(id) || pendingSubmissions.get(id)?.count) });
+  const prepareDirectorInspection = createDirectorInspectionMemory({ getEnvironment: env, request, validateExecutionBinding,
+    isTakeInspectionOwner: input => videoProjects?.isDirectorInspectionOwner(input) === true,
+    isBusy: (id, input) => Boolean(videoProjects?.busy(id, { exceptInspection: input }) || videoUpscale?.busy(id) || videoService.isPreparing?.(id)
+      || videoPromptService.isPreparing?.(id) || videoIdeasRuntime.isPreparing?.(id) || imageRemixRuntime.isPreparing?.(id)
+      || musicService.isPreparing?.(id) || radioService.isPreparing?.(id) || pendingSubmissions.get(id)?.count || maintenanceBusy(id)) });
   videoProjects = await factories.videoProjects({ directory: join(dir, 'video-projects'), getEnvironment: env, validateExecutionBinding,
+    prepareRelayHistory: createComfyVideoRelaySource({ media: videoProjectMedia, getEnvironment: env, request }),
     generate: videoService.generate, getJob: getVideoJob, listJobs: listVideoJobs,
     cancelJob: (environmentId, promptId) => cancelOwnedJob(env(environmentId), promptId),
-    sources: videoSources, media: videoProjectMedia, validateUpscale: videoUpscale.validate, releaseMemory: videoMemory.release, onActivity, assertModelNoticeAcknowledged: modelNotices.assertAcknowledged });
+    sources: videoSources, media: videoProjectMedia, validateUpscale: videoUpscale.validate, releaseMemory: videoMemory.release, prepareTakeInspection: prepareDirectorInspection, onActivity, assertModelNoticeAcknowledged: modelNotices.assertAcknowledged });
   lifecycle.register('video-projects', () => projectsClosing || videoProjects.close());
   videoService.projects = videoProjects;
+  videoService.probeAudio = (environmentId, value) => videoProjectMedia.probeAudio(environmentId, value);
+  videoService.probeTake = (environmentId, value) => videoProjectMedia.probe(environmentId, value?.source ? value : { source: value });
+  videoService.extractFrame = (environmentId, body) => videoProjectMedia.frame(environmentId, body);
+  videoService.importSoundtrack = async (environmentId, promptId, fileIndex, ownerEnvironmentId = environmentId) => {
+    env(ownerEnvironmentId);
+    const job = await getMusicJob(environmentId, promptId);
+    if (job.status !== 'complete' || !Number.isSafeInteger(fileIndex) || fileIndex < 0) throw fail(409, 'Choose a completed Music output for the soundtrack.');
+    const file = job.files?.[fileIndex], mimeType = AUDIO_MIME[extname(file?.filename || '').toLowerCase()];
+    if (!file || !mimeType) throw fail(400, 'The selected Music output is not a supported audio file.');
+    const parameters = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder || '', type: file.type || 'output' });
+    const result = await request(env(environmentId), `view?${parameters}`, { binary: true, maxBytes: VIDEO_AUDIO_UPLOAD_LIMIT });
+    const uploaded = await videoAudioSources.put(ownerEnvironmentId, { name: file.filename,
+      dataUrl: `data:${mimeType};base64,${result.buffer.toString('base64')}` });
+    try {
+      const info = await videoProjectMedia.probeAudio(ownerEnvironmentId, { source: uploaded.source, sourceRevision: uploaded.revision });
+      return { ...uploaded, ...info, environmentId: ownerEnvironmentId };
+    } catch (error) { await videoAudioSources.discard(ownerEnvironmentId, uploaded.source.uploadId); throw error; }
+  };
   videoService.upscale = Object.freeze({ catalog: videoUpscale.catalog, validate: videoUpscale.validate });
   async function cancelOwnedJob(item, promptId) {
     const job = state.jobs.find(j => j.environmentId === item.id && j.promptId === promptId);
@@ -779,7 +970,12 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     const item = env(environmentId);
     if (!promptId || !Number.isInteger(index) || index < 0) throw fail(400, 'Choose a recorded output.');
     const job = state.jobs.find(job => job.environmentId === item.id && job.promptId === promptId);
-    const file = job?.files?.[index] || (await history(item, promptId)).find(record => record.promptId === promptId)?.files[index];
+    let file = job?.files?.[index];
+    if (!file) {
+      const records = await history(item, promptId);
+      file = job?.relay ? state.jobs.find(value => value.environmentId === item.id && value.promptId === promptId)?.files?.[index]
+        : records.find(record => record.promptId === promptId)?.files[index];
+    }
     if (!file) throw fail(404, 'The requested result is not in ComfyUI history.');
     const mime = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
       '.gif': 'image/gif', '.avif': 'image/avif', '.mp4': 'video/mp4', '.webm': 'video/webm',
@@ -803,8 +999,47 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       componentRoots: typeof library?.listComponentRoots === 'function' ? await library.listComponentRoots() : [],
     }),
       registerLocal: body => environments.registerLocal(body, {setup:body.setup}),
-    startRuntime: async (id, profile) => {
+    prepareAccelerators: async id => {
+      const busy = Boolean(sharedMutationBusy(id) || catalog?.environmentBusy(id) || terminal?.isBusy(id)
+        || nodePackBusy(id) || management.hasActiveAction(id) || videoProjects?.busy(id) || externalEnvironmentBusy(id)
+        || state.jobs.some(job => job.environmentId === id && ['queued', 'running'].includes(job.status)));
+      if (busy) return { deferred: true, reason: 'The environment has an active operation.' };
+      const activity = runtime.activity(id);
+      if (['starting', 'starting-slow', 'stopping'].includes(activity.state))
+        return { deferred: true, reason: 'The environment is starting or stopping.' };
+      try {
+        const item = env(id);
+        const response = await fetch(new URL('queue', item.url), { redirect: 'error', signal: AbortSignal.timeout(2500),
+          headers: item.token ? { Authorization: `Bearer ${item.token}` } : {} });
+        if (!response.ok) return { deferred: true, reason: 'The environment could not be checked safely.' };
+        const queue = await response.json();
+        if (!Array.isArray(queue.queue_running) || !Array.isArray(queue.queue_pending))
+          return { deferred: true, reason: 'The environment returned an unexpected queue response.' };
+        if (queue.queue_running?.length || queue.queue_pending?.length)
+          return { deferred: true, reason: 'ComfyUI has running or queued generation work.' };
+        if (!activity.owned) return { deferred: true, reason: 'The running ComfyUI process is not owned by AWIW.' };
+      } catch (error) {
+        // A reachable HTTP failure is not evidence that package files are idle.
+        // A stopped local process normally fails with a transport error.
+        if (activity.owned || error.cause?.code !== 'ECONNREFUSED')
+          return { deferred: true, reason: 'The environment could not be checked safely.' };
+      }
+      return { restoreRuntime: activity.owned, ...(activity.owned ? { restoreLaunch: {
+        config: runtime.modelHubConfig(id),
+        presetId: runtime.activityRuns().findLast(run => run.environmentId === id)?.presetId,
+      } } : {}) };
+    },
+    startRuntime: async (id, profile, { accelerators, restoreLaunch } = {}) => {
+      if (restoreLaunch?.config) {
+        const config = structuredClone(restoreLaunch.config);
+        if (accelerators?.status !== 'ready' && config.attention === 'sage') config.attention = 'automatic';
+        const options = await runtime.operations.readLaunchOptions({ environmentId: id });
+        const presetId = options.presets.some(item => item.id === restoreLaunch.presetId) ? restoreLaunch.presetId : options.selectedPresetId;
+        return runtime.operations.startRuntime({ environmentId: id, ...(presetId ? { presetId } : {}), config });
+      }
       const config = { ...runtime.modelHubConfig(id), memory: profile === 'cpu' ? 'cpu' : 'automatic' };
+      if (accelerators?.status === 'ready' && config.attention === 'automatic') config.attention = 'sage';
+      if (accelerators && accelerators.status !== 'ready' && config.attention === 'sage') config.attention = 'automatic';
       const options = await runtime.operations.readLaunchOptions({ environmentId: id });
       const name = 'AWIW managed runtime', existing = options.presets.find(item => !item.builtin && item.name === name);
       const saved = await runtime.operations.updateLaunchPreset({ environmentId: id, action: 'save', name, config,
@@ -866,7 +1101,11 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   lifecycle.register('jobs', () => jobs.close());
   const coreHttp = createComfyHttpHandler({ environments, workflows, execution, jobs });
   async function handle({ method, path, query, body = {}, signal }) {
-    if(method==='GET' && path==='/api/comfy/environments')await executionManager?.refresh();
+    if(method==='GET' && path==='/api/comfy/environments') {
+      assertReady();
+      await executionManager?.refresh();
+      return { data: { items: await readRuntimeEnvironments() } };
+    }
     const healthRoute = /^\/api\/comfy\/environments\/([^/]+)\/health$/.exec(path);
     if (healthRoute) {
       if (method !== 'GET') throw fail(405, 'ComfyUI health is read-only.');
@@ -928,10 +1167,14 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     if (projectSource) env(decodeVideoEnvironment(projectSource[1]));
     const projectMediaResult = await videoProjectMedia.handle({ method, path, query, body }); if (projectMediaResult) return projectMediaResult;
     const editResult = await imageEditService.handle({ method, path, body }); if (editResult) return editResult;
+    const imageMcpResult = await imageMcp.handle({ method, path, query, body }); if (imageMcpResult) return imageMcpResult;
     const imageResult = await imageService.handle({ method, path, body }); if (imageResult) return imageResult;
+    const radioAssetResult = await radioJobAssets.handle({ method, path, body }); if (radioAssetResult) return radioAssetResult;
     const radioResult = await radioService.handle({ method, path, body }); if (radioResult) return radioResult;
+    const musicAssetResult = await musicJobAssets.handle({ method, path, body }); if (musicAssetResult) return musicAssetResult;
     const musicResult = await musicService.handle({ method, path, body }); if (musicResult) return musicResult;
     const videoPromptResult = await videoPromptService.handle({ method, path, body }); if (videoPromptResult) return videoPromptResult;
+    const videoAssetResult = await videoJobAssets.handle({ method, path, body }); if (videoAssetResult) return videoAssetResult;
     const videoResult = await videoService.handle({ method, path, body }); if (videoResult) return videoResult;
     const nodePackResult = await nodePackService.handle({method, path, body, query}); if (nodePackResult) return nodePackResult;
     const resourceResult = await resourceHttp({ method, path, signal }); if (resourceResult) return resourceResult;
@@ -964,14 +1207,29 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     } finally { observing = false; }
   }, 5000);
   observer.unref?.();
+  const imageHdr=createComfyImageHdr({getEnvironment:env,request,submit:submitWorkflow,refreshHistory:history,isBusy:id=>Boolean(maintenanceBusy(id)||externalEnvironmentBusy(id)||pendingSubmissions.get(id)?.count)});
   return {
     attachExecutionManager: (manager,{excludedOperations=()=>[]}={}) => { executionManager=manager;excludedExecutionOperations=excludedOperations; },
+    validateExecutionBinding,
     prepareDefault: () => managedSetup.prepareDefault(),
     managedSetupInfo: () => managedSetup.info(),
     executionAdmissionBusy: (id, kind='environment-mutation') => kind==='generation' ? maintenanceBusy(id) : environmentBusy(id),
     environments, workflows, execution, inspection, jobs, runtime: runtime.operations, resources,
     management: management.operations, terminal: terminal.operations,
-    images: imageService, imageEdits: imageEditService, videos: videoService, videoPrompts: videoPromptService, videoIdeasRuntime, imageRemixRuntime, music: musicService, radio: radioService,
+    images: imageService, imageEdits: imageEditService, imageHdr, videos: videoService, videoSources, videoPrompts: videoPromptService, videoIdeasRuntime, imageRemixRuntime, music: musicService, radio: radioService,
+    mcpComposerAdmission: {
+      async reserve({kind,environmentId,requestId,fingerprint}) {
+        env(environmentId);
+        if(!['video','music','image-edit'].includes(kind)||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(requestId)||!/^[a-f0-9]{64}$/.test(fingerprint))throw fail(400,'Use a supported MCP Composer request.');
+        let row=state.jobs.find(item=>item.mcpComposerRequest===true&&item.mcpComposerKind===kind&&item.environmentId===environmentId&&item.requestId===requestId);
+        if(row&&row.requestFingerprint!==fingerprint)throw fail(409,'This Composer request ID belongs to different inputs.');
+        if(!row){row={id:`mcp-${kind}-${requestId}`,environmentId,requestId,requestFingerprint:fingerprint,mcpComposerRequest:true,mcpComposerKind:kind,status:'submitting',name:'MCP '+kind,submittedAt:new Date().toISOString()};state.jobs.push(row);await save();}
+        return row;
+      },
+      find: ({kind,environmentId,requestId})=>state.jobs.find(item=>item.mcpComposerRequest===true&&item.mcpComposerKind===kind&&item.environmentId===environmentId&&item.requestId===requestId),
+      persist: save,
+    },
+    prepareDirectorInspection,
     async isImageEditPromptBusy(id) {
       const queue = await request(env(id), 'queue');
       if (!Array.isArray(queue.queue_running) || !Array.isArray(queue.queue_pending)) throw fail(502, 'ComfyUI did not confirm an idle generation queue.');
@@ -996,7 +1254,9 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     },
     listEnvironments: environments.list,
     getModelHubEnvironment: id => ({ environment: environments.get(id), launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) }),
-    activityJobs: () => [...state.jobs, ...management.jobs(), ...(managedSetup?.activityJobs?.() || [])].map(job => ({ ...job,
+    activityJobs: ({activeOnly=false}={}) => [...state.jobs, ...management.jobs(), ...(managedSetup?.activityJobs?.() || [])]
+      .filter(job=>!activeOnly||['submitting','unknown','queued','running'].includes(job.status))
+      .map(job => ({ ...(activeOnly&&job.kind==='execution'?composerJobSnapshot(job):job),
       environmentName: state.environments.find(item => item.id === job.environmentId)?.name || job.environmentName || 'Removed environment' })),
     activityRuns: () => runtime.activityRuns().map(job => ({ ...job,
       environmentName: state.environments.find(item => item.id === job.environmentId)?.name || job.name || 'Removed environment' })),

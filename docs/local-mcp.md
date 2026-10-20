@@ -1,0 +1,313 @@
+# AWIW 로컬 API·MCP 연결
+
+2026-10-19 코드 기준. MCP 서버는 **`awiw-local` 0.23.0**이며 기본 조회 도구 **81개**, 21개 변경 권한을 모두 허용한 등록 목록은 **155개**다. 기본 연결과 전체 기능 지원은 다르다. 아래의 제공 범위와 준비 상태를 함께 확인한다.
+
+ChatGPT·Claude 웹과 로컬 stdio의 **AWIW 전체 기능 사용**(`app-use`)은 [Partner MCP 안내](local-mcp-partner-2026-10-19.md)를 참고한다. 설정·로그·Comfy 관리·Civitai·자산·컴포저를 같은 앱 권한으로 연결한다. 도구 목록은 실제 factory에서 계산하며 고정된 31개 목록으로 제한하지 않는다. 관리형 ChatGPT 터널과 인증된 Claude 전체 앱 연결은 삭제·설치·외부 전송 등의 정확한 실행 내용을 채팅에서 확인하며, 로컬 AWIW의 승인 버튼을 다시 누르지 않는다. 직접 등록한 로컬 stdio는 기존 로컬 실행 확인 방식을 기본으로 유지한다. 최초 OAuth 연결 승인은 실행 확인과 별개이며 기존 방식을 유지한다. 기존 조회·창작 토큰은 자동으로 전체 앱 권한으로 확대되지 않으며, 기존 주소·등록을 유지한 채 전체 앱 권한으로 한 번 전환한다. 이후 같은 앱 권한으로 추가되는 도구에는 새 scope가 필요하지 않지만 서비스의 도구 목록 Refresh는 필요할 수 있다. 기존 로컬 기본·startup 옵션은 그대로 유지한다.
+
+## 기존 앱에 연결하기
+
+기존 곡의 구간 수정·끝부분 이어쓰기는 [Music Repaint 안내](music-repaint.md)를 참고한다. 기존 앱 권한에서 등록 음악 자산을 소스로 사용하며, 지원 런타임의 실제 준비 상태를 먼저 확인한다.
+
+로컬 MCP는 실행 중인 AWIW의 기존 HTTP 서비스를 호출하는 stdio 어댑터다. 자체 데이터베이스나 별도 AWIW 서버를 만들지 않는다. 아래의 선택형 원격 MCP도 같은 도구 구현을 사용한다. 앱을 먼저 `npm start` 또는 Windows의 `start.cmd`로 실행한다. Comfy 관련 도구는 등록된 환경 ID를 선택하며, 실행·노드 조회에는 해당 환경의 상태도 확인해야 한다.
+
+소스 실행에는 Node.js 24 이상과 설치된 앱 의존성이 필요하다. stdio를 지원하는 클라이언트의 실행 파일·인수를 다음처럼 등록한다. 이를 감싸는 설정 키는 클라이언트마다 다르다.
+
+Node.js는 AWIW의 로컬 서버와 MCP 어댑터를 실행하는 런타임이다. Windows 시작 스크립트는 앱의 `node/node.exe`를 우선 사용하고, 없으면 PC에 설치된 Node를 사용하며 24 이상인지 확인한다. Node 자체를 자동 설치하지는 않는다. 사용자용 배포 도구는 Node 실행 파일과 제품 의존성을 함께 넣으므로 정상 배포본에는 별도 Node 설치가 필요하지 않다. 개발 저장소를 그대로 받아 실행하는 경우에는 위의 Node·의존성 준비가 필요하다.
+
+```json
+{
+  "command": "node",
+  "args": ["C:/GitHub/AWIW-WEB/mcp/stdio.mjs", "--url", "http://127.0.0.1:4173"]
+}
+```
+
+앱을 다른 폴더에 두었다면 `mcp/stdio.mjs` 경로를 바꾼다. 클라이언트가 `node`를 찾지 못하면 실제 Node 실행 파일의 절대 경로를 사용한다. Node가 포함된 배포본은 앱 폴더의 `node/node.exe`를 사용할 수 있다. npm 실행 배너가 protocol stdout에 섞이지 않도록 클라이언트에서 Node와 script를 직접 실행한다.
+
+기본 주소는 `http://127.0.0.1:4173`이며 앱의 `PORT`를 바꿨다면 `--url`도 같은 포트로 지정한다. `AWIW_DATA_DIR`은 **AWIW 서버의 데이터 폴더 설정**이다. MCP에 별도 데이터 폴더를 만들어 연결하지 않는다. MCP 연결에 사용하는 옵션은 `--url`, `--timeout-ms`와 아래 권한 플래그다.
+
+- `--url`: HTTP loopback root 주소만 허용한다. `127.0.0.1`, `localhost`, `::1`을 지원하고 `localhost`는 `127.0.0.1`로 정규화한다. 원격 주소·HTTPS·경로·query/hash·userinfo·redirect는 받지 않는다. Comfy의 8188/8189가 아니라 **AWIW 서버 주소**를 지정한다.
+- `--timeout-ms`: 기본 30,000ms, 허용 범위 1,000~300,000ms. 호출 대기 시간이며 생성 작업의 실행 제한이 아니다.
+- `node mcp/stdio.mjs --help`: 현재 코드의 옵션 설명을 stderr로 출력한다.
+
+등록 후 `awiw_environments_list`, `awiw_settings_read`, `awiw_model_hub_list` 같은 조회부터 확인한다. 도구 목록은 AWIW가 꺼져 있어도 표시되지만 실제 호출에는 앱 서버가 필요하다. 기존 initialize 방식과 `2026-07-28` 프로토콜을 지원한다.
+
+MCP 어댑터 코드를 업데이트했다면 클라이언트의 해당 연결을 중지한 뒤 다시 연결해 새 MCP 프로세스를 실행한다. 이번 준비 상태 전달 수정에는 AWIW 서버나 ComfyUI 재시작이 필요하지 않다.
+
+## 공통 MCP와 서비스별 연결 방식
+
+AWIW의 도구·입력 검증·권한은 공통 MCP 계약이며, 연결 방식과 외부 서비스의 계정 권한은 별개다. [MCP 표준](https://modelcontextprotocol.io/specification/latest/basic/transports)은 로컬 자식 프로세스를 실행하는 STDIO와 원격 MCP endpoint를 사용하는 Streamable HTTP를 구분한다. 현재 AWIW의 `http://127.0.0.1:4173`은 **앱 내부 REST 주소**이며 Streamable HTTP MCP endpoint가 아니다. 원격 MCP 미리보기를 직접 시작하면 별도 loopback 포트에 제한된 MCP listener를 만들고 그 경로만 터널에 연결한다.
+
+| 연결 | AWIW에서 제공하는 경로 |
+| --- | --- |
+| STDIO를 지원하는 로컬 AI 클라이언트 | 위의 `mcp/stdio.mjs` 실행 명령을 등록한다. 클라이언트가 MCP 자식 프로세스를 실행하며 OpenAI 터널이 필요하지 않다. |
+| ChatGPT 웹 | 공식 [OpenAI Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)이 고정된 AWIW MCP 자식 프로세스에 전달한다. 터널 관리·키·조직 및 워크스페이스 연결은 OpenAI 전용이다. |
+| Claude 웹 | 아래의 **Claude 웹 원격 MCP OAuth 연결**에서 Cloudflare Quick Tunnel의 임시 주소 또는 Tailscale Funnel의 기기 HTTPS 주소를 선택한다. OAuth는 서비스별 정확한 callback을 검사한다. OpenAI 터널 ID나 키를 공유하지 않는다. |
+| Grok 웹 | 아래의 **Grok 웹 연결 안내**에서 Claude와 같은 HTTPS listener·주소·권한 설정을 재사용한다. 각 서비스의 OAuth 승인은 별도다. 2026-10-20 현재 OAuth·도구 목록 등록과 자연어 요청을 통한 실제 Comfy 상태 조회를 확인했다. 생성·미디어 표시·재시작 복원까지 검증했다는 뜻은 아니다. |
+
+예를 들어 [Claude Desktop의 로컬 MCP](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop)는 로컬 실행이나 데스크톱 확장 패키지를 사용한다. [Claude의 원격 커넥터](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)는 Anthropic 클라우드에서 접근하므로 같은 방식으로 취급하지 않는다.
+
+### 설정 화면에서 로컬 앱 선택하기
+
+**Settings → AI connections → Desktop MCP apps**에서 사용할 앱을 선택하면 해당 형식의 설정과 등록·확인 방법을 볼 수 있다. 복사할 실행 파일·MCP 파일·작업 폴더·포트는 현재 실행 중인 AWIW에서 자동 생성한다. 예시 경로나 Comfy의 모델 폴더가 아니다. 배포본의 내장 Node로 AWIW를 실행했다면 MCP 설정에도 그 내장 Node 경로가 들어간다.
+
+| 앱 | 등록 위치와 확인 |
+| --- | --- |
+| Claude Desktop | Settings → Developer → Edit Config의 `mcpServers`에 `awiw-local`을 추가한다. 앱을 완전히 종료한 뒤 다시 실행하고 연결 도구를 확인한다. 절대 실행 파일·인수를 사용하므로 이 형식에는 `cwd`를 넣지 않는다. |
+| Codex | Settings → MCP servers에서 등록하거나 `~/.codex/config.toml`에 해당 TOML 항목을 추가한다. 연결을 재시작하고 도구 목록을 확인한다. |
+| Gemini CLI | `~/.gemini/settings.json`의 `mcpServers`에 항목을 추가한다. Gemini CLI를 다시 실행하고 `/mcp`로 상태를 확인한다. [공식 안내](https://geminicli.com/docs/tools/mcp-server/)를 참고한다. |
+| 기타 로컬 MCP 앱 | 공통 JSON의 실행 파일·인수·작업 폴더를 앱의 STDIO 설정에 맞게 등록한다. 앱별 입력 형식과 권한 승인은 다를 수 있다. |
+
+복사는 다른 앱에 자동 등록하거나 연결을 허용하는 작업이 아니다. 기존 설정 파일 전체를 덮어쓰지 말고 AWIW 항목을 추가한다. 앱 폴더를 옮기거나 AWIW 포트를 바꾸면 새 실행 상태에서 설정을 다시 복사해 외부 앱의 기존 등록을 갱신한다. 이 화면의 로컬 설정은 아래의 계획용 조회 프로파일 7개를 사용한다.
+
+### 계획용 조회 프로파일
+
+외부 AI에 모델·노드 정보를 읽고 프롬프트나 워크플로를 준비하는 범위만 제공하려면 공통 STDIO에 `--profile planning-readonly`를 추가한다.
+
+```json
+{
+  "command": "node",
+  "args": ["C:/GitHub/AWIW-WEB/mcp/stdio.mjs", "--url", "http://127.0.0.1:4173", "--profile", "planning-readonly"]
+}
+```
+
+이 프로파일은 클라이언트의 표시 필터가 아니라 **서버 등록 자체를 다음 7개로 제한**한다. 변경 권한 플래그와 함께 사용하면 시작을 거부한다. 프로파일을 생략한 기존 연결은 기본 81개와 독립 권한 플래그를 그대로 사용한다.
+
+- `awiw_environments_list`, `awiw_runtime_read`
+- `awiw_model_hub_list`, `awiw_model_hub_bundle_get`
+- `awiw_nodes_search`, `awiw_node_describe`, `awiw_workflow_validate`
+
+노드 조회와 워크플로 검사는 선택한 Comfy 환경에 접속할 수 있지만 생성 작업을 제출하지 않는다. 생성·저장·다운로드·설치·설정 변경·Activity/로그 읽기는 이 프로파일에 포함하지 않는다. 모델 준비 상태와 검사 성공은 실제 생성 성공·품질·VRAM 적합성을 보장하지 않는다.
+
+### AWIW가 관리하는 ChatGPT 웹 터널
+
+관리형 터널은 현재 **Windows x64**에서 제공한다. 다른 플랫폼에서도 위의 일반 STDIO 연결은 별도로 사용할 수 있다. 기본은 사용자가 직접 시작하는 방식이며, **AWIW 시작 시 자동 연결**을 선택하고 설정을 저장하면 다음 AWIW 실행·서버 재시작 때 기존 연결을 복원한다. 기존 사용자 설정에 자동 연결을 임의로 켜지는 않는다.
+
+관리형 OpenAI 터널은 일반 STDIO와 같은 도구 구현을 쓰되, `mcp/tunnel-stdio.mjs`를 인수 없이 실행한다. 기본은 위의 `planning-readonly` 7개이며, 아래의 이미지 생성·저장 옵션을 명시적으로 저장한 경우에만 `image-create` 11개를 제공한다. 이 선택은 AWIW가 `AWIW_TUNNEL_PROFILE`로 자식 프로세스에 전달한다. 이 자식 프로세스는 `AWIW_TUNNEL_AWIW_URL`로 전달된 HTTP loopback 앱 주소만 사용하고, OpenAI 터널·다른 제공자의 자격증명을 포함한 불필요한 환경 변수를 공통 STDIO 모듈 로드 전에 제거한다. 이 환경 정리는 일반 `mcp/stdio.mjs` 연결에는 적용하지 않는다.
+
+AWIW의 터널 시작·중지·상태 관리는 로컬 공식 클라이언트의 실행을 관리하는 기능이다. OpenAI의 최초 터널 등록, 필요한 계정 권한과 ChatGPT 플러그인 연결을 대신 허용하지 않는다. 터널 실행 키는 공식 `tunnel-client`가 사용하며 AWIW의 조회 도구에 전달할 필요가 없다.
+
+실행 키는 기본적으로 **현재 AWIW 세션의 메모리에만 보관**하고 앱을 종료하면 다시 입력한다. Windows에서 사용자가 기억하기를 선택한 경우에만 현재 Windows 계정의 DPAPI로 보호해 저장하며, 일반 설정·프로파일에는 키 원문을 저장하지 않는다. 저장한 키를 지워도 OpenAI에서 발급한 키 자체가 폐기되지는 않는다. 키의 만료·권한 변경은 OpenAI에서 관리한다.
+
+이미 입력한 키의 보관 방식은 **터널 실행 중에도** ‘이 PC에 연결 키 저장’을 바꾸고 ‘연결 설정 저장’으로 적용한다. 키를 다시 입력하거나 터널을 중지할 필요가 없다. 저장 옵션을 끄면 로컬 암호문만 제거하고 현재 연결과 세션 키는 유지한다. 터널 ID 변경·키 교체·키 제거는 연결 중지 후 진행한다.
+
+**AWIW 시작 시 자동 연결**은 공식 클라이언트와 터널 ID가 준비돼 있고, 키가 이 Windows 계정의 DPAPI로 저장된 경우에만 켤 수 있다. 세션 키를 자동으로 디스크에 저장하지 않는다. 이 옵션도 실행 중인 터널을 끊지 않고 별도로 저장할 수 있으며, 옵션을 끄더라도 현재 연결은 유지한다. 키 저장을 끄거나 키를 제거하면 자동 연결도 꺼진다. 자동 연결은 저장한 설정으로 기존 터널을 실행하는 동작이며 새 터널·키·플러그인을 만들거나 외부 권한을 추가하지 않는다.
+
+복원은 실제 AWIW 서버가 loopback 주소에서 준비된 뒤 실행한다. 생성자나 상태 조회만으로 연결·다운로드를 시작하지 않는다. 설치 파일·저장 키·네트워크·OpenAI의 키 만료나 권한 때문에 연결이 실패해도 AWIW 자체는 계속 실행하며, 설정 화면에서 실패 이유를 확인하고 다시 시작할 수 있다. 이 옵션은 Windows 로그인 시 AWIW 프로그램 자체를 실행시키는 설정과는 별개다.
+
+최초 연결은 다음 순서로 준비한다.
+
+1. [OpenAI Platform의 Tunnels](https://platform.openai.com/settings/organization/tunnels)에서 터널을 만들거나 선택하고 사용할 조직과 ChatGPT 워크스페이스 연결을 확인한다. 터널 생성·수정 권한과 실행 권한은 별도다.
+2. 해당 터널을 읽고 사용할 수 있는 **Tunnels Read + Use** 실행 키를 준비한다. 장기 실행용으로 Admin 키를 사용하지 않는다. 계정의 키 입력·발급과 외부 서비스 동의는 사용자가 처리한다.
+3. AWIW에서 공식 클라이언트를 설치하고 터널 ID와 실행 키를 입력한 뒤 연결 검사와 시작을 진행한다. 별도 PowerShell 창을 유지할 필요가 없다.
+4. [ChatGPT Plugins](https://chatgpt.com/plugins)에서 custom MCP의 연결 방식을 Tunnel로 선택해 같은 ID를 등록하고, 대화에서 실제 조회 도구를 호출한다. 표시 이름은 **AWIW**를 사용하고, 전체 앱 연결의 설명은 [전체 기능 연결 안내](local-mcp-partner-2026-10-19.md)를 따른다. AWIW에서 시작하는 것만으로 이 외부 플러그인 등록이 완료되지는 않는다.
+
+상태는 **앱 응답**, **터널 실행·준비 상태**, **외부 서비스에서 실제 도구 호출 성공**을 구분한다. 로컬 터널이 healthy/ready라고 해서 ChatGPT 플러그인의 등록·권한·실제 호출까지 확인된 것은 아니다. OpenAI 터널을 실행해도 기존 81개나 변경 도구를 자동으로 공개하지 않는다.
+
+#### 선택형 이미지 생성·저장 권한
+
+**ChatGPT 도구 권한 → 이미지 생성·저장 허용**은 기본으로 꺼져 있다. 켜면 기존 조회 7개에 `awiw_image_catalog`, `awiw_image_generate`, `awiw_image_job_get`, `awiw_image_save`를 추가한 **`image-create` 11개**를 제공한다. 화면의 로컬 MCP 복사 설정과 Claude의 조회 전용 연결·OAuth 승인은 바뀌지 않는다.
+
+1. AWIW에서 ChatGPT 터널을 **Stop**한 뒤 이미지 생성·저장 옵션을 선택하고 **연결 설정 저장**을 누른다. 저장한 터널 ID·실행 키·자동 연결 설정은 유지하며 키를 다시 입력할 필요가 없다.
+2. **Start tunnel**로 새 도구 목록을 실행한다. [ChatGPT Plugins](https://chatgpt.com/plugins)의 기존 연결을 열어 **Refresh**하고 도구 11개가 표시되는지 확인한다. 새 대화를 열고 입력창에서 `@`로 해당 플러그인을 선택한다. 도구 변경 후 Refresh와 새 대화가 필요하다는 [OpenAI 공식 연결 안내](https://developers.openai.com/plugins/deploy/connect-chatgpt)를 따른다.
+3. 환경과 `awiw_image_catalog`에서 모델 준비 상태·지원 recipe·기본 설정을 읽고 프롬프트를 작성한다. `awiw_image_generate`로 한 장을 생성하고 `awiw_image_job_get`으로 결과를 확인한 뒤, 사용자가 요청한 `awiw_image_save`로 해당 출력 한 장을 기존 이미지 자산에 저장한다. 생성 완료와 자산 저장은 별도 단계다.
+
+이 권한은 기존 이미지 컴포저의 단일 이미지 생성과 그 결과 저장에만 사용한다. 모델 다운로드·설치, 런타임 실행, 임의 workflow·파일 경로·외부 URL 전달, LoRA·refiner·upscale, 기존 자산 삭제·덮어쓰기와 디렉터 실행은 포함하지 않는다. 필요한 모델이 없으면 준비 상태를 알리며 이 프로파일로 자동 설치하지 않는다. 옵션을 끄려면 같은 중지·저장·시작 절차를 거친 뒤 ChatGPT의 도구 목록도 갱신한다.
+
+생성에는 소문자 UUID 형식의 **`requestId`를 한 번 정해 유지**한다. 응답이 끊기거나 시간 초과로 접수 여부가 불확실하면 원래 ID로 `awiw_image_job_get`부터 조회한다. 상태가 미확정인 동안 새 ID로 재생성하지 않는다. 같은 요청을 다시 전달할 때도 원래 ID와 내용을 유지한다. 저장 응답이 불확실할 때도 같은 ID로 저장 영수증을 먼저 확인한다. 중복 방지는 기존 작업 기록이 보존된 범위에서 제공하며, 오래된 기록이 없다는 이유로 실행되지 않았다고 판단하거나 자동 재생성하지 않는다. MCP 대기 취소가 이미 접수된 Comfy 생성을 취소한다는 뜻은 아니다.
+
+**2026-10-19 실제 이미지 확인:** 사용자가 위 권한의 활성화와 실제 시험을 승인한 뒤, 기존 ChatGPT 연결의 도구를 갱신하고 플러그인을 선택한 새 대화에서 모델·실행 상태·이미지 레시피 조회 → 영문 프롬프트 작성 → FLUX.3 Image Klein INT8로 1024×1024 한 장 생성 → 같은 요청의 완료 확인 → 최종 출력 자산 등록까지 실제 수행했다. 기본값은 16 steps / Euler / Simple / CFG 1 / seed 0이었다. 네이티브 생성은 요청부터 완료까지 약 20.8초, ChatGPT의 처리 표시는 1분 26초였으며 이 PC의 한 번 측정값이다. 임시 미리보기(index 0)는 제외하고 최종 PNG(index 1)만 등록했으며, 자산 화면에서 이미지·원문 프롬프트·샘플링 설정과 Available 상태를 확인했다. 요청 ID는 `a6db7c8f-4d21-4b73-93c8-2f6d51e9a047`, 자산 ID는 `image_2ba53a34-483c-4d80-bb63-2d546237e7c9`이다. 기존 터널 ID·저장 키·자동 시작과 Claude 조회 도구 7개·승인 1건은 유지했다. 관련 검사 142개가 통과했고, 증빙·보존 파일과 자산 ID는 `.development/mcp-image-creation-2026-10-19/`에 기록했다. ChatGPT의 표시 이름은 기존 `AWIW Local Read-only`이며 이름 변경은 하지 않았다. 디렉터와 Claude의 생성 권한은 이번 검증에 포함하지 않았다.
+
+**2026-10-19 자동 연결 확인:** 기존 수동 설정이 자동으로 켜지지 않는 것을 확인한 뒤, 실제 설정 화면에서 **AWIW 시작 시 자동 연결**을 켜고 저장했다. 옵션 저장 직후 터널은 중지 상태였으며, 이후 관리형 AWIW 재시작으로 서버 인스턴스가 바뀐 뒤 기존 터널 ID·저장 키로 `ready`가 됐다. 이 검증에서는 재시작 후 Start 버튼이나 시작 API를 사용하지 않았다. 기존 ChatGPT 웹 플러그인의 `awiw_environments_list` 실제 호출도 환경 2개를 반환했다. 주소·플러그인 재등록, 키 재입력이나 OAuth 재승인은 없었다. 관련 검사 140개가 통과했고, 증빙은 `.development/openai-tunnel-autostart-2026-10-19/`에 보관했다. 새 자동 연결 옵션으로 PC 자체를 다시 재부팅한 검증은 아직 하지 않았다.
+
+### Claude 웹 원격 MCP OAuth 연결
+
+**Settings → AI connections → Web service → Claude web**에서 사용자가 연결 방식을 선택하고 동의해 시작한다. 현재 관리형 실행은 **Windows x64**에서 제공한다. 처음에는 자동으로 시작하지 않으며, Tailscale 방식에서만 사용자가 별도로 자동 시작을 저장할 수 있다. 어느 방식을 골라도 기존 ChatGPT 연결의 터널 ID·실행 키·설정을 공유하거나 변경하지 않는다. Grok web 안내도 같은 원격 연결 owner를 사용하며 서비스 선택만으로 설정·주소·승인을 변경하거나 재연결하지 않는다.
+
+| 연결 방식 | 준비와 주소 | AWIW 재시작 후 |
+| --- | --- | --- |
+| **임시 주소 · Cloudflare Quick Tunnel** | 검증된 공식 `tunnel-client` 배포의 `cloudflared`를 재사용한다. Cloudflare 계정·도메인은 필요 없다. | 새 주소가 발급되고 이전 승인 정보가 폐기된다. Claude에서 새 URL을 등록·승인한다. |
+| **같은 주소 유지 · Tailscale Funnel** | 공식 Tailscale 앱 설치·로그인·이 PC의 HTTPS/Funnel 허용이 필요하다. 별도 도메인 없이 이 기기의 `*.ts.net` 주소를 사용한다. | 기기·tailnet 이름을 유지하면 같은 주소를 사용한다. **이 PC에 외부 서비스 승인 저장**을 켰을 때만 승인 정보를 복원한다. |
+
+이 경로는 AWIW의 화면·REST 포트 전체를 공개하지 않는다. `127.0.0.1`의 별도 임의 포트에 MCP와 OAuth용 listener를 열고, 이 listener만 선택한 터널에 연결한다. 기본 `/mcp`는 위의 **계획용 조회 프로파일 7개**를 유지한다. 이미지 옵션을 켠 경우에만 같은 listener의 `/mcp-image`를 별도로 제공한다. 그 밖에는 인증 방식 검색 metadata와 OAuth 등록·승인 endpoint만 공개한다. 요청과 응답은 선택한 중계 서비스를 거쳐 외부 AI 서비스에 전달된다.
+
+OAuth 프로토콜 처리는 기존 구현인 [`oidc-provider` 9.12.2](https://github.com/panva/node-oidc-provider)를 사용한다. Authorization Code와 PKCE로 외부 클라이언트를 연결하고, 실제 도구 사용 권한은 **로컬 AWIW 화면에서 PC 사용자가 승인한 요청에만** 부여한다. AWIW에 외부 서비스의 계정 비밀번호를 입력하거나 AWIW 회원 계정을 만드는 기능이 아니다. 클라이언트가 제공한 이름만 믿지 말고, 방금 자신이 시작한 요청인지와 callback 주소·권한 범위를 함께 확인한다. Claude의 정확한 callback은 `https://claude.ai/api/mcp/auth_callback`과 `https://claude.com/api/mcp/auth_callback`이다. Grok의 정확한 callback은 아래 안내에 별도로 적었다. 임의 callback URL이나 모든 외부 서비스에 자동 허용하지 않는다. callback을 지원하는 코드가 있다는 사실과 해당 서비스의 실제 도구 호출 검증은 구분한다.
+
+OAuth 실행에는 **Node.js 24 LTS를 권장**한다. 앱의 일반 최소 조건인 `>=24`와 OAuth 라이브러리의 지원 조건은 같지 않다. Node.js 25처럼 LTS가 아닌 버전에서는 `oidc-provider`가 unsupported runtime 경고를 출력하며, 동작 시험이 통과해도 제작자가 지원하는 실행 환경으로 간주하지 않는다. 이 연결 기능은 사용자의 Node 설치나 AWIW 실행 런타임을 자동 교체하지 않는다.
+
+기본 도구 사용 권한은 **`awiw:planning:read`**다. 이미지용 주소에는 별도의 **`awiw:image:create`** 승인이 추가로 필요하다. `offline_access`는 승인받은 동일 권한의 토큰 갱신용 범위이며 새 도구를 허용하지 않는다. OAuth 접근 토큰은 opaque token으로 발급하며, 화면·일반 상태 응답에 원문을 표시하지 않는다. 사용자가 토큰을 복사할 필요도 없다.
+
+**Claude의 선택적 이미지 생성·저장:** 연결을 중지하고 **이미지 생성·저장 허용 → 연결 설정 저장 → 연결 시작** 순서로 적용한다. 기존 조회 주소 `/mcp`·커넥터·OAuth 승인은 유지된다. 새 **이미지 주소 복사**로 `/mcp-image`를 별도 Claude 커넥터에 등록하고, 로컬 AWIW에 표시되는 새 이미지 권한 요청을 직접 승인한다. 이미지 커넥터는 `image-create` 11개(조회 7개 + 이미지 레시피 조회·한 장 생성·작업 확인·해당 결과 자산 등록)를 제공한다. 다운로드·삭제·설정 변경·디렉터 권한은 포함하지 않는다. 설치된 Image Composer 레시피와 위 ChatGPT 이미지 경로의 동일한 생성·저장 구현을 재사용한다.
+
+Claude 계정에서 커스텀 커넥터 개수를 제한할 수 있다. 2026-10-19 시험 계정의 Free 화면은 **1개**만 허용해 기존 조회 연결과 별도 이미지 연결을 동시에 등록하지 못했다. 이런 계정은 사용자가 원할 때 기존 등록을 이미지 주소로 교체해 조회와 이미지 도구 11개를 함께 사용할 수 있다. 현재 Claude 화면에는 URL 편집이 없어 제거·재등록이 필요했으며, 기존 채팅과 AWIW의 조회 승인 기록은 남지만 Claude의 기존 등록·도구별 권한은 유지되지 않는다. AWIW는 이 교체를 자동으로 실행하지 않는다.
+
+토큰은 정확한 resource와 scope에 묶인다. 조회 토큰·준비 검사 키로는 이미지 주소에 접근할 수 없고, 이미지 토큰도 조회 주소의 기존 승인으로 취급하지 않는다. 이전 조회 승인이 토큰 갱신만으로 이미지 권한을 얻지 못한다. 옵션을 끄면 이미지 접근을 차단하지만 저장한 조회·이미지 승인 기록 자체를 삭제하지는 않는다. 재시작 시 저장한 옵션을 복원하며, 유효한 이미지 승인은 옵션을 다시 켰을 때 사용할 수 있다. 옵션의 활성화·OAuth 승인·실제 생성 성공은 각각 따로 확인한다. 이 분리는 [MCP의 resource 및 audience 검증 원칙](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization)을 따른다.
+
+**2026-10-19 실제 Claude 이미지 확인:** 서버 재시작 후 기존 조회 커넥터에서 `awiw_environments_list`가 OAuth 재승인 없이 실제 응답했다. 이후 Free 플랜의 1개 제한 때문에 사용자가 별도로 허용한 제거·재등록으로 **AWIW Images · Tailscale**을 `/mcp-image`에 연결하고 새 이미지 scope를 승인했다. 기존 조회 승인 기록 1건은 남고 이미지 승인 1건이 추가됐다. Claude 새 대화에서 환경·실행 상태·이미지 레시피와 설치 모델 확인 → 영문 프롬프트 작성 → FLUX.3 Image Klein INT8 1024×1024 한 장 생성 → 동일 요청 완료 조회 → 최종 PNG(index 1) 자산 등록까지 수행했다. 실제 생성은 1회이며 요청부터 완료까지 약 13.1초였다(이 PC의 한 번 측정값). 자산에서 Available 상태·이미지·프롬프트·16 steps/Euler/Simple/CFG 1/seed 0을 확인했다. 요청 ID는 `7c3e9a52-4b1d-4f86-9a0e-2d5b8f71c4a3`, 자산 ID는 `image_49e8fa6c-c2b3-4497-9753-f9df68027812`다. ChatGPT 설정과 디렉터 보류는 유지했다. 관련 검사 199개가 통과했으며, 증빙과 파일·자산 보존 manifest는 `.development/claude-mcp-image-2026-10-19/`에 기록했다.
+
+Quick Tunnel 또는 승인 저장을 끈 Tailscale 연결은 등록·승인·토큰을 현재 서버 메모리에만 보관한다. **Stop 또는 AWIW 서버 종료 시 폐기**하므로 다시 승인해야 한다. Tailscale에서 **이 PC에 외부 서비스 승인 저장**을 명시적으로 켜면 OAuth 등록·승인·유효한 토큰과 서버 식별 정보를 현재 Windows 계정의 DPAPI로 보호한 암호문으로 저장한다. OpenAI 실행 키 저장과는 별도다. 저장한 정보는 같은 HTTPS issuer에만 복원하며, 손상되거나 다른 주소의 정보라면 조용히 덮어쓰지 않고 복원을 거부한다.
+
+저장은 무기한 승인이 아니다. 접근 토큰은 짧게 만료되며, 승인·갱신 토큰은 **최초 승인부터 최대 30일**이다. 토큰을 갱신해도 이 절대 한도가 늘어나지 않으며, 만료 후에는 Claude에서 로그인·승인을 다시 진행한다. 연결을 중지하면 저장 여부와 관계없이 MCP listener부터 닫아 현재 도구 접근을 차단한다. 저장을 켠 경우에만 다음 시작에 유효한 승인을 복원한다.
+
+연결 준비는 다음 세 단계로 표시한다. 주소가 출력되거나 터널 프로세스가 실행된 것만으로 준비 완료라고 판단하지 않는다.
+
+| 단계 | 확인하는 내용 | 기본 대기 한도 |
+| --- | --- | --- |
+| 터널 연결 | Quick Tunnel의 edge 등록 또는 Tailscale Funnel의 공개 HTTPS 준비 안내를 확인 | 60초 |
+| DNS 준비 | 현재 PC의 DNS 조회에서 선택한 공개 hostname의 IP 주소가 확인되는지 검사 | 300초 |
+| HTTPS 응답 | 외부 HTTPS `/mcp`에 인증된 `tools/list`를 요청해 정확한 조회 도구 7개가 반환되는지 검사 | 60초 |
+
+위의 **터널·DNS·HTTPS 확인에는 합계 최대 420초(7분)의 대기 한도**를 둔다. 런타임 파일 검증이나 로컬 listener 준비 같은 사전 작업까지 포함해 Start 요청 전체가 반드시 420초 안에 끝난다는 뜻은 아니다. 매번 한도만큼 기다리는 기능이 아니라 준비된 즉시 다음 단계로 넘어간다. DNS가 일시적으로 확인되지 않으면 해당 단계의 남은 시간 안에서 다시 조회하며, HTTPS 확인 중 DNS 오류가 발생해도 기존 대기 한도를 새로 늘리지 않는다. 기다리는 중에도 **Stop**을 사용할 수 있다. 확인 단계의 제한 시간을 넘기면 실패한 단계와 이유를 표시하고 해당 연결을 중지한다. 이 시간은 외부 DNS 게시나 캐시 갱신이 반드시 끝난다는 보장이 아니다.
+
+현재 관리형 Quick Tunnel은 [Cloudflare가 안내하는 HTTP/2 전송](https://developers.cloudflare.com/tunnel/troubleshooting/)을 명시해 사용한다. Cloudflare 연결 등록 뒤 DNS 확인을 시작하지만, **edge 연결·현재 PC의 DNS 응답·HTTPS MCP 응답은 각각 별도 증거**다. DNS 단계 실패만으로 Cloudflare 전체 장애를 단정하거나 OAuth 실패로 분류하지 않는다. HTTPS 준비 완료 역시 OAuth 승인이나 Claude의 실제 도구 호출 성공을 뜻하지 않는다.
+
+Claude에서 확인할 순서는 다음과 같다.
+
+1. AWIW에서 연결 방식을 선택하고 **연결 설정 저장**으로 적용한다. Quick Tunnel은 공용 런타임을 준비하고, Tailscale은 아래의 최초 설정을 마친다. 조회 도구 7개 연결에 동의한 뒤 **Start connection**을 누른다. **터널 연결 → DNS 준비 → HTTPS 응답**의 확인 상태를 보고 **HTTPS connection confirmed**가 될 때까지 기다린다. 실패하면 표시된 단계와 이유를 먼저 확인한다.
+2. [Claude 커넥터 설정](https://claude.ai/customize/connectors)에서 표시된 HTTPS `/mcp` 주소를 [커스텀 커넥터로 추가](https://claude.com/docs/connectors/custom/add-unlisted)한다. 인증 방식을 선택하는 화면이 나오면 **OAuth / Sign in**을 선택한다. 이전의 No sign-in + 수동 Authorization 헤더 복사 방식은 사용하지 않는다.
+3. OAuth 페이지를 열어 둔 채 로컬 AWIW 화면으로 돌아온다. **OAuth 연결 승인 요청**에서 방금 시작한 요청의 callback 주소와 조회 권한을 확인한 뒤 승인하거나 거부한다. 이후 OAuth 페이지와 Claude로 돌아가 연결을 마친다. [Claude 공식 인증 안내](https://claude.com/docs/connectors/building/authentication)를 함께 참고한다.
+4. Claude에서 도구 7개가 표시되는지 확인하고 `awiw_environments_list` 같은 조회를 실제로 호출한다. **HTTPS 준비·OAuth 승인·Claude 실제 도구 호출 성공은 별도 확인**이다. AWIW의 HTTPS 확인은 인증된 `tools/list`와 정확한 도구 7개를 확인하는 단계이며, 그것만으로 Claude 계정 연결이나 실제 호출을 완료했다고 표시하지 않는다.
+5. 사용 후에는 AWIW에서 **Stop**을 누른다. Quick Tunnel은 다음 시작에 새 URL을 등록·승인해야 한다. Tailscale은 주소를 유지하며, 승인 저장을 켰다면 유효한 기존 승인을 복원한다. **저장한 외부 서비스 승인 모두 해제**는 중지 후 공유 저장소의 모든 원격 서비스 승인을 해제하므로 Claude 하나의 해제로 취급하지 않는다.
+
+### Grok 웹 연결 안내
+
+**2026-10-20 확인 결과:** Grok의 전체 앱 OAuth·정확한 `/mcp-image` 등록과 자연어 요청을 통한 실제 Comfy 실행 상태 조회를 확인했다. 새로고침과 커넥터 화면 재접속 후에도 등록이 유지되고 `@` 목록에 AWIW가 표시됐다. 새 Expert 대화에서 `@AWIW`를 선택해 조회했으며 서버의 `provider=grok` 호출 기록과 결과를 대조했다. 앞선 실패·대기 화면과 첫 등록 소실의 정확한 원인은 미확정이다. 스키마 거절·Grok 결함이나 사용자의 수동 조작이 해결 원인이었다고 단정하지 않는다. Fast 모드 시도는 등록이 안정되기 전이었으므로 Fast 지원 여부도 이 결과로 판단하지 않는다.
+
+**Settings → AI connections → Web service → Grok web**을 선택한다. Claude와 같은 `/api/ai-connections/remote` owner를 사용하며 Quick Tunnel 또는 Tailscale Funnel, 공개 주소, 도구 권한, 암호화한 승인 저장소를 공유한다. 이미 Claude용 HTTPS 연결이 준비돼 있다면 Grok 때문에 새 터널을 만들거나 기존 연결을 중지하지 않는다. ChatGPT의 공식 터널·저장 키·자동 연결은 별도로 유지한다. Quick Tunnel의 주소 변경과 Tailscale의 주소·저장 승인 복원 조건은 위와 같다.
+
+1. 공유 연결의 **HTTPS 연결 확인됨** 상태와 저장한 도구 권한을 확인한다. 이번 Grok 전체 앱 시험은 **AWIW 전체 기능 사용**이 선택된 Partner 주소 `/mcp-image`를 사용한다. `/mcp`의 계획용 조회 7개 프로파일은 유지되지만, 이 설정에서 Grok의 조회 전용 연결까지 검증한 것은 아니다.
+2. [Grok Connectors](https://grok.com/connectors)의 사용자 지정 연결 화면에서 **Name**과 **Server URL**을 입력하고 **Add Connector**를 누른다. 실제 확인한 폼에는 별도 OAuth 인증 선택 항목이 없으며 OAuth 팝업이 자동으로 열린다. 같은 URL의 기존 연결이 있으면 불필요한 중복 등록을 피한다. [Grok 공식 안내](https://docs.x.ai/grok/connectors)를 참고한다.
+3. OAuth 페이지를 열어둔 채 AWIW의 **OAuth 연결 승인 요청**으로 돌아온다. Grok의 실제 callback은 `https://grok.com/connectors-oauth-exchange-code/`이며 코드에서는 `https://console.x.ai/connectors-oauth-exchange-code/`도 정확한 허용 목록으로 지원한다. hostname·경로·마지막 `/`까지 확인하며 비슷한 임의 주소를 허용하지 않는다. 전체 앱 연결을 요청했다면 `/mcp-image` 자원과 `awiw:planning:read awiw:app:use` 권한을 확인한 뒤 해당 요청만 승인한다. 조회 권한만 표시되면 전체 앱 승인이 완료됐다고 간주하지 않는다.
+4. Grok으로 돌아가 도구 목록을 확인하고 새 대화의 `@` 목록에서 **AWIW**를 선택한 뒤, 자산이나 모델 준비 상태 등 변경 없는 조회를 요청한다. 실제 확인은 Expert 모드에서 수행했으며 다른 모드의 지원 여부를 단정하지 않는다. 전체 앱 연결은 기능 검색·입력 형식 확인·조회·일반 작업·보호 작업의 진입 도구 5개와 미디어 표시·UI 전용 읽기 도구 2개를 합친 **등록 목록 7개**를 사용한다. 이는 기능을 7개로 제한하는 권한이 아니다. 전체 기능 수는 현재 factory에서 계산하며 `awiw_app_discover`로 검색한다. 조회 전용 연결의 **네이티브 조회 도구 7개**와도 구분한다. 이 등록 목록만으로 Grok의 미디어 표시나 이미지·영상 생성까지 검증됐다는 뜻은 아니다.
+
+Grok의 실제 DCR 요청은 `scope`를 생략하고 서버의 등록 기본값을 사용했다. 과거의 조회 전용 기본값 때문에 전체 앱 `/mcp-image` 요청이 `invalid_scope`로 거절되어, 생략한 경우에만 현재 지원·요청 가능한 범위를 기본값으로 사용하도록 수정했다. 명시한 `metadata.scope`, 기존 grant·토큰은 그대로 유지하며 소유자의 정확한 OAuth 동의는 여전히 필요하다. 전체 앱 기본 scope를 조회 전용 `/mcp` 자원에 그대로 보내면 자원·권한 불일치로 거절하는 것이 맞다. 이 거절을 피하려고 조회 자원의 권한을 넓히거나 Grok 조회 전용 모드까지 성공했다고 표시하지 않는다.
+
+화면의 승인 수는 Claude·Grok 등 **외부 서비스 전체 합계**다. 기존 Claude 승인이 있다는 이유로 Grok도 승인됐다고 판단하지 않는다. 서비스마다 자체 OAuth 등록·승인이 필요하며, 연결 설정 저장이나 안내 전환은 자동 승인이 아니다. 공유 연결을 중지하면 두 서비스의 접근이 함께 멈추고, **저장한 외부 서비스 승인 모두 해제**는 공유한 모든 원격 승인을 해제한다. 기본 설정·주소·과거 승인·ChatGPT 연결을 새 서비스 추가 과정에서 임의로 초기화하지 않는다.
+
+Gemini 웹 연결은 보류 상태이며 현재 Web service 선택에는 넣지 않았다. 기존 **Gemini CLI**의 로컬 stdio 설정은 그대로다. Gemini CLI 지원이나 OAuth callback 준비 코드를 Gemini 웹 서비스의 검증 완료로 해석하지 않는다.
+
+**실제 조회 증빙:** [새 Grok Expert 대화](https://grok.com/c/8760dbf0-d212-4e42-884b-4ee9315ecdce)에서 “내장 Comfy가 켜져 있는지 확인해줘. 생성이나 설정 변경 없이 상태만 알려줘.”를 요청했다. UI 처리는 36초였고 AWIW built-in ComfyUI의 Running·Ready, PID 46556, MyComfyUI 프리셋, 시작 03:33:50 UTC·준비 03:34:00 UTC와 오류 없음을 답했다. 서버에서는 Grok의 `awiw_app_discover`·`awiw_app_describe`·`awiw_app_read`에 해당하는 실제 `tools/call` HTTP 200과 오류 없음이 기록됐으며, 완료 후 03:46:31 UTC의 누적 호출 수는 10건이었다(`connections-after.json`). 화면 증빙은 `.development/runs/grok-mcp-connection-2026-10-20/grok-runtime-read-success.png`에 보관한다. 이 수치는 한 번의 로컬 상태 조회이며 전체 기능 검증 수가 아니다. 기존 ChatGPT·Claude 설정은 전후 대조에서 유지됐으며, 이번 Grok 시험에서는 생성·저장·미디어 표시·AWIW 재시작 복원은 수행하지 않았다.
+
+### 임시 주소의 유지 범위와 고정 주소 선택
+
+[Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)은 Cloudflare 계정이나 도메인 없이 임시 주소를 제공하지만 고정 주소나 서비스 가용성을 보장하지 않으며 SSE를 지원하지 않는다. 따라서 이 MCP는 **POST 요청에 JSON 응답**을 사용하고 GET SSE·스트리밍 구독을 제공하지 않는다.
+
+연결은 브라우저 탭이 아니라 **실행 중인 AWIW 서버가 소유**한다. AWIW 서버와 현재 연결을 계속 실행하면 브라우저를 모두 닫아도 같은 URL을 유지한다. **Quick Tunnel은** 연결 중지나 AWIW 재시작 후 기존 URL을 복구할 수 없다. URL이 바뀌면 OAuth issuer·MCP resource도 달라지므로 이전 클라이언트 등록·승인·토큰을 새 주소로 옮겼다고 간주하지 않는다. Claude의 기존 등록을 새 URL로 다시 등록하고 승인해야 한다. OAuth를 붙인 것 자체가 고정 주소 문제를 해결한 것은 아니다.
+
+재시작 뒤에도 같은 HTTPS 주소를 쓰려면 사용자가 소유하거나 선택한 외부 연결이 필요하다.
+
+| 선택 | 필요한 준비 | 주소와 주의점 |
+| --- | --- | --- |
+| [Cloudflare named tunnel](https://developers.cloudflare.com/tunnel/get-started/) | Cloudflare 계정과 Cloudflare에 등록된 도메인 | 지정한 hostname을 유지한다. 현재 공용 실행 파일을 재사용할 수 있지만 계정·도메인 설정과 실행 자격증명이 별도로 필요하다. |
+| [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) | Tailscale 계정, 클라이언트 설치·로그인, Funnel 허용 | 자체 도메인 없이 기기 이름 기반 `*.ts.net` HTTPS 주소를 사용한다. 기기·tailnet 이름이나 등록을 바꾸면 주소도 바뀔 수 있다. |
+| [ngrok dev domain](https://ngrok.com/docs/gateway/domains) | ngrok 계정, agent 설치와 authtoken | 무료 계정에도 고정 dev domain을 제공한다. [무료 범위와 브라우저 경고](https://ngrok.com/docs/pricing-limits/free-plan-limits)가 있으며 OAuth 승인 페이지에서 최초 방문 경고가 나타날 수 있다. |
+
+현재 AWIW가 실행을 관리하는 방식은 **Quick Tunnel과 Tailscale Funnel**이다. 이 표의 Cloudflare named tunnel과 ngrok는 대안 정보이며 AWIW에 해당 연결 기능이 구현됐다는 뜻은 아니다. 외부 계정 생성·로그인·공개 허용은 사용자가 처리한다. 기존 OpenAI Secure MCP Tunnel은 OpenAI 제품의 전용 연결 경로이므로 Claude용 일반 공개 주소로 재사용하지 않는다.
+
+### Tailscale 최초 설정과 재시작 확인 절차
+
+화면 위의 **다음 단계** 카드는 현재 설치·로그인·연결 준비·승인 상태에 따라 필요한 행동과 해당 위치를 안내한다. 로그인 감지와 상태 확인만 자동이며, 외부 공개 연결 시작과 새 OAuth 승인은 사용자가 직접 선택한다.
+
+1. AWIW에서 **같은 주소 유지 · Tailscale Funnel**을 선택하고, [공식 Windows Tailscale 앱](https://tailscale.com/download)을 설치한다. 작업 표시줄의 숨겨진 아이콘(∧)에서 Tailscale 앱을 열어 로그인한다. 이 AWIW 화면이 표시되는 동안 설치·로그인·주소 상태를 처음에는 5초 간격으로 확인하고, 오래 기다리면 최대 30초 간격으로 늦춘다. 숨긴 화면에서는 조회를 쉬고 다시 돌아오면 즉시 확인하므로, 수동 새로고침 없이 **로그인됨 · PC 주소 확인됨**과 현재 기기의 `*.ts.net` 주소를 불러온다. AWIW는 공식 설치 위치의 CLI에서 현재 기기 주소만 읽으며 Tailscale API 키 입력을 요구하지 않는다. 사용자·다른 기기 목록·IP 주소·로그인용 AuthURL은 표시하지 않으며, Claude를 사용자의 tailnet에 가입시킬 필요는 없다.
+2. AWIW에서 **같은 주소 유지 · Tailscale Funnel**을 선택한다. 재시작 후 승인도 복원하려면 **이 PC에 외부 서비스 승인 저장**을 켜고 **연결 설정 저장**을 누른다. 이 동작은 연결을 시작하거나 새 Claude 요청을 승인하지 않는다.
+3. 조회 도구 7개 외부 연결에 동의하고 **Start connection**을 누른다. 첫 실행에 HTTPS/Funnel 허용이 필요하면 AWIW가 해당 시도를 중지하고 **이 PC의 HTTPS / Funnel 허용** 링크를 표시한다. 공식 Tailscale 페이지에서 사용자가 허용한 뒤 AWIW에서 다시 시작한다. 이 외부 서비스 허용과 AWIW의 Claude OAuth 승인은 별개다.
+4. AWIW는 **전용 MCP listener**를 대상으로 foreground Funnel 한 개를 실행한다. 사용자가 이미 Tailscale의 443 포트를 다른 공유에 쓰고 있으면 덮어쓰지 않고 시작을 거부한다. 전역 `reset`이나 다른 공유를 끄는 명령을 사용하지 않는다. **Stop**과 정상적인 AWIW 종료는 AWIW가 실행한 해당 프로세스만 종료한다. Tailscale의 `--bg` 공유를 영구 등록하는 구현은 아니다.
+5. HTTPS 준비가 확인되면 **주소 복사**와 **Claude 커넥터 열기**를 사용해 `/mcp` 주소를 사용자 지정 커넥터에 등록한다. OAuth / Sign in에서는 **지금 로그인 + 자동으로 등록(DCR)** 을 선택하고 연결한다. OAuth 페이지를 열어둔 채 AWIW로 돌아와 해당 요청의 돌아갈 주소·권한을 확인하고 직접 승인한 다음, Claude에서 연결을 완료하고 실제 조회를 확인한다. 같은 주소의 기존 커넥터나 저장한 승인이 있으면 재사용하며, 중지·재시작했다는 이유만으로 중복 등록하거나 승인을 해제하지 않는다. **Stop → Start** 후 같은 주소인지, Claude 재등록 없이 실제 조회가 되는지 확인한다. 이어서 AWIW를 정상 재시작하고 같은 검사를 반복한다. 저장한 승인 복원과 실제 Claude 호출 성공은 각각 확인해야 하며, 단위 검사나 HTTPS 준비만으로 성공을 기록하지 않는다.
+6. 필요하면 연결을 중지한 상태에서 **AWIW 시작 시 연결**을 켜고 설정을 저장한다. 이 옵션은 Tailscale과 승인 저장을 선택했을 때만 사용할 수 있다. 다음 AWIW 서버 시작 시 저장한 방식으로 공개 연결을 준비하며, 외부 AI의 새 승인 요청은 자동으로 허용하지 않는다. PC가 켜져 있는 것만으로 AWIW가 자동 실행되는 기능은 아니다. PC 재부팅 후에는 AWIW와 Tailscale이 모두 실행되고 로그인·네트워크가 준비돼 있어야 한다.
+
+**Stop**은 현재 접근을 일시 중지한다. 승인 저장을 켰다면 암호화된 기존 승인 정보는 유지한다. **저장한 외부 서비스 승인 모두 해제**는 중지 상태에서 이 PC의 공유 저장소에 있는 등록·승인·토큰을 모두 제거하므로 Claude·Grok 등 각 서비스에서 다시 승인해야 한다. 외부 서비스의 커넥터 목록 자체를 삭제하거나 Tailscale 계정을 로그아웃하지는 않는다. **이 PC에 외부 서비스 승인 저장**을 끄고 설정을 저장하는 것은 기존 암호문을 삭제하는 동작이 아니므로, 남은 저장 정보까지 지우려면 승인 해제를 별도로 사용한다.
+
+Tailscale 기기·tailnet 이름이나 등록을 바꾸면 주소가 달라질 수 있다. 이 경우 기존 OAuth 정보를 새 issuer에 자동으로 옮기지 않는다. 기기 로그인 만료·공유 허용 취소·네트워크 장애가 있으면 주소가 같아도 연결되지 않을 수 있다. 현재 PC의 DNS와 HTTPS 확인은 외부 Claude 서버에서의 접속 증명이 아니므로 실제 도구 조회를 마지막 단계로 확인한다.
+
+### Tailscale 연결·AWIW 재시작의 실제 확인 기록
+
+**2026-10-19:** 공식 Windows Tailscale **1.104.1** 설치·로그인을 마치고, 사용자가 이 PC의 HTTPS/Funnel 허용을 승인했다. AWIW에서 기기별 `https://<기기>.<tailnet>.ts.net/mcp` 주소로 연결했으며, Claude 웹의 **AWIW Local · Tailscale** 커넥터에서 DCR과 `offline_access`를 포함한 OAuth 요청을 로컬 AWIW 화면에서 승인했다. Claude에 조회 도구 **7개**가 표시됐고, `awiw_environments_list` 실제 응답 원문에서 환경 2개를 확인했다.
+
+이후 관리형 AWIW 서버를 정상 재시작해 **서버 인스턴스가 바뀐 것**을 확인했다. 저장한 자동 시작 설정으로 동일한 URL을 다시 준비했고, Windows DPAPI로 저장한 OAuth 승인 1건을 복원했다. **Claude 커넥터 재등록이나 OAuth 재승인 없이** 새 환경 목록 조회가 성공했다. 응답의 확인 시각도 최초 호출의 `2026-10-19T09:30:03.007Z`에서 재시작 후 `2026-10-19T09:37:18.599Z`로 갱신돼, 이전 응답을 다시 표시한 것이 아님을 확인했다. 같은 재시작 후 기존 ChatGPT 웹에서도 실제 환경 목록 조회가 다시 성공했다.
+
+최초 Funnel HTTPS 준비는 약 **35.5초**, 이 실행의 AWIW 재시작 후 준비는 약 **0.6초**였다. 해당 실행의 참고값이며 다른 PC·네트워크에서의 준비 시간을 보장하지 않는다. 공개 주소에서 인증 없는 MCP 요청은 **401**, AWIW 내부 `/api/app/runtime` 요청은 **404**, 인증 검색용 metadata는 **200**을 확인했다. 관련 검사 **178개**가 통과했다. 증빙은 `.development/tailscale-claude-persistent-2026-10-19/`에 보관했다.
+
+이 기록은 **AWIW 서버 재시작** 검증이다. PC를 실제로 재부팅하거나 30일 동안 연속 운용한 검증은 하지 않았다. 승인 저장의 최대 수명과 외부 서비스의 로그인·네트워크 조건은 위의 제한을 따른다.
+
+### 실제 PC 재부팅 후 확인 기록
+
+**2026-10-19:** 사용자가 PC를 재부팅한 뒤 기존 AWIW 실행기로 서버를 시작했다. Windows 부팅 시각은 한국시간 **18:43:59**, 새 AWIW 서버 인스턴스는 `bc9cd8fa-7542-4ba6-9b77-253b8e4473cf`였다. Tailscale 서비스·로그인이 유지됐고, 기존 고정 주소와 Windows DPAPI로 저장한 OAuth 승인 1건이 자동 복원됐다. 이 실행의 HTTPS 준비는 약 **1.45초**였다.
+
+Claude 웹의 기존 **AWIW Local · Tailscale** 커넥터와 ChatGPT 웹의 기존 **AWIW Local Read-only** 연결에서 각각 `awiw_environments_list`를 실제 호출해 환경 2개의 응답을 확인했다. **주소·커넥터 재등록, OAuth 재승인, 키 재입력은 하지 않았다.** Claude의 기존 개별 도구 권한 설정에 따라 조회 1회의 ‘한 번만 허용’은 눌렀으며, 이는 OAuth 재승인과 구분한다.
+
+이 재부팅 검증 시점에는 ChatGPT 터널의 자동 시작이 아직 구현되지 않았으므로, AWIW 시작 후 기존 `openai/start`를 실행해 저장된 터널 ID·키로 다시 연결했다. 따라서 이 기록은 두 연결의 자동 시작이 아니라, **Claude 자동 복원과 ChatGPT 기존 설정으로의 재실행**을 검증한 것이다. 이후 추가한 ChatGPT 자동 연결 옵션은 위의 별도 검증 기록을 따른다. 두 응답의 Comfy 환경 상태는 `unchecked`, `checkedAt:null`이었다. 이는 재부팅 후 환경 연결 확인을 아직 실행하지 않은 조회 결과이며 MCP 호출 실패를 뜻하지 않는다. 증빙은 `.development/mcp-reboot-verification-2026-10-19/`에 보관했다. 30일 연속 운용 검증은 여전히 수행하지 않았다.
+
+### OAuth 임시 연결의 실제 확인 기록
+
+**2026-10-19:** AWIW 관리형 Quick Tunnel에서 터널 연결 등록 → 현재 PC DNS 조회 → 인증된 HTTPS `tools/list` 확인을 순서대로 통과했다. 이 실행의 준비 시간은 약 18초였으며 다른 실행의 DNS 준비 시간을 보장하는 값은 아니다. Claude 웹에서 **지금 로그인 + 자동으로 등록(DCR)** 으로 커스텀 커넥터를 추가하고, 로컬 AWIW에 표시된 Claude callback과 조회 범위를 사용자가 승인한 뒤 OAuth 연결을 마쳤다. Claude에는 읽기 전용 도구 7개가 표시됐으며, 새 채팅에서 `awiw_environments_list`를 1회 허용해 실제 응답 원문의 환경 2개와 연결 상태를 확인했다. 같은 적용 후 기존 ChatGPT 웹에서도 환경 목록 실제 조회가 성공했다.
+
+이 기록은 해당 계정·임시 주소에서의 실제 확인이며 영구 주소나 모든 네트워크의 가용성 보장을 뜻하지 않는다. 증빙은 `.development/remote-staged-readiness-2026-10-19/`에 보관했다. 임시 연결을 중지하거나 AWIW를 재시작하면 새 URL 등록과 OAuth 승인이 다시 필요하다.
+
+### 이전 헤더 방식의 시험 기록
+
+**2026-10-19, OAuth 적용 전 시험:** 공개 HTTPS 주소에 전용 Bearer 키로 인증된 `tools/list`를 호출해 정확한 도구 7개를 확인했다. 그러나 로그인한 Claude 계정의 커넥터 등록 2단계에서 **No sign-in → 고급 설정**을 열어도 전송 방식 선택만 있었고 Request headers는 제공되지 않았다. 키 입력과 최종 등록은 진행하지 않았으며 임시 연결을 중지해 키와 listener를 폐기했다. 이 기록은 **이전 헤더 방식의 Claude 등록·실제 호출이 미완료였다는 증빙**이며, 위 OAuth 방식의 실제 Claude 호출을 검증했다는 뜻이 아니다. 기존 ChatGPT 공식 터널과 로컬 MCP는 별도 경로로 유지한다.
+
+## 변경 권한은 필요한 것만 선택하기
+
+기본 81개 도구는 조회·검사 범위다. 일부 명시적 조회는 Civitai·Registry 또는 등록된 Comfy에 접속하므로, 기본 연결이 항상 오프라인이라는 뜻은 아니다. 변경 도구는 아래 플래그를 클라이언트의 `args`에 추가하고 MCP 연결을 다시 시작해야 등록된다. 권한은 서로 독립적이며 하나를 켜도 나머지를 켜지 않는다.
+
+| 플래그 | 추가로 허용하는 범위 |
+| --- | --- |
+| `--allow-workflow-write` | 저장된 Comfy 워크플로 생성·수정 |
+| `--allow-execution` | 워크플로 제출, 정확한 AWIW 소유 생성 작업 취소 |
+| `--allow-task-control` | 현재 가능한 Tasks 일시정지·재개·취소·재시도와 완료 숨기기 |
+| `--allow-runtime-control` | 저장 프리셋 실행, 정확한 AWIW 소유 Comfy 세션 중지·재시작 |
+| `--allow-settings-write` | 서버 공통 설정 변경, 명시적인 Civitai 연결 확인 |
+| `--allow-model-downloads` | Model Hub 파일 검토·다운로드 시작·해당 다운로드 취소 |
+| `--allow-civitai-downloads` | Civitai 모델 파일 검토·다운로드 시작·해당 다운로드 취소 |
+| `--allow-curate-write` | 저장 피드 편집, 컬렉션 등록·새로고침·등록 해제 |
+| `--allow-studio-write` | 로컬 Studio 초안·이미지·첨부·템플릿 편집, 초안 가져오기 |
+| `--allow-studio-submit` | 검토한 내용을 Civitai **미공개 초안**으로 전송, 불확실한 전송 상태 복구 |
+| `--allow-updates-refresh` | Civitai 소식 피드·아티클 캐시 새로고침 |
+| `--allow-source-sync` | 이미 등록한 모델 폴더의 자동 메타데이터 동기화 동의 변경 |
+| `--allow-comfy-update-check` | 공식 원격 버전·Git 메타데이터를 통한 Comfy 업데이트 확인 |
+| `--allow-comfy-maintenance` | 검토한 Comfy·노드 설치/업데이트·유지보수 적용과 해당 작업 취소 |
+| `--allow-launcher-presets` | 명명된 Launcher 설정 저장·선택·기본값 지정·삭제 |
+| `--allow-comfy-environments` | 등록 환경 연결 확인·부분 수정·제거, 로컬 설치 검토·등록 |
+| `--allow-comfy-node-pack` | 동봉 AWIW 노드 팩의 누락 설치·업데이트 검토·적용 |
+| `--allow-console-records` | 종료된 Console 세션 기록 제거·복원, 저장 명령 기록 삭제 |
+| `--allow-comfy-diagnostics` | 고정 Python·의존성·패키지·Torch 진단 실행·해당 작업 취소 |
+| `--allow-studio-refresh` | Studio의 원격 카테고리 목록 새로고침 |
+| `--allow-curate-queries` | 별도 Curate 조회 작업 시작·해당 작업 취소, 이미지 리소스 정보 보강 |
+
+이 목록의 155개는 모든 권한을 허용했을 때의 등록 수다. 권장 연결 설정으로 모든 플래그를 붙이라는 뜻은 아니다. 임의 셸 실행·명령 입력·파일 경로 열기·임의 HTTP proxy 권한은 제공하지 않는다. 각 작업의 검토 영수증·revision·requestId·소유권 제한은 플래그와 별도로 적용된다.
+
+클라이언트의 대기 취소나 시간 초과가 이미 접수된 생성·다운로드·설치·전송을 되돌리지는 않는다. 각 도구가 반환한 원래 ID로 상태를 먼저 조회한다. 응답을 못 받았다는 이유만으로 새 ID나 새 검토를 만들어 반복하지 않는다.
+
+## Model Hub: 파일 준비와 앱 실행 준비 구분
+
+`awiw_model_hub_list`와 `awiw_model_hub_bundle_get`은 기존 Model Hub에서 읽은 두 가지 상태를 구분해 전달한다.
+
+| 필드 | 의미 |
+| --- | --- |
+| `purposes` | 묶음의 용도 목록. 이미지·영상·음악·음성 등이며 체크포인트·LoRA 같은 모델 종류와 별도다. |
+| `availabilityStatus`, `availability` | **선택한 Comfy 환경**의 공식 배포 파일 확인 상태와 필수 구성요소의 누락·확인 수. |
+| `runtimeAvailability` | 해당 정보가 있는 Voice 묶음의 **앱 전체 실행 준비 상태**. `scope`는 `application`이며 모든 묶음에 있다고 가정하지 않는다. |
+| `runtimeAvailability.ready` | 현재 앱이 해당 모델과 실행 환경을 함께 사용할 준비가 됐는지. `modelReady`와 `runtimeReady`를 별도로 제공한다. |
+| `runtimeAvailability.inSelectedEnvironment` | 앱에서 사용하는 모델이 현재 선택한 Comfy 환경의 모델 경로에 포함되는지. |
+| `runtimeAvailability.verification` | 앱의 준비 상태 근거. `compatible-layout`은 필요한 파일 구성이 맞는다는 뜻이며 공식 파일 SHA 검증이나 실제 생성 완료를 대신하지 않는다. |
+
+예를 들어 선택한 Comfy에는 Qwen TTS 파일이 없어 `availabilityStatus`가 `missing`이어도, 다른 등록 위치의 완전한 모델을 앱 전체에서 사용해 `runtimeAvailability.ready`는 `true`일 수 있다. 두 사실을 합쳐 하나를 지우거나, 선택 환경의 `missing`만 보고 음성 생성이 불가능하다고 판단하지 않는다. 이 요약에는 모델·Python의 실제 로컬 경로나 API 키가 포함되지 않는다.
+
+파일 확인·준비 상태는 VRAM 적합성, 실용적인 속도, 생성 성공이나 품질 검증을 보장하지 않는다. 런타임이 실제로 실행 중인지도 별도로 조회한다.
+
+## 제공 범위와 아직 제공하지 않는 범위
+
+현재 MCP는 Comfy 환경·노드·워크플로·AWIW 소유 작업, Launcher·유지보수·Model Hub, Tasks·Settings, Civitai·Curate·Collections·Studio·Updates의 명명된 작업을 제공한다. [기능별 범위와 제한](mcp-coverage-checklist-2026-10-02.md)을 함께 확인한다.
+
+Composer·Assets의 현재 연결은 [Partner 연결 범위와 실제 검증 기록](local-mcp-partner-2026-10-19.md)을 기준으로 확인한다. `app-use` 권한에는 이미지·영상·음악·Voice 생성/저장, 저장 작업과 자산 조회·재사용 등이 연결돼 있다. 도구 등록·준비 상태 조회와 실제 생성·저장·재사용 성공은 구분한다. 브라우저에서 픽셀을 렌더링하는 크롭·색보정 등의 기능을 서버 저장 API 호출만으로 재현했다고 보지 않는다. 삭제·설치·외부 업로드 등은 기존 실행 승인을 거치며, Director / 실험실의 Film·Music Video·Radio Drama 자동 제작 개발은 계속 보류 상태다.
+
+AWIW의 내부 HTTP API는 앱과 MCP가 공유하는 구현 경로다. 모든 내부 endpoint를 외부용 안정 API로 보장하거나 자유로운 원격 접속을 허용하지 않는다. MCP는 고정된 도구와 입력만 받아 해당 기존 서비스로 전달한다.
+
+## 구현 근거와 과거 기록
+
+- 등록 도구·기본 범위: [`mcp/tools.mjs`](../mcp/tools.mjs), 서버 버전: [`mcp/server.mjs`](../mcp/server.mjs).
+- 권한 플래그·옵션: [`mcp/scopes.mjs`](../mcp/scopes.mjs), [`mcp/cli.mjs`](../mcp/cli.mjs).
+- 계획용 프로파일·고정 터널 진입점: [`mcp/profiles.mjs`](../mcp/profiles.mjs), [`mcp/tunnel-stdio.mjs`](../mcp/tunnel-stdio.mjs).
+- 원격 MCP 미리보기의 listener·JSON 전송: [`backend/remote-ai-connections.mjs`](../backend/remote-ai-connections.mjs), [`mcp/remote-http.mjs`](../mcp/remote-http.mjs), Tailscale 실행·상태: [`backend/tailscale-funnel.mjs`](../backend/tailscale-funnel.mjs), OAuth: [`backend/remote-mcp-oauth.mjs`](../backend/remote-mcp-oauth.mjs), 보호된 승인 저장: [`backend/remote-mcp-oauth-storage.mjs`](../backend/remote-mcp-oauth-storage.mjs), 설정 화면: [`src/remote-ai-connection-settings.js`](../src/remote-ai-connection-settings.js).
+- Model Hub 요약: [`backend/comfy-model-hub-projections.mjs`](../backend/comfy-model-hub-projections.mjs), [`mcp/model-hub-projections.mjs`](../mcp/model-hub-projections.mjs).
+- [첫 조회 연결 기록 — 2026-10-01](local-mcp-readonly-2026-10-01.md), [Updates·동기화 추가 기록 — 2026-10-02](local-mcp-updates-source-sync-2026-10-02.md). 날짜별 기록의 버전·도구 수·실행 결과는 그 시점의 기록이다.

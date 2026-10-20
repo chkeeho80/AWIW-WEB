@@ -60,7 +60,7 @@ export function settingsSummary(value) {
   const transfer = value.downloads?.downloadTransfer ?? value.downloads?.transfer;
   const count = number => Number.isSafeInteger(number) && number >= 0 ? number : 0;
   return { scope: 'computer', civitai: {
-    ...pick(value.civitai, ['configured', 'source', 'mediaEnabled'], 100),
+    ...pick(value.civitai, ['configured', 'source', 'mediaEnabled', 'preferredDomain'], 100),
     lastCheck: value.civitai?.lastCheck ? pick(value.civitai.lastCheck, ['keyPresent', 'at', 'status'], 100) : null,
   }, downloads: { ...pick(value.downloads, ['downloadSourceId', 'showDownloadLocationNotice'], 200),
     ...(transfer ? { transfer: { ...pick(transfer, ['engine', 'thresholdMiB', 'connections'], 100), hasAria2Path: transfer.hasAria2Path === true || typeof transfer.aria2Path === 'string' && Boolean(transfer.aria2Path) } } : {}),

@@ -1,7 +1,13 @@
 import { registerMessages } from '../i18n.js';
 const rows = [
+  ['studioKicker','COMPOSER / PROMPT','컴포저 / 프롬프트'],
+  ['studioTitle','Prompt studio','프롬프트 스튜디오'],
+  ['studioHelp','Build a composition. Make the words your own.','재료를 조합하고 원하는 문장으로 다듬으세요.'],
+  ['studioMaterialsKicker','01 · MATERIALS','01 · 재료'],
+  ['studioWriting','02 · WRITING','02 · 작성'],
   ['archiveLimit','Deleted work storage is full. Export your prompts before deleting more work.','삭제한 작업 보관함이 가득 찼습니다. 추가 삭제 전에 프롬프트를 내보내세요.'],
   ['openWork','Open prompt work','프롬프트 작업 열기'],['openWorkHelp','Reopen a kept draft or open a saved prompt asset. Closing a tab keeps your work.','보관한 초안을 다시 열거나 저장한 프롬프트 자산을 여세요. 탭을 닫아도 작업은 보관됩니다.'],
+  ['workListUnavailable','Saved prompt work could not be read. Your current edits are kept.','저장된 프롬프트 작업을 읽지 못했습니다. 현재 편집 내용은 보존되어 있습니다.'],
   ['workingDrafts','Kept drafts','보관한 초안'],['noWorkingDrafts','No other drafts are kept.','보관한 다른 초안이 없습니다.'],['reopenWork','Reopen','다시 열기'],['renameWork','Rename work','작업 이름 변경'],['duplicateWork','Duplicate work','작업 복제'],['workCopy','{title} copy','{title} 사본'],
   ['executionFailed','AI request needs attention','AI 요청을 확인해 주세요'],
   ['saveAttention','Save needs attention','저장 상태를 확인해 주세요'],
@@ -9,6 +15,10 @@ const rows = [
   ['files','Files','파일'],
   ['resizeMaterials','Resize Materials and Draft regions','재료와 초안 영역 너비 조절'],
   ['promptAssets','Prompt assets','프롬프트 자산'],
+  ['libraryKicker','ASSETS / PROMPTS','자산 / 프롬프트'],
+  ['libraryHeading','Prompt library','프롬프트 라이브러리'],
+  ['libraryIntro','Keep your ideas ready to reuse.','아이디어를 보관하고 다시 활용하세요.'],
+  ['readPrompt','Read full prompt','프롬프트 전체 보기'],
   ['allPrompts','All prompts','모든 프롬프트'],
   ['openComposer','Open Prompt Composer','프롬프트 컴포저 열기'],
   ['assetDetails','Name & tags','이름·태그 수정'],
@@ -52,7 +62,7 @@ const rows = [
   ['replaceTitle','Replace the current draft?','현재 초안을 교체할까요?'],['replaceHelp','The current draft will be replaced. Saved prompts and original images stay unchanged.','현재 초안을 교체합니다. 저장한 프롬프트와 원본 이미지는 유지됩니다.'],['deleteTitle','Delete this item?','이 항목을 삭제할까요?'],['deleteHelp','Remove this saved item. Text already inserted in a draft stays there.','저장한 항목을 삭제합니다. 이미 초안에 추가한 텍스트는 유지됩니다.'],['deleteBoardHelp','Delete this board and its cards. Export first if you need a backup.','보드와 포함된 카드를 삭제합니다. 백업이 필요하면 먼저 내보내세요.'],['required','Enter a title and some text.','제목과 내용을 입력하세요.'],['writeFirst','Write a prompt before saving.','저장할 프롬프트를 먼저 작성하세요.'],['savedNotice','Saved to your local prompt collection.','로컬 프롬프트 모음에 저장했습니다.'],['formatMismatch','This phrase uses another format. Switch format first, or replace the draft.','다른 작성 형식의 문구입니다. 먼저 형식을 전환하거나 초안을 교체하세요.'],['selectFirst','Select at least one block or tag.','블록이나 태그를 하나 이상 선택하세요.'],['cleanTitle','Clean prompt separators?','프롬프트 구분자를 정리할까요?'],['cleanHelp','Whitespace and empty separators between units will be replaced with standard separators. Undo is available.','단위 사이의 공백과 빈 구분자를 표준 구분자로 바꿉니다. 실행 취소할 수 있습니다.'],['newUnit','Add text block','텍스트 블록 추가'],['keyboard','Ctrl/Cmd+S saves · Ctrl/Cmd+Shift+Z redoes · drag units to reorder','Ctrl/Cmd+S 저장 · Ctrl/Cmd+Shift+Z 다시 실행 · 드래그로 순서 변경'],['backupKept','The browser recovery copy is retained until you choose to merge or export it.','병합하거나 내보낼 때까지 브라우저 복구 사본을 유지합니다.'],
   ['sourceEditor','Enabled source text','활성 원문 편집'],['sourceHint','Only enabled text appears here. Off blocks stay in Blocks & tags when you edit.','활성 텍스트만 표시합니다. 원문을 편집해도 꺼 둔 블록은 블록과 태그에 보관됩니다.'],
   ['replaceSelectedChannel','Replace selected channel','선택한 채널 교체'],['replaceChannelTitle','Replace {channel}?','{channel}을 교체할까요?'],['replaceChannelHelp','Replace the selected channel with this phrase. The other channel, format variant and original source reference stay available. You can undo this action.','선택한 채널만 이 문구로 교체합니다. 다른 채널과 작성 형식, 가져온 원문은 유지되며 실행 취소할 수 있습니다.'],
-  ['openDrafts','Open drafts','열린 초안'],['activeDraft','Active','작성 중'],['draftsKept','Other work stays separate','기존 작업을 따로 보관합니다'],['closeWorkingDraft','Close working draft: {title}','작업 초안 닫기: {title}'],['closeDraftTitle','Close this working draft?','이 작업 초안을 닫을까요?'],['closeDraftHelp','Remove this retained working copy. Save it in Saved or export it first if you want to keep it. Original source images remain unchanged.','보관 중인 작업 사본을 제거합니다. 계속 보관하려면 먼저 Saved에 저장하거나 내보내세요. 원본 이미지는 바뀌지 않습니다.'],['draftLimit','128 working drafts are already kept. Export and split the collection before starting more work.','작업 초안 128개를 보관하고 있습니다. 더 작업하려면 컬렉션을 내보낸 뒤 나눠 주세요.'],
+  ['openDrafts','Open drafts','열린 초안'],['activeDraft','Active','작성 중'],['draftsKept','Other work stays separate','기존 작업을 따로 보관합니다'],['closeWorkingDraft','Close working draft: {title}','작업 초안 닫기: {title}'],['closeDraftTitle','Close this working draft?','이 작업 초안을 닫을까요?'],['closeDraftHelp','Remove this retained working copy. Save it in Saved or export it first if you want to keep it. Original source images remain unchanged.','보관 중인 작업 사본을 제거합니다. 계속 보관하려면 먼저 저장한 프롬프트에 보관하거나 내보내세요. 원본 이미지는 바뀌지 않습니다.'],['draftLimit','128 working drafts are already kept. Export and split the collection before starting more work.','작업 초안 128개를 보관하고 있습니다. 더 작업하려면 컬렉션을 내보낸 뒤 나눠 주세요.'],
   ['sourceSnapshot','Original source text','가져올 때의 원문'],['sourceSnapshotHelp','Exact text copied when this draft was opened. Your edits and later source changes do not replace this reference.','초안을 열 때 복사한 원문입니다. 현재 편집 내용이나 이후 원본 변경으로 이 참조가 바뀌지 않습니다.'],['returnSource','Return to source','출처로 돌아가기'],['sourceEmpty','This source has no prompt text to open.','가져올 프롬프트가 없는 원본입니다.'],
 ];
 registerMessages('prompts', { en: Object.fromEntries(rows.map(([k,en]) => [k,en])), ko: Object.fromEntries(rows.map(([k,,ko]) => [k,ko])) });

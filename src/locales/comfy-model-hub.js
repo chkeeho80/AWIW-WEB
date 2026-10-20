@@ -1,6 +1,37 @@
 import {registerMessages} from '../i18n.js';
 
 registerMessages('comfyModelHub',{
+  en:{
+    'voice-ready':'Ready in Voice','voice-runtime-missing':'Voice runtime needed','voice-model-missing':'Voice model needed','voice-unknown':'Voice check unavailable',
+    voiceReadyTitle:'Ready to use in Voice',voiceRuntimeNeeded:'Model installed · prepare the Voice runtime',voiceModelNeeded:'Install the model for Voice',voiceInspectTitle:'Voice availability could not be checked',
+    voiceScopeHelp:'Voice uses the registered model folders across this app.',voiceModelFolder:'Model folder used by Voice',voiceEnvironment:'Registered environment',
+    voiceNoDownload:'This model is already available to Voice. No new model download is needed.',voiceRuntimeHelp:'The model files are available. Return to Voice to prepare its execution environment.',
+    voiceModelHelp:'Download the complete model files below, then check them again in Voice.',voiceInspectUnknown:'Voice availability could not be checked. The published-file comparison below remains separate.',
+    voiceUsedFile:'Used by Voice',voicePinnedFile:'Selected environment · pinned file',voicePinnedDetails:'Published snapshot files and download options',
+    voicePinnedHelp:'These checks compare the exact published files in the selected ComfyUI environment. Voice can use a compatible installed model from another registered folder; that does not mean its files have the same SHA256 as this snapshot.'
+  },
+  ko:{
+    'voice-ready':'Voice에서 사용 가능','voice-runtime-missing':'Voice 실행 환경 필요','voice-model-missing':'Voice 모델 필요','voice-unknown':'Voice 확인 불가',
+    voiceReadyTitle:'Voice에서 바로 사용할 수 있어요',voiceRuntimeNeeded:'모델 설치됨 · Voice 실행 환경을 준비하세요',voiceModelNeeded:'Voice에 사용할 모델을 설치하세요',voiceInspectTitle:'Voice의 사용 가능 여부를 확인하지 못했어요',
+    voiceScopeHelp:'Voice는 앱에 등록된 모델 폴더들을 함께 사용해요.',voiceModelFolder:'Voice에서 사용하는 모델 폴더',voiceEnvironment:'등록된 실행 환경',
+    voiceNoDownload:'이미 Voice에서 사용할 수 있는 모델이 있어요. 모델을 새로 받을 필요가 없어요.',voiceRuntimeHelp:'모델 파일은 있어요. Voice로 돌아가 실행 환경을 준비하세요.',
+    voiceModelHelp:'아래에서 전체 모델 파일을 받은 뒤 Voice에서 다시 확인하세요.',voiceInspectUnknown:'Voice의 사용 가능 여부를 확인하지 못했어요. 아래 배포 파일 대조 결과와는 별개예요.',
+    voiceUsedFile:'Voice에서 사용하는 파일',voicePinnedFile:'선택한 환경 · 고정 버전 파일',voicePinnedDetails:'고정 배포 버전 파일 대조 및 다운로드',
+    voicePinnedHelp:'선택한 ComfyUI 환경의 파일을 고정된 배포 버전과 대조해요. Voice는 다른 등록 폴더의 호환 모델도 사용할 수 있으며, 그 파일이 이 배포 버전과 같은 SHA256이라는 뜻은 아니에요.'
+  }
+});
+
+registerMessages('comfyModelHub',{
+  en:{returnToWork:'Return to your work',returnToWorkHelp:'Your work stays saved. Check the model files again there after installation.',targetBundleUnavailable:'The requested model bundle ({bundle}) is not in this catalog. Choose a listed model or return to your work.',targetEnvironmentUnavailable:'The requested ComfyUI environment is no longer registered. Return to your work and select its current environment.'},
+  ko:{returnToWork:'작업으로 돌아가기',returnToWorkHelp:'작업은 보존돼요. 설치 후 원래 화면에서 모델 파일을 다시 확인하세요.',targetBundleUnavailable:'요청한 모델 묶음({bundle})이 현재 목록에 없어요. 목록에서 선택하거나 작업으로 돌아가세요.',targetEnvironmentUnavailable:'요청한 ComfyUI 환경이 더 이상 등록되어 있지 않아요. 작업으로 돌아가 현재 환경을 선택하세요.'},
+});
+
+registerMessages('comfyModelHub',{
+  en:{bundleOverview:'Model overview',fileSelection:'Choose the files',selectedComponents:'{count} selected'},
+  ko:{bundleOverview:'모델 소개',fileSelection:'사용할 파일',selectedComponents:'{count}개 선택됨'},
+});
+
+registerMessages('comfyModelHub',{
   en:{builtinDownloader:'Built-in downloader',aria2Downloader:'aria2',resumingDownload:'Resuming saved data',resumedDownload:'Saved data resumed',resumeAvailable:'Resume available',resumeDownload:'Resume download',retryResumeHelp:'Retry checks the source and resumes saved data when available.',retryRestartHelp:'Retry restarts incomplete files; completed files are kept.'},
   ko:{builtinDownloader:'기본 다운로더',aria2Downloader:'aria2',resumingDownload:'저장된 부분 이어받는 중',resumedDownload:'저장된 부분 이어받음',resumeAvailable:'이어받기 가능',resumeDownload:'이어받기',retryResumeHelp:'다시 시도하면 배포 정보를 확인하고 저장된 부분이 유효할 때 이어받아요.',retryRestartHelp:'미완료 파일은 처음부터 다시 받아요. 완료된 파일은 보관해요.'},
 });
@@ -11,6 +42,8 @@ registerMessages('comfyModelHub',{
 });
 registerMessages('comfyModelHub',{
   en:{
+    speechGeneration:'Speech generation', speechRecognition:'Speech recognition',
+    targetComponentsUnavailable:'The requested model files are not valid for this bundle. Choose another bundle or return to your work.',
     missing:'Selected file not found',partial:'Some listed files need checking',unavailable:'Source check unavailable',manualVariant:'Choose this variant manually in Model Studio. This published variant is not enabled in the automatic preset.',
     'bundle-verified':'Published files verified','bundle-present':'Published files found · check needed','bundle-outside-paths':'Files found · folder setup needed','bundle-candidates':'Possible files · check needed','bundle-conflict':'Different local files found','bundle-unknown':'Some files not checked','bundle-missing':'Listed files not found','bundle-partial':'Some listed files need checking',
     availabilityHelp:'Status covers the published files in this bundle. Each required component needs one variant; custom models and other bundles are checked separately.',existingVariantSelected:'Selected an existing verified variant.',existingAlternatives:'Other verified variants on this PC',useExistingVariant:'Use {variant}',sourceStatusHelp:'This is the download source status. It does not change whether an existing local file is available.',matchFilenameOutside:'Filename match · outside ComfyUI paths · identity check needed',
@@ -20,6 +53,8 @@ registerMessages('comfyModelHub',{
     'outside-paths':'Found · folder not configured',matchVerified:'Same SHA256 · available to ComfyUI',matchOutside:'Same SHA256 · outside ComfyUI paths',matchFilename:'Filename match · identity not verified',matchMismatch:'File found · differs from the published file',renamedFile:'Different filename · select this local filename in the node if the preset cannot find it.',outsideHelp:'You already have the exact file. Add its folder to the matching model category in Launcher, then check again.',outsideReviewHelp:'Configure the existing file’s folder in Launcher before reviewing downloads. It has not been counted as ready.',conflict:'Different file found',conflictHelp:'This local file differs from the listed published file. It is shown for comparison and will not be overwritten.',fileComparison:'Compare file identity',localFile:'Your local file',
   },
   ko:{
+    speechGeneration:'음성 생성', speechRecognition:'받아쓰기',
+    targetComponentsUnavailable:'요청한 모델 파일 구성이 이 묶음과 맞지 않아요. 다른 묶음을 선택하거나 작업으로 돌아가세요.',
     missing:'선택한 파일을 찾지 못함',partial:'일부 배포 파일 확인 필요',unavailable:'배포 출처 확인 불가',manualVariant:'이 파일은 Model Studio에서 직접 선택하세요. 이 배포 파일은 자동 프리셋에서 지원하지 않아요.',
     'bundle-verified':'배포 구성 파일 확인됨','bundle-present':'배포 파일 있음 · 동일성 확인 필요','bundle-outside-paths':'파일 있음 · 폴더 연결 필요','bundle-candidates':'후보 파일 있음 · 확인 필요','bundle-conflict':'다른 로컬 파일 발견','bundle-unknown':'일부 파일 확인 전','bundle-missing':'배포 구성 파일을 찾지 못함','bundle-partial':'일부 배포 파일 확인 필요',
     availabilityHelp:'이 목록의 배포 파일을 기준으로 표시해요. 필수 구성마다 파일 종류 하나만 있으면 돼요. 커스텀 모델이나 다른 구성은 별도로 확인해요.',existingVariantSelected:'이미 있는 검증된 파일을 선택했어요.',existingAlternatives:'이 PC에 있는 다른 검증된 파일',useExistingVariant:'{variant} 사용',sourceStatusHelp:'다운로드 출처의 상태예요. 이미 있는 로컬 파일의 사용 가능 여부와는 별개예요.',matchFilenameOutside:'파일명 일치 · ComfyUI 경로 밖 · 동일성 확인 필요',

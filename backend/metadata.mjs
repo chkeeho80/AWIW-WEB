@@ -1,6 +1,7 @@
 import { open } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { summarizeMetadata } from './metadata-sources.mjs';
+import { inspectModelStructure } from './model-structure.mjs';
 
 export const MODEL_EXTENSIONS = new Set(['.safetensors', '.ckpt', '.pt', '.pth', '.bin', '.gguf']);
 const MAX_HEADER_BYTES = 8 * 1024 * 1024;
@@ -111,7 +112,8 @@ export async function readSafetensorsHandle(handle, expectedSignature) {
     const result = validateHeader(header, Number(info.size - 8n - length));
     const after = await handle.stat({ bigint: true });
     if (fileSignature(after) !== openedSignature) fail('The model changed while reading its metadata.');
-    return { ...result, tensorDataOffset: Number(8n + length) };
+    const modelStructure = inspectModelStructure(header);
+    return { ...result, tensorDataOffset: Number(8n + length), ...(modelStructure ? { modelStructure } : {}) };
 }
 
 function boundedMetadata(raw) {
@@ -183,10 +185,10 @@ function triggerWords(metadata) {
 
 export async function inspectModel(path, { relativePath = '', expectedSignature = null, sourceRoot } = {}) {
   const extension = extname(String(path)).toLowerCase();
-  let metadata = {}; let keys = []; let metadataError = null;
+  let metadata = {}; let keys = []; let metadataError = null; let modelStructure;
   if (!MODEL_EXTENSIONS.has(extension)) metadataError = 'Unsupported model file extension.';
   else if (extension === '.safetensors') {
-    try { const header = await readSafetensors(path, expectedSignature); metadata = boundedMetadata(header.rawMetadata); keys = header.tensorKeys; }
+    try { const header = await readSafetensors(path, expectedSignature); metadata = boundedMetadata(header.rawMetadata); keys = header.tensorKeys; modelStructure = header.modelStructure; }
     catch (error) { metadataError = error.code ? `Could not read model metadata (${error.code}).` : safeText(error.message, 240); }
   }
   const classification = classify(path, relativePath, metadata, keys);
@@ -198,5 +200,5 @@ export async function inspectModel(path, { relativePath = '', expectedSignature 
     if (['diffusion', 'diffusion model', 'diffusion_model'].includes(kind)) { classification.group = 'diffusion'; classification.kind = 'Diffusion'; }
     summary.metadataSummary.modelType = sidecarType;
   }
-  return { ...classification, ...summary, format: extension.slice(1), metadata, triggerWords: [...new Set([...triggerWords(metadata), ...sidecarTriggerWords])].slice(0,64), metadataError };
+  return { ...classification, ...summary, ...(modelStructure ? { modelStructure } : {}), format: extension.slice(1), metadata, triggerWords: [...new Set([...triggerWords(metadata), ...sidecarTriggerWords])].slice(0,64), metadataError };
 }

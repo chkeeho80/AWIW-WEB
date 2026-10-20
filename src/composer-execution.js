@@ -4,9 +4,9 @@ const duration = ms => { const seconds = Math.floor(ms / 1000); return `${Math.f
 
 // Only presentation is shared. Each composer owns its job, actions and readiness.
 // Attribute and action markup is supplied by the application's own renderers.
-export function renderComposerExecution({label, className='', attributes='', titleAttributes='', detailAttributes='', markerAttributes='', elapsedAttributes='', progressAttributes='', actions=''} = {}) {
+export function renderComposerExecution({label, className='', attributes='', titleAttributes='', detailAttributes='', markerAttributes='', elapsedAttributes='', progressAttributes='', actions='', statusNotices=''} = {}) {
   return `<footer class="composer-execution creation-dock ${escape(className)}" data-composer-execution data-state="blocked" data-active="false" aria-label="${escape(label)}" ${attributes}>
-    <div class="creation-dock-status"><span class="composer-execution-marker" data-composer-marker aria-hidden="true" ${markerAttributes}><img class="icon" src="/public/icons/sliders-horizontal.svg" alt="" width="18" height="18"></span><div class="composer-execution-copy"><div class="composer-execution-heading"><span data-composer-title role="status" aria-live="polite" ${titleAttributes}></span><span data-composer-elapsed hidden ${elapsedAttributes}></span></div><span data-composer-detail hidden ${detailAttributes}></span></div></div>
+    <div class="creation-dock-status"><span class="composer-execution-marker" data-composer-marker aria-hidden="true" ${markerAttributes}><img class="icon" src="/public/icons/sliders-horizontal.svg" alt="" width="18" height="18"></span><div class="composer-execution-copy"><div class="composer-execution-heading"><span data-composer-title role="status" aria-live="polite" ${titleAttributes}></span><span data-composer-elapsed hidden ${elapsedAttributes}></span></div><span data-composer-detail hidden ${detailAttributes}></span>${statusNotices}</div></div>
     <div class="composer-execution-progress" data-composer-progress hidden ${progressAttributes}><progress></progress><span data-composer-measurement></span></div>
     <div class="composer-execution-actions">${actions}</div>
   </footer>`;

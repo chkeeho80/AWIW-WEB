@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { classifyModelFamily } from '../src/model-families.js';
 import { classifyComponent } from './component-kinds.mjs';
+import { classifyVoiceModelFile } from './voice-model-catalog.mjs';
 
 const parseJson = (value, fallback) => {
   try { return JSON.parse(value); }
@@ -127,6 +128,22 @@ function migrateModelPatchComponents(db) {
   db.prepare('INSERT INTO library_migrations(name,applied_at) VALUES(?,?)').run(migration, new Date().toISOString());
 }
 
+function migrateVoiceModelPackages(db, columns) {
+  const fields = { domain: 'visual', voice_model_id: '', voice_bundle_id: '', voice_package_path: '', voice_relative_path: '', voice_file_role: '' };
+  for (const [field, fallback] of Object.entries(fields)) if (!columns.has(field)) db.exec(`ALTER TABLE models ADD COLUMN ${field} TEXT NOT NULL DEFAULT '${fallback}'`);
+  db.exec('CREATE INDEX IF NOT EXISTS models_domain ON models(domain,source_id)');
+  db.exec('CREATE TABLE IF NOT EXISTS voice_package_roots(source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,path TEXT NOT NULL,path_key TEXT NOT NULL,model_id TEXT NOT NULL,PRIMARY KEY(source_id,path_key))');
+  const migration = 'voice-model-packages-v1';
+  if (db.prepare('SELECT 1 FROM library_migrations WHERE name=?').get(migration)) return;
+  const write = db.prepare('UPDATE models SET domain=?,voice_model_id=?,voice_bundle_id=?,voice_package_path=?,voice_relative_path=?,voice_file_role=?,component_kind=? WHERE id=?');
+  // Classify cached paths without changing file identity, hashes or metadata.
+  for (const row of db.prepare('SELECT m.id,m.relative_path,m.component_kind,s.path AS source_path FROM models m JOIN sources s ON s.id=m.source_id').all()) {
+    const voice = classifyVoiceModelFile(path.join(row.source_path, row.relative_path));
+    write.run(voice ? 'voice' : 'visual', voice?.modelId || '', voice?.bundleId || '', voice?.packagePath || '', voice?.relativePath || '', voice?.role || '', voice ? '' : row.component_kind, row.id);
+  }
+  db.prepare('INSERT INTO library_migrations(name,applied_at) VALUES(?,?)').run(migration, new Date().toISOString());
+}
+
 // The owner opens/closes the connection. Existing table definitions, migration
 // identities and interrupted-work recovery remain unchanged by this extraction.
 export function initializeLibrarySchema(db) {
@@ -154,6 +171,7 @@ export function initializeLibrarySchema(db) {
     CREATE INDEX IF NOT EXISTS models_source ON models(source_id);
     CREATE INDEX IF NOT EXISTS models_verified_sha256 ON models(hash) WHERE hash<>'';
     CREATE INDEX IF NOT EXISTS models_file_size ON models(size_bytes);
+    CREATE INDEX IF NOT EXISTS models_file_name ON models(file COLLATE NOCASE);
     CREATE INDEX IF NOT EXISTS models_group ON models(group_id);
     CREATE TABLE IF NOT EXISTS model_action_commits(operation_id TEXT PRIMARY KEY, model_id TEXT NOT NULL, action TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS model_action_snapshots(model_id TEXT PRIMARY KEY, data TEXT NOT NULL);
@@ -170,6 +188,7 @@ export function initializeLibrarySchema(db) {
     migrateSourceColumns(db);
     migrateModelFamilies(db, columns);
     migrateModelPatchComponents(db);
+    migrateVoiceModelPackages(db, columns);
     db.exec("UPDATE models SET hash_profile_version=1 WHERE hash_status='ready' AND hash<>'' AND hash_profile_version=0");
     db.exec("UPDATE models SET hashes='[]', hash_profile_version=0 WHERE hash_status='error' AND hash_error='The previous hash was interrupted.'");
     db.exec('PRAGMA user_version=4');

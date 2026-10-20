@@ -66,6 +66,13 @@ startup = (async () => {
   });
   console.log('AWIW WEB: http://127.0.0.1:' + port);
   if (!await send({ type: 'awiw:ready', port })) throw new Error('The server readiness message could not be delivered.');
+  // Only real launcher startup restores an explicitly saved external connection.
+  // Constructors remain offline-safe and the main loopback address is now bound.
+  if (!action) {
+    try { await app.aiConnections?.restore?.(); }
+    catch { console.error('Saved ChatGPT connection could not be restored. Check AI connections in Settings.'); }
+  }
+  if (!action) await app.remoteAiConnections?.restore?.();
   await restoreOwnedRuntimeRestarts(app.comfy, restore, detail => console.error('AWIW WEB could not restore ComfyUI:', detail.environmentId, detail.message));
   // Constructor callers remain offline-safe. Only the real launcher startup
   // requests the first built-in environment, after readiness and owned restart

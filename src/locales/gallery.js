@@ -1,7 +1,18 @@
 export const galleryMessages={
+// Presentation copy is independent of the original file and its metadata.
 en:{all:'All images',favorites:'Favorites',folders:'Folders',manage:'Manage folders',add:'Add folder',rescan:'Rescan',cancelScan:'Cancel scan',remove:'Remove from Gallery',removeHelp:'Remove this folder and its index from Gallery? Original images stay in place.',path:'Full image folder path',browse:'Browse',register:'Register folder',close:'Close',cancel:'Cancel',search:'Search filenames, folders and read metadata',recent:'Newest first',oldest:'Oldest first',name:'Name',largest:'Largest files',sort:'Sort images',format:'Image format',allFormats:'All formats',small:'Small',large:'Large',count:'{count} images',loadMore:'Load more',loading:'Loading…',empty:'Your images, connected to your work.',emptyHelp:'Add an image folder to browse your local PNG, JPEG and WebP files. Read generation prompts, inspect model references and continue in Prompt.',noResults:'No images match this view.',retry:'Retry',scan:'Scanning · {count} images',ready:'Ready',error:'Needs attention',idle:'Not scanned',available:'Available',missing:'Missing file',unverified:'Folder needs a rescan',inspection:'Explore image',previous:'Previous image',next:'Next image',preview:'Open full preview',fit:'Fit image',actual:'Actual size',compare:'Compare from this image',clearCompare:'Clear comparison',generation:'Generation',models:'Used models',file:'Local file',positive:'Positive prompt',negative:'Negative prompt',copy:'Copy',copied:'Copied',editPrompt:'Edit in Prompt',metadata:'Embedded metadata',noMetadata:'No embedded generation metadata was found.',invalidMetadata:'Embedded metadata could not be read.',unsupported:'This image format has no supported metadata reader.',parameters:'Generation parameters',references:'Model references',noReferences:'No model references are embedded in this image.',resolve:'Look up on Civitai',resolving:'Looking up…',exact:'Confirmed file match',candidate:'Unverified candidate',unresolved:'No match yet',resource:'Civitai resource identified',provider:'Civitai',openModel:'Open local model',raw:'Original embedded fields',export:'Export metadata JSON',workflow:'Open embedded workflow',promptGraph:'Open generation graph',studio:'Create local Civitai draft',notes:'Notes',edit:'Edit local metadata',save:'Save local edits',reset:'Reset local edits',editHelp:'Edits are stored in the AWIW database. The image file and its embedded metadata are preserved.',filename:'Filename',dimensions:'Dimensions',size:'File size',modified:'Modified',source:'Source folder',fullPath:'Full path',metadataSource:'Metadata format',status:'Status',favorite:'Favorite',unfavorite:'Remove favorite',collections:'Collections',newCollection:'New collection',collectionName:'Collection name',create:'Create',deleteCollection:'Remove collection',deleteCollectionHelp:'Remove this collection? Images remain in Gallery.',addCollection:'Collection membership',noCollections:'No collections yet.',saved:'Saved',parent:'Parent folder',choose:'Choose this folder',folderRoot:'Source root',notRead:'Metadata is read when an image is opened.',requestFailed:'The request failed.',localEdit:'Local edits applied',cancelled:'Scan cancelled',collectionOnly:'Collection',errorImage:'Image preview unavailable',download:'Save image',metadataCount:'{count} references',readOnlyOriginals:'Original images remain unchanged.',sourceMissing:'The source folder is unavailable.',rootLoading:'Reading folders…'},
-ko:{all:'모든 이미지',favorites:'즐겨찾기',folders:'폴더',manage:'폴더 관리',add:'폴더 추가',rescan:'다시 스캔',cancelScan:'스캔 취소',remove:'Gallery에서 제거',removeHelp:'이 폴더와 색인을 Gallery에서 제거할까요? 원본 이미지는 그대로 유지됩니다.',path:'이미지 폴더 전체 경로',browse:'찾아보기',register:'폴더 등록',close:'닫기',cancel:'취소',search:'파일명, 폴더 및 읽은 메타데이터 검색',recent:'최신순',oldest:'오래된 순',name:'이름',largest:'큰 파일순',sort:'이미지 정렬',format:'이미지 형식',allFormats:'모든 형식',small:'작게',large:'크게',count:'이미지 {count}개',loadMore:'더 보기',loading:'불러오는 중…',empty:'이미지와 작업을 연결하세요.',emptyHelp:'로컬 PNG, JPEG, WebP 이미지 폴더를 추가하세요. 생성 프롬프트와 사용 모델을 확인하고 Prompt에서 작업을 이어갈 수 있습니다.',noResults:'조건에 맞는 이미지가 없습니다.',retry:'다시 시도',scan:'스캔 중 · 이미지 {count}개',ready:'준비됨',error:'확인 필요',idle:'스캔 전',available:'사용 가능',missing:'파일 없음',unverified:'폴더 재스캔 필요',inspection:'이미지 살펴보기',previous:'이전 이미지',next:'다음 이미지',preview:'전체 미리보기',fit:'화면에 맞춤',actual:'실제 크기',compare:'이 이미지와 비교',clearCompare:'비교 해제',generation:'생성 정보',models:'사용 모델',file:'로컬 파일',positive:'긍정 프롬프트',negative:'부정 프롬프트',copy:'복사',copied:'복사됨',editPrompt:'Prompt에서 편집',metadata:'내장 메타데이터',noMetadata:'내장 생성 메타데이터가 없습니다.',invalidMetadata:'내장 메타데이터를 읽지 못했습니다.',unsupported:'이 이미지 형식의 메타데이터는 지원하지 않습니다.',parameters:'생성 설정',references:'모델 참조',noReferences:'이 이미지에 모델 참조가 없습니다.',resolve:'Civitai에서 조회',resolving:'조회 중…',exact:'파일 일치 확인',candidate:'미확정 후보',unresolved:'일치 항목 없음',resource:'Civitai 리소스 확인',provider:'Civitai',openModel:'로컬 모델 열기',raw:'원본 내장 필드',export:'메타데이터 JSON 내보내기',workflow:'내장 워크플로 열기',promptGraph:'생성 그래프 열기',studio:'로컬 Civitai 초안 만들기',notes:'메모',edit:'로컬 메타데이터 편집',save:'로컬 편집 저장',reset:'로컬 편집 초기화',editHelp:'편집 내용은 AWIW 데이터베이스에 저장됩니다. 이미지 파일과 내장 메타데이터는 유지됩니다.',filename:'파일명',dimensions:'크기',size:'파일 용량',modified:'수정일',source:'원본 폴더',fullPath:'전체 경로',metadataSource:'메타데이터 형식',status:'상태',favorite:'즐겨찾기',unfavorite:'즐겨찾기 해제',collections:'컬렉션',newCollection:'새 컬렉션',collectionName:'컬렉션 이름',create:'만들기',deleteCollection:'컬렉션 제거',deleteCollectionHelp:'이 컬렉션을 제거할까요? 이미지는 Gallery에 남습니다.',addCollection:'컬렉션 포함 여부',noCollections:'컬렉션이 없습니다.',saved:'저장됨',parent:'상위 폴더',choose:'이 폴더 선택',folderRoot:'원본 폴더',notRead:'이미지를 열면 메타데이터를 읽습니다.',requestFailed:'요청에 실패했습니다.',localEdit:'로컬 편집 적용됨',cancelled:'스캔 취소됨',collectionOnly:'컬렉션',errorImage:'이미지를 표시할 수 없습니다.',download:'이미지 저장',metadataCount:'참조 {count}개',readOnlyOriginals:'원본 이미지는 변경되지 않습니다.',sourceMissing:'원본 폴더를 사용할 수 없습니다.',rootLoading:'폴더를 읽는 중…'}
+ko:{all:'모든 이미지',favorites:'즐겨찾기',folders:'폴더',manage:'폴더 관리',add:'폴더 추가',rescan:'다시 스캔',cancelScan:'스캔 취소',remove:'이미지 자산에서 제거',removeHelp:'이 폴더와 색인을 이미지 자산에서 제거할까요? 원본 이미지는 그대로 유지됩니다.',path:'이미지 폴더 전체 경로',browse:'찾아보기',register:'폴더 등록',close:'닫기',cancel:'취소',search:'파일명, 폴더 및 읽은 메타데이터 검색',recent:'최신순',oldest:'오래된 순',name:'이름',largest:'큰 파일순',sort:'이미지 정렬',format:'이미지 형식',allFormats:'모든 형식',small:'작게',large:'크게',count:'이미지 {count}개',loadMore:'더 보기',loading:'불러오는 중…',empty:'이미지와 작업을 연결하세요.',emptyHelp:'로컬 PNG, JPEG, WebP 이미지 폴더를 추가하세요. 생성 프롬프트와 사용 모델을 확인하고 프롬프트에서 작업을 이어갈 수 있습니다.',noResults:'조건에 맞는 이미지가 없습니다.',retry:'다시 시도',scan:'스캔 중 · 이미지 {count}개',ready:'준비됨',error:'확인 필요',idle:'스캔 전',available:'사용 가능',missing:'파일 없음',unverified:'폴더 재스캔 필요',inspection:'이미지 살펴보기',previous:'이전 이미지',next:'다음 이미지',preview:'전체 미리보기',fit:'화면에 맞춤',actual:'실제 크기',compare:'이 이미지와 비교',clearCompare:'비교 해제',generation:'생성 정보',models:'사용 모델',file:'로컬 파일',positive:'긍정 프롬프트',negative:'부정 프롬프트',copy:'복사',copied:'복사됨',editPrompt:'프롬프트에서 편집',metadata:'내장 메타데이터',noMetadata:'내장 생성 메타데이터가 없습니다.',invalidMetadata:'내장 메타데이터를 읽지 못했습니다.',unsupported:'이 이미지 형식의 메타데이터는 지원하지 않습니다.',parameters:'생성 설정',references:'모델 참조',noReferences:'이 이미지에 모델 참조가 없습니다.',resolve:'Civitai에서 조회',resolving:'조회 중…',exact:'파일 일치 확인',candidate:'미확정 후보',unresolved:'일치 항목 없음',resource:'Civitai 리소스 확인',provider:'Civitai',openModel:'로컬 모델 열기',raw:'원본 내장 필드',export:'메타데이터 JSON 내보내기',workflow:'내장 워크플로 열기',promptGraph:'생성 그래프 열기',studio:'로컬 Civitai 초안 만들기',notes:'메모',edit:'로컬 메타데이터 편집',save:'로컬 편집 저장',reset:'로컬 편집 초기화',editHelp:'편집 내용은 AWIW 데이터베이스에 저장됩니다. 이미지 파일과 내장 메타데이터는 유지됩니다.',filename:'파일명',dimensions:'크기',size:'파일 용량',modified:'수정일',source:'원본 폴더',fullPath:'전체 경로',metadataSource:'메타데이터 형식',status:'상태',favorite:'즐겨찾기',unfavorite:'즐겨찾기 해제',collections:'컬렉션',newCollection:'새 컬렉션',collectionName:'컬렉션 이름',create:'만들기',deleteCollection:'컬렉션 제거',deleteCollectionHelp:'이 컬렉션을 제거할까요? 이미지는 이미지 자산에 남습니다.',addCollection:'컬렉션 포함 여부',noCollections:'컬렉션이 없습니다.',saved:'저장됨',parent:'상위 폴더',choose:'이 폴더 선택',folderRoot:'원본 폴더',notRead:'이미지를 열면 메타데이터를 읽습니다.',requestFailed:'요청에 실패했습니다.',localEdit:'로컬 편집 적용됨',cancelled:'스캔 취소됨',collectionOnly:'컬렉션',errorImage:'이미지를 표시할 수 없습니다.',download:'이미지 저장',metadataCount:'참조 {count}개',readOnlyOriginals:'원본 이미지는 변경되지 않습니다.',sourceMissing:'원본 폴더를 사용할 수 없습니다.',rootLoading:'폴더를 읽는 중…'}
 };
+Object.assign(galleryMessages.en, { studioKicker: 'ASSETS / IMAGES', studioTitle: 'Image library', studioDescription: 'Find an image. Follow its prompt, models and next idea.' });
+Object.assign(galleryMessages.ko, { studioKicker: '자산 / 이미지', studioTitle: '이미지 라이브러리', studioDescription: '이미지를 찾고 프롬프트와 모델, 다음 아이디어로 이어가세요.' });
+Object.assign(galleryMessages.en, {
+ videoStudioKicker:'ASSETS / VIDEOS', videoStudioTitle:'Video library', videoStudioDescription:'Preview a clip. Revisit its motion, prompt and workflow.',
+ audioStudioKicker:'ASSETS / MUSIC', audioStudioTitle:'Music library', audioStudioDescription:'Listen to your tracks. Keep their lyrics and recipes close.'
+});
+Object.assign(galleryMessages.ko, {
+ videoStudioKicker:'자산 / 영상', videoStudioTitle:'영상 라이브러리', videoStudioDescription:'영상을 미리 보고 동작, 프롬프트와 워크플로를 살펴보세요.',
+ audioStudioKicker:'자산 / 음악', audioStudioTitle:'음악 라이브러리', audioStudioDescription:'음악을 들으며 가사와 생성 설정을 함께 살펴보세요.'
+});
 Object.assign(galleryMessages.en,{metadataWorkflow:'Create workflow from metadata',metadataWorkflowHelp:'Review the prompts, models and generation settings before opening a new ComfyUI workflow.'});
 Object.assign(galleryMessages.ko,{metadataWorkflow:'메타데이터로 워크플로 만들기',metadataWorkflowHelp:'프롬프트, 모델, 생성 설정을 검토한 뒤 새 ComfyUI 워크플로를 엽니다.'});
 Object.assign(galleryMessages.en,{
@@ -46,12 +57,12 @@ Object.assign(galleryMessages.ko,{
  relatedRemoteFilename:'라이브러리에 없음 · 파일명 일치',filenameLookupPending:'파일명 조회 대기 중…',filenameLookupSearching:'Civitai에서 파일명 조회 중…',filenameLookupNotFound:'일치하는 파일명 없음',filenameLookupAmbiguous:'여러 후보 발견 · 모델 선택 필요',filenameLookupIncomplete:'검색 범위 초과 · 모델 선택 필요',filenameLookupError:'파일명 조회 불가',retryFilenameLookup:'파일명 다시 조회',
  resolve:'Civitai에서 사용모델 조회',resolving:'사용 모델 조회 중…',
  originalGeneration:'원본 생성 정보',embeddedSource:'이 파일에 내장된 정보 · {source}',unknownFormat:'형식 미확인',
- additionalParameters:'추가 생성 필드 ({count}개)',localPromptHelp:'Prompt에서 이어서 편집할 때 이 로컬 편집 내용을 사용합니다. 위의 원본 문구는 유지됩니다.',
+ additionalParameters:'추가 생성 필드 ({count}개)',localPromptHelp:'프롬프트에서 이어서 편집할 때 이 로컬 편집 내용을 사용합니다. 위의 원본 문구는 유지됩니다.',
  usedModelsHelp:'이 이미지의 모델 참조와 연결된 로컬 모델 또는 Civitai 모델 정보입니다.',
  lookupLabel:'Civitai 사용 모델 · {status}',
  'lookup-not-checked':'조회 전','lookup-identified':'확인됨','lookup-partial':'일부 확인됨','lookup-unresolved':'일치 항목 없음','lookup-error':'조회 확인 필요',
  checkedAt:'최근 조회',baseModel:'기본 모델',creator:'제작자',triggerWords:'트리거 단어',
- remoteModelInfo:'Civitai에서 받은 모델 정보',openCivitaiModel:'Civitai Search에서 열기',localModels:'로컬 Models 연결',
+ remoteModelInfo:'Civitai에서 받은 모델 정보',openCivitaiModel:'Civitai Search에서 열기',localModels:'로컬 모델 자산 연결',
  resourceHelp:'모델 리소스를 확인한 상태이며, 파일 내용의 일치가 확인된 것은 아닙니다.',
  embeddedReference:'이미지에 내장된 모델 참조',referenceOnly:'내장된 참조 정보입니다. 아직 모델 연결이 확인되지 않았습니다.',
  referencedModel:'참조 모델',referenceName:'내장된 이름',referenceType:'참조 종류',modelId:'모델 ID',versionId:'버전 ID',fileId:'확인된 파일 ID',
@@ -62,6 +73,7 @@ Object.assign(galleryMessages.ko, { paused: "일시 정지", pauseScan: "갱신 
 Object.assign(galleryMessages.en, {
  search: 'Search filenames, prompts, tags and models', countOne: '{count} image', filters: 'Filters', minWidth: 'Minimum width', minHeight: 'Minimum height', anyResolution: 'Any', exactBaseModel: 'Base model (exact)', anyBaseModel: 'Any base model', clearFilters: 'Clear filters',
  presenceFilterAll:'All', metadataFilter:'Generation metadata', workflowFilter:'Embedded workflow',
+ fileStatusFilter:'File status',fileStatusFilterHelp:'Saved file status from the latest folder scan. Files in unavailable folders remain unverified and appear only in All.',
  'metadataFilter-present':'Has metadata', 'metadataFilter-absent':'No metadata', 'metadataFilter-unknown':'Not checked / unavailable',
  'workflowFilter-present':'Has workflow', 'workflowFilter-absent':'No workflow or API graph', 'workflowFilter-graph':'Has API graph', 'workflowFilter-unknown':'Not checked / unavailable',
  metadataFilterHelp:'Filter recognized generation data, such as prompts and settings. Unread or failed items are not counted as missing metadata.',
@@ -73,6 +85,7 @@ Object.assign(galleryMessages.en, {
 Object.assign(galleryMessages.ko, {
  search: '파일명, 프롬프트, 태그 및 모델 검색', filters: '필터', minWidth: '최소 너비', minHeight: '최소 높이', anyResolution: '제한 없음', exactBaseModel: '기본 모델 (정확히 일치)', anyBaseModel: '모든 기본 모델', clearFilters: '필터 초기화',
  presenceFilterAll:'전체', metadataFilter:'생성 메타데이터', workflowFilter:'내장 워크플로',
+ fileStatusFilter:'파일 상태',fileStatusFilterHelp:'최근 폴더 스캔에서 확인한 파일 상태입니다. 폴더를 확인할 수 없는 파일은 미확인 상태로 전체 목록에만 표시됩니다.',
  'metadataFilter-present':'메타데이터 있음', 'metadataFilter-absent':'메타데이터 없음', 'metadataFilter-unknown':'미확인 / 읽기 불가',
  'workflowFilter-present':'워크플로 있음', 'workflowFilter-absent':'워크플로·API 그래프 없음', 'workflowFilter-graph':'API 그래프 있음', 'workflowFilter-unknown':'미확인 / 읽기 불가',
  metadataFilterHelp:'프롬프트와 생성 설정 등 인식 가능한 생성 정보를 기준으로 필터링합니다. 미확인·읽기 실패 항목은 메타데이터 없음에 포함하지 않습니다.',
@@ -179,8 +192,8 @@ Object.assign(galleryMessages.en,{
  'workflowBadgeHelp-available':'ComfyUI workflow embedded in this file. Open its details to use it.','workflowBadgeHelp-graph':'ComfyUI API generation graph embedded in this file. Open its details to use it.','workflowBadgeHelp-unsupported':'Workflow detection is not supported for this file format.',
 });
 Object.assign(galleryMessages.ko,{
- all:'모든 미디어',count:'항목 {count}개',images:'이미지 및 동영상',mediaType:'미디어',allMedia:'이미지 및 동영상',onlyImages:'이미지',onlyVideos:'동영상',video:'동영상',videoInspection:'동영상 살펴보기',videoPreview:'동영상 미리보기',playVideo:'동영상 재생',downloadVideo:'영상 원본 저장',duration:'재생 시간',videoHoverHint:'마우스를 올리면 음소거 미리보기를 재생합니다.',videoUnavailable:'브라우저에서 동영상을 재생하지 못했습니다. 파일 형식이나 코덱을 지원하지 않을 수 있습니다. 원본을 저장해 다른 플레이어에서 재생하세요.',
- path:'미디어 폴더 전체 경로',pathPlaceholder:'이미지나 동영상 폴더의 전체 경로를 입력하세요',sort:'미디어 정렬',format:'미디어 형식',empty:'이미지와 동영상을 작업에 연결하세요.',emptyHelp:'로컬 이미지와 동영상 폴더를 추가하세요. 생성 메타데이터와 사용 모델을 확인하고 Prompt에서 작업을 이어갈 수 있습니다.',noResults:'조건에 맞는 미디어가 없습니다.',localLibrary:'로컬 미디어 · 폴더 {count}개',localLibraryOne:'로컬 미디어 · 폴더 {count}개',noRegisteredFolders:'등록된 미디어 폴더가 없습니다.',folderSummary:'폴더 {folders}개 · 항목 {images}개',removeHelp:'이 폴더와 색인을 Gallery에서 제거할까요? 원본 파일은 그대로 유지됩니다.',readOnlyOriginals:'원본 파일은 변경되지 않습니다.',previous:'이전 항목',next:'다음 항목',syncing:'미디어를 준비하고 있습니다',syncingHelp:'발견된 파일부터 색인에 반영됩니다. 준비 중에도 탐색할 수 있습니다.',scan:'스캔 중 · 파일 {count}개',
+ all:'모든 미디어',count:'항목 {count}개',countOne:'항목 {count}개',images:'이미지 및 영상',mediaType:'미디어',allMedia:'이미지 및 영상',onlyImages:'이미지',onlyVideos:'영상',video:'영상',videoInspection:'영상 살펴보기',videoPreview:'영상 미리보기',playVideo:'영상 재생',downloadVideo:'영상 원본 저장',duration:'재생 시간',videoHoverHint:'마우스를 올리면 음소거 미리보기를 재생합니다.',videoUnavailable:'브라우저에서 영상을 재생하지 못했습니다. 파일 형식이나 코덱을 지원하지 않을 수 있습니다. 원본을 저장해 다른 플레이어에서 재생하세요.',
+ path:'미디어 폴더 전체 경로',pathPlaceholder:'이미지나 영상 폴더의 전체 경로를 입력하세요',sort:'미디어 정렬',format:'미디어 형식',empty:'이미지와 영상을 작업에 연결하세요.',emptyHelp:'로컬 이미지와 영상 폴더를 추가하세요. 생성 메타데이터와 사용 모델을 확인하고 프롬프트에서 작업을 이어갈 수 있습니다.',noResults:'조건에 맞는 미디어가 없습니다.',localLibrary:'로컬 미디어 · 폴더 {count}개',localLibraryOne:'로컬 미디어 · 폴더 {count}개',noRegisteredFolders:'등록된 미디어 폴더가 없습니다.',folderSummary:'폴더 {folders}개 · 항목 {images}개',removeHelp:'이 폴더와 색인을 이미지 자산에서 제거할까요? 원본 파일은 그대로 유지됩니다.',readOnlyOriginals:'원본 파일은 변경되지 않습니다.',previous:'이전 항목',next:'다음 항목',syncing:'미디어를 준비하고 있습니다',syncingHelp:'발견된 파일부터 색인에 반영됩니다. 준비 중에도 탐색할 수 있습니다.',scan:'스캔 중 · 파일 {count}개',
  searchCoverage:'항목 {done} / {total}개 준비됨',searchCoverageUnknown:'항목 {done}개 준비됨 · 전체 개수 확인 중',searchMetadataPending:'항목 {count}개의 메타데이터 준비 대기',searchMetadataFailed:'항목 {count}개의 메타데이터 준비 실패',searchFailed:'항목 {count}개 확인 필요',searchFailedHelp:'일부 파일의 검색 준비를 완료하지 못했습니다. 해당 폴더를 다시 스캔하면 재시도합니다.',
  unsupported:'이 파일 형식의 메타데이터는 지원하지 않습니다.',noReferences:'이 파일에 모델 참조가 없습니다.',editHelp:'편집 내용은 AWIW 데이터베이스에 저장됩니다. 원본 파일과 내장 메타데이터는 유지됩니다.',
  'metadataBadgeHelp-available':'파일에 내장된 생성 메타데이터가 있습니다.','metadataBadgeHelp-unsupported':'이 파일 형식의 메타데이터 읽기는 지원하지 않습니다.','workflowBadgeHelp-available':'ComfyUI 워크플로가 내장되어 있습니다. 상세정보에서 열 수 있습니다.','workflowBadgeHelp-graph':'ComfyUI API 생성 그래프가 내장되어 있습니다. 상세정보에서 열 수 있습니다.','workflowBadgeHelp-unsupported':'이 파일 형식의 워크플로 확인은 지원하지 않습니다.',
@@ -201,17 +214,17 @@ Object.assign(galleryMessages.en,{
 });
 Object.assign(galleryMessages.ko,{
  'image.all':'모든 이미지','image.count':'이미지 {count}개','image.countOne':'이미지 {count}개','image.images':'이미지','image.search':'이미지 파일명, 프롬프트, 태그, 모델 검색',
- 'image.empty':'이미지를 다음 작업에 연결하세요.','image.emptyHelp':'폴더를 등록해 이미지와 생성 설정을 확인하고 창작을 이어가세요. 등록된 폴더는 비디오와 공유합니다.',
+ 'image.empty':'이미지를 다음 작업에 연결하세요.','image.emptyHelp':'폴더를 등록해 이미지와 생성 설정을 확인하고 창작을 이어가세요. 등록된 폴더는 영상와 공유합니다.',
  'image.noResults':'조건에 맞는 이미지가 없습니다.','image.localLibrary':'로컬 이미지 · 폴더 {count}개','image.localLibraryOne':'로컬 이미지 · 폴더 {count}개','image.folderSummary':'공유 폴더 {folders}개 · 이미지 {images}개',
  'image.syncing':'이미지를 준비하고 있습니다','image.syncingHelp':'공유 미디어 색인이 갱신되면서 발견한 이미지부터 표시합니다.','image.selectionLimit':'최대 500개의 이미지를 선택할 수 있습니다.',
- 'video.all':'모든 비디오','video.count':'비디오 {count}개','video.countOne':'비디오 {count}개','video.images':'비디오','video.search':'비디오 파일명, 프롬프트, 태그, 모델 검색',
- 'video.empty':'비디오를 다음 편집에 활용하세요.','video.emptyHelp':'폴더를 등록해 비디오를 미리 보고 영상 컴포저로 보내세요. 등록된 폴더는 이미지와 공유합니다.',
- 'video.noResults':'조건에 맞는 비디오가 없습니다.','video.localLibrary':'로컬 비디오 · 폴더 {count}개','video.localLibraryOne':'로컬 비디오 · 폴더 {count}개','video.folderSummary':'공유 폴더 {folders}개 · 비디오 {images}개',
- 'video.syncing':'비디오를 준비하고 있습니다','video.syncingHelp':'공유 미디어 색인이 갱신되면서 발견한 비디오부터 표시합니다.','video.selectionLimit':'최대 500개의 비디오를 선택할 수 있습니다.',
+ 'video.all':'모든 영상','video.count':'영상 {count}개','video.countOne':'영상 {count}개','video.images':'영상','video.search':'영상 파일명, 프롬프트, 태그, 모델 검색',
+ 'video.empty':'영상를 다음 편집에 활용하세요.','video.emptyHelp':'폴더를 등록해 영상를 미리 보고 영상 컴포저로 보내세요. 등록된 폴더는 이미지와 공유합니다.',
+ 'video.noResults':'조건에 맞는 영상가 없습니다.','video.localLibrary':'로컬 영상 · 폴더 {count}개','video.localLibraryOne':'로컬 영상 · 폴더 {count}개','video.folderSummary':'공유 폴더 {folders}개 · 영상 {images}개',
+ 'video.syncing':'영상를 준비하고 있습니다','video.syncingHelp':'공유 미디어 색인이 갱신되면서 발견한 영상부터 표시합니다.','video.selectionLimit':'최대 500개의 영상를 선택할 수 있습니다.',
  frameRate:'프레임 속도',audioTrack:'오디오',withAudio:'오디오 있음',silentVideo:'무음',
- registeredFoldersHelp:'이미지와 비디오는 등록 폴더와 스캔을 공유합니다. 개수는 현재 미디어 종류를 기준으로 표시합니다.',
- removeHelp:'이미지와 비디오 모두에서 이 폴더의 등록을 해제할까요? 공유 색인은 제거되며 원본 파일은 그대로 유지됩니다.',
- deleteCollectionHelp:'이미지와 비디오의 공유 컬렉션을 제거할까요? 파일은 라이브러리에 남습니다.',
+ registeredFoldersHelp:'이미지와 영상는 등록 폴더와 스캔을 공유합니다. 개수는 현재 미디어 종류를 기준으로 표시합니다.',
+ removeHelp:'이미지와 영상 모두에서 이 폴더의 등록을 해제할까요? 공유 색인은 제거되며 원본 파일은 그대로 유지됩니다.',
+ deleteCollectionHelp:'이미지와 영상의 공유 컬렉션을 제거할까요? 파일은 라이브러리에 남습니다.',
 });
 
 Object.assign(galleryMessages.en,{
@@ -232,7 +245,7 @@ Object.assign(galleryMessages.ko,{
 });
 
 Object.assign(galleryMessages.en,{
- radioInspection:'Explore radio drama',radioTitle:'Episode title',radioRecipe:'Radio drama generation settings',radioReadOnly:'These are the saved settings. Open them in the composer to edit without changing this audio file.',radioCast:'Cast and voices',radioCharacter:'Character',radioVoice:'Voice',radioDirection:'Performance direction',radioDialogue:'Dialogue',radioPause:'Pause after: {seconds} seconds',radioModel:'Speech model',radioLanguage:'Dialogue language',radioSeed:'Seed',radioSaveFolder:'Save folder',radioBackground:'Background audio',radioBackgroundLevel:'Background level',radioBackgroundLoop:'Background loop',radioLoopEnabled:'Enabled',radioLoopDisabled:'Disabled',openRadio:'Use in Radio Drama composer',
+ radioInspection:'Explore radio drama',radioTitle:'Episode title',radioRecipe:'Radio drama generation settings',radioReadOnly:'These are the saved settings. Open them in Radio Drama to edit without changing this audio file.',radioCast:'Cast and voices',radioCharacter:'Character',radioVoice:'Voice',radioDirection:'Performance direction',radioDialogue:'Dialogue',radioPause:'Pause after: {seconds} seconds',radioModel:'Speech model',radioLanguage:'Dialogue language',radioSeed:'Seed',radioSaveFolder:'Save folder',radioBackground:'Background audio',radioBackgroundLevel:'Background level',radioBackgroundLoop:'Background loop',radioLoopEnabled:'Enabled',radioLoopDisabled:'Disabled',openRadio:'Use in Experimental Radio Drama',
  sharedScanHelp:'Folder discovery and indexing are shared by Images, Videos and Music. These scan counts cover all media in the folder.',
  sharedFolderProgressHelp:'Folder update details cover Images, Videos and Music. The library above shows preparation for its current media type.',
  registeredFoldersHelp:'Images, Videos and Music share registered folders and scans. Counts show the current media type.',
@@ -241,12 +254,12 @@ Object.assign(galleryMessages.en,{
  noRegisteredFolders:'No media folders registered yet.',readOnlyOriginals:'Original files are unchanged.'
 });
 Object.assign(galleryMessages.ko,{
- radioInspection:'라디오 드라마 살펴보기',radioTitle:'에피소드 제목',radioRecipe:'라디오 드라마 생성 설정',radioReadOnly:'생성 당시 저장된 설정입니다. 이 오디오 파일을 그대로 두고 컴포저에서 편집할 수 있습니다.',radioCast:'배역과 목소리',radioCharacter:'배역',radioVoice:'목소리',radioDirection:'연기 방향',radioDialogue:'대사',radioPause:'대사 뒤 쉬는 시간: {seconds}초',radioModel:'음성 모델',radioLanguage:'대사 언어',radioSeed:'시드',radioSaveFolder:'저장 폴더',radioBackground:'배경 오디오',radioBackgroundLevel:'배경음 크기',radioBackgroundLoop:'배경음 반복',radioLoopEnabled:'사용',radioLoopDisabled:'사용 안 함',openRadio:'라디오 드라마 컴포저에서 사용',
- sharedScanHelp:'폴더 탐색과 파일 색인은 이미지, 비디오, 음악이 공유합니다. 이 스캔 개수는 폴더의 모든 미디어를 포함합니다.',
- sharedFolderProgressHelp:'폴더 갱신 상세는 이미지, 비디오, 음악 전체를 포함합니다. 위 라이브러리는 현재 미디어 종류의 준비 상태를 표시합니다.',
- registeredFoldersHelp:'이미지, 비디오, 음악은 등록 폴더와 스캔을 공유합니다. 개수는 현재 미디어 종류를 기준으로 표시합니다.',
- removeHelp:'이미지, 비디오, 음악에서 이 폴더의 등록을 해제할까요? 공유 색인은 제거되며 원본 파일은 그대로 유지됩니다.',
- deleteCollectionHelp:'이미지, 비디오, 음악의 공유 컬렉션을 제거할까요? 파일은 라이브러리에 남습니다.',
+ radioInspection:'라디오 드라마 살펴보기',radioTitle:'에피소드 제목',radioRecipe:'라디오 드라마 생성 설정',radioReadOnly:'생성 당시 저장된 설정입니다. 이 오디오 파일을 그대로 두고 라디오 드라마에서 편집할 수 있습니다.',radioCast:'배역과 목소리',radioCharacter:'배역',radioVoice:'목소리',radioDirection:'연기 방향',radioDialogue:'대사',radioPause:'대사 뒤 쉬는 시간: {seconds}초',radioModel:'음성 모델',radioLanguage:'대사 언어',radioSeed:'시드',radioSaveFolder:'저장 폴더',radioBackground:'배경 오디오',radioBackgroundLevel:'배경음 크기',radioBackgroundLoop:'배경음 반복',radioLoopEnabled:'사용',radioLoopDisabled:'사용 안 함',openRadio:'실험실 라디오 드라마에서 사용',
+ sharedScanHelp:'폴더 탐색과 파일 색인은 이미지, 영상, 음악이 공유합니다. 이 스캔 개수는 폴더의 모든 미디어를 포함합니다.',
+ sharedFolderProgressHelp:'폴더 갱신 상세는 이미지, 영상, 음악 전체를 포함합니다. 위 라이브러리는 현재 미디어 종류의 준비 상태를 표시합니다.',
+ registeredFoldersHelp:'이미지, 영상, 음악은 등록 폴더와 스캔을 공유합니다. 개수는 현재 미디어 종류를 기준으로 표시합니다.',
+ removeHelp:'이미지, 영상, 음악에서 이 폴더의 등록을 해제할까요? 공유 색인은 제거되며 원본 파일은 그대로 유지됩니다.',
+ deleteCollectionHelp:'이미지, 영상, 음악의 공유 컬렉션을 제거할까요? 파일은 라이브러리에 남습니다.',
  noRegisteredFolders:'등록된 미디어 폴더가 없습니다.',readOnlyOriginals:'원본 파일은 변경되지 않습니다.'
 });
 
@@ -256,3 +269,15 @@ Object.assign(galleryMessages.en,{
 Object.assign(galleryMessages.ko,{
  downloadImage:'이미지 원본 저장',userTags:'내 태그',embeddedTags:'파일에 기록된 태그',tagsLabel:'태그',addTags:'태그 추가',editTags:'태그 수정',saveTags:'태그 저장',savingTags:'저장 중…',tagsSaved:'태그가 저장되었습니다.',noUserTags:'태그를 붙여 정리하고 나중에 쉽게 찾으세요.',tagsHelp:'한 줄에 태그 하나를 입력하세요. 최대 50개, 태그당 80자까지 입력할 수 있습니다. AWIW에 저장하며 원본 파일은 바꾸지 않습니다.',tagLimit:'태그는 최대 50개까지 입력할 수 있습니다.',tagLength:'각 태그는 제어 문자 없이 80자 이하로 입력하세요.',findTag:'“{tag}” 태그의 자산 찾기',tagFilter:'정확한 태그',tagFilterPlaceholder:'모든 태그',tagFilterHelp:'파일에 기록된 태그와 내 태그에서 전체 이름이 일치하는 항목을 찾습니다. 대소문자는 구분하지 않습니다.'
 });
+
+Object.assign(galleryMessages.en,{createVideoSettings:'Create with these settings'});
+Object.assign(galleryMessages.ko,{createVideoSettings:'이 설정으로 새 영상'});
+Object.assign(galleryMessages.en,{useImageSettings:'Use generation settings'});
+Object.assign(galleryMessages.ko,{useImageSettings:'생성 설정 사용'});
+Object.assign(galleryMessages.en,{analyzeImage:'Analyze image',analyzeImageHelp:'Open this original image in Prompt image analysis. Review the result before using it as a separate draft.'});
+Object.assign(galleryMessages.ko,{analyzeImage:'이미지 분석',analyzeImageHelp:'원본 이미지를 프롬프트의 이미지 분석으로 엽니다. 분석 결과를 확인한 뒤 별도 초안으로 사용할 수 있습니다.'});
+Object.assign(galleryMessages.en,{createMusicVideo:'Create music video',openMusicVideoWork:'Open music video work'});
+Object.assign(galleryMessages.ko,{createMusicVideo:'뮤직비디오 만들기',openMusicVideoWork:'뮤직비디오 작업 열기'});
+
+Object.assign(galleryMessages.en,{voiceInspection:"Explore speech",voiceRecipe:"Speech generation settings",openVoice:"Use speech settings",transcribeVoice:"Transcribe in Voice"});
+Object.assign(galleryMessages.ko,{voiceInspection:"음성 살펴보기",voiceRecipe:"음성 생성 설정",openVoice:"음성 설정 다시 사용",transcribeVoice:"음성에서 받아쓰기"});

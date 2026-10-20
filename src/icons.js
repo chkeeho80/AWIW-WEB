@@ -3,7 +3,7 @@
 export const iconNames = Object.freeze([
   'activity', 'arrow-up-right', 'box', 'brush', 'check',
   'chevron-down', 'chevron-left', 'chevron-right', 'chevron-up', 'circle-alert', 'circle-help', 'circle-info',
-  'command', 'compass', 'copy', 'copy-check', 'download', 'feather', 'file',
+  'command', 'compass', 'copy', 'copy-check', 'director-board', 'download', 'feather', 'file',
   'folder', 'folder-open', 'grid-2x2', 'history', 'image', 'layers', 'library-big',
   'list', 'list-todo', 'menu', 'move-right', 'music', 'network', 'panel-left',
   'panel-right', 'pencil', 'play', 'plug-zap', 'plus', 'radio',
@@ -29,6 +29,7 @@ export const actionIcons = Object.freeze({
 export const navigationIcons = Object.freeze({
   assets: 'library-big',
   composer: 'wand-sparkles',
+  director: 'director-board',
   comfy: 'network',
   civitai: 'compass',
   tasks: 'list-todo',

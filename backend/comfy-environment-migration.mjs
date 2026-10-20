@@ -140,6 +140,15 @@ export async function createComfyEnvironmentMigration({ dataDir, getEnvironment,
       || samePath(root, source.root) || inside(source.root, root)) throw fail(409, 'Choose separate installation and AWIW data folders.');
     return { source, target };
   }
+  async function readReview(reviewId) {
+    const plan = await readPlan(reviewId), { source, target } = environments(plan);
+    return { reviewId: plan.id, reviewDigest: hash(JSON.stringify(plan)), createdAt: plan.createdAt,
+      intent: { source: { environmentId: source.id, name: source.name, root: source.root }, target: { environmentId: target.id, name: target.name, root: target.root },
+        originalsPreserved: true, thirdPartyNodeCodeCopied: false,
+        items: plan.items.map(item => ({ id: item.id, kind: item.kind, name: item.name, path: item.path, defaultMode: item.defaultMode,
+          fileCount: Array.isArray(item.files) ? item.files.length : null,
+          copyDestination: item.kind === 'models' ? join(root, 'model-library', 'imports', plan.id, item.name) : null })), warnings: [...plan.warnings] } };
+  }
   function validateItem(source, item) {
     if (!['models', 'workflow', 'node-data', 'prompt-file', 'launch-preset'].includes(item.kind)) throw fail(409, 'Unknown migration item. Review again.');
     if (item.kind === 'launch-preset') {
@@ -250,13 +259,14 @@ export async function createComfyEnvironmentMigration({ dataDir, getEnvironment,
     }
     return destination;
   }
-  async function apply({ reviewId, items = [] } = {}) {
+  async function apply({ reviewId, items = [], expectedReviewDigest } = {}) {
     if (closing) throw fail(503, 'Migration is closing.');
     if (!uuid(reviewId)) throw fail(400, 'Choose a migration review.');
     if (inflight.has(reviewId)) throw fail(409, 'This migration is already running.');
     inflight.add(reviewId); let locked = [], admission, receipt;
     try {
       const plan = await readPlan(reviewId);
+      if (expectedReviewDigest !== undefined && expectedReviewDigest !== hash(JSON.stringify(plan))) throw fail(409, 'The material import review changed. Review and approve its current targets again.');
       if (!Array.isArray(items) || !items.length || items.length > 1100 || items.some(selection => !selection
         || !plan.items.some(item => item.id === selection.id) || !['link', 'copy', undefined].includes(selection.mode))
         || new Set(items.map(item => item.id)).size !== items.length) throw fail(400, 'Choose unique items from this migration review.');
@@ -388,6 +398,8 @@ export async function createComfyEnvironmentMigration({ dataDir, getEnvironment,
   }
   async function handle({ method, path, body }) {
     const base = '/api/comfy/migration';
+    const reviewed = /^\/api\/comfy\/migration\/reviews\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.exec(path);
+    if (reviewed) { if (method !== 'GET') throw fail(405, 'Use GET to read the exact material import review.'); return { data: await readReview(reviewed[1]) }; }
     if (path === base + '/review' && method === 'POST') return { data: await review(body) };
     if (path === base + '/apply' && method === 'POST') return { data: await apply(body) };
     if (path === base + '/receipts' && method === 'GET') return { data: { items: await listReceipts() } };

@@ -1,11 +1,41 @@
 import { serverMessage } from "./api-messages.js";
 import { readModelMetadata } from "./model-metadata.js";
 import { renderAssetDetail } from "./asset-detail.js";
-import { renderRelatedAssetCard } from "./related-assets.js";
+import { isModelPackage, canManageModelFile, renderModelPackageDetail } from './model-package-view.js';
+import { relatedPreviewUrl } from "./related-assets.js";
 
 // Full metadata, file evidence, examples and related assets belong to this view.
 export function createModelsDetailView({ state, presentation, icon, provenance, openGallery }) {
-  const { esc, tr, text, locale, ct, button, alert, formatBytes, formatDate, facts, idPath, folderFor, itemStatus, previewKey, isVideo, coverMedia, videoPreview, preview, modelTitle, familyLabel, familyName, itemWarning, compactFacts, baseLabel, baseHint } = presentation;
+  const { esc, tr, text, locale, ct, button, alert, formatBytes, formatDate, facts, idPath, folderFor, itemStatus, previewKey, isVideo, coverMedia, videoPreview, preview, modelTitle, familyLabel, familyName, itemWarning, compactFacts, baseLabel, baseHint, purposeLabel } = presentation;
+  function structureFacts(item) {
+    const structure = item.modelStructure;
+    if (!structure || typeof structure !== 'object' || Array.isArray(structure)
+      || typeof structure.architecture !== 'string' || !structure.architecture.trim()
+      || !Array.isArray(structure.evidence) || !structure.evidence.length
+      || structure.evidence.some(entry => !entry || typeof entry.key !== 'string'
+        || !entry.key.trim() || !Array.isArray(entry.shape)
+        || entry.shape.some(value => !Number.isSafeInteger(value) || value < 0))) return [];
+    const roles = {
+      'image-processing': ct('Image processing', '이미지 처리'),
+      upscale: ct('Upscale', '확대'),
+      selection: ct('Region selection', '영역 선택'),
+    };
+    const role = roles[item.modelUsage || structure.role];
+    if (!role || !['tensor', 'metadata+tensor'].includes(structure.source)
+      || structure.source === 'metadata+tensor' && (!structure.configuration
+        || typeof structure.configuration !== 'object' || Array.isArray(structure.configuration))) return [];
+    const purposes = (Array.isArray(structure.purposes) ? structure.purposes : [])
+      .filter(value => typeof value === 'string' && value.trim());
+    if (!purposes.length) return [];
+    const count = structure.evidence.length.toLocaleString(locale());
+    const tensors = `${count} ${structure.evidence.length === 1 ? 'tensor' : 'tensors'}`;
+    const evidence = structure.source === 'metadata+tensor'
+      ? ct(`configuration + ${tensors}`, `구성 정보 + 텐서 ${count}개`)
+      : ct(tensors, `텐서 ${count}개`);
+    return [[ct('Purpose', '용도'), purposes.map(value => purposeLabel(value)).join(' · ')],
+      [ct('Model role', '모델 역할'), role],
+      [ct('Structure evidence', '내부 구성 근거'), `${structure.architecture} · ${evidence}`]];
+  }
   function metadataEntries() {
     const metadata = state.detail?.metadata;
     return metadata && typeof metadata === "object" && !Array.isArray(metadata) ? Object.entries(metadata) : [];
@@ -65,12 +95,13 @@ export function createModelsDetailView({ state, presentation, icon, provenance, 
     return [
       sourceShortcut,
       `<section class="model-info-section"><div class="panel-title"><h3>Civitai</h3>`,
-      `<span class="status-pill">${esc(statuses[remote.status] || remote.status || ct('Not checked', '조회 전'))}</span></div>`,
+      `<span class="status-pill" data-studio-state="${esc(remote.status || 'not-checked')}">${esc(statuses[remote.status] || remote.status || ct('Not checked', '조회 전'))}</span></div>`,
       remoteFacts, remote.error ? `<p class="small muted">${esc(remote.error)}</p>` : '',
       synchronize, synchronizationNote, '</section>',
       `<section class="model-info-section"><h3>${text('modelIdentity')}</h3>`,
       compactFacts([[tr('baseModel'), version?.baseModel || baseLabel(item)],
-        [tr('format'), item.format], [tr('version'), summary.version], [tr('creator'), summary.creator]]),
+        [tr('format'), item.format], [tr('version'), summary.version], [tr('creator'), summary.creator],
+        ...structureFacts(item)]),
       '</section>',
       words.length ? `<section class="model-info-section"><div class="panel-title"><h3>${text('triggerWords')}</h3>`
         + button(icon('feather') + text('usePrompt'), 'triggers', '', 'small-button')
@@ -134,7 +165,7 @@ export function createModelsDetailView({ state, presentation, icon, provenance, 
       return '<button type="button" class="model-example-thumbnail' + (selected ? " is-current" : "") + '" data-m-action="example-image" data-value="' + index + '" aria-pressed="' + selected + '" aria-label="' + text("viewExample", { count: index + 1 }) + (isVideo(image) ? " · " + text("video") : "") + '" title="' + text("viewExample", { count: index + 1 }) + '">' + (poster ? '<img src="' + esc(poster) + '" alt="" loading="lazy" decoding="async" data-related-preview>' : "") + '<span class="asset-related-placeholder" ' + (poster ? "hidden" : "") + ">" + icon("image") + "</span>" + (isVideo(image) ? '<span class="model-example-video" aria-hidden="true">▶</span>' : "") + "</button>";
     }).join("") + "</div>" : '<p class="model-section-note">' + text("noCivitaiExamples") + "</p>") + "</section>";
   }
-  const canSendLora = (item) => !!item && !item.remoteOnly && item.group === "loras" && item.availability === "available";
+  const canSendLora = (item) => canManageModelFile(item) && item.group === "loras" && item.availability === "available";
   function detailPreview(item) {
     return state.previewChoice ? isVideo(state.previewChoice) ? videoPreview(state.previewChoice, true) : '<img class="model-detail-preview" src="' + esc(state.previewChoice.previewUrl) + '" alt="' + text("civitaiExample") + '" data-m-example-preview loading="eager">' : preview(item, true);
   }
@@ -158,14 +189,22 @@ export function createModelsDetailView({ state, presentation, icon, provenance, 
     if (!pending && !failed && !cached) return "";
     return '<div class="model-related-preparation" role="status">' + (pending ? '<div class="asset-progress-stage"><div><span>' + text("relatedPreparing") + "</span><span>" + text("relatedPreparedCount", { done: done.toLocaleString(locale()), total: total.toLocaleString(locale()) }) + '</span></div><progress max="' + Math.max(1, total) + '" value="' + Math.min(done, total) + '" aria-label="' + text("relatedPreparing") + '"></progress></div>' : "") + '<p class="model-section-note">' + text(pending ? "relatedPreparingHelp" : cached ? "relatedCachedHelp" : "relatedFailed", { count: failed.toLocaleString(locale()) }) + (pending && failed ? " " + text("relatedFailed", { count: failed.toLocaleString(locale()) }) : "") + "</p></div>";
   }
+  function relatedGalleryImage(image, evidence) {
+    const name = image.file || ct('Gallery image', '갤러리 이미지'), source = relatedPreviewUrl(image.thumbnailUrl || (image.mediaType === 'video' ? '' : image.previewUrl));
+    const hint = name + (image.confidence === 'candidate' ? ' · ' + evidence(image.confidence) : '');
+    const media = `<span class="asset-related-cover">${source ? `<img src="${esc(source)}" alt="" loading="lazy" decoding="async" data-related-preview>` : ''}<span class="asset-related-placeholder" ${source ? 'hidden' : ''}>${icon('box')}</span></span>`;
+    const attributes = `class="asset-related-link" aria-label="${esc(name)}" title="${esc(hint)}"`;
+    return `<article class="asset-related-card model-related-gallery-image" data-related-state="image">${openGallery ? `<button type="button" ${attributes} data-m-action="related-image" data-value="${esc(image.id)}">${media}</button>` : `<div ${attributes} role="img">${media}</div>`}</article>`;
+  }
   function relatedContent(item) {
     const related = state.related;
     const evidence = (confidence) => tr(confidence === "exact" ? "relatedExact" : confidence === "resource" ? "relatedResource" : "relatedCandidate");
-    const local = item?.remoteOnly || String(state.selected).startsWith("civitai:") ? '<p class="model-section-note">' + text("remoteOnlyHelp") + "</p>" : (state.relatedLoading ? '<p class="model-section-note" role="status">' + text("loadingRelated") + "</p>" : "") + alert(state.relatedError) + relatedReadiness(related) + (related?.items?.length ? '<div class="asset-related-list model-related-grid">' + related.items.map((image) => renderRelatedAssetCard({ title: image.file, preview: image.thumbnailUrl || (image.mediaType === "video" ? "" : image.previewUrl), status: image.confidence === "candidate" ? evidence(image.confidence) : "", state: "image", actionAttributes: openGallery ? 'data-m-action="related-image" data-value="' + esc(image.id) + '"' : "", actionLabel: image.file, icon })).join("") + "</div>" : !state.relatedLoading && !state.relatedError && !related?.relationIndex?.pending ? '<p class="model-section-note">' + text("noRelatedImages") + "</p>" : "") + (related?.coverage ? '<p class="model-section-note model-related-coverage">' + text("relatedCoverage", { read: related.coverage.metadataReadImages, total: related.coverage.indexedImages }) + (related.total > related.items.length ? " " + text("relatedShowing", { count: related.items.length, total: related.total }) : "") + "</p>" : "") + (state.relatedError ? button(tr("retry"), "retry-related", "", "small-button") : "");
+    const local = item?.remoteOnly || String(state.selected).startsWith("civitai:") ? '<p class="model-section-note">' + text("remoteOnlyHelp") + "</p>" : (state.relatedLoading ? '<p class="model-section-note" role="status">' + text("loadingRelated") + "</p>" : "") + alert(state.relatedError) + relatedReadiness(related) + (related?.items?.length ? '<div class="asset-related-list model-related-grid">' + related.items.map((image) => relatedGalleryImage(image, evidence)).join("") + "</div>" : !state.relatedLoading && !state.relatedError && !related?.relationIndex?.pending ? '<p class="model-section-note">' + text("noRelatedImages") + "</p>" : "") + (related?.coverage ? '<p class="model-section-note model-related-coverage">' + text("relatedCoverage", { read: related.coverage.metadataReadImages, total: related.coverage.indexedImages }) + (related.total > related.items.length ? " " + text("relatedShowing", { count: related.items.length, total: related.total }) : "") + "</p>" : "") + (state.relatedError ? button(tr("retry"), "retry-related", "", "small-button") : "");
     return '<section class="model-related-section"><h3>' + text("localGalleryImages") + "</h3>" + local + "</section>";
   }
   function detailContent() {
     const item = state.detail || state.items.find(candidate => candidate.id === state.selected);
+    if (isModelPackage(item)) return renderModelPackageDetail({item, id:state.selected, presentation, icon, loading:state.detailLoading, error:state.detailError ? serverMessage(state.detailError) : ''});
     const remote = String(state.selected).startsWith('civitai:');
     const canPreview = item && (state.previewChoice
       || (item.hasPreview || item.remotePreview) && !state.brokenPreviews.has(previewKey(item)));
@@ -180,11 +219,12 @@ export function createModelsDetailView({ state, presentation, icon, provenance, 
         ? `<button type="button" class="model-hero-preview" data-m-action="open-preview" aria-label="${text('openPreview')}">`
           + detailPreview(item) + '</button>' : detailPreview(item);
       const archived = !state.previewChoice && !item.hasPreview && item.remotePreview && item.remotePreviewSource === 'civarchive';
+      const examplePreview = state.previewChoice || item.remoteOnly || !item.hasPreview && item.remotePreview;
       const caption = archived ? esc(ct('CivArchive · archived listing example', 'CivArchive · 보관된 페이지 예제'))
-        : text(state.previewChoice || item.remoteOnly || !item.hasPreview && item.remotePreview ? 'civitaiExample' : 'localPreview');
+        : examplePreview ? '' : text('localPreview');
       const restore = state.previewChoice ? button(tr('restorePreview'), 'reset-preview', '', 'small-button') : '';
       visual = `<div class="model-detail-media">${media}</div>`
-        + `<div class="model-hero-caption"><span>${caption}</span>${restore}</div>` + exampleStrip(item);
+        + (caption || restore ? `<div class="model-hero-caption">${caption ? `<span>${caption}</span>` : ''}${restore}</div>` : '') + exampleStrip(item);
     }
     const tabs = remote ? [['overview', 'overview'], ['metadata', 'metadataTab']]
       : [['overview', 'overview'], ['metadata', 'metadataTab'], ['sources', 'sources'], ['file', 'fileTab']];
@@ -206,7 +246,7 @@ export function createModelsDetailView({ state, presentation, icon, provenance, 
       : item?.remoteOnly
         ? button(ct('Download model', '모델 다운로드'), 'download-model', '', 'primary', state.detailLoading)
         : item && itemWarning(item) ? `<span class="status-pill warning">${esc(itemStatus(item))}</span>` : '';
-    if (item && !item.remoteOnly && item.availability === 'available') {
+    if (canManageModelFile(item) && item.availability === 'available') {
       actions += button(ct('Move…', '이동…'), 'move-asset', '', '', state.detailLoading)
         + button(ct('Delete…', '삭제…'), 'delete-asset', '', 'asset-delete-danger', state.detailLoading);
     }

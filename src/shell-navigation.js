@@ -1,0 +1,32 @@
+import { t } from './i18n.js';
+import './locales/shell.js';
+
+// Route IDs stay independent of the current display language.
+export const categories = [
+  {id:'assets',name:'navAssets',label:'assetsLabel',leaves:[['models','navModels','models'],['components','navComponents','components'],['images','navImages','imageAssets'],['videos','navVideos','videoAssets'],['music','navMusic','musicAssets'],['prompts','navPrompts','savedPrompts']]},
+  {id:'composer',name:'navComposer',label:'promptsLabel',leaves:[['prompt','navPrompt','compose'],['image','navImage','imageComposer'],['video','navVideo','videoComposer'],['music','navMusic','musicComposer'],['voice','navVoice','voiceComposer']]},
+  {id:'director',name:'navExperimental',label:'directorLabel',leaves:[['film','navFilm','directorFilm'],['music-video','navMusicVideo','musicVideoComposer'],['radio','navRadio','radioComposer']]},
+  {id:'comfy',name:'navComfy',label:'comfyLabel',leaves:[['launcher','navLauncher','launcher'],['workspace','navWorkspace','workspace'],['model-hub','navModelHub','modelHub'],['updates','navUpdates','comfyUpdates'],['custom-nodes','navCustomNodes','nodes'],['console','navConsole','console']]},
+  {id:'civitai',name:'navCivitai',label:'civitaiLabel',leaves:[['curate','navCurate','curate'],['search','navSearch','search'],['studio','navStudio','studio'],['updates','navUpdates','civitaiUpdates']]},
+  {id:'tasks',name:'tasksTitle',utility:true,leaves:[['all','tasksTitle','tasks']]},
+  {id:'activity',name:'activityTitle',utility:true,leaves:[['all','activityTitle','activity']]},
+  {id:'settings',name:'navSettings',utility:true,leaves:[['general','navGeneral','general'],['ai-connections','navAiConnections','aiConnections'],['civitai','navCivitai','civitaiSettings'],['downloads','navDownloads','downloads']]},
+];
+
+// Moving a workspace keeps saved links and their query context usable.
+export function canonicalWorkspaceRoute(value = '') {
+  return String(value).replace(/^#/, '').replace(/^composer\/(music-video|radio)(?=\?|$)/, 'director/$1');
+}
+
+export function navigationGroups(items = categories) {
+  return { workspaces: items.filter(category => !category.utility), utilities: items.filter(category => category.utility) };
+}
+
+export const categoryName = category => t('shell.' + category.name);
+export const leafName = leaf => t('shell.' + leaf[1]);
+
+export function navigationTitles(category, leaf) {
+  const categoryTitle = categoryName(category), pageTitle = leafName(leaf);
+  const parts = ['tasks', 'activity'].includes(category.id) ? [pageTitle] : [pageTitle, categoryTitle];
+  return {categoryTitle, pageTitle, documentTitle: [...parts, 'AWIW'].join(' · ')};
+}

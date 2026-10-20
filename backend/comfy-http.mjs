@@ -1,6 +1,46 @@
+import { createHash } from 'node:crypto';
+import { redactSensitiveText } from './sensitive-text.mjs';
+
 const queryValue = (query, key) => query?.get ? query.get(key) : query?.[key];
 const saved = ({ created, item }) => ({ status: created ? 201 : 200, data: item });
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+
+function nativePage(query, kind) {
+  if (query instanceof URLSearchParams && new Set(query.keys()).size !== [...query.keys()].length) throw fail(400, 'Use each native Comfy filter once.');
+  const values = query instanceof URLSearchParams ? Object.fromEntries(query) : query;
+  const allowed = kind === 'queue' ? ['view', 'offset', 'limit'] : ['view', 'promptId', 'offset', 'limit', 'length', 'expectedDigest'];
+  if (!values || typeof values !== 'object' || Array.isArray(values) || Object.keys(values).some(key => !allowed.includes(key))) throw fail(400, 'Use supported native Comfy page fields.');
+  const integer = (key, fallback, maximum) => {
+    if (values[key] === undefined) return fallback;
+    if (!/^(?:0|[1-9]\d*)$/.test(String(values[key])) || !Number.isSafeInteger(Number(values[key])) || Number(values[key]) > maximum) throw fail(400, 'Choose a valid native Comfy page offset or length.');
+    return Number(values[key]);
+  };
+  const chunk = values.view === 'mcp-chunk';
+  if (values.view !== 'mcp-summary' && !(kind === 'history' && chunk)) throw fail(400, 'Choose a supported native Comfy view.');
+  if (values.promptId !== undefined && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(values.promptId)) throw fail(400, 'Choose an exact native prompt ID.');
+  if (chunk && !values.promptId) throw fail(400, 'Read one exact native prompt document.');
+  if (!chunk && (values.length !== undefined || values.expectedDigest !== undefined)) throw fail(400, 'Document digest and length apply to native history chunks only.');
+  if (chunk && values.limit !== undefined) throw fail(400, 'Use document length, not a page limit, for history chunks.');
+  const offset = integer('offset', 0, chunk ? 32 * 1024 * 1024 : Number.MAX_SAFE_INTEGER), limit = integer('limit', 40, kind === 'history' ? 40 : 100), length = integer('length', 16384, 16384);
+  if (!limit || !length || values.expectedDigest !== undefined && !/^[a-f0-9]{64}$/.test(values.expectedDigest)) throw fail(400, 'Choose a nonempty page or a valid native document digest.');
+  if (chunk && offset && !values.expectedDigest) throw fail(400, 'Bind subsequent native history chunks to the first document digest.');
+  return { ...values, offset, limit, length, chunk };
+}
+
+function nativeData(value, depth = 0) {
+  if (depth > 40) throw fail(502, 'The native Comfy document is too deeply nested.');
+  if (typeof value === 'string') return redactSensitiveText(value);
+  if (value === null || ['number', 'boolean'].includes(typeof value)) return value;
+  if (Array.isArray(value)) return value.map(item => nativeData(item, depth + 1));
+  if (!value || typeof value !== 'object') return null;
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !/^(?:__proto__|prototype|constructor|authorization|apiKey|accessToken|refreshToken|password|secret|credential|token|dataUrl|buffer)$/i.test(key)).map(([key, item]) => [key, nativeData(item, depth + 1)]));
+}
+function nativeHistorySummary(item) {
+  const short = (value, maximum) => typeof value === 'string' ? value.slice(0, maximum) : '';
+  return { promptId: item.promptId, own: item.own === true, status: { completed: item.status?.completed === true, status_str: item.status?.status_str || '' },
+    fileCount: item.files?.length || 0, files: (item.files || []).slice(0, 3).map(file => ({ filename: short(file.filename, 255), subfolder: short(file.subfolder, 512), type: short(file.type, 40), index: file.index, url: short(file.url, 512), metadataTruncated: (file.filename?.length || 0) > 255 || (file.subfolder?.length || 0) > 512 || (file.url?.length || 0) > 512 })), filesTruncated: (item.files?.length || 0) > 3,
+    documentRead: { promptId: item.promptId }, workflowAvailable: Boolean(item.workflow), messageCount: item.messages?.length || 0 };
+}
 
 function workflowView(query) {
   if (query === undefined || query === null) return undefined;
@@ -139,8 +179,27 @@ export function createComfyHttpHandler({ environments, workflows, execution, job
     if (action === 'check' && method === 'POST') return { data: await execution.check(id) };
     if (action === 'schema' && method === 'GET') return { data: { nodes: await execution.schema(id) } };
     if (action === 'inventory' && method === 'GET') return { data: await execution.inventory(id) };
-    if (action === 'queue' && method === 'GET') return { data: await execution.queue(id) };
-    if (action === 'history' && method === 'GET') return { data: { items: await execution.history(id, queryValue(query, 'promptId')) } };
+    if (action === 'queue' && method === 'GET') {
+      if (queryValue(query, 'view') === 'mcp-summary') {
+        const page = nativePage(query, 'queue'), value = await execution.queue(id), items = value.items || [];
+        return { data: { environmentId: id, total: items.length, offset: page.offset, items: items.slice(page.offset, page.offset + page.limit).map(item => ({ promptId: item.promptId, status: item.status, number: item.number, own: item.own === true })) } };
+      }
+      return { data: await execution.queue(id) };
+    }
+    if (action === 'history' && method === 'GET') {
+      if (['mcp-summary', 'mcp-chunk'].includes(queryValue(query, 'view'))) {
+        const page = nativePage(query, 'history'), items = await execution.history(id, page.promptId);
+        if (!page.chunk) return { data: nativeData({ environmentId: id, total: items.length, offset: page.offset, latestWindow: page.promptId ? null : 40, items: items.slice(page.offset, page.offset + page.limit).map(nativeHistorySummary) }) };
+        const item = items.find(item => item.promptId === page.promptId); if (!item) throw fail(404, 'The exact native history prompt was not found.');
+        const content = JSON.stringify(nativeData({ environmentId: id, promptId: item.promptId, own: item.own === true, status: { completed: item.status?.completed === true, status_str: item.status?.status_str || '' }, files: item.files || [], workflow: item.workflow, messages: item.messages || [] }));
+        const documentDigest = createHash('sha256').update(content).digest('hex');
+        if (page.expectedDigest !== undefined && page.expectedDigest !== documentDigest) throw fail(409, 'The native history document changed. Restart from offset zero.');
+        if (page.offset > content.length) throw fail(400, 'The native history document offset is beyond its end.');
+        const end = Math.min(content.length, page.offset + page.length);
+        return { data: { environmentId: id, promptId: page.promptId, documentDigest, totalCharacters: content.length, totalBytes: Buffer.byteLength(content), offset: page.offset, nextOffset: end < content.length ? end : null, text: content.slice(page.offset, end) } };
+      }
+      return { data: { items: await execution.history(id, queryValue(query, 'promptId')) } };
+    }
     if (action === 'submit' && method === 'POST') return { status: 202, data: await execution.submit(id, body) };
     if (action === 'cancel' && method === 'POST') return { data: await execution.cancel(id, body) };
     if (action === 'output' && ['GET', 'HEAD'].includes(method)) return execution.output(id, { promptId: queryValue(query, 'promptId'), index: Number(queryValue(query, 'index')) });

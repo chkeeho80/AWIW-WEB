@@ -24,7 +24,11 @@ export function compactRuntimeRestarts(items) {
       || typeof item.presetId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(item.presetId)
       || seen.has(item.environmentId)) continue;
     seen.add(item.environmentId);
-    result.push({ environmentId: item.environmentId, presetId: item.presetId });
+    const entry = { environmentId: item.environmentId, presetId: item.presetId };
+    // This is the private worker channel. Preserve one-time launch options,
+    // without forwarding the runtime's process, command, logs, or history.
+    if (item.config && typeof item.config === 'object' && !Array.isArray(item.config)) entry.config = structuredClone(item.config);
+    result.push(entry);
   }
   return result;
 }
@@ -33,9 +37,9 @@ export async function captureOwnedRuntimeRestarts(comfy) {
   const environments = await comfy.listEnvironments();
   const result = [];
   for (const environment of environments) {
-    const { runtime } = await comfy.runtime.readRuntime({ environmentId: environment.id, view: 'summary' });
+    const { runtime } = await comfy.runtime.readRuntime({ environmentId: environment.id });
     if (runtime?.owned === true && restorableStates.has(runtime.state) && runtime.presetId) {
-      result.push({ environmentId: environment.id, presetId: runtime.presetId });
+      result.push({ environmentId: environment.id, presetId: runtime.presetId, config: runtime.config });
     }
   }
   return compactRuntimeRestarts(result);
@@ -43,7 +47,7 @@ export async function captureOwnedRuntimeRestarts(comfy) {
 
 export async function restoreOwnedRuntimeRestarts(comfy, items, onError = () => {}) {
   for (const item of compactRuntimeRestarts(items)) {
-    try { await comfy.runtime.startRuntime({ ...item, view: 'summary' }); }
+    try { await comfy.runtime.startRuntime(item.config ? item : { ...item, view: 'summary' }); }
     catch (error) { onError({ environmentId: item.environmentId, message: error.message }); }
   }
 }

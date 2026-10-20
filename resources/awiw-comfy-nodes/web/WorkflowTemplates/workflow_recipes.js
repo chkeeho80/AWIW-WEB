@@ -32,6 +32,14 @@ const DIFFUSION_RECIPES = Object.freeze([
         clipMode: "dual", clipType: "flux", steps: 20, cfg: 1, sampler: "euler", scheduler: "simple",
         negativeMode: "zero_out", latentFamily: "sd3_flux1", samplerPreset: "builtin:comfyui-official-flux1-dev",
         blueprint: "Text to Image (Flux.1 Dev).json" },
+    { id: "flux3-image-klein", name: "FLUX.3 Image Klein", profileId: "builtin:flux3-image-klein", folder: "Flux3Klein",
+        clipMode: "single", clipType: "flux3", steps: 16, cfg: 1, sampler: "euler", scheduler: "simple",
+        // The official distilled template uses an empty encoded negative at
+        // CFG 1 and a native 128-channel Flux2 latent. Keep that path explicit.
+        negativeMode: "normal", supportsNegativePrompt: false, latentFamily: "flux2", latentMode: "manual",
+        samplerPreset: "builtin:comfyui-official-flux3-image-klein",
+        sourceUrl: "https://raw.githubusercontent.com/Comfy-Org/workflow_templates/main/templates/image_flux3_klein_distilled_t2i.json",
+        description: "FLUX.3 Image Klein distilled generation. Supply a complete scene caption, including subjects, framing, background and lighting; use an LLM to expand short requests before generating." },
     { id: "qwen-image", name: "Qwen Image", profileId: "builtin:qwen-image", folder: "QwenImage",
         clipMode: "single", clipType: "qwen_image", steps: 20, cfg: 4, sampler: "euler", scheduler: "simple",
         negativeMode: "normal", latentFamily: "krea2_qwen_wan_image", shift: 3.1,
@@ -275,14 +283,14 @@ export function listRecipes(snapshot) {
                         : !samplingAvailable ? "unsupported_runtime" : "incompatible_profile";
         return { ...shared, id: definition.id, name: definition.name, profileId: definition.profileId,
             defaultOutputSubfolder: defaultOutputSubfolder(definition.folder),
-            description: `${definition.name} text-to-image baseline using its installed diffusion model, encoder${definition.clipMode === "dual" ? "s" : ""} and VAE.`,
-            sourceUrl: BLUEPRINT_ROOT + encodeURIComponent(definition.blueprint),
+            description: definition.description ?? `${definition.name} text-to-image baseline using its installed diffusion model, encoder${definition.clipMode === "dual" ? "s" : ""} and VAE.`,
+            sourceUrl: definition.sourceUrl ?? BLUEPRINT_ROOT + encodeURIComponent(definition.blueprint),
             available, reasonCode, reason: available ? "" : reasonCode === "unsupported_runtime"
                 ? `Update ComfyUI to a version supporting the ${definition.name} model and sampler.`
                 : `Install the complete ${definition.name} bundle and resolve any duplicate matches in Model Studio, then refresh.`,
             components, modelSelection: false, modelChoices: [], vaeChoices: [],
             modelFields: bundleFields(snapshot, profile, definition),
-            supportsNegativePrompt: definition.negativeMode !== "zero_out",
+            supportsNegativePrompt: definition.supportsNegativePrompt ?? definition.negativeMode !== "zero_out",
             defaults: { width: 1024, height: 1024, steps: definition.steps, cfg: definition.cfg, seed: 0,
                 sampler: definition.sampler, scheduler: definition.scheduler },
             ...(definition.shift != null ? { nodeCount: shared.nodeCount + 1, nodeTypes: [...shared.nodeTypes, "ModelSamplingAuraFlow"] } : {}),
@@ -555,7 +563,9 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
     const completeManual = recipe.manualReady && !recipe.modelSelection && Object.entries(recipe.modelFields)
         .every(([key, field]) => selections[key] && field.choices.includes(selections[key]));
     if ((!recipe.available || recipe.setupRequired) && !completeManual) throw failure("recipe_unavailable", recipe.reason || recipe.setupReason);
-    if (!recipe.supportsNegativePrompt && negativePrompt) throw failure("unsupported_negative", `${recipe.name} uses zeroed negative conditioning. Choose a recipe supporting negative prompts.`);
+    if (!recipe.supportsNegativePrompt && negativePrompt) throw failure("unsupported_negative", recipeId === "flux3-image-klein"
+        ? "FLUX.3 Image Klein's distilled baseline does not use a negative prompt at CFG 1."
+        : `${recipe.name} uses zeroed negative conditioning. Choose a recipe supporting negative prompts.`);
     const model = bundleSettings(recipe, snapshot, selections);
     const options = workflowOptions(snapshot);
     const settings = { ...recipe.defaults, ...generation };
@@ -601,7 +611,7 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
             // Restored LoRAs change weights; their tags/triggers must not alter
             // the recorded prompt. This remains an explicit editable control.
             lora_prompt_enabled: rows.length === 0 },
-        EmptyLatentStudio: { mode: "sampler_auto", family: definition?.latentFamily ?? (qwen21 ? "qwen_image_21" : "standard_sd"), manual_width: width, manual_height: height, batch_size: 1 },
+        EmptyLatentStudio: { mode: definition?.latentMode ?? "sampler_auto", family: definition?.latentFamily ?? (qwen21 ? "qwen_image_21" : "standard_sd"), manual_width: width, manual_height: height, batch_size: 1 },
         SeedMemory: { mode: "FIXED", seed: settings.seed },
         SamplerStudio: {
             seed_value: settings.seed, mode: customSampling || recipeId === "sdxl-checkpoint" || (definition && !definition.samplerPreset) ? "custom" : "preset", preset: samplerPreset,

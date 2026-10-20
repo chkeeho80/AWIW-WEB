@@ -3,7 +3,7 @@ import { settingsSummary, settingsCivitaiSummary, settingsDownloadSummary, setti
   settingsAssetNavigationSummary, settingsConnectionCheckSummary } from './settings-projections.mjs';
 
 const fail = (code, message) => Object.assign(new Error(message), { statusCode: code });
-const CONNECTION_FIELDS = ['apiKey', 'mediaEnabled'];
+const CONNECTION_FIELDS = ['apiKey', 'mediaEnabled', 'preferredDomain'];
 const DOWNLOAD_FIELDS = ['downloadSourceId', 'downloadRouting', 'downloadTransfer', 'showDownloadLocationNotice'];
 const signalAborted = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted').get;
 function dataFields(value, fields) {
@@ -44,7 +44,7 @@ function input(value, fields, options) {
   if (Object.hasOwn(copied, 'view') && copied.view !== 'summary') throw fail(400, 'Use the summary Settings view.');
   return { copied, signal };
 }
-const connection = value => Object.fromEntries(['configured', 'source', 'lastCheck', 'mediaEnabled'].map(key => [key, value[key]]));
+const connection = value => Object.fromEntries(['configured', 'source', 'lastCheck', 'mediaEnabled', 'preferredDomain'].map(key => [key, value[key]]));
 const downloads = value => Object.fromEntries([...DOWNLOAD_FIELDS, 'downloadDefaultPath', 'downloadFallbackPath'].map(key => [key, value[key]]));
 function summaryQuery(query) {
   let entries;

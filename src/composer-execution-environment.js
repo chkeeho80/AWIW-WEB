@@ -11,11 +11,16 @@ export function composerEnvironmentBinding(environments, environmentId) {
 }
 export function newComposerEnvironment(environments, fallbackId = '') {
   const selected = environments.find(item => item.defaultForNewWork);
+  const ready = item => item.runtimeState === 'ready' || item.runtimeState === undefined && item.connection === 'connected';
+  // The backend observes registered endpoints and marks the engine available
+  // for the next execution. A saved default may be a stopped installation.
+  const current = environments.find(item => item.currentForNewWork)
+    || (selected && ready(selected) ? selected : null) || environments.find(ready);
   // The common manager marks every registration explicitly. An absent selected
   // default must not degrade to whichever surviving row happens to be first.
-  if (!selected && environments.length && environments.every(item => Object.hasOwn(item,'defaultForNewWork')))
+  if (!current && !selected && environments.length && environments.every(item => Object.hasOwn(item,'defaultForNewWork')))
     throw failure('execution_default_unavailable','Choose a registered execution environment before generating.');
-  const row = selected
+  const row = current || selected
     || environments.find(item => item.id === fallbackId) || environments[0];
   return { environmentId: row?.id || fallbackId, executionBinding: composerExecutionBinding(row?.executionBinding) };
 }

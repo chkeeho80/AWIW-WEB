@@ -60,6 +60,26 @@ export function createStudioSubmission({library,media,client,tokenProvider}){
  function accountOwner(raw){const values=[raw?.userId,raw?.user?.id].filter(value=>value!==undefined);return values.length&&values.every(value=>positive(value)&&value===values[0])?values[0]:null;}
  function unpublishedArticle(raw,accountId,remoteId){if(!raw||typeof raw!=='object'||raw.id!==remoteId||raw.status!=='Draft'||raw.publishedAt!==null||accountOwner(raw)!==accountId)throw fail(409,'Civitai did not confirm this account owns the exact unpublished article.');}
  async function readRemote(draft,remoteId,options){return parsedTrpc(await client.request(`/api/trpc/${draft.kind==='article'?'article.getById':'post.getEdit'}?input=`+encodeURIComponent(JSON.stringify({json:{id:remoteId}})),{signal:options.signal,expectedCredentialHash:options.expectedCredentialHash}));}
+ async function confirmedImageResources(draft,accountId,options){
+  const raw=await readRemote(draft,draft.remote.id,options);assertActive(options.signal);
+  if(raw?.id!==draft.remote.id||raw.publishedAt!==null||raw.published===true||accountId!==undefined&&accountOwner(raw)!==accountId
+    ||!Array.isArray(raw.images)||raw.images.length!==draft.images.length||!Array.isArray(draft.remote.imageIds)
+    ||draft.remote.imageIds.length!==draft.images.length)throw fail(409,'Civitai did not confirm the exact owned unpublished image post.');
+  const imageIds=new Set();
+  return raw.images.map((image,index)=>{
+   if(!image||!positive(image.id)||imageIds.has(image.id)||image.id!==draft.remote.imageIds[index]||image.index!==index
+     ||image.type!=='image'||image.url!==draft.images[index].upload?.uuid)throw fail(409,'The remote images do not match the exact recorded upload identities and ordering.');
+   imageIds.add(image.id);
+   if(!Array.isArray(image.resourceHelper)||image.resourceHelper.length>100)throw fail(502,'Civitai did not return verifiable image resource links.');
+   const resources=new Set();
+   for(const resource of image.resourceHelper){
+    if(!resource||typeof resource!=='object'||Array.isArray(resource)||resource.modelVersionId!==null&&!positive(resource.modelVersionId)
+      ||resource.imageId!==undefined&&resource.imageId!==image.id)throw fail(502,'Civitai returned an invalid image resource link.');
+    if(resource.modelVersionId!==null)resources.add(resource.modelVersionId);
+   }
+   return resources;
+  });
+ }
  async function submit(draft,body,options={}){
   const summary=body.view==='summary',previous=replay(draft,body);if(previous)return previous;
   if(summary){checkRevision(draft,body.revision);requireBound(draft);}
@@ -95,7 +115,21 @@ export function createStudioSubmission({library,media,client,tokenProvider}){
       else{const remoteId=id(raw?.id,false);if(summary&&raw.publishedAt!==null||raw.publishedAt!=null||raw.published===true||!Array.isArray(raw.imageIds)||raw.imageIds.length!==draft.images.length||new Set(raw.imageIds).size!==raw.imageIds.length)throw fail(502,'Civitai did not confirm the exact unpublished image post.');draft.remote={id:remoteId,imageIds:raw.imageIds.map(v=>id(v,false)),url:`https://civitai.com/posts/${remoteId}`,published:false};}
        draft.state='partial';save(draft);assertActive(options.signal);
     }
-    if(draft.kind==='images')for(let index=0;index<draft.images.length;index++){const image=draft.images[index],remoteId=draft.remote.imageIds[index];if(image.hideMeta&&!image.hideApplied){await trpc('post.updateImage',{id:remoteId,hideMeta:true},options);image.hideApplied=true;save(draft);}for(const resource of includedResources(image))if(!image.resourcesApplied.includes(resource.versionId)){const result=await trpc('post.addResourceToImage',{id:[remoteId],modelVersionId:resource.versionId},options);if(!Array.isArray(result))throw fail(502,'Civitai did not confirm the image resource.');image.resourcesApplied.push(resource.versionId);save(draft);}}
+    if(draft.kind==='images'){
+     // Creation can already link resources from the reviewed metadata. Read the
+     // actual owned post before treating those links as completed or adding any
+     // missing ones; supplied metadata alone never proves a provider relation.
+     const needsResources=draft.images.some(image=>includedResources(image).some(resource=>!image.resourcesApplied.includes(resource.versionId)));
+     const linked=needsResources?await confirmedImageResources(draft,summary?accountId:undefined,options):null;
+     for(let index=0;index<draft.images.length;index++){
+      assertActive(options.signal);
+      const image=draft.images[index],remoteId=draft.remote.imageIds[index];let reconciled=false;
+      for(const resource of includedResources(image))if(!image.resourcesApplied.includes(resource.versionId)&&linked?.[index].has(resource.versionId)){image.resourcesApplied.push(resource.versionId);reconciled=true;}
+      if(reconciled)save(draft);
+      if(image.hideMeta&&!image.hideApplied){await trpc('post.updateImage',{id:remoteId,hideMeta:true},options);image.hideApplied=true;save(draft);}
+      for(const resource of includedResources(image))if(!image.resourcesApplied.includes(resource.versionId)){const result=await trpc('post.addResourceToImage',{id:[remoteId],modelVersionId:resource.versionId},options);if(!Array.isArray(result))throw fail(502,'Civitai did not confirm the image resource.');image.resourcesApplied.push(resource.versionId);save(draft);}
+     }
+    }
      assertActive(options.signal);draft.state='submitted';draft.error='';save(draft);return publicDraft(draft);
    }catch(e){draft.state=draft.state==='creating'?'uncertain':'partial';draft.error=e.message||'The draft operation failed.';save(draft);throw Object.assign(fail(e.statusCode||502,draft.error),{draft:publicDraft(draft)});}finally{running.delete(draft.id);}
   });running.set(draft.id,work);return work;

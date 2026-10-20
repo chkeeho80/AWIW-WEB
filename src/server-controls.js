@@ -70,7 +70,7 @@ export function createServerControls({ escapeHtml, fetchImpl = (...args) => fetc
     const actionButton = (action, label, disabled, extra = '') => `<button type="button" class="button ${extra}" data-server-action="${action}" ${disabled ? 'disabled' : ''}>${label}</button>`;
     const unavailable = ['offline', 'stopped'].includes(phase);
     return `<section class="settings-region settings-server-region server-controls" data-server-state="${phase === 'running' ? runtime?.state || phase : phase}" aria-busy="${working()}" aria-labelledby="settings-server-title">
-      <header class="settings-region-header"><h2 id="settings-server-title">${tr('Local server', '로컬 서버')}</h2><span class="settings-state ${phase === 'running' && runtime?.state === 'running' ? 'is-ready' : unavailable ? 'is-error' : ''}" data-server-status role="status">${stateLabel()}</span></header>
+      <header class="settings-region-header"><div class="settings-region-heading"><h2 id="settings-server-title">${tr('Local server', '로컬 서버')}</h2><p>${tr('Status and controls for this AWIW session','현재 AWIW 실행 상태 및 제어')}</p></div><span class="settings-state ${phase === 'running' && runtime?.state === 'running' ? 'is-ready' : unavailable ? 'is-error' : ''}" data-server-status role="status">${stateLabel()}</span></header>
       ${error || feedback ? `<div class="settings-region-feedback">${error ? `<p class="notice warning" role="alert">${esc(error)}</p>` : ''}${feedback ? `<p class="notice" role="status">${esc(feedback)}</p>` : ''}</div>` : ''}
       <div class="settings-region-body" data-server-scroll>
         <div class="settings-section">

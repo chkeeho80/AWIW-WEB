@@ -3,7 +3,7 @@ import {promises as fs} from 'node:fs';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {MODEL_HUB_CATALOG} from './comfy-model-hub-catalog.mjs';
-import {resolveHubModelPaths} from './comfy-model-hub-paths.mjs';
+import {resolveHubModelPaths,hubComponentDirectory} from './comfy-model-hub-paths.mjs';
 import {createHubInventory} from './comfy-model-hub-inventory.mjs';
 import {createComfyModelHubHttpHandler} from './comfy-model-hub-http.mjs';
 import {hubBundleSummary,hubCatalogContextSummary} from './comfy-model-hub-projections.mjs';
@@ -13,6 +13,9 @@ import {inspectDownloadDirectory,assertDownloadDirectory,createDownloadDirectory
 import {writeAll,fileIdentity,recoverDownloadStage,syncDirectory} from './civitai-download.mjs';
 import {selectDownloadTransfer,downloadVerifiedAria2,recoverAria2Resume} from './download-transfer.mjs';
 import {publishDownload} from './download-publication.mjs';
+import {classifyVoiceModelFile} from './voice-model-catalog.mjs';
+import {createModelPurposeCatalog} from './model-purpose-catalog.mjs';
+import {attachVoiceHubAvailability,isVoiceHubBundle} from './comfy-model-hub-voice.mjs';
 
 const fail=(statusCode,message,code='model-hub-error')=>Object.assign(new Error(message),{statusCode,code});
 const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
@@ -37,12 +40,12 @@ export async function hashHubFile(file,expected,signal){
   try{await assertDownloadDirectory(directory);if(!same(original(before),original(await handle.stat())))throw fail(409,'The existing file changed during verification.');while(true){signal?.throwIfAborted();const{bytesRead}=await handle.read(buffer,0,buffer.length,null);if(!bytesRead)break;total+=bytesRead;if(total>expected.sizeBytes)return null;hash.update(buffer.subarray(0,bytesRead));}const after=await fs.lstat(file);await assertDownloadDirectory(directory);if(!same(original(before),original(after))||!same(original(before),original(await handle.stat())))throw fail(409,'The existing file changed during verification.');return total===expected.sizeBytes&&hash.digest('hex')===expected.sha256?original(after):null;}finally{await handle.close();}
 }
 
-export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels=async()=>[],onVerified=async()=>{},onActivity=()=>{},onFilesPublished=async()=>{},catalog=MODEL_HUB_CATALOG,fetchImpl=fetch,resolvePaths=resolveHubModelPaths,clock=()=>Date.now(),idleTimeoutMs=120000,getDownloadTransfer=()=>({}),aria2Options={}}={}){
+export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels=async()=>[],getVoiceInventory,onVerified=async()=>{},onActivity=()=>{},onFilesPublished=async()=>{},catalog=MODEL_HUB_CATALOG,fetchImpl=fetch,resolvePaths=resolveHubModelPaths,clock=()=>Date.now(),idleTimeoutMs=120000,getDownloadTransfer=()=>({}),aria2Options={}}={}){
   if(!dataDir||typeof getEnvironment!=='function')throw new Error('Model Hub needs storage and a selected Comfy environment.');
   const directory=path.resolve(dataDir,'comfy-model-hub');await fs.mkdir(directory,{recursive:true});await inspectDownloadDirectory(directory);
   const db=new DatabaseSync(path.join(directory,'hub.sqlite3'));db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS metadata(id TEXT PRIMARY KEY,data TEXT NOT NULL);');
   const owned=createHubInventory({db,getLocalModels,onVerified,clock});
-  const bundles=catalog.bundles||catalog,catalogId=digest(JSON.stringify(bundles)),reviews=new Map(),controllers=new Map(),pending=new Set(),targets=new Map();let closed=false,working=false,closing;
+  const bundles=catalog.bundles||catalog,catalogId=digest(JSON.stringify(bundles)),purposeCatalog=createModelPurposeCatalog({catalog}),reviews=new Map(),controllers=new Map(),pending=new Set(),targets=new Map();let closed=false,working=false,closing;
   const now=()=>new Date(clock()).toISOString();
   const bundle=id=>{const value=bundles.find(b=>b.id===id);if(!value)throw fail(404,'Choose an available model bundle.');return value;};
   const list=()=>db.prepare('SELECT data FROM jobs ORDER BY rowid DESC').all().map(row=>parse(row.data));
@@ -69,7 +72,15 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
         return describeHubVariant({spec,found,destinations,issues,remote:metadata(spec)});
       })),
     })));
-    return describeHubBundle({...structuredClone(chosen),components});
+    // The Hub and Assets use the same purpose registry. Loader roles describe
+    // where files go; they are not a separate user-facing purpose taxonomy.
+    const described=describeHubBundle({...structuredClone(chosen),purposes:purposeCatalog.bundle(chosen.id)?.purposes||[],components});
+    if(typeof getVoiceInventory!=='function'||!isVoiceHubBundle(chosen.id))return described;
+    // One application-wide inspection per request/inventory; never cache a
+    // previous ready result across later file moves or runtime removal.
+    index.voiceInventory??=Promise.resolve().then(()=>getVoiceInventory({signal})).catch(error=>{signal?.throwIfAborted();return null;});
+    const voiceInventory=await index.voiceInventory;signal?.throwIfAborted();
+    return attachVoiceHubAvailability(described,voiceInventory,ctx,now());
   }
   async function checkInventory(body,signal){
     exact(body,['environmentId','bundleId','files','folderPath']);
@@ -86,6 +97,22 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
       }
     }
     if((await context(chosen.environmentId,signal)).fingerprint!==ctx.fingerprint)throw fail(409,'ComfyUI model paths changed during the check. Check again.','review-stale');
+    // Checking existing files is an explicit user action, including the case
+    // where every required file was downloaded manually. Publish only current,
+    // exact files from configured loader paths, never filename-only matches or
+    // verified files outside those paths. Catalog reads and reviews stay free
+    // of asset registration side effects.
+    const registered=new Set();
+    for(const {component,variant} of chosen.files){
+      const found=await owned.candidates(ctx,component,variant,index,signal);
+      for(const file of found.filter(file=>file.configured&&file.match==='sha256')){
+        const key=pathKey(file.path);if(registered.has(key))continue;registered.add(key);
+        try{
+          const warning=await publishVerifiedAsset({environmentId:chosen.environmentId,bundleId:chosen.bundleId,file:{...variant,role:component.role,componentId:component.id,variantId:variant.id},target:file.path,root:path.dirname(file.path),signal,assertIdentity:info=>statSignature(info)===file.signature});
+          if(warning)index.issues.push(warning);
+        }catch(error){signal?.throwIfAborted();if(error.name==='AbortError'||error.code==='ABORT_ERR')throw error;index.issues.push('The file was verified, but asset indexing needs another scan: '+error.message);}
+      }
+    }
     return {bundle:await describe(ctx,catalogBundle,index,signal),inventory:owned.summary(ctx,index),checkedAt:now()};
   }
   async function review(body,signal){
@@ -94,7 +121,7 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
       signal?.throwIfAborted();let source;
       try{source=await inspectHubSource(variant,{fetchImpl,signal,allowGatedMetadata:true});signal?.throwIfAborted();saveMetadata(variant,source);}catch(error){signal?.throwIfAborted();if(error.name==='AbortError'||error.code==='ABORT_ERR')throw error;saveMetadata(variant,{remoteStatus:error.code==='hf-gated'?'gated':'unavailable',checkedAt:now(),error:error.message});throw error;}
       const destinations=ctx.folders[component.role]||[],destination=destinationId?destinations.find(d=>d.id===destinationId):destinations[0];if(!destination)throw fail(409,'The selected model destination is no longer configured.','destination-changed');
-      const snapshot=await inspectDownloadDirectory(destination.path),target=path.join(destination.path,variant.filename);let existing;
+      const targetDirectory=hubComponentDirectory(destination.path,component),snapshot=await inspectDownloadDirectory(targetDirectory),target=path.join(targetDirectory,variant.filename);let existing;
       const candidates=await owned.candidates(ctx,component,variant,index,signal);
       for(const found of candidates.filter(file=>file.configured).sort((a,b)=>Number(b.match==='sha256')-Number(a.match==='sha256'))){
         if(found.sizeBytes!==source.sizeBytes||found.sha256&&found.sha256!==source.sha256)continue;
@@ -104,7 +131,7 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
       if(!existing&&source.remoteStatus==='gated')throw Object.assign(fail(403,'This file requires Hugging Face access or a license agreement. Open its official page to obtain it.','hf-gated'),{sourceUrl:source.sourceUrl});
       const atTarget=await fs.lstat(target).catch(error=>{if(error.code==='ENOENT')return null;throw error;});
       if(!existing&&atTarget)throw fail(409,'A different file already uses this destination name: '+target+'. It will not be overwritten.','destination-conflict');
-      files.push({componentId:component.id,variantId:variant.id,filename:variant.filename,role:component.role,...source,destination:existing?.path||target,root:existing?path.dirname(existing.path):destination.path,destinationId:destination.id,status:existing?'existing':'download',completedBytes:existing?source.sizeBytes:0});
+      files.push({componentId:component.id,variantId:variant.id,filename:variant.filename,role:component.role,...source,destination:existing?.path||target,root:existing?path.dirname(existing.path):targetDirectory,destinationId:destination.id,status:existing?'existing':'download',completedBytes:existing?source.sizeBytes:0});
       fileSnapshots.push({directory:snapshot,existing:existing||null});
     }
     const current=await context(chosen.environmentId,signal);if(current.fingerprint!==ctx.fingerprint)throw fail(409,'ComfyUI model paths changed during review. Review again.','review-stale');
@@ -116,10 +143,27 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
     reviews.set(reviewId,{...result,expiresAt,request,fileSnapshots,contextFingerprint:ctx.fingerprint,catalogId});return result;
   }
   async function unchanged(job,signal){if((await context(job.environmentId,signal)).fingerprint!==job.contextFingerprint||job.catalogId!==catalogId)throw fail(409,'The ComfyUI model paths or model catalog changed. Review the download again.','review-stale');}
+  async function publishVerifiedAsset({environmentId,bundleId,file,target,root,signal,assertIdentity}){
+    signal?.throwIfAborted();const published=await fs.lstat(target,{bigint:true});
+    if(published.isSymbolicLink()||!published.isFile()||!assertIdentity(published))throw fail(409,'The published model changed before its verified hash could be shared.');
+    const voicePackage=classifyVoiceModelFile(target);
+    const proof={path:target,root,role:file.role,sha256:file.sha256,signature:statSignature(published),sizeBytes:Number(published.size),bundleId,componentId:file.componentId,variantId:file.variantId,...purposeCatalog.classify({hashStatus:'ready',hash:file.sha256}),...(voicePackage?{domain:'voice',modelId:voicePackage.modelId,packagePath:voicePackage.packagePath,relativePath:voicePackage.relativePath,fileRole:voicePackage.role}:{})};
+    await owned.verify(proof,signal);
+    const result=await onFilesPublished({environmentId,files:[proof]});return typeof result==='string'?result:Array.isArray(result?.warnings)?result.warnings.join('\n'):result?.warning;
+  }
+  async function indexVerifiedFile(job,file,target,root,signal,assertIdentity){
+    try{
+      const warning=await publishVerifiedAsset({environmentId:job.environmentId,bundleId:job.bundleId,file,target,root,signal,assertIdentity});if(warning)job.warning=[job.warning,warning].filter(Boolean).join('\n');
+    }catch(error){signal.throwIfAborted();if(error.name==='AbortError'||error.code==='ABORT_ERR')throw error;job.warning=[job.warning,'The file was verified and saved, but asset indexing needs another scan: '+error.message].filter(Boolean).join('\n');}
+    save(job);
+  }
   async function transfer(job,file,index,signal){
     await unchanged(job,signal);const planned=job.fileSnapshots[index];await assertDownloadDirectory(planned.directory);signal?.throwIfAborted();
     if(file.status==='existing'){
-      const identity=await owned.verifyPath(file.destination,file,signal);if(!identity||!same(identity,planned.existing.identity))throw fail(409,'A previously verified existing model changed. Review the download again.','review-stale');return;
+      const identity=await owned.verifyPath(file.destination,file,signal);if(!identity||!same(identity,planned.existing.identity))throw fail(409,'A previously verified existing model changed. Review the download again.','review-stale');
+      // Reusing an exact file avoids another transfer, but it still needs the
+      // same Assets registration as a download. Reviews remain read-only.
+      await indexVerifiedFile(job,file,file.destination,path.dirname(file.destination),signal,info=>statSignature(info)===identity.signature);return;
     }
     if(file.status==='complete')return;
     const snapshot=await createDownloadDirectory(planned.directory);await assertDownloadDirectory(planned.directory);const root=await fs.realpath(snapshot.directory),target=path.join(root,file.filename);let temporary=path.join(root,'.awiw-'+job.id+'.part');
@@ -152,17 +196,9 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
       job.destination=target;job.verifiedDigest=file.sha256;save(job);
       // Atomic publication: a concurrent downloader can never be overwritten.
       await publishDownload(temporary,target,{identity:verifiedStat,rootIdentity:job.staging.rootIdentity,signal:combined,assertDirectory:()=>assertDownloadDirectory(snapshot)});file.destination=target;file.root=root;file.status='complete';save(job);await syncDirectory(root);await recoverDownloadStage(job);job.staging=null;job.verifiedDigest=null;job.destination=null;
-      try{
-        // Publishing our staging name legitimately changes ctime. Bind
-        // the proof to the published inode after those operations, while checking
-        // that its content identity and nanosecond mtime still match hashed bytes.
-        const published=await fs.lstat(target,{bigint:true});
-        if(published.isSymbolicLink()||!published.isFile()||['dev','ino','size','mtimeNs'].some(key=>published[key]!==verifiedStat[key]))throw fail(409,'The published model changed before its verified hash could be shared.');
-        const proof={path:target,root,role:file.role,sha256:file.sha256,signature:statSignature(published),sizeBytes:Number(published.size)};
-        await owned.verify(proof,combined);
-        const result=await onFilesPublished({environmentId:job.environmentId,files:[proof]});const warning=typeof result==='string'?result:Array.isArray(result?.warnings)?result.warnings.join('\n'):result?.warning;if(warning)job.warning=[job.warning,warning].filter(Boolean).join('\n');
-      }catch(error){combined.throwIfAborted();if(error.name==='AbortError'||error.code==='ABORT_ERR')throw error;job.warning=[job.warning,'The file was verified and saved, but asset indexing needs another scan: '+error.message].filter(Boolean).join('\n');}
-      save(job);
+      // Atomic publication changes ctime. The inode, content size and exact
+      // nanosecond mtime must still match the verified staging bytes.
+      await indexVerifiedFile(job,file,target,root,combined,info=>['dev','ino','size','mtimeNs'].every(key=>info[key]===verifiedStat[key]));
     }finally{clearTimeout(idle);combined.removeEventListener('abort',aborted);await reader?.cancel().catch(()=>{});if(!reader)await response?.body?.cancel().catch(()=>{});await handle?.close().catch(()=>{});const recovery=job.staging?await recoverDownloadStage(job):null;if(!recovery?.retained)job.staging=null;job.resumeAvailable=!!recovery?.retained;job.destination=null;job.verifiedDigest=null;}
   }
   async function execute(job){const controller=new AbortController();controllers.set(job.id,controller);job.status='running';save(job);try{for(let i=0;i<job.files.length;i++){controller.signal.throwIfAborted();await transfer(job,job.files[i],i,controller.signal);}if(job.staging){await recoverDownloadStage(job,{discard:true});job.staging=null;}job.resumeAvailable=false;job.stage='complete';job.status='complete';job.currentFile=null;}catch(error){job.status=closed?'interrupted':controller.signal.aborted?'canceled':'failed';job.error=closed?(job.resumeAvailable?'AWIW stopped. Retry resumes saved aria2 ranges.':'AWIW stopped. Retry restarts incomplete files.'):job.status==='canceled'?(job.resumeAvailable?'Canceled. Retry resumes saved aria2 ranges.':'Canceled. Retry restarts incomplete files.'):error.message;const file=job.files.find(f=>f.status==='running');if(file){file.status=job.status;file.error=job.error;}}finally{job.finishedAt=now();save(job);controllers.delete(job.id);for(const f of job.files)if(targets.get(pathKey(f.destination))===job.id)targets.delete(pathKey(f.destination));}}
@@ -229,6 +265,13 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
     },
     checkInventory(input,{signal}={}) {return tracked(current=>checkInventory(input,current),signal);},
     reviewDownload(input,{signal}={}) {return tracked(current=>review(input,current),signal);},
+    readDownloadReview({environmentId,reviewId}) {
+      const value=reviews.get(reviewId);
+      if(!value||value.expiresAt<=clock()||value.claimed)throw fail(409,'This Model Hub review expired.');
+      if(value.environmentId!==environmentId)throw fail(404,'This review belongs to another environment.');
+      const {request,fileSnapshots,contextFingerprint,catalogId,...visible}=value;
+      return structuredClone({...visible,expiresAt:new Date(value.expiresAt).toISOString()});
+    },
     startDownload(input,{signal,environmentId,replayAccepted}={}) {return tracked(current=>start(input,current,{environmentId,replayAccepted}),signal);},
     cancelDownload(jobId,{signal,environmentId}={}) {return tracked(async current=>{if(environmentId!==undefined){await assertJobEnvironment(environmentId,current);scopedJob(jobId,environmentId);}current.throwIfAborted();return cancel(jobId);},signal);},
     retryDownload(jobId,{signal:requestSignal}={}) {

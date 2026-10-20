@@ -1,6 +1,6 @@
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const base = /^\/api\/comfy\/environments\/([^/]+)\/launch-options\/mcp\/presets(?:\/([^/]+))?$/;
-const actions = Object.freeze({ preview: 'previewLaunchPreset', save: 'saveLaunchPreset', select: 'selectLaunchPreset',
+const actions = Object.freeze({ 'full-read': 'readLaunchPreset', preview: 'previewLaunchPreset', save: 'saveLaunchPreset', select: 'selectLaunchPreset',
   default: 'defaultLaunchPreset', delete: 'deleteLaunchPreset' });
 
 function emptyQuery(query) {

@@ -1,0 +1,87 @@
+/* One visible space between workspace surfaces. A resize rail already owns
+   that space when open; a closed named rail needs the same space beside it.
+   Region widths, storage keys and category breakpoints stay with their owners. */
+:root[data-ui="studio"] { --panel-layout-gap:12px; }
+
+/* Libraries with an external separator keep a full gap in either state. */
+:root[data-ui="studio"][data-studio-page] #main [data-asset-navigation-layout][data-asset-navigation-external-resize] {
+  --asset-navigation-gap:var(--panel-layout-gap);
+  column-gap:0; row-gap:var(--panel-layout-gap);
+}
+:root[data-ui="studio"][data-studio-page] #main .components-browser-content {
+  --components-inspector-gap:var(--panel-layout-gap);
+  column-gap:0;
+}
+
+/* These layouts carry their separator inside the outer panel track. Adding a
+   grid gap as well would double the space and move the grip off its midpoint. */
+:root[data-ui="studio"][data-studio-page] #main :is(
+  [data-comfy-region-layout],
+  [data-civitai-region-layout],
+  [data-asset-navigation-layout]:not([data-asset-navigation-external-resize])
+) {
+  column-gap:0; row-gap:var(--panel-layout-gap);
+}
+:root[data-ui="studio"][data-studio-page] #main :is(
+  [data-comfy-region-layout][data-comfy-region-collapsed="true"],
+  [data-civitai-region-layout][data-civitai-region-collapsed="true"],
+  [data-asset-navigation-layout][data-asset-navigation-collapsed="true"]:not([data-asset-navigation-external-resize])
+) { column-gap:var(--panel-layout-gap); }
+
+/* Detail boundaries are independent grid tracks, including beside closed panes. */
+:root[data-ui="studio"][data-studio-page] #main .asset-detail-grid {
+  --panel-divider-width:var(--panel-layout-gap);
+  column-gap:0; row-gap:var(--panel-layout-gap);
+}
+
+/* Image and Video studio use ordinary gaps rather than internal resize rails. */
+:root[data-ui="studio"][data-studio-page] #main .ci-workspace .ci-columns.studio-layout,
+:root[data-ui="studio"][data-studio-page] #main .video-studio .cv-editing-grid {
+  gap:var(--panel-layout-gap);
+}
+:root[data-ui="studio"][data-studio-page] #main :is(
+  .settings-general-regions,.settings-connections-regions,.settings-downloads-regions
+) { gap:var(--panel-layout-gap); }
+
+/* Composer authoring grids have explicit divider tracks. Surface padding must
+   not create another gutter on either side of that track. */
+@media(min-width:1000px) {
+  :root[data-ui="studio"][data-studio-page] #main :is(.p-compose-grid,.cm-columns,.cr-columns,.ie-layout,.cvoice-body) {
+    --composer-divider-width:var(--panel-layout-gap);
+    column-gap:0;
+  }
+  :root[data-ui="studio"][data-studio-page] #main :is(.cm-author,.cm-writing,.cm-side,.cr-preparation,.cr-side,.cvoice-region) {
+    padding-inline:0;
+  }
+  :root[data-ui="studio"][data-studio-page] #main :is(
+    .cm-columns > .cm-author,.cm-columns > .cm-writing,.cm-columns > .cm-side,
+    .cr-columns > .cr-author > .cr-preparation,.cr-columns > .cr-side,
+    .cmv-columns > .cmv-column,.cvoice-body > .cvoice-region
+  ) { --shell-scroll-outset-budget:var(--panel-layout-gap); }
+  :root[data-ui="studio"][data-studio-page] #main .video-studio[data-view="generate"] .cv-inspector {
+    padding-inline:0;
+  }
+  :root[data-ui="studio"][data-studio-page] #main .video-studio[data-view="generate"] .cv-input-divider {
+    left:var(--cv-input-width,var(--video-input-default));
+    width:var(--panel-layout-gap); min-width:var(--panel-layout-gap);
+  }
+  :root[data-ui="studio"][data-studio-page] #main .video-studio[data-view="generate"][data-input-collapsed="true"] .cv-input-divider {
+    left:36px;
+  }
+}
+
+/* Stacked cards and closed horizontal rails retain the same breathing space.
+   Their existing 32/40px rail heights and hidden resize handles remain intact. */
+@media(max-width:999px) {
+  :root[data-ui="studio"][data-studio-page] #main :is(.p-compose-grid,.cm-columns,.cr-columns,.ie-layout,.cvoice-body) {
+    gap:var(--panel-layout-gap);
+  }
+}
+@media(max-width:760px) {
+  :root[data-ui="studio"][data-studio-page] #main :is(
+    [data-comfy-region-layout],
+    [data-civitai-region-layout],
+    [data-asset-navigation-layout]:not([data-asset-navigation-external-resize]),
+    [data-asset-navigation-layout][data-asset-navigation-collapsed]:not([data-asset-navigation-external-resize])
+  ) { column-gap:0; row-gap:var(--panel-layout-gap); }
+}

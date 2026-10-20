@@ -4,8 +4,9 @@ import { AUDIO_FORMATS } from './gallery-media-types.mjs';
 export const GALLERY_METADATA_REVISION = 2;
 export const GALLERY_EXIF_METADATA_REVISION = 3;
 export const GALLERY_AUDIO_METADATA_REVISION = 3;
-export const galleryMetadataRevision = format => /^(webp|jpe?g)$/i.test(String(format)) ? GALLERY_EXIF_METADATA_REVISION : AUDIO_FORMATS.includes(String(format).toLowerCase()) ? GALLERY_AUDIO_METADATA_REVISION : GALLERY_METADATA_REVISION;
-export const galleryMetadataRevisionSql = (prefix = '') => `CASE WHEN lower(${prefix}format) IN ('webp','jpg','jpeg') THEN ${GALLERY_EXIF_METADATA_REVISION} WHEN lower(${prefix}format) IN (${AUDIO_FORMATS.map(format => `'${format}'`).join(',')}) THEN ${GALLERY_AUDIO_METADATA_REVISION} ELSE ${GALLERY_METADATA_REVISION} END`;
+export const GALLERY_AVIF_METADATA_REVISION = 4;
+export const galleryMetadataRevision = format => String(format).toLowerCase()==='avif' ? GALLERY_AVIF_METADATA_REVISION : /^(webp|jpe?g)$/i.test(String(format)) ? GALLERY_EXIF_METADATA_REVISION : AUDIO_FORMATS.includes(String(format).toLowerCase()) ? GALLERY_AUDIO_METADATA_REVISION : GALLERY_METADATA_REVISION;
+export const galleryMetadataRevisionSql = (prefix = '') => `CASE WHEN lower(${prefix}format)='avif' THEN ${GALLERY_AVIF_METADATA_REVISION} WHEN lower(${prefix}format) IN ('webp','jpg','jpeg') THEN ${GALLERY_EXIF_METADATA_REVISION} WHEN lower(${prefix}format) IN (${AUDIO_FORMATS.map(format => `'${format}'`).join(',')}) THEN ${GALLERY_AUDIO_METADATA_REVISION} ELSE ${GALLERY_METADATA_REVISION} END`;
 
 const MAX_TEXT = 1024 * 1024;
 const MAX_TOTAL = 8 * MAX_TEXT;
@@ -150,6 +151,18 @@ export async function readImageMetadata(handle, size, options = {}) {
         if ([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker[1]) && n >= 7) {const b=await read(pos+4,5);height=b.readUInt16BE(1);width=b.readUInt16BE(3);}
         pos+=2+n;
       }
+    } else if(head.length>=12&&head.toString('ascii',4,8)==='ftyp'&&['avif','avis','mif1'].includes(head.toString('ascii',8,12))){
+      // libheif reads AVIF dimensions/EXIF without decoding pixel data. Keep the
+      // buffer bounded; PNG/JPEG/WebP continue using their streaming parsers.
+      if(size>64*1024*1024)throw fail('AVIF metadata input exceeds the 64 MiB limit.');
+      const bytes=Buffer.allocUnsafe(size);let offset=0;
+      while(offset<size){const count=Math.min(MAX_TEXT,size-offset),part=await read(offset,count);part.copy(bytes,offset);offset+=count;}
+      const {default:sharp}=await import('sharp'),metadata=await sharp(bytes,{animated:false,failOn:'error',limitInputPixels:100000000}).metadata();
+      if(metadata.format!=='heif'||metadata.compression!=='av1'||(metadata.pages||1)!==1)throw fail('Choose a single-frame AVIF image.');
+      format='AVIF';width=metadata.width||0;height=metadata.height||0;
+      if(metadata.exif)exif(metadata.exif,put);
+      const result={...normalizeGeneration(values,options),width,height,format,bitDepth:metadata.bitsPerSample||8};
+      return result;
     } else return { ...normalizeGeneration({}), status:'unsupported', width, height, format };
     return { ...normalizeGeneration(values, options), width, height, format };
   } catch (error) {
@@ -181,6 +194,7 @@ function inputReferenceKind(field,nodeType) {
   if(/^(?:ckpt|checkpoint)_name$/.test(field))return 'checkpoint';
   if(/^(?:secondary_)?(?:unet|diffusion)_name$/.test(field))return 'diffusion';
   if(field==='vae_name')return 'vae';
+  if(field==='clip_name'&&nodeType==='CLIPLoader')return 'text_encoder';
   if(field==='name'&&nodeType==='ModelPatchLoader')return 'adapter';
   if(field==='model_name')return referenceKind(nodeType);
   return '';
@@ -232,6 +246,10 @@ function comfyValues(nodes) {
         }
       } else if (typeof body === 'string' && (port === 3 || (input.negative_mode ?? 'normal') === 'normal')) output = body;
     } else if ((port === 0 || port === 1) && type === 'TextEncodeQwenImage21') output = get(port === 0 ? 'prompt' : 'negative_prompt');
+    // Native reference editing appends image latents without changing the
+    // encoded caption. The third output is an empty latent, never text.
+    else if ((port === 0 || port === 1) && type === 'ReferenceMultiLatent') output = get(port === 0 || input.negative == null ? 'positive' : 'negative');
+    else if (port === 0 && type === 'ConditioningZeroOut') output = '';
     else if ((port === 0 || port === 1) && type === 'ControlNetApplyAdvanced') output = get(port === 0 ? 'positive' : 'negative');
     else if (port === 0 && ['ControlNetApply', 'ConditioningSetArea', 'ConditioningSetAreaPercentage', 'ConditioningSetMask', 'ConditioningSetTimestepRange'].includes(type)) output = get('conditioning');
     else if (port === 0 && type === 'ConditioningCombine') output = join([get('conditioning_1'), get('conditioning_2')]);
@@ -443,7 +461,7 @@ const FORMAT_LABELS={'parameters-text':'Generation parameters','comfy-api':'Comf
 function repairCachedComfyGeneration(metadata, raw, options, reparsed) {
   const embedded=Object.entries(raw).find(([key])=>key.toLowerCase()==='prompt')?.[1];
   const graph=metadata.promptGraph||(typeof embedded==='string'&&embedded.length>MAX_TEXT?null:parse(embedded));
-  if(!object(graph)||Object.keys(graph).length>4096||!Object.values(graph).some(node=>object(node)&&['TextEncodeQwenImage21','Anythingwhatiwant_PromptEncoder'].includes(node.class_type)))return metadata;
+  if(!object(graph)||Object.keys(graph).length>4096||!Object.values(graph).some(node=>object(node)&&['TextEncodeQwenImage21','Anythingwhatiwant_PromptEncoder','ReferenceMultiLatent'].includes(node.class_type)))return metadata;
   const fresh=reparsed||normalizeGeneration({...raw,prompt:graph,...(metadata.workflow?{workflow:metadata.workflow}:{})},options);
   const empty=value=>value===undefined||value===null||typeof value==='string'&&!value.trim();
   const patch={};

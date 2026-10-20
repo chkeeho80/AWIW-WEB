@@ -1,14 +1,18 @@
 import { listRecipes } from '../resources/awiw-comfy-nodes/web/WorkflowTemplates/workflow_recipes.js';
 import { validatePrompt } from './comfy-workflows.mjs';
 import { inspectUnionInpaint, inspectStructureGuide, inspectDepthGuide, inspectPoseGuide, inspectAuxGuide, inspectStructureGuideModes, normalizeStructureGuide, QWEN_UNION_RECIPE, QWEN_UNION_GUIDED_RECIPE, unionSamplingSize, unionSamplingSchedule } from './comfy-image-edit-engine.mjs';
-import { IMAGE_EDIT_OPERATIONS, imageEditInstruction } from './comfy-image-edit-prompts.mjs';
+import { IMAGE_EDIT_OPERATIONS, imageEditInstruction, isDirectorOpeningCompositionRequest, isPreparedReferenceRemoval } from './comfy-image-edit-prompts.mjs';
+import { expandAutogrowInputs } from './comfy-autogrow-inputs.mjs';
 
 const EDIT_RECIPE = 'qwen-image-2.1-edit';
+const FLUX3_EDIT_RECIPE = 'flux3-reference-edit';
 const SELECT_RECIPE = 'sam3-selection';
 const scalarTypes = new Set(['STRING', 'INT', 'FLOAT', 'BOOLEAN', 'COMBO']);
 const selectionNodes = ['CheckpointLoaderSimple', 'LoadImage', 'PrimitiveString', 'SAM3_Detect', 'MaskToImage', 'PreviewImage'];
 const editingNodes = ['LoadImage', 'LoadImageMask', 'MaskToImage', 'UNETLoader', 'CLIPLoader', 'VAELoader',
   'TextEncodeQwenImage21', 'KSampler', 'VAEDecode', 'ImageScale', 'ImageCompositeMasked', 'JoinImageWithAlpha', 'SaveImage'];
+const flux3EditingNodes = ['LoadImage', 'LoadImageMask', 'UNETLoader', 'CLIPLoader', 'VAELoader',
+  'CLIPTextEncode', 'ConditioningZeroOut', 'ReferenceMultiLatent', 'KSampler', 'VAEDecode', 'ImageScale', 'ImageCompositeMasked', 'JoinImageWithAlpha', 'SaveImage'];
 const nativeEditingNodes = ['LoadImage', 'LoadImageMask', 'UNETLoader', 'CLIPLoader', 'VAELoader',
   'TextEncodeQwenImage21', 'VAEDecode', 'ImageScale', 'ImageCompositeMasked', 'JoinImageWithAlpha', 'SaveImage'];
 const guidedGenerationNodes = ['LoadImage', 'UNETLoader', 'CLIPLoader', 'VAELoader', 'TextEncodeQwenImage21', 'VAEDecode', 'ImageScale', 'SaveImage'];
@@ -20,23 +24,28 @@ const choices = (schemas, type, name) => choicesOf(definitionsOf(schemas?.[type]
 
 function schemaEntries(schema, inputs) {
   const entries = [];
-  for (const group of ['required', 'optional']) {
-    const definitions = schema?.input?.[group] ?? {};
-    const order = [...new Set([...(schema?.input_order?.[group] ?? []), ...Object.keys(definitions)])];
-    for (const name of order) {
-      const spec = definitions[name];
-      if (!spec) continue;
-      if (spec[0] === 'COMFY_AUTOGROW_V3') {
-        const template = spec[1]?.template;
-        const child = Object.values(template?.input?.required ?? {})[0];
-        if (!child || !Array.isArray(template?.names)) throw fail('incompatible_node', 'The reference-image input is incompatible. Update ComfyUI.');
-        for (const childName of template.names) {
-          const key = `${name}.${childName}`;
-          if (Object.hasOwn(inputs, key)) entries.push([key, child, 'optional']);
-        }
-      } else entries.push([name, spec, group]);
+  function visit(groups, prefix = '') {
+    for (const group of ['required', 'optional']) {
+      const definitions = groups?.[group] ?? {};
+      const order = [...new Set([...(prefix ? [] : schema?.input_order?.[group] ?? []), ...Object.keys(definitions)])];
+      for (const name of order) {
+        const spec = definitions[name];
+        if (!spec) continue;
+        const key = prefix + name;
+        if (spec[0] === 'COMFY_AUTOGROW_V3') {
+          try { entries.push(...expandAutogrowInputs(key, spec, Object.keys(inputs))); }
+          catch (error) { throw fail('incompatible_node', error.message); }
+        } else if (spec[0] === 'COMFY_DYNAMICCOMBO_V3') {
+          const options = spec[1]?.options ?? [], selected = inputs[key] ?? spec[1]?.default ?? options[0]?.key;
+          const option = options.find(option => option.key === selected);
+          if (!option) throw fail('incompatible_node', `Unsupported ${key} selection.`);
+          entries.push([key, [options.map(option => option.key), spec[1]], group]);
+          visit(option.inputs, key + '.');
+        } else entries.push([key, spec, group]);
+      }
     }
   }
+  visit(schema?.input);
   return entries;
 }
 
@@ -128,16 +137,29 @@ function samModel(schemas) {
 }
 
 function editComponents(schemas, snapshot, { engine = 'reference-edit' } = {}) {
-  const recipe = listRecipes(snapshot).find(recipe => recipe.id === 'qwen-image-2.1');
-  if (!recipe?.available) throw fail('editing_unavailable', recipe?.reason || 'Refresh Model Studio to check the Qwen Image 2.1 files.');
+  const flux3 = engine === 'flux3-reference-edit';
+  const recipe = listRecipes(snapshot).find(recipe => recipe.id === (flux3 ? 'flux3-image-klein' : 'qwen-image-2.1'));
+  if (!recipe?.available) throw fail('editing_unavailable', recipe?.reason || `Refresh Model Studio to check the ${flux3 ? 'FLUX.3 Image Klein' : 'Qwen Image 2.1'} files.`);
   const byKind = Object.fromEntries(recipe.components.map(component => [component.kind, component.name]));
   for (const [type, input, value] of [['UNETLoader', 'unet_name', byKind.model], ['CLIPLoader', 'clip_name', byKind.clip], ['VAELoader', 'vae_name', byKind.vae],
-    ['UNETLoader', 'weight_dtype', 'default'], ['CLIPLoader', 'type', 'qwen_image']]) {
+    ['UNETLoader', 'weight_dtype', 'default'], ['CLIPLoader', 'type', flux3 ? 'flux3' : 'qwen_image']]) {
     if (!choices(schemas, type, input).includes(value)) throw fail('editing_unavailable', `${type}: ${input} is unavailable. Refresh the ComfyUI model catalog.`);
   }
-  if (engine === 'reference-edit') {
+  if (engine === 'reference-edit' || flux3) {
     for (const [input, value] of [['sampler_name', 'euler'], ['scheduler', 'simple']]) {
       if (!choices(schemas, 'KSampler', input).includes(value)) throw fail('editing_unavailable', `KSampler: ${input} is unavailable. Refresh the ComfyUI model catalog.`);
+    }
+    if (flux3) {
+      const fields = definitionsOf(schemas.ReferenceMultiLatent), outputs = schemas.ReferenceMultiLatent?.output;
+      const resize = fields.resolution?.[1]?.options?.find(option => option.key === 'resize');
+      if (fields.resolution?.[0] !== 'COMFY_DYNAMICCOMBO_V3' || resize?.inputs?.required?.megapixels?.[0] !== 'FLOAT'
+        || fields.positive?.[0] !== 'CONDITIONING' || fields.negative?.[0] !== 'CONDITIONING' || fields.vae?.[0] !== 'VAE'
+        || outputs?.[0] !== 'CONDITIONING' || outputs?.[1] !== 'CONDITIONING' || outputs?.[2] !== 'LATENT') {
+        throw fail('editing_unavailable', 'Update ComfyUI to support FLUX.3 reference-image conditioning.');
+      }
+      try { expandAutogrowInputs('images', fields.images, ['images.image0', 'images.image1']); }
+      catch { throw fail('editing_unavailable', 'Update ComfyUI to support FLUX.3 reference images.'); }
+      return byKind;
     }
     const imageInput = definitionsOf(schemas.TextEncodeQwenImage21).images;
     if (imageInput?.[0] !== 'COMFY_AUTOGROW_V3' || !['image_1', 'image_2'].every(name => imageInput[1]?.template?.names?.includes(name))) {
@@ -160,6 +182,12 @@ export function inspectEditCapabilities({ schemas = {}, snapshot } = {}) {
     if (missing.length) throw fail('editing_unavailable', `Update ComfyUI to provide ${missing.join(', ')}.`);
     editComponents(schemas, snapshot);
   } catch (error) { editingReason = error.message; }
+  let flux3Reason = '';
+  try {
+    const missing = flux3EditingNodes.filter(type => !schemas[type]?.input || !Array.isArray(schemas[type]?.output));
+    if (missing.length) throw fail('editing_unavailable', `Update ComfyUI to provide ${missing.join(', ')}.`);
+    editComponents(schemas, snapshot, { engine: 'flux3-reference-edit' });
+  } catch (error) { flux3Reason = error.message; }
   function nativeCapability(patch, nodeTypes) {
     if (!patch.available) return patch;
     try {
@@ -174,10 +202,11 @@ export function inspectEditCapabilities({ schemas = {}, snapshot } = {}) {
   const nativeInpaint = nativeCapability(inspectUnionInpaint(schemas), nativeEditingNodes);
   const guided = nativeCapability(inspectUnionInpaint(schemas, { guided: true }), guidedGenerationNodes);
   return { selection: { available: !selectionReason, model, reason: selectionReason }, structureGuide: inspectStructureGuideModes(schemas),
-    editing: { available: !editingReason || nativeInpaint.available, recipeId: EDIT_RECIPE,
-      engine: 'reference-edit', preferredEngine: nativeInpaint.available ? 'native-inpaint' : 'reference-edit', nativeInpaint,
+    editing: { available: !editingReason || nativeInpaint.available || !flux3Reason, recipeId: EDIT_RECIPE,
+      engine: 'reference-edit', preferredEngine: nativeInpaint.available ? 'native-inpaint' : !editingReason ? 'reference-edit' : !flux3Reason ? 'flux3-reference-edit' : 'reference-edit', nativeInpaint,
       referenceEdit: { available: !editingReason, reason: editingReason }, nativeGuidedGeneration: guided,
-      reason: nativeInpaint.available ? '' : editingReason } };
+      flux3ReferenceEdit: { available: !flux3Reason, reason: flux3Reason, recipeId: FLUX3_EDIT_RECIPE, modelBundleId: 'flux3-image-klein', defaultSteps: 16 },
+      reason: nativeInpaint.available || !flux3Reason ? '' : editingReason } };
 }
 
 function relativePath(value, label) {
@@ -260,10 +289,11 @@ export function compileStructureGuideWorkflow({ schemas, sourceFile, mode = 'can
 
 export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, maskFile, crop, operation,
   replacementPrompt = '', scenePrompt = '', referenceFile = '', selectionBounds, promptPreparation, engine = 'reference-edit', seed,
+  directorOpeningCompositionRequest,
   structureGuide = null, guideFile = '', controlStrength = 1,
   maskExpansion = 3, feather = 1, contextPadding = null,
-  steps = engine === 'native-inpaint' || operation === 'remove' ? 40 : 20, filenamePrefix } = {}) {
-  if (!['reference-edit', 'native-inpaint'].includes(engine)) throw fail('invalid_engine', 'Choose Reference edit or Fun Union.');
+  steps = engine === 'flux3-reference-edit' ? 16 : engine === 'native-inpaint' || operation === 'remove' ? 40 : 20, filenamePrefix } = {}) {
+  if (!['reference-edit', 'native-inpaint', 'flux3-reference-edit'].includes(engine)) throw fail('invalid_engine', 'Choose Reference edit, Fun Union or FLUX.3 reference edit.');
   const guide = normalizeStructureGuide(structureGuide);
   if (typeof controlStrength !== 'number' || !Number.isFinite(controlStrength) || engine === 'native-inpaint' && controlStrength <= 0) throw fail('invalid_control_strength', 'Use a positive Union control strength to retain the source context.');
   if (operation === 'remove' && (guide || guideFile)) {
@@ -281,6 +311,7 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   const capability = inspectEditCapabilities({ schemas, snapshot }).editing;
   if (!capability.available) throw fail('editing_unavailable', capability.reason);
   if (engine === 'reference-edit' && !capability.referenceEdit.available) throw fail('editing_unavailable', capability.referenceEdit.reason);
+  if (engine === 'flux3-reference-edit' && !capability.flux3ReferenceEdit.available) throw fail('editing_unavailable', capability.flux3ReferenceEdit.reason);
   if (engine === 'native-inpaint' && !capability.nativeInpaint.available) {
     throw Object.assign(fail('native_inpaint_unavailable', capability.nativeInpaint.reason), { statusCode: 409 });
   }
@@ -300,6 +331,8 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
     || typeof scenePrompt !== 'string' || scenePrompt.length > 4000) {
     throw fail('invalid_prompt', 'Describe the desired change and, optionally, its scene.');
   }
+  if (engine === 'flux3-reference-edit' && operation === 'remove' && !scenePrompt.trim() && !replacementPrompt.trim())
+    throw fail('invalid_prompt', 'Prepare a removal instruction or describe the edited scene for FLUX.3.');
   if (referenceFile && (engine === 'native-inpaint' || operation === 'remove')) throw Object.assign(fail('reference_unsupported', 'Use Reference edit to make a change with a reference image.'), { statusCode: 409 });
   if (!Number.isSafeInteger(seed) || seed < 0 || !Number.isInteger(steps) || steps < 1 || steps > 100) throw fail('invalid_generation', 'Use a valid seed and between 1 and 100 editing steps.');
   if (!crop || ['x', 'y', 'width', 'height'].some(key => !Number.isInteger(crop[key]) || crop[key] < (['width', 'height'].includes(key) ? 1 : 0) || crop[key] > 32767)) {
@@ -309,29 +342,35 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
     || selectionBounds.x + selectionBounds.width > crop.width || selectionBounds.y + selectionBounds.height > crop.height)) throw fail('invalid_selection', 'The edit selection must fit inside its source crop.');
   // Keep the API default stable for existing callers. The UI opens with the
   // catalog's preferred engine and always submits its explicit selection.
-  const native = engine === 'native-inpaint', samplingSize = native ? unionSamplingSize(crop) : null;
+  const native = engine === 'native-inpaint', flux3 = engine === 'flux3-reference-edit', samplingSize = native ? unionSamplingSize(crop) : null;
+  const directorOpeningComposition = isDirectorOpeningCompositionRequest(directorOpeningCompositionRequest);
+  if (directorOpeningComposition && (native || operation !== 'modify')) throw fail('director_opening_composition_engine_invalid', 'Keep the owned Director opening reference composition.');
   const schedule = native ? unionSamplingSchedule({ ...samplingSize, steps }) : null;
+  const preparedReferenceRemoval = isPreparedReferenceRemoval({ engine, operation, replacementPrompt, promptPreparation });
+  const components = editComponents(schemas, snapshot, { engine });
   const settings = { engine, modelPatch: native ? capability.nativeInpaint.model : '',
+    ...(flux3 ? { modelName: components.model, clipName: components.clip, vaeName: components.vae,
+      modelBundleId: 'flux3-image-klein', conditioning: 'reference-multi-latent', sampling: { cfg: 1, sampler: 'euler', scheduler: 'simple', denoise: 1, resolution: 'resize', megapixels: 1 } } : {}),
     maskExpansion, feather, contextPadding,
     ...(native ? { controlStrength, structureGuide: guide, ...(guide ? { guideFile: relativePath(guideFile, 'Structure guide') } : {}) } : {}),
     ...(native ? { samplingSize, conditioning: 'text-only', sampling: { method: 'qwen-union-flow', mu: schedule.mu, terminal: schedule.terminal } } : {}),
     sourceFile: relativePath(sourceFile, 'Source image'), cropFile: relativePath(cropFile, 'Crop image'),
     maskFile: relativePath(maskFile, 'Selection mask'), crop: Object.fromEntries(['x', 'y', 'width', 'height'].map(key => [key, crop[key]])),
-    operation, replacementPrompt: operation !== 'remove' ? replacementPrompt.trim() : '', scenePrompt: scenePrompt.trim(),
+    operation, replacementPrompt: operation !== 'remove' || flux3 || preparedReferenceRemoval ? replacementPrompt.trim() : '', scenePrompt: scenePrompt.trim(),
+    ...(directorOpeningComposition ? { sceneComposition: { version: 1, mode: 'director-opening-full-scene' } } : {}),
     ...(promptPreparation ? { promptPreparation: structuredClone(promptPreparation) } : {}),
     ...(referenceFile ? { referenceFile: relativePath(referenceFile, 'Reference image') } : {}),
     ...(selectionBounds ? { selectionBounds: Object.fromEntries(['x', 'y', 'width', 'height'].map(key => [key, selectionBounds[key]])) } : {}), seed, steps,
     filenamePrefix: relativePath(filenamePrefix, 'Output prefix') };
-  const components = editComponents(schemas, snapshot, { engine });
-  const workflow = workflowBuilder(schemas, { name: operation === 'remove' ? 'Remove selected area' : operation === 'add' ? 'Add content to selected area' : 'Modify selected area', recipeId: native ? QWEN_UNION_RECIPE : EDIT_RECIPE, settings, kind: 'image-edit' });
+  const workflow = workflowBuilder(schemas, { name: operation === 'remove' ? 'Remove selected area' : operation === 'add' ? 'Add content to selected area' : 'Modify selected area', recipeId: native ? QWEN_UNION_RECIPE : flux3 ? FLUX3_EDIT_RECIPE : EDIT_RECIPE, settings, kind: 'image-edit' });
   const source = workflow.add('LoadImage', { image: settings.sourceFile }, 'Original image');
   const reference = workflow.add('LoadImage', { image: settings.cropFile }, 'Selected region with context');
   const mask = workflow.add('LoadImageMask', { image: settings.maskFile, channel: 'red' }, 'Selection mask');
-  const maskReference = native || referenceFile ? null : workflow.add('MaskToImage', { mask: mask() }, 'Selection reference');
+  const maskReference = native || flux3 || referenceFile ? null : workflow.add('MaskToImage', { mask: mask() }, 'Selection reference');
   const targetReference = referenceFile ? workflow.add('LoadImage', { image: settings.referenceFile }, 'Desired content reference') : null;
   const controlGuide = guide ? workflow.add('LoadImage', { image: settings.guideFile }, 'Prepared structure guide') : null;
   const model = workflow.add('UNETLoader', { unet_name: components.model, weight_dtype: 'default' });
-  const clip = workflow.add('CLIPLoader', { clip_name: components.clip, type: 'qwen_image', device: 'default' });
+  const clip = workflow.add('CLIPLoader', { clip_name: components.clip, type: flux3 ? 'flux3' : 'qwen_image', device: 'default' });
   const vae = workflow.add('VAELoader', { vae_name: components.vae });
   let samplingModel = model();
   if (native) {
@@ -340,11 +379,21 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
       strength: controlStrength, ...(controlGuide ? { image: controlGuide() } : {}),
       inpaint_image: reference(), mask: mask(), start_percent: 0, end_percent: 1 }, 'Native masked inpainting')();
   }
-  const instruction = imageEditInstruction(settings);
-  const encoded = workflow.add('TextEncodeQwenImage21', { clip: clip(), prompt: instruction, negative_prompt: '', resolution: 1024,
-    ...(!native ? { 'images.image_1': reference(), 'images.image_2': targetReference ? targetReference() : maskReference(), vae: vae() } : {}) });
-  // Core LatentUpscale assumes eight pixels per latent. Qwen 2.1 uses sixteen,
-  // so half the target pixel dimensions produce the exact required grid.
+  let encoded;
+  if (flux3) {
+    const instruction = [settings.scenePrompt, settings.replacementPrompt].filter(Boolean).join('\n');
+    const positive = workflow.add('CLIPTextEncode', { clip: clip(), text: instruction }, 'Describe the edited scene');
+    const negative = workflow.add('ConditioningZeroOut', { conditioning: positive() });
+    encoded = workflow.add('ReferenceMultiLatent', { positive: positive(), negative: negative(), vae: vae(),
+      resolution: 'resize', 'resolution.megapixels': 1, 'images.image0': reference(), ...(targetReference ? { 'images.image1': targetReference() } : {}) });
+  } else {
+    const instruction = imageEditInstruction(settings, { directorOpeningCompositionRequest });
+    encoded = workflow.add('TextEncodeQwenImage21', { clip: clip(), prompt: instruction, negative_prompt: '', resolution: 1024,
+      ...(!native ? { 'images.image_1': reference(), 'images.image_2': targetReference ? targetReference() : maskReference(), vae: vae() } : {}) });
+  }
+  // Core LatentUpscale assumes eight pixels per latent. Qwen Union uses
+  // sixteen, so half the target pixel dimensions produce its exact grid.
+  // FLUX.3 uses the native reference node's empty latent without resizing it.
   const latent = native ? workflow.add('LatentUpscale', { samples: encoded(2), upscale_method: 'nearest-exact',
     width: settings.samplingSize.width / 2, height: settings.samplingSize.height / 2, crop: 'disabled' }, 'Qwen 2.1 empty latent size')() : encoded(2);
   let sampled;

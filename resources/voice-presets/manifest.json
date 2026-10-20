@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "presets": [
+    {
+      "id": "ko-female",
+      "name": "한국어 여성",
+      "language": "Korean",
+      "gender": "female",
+      "file": "ko-female.wav",
+      "transcript": "홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대그래프에 비유된다.",
+      "duration": 12.12,
+      "sha256": "566370cb33353965bb9479935fb996b459a39b58ba8c4aeb4da7f80172aabbb9",
+      "attribution": {
+        "dataset": "Google FLEURS",
+        "creator": "Conneau et al. (2022) / Google",
+        "license": "CC-BY-4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "sourceUrl": "https://huggingface.co/datasets/google/fleurs/blob/main/data/ko_kr/test.tsv",
+        "sampleId": "1801",
+        "config": "ko_kr",
+        "split": "test",
+        "datasetUrl": "https://huggingface.co/datasets/google/fleurs",
+        "modifications": "Converted to mono 16 kHz PCM16 WAV; loudness adjusted to -18 LUFS with true peak ceiling -1 dBTP. No speech or timing edits."
+      },
+      "original": {
+        "file": "10111865575098096607.wav",
+        "sha256": "459b5666b2d4e54055d9d28463522f2f0f8ccb14fea27c0e1d1a5fe450377754",
+        "rowIndex": 4
+      }
+    },
+    {
+      "id": "ko-male",
+      "name": "한국어 남성",
+      "language": "Korean",
+      "gender": "male",
+      "file": "ko-male.wav",
+      "transcript": "겨울에 북발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에, 객실의 위치를 확인하는 것이 좋다.",
+      "duration": 12.54,
+      "sha256": "06e3d0e846d2519fb3ffdece2279cfe95fce4b5fe9d0da0bdf1149c1bd547e8c",
+      "attribution": {
+        "dataset": "Google FLEURS",
+        "creator": "Conneau et al. (2022) / Google",
+        "license": "CC-BY-4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "sourceUrl": "https://huggingface.co/datasets/google/fleurs/blob/main/data/ko_kr/test.tsv",
+        "sampleId": "2000",
+        "config": "ko_kr",
+        "split": "test",
+        "datasetUrl": "https://huggingface.co/datasets/google/fleurs",
+        "modifications": "Converted to mono 16 kHz PCM16 WAV; loudness adjusted to -18 LUFS with true peak ceiling -1 dBTP. No speech or timing edits."
+      },
+      "original": {
+        "file": "10107840715193359973.wav",
+        "sha256": "3f9cef47c3ab213f3d35a47b18751915cd25d59dcf8e6d4a53733bd92c478bca",
+        "rowIndex": 3
+      }
+    },
+    {
+      "id": "en-female",
+      "name": "English female",
+      "language": "English",
+      "gender": "female",
+      "file": "en-female.wav",
+      "transcript": "The Tibetan Buddhism is based on the teachings of Buddha, but were extended by the mahayana path of love and by a lot of techniques from Indian Yoga.",
+      "duration": 10.02,
+      "sha256": "d6af2d7a3d6e1c79c77fa6601f42ad1ff5156233e3f7709383b506a083b9ef99",
+      "attribution": {
+        "dataset": "Google FLEURS",
+        "creator": "Conneau et al. (2022) / Google",
+        "license": "CC-BY-4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "sourceUrl": "https://huggingface.co/datasets/google/fleurs/blob/main/data/en_us/dev.tsv",
+        "sampleId": "1595",
+        "config": "en_us",
+        "split": "validation",
+        "datasetUrl": "https://huggingface.co/datasets/google/fleurs",
+        "modifications": "Converted to mono 16 kHz PCM16 WAV; loudness adjusted to -18 LUFS with true peak ceiling -1 dBTP. No speech or timing edits."
+      },
+      "original": {
+        "file": "10290896634244679159.wav",
+        "sha256": "39097469197371ff2e4eb4450f3b7b86b65e79b3962c5e8c4eadc77786f4204d"
+      }
+    },
+    {
+      "id": "en-male",
+      "name": "English male",
+      "language": "English",
+      "gender": "male",
+      "file": "en-male.wav",
+      "transcript": "The U.N. also hopes to finalize a fund to help countries affected by global warming to cope with the impacts.",
+      "duration": 7.92,
+      "sha256": "143ecad6ce25340a100fadad77b0c738303e0d5db077df29b80eceec6e8d6bcb",
+      "attribution": {
+        "dataset": "Google FLEURS",
+        "creator": "Conneau et al. (2022) / Google",
+        "license": "CC-BY-4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "sourceUrl": "https://huggingface.co/datasets/google/fleurs/blob/main/data/en_us/dev.tsv",
+        "sampleId": "1510",
+        "config": "en_us",
+        "split": "validation",
+        "datasetUrl": "https://huggingface.co/datasets/google/fleurs",
+        "modifications": "Converted to mono 16 kHz PCM16 WAV; loudness adjusted to -18 LUFS with true peak ceiling -1 dBTP. No speech or timing edits."
+      },
+      "original": {
+        "file": "1009709090964908274.wav",
+        "sha256": "e5664ae10a6273fbe0009068e512f4c416cccbeff19d3d2d11e5fb8d72d03fb7"
+      }
+    }
+  ]
+}

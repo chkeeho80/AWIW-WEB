@@ -13,8 +13,19 @@ const availability = value => ({
   ...select(value, [], ['requiredCount', 'verifiedCount', 'foundCount']),
   missingComponentIds: identifiers(value?.missingComponentIds), uncheckedComponentIds: identifiers(value?.uncheckedComponentIds),
 });
+const purposes = value => list(value, 32, item => item)
+  .filter(item => typeof item === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(item) && item !== 'all');
+const runtimeAvailability = value => ({
+  scope: 'application',
+  ...select(value, [], [], ['ready', 'modelReady', 'runtimeReady', 'inSelectedEnvironment']),
+  ...(typeof value.modelId === 'string' ? { modelId: text(value.modelId, 160) } : {}),
+  ...(typeof value.status === 'string' ? { status: text(value.status, 40) } : {}),
+  ...(typeof value.verification === 'string' ? { verification: text(value.verification, 40) } : {}),
+});
 const bundle = value => ({
   ...select(value, ['id', 'name', 'family', 'role', 'availabilityStatus']),
+  purposes: purposes(value?.purposes),
+  ...(value?.runtimeAvailability?.scope === 'application' ? { runtimeAvailability: runtimeAvailability(value.runtimeAvailability) } : {}),
   ...(typeof value?.summary === 'string' ? { summary: text(value.summary, 600) } : {}),
   availability: availability(value?.availability),
 });

@@ -15,7 +15,9 @@ export function hubCatalogContextSummary(environment, inventory) {
 export function hubBundleSummary(bundle) {
   const availability = bundle.availability || {};
   return { id: text(bundle.id, 160), name: text(bundle.name), family: text(bundle.family, 100), role: text(bundle.role, 80),
+    purposes: array(bundle.purposes, 32).filter(value => typeof value === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(value) && value !== 'all'),
     summary: text(bundle.summary, 1000), availabilityStatus: text(bundle.availabilityStatus, 40),
+    ...(bundle.runtimeAvailability?{runtimeAvailability:{scope:'application',modelId:text(bundle.runtimeAvailability.modelId,160),status:text(bundle.runtimeAvailability.status,40),ready:bundle.runtimeAvailability.ready===true,modelReady:bundle.runtimeAvailability.modelReady===true,runtimeReady:bundle.runtimeAvailability.runtimeReady===true,inSelectedEnvironment:bundle.runtimeAvailability.inSelectedEnvironment===true,verification:text(bundle.runtimeAvailability.verification,40)}}:{}),
     availability: { requiredCount: count(availability.requiredCount), verifiedCount: count(availability.verifiedCount), foundCount: count(availability.foundCount),
       missingComponentIds: array(availability.missingComponentIds, 32).map(value => text(value, 160)),
       uncheckedComponentIds: array(availability.uncheckedComponentIds, 32).map(value => text(value, 160)) } };

@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { authoringDocumentChunk } from './authoring-state-patch.mjs';
 import { randomUUID } from 'node:crypto';
 import { REFERENCE_FIELDS, REFERENCE_SUBJECT_LIMIT, REFERENCE_PROMPT_LIMIT } from '../src/prompt-reference-core.js';
 import {
@@ -340,7 +341,7 @@ export async function createPromptAiService({ dataDir, runtime: injectedRuntime,
     runtime,
     status, setPreferences, prepareRuntime, cancelRuntimePreparation,
     startRun, listRuns, readRun, cancelRun,
-    async handle({ method, path: route, body = {} }) {
+    async handle({ method, path: route, body = {}, query }) {
       if (route !== PREFIX && !route.startsWith(PREFIX + '/')) return null;
       assertOpen();
       if (route === PREFIX + '/status' && method === 'GET') return { data: await status() };
@@ -350,7 +351,7 @@ export async function createPromptAiService({ dataDir, runtime: injectedRuntime,
       if (route === PREFIX + '/runs' && method === 'GET') return { data: { items: listRuns() } };
       if (route === PREFIX + '/runs' && method === 'POST') return { status: 202, data: await startRun(body) };
       const match = route.match(/^\/api\/prompts\/ai\/runs\/([a-zA-Z0-9_-]{1,120})(\/cancel)?$/);
-      if (match && !match[2] && method === 'GET') return { data: readRun(match[1]) };
+      if (match && !match[2] && method === 'GET') { const run = readRun(match[1]); return { data: (query instanceof URLSearchParams ? query.get('view') : query?.view) === 'mcp-chunk' ? authoringDocumentChunk(run, query) : run }; }
       if (match?.[2] && method === 'POST') return { data: await cancelRun(match[1]) };
       throw fail(404, 'Prompt AI endpoint not found.');
     },

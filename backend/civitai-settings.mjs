@@ -10,6 +10,7 @@ const plainObject = value => value && typeof value === 'object' && !Array.isArra
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const parse = (value, fallback = null) => { try { return JSON.parse(value); } catch { return fallback; } };
 const now = () => new Date().toISOString();
+const visitDomains = new Set(['civitai.com', 'civitai.red']);
 const signalAborted = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted').get;
 const assertActive = signal => { if (signal && signalAborted.call(signal)) throw fail(499, 'The settings operation was cancelled.'); };
 
@@ -59,6 +60,7 @@ export async function createCivitaiSettings({ db, dataDir, library, checkCatalog
     return { configured: !!tokenProvider(), source: process.env.CIVITAI_API_KEY ? 'environment' : secret ? 'local' : 'none',
       lastCheck: readSetting('lastCheck', null), downloadSourceId: readSetting('downloadSourceId', ''),
       mediaEnabled: readSetting('mediaEnabled', true), showDownloadLocationNotice: readSetting('showDownloadLocationNotice', true) !== false,
+      preferredDomain: visitDomains.has(readSetting('preferredDomain', '')) ? readSetting('preferredDomain', '') : 'civitai.com',
       downloadRouting, downloadTransfer: structuredClone(savedTransfer), downloadDefaultPath: downloadRouting.defaultPath || downloadFallbackPath, downloadFallbackPath };
   }
   const contentRatings = () => structuredClone(browsingPreferences);
@@ -87,6 +89,7 @@ export async function createCivitaiSettings({ db, dataDir, library, checkCatalog
     if (body.apiKey !== undefined && (typeof body.apiKey !== 'string' || body.apiKey.length > 4096 || /[\r\n]/.test(body.apiKey))) throw fail(400, 'The API key is invalid.');
     if (body.downloadSourceId !== undefined && (typeof body.downloadSourceId !== 'string' || body.downloadSourceId.length > 200)) throw fail(400, 'The destination folder identifier is invalid.');
     if (body.mediaEnabled !== undefined && typeof body.mediaEnabled !== 'boolean') throw fail(400, 'Online previews must be enabled or disabled.');
+    if (body.preferredDomain !== undefined && !visitDomains.has(body.preferredDomain)) throw fail(400, 'Choose civitai.com or civitai.red for Civitai links.');
     if (body.showDownloadLocationNotice !== undefined && typeof body.showDownloadLocationNotice !== 'boolean') throw fail(400, 'The download location notice must be enabled or disabled.');
     const routing = body.downloadRouting === undefined ? null : validateDownloadRouting(body.downloadRouting);
     const transfer = body.downloadTransfer === undefined ? null : normalizeDownloadTransfer(body.downloadTransfer);
@@ -104,6 +107,7 @@ export async function createCivitaiSettings({ db, dataDir, library, checkCatalog
       }
       if (body.downloadSourceId !== undefined) setSetting('downloadSourceId', body.downloadSourceId);
       if (body.mediaEnabled !== undefined) setSetting('mediaEnabled', body.mediaEnabled);
+      if (body.preferredDomain !== undefined) setSetting('preferredDomain', body.preferredDomain);
       if (body.showDownloadLocationNotice !== undefined) setSetting('showDownloadLocationNotice', body.showDownloadLocationNotice);
       if (routing) setSetting('downloadRouting', routing);
       if (transfer) setSetting('downloadTransfer', transfer);

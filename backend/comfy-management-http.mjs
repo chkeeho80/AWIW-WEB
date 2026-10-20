@@ -6,6 +6,16 @@ const queryValue = (query, key) => query?.get ? query.get(key) : query?.[key];
 export function createComfyManagementHttpHandler({ operations, assertAvailable, assertEnvironment }) {
   return async function handle({ method, path, query, body = {} }) {
     if (/^\/api\/comfy\/environments\/[^/]+\/(?:management|jobs|review|apply|stop|diagnostic|registry|update-check|cancel-job|console)(?:\/|$)/.test(path)) assertAvailable();
+    const sourceReview = path.match(/^\/api\/comfy\/environments\/([^/]+)\/review\/mcp\/source$/);
+    if (sourceReview) {
+      if (method !== 'POST') throw fail(405, 'Use POST to review selected custom-node source.');
+      return { data: await operations.reviewSourceAction(sourceReview[1], body) };
+    }
+    const reviewDetail = path.match(/^\/api\/comfy\/environments\/([^/]+)\/review\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/mcp$/);
+    if (reviewDetail) {
+      if (method !== 'GET') throw fail(405, 'Use GET to read the exact source review.');
+      return { data: await operations.getSourceReview(reviewDetail[1], { planId: reviewDetail[2] }) };
+    }
     const detail = path.match(/^\/api\/comfy\/environments\/([^/]+)\/registry\/([^/]+)\/versions(?:\/([^/]+))?$/);
     if (detail && method === 'GET') return { data: await operations.getRegistryPackage(detail[1], {
       packageId: decodeURIComponent(detail[2]), version: detail[3] ? decodeURIComponent(detail[3]) : undefined,

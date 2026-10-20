@@ -1,5 +1,7 @@
 import { registerMessages } from '../i18n.js';
 
+registerMessages('videoUpscale',{en:{modelHub:'Prepare SeedVR2 models'},ko:{modelHub:'SeedVR2 모델 준비'}});
+
 registerMessages('videoUpscale', {
   en: {
     title: 'AI video upscale', help: 'Improve video detail and save a separate 2× MP4 with SeedVR2.', close: 'Close',

@@ -11,7 +11,7 @@ const pick = (value, keys, limit = 100) => Object.fromEntries(keys.filter(key =>
 // contain provider notes, stored failures or other sections' private values.
 export const settingsConnectionCheckSummary = value => pick(value, ['at', 'status', 'keyPresent']);
 export function settingsCivitaiSummary(value) {
-  return { ...pick(value, ['configured', 'source', 'mediaEnabled']),
+  return { ...pick(value, ['configured', 'source', 'mediaEnabled', 'preferredDomain']),
     lastCheck: value?.lastCheck ? settingsConnectionCheckSummary(value.lastCheck) : null };
 }
 

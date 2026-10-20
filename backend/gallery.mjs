@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { managedComfyPaths, managedComfyOutputDirectory } from './comfy-managed-paths.mjs';
 import { randomUUID,createHash } from 'node:crypto';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
-import { GALLERY_METADATA_REVISION,galleryMetadataRevision,galleryMetadataRevisionSql,normalizeCachedGeneration,generationModelReferences } from './gallery-metadata.mjs';
+import { GALLERY_METADATA_REVISION,galleryMetadataRevision,galleryMetadataRevisionSql,normalizeGeneration,normalizeCachedGeneration,generationModelReferences } from './gallery-metadata.mjs';
 import { encodeGalleryMetadata, decodeGalleryMetadata } from './gallery-metadata-codec.mjs';
 import { filterGenerationModelRelations } from './gallery-model-relations.mjs';
 import { createImageMetadataReader } from './gallery-metadata-reader.mjs';
@@ -21,10 +21,11 @@ import { registerSourceBatch } from './source-registration.mjs';
 import { createGalleryPreparationIssues } from './gallery-preparation-issues.mjs';
 import { createGalleryThumbnailRenderer } from './gallery-thumbnail.mjs';
 import { createGalleryVideoProcessor } from './gallery-video.mjs';
-import {AUDIO_MIME,isAudio,audioThumbnail} from './gallery-audio.mjs';
+import {AUDIO_MIME,isAudio,audioThumbnail,normalizeCachedMusicSettings} from './gallery-audio.mjs';
 import { isVideo, galleryMediaTypeSql } from './gallery-media-types.mjs';
 
-const MIME={...AUDIO_MIME,'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime','.m4v':'video/mp4','.mkv':'video/x-matroska','.avi':'video/x-msvideo'};
+const IMAGE_MIME={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.avif':'image/avif'};
+const MIME={...AUDIO_MIME,...IMAGE_MIME,'.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime','.m4v':'video/mp4','.mkv':'video/x-matroska','.avi':'video/x-msvideo'};
 const key=p=>process.platform==='win32'?path.resolve(p).toLowerCase():path.resolve(p);
 const inside=(root,p)=>{const r=path.relative(key(root),key(p));return r===''||r!=='..'&&!r.startsWith('..'+path.sep)&&!path.isAbsolute(r);};
 const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
@@ -45,6 +46,11 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
   // These factories own only SQLite projections. Close the catalog if their
   // setup or cache validation fails, before any workers or watchers can start.
   try{
+    db.exec('CREATE TABLE IF NOT EXISTS gallery_director_films(image_id TEXT PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE, provenance TEXT NOT NULL)');
+    db.exec('CREATE TABLE IF NOT EXISTS gallery_video_generations(image_id TEXT PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE, signature TEXT NOT NULL, generation TEXT NOT NULL)');
+    db.exec('CREATE TABLE IF NOT EXISTS gallery_music_generations(image_id TEXT PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE, signature TEXT NOT NULL, generation TEXT NOT NULL)');
+    db.exec('CREATE TABLE IF NOT EXISTS gallery_music_videos(image_id TEXT PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE, signature TEXT NOT NULL, provenance TEXT NOT NULL)');
+    db.exec("CREATE TABLE IF NOT EXISTS gallery_image_postprocessing(image_id TEXT PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE, signature TEXT NOT NULL, preview_path TEXT NOT NULL DEFAULT '', preview_signature TEXT NOT NULL DEFAULT '', provenance TEXT NOT NULL)");
     searchIndex=createGallerySearch(db);
     presenceIndex=createGalleryPresence(db,{metadataRevisionSql});
     modelLinks=createGalleryModelLinks(db,{getCachedVersion});
@@ -161,14 +167,27 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     const r=row(id);
     if(!['.png','.jpg','.jpeg','.webp','.avif'].includes(path.extname(r.file).toLowerCase()))throw failure(400,'Choose a still image for editing.');
     if(removingSources.has(r.source_id)||deletionSources.has(r.source_id))throw failure(409,'This Gallery folder has an active file operation.');
-    const opened=await openFile(r);
+    const original=await openFile(r);let opened=original;
     try{
+      opened=await openImagePreview(r)||original;
       if(opened.size>64*1024*1024)throw failure(413,'Images for editing must be at most 64 MB.');
       const buffer=Buffer.alloc(opened.size);let offset=0;
       while(offset<buffer.length){const {bytesRead}=await opened.handle.read(buffer,offset,buffer.length-offset,offset);if(!bytesRead)throw failure(409,'The image changed. Rescan its folder.');offset+=bytesRead;}
-      if(signature(await opened.handle.stat({bigint:true}))!==r.signature)throw failure(409,'The image changed. Rescan its folder.');
-      return{buffer,name:r.file};
-    }finally{await opened.handle.close();}
+      if(signature(await original.handle.stat({bigint:true}))!==r.signature)throw failure(409,'The image changed. Rescan its folder.');
+      if(opened.previewSignature&&signature(await opened.handle.stat({bigint:true}))!==opened.previewSignature)throw failure(409,'The HDR preview changed. Save the HDR image again.');
+      return{buffer,name:opened.previewSignature?path.parse(r.file).name+'.png':r.file};
+    }finally{if(opened!==original)await opened.handle.close();await original.handle.close();}
+  }
+  // A tone-mapped preview is part of one immutable HDR save, never a replacement
+  // for its original. Both revisions are checked before the derived SDR pixels
+  // can be used by the 8-bit editor or thumbnail renderer.
+  async function openImagePreview(r){
+    const saved=db.prepare('SELECT signature,preview_path,preview_signature FROM gallery_image_postprocessing WHERE image_id=?').get(r.id);
+    if(!saved?.preview_path)return null;
+    if(saved.signature!==r.signature||r.availability!=='available')throw failure(409,'The HDR image changed. Save it again before using its preview.');
+    const relative=path.relative(r.source_path,saved.preview_path);
+    const preview=await openFile({...r,relative_path:relative,file:path.basename(saved.preview_path),signature:saved.preview_signature});
+    return{...preview,previewSignature:saved.preview_signature};
   }
   async function cacheFile(filename){
     if(!/^[\da-f]{64}\.webp$/.test(filename))throw failure(403,'Invalid Gallery thumbnail identity.');
@@ -214,11 +233,12 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
       const job=(async()=>{
         if(thumbnailActive>=2)await new Promise((resolve,reject)=>{const waiter={resolve,reject};background?thumbnailWaiters.push(waiter):thumbnailWaiters.unshift(waiter);});
         if(closed)throw failure(503,'Gallery is closed.');thumbnailActive++;
-        let original=null;
+        let original=null,preview=null;
         try{
           original=await openFile(r);
           if(closed)throw failure(503,'Gallery is closed.');
-          const output=await (isAudio(r.format)?audioThumbnail:isVideo(r.format)?videoProcessor.thumbnail:renderThumbnail)({...original,filename:r.file,width:r.width,height:r.height,assertCurrent:async()=>{if(closed)throw failure(503,'Gallery is closed.');if(signature(await original.handle.stat({bigint:true}))!==r.signature)throw failure(409,'The asset changed while creating its thumbnail.');}});
+          if(!isAudio(r.format)&&!isVideo(r.format))preview=await openImagePreview(r);
+          const output=await (isAudio(r.format)?audioThumbnail:isVideo(r.format)?videoProcessor.thumbnail:renderThumbnail)({...preview||original,filename:r.file,width:r.width,height:r.height,assertCurrent:async()=>{if(closed)throw failure(503,'Gallery is closed.');if(signature(await original.handle.stat({bigint:true}))!==r.signature||preview&&signature(await preview.handle.stat({bigint:true}))!==preview.previewSignature)throw failure(409,'The asset changed while creating its thumbnail.');}});
           if(closed||removingSources.has(r.source_id)||row(id).signature!==r.signature)throw failure(409,'The image index changed while creating its thumbnail.');
           if(key(await fs.realpath(cacheDir))!==key(cacheReal)||(await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery thumbnail cache moved.');
           const temporary=path.join(cacheDir,'.'+name+'.'+randomUUID()+'.tmp');
@@ -226,7 +246,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
           db.prepare('UPDATE images SET thumbnail_signature=? WHERE id=? AND signature=?').run(r.signature,id,r.signature);
           db.prepare("UPDATE preparation SET thumbnail_state='ready',thumbnail_error='',thumbnail_reason='',thumbnail_limit_bytes=NULL WHERE image_id=? AND signature=?").run(id,r.signature);
           await discardThumbnail(r,r.thumbnail_signature);
-        }finally{await original?.handle.close();thumbnailActive--;thumbnailWaiters.shift()?.resolve();}
+        }finally{await preview?.handle.close();await original?.handle.close();thumbnailActive--;thumbnailWaiters.shift()?.resolve();}
       })().finally(()=>{thumbnailJobs.delete(name);thumbnailJobSources.delete(name);});thumbnailJobs.set(name,job);thumbnailJobSources.set(name,r.source_id);
     }
     try{await thumbnailJobs.get(name);}catch(error){if(!closed){preparationIssues.record(id,r.signature,'thumbnails',error);preparationProgress(r.source_id);}throw error;}if(closed)throw failure(503,'Gallery is closed.');
@@ -241,19 +261,41 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
   async function readMetadataFile(r,{background=false}={}){
     const opened=await openFile(r);
     try{
-      const metadata=isVideo(r.format)||isAudio(r.format)?await (isAudio(r.format)?videoProcessor.readAudio:videoProcessor.read)(opened.handle,opened.size,{filename:r.file,assertCurrent:async()=>{if(closed||signature(await opened.handle.stat({bigint:true}))!==r.signature)throw failure(409,'The video changed while reading metadata.');}}):await metadataReader.read(opened.handle,opened.size,{filename:r.file},{priority:background?'background':'foreground'});
+      const metadata=await readOpenedMetadata(r,opened,{background});
       if(signature(await opened.handle.stat({bigint:true}))!==r.signature||closed||row(r.id).signature!==r.signature)throw failure(409,'The image changed while reading metadata.');
-      const previous=r.metadata_signature===r.signature?json(r.summary,{}):{};
-      const summary={...previous,metadataSource:metadata.source,metadataStatus:metadata.status,...workflowPresence(metadata),width:metadata.width,height:metadata.height,referenceCount:metadata.references.length,civitaiStatus:previous.civitaiStatus||'not-checked',...(metadata.video?{video:metadata.video,duration:metadata.video.duration}: {}),...(metadata.audio?{audio:metadata.audio,duration:metadata.audio.duration}: {})};
-      // Compact storage may omit duplicate graph bodies. Publish both presence
-      // flags in the same UPDATE so list/presence SQL never has to restore them.
-      db.prepare('UPDATE images SET metadata=?,metadata_revision=?,metadata_signature=?,width=?,height=?,summary=? WHERE id=? AND signature=?').run(encodeGalleryMetadata(metadata),galleryMetadataRevision(r.format),r.signature,metadata.width||0,metadata.height||0,JSON.stringify(summary),r.id,r.signature);
-      if(metadata.status==='invalid')preparationIssues.record(r.id,r.signature,'metadata',new Error(metadata.error||'The embedded image metadata could not be read.'));
-      else if(metadata.status==='unsupported')preparationIssues.record(r.id,r.signature,'metadata',Object.assign(new Error('This image format is not supported by the metadata reader.'),{reasonCode:'metadata-unsupported'}));
-      else db.prepare("UPDATE preparation SET metadata_state='ready',metadata_error='',metadata_reason='' WHERE image_id=? AND signature=?").run(r.id,r.signature);
+      publishMetadata(r,metadata);
       scheduleSearch();
       return metadata;
     }finally{await opened.handle.close();}
+  }
+  async function readOpenedMetadata(r,opened,{background=false}={}){
+    if(isVideo(r.format)||isAudio(r.format))return (isAudio(r.format)?videoProcessor.readAudio:videoProcessor.read)(opened.handle,opened.size,{filename:r.file,assertCurrent:async()=>{if(closed||signature(await opened.handle.stat({bigint:true}))!==r.signature)throw failure(409,'The video changed while reading metadata.');}});
+    const native=await metadataReader.read(opened.handle,opened.size,{filename:r.file},{priority:background?'background':'foreground'});
+    if(r.format!=='avif')return native;
+    const preview=await openImagePreview(r);if(!preview)return native;
+    try{
+      const source=await metadataReader.read(preview.handle,preview.size,{}, {priority:background?'background':'foreground'});
+      if(signature(await preview.handle.stat({bigint:true}))!==preview.previewSignature)throw failure(409,'The HDR preview changed while reading its generation data.');
+      const saved=json(db.prepare('SELECT provenance FROM gallery_image_postprocessing WHERE image_id=?').get(r.id)?.provenance,{});
+      // HDR's native graph describes color conversion, not a newly generated
+      // image. Recover the preserved creation recipe from the matching SDR
+      // preview while retaining the actual AVIF embedded fields for inspection.
+      const expected=saved?.originalGeneration,keys=expected&&typeof expected==='object'&&!Array.isArray(expected)?Object.keys(expected):Object.keys(source.raw||{}).filter(name=>name!=='awiw_postprocessing');
+      const raw=Object.fromEntries(keys.filter(name=>typeof source.raw?.[name]==='string').map(name=>[name,source.raw[name]]));
+      const generation=normalizeGeneration(raw);
+      return {...generation,width:native.width,height:native.height,format:native.format,bitDepth:native.bitDepth,
+        generationSource:'sdr-preview-original-recipe',sourceGenerationRaw:generation.raw,raw:native.raw,keys:native.keys};
+    }finally{await preview.handle.close();}
+  }
+  function publishMetadata(r,metadata){
+    const previous=r.metadata_signature===r.signature?json(r.summary,{}):{};
+    const summary={...previous,metadataSource:metadata.source,metadataStatus:metadata.status,...workflowPresence(metadata),width:metadata.width,height:metadata.height,referenceCount:metadata.references.length,civitaiStatus:previous.civitaiStatus||'not-checked',...(metadata.video?{video:metadata.video,duration:metadata.video.duration}: {}),...(metadata.audio?{audio:metadata.audio,duration:metadata.audio.duration}: {})};
+    // Compact storage may omit duplicate graph bodies. Publish both presence
+    // flags in the same UPDATE so list/presence SQL never has to restore them.
+    db.prepare('UPDATE images SET metadata=?,metadata_revision=?,metadata_signature=?,width=?,height=?,summary=? WHERE id=? AND signature=?').run(encodeGalleryMetadata(metadata),galleryMetadataRevision(r.format),r.signature,metadata.width||0,metadata.height||0,JSON.stringify(summary),r.id,r.signature);
+    if(metadata.status==='invalid')preparationIssues.record(r.id,r.signature,'metadata',new Error(metadata.error||'The embedded image metadata could not be read.'));
+    else if(metadata.status==='unsupported')preparationIssues.record(r.id,r.signature,'metadata',Object.assign(new Error('This image format is not supported by the metadata reader.'),{reasonCode:'metadata-unsupported'}));
+    else db.prepare("UPDATE preparation SET metadata_state='ready',metadata_error='',metadata_reason='' WHERE image_id=? AND signature=?").run(r.id,r.signature);
   }
   function schedulePreparation(){
     if(closed||preparing||preparationTimer||deletionSources.size)return;
@@ -333,6 +375,93 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     if(existing)return existing;
     return registerSource(output,{managedOutput:true});
   }
+  async function indexImageAsset(filename,{outputRoot,expectedSignature,previewPath='',postprocessing}={}){
+    if(closed)throw failure(503,'Gallery is closed.');
+    if(typeof filename!=='string'||!path.isAbsolute(filename)||!IMAGE_MIME[path.extname(filename).toLowerCase()])throw failure(400,'Choose a saved still image.');
+    const full=path.resolve(filename),info=await fs.lstat(full,{bigint:true});
+    if(!info.isFile()||info.isSymbolicLink()||key(await fs.realpath(full))!==key(full))throw failure(403,'Only an unchanged regular image can be indexed.');
+    const revision=signature(info);
+    if(expectedSignature!==undefined&&revision!==expectedSignature)throw failure(409,'The saved image changed before it could be indexed.');
+    const output=typeof outputRoot==='string'&&path.isAbsolute(outputRoot)&&inside(outputRoot,full)?path.resolve(outputRoot):path.dirname(full);
+    let previewRevision='';
+    if(previewPath){
+      if(typeof previewPath!=='string'||!path.isAbsolute(previewPath)||!inside(output,previewPath)||key(previewPath)===key(full)||path.extname(previewPath).toLowerCase()!=='.png')throw failure(400,'Choose the matching SDR preview inside the saved image folder.');
+      previewPath=path.resolve(previewPath);const preview=await fs.lstat(previewPath,{bigint:true});
+      if(!preview.isFile()||preview.isSymbolicLink()||key(await fs.realpath(previewPath))!==key(previewPath))throw failure(403,'The SDR preview must be an unchanged regular image.');
+      previewRevision=signature(preview);
+    }
+    const provenance=postprocessing===undefined?null:JSON.stringify(postprocessing);
+    if(provenance&&Buffer.byteLength(provenance)>1024*1024)throw failure(413,'The image postprocessing record is too large.');
+    let registered=listSources().find(s=>inside(s.path,full));
+    if(!registered){const managed=managedComfyPaths(appRoot).outputDirectory;registered=await registerSource(output,{scan:false,watch:false,managedOutput:key(output)===key(managed)});}
+    const s=source(registered.id);
+    if(removingSources.has(s.id)||deletionSources.has(s.id))throw failure(409,'This image folder has an active file operation.');
+    if(scans.has(s.id))await scans.get(s.id).promise;
+    if(closed)throw failure(503,'Gallery is closed.');
+    if(removingSources.has(s.id)||deletionSources.has(s.id))throw failure(409,'This image folder has an active file operation.');
+    await validateRoot(s);
+    // Existing sources may cover a parent of outputRoot. Reuse the normal
+    // registered-file checks so linked intermediate folders are rejected too.
+    await checked(s,path.relative(s.path,full));
+    if(previewPath)await checked(s,path.relative(s.path,previewPath));
+    if(signature(await fs.lstat(full,{bigint:true}))!==revision||previewPath&&signature(await fs.lstat(previewPath,{bigint:true}))!==previewRevision)throw failure(409,'The saved image or its preview changed before indexing.');
+    const relative=path.relative(s.path,full),relativeKey=process.platform==='win32'?relative.toLowerCase():relative;
+    let record=db.prepare('SELECT id,source_id,format,signature,availability FROM images WHERE source_id=? AND relative_key=?').get(s.id,relativeKey);
+    if(record){db.prepare("UPDATE images SET size=?,modified=?,signature=?,availability='available' WHERE id=?").run(Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),revision,record.id);record={...record,signature:revision,availability:'available'};}
+    else{const id='image_'+randomUUID(),format=path.extname(relative).slice(1).toLowerCase();db.prepare('INSERT INTO images(id,source_id,relative_path,relative_key,file,folder,format,size,modified,signature,seen_token) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,s.id,relative,relativeKey,path.basename(relative),path.dirname(relative)==='.'?'':path.dirname(relative),format,Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),revision,'');record={id,source_id:s.id,format,signature:revision};}
+    if(provenance||previewPath)db.prepare('INSERT INTO gallery_image_postprocessing(image_id,signature,preview_path,preview_signature,provenance) VALUES(?,?,?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,preview_path=excluded.preview_path,preview_signature=excluded.preview_signature,provenance=excluded.provenance').run(record.id,revision,previewPath,previewRevision,provenance||'{}');
+    enqueuePreparation(record);queries.invalidateFolders();schedulePreparation();scheduleSearch();
+    return{assetId:record.id,sourceId:s.id,path:full};
+  }
+  async function indexSavedOutput(filename,{film,musicVideo,voiceVideo,audioTrack,videoGeneration,musicGeneration,expectedSignature,outputRoot}={},mediaType='video'){
+    const music=mediaType==='audio',generation=music?musicGeneration:voiceVideo?{...structuredClone(voiceVideo),kind:'voice-video',...(audioTrack?{audioTrack:structuredClone(audioTrack)}:{})}:videoGeneration,generationTable=music?'gallery_music_generations':'gallery_video_generations';
+    if(closed)throw failure(503,'Gallery is closed.');
+    if(typeof filename!=='string'||!path.isAbsolute(filename)||!(music?isAudio:isVideo)(path.extname(filename).slice(1)))throw failure(400,`Choose a saved ${music?'music':'video'} file.`);
+    const full=path.resolve(filename),info=await fs.lstat(full,{bigint:true});
+    if(!info.isFile()||info.isSymbolicLink()||key(await fs.realpath(full))!==key(full))throw failure(403,'Only an unchanged regular film can be indexed.');
+    if(expectedSignature!==undefined&&signature(info)!==expectedSignature)throw failure(409,'The saved video changed before it could be indexed.');
+    const generationText=generation?JSON.stringify(generation):null;
+    const musicVideoText=musicVideo?JSON.stringify(musicVideo):null;
+    if(musicVideoText&&musicVideoText.length>2*1024*1024)throw failure(413,'The music video production record is too large.');
+    if(generationText&&generationText.length>256*1024)throw failure(413,'The video generation record is too large.');
+    let registered=listSources().find(s=>inside(s.path,full));
+    if(!registered){
+      const managed=managedComfyPaths(appRoot).outputDirectory;
+      if(generation){
+        const output=typeof outputRoot==='string'&&path.isAbsolute(outputRoot)&&inside(outputRoot,full)?outputRoot:path.dirname(full);
+        registered=await registerSource(output,{scan:false,watch:false,managedOutput:key(output)===key(managed)});
+      }else registered=inside(managed,full)?await addManagedOutputSource():await addSource(path.dirname(full),{scan:false});
+    }
+    const s=source(registered.id);if(removingSources.has(s.id)||deletionSources.has(s.id))throw failure(409,'This film folder has an active file operation.');
+    if(scans.has(s.id))await scans.get(s.id).promise;
+    if(closed)throw failure(503,'Gallery is closed.');if(removingSources.has(s.id)||deletionSources.has(s.id))throw failure(409,'This film folder has an active file operation.');
+    await validateRoot(s);
+    let parent=path.dirname(full);while(key(parent)!==key(s.path)){const entry=await fs.lstat(parent);if(!entry.isDirectory()||entry.isSymbolicLink()||key(await fs.realpath(parent))!==key(parent))throw failure(403,'Film folders cannot be redirected.');parent=path.dirname(parent);}
+    const current=await fs.lstat(full,{bigint:true});if(signature(current)!==signature(info))throw failure(409,'The film changed before it could be indexed.');
+    if(closed)throw failure(503,'Gallery is closed.');
+    const relative=path.relative(s.path,full),relativeKey=process.platform==='win32'?relative.toLowerCase():relative;
+    let record=db.prepare('SELECT id,source_id,format,signature,availability FROM images WHERE source_id=? AND relative_key=?').get(s.id,relativeKey);
+    if(record&&generation){
+      const saved=db.prepare(`SELECT signature,generation FROM ${generationTable} WHERE image_id=?`).get(record.id),previous=json(saved?.generation);
+      if(saved&&saved.signature!==signature(info)&&previous?.environmentId===generation.environmentId&&previous?.promptId===generation.promptId&&previous?.fileIndex===generation.fileIndex)throw failure(409,'This recorded media was replaced after its settings were linked. Its previous generation settings cannot be attached to the changed file.');
+    }
+    if(record){db.prepare("UPDATE images SET size=?,modified=?,signature=?,availability='available' WHERE id=?").run(Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),signature(info),record.id);record={...record,signature:signature(info),availability:'available'};}
+    else{const id='image_'+randomUUID(),format=path.extname(relative).slice(1).toLowerCase();db.prepare('INSERT INTO images(id,source_id,relative_path,relative_key,file,folder,format,size,modified,signature,seen_token) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,s.id,relative,relativeKey,path.basename(relative),path.dirname(relative)==='.'?'':path.dirname(relative),format,Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),signature(info),'');record={id,source_id:s.id,format,signature:signature(info)};}
+    if(film){const provenance=JSON.stringify(film);if(provenance.length>256*1024)throw failure(413,'The saved film provenance is too large.');db.prepare('INSERT INTO gallery_director_films VALUES(?,?) ON CONFLICT(image_id) DO UPDATE SET provenance=excluded.provenance').run(record.id,provenance);}
+    if(generationText)db.prepare(`INSERT INTO ${generationTable} VALUES(?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,generation=excluded.generation`).run(record.id,signature(info),generationText);
+    if(musicVideoText)db.prepare('INSERT INTO gallery_music_videos VALUES(?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,provenance=excluded.provenance').run(record.id,signature(info),musicVideoText);
+    enqueuePreparation(record);queries.invalidateFolders();schedulePreparation();scheduleSearch();
+    return{assetId:record.id,sourceId:s.id,path:full};
+  }
+  const indexSavedFilm=(filename,options)=>indexSavedOutput(filename,options,'video');
+  const indexGeneratedMusic=(filename,options)=>indexSavedOutput(filename,options,'audio');
+  async function refreshSavedFilm(filename){
+    if(closed)throw failure(503,'Gallery is closed.');
+    const registered=listSources().find(s=>inside(s.path,filename));if(!registered)return;
+    const relative=path.relative(registered.path,filename),relativeKey=process.platform==='win32'?relative.toLowerCase():relative;
+    const record=db.prepare('SELECT id FROM images WHERE source_id=? AND relative_key=?').get(registered.id,relativeKey);if(!record)return;
+    try{await fs.lstat(filename);}catch(error){if(error.code!=='ENOENT')throw error;if(closed)throw failure(503,'Gallery is closed.');db.prepare("UPDATE images SET availability='missing' WHERE id=?").run(record.id);db.prepare('DELETE FROM preparation WHERE image_id=?').run(record.id);queries.invalidateFolders();scheduleSearch();}
+  }
   async function scanSource(id,{watchEntry=null,paths=null,trigger=watchEntry?'watch':'manual'}={}){
     if(closed)throw failure(503,'Gallery is closed.');if(removingSources.has(id))throw failure(409,'This Gallery folder is being removed.');
     if(deletionSources.has(id))throw failure(409,'This Gallery folder has an active file operation.');
@@ -353,6 +482,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
           if(typeof candidate!=='string'||path.isAbsolute(candidate)||candidate.includes('\0'))throw failure(403,'Invalid watcher path.');
           const full=path.resolve(s.path,candidate);if(!inside(s.path,full))throw failure(403,'Invalid watcher path.');
           const relative=path.relative(s.path,full);
+          if(relative.split(path.sep).includes('.awiw-image-previews'))continue;
           if(!targets.some(t=>inside(t.full,full))){for(let i=targets.length-1;i>=0;i--)if(inside(full,targets[i].full))targets.splice(i,1);targets.push({full,relative});}
         }
         const files=[],seen=new Set(),queue=targets.map(t=>({...t,depth:0}));
@@ -364,7 +494,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
           if(info.isDirectory()){
             const dir=await fs.opendir(current.full);
             for await(const entry of dir){assertActive();if(entry.isSymbolicLink()){skipped++;continue;}const full=path.join(current.full,entry.name),relative=path.relative(s.path,full);
-              if(entry.isDirectory())queue.push({full,relative,depth:current.depth+1});
+              if(entry.isDirectory()&&entry.name!=='.awiw-image-previews')queue.push({full,relative,depth:current.depth+1});
               else if(entry.isFile()&&MIME[path.extname(entry.name).toLowerCase()]){files.push({full,relative});progress.discovered++;if(progress.discovered>250000)throw failure(400,'This folder exceeds the 250,000 media file scan limit.');if(progress.discovered%256===0){progress.current=relative;writeProgress(id,progress);await yieldTurn();}}
             }
           }else if(info.isFile()&&MIME[path.extname(current.full).toLowerCase()]){files.push(current);progress.discovered++;}
@@ -468,6 +598,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     // Correct legacy presentation/role labels from already-cached evidence.
     // This never reopens an original or requires a full library metadata scan.
     metadata=normalizeCachedGeneration(metadata,{filename:r.file});
+    if(isAudio(r.format))metadata=normalizeCachedMusicSettings(metadata);
     const generationReferences=generationModelReferences(metadata);
     const modelLinksRevision=modelLinks.revision(r,generationReferences),linkedReferences=modelLinks.prepare(r,generationReferences);
     let relations;try{relations=resolveResources?await resolveResources(linkedReferences,{remote}):await fallbackRelations(linkedReferences);}catch(e){relations=linkedReferences.map(reference=>({reference,candidates:[],remote:null,status:'error',error:e.message}));}
@@ -498,7 +629,36 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     const annotation=json(db.prepare('SELECT annotation FROM images WHERE id=?').get(id)?.annotation,{});
     if(Object.hasOwn(annotation,'tags'))annotation.tags=normalizeGalleryTags(annotation.tags);
     const effective={...metadata,...Object.fromEntries(['positive','negative'].filter(k=>typeof annotation[k]==='string').map(k=>[k,annotation[k]]))};
-    return{...dto({...current,metadata_signature:r.metadata_signature,metadata_revision:r.metadata_revision,summary:summaryText}),width:metadata.width,height:metadata.height,path:path.join(r.source_path,r.relative_path),sourcePath:r.source_path,metadata:effective,originalMetadata:metadata,generationReferences,modelLinksRevision,annotation,relations,collections:db.prepare('SELECT collection_id FROM collection_images WHERE image_id=?').all(id).map(x=>x.collection_id)};
+    const directorFilm=json(db.prepare('SELECT provenance FROM gallery_director_films WHERE image_id=?').get(id)?.provenance,null);
+    const mvRecord=db.prepare('SELECT signature,provenance FROM gallery_music_videos WHERE image_id=?').get(id);
+    let musicVideo=null;
+    if(mvRecord&&current.availability==='available'&&mvRecord.signature===current.signature){
+      const filename=path.join(r.source_path,r.relative_path),info=await fs.lstat(filename,{bigint:true}).catch(()=>null);
+      if(info?.isFile()&&!info.isSymbolicLink()&&signature(info)===mvRecord.signature&&key(await fs.realpath(filename).catch(()=>''))===key(filename))musicVideo=json(mvRecord.provenance,null);
+    }
+    const generationTable=isAudio(r.format)?'gallery_music_generations':'gallery_video_generations';
+    const savedGeneration=db.prepare(`SELECT signature,generation FROM ${generationTable} WHERE image_id=?`).get(id);let recordedGeneration=null;
+    if(savedGeneration&&current.availability==='available'&&savedGeneration.signature===current.signature){
+      // A disabled watcher must not let replaced media inherit the old recipe.
+      const filename=path.join(r.source_path,r.relative_path),info=await fs.lstat(filename,{bigint:true}).catch(()=>null);
+      if(info?.isFile()&&!info.isSymbolicLink()&&signature(info)===savedGeneration.signature&&key(await fs.realpath(filename).catch(()=>''))===key(filename))recordedGeneration=json(savedGeneration.generation);
+    }
+    const radioGeneration=isAudio(r.format)&&recordedGeneration?.kind==='radio'?recordedGeneration:null;
+    const voiceGeneration=isAudio(r.format)&&recordedGeneration?.kind==='voice'?recordedGeneration:null;
+    const voiceVideo=!isAudio(r.format)&&recordedGeneration?.kind==='voice-video'?recordedGeneration:null;
+    const musicGeneration=isAudio(r.format)&&!radioGeneration&&!voiceGeneration?recordedGeneration:null,videoGeneration=isAudio(r.format)||voiceVideo?null:recordedGeneration;
+    if(musicGeneration?.settings)effective.music={...effective.music,settings:structuredClone(musicGeneration.settings)};
+    if(radioGeneration?.settings)effective.radio={...effective.radio,settings:structuredClone(radioGeneration.settings)};
+    if(voiceGeneration?.settings)effective.voice={kind:'tts',settings:structuredClone(voiceGeneration.settings),source:structuredClone(voiceGeneration.source||null),referenceSource:structuredClone(voiceGeneration.referenceSource||voiceGeneration.source||null)};
+    if(voiceGeneration?.name&&!effective.audio?.title)effective.audio={...effective.audio,title:voiceGeneration.name};
+    if(voiceVideo)effective.voiceVideo=structuredClone(voiceVideo);
+    if(radioGeneration?.name&&!effective.audio?.title)effective.audio={...effective.audio,title:radioGeneration.name};
+    const imageRecord=db.prepare('SELECT signature,provenance FROM gallery_image_postprocessing WHERE image_id=?').get(id);let postprocessing=null;
+    if(imageRecord?.signature===current.signature&&current.availability==='available'){
+      const filename=path.join(r.source_path,r.relative_path),info=await fs.lstat(filename,{bigint:true}).catch(()=>null);
+      if(info?.isFile()&&!info.isSymbolicLink()&&signature(info)===imageRecord.signature&&key(await fs.realpath(filename).catch(()=>''))===key(filename))postprocessing=json(imageRecord.provenance,null);
+    }
+    return{...dto({...current,metadata_signature:r.metadata_signature,metadata_revision:r.metadata_revision,summary:summaryText}),width:metadata.width,height:metadata.height,path:path.join(r.source_path,r.relative_path),sourcePath:r.source_path,metadata:effective,originalMetadata:metadata,generationReferences,modelLinksRevision,annotation,relations,...(musicVideo?{musicVideo}:{}),...(directorFilm?{directorFilm}:{}),...(videoGeneration?{videoGeneration}:{}),...(voiceVideo?{voiceVideo,audioTrack:voiceVideo.audioTrack}:{}),...(musicGeneration?{musicGeneration}:{}),...(radioGeneration?{radioGeneration}:{}),...(voiceGeneration?{voiceGeneration}:{}),...(postprocessing?{postprocessing}:{}),collections:db.prepare('SELECT collection_id FROM collection_images WHERE image_id=?').all(id).map(x=>x.collection_id)};
   }
   function assertFileOperation(id){
     // Stop rejects new work, but a leased file operation must still be able to
@@ -510,10 +670,51 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     if(!inside(r.source_path,full)||key(full)===key(r.source_path))throw failure(409,'The recorded image path is outside its Gallery folder.');
     return{id,kind:'image',sourceId:r.source_id,path:full,name:r.file,signature:r.signature,root:r.source_path,rootIdentity:r.source_identity,availability:dto(r).availability};
   }
-  async function acquireAssetLease(ids,{sourceIds=[]}={}){
+  async function refreshDeletionAsset(id){
+    if(closed)throw failure(503,'Gallery is closed.');
+    const before=getDeletionAsset(id),r=row(id),entry=deletionSources.get(r.source_id),snapshot=entry?.snapshots.get(id);
+    if(!snapshot||entry.released)throw failure(409,'The image needs a file-operation lease before refreshing.');
+    const assertSnapshot=()=>{
+      if(closed)throw failure(503,'Gallery is closed.');
+      const current=getDeletionAsset(id);
+      if(deletionSources.get(r.source_id)!==entry||entry.released||entry.snapshots.get(id)!==snapshot||
+        ['sourceId','path','root','rootIdentity','signature','availability'].some(field=>current[field]!==before[field]||snapshot[field]!==before[field]))throw failure(409,'The indexed image changed while refreshing the file operation.');
+      if(current.availability!=='available')throw failure(409,'Verify the Gallery folder before changing this file.');
+    };
+    assertSnapshot();
+    const indexedIdentity=r.signature.split(':');
+    if(indexedIdentity.length!==5)throw failure(409,'The indexed file identity is invalid. Rescan its folder.');
+    const opened=await openFile(r,{revision:false});
+    try{
+      const info=await opened.handle.stat({bigint:true}),nextSignature=signature(info);
+      if(identity(info)!==indexedIdentity.slice(0,2).join(':'))throw failure(409,'The indexed file was replaced. Rescan its folder before deleting.');
+      const current={...r,signature:nextSignature};
+      const needsMetadata=nextSignature!==r.signature;
+      // Read under the caller's existing lease. Publish nothing until the
+      // current file, path and catalog binding agree after metadata preparation.
+      const metadata=needsMetadata?await readOpenedMetadata(current,opened):null;
+      const full=await checked({path:r.source_path,identity:r.source_identity},r.relative_path),pathInfo=await fs.lstat(full,{bigint:true});
+      if(!pathInfo.isFile()||pathInfo.isSymbolicLink()||signature(pathInfo)!==nextSignature||signature(await opened.handle.stat({bigint:true}))!==nextSignature)throw failure(409,'The image changed while refreshing its metadata.');
+      await validateRoot({path:r.source_path,identity:r.source_identity});
+      if(signature(await fs.lstat(full,{bigint:true}))!==nextSignature||signature(await opened.handle.stat({bigint:true}))!==nextSignature)throw failure(409,'The image changed before refreshing its metadata could be saved.');
+      assertSnapshot();
+      if(needsMetadata){
+        db.exec('BEGIN IMMEDIATE');
+        try{
+          const updated=db.prepare("UPDATE images SET size=?,modified=?,signature=?,availability='available' WHERE id=? AND source_id=? AND signature=?").run(Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),nextSignature,id,r.source_id,r.signature);
+          if(updated.changes!==1)throw failure(409,'The indexed image changed while refreshing its metadata.');
+          db.prepare("INSERT INTO preparation(image_id,source_id,signature,metadata_state,thumbnail_state) VALUES(?,?,?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,metadata_state=excluded.metadata_state,thumbnail_state=excluded.thumbnail_state,error='',metadata_error='',metadata_reason='',thumbnail_error='',thumbnail_reason='',thumbnail_limit_bytes=NULL").run(id,r.source_id,nextSignature,'pending',r.thumbnail_signature===nextSignature?'ready':'pending');
+          publishMetadata(current,metadata);db.exec('COMMIT');
+        }catch(error){db.exec('ROLLBACK');throw error;}
+        queries.invalidateFolders();scheduleSearch();scheduleRelations();
+      }
+      const refreshed=getDeletionAsset(id);entry.snapshots.set(id,refreshed);return refreshed;
+    }finally{await opened.handle.close();}
+  }
+  async function acquireGalleryLease(ids,{sourceIds=[],missingRecords=false}={}){
     if(closed)throw failure(503,'Gallery is closed.');
     const snapshots=new Map([...new Set(ids)].map(id=>[id,getDeletionAsset(id)])),sources=[...new Set([...sourceIds,...[...snapshots.values()].map(a=>a.sourceId)])];
-    for(const sourceId of sources){source(sourceId);if(removingSources.has(sourceId)||deletionSources.has(sourceId))throw failure(409,'This Gallery folder has an active file operation.');}
+    for(const sourceId of sources){const s=source(sourceId);if(removingSources.has(sourceId)||deletionSources.has(sourceId))throw failure(409,'This Gallery folder has an active file operation.');if(missingRecords&&(!['ready','paused'].includes(s.status)||scans.has(sourceId)))throw failure(409,'Only confirmed missing files can have their records removed. Scan the Gallery folder first.');}
     let finish;const finished=new Promise(resolve=>{finish=resolve;});
     const entries=sources.map(sourceId=>{const entry={snapshots,released:false,rescan:false,finished};deletionSources.set(sourceId,entry);clearProgressTimer(sourceId);return[sourceId,entry];});clearPreparationTimer();
     if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}
@@ -533,11 +734,47 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
       await searching;await relating;
       for(const [id,before] of snapshots){const current=getDeletionAsset(id);
         if(current.path!==before.path||current.signature!==before.signature)throw failure(409,'The image changed while preparing the file operation.');
-        if(current.availability!=='available')throw failure(409,'Verify the Gallery folder before changing this file.');}
+        if(missingRecords?current.availability!=='missing':current.availability!=='available')throw failure(409,missingRecords?'Only confirmed missing files can have their records removed. Scan the Gallery folder first.':'Verify the Gallery folder before changing this file.');}
       for(const sourceId of sources)await validateRoot(source(sourceId));return release;
     }catch(cause){release();throw cause;}
   }
+  const acquireAssetLease=(ids,{sourceIds=[]}={})=>acquireGalleryLease(ids,{sourceIds});
   const acquireDeletionLease=id=>acquireAssetLease([id]);
+  async function removeImageRecord(id){
+    if(closed)throw failure(503,'Gallery is closed.');
+    const before=getDeletionAsset(id);
+    if(before.availability!=='missing')throw failure(409,'Only confirmed missing files can have their records removed. Scan the Gallery folder first.');
+    const release=await acquireGalleryLease([id],{missingRecords:true});
+    try{
+      const s=source(before.sourceId);
+      const assertUnchanged=()=>{
+        if(closed)throw failure(503,'Gallery is closed.');
+        const current=getDeletionAsset(id);
+        if(['sourceId','path','root','rootIdentity','signature','availability'].some(field=>current[field]!==before[field])||!['ready','paused'].includes(source(before.sourceId).status))throw failure(409,'The indexed file changed. Reload its details before removing its record.');
+      };
+      const assertAbsent=async()=>{
+        await validateRoot(s);
+        // A genuinely absent subfolder is valid. Access failures and redirected
+        // parents are not proof that the original file is missing.
+        let parent=s.path;
+        for(const part of path.relative(s.path,path.dirname(before.path)).split(path.sep).filter(Boolean)){
+          parent=path.join(parent,part);
+          try{const info=await fs.lstat(parent);if(!info.isDirectory()||info.isSymbolicLink()||key(await fs.realpath(parent))!==key(parent))throw failure(409,'The file location cannot be verified. Scan the Gallery folder again.');}
+          catch(cause){if(cause.code==='ENOENT')break;throw failure(409,'The file location cannot be verified. Scan the Gallery folder again.');}
+        }
+        try{await fs.lstat(before.path);}
+        catch(cause){if(cause.code==='ENOENT')return;throw failure(409,'The file location cannot be verified. Scan the Gallery folder again.');}
+        throw failure(409,'The file exists again. Scan the Gallery folder to restore it to the library.');
+      };
+      assertUnchanged();await assertAbsent();await assertAbsent();assertUnchanged();
+      // Only catalog rows are removed. Foreign keys also remove this asset's
+      // search, collections, preparation and provenance projections. Originals,
+      // companion files and cached previews are never changed by this action.
+      db.prepare('DELETE FROM images WHERE id=?').run(id);
+      queries.invalidateFolders();
+      return{removed:true,id};
+    }finally{release();}
+  }
   function assertMoveDestination({sourceId,path:target,id}){
     if(catalogDisposed)throw failure(503,'Gallery is closed.');
     const s=source(sourceId);if(!inside(s.path,target)||key(s.path)===key(target))throw failure(409,'The destination is outside its registered Gallery folder.');
@@ -567,6 +804,9 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     db.exec('BEGIN IMMEDIATE');try{
       db.prepare("UPDATE images SET source_id=?,relative_path=?,relative_key=?,file=?,folder=?,size=?,modified=?,signature=?,metadata_signature=?,thumbnail_signature=?,availability='available' WHERE id=?").run(sourceId,relative,relativeKey,path.basename(target),path.dirname(relative)==='.'?'':path.dirname(relative),Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),nextSignature,r.metadata_signature===r.signature?nextSignature:r.metadata_signature,thumbnailSignature,id);
       db.prepare('UPDATE preparation SET source_id=?,signature=? WHERE image_id=?').run(sourceId,nextSignature,id);
+      db.prepare('UPDATE gallery_video_generations SET signature=? WHERE image_id=? AND signature=?').run(nextSignature,id,r.signature);
+      db.prepare('UPDATE gallery_music_generations SET signature=? WHERE image_id=? AND signature=?').run(nextSignature,id,r.signature);
+      db.prepare('UPDATE gallery_music_videos SET signature=? WHERE image_id=? AND signature=?').run(nextSignature,id,r.signature);
       db.prepare('INSERT INTO gallery_move_receipts VALUES(?,?,?)').run(operationId,id,JSON.stringify(result));db.exec('COMMIT');
     }catch(error){db.exec('ROLLBACK');throw error;}
     queries.invalidateFolders();return result;
@@ -636,8 +876,9 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
       db.exec('BEGIN');try{for(const id of ids){if(body.action==='favorite')db.prepare('UPDATE images SET favorite=? WHERE id=?').run(body.favorite?1:0,id);else if(body.mode==='add')db.prepare('INSERT OR IGNORE INTO collection_images VALUES(?,?)').run(body.collectionId,id);else db.prepare('DELETE FROM collection_images WHERE collection_id=? AND image_id=?').run(body.collectionId,id);}db.exec('COMMIT');}catch(error){db.exec('ROLLBACK');throw error;}
       return{data:{updated:ids.length,ids}};
     }
-    match=route.match(/^\/api\/gallery\/images\/([^/]+)(\/file|\/thumbnail|\/resolve|\/favorite|\/annotation|\/collections|\/model-links|\/model-lookup)?$/);
+    match=route.match(/^\/api\/gallery\/images\/([^/]+)(\/file|\/thumbnail|\/resolve|\/favorite|\/annotation|\/collections|\/model-links|\/model-lookup|\/record)?$/);
     if(match){const id=match[1];
+      if(match[2]==='/record'){if(method!=='DELETE')throw failure(405,'Method not allowed');return{data:await removeImageRecord(id)};}
       if(!match[2]&&method==='GET')return{data:await detail(id)};
       if(match[2]==='/file'&&['GET','HEAD'].includes(method)){const r=row(id);return{file:await openFile(r)};}
       if(match[2]==='/thumbnail'&&['GET','HEAD'].includes(method))return{file:await thumbnail(id)};
@@ -734,12 +975,12 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
   }
   for(const item of db.prepare('SELECT id,watch_enabled,paused FROM sources').all()){
     const persisted=source(item.id);
-    const previous=json(persisted.progress,{metadata:{completed:0,total:null,failed:0},thumbnails:{completed:0,total:null,failed:0}});
+    const previous=json(persisted.progress)||{metadata:{completed:0,total:null,failed:0},thumbnails:{completed:0,total:null,failed:0}};
     if(previous.startedAt&&['complete','error','paused'].includes(previous.status))onActivity({kind:'scan',sourceKind:'gallery',baseline:true,imported:true,data:{id:item.id,name:persisted.name,path:persisted.path,progress:previous}});
     if(item.paused){if(item.watch_enabled)startWatch(item.id);continue;}
     writeProgress(item.id,{...previous,runId:randomUUID(),trigger:'startup',status:'running',phase:'discovering',discovered:0,total:null,indexed:0,unchanged:0,updated:0,added:0,missing:0,current:'',startedAt:now(),error:''});db.prepare("UPDATE sources SET status='scanning',error='' WHERE id=?").run(item.id);
     const task=(async()=>{await yieldTurn();if(closed||removingSources.has(item.id)||source(item.id).paused)return;if(item.watch_enabled)await startWatch(item.id);else await scanSource(item.id,{trigger:'startup'});})().finally(()=>startup.delete(task));startup.add(task);
   }
   scheduleSearch();
-  return{queries,listCollections,activityTarget(type,id){if(type==='image'){const r=db.prepare('SELECT file,favorite,format FROM images WHERE id=?').get(id);return r?{name:r.file,favorite:Boolean(r.favorite),mediaType:isAudio(r.format)?'audio':isVideo(r.format)?'video':'image'}:null;}if(type==='collection')return db.prepare('SELECT name FROM collections WHERE id=?').get(id)||null;return null;},activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:json(s.progress),sourceKind:'gallery'})),handle,stop,close,async waitForScans(){await Promise.allSettled([...startup,...watchStarts]);await Promise.all([...scans.values()].map(s=>s.promise));},async waitForSearch(options={}){for(;;){if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}if(searching)await searching;if(closed)return;const result=searchIndex.step(options),presence=presenceIndex.step();for(const id of result.sources)preparationProgress(id);if(!result.more&&!presence.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},async waitForPreparation(){await this.waitForScans();for(;;){clearPreparationTimer();if(preparing)await preparing;const more=await prepareOne();if(!more)break;}await this.waitForSearch();await this.waitForRelations();},async waitForRelations(options={}){await this.waitForSearch(options);for(;;){if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}if(relating)await relating;if(closed)return;refreshRelationCatalog();const result=await relationIndex.step(options);for(const id of result.sources)preparationProgress(id);if(!result.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},refreshRelations(){scheduleRelations({catalogChanged:true});},listSources,addSource,addManagedOutputSource,scanSource,pauseSource,resumeSource,listImages,detail,readImageForEdit,relatedImages,getDeletionAsset,acquireDeletionLease,acquireAssetLease,assertMoveDestination,commitMove,getMoveReceipt,commitDeletion,getDeletionReceipt};
+  return{queries,listCollections,activityTarget(type,id){if(type==='image'){const r=db.prepare('SELECT i.file,i.favorite,i.format,i.relative_path,s.path AS source_path FROM images i JOIN sources s ON s.id=i.source_id WHERE i.id=?').get(id);return r?{name:r.file,path:path.join(r.source_path,r.relative_path),favorite:Boolean(r.favorite),mediaType:isAudio(r.format)?'audio':isVideo(r.format)?'video':'image'}:null;}if(type==='collection')return db.prepare('SELECT name FROM collections WHERE id=?').get(id)||null;return null;},activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:json(s.progress),sourceKind:'gallery'})),handle,stop,close,async waitForScans(){await Promise.allSettled([...startup,...watchStarts]);await Promise.all([...scans.values()].map(s=>s.promise));},async waitForSearch(options={}){for(;;){if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}if(searching)await searching;if(closed)return;const result=searchIndex.step(options),presence=presenceIndex.step();for(const id of result.sources)preparationProgress(id);if(!result.more&&!presence.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},async waitForPreparation(){await this.waitForScans();for(;;){clearPreparationTimer();if(preparing)await preparing;const more=await prepareOne();if(!more)break;}await this.waitForSearch();await this.waitForRelations();},async waitForRelations(options={}){await this.waitForSearch(options);for(;;){if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}if(relating)await relating;if(closed)return;refreshRelationCatalog();const result=await relationIndex.step(options);for(const id of result.sources)preparationProgress(id);if(!result.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},refreshRelations(){scheduleRelations({catalogChanged:true});},listSources,addSource,addManagedOutputSource,indexImageAsset,indexSavedFilm,indexGeneratedMusic,refreshSavedFilm,scanSource,pauseSource,resumeSource,listImages,detail,readImageForEdit,relatedImages,getDeletionAsset,refreshDeletionAsset,acquireDeletionLease,acquireAssetLease,assertMoveDestination,commitMove,getMoveReceipt,commitDeletion,getDeletionReceipt,removeImageRecord};
 }

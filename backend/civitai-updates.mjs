@@ -1,5 +1,5 @@
 import { fail } from './civitai-client.mjs';
-import { createUpdatesLibrary, UPDATE_SOURCES, UPDATE_TTL, updateBucket, updateTime, cleanUpdateText, validUpdateId, updateProviderError } from './civitai-updates-library.mjs';
+import { createUpdatesLibrary, UPDATE_SOURCES, UPDATE_TTL, UPDATE_ARTICLE_REVISION, updateBucket, updateTime, cleanUpdateText, validUpdateId, updateProviderError } from './civitai-updates-library.mjs';
 import { createUpdatesProvider, assertUpdatesActive, waitForUpdate } from './civitai-updates-provider.mjs';
 import { createUpdatesMedia } from './civitai-updates-media.mjs';
 import { createUpdatesHttpHandler } from './civitai-updates-http.mjs';
@@ -18,7 +18,7 @@ export async function createCivitaiUpdatesService({ dataDir, fetchImpl = fetch, 
     function refreshFeed(id, force) {
       if (running.has(id)) return running.get(id);
       const feed = library.readFeed(id);
-      if (!force && !feed.error && feed.observedAt && Date.now() - Date.parse(feed.observedAt) < UPDATE_TTL) return Promise.resolve();
+      if (!force && !feed.error && feed.observedAt && (id !== 'articles' || feed.articleRevision === UPDATE_ARTICLE_REVISION) && Date.now() - Date.parse(feed.observedAt) < UPDATE_TTL) return Promise.resolve();
       const task = Promise.resolve().then(async () => {
         try {
           assertUpdatesActive(controller.signal); library.saveFeed({ ...feed, attemptedAt: updateTime() });
@@ -44,6 +44,7 @@ export async function createCivitaiUpdatesService({ dataDir, fetchImpl = fetch, 
           assertUpdatesActive(controller.signal); const latest = library.readItem(source, id);
           if (item.id !== id || item.source !== source) throw updateProviderError('the article detail did not match its request.');
           if (!latest || latest.source !== source) throw fail(409, 'The update changed in the catalog. Select it again.');
+          if (item.author !== latest.author) throw updateProviderError('the article author did not match the saved catalog.');
           if (item.updatedAt !== latest.updatedAt) throw updateProviderError('the article body does not match the latest catalog revision. Refresh the feeds to check again.');
           library.commitDetail(latest, result); return { item: library.readItem(source, id), cached: false, warning: '' };
         } catch (error) {

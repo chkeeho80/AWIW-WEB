@@ -100,6 +100,9 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
 
   function listImages(query = {}) {
     validateQuery(query);
+    const availability = query.availability === undefined ? '' : query.availability;
+    if (!['', 'all', 'available', 'missing'].includes(availability)) throw failure(400, 'Choose all files, available files or missing files.');
+    const availabilityFiltered = availability === 'available' || availability === 'missing';
     const tag = query.tag === undefined ? '' : normalizeGalleryTag(query.tag, { strict: true });
     const where = [], args = [], scope = galleryMediaScope(query.mediaType);
     if (query.sourceId && query.sourceId !== 'all') {
@@ -114,6 +117,14 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
       where.push('i.format=?'); args.push(query.format);
     }
     if (scope.sql) { where.push(scope.sql); args.push(...scope.args); }
+    if (availabilityFiltered) {
+      // The saved file-state index avoids reading large metadata blobs merely
+      // to collect matching IDs. An unavailable source is unverified in the
+      // shared DTO, so it belongs to neither Available nor Missing.
+      where.push('i.id IN(SELECT id FROM images INDEXED BY images_progress_media_availability WHERE availability=?)');
+      args.push(availability);
+      where.push("i.source_id IN(SELECT id FROM sources WHERE status<>'error')");
+    }
     if (query.favorite === 'true' || query.favorite === true) where.push('i.favorite=1');
     if (query.collectionId) {
       where.push('EXISTS(SELECT 1 FROM collection_images ci WHERE ci.image_id=i.id AND ci.collection_id=?)');
@@ -162,11 +173,11 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
 
     const clause = where.length ? ' WHERE ' + where.join(' AND ') : '';
     const sort = { recent: 'i.modified DESC', oldest: 'i.modified ASC', name: 'i.file COLLATE NOCASE ASC', largest: 'i.size DESC' }[query.sort] || 'i.modified DESC';
-    const catalog = presenceFiltered ? ' INDEXED BY images_presence_catalog' : '';
+    const catalog = presenceFiltered || availabilityFiltered ? ' INDEXED BY images_presence_catalog' : '';
     const total = db.prepare('SELECT COUNT(*) AS n FROM images i' + catalog + clause).get(...args).n;
     const offset = finite(query.offset, 0, 0, 1000000), limit = finite(query.limit, 60, 1, 120);
     const scoped = query.sourceId && query.sourceId !== 'all' || query.folder !== undefined && query.folder !== 'all';
-    const boundedPage = presenceFiltered || scoped || ['name', 'largest'].includes(query.sort);
+    const boundedPage = presenceFiltered || availabilityFiltered || scoped || ['name', 'largest'].includes(query.sort);
     // Scope, presence and non-date sorts can otherwise fetch large payloads
     // before sorting. Select ordered IDs from the covering catalog first, then
     // keep that page outermost so SQLite cannot move image reads before LIMIT.

@@ -7,7 +7,7 @@ const identifier = value => {
 // Activity stores display controls, but it is not a general HTTP proxy. Only
 // known task owners may receive a reconstructed action and target identifier.
 export function createTaskController({ library, gallery, civitai, components, modelHub, comfy,
-  promptReferences, radioAi, musicAi, promptAi, videoIdeas, imageRemix }) {
+  promptReferences, radioAi, musicAi, voice, promptAi, videoIdeas, imageRemix, director }) {
   async function legacy(service, path, body, signal) {
     const result = await service.handle({ method: 'POST', path, body, query: new URLSearchParams(), signal });
     if (!result) throw fail(409, 'This task owner is no longer available.');
@@ -19,6 +19,13 @@ export function createTaskController({ library, gallery, civitai, components, mo
     if (control?.method !== 'POST' || control.action !== action) throw fail(409, 'This task action is no longer available.');
     const path = control.url, body = control.body || {};
     let match;
+    if ((match = /^\/api\/voice\/runs\/([^/]+)\/cancel$/.exec(path)) && action === 'cancel') {
+      const result=await voice.handle({method:'DELETE',path:'/api/voice/runs/'+identifier(match[1]),signal});
+      return result?.data||{};
+    }
+    if ((match = /^\/api\/director\/projects\/([^/]+)\/cancel-ai$/.exec(path)) && action === 'cancel') {
+      return legacy(director, '/api/director/projects/' + identifier(match[1]) + '/cancel-ai', {}, signal);
+    }
     if ((match = /^\/api\/model-sources\/([^/]+)\/(pause|resume)$/.exec(path)) && action === match[2]) {
       return library[action === 'pause' ? 'pauseScan' : 'resumeScan'](identifier(match[1]));
     }

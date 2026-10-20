@@ -6,10 +6,12 @@ import { createAssetNavigationPanel, renderAssetNavigationActions } from './asse
 import { renderComposerExecution, paintComposerExecution } from './composer-execution.js';
 import { renderComposerIconButton } from './composer-controls.js';
 import { renderComposerWorkbar, workText } from './composer-work-session.js';
-import { renderSavedWorkRow, renderSavedWorkControls } from './composer-workbar.js';
+import { renderSavedWorkRow } from './composer-workbar.js';
+import { describeSavedWork, savedWorkMatches } from './composer-work-summary.js';
 import { ARCHIVED_PROMPT_WORK_LIMIT, normalizePromptWorkMetadata, promptWorkRecord, promptWorkDeleted, updatePromptWorkRecord, promptWorkTimestamp } from './prompt-work-records.js';
 import { renderComposerStart, composerStartText } from './composer-start.js';
 import { bindComposerSplitters } from './composer-regions.js';
+import { mergePromptOpenWork, samePromptCollection } from './prompt-open-work-merge.js';
 import { detachDraftReference, SUBJECT_REPLACEMENT_LIMIT, RETAINED_DRAFT_LIMIT } from './prompts-core.js';
 import { MATERIAL_CATEGORIES, MATERIAL_CATALOG, RANDOM_HISTORY_LIMIT, materialIllustration, materialIdentity, normalizeRandomizer, randomMaterials } from './prompts-materials.js';
 import { createDraft, draftOutput, composeDraftOutput, draftAiInput, draftNeedsRemix, draftSourceSignature, openReferenceDraft, addDraftMaterial, updateDraftMaterial, toggleDraftMaterial, removeDraftMaterial, finalizeDraft, finalIsStale, reconcileEnabledPrompt, renderPrompt, rebuildPrompt, insertMaterial, replaceDraftChannel, draftHasContent, openImportedDraft, activateRetainedDraft, switchFormat, weightText, uid } from './prompts-core.js';
@@ -31,14 +33,15 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
   let workOrder=Array.isArray(storedTabs?.order)?storedTabs.order.filter(id=>typeof id==='string'):[];
   const closedWorkIds=new Set(Array.isArray(storedTabs?.closedIds)?storedTabs.closedIds.filter(id=>typeof id==='string'):[]);
   const permanentSavedDeletes=new Set();
-  const savedNavigation = createAssetNavigationPanel({ key: 'prompts' });
-  const ui = { leaf: 'prompt', material: 'styles', query: '', group: 'all', format: 'all', favorites: false, limit: 48, target: 'positive', position: 'end', strength: 'blend', board: '', selected: new Set(), undo: [], redo: [], editor: null, confirm: null, preview: null, randomHistory: false, randomFavorites: false, unitChannel: 'positive', unitLimit: 80, editView: 'text', composeView: 'edit', materialsOpen: readStored(materialsPreferenceKey)!==true, draftTextHeight: '', disclosures: {}, workPicker:false, workQuery:'', workDeleted:false, workName:null, saveDetails:false };
+  const savedNavigation = createAssetNavigationPanel({ key: 'prompts', externalResize: true });
+  const ui = { leaf: 'prompt', material: 'styles', query: '', group: 'all', format: 'all', favorites: false, limit: 48, target: 'positive', position: 'end', strength: 'blend', board: '', selected: new Set(), undo: [], redo: [], editor: null, confirm: null, preview: null, randomHistory: false, randomFavorites: false, unitChannel: 'positive', unitLimit: 80, editView: 'text', composeView: 'edit', materialsOpen: readStored(materialsPreferenceKey)!==true, draftTextHeight: '', disclosures: {}, workPicker:false, workQuery:'', workName:null, saveDetails:false };
   let collection = { draft: createDraft(), retainedDrafts: [], archivedDrafts:[],workMetadata:normalizePromptWorkMetadata(), library: [], saved: [], boards: [], favorites: [], randomizer:normalizeRandomizer() }, catalog = { styles: [], colors: [], ...MATERIAL_CATALOG };
   let root, listeners, splitters, loading = true, initialized = false, bootPromise, revision = 0, dirty = false, savePromise, timer, saveError = '', conflicted = false, recovery = null, pendingAssets = [], sendingToComfy = false, notificationEpoch = 0;
-  const references = createPromptReferences({ getReference:()=>hasCurrentWork()?collection.draft.reference:null, applyReference:value=>{
+  let workListRequest=null,workListSequence=0,workListLoading=false,workListError='',workListRemote=null,committedState=null,saveFailureStatus=0,pendingReferenceImage=null;
+  const references = createPromptReferences({ getReference:()=>hasCurrentWork()?collection.draft.reference:null, applyReference:(value,context)=>{
     if(value===null){mutateDraft(()=>detachDraftReference(collection.draft));return true;}
     try {
-      const next=openReferenceDraft(collection,value);
+      const next=openReferenceDraft(collection,value,context);
       if(next!==collection){adoptWorkCollection(next);ui.undo=[];ui.redo=[];ui.selected.clear();changed();}else if(!hasCurrentWork()){draftWorkCreated=true;workClosed=false;closedWorkIds.delete(activeWorkId);changed();}
       ui.composeView='edit';ui.editView='text';ui.leaf='prompt';refresh();return true;
     } catch(error){toast(error.code==='draft_limit'?tr('draftLimit'):error.message);return false;}
@@ -47,8 +50,8 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     if(context?.input?.sourceSignature&&context.input.sourceSignature!==draftSourceSignature(collection.draft))throw new Error(tr('remixSourceChanged'));
     mutateDraft(()=>{finalizeDraft(collection.draft,{text:value.positive,authoring_format:value.authoring_format||collection.draft.authoring_format});ui.composeView='output';});return true;
   }, onExecutionChange:paintExecution, toast });
-  async function api(route, body, method = body ? 'POST' : 'GET') {
-    const response = await fetch(`/api/prompts/${route}`, { method, ...(body ? { headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) } : {}) });
+  async function api(route, body, method = body ? 'POST' : 'GET',options={}) {
+    const response = await fetch(`/api/prompts/${route}`, { method,...options, ...(body ? { headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) } : {}) });
     const data = await response.json();
     if (!response.ok) throw Object.assign(new Error(data.error?.message || data.message || response.statusText), { status: response.status });
     return data;
@@ -112,19 +115,6 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     }
     changed();refresh();
   }
-  function restoreWork(type,id){
-    if(promptAi.execution().active||sendingToComfy){toast(workText('busy'));return;}
-    if(type==='saved'){
-      if(!collection.saved.some(row=>row.id===id)||!promptWorkDeleted(collection,type,id))return;
-    }else{
-      const row=collection.archivedDrafts.find(row=>row.id===id);if(!row)return;
-      if(draftWorkCreated&&collection.retainedDrafts.length>=RETAINED_DRAFT_LIMIT){toast(tr('draftLimit'));return;}
-      if(!draftWorkCreated&&collection.retainedDrafts.length>=RETAINED_DRAFT_LIMIT){collection.draft=structuredClone(row.draft);activeWorkId=id;draftWorkCreated=true;workClosed=true;collection.workMetadata.currentId=id;}
-      else collection.retainedDrafts.push({id,draft:structuredClone(row.draft)});
-      collection.archivedDrafts=collection.archivedDrafts.filter(row=>row.id!==id);closedWorkIds.add(id);
-    }
-    updatePromptWorkRecord(collection,type,id,{deleted_at:null,restored_at:promptWorkTimestamp(collection)});changed();refresh();
-  }
   function status() { return saveError || conflicted ? [saveError ? tr('failed', { error: saveError }) : '', conflicted ? tr('conflict') : ''].filter(Boolean).join('\n') : dirty || savePromise ? tr('saving') : tr('local'); }
   function saveWarning() { return saveError || conflicted ? `${iconButton('save-details',tr('saveAttention'),'circle-alert','','composer-save-warning is-error',false,'aria-haspopup="dialog"')}<span class="sr-only" role="alert">${e(status())}</span>` : ''; }
   function updateStatus() {
@@ -160,8 +150,8 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
       try {
         while (dirty) {
           const state = structuredClone(collection), sendingRevision = revision,assetDeletes=[...permanentSavedDeletes]; dirty = false;
-          try { const result = await api('state', { revision: sendingRevision, state,...(assetDeletes.length?{permanentSavedDeletes:assetDeletes}:{}) }, 'PUT'); revision = result.revision; saveError = '';for(const id of assetDeletes)permanentSavedDeletes.delete(id); }
-          catch (error) { dirty = true; saveError = error.message; conflicted = error.status === 409; backup(); refresh(); return false; }
+          try { const result = await api('state', { revision: sendingRevision, state,...(assetDeletes.length?{permanentSavedDeletes:assetDeletes}:{}) }, 'PUT'); revision = result.revision;committedState=structuredClone(result.state||state); saveError = '';saveFailureStatus=0;for(const id of assetDeletes)permanentSavedDeletes.delete(id); }
+          catch (error) { dirty = true; saveError = error.message;saveFailureStatus=error.status||0; conflicted = error.status === 409; backup(); refresh(); return false; }
           backup();
         }
         return true;
@@ -175,7 +165,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
       loading = true; saveError = '';
       try {
         const [stored, resources] = await Promise.all([api('state'), api('catalog')]);
-        catalog = {...MATERIAL_CATALOG,...resources}; collection = stored.state; revision = stored.revision;
+        catalog = {...MATERIAL_CATALOG,...resources}; collection = stored.state; revision = stored.revision;committedState=structuredClone(stored.state);
         recovery = readStored(archiveKey);
         const kept = readStored(recoveryKey);
         if (kept?.dirty && kept.state) {
@@ -188,7 +178,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
           if (draft || old.boards.length || old.library.length || old.saved.length) {
             if (dirty) { initialized = true; if (!(await flush())) throw new Error(saveError); }
             const imported = await api('import', { document: { format: 'awiw-browser-prompts-v2', state: old }, token: 'browser-v2-' + await digest(JSON.stringify(old)) });
-            collection = imported.state; revision = imported.revision;
+            collection = imported.state; revision = imported.revision;committedState=structuredClone(imported.state);
           }
           writeStored(migrationKey, true); // Old prototype keys remain untouched.
         }
@@ -208,6 +198,35 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     return bootPromise;
   }
   async function digest(value) { const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)); return [...new Uint8Array(bytes)].map(v => v.toString(16).padStart(2, '0')).join(''); }
+  async function refreshWorkList(){
+    workListRequest?.abort();const request=new AbortController(),sequence=++workListSequence,owner=root,epoch=notificationEpoch;
+    workListRequest=request;workListLoading=true;workListError='';workListRemote=null;refresh();
+    const currentRequest=()=>root===owner&&owner?.isConnected&&epoch===notificationEpoch&&sequence===workListSequence&&ui.workPicker&&!request.signal.aborted;
+    try{
+      if(savePromise)await savePromise;
+      if(!currentRequest())return;
+      const stored=await api('state',undefined,'GET',{signal:request.signal});
+      // Typing can start an autosave while the GET is pending. Let that write
+      // settle before comparing revisions or deciding whether edits conflict.
+      if(savePromise)await savePromise;
+      if(!currentRequest())return;
+      if(!Number.isSafeInteger(stored?.revision)||!stored.state||!Array.isArray(stored.state.saved)||!Array.isArray(stored.state.retainedDrafts))throw new Error(tr('workListUnavailable'));
+      if(stored.revision<=revision)return;
+      const remote=structuredClone(stored.state);remote.archivedDrafts||=[];remote.workMetadata=normalizePromptWorkMetadata(remote.workMetadata);
+      // A newer collection revision must never be attached to an older dirty
+      // collection: its next autosave would silently replace the other writer.
+      let next;
+      try{
+        next=mergePromptOpenWork({baseline:committedState,local:collection,remote,activeId:activeWorkId,hasCurrentWork:draftWorkCreated});
+      }catch(error){
+        if(error.code!=='PROMPT_OPEN_CONFLICT')throw error;
+        workListRemote=remote;conflicted=true;dirty=true;clearTimeout(timer);backup();return;
+      }
+      collection=next;revision=stored.revision;committedState=remote;dirty=!samePromptCollection(collection,remote);conflicted=false;if(saveFailureStatus===409){saveError='';saveFailureStatus=0;}backup();
+      if(dirty){clearTimeout(timer);timer=setTimeout(()=>void flush(),550);}
+    }catch(error){if(currentRequest()&&error.name!=='AbortError')workListError=error.message;}
+    finally{if(currentRequest()){workListLoading=false;workListRequest=null;refresh();}}
+  }
   function current() { return collection.draft.variants[collection.draft.authoring_format]; }
   function history() { ui.undo.push(structuredClone(collection.draft)); if (ui.undo.length > 60) ui.undo.shift(); ui.redo = []; }
   function syncHistoryButtons() { for(const key of ['undo','redo']){const control=root?.querySelector(`[data-p-action="${key}"]`);if(control)control.disabled=!ui[key].length;} }
@@ -254,7 +273,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     const navigationContent = root.querySelector('.asset-navigation-content');
     if (navigationContent && navigationScroll !== undefined) navigationContent.scrollTop = navigationScroll;
     if (focusKey) { const field = [...root.querySelectorAll('[data-focus]')].find(node => node.dataset.focus === focusKey); field?.focus({ preventScroll: true }); if (selection) try { field?.setSelectionRange(...selection); } catch {} }
-    else if (navigationFocused) root.querySelector('[data-asset-navigation-toggle]')?.focus({ preventScroll: true });
+    else if (navigationFocused) root.querySelector('[data-asset-navigation-toggle]:not([hidden])')?.focus({ preventScroll: true });
     const nextDraftText=root.querySelector('[data-p-scroll="draft-text"]');if(nextDraftText){if(ui.draftTextHeight)nextDraftText.style.height=ui.draftTextHeight;const saved=scrolls.find(([key])=>key==='draft-text');if(saved)nextDraftText.scrollTop=saved[1];}
   }
   const button = (action, label, value = '', extra = '', disabled = false) => `<button type="button" class="button ${extra}" data-p-action="${e(action)}" data-p-value="${e(value)}" ${disabled ? 'disabled' : ''}>${label}</button>`;
@@ -282,9 +301,9 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     const items=(catalog[kind]||[]).filter(matches).filter(item=>kind!=='styles'||ui.group==='all'||item.group===ui.group);
     const rail=iconButton('toggle-materials',tr(materialsShown()?'hideMaterials':'showMaterials'),'chevron-right','','composer-region-rail',false,`aria-controls="p-materials" aria-expanded="${materialsShown()}" aria-pressed="${materialsShown()}"`).replace('</button>',`<span>${e(tr('materials'))}</span></button>`);
     return `<div class="p-materials-slot">${rail}<aside id="p-materials" class="materials-panel" aria-label="${e(tr('materials'))}">
-      <header class="p-material-heading composer-panel-header"><div class="p-material-heading-label"><h2>${tr('materials')}</h2>${renderComposerIconButton({icon:'circle-help',label:tr('materialRule'),className:'p-material-help composer-control-bare',attributes:'aria-describedby="p-material-kind-help"'})}</div><div class="prompt-v2-toolbar">${iconButton('randomize',tr('randomize'),'shuffle','','composer-control-bare')}${iconButton('random-history',tr('randomHistory')+' · '+randomizer.history.length,'history','','composer-control-bare')}${iconButton('toggle-materials',tr(materialsShown()?'hideMaterials':'showMaterials'),'chevron-left','mobile','p-material-mobile-collapse composer-control-bare',false,`aria-controls="p-materials" aria-expanded="${materialsShown()}" aria-pressed="${materialsShown()}"`)}</div></header>
+      <header class="p-material-heading composer-panel-header"><div class="p-material-heading-label studio-workarea-heading"><span class="studio-kicker studio-workarea-kicker">${tr('studioMaterialsKicker')}</span><h2>${tr('materials')}</h2>${renderComposerIconButton({icon:'circle-help',label:tr('materialRule'),className:'p-material-help composer-control-bare',attributes:'aria-describedby="p-material-kind-help"'})}</div><div class="prompt-v2-toolbar">${iconButton('randomize',tr('randomize'),'shuffle','','composer-control-bare')}${iconButton('random-history',tr('randomHistory')+' · '+randomizer.history.length,'history','','composer-control-bare')}${iconButton('toggle-materials',tr(materialsShown()?'hideMaterials':'showMaterials'),'chevron-left','','composer-region-collapse panel-header-toggle',false,`aria-controls="p-materials" aria-expanded="${materialsShown()}" aria-pressed="${materialsShown()}"`)}</div></header>
       <div class="p-material-browser-head"><div class="p-material-kinds" aria-describedby="p-material-kind-help">${MATERIAL_CATEGORIES.map(key=>button('material',tr(key),key,`small-button ${kind===key?'primary':''}`).replace('<button ',`<button aria-pressed="${kind===key}" title="${e(tr(key==='styles'?'oneStyle':'oneMaterial'))}" `)).join('')}</div><span class="sr-only" id="p-material-kind-help">${tr('materialRule')}</span><div class="p-material-category-tools"><label class="p-check"><input type="checkbox" data-p-random-lock="${kind}" ${randomizer.locks.includes(kind)?'checked':''}>${tr('lockRandom')}</label></div>${searchTools({groups:kind==='styles'})}</div>
-      <div class="p-material-catalog" data-p-scroll="materials"><div class="p-material-grid">${items.slice(0,ui.limit).map(item=>{const chosen=selected.find(s=>s.sourceType===kind&&s.sourceId===item.id),illustration=materialIllustration(item);return `<article class="p-material-card ${chosen?'is-selected':''}"><button type="button" class="p-material-select" data-p-action="material-toggle" data-p-value="${kind}:${e(item.id)}" aria-pressed="${!!chosen}" aria-label="${e(tr(chosen?'remove':'add')+' · '+materialName(item))}">${item.preview?`<img src="${e(item.preview)}" alt="" loading="lazy">`:illustration||((item.colors||[]).length?`<span class="p-material-swatches">${item.colors.map(hex=>`<span style="background:${e(hex)}"></span>`).join('')}</span>`:`<span class="p-material-text-example">${e(item.text)}</span>`)}<span class="p-material-card-name">${e(materialName(item))}</span><span class="p-material-selection-mark" aria-hidden="true">${chosen?'✓':'+'}</span></button><div class="p-material-card-tools">${button('preview',tr('preview'),`${kind}:${item.id}`,'small-button')}${favoriteButton(item,kind)}</div></article>`;}).join('')||empty(tr('noMatches'))}</div>${items.length>ui.limit?button('more',tr('more'),'','small-button'):''}</div>
+      <div class="p-material-catalog" data-p-scroll="materials"><div class="p-material-grid" data-material-kind="${kind}">${items.slice(0,ui.limit).map(item=>{const chosen=selected.find(s=>s.sourceType===kind&&s.sourceId===item.id),illustration=materialIllustration(item);return `<article class="p-material-card ${chosen?'is-selected':''}"><button type="button" class="p-material-select" data-p-action="material-toggle" data-p-value="${kind}:${e(item.id)}" aria-pressed="${!!chosen}" aria-label="${e(tr(chosen?'remove':'add')+' · '+materialName(item))}">${item.preview?`<img src="${e(item.preview)}" alt="" loading="lazy">`:illustration||((item.colors||[]).length?`<span class="p-material-swatches">${item.colors.map(hex=>`<span style="background:${e(hex)}"></span>`).join('')}</span>`:`<span class="p-material-text-example">${e(item.text)}</span>`)}<span class="p-material-card-name">${e(materialName(item))}</span><span class="p-material-selection-mark" aria-hidden="true">${chosen?'✓':'+'}</span></button><div class="p-material-card-tools">${button('preview',tr('preview'),`${kind}:${item.id}`,'small-button')}${favoriteButton(item,kind)}</div></article>`;}).join('')||empty(tr('noMatches'))}</div>${items.length>ui.limit?button('more',tr('more'),'','small-button'):''}</div>
     </aside></div>`;
   }
   function randomHistoryDialog() {
@@ -331,23 +350,25 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
   const materialsShown = () => ui.materialsOpen;
   function materialDivider() {
     const shown=materialsShown();
-    return `<div class="composer-region-divider p-material-divider" data-p-material-divider><div class="composer-region-resize" data-p-materials-resize role="separator" tabindex="${shown?'0':'-1'}" aria-orientation="vertical" aria-label="${e(tr('resizeMaterials'))}" aria-controls="p-materials" aria-disabled="${!shown}"></div>${iconButton('toggle-materials',tr(shown?'hideMaterials':'showMaterials'),shown?'chevron-left':'chevron-right','','composer-region-collapse',false,`aria-controls="p-materials" aria-expanded="${shown}" aria-pressed="${shown}"`)}</div>`;
+    return `<div class="composer-region-divider panel-resize-gap p-material-divider" data-p-material-divider><div class="composer-region-resize" data-p-materials-resize role="separator" tabindex="${shown?'0':'-1'}" aria-orientation="vertical" aria-label="${e(tr('resizeMaterials'))}" aria-controls="p-materials" aria-disabled="${!shown}"></div></div>`;
   }
   function compose() {
     const draft=collection.draft, isFinal=ui.composeView==='output', output=composeDraftOutput(draft);
     const pressed=(action,label,value,active,extra='')=>button(action,label,value,`small-button ${active?'primary':''} ${extra}`).replace('<button ',`<button data-focus="${action}-${value}" aria-pressed="${active}" `);
     return `<section class="p-compose" data-p-compose>
       ${draftDeck()}
+      <header class="studio-heading p-studio-heading"><div><span class="studio-kicker">${tr('studioKicker')}</span><h1>${tr('studioTitle')}</h1></div><p>${tr('studioHelp')}</p></header>
       <div class="p-compose-body" data-p-scroll="compose">
 
       <div class="p-compose-grid" data-compose-view="${ui.composeView}" data-materials="${materialsShown()?'open':'closed'}">
         ${materialPanel()}
         ${materialDivider()}
         <section class="editor-panel p-compose-editor" aria-label="${e(tr('draftEditor'))}">
-          <div class="p-editor-header"><input class="prompt-v2-title" data-p-draft="title" data-focus="title" value="${e(draft.title)}" maxlength="160" placeholder="${e(tr('promptTitle'))}" aria-label="${e(tr('title'))}">
+          <div class="p-editor-workarea" data-p-scroll="workarea"><div class="p-editor-writing studio-workarea-card" data-p-scroll="writing">
+          <div class="p-editor-header"><div class="p-editor-identity"><span class="studio-kicker studio-workarea-kicker">${tr('studioWriting')}</span><input class="prompt-v2-title" data-p-draft="title" data-focus="title" value="${e(draft.title)}" maxlength="160" placeholder="${e(tr('promptTitle'))}" aria-label="${e(tr('title'))}"></div>
             <div class="p-editor-controls"><div class="p-compose-tabs" role="tablist" aria-label="${e(tr('draftAndFinal'))}">${[['edit','draftTab'],['output','finalTab']].map(([key,label])=>button('compose-view',tr(label),key,`small-button ${ui.composeView===key?'primary':''}`).replace('<button ',`<button role="tab" id="p-tab-${key}" aria-controls="p-compose-pane" aria-selected="${ui.composeView===key}" tabindex="${ui.composeView===key?'0':'-1'}" data-focus="compose-view-${key}" `)).join('')}</div>${isFinal?'':promptAi.renderDraftTools()}</div>
           </div>
-          <div class="p-editor-workarea" data-p-scroll="workarea"><div class="p-editor-writing" data-p-scroll="writing"><div class="p-compose-assistance"><p class="p-compose-guide">${tr('simpleComposeGuide')}</p>${promptAi.render({collapsed:!!output.positive.trim()})}</div>
+<div class="p-compose-assistance"><p class="p-compose-guide">${tr('simpleComposeGuide')}</p>${promptAi.render({collapsed:!!output.positive.trim()})}</div>
             <div id="p-compose-pane" role="tabpanel" aria-labelledby="p-tab-${ui.composeView}" class="p-active-pane">
               ${isFinal?outputPanel():`<div class="p-draft-body" data-p-scroll="editor">${sourcePanel()}${ui.editView==='blocks'?unitBoard():`<label class="prompt-field p-main-draft"><span>${tr('draftText')}</span><textarea id="p-positive" data-p-source="positive" data-focus="positive" data-p-scroll="draft-text" rows="9" maxlength="262144" spellcheck="false" placeholder="${e(tr('draftPlaceholder'))}">${e(renderPrompt(current().positive))}</textarea></label>`}<section class="p-draft-tools" aria-label="${e(tr('draftTools'))}">${editingOptions(pressed)}${subjectReplacementPanel()}${(draft.materials||[]).some(m=>m.enabled)?`<details class="p-combination-preview" data-p-disclosure="combination"${disclosureOpen('combination')}><summary data-focus="combination-summary">${tr('combinedPreview')}</summary><pre>${e(output.positive)}</pre></details>`:''}</section></div>`}
             </div>
@@ -361,20 +382,33 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
   }
   const savedShowsFinal = item => (item.savedView || (item.final ? 'final' : 'draft')) === 'final' && !!item.final;
   const savedText = item => savedShowsFinal(item) ? item.final.text : draftOutput(item).positive;
+  function savedCard(item) {
+    const isFinal=savedShowsFinal(item),format=isFinal?item.final.authoring_format:item.authoring_format;
+    const text=savedText(item),negative=draftOutput(item).negative,tags=Array.isArray(item.tags)?item.tags:[];
+    const disclosure='saved-text-'+item.id;
+    return `<article class="prompt-v2-card p-saved-card" data-p-saved="${e(item.id)}">
+      <div class="p-card-heading"><div><div class="p-saved-card-labels"><span class="p-saved-kind ${isFinal?'is-final':'is-draft'}">${tr(isFinal?'finalTab':'draftTab')}</span><span class="p-saved-format">${formatLabel(format)}</span></div><h3>${e(item.title||tr('untitled'))}</h3></div>${favoriteButton(item,'saved')}</div>
+      <div class="p-saved-card-text"><p class="prompt-v2-preview p-clamp">${e(text)}</p><details class="p-saved-reader" data-p-disclosure="${e(disclosure)}"${disclosureOpen(disclosure)}><summary data-focus="${e(disclosure)}">${tr('readPrompt')}${icon('chevron-down')}</summary><div class="p-saved-reader-content" data-p-scroll="${e(disclosure)}"><h4>${tr('positive')}</h4><pre>${e(text)}</pre>${negative?`<h4>${tr('negative')}</h4><pre>${e(negative)}</pre>`:''}</div></details></div>
+      <div class="p-saved-card-meta"><span>${tr('selectedCount',{count:(item.materials||[]).length})}</span>${tags.length?`<div class="p-keywords">${tags.map(tag=>`<span>${e(tag)}</span>`).join('')}</div>`:''}</div>
+      <div class="p-saved-card-actions">${button('saved-open',icon('pencil')+tr('open'),item.id,'small-button p-saved-open')}${button('saved-copy',icon('copy')+tr('copy'),item.id,'small-button',!text.trim())}${isFinal&&typeof openImagePrompt==='function'?button('saved-image',icon('image')+tr('createImage'),item.id,'small-button p-saved-image',sendingToComfy||!item.final.text?.trim()):''}</div>
+      <div class="p-saved-card-tools">${button('saved-details',icon('pencil')+tr('assetDetails'),item.id,'small-button p-saved-metadata')}<span>${isFinal&&typeof openComfyPrompt==='function'?iconButton('saved-send',tr('sendToComfy'),'workflow',item.id,'p-saved-tool',sendingToComfy||!item.final.text?.trim()):''}${iconButton('delete',tr('remove'),'trash-2','saved:'+item.id,'p-saved-tool danger')}</span></div>
+    </article>`;
+  }
   function browse() {
     const items = collection.saved.filter(matches);
     const navigationItem = (value, label, count) => `<button type="button" class="p-saved-scope${ui.favorites === (value === 'favorites') ? ' is-active' : ''}" data-asset-navigation-item data-p-action="saved-scope" data-p-value="${value}" data-focus="saved-scope-${value}" aria-pressed="${ui.favorites === (value === 'favorites')}"><span>${e(label)}</span><span>${count}</span></button>`;
-    const content = `<nav aria-label="${e(tr('promptAssets'))}">${navigationItem('all', tr('allPrompts'), collection.saved.length)}${navigationItem('favorites', tr('favorites'), collection.saved.filter(item => item.favorite || collection.favorites.includes(item.id)).length)}</nav>`;
+    const content = `<nav aria-label="${e(tr('promptAssets'))}">${navigationItem('all', tr('allPrompts'), collection.saved.length)}${navigationItem('favorites', tr('favorites'), collection.saved.filter(item => item.favorite || collection.favorites.includes(item.id)).length)}</nav><p class="p-saved-navigation-help">${tr('savedWorkspaceHelp')}</p>`;
     const actions = renderAssetNavigationActions({
       primary: button('go', tr('openComposer'), 'prompt', 'small-button'),
       tools: `${button('import', tr('import'), '', 'small-button')}${button('export', tr('export'), '', 'small-button')}`,
       accessory: '<input type="file" data-p-import accept="application/json,.json" hidden>',
     });
-    return `<section class="p-saved-workspace" ${savedNavigation.layoutAttributes()}>
+    return `<header class="studio-prompts-heading"><div><span class="studio-kicker">${tr('libraryKicker')}</span><h1>${tr('libraryHeading')}</h1></div><p>${tr('libraryIntro')}</p></header><section class="p-saved-workspace" ${savedNavigation.layoutAttributes()}>
       ${savedNavigation.render({ id: 'prompts-navigation', label: tr('promptAssets'), content, actions, icon, escapeHtml: e })}
+      ${savedNavigation.renderResizeGap({id:'prompts-navigation'})}
       <div class="p-saved-results" data-asset-list-region="prompts">
         <div class="asset-browse-controls"><div class="asset-library-toolbar"><label class="search-field">${icon('search')}<input type="search" data-p-field="query" data-focus="query" value="${e(ui.query)}" placeholder="${e(tr('search'))}" aria-label="${e(tr('search'))}"></label></div><div class="asset-library-filters"><label><span>${tr('format')}</span><select data-p-field="format" data-focus="saved-format" aria-label="${e(tr('format'))}">${[['all', tr('allFormats')], ['natural', tr('natural')], ['tags', tr('tags')]].map(([key, label]) => `<option value="${key}" ${ui.format === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label></div></div>
-        <div class="p-saved-scroll asset-library-scroll" data-p-scroll="saved-results"><div class="prompt-v2-grid">${items.slice(0,ui.limit).map(item=>`<article class="prompt-v2-card" data-p-saved="${e(item.id)}"><div class="p-card-heading"><div><small class="muted">${tr(savedShowsFinal(item)?'finalTab':'draftTab')} · ${formatLabel(savedShowsFinal(item)?item.final.authoring_format:item.authoring_format)}</small><h3>${e(item.title||tr('untitled'))}</h3></div>${favoriteButton(item,'saved')}</div><p class="prompt-v2-preview p-clamp">${e(savedText(item))}</p><p class="muted small">${tr('selectedCount',{count:(item.materials||[]).length})}</p><div class="prompt-v2-toolbar">${button('saved-open',tr('open'),item.id,'small-button')}${button('saved-copy',tr('copy'),item.id,'small-button',!savedText(item).trim())}${button('saved-details',tr('assetDetails'),item.id,'small-button')}${savedShowsFinal(item) && typeof openImagePrompt === 'function' ? button('saved-image',tr('createImage'),item.id,'small-button',sendingToComfy || !item.final.text?.trim()) : ''}${savedShowsFinal(item) && typeof openComfyPrompt === 'function' ? button('saved-send',tr('sendToComfy'),item.id,'small-button',sendingToComfy || !item.final.text?.trim()) : ''}${button('delete',tr('remove'),'saved:'+item.id,'small-button danger')}</div></article>`).join('')||empty(tr(collection.saved.length?'noMatches':'emptySaved'))}</div></div>
+        <div class="p-saved-scroll asset-library-scroll" data-p-scroll="saved-results"><div class="prompt-v2-grid">${items.slice(0,ui.limit).map(savedCard).join('')||empty(tr(collection.saved.length?'noMatches':'emptySaved'))}</div></div>
         <footer class="asset-list-footer"><p class="results-meta" role="status" aria-live="polite">${tr('results', { count: items.length })}</p><div class="asset-list-pagination">${items.length > ui.limit ? button('more', tr('more')) : ''}</div></footer>
       </div>
     </section>`;
@@ -385,22 +419,28 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     const confirm = ui.confirm, ed = ui.editor, preview = ui.preview;
     if(ui.saveDetails && (saveError || conflicted))return `<dialog class="about-dialog p-dialog composer-work-dialog" data-p-dialog aria-labelledby="p-save-error-title"><div class="panel-title"><h2 id="p-save-error-title">${tr('saveAttention')}</h2>${iconButton('cancel',tr('close'),'x')}</div>${saveError?`<pre class="composer-save-error-detail" data-p-save-error-detail>${e(tr('failed',{error:saveError}))}</pre>`:''}${conflicted?`<p>${tr('conflict')}</p>`:''}<div class="dialog-actions">${button('export',tr('exportRecovery'))}${button(conflicted?'merge-current':'retry',tr(conflicted?'recover':'retry'),'','primary')}</div></dialog>`;
     if(ui.workPicker){
-      const query=ui.workQuery.toLocaleLowerCase(),busy=promptAi.execution().active||sendingToComfy;
-      const drafts=[...(draftWorkCreated?[{id:activeWorkId,draft:collection.draft}]:[]),...collection.retainedDrafts,...collection.archivedDrafts.map(row=>({...row,archived:true}))];
-      const deletedCount=collection.archivedDrafts.length+collection.saved.filter(row=>promptWorkDeleted(collection,'saved',row.id)).length;
-      const matches=(row,type,title)=>Boolean(row.archived||promptWorkDeleted(collection,type,row.id))===ui.workDeleted&&title.toLocaleLowerCase().includes(query);
-      const draftRows=drafts.filter(row=>matches(row,'draft',row.draft.title||tr('untitled'))),savedRows=collection.saved.filter(row=>matches(row,'saved',row.title||tr('untitled')));
-      const rowMarkup=(row,type)=>{
-        const record=promptWorkRecord(collection,type,row.id),deleted=Boolean(row.archived||record.deleted_at),stamp=deleted?record.deleted_at:record.updated_at||(type==='saved'?row.updated_at:'');
-        return renderSavedWorkRow({id:type+':'+row.id,title:type==='draft'?row.draft.title:row.title,saveKind:record.saveKind,date:stamp?new Date(stamp).toLocaleString(getLocale()):'',deleted,disabled:busy,detail:tr(type==='draft'?'workingDrafts':'promptAssets'),openAttributes:`data-p-action="${type==='draft'?'activate-draft':'saved-open'}" data-p-value="${e(row.id)}"`,deleteAttributes:`data-p-action="delete-work" data-p-value="${e(type+':'+row.id)}"`,restoreAttributes:`data-p-action="restore-work" data-p-value="${e(type+':'+row.id)}"`});
+      const source=workListRemote||collection,query=ui.workQuery.toLocaleLowerCase(),busy=promptAi.execution().active||sendingToComfy||Boolean(workListRemote);
+      const currentId=workListRemote?source.workMetadata.currentId:draftWorkCreated?activeWorkId:null;
+      const drafts=[...(currentId?[{id:currentId,draft:source.draft}]:[]),...source.retainedDrafts];
+      const savedDescription=(row,type)=>{
+        const record=type==='draft'?row.draft:row,isFinal=savedShowsFinal(record);
+        const text=isFinal?record.final.text:record.variants?composeDraftOutput(record).positive:record.positive||record.text||'';
+        return {title:record.title,snapshot:{text,authoring_format:isFinal?record.final.authoring_format:record.authoring_format,savedView:isFinal?'final':'draft'}};
       };
-      const rows=[...draftRows.map(row=>({row,type:'draft'})),...savedRows.map(row=>({row,type:'saved'}))].sort((a,b)=>{const stamp=value=>{const record=promptWorkRecord(collection,value.type,value.row.id);return record.deleted_at||record.updated_at||value.row.updated_at||'';};return stamp(b).localeCompare(stamp(a));});
-      return `<dialog class="about-dialog p-dialog composer-work-dialog composer-saved-work-dialog" data-p-dialog aria-labelledby="p-open-work-title"><div class="composer-saved-work-body"><header><h2 id="p-open-work-title">${e(workText('open'))}</h2>${iconButton('cancel',workText('cancel'),'x')}</header><label class="composer-saved-work-search">${icon('search')}<input type="search" data-p-work-query data-focus="work-query" value="${e(ui.workQuery)}" placeholder="${e(workText('search'))}" aria-label="${e(workText('search'))}" autofocus></label>${renderSavedWorkControls({showDeleted:ui.workDeleted,count:deletedCount,attributes:'data-p-action="toggle-deleted-work"'})}<div class="composer-work-dialog-list">${rows.map(({row,type})=>rowMarkup(row,type)).join('')||`<p class="composer-saved-work-empty">${e(workText(query?'noMatches':ui.workDeleted?'noDeleted':'empty'))}</p>`}</div></div></dialog>`;
+      const matches=(row,type)=>!promptWorkDeleted(source,type,row.id)&&savedWorkMatches('prompt',savedDescription(row,type),query);
+      const draftRows=drafts.filter(row=>matches(row,'draft')),savedRows=source.saved.filter(row=>matches(row,'saved'));
+      const rowMarkup=(row,type)=>{
+        const record=promptWorkRecord(source,type,row.id),stamp=record.updated_at||(type==='saved'?row.updated_at:'');
+        return renderSavedWorkRow({id:type+':'+row.id,title:type==='draft'?row.draft.title:row.title,description:describeSavedWork('prompt',savedDescription(row,type)),saveKind:record.saveKind,date:stamp?new Date(stamp).toLocaleString(getLocale()):'',disabled:busy,detail:tr(type==='draft'?'workingDrafts':'promptAssets'),openAttributes:`data-p-action="${type==='draft'?'activate-draft':'saved-open'}" data-p-value="${e(row.id)}"`,deleteAttributes:`data-p-action="delete-work" data-p-value="${e(type+':'+row.id)}"`});
+      };
+      const rows=[...draftRows.map(row=>({row,type:'draft'})),...savedRows.map(row=>({row,type:'saved'}))].sort((a,b)=>{const stamp=value=>{const record=promptWorkRecord(source,value.type,value.row.id);return record.updated_at||value.row.updated_at||'';};return stamp(b).localeCompare(stamp(a));});
+      const notice=workListLoading?`<p role="status" data-p-work-list-loading>${tr('loading')}</p>`:workListError?`<p role="alert" data-p-work-list-error>${e(workListError)}</p>${button('open-work',tr('retry'))}`:workListRemote?`<p role="alert" data-p-work-list-conflict>${tr('conflict')}</p><div class="dialog-actions">${button('export',tr('exportRecovery'))}${button('merge-current',tr('recover'))}</div>`:'';
+      return `<dialog class="about-dialog p-dialog composer-work-dialog composer-saved-work-dialog" data-p-dialog aria-labelledby="p-open-work-title"><div class="composer-saved-work-body"><header><h2 id="p-open-work-title">${e(workText('open'))}</h2>${iconButton('cancel',workText('cancel'),'x')}</header><label class="composer-saved-work-search">${icon('search')}<input type="search" data-p-work-query data-focus="work-query" value="${e(ui.workQuery)}" placeholder="${e(workText('search'))}" aria-label="${e(workText('search'))}" autofocus></label>${notice}<div class="composer-work-dialog-list">${rows.map(({row,type})=>rowMarkup(row,type)).join('')||`<p class="composer-saved-work-empty">${e(workText(query?'noMatches':'empty'))}</p>`}</div></div></dialog>`;
     }
     if(ui.workName!==null)return `<dialog class="about-dialog p-dialog composer-work-dialog" data-p-dialog aria-labelledby="p-work-name-title"><h2 id="p-work-name-title">${tr('renameWork')}</h2><label class="prompt-field">${tr('title')}<input data-p-work-name maxlength="160" value="${e(ui.workName)}" autofocus></label><div class="dialog-actions">${button('cancel',tr('cancel'))}${button('confirm-work-name',tr('save'),'','primary')}</div></dialog>`;
     if(ui.randomHistory)return randomHistoryDialog();
     if (confirm) return `<dialog class="about-dialog p-dialog" data-p-dialog><h2>${e(confirm.title)}</h2><p>${e(confirm.message)}</p><div class="dialog-actions">${button('cancel', tr('cancel'))}${button('confirm', tr('confirm'), '', 'primary')}</div></dialog>`;
-    if (ed?.kind === 'saved-details') return `<dialog class="about-dialog p-dialog" data-p-dialog><h2>${tr('assetDetails')}</h2><p class="muted small">${tr('assetDetailsHelp')}</p><label class="prompt-field">${tr('title')}<input data-p-edit="title" value="${e(ed.title)}" maxlength="160" autofocus></label><label class="prompt-field">${tr('keywords')}<input data-p-edit="tags" value="${e(ed.tags || '')}" maxlength="2000"></label><div class="dialog-actions">${button('cancel',tr('cancel'))}${button('editor-save',tr('save'),'','primary')}</div></dialog>`;
+    if (ed?.kind === 'saved-details') return `<dialog class="about-dialog p-dialog p-saved-details-dialog" data-p-dialog aria-labelledby="p-saved-details-title"><div class="panel-title"><h2 id="p-saved-details-title">${tr('assetDetails')}</h2>${iconButton('cancel',tr('close'),'x')}</div><p class="muted small">${tr('assetDetailsHelp')}</p><label class="prompt-field">${tr('title')}<input data-p-edit="title" value="${e(ed.title)}" maxlength="160" autofocus></label><label class="prompt-field">${tr('keywords')}<input data-p-edit="tags" value="${e(ed.tags || '')}" maxlength="2000"></label><div class="dialog-actions">${button('cancel',tr('cancel'))}${button('editor-save',tr('save'),'','primary')}</div></dialog>`;
     if (ed) return `<dialog class="about-dialog p-dialog" data-p-dialog><h2>${tr(ed.kind === 'board' ? 'board' : ed.kind === 'scratch' ? 'card' : ed.kind === 'unit' ? 'edit' : ed.kind === 'saved' ? 'saved' : 'library')}</h2>${ed.kind !== 'unit' ? `<label class="prompt-field">${tr('title')}<input data-p-edit="title" value="${e(ed.title)}" maxlength="160" autofocus></label>` : ''}${ed.kind !== 'board' ? `<label class="prompt-field">${tr('content')}<textarea data-p-edit="content" rows="8" maxlength="262144">${e(ed.content)}</textarea></label>` : ''}${['library','scratch'].includes(ed.kind) ? `<label class="sort-control">${tr('format')} <select data-p-edit="authoring_format">${['natural','tags'].map(format => `<option value="${format}" ${ed.authoring_format === format ? 'selected' : ''}>${tr(format)}</option>`).join('')}</select></label>` : ''}${['library','scratch','saved'].includes(ed.kind) ? `<label class="prompt-field">${tr('keywords')}<input data-p-edit="tags" value="${e(ed.tags || '')}" maxlength="2000"></label>` : ''}${ed.kind === 'saved' ? `<label class="prompt-field">${tr('negative')}<textarea data-p-edit="negative" rows="4">${e(ed.negative)}</textarea></label>` : ''}${ed.kind === 'scratch' ? `<div class="prompt-v2-toolbar"><label>${tr('moveBoard')} <select data-p-edit="board">${collection.boards.map(b => `<option value="${e(b.id)}" ${b.id === ed.board ? 'selected' : ''}>${e(b.name)}</option>`).join('')}</select></label><label>${tr('cardColor')} <select data-p-edit="color">${['sand','rose','sage','sky','violet','slate'].map(color => `<option ${ed.color === color ? 'selected' : ''}>${color}</option>`).join('')}</select></label></div>` : ''}<div class="dialog-actions">${button('cancel', tr('cancel'))}${button('editor-save', tr('save'), '', 'primary')}</div></dialog>`;
     if (preview) {
       const { kind, item } = preview, text = kind === 'styles' ? styleText(item) : kind === 'colors' ? colorText(item) : item.text || item.content;
@@ -412,7 +452,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
   function render(nextLeaf = ui.leaf) {
     if (nextLeaf) ui.leaf = nextLeaf === 'saved' ? 'saved' : 'prompt';
     if (loading || !initialized) return `<div class="prompt-v2">${empty(loading ? tr('loading') : saveError)}${!loading ? button('retry', tr('retry')) : ''}</div>`;
-    return `<div class="prompt-v2 p-workspace">${saveError ? `<div class="prompt-v2-toolbar">${ui.leaf==='saved'?`<span class="composer-save-warning-slot" data-p-save-warning>${saveWarning()}</span>`:''}${button(conflicted ? 'merge-current' : 'retry', tr(conflicted ? 'recover' : 'retry'))}${button('export', tr('exportRecovery'))}</div>` : ''}${recovery ? `<aside class="p-notice"><p>${tr('recovery')}</p><div class="prompt-v2-toolbar">${button('recover', tr('recover'))}${button('export-recovery', tr('exportRecovery'))}${button('dismiss-recovery', tr('dismissRecovery'))}</div></aside>` : ''}${ui.leaf === 'prompt' ? hasCurrentWork()?compose():startPage() : browse()}${dialog()}</div>`;
+    return `<div class="prompt-v2 p-workspace${ui.leaf==='saved'?' p-library-workspace':''}">${saveError ? `<div class="prompt-v2-toolbar">${ui.leaf==='saved'?`<span class="composer-save-warning-slot" data-p-save-warning>${saveWarning()}</span>`:''}${button(conflicted ? 'merge-current' : 'retry', tr(conflicted ? 'recover' : 'retry'))}${button('export', tr('exportRecovery'))}</div>` : ''}${recovery ? `<aside class="p-notice"><p>${tr('recovery')}</p><div class="prompt-v2-toolbar">${button('recover', tr('recover'))}${button('export-recovery', tr('exportRecovery'))}${button('dismiss-recovery', tr('dismissRecovery'))}</div></aside>` : ''}${ui.leaf === 'prompt' ? hasCurrentWork()?compose():startPage() : browse()}${dialog()}</div>`;
   }
   function startPage(){return `<div class="p-empty-workspace">${draftDeck()}${renderComposerStart({kind:'prompt',openAttributes:'data-p-action="open-work" aria-haspopup="dialog"',choices:[{label:composerStartText('writePrompt'),description:composerStartText('writePromptHelp'),icon:'pencil',attributes:'data-p-action="new"'},{label:composerStartText('imagePrompt'),description:composerStartText('imagePromptHelp'),icon:'image',attributes:'data-p-action="analyze-reference"'}]})}</div>`;}
   function ask(title, message, apply, values = {}) { ui.preview = null; ui.editor = null; ui.confirm = { title: tr(title, values), message: tr(message, values), apply }; refresh(); }
@@ -496,7 +536,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
   async function importDocument(document, token) {
     const result = await api('import', { document, ...(token ? { token } : {}) });
     const previousId=activeWorkId;
-    collection = result.state;collection.archivedDrafts ||= [];collection.workMetadata=normalizePromptWorkMetadata(collection.workMetadata);if(collection.workMetadata.currentId)activeWorkId=collection.workMetadata.currentId;if(collection.archivedDrafts.some(row=>row.id===activeWorkId)||promptWorkDeleted(collection,'draft',activeWorkId)){draftWorkCreated=false;workClosed=true;}else if(collection.workMetadata.currentId&&activeWorkId!==previousId){draftWorkCreated=true;workClosed=false;closedWorkIds.delete(activeWorkId);}revision = result.revision; dirty = false; conflicted = false; saveError = ''; recovery = null; writeStored(archiveKey, null); ui.undo = []; ui.redo = []; ui.saveDetails=false;
+    collection = result.state;committedState=structuredClone(result.state);workListRemote=null;collection.archivedDrafts ||= [];collection.workMetadata=normalizePromptWorkMetadata(collection.workMetadata);if(collection.workMetadata.currentId)activeWorkId=collection.workMetadata.currentId;if(collection.archivedDrafts.some(row=>row.id===activeWorkId)||promptWorkDeleted(collection,'draft',activeWorkId)){draftWorkCreated=false;workClosed=true;}else if(collection.workMetadata.currentId&&activeWorkId!==previousId){draftWorkCreated=true;workClosed=false;closedWorkIds.delete(activeWorkId);}revision = result.revision; dirty = false; conflicted = false; saveError = '';saveFailureStatus=0; recovery = null; writeStored(archiveKey, null); ui.undo = []; ui.redo = []; ui.saveDetails=false;
     if(permanentSavedDeletes.size){collection.saved=collection.saved.filter(row=>!permanentSavedDeletes.has(row.id));collection.workMetadata.rows=collection.workMetadata.rows.filter(row=>row.type!=='saved'||!permanentSavedDeletes.has(row.id));changed();}else backup();refresh();
     toast(tr(result.alreadyImported ? 'alreadyImported' : 'imported', { count: result.imported }), { kind: result.alreadyImported ? 'info' : 'success' });
   }
@@ -512,8 +552,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
       if(control.classList.contains('composer-region-collapse'))control.querySelector('img')?.setAttribute('src',`/public/icons/${shown?'chevron-left':'chevron-right'}.svg`);
     }
     if(focusLeavesMaterials){
-      const compact=root.ownerDocument.defaultView.innerWidth<1000;
-      const target=compact?grid.querySelector(shown?'.p-material-heading [data-p-action="randomize"]':'.p-materials-slot > .composer-region-rail'):grid.querySelector('.composer-region-collapse');
+      const target=grid.querySelector(shown?'.p-material-heading .panel-header-toggle':'.p-materials-slot > .composer-region-rail');
       target?.focus({preventScroll:true});
     }
     splitters?.refresh();
@@ -539,12 +578,12 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     }
   }
   async function action(action, value) {
-    if(['new','close-draft','activate-draft','duplicate-work','rename-work','saved-open','delete-work','restore-work'].includes(action)&&(promptAi.execution().active||sendingToComfy)){toast(workText('busy'));return;}
+    if(['new','close-draft','activate-draft','duplicate-work','rename-work','saved-open','delete-work'].includes(action)&&(promptAi.execution().active||sendingToComfy)){toast(workText('busy'));return;}
     if(!hasCurrentWork()&&['rename-work','duplicate-work','undo','redo','finalize','save-current','copy-current'].includes(action))return;
     if(action==='save-details'){if(saveError || conflicted){ui.saveDetails=true;refresh();}return;}
-    if(action==='open-work'){ui.workPicker=true;ui.workQuery='';ui.workDeleted=false;refresh();return;}
-    if(action==='toggle-deleted-work'){ui.workDeleted=!ui.workDeleted;refresh();return;}
-    if(action==='delete-work'||action==='restore-work'){const split=value.indexOf(':'),type=value.slice(0,split),id=value.slice(split+1);if(['draft','saved'].includes(type)){if(action==='delete-work')deleteWork(type,id);else restoreWork(type,id);}return;}
+    if(action==='open-work'){ui.workPicker=true;ui.workQuery='';await refreshWorkList();return;}
+    if(ui.workPicker&&workListRemote&&['activate-draft','saved-open','delete-work'].includes(action))return;
+    if(action==='delete-work'){const split=value.indexOf(':'),type=value.slice(0,split),id=value.slice(split+1);if(['draft','saved'].includes(type))deleteWork(type,id);return;}
     if(action==='rename-work'){ui.workName=collection.draft.title;refresh();return;}
     if(action==='confirm-work-name'){const title=ui.workName?.trim();if(!title){toast(tr('required'), { kind: 'error' });return;}ui.workName=null;if(!hasCurrentWork())return;history();collection.draft.title=title;recordWork(promptWorkRecord(collection,'draft',activeWorkId).saveKind);changed();refresh();await saveManually();return;}
     if(action==='duplicate-work'){const draft=structuredClone(collection.draft);draft.title=tr('workCopy',{title:draft.title||tr('untitled')}).slice(0,160);draft.savedId=null;openNewWork(draft);return;}
@@ -651,7 +690,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
       current()[ui.unitChannel] = rebuildPrompt(parsed, action === 'unit-delete-selected' ? units.filter(u => !ui.selected.has(u.id)) : units);
     });
     if (action === 'editor-save') { if (ui.editor?.kind === 'unit' && !ui.editor.id) { const text = ui.editor.content; if (!text.trim()) return; ui.editor = null; mutateDraft(() => { current()[ui.unitChannel] = insertMaterial(current()[ui.unitChannel], text, { sourceType: 'text' }); }); await saveManually(); } else await saveEditor(); }
-    if (action === 'cancel') { ui.editor = null; ui.preview = null; ui.confirm = null; ui.randomHistory=false;ui.workPicker=false;ui.workName=null;ui.saveDetails=false; refresh(); }
+    if (action === 'cancel') {workListRequest?.abort();workListRequest=null;workListSequence++;workListLoading=false;workListRemote=null; ui.editor = null; ui.preview = null; ui.confirm = null; ui.randomHistory=false;ui.workPicker=false;ui.workName=null;ui.saveDetails=false; refresh(); }
     if (action === 'confirm') { const apply = ui.confirm?.apply; ui.confirm = null; apply?.(); }
     if (action === 'export') { await flush(); download(exportDocument(collection)); }
     if (action === 'import') root.querySelector('[data-p-import]')?.click();
@@ -725,16 +764,21 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     const workbench=root.querySelector('.p-compose-grid');
     if(workbench)splitters=bindComposerSplitters(workbench,{key:'prompt',splitters:[{selector:'[data-p-materials-resize]',panel:'.p-materials-slot',variable:'--p-materials-width',min:300,maxRatio:.7,direction:1,isCollapsed:()=>!materialsShown()}]});
     if (ui.leaf === 'prompt') {if(hasCurrentWork())promptAi.mount(root);else promptAi.unmount();} else {promptAi.unmount();references.close();}
+    if(initialized&&ui.leaf==='prompt'&&pendingReferenceImage&&root.isConnected){const asset=pendingReferenceImage;pendingReferenceImage=null;void references.open({asset});}
     if (modal && root.isConnected) { modal.showModal(); modal.addEventListener('cancel', () => { ui.confirm = null; ui.editor = null; ui.preview = null; ui.randomHistory=false;ui.workPicker=false;ui.workName=null;ui.saveDetails=false; }, options); }
     updateStatus();
     window.addEventListener('beforeunload', event => { if (dirty) { backup(); event.preventDefault(); event.returnValue = ''; } }, options);
   }
-  function unmount() { notificationEpoch++; splitters?.dispose(); splitters=null; listeners?.abort(); promptAi.unmount(); references.close(); root = null; if (dirty) void flush(); }
+  function unmount() { notificationEpoch++;workListRequest?.abort();workListRequest=null;workListSequence++;workListLoading=false;workListRemote=null; splitters?.dispose(); splitters=null; listeners?.abort(); promptAi.unmount(); references.close(); root = null; if (dirty) void flush(); }
   function openFromAsset({ positive = '', negative = '', source = '', title = '', authoring_format = 'natural', sourceReference = null }) {
     if (!positive.trim() && !negative.trim()) { toast(tr('sourceEmpty')); return false; }
     const value = { positive, negative, source: String(source).slice(0, 1000), title: String(title || source).slice(0, 160), authoring_format, sourceReference };
     if (!initialized) { pendingAssets.push(value); void boot(); } else openHandoff(value);
     navigate('composer', 'prompt'); ui.leaf = 'prompt';
   }
-  return { render, mount, unmount, openFromAsset };
+  function openReferenceImage(value){
+    if(typeof value?.assetId!=='string'||!value.assetId)return false;
+    pendingReferenceImage={assetId:value.assetId,name:value.name||''};ui.leaf='prompt';navigate('composer','prompt');return true;
+  }
+  return { render, mount, unmount, openFromAsset, openReferenceImage };
 }

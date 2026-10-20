@@ -9,7 +9,7 @@ registerMessages('workbenchRegions', {
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
 /** Presentation-only regions share resizing while retaining category-specific preferences. */
-export function createWorkbenchRegionPanel({ key, label, prefix = 'workbench', storagePrefix = 'awiw.workbench-region', defaultWidth = 280, min = 184, max = 640, maxRatio = .7, direction = 'left', collapsed: initialCollapsed = false }) {
+export function createWorkbenchRegionPanel({ key, label, prefix = 'workbench', storagePrefix = 'awiw.workbench-region', defaultWidth = 280, min = 184, max = 640, maxRatio = .7, direction = 'left', breakpoint = 761, collapsed: initialCollapsed = false }) {
   if (!/^[a-z][a-z0-9-]*$/.test(prefix)) throw new TypeError('Use a valid region prefix.');
   const storageKey = `${storagePrefix}.${key}`, attr = `data-${prefix}-region`, cls = `${prefix}-region`;
   let collapsed = initialCollapsed, root = null, binding = null, layout = null, panel = null, events = null;
@@ -26,11 +26,15 @@ export function createWorkbenchRegionPanel({ key, label, prefix = 'workbench', s
     return `${attr}-layout="${escape(key)}" ${attr}-side="${side}" ${attr}-collapsed="${collapsed}" style="--${cls}-default:${defaultWidth}px"`;
   }
 
-  function render({ id, content, actions = '', className = '', heading = true, headerContent = '', contentAttributes = '' }) {
+  function headerToggle({ id, attributes = '' }) {
+    return `<button type="button" class="${cls}-header-toggle panel-header-toggle" ${attr}-toggle ${attributes} aria-expanded="${!collapsed}" aria-label="${escape(message(collapsed ? 'show' : 'hide'))}" title="${escape(message(collapsed ? 'show' : 'hide'))}" aria-controls="${escape(id)}"><img class="icon" src="/public/icons/chevron-${side}.svg" alt=""></button>`;
+  }
+
+  function render({ id, content, actions = '', className = '', heading = true, headerContent = '', headerToggleAttributes = '', contentAttributes = '' }) {
     const title = escape(name());
-    const handle = `<div class="${cls}-resize" ${attr}-resize aria-label="${escape(message('resize'))}" title="${escape(message('resize'))}" aria-controls="${escape(id)}"></div>`;
-    const rail = `<div class="${cls}-rail">${handle}<button type="button" class="${cls}-toggle" ${attr}-toggle aria-expanded="${!collapsed}" aria-label="${escape(message(collapsed ? 'show' : 'hide'))}" title="${escape(message(collapsed ? 'show' : 'hide'))}" aria-controls="${escape(id)}"><span aria-hidden="true">${collapsed === (side === 'left') ? '›' : '‹'}</span></button><span class="${cls}-label" aria-hidden="true">${title}</span>${handle}</div>`;
-    const body = `<div class="${cls}-main" ${collapsed ? 'hidden' : ''}>${heading ? `<header class="${cls}-heading">${headerContent || `<strong>${title}</strong><div class="${cls}-heading-actions">${actions}</div>`}</header>` : ''}<div id="${escape(id)}" class="${cls}-content" ${contentAttributes} ${collapsed ? 'hidden' : ''}>${content}</div></div>`;
+    const handle = `<div class="${cls}-resize" ${attr}-resize role="separator" aria-orientation="vertical" aria-label="${escape(message('resize'))}" title="${escape(message('resize'))}" aria-controls="${escape(id)}" ${collapsed ? 'hidden' : ''}></div>`;
+    const rail = `<div class="${cls}-rail panel-resize-gap">${handle}<button type="button" class="${cls}-toggle" ${attr}-toggle aria-expanded="${!collapsed}" aria-label="${escape(message(collapsed ? 'show' : 'hide'))}" title="${escape(message(collapsed ? 'show' : 'hide'))}" aria-controls="${escape(id)}" ${collapsed ? '' : 'hidden'}><span aria-hidden="true">${side === 'left' ? '›' : '‹'}</span></button><span class="${cls}-label" aria-hidden="true" ${collapsed ? '' : 'hidden'}>${title}</span></div>`;
+    const body = `<div class="${cls}-main" ${collapsed ? 'hidden' : ''}>${heading ? `<header class="${cls}-heading">${headerContent || `<strong>${title}</strong><div class="${cls}-heading-actions">${actions}</div>`}${headerToggle({ id, attributes: headerToggleAttributes })}</header>` : ''}<div id="${escape(id)}" class="${cls}-content" ${contentAttributes} ${collapsed ? 'hidden' : ''}>${content}</div></div>`;
     return `<section class="${cls}-panel ${escape(className)}" ${attr}-panel ${attr}-key="${escape(key)}" ${attr}-side="${side}" ${attr}-collapsed="${collapsed}" aria-label="${title}">${side === 'right' ? rail + body : body + rail}</section>`;
   }
 
@@ -44,23 +48,28 @@ export function createWorkbenchRegionPanel({ key, label, prefix = 'workbench', s
     }
     nextLayout.setAttribute(`${attr}-collapsed`, String(collapsed));
     nextPanel.setAttribute(`${attr}-collapsed`, String(collapsed));
-    const main = nextPanel.querySelector(`.${cls}-main`), button = nextPanel.querySelector(selector('toggle'));
-    if (collapsed && main?.contains(nextPanel.ownerDocument?.activeElement)) button?.focus({ preventScroll: true });
+    const main = nextPanel.querySelector(`:scope > .${cls}-main`), rail = nextPanel.querySelector(`:scope > .${cls}-rail`), railButton = rail?.querySelector(selector('toggle')), headerButton = main?.querySelector(selector('toggle'));
+    const focused = nextPanel.ownerDocument?.activeElement, focusRail = collapsed && (main?.contains(focused) || (rail?.contains(focused) && focused !== railButton)), focusHeader = !collapsed && focused === railButton;
+    if (railButton) railButton.hidden = !collapsed;
+    const railLabel = rail?.querySelector(`.${cls}-label`);
+    if (railLabel) railLabel.hidden = !collapsed;
+    for (const handle of rail?.querySelectorAll(selector('resize')) || []) handle.hidden = collapsed;
     if (main) main.hidden = collapsed;
     const content = nextPanel.querySelector(`.${cls}-content`);
     if (content) content.hidden = collapsed;
-    if (button) {
+    for (const button of nextPanel.querySelectorAll(selector('toggle'))) {
+      if (button.closest(selector('key')) !== nextPanel) continue;
       button.setAttribute('aria-expanded', String(!collapsed));
       button.setAttribute('aria-label', message(collapsed ? 'show' : 'hide'));
       button.title = message(collapsed ? 'show' : 'hide');
-      const glyph = button.querySelector('span');
-      if (glyph) glyph.textContent = collapsed === (side === 'left') ? '›' : '‹';
     }
+    if (focusRail) railButton?.focus({ preventScroll: true });
+    if (focusHeader) headerButton?.focus({ preventScroll: true });
     if (root === nextRoot && (layout !== nextLayout || panel !== nextPanel)) {
       binding?.dispose(); layout = nextLayout; panel = nextPanel;
       binding = bindComposerSplitters(layout, {
-        key: storageKey, breakpoint: 761,
-        splitters: [...panel.querySelectorAll(selector('resize'))].map(handle => ({
+        key: storageKey, breakpoint,
+        splitters: [...rail.querySelectorAll(selector('resize'))].map(handle => ({
           selector: handle, panel, variable: `--${cls}-size`, min, max, maxRatio,
           direction: side === 'right' ? -1 : 1, isCollapsed: () => collapsed,
         })),
@@ -86,6 +95,7 @@ export function createWorkbenchRegionPanel({ key, label, prefix = 'workbench', s
     events.signal.addEventListener('abort', () => signal?.removeEventListener('abort', onAbort), { once: true });
     if (signal?.aborted) { dispose(); return; }
     root.addEventListener('click', event => {
+      if (event.defaultPrevented) return;
       const toggle = event.target.closest?.(selector('toggle'));
       if (toggle?.closest(selector('key'))?.getAttribute(`${attr}-key`) === key) setCollapsed(!collapsed);
     }, { signal: events.signal });
@@ -93,5 +103,5 @@ export function createWorkbenchRegionPanel({ key, label, prefix = 'workbench', s
   }
 
   function dispose() { events?.abort(); events = null; binding?.dispose(); binding = null; layout = null; panel = null; root = null; }
-  return { render, layoutAttributes, mount, restore, dispose, setCollapsed, isCollapsed: () => collapsed };
+  return { render, headerToggle, layoutAttributes, mount, restore, dispose, setCollapsed, isCollapsed: () => collapsed };
 }

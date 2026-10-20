@@ -39,7 +39,7 @@ Find a reference, revisit a result, or gather a collection of favorites. Assets 
 - **Write a prompt worth keeping.** Combine natural language, tags, and creative ingredients. Local AI can help analyze references and suggest alternatives before you send a prompt to the composer.
 - **Explore three new directions.** AI Remix proposes new image prompts based on what you want to keep or change. Choose the subject, setting, style, or mood to carry into your next render.
 - **Give an image movement.** Compare three video concepts with different actions and developments, refine one, and generate. Arrange and trim clips on a timeline for export.
-- **Refine pictures and add sound.** Edit masked areas or generate from Union guides. Make music with style and lyric ideas, or experiment with a cast and dialogue in radio drama.
+- **Refine pictures and add sound.** Edit masked areas or generate from Union guides. Make music with style and lyric ideas. Radio drama remains available in the Experimental category.
 - **Discover and bring it home.** Browse Civitai models and curated feeds, review downloads, and prepare image posts or articles as unpublished drafts.
 - **See the work taking shape.** Follow generation progress and available live previews, reuse settings, and check task history and resource usage.
 
@@ -62,14 +62,20 @@ Open **[http://127.0.0.1:4173](http://127.0.0.1:4173)** in your browser. The UI 
 
 **Model weights are separate.** Check Model Hub for the files your chosen feature needs, or connect models you already have. Start ComfyUI from the Launcher when you are ready to generate. You can also register an existing ComfyUI installation; available features depend on its version, nodes, and models.
 
-Optional local AI is prepared in the **prompt composer's AI settings**. Civitai draft submission requires an API key in **Settings**.
+Optional local AI is prepared in the **shared AI settings**, available from the prompt, video and music composers and Experimental Radio Drama. Civitai draft submission requires an API key in **Settings**.
+
+The managed Comfy installer selects a **NVIDIA CUDA or CPU** profile; it does not provide a tested AMD/Intel GPU installation profile. The local AI helper separately uses Vulkan with a CPU fallback. A working runtime is not a promise that every model fits or runs usefully on that hardware. See the [current support guide](docs/current-support.md) for the distinction between recommendations and completed runs.
 
 ## What is connected today
 
-**Images:** Krea2 Turbo, Qwen Image, SD / SDXL, FLUX.1 Dev, Anima, and Z-Image, with Union guides and optional SeedVR2 upscaling.<br>
-**Video:** Wan 2.2 (image-to-video), LTX 2.3, and MiniMax H3. **Music:** YuE2 and ACE-Step 1.5 Turbo AIO.
+**Images:** Krea2 Turbo, Qwen Image, SD / SDXL, FLUX.1 Dev, FLUX.3 Image Klein, Anima, and Z-Image, with Union guides and optional SeedVR2 upscaling. Image editing includes Qwen, FLUX.3 and Fun Union, plus crop, resize, color adjustments, LUT and HDR output.<br>
+**Video:** Wan 2.2 (image-to-video), LTX 2.3, and MiniMax H3, including H3 4-step v1.2 and Ref2VA profiles. Standard H3 VAE remains the default; LightVAE is an optional faster decoder. **Music:** YuE2 and ACE-Step 1.5 Turbo AIO.
 
-Correct model files and nodes are required. Performance and output quality vary with the model, settings, and hardware. Radio drama is experimental; H3's configuration and native node integration have been checked, but actual GPU generation has not yet been verified. H3 shows a model license notice on first selection.
+**Voice:** Qwen3-TTS 1.7B CustomVoice speech generation and Qwen3-ASR 0.6B transcription (with optional Whisper large-v3-turbo) use isolated local runtimes. Save speech as reusable audio assets and corrected transcripts as Prompt assets. Existing authoring stays intact when an asset opens a new Voice work.
+
+Correct model files and nodes are required. Performance and output quality vary with the model, settings, and hardware. H3 v1.2 has completed real GPU generation, including a roughly 15-second single video whose audio the user accepted; this does not establish a minimum GPU requirement or validate every duration and input. The video composer separates model/workflow limits, guidance and matching completed runs. H3 shows a model license notice on first selection.
+
+**Director / Experimental → Film, Music Video and Radio Drama have automatic-production development on hold**; existing saved work and media are preserved. Radio retains manual editing, generation and voice previews, and needs its optional speech nodes and TTS model in the selected Comfy environment; these are not part of the default built-in installation. They are not presented as reliable one-click film, full-song MV or long radio drama production. Existing `#composer/radio` links redirect to `#director/radio`. HDR images reopened for ordinary editing are edited and saved in SDR.
 
 <details>
 <summary>A few things to know before generating</summary>
@@ -82,8 +88,8 @@ The [documentation index](docs/README.md) links to model preparation and validat
 
 ## Learn more
 
-[Setup & feature guides (Korean)](docs/README.md) · [Data & backups](docs/runtime-ownership-and-rollout.md) · [Local API & MCP](docs/local-mcp-readonly-2026-10-01.md) · [MCP coverage](docs/mcp-coverage-checklist-2026-10-02.md)
+[Setup & feature guides (Korean)](docs/README.md) · [Current support](docs/current-support.md) · [Data & backups](docs/user-data-backup.md) · [Local API & MCP](docs/local-mcp.md) · [MCP coverage](docs/mcp-coverage-checklist-2026-10-02.md)
 
 *Screenshots show the real UI using isolated example data and a simulated generation backend, without personal assets. See [screenshot sources](docs/images/README.md); the examples do not demonstrate generation quality or speed.*
 
-<sub>Introduction draft · 2026-10-06 · Features and design are still evolving.</sub>
+<sub>Current feature summary checked against the app on 2026-10-18. Features and design are still evolving.</sub>

@@ -15,10 +15,14 @@ export async function inspectHubSource(spec,{fetchImpl=fetch,signal,allowGatedMe
   if(!response.ok){await response.body?.cancel().catch(()=>{});throw providerError(response,spec);}
   const info=await limitedJson(response);if(!commit(info.sha)||spec.revision&&info.sha!==spec.revision||info.id&&info.id.toLowerCase()!==spec.repo.toLowerCase())throw fail(502,'The repository identity or immutable revision could not be verified.','hf-unverified',hubSourceUrl(spec));
   const selected=info.siblings?.find(file=>file.rfilename===spec.path);if(!selected)throw fail(404,'The selected file is not in this official repository revision.','hf-not-found',hubSourceUrl(spec));
-  if(!sha(selected.lfs?.sha256)||!Number.isSafeInteger(selected.lfs?.size)||selected.lfs.size<=0||selected.lfs.size>MAX_HUB_FILE_BYTES)throw fail(409,'The selected file has no supported full SHA256 and size for a verified download.','hf-unverified',hubSourceUrl(spec));
+  // HF Git stores small configs without LFS SHA256. The curated SHA256 is
+  // anchored to that exact commit/blob; downloaded bytes still require SHA256.
+  const gitFile=!selected.lfs&&commit(spec.gitBlobSha1)&&selected.blobId===spec.gitBlobSha1&&commit(spec.revision)&&sha(spec.sha256)&&Number.isSafeInteger(spec.sizeBytes)&&spec.sizeBytes>0&&spec.sizeBytes<=8*1024*1024&&selected.size===spec.sizeBytes;
+  const identity=gitFile?{sha256:spec.sha256,size:spec.sizeBytes}:selected.lfs;
+  if(!sha(identity?.sha256)||!Number.isSafeInteger(identity?.size)||identity.size<=0||identity.size>MAX_HUB_FILE_BYTES)throw fail(409,'The selected file has no supported full SHA256 and size for a verified download.','hf-unverified',hubSourceUrl(spec));
   if(info.gated&&info.gated!==false&&!allowGatedMetadata)throw fail(403,'This repository requires Hugging Face access or a license agreement. Download from its official page after obtaining access.','hf-gated',hubSourceUrl(spec));
-  if(spec.sha256&&spec.sha256.toLowerCase()!==selected.lfs.sha256.toLowerCase()||spec.sizeBytes&&spec.sizeBytes!==selected.lfs.size)throw fail(409,'The official file differs from this catalog entry. Refresh AWIW before downloading.','hf-catalog-changed',hubSourceUrl(spec));
-  return {repo:spec.repo,path:spec.path,revision:info.sha,sha256:selected.lfs.sha256.toLowerCase(),sizeBytes:selected.lfs.size,sourceUrl:hubSourceUrl({...spec,revision:info.sha}),checkedAt:new Date().toISOString(),remoteStatus:info.gated?'gated':'ready'};
+  if(spec.sha256&&spec.sha256.toLowerCase()!==identity.sha256.toLowerCase()||spec.sizeBytes&&spec.sizeBytes!==identity.size)throw fail(409,'The official file differs from this catalog entry. Refresh AWIW before downloading.','hf-catalog-changed',hubSourceUrl(spec));
+  return {repo:spec.repo,path:spec.path,revision:info.sha,sha256:identity.sha256.toLowerCase(),sizeBytes:identity.size,sourceUrl:hubSourceUrl({...spec,revision:info.sha}),checkedAt:new Date().toISOString(),remoteStatus:info.gated?'gated':'ready'};
 }
 function allowed(url){const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&(u.hostname==='huggingface.co'||u.hostname.endsWith('.huggingface.co')||u.hostname==='hf.co'||u.hostname.endsWith('.hf.co'));}
 export async function openHubDownload(spec,{fetchImpl=fetch,signal,range}={}){

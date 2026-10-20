@@ -1,4 +1,5 @@
 import { validatePrompt } from './comfy-workflows.mjs';
+import { withComposerHint } from './comfy-composer-hints.mjs';
 import { audioGraphFor as graphFor, audioOutputChoices as outputChoices, audioCheckValue as checkValue,
   audioDefinitions as definitions, audioChoices as choices, audioKind as kind, audioNumericLimits as numericLimits } from './comfy-audio-workflow.mjs';
 import { compileAceMusicWorkflow, inspectAceMusicCatalog } from './comfy-ace-music-workflow.mjs';
@@ -7,6 +8,9 @@ const fail = (code, message) => Object.assign(new Error(message), { code, status
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const keys = new Set(['recipeId', 'checkpoint', 'style', 'lyrics', 'maxDuration', 'seed', 'steps', 'planning', 'format', 'folder']);
 const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
+// Only the supported all-in-one checkpoints include all three outputs this
+// recipe needs. A YuE2 folder name or a split .pt component is not that model.
+const AIO = /(?:^|[\\/])yue2_3b_(?:int8_convrot|bf16)\.safetensors$/i;
 
 // Native contracts verified against ComfyUI's nodes_yue2.py and nodes_audio.py.
 // Sampling follows Comfy-Org/workflow_templates/audio_yue2_text2music.json;
@@ -53,7 +57,7 @@ export function inspectMusicCatalog({ schemas = {}, connection = {} } = {}) {
   const formats = Object.keys(outputChoices(schemas));
   if (!formats.length) missingNodes.push('SaveAudio');
   const models = [...new Set((choices(definitions(schemas.CheckpointLoaderSimple).ckpt_name) ?? [])
-    .filter(name => typeof name === 'string' && /yue[-_. ]?2/i.test(name) && /\.(safetensors|sft|pt|ckpt)$/i.test(name)))];
+    .filter(name => typeof name === 'string' && AIO.test(name)))];
   const limits = {
     maxDuration: numericLimits(schemas, [['YuE2GenerateMusic', 'max_duration'], ['EmptyYuE2LatentAudio', 'seconds']], .04, 900),
     steps: numericLimits(schemas, [['KSampler', 'steps']], 1, 10000),
@@ -67,6 +71,8 @@ export function inspectMusicCatalog({ schemas = {}, connection = {} } = {}) {
     reason: !connected ? 'Start the selected ComfyUI environment in Launcher.'
       : missingNodes.length ? `Update ComfyUI for compatible native Music nodes: ${missingNodes.join(', ')}.`
         : !models.length ? 'No YuE2 checkpoint is available in this ComfyUI environment. Add a compatible YuE2 checkpoint and refresh.' : '',
+    reasonCode: !connected ? 'startEnvironment' : missingNodes.length ? 'musicNodes' : !models.length ? 'musicCheckpoint' : '',
+    reasonValues: missingNodes.length ? { nodes: [...missingNodes] } : {},
   };
   return { ...result, recipes: [{ ...result, id: 'yue2', name: 'YuE2', supportsInstrumental: true }, inspectAceMusicCatalog({ schemas, connection })] };
 }
@@ -92,7 +98,7 @@ function normalizeSettings(settings, catalog) {
   if (s.folder && s.folder.split('/').some(part => !part || part === '.' || part === '..' || /[<>:"|?*%\x00-\x1f]/.test(part) || /[ .]$/.test(part) || reserved.test(part))) {
     throw fail('invalid_music_output', 'Use a relative Music save subfolder without traversal, reserved names, or formatting tokens.');
   }
-  if (!catalog.models.includes(s.checkpoint)) throw fail('music_model_required', 'Select an installed YuE2 checkpoint from the connected environment.');
+  if (!catalog.models.includes(s.checkpoint)) throw withComposerHint(fail('music_model_required', 'Select an installed YuE2 checkpoint from the connected environment.'), { reasonCode: 'musicChooseCheckpoint' });
   return s;
 }
 
@@ -100,15 +106,15 @@ function normalizeSettings(settings, catalog) {
 export { audioGraphFor, audioOutputChoices } from './comfy-audio-workflow.mjs';
 
 /** Compile a native, editable Music workflow without a browser or GPU work. */
-export function compileMusicWorkflow({ settings, schemas = {}, connection = {}, now = new Date() } = {}) {
+export function compileMusicWorkflow({ settings, schemas = {}, connection = {}, sourceAudio, now = new Date() } = {}) {
   if (plain(settings) && settings.recipeId !== undefined && settings.recipeId !== 'yue2') {
     if (settings.recipeId !== 'ace-step-1.5') throw fail('invalid_music_settings', 'Choose a supported Music engine.');
-    return compileAceMusicWorkflow({ settings, schemas, connection, now });
+    return compileAceMusicWorkflow({ settings, schemas, connection, sourceAudio, now });
   }
-  if (!plain(schemas)) throw fail('music_catalog_unavailable', 'Refresh the connected ComfyUI node catalog.');
+  if (!plain(schemas)) throw withComposerHint(fail('music_catalog_unavailable', 'Refresh the connected ComfyUI node catalog.'), { reasonCode: 'refreshCatalog' });
   const catalog = inspectMusicCatalog({ schemas, connection });
-  if (catalog.missingNodes.length) throw fail('music_setup_required', catalog.reason);
-  if (connection.connection !== undefined && connection.connection !== 'connected') throw fail('music_offline', catalog.reason);
+  if (catalog.missingNodes.length) throw withComposerHint(fail('music_setup_required', catalog.reason), catalog);
+  if (connection.connection !== undefined && connection.connection !== 'connected') throw withComposerHint(fail('music_offline', catalog.reason), catalog);
   const s = normalizeSettings(settings, catalog);
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw fail('invalid_music_output', 'The Music output date is unavailable.');
   const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');

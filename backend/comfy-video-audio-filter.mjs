@@ -27,7 +27,7 @@ export function audioMixPlan(value, { audioDuration, videoDuration, originalHasA
     ...(delaySamples ? [`adelay=${delaySamples}S:all=1`] : []), finish,
   ].join(',');
   const originalFilters = `aresample=${RATE}:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${decimal(track.originalVolumeDb)}dB,${finish}`;
-  const filter = originalHasAudio
+  const filter = originalHasAudio&&!track.originalMuted
     ? `[0:a:0]${originalFilters}[original];[1:a:0]${trackFilters}[track];[original][track]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,atrim=end_sample=${totalSamples},asetpts=N/SR/TB[mixed]`
     : `[1:a:0]${trackFilters}[mixed]`;
   return { filter, output: '[mixed]', duration: videoDuration, audibleDuration, trimStart: track.trimStart, trimEnd: end, offset: track.offset, fadeIn, fadeOut };

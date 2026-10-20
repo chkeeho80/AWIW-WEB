@@ -19,10 +19,20 @@ body.asset-library-page #components-content {
 }
 .components-buttons { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
 .components-buttons .button { white-space: nowrap; }
+.components-selection-bar { display:flex; flex:none; align-items:center; flex-wrap:wrap; gap:8px 14px; padding:10px 12px; border-bottom:1px solid var(--line); font-size:12px; }
+.components-selection-bar .components-buttons { margin-left:auto; }
+.components-selection-bar > small { flex-basis:100%; color:var(--muted); }
+.components-name-cell { display:flex; align-items:center; gap:9px; min-width:0; }
+.components-name-cell > button { flex:1; min-width:0; }
+.components-item-selection { display:flex; align-items:center; flex:none; padding:4px 0; }
+.components-item-selection input { margin:0; width:16px; height:16px; accent-color:var(--accent); }
+.components-table tr.is-batch-selected { background:var(--accent-soft); }
 .components-workspace .button { min-height: 34px; font-size: 11px; padding: 7px 11px; }
 .components-browser { display: grid; flex: 1; min-height: 0; gap: 0; min-width: 0; align-items: stretch; overflow: hidden; }
-.components-browser-content { --components-inspector-track:calc(var(--components-inspector-size,300px) + var(--panel-divider-width,12px)); display: grid; min-height: 0; grid-template-columns: minmax(0,1fr) var(--components-inspector-track); align-items: stretch; gap: 0; min-width: 0; overflow: hidden; }
-.components-browser-content[data-c-inspector-collapsed=true] { --components-inspector-track:var(--panel-collapsed-width,20px); }
+.components-browser-content { --components-inspector-track:var(--components-inspector-size,300px); --components-inspector-gap:var(--panel-divider-width,12px); display: grid; min-height: 0; grid-template-columns: minmax(0,1fr) var(--components-inspector-gap) var(--components-inspector-track); align-items: stretch; gap: 0; min-width: 0; overflow: hidden; }
+.components-browser-content[data-c-inspector-collapsed=true] { --components-inspector-track:var(--panel-collapsed-width,20px); --components-inspector-gap:0px; }
+.components-inspector-gap { display:flex; min-width:0; min-height:0; background:transparent; overflow:hidden; }
+.components-inspector-gap [hidden] { display:none!important; }
 .components-region-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 0 0 40px; min-height: 40px; padding: 0 12px; border-bottom: 1px solid var(--line); }
 .components-region-heading h2 { min-width: 0; margin: 0; font-size: 12px; font-weight: 600; }
 .components-kinds { display: grid; gap: 8px; min-width: 0; }
@@ -35,6 +45,8 @@ body.asset-library-page #components-content {
 .components-library > [data-components-list]:focus-visible { outline-offset: -2px; }
 .components-library-status { flex: none; min-width: 0; max-height: 22dvh; overflow-y: auto; overscroll-behavior: contain; }
 .components-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-bottom: 1px solid var(--line); flex: 0 0 40px; }
+.components-library-toolbar { flex:1 1 160px; min-width:0; margin:0; flex-wrap:nowrap; gap:6px; }
+.components-library-toolbar > .button { flex:none; }
 .components-search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 7px; padding: 0 9px; flex: 1 1 240px; min-width: 0; height: 30px; background: var(--surface); }
 .components-search .icon { width: 16px; height: 16px; flex: none; color: var(--muted); }
 .components-search input { border: 0; background: transparent; width: 100%; min-width: 0; font-size: 12px; padding: 4px 0; outline-offset: 0; }
@@ -80,16 +92,15 @@ body.asset-library-page #components-content {
 .components-pagination { display: flex; flex: 0 0 40px; min-height: 40px; justify-content: space-between; gap: 8px; align-items: center; padding: 0 12px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
 .components-pagination .button, .components-inspector-actions .button { min-height: 28px; padding: 5px 9px; }
 .components-pagination .components-buttons { flex-wrap: nowrap; gap: 4px; }
-.components-inspector { display: grid; grid-template-columns: var(--panel-divider-width,12px) minmax(0,1fr); align-items: stretch; min-width: 0; min-height: 0; background: var(--surface); overflow: hidden; }
+.components-inspector { display: grid; grid-template-columns: minmax(0,1fr); align-items: stretch; min-width: 0; min-height: 0; background: var(--surface); overflow: hidden; }
+.components-inspector[data-collapsed=false] .components-inspector-rail { display:none; }
 .components-inspector-content { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
-.components-inspector-content[hidden], [data-c-inspector-label][hidden] { display: none; }
+.components-inspector-content[hidden], [data-c-inspector-label][hidden], [data-c-inspector-toggle][hidden] { display: none!important; }
 .components-inspector-body { flex: 1; min-width: 0; min-height: 0; padding: 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .components-inspector-body:focus-visible { outline-offset: -2px; }
-.components-inspector[data-collapsed=true] { grid-template-columns: minmax(0,1fr); }
 .components-inspector[data-collapsed=true] .components-inspector-rail { width: 100%; padding-top: 8px; }
 .components-inspector[data-collapsed=true] .asset-region-label { flex: 1; margin-top: 10px; }
 .components-inspector[data-collapsed=true] .asset-region-toggle { align-self: center; }
-.components-inspector[data-collapsed=true] .asset-region-resize { display: none; }
 .components-inspector-name { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
 .components-inspector-name h3 { font-size: 13px; font-weight: 590; line-height: 1.6; overflow-wrap: anywhere; margin: 0; min-width: 0; }
 .components-inspector-facts { display: grid; gap: 8px; margin: 14px 0 0; font-size: 11px; }
@@ -157,7 +168,7 @@ body.asset-library-page #components-content {
 @container components-library (max-width: 620px) {
   .components-library > .components-toolbar.asset-region-header { flex-wrap: wrap; height: auto; flex-basis: auto; padding-block: 6px; }
   .components-filters { flex-wrap: wrap; }
-  .components-search { flex-basis: 100%; }
+  .components-library-toolbar { flex-basis: 100%; }
   .components-source-filter, .components-source-summary { flex-basis: 100%; }
   .components-status-filter, .components-sort-filter { flex: 1 1 110px; }
   .components-table, .components-table tbody { display: block; }

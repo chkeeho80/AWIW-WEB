@@ -4,14 +4,15 @@ export const TERMINAL = new Set(['complete', 'canceled', 'failed', 'partial', 'i
 export const workspaceRoute = item => {
   if (item?.domain === 'prompts') {
     if (['prompt-saved', 'prompt-updated', 'prompt-removed'].includes(item.action)) return '#assets/prompts';
-    if (item.action === 'radio-ai') return '#composer/radio';
+    if (item.action === 'radio-ai') return '#director/radio';
     if (item.action === 'music-ai') return '#composer/music';
+    if (item.action === 'director-ai') return '#director/film';
     if (item.action === 'image-remix') return '#composer/image';
     return '#composer/prompt';
   }
-  return item?.route?.replace(/^#assets\/gallery(?=\?|$)/, '#assets/images');
+  return item?.route?.replace(/^#assets\/gallery(?=\?|$)/, '#assets/images').replace(/^#composer\/radio(?=\?|$)/, '#director/radio');
 };
-const domains = { assets: ['Assets', '자산'], comfy: ['Comfy', 'Comfy'], civitai: ['Civitai', 'Civitai'], prompts: ['Composer', 'Composer'] };
+const domains = { assets: ['Assets', '자산'], comfy: ['Comfy', 'Comfy'], civitai: ['Civitai', 'Civitai'], prompts: ['Composer', '컴포저'] };
 const scopes = {
   'model-files': { domain:'assets', label:['Model file history','모델 파일 기록'] },
   'comfy-updates': { domain:'comfy', label:['Comfy update history','Comfy 업데이트 기록'] },
@@ -21,6 +22,7 @@ const scopes = {
   'prompt-ai': { domain:'prompts', label:['Prompt AI history','프롬프트 AI 기록'] },
   'music-ai': { domain:'prompts', label:['Music AI history','음악 AI 기록'] },
   'radio-ai': { domain:'prompts', label:['Radio script AI history','라디오 대본 AI 기록'] },
+  'director-ai': { domain:'prompts', label:['Director planning history','디렉터 계획 기록'] },
   'civitai-downloads': { domain:'civitai', label:['Civitai download history','Civitai 다운로드 기록'] },
 };
 const scopeLabels = {
@@ -32,6 +34,7 @@ const scopeLabels = {
   'prompt-ai': ['Prompt AI', '프롬프트 AI'],
   'music-ai': ['Music AI', '음악 AI'],
   'radio-ai': ['Radio script AI', '라디오 대본 AI'],
+  'director-ai': ['Director AI', '디렉터 AI'],
   'civitai-downloads': ['Downloads', '다운로드'],
 };
 export const scopeConfig=value=>Object.hasOwn(scopes,value)?scopes[value]:null;
@@ -40,14 +43,22 @@ const statuses = {
   complete: ['Complete', '완료'], canceled: ['Canceled', '취소됨'], failed: ['Failed', '실패'],
   partial: ['Partially complete', '일부 완료'], interrupted: ['Interrupted', '중단됨'],
 };
+const categoryPaths = {
+  all: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
+  assets: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
+  prompts: '<path d="m3 18 11-11 4 4L7 22l-4-4ZM13 8l4 4M5 3v4M3 5h4M19 3v4M17 5h4M20 17v4M18 19h4"/>',
+  comfy: '<path d="M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6zM12 9v3M6 15v-3h12v3"/>',
+  civitai: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2 6-6 2 2-6 6-2Z"/>',
+};
+const categoryIcon = key => `<svg class="activity-category-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${categoryPaths[key] || categoryPaths.all}</svg>`;
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 
 export function createActivityView({ state: snapshot, view, details, detailErrors, actionErrors, pending, reading, logStates, locale, navigation, expandedCategories }, { escapeHtml = escape } = {}) {
   const e = escapeHtml, tr = (en, ko) => locale === 'ko' ? ko : en;
   const state = () => snapshot;
   function scopeIndicator(){
-    const s=state();if(!s.linkedId)return '';
-    const text=s.linkedId?tr('Selected activity record','선택한 활동 기록'):scopeConfig(s.scope)?tr(...scopeConfig(s.scope).label):tr('Unknown activity scope','알 수 없는 기록 범위');
+    const s=state();if(!s.linkedId&&!s.sourceId)return '';
+    const text=s.sourceId?tr('Scan history for this folder','이 폴더의 스캔 기록'):tr('Selected activity record','선택한 활동 기록');
     return `<div class="activity-linked-record"><span>${e(text)}</span>${button(tr('View all activity','전체 활동 보기'),'clear-scope')}</div>`;
   }
 
@@ -85,11 +96,11 @@ export function createActivityView({ state: snapshot, view, details, detailError
 
   function categories() {
     const s = state();
-    const choice = (text, action, id, selected, child = false) => `<button type="button" class="activity-category-button${child ? ' is-child' : ''}" data-ac-action="${action}" data-ac-id="${e(id)}" data-ac-key="${action}:${e(id)}"${selected ? ' aria-current="page"' : ''}>${e(text)}</button>`;
+    const choice = (text, action, id, selected, child = false) => `<button type="button" class="activity-category-button${child ? ' is-child' : ''}" data-ac-action="${action}" data-ac-id="${e(id)}" data-ac-key="${action}:${e(id)}"${selected ? ' aria-current="page"' : ''}>${child ? '' : categoryIcon(id || 'all')}<span>${e(text)}</span></button>`;
     return `<nav class="activity-category-tree" aria-label="${e(tr('Categories', '카테고리'))}">${choice(tr('All categories', '모든 카테고리'), 'category', '', !s.domain && !s.scope)}${['assets', 'prompts', 'comfy', 'civitai'].map(key => {
       const open = expandedCategories.has(key), childrenId = `activity-category-${key}`;
       const children = Object.entries(scopes).filter(([, config]) => config.domain === key);
-      return `<div class="activity-category-group${s.domain === key ? ' is-current-group' : ''}"><div class="activity-category-row"><button type="button" class="activity-category-disclosure" data-ac-action="toggle-category" data-ac-id="${key}" data-ac-key="toggle-category:${key}" aria-expanded="${open}" aria-controls="${childrenId}" aria-label="${e((open ? tr('Collapse', '접기') : tr('Expand', '펼치기')) + ' · ' + domain(key))}"><svg class="activity-category-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg></button>${choice(domain(key), 'category', key, s.domain === key && !s.scope)}</div><div id="${childrenId}" class="activity-category-children"${open ? '' : ' hidden'}>${children.map(([scope]) => choice(tr(...scopeLabels[scope]), 'scope', scope, s.scope === scope, true)).join('')}</div></div>`;
+      return `<div class="activity-category-group${s.domain === key ? ' is-current-group' : ''}" data-domain="${key}"><div class="activity-category-row"><button type="button" class="activity-category-disclosure" data-ac-action="toggle-category" data-ac-id="${key}" data-ac-key="toggle-category:${key}" aria-expanded="${open}" aria-controls="${childrenId}" aria-label="${e((open ? tr('Collapse', '접기') : tr('Expand', '펼치기')) + ' · ' + domain(key))}"><svg class="activity-category-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg></button>${choice(domain(key), 'category', key, s.domain === key && !s.scope)}</div><div id="${childrenId}" class="activity-category-children"${open ? '' : ' hidden'}>${children.map(([scope]) => choice(tr(...scopeLabels[scope]), 'scope', scope, s.scope === scope, true)).join('')}</div></div>`;
     }).join('')}</nav>`;
   }
 
@@ -97,9 +108,9 @@ export function createActivityView({ state: snapshot, view, details, detailError
     const s = state();
     const context = scopeConfig(s.scope) ? tr(...scopeConfig(s.scope).label) : s.domain ? domain(s.domain) : view === 'history' ? tr('All activity', '전체 활동') : tr('All tasks', '모든 작업');
     if (view === 'history') return `<div class="activity-counts activity-history-summary"><p><strong>${e(context)}</strong><span>${count('history')}</span></p><button type="button" class="activity-history-link" data-ac-action="switch-view" data-ac-key="switch-view" data-ac-id="tasks">${e(tr('Current tasks', '현재 작업 보기'))}<span aria-hidden="true"> →</span></button></div>`;
-    return `<div class="activity-counts" aria-label="${e(tr('Task summary', '작업 요약'))}"><strong class="activity-context">${e(context)}</strong>${[
+    return `<div class="activity-counts" aria-label="${e(tr('Task summary', '작업 요약'))}"><div class="activity-summary-heading"><strong class="activity-context">${e(context)}</strong><button type="button" class="activity-history-link" data-ac-action="switch-view" data-ac-key="switch-view" data-ac-id="history">${e(tr('View history', '활동 기록 보기'))}<span aria-hidden="true"> →</span></button></div><div class="activity-summary-metrics">${[
       ['active', tr('In progress', '진행 중')], ['attention', tr('Needs attention', '확인 필요')], ['recent', tr('Recently completed', '최근 완료')],
-    ].map(([key, text]) => `<button type="button" class="activity-count is-${key}" data-ac-action="status" data-ac-id="${key}" data-ac-key="status:${key}" aria-pressed="${s.status === key}"><strong>${count(key)}</strong><span>${e(text)}</span></button>`).join('')}<button type="button" class="activity-history-link" data-ac-action="switch-view" data-ac-key="switch-view" data-ac-id="${view === 'tasks' ? 'history' : 'tasks'}">${e(view === 'tasks' ? tr('View history', '활동 기록 보기') : tr('Current tasks', '현재 작업 보기'))}<span aria-hidden="true"> →</span></button></div>`;
+    ].map(([key, text]) => `<button type="button" class="activity-count is-${key}" data-ac-action="status" data-ac-id="${key}" data-ac-key="status:${key}" aria-pressed="${s.status === key}"><strong>${count(key)}</strong><span>${e(text)}</span></button>`).join('')}</div></div>`;
   }
   function filters() {
     const s = state();
@@ -108,7 +119,9 @@ export function createActivityView({ state: snapshot, view, details, detailError
   }
   function tools() {
     const s = state();
-    return `<p>${e(s.loaded ? tr(`${number(s.total)} ${Number(s.total) === 1 ? 'record' : 'records'}`, `${number(s.total)}개 기록`) : tr('Loading tasks…', '작업 불러오는 중…'))}${view === 'tasks' ? `<span title="${e(tr('Completed tasks leave this list after 10 minutes and remain in history.', '완료한 작업은 10분 후 이 목록에서 사라지며 활동 기록에 남습니다.'))}">${e(tr('Completed work stays in history', '완료한 작업은 활동 기록에 보관'))}</span>` : ''}</p><div>${view === 'tasks' ? button(tr('Dismiss completed', '완료한 작업 닫기'), 'dismiss-completed', '', pending.size || !Number(s.counts.recent) ? 'disabled' : '') : ''}${button(s.loading && !s.more ? tr('Refreshing…', '새로고침 중…') : tr('Refresh', '새로고침'), 'refresh', '', s.loading ? 'disabled' : '')}</div>`;
+    const checked=s.checked||[],selectable=s.items.filter(item=>TERMINAL.has(item.status)).slice(0,100),all=selectable.length>0&&selectable.every(item=>checked.includes(item.id));
+    const selection=view==='tasks'?`${s.selecting?`<label class="activity-select-all"><input type="checkbox" data-ac-check="all" data-ac-key="check:all" ${all?'checked':''} ${pending.size||!selectable.length?'disabled':''}><span>${e(tr('Select shown','표시된 항목 선택'))}</span></label><span class="activity-selection-count">${e(tr(`${checked.length} selected`,`${checked.length}개 선택`))}</span>${button(tr('Close selected','선택 항목 닫기'),'dismiss-selected','',pending.size||!checked.length?'disabled':'')}`:''}${button(s.selecting?tr('Done','선택 끝내기'):tr('Select','선택'),'toggle-selection','',pending.size?'disabled':'')}`:'';
+    return `<p>${e(s.loaded ? tr(`${number(s.total)} ${Number(s.total) === 1 ? 'record' : 'records'}`, `${number(s.total)}개 기록`) : tr('Loading tasks…', '작업 불러오는 중…'))}${view === 'tasks' ? `<span title="${e(tr('Closing tasks keeps their records in Activity. Repeated scan warnings are grouped by folder.', '작업을 닫아도 활동 기록은 보관됩니다. 반복된 스캔 경고는 폴더별로 묶습니다.'))}">${e(tr('History is kept when tasks are closed', '닫은 작업도 활동 기록에 보관'))}</span>` : ''}</p><div>${selection}${view === 'tasks'&&!s.selecting ? button(tr('Dismiss completed', '완료한 작업 닫기'), 'dismiss-completed', '', pending.size || !Number(s.counts.recent) ? 'disabled' : '') : ''}${button(s.loading && !s.background && !s.more ? tr('Refreshing…', '새로고침 중…') : tr('Refresh', '새로고침'), 'refresh', '', s.loading && !s.background ? 'disabled' : '')}</div>`;
   }
   function progress(item) {
     const value = item.progress;
@@ -125,11 +138,17 @@ export function createActivityView({ state: snapshot, view, details, detailError
   }
   function row(item) {
     const selected = state().selected === item.id;
-    return `<li class="activity-item ${selected ? 'is-expanded' : ''}" data-ac-item="${e(item.id)}"><button type="button" class="activity-row" data-ac-action="select" data-ac-id="${e(item.id)}" data-ac-key="select:${e(item.id)}" aria-expanded="${selected}" ${selected ? `aria-controls="activity-detail-${e(item.id)}"` : ''}><span class="activity-domain">${e(domain(item.domain))}</span><span class="activity-primary"><strong>${e(title(item))}</strong>${item.target ? `<small title="${e(item.target)}">${e(item.target)}</small>` : ''}${downloadTransfer(item)}${progress(item)}</span><span class="activity-state is-${statusTone(item.status)}">${e(label(item.status))}</span><time datetime="${e(stamp(item) || '')}">${e(date(stamp(item)))}</time><span class="activity-chevron" aria-hidden="true">${selected ? '−' : '+'}</span></button>${selected ? detail(item) : ''}</li>`;
+    const checking=view==='tasks'&&state().selecting,selectable=TERMINAL.has(item.status),checked=(state().checked||[]).includes(item.id);
+    const check=checking?`<label class="activity-row-check">${selectable?`<input type="checkbox" data-ac-check="${e(item.id)}" data-ac-key="check:${e(item.id)}" aria-label="${e(tr('Select','선택')+' · '+title(item)+' · '+(item.target||date(stamp(item))))}" ${checked?'checked':''} ${pending.size?'disabled':''}>`:'<span aria-hidden="true"></span>'}</label>`:'';
+    const earlier=Number(item.scanHistory?.earlierWarningCount)||0;
+    const message=localized(item,'message');
+    const summary=`${message?`<small class="activity-stage-summary">${e(message)}</small>`:''}${earlier?`<small class="activity-scan-history">${e(tr(`${number(earlier)} earlier warning attempts in Activity`, `이전 경고 ${number(earlier)}건은 활동 기록에 보관`))}</small>`:''}`;
+    const history=selected&&item.scanHistory?`<div class="activity-scan-history-action">${button(tr('View this folder’s scan history','이 폴더의 스캔 기록 보기'),'scan-history',item.id)}</div>`:'';
+    return `<li class="activity-item ${selected ? 'is-expanded' : ''}" data-ac-item="${e(item.id)}" data-domain="${e(Object.hasOwn(domains, item.domain) ? item.domain : 'other')}" data-status="${e(item.status)}"><div class="activity-item-main">${check}<button type="button" class="activity-row" data-ac-action="select" data-ac-id="${e(item.id)}" data-ac-key="select:${e(item.id)}" aria-expanded="${selected}" ${selected ? `aria-controls="activity-detail-${e(item.id)}"` : ''}><span class="activity-domain">${e(domain(item.domain))}</span><span class="activity-primary"><strong>${e(title(item))}</strong>${item.target ? `<small title="${e(item.target)}">${e(item.target)}</small>` : ''}${downloadTransfer(item)}${progress(item)}${summary}</span><span class="activity-state is-${statusTone(item.status)}">${e(label(item.status))}</span><time datetime="${e(stamp(item) || '')}">${e(date(stamp(item)))}</time><span class="activity-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m9 6 6 6-6 6"/></svg></span></button></div>${selected ? detail(item)+history : ''}</li>`;
   }
   function list() {
     const s = state();
-    if (!s.items.length) return `<div class="activity-empty"><h2>${e(s.loading ? tr('Loading…', '불러오는 중…') : s.q || s.domain || s.status !== 'all' || s.from || s.to ? tr('No matching records', '조건에 맞는 기록이 없습니다') : view === 'tasks' ? tr('No tasks need your attention', '확인할 작업이 없습니다') : tr('No activity yet', '아직 활동 기록이 없습니다'))}</h2><p>${e(view === 'tasks' ? tr('New scans, downloads and background tasks will appear here.', '새 스캔·다운로드·백그라운드 작업이 여기에 표시됩니다.') : tr('Completed work is kept here so you can look back later.', '완료한 작업을 나중에도 확인할 수 있습니다.'))}</p></div>`;
+    if (!s.items.length) return `<div class="activity-empty"><h2>${e(s.loading && !s.background ? tr('Loading…', '불러오는 중…') : s.q || s.domain || s.status !== 'all' || s.from || s.to ? tr('No matching records', '조건에 맞는 기록이 없습니다') : view === 'tasks' ? tr('No tasks need your attention', '확인할 작업이 없습니다') : tr('No activity yet', '아직 활동 기록이 없습니다'))}</h2><p>${e(view === 'tasks' ? tr('New scans, downloads and background tasks will appear here.', '새 스캔·다운로드·백그라운드 작업이 여기에 표시됩니다.') : tr('Completed work is kept here so you can look back later.', '완료한 작업을 나중에도 확인할 수 있습니다.'))}</p></div>`;
     let lastDay = '';
     return `<ul class="activity-list">${s.items.map(item => {
       const day = date(item.createdAt, true), heading = day !== lastDay ? `<li class="activity-date-heading"><h2>${e(day)}</h2></li>` : ''; lastDay = day;
@@ -138,10 +157,12 @@ export function createActivityView({ state: snapshot, view, details, detailError
   }
   function footer() {
     const s = state();
-    return s.nextCursor ? button(s.more ? tr('Loading…', '불러오는 중…') : tr('Load more', '더 보기'), 'more', '', s.loading ? 'disabled' : '') : '';
+    return s.nextCursor ? button(s.more ? tr('Loading…', '불러오는 중…') : tr('Load more', '더 보기'), 'more', '', s.loading && !s.background ? 'disabled' : '') : '';
   }
   function render() {
-    return `<section class="activity-workspace" ${navigation.layoutAttributes()} aria-label="${e(view === 'tasks' ? tr('Current tasks', '현재 작업') : tr('Activity history', '활동 기록'))}">${navigation.render({ id: 'activity-categories', label: tr('Categories', '카테고리'), content: `<div data-ac-part="categories">${categories()}</div>`, escapeHtml: e })}<div class="activity-main"><div class="activity-fixed"><div data-ac-part="summary">${summary()}</div><div data-ac-part="scope">${scopeIndicator()}</div>${filters()}<div data-ac-part="error">${state().error || state().actionError ? `<p class="activity-error" role="alert">${e(state().error || state().actionError)}</p>` : ''}</div></div><div class="activity-scroll" data-ac-scroll tabindex="0" aria-label="${e(tr('Task list', '작업 목록'))}"><div data-ac-part="list">${list()}</div><div class="activity-more" data-ac-part="footer">${footer()}</div></div><footer class="activity-tools" data-ac-part="tools">${tools()}</footer></div></section>`;
+    const heading = view === 'tasks' ? tr('Current tasks', '현재 작업') : tr('Activity history', '활동 기록');
+    const description = view === 'tasks' ? tr('Follow progress, resolve issues and return to your work.', '진행 상황을 확인하고 필요한 작업을 이어가세요.') : tr('A record of your scans, downloads and creative work.', '스캔·다운로드·창작 작업의 기록을 살펴보세요.');
+    return `<div class="activity-studio" data-activity-view="${view}"><header class="studio-heading activity-studio-heading"><div><span class="studio-kicker">${e(view === 'tasks' ? tr('Workspace / Tasks', '작업 공간 / 작업') : tr('Workspace / Activity', '작업 공간 / 활동'))}</span><h1>${e(heading)}</h1></div><p>${e(description)}</p></header><section class="activity-workspace" ${navigation.layoutAttributes()} aria-label="${e(heading)}">${navigation.render({ id: 'activity-categories', label: tr('Categories', '카테고리'), content: `<div data-ac-part="categories">${categories()}</div>`, escapeHtml: e })}<div class="activity-main"><div class="activity-fixed"><div data-ac-part="summary">${summary()}</div><div data-ac-part="scope">${scopeIndicator()}</div>${filters()}<div data-ac-part="error">${state().error || state().actionError ? `<p class="activity-error" role="alert">${e(state().error || state().actionError)}</p>` : ''}</div></div><div class="activity-scroll" data-ac-scroll tabindex="0" aria-label="${e(view === 'tasks' ? tr('Task list', '작업 목록') : tr('Activity list', '활동 목록'))}"><div data-ac-part="list">${list()}</div><div class="activity-more" data-ac-part="footer">${footer()}</div></div><footer class="activity-tools" data-ac-part="tools">${tools()}</footer></div></section></div>`;
   }
   return { summary, scopeIndicator, categories, filters, tools, list, footer, render };
 }

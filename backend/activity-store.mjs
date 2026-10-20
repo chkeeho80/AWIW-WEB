@@ -1,23 +1,21 @@
+import { ACTIVITY_SCOPES } from './activity-scopes.mjs';
+export { ACTIVITY_SCOPES } from './activity-scopes.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { redactSensitiveText } from './sensitive-text.mjs';
+import { scanStatusSummary } from './activity-scan-summary.mjs';
 
 const ACTIVE = ['queued', 'running', 'paused'];
 const ATTENTION = ['failed', 'partial', 'interrupted'];
 const TERMINAL = ['complete', 'canceled', ...ATTENTION];
-export const ACTIVITY_SCOPES = {
-  'model-files': { domain:'assets', actions:['rename','move','quarantine','restore','model-delete'] },
-  'comfy-updates': { domain:'comfy', actions:['core-update','nodes-update','git-update'] },
-  'comfy-nodes': { domain:'comfy', actions:['node-git-install','node-local-install','node-registry-install','node-dependencies','node-enable','node-disable','node-remove','node-restore'] },
-  'comfy-runtime': { domain:'comfy', actions:['launch'] },
-  'comfy-model-downloads': { domain:'comfy', actions:['model-download'] },
-  'prompt-ai': { domain:'prompts', actions:['ai'] },
-  'music-ai': { domain:'prompts', actions:['music-ai'] },
-  'radio-ai': { domain:'prompts', actions:['radio-ai'] },
-  'civitai-downloads': { domain:'civitai', actions:['download'] },
-};
+const WARNING_SQL = "status IN ('failed','partial','interrupted')";
+const CANONICAL_SQL = "json_type(summary,'$.canonicalActivityId') IS NULL";
+const SCAN_WARNING_SQL = `domain='assets' AND action='scan' AND ${WARNING_SQL} AND dismissed_at IS NULL AND json_type(detail,'$.sourceId')='text' AND length(json_extract(detail,'$.sourceId'))>0 AND json_extract(detail,'$.sourceKind') IN ('gallery','models')`;
+// This is a Tasks projection, not a resolution of the retained warning. A
+// later successful scan does not erase an earlier, unverified failure.
+const LATEST_SCAN_WARNING_SQL = `NOT (${SCAN_WARNING_SQL} AND EXISTS (SELECT 1 FROM activity AS newer WHERE newer.domain='assets' AND newer.action='scan' AND newer.status IN ('failed','partial','interrupted') AND newer.dismissed_at IS NULL AND json_extract(newer.detail,'$.sourceId')=json_extract(activity.detail,'$.sourceId') AND json_extract(newer.detail,'$.sourceKind')=json_extract(activity.detail,'$.sourceKind') AND (newer.created_at>activity.created_at OR (newer.created_at=activity.created_at AND newer.rowid>activity.rowid))))`;
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 export const activityId = value => createHash('sha256').update(String(value)).digest('hex').slice(0, 32);
 export function activityText(value, limit = 1000) {
@@ -34,6 +32,7 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     CREATE INDEX IF NOT EXISTS activity_timeline ON activity(created_at DESC,id DESC);
     CREATE INDEX IF NOT EXISTS activity_domain_status ON activity(domain,status,created_at DESC);
     CREATE INDEX IF NOT EXISTS activity_domain_action ON activity(domain,action,created_at DESC,id DESC);
+    CREATE INDEX IF NOT EXISTS activity_scan_attention ON activity(json_extract(detail,'$.sourceKind'),json_extract(detail,'$.sourceId'),created_at DESC) WHERE domain='assets' AND action='scan' AND status IN ('failed','partial','interrupted') AND dismissed_at IS NULL;
     CREATE TABLE IF NOT EXISTS activity_state(key TEXT PRIMARY KEY,value TEXT NOT NULL);`);
   let closed = false, transactionDepth = 0; const fingerprints=new Map();
   const stamp = () => new Date(clock()).toISOString();
@@ -61,9 +60,14 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     const fingerprint=activityId(JSON.stringify(input));if(fingerprints.get(input.id)===fingerprint)return;
     const previous = db.prepare('SELECT summary,detail,dismissed_at FROM activity WHERE id=?').get(input.id);
     const old = previous ? JSON.parse(previous.summary) : null;
+    if(old?.canonicalActivityId&&!input.canonicalActivityId)return read(old.canonicalActivityId);
     const createdAt = old?.createdAt || iso(input.createdAt, stamp());
     const finishedAt = TERMINAL.includes(input.status) ? iso(input.finishedAt, old?.status===input.status?old.finishedAt||iso(input.updatedAt,createdAt):iso(input.updatedAt,createdAt)) : null;
     const summary = { id: input.id, domain: input.domain, action: activityText(input.action,100), titleEn: activityText(input.titleEn,200), titleKo: activityText(input.titleKo,200), target: activityText(input.target,1000), status: input.status, createdAt, startedAt: iso(input.startedAt,createdAt), updatedAt: iso(input.updatedAt,finishedAt||createdAt), finishedAt, progress: scrub(input.progress || null), route: /^#[a-z][a-z0-9/?=&_.%-]*$/i.test(input.route||'') ? input.route : '', controls: scrub((input.controls || []).filter(c=>c.method==='POST'&&/^\/api\/[a-zA-Z0-9_/?=&.%-]+$/.test(c.url||''))), dismissedAt: previous?.dismissed_at || null };
+    if (typeof input.phase === 'string' && input.phase) summary.phase = activityText(input.phase,100);
+    if (input.observationStatus === 'disconnected') summary.observationStatus = 'disconnected';
+    if (/^[a-f0-9]{32}$/.test(input.canonicalActivityId||'') && input.canonicalActivityId!==input.id) summary.canonicalActivityId=input.canonicalActivityId;
+    if(input.domain==='assets'&&input.action==='scan')Object.assign(summary,scanStatusSummary({progress:input.progress,facts:input.detail?.facts}));
     if(['builtin','aria2'].includes(input.transfer?.engine)){summary.transfer={engine:input.transfer.engine,resumed:input.transfer.resumed===true};summary.resumeAvailable=input.resumeAvailable===true;}
     // Preserve an explicit dismissal only while the same operation stays terminal.
     if (ACTIVE.includes(summary.status) || old && old.status !== summary.status) summary.dismissedAt = null;
@@ -81,22 +85,63 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
   }
   const getState = (key, fallback = null) => { const row = db.prepare('SELECT value FROM activity_state WHERE key=?').get(key); return row ? JSON.parse(row.value) : fallback; };
   const setState = (key,value) => db.prepare('INSERT INTO activity_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE activity_state.value<>excluded.value').run(key,JSON.stringify(value));
-  function read(id) { const row=db.prepare('SELECT summary,detail,dismissed_at FROM activity WHERE id=?').get(id);if(!row)throw fail(404,'Activity not found.');return scrub({...JSON.parse(row.summary),dismissedAt:row.dismissed_at,detail:JSON.parse(row.detail)}); }
+  function decorate(row,{includeScanHistory=true}={}) {
+    const item={...JSON.parse(row.summary),dismissedAt:row.dismissed_at};
+    if(item.domain==='assets'&&item.action==='scan'){
+      Object.assign(item,scanStatusSummary({progress:item.progress,facts:JSON.parse(row.scan_facts||'[]')}));
+      if(includeScanHistory&&typeof row.scan_source_id==='string'&&row.scan_source_id&&['gallery','models'].includes(row.scan_source_kind)&&ATTENTION.includes(item.status)&&!row.dismissed_at){
+        const earlierWarningCount=db.prepare(`SELECT COUNT(*) AS n FROM activity WHERE ${SCAN_WARNING_SQL} AND json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=? AND (created_at<? OR (created_at=? AND rowid<?))`).get(row.scan_source_id,row.scan_source_kind,item.createdAt,item.createdAt,row.rowid).n;
+        item.scanHistory={sourceId:row.scan_source_id,sourceKind:row.scan_source_kind,earlierWarningCount};
+      }
+    }
+    return scrub(item);
+  }
+  const projectedColumns="rowid,summary,dismissed_at,json_extract(detail,'$.facts') AS scan_facts,json_extract(detail,'$.sourceId') AS scan_source_id,json_extract(detail,'$.sourceKind') AS scan_source_kind";
+  function resolveId(id) {
+    const seen=new Set();let current=id;
+    while(!seen.has(current)){
+      seen.add(current);
+      const row=db.prepare('SELECT summary FROM activity WHERE id=?').get(current);
+      if(!row)throw fail(404,'Activity not found.');
+      const canonical=JSON.parse(row.summary).canonicalActivityId;
+      if(!canonical)return current;
+      current=canonical;
+    }
+    throw fail(409,'Activity identity could not be resolved.');
+  }
+  function read(id,options) { const row=db.prepare(`SELECT ${projectedColumns},detail FROM activity WHERE id=?`).get(resolveId(id));if(!row)throw fail(404,'Activity not found.');return {...decorate(row,options),detail:scrub(JSON.parse(row.detail))}; }
+  function linkIdentity(aliasId,canonicalId) {
+    if(aliasId===canonicalId)return;
+    const row=db.prepare(`SELECT ${projectedColumns},detail FROM activity WHERE id=?`).get(aliasId);
+    if(!row||JSON.parse(row.summary).canonicalActivityId===canonicalId)return;
+    const canonical=read(canonicalId),alias={...decorate(row),detail:scrub(JSON.parse(row.detail))};
+    if(canonical.domain!=='comfy'||alias.domain!=='comfy')throw fail(409,'Only a confirmed Comfy admission can change execution identity.');
+    if(alias.detail.environmentId!==canonical.detail.environmentId)return;
+    // Retain the provisional receipt with its original observed state. It is
+    // the same admitted operation, not completed or dismissed work. Lists use
+    // the canonical receipt and old links still resolve to that same task.
+    record({...alias,canonicalActivityId:canonical.id,controls:[]});
+  }
   function list(query = {}) {
     const q=query instanceof URLSearchParams?Object.fromEntries(query):query;
     const view=q.view||'tasks';if(!['tasks','history'].includes(view))throw fail(400,'Choose Tasks or Activity.');
     const limit=Number(q.limit||50);if(!Number.isInteger(limit)||limit<1||limit>500)throw fail(400,'Choose a page size between 1 and 500.');
     const recent=new Date(clock()-10*60*1000).toISOString();
-    const taskSql="dismissed_at IS NULL AND (status IN ('queued','running','paused','failed','partial','interrupted') OR (status IN ('complete','canceled') AND finished_at>=?))";
-    const where=[],params=[],scopeWhere=[],scopeParams=[];
+    const taskSql=`dismissed_at IS NULL AND (status IN ('queued','running','paused','failed','partial','interrupted') OR (status IN ('complete','canceled') AND finished_at>=?)) AND ${LATEST_SCAN_WARNING_SQL}`;
+    const where=[],params=[],scopeWhere=[CANONICAL_SQL],scopeParams=[];
     const scope=q.scope?Object.hasOwn(ACTIVITY_SCOPES,q.scope)?ACTIVITY_SCOPES[q.scope]:null:null;
     if(q.scope&&!scope)throw fail(400,'Unknown activity scope.');
     if(scope&&q.domain&&q.domain!=='all'&&q.domain!==scope.domain)throw fail(400,'The activity category does not match this scope.');
     const selectedDomain=scope?.domain||q.domain;
     if(selectedDomain&&selectedDomain!=='all'){if(!['assets','comfy','civitai','prompts'].includes(selectedDomain))throw fail(400,'Unknown activity category.');scopeWhere.push('domain=?');scopeParams.push(selectedDomain);}
     if(scope){scopeWhere.push('action IN ('+scope.actions.map(()=>'?').join(',')+')');scopeParams.push(...scope.actions);}
+    if(q.sourceId!==undefined||q.sourceKind!==undefined){
+      if(typeof q.sourceId!=='string'||!q.sourceId.length||q.sourceId.length>200||/[\u0000-\u001f\u007f]/.test(q.sourceId)||!['gallery','models'].includes(q.sourceKind))throw fail(400,'Choose a Gallery or model folder for its activity history.');
+      scopeWhere.push("json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=?");scopeParams.push(q.sourceId,q.sourceKind);
+    }
     where.push(...scopeWhere);params.push(...scopeParams);
-    if(q.id){if(!/^[a-f0-9]{32}$/.test(q.id))throw fail(400,'Invalid activity record ID.');where.push('id=?');params.push(q.id);}
+    let resolvedActivityId;
+    if(q.id){if(!/^[a-f0-9]{32}$/.test(q.id))throw fail(400,'Invalid activity record ID.');const resolved=db.prepare('SELECT id FROM activity WHERE id=?').get(q.id)?resolveId(q.id):q.id;if(resolved!==q.id)resolvedActivityId=resolved;where.push('id=?');params.push(resolved);}
     if(view==='tasks'){where.push('('+taskSql+')');params.push(recent);}
     if(q.status&&q.status!=='all'){
       const groups={active:ACTIVE,attention:ATTENTION,recent:['complete','canceled']};
@@ -109,14 +154,46 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     const base=where.length?' WHERE '+where.join(' AND '):'';
     const total=db.prepare('SELECT COUNT(*) AS n FROM activity'+base).get(...params).n;
     if(q.before){let cursor;try{cursor=JSON.parse(Buffer.from(q.before,'base64url').toString());}catch{}if(!Array.isArray(cursor)||cursor.length!==2||!Number.isFinite(Date.parse(cursor[0]))||typeof cursor[1]!=='string')throw fail(400,'Invalid activity cursor.');where.push('(created_at<? OR (created_at=? AND id<?))');params.push(cursor[0],cursor[0],cursor[1]);}
-    const rows=db.prepare('SELECT summary,dismissed_at FROM activity'+(where.length?' WHERE '+where.join(' AND '):'')+' ORDER BY created_at DESC,id DESC LIMIT ?').all(...params,limit+1);
-    const items=rows.slice(0,limit).map(r=>scrub({...JSON.parse(r.summary),dismissedAt:r.dismissed_at}));
+    const rows=db.prepare(`SELECT ${projectedColumns} FROM activity`+(where.length?' WHERE '+where.join(' AND '):'')+' ORDER BY created_at DESC,id DESC LIMIT ?').all(...params,limit+1);
+    const items=rows.slice(0,limit).map(row=>decorate(row,{includeScanHistory:view==='tasks'}));
     const last=items.at(-1),nextCursor=rows.length>limit?Buffer.from(JSON.stringify([last.createdAt,last.id])).toString('base64url'):null;
     const countRows=(extra='',values=[])=>db.prepare('SELECT COUNT(*) AS n FROM activity'+([...scopeWhere,...(extra?[extra]:[])].length?' WHERE '+[...scopeWhere,...(extra?[extra]:[])].join(' AND '):'')).get(...scopeParams,...values).n;
-    const counts={active:countRows("dismissed_at IS NULL AND status IN ('queued','running','paused')"),attention:countRows("dismissed_at IS NULL AND status IN ('failed','partial','interrupted')"),recent:countRows("dismissed_at IS NULL AND status IN ('complete','canceled') AND finished_at>=?",[recent]),history:countRows()};
-    return {items,total,counts,nextCursor};
+    const counts={active:countRows("dismissed_at IS NULL AND status IN ('queued','running','paused')"),attention:countRows(`dismissed_at IS NULL AND ${WARNING_SQL} AND ${LATEST_SCAN_WARNING_SQL}`),attentionRaw:countRows(`dismissed_at IS NULL AND ${WARNING_SQL}`),recent:countRows("dismissed_at IS NULL AND status IN ('complete','canceled') AND finished_at>=?",[recent]),history:countRows()};
+    return {items,total,counts,nextCursor,...(resolvedActivityId?{resolvedActivityId}:{})};
   }
-  function dismiss(id){const item=read(id);if(!TERMINAL.includes(item.status))throw fail(409,'Only finished tasks can be dismissed.');db.prepare('UPDATE activity SET dismissed_at=? WHERE id=?').run(stamp(),id);return read(id);}
-  function dismissCompleted(){const result=db.prepare("UPDATE activity SET dismissed_at=? WHERE dismissed_at IS NULL AND status IN ('complete','canceled')").run(stamp());return {dismissed:Number(result.changes)};}
-  return {record,read,list,getState,setState,dismiss,dismissCompleted,transaction,has:id=>!!db.prepare('SELECT 1 FROM activity WHERE id=?').get(id),sourceRecords:(id,kind)=>db.prepare("SELECT id FROM activity WHERE json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=?").all(id,kind).map(r=>read(r.id)),interruptActive(){return transaction(()=>{for(const row of db.prepare("SELECT id FROM activity WHERE status IN ('queued','running')").all()){const item=read(row.id);record({...item,status:'interrupted',controls:[],updatedAt:stamp(),detail:{...item.detail,message:'AWIW restarted before this operation was confirmed complete.'}});}});},close(){if(!closed){closed=true;db.close();}}};
+  function dismissSelected(ids){
+    if(!Array.isArray(ids)||!ids.length||ids.length>100||ids.some(id=>typeof id!=='string'||!id.length)||new Set(ids).size!==ids.length)throw fail(400,'Choose one to one hundred distinct finished tasks.');
+    return transaction(()=>{
+      const selected=ids.map(id=>{const row=db.prepare('SELECT rowid,id,domain,action,status,created_at,updated_at,dismissed_at,detail FROM activity WHERE id=?').get(resolveId(id));if(!row)throw fail(404,'Activity not found.');if(!TERMINAL.includes(row.status))throw fail(409,'Only finished tasks can be dismissed.');return row;});
+      const selectedIds=new Set(selected.map(row=>row.id)),targets=new Set(selectedIds);
+      for(const row of selected){
+        const detail=JSON.parse(row.detail);
+        if(row.domain!=='assets'||row.action!=='scan'||!ATTENTION.includes(row.status)||typeof detail.sourceId!=='string'||!detail.sourceId||!['gallery','models'].includes(detail.sourceKind))continue;
+        // Time and insertion cutoffs matter: a late-delivered old timestamp must not let a
+        // newly inserted warning disappear after the user selected this card.
+        const earlier=db.prepare(`SELECT id FROM activity WHERE ${SCAN_WARNING_SQL} AND json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=? AND created_at<=? AND updated_at<=? AND rowid<=?`).all(detail.sourceId,detail.sourceKind,row.created_at,row.updated_at,row.rowid);
+        for(const item of earlier)targets.add(item.id);
+      }
+      const dismissedIds=[],at=stamp(),update=db.prepare('UPDATE activity SET dismissed_at=? WHERE id=? AND dismissed_at IS NULL');
+      for(const id of targets)if(update.run(at,id).changes)dismissedIds.push(id);
+      return{dismissed:dismissedIds.length,selectedCount:ids.length,groupedCount:[...targets].filter(id=>!selectedIds.has(id)).length,dismissedIds,historyRetained:true};
+    });
+  }
+  function dismiss(id){dismissSelected([id]);return read(id);}
+  function dismissCompleted(){const result=db.prepare("UPDATE activity SET dismissed_at=? WHERE "+CANONICAL_SQL+" AND dismissed_at IS NULL AND status IN ('complete','canceled')").run(stamp());return {dismissed:Number(result.changes)};}
+  function listActiveWork({limit=8}={}) {
+    const size=Number(limit);
+    if(!Number.isSafeInteger(size)||size<1||size>20)throw fail(400,'Choose an active work size between 1 and 20.');
+    // A ready engine session is not an executing task. Paused tasks stay in
+    // Tasks, but must not keep the global working indicator visible forever.
+    const where=CANONICAL_SQL+" AND dismissed_at IS NULL AND status IN ('queued','running') AND NOT (domain='comfy' AND action='launch' AND COALESCE(json_extract(summary,'$.phase'),'running') NOT IN ('starting','starting-slow','stopping'))";
+    const total=db.prepare('SELECT COUNT(*) AS n FROM activity WHERE '+where).get().n;
+    const rows=db.prepare('SELECT summary FROM activity WHERE '+where+" ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT ?").all(size);
+    const items=rows.map(row=>{
+      const item=JSON.parse(row.summary);
+      return scrub(Object.fromEntries(['id','domain','action','titleEn','titleKo','target','status','phase','observationStatus','startedAt','updatedAt','progress','route'].filter(key=>item[key]!==undefined).map(key=>[key,item[key]])));
+    });
+    return {items,total,remaining:Math.max(0,total-items.length)};
+  }
+  return {record,read,list,listActiveWork,linkIdentity,getState,setState,dismiss,dismissSelected,dismissCompleted,transaction,has:id=>!!db.prepare('SELECT 1 FROM activity WHERE id=?').get(id),sourceRecords:(id,kind)=>db.prepare("SELECT id FROM activity WHERE json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=?").all(id,kind).map(r=>read(r.id,{includeScanHistory:false})),interruptActive(){return transaction(()=>{for(const row of db.prepare("SELECT id FROM activity WHERE "+CANONICAL_SQL+" AND status IN ('queued','running')").all()){const item=read(row.id);record({...item,status:'interrupted',controls:[],updatedAt:stamp(),detail:{...item.detail,message:'AWIW restarted before this operation was confirmed complete.'}});}});},close(){if(!closed){closed=true;db.close();}}};
 }

@@ -58,9 +58,9 @@
 .ci-section p { margin: 0; line-height: 1.6; }
 .ci-section .field { display: grid; gap: 7px; min-width: 0; margin: 0; }
 .ci-section .field > span { color: var(--muted); font-size: 12px; }
-.ci-workspace :is(input:not([type=checkbox]),select,textarea) { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--background); color: var(--ink); padding: 8px 10px; font-size: 13px; }
-.ci-workspace select option, .ci-workspace select optgroup { background: var(--surface); color: var(--ink); }
-.ci-workspace input[type=checkbox] { accent-color: var(--accent); }
+.ci-workspace :is(input:not([type=checkbox]),select,textarea):not(:where(.FIE_root *)) { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--background); color: var(--ink); padding: 8px 10px; font-size: 13px; }
+.ci-workspace select option:not(:where(.FIE_root *)), .ci-workspace select optgroup:not(:where(.FIE_root *)) { background: var(--surface); color: var(--ink); }
+.ci-workspace input[type=checkbox]:not(:where(.FIE_root *)) { accent-color: var(--accent); }
 .ci-form .field { gap: 4px; }
 .ci-form :is(input:not([type=checkbox]),select) { height: 32px; padding: 5px 9px; border-radius: 5px; line-height: 20px; }
 .ci-form .ci-section h2 { font-size: 13px; }

@@ -1,5 +1,9 @@
 import { registerMessages } from '../i18n.js';
 registerMessages('comfyCanvas', {
+  en:{workflowTools:'Workflow tools',canvasTools:'Canvas and connection controls'},
+  ko:{workflowTools:'워크플로 도구',canvasTools:'캔버스와 연결 관리'}
+});
+registerMessages('comfyCanvas', {
   en:{nodesUpdate:'AWIW nodes · update available'},ko:{nodesUpdate:'전용 노드 · 업데이트 있음'}
 });
 registerMessages('comfyCanvas', {

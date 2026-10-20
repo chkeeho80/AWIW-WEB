@@ -1,6 +1,12 @@
 import { createActivityService } from './backend/activity.mjs';
 import { createTaskController } from './backend/task-control.mjs';
 import { createSettingsService } from './backend/settings.mjs';
+import { createAiConnections } from './backend/ai-connections.mjs';
+import { createMcpOperations } from './backend/mcp-operations.mjs';
+import { attachOperationReviews } from './backend/mcp-operation-reviews.mjs';
+import { createAwiwTools } from './mcp/tools.mjs';
+import { createAwiwHttpClient } from './mcp/awiw-http-client.mjs';
+import { createRemoteAiConnections } from './backend/remote-ai-connections.mjs';
 import { describeActivityRequest } from './backend/activity-requests.mjs';
 import { createReadStream } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
@@ -10,17 +16,22 @@ import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url';
 import { createLibrary } from './backend/library.mjs';
 import { createModelQueries } from './backend/model-queries.mjs';
+import { createModelAssetCatalog } from './backend/model-asset-catalog.mjs';
 import { browseDirectories } from './backend/directories.mjs';
 import { createNativeFolderPicker } from './backend/native-folder-picker.mjs';
 import { registerSourceBatch } from './backend/source-registration.mjs';
 import { createCivitaiService } from './backend/civitai.mjs';
 import { createGalleryService } from './backend/gallery.mjs';
+import { createImagePostprocessingService, POSTPROCESS_JSON_LIMIT } from './backend/image-postprocessing.mjs';
+import { createImagePostprocessingHdr } from './backend/image-postprocessing-hdr.mjs';
+import { managedComfyPaths } from './backend/comfy-managed-paths.mjs';
 import { createComfyService } from './backend/comfy.mjs';
 import { createComfyPreviewResponder } from './backend/comfy-preview-http.mjs';
 import { createComfyVideoAssetResolver, createRegisteredGalleryMediaResolver } from './backend/comfy-video-asset-resolver.mjs';
 import { AUDIO_MIME } from './backend/gallery-audio.mjs';
 import { VIDEO_AUDIO_UPLOAD_JSON_LIMIT } from './backend/comfy-video-audio-sources.mjs';
 import { createComfyModelHub } from './backend/comfy-model-hub.mjs';
+import { resolveHubModelPaths } from './backend/comfy-model-hub-paths.mjs';
 import { createComponentsService } from './backend/components.mjs';
 import { createPromptsService } from './backend/prompts.mjs';
 import { createComposerWorksService } from './backend/composer-works.mjs';
@@ -29,7 +40,30 @@ import { createImageEditPromptAssistService } from './backend/image-edit-prompt-
 import { createImageEditGuidanceService } from './backend/image-edit-guidance.mjs';
 import { createMusicAiService } from './backend/music-ai.mjs';
 import { createRadioAiService } from './backend/radio-ai.mjs';
+import { createVoiceRuntime } from './backend/voice-runtime.mjs';
+import { classifyVoiceModelFile } from './backend/voice-model-catalog.mjs';
+import { createVoiceModelAssets } from './backend/voice-model-assets.mjs';
+import { attachVoiceModelContexts } from './backend/voice-model-context.mjs';
+import { createVoiceService } from './backend/voice-service.mjs';
+import { createMcpAssets } from './backend/mcp-assets.mjs';
+import { createMcpComposers } from './backend/mcp-composers.mjs';
+import { createMcpImageEditSave } from './backend/mcp-image-edit-save.mjs';
+import { createVoiceTranscriptSaver } from './backend/voice-assets.mjs';
 import { createVideoIdeasService } from './backend/video-ideas.mjs';
+import { createMusicVideo } from './backend/music-video.mjs';
+import { createMusicVideoPlanner } from './backend/music-video-plan.mjs';
+import { createMusicVideoSource } from './backend/music-video-source.mjs';
+import { createDirectorService } from './backend/director.mjs';
+import { createDirectorExecution } from './backend/director-execution.mjs';
+import { createDirectorSimpleExecution } from './backend/director-simple-execution.mjs';
+import { createDirectorProduction } from './backend/director-production.mjs';
+import { createDirectorMaterialReferenceAdapter } from './backend/director-materials-reference.mjs';
+import { createDirectorMaterialInspector } from './backend/director-materials-inspector.mjs';
+import { createDirectorOpeningDepictionRevision } from './backend/director-opening-depiction-revision.mjs';
+import { createDirectorTakeDirectionRevision } from './backend/director-take-direction-revision.mjs';
+import { createDirectorShotExecutionProjection } from './backend/director-shot-execution-projection.mjs';
+import { createDirectorTakeInspector } from './backend/director-take-inspector.mjs';
+import { createDirectorFilmSave } from './backend/director-film-save.mjs';
 import { createImageRemixService } from './backend/image-remix.mjs';
 import { createRadioAudioAssets } from './backend/comfy-radio-assets.mjs';
 import { createPromptReferencesService } from './backend/prompt-references.mjs';
@@ -40,6 +74,7 @@ import { createAssetMovesService } from './backend/asset-moves.mjs';
 import { createAssetProvenanceService } from './backend/asset-provenance.mjs';
 import { createCivitaiUpdatesService } from './backend/civitai-updates.mjs';
 import { createCivitaiCurate } from './backend/civitai-curate.mjs';
+import { createCurateImagePreview } from './backend/civitai-curate-image-preview.mjs';
 import { createHashEnrichment } from './backend/hash-enrichment.mjs';
 import { singleByteRange } from './backend/http-range.mjs';
 import { createServiceLifecycle } from './backend/service-lifecycle.mjs';
@@ -51,6 +86,7 @@ import { createComfyEnvironmentMigration } from './backend/comfy-environment-mig
 import { createLocalAiExecutionAdapter } from './backend/local-ai-execution-adapter.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createAppRuntimeSources } from './backend/app-runtime-sources.mjs';
+import { normalizeCivitaiVisitDomain } from './src/civitai-visit-links.js';
 
 const root = await realpath(dirname(fileURLToPath(import.meta.url)));
 const contentTypes = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.avif':'image/avif','.ico':'image/x-icon','.woff':'font/woff','.woff2':'font/woff2'};
@@ -71,7 +107,8 @@ function isPublicFile(path) {
 function send(request,response,status,data,headers={}) {
   if(response.destroyed||response.writableEnded)return;
   const json=typeof data!=='string',body=json?JSON.stringify(data):data+'\n';
-  response.writeHead(status,{...securityHeaders,'Content-Type':json?'application/json; charset=utf-8':'text/plain; charset=utf-8','Content-Length':Buffer.byteLength(body),...headers});
+  response.writeHead(status,{...securityHeaders,'Content-Type':json?'application/json; charset=utf-8':'text/plain; charset=utf-8','Content-Length':Buffer.byteLength(body),
+    ...(json?{'X-AWIW-Civitai-Visit-Domain':normalizeCivitaiVisitDomain(request.civitaiVisitDomain?.())}:{}),...headers});
   response.end(request.method==='HEAD'?undefined:body);
 }
 function failure(statusCode,message){return Object.assign(new Error(message),{statusCode});}
@@ -151,9 +188,9 @@ async function serveHandle(request,response,file){
 }
 // Close consumers before the services they use. Activity remains available
 // while final job states are persisted; its polling stops before workers close.
-const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','httpDrain','activityObserver','settings',
-  'environmentMigration','hashEnrichment','components','assetDeletions','assetMoves','assetProvenance',
-  'modelHub','studio','updates','curate','modelActions','imageEditPromptAssist','imageEditGuidance','imageRemix','videoIdeas','comfy','executionEnvironments','gallery','civitai',
+const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','remoteAiConnections','aiConnections','mcpOperations','httpDrain','activityObserver','settings',
+  'environmentMigration','modelAssetCatalog','hashEnrichment','components','assetDeletions','assetMoves','assetProvenance','mcpComposers','mcpImageEditSave','mcpAssets',
+  'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','imageEditPromptAssist','imageEditGuidance','imageRemix','musicVideo','director','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
   'promptReferences','radioAi','musicAi','promptAi','prompts','composerWorks','library','activity'];
 
 export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root,'.awiw-data'),appRoot=root,civitaiOptions={},hashEnrichmentOptions={},promptAiOptions={},modelHubOptions={},provenanceOptions={},nativeFolderPicker,serviceFactories={},httpShutdownOptions={},appRuntime={}}={}) {
@@ -171,11 +208,19 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   let gallery;
   const civitai=await start('civitai',createCivitaiService,{...civitaiOptions,dataDir:resolve(dataDir),library,galleryProvider:()=>gallery,onActivity});
   gallery=await start('gallery',createGalleryService,{dataDir:resolve(dataDir),appRoot:resolve(appRoot),library,resolveResources:civitai.resolveResources,getRelationCatalog:civitai.relationCatalog,createRelationResolver:civitai.createResourceResolver,subscribeRelations:civitai.subscribeRelations,getCachedVersion:civitai.getCachedVersion,requestFilenameLookup:civitai.requestFilenameLookup,onActivity});
+  const imagePostprocessing=await start('imagePostprocessing',createImagePostprocessingService,{directory:resolve(dataDir,'image-postprocessing'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,'Image edits'),readGalleryImage:async id=>{
+    const [image,detail]=await Promise.all([gallery.readImageForEdit(id),gallery.detail(id)]);
+    return {...image,postprocessing:detail.postprocessing};
+  },indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});
   let modelHub,components,imageEditPromptAssist,imageEditGuidance,imageRemix,executionEnvironments,environmentMigration;
   const executionAdmissionContext=new AsyncLocalStorage();
   const videoAssets=createComfyVideoAssetResolver({gallery});
   const audioAssets=createRegisteredGalleryMediaResolver({gallery,mediaTypes:AUDIO_MIME,mediaLabel:'audio',maxBytes:128*1024*1024});
-  const comfy=await start('comfy',createComfyService,{dataDir:resolve(dataDir),appRoot:resolve(appRoot),library,readGalleryImage:id=>gallery.readImageForEdit(id),resolveGalleryVideo:videoAssets.resolve,resolveGalleryAudio:audioAssets.resolve,radioAudioAssets:createRadioAudioAssets({gallery}),onActivity,onEnvironmentRegistered:async item=>{components?.activate();if(item.setup?.managed&&item.setup.origin==='awiw')await gallery.addManagedOutputSource?.(item);await executionEnvironments?.refresh();},externalEnvironmentBusy:id=>Boolean(modelHub?.busy(id)),promptAssist:()=>imageEditPromptAssist,imageEditGuidance:()=>imageEditGuidance,imageRemix:()=>imageRemix});
+  const directorFilmSave=await createDirectorFilmSave({directory:resolve(dataDir,'director-film-save'),appRoot:resolve(appRoot),gallery});
+  const musicVideoSave=await createDirectorFilmSave({directory:resolve(dataDir,'music-video-save'),appRoot:resolve(appRoot),gallery,kind:'music-video'});
+  const filmSave={validateFolder:(folder,context)=>(context?.musicVideo?musicVideoSave:directorFilmSave).validateFolder(folder),...Object.fromEntries(['save','view','trash','restore'].map(method=>[method,(record,...args)=>(record.musicVideo?musicVideoSave:directorFilmSave)[method](record,...args)]))};
+  const comfy=await start('comfy',createComfyService,{dataDir:resolve(dataDir),appRoot:resolve(appRoot),library,readGalleryImage:id=>gallery.readImageForEdit(id),resolveGalleryVideo:videoAssets.resolve,resolveGalleryAudio:audioAssets.resolve,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options),indexVideoAsset:(filename,options)=>gallery.indexSavedFilm(filename,options),indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),radioAudioAssets:createRadioAudioAssets({gallery}),filmSave,onActivity,onEnvironmentRegistered:async item=>{components?.activate();if(item.setup?.managed&&item.setup.origin==='awiw')await gallery.addManagedOutputSource?.(item);await executionEnvironments?.refresh();},externalEnvironmentBusy:id=>Boolean(modelHub?.busy(id)),promptAssist:()=>imageEditPromptAssist,imageEditGuidance:()=>imageEditGuidance,imageRemix:()=>imageRemix});
+  const imagePostprocessingHdr=await start('imagePostprocessingHdr',createImagePostprocessingHdr,{postprocessing:imagePostprocessing,hdr:comfy.imageHdr,outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,'Image edits'),indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});
   executionEnvironments=await start('executionEnvironments',createExecutionEnvironmentManager,{dataDir:resolve(dataDir),adapters:{comfy:createComfyExecutionAdapter({comfy,migration:()=>environmentMigration})}});
   comfy.attachExecutionManager?.(executionEnvironments,{excludedOperations:()=>executionAdmissionContext.getStore()||[]});
   await executionEnvironments.refresh();
@@ -187,13 +232,16 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     saveWorkflow:body=>comfy.workflows.save(body),isBusy:id=>comfy.executionAdmissionBusy(id),
     acquireEnvironments:({sourceEnvironmentId,targetEnvironmentId})=>executionEnvironments.acquireMany({environments:[sourceEnvironmentId,targetEnvironmentId].map(environmentId=>({adapterId:'comfy',environmentId})),consumer:'comfy-migration',kind:'environment-mutation'}),
     withEnvironmentAdmission:(lease,operation)=>executionAdmissionContext.run(lease.leases.map(row=>row.id),operation)});
-  modelHub=await start('modelHub',createComfyModelHub,{...modelHubOptions,getDownloadTransfer:modelHubOptions.getDownloadTransfer||(()=>civitai.settings().downloadTransfer),dataDir:resolve(dataDir),getEnvironment:id=>comfy.getModelHubEnvironment(id),getLocalModels:query=>library.findModelIdentityCandidates(query),onVerified:proof=>library.acceptVerifiedHash(proof),onActivity,onFilesPublished:async({files})=>{
+  modelHub=await start('modelHub',createComfyModelHub,{...modelHubOptions,getVoiceInventory:()=>voiceRuntime.inspect(),getDownloadTransfer:modelHubOptions.getDownloadTransfer||(()=>civitai.settings().downloadTransfer),dataDir:resolve(dataDir),getEnvironment:id=>comfy.getModelHubEnvironment(id),getLocalModels:query=>library.findModelIdentityCandidates(query),onVerified:proof=>library.acceptVerifiedHash(proof),onActivity,onFilesPublished:async({files})=>{
     const containing=(folder,file)=>{const rel=relative(resolve(folder),resolve(file));return rel!==''&&!isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+sep);};
     const scans=new Map(),warnings=[];
     for(const file of files||[]){
       try{
         const matching=library.listSources().filter(source=>containing(source.path,file.path));
-        if(!matching.length)matching.push(await library.addSource(dirname(file.path),{autoSync:false}));
+        // A Voice download is one model package. Register its root once,
+        // rather than registering tokenizer/encoder subfolders as new models.
+        const voiceFile=classifyVoiceModelFile(file.path);
+        if(!matching.length)matching.push(await library.addSource(voiceFile?.packagePath||dirname(file.path),{autoSync:false}));
         for(const source of matching){if(!scans.has(source.id))scans.set(source.id,[]);scans.get(source.id).push(file.path);}
       }catch(error){warnings.push(error.message);}
     }
@@ -209,15 +257,62 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   components=await start('components',createComponentsService,{dataDir:resolve(dataDir),library,getEnvironment:id=>comfy.getModelHubEnvironment(id),listEnvironments:()=>comfy.listEnvironments(),getVerifiedHash:file=>modelHub.verifiedHash(file),onActivity});
   const prompts=await start('prompts',createPromptsService,{dataDir:resolve(dataDir),onSaved:data=>onActivity({kind:'prompt-saved',data})});
   const composerWorks=await start('composerWorks',createComposerWorksService,{dataDir:resolve(dataDir)});
+  const voiceModelContexts=async()=>{
+    const environments=comfy.listEnvironments().filter(item=>item.root);
+    const results=await Promise.allSettled(environments.map(async item=>resolveHubModelPaths(await comfy.getModelHubEnvironment(item.id))));
+    return results.flatMap((result,index)=>result.status==='fulfilled'?[{...result.value,environment:environments[index]}]:[{environment:environments[index],folders:{}}]);
+  };
+  const voiceRuntime=createVoiceRuntime({appRoot:resolve(appRoot),dataDir:resolve(dataDir),getModelRoots:async()=>{
+    const contexts=await voiceModelContexts(),roots=contexts.map(item=>resolve(item.environment.root,'models'));
+    for(const context of contexts)for(const role of ['tts','asr'])for(const folder of context.folders[role]||[])roots.push(folder.path);
+    return [...new Set(roots)];
+  }});
+  const inspectVoiceRuntime=voiceRuntime.inspect;
+  voiceRuntime.inspect=async()=>{
+    return attachVoiceModelContexts(await inspectVoiceRuntime(),await voiceModelContexts());
+  };
+  const voiceModelAssets=createVoiceModelAssets({library,getInventory:()=>voiceRuntime.inspect()});
+  // Reconcile runtime-verified package locations before the first visual
+  // browse, including compatible snapshots whose folder was renamed.
+  await voiceModelAssets.list();
+  const voice=await start('voice',createVoiceService,{directory:resolve(dataDir,'voice'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,'Voice'),runtime:voiceRuntime,resolveAudioAsset:audioAssets.resolve,indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),saveTranscript:createVoiceTranscriptSaver({composerWorks}),onActivity});
+  let mcpComposers;
+  const mcpAssets=await start('mcpAssets',createMcpAssets,{gallery,readRecordedComposerAsset:assetId=>mcpComposers?.recordedAssetSettings(assetId)});
+  const mcpImageEditSave=await start('mcpImageEditSave',createMcpImageEditSave,{outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,'Image edits','MCP'),imageEdits:comfy.imageEdits,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});
+  const saveComposerAsset=kind=>async(environmentId,promptId,body)=>{
+    const result=await comfy.handle({method:'POST',path:`/api/comfy/environments/${encodeURIComponent(environmentId)}/${kind}/jobs/${encodeURIComponent(promptId)}/asset`,body});
+    if(!result)throw failure(503,'The Composer asset owner is unavailable.');return result.data;
+  };
+  mcpComposers=await start('mcpComposers',createMcpComposers,{directory:resolve(dataDir,'mcp-composers'),nativeAdmission:comfy.mcpComposerAdmission,isClosing:()=>lifecycle.closing,
+    video:{catalog:comfy.videos.catalog,generate:comfy.videos.generate,getJob:comfy.videos.getJob,source:comfy.videoSources.source,save:saveComposerAsset('video')},
+    music:{catalog:comfy.music.catalog,generate:comfy.music.generate,getJob:comfy.music.getJob,source:comfy.music.source,save:saveComposerAsset('music')},
+    imageEdit:{catalog:comfy.imageEdits.catalog,source:comfy.imageEdits.source,readSourceImage:comfy.imageEdits.readSourceImage,generate:comfy.imageEdits.generate,getJob:comfy.imageEdits.getJob,save:mcpImageEditSave.save},
+    voice:{catalog:voice.catalog,submit:voice.submit,get:voice.get,save:voice.save,putSource:voice.putSource}});
   const promptAi=await start('promptAi',createPromptAiService,{...promptAiOptions,runtimeOptions:{...promptAiOptions.runtimeOptions,runtimeRoot:promptAiOptions.runtimeOptions?.runtimeRoot??resolve(appRoot,'runtimes','local-ai'),executionManager:executionEnvironments},dataDir:resolve(dataDir),onActivity});
   if(promptAi.runtime?.execution){executionEnvironments.registerAdapter('local-ai',createLocalAiExecutionAdapter({runtime:promptAi.runtime}));await executionEnvironments.refresh();}
   imageEditPromptAssist=await start('imageEditPromptAssist',createImageEditPromptAssistService,{runtime:promptAi.runtime,
-    getEnvironment:id=>comfy.environments.get(id),isComfyBusy:id=>comfy.isImageEditPromptBusy(id)});
+    getEnvironment:id=>comfy.environments.get(id),readPromptContext:(id,body)=>comfy.imageEdits.readPromptContext(id,body),isComfyBusy:id=>comfy.isImageEditPromptBusy(id)});
   imageEditGuidance=await start('imageEditGuidance',createImageEditGuidanceService,{runtime:promptAi.runtime,textEncoderRuntime:comfy.imageRemixRuntime,
     getEnvironment:id=>comfy.environments.get(id),readSourceImage:(id,sourceId)=>comfy.imageEdits.readSourceImage(id,sourceId),isComfyBusy:id=>comfy.isImageEditGuidanceBusy(id)});
   const musicAi=await start('musicAi',createMusicAiService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,onActivity});
   const radioAi=await start('radioAi',createRadioAiService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,onActivity});
-  const videoIdeas=await start('videoIdeas',createVideoIdeasService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.videoIdeasRuntime,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),onActivity});
+  const videoIdeas=await start('videoIdeas',createVideoIdeasService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.videoIdeasRuntime,sources:comfy.videoSources,validateExecutionBinding:comfy.validateExecutionBinding,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),onActivity});
+  const musicVideo=await start('musicVideo',createMusicVideo,{directory:resolve(dataDir,'music-video'),videoProjects:comfy.videos.projects,videoCatalog:id=>comfy.videos.catalog(id),videoPreflight:(id,body)=>comfy.videos.preflight(id,body),
+    inspectMusicAsset:createMusicVideoSource({gallery,probeAudio:(id,body)=>comfy.videos.probeAudio(id,body),getEnvironmentId:()=>{const items=comfy.listEnvironments();return(items.find(item=>item.defaultForNewWork)||items.find(item=>item.connection==='connected')||items[0])?.id;}}),planner:createMusicVideoPlanner({runtime:promptAi.runtime}),onActivity});
+  const managedDirectorModelState=()=>promptAi.runtime.status();
+  const directorTakeDirectionRevision=createDirectorTakeDirectionRevision({runtime:promptAi.runtime,modelState:managedDirectorModelState});
+  const directorShotExecutionProjection=createDirectorShotExecutionProjection({runtime:promptAi.runtime,modelState:managedDirectorModelState});
+  const directorTakeInspector={...createDirectorTakeInspector({runtime:promptAi.runtime,modelState:managedDirectorModelState,probeTake:comfy.videos.probeTake,extractFrame:comfy.videos.extractFrame,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId)}),reviseTakeDirection:input=>directorTakeDirectionRevision.revise(input)};
+  const directorExecution=createDirectorExecution({videoProjects:comfy.videos.projects,sources:comfy.videoSources,videoCatalog:id=>comfy.videos.catalog(id),prepare:(id,body)=>comfy.videos.prepare(id,body),videoPreflight:(id,body)=>comfy.videos.preflight(id,body),getEnvironment:id=>comfy.environments.get(id),probeTake:comfy.videos.probeTake,extractFrame:comfy.videos.extractFrame,takeInspector:directorTakeInspector,executionProjection:directorShotExecutionProjection});
+  const directorMaterialReferences=createDirectorMaterialReferenceAdapter({imageEdits:comfy.imageEdits,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),preparePrompt:(id,body)=>imageEditPromptAssist.prepare(id,body)});
+  const directorSimpleExecution=createDirectorSimpleExecution({videoProjects:comfy.videos.projects,sources:comfy.videoSources,images:comfy.images,conditionedImages:directorMaterialReferences,
+    videoCatalog:id=>comfy.videos.catalog(id),videoPreflight:(id,body,options)=>comfy.videos.preflight(id,body,options),getEnvironment:id=>comfy.environments.get(id),
+    probeTake:comfy.videos.probeTake,extractFrame:comfy.videos.extractFrame,
+    cancelJob:(id,promptId)=>comfy.execution.cancel(id,{promptId})});
+  const directorMaterialInspector=createDirectorMaterialInspector({runtime:promptAi.runtime,modelState:managedDirectorModelState,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId)});
+  const directorOpeningDepictionRevision=createDirectorOpeningDepictionRevision({runtime:promptAi.runtime,modelState:managedDirectorModelState});
+  const directorProduction=createDirectorProduction({images:comfy.images,conditionedImages:directorMaterialReferences,materialInspector:directorMaterialInspector,openingDepictionRevision:directorOpeningDepictionRevision,prepareMaterialInspection:comfy.prepareDirectorInspection,music:comfy.music,sources:comfy.videoSources,importSoundtrack:comfy.videos.importSoundtrack,cancelJob:(id,promptId)=>comfy.execution.cancel(id,{promptId})});
+  const director=await start('director',createDirectorService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.videoIdeasRuntime,modelState:id=>videoIdeas.status(id),getEnvironment:id=>comfy.environments.get(id),readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),cloneSourceImage:(from,sourceId,to)=>comfy.videoSources.clone(from,sourceId,to),production:directorProduction,validateExecutionBinding:comfy.validateExecutionBinding,execution:directorExecution,simpleExecution:directorSimpleExecution,onActivity});
   imageRemix=await start('imageRemix',createImageRemixService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.imageRemixRuntime,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),onActivity});
   const promptReferences=await start('promptReferences',createPromptReferencesService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,onActivity});
   const studio=await start('studio',createCivitaiStudioService,{dataDir:resolve(dataDir),client:civitai.client,civitai,tokenProvider:civitai.tokenProvider,galleryProvider:()=>gallery,onActivity});
@@ -228,31 +323,53 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   library.attachProvenanceMetadata();
   const updates=await start('updates',createCivitaiUpdatesService,{dataDir:resolve(dataDir),getContentRatings:()=>civitai.contentRatings()});
   const curate=await start('curate',createCivitaiCurate,{dataDir:resolve(dataDir),client:civitai.client,mediaURL:civitai.mediaURL,resolveResources:civitai.resolveResources,getContentRatings:()=>civitai.contentRatings(),legacyFeeds:async()=>(await civitai.handle({method:'GET',path:'/api/civitai/curates'})).data.items});
-  civitai.setSettingsEffects({onCredentialsChanged:()=>curate.resetProviderCache(),onContentRatingsChanged:()=>curate.invalidateContentRatings()});
+  const curateImagePreview=await start('curateImagePreview',createCurateImagePreview,{client:civitai.client,mediaURL:civitai.mediaURL,
+    readMedia:async(path,{signal})=>(await civitai.handle({method:'GET',path,signal})).file,
+    getContentRatings:()=>civitai.contentRatings(),getMediaEnabled:()=>civitai.settings().mediaEnabled});
+  civitai.setSettingsEffects({onCredentialsChanged:()=>{curateImagePreview.invalidate();return curate.resetProviderCache();},onContentRatingsChanged:()=>{curateImagePreview.invalidate();return curate.invalidateContentRatings();}});
   const settings=await start('settings',createSettingsService,{civitai,components});
-  activity.setTaskController(createTaskController({library,gallery,civitai,components,modelHub,comfy,promptReferences,radioAi,musicAi,promptAi,videoIdeas,imageRemix}));
+  const aiConnections=await start('aiConnections',createAiConnections,{dataDir:resolve(dataDir),appRoot,getBaseUrl:()=>{
+    const address=server.address();
+    if(!address||typeof address!=='object')throw failure(503,'Start the AWIW local server before connecting.');
+    return 'http://127.0.0.1:'+address.port;
+  }});
+  const remoteAiConnections=await start('remoteAiConnections',createRemoteAiConnections,{dataDir:resolve(dataDir),getBaseUrl:()=>{
+    const address=server.address();
+    if(!address||typeof address!=='object')throw failure(503,'Start the AWIW local server before connecting.');
+    return 'http://127.0.0.1:'+address.port;
+  }});
+  activity.setTaskController(createTaskController({library,gallery,civitai,components,modelHub,comfy,promptReferences,radioAi,musicAi,voice,promptAi,videoIdeas,imageRemix,director}));
   const activitySources=()=>[...library.activitySources(),...gallery.activitySources()];
   activity.seedSources(activitySources());
   for(const [kind,items]of Object.entries({scan:activitySources(),'source-sync':civitai.sourceSync.list(),civitai:civitai.activityJobs(),'model-operation':modelActions.activityOperations(),'comfy-job':comfy.activityJobs(),'comfy-runtime':comfy.activityRuns(),'prompt-ai':promptAi.activityJobs(),studio:studio.activityDrafts(),'prompt-saved':prompts.activitySaved()}))for(const data of items)activity.capture({kind,data,sourceKind:data.sourceKind,imported:true});
   importingActivity=false;
   for(const event of comfy.videos.projects.activityEvents())activity.capture({...event,imported:true});
-  activity.connect({scan:activitySources,'source-sync':()=>civitai.sourceSync.list()});
+  activity.connect({scan:activitySources,'source-sync':()=>civitai.sourceSync.list(),'comfy-job':()=>comfy.activityJobs({activeOnly:true})});
   for(const data of assetDeletions.activityOperations())activity.capture({kind:'asset-deletion',data,imported:true});
   for(const data of assetMoves.activityOperations())activity.capture({kind:'asset-move',data,imported:true});
   for(const data of promptReferences.activityJobs())activity.capture({kind:'prompt-reference',data,imported:true});
   for(const data of radioAi.activityJobs())activity.capture({kind:'radio-ai',data,imported:true});
+  for(const data of voice.activityJobs())activity.capture({kind:'voice',data,imported:true});
   for(const data of musicAi.activityJobs())activity.capture({kind:'music-ai',data,imported:true});
   for(const data of videoIdeas.activityJobs())activity.capture({kind:'video-ai',data,imported:true});
+  for(const data of director.activityJobs())activity.capture({kind:'director-ai',data,imported:true});
   for(const data of imageRemix.activityJobs())activity.capture({kind:'image-remix',data,imported:true});
   for(const data of modelHub.activityJobs())activity.capture({kind:'comfy-model-download',data,imported:true});
   for(const data of components.activityJobs())activity.capture({kind:'component-hash',data,imported:true});
   let activeMutations=0;
-  const runtimeOptions={...createAppRuntimeSources({civitai,comfy,modelHub,modelActions,assetMoves,assetDeletions,promptReferences,promptAi,radioAi,musicAi,videoIdeas,imageRemix,imageEditPromptAssist,imageEditGuidance,studio}),...appRuntime};
+  const runtimeOptions={...createAppRuntimeSources({civitai,comfy,modelHub,modelActions,assetMoves,assetDeletions,promptReferences,promptAi,radioAi,musicAi,voice,videoIdeas,director,imageRemix,imageEditPromptAssist,imageEditGuidance,studio}),...appRuntime};
   const runtimeControl=createAppRuntime({...runtimeOptions,getActiveTasks:async()=>{
     const tasks=await runtimeOptions.getActiveTasks();
+    if(musicVideo.busy())tasks.push({id:'music-video-production',action:'music-video',status:'running',titleEn:'Music video production',titleKo:'뮤직비디오 제작'});
     return activeMutations?[...tasks,{id:'http-mutations',action:'request',status:'running',titleEn:'Saving or preparing a request',titleKo:'저장 또는 요청 준비 중'}]:tasks;
   }});
-  const services=[runtimeControl,executionEnvironments,environmentMigration,activity,settings,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curate,modelActions,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,radioAi,musicAi,videoIdeas,imageRemix,promptAi,prompts,composerWorks];
+  let operationTools;
+  const mcpOperations=await start('mcpOperations',createMcpOperations,{directory:resolve(dataDir,'mcp-operations'),getTools:()=>{
+    if(!operationTools){const address=server.address();if(!address||typeof address!=='object')throw failure(503,'Start the local application first.');
+      operationTools=attachOperationReviews(createAwiwTools(createAwiwHttpClient({url:'http://127.0.0.1:'+address.port,maxResponseBytes:4_000_000}),{profile:'partner',capabilities:['app-use']}),{modelHub,civitai,studio});}
+    return operationTools;
+  }});
+  const services=[runtimeControl,mcpOperations,executionEnvironments,environmentMigration,activity,settings,remoteAiConnections,aiConnections,mcpAssets,mcpComposers,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,director,imageRemix,promptAi,prompts,composerWorks];
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,
     isForegroundBusy:()=>library.isForegroundBusy()||
@@ -264,7 +381,11 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     isSourcePaused:id=>civitai.sourceSync.list().some(source=>source.id===id&&source.civitaiSync.status==='paused'),
   });
   const modelQueries=createModelQueries({library,civitai,hashEnrichment,assetProvenance});
+  const modelAssetCatalog=await start('modelAssetCatalog',createModelAssetCatalog,{library,modelQueries,getVoicePackages:()=>voiceModelAssets.list(),getLocalAiPackages:()=>promptAi.runtime.assetInventory?.()||{items:[],sources:[]}});
   const server=createServer((request,response)=>httpLifecycle.track(request,response,async signal=>{
+    // Presentation preference travels beside canonical API payloads so MCP
+    // validators and remote submission identities keep their original URLs.
+    request.civitaiVisitDomain=()=>civitai.settings().preferredDomain;
     let activeMutation=false;
     try{
       if(lifecycle.closing)throw failure(503,'The local server is shutting down.');
@@ -286,8 +407,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         // unrelated API requests; field limits still apply in the service.
         // Settings owners bound characters; routing and escaped credentials
         // need separate byte caps for their full Unicode/JSON representation.
-        const maxBytes=/^\/api\/composer\/works\/(image|music|radio)$/.test(pathname)?32*1024*1024+4096:pathname==='/api/settings/downloads'?256*1024:pathname==='/api/settings/civitai'?32*1024:['/api/music/ai/runs','/api/radio/ai/runs'].includes(pathname)?256*1024:/^\/api\/comfy\/environments\/[^/]+\/video\/audio\/sources$/.test(pathname)?VIDEO_AUDIO_UPLOAD_JSON_LIMIT:/^\/api\/comfy\/environments\/[^/]+\/video\/sources$/.test(pathname)?24*1024*1024:/^\/api\/asset-(?:moves|deletions)\//.test(pathname)?256*1024:pathname==='/api/directories/pick'?64*1024:/^\/api\/(model-sources|gallery\/sources)\/batch$/.test(pathname)?4*1024*1024:/^\/api\/civitai\/studio\/drafts\/[^/]+\/attachments$/.test(pathname)?42*1024*1024:/^\/api\/(comfy|prompts|gallery|civitai)(\/|$)/.test(pathname)?16*1024*1024:8192;
-        const body=mutation?await readJson(request,['/api/video/ideas/runs','/api/video/ideas/revisions'].includes(pathname)?128*1024:maxBytes):null;
+        const maxBytes=pathname==='/api/composer/works/music/mcp/work'?256*1024:pathname==='/api/voice/sources'?VIDEO_AUDIO_UPLOAD_JSON_LIMIT:(pathname.startsWith('/api/voice/')||pathname.startsWith('/api/mcp-composers/'))?256*1024:pathname.startsWith('/api/image-postprocessing/')?POSTPROCESS_JSON_LIMIT:/^\/api\/composer\/works\/(image|music|radio|voice)$/.test(pathname)?32*1024*1024+4096:pathname==='/api/settings/downloads'?256*1024:pathname==='/api/settings/civitai'?32*1024:['/api/music/ai/runs','/api/radio/ai/runs'].includes(pathname)?256*1024:/^\/api\/comfy\/environments\/[^/]+\/video\/audio\/sources$/.test(pathname)?VIDEO_AUDIO_UPLOAD_JSON_LIMIT:/^\/api\/comfy\/environments\/[^/]+\/video\/sources$/.test(pathname)?24*1024*1024:/^\/api\/asset-(?:moves|deletions)\//.test(pathname)?256*1024:pathname==='/api/directories/pick'?64*1024:/^\/api\/(model-sources|gallery\/sources)\/batch$/.test(pathname)?4*1024*1024:/^\/api\/civitai\/studio\/drafts\/[^/]+\/attachments$/.test(pathname)?42*1024*1024:/^\/api\/(comfy|prompts|gallery|civitai)(\/|$)/.test(pathname)?16*1024*1024:8192;
+        // Native edit carries a bounded PNG mask; other MCP requests keep the
+        // smaller JSON limit and their own field validation.
+        const body=mutation?await readJson(request,pathname==='/api/mcp-composers/image-edit-native/generate'?3*1024*1024:pathname.startsWith('/api/mcp/operations')?300*1024:(pathname.startsWith('/api/director/')||pathname.startsWith('/api/music-video/'))?1024*1024:['/api/video/ideas/runs','/api/video/ideas/revisions','/api/video/ideas/prompts'].includes(pathname)?128*1024:maxBytes):null;
         signal.throwIfAborted();
         if(mutation&&pathname.startsWith('/api/gallery/sources'))await library.yieldBackgroundHashes();
         // Read a small before-change snapshot only for changes recorded here.
@@ -305,7 +428,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           }else if(/^\/api\/gallery\/sources\/[^/]+\/watch$/.test(pathname)){
             activityContext.target=gallery.listSources().find(s=>s.id===pathname.split('/')[4]);
             if(activityContext.target)activityContext.previous={enabled:activityContext.target.watchEnabled};
-          }else if(/^\/api\/gallery\/images\/[^/]+\/(favorite|collections)$/.test(pathname)){
+          }else if(/^\/api\/gallery\/images\/[^/]+\/(favorite|collections|record)$/.test(pathname)){
             activityContext.target=gallery.activityTarget?.('image',pathname.split('/')[4]);
             activityContext.previous=activityContext.target;
           }else if(/^\/api\/gallery\/collections\/[^/]+$/.test(pathname)&&method==='DELETE'){
@@ -322,6 +445,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
             response.once('close',()=>{if(!response.writableFinished)result.abandonResponse?.();});
           }
           if(result.file)await serveHandle(request,response,result.file);
+          else if(Buffer.isBuffer(result.buffer)&&pathname.startsWith('/api/image-postprocessing/')){response.writeHead(200,{...securityHeaders,'Content-Type':result.mime,'Content-Length':result.buffer.length});response.end(method==='HEAD'?undefined:result.buffer);}
           else if(Buffer.isBuffer(result.buffer))servePreview(request,response,result,securityHeaders);
           else send(request,response,result.status||200,result.data??{});
           return;
@@ -355,7 +479,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           send(request,response,200,await registerSourceBatch(body.paths,{register:folder=>library.addSource(folder,{autoSync:body.autoSync===true}),scan:library.scanSource}));return;
         }
         if(pathname==='/api/model-sources'){
-          if(method==='GET'){send(request,response,200,{items:library.listSources({scope:url.searchParams.get('scope')||'all'}).map(civitai.decorateSource)});return;}
+          if(method==='GET'){send(request,response,200,{items:library.listSources({scope:url.searchParams.get('scope')||'all',domain:url.searchParams.get('domain')||'all'}).map(civitai.decorateSource)});return;}
           if(method==='POST'){
             if(typeof body.path!=='string'||body.path.length>32768)throw failure(400,'Enter the full folder path.');
             if(body.autoSync!==undefined&&typeof body.autoSync!=='boolean')throw failure(400,'Automatic Civitai sync must be a boolean.');
@@ -365,15 +489,41 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         }
         const source=pathname.match(/^\/api\/model-sources\/([^/]+)(\/scan|\/pause|\/resume)?$/);
         if(source){
-          if(source[2]&&method==='POST'){const run=source[2]==='/pause'?library.pauseScan:source[2]==='/resume'?library.resumeScan:library.scanSource;send(request,response,202,await run(source[1]));return;}
+          if(source[2]&&method==='POST'){
+            if(source[2]==='/scan'){
+              if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>key!=='paths')||body.paths!==undefined&&(!Array.isArray(body.paths)||!body.paths.length||body.paths.length>2048||body.paths.some(value=>typeof value!=='string')))throw failure(400,'Provide up to 2048 model paths inside this registered folder.');
+              send(request,response,202,await library.scanSource(source[1],{paths:body.paths??null}));return;
+            }
+            const run=source[2]==='/pause'?library.pauseScan:library.resumeScan;send(request,response,202,await run(source[1]));return;
+          }
           if(!source[2]&&method==='DELETE'){modelActions.assertSourceRemovable(source[1]);await library.removeSource(source[1]);modelActions.sourceRemoved(source[1]);send(request,response,200,{removed:true});return;}
           throw failure(405,'Method not allowed');
+        }
+        if(pathname==='/api/model-assets/sources'){
+          if(method!=='GET')throw failure(405,'Method not allowed');
+          const data=await modelAssetCatalog.sources({scope:url.searchParams.get('scope')||'all',purpose:url.searchParams.get('purpose')||'all'});
+          send(request,response,200,{...data,items:data.items.map(source=>source.managed?source:civitai.decorateSource(source))});return;
+        }
+        if(pathname==='/api/model-assets'){
+          if(method!=='GET')throw failure(405,'Method not allowed');
+          const query=Object.fromEntries(['q','group','sourceId','folder','status','base','family','metadata','sort','scope','componentKind','purpose','view','offset','limit'].map(key=>[key,url.searchParams.get(key)??undefined]).filter(([,v])=>v!==undefined));
+          send(request,response,200,await modelAssetCatalog.list(query));return;
+        }
+        const modelAsset=pathname.match(/^\/api\/model-assets\/([^/]+)$/);
+        if(modelAsset){
+          if(method!=='GET')throw failure(405,'Method not allowed');
+          let id;try{id=decodeURIComponent(modelAsset[1]);}catch{throw failure(400,'Invalid model asset ID.');}
+          send(request,response,200,await modelAssetCatalog.read(id));return;
         }
         if(pathname==='/api/models/hash-enrichment'&&method==='GET'){
           send(request,response,200,hashEnrichment.getStatus());return;
         }
+        if(pathname==='/api/models/voice'){
+          if(method!=='GET')throw failure(405,'Method not allowed');
+          send(request,response,200,await voiceModelAssets.list());return;
+        }
         if(pathname==='/api/models'&&method==='GET'){
-          const query=Object.fromEntries(['q','group','sourceId','folder','status','base','family','metadata','sort','scope','componentKind','view','offset','limit'].map(key=>[key,url.searchParams.get(key)??undefined]).filter(([,v])=>v!==undefined));
+          const query=Object.fromEntries(['q','group','sourceId','folder','status','base','family','metadata','sort','scope','componentKind','domain','view','offset','limit'].map(key=>[key,url.searchParams.get(key)??undefined]).filter(([,v])=>v!==undefined));
           send(request,response,200,modelQueries.list(query));return;
         }
         const relatedImages=pathname.match(/^\/api\/models\/([^/]+)\/related-images$/);
@@ -419,6 +569,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       if(code===500)console.error('AWIW request failed:',error.message);
       const detail={message:shutdownAbort?'The local server is shutting down.':code===500?'The request failed. Check the local server.':error.message};
       if(code!==500&&typeof error.code==='string')detail.code=error.code;
+      if(code!==500&&typeof error.messageCode==='string'){
+        detail.messageCode=error.messageCode;
+        if(error.messageValues&&typeof error.messageValues==='object'&&!Array.isArray(error.messageValues))detail.messageValues=error.messageValues;
+      }
       if(error.committed===true)detail.committed=true;
       if(code!==500&&typeof error.sourceUrl==='string'&&/^https:\/\/huggingface\.co\//.test(error.sourceUrl))detail.sourceUrl=error.sourceUrl;
       send(request,response,code,{error:detail});
@@ -438,7 +592,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   server.requestTimeout=30000;
   server.headersTimeout=15000;
   library.reconcileSources?.();
-  return {server,activity,settings,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,prompts,promptAi,imageEditPromptAssist,imageEditGuidance,promptReferences,musicAi,radioAi,videoIdeas,imageRemix,studio,modelActions,assetDeletions,assetMoves,assetProvenance,updates,curate,hashEnrichment,close:()=>lifecycle.close()};
+  return {server,activity,settings,aiConnections,remoteAiConnections,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,prompts,promptAi,imageEditPromptAssist,imageEditGuidance,promptReferences,musicAi,radioAi,voice,videoIdeas,musicVideo,director,imageRemix,studio,modelActions,assetDeletions,assetMoves,assetProvenance,updates,curate,hashEnrichment,close:()=>lifecycle.close()};
   } catch(error) { return lifecycle.rollback(error); }
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
@@ -451,6 +605,8 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
     process.exitCode=1;
   });
   app.server.listen(port,'127.0.0.1',()=>{console.log('AWIW WEB: http://127.0.0.1:'+app.server.address().port);console.log('Models: local SQLite library. Press Ctrl+C to stop.');
+    void app.aiConnections?.restore?.().catch(()=>console.error('Saved ChatGPT connection could not be restored. Check AI connections in Settings.'));
+    void app.remoteAiConnections?.restore?.().catch(()=>console.error('Saved external AI connection could not be restored. Check AI connections in Settings.'));
     if(process.env.AWIW_PREPARE_BUILTIN!=='0')void app.comfy.prepareDefault().then(async()=>{await app.executionEnvironments.refresh();}).catch(error=>console.error('Built-in runtime preparation: '+error.message));
   });
   let closing=false;

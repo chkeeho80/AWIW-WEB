@@ -2,6 +2,7 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('components', {
   en: {
+    studioKicker: 'ASSETS / COMPONENTS', studioTitle: 'Component library', studioDescription: 'The supporting files behind your models and workflows.',
     title: 'Components', intro: 'Supporting model files for your workflows, together in one library.',
     typesHint: 'VAE · CLIP / T5 / Qwen text encoders · CLIP Vision · ControlNet · model patches · upscalers · embeddings · adapters',
     folders: 'Manage folders', refresh: 'Refresh list', loading: 'Loading components…', retry: 'Try again',
@@ -13,7 +14,8 @@ registerMessages('components', {
     inspectorTitle: 'File details', selectHelp: 'Select a component to see its location, fingerprint and file actions.', selectComponent: 'Select {name}',
     hideInspector: 'Hide file details', showInspector: 'Show file details', resizeInspector: 'Resize file details',
     availability: 'Availability', availableFile: 'Available', unverifiedFile: 'Not checked', filePath: 'File path', fingerprintTitle: 'SHA256 fingerprint',
-    openDetailsShort: 'Open full details', cachedFingerprint: 'Last recorded fingerprint',
+    openDetailsShort: 'Open full details', cachedFingerprint: 'Last recorded fingerprint', removeRecord: 'Remove missing record…',
+    selectItems: 'Select', doneSelecting: 'Done', selectedCount: '{count} selected', selectLoaded: 'Select loaded', clearSelection: 'Clear selection', removeRecords: 'Remove missing records…', missingSelectionHelp: 'Select only missing files to remove their library records.',
     hashCachedHelp: 'This fingerprint was saved earlier. Check file access before using it to identify the current file. A local hash alone does not verify an official release.',
     name: 'Name', size: 'Size', location: 'Location', identity: 'Hash / identity', actions: 'Actions',
     indexed: 'Indexed', found: 'File found', missing: 'File missing', unavailable: 'Availability not checked',
@@ -41,8 +43,9 @@ registerMessages('components', {
     'kind.vae': 'VAE', 'kind.text-encoder': 'Text encoder', 'kind.clip-vision': 'CLIP Vision', 'kind.controlnet': 'ControlNet', 'kind.model-patch': 'Model Patch', 'kind.upscaler': 'Upscaler', 'kind.embedding': 'Embedding', 'kind.adapter': 'Adapter',
   },
   ko: {
+    studioKicker: '자산 / 보조 모델', studioTitle: '보조 모델 라이브러리', studioDescription: '모델과 워크플로에 필요한 보조 파일을 살펴보세요.',
     hideInspector: '파일 정보 접기', showInspector: '파일 정보 펼치기', resizeInspector: '파일 정보 너비 조절',
-    title: 'Components', intro: '워크플로에 필요한 보조 모델 파일을 한곳에서 관리해요.',
+    title: '보조 모델', intro: '워크플로에 필요한 보조 모델 파일을 한곳에서 관리해요.',
     typesHint: 'VAE · CLIP / T5 / Qwen 텍스트 인코더 · CLIP Vision · ControlNet · 모델 패치 · 업스케일러 · 임베딩 · 어댑터',
     folders: '폴더 관리', refresh: '목록 새로고침', loading: '구성 파일 불러오는 중…', retry: '다시 시도',
     search: '파일 이름 또는 하위 폴더 검색', kind: '종류', allKinds: '모든 종류', allFolders: '모든 등록 폴더',
@@ -52,7 +55,8 @@ registerMessages('components', {
     hashShortReady: '해시 준비됨', hashShortPending: '해시 대기', hashShortActive: '해시 계산 중…', hashShortError: '해시 확인 필요',
     inspectorTitle: '파일 정보', selectHelp: '구성 파일을 선택하면 저장 위치와 해시, 파일 관리 기능을 볼 수 있어요.', selectComponent: '{name} 선택',
     availability: '파일 확인', availableFile: '파일 있음', unverifiedFile: '확인 전', filePath: '파일 경로', fingerprintTitle: 'SHA256 파일 지문',
-    openDetailsShort: '전체 상세 보기', cachedFingerprint: '마지막으로 기록한 해시',
+    openDetailsShort: '전체 상세 보기', cachedFingerprint: '마지막으로 기록한 해시', removeRecord: '없는 파일 기록 삭제…',
+    selectItems: '선택', doneSelecting: '완료', selectedCount: '{count}개 선택', selectLoaded: '불러온 항목 선택', clearSelection: '선택 해제', removeRecords: '없는 파일의 기록 삭제…', missingSelectionHelp: '파일이 없는 항목만 선택하면 자산 기록을 삭제할 수 있습니다.',
     hashCachedHelp: '이전에 저장한 해시예요. 현재 파일을 식별하려면 파일 접근 상태를 먼저 확인해야 해요. 해시만으로 공식 배포 파일과 일치한다고 확인되지는 않아요.',
     name: '이름', size: '용량', location: '위치', identity: '해시 / 파일 확인', actions: '작업',
     indexed: '색인에 등록됨', found: '파일 발견', missing: '파일 없음', unavailable: '파일 존재 확인 전',

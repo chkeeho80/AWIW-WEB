@@ -1,3 +1,6 @@
+import { expandAutogrowInputs } from './comfy-autogrow-inputs.mjs';
+import { patchWirelessInputs, AWIW_WIRELESS_RULES } from '../resources/awiw-comfy-nodes/web/_awiw_core/wireless_autolink.js';
+
 const fail = message => Object.assign(new Error(message), { statusCode: 400 });
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 
@@ -36,6 +39,13 @@ export function normalizeWorkflow(value, schemas = {}) {
       const input = node.inputs?.find(input => input.name === name);
       if (!spec) continue;
       const [type, options = {}] = spec;
+      if (type === 'COMFY_AUTOGROW_V3') {
+        let expanded;
+        try { expanded = expandAutogrowInputs(name, spec, (node.inputs ?? []).filter(input => input.link != null).map(input => input.name)); }
+        catch (error) { throw fail(`Node ${node.id}: ${error.message}`); }
+        readControls(expanded.map(([inputName, inputSpec]) => [inputName, inputSpec]));
+        continue;
+      }
       if (type === 'COMFY_DYNAMICCOMBO_V3') {
         const selected = widgets[widgetIndex];
         const option = options.options?.find(option => option.key === selected);
@@ -62,6 +72,16 @@ export function normalizeWorkflow(value, schemas = {}) {
     readControls(order.map(name => [name, definitions[name]]));
     if (widgetIndex !== widgets.length) throw fail(`Node ${node.id} (${node.type}) has unsupported custom controls. No execution was submitted.`);
     prompt[String(node.id)] = { class_type: node.type, inputs, _meta: { title: node.title || schema.display_name || node.type } };
+  }
+  // AWIW's editable canvas deliberately omits its wireless execution edges.
+  // Resolve them with the same provider selections as the native queue path;
+  // explicit/core wires and the original UI graph remain unchanged.
+  patchWirelessInputs({ output: prompt, workflow: value });
+  for(const [id,node]of Object.entries(prompt))for(const name of Object.keys(schemas[node.class_type]?.input?.required||{})){
+    // A missing saved AWIW source must not turn a formerly connected input
+    // into an incomplete API prompt. Other native/custom schema behavior stays
+    // with the established normalizer and native validation path.
+    if(Object.hasOwn(AWIW_WIRELESS_RULES[node.class_type]||{},name)&&node.inputs[name]===undefined)throw fail(`Node ${id}: required input ${name} has no source or saved wireless provider.`);
   }
   return { prompt: validatePrompt(prompt), graph: value };
 }

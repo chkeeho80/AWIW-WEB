@@ -76,7 +76,7 @@ export function createLibraryQueries({ db, dataDir, ensureOpen, toModel }) {
       ${civitaiFamilyBaseSql()} AS civitai_family_base ${modelsFromSql()} WHERE m.id = ?`).get(id);
   }
 
-  function listModels({ q = '', group = 'all', sourceId = 'all', folder = '', status = 'all', base = 'all', family = 'all', metadata = 'all', sort = 'recent', scope = 'all', componentKind = 'all', offset = 0, limit = 60, view = 'full' } = {}) {
+  function listModels({ q = '', group = 'all', sourceId = 'all', folder = '', status = 'all', base = 'all', family = 'all', metadata = 'all', sort = 'recent', scope = 'all', componentKind = 'all', domain = 'all', offset = 0, limit = 60, view = 'full' } = {}) {
     ensureOpen();
     if (![q, group, sourceId, folder, status, base, family, metadata, sort].every(value => typeof value === 'string')) {
       throw error(400, 'Model filters must be strings.');
@@ -95,6 +95,7 @@ export function createLibraryQueries({ db, dataDir, ensureOpen, toModel }) {
     }
     if (!['all', 'synced', 'missing'].includes(metadata)) throw error(400, 'Unknown model metadata filter.');
     if (!['full', 'summary'].includes(view)) throw error(400, 'Unknown model view.');
+    if (!['all', 'visual', 'voice'].includes(domain)) throw error(400, 'Unknown model domain.');
     if (!['all', 'models', 'components'].includes(scope) || !['all', ...COMPONENT_KINDS.map(([id]) => id)].includes(componentKind)) {
       throw error(400, 'Unknown component scope or kind.');
     }
@@ -111,13 +112,18 @@ export function createLibraryQueries({ db, dataDir, ensureOpen, toModel }) {
     // Folder navigation describes the whole asset scope, not the current
     // search, source selection or page. Intermediate folders aggregate these
     // direct file counts in the UI without enumerating the filesystem.
-    const folderScope = scope === 'models' ? " WHERE component_kind=''" : scope === 'components' ? " WHERE component_kind<>''" : '';
+    const folderClauses = [];
+    if (scope === 'models') folderClauses.push("component_kind=''");
+    if (scope === 'components') folderClauses.push("component_kind<>''");
+    if (domain !== 'all') folderClauses.push('domain=?');
+    const folderScope = folderClauses.length ? ' WHERE ' + folderClauses.join(' AND ') : '';
     const folders = db.prepare(`SELECT source_id AS sourceId,folder,COUNT(*) AS count,
       MAX(NULLIF(modified_at,'')) AS latestModified,MIN(NULLIF(modified_at,'')) AS oldestModified
-      FROM models${folderScope} GROUP BY source_id,folder ORDER BY source_id,folder COLLATE NOCASE`).all().map(row => ({ ...row }));
+      FROM models${folderScope} GROUP BY source_id,folder ORDER BY source_id,folder COLLATE NOCASE`).all(...(domain === 'all' ? [] : [domain])).map(row => ({ ...row }));
     const clauses = [], params = [], effectiveFamily = modelFamilySql();
     if (scope === 'models') clauses.push("m.component_kind=''");
     if (scope === 'components') clauses.push("m.component_kind<>''");
+    if (domain !== 'all') { clauses.push('m.domain=?'); params.push(domain); }
     if (sourceId !== 'all') { clauses.push('m.source_id=?'); params.push(sourceId); }
     if (folder) {
       const prefix = folder + path.sep, collation = process.platform === 'win32' ? ' COLLATE NOCASE' : '';
@@ -268,6 +274,21 @@ export function createLibraryQueries({ db, dataDir, ensureOpen, toModel }) {
     }));
   }
 
+  // Narrow by loader-provided basenames, then return cached summary evidence.
+  // The consumer must resolve the exact configured path and recheck signature;
+  // a matching name itself never establishes purpose or model identity.
+  function findModelPurposeCandidates({ names = [] } = {}) {
+    ensureOpen();
+    if (!Array.isArray(names) || names.length > 2048) throw error(400, 'Provide up to 2048 model names.');
+    const files=[...new Set(names.filter(value=>typeof value==='string'&&value&&!/[\x00-\x1f\x7f]/.test(value)).map(value=>value.split(/[\\/]/).at(-1)).filter(Boolean))];
+    if (!files.length) return [];
+    const rows=db.prepare(`SELECT ${modelSummaryColumns}, s.path AS source_path, s.status AS source_status,
+      ${civitaiFamilyBaseSql()} AS civitai_family_base ${modelsFromSql()}
+      WHERE m.availability='available' AND s.status IN ('ready','scanning','paused')
+      AND m.file COLLATE NOCASE IN (${files.map(()=>'?').join(',')}) ORDER BY m.id LIMIT 2048`).all(...files);
+    return rows.map(row=>({...modelSummary(toModel(row)),signature:row.signature,sha256:row.hash_status==='ready'?row.hash:''}));
+  }
+
   return {
     attachCivitaiMetadata,
     attachProvenanceMetadata,
@@ -276,6 +297,6 @@ export function createLibraryQueries({ db, dataDir, ensureOpen, toModel }) {
     listModels,
     listResourceModels,
     findModelsBySha256,
-    findModelIdentityCandidates,
+    findModelIdentityCandidates, findModelPurposeCandidates,
   };
 }

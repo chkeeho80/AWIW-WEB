@@ -1,0 +1,36 @@
+.app-header .global-task-status{
+  display:flex;align-items:center;gap:9px;width:276px;max-width:32vw;height:42px;padding:5px 9px;
+  border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);text-align:left;cursor:pointer;
+}
+.app-header .global-task-status[hidden]{display:none}
+/* Some workspaces keep their own navigation strip from shrinking. In the
+   shared header it must scroll inside the space left by the working status. */
+.app-header:has(.global-task-status:not([hidden])) #section-navigation{flex:1 1 0%;min-width:0}
+.global-task-status:hover{background:var(--accent-soft);border-color:var(--accent)}
+.global-task-status:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.global-task-dot{flex:0 0 6px;width:6px;height:6px;background:var(--accent);border-radius:50%}
+.global-task-status[data-state="stale"] .global-task-dot{background:var(--warning,#c68a3b)}
+.global-task-status[data-state="queued"] .global-task-dot{background:var(--muted)}
+.global-task-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:2px}
+.global-task-heading,.global-task-detail{display:flex;align-items:center;justify-content:space-between;gap:8px;line-height:13px}
+.global-task-heading{font-size:11px;font-weight:600}
+.global-task-detail{font-size:10px;color:var(--muted)}
+.global-task-heading [data-work-title],.global-task-detail [data-work-phase]{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.global-task-heading [data-work-count],.global-task-detail [data-work-value]{flex:0 0 auto;font-variant-numeric:tabular-nums}
+.global-task-heading [data-work-count]{color:var(--accent)}
+.global-task-track{position:relative;display:block;height:3px;margin-top:1px;overflow:hidden;border-radius:3px;background:var(--line)}
+.global-task-track [data-work-fill]{display:block;height:100%;background:var(--accent);border-radius:inherit}
+.global-task-track[data-mode="indeterminate"] [data-work-fill]{width:30%;animation:global-task-travel 1.6s ease-in-out infinite}
+.global-task-track[data-mode="waiting"] [data-work-fill]{width:18%;opacity:.45}
+.global-task-chevron{flex:0 0 auto;color:var(--muted);font-size:18px;line-height:1}
+.global-task-announcement{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
+@keyframes global-task-travel{0%,100%{transform:translateX(-100%)}50%{transform:translateX(330%)}}
+html[data-motion="reduced"] .global-task-track [data-work-fill],body.reduce-motion .global-task-track [data-work-fill]{animation:none}
+@media(prefers-reduced-motion:reduce){.global-task-track [data-work-fill]{animation:none}}
+@media(max-width:1100px){.app-header .global-task-status{width:226px;max-width:29vw}}
+@media(max-width:720px){
+  .app-header .global-task-status{width:136px;max-width:31vw;height:38px;padding:4px 6px;gap:5px;border-radius:6px}
+  .global-task-dot,.global-task-chevron{display:none}
+  .global-task-heading,.global-task-detail{gap:4px}
+  .global-task-heading{font-size:10px}.global-task-detail{font-size:9px}
+}

@@ -1,14 +1,16 @@
 import { mkdir, readFile, writeFile, rename, lstat, realpath } from 'node:fs/promises';
 import { resolve, join, dirname, parse, relative, isAbsolute, sep } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { createComfyManagedProvision, MANAGED_COMFY_PROFILE } from './comfy-managed-provision.mjs';
 import { resolveManagedComfyRelease, managedFallbackSelection, validateManagedSoftware } from './comfy-managed-release.mjs';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
+import { MANAGED_SAGE_REVISION } from './comfy-managed-sage.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const active = job => ['queued', 'running'].includes(job.status);
 const retryable = job => ['failed', 'canceled', 'interrupted'].includes(job.status);
+const acceleratorActive = job => job.status === 'complete' && ['queued', 'running'].includes(job.accelerators?.status);
 const key = value => process.platform === 'win32' ? value.toLowerCase() : value;
 const ids = ['tools', 'source', 'python', 'dependencies', 'nodes', 'verify', 'register', 'start'];
 const snapshot = value => structuredClone(value);
@@ -34,12 +36,16 @@ export async function managedInstallPath(value) {
 
 export async function createComfyManagedSetup({ dir, appRoot, systemInspector, pack, getEnvironments = () => [],
   getManagedModelPaths = null,
+  prepareAccelerators = async () => ({}),
+  acceleratorRetryDelayMs = 30_000,
   registerLocal, startRuntime, stopRuntime = async () => {}, onActivity = () => {}, platform = process.platform, arch = process.arch,
   provision = createComfyManagedProvision({ pack }), resolveRelease = null, now = Date.now, createStateStore = createAtomicStateStore } = {}) {
   const path = join(dir, 'managed-setup.json');
   let stored;
   try { stored = JSON.parse(await readFile(path, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; stored = { jobs: [] }; }
   const jobs = stored.jobs || [], reviews = new Map(), tasks = new Set(), controllers = new Map(), releaseControllers = new Set();
+  const acceleratorTimers = new Map();
+  const stages = provision.accelerators ? [...ids.slice(0, 5), 'accelerators', ...ids.slice(5)] : ids;
   // Test/custom provisioners can remain offline. The product provisioner
   // resolves latest official stable only on explicit installation admission.
   const selectRelease = resolveRelease || (provision.prepareFallback
@@ -51,6 +57,11 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
   const persist = () => store.save({ jobs: snapshot(jobs) });
   for (const job of jobs) if (active(job)) {
     job.status = 'interrupted'; job.error = 'Installation was interrupted. Resume it to check the saved files and continue.';
+    delete job.pid;
+  }
+  for (const job of jobs) if (acceleratorActive(job)) {
+    job.accelerators.status = 'interrupted';
+    job.accelerators.error = 'Accelerator preparation was interrupted and will resume.';
     delete job.pid;
   }
   if (jobs.length) await persist();
@@ -69,6 +80,9 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     if (record.software && JSON.stringify(record.software) !== JSON.stringify(job.software || MANAGED_COMFY_PROFILE))
       throw fail(409, 'The owned installation release selection changed.');
     for (const child of ['tools', 'ComfyUI', 'downloads', 'source-stage']) await managedInstallPath(join(job.target, child));
+    if (key(job.root) !== key(join(job.target, 'ComfyUI')) || key(job.python) !== key(join(job.root, 'venv', 'Scripts', 'python.exe')))
+      throw fail(409, 'The managed Python installation identity changed.');
+    await managedInstallPath(dirname(job.python));
     return record;
   };
   const registeredEnvironment = (job, record, recover = false) => {
@@ -108,7 +122,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
       profile: job.profile, python: job.python, software: job.software || MANAGED_COMFY_PROFILE, release: job.release || null,
       compatibility: job.compatibility || null, packageManifest: job.packageManifest || null, retainedCandidates: job.retainedCandidates || [], environmentId: job.environmentId || null,
       status: job.status, updatedAt: new Date(now()).toISOString(), installedNodes: job.installedNodes || null,
-      modelPathsDigest: job.modelPathsDigest || null };
+      modelPathsDigest: job.modelPathsDigest || null, accelerators: job.accelerators || null };
     const file = join(job.target, ownershipFile);
     await writeFile(file + '.tmp', JSON.stringify(record, null, 2)); await rename(file + '.tmp', file);
   };
@@ -132,7 +146,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
       policy: { builtinRequired: true, externalOptional: true, release: 'latest-official-stable-with-verified-fallback', modelsIncluded: false },
       builtin: { status: !supported ? 'unsupported' : !builtinJob ? 'not-prepared' : builtinJob.status === 'complete' && !builtinEnvironment ? 'registration-missing' : builtinJob.status,
         environmentId: builtinEnvironment?.id || null, jobId: builtinJob?.id || null, required: true,
-        compatibility: builtinJob?.compatibility || null },
+        compatibility: builtinJob?.compatibility || null, accelerators: builtinJob?.accelerators || null },
       comfyVersion: MANAGED_COMFY_PROFILE.comfyVersion, pythonVersion: MANAGED_COMFY_PROFILE.pythonVersion,
       system, jobs: jobs.slice(-20).reverse().map(publicJob) };
   }
@@ -140,7 +154,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     available();
     if (!supported) throw fail(400, 'Automatic installation currently supports Windows x64.');
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail(400, 'Provide installation settings.');
-    if (admitting || jobs.some(active)) throw fail(409, 'An installation is already running.');
+    if (admitting || jobs.some(job => active(job) || acceleratorActive(job))) throw fail(409, 'An installation is already running.');
     const prior = body.resumeJobId ? find(body.resumeJobId) : null;
     if (prior && !retryable(prior)) throw fail(409, 'Only an interrupted or failed installation can be resumed.');
     const target = await managedInstallPath(prior?.target || body.target);
@@ -168,7 +182,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     validateManagedSoftware(selection.software, MANAGED_COMFY_PROFILE);
     const result = { reviewId: randomUUID(), target, root, python: join(root, 'venv', 'Scripts', 'python.exe'), name, port, profile,
       outputDirectory: managedComfyPaths(appRoot).outputDirectory,
-      comfyVersion: selection.software.comfyVersion, software: selection.software, release: selection.release, steps: ids.map(id => ({ id, label: id })),
+      comfyVersion: selection.software.comfyVersion, software: selection.software, release: selection.release, steps: stages.map(id => ({ id, label: id })),
       expiresAt: now() + 10 * 60_000, ...(prior ? { resumeJobId: prior.id } : {}) };
     reviews.set(result.reviewId, result);
     for (const [id, value] of reviews) if (value.expiresAt < now()) reviews.delete(id);
@@ -194,8 +208,8 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
           target: job.target, root: job.root, profile: job.profile, software: job.software || MANAGED_COMFY_PROFILE }), { flag: 'wx' });
       }
       job.status = 'running'; await persist();
-      for (let index = 0; index < ids.length; index++) {
-        const id = ids[index];
+      for (let index = 0; index < stages.length; index++) {
+        const id = stages[index];
         await control.guard();
         job.stage = id; const step = job.steps.find(item => item.id === id); step.status = 'running'; await persist();
         try {
@@ -212,10 +226,18 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
             await writeReceipt(job); await persist();
           }
         } else if (id === 'start') {
-          await startRuntime(job.environmentId, job.profile);
+          await startRuntime(job.environmentId, job.profile, { accelerators: job.accelerators });
           await provision.ready(job, control);
         } else {
-          const result = await provision[id](job, control);
+          let result;
+          try { result = await provision[id](job, control); }
+          catch (error) {
+            if (id !== 'accelerators' || controller.signal.aborted) throw error;
+            result = { revision: MANAGED_SAGE_REVISION, status: 'failed', error: error.message, checkedAt: new Date(now()).toISOString() };
+            append(`Optional SageAttention setup: ${error.message}\n`);
+            await control.guard();
+          }
+          if (id === 'accelerators') job.accelerators = result;
           if (id === 'nodes') {
             job.installedNodes = result;
             if (getManagedModelPaths) {
@@ -239,7 +261,9 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
           }
           throw error;
         }
-        step.status = 'complete'; await writeReceipt(job); await persist();
+        step.status = id === 'accelerators' && job.accelerators?.status === 'failed' ? 'failed'
+          : id === 'accelerators' && job.accelerators?.status === 'unsupported' ? 'skipped' : 'complete';
+        await writeReceipt(job); await persist();
       }
       job.status = 'complete'; job.finishedAt = new Date(now()).toISOString(); job.error = '';
       if (job.release) job.release.compatibility = job.compatibility?.status === 'ready' ? 'api-and-node-schemas-ready' : 'provisioner-check-complete';
@@ -258,7 +282,9 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     available();
     const plan = reviews.get(body?.reviewId);
     if (!plan || plan.expiresAt < now()) throw fail(409, 'Review the installation again before installing.');
-    if (admitting || jobs.some(active)) throw fail(409, 'An installation is already running.');
+    if (body.expectedReviewDigest !== undefined && body.expectedReviewDigest !== createHash('sha256').update(JSON.stringify(plan)).digest('hex'))
+      throw fail(409, 'The managed installation review changed. Review and approve its current target again.');
+    if (admitting || jobs.some(job => active(job) || acceleratorActive(job))) throw fail(409, 'An installation is already running.');
     admitting = true;
     try {
     reviews.delete(plan.reviewId);
@@ -268,7 +294,8 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     available();
     const job = previous || { id: randomUUID(), ownerToken: randomUUID(), target: plan.target, root: plan.root, python: plan.python,
       name: plan.name, port: plan.port, profile: plan.profile,
-      createdAt: new Date(now()).toISOString(), output: '', steps: ids.map(id => ({ id, status: 'pending' })) };
+      createdAt: new Date(now()).toISOString(), output: '', steps: stages.map(id => ({ id, status: 'pending' })) };
+    for (const id of stages) if (!job.steps.some(step => step.id === id)) job.steps.splice(stages.indexOf(id), 0, { id, status: 'pending' });
     if (!previous) { job.software = plan.software; job.release = plan.release; }
     // Verification and the final AWIW-managed runtime use the same node data
     // root. A resumed older job receives the current app-owned location too.
@@ -284,15 +311,98 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
   }
   async function cancel(id) {
     available(); const job = find(id);
-    if (!active(job)) return publicJob(job);
-    if (['register', 'start'].includes(job.stage)) throw fail(409, 'Installation is finishing registration. Wait for it to finish.');
+    if (!active(job) && !acceleratorActive(job)) return publicJob(job);
+    if (!acceleratorActive(job) && ['register', 'start'].includes(job.stage)) throw fail(409, 'Installation is finishing registration. Wait for it to finish.');
     controllers.get(id)?.abort(); return publicJob(job);
   }
-  async function prepareDefault() {
+  function deferAccelerators(job) {
+    if (closed || acceleratorTimers.has(job.id)) return;
+    const timer = setTimeout(() => {
+      acceleratorTimers.delete(job.id);
+      if (!closed) void prepareInstalledAccelerators(job).catch(error => {
+        job.output = (job.output + `Accelerator preparation: ${error.message}\n`).slice(-60_000);
+      });
+    }, acceleratorRetryDelayMs);
+    timer.unref?.(); acceleratorTimers.set(job.id, timer);
+  }
+  async function runInstalledAccelerators(job, controller) {
+    const append = text => { job.output = (job.output + text).slice(-60_000); };
+    const control = { signal: controller.signal, append,
+      guard: async () => { controller.signal.throwIfAborted(); await owned(job); },
+      setPid: pid => { if (pid) job.pid = pid; else delete job.pid; } };
+    let restoreRuntime = Boolean(job.accelerators.restoreRuntime);
+    let restoreLaunch = job.accelerators.restoreLaunch;
+    try {
+      await control.guard();
+      registeredEnvironment(job, await owned(job));
+      const preparation = await prepareAccelerators(job.environmentId);
+      await control.guard();
+      if (preparation.deferred) {
+        job.accelerators = { ...job.accelerators, status: 'deferred', reason: preparation.reason || 'The environment is in use.' };
+        await writeReceipt(job); await persist(); deferAccelerators(job); return;
+      }
+      restoreRuntime ||= Boolean(preparation.restoreRuntime);
+      restoreLaunch ||= preparation.restoreLaunch;
+      job.accelerators = { ...job.accelerators, status: 'running', restoreRuntime, ...(restoreLaunch ? { restoreLaunch } : {}) };
+      await writeReceipt(job); await persist();
+      if (preparation.restoreRuntime) await stopRuntime(job.environmentId);
+      await control.guard();
+      job.accelerators = { ...await provision.accelerators(job, control), restoreRuntime, ...(restoreLaunch ? { restoreLaunch } : {}) };
+      await control.guard(); await writeReceipt(job); await persist();
+      if (restoreRuntime && !closed) {
+        try { await startRuntime(job.environmentId, job.profile, { accelerators: job.accelerators, restoreLaunch }); }
+        catch (error) { job.accelerators.runtimeError = error.message; append(`Runtime restart: ${error.message}\n`); }
+        job.accelerators.restoreRuntime = false;
+        delete job.accelerators.restoreLaunch;
+        await writeReceipt(job); await persist();
+      }
+    } catch (error) {
+      job.accelerators = { ...job.accelerators, revision: MANAGED_SAGE_REVISION,
+        status: controller.signal.aborted ? 'interrupted' : 'failed', error: error.message, restoreRuntime,
+        ...(restoreLaunch ? { restoreLaunch } : {}), checkedAt: new Date(now()).toISOString() };
+      append(`SageAttention preparation: ${error.message}\n`);
+      await owned(job).then(() => writeReceipt(job)).catch(() => {});
+      await persist();
+      if (restoreRuntime && !closed) {
+        try {
+          await owned(job); registeredEnvironment(job, await owned(job));
+          await startRuntime(job.environmentId, job.profile, { accelerators: job.accelerators, restoreLaunch });
+          job.accelerators.restoreRuntime = false;
+          delete job.accelerators.restoreLaunch;
+        } catch (restartError) { job.accelerators.runtimeError = restartError.message; append(`Runtime restart: ${restartError.message}\n`); }
+        await owned(job).then(() => writeReceipt(job)).catch(() => {}); await persist();
+      }
+    } finally { delete job.pid; controllers.delete(job.id); }
+  }
+  async function prepareInstalledAccelerators(job, retry = false) {
+    if (!provision.accelerators || closed || controllers.has(job.id)) return publicJob(job);
+    const receipt = job.accelerators;
+    if (!receipt?.restoreRuntime && receipt?.revision === MANAGED_SAGE_REVISION
+      && (['ready', 'unsupported'].includes(receipt.status) || receipt.status === 'failed' && !retry)) return publicJob(job);
+    if (admitting || jobs.some(active)) { deferAccelerators(job); return publicJob(job); }
+    admitting = true;
+    try {
+    // Only supplement the canonical, still-owned and registered environment.
+    // Its successful core installation record is never rerun or replaced.
+    await owned(job); registeredEnvironment(job, await owned(job));
+    available();
+    if (controllers.has(job.id)) return publicJob(job);
+    const controller = new AbortController(); controllers.set(job.id, controller);
+    job.accelerators = { revision: MANAGED_SAGE_REVISION, status: 'queued',
+      restoreRuntime: Boolean(receipt?.restoreRuntime), ...(receipt?.restoreLaunch ? { restoreLaunch: receipt.restoreLaunch } : {}),
+      queuedAt: new Date(now()).toISOString() };
+    try { await writeReceipt(job); await persist(); }
+    catch (error) { controllers.delete(job.id); job.accelerators = receipt; throw error; }
+    const task = runInstalledAccelerators(job, controller); tasks.add(task);
+    task.finally(() => tasks.delete(task)).catch(() => {});
+    return publicJob(job);
+    } finally { admitting = false; }
+  }
+  async function prepareDefault({ retryAccelerators = false } = {}) {
     available();
     const current = await info();
     if (!current.supported) throw fail(400, current.reason);
-    if (current.builtin.status === 'complete') return publicJob(find(current.builtin.jobId));
+    if (current.builtin.status === 'complete') return prepareInstalledAccelerators(find(current.builtin.jobId), retryAccelerators);
     const saved = current.builtin.jobId && find(current.builtin.jobId);
     if (saved && active(saved)) return publicJob(saved);
     if (saved && !retryable(saved)) throw fail(409, 'The built-in registration is missing. Restore its registration before reinstalling.');
@@ -301,10 +411,24 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
   }
   async function handle({ method, path, body, signal }) {
     const base = '/api/comfy/setup/managed';
+    const reviewMatch = path.match(/^\/api\/comfy\/setup\/managed\/reviews\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/);
+    if (reviewMatch) {
+      if (method !== 'GET') throw fail(405, 'Use GET to read the exact installation review.');
+      available();
+      const plan = reviews.get(reviewMatch[1]);
+      if (!plan || plan.expiresAt < now()) throw fail(409, 'Review the installation again before installing.');
+      return { data: { reviewId: plan.reviewId, reviewDigest: createHash('sha256').update(JSON.stringify(plan)).digest('hex'), expiresAt: plan.expiresAt,
+        intent: { target: plan.target, root: plan.root, python: plan.python, outputDirectory: plan.outputDirectory, name: plan.name, port: plan.port,
+          profile: plan.profile, comfyVersion: plan.comfyVersion, resumeJobId: plan.resumeJobId || null,
+          steps: plan.steps.map(step => ({ id: step.id, label: step.label })), downloadAndInstall: true, packageCodeExecution: true, modelsIncluded: false } } };
+    }
     if (path === base && method === 'GET') return { data: await info() };
     if (path === base + '/review' && method === 'POST') return { data: await review(body, { signal }) };
     if (path === base + '/start' && method === 'POST') return { status: 202, data: await start(body) };
-    if (path === base + '/prepare-default' && method === 'POST') return { status: 202, data: await prepareDefault() };
+    if (path === base + '/prepare-default' && method === 'POST') {
+      if (body?.retryAccelerators !== undefined && typeof body.retryAccelerators !== 'boolean') throw fail(400, 'Choose a valid accelerator retry option.');
+      return { status: 202, data: await prepareDefault({ retryAccelerators: body?.retryAccelerators === true }) };
+    }
     const match = path.match(/^\/api\/comfy\/setup\/managed\/jobs\/([A-Za-z0-9-]+)(\/cancel)?$/);
     if (match && method === (match[2] ? 'POST' : 'GET')) return { data: match[2] ? await cancel(match[1]) : publicJob(find(match[1])) };
     return null;
@@ -312,8 +436,10 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
   function close() {
     if (!closing) {
       closed = true;
+      for (const timer of acceleratorTimers.values()) clearTimeout(timer);
+      acceleratorTimers.clear();
       for (const controller of releaseControllers) controller.abort();
-      for (const [id, controller] of controllers) if (!['register', 'start'].includes(find(id).stage)) controller.abort();
+      for (const [id, controller] of controllers) if (acceleratorActive(find(id)) || !['register', 'start'].includes(find(id).stage)) controller.abort();
       closing = Promise.resolve().then(async () => {
         while (admitting) await new Promise(resolve => setTimeout(resolve, 10));
         await Promise.allSettled([...tasks]); await store.flush();
@@ -322,7 +448,10 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     return closing;
   }
   return { handle, close, info, review, start, cancel, prepareDefault, job: id => publicJob(find(id)),
-    isEnvironmentBusy: id => jobs.some(job => active(job) && job.environmentId === id),
+    isEnvironmentBusy: id => jobs.some(job => (active(job) || acceleratorActive(job)) && job.environmentId === id),
+    isAcceleratorBusy: id => jobs.some(job => acceleratorActive(job) && job.environmentId === id),
     activityJobs: () => jobs.map(job => ({ ...publicJob(job), kind: 'managed-install', action: 'managed-install',
-      titleEn: 'Install ComfyUI', titleKo: 'ComfyUI 설치' })) };
+      ...(acceleratorActive(job) ? { status: job.accelerators.status, stage: 'accelerators' } : {}),
+      titleEn: acceleratorActive(job) ? 'Prepare SageAttention 2' : 'Install ComfyUI',
+      titleKo: acceleratorActive(job) ? 'SageAttention 2 준비' : 'ComfyUI 설치' })) };
 }

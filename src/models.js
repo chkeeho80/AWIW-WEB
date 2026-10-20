@@ -4,10 +4,11 @@ import { classifyModelFamily } from './model-families.js';
 import { createModelFileActions } from './model-actions.js';
 import { createAssetDelete } from './asset-delete.js';
 import { createAssetMove } from './asset-move.js';
+import { createAssetRecordRemoval } from './asset-record-remove.js';
 import { bindAssetMoveDrag } from './asset-operations.js';
 import { createModelProvenance } from './model-provenance.js';
 import { createModelDownloadDialog } from './model-download.js';
-import { createAssetDetailMotion } from './asset-detail.js';
+import { createAssetDetailMotion, patchAssetDetail, assetDetailScrollSelectors } from './asset-detail.js';
 import { isSourceRunning, sourceProgress, isCivitaiSourceRunning, civitaiSourceProgress, renderSourceProgress, createCivitaiProgressDismissal, createLocalProgressDismissal } from './asset-progress.js';
 import { patchAssetCards, patchAssetMedia } from './asset-dom.js';
 import { createAssetVideos } from './asset-video.js';
@@ -20,12 +21,13 @@ import { createAssetNavigationPanel } from './asset-navigation-panel.js';
 import { createAssetFolderSort } from './asset-folder-sort.js';
 import { modelFolderAncestorKeys } from './models-folder-tree.js';
 import { createModelsDetailView } from './models-detail-view.js';
+import { isModelPackage, canManageModelFile, canSelectModelFile } from './model-package-view.js';
 
 export function createModels({ icon = () => '', escapeHtml, toast = () => {}, navigate = () => {}, openPrompt = () => {}, openGallery, openLora = () => {}, onDetailChange = () => {}, getLibraryScope = () => 'all' }) {
   const state = {
     sources: [], sourcesLoaded: false, sourceError: '', sourceLoading: false,
-    items: [], total: 0, facets: { total: null, groups: [], bases: [], statuses: [], familyGroups: [], folders: [] }, listLoading: false, listError: '', listRetry: 'refresh',
-    query: '', group: 'all', sourceId: 'all', folder: '', expandedModelFolders: new Set(), collapsedDrives: new Set(), status: 'all', metadata: 'all', base: 'all', sort: 'recent', rangeLimit: 60, limit: 60, scope: 'classification', view: 'large', collapsedGroups: new Set(['checkpoints', 'diffusion', 'loras', 'other']), detailTab: 'overview',
+    items: [], total: 0, facets: { total: null, purposes: [], groups: [], bases: [], statuses: [], familyGroups: [], folders: [] }, listLoading: false, listError: '', listRetry: 'refresh',
+    query: '', purpose: 'all', group: 'all', sourceId: 'all', folder: '', expandedModelFolders: new Set(), collapsedDrives: new Set(), status: 'all', metadata: 'all', base: 'all', sort: 'recent', rangeLimit: 60, limit: 60, scope: 'classification', view: 'large', collapsedGroups: new Set(['checkpoints', 'diffusion', 'loras', 'other']), detailTab: 'overview',
     selected: '', detail: null, detailLoading: false, detailError: '', previewOpen: false, syncJob: null, selectionMode:false, selectedIds:new Set(),
     removeRecord: '', recordBusy: false, recordError: '',
     related: null, relatedLoading: false, relatedError: '', previewChoice: null, openingPreview: null,
@@ -63,18 +65,32 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   async function assetsChanged(assets){if(!root)return;for(const asset of assets)state.selectedIds.delete(asset.id);if(assets.some(asset=>asset.id===state.selected))await closeDetail();if(root)await reload();}
   const assetDelete=createAssetDelete({escapeHtml:esc,toast,onApplied:assetsChanged});
   const assetMove=createAssetMove({escapeHtml:esc,toast,onApplied:assetsChanged});
+  async function recordsChanged(assets){
+    if(!root)return;
+    const token=epoch,removed=new Set(assets.map(asset=>asset.id));
+    // An older list or lazy-load response must not restore removed records.
+    ++listSequence;listRequest?.controller.abort();listRequest=null;appendRequest=null;
+    const retained=state.items.filter(item=>!removed.has(item.id));
+    state.total=Math.max(0,state.total-(state.items.length-retained.length));state.items=retained;
+    for(const id of removed){state.selectedIds.delete(id);state.hashPending.delete(id);}
+    if(removed.has(state.removeRecord)){state.removeRecord='';state.recordError='';}
+    if(removed.has(state.selected))await closeDetail({replace:true});
+    if(active(token))await reload();
+  }
+  const assetRecordRemoval=createAssetRecordRemoval({request:(path,method,body)=>api(path,{method,body}),recordPath:id=>'/api/models/'+encodeURIComponent(id)+'/record',escapeHtml:esc,toast,onApplied:recordsChanged});
   const provenance=createModelProvenance({getItem:()=>state.detail,onChange:()=>refresh(),onApplied:async id=>{if(root&&state.selected===id){await loadDetail(id,{quiet:true});if(root)await loadModels({quiet:true});}},openModel:id=>open(id),toast,request:(path,method,body)=>api(path,{method,body})});
-  const selectedAssets=()=>state.items.filter(item=>state.selectedIds.has(item.id)).map(item=>({...item,kind:'model'}));
+  const selectedAssets=()=>state.items.filter(item=>canSelectModelFile(item)&&state.selectedIds.has(item.id)).map(item=>({...item,kind:'model'}));
   const selectionAvailable=()=>state.selectedIds.size>0&&selectedAssets().length===state.selectedIds.size&&selectedAssets().every(item=>item.availability==='available'&&!item.remoteOnly);
-  function toggleSelected(id){if(state.selectedIds.has(id))state.selectedIds.delete(id);else if(state.selectedIds.size<500)state.selectedIds.add(id);else toast(ct('Select at most 500 files.','최대 500개 파일을 선택할 수 있습니다.'));refresh();}
+  const selectionMissing=()=>state.selectedIds.size>0&&selectedAssets().length===state.selectedIds.size&&selectedAssets().every(item=>item.availability==='missing'&&!item.remoteOnly);
+  function toggleSelected(id){if(!canSelectModelFile(state.items.find(item=>item.id===id)))return;if(state.selectedIds.has(id))state.selectedIds.delete(id);else if(state.selectedIds.size<500)state.selectedIds.add(id);else toast(ct('Select at most 500 files.','최대 500개 파일을 선택할 수 있습니다.'));refresh();}
   const modelDownloads=createModelDownloadDialog({escapeHtml:esc,toast,navigate,openOwned:id=>open(id)});
   const motion=createAssetDetailMotion({getRoot:()=>root});
   const videos=createAssetVideos({getRoot:()=>root});
   const syncSummary = createCivitaiProgressDismissal();
   const localSummary = createLocalProgressDismissal({ storageKey: 'awiw.models.dismissed-local-summary.v1' });
-  const navigation = createAssetNavigationPanel({ key: 'models' });
+  const navigation = createAssetNavigationPanel({ key: 'models', externalResize: true });
   const folderSort = createAssetFolderSort({ key: 'models' });
-  const {renderBrowser} = createModelsListView({state, presentation, icon, selectionAvailable, failureButton, localSummary, syncSummary, navigation, folderSort});
+  const {renderBrowser} = createModelsListView({state, presentation, icon, selectionAvailable, selectionMissing, failureButton, localSummary, syncSummary, navigation, folderSort});
   const {detailContent, fullPreview, metadataEntries, computedHashes, exampleImages, canSendLora} = createModelsDetailView({state, presentation, icon, provenance, openGallery});
 
   async function api(path, options = {}) {
@@ -105,6 +121,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     strip.scrollBy({left:direction*Math.max(66,strip.clientWidth-66),behavior:reduce?'instant':'smooth'});
   }
   function sourceCard(source) {
+    if(source.readOnly||source.managed)return `<article class="model-source-card folder-source-card"><div class="model-source-row folder-source-row"><div class="model-source-identity folder-source-identity"><strong>${icon('folder')}${esc(source.name||source.path)}</strong><p class="model-path folder-source-path">${esc(source.path||'')}</p></div><div class="model-source-count folder-source-count"><strong>${Number(source.modelCount||0).toLocaleString(locale())}</strong></div><span class="model-source-state">${ct('Managed models','관리되는 모델')}</span>${source.manageRoute?.startsWith('#')?`<a class="button" href="${esc(source.manageRoute)}">${ct('Manage','관리')}</a>`:''}</div></article>`;
     const progress = sourceProgress(source), busy = isSourceRunning(source), paused = progress?.status === 'paused';
     const localStatus = paused ? 'paused' : busy ? 'scanning' : progress?.status === 'error' ? 'error' : ['idle','ready','error'].includes(source.status) ? source.status : 'unknown';
     const expanded = state.expandedSources.has(source.id), detailsId = `model-source-details-${source.id}`;
@@ -215,7 +232,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     <dialog class="model-directory-dialog" data-m-dialog="directories" aria-labelledby="model-directory-title"><div class="panel-title"><h2 id="model-directory-title">${text('browseTitle')}</h2><button type="button" class="icon-button" data-m-action="close-browser" aria-label="${text('closeBrowser')}">${icon('x')}</button></div><p class="muted small">${text('browseHint')}</p><form class="model-directory-form" data-m-form="browse"><label class="field"><span>${text('browsePath')}</span><input data-m-field="browseInput" value="${esc(state.browseInput)}" placeholder="${text('browsePlaceholder')}" autocomplete="off" ${state.sourceBusy ? 'disabled' : ''}></label><button type="submit" class="button" ${state.directoryLoading || state.sourceBusy ? 'disabled' : ''}>${text('go')}</button></form><div class="toolbar" data-m-directory-nav>${button(tr('drives'), 'browse-path', '', '', state.sourceBusy)}${directory?.parent ? button(tr('parentFolder'), 'browse-path', directory.parent, '', state.sourceBusy) : ''}</div><div data-m-directory-error>${alert(state.directoryError)}</div><div class="model-directory-list folder-directory-list" aria-busy="${state.directoryLoading}">${state.directoryLoading ? `<p class="muted" role="status">${text('loadingFolders')}</p>` : !directory ? `<p class="muted">${text('chooseLocation')}</p>` : ((directory.path ? directory.items || [] : directory.roots || []).map(item => renderFolderBrowserEntry({ checkboxHtml: folderCheckbox(item.path, item.name || item.path), nameHtml: esc(item.name || item.path), browseAttributes: `data-m-browse="${esc(item.path)}"`, disabled: state.sourceBusy, icon })).join('') || `<p class="muted">${text('noChildren')}</p>`)}</div><div class="model-directory-footer"><p class="model-path folder-source-path">${esc(directory?.path || tr('chooseDrive'))}</p>${directory?.path && !state.directoryLoading && !state.directoryError ? folderCheckbox(directory.path, tr('selectCurrentFolder'), true) : ''}${selectedFolders()}<div class="toolbar">${button(tr('closeBrowser'), 'close-browser')}${button(text('reviewSelected', { count: state.selectedFolders.length }), 'choose-directory', '', 'primary', !state.selectedFolders.length || state.sourceBusy)}</div></div></dialog>`;
   }
 
-  function render(){return '<div class="real-models">'+renderBrowser()+(state.selected?detailContent():'')+dialogs()+'</div>';}
+  function render(){return '<div class="real-models"><header class="studio-assets-heading"><div><span class="studio-kicker">'+text('studioKicker')+'</span><h1>'+text('studioTitle')+'</h1></div><p>'+text('studioDescription')+'</p></header>'+renderBrowser()+(state.selected?detailContent():'')+dialogs()+'</div>';}
 
   function refresh() {
     if (!root || !root.isConnected) return;
@@ -237,10 +254,10 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     const recordAction = focused && root.contains(focused) && focused.closest('.model-missing-record') ? { action: focused.getAttribute('data-m-action'), value: focused.getAttribute('data-value') } : null;
     let selection;
     if (field) { try { selection = [focused.selectionStart, focused.selectionEnd]; } catch {} }
-    const scrollSelector = '.model-source-dialog,.model-folder-layout,.model-folder-registry,.model-folder-add,.model-failures-dialog,.model-directory-list,.scope-rail,.asset-navigation-content,.asset-library-scroll,.asset-detail-content,.asset-detail-related';
-    const scrolls = [...root.querySelectorAll(scrollSelector)].map(node => [node.className, node.scrollTop]);
     const current = root.querySelector('.real-models');
     const sameDetail=root.querySelector('[data-asset-detail]')?.dataset.assetId===state.selected;
+    const scrollSelectors = ['.model-source-dialog','.model-folder-layout','.model-folder-registry','.model-folder-add','.model-failures-dialog','.model-directory-list','.scope-rail','.asset-navigation-content','.asset-library-scroll',...(sameDetail?assetDetailScrollSelectors:[])];
+    const scrolls = scrollSelectors.flatMap(selector=>[...root.querySelectorAll(selector)].map((node,index)=>({selector,index,top:node.scrollTop,left:node.scrollLeft})));
     const exampleScroll=sameDetail?root.querySelector('[data-m-example-strip]')?.scrollLeft:undefined;
     const exampleFocus=sameDetail&&focused&&root.contains(focused)&&focused.closest?.('.model-example-section')?{action:focused.getAttribute('data-m-action'),value:focused.getAttribute('data-value'),strip:focused.hasAttribute('data-m-example-strip')}:null;
     const relatedOpen=sameDetail?root.querySelector('.asset-detail-related')?.open:undefined;
@@ -252,7 +269,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     else {
       const template = document.createElement('template'); template.innerHTML = render();
       const next = template.content.querySelector('.real-models');
-      for(const selector of ['.model-browser-view','[data-asset-detail]']){
+      for(const selector of ['.studio-assets-heading','.model-browser-view','[data-asset-detail]']){
         const oldNode=current.querySelector(selector),newNode=next.querySelector(selector);
         if(oldNode&&newNode){
           if(selector==='.model-browser-view'){
@@ -266,7 +283,13 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
                 if(before&&after&&before.outerHTML!==after.outerHTML){
                   if(part==='.scope-rail'){
                     const main=before.querySelector('.asset-navigation-main'),nextMain=after.querySelector('.asset-navigation-main');
-                    if(main&&nextMain){main.replaceWith(nextMain);continue;}
+                    if(main&&nextMain){
+                      const title=main.querySelector('.asset-navigation-title'),nextTitle=nextMain.querySelector('.asset-navigation-title');
+                      if(title&&nextTitle&&title.textContent!==nextTitle.textContent)title.textContent=nextTitle.textContent;
+                      const body=main.querySelector('.asset-navigation-body'),nextBody=nextMain.querySelector('.asset-navigation-body');
+                      if(body&&nextBody&&body.outerHTML!==nextBody.outerHTML)body.replaceWith(nextBody);
+                      continue;
+                    }
                   }
                   const input=before.querySelector('[data-m-field="query"]'),replacement=after.querySelector('[data-m-field="query"]');if(input&&replacement)replacement.replaceWith(input);
                   before.replaceWith(after);
@@ -277,7 +300,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
               oldNode.querySelector('.asset-results')?.setAttribute('aria-busy',String(state.listLoading));
               continue;
             }
-            if (selector === '[data-asset-detail]' && sameDetail && patchAssetMedia(oldNode, newNode)) continue;
+            if (selector === '[data-asset-detail]' && sameDetail && patchAssetDetail(oldNode, newNode)) continue;
             const query=oldNode.querySelector('[data-m-field="query"]'),nextQuery=newNode.querySelector('[data-m-field="query"]');
             if(query&&nextQuery)nextQuery.replaceWith(query);oldNode.replaceWith(newNode);
           }
@@ -305,10 +328,6 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     for (const node of root.querySelectorAll('[data-m-failure-detail]')) if (failureDetails.includes(node.dataset.mFailureDetail)) node.open = true;
     const relatedPanel=root.querySelector('.asset-detail-related');if(relatedPanel&&relatedOpen!==undefined)relatedPanel.open=relatedOpen;
     showDialogs();
-    for (const [name, top] of scrolls) {
-      const element = [...root.querySelectorAll(scrollSelector)].find(node => node.className === name);
-      if (element) element.scrollTop = top;
-    }
     if (field) {
       const input = root.querySelector(`[data-m-field="${field}"]`);
       if (input && document.activeElement !== input) {
@@ -330,6 +349,9 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     const navigationTools = root.querySelector('[data-model-navigation-tools]');
     if (navigationTools && navigationToolsOpen !== undefined) navigationTools.open = navigationToolsOpen;
     refreshing = false;motion.sync();videos.sync();
+    // Region width/collapse restoration precedes scrolling, so the browser uses
+    // the final viewport and keeps the current pane position during quiet polls.
+    for(const {selector,index,top,left}of scrolls){const node=root.querySelectorAll(selector)[index];if(node){node.scrollTop=top;node.scrollLeft=left;}}
   }
   function showDialogs() {
     if (!root) return;
@@ -344,7 +366,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     const token = epoch; const sequence = ++sourceSequence;
     if (!quiet) state.sourceLoading = true;
     try {
-      const data = await api('/api/model-sources'+(getLibraryScope()==='models'?'?scope=models':'')); if (!active(token) || sequence !== sourceSequence) return;
+      const data = await api('/api/model-assets/sources?'+new URLSearchParams({purpose:state.purpose,...(getLibraryScope()==='models'?{scope:'models'}:{})})); if (!active(token) || sequence !== sourceSequence) return;
       if (!Array.isArray(data.items)) throw new Error(tr('invalidSources'));
       state.sources = data.items; state.sourcesLoaded = true; state.sourceError = '';
       syncSummary.observe(state.sources);
@@ -356,7 +378,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     } finally { if (active(token) && sequence === sourceSequence) state.sourceLoading = false; }
   }
   function modelQuery() {
-    return new URLSearchParams({ q: state.query, group: state.group, sourceId: state.sourceId, ...(state.folder ? { folder: state.folder } : {}), status: state.status, metadata: state.metadata, family: state.base, sort: state.sort, view: 'summary', scope: getLibraryScope() === 'models' ? 'models' : 'all' });
+    return new URLSearchParams({ q: state.query, group: state.group, sourceId: state.sourceId, ...(state.folder ? { folder: state.folder } : {}), status: state.status, metadata: state.metadata, family: state.base, sort: state.sort, view: 'summary', scope: getLibraryScope() === 'models' ? 'models' : 'all', purpose:state.purpose });
   }
   function resetModelRange() {
     state.selectedIds.clear();
@@ -386,7 +408,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         do {
           const limit = Math.min(120, target - offset);
           const page = new URLSearchParams(params); page.set('offset', String(offset)); page.set('limit', String(limit));
-          const data = await api(`/api/models?${page}`, { signal: controller.signal });
+          const data = await api(`/api/model-assets?${page}`, { signal: controller.signal });
           if (!active(token) || sequence !== listSequence || key !== modelQuery().toString()) return;
           if (!Array.isArray(data.items)) throw new Error(tr('invalidModels'));
           total = Number(data.total) || 0; facets = data.facets;
@@ -397,7 +419,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         if (!active(token) || sequence !== listSequence) return;
         // Commit together, keeping existing cards and scroll intact on failure.
         state.items = [...items.values()]; state.total = total; state.rangeLimit = target;
-        state.facets = { total: Number.isInteger(facets?.total) ? facets.total : null, groups: facets?.groups || [], bases: facets?.bases || [], statuses: facets?.statuses || [], familyGroups: facets?.familyGroups || [], folders: facets?.folders || [] };
+        state.facets = { total: Number.isInteger(facets?.total) ? facets.total : null, libraryTotal: Number.isInteger(facets?.libraryTotal) ? facets.libraryTotal : null, purposes: facets?.purposes || [], groups: facets?.groups || [], bases: facets?.bases || [], statuses: facets?.statuses || [], familyGroups: facets?.familyGroups || [], folders: facets?.folders || [] };
         state.listError = '';
         for (const item of state.items) if (['ready', 'error'].includes(item.hashStatus)) state.hashPending.delete(item.id);
       } catch (error) {
@@ -430,9 +452,10 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     try {
       let data;
       if(id.startsWith('civitai:')){const value=await api('/api/civitai/versions/'+idPath(id.slice(8))+'?cached=1'),version=value.version||value;if(String(version?.id)!==id.slice(8))throw new Error(tr('invalidDetail'));data=remoteItem(version);}
-      else data=detailData(await api('/api/models/'+idPath(id)));
+      else data=detailData(await api('/api/model-assets/'+idPath(id)));
       if (!active(token) || sequence !== detailSequence || state.selected !== id) return;
       if (!data?.id||data.id!==id) throw new Error(tr('invalidDetail'));
+      if (isModelPackage(data)) { ++relatedSequence; relatedRequest=null; clearTimeout(relatedTimer); relatedTimer=null; state.related=null; state.relatedLoading=false; state.relatedError=''; }
       state.detail = data; state.detailError = '';state.openingPreview=null;
       if (['ready', 'error'].includes(data.hashStatus)) state.hashPending.delete(id);
     } catch (error) { if (active(token) && sequence === detailSequence && state.selected === id && !isAbort(error)) { state.detailError = error.message; state.hashPending.delete(id); } }
@@ -445,7 +468,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     relatedTimer=setTimeout(()=>{relatedTimer=null;if(active(token)&&state.selected===id)return loadRelated(id,{quiet:true});},2000);
   }
   function loadRelated(id,{quiet=false}={}){
-    if(id.startsWith('civitai:'))return Promise.resolve();
+    if(id.startsWith('civitai:') || isModelPackage(state.detail) || id.startsWith('package:'))return Promise.resolve();
     if(relatedRequest?.id===id&&relatedRequest.token===epoch&&relatedRequest.sequence===relatedSequence)return relatedRequest.promise;
     clearTimeout(relatedTimer);relatedTimer=null;
     const token=epoch,sequence=++relatedSequence,request={id,token,sequence,promise:null};
@@ -501,6 +524,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     if (active(token)) { refresh(); schedulePoll(); }
   }
   async function sourceAction(action, id = '') {
+    if(id&&state.sources.find(source=>source.id===id)?.readOnly)return;
     if (state.sourceBusy) return;
     const paths = [...state.selectedFolders];
     if (action === 'register' && !paths.length) return;
@@ -546,6 +570,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     finally { if (active(token) && sequence === directorySequence) { state.directoryLoading = false; refresh(); } }
   }
   async function sourceCivitaiAction(action, id = '') {
+    if(id&&state.sources.find(source=>source.id===id)?.readOnly)return;
     if (state.sourceBusy || !id) return;
     const token = epoch; state.sourceBusy = true; state.sourceActionError = ''; refresh();
     try {
@@ -556,6 +581,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     finally { if (active(token)) { state.sourceBusy = false; await reload(); } }
   }
   async function sourceWatchAction(id, enabled) {
+    if(state.sources.find(source=>source.id===id)?.readOnly)return;
     if (state.sourceBusy || !id) return;
     const token = epoch; state.sourceBusy = true; state.sourceActionError = ''; refresh();
     try { await api('/api/model-actions/watch', { method: 'PUT', body: { sourceId: id, enabled } }); }
@@ -563,7 +589,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     finally { if (active(token)) { state.sourceBusy = false; await reload(); } }
   }
   async function removeMissingRecord(id) {
-    if (state.recordBusy || state.removeRecord !== id || state.selected !== id || state.detailLoading || state.detail?.id !== id || state.detail.remoteOnly || state.detail.availability !== 'missing') return;
+    if (state.recordBusy || state.removeRecord !== id || state.selected !== id || state.detailLoading || state.detail?.id !== id || !canManageModelFile(state.detail) || state.detail.availability !== 'missing') return;
     const token = epoch; state.recordBusy = true; state.recordError = ''; refresh();
     try {
       const result = await api('/api/models/' + idPath(id) + '/record', { method: 'DELETE', body: {} });
@@ -600,7 +626,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     root?.querySelector('[data-m-field="folderPath"]')?.focus();
   }
   async function startHash(id) {
-    if (state.hashPending.has(id)) return;
+    if (state.hashPending.has(id) || !canManageModelFile(state.detail?.id===id?state.detail:state.items.find(item=>item.id===id))) return;
     state.hashPending.add(id); state.detailError = ''; refresh(); const token = epoch;
     try {
       await api(`/api/models/${idPath(id)}/hash`, { method: 'POST', body: {} });
@@ -608,6 +634,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     } catch (error) { if (active(token) && !isAbort(error)) { state.hashPending.delete(id); state.detailError = error.message; refresh(); } }
   }
   async function startSync(ids) {
+    ids=ids.filter(id=>canManageModelFile(state.detail?.id===id?state.detail:state.items.find(item=>item.id===id)));if(!ids.length)return;
     try {const job=await api('/api/civitai/sync',{method:'POST',body:{ids}});state.syncJob=job.id;state.detailError='';refresh();schedulePoll();}
     catch(error){if(!isAbort(error)){state.detailError=error.message;toast(error.message);refresh();}}
   }
@@ -632,9 +659,10 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     const origin=motion.capture(options.origin||null);
     state.openingPreview=origin?.src?{src:origin.src,width:Math.max(1,Math.round(origin.rect?.width||1)),height:Math.max(1,Math.round(origin.rect?.height||1))}:null;
     state.previewOpen=false;state.previewChoice=null;state.selected=id;
-    state.detail=options.item||state.items.find(item=>item.id===id)||null;
+    const known=options.item||state.items.find(item=>item.id===id)||null;
+    state.detail=known;
     state.detailError='';state.detailLoading=true;state.detailTab='overview';state.removeRecord='';state.recordError='';
-    state.related=null;state.relatedLoading=!id.startsWith('civitai:');state.relatedError='';
+    state.related=null;state.relatedLoading=!id.startsWith('civitai:')&&!isModelPackage(known)&&!id.startsWith('package:');state.relatedError='';
     pendingEnter=!root;
     if(options.history!==false)onDetailChange({type:'model',id},options);
     if(!root)return Promise.resolve();
@@ -665,7 +693,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     unmount(); root = element; ++epoch; events = new AbortController(); const signal = events.signal;
     navigation.mount(root, { signal });
     provenance.mount(root,signal);
-    bindAssetMoveDrag(root,{signal,cardSelector:'[data-model-card]',idAttribute:'data-model-card',getItems:()=>state.items,getSelection:()=>state.selectedIds,kind:'model',openMove:(items,destination)=>assetMove.open(items,destination)});
+    bindAssetMoveDrag(root,{signal,cardSelector:'[data-model-card]',idAttribute:'data-model-card',getItems:()=>state.items.filter(canManageModelFile),getSelection:()=>state.selectedIds,kind:'model',openMove:(items,destination)=>{if(state.sources.find(source=>source.id===destination.sourceId)?.readOnly)return;assetMove.open(items,destination);}});
     window.addEventListener?.('awiw:gallery-prepared',()=>{if(state.selected&&!state.selected.startsWith('civitai:'))loadRelated(state.selected,{quiet:true});},{signal});
     window.addEventListener?.('resize',updateExampleNavigation,{signal});
     root.addEventListener('scroll',event=>{if(event.target.hasAttribute?.('data-m-example-strip'))updateExampleNavigation();},{signal,capture:true});
@@ -712,8 +740,10 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
       const target = event.target.closest('button'); if (!target || !root.contains(target) || target.disabled) return;
       const d = target.dataset;
       if(target.hasAttribute('data-asset-close')){closeDetail();return;}
-      if (d.mSelect) { if(state.selectionMode)toggleSelected(d.mSelect);else selectModel(d.mSelect,{origin:target.closest('.model-library-card')?.querySelector('.asset-cover')||target}); return; }
+      if(isModelPackage(state.detail)&&['move-asset','delete-asset','file-actions','hash','sync','detail-tab','request-remove-record','confirm-remove-record','send-lora','triggers','metadata-prompt'].includes(d.mAction))return;
+      if (d.mSelect) { if(state.selectionMode&&canSelectModelFile(state.items.find(item=>item.id===d.mSelect)))toggleSelected(d.mSelect);else selectModel(d.mSelect,{origin:target.closest('.model-library-card')?.querySelector('.asset-cover')||target}); return; }
       if (d.mBrowse !== undefined) { browse(d.mBrowse); return; }
+      if (d.mPurpose) { state.group='all';state.base='all';state.sourceId='all';state.folder='';changeFilter('purpose',d.mPurpose);void loadSources({quiet:true});return; }
       if (d.mGroup) { state.base = 'all'; changeFilter('group', d.mGroup); return; }
       if (d.mBase !== undefined) { state.group = d.mBaseGroup; changeFilter('base', d.mBase); return; }
       if (d.mSource) { state.folder = ''; const source = state.sources.find(item => item.id === d.mSource); if (source) modelFolderAncestorKeys(source).forEach(key => state.expandedModelFolders.add(key)); changeFilter('sourceId', d.mSource); return; }
@@ -722,18 +752,19 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
       if (d.mView) { state.view = d.mView; refresh(); return; }
       switch (d.mAction) {
         case 'selection-mode': state.selectionMode=!state.selectionMode;if(!state.selectionMode)state.selectedIds.clear();refresh();break;
-        case 'select-loaded': for(const item of state.items)if(state.selectedIds.size<500)state.selectedIds.add(item.id);refresh();break;
+        case 'select-loaded': for(const item of state.items)if(canSelectModelFile(item)&&state.selectedIds.size<500)state.selectedIds.add(item.id);refresh();break;
         case 'clear-selection': state.selectedIds.clear();refresh();break;
         case 'batch-delete': if(selectionAvailable())assetDelete.open(selectedAssets());break;
+        case 'batch-remove-records': if(selectionMissing())assetRecordRemoval.open(selectedAssets());break;
         case 'batch-move': if(selectionAvailable())assetMove.open(selectedAssets());break;
-        case 'move-asset': if(state.detail&&!state.detail.remoteOnly&&state.detail.availability==='available')assetMove.open({...state.detail,kind:'model'});break;
+        case 'move-asset': if(canManageModelFile(state.detail)&&state.detail.availability==='available')assetMove.open({...state.detail,kind:'model'});break;
         case 'send-lora': if(!state.detailLoading&&canSendLora(state.detail))openLora({modelId:state.detail.id,name:modelTitle(state.detail),file:state.detail.file}); break;
         case 'download-model': if(state.detail?.remoteOnly&&!state.detailLoading)modelDownloads.open(state.detail.civitai.version); break;
         case 'toggle-group': state.collapsedGroups.has(d.value) ? state.collapsedGroups.delete(d.value) : state.collapsedGroups.add(d.value); refresh(); break;
         case 'toggle-model-folder': state.expandedModelFolders.has(d.value) ? state.expandedModelFolders.delete(d.value) : state.expandedModelFolders.add(d.value); refresh(); break;
         case 'toggle-drive': state.collapsedDrives.has(d.value) ? state.collapsedDrives.delete(d.value) : state.collapsedDrives.add(d.value); refresh(); break;
         case 'detail-tab': state.detailTab = d.value;if(d.value==='sources')void provenance.load(state.detail);refresh(); schedulePoll(); break;
-        case 'request-remove-record': if (!state.recordBusy && !state.detailLoading && state.selected === d.value && state.detail?.id === d.value && !state.detail.remoteOnly && state.detail.availability === 'missing') { state.removeRecord = d.value; state.recordError = ''; refresh(); root.querySelector('[data-m-action="cancel-remove-record"]')?.focus(); } break;
+        case 'request-remove-record': if (!state.recordBusy && !state.detailLoading && state.selected === d.value && state.detail?.id === d.value && canManageModelFile(state.detail) && state.detail.availability === 'missing') { state.removeRecord = d.value; state.recordError = ''; refresh(); root.querySelector('[data-m-action="cancel-remove-record"]')?.focus(); } break;
         case 'cancel-remove-record': if (!state.recordBusy) { state.removeRecord = ''; state.recordError = ''; refresh(); root.querySelector('[data-m-action="request-remove-record"]')?.focus(); } break;
         case 'confirm-remove-record': removeMissingRecord(d.value); break;
         case 'copy-computed-hash': { const hash = state.detail && computedHashes(state.detail)[Number(d.value)]; if (hash?.digest) copy(hash.digest); break; }
@@ -763,7 +794,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         case 'scan-source': sourceAction('scan', d.value); break;
         case 'pause-source': sourceAction('pause', d.value); break;
         case 'resume-source': sourceAction('resume', d.value); break;
-        case 'request-remove': state.expandedSources.add(d.value); state.removeSource = d.value; refresh(); break;
+        case 'request-remove': if(state.sources.find(source=>source.id===d.value)?.readOnly)break;state.expandedSources.add(d.value); state.removeSource = d.value; refresh(); break;
         case 'cancel-remove': state.removeSource = ''; refresh(); break;
         case 'confirm-remove': sourceAction('remove', d.value); break;
         case 'refresh': reload(); break;
@@ -776,16 +807,16 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         case 'related-image': {const media=state.related?.items.find(image=>image.id===d.value);if(media)openGallery?.(d.value,{origin:target.querySelector('img')||target,mediaType:media.mediaType||'image'});break;}
         case 'retry-related': if(state.selected)loadRelated(state.selected);break;
         case 'retry-detail': if (state.selected) loadDetail(state.selected); break;
-        case 'reset-filters': Object.assign(state, { query: '', group: 'all', sourceId: 'all', folder: '', status: 'all', metadata: 'all', base: 'all' }); clearTimeout(queryTimer); queryTimer = null; resetModelRange(); loadModels(); break;
+        case 'reset-filters': Object.assign(state, { query: '', purpose: 'all', group: 'all', sourceId: 'all', folder: '', status: 'all', metadata: 'all', base: 'all' }); clearTimeout(queryTimer); queryTimer = null; resetModelRange(); loadModels();void loadSources({quiet:true}); break;
         case 'load-more': loadMoreModels(); break;
         case 'retry-list': if (!state.listLoading) loadModels({ append: state.listRetry === 'append' }); break;
-        case 'delete-asset': if(state.detail&&!state.detail.remoteOnly&&state.detail.availability==='available')assetDelete.open({...state.detail,kind:'model'}); break;
-        case 'file-actions': if(state.detail&&!state.detail.remoteOnly)fileActions.open(state.detail,state.sources); break;
+        case 'delete-asset': if(canManageModelFile(state.detail)&&state.detail.availability==='available')assetDelete.open({...state.detail,kind:'model'}); break;
+        case 'file-actions': if(canManageModelFile(state.detail))fileActions.open(state.detail,state.sources); break;
         case 'file-recovery': fileActions.recovery(); break;
         case 'watch-folders': state.manageOpen = true; refresh(); break;
         case 'hash': startHash(d.value); break;
         case 'sync': startSync([d.value]); break;
-        case 'sync-page': startSync(state.items.filter(m=>m.availability==='available').map(m=>m.id)); break;
+        case 'sync-page': startSync(state.items.filter(m=>canManageModelFile(m)&&m.availability==='available').map(m=>m.id)); break;
         case 'copy-path': if (state.detail) copy(state.detail.path); break;
         case 'copy-file': if (state.detail) copy(state.detail.file); break;
         case 'copy-hash': if (state.detail?.hash) copy(state.detail.hash); break;
@@ -807,7 +838,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     if(root&&!state.selected)listPosition=captureListPosition();
     videos.dispose();
     modelDownloads.close();
-    assetDelete.close();assetMove.close();provenance.dispose();fileActions.close();if(!pendingEnter)motion.dispose();
+    assetDelete.close();assetMove.close();assetRecordRemoval.close();provenance.dispose();fileActions.close();if(!pendingEnter)motion.dispose();
     if(!pendingEnter){state.selected='';state.detail=null;state.detailError='';state.related=null;state.relatedError='';state.previewChoice=null;state.openingPreview=null;++detailSequence;++relatedSequence;}
     ++epoch; events?.abort(); events = null;
     clearTimeout(pollTimer); clearTimeout(queryTimer); pollTimer = null; queryTimer = null; polling = false;

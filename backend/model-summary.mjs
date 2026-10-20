@@ -1,3 +1,5 @@
+import { validModelStructure } from './model-structure.mjs';
+
 // A browsing record keeps file identity and card state. Large inspection data
 // belongs to the unchanged full record returned by the model detail operation.
 const fields = [
@@ -7,13 +9,15 @@ const fields = [
   'familyEvidence', 'metadataError', 'availability', 'refreshState', 'sourceStatus',
   'hash', 'hashStatus', 'hashError', 'hashes', 'hashProfileVersion', 'hashEnrichment',
   'previewRevision', 'hasCachedPreview', 'hasPreview', 'remoteOnly', 'remotePreview',
-  'remotePreviewSource', 'triggerWords',
+  'remotePreviewSource', 'triggerWords', 'domain', 'voicePackage',
 ];
 const pick = (value, keys) => Object.fromEntries(keys.filter(key => value?.[key] !== undefined).map(key => [key, value[key]]));
 
 export function modelSummary(item) {
   const result = { ...pick(item, fields), summary: true,
     metadataSummary: Object.fromEntries(Object.entries(pick(item.metadataSummary, ['title', 'version', 'creator', 'baseModel', 'modelType', 'source'])).filter(([, value]) => value !== null)) };
+  const structure = validModelStructure(item.modelStructure);
+  if (structure) result.modelStructure = structure;
   if (item.remoteMedia !== undefined) result.remoteMedia = item.remoteMedia && pick(item.remoteMedia, ['type', 'posterUrl', 'previewUrl', 'videoUrl', 'width', 'height', 'source']);
   if (item.civitai) {
     result.civitai = pick(item.civitai, ['status', 'checkedAt', 'refreshStatus', 'error', 'refreshError', 'reasonCode', 'unavailableAt', 'modelId', 'versionId', 'fileId', 'algorithm', 'digest']);
@@ -32,12 +36,14 @@ export const modelSummaryColumns = [
   'base', 'format', 'trigger_words', 'metadata_error', 'availability', 'family',
   'hash', 'hash_status', 'hash_error', 'hashes', 'hash_profile_version',
   'preview_cache', 'dependency_signature', 'preview_relative',
+  'domain', 'voice_model_id', 'voice_bundle_id', 'voice_package_path', 'voice_relative_path', 'voice_file_role',
 ].map(field => 'm.' + field).join(',') + ", '{}' AS metadata, " +
   `json_object('baseSource',COALESCE(json_extract(${metadataDetails},'$.baseSource'),'unknown'),
     'baseConfidence',COALESCE(json_extract(${metadataDetails},'$.baseConfidence'),'unknown'),
     'baseEvidence',COALESCE(json_extract(${metadataDetails},'$.baseEvidence'),''),
     'familySource',COALESCE(json_extract(${metadataDetails},'$.familySource'),'unknown'),
     'familyEvidence',COALESCE(json_extract(${metadataDetails},'$.familyEvidence'),''),
+    'modelStructure',json_extract(${metadataDetails},'$.modelStructure'),
     'metadataSummary',json_object('title',json_extract(${metadataDetails},'$.metadataSummary.title'),
       'version',json_extract(${metadataDetails},'$.metadataSummary.version'),
       'creator',json_extract(${metadataDetails},'$.metadataSummary.creator'),

@@ -15,6 +15,18 @@ const inside = (root,target) => target===root || (!path.relative(root,target).st
 const plain = value => value!==null&&typeof value==='object'&&!Array.isArray(value);
 const identity = stat => ({size:stat.size,mtimeMs:stat.mtimeMs,ino:stat.ino});
 const same = (a,b) => a&&b&&a.size===b.size&&a.mtimeMs===b.mtimeMs&&a.ino===b.ino;
+const pegNativeMalformedMessage='The model produced output that does not match the expected peg-native format';
+const pegNativeMalformedOutput=(message,content='')=>Object.defineProperties(error('invalid-ai-output',message,422),{
+  engineMessage:{value:message,enumerable:false},
+  rejectedOutput:{value:typeof content==='string'?content.slice(0,131072):'',enumerable:false},
+});
+const rejectedLocalAiOutput=(cause,content,value)=>Object.defineProperties(cause,{
+  // readCompletion has already enforced the response bounds. Preserve its
+  // exact rejected JSON privately so the caller's bounded fresh-answer retry
+  // can record schema failures that happen before generate returns a value.
+  rejectedOutput:{value:content,enumerable:false},
+  ...(value!==undefined?{rejectedValue:{value:structuredClone(value),enumerable:false}}:{}),
+});
 const delay = (ms,signal) => new Promise((resolve,reject)=>{
   if(signal?.aborted){reject(signal.reason||stopped());return;}
   const timer=setTimeout(done,ms);
@@ -23,8 +35,53 @@ const delay = (ms,signal) => new Promise((resolve,reject)=>{
   signal?.addEventListener('abort',abort,{once:true});
 });
 
-export function validateLocalAiOutput(value,schema,location='$'){
+function localAiSchemaReference(schema,root){
+  const match=typeof schema.$ref==='string'&&/^#\/\$defs\/([^/~]+)$/u.exec(schema.$ref);
+  if(!match||!Object.hasOwn(root,'$defs')||!plain(root.$defs)||!Object.hasOwn(root.$defs,match[1])||!plain(root.$defs[match[1]]))throw error('invalid-schema','Output schema references must name an own root-local $defs schema.',400);
+  return root.$defs[match[1]];
+}
+
+function validateLocalAiSchemaReferences(schema,root,referenced=false,active=new Set()){
   if(!plain(schema))throw error('invalid-schema','A JSON output schema is required.',400);
+  if(active.has(schema))throw error('invalid-schema','Cyclic output schemas are not supported.',400);
+  active.add(schema);
+  try{
+    if(Object.hasOwn(schema,'$ref')){
+      if(referenced)throw error('invalid-schema','Output schema references must be one hop without nested reference chains.',400);
+      validateLocalAiSchemaReferences(localAiSchemaReference(schema,root),root,true,active);
+    }
+    if(schema.oneOf!==undefined){
+      if(!Array.isArray(schema.oneOf)||!schema.oneOf.length)throw error('invalid-schema','A oneOf output schema needs at least one branch.',400);
+      for(const branch of schema.oneOf)validateLocalAiSchemaReferences(branch,root,referenced,active);
+    }
+    for(const keyword of ['properties','$defs'])if(schema[keyword]!==undefined){
+      if(!plain(schema[keyword]))throw error('invalid-schema',`Output schema ${keyword} must be a schema record.`,400);
+      for(const child of Object.values(schema[keyword]))validateLocalAiSchemaReferences(child,root,referenced||keyword==='$defs',active);
+    }
+    if(schema.items!==undefined)validateLocalAiSchemaReferences(schema.items,root,referenced,active);
+  }finally{active.delete(schema);}
+}
+
+export function validateLocalAiOutput(value,schema,location='$'){
+  // Resolve only own root-local definitions. Inspect the whole schema before
+  // looking at values so an absent field or unmatched branch cannot hide a bad
+  // reference; referenced definitions deliberately cannot contain more refs.
+  validateLocalAiSchemaReferences(schema,schema);
+  return validateLocalAiOutputAt(value,schema,location,schema);
+}
+
+function validateLocalAiOutputAt(value,schema,location,root){
+  if(!plain(schema))throw error('invalid-schema','A JSON output schema is required.',400);
+  if(Object.hasOwn(schema,'$ref'))validateLocalAiOutputAt(value,localAiSchemaReference(schema,root),location,root);
+  if(schema.oneOf!==undefined){
+    if(!Array.isArray(schema.oneOf)||!schema.oneOf.length)throw error('invalid-schema','A oneOf output schema needs at least one branch.',400);
+    let accepted=0;
+    for(const branch of schema.oneOf){
+      try{validateLocalAiOutputAt(value,branch,location,root);accepted++;}
+      catch(cause){if(cause.code!=='invalid-ai-output')throw cause;}
+    }
+    if(accepted!==1)throw error('invalid-ai-output',`AI output ${location} must match exactly one allowed response branch.`,422);
+  }
   if(schema.enum&&!schema.enum.some(item=>JSON.stringify(item)===JSON.stringify(value)))throw error('invalid-ai-output',`AI output ${location} is outside its allowed choices.`,422);
   const types=Array.isArray(schema.type)?schema.type:[schema.type];
   const matches=type=>type==='null'?value===null:type==='object'?plain(value):type==='array'?Array.isArray(value):type==='integer'?Number.isInteger(value):type==='number'?typeof value==='number'&&Number.isFinite(value):typeof value===type;
@@ -32,15 +89,23 @@ export function validateLocalAiOutput(value,schema,location='$'){
   if(plain(value)){
     for(const key of schema.required||[])if(!Object.hasOwn(value,key))throw error('invalid-ai-output',`AI output ${location}.${key} is missing.`,422);
     for(const [key,item] of Object.entries(value)){
-      if(schema.properties?.[key])validateLocalAiOutput(item,schema.properties[key],`${location}.${key}`);
+      if(schema.properties?.[key])validateLocalAiOutputAt(item,schema.properties[key],`${location}.${key}`,root);
       else if(schema.additionalProperties===false)throw error('invalid-ai-output',`AI output ${location}.${key} is not expected.`,422);
     }
   }
   if(Array.isArray(value)){
     if(value.length<(schema.minItems??0)||value.length>(schema.maxItems??1000))throw error('invalid-ai-output',`AI output ${location} has an invalid item count.`,422);
-    if(schema.items)value.forEach((item,index)=>validateLocalAiOutput(item,schema.items,`${location}[${index}]`));
+    if(schema.items)value.forEach((item,index)=>validateLocalAiOutputAt(item,schema.items,`${location}[${index}]`,root));
   }
   if(typeof value==='string'&&(value.length<(schema.minLength??0)||value.length>(schema.maxLength??65536)))throw error('invalid-ai-output',`AI output ${location} has an invalid text length.`,422);
+  if(typeof value==='string'&&schema.pattern!==undefined){
+    if(typeof schema.pattern!=='string')throw error('invalid-schema','A string output pattern must be a regular expression string.',400);
+    let pattern;
+    try{pattern=new RegExp(schema.pattern,'u');}catch{throw error('invalid-schema','The string output pattern is invalid.',400);}
+    // Native grammar support varies by engine/schema feature. Validate the
+    // actual result too; a grammar-accepted placeholder is never evidence.
+    if(!pattern.test(value))throw error('invalid-ai-output',`AI output ${location} does not match its required text pattern.`,422);
+  }
   if(typeof value==='number'&&(value<(schema.minimum??-Infinity)||value>(schema.maximum??Infinity)))throw error('invalid-ai-output',`AI output ${location} is out of range.`,422);
   return value;
 }
@@ -94,7 +159,8 @@ export async function extractLocalAiZip(archive,destination,{signal,maxBytes=3*1
   }finally{await handle.close();}
 }
 
-export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI_CATALOG,platform=process.platform,arch=process.arch,fetchImpl=fetch,spawnProcess=spawn,allocatePort=availablePort,extractArchive=extractLocalAiZip,startupTimeoutMs=180000,generationTimeoutMs=240000,downloadTimeoutMs=1800000,idleMs=120000,stopTimeoutMs=3000,killTimeoutMs=1000,executionManager=null,threads=Math.max(1,Math.min(8,os.availableParallelism()-1))}={}){
+export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI_CATALOG,platform=process.platform,arch=process.arch,fetchImpl=fetch,spawnProcess=spawn,allocatePort=availablePort,extractArchive=extractLocalAiZip,startupTimeoutMs=180000,generationTimeoutMs=240000,downloadTimeoutMs=1800000,idleMs=120000,stopTimeoutMs=3000,killTimeoutMs=1000,executionManager=null,onNativeRequestFailure,nowMs=Date.now,threads=Math.max(1,Math.min(8,os.availableParallelism()-1))}={}){
+  if(onNativeRequestFailure!==undefined&&typeof onNativeRequestFailure!=='function')throw error('invalid-ai-execution','Use a valid local AI diagnostic callback.',400);
   if(!dataDir)throw error('local-ai-storage-required','Local AI requires an application data directory.',500);
   if(typeof runtimeRoot!=='string'||!path.isAbsolute(runtimeRoot))throw error('local-ai-runtime-required','Local AI requires an absolute application runtime directory.',500);
   const root=path.resolve(dataDir,'local-ai'),runtimesDir=path.resolve(runtimeRoot);
@@ -119,6 +185,75 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
   let preparation={status:'idle',current:'',downloadedBytes:0,totalBytes:0,error:'',startedAt:null,completedAt:null};
   const queue=[],activeControllers=new Set();
   const processOwners=new Map();
+  // Transient startup evidence only. Model/content errors never disable a GPU,
+  // and restarting or explicitly preparing the runtime permits a fresh probe.
+  const startupCooldowns=new Map(),startupCooldownMs=5*60*1000;
+  let startupFailure=null,runtimeFailure=null;
+  const startupKey=(model,vision)=>JSON.stringify([platform,arch,vision,model.id,model.sha256,model.context,model.extraArgs,vision?model.projector:null,...[runtimeSpec,runtimeSpec?.fallback].map(spec=>spec?[spec.id,spec.version,spec.sha256,spec.executable,spec.acceleration]:null)]);
+  function startupCooldown(key){
+    const cached=startupCooldowns.get(key);
+    if(cached&&cached.until>nowMs())return cached;
+    if(cached)startupCooldowns.delete(key);
+    return null;
+  }
+  function sanitizeStartupText(value,owned){
+    let text=String(value||'').replaceAll(owned.key,'[redacted]');
+    // The private rolling buffer can cut through a key at either boundary.
+    text=text.replace(/^[a-f0-9]{1,63}/i,part=>owned.key.endsWith(part)?'[redacted]':part)
+      .replace(/[a-f0-9]{1,63}$/i,part=>owned.key.startsWith(part)?'[redacted]':part);
+    return text
+      .replace(/([?&](?:api[-_]?key|key|access[-_]?token|token|authorization)=)[^&#\s"']*/gi,'$1[redacted]')
+      .replace(/((?:["']?(?:proxy-)?authorization["']?)\s*[:=]\s*["']?)(?:Bearer|Basic)\s+[^"'\s,}]+/gi,'$1[redacted]')
+      .replace(/((?:--api-key\s+|["']?(?:api[-_]?key|access[-_]?token)["']?\s*[:=]\s*)["']?)[^"'\s&,;}]+/gi,'$1[redacted]');
+  }
+  function retainRuntimeFailure(owned,cause){
+    const safe=value=>sanitizeStartupText(value,owned).slice(0,400);
+    const diagnostic={version:1,processId:owned.id,runtimeId:owned.runtimeId,modelId:owned.modelId,
+      environmentId:owned.environmentId,acceleration:owned.acceleration,endpoint:owned.requestEndpoint,
+      operation:owned.requestOperation,requestStartedAt:owned.requestStartedAt,failedAt:owned.failureAt,
+      error:{name:safe(cause.name),code:safe(cause.code||''),message:safe(cause.message||cause)},
+      transportCause:cause.cause?{name:safe(cause.cause.name||''),code:safe(cause.cause.code||''),message:safe(cause.cause.message||'')}:null,
+      process:{exited:owned.exited,outcome:owned.outcome||null,exitCode:owned.exitCode??null,exitSignal:owned.exitSignal||null,
+        startedAt:owned.startedAt,exitedAt:owned.exitedAt||null,cleanupRequested:owned.stopping},
+      contextMeasurement:owned.contextMeasurement?{...owned.contextMeasurement}:null,
+      log:sanitizeStartupText(owned.log,owned).slice(-1800)};
+    if(runtimeFailure?.processId===owned.id&&runtimeFailure.recovery)diagnostic.recovery=structuredClone(runtimeFailure.recovery);
+    runtimeFailure=diagnostic;
+    // Preserve the original exception/API contract; callers explicitly archive
+    // this bounded diagnostic instead of exposing engine logs in error text.
+    Object.defineProperty(cause,'runtimeDiagnostic',{value:structuredClone(diagnostic),enumerable:false,configurable:true});
+  }
+  function beginNativeRequest(owned,endpoint,body){
+    owned.requestEndpoint=endpoint;owned.requestOperation='fetch';owned.requestStartedAt=new Date(nowMs()).toISOString();
+    // Full authored text/images stay private and are captured only when an
+    // explicitly injected development observer requests failure evidence.
+    // Never copy Authorization, the owned key, launch arguments or responses.
+    if(onNativeRequestFailure){
+      const spec=[runtimeSpec,runtimeSpec?.fallback].find(item=>item?.id===owned.runtimeId);
+      owned.diagnosticRequest={id:randomUUID(),method:'POST',endpoint,headers:{'Content-Type':'application/json'},
+        body,bodyBytes:Buffer.byteLength(body),bodySha256:createHash('sha256').update(body).digest('hex'),
+        requestStartedAt:owned.requestStartedAt,selection:{...structuredClone(owned.diagnosticSelection),
+          runtime:{id:owned.runtimeId,version:spec?.version||null,sha256:spec?.sha256||null},processId:owned.id,
+          environmentId:owned.environmentId,acceleration:owned.acceleration}};
+    }
+  }
+  function captureNativeRequestFailure(failures,owned,cause){
+    if(!onNativeRequestFailure||!owned?.diagnosticRequest||!(cause.name==='TypeError'||cause.name==='TimeoutError'||cause.cause?.code))return;
+    if(failures.some(item=>item.request.id===owned.diagnosticRequest.id))return;
+    failures.push({owned,cause,request:structuredClone(owned.diagnosticRequest),operation:owned.requestOperation,failedAt:new Date(nowMs()).toISOString()});
+  }
+  async function reportNativeRequestFailures(failures){
+    for(const item of failures){
+      const safe=value=>sanitizeStartupText(value,item.owned).slice(0,400);
+      const failure=item.cause.runtimeDiagnostic||{processId:item.owned.id,endpoint:item.request.endpoint,operation:item.operation,
+        requestStartedAt:item.request.requestStartedAt,failedAt:item.failedAt,
+        error:{name:safe(item.cause.name),code:safe(item.cause.code||''),message:safe(item.cause.message||item.cause)},
+        transportCause:item.cause.cause?{name:safe(item.cause.cause.name||''),code:safe(item.cause.cause.code||''),message:safe(item.cause.cause.message||'')}:null};
+      try{await onNativeRequestFailure(structuredClone({version:1,request:item.request,failure,currentFailure:runtimeFailure}));}
+      catch{ /* Failure evidence must not replace the request's real outcome. */ }
+      finally{delete item.owned.diagnosticRequest;delete item.owned.diagnosticSelection;}
+    }
+  }
   const modelSpec=id=>catalog.models.find(model=>model.id===id);
   function validatePair(modelIds){
     if(!Array.isArray(modelIds)||modelIds.length!==2||new Set(modelIds).size!==2||modelIds.some(id=>typeof id!=='string'||!modelSpec(id)))throw error('invalid-model-selection','Choose two different models from the supported local AI catalog.',400);
@@ -159,7 +294,31 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
   async function status(){
     const models=await Promise.all(catalog.models.map(async model=>({id:model.id,name:model.name,family:model.family||model.id,bytes:model.bytes,installed:await installedModel(model),default:selectedModelIds.includes(model.id),selected:selectedModelIds.includes(model.id),license:model.license,licenseUrl:model.licenseUrl,context:model.context||8192,vision:model.projector?{bytes:model.projector.bytes,installed:await installedModel(model.projector)}:null})));
     const runtimeInstalled=await installedRuntime(),fallbackInstalled=runtimeSpec?.fallback?await installedRuntime(runtimeSpec.fallback):false,ready=!preferencesTask&&!preparationTask&&(runtimeInstalled||fallbackInstalled)&&selectedModelIds.every(id=>models.some(model=>model.id===id&&model.installed));
-    return {status:closed?'stopped':!runtimeSpec?'unsupported':preparation.status==='running'?'preparing':running?'running':lastError?'error':ready?'ready':'not-prepared',phase,ready,supported:Boolean(runtimeSpec),defaultModelIds:[...selectedModelIds],selectedModelIds:[...selectedModelIds],models,runtime:{id:runtimeSpec?.id||null,version:runtimeSpec?.version||null,installed:runtimeInstalled,bytes:(runtimeSpec?.bytes||0)+(runtimeSpec?.fallback?.bytes||0),backend:active?.acceleration||runtimeSpec?.acceleration||'cpu',fallbackInstalled,fallbackReason,platform:`${platform}-${arch}`},preparation:{...preparation},activeModelId:active?.modelId||null,queued,error:lastError};
+    return {status:closed?'stopped':!runtimeSpec?'unsupported':preparation.status==='running'?'preparing':running?'running':lastError?'error':ready?'ready':'not-prepared',phase,ready,supported:Boolean(runtimeSpec),defaultModelIds:[...selectedModelIds],selectedModelIds:[...selectedModelIds],models,runtime:{id:runtimeSpec?.id||null,version:runtimeSpec?.version||null,installed:runtimeInstalled,bytes:(runtimeSpec?.bytes||0)+(runtimeSpec?.fallback?.bytes||0),backend:active?.acceleration||runtimeSpec?.acceleration||'cpu',fallbackInstalled,fallbackReason,startupFailure:startupFailure?{...startupFailure}:null,failure:runtimeFailure?structuredClone(runtimeFailure):null,platform:`${platform}-${arch}`},preparation:{...preparation},activeModelId:active?.modelId||null,queued,error:lastError};
+  }
+  async function assetInventory(){
+    assertOpen();
+    const sourceId='local-ai-runtime',manageRoute='#composer/prompt';
+    const runtimeReady=Boolean(await installedRuntime()||(runtimeSpec?.fallback&&await installedRuntime(runtimeSpec.fallback)));
+    async function fileFor(spec,role){
+      const absolutePath=modelPath(spec);await assertPrivate(absolutePath);
+      const stat=await fs.lstat(absolutePath).catch(cause=>{if(cause.code==='ENOENT')return null;throw cause;}),record=receipts.models[spec.id];
+      const present=Boolean(stat?.isFile()&&record?.sha256===spec.sha256&&same(identity(stat),record.identity));
+      const relativePath=path.basename(absolutePath);
+      return{path:relativePath,relativePath,absolutePath,role,present,sizeBytes:present?stat.size:0,...(present?{sha256:spec.sha256}:{})};
+    }
+    // Only this owner knows its verified model paths. Never discover model
+    // assets by scanning downloads, engine binaries or experimental folders.
+    const items=[];
+    for(const model of catalog.models){
+      const primary=await fileFor(model,'model');if(!primary.present)continue;
+      const files=[primary,...(model.projector?[await fileFor(model.projector,'projector')]:[])];
+      const modelReady=files.every(file=>file.present);
+      items.push({id:model.id,modelId:model.id,label:model.name||model.id,name:model.name||model.id,family:model.family||model.id,
+        purposes:['local-ai'],sourceId,path:modelPath(model),folder:'',sizeBytes:files.reduce((total,file)=>total+file.sizeBytes,0),
+        modelReady,runtimeReady,ready:modelReady&&runtimeReady,files,manageRoute});
+    }
+    return{items,sources:[{id:sourceId,name:'Local AI',path:modelsDir,modelCount:items.length,managed:true,readOnly:true,manageRoute,status:'ready'}]};
   }
   async function digestFile(filename,signal){const hash=createHash('sha256');for await(const chunk of createReadStream(filename)){signal?.throwIfAborted();hash.update(chunk);}return hash.digest('hex');}
   function validateSpec(spec){if(!spec||!/^[a-z0-9][a-z0-9._-]{0,100}$/i.test(spec.id)||!/^https:\/\//.test(spec.url)||!/^[a-f0-9]{64}$/i.test(spec.sha256)||!Number.isSafeInteger(spec.bytes)||spec.bytes<1)throw error('invalid-ai-catalog','The local AI package manifest is incomplete.',500);}
@@ -196,6 +355,7 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
     if(visionModelId&&!visionModel?.projector)throw error('vision-model-required','Choose a supported image analysis model.',400);
     if(preferencesTask||running||queue.length)throw error('local-ai-busy','Wait for local AI work to finish before preparing models.',409);
     if(preparationTask)return status();
+    startupCooldowns.clear();startupFailure=null;fallbackReason='';
     const controller=new AbortController();preparationController=controller;const signal=controller.signal;
     preparation={status:'running',current:'',downloadedBytes:0,totalBytes:0,error:'',startedAt:new Date().toISOString(),completedAt:null};phase='preparing';lastError='';
     preparationTask=(async()=>{
@@ -225,6 +385,7 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
   function finishProcess(owned,status='complete'){
     if(owned.exited)return;
     owned.exited=true;owned.outcome=status;owned.resolveExit?.();
+    if(owned.failureCause){if(!runtimeFailure||runtimeFailure.processId===owned.id)retainRuntimeFailure(owned,owned.failureCause);owned.failureCause=null;}
     if(active===owned)active=null;
     if(owned.lease){owned.releaseTask=owned.lease.release({status});owned.releaseTask.catch(cause=>{lastError=String(cause.message||cause);});}
     for(const [id,item] of processOwners){if(processOwners.size<=500)break;if(item.exited&&item!==owned)processOwners.delete(id);}
@@ -241,15 +402,31 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
     })().finally(()=>{stoppingTask=null;});return stoppingTask;
   }
   async function ensureProcess(model,signal,vision=false,cpuOnly=false){
-    clearTimeout(idleTimer);idleTimer=null;if(active?.modelId===model.id&&active.vision===vision&&active.cpuOnly===cpuOnly&&!active.exited&&!active.stopping)return active;
+    clearTimeout(idleTimer);idleTimer=null;const key=startupKey(model,vision),cached=cpuOnly?null:startupCooldown(key);
+    if(active?.modelId===model.id&&active.vision===vision&&active.cpuOnly===cpuOnly&&active.startupKey===key&&!active.exited&&!active.stopping&&(!active.fallbackKey||cached))return active;
     await stopProcess();signal.throwIfAborted();if(!await installedRuntime()&&!(runtimeSpec?.fallback&&await installedRuntime(runtimeSpec.fallback)))throw error('local-ai-not-installed','Prepare the local AI engine before creating candidates.',409);
     if(!await installedModel(model))throw error('model-not-installed','Prepare this local AI model before creating candidates.',409);
     if(vision&&(!model.projector||!await installedModel(model.projector)))throw error('vision-not-installed','Prepare image analysis before using reference images.',409);
-    const specs=[];for(const spec of [runtimeSpec,runtimeSpec?.fallback].filter(Boolean))if(await installedRuntime(spec))specs.push(spec);
+    let specs=[];for(const spec of [runtimeSpec,runtimeSpec?.fallback].filter(Boolean))if(await installedRuntime(spec))specs.push(spec);
     if(cpuOnly)specs.sort((a,b)=>Number(b.acceleration==='cpu')-Number(a.acceleration==='cpu'));
+    else if(cached&&specs.some(spec=>!spec.acceleration||spec.acceleration==='cpu'))specs=specs.filter(spec=>!spec.acceleration||spec.acceleration==='cpu');
+    let gpuFailure=null;
     for(let index=0;index<specs.length;index++){
-      try{return await launch(model,specs[index],signal,vision,cpuOnly);}
-      catch(cause){if(signal.aborted||cause.code==='local-ai-stop-unconfirmed'||cause.code?.startsWith('execution_')||index===specs.length-1)throw cause;fallbackReason='GPU engine unavailable; using the CPU engine. '+String(cause.message||cause).slice(0,400);}
+      const spec=specs[index],usesGpu=!cpuOnly&&spec.acceleration&&spec.acceleration!=='cpu';
+      try{
+        const owned=await launch(model,spec,signal,vision,cpuOnly);signal.throwIfAborted();owned.startupKey=key;
+        if(usesGpu){startupCooldowns.delete(key);startupFailure=null;fallbackReason='';}
+        else if(!cpuOnly&&(gpuFailure||cached)){
+          const evidence=gpuFailure?{until:nowMs()+startupCooldownMs,reason:gpuFailure.reason,diagnostic:gpuFailure.diagnostic}:cached;
+          // A CPU health response is required before remembering a failed GPU.
+          if(gpuFailure){for(const [oldKey,value] of startupCooldowns)if(value.until<=nowMs())startupCooldowns.delete(oldKey);if(startupCooldowns.size>=64)startupCooldowns.delete(startupCooldowns.keys().next().value);startupCooldowns.set(key,evidence);}
+          owned.fallbackKey=key;fallbackReason=evidence.reason;startupFailure={...evidence.diagnostic,retryAfter:new Date(evidence.until).toISOString()};
+        }
+        return owned;
+      }catch(cause){
+        if(signal.aborted||cause.name==='AbortError'||!usesGpu||!['local-ai-start-failed','local-ai-start-timeout'].includes(cause.code)||!specs.slice(index+1).some(next=>!next.acceleration||next.acceleration==='cpu'))throw cause;
+        gpuFailure={reason:'GPU engine unavailable; using the CPU engine. '+String(cause.message||cause).slice(0,400),diagnostic:cause.startupDiagnostic};
+      }
     }
   }
   async function launch(model,spec,signal,vision=false,cpuOnly=false){
@@ -257,14 +434,17 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
     await assertPrivate(executable);await assertPrivate(modelPath(model));signal.throwIfAborted();phase='loading-model';
     // Engine-side sleep releases the loaded model even if the parent is killed
     // before its normal idle shutdown. It does not terminate an orphan process.
-    const args=['--model',modelPath(model),'--alias',model.id,'--host','127.0.0.1','--port',String(port),'--api-key',key,'--ctx-size',String(Math.min(16384,model.context||8192)),'--threads',String(threads),'--parallel','1','--cache-ram','256','--sleep-idle-seconds',String(Math.max(1,Math.ceil(idleMs/1000))),'--no-context-shift','--cors-origins','http://127.0.0.1','--n-gpu-layers',!cpuOnly&&spec.acceleration&&spec.acceleration!=='cpu'?'99':'0','--jinja','--no-webui',...(model.extraArgs||[])];
+    // This port always produces strict JSON. b11135 documents reasoning off and
+    // budget 0 (immediate end); the sampler bound also covers spontaneous thought
+    // tokens when a model ignores the template's non-thinking preference.
+    const args=['--model',modelPath(model),'--alias',model.id,'--host','127.0.0.1','--port',String(port),'--api-key',key,'--ctx-size',String(Math.min(16384,model.context||8192)),'--threads',String(threads),'--parallel','1','--cache-ram','256','--sleep-idle-seconds',String(Math.max(1,Math.ceil(idleMs/1000))),'--no-context-shift','--cors-origins','http://127.0.0.1','--n-gpu-layers',!cpuOnly&&spec.acceleration&&spec.acceleration!=='cpu'?'99':'0','--jinja','--no-webui',...(model.extraArgs||[]),'--reasoning','off','--reasoning-budget','0'];
     if(vision){await assertPrivate(modelPath(model.projector));args.push('--mmproj',modelPath(model.projector),'--image-max-tokens','768');if(cpuOnly||spec.acceleration==='cpu')args.push('--no-mmproj-offload');}
     // User-wide llama.cpp environment settings must not enable tools, remote
     // model downloads, wider listeners or other unrelated server capabilities.
     const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.toUpperCase().startsWith('LLAMA_ARG_')));
     const usesGpu=!cpuOnly&&spec.acceleration&&spec.acceleration!=='cpu',environmentId=usesGpu?'gpu':'cpu';
     const lease=executionManager?await executionManager.acquire({adapterId:'local-ai',environmentId,consumer:'local-ai-runtime',kind:'worker'}):null;
-    const owned={id:randomUUID(),child:null,lease,environmentId,resourceKeys:lease?.environment.resourceKeys||[...(usesGpu?['gpu:local']:[]),'local-ai:process'],modelId:model.id,vision,cpuOnly,acceleration:cpuOnly?'cpu':spec.acceleration||'cpu',url:`http://127.0.0.1:${port}`,key,exited:false,stopping:false,log:'',spawnError:null};
+    const owned={id:randomUUID(),runtimeId:spec.id,startedAt:new Date(nowMs()).toISOString(),child:null,lease,environmentId,resourceKeys:lease?.environment.resourceKeys||[...(usesGpu?['gpu:local']:[]),'local-ai:process'],modelId:model.id,vision,cpuOnly,acceleration:cpuOnly?'cpu':spec.acceleration||'cpu',url:`http://127.0.0.1:${port}`,key,exited:false,stopping:false,log:'',spawnError:null};
     owned.done=new Promise(resolve=>{owned.resolveExit=resolve;});processOwners.set(owned.id,owned);
     try{
       // Durable reservation/owner precede spawn. A crash leaves unknown work
@@ -272,44 +452,72 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
       await lease?.attachOwner({kind:'local-ai-process',id:owned.id});signal.throwIfAborted();assertOpen();
       const child=spawnProcess(executable,args,{cwd:runtimeDir(spec),env,stdio:['ignore','pipe','pipe'],shell:false,windowsHide:true});owned.child=child;
       child.once('error',cause=>{owned.spawnError=cause;if(!child.pid)finishProcess(owned,'failed');});
-      child.once('close',code=>finishProcess(owned,code&& !owned.stopping?'failed':'complete'));
+      child.once('close',(code,signal)=>{owned.exitCode=Number.isInteger(code)?code:null;owned.exitSignal=signal||null;owned.exitedAt=new Date(nowMs()).toISOString();finishProcess(owned,!owned.stopping&&(code!==0||signal)?'failed':'complete');});
       const log=chunk=>{owned.log=(owned.log+chunk.toString('utf8')).slice(-4096);};child.stdout?.on('data',log);child.stderr?.on('data',log);active=owned;
     }catch(cause){if(!owned.child){finishProcess(owned,'failed');await owned.releaseTask;}throw cause;}
     const start=Date.now();
     try{
       while(Date.now()-start<startupTimeoutMs){
-        signal.throwIfAborted();if(owned.exited||owned.spawnError)throw error('local-ai-start-failed','The local AI engine could not start. '+(owned.spawnError?.message||owned.log.slice(-1800)));
-        try{const response=await fetchImpl(owned.url+'/health',{headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.any([signal,AbortSignal.timeout(1500)])});const healthy=response.ok;await response.body?.cancel();if(healthy&&!owned.exited)return owned;}catch(cause){if(signal.aborted)throw cause;}
+        signal.throwIfAborted();if(owned.exited||owned.spawnError)throw error('local-ai-start-failed','The local AI engine could not start. '+sanitizeStartupText(owned.spawnError?.message||owned.log,owned).slice(-1800));
+        try{const response=await ownedFetch(owned,'/health',{headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.any([signal,AbortSignal.timeout(1500)])});const healthy=response.ok;await response.body?.cancel();if(healthy&&!owned.exited)return owned;}catch(cause){if(signal.aborted)throw cause;}
         await delay(150,signal);
       }
       throw error('local-ai-start-timeout','Loading the local AI model exceeded its time limit.');
-    }catch(cause){await stopProcess();await owned.releaseTask;throw cause;}
+    }catch(cause){
+      await stopProcess();await owned.releaseTask;
+      if(!signal.aborted&&cause.name!=='AbortError'&&['local-ai-start-failed','local-ai-start-timeout'].includes(cause.code)){
+        const diagnostic={code:cause.code,runtimeId:spec.id,modelId:model.id,vision,elapsedMs:Date.now()-start,log:sanitizeStartupText(owned.spawnError?.message||owned.log,owned).slice(-1800),retryAfter:null};
+        Object.defineProperty(cause,'startupDiagnostic',{value:diagnostic,enumerable:false});startupFailure=diagnostic;
+      }
+      throw cause;
+    }
   }
   async function readCompletion(response,signal){
-    let content='',wireBytes=0;
+    let content='',wireBytes=0,reasoningCharacters=0;
+    // Diagnostic only: never serialize partial model text into public errors or
+    // admit it as structured output. Keep the existing streaming text bound.
+    const countReasoning=message=>{reasoningCharacters+=['reasoning_content','reasoning'].reduce((sum,key)=>sum+(typeof message?.[key]==='string'?message[key].length:0),0);};
+    const truncated=answer=>Object.defineProperties(error('ai-output-truncated','The AI answer reached its token limit. Try a shorter request.',422),{
+      partialOutput:{value:typeof answer==='string'?answer.slice(0,131072):'',enumerable:false},reasoningCharacters:{value:reasoningCharacters,enumerable:false},
+    });
     if(!response.headers.get('content-type')?.includes('text/event-stream')){
       const reader=response.body,decoder=new TextDecoder();let body='';for await(const chunk of reader){signal.throwIfAborted();wireBytes+=chunk.length;if(wireBytes>1024*1024)throw error('ai-output-too-large','The AI response exceeded its output limit.',422);body+=decoder.decode(chunk,{stream:true});}
-      const payload=JSON.parse(body+decoder.decode());if(payload.choices?.[0]?.finish_reason==='length')throw error('ai-output-truncated','The AI answer reached its token limit. Try a shorter request.',422);return payload.choices?.[0]?.message?.content||'';
+      const payload=JSON.parse(body+decoder.decode());countReasoning(payload.choices?.[0]?.message);if(payload.choices?.[0]?.finish_reason==='length')throw truncated(payload.choices[0].message?.content);return payload.choices?.[0]?.message?.content||'';
     }
     let buffer='';const decoder=new TextDecoder();
     const consume=line=>{
       if(!line.startsWith('data:'))return;const data=line.slice(5).trim();if(!data||data==='[DONE]')return;
-      const event=JSON.parse(data);if(event.error)throw error('ai-generation-failed',String(event.error.message||'Local AI generation failed.'));
-      const choice=event.choices?.[0];if(choice?.finish_reason==='length')throw error('ai-output-truncated','The AI answer reached its token limit. Try a shorter request.',422);
+      const event=JSON.parse(data);
+      const choice=event.choices?.[0];
+      if(event.error){
+        const message=String(event.error.message||'Local AI generation failed.');
+        if(event.error.message===pegNativeMalformedMessage)throw pegNativeMalformedOutput(message,content+(typeof choice?.delta?.content==='string'?choice.delta.content:''));
+        throw error('ai-generation-failed',message);
+      }
+      countReasoning(choice?.delta);
       content+=choice?.delta?.content||'';
+      if(choice?.finish_reason==='length')throw truncated(content);
     };
     for await(const chunk of response.body){signal.throwIfAborted();wireBytes+=chunk.length;if(wireBytes>2*1024*1024)throw error('ai-output-too-large','The AI response exceeded its output limit.',422);buffer+=decoder.decode(chunk,{stream:true});let line;while((line=buffer.indexOf('\n'))>=0){consume(buffer.slice(0,line).trimEnd());buffer=buffer.slice(line+1);}if(content.length>131072)throw error('ai-output-too-large','The AI response exceeded its text limit.',422);}
     buffer+=decoder.decode();if(buffer.trim())consume(buffer.trim());return content;
   }
+  function ownedFetch(owned,endpoint,options){
+    // The native server can close idle HTTP sockets while synchronous receipt
+    // work blocks this event loop. A fresh connection does not unload the model
+    // or change its request, streaming response, cancellation or deadline.
+    return fetchImpl(owned.url+endpoint,{...options,headers:{...options.headers,Connection:'close'}});
+  }
   async function engineJson(owned,endpoint,body,signal){
-    const response=await fetchImpl(owned.url+endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${owned.key}`},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])});
+    const serializedBody=JSON.stringify(body);beginNativeRequest(owned,endpoint,serializedBody);
+    const response=await ownedFetch(owned,endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${owned.key}`},body:serializedBody,signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])});
+    owned.requestOperation='read-response';
     let text='',bytes=0;const decoder=new TextDecoder();
     for await(const chunk of response.body){signal.throwIfAborted();bytes+=chunk.length;if(bytes>1024*1024)throw error('invalid-engine-response','The local AI engine response is too large.');text+=decoder.decode(chunk,{stream:true});}
     text+=decoder.decode();let result;try{result=JSON.parse(text);}catch{throw error('invalid-engine-response','The local AI engine returned an unreadable response.');}
     if(!response.ok)throw error('ai-request-invalid','The local AI engine could not prepare this request. '+String(result.error?.message||result.message||`HTTP ${response.status}`).slice(0,800),400);
     return result;
   }
-  async function checkContext(owned,model,request,signal){
+  async function checkContext(owned,model,request,signal,reserveImageTokens=0){
     // Tokenize text separately and reserve the capped vision-token budget. Image
     // bytes must not be treated as text by the template/tokenizer preflight.
     const imageCount=request.messages.reduce((n,m)=>n+(Array.isArray(m.content)?m.content.filter(p=>p.type==='image_url').length:0),0);
@@ -319,18 +527,24 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
     const tokenized=await engineJson(owned,'/tokenize',{content:rendered.prompt,add_special:true,parse_special:true},signal);
     if(!Array.isArray(tokenized.tokens))throw error('invalid-engine-response','The local AI engine could not measure the conversation.');
     const context=Math.min(16384,model.context||8192);
-    if(tokenized.tokens.length+imageCount*1024+request.max_tokens+32>context)throw error('ai-context-too-large',`This request exceeds the ${context}-token context budget. Shorten the topic or materials. Nothing was truncated.`,400);
+    const imageTokens=Math.max(imageCount*1024,reserveImageTokens);
+    owned.contextMeasurement={contextTokens:context,textTokens:tokenized.tokens.length,visionReservedTokens:imageTokens,
+      outputTokens:request.max_tokens,totalTokens:tokenized.tokens.length+imageTokens+request.max_tokens+32};
+    if(tokenized.tokens.length+imageTokens+request.max_tokens+32>context)throw error('ai-context-too-large',`This request exceeds the ${context}-token context budget. Shorten the topic or materials. Nothing was truncated.`,400);
   }
   function pump(){
     if(running||closed)return;const job=queue.shift();queued=queue.length;if(!job)return;
     job.removeAbort?.();
     running=Promise.resolve().then(job.work).then(job.resolve,job.reject).finally(()=>{running=null;phase='idle';pump();if(!running&&!closed&&active){idleTimer=setTimeout(()=>{stopProcess().catch(()=>{});},idleMs);idleTimer.unref?.();}});
   }
-  function generate({modelId,messages,schema,maxTokens=2048,signal,cpuOnly=false,unloadAfter=false,beforeLoad}={}){
+  function submit({modelId,messages,schema,maxTokens=2048,reasoningTokens=0,samplingProfile='default',signal,cpuOnly=false,unloadAfter=false,beforeLoad}={},admissionOnly=false,reserveImageTokens=0){
     let vision=false;
     try{assertOpen();if(!modelSpec(modelId))throw error('invalid-model-selection','Select a supported local AI model.',400);
       if(preferencesTask||preparationTask)throw error('local-ai-busy','Wait for local AI preparation or model selection to finish.',409);
       if(typeof cpuOnly!=='boolean'||typeof unloadAfter!=='boolean')throw error('invalid-ai-execution','Use valid local AI execution options.',400);
+      if(admissionOnly&&(!Number.isSafeInteger(reserveImageTokens)||reserveImageTokens<0||reserveImageTokens>6144||reserveImageTokens%1024))throw error('invalid-ai-execution','Reserve zero to six complete 1024-token image budgets.',400);
+      if(!Number.isSafeInteger(reasoningTokens)||reasoningTokens<0||reasoningTokens>1024)throw error('invalid-ai-execution','Use a reasoning token budget from 0 to 1024.',400);
+      if(!['default','grounded'].includes(samplingProfile))throw error('invalid-ai-execution','Use a supported local AI sampling profile.',400);
       if(beforeLoad!==undefined&&typeof beforeLoad!=='function')throw error('invalid-ai-execution','Use a valid local AI preflight callback.',400);
       if(!Array.isArray(messages)||!messages.length||messages.length>24)throw error('invalid-ai-messages','The AI input is invalid.',400);
       let textBytes=0,imageCount=0;
@@ -344,38 +558,150 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
           imageCount++;
         }
       }
-      vision=imageCount>0;
+      vision=imageCount>0||admissionOnly&&reserveImageTokens>0;
       if(textBytes>65536||imageCount>6)throw error('invalid-ai-messages','The AI input is too large.',400);
       if(vision&&!modelSpec(modelId).projector)throw error('vision-model-required','This text model cannot analyze images.',400);
-      if(!plain(schema)||JSON.stringify(schema).length>16384)throw error('invalid-schema','The AI output schema is invalid.',400);
+      validateLocalAiSchemaReferences(schema,schema);
+      if(JSON.stringify(schema).length>16384)throw error('invalid-schema','The AI output schema is invalid.',400);
       if(signal?.aborted)throw stopped();if(queue.length>=12)throw error('local-ai-busy','Too many local AI tasks are waiting.',429);
     }catch(cause){return Promise.reject(cause);}
     return new Promise((resolve,reject)=>{
       const job={resolve,reject,work:async()=>{
         signal?.throwIfAborted();const controller=new AbortController();activeControllers.add(controller);
-        const timeout=AbortSignal.timeout(generationTimeoutMs),combined=AbortSignal.any([controller.signal,timeout,...(signal?[signal]:[])]);lastError='';
+        const generationStartedAt=nowMs(),timeout=AbortSignal.timeout(generationTimeoutMs),combined=AbortSignal.any([controller.signal,timeout,...(signal?[signal]:[])]);lastError='';runtimeFailure=null;
         const abort=()=>{stopProcess().catch(()=>{});};combined.addEventListener('abort',abort,{once:true});
+        let owned,transportRecovery,recoveryOutcome='failed',recoveryError;const nativeRequestFailures=[];
         try{
           const model=modelSpec(modelId);await beforeLoad?.({modelId:model.id,modelBytes:model.bytes,signal:combined});combined.throwIfAborted();
-          const owned=await ensureProcess(model,combined,vision,cpuOnly);combined.throwIfAborted();phase='generating';
+          owned=await ensureProcess(model,combined,vision,cpuOnly);owned.failureCause=null;owned.contextMeasurement=null;combined.throwIfAborted();phase='generating';
+          const admissionInput=admissionOnly?JSON.parse(JSON.stringify({modelId,messages,schema,maxTokens,reasoningTokens,samplingProfile,cpuOnly,reserveImageTokens})):null;
+          const diagnosticSelection=onNativeRequestFailure?{callerInput:JSON.parse(JSON.stringify({modelId,messages,schema,maxTokens,reasoningTokens,samplingProfile,cpuOnly,unloadAfter,...(admissionOnly?{admissionOnly:true,reserveImageTokens}:{})})),
+            model:{id:model.id,sha256:model.sha256,context:model.context||8192},
+            projector:vision?{id:model.projector.id,sha256:model.projector.sha256}:null,vision,samplingProfile,
+            generationStartedAt:new Date(generationStartedAt).toISOString(),generationTimeoutMs,deadlineAt:new Date(generationStartedAt+generationTimeoutMs).toISOString()}:null;
           const preparedMessages=messages.map(message=>({...message}));
           if(model.extraSystemInstruction){const system=preparedMessages.find(message=>message.role==='system');if(system)system.content+='\n'+model.extraSystemInstruction;else preparedMessages.unshift({role:'system',content:model.extraSystemInstruction});}
-          const request={model:model.id,messages:preparedMessages,stream:true,max_tokens:Math.max(128,Math.min(4096,Number(maxTokens)||2048)),temperature:model.generation?.temperature??0.7,...(model.generation||{}),response_format:{type:'json_schema',json_schema:{name:'awiw_result',strict:true,schema}}};
-          await checkContext(owned,model,request,combined);
-          const response=await fetchImpl(owned.url+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${owned.key}`},body:JSON.stringify(request),signal:combined});
+          // Pinned server-common.cpp forwards reasoning_budget_tokens to the
+          // reasoning sampler. Keep this hard limit after model defaults, as
+          // reasoning_effort/enable_thinking alone only control the template.
+          const jsonRequest={model:model.id,messages:preparedMessages,stream:true,max_tokens:Math.max(128,Math.min(4096,Number(maxTokens)||2048)),temperature:model.generation?.temperature??0.7,...(model.generation||{}),
+            ...(samplingProfile==='grounded'?{temperature:0.1,top_p:1,top_k:0,min_p:0,presence_penalty:0}:{}),
+            reasoning_effort:'none',reasoning_budget_tokens:0,chat_template_kwargs:{...(model.generation?.chat_template_kwargs||{}),enable_thinking:false},response_format:{type:'json_schema',json_schema:{name:'awiw_result',strict:true,schema}}};
+          // Freeze the full selected input before its first native preflight.
+          // A transport retry must not observe later changes to caller arrays,
+          // image text or the schema while restarting the owned engine.
+          const originalRequest=JSON.parse(JSON.stringify(jsonRequest));
+          let request=originalRequest,mayDropReasoning=Boolean(reasoningTokens),requestBody,response;
+          if(reasoningTokens){
+            // Native max_tokens includes thoughts and their closing tags. Reserve
+            // both in addition to the caller's complete JSON output allowance.
+            request={...originalRequest,max_tokens:originalRequest.max_tokens+reasoningTokens+32,reasoning_effort:'low',reasoning_budget_tokens:reasoningTokens,chat_template_kwargs:{...originalRequest.chat_template_kwargs,enable_thinking:true}};
+          }
+          for(let attempt=0;attempt<2;attempt++){
+            try{
+              combined.throwIfAborted();
+              if(onNativeRequestFailure)owned.diagnosticSelection=diagnosticSelection;
+              if(requestBody){
+                // An admitted completion request is immutable. A replacement
+                // context failure is final, not a lower-budget fallback.
+                await checkContext(owned,model,JSON.parse(requestBody),combined,admissionOnly?reserveImageTokens:0);
+              }else{
+                try{await checkContext(owned,model,request,combined,admissionOnly?reserveImageTokens:0);}
+                catch(cause){
+                  // Each mode has its own rendered template. Only a measured
+                  // overflow before admission permits the existing fallback;
+                  // transport errors and cancellation never lower the budget.
+                  if(!mayDropReasoning||cause.code!=='ai-context-too-large')throw cause;
+                  request=originalRequest;mayDropReasoning=false;
+                  await checkContext(owned,model,request,combined,admissionOnly?reserveImageTokens:0);
+                }
+                requestBody=JSON.stringify(request);
+              }
+              if(admissionOnly){
+                combined.throwIfAborted();recoveryOutcome='complete';
+                return Object.freeze({kind:'native-template-tokenize',admitted:true,semanticApproval:false,pixelApproval:false,
+                  model:Object.freeze({id:model.id,sha256:model.sha256,context:Math.min(16384,model.context||8192)}),
+                  inputDigest:createHash('sha256').update(JSON.stringify(admissionInput)).digest('hex'),
+                  requestDigest:createHash('sha256').update(requestBody).digest('hex'),measurement:Object.freeze({...owned.contextMeasurement})});
+              }
+              phase='generating';beginNativeRequest(owned,'/v1/chat/completions',requestBody);
+              response=await ownedFetch(owned,'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${owned.key}`},body:requestBody,signal:combined});break;
+            }
+            catch(cause){
+              captureNativeRequestFailure(nativeRequestFailures,owned,cause);
+              // A reset before Response headers may be a stale connection, not
+              // a model/content failure. Preflight and completion share ONE
+              // fresh-process retry on the same engine and original deadline,
+              // only while the owned child is still healthy enough to stop.
+              // Never replay a response body, known crash or aborted request.
+              if(attempt||combined.aborted||cause.name!=='TypeError'||cause.cause?.code!=='ECONNRESET'
+                ||owned.requestOperation!=='fetch'||!['/apply-template','/tokenize','/v1/chat/completions'].includes(owned.requestEndpoint)
+                ||active!==owned||owned.exited||owned.stopping||owned.spawnError)throw cause;
+              const previous=owned,spec=[runtimeSpec,runtimeSpec?.fallback].find(item=>item?.id===previous.runtimeId);
+              if(!spec)throw cause;
+              previous.failureCause=cause;previous.failureAt=new Date(nowMs()).toISOString();retainRuntimeFailure(previous,cause);
+              transportRecovery={cause,previous,startedAt:new Date(nowMs()).toISOString()};
+              // Shutdown must confirm child exit and release its reservation
+              // before acquiring resources for the replacement owned process.
+              try{await stopProcess();}finally{transportRecovery.initialFailure=structuredClone(cause.runtimeDiagnostic);}
+              combined.throwIfAborted();assertOpen();
+              // A close event can arrive only during cleanup. Preserve a late
+              // native crash as a failure rather than treating it as a reset.
+              if(previous.spawnError||(previous.exitSignal?!['SIGTERM','SIGKILL'].includes(previous.exitSignal):previous.exitCode!==0))throw cause;
+              await beforeLoad?.({modelId:model.id,modelBytes:model.bytes,signal:combined});combined.throwIfAborted();
+              owned=await launch(model,spec,combined,vision,cpuOnly);owned.startupKey=previous.startupKey;owned.fallbackKey=previous.fallbackKey;
+              transportRecovery.replacementProcessId=owned.id;
+              // The next iteration re-renders and tokenizes the exact frozen
+              // request, including when the failed endpoint was preflight.
+            }
+          }
+          owned.requestOperation='read-response';
           if(!response.ok){let detail='';try{const reader=response.body.getReader(),decoder=new TextDecoder();let size=0;while(size<8192){const {done,value}=await reader.read();if(done)break;size+=value.length;detail+=decoder.decode(value,{stream:true});}await reader.cancel();}catch{}
+            // Only the engine's exact structured-output parser failure can use
+            // the caller's bounded fresh-response retry. Keep all other engine,
+            // transport and context failures in their existing classifications.
+            let rejected;try{rejected=JSON.parse(detail);}catch{}
+            if(rejected?.error?.message===pegNativeMalformedMessage)throw pegNativeMalformedOutput(rejected.error.message,rejected.choices?.[0]?.message?.content);
             const context=/context|too many tokens|exceed.*token/i.test(detail);throw error(context?'ai-context-too-large':'ai-generation-failed',context?'This request exceeds the local model context window. Shorten the input; nothing was truncated.':`The local AI engine rejected the request (HTTP ${response.status}). ${detail.slice(0,600)}`,context?400:503);
           }
-          const content=await readCompletion(response,combined);combined.throwIfAborted();let value;try{value=JSON.parse(content);}catch{throw error('invalid-ai-output','The local AI model returned invalid structured output.',422);}return validateLocalAiOutput(value,schema);
+          const content=await readCompletion(response,combined);combined.throwIfAborted();let value;
+          try{value=JSON.parse(content);}catch{throw rejectedLocalAiOutput(error('invalid-ai-output','The local AI model returned invalid structured output.',422),content);}
+          try{const result=validateLocalAiOutput(value,schema);recoveryOutcome='complete';return result;}catch(cause){
+            if(cause.code==='invalid-ai-output')throw rejectedLocalAiOutput(cause,content,value);
+            throw cause;
+          }
         }catch(cause){
+          recoveryError=cause;
+          captureNativeRequestFailure(nativeRequestFailures,owned,cause);
           if(combined.aborted){await stopProcess();if(timeout.aborted&&!signal?.aborted&&!controller.signal.aborted)throw error('ai-generation-timeout','The local AI request exceeded its time limit.',408);throw stopped();}
+          if(owned?.requestEndpoint&&(cause.name==='TypeError'||cause.name==='TimeoutError'||cause.cause?.code)){
+            owned.failureCause=cause;owned.failureAt=new Date(nowMs()).toISOString();retainRuntimeFailure(owned,cause);
+          }
           lastError=String(cause.message||cause);throw cause;
-        }finally{combined.removeEventListener('abort',abort);activeControllers.delete(controller);if(unloadAfter)await stopProcess();}
+        }finally{combined.removeEventListener('abort',abort);activeControllers.delete(controller);
+          try{if(unloadAfter)await stopProcess();}
+          finally{
+            if(owned?.failureCause){retainRuntimeFailure(owned,owned.failureCause);if(owned.exited)owned.failureCause=null;}
+            if(transportRecovery){
+              const initial=transportRecovery.initialFailure||structuredClone(transportRecovery.cause.runtimeDiagnostic),current=runtimeFailure&&runtimeFailure.processId!==initial.processId?runtimeFailure:initial;
+              const recovery={kind:'fresh-owned-process',attempts:1,status:combined.aborted?'cancelled':recoveryOutcome,startedAt:transportRecovery.startedAt,
+                completedAt:new Date(nowMs()).toISOString(),replacementProcessId:transportRecovery.replacementProcessId||null,
+                ...(recoveryError?{error:{name:sanitizeStartupText(recoveryError.name,transportRecovery.previous).slice(0,400),code:sanitizeStartupText(recoveryError.code||'',transportRecovery.previous).slice(0,400)}}:{}),
+                ...(current!==initial?{initialFailure:initial}:{})};
+              runtimeFailure={...current,recovery};
+              if(recoveryError?.runtimeDiagnostic)Object.defineProperty(recoveryError,'runtimeDiagnostic',{value:structuredClone(runtimeFailure),enumerable:false,configurable:true});
+            }
+            await reportNativeRequestFailures(nativeRequestFailures);
+            if(owned){delete owned.diagnosticRequest;delete owned.diagnosticSelection;}
+          }
+        }
       }};
       const abortQueued=()=>{const index=queue.indexOf(job);if(index<0)return;queue.splice(index,1);queued=queue.length;signal?.removeEventListener('abort',abortQueued);reject(stopped());};
       job.removeAbort=()=>signal?.removeEventListener('abort',abortQueued);signal?.addEventListener('abort',abortQueued,{once:true});queue.push(job);queued=queue.length;pump();
     });
   }
+  const generate=(options={})=>submit(options,false);
+  const admit=(options={})=>{const reserve=options?.reserveImageTokens;return submit(options,true,reserve===undefined?0:reserve);};
   async function close(){
     if(closing)return closing;closed=true;clearTimeout(idleTimer);preparationController?.abort(stopped());for(const controller of activeControllers)controller.abort(stopped());for(const job of queue.splice(0)){job.removeAbort?.();job.reject(stopped());}queued=0;
     closing=(async()=>{await Promise.allSettled([preparationTask,preferencesTask,running,stopProcess()]);})();return closing;
@@ -402,5 +728,8 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
       await stopProcess();return{released:true};
     },
   };
-  return{status,setPreferences,prepare,cancelPreparation,generate,close,execution};
+  // Consumers may defer a character-count estimate only because generate()
+  // renders and tokenizes the complete request before any completion call.
+  const contextAdmission=Object.freeze({kind:'native-template-tokenize',rejectBeforeGeneration:true,capacityOnly:true});
+  return{status,assetInventory,setPreferences,prepare,cancelPreparation,generate,admit,close,execution,contextAdmission};
 }

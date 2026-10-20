@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {promises as fs} from 'node:fs';
 import path from 'node:path';
-import {inventoryHubFiles} from './comfy-model-hub-paths.mjs';
+import {inventoryHubFiles,hubComponentDirectory} from './comfy-model-hub-paths.mjs';
 import {containsPath,inspectDownloadDirectory,assertDownloadDirectory,pathKey,validateDownloadPath} from './download-routing.mjs';
 
 const signature=stat=>[stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs].map(String).join(':');
@@ -62,6 +62,9 @@ export function createHubInventory({db,getLocalModels=async()=>[],onVerified=asy
     const add=(file,source)=>{
       signal?.throwIfAborted();
       if(typeof file.path!=='string'||!path.isAbsolute(file.path))return;
+      // A snapshot's configs/tokenizer weights must keep their exact filenames
+      // and relative layout; an unrelated renamed JSON is not an installed part.
+      if(component.directory&&!folders.some(folder=>pathKey(file.path)===pathKey(path.join(hubComponentDirectory(folder.path,component),spec.filename))))return;
       const named=path.basename(file.path).toLowerCase()===spec.filename.toLowerCase();
       if(!named&&file.sizeBytes!==spec.sizeBytes&&file.sha256!==spec.sha256)return;
       const key=pathKey(file.path),previous=selected.get(key);

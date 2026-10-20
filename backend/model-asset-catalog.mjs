@@ -1,0 +1,183 @@
+import path from 'node:path';
+import { modelSummary } from './model-summary.mjs';
+import { COMPONENT_KINDS } from './component-kinds.mjs';
+import { createModelPurposeCatalog } from './model-purpose-catalog.mjs';
+
+const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+const groups = [['checkpoints','Checkpoints'],['diffusion','Diffusion'],['loras','LoRAs'],['other','Other']];
+const statuses = [['available','Available'],['missing','Missing local file'],['unverified','Unverified']];
+const key = value => { const resolved = path.resolve(value || '.'); return process.platform === 'win32' ? resolved.toLowerCase() : resolved; };
+const inside = (root, file) => { const relative = path.relative(key(root), key(file)); return relative === '' || (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep)); };
+const plain = value => value && typeof value === 'object' && !Array.isArray(value);
+const array = value => Array.isArray(value) ? value : [];
+const count = (rows, pick) => { const result = new Map(); for (const row of rows) { const id = pick(row); result.set(id, (result.get(id) || 0) + 1); } return result; };
+const facet = (choices, counts) => choices.map(([id,label]) => ({ id, label, count: counts.get(id) || 0 }));
+// Type remains the inspected loader/file type even when its family is unknown.
+// Purpose, type and family are independent dimensions in the unified browser.
+const category = item => item.entryType === 'package' || !groups.some(([id])=>id===item.group) ? 'other' : item.group;
+const fileCapabilities = Object.freeze({ fileActions: true, selectable: true, metadata: true, hash: true });
+const packageCapabilities = Object.freeze({ fileActions: false, selectable: false, metadata: false, hash: false });
+
+// This is a bounded metadata projection over existing owners. Files keep their
+// original IDs and actions; packages do not acquire file or directory mutation
+// privileges merely because they appear in the same asset browser.
+export function createModelAssetCatalog({ library, modelQueries, getVoicePackages = async () => ({ items: [] }), getLocalAiPackages = async () => ({ items: [], sources: [] }), catalog, cacheMs = 1500, clock = () => Date.now() } = {}) {
+  if (!library || !modelQueries) throw new Error('Model assets require the existing model library and queries.');
+  const purposes = createModelPurposeCatalog(catalog === undefined ? {} : { catalog });
+  let cached = null, pending = null, revision = 0;
+  const invalidate = () => { revision++; cached = null; };
+  const unsubscribe = library.subscribe?.(invalidate);
+  function normalizeQuery(input = {}) {
+    if (!plain(input)) throw fail(400, 'Model filters must be an object.');
+    const defaults = { q:'', group:'all', sourceId:'all', folder:'', status:'all', base:'all', family:'all', metadata:'all', sort:'recent', scope:'all', componentKind:'all', purpose:'all', view:'summary', offset:0, limit:60 };
+    const query = { ...defaults };
+    for (const name of Object.keys(defaults)) if (input[name] !== undefined && input[name] !== '') query[name] = input[name];
+    for (const name of Object.keys(defaults).filter(name => !['offset','limit'].includes(name))) if (typeof query[name] !== 'string') throw fail(400, 'Model filters must be strings.');
+    for (const name of ['offset','limit']) { if (!['number','string'].includes(typeof query[name]) || !Number.isInteger(Number(query[name])) || Number(query[name]) < (name === 'limit' ? 1 : 0)) throw fail(400, 'The page range is invalid.'); query[name] = Number(query[name]); }
+    query.limit = Math.min(query.limit, 120);
+    if (!['all',...groups.map(([id]) => id)].includes(query.group) || !['all',...statuses.map(([id]) => id)].includes(query.status) || !['all','synced','missing'].includes(query.metadata) || !['recent','oldest','name','name-desc'].includes(query.sort) || !['all','models','components'].includes(query.scope) || !['all',...COMPONENT_KINDS.map(([id]) => id)].includes(query.componentKind) || !['summary','full'].includes(query.view)) throw fail(400, 'Unknown model filter.');
+    if (query.purpose !== 'all' && !purposes.purposes.some(item => item.id === query.purpose)) throw fail(400, 'Unknown model purpose.');
+    if (query.folder) {
+      if (process.platform === 'win32') query.folder = query.folder.replaceAll('/', '\\');
+      if (query.folder.length > 32768 || query.folder.includes('\0') || path.isAbsolute(query.folder) || /^[A-Za-z]:/.test(query.folder) || query.folder.split(path.sep).some(part => part === '..' || part === '.')) throw fail(400, 'Enter a relative model folder.');
+      query.folder = path.normalize(query.folder).replace(new RegExp(path.sep === '\\' ? '\\\\+$' : '/+$'), '');
+    }
+    return query;
+  }
+  function fileEntry(item) { return { ...item, entryType:'file', ...purposes.classify(item), capabilities:{ ...fileCapabilities } }; }
+  function packageEntry(item, owner, sources, rawByPath, rawById) {
+    const modelId = item.modelId || item.id, id = `package:${owner}:${modelId}`;
+    const bundle = purposes.bundle(item.bundleId);
+    const packagePurposes = owner === 'local-ai' ? ['local-ai'] : bundle?.purposes?.length ? bundle.purposes : ['voice'];
+    const source = sources.filter(source => source.path && item.path && inside(source.path,item.path)).sort((a,b) => b.path.length - a.path.length)[0];
+    const sourceId = item.sourceId || source?.id || '';
+    const filesAt = (files, root) => array(files).map(file => {
+      const relativePath = file.relativePath || file.path || '';
+      const absolutePath = file.absolutePath || (path.isAbsolute(file.path || '') ? file.path : root && relativePath ? path.join(root,...relativePath.split('/')) : '');
+      const record = rawById.get(file.assetId) || rawByPath.get(key(absolutePath));
+      return { ...file, relativePath, ...(absolutePath ? { absolutePath } : {}), ...(record ? { assetId:record.id, availability:record.availability } : {}) };
+    });
+    const locations = array(item.locations).map(location => ({ ...location, files:filesAt(location.files,location.path || location.modelPath || item.path) }));
+    const files = filesAt(item.files,item.path);
+    const present = Number.isFinite(item.presentCount) ? item.presentCount : files.filter(file => file.present).length;
+    const sizeBytes = Number.isFinite(item.sizeBytes) ? item.sizeBytes : files.reduce((sum,file) => sum + (file.present ? Number(file.sizeBytes) || 0 : 0),0);
+    const availability = item.availability || (present || item.modelReady === true ? 'available' : 'missing');
+    return {
+      id, entryType:'package', name:item.label || item.name || modelId, displayName:item.label || item.name || modelId,
+      file:'', path:item.path || '', sourceId, folder:item.folder || (source?.path && item.path ? path.relative(source.path,item.path) : ''),
+      extension:'', group:'other', kind:item.role?.toUpperCase() || (owner === 'local-ai' ? 'LOCAL AI' : 'MODEL'), componentKind:'',
+      family:item.family || bundle?.family || 'OTHER', familySource:'catalog', familyEvidence:item.bundleId || modelId, base:'', format:'package',
+      availability, refreshState:'current', sourceStatus:source?.status || 'ready', sizeBytes, modifiedAt:item.modifiedAt || '',
+      hasPreview:false, hasCachedPreview:false, hash:'', hashStatus:'unsupported', metadataSummary:{},
+      purposes:packagePurposes, purposeEvidence:[{ source:owner === 'local-ai' ? 'runtime-receipt' : 'package-layout', modelId, ...(item.bundleId ? { bundleId:item.bundleId } : {}) }],
+      capabilities:{ ...packageCapabilities },
+      package:{ modelId, bundleId:item.bundleId || '', modelReady:item.modelReady === true, runtimeReady:item.runtimeReady === true, ready:item.ready === true, files, locations, requiredCount:item.requiredCount ?? files.length, presentCount:present, reason:item.reason || '', manageRoute:item.manageRoute || (owner === 'voice' ? '#composer/voice' : '#composer/prompt') },
+    };
+  }
+  async function snapshot() {
+    if (cached && cached.revision === revision && clock() - cached.at < cacheMs) return cached;
+    if (pending) return pending;
+    const generation = revision;
+    pending = (async () => {
+      // Inventory owners decide which real packages exist. They never trigger
+      // inference, downloads or a general filesystem scan for this projection.
+      const [voice, local] = await Promise.all([getVoicePackages(),getLocalAiPackages()]);
+      const raw = [];
+      for (let offset = 0; ; ) {
+        const page = library.listModels({ scope:'all', domain:'all', view:'summary', offset, limit:500 });
+        raw.push(...page.items); offset += page.items.length;
+        if (!page.items.length || offset >= page.total) break;
+      }
+      const sources = [...library.listSources(),...array(local?.sources)].filter((item,index,all) => item?.id && all.findIndex(other => other.id === item.id) === index);
+      const rawById = new Map(raw.map(item => [item.id,item])), rawByPath = new Map(raw.filter(item => item.path).map(item => [key(item.path),item]));
+      const packages = [...array(voice?.items).map(item => packageEntry(item,'voice',sources,rawByPath,rawById)),...array(local?.items).map(item => packageEntry(item,'local-ai',sources,rawByPath,rawById))];
+      const byId = new Map(packages.map(item => [item.id,item])), aliases = new Map(), memberPaths = new Map();
+      for (const item of packages) for (const file of [...item.package.files,...item.package.locations.flatMap(location => location.files)]) {
+        if (file.assetId) aliases.set(file.assetId,item.id);
+        if (file.absolutePath) memberPaths.set(key(file.absolutePath),item.id);
+      }
+      for (const row of raw) {
+        const packageId = aliases.get(row.id) || memberPaths.get(key(row.path)) || (row.voicePackage?.modelId && byId.has(`package:voice:${row.voicePackage.modelId}`) ? `package:voice:${row.voicePackage.modelId}` : '');
+        if (packageId) { aliases.set(row.id,packageId); continue; }
+        byId.set(row.id,fileEntry(row));
+      }
+      const value = { at:clock(), revision:generation, items:[...byId.values()], byId, aliases, sources };
+      if (generation === revision) cached = value;
+      return value;
+    })().finally(() => { pending = null; });
+    return pending;
+  }
+  const scoped = (items,query) => items.filter(item => query.scope !== 'components' || item.entryType === 'file' && item.componentKind).filter(item => query.scope !== 'models' || !item.componentKind);
+  const hasMetadata = item => item.entryType === 'package' || ['matched','unavailable'].includes(item.civitai?.status) && !!item.civitai?.version || item.provenancePrimary?.verified === true;
+  function broadMatch(item,query, matchingFiles) {
+    if (query.sourceId !== 'all' && item.sourceId !== query.sourceId) return false;
+    if (query.folder && item.folder !== query.folder && !item.folder.startsWith(query.folder + path.sep)) return false;
+    if (item.entryType === 'file' && matchingFiles) return matchingFiles.has(item.id);
+    if (query.metadata !== 'all' && hasMetadata(item) !== (query.metadata === 'synced')) return false;
+    return !query.q.trim() || [item.name,item.file,item.folder,item.base,item.family,item.civitai?.version?.modelName,item.civitai?.version?.name].join(' ').toLocaleLowerCase('en-US').includes(query.q.trim().toLocaleLowerCase('en-US'));
+  }
+  function foldersFor(items) {
+    const folders = new Map();
+    for (const item of items) {
+      const id = `${item.sourceId}\0${item.folder}`, previous = folders.get(id) || { sourceId:item.sourceId, folder:item.folder, count:0, latestModified:null, oldestModified:null };
+      previous.count++;
+      if (item.modifiedAt) { if (!previous.latestModified || item.modifiedAt > previous.latestModified) previous.latestModified = item.modifiedAt; if (!previous.oldestModified || item.modifiedAt < previous.oldestModified) previous.oldestModified = item.modifiedAt; }
+      folders.set(id,previous);
+    }
+    return [...folders.values()].sort((a,b) => a.sourceId.localeCompare(b.sourceId) || a.folder.localeCompare(b.folder));
+  }
+  async function list(input = {}) {
+    const query = normalizeQuery(input), state = await snapshot(), scope = scoped(state.items,query);
+    // Provider text and metadata status remain owned by the existing indexed
+    // query. Obtain matching IDs without loading/decorating every full model.
+    let matchingFiles = null;
+    if (query.q.trim() || query.metadata !== 'all') {
+      matchingFiles = new Set();
+      for (let offset=0; ; ) {
+        const page = library.listModels({ q:query.q, metadata:query.metadata, scope:'all', domain:'all', view:'summary', offset, limit:500 });
+        for (const item of page.items) matchingFiles.add(item.id);
+        offset += page.items.length; if (!page.items.length || offset >= page.total) break;
+      }
+    }
+    const searched = scope.filter(item => broadMatch(item,query,matchingFiles));
+    const purposeRows = purposes.purposes.map(purpose => ({ ...purpose, count:searched.filter(item => item.purposes.includes(purpose.id)).length }));
+    const chosen = searched.filter(item => query.purpose === 'all' || item.purposes.includes(query.purpose));
+    const navigationRows = scope.filter(item => query.purpose === 'all' || item.purposes.includes(query.purpose));
+    const familyGroups = new Map(), baseGroups = new Map();
+    for (const item of chosen) {
+      const familyKey = `${item.group}\0${item.family}`, baseKey = `${item.group}\0${item.base}`;
+      const family = familyGroups.get(familyKey) || { group:item.group, family:item.family, count:0 }; family.count++; familyGroups.set(familyKey,family);
+      const base = baseGroups.get(baseKey) || { group:item.group, base:item.base, count:0 }; base.count++; baseGroups.set(baseKey,base);
+    }
+    const matches = chosen.filter(item => (query.group === 'all' || category(item) === query.group) && (query.family.toUpperCase() === 'ALL' || item.family.toUpperCase() === query.family.toUpperCase()) && (query.base === 'all' || item.base === query.base) && (query.status === 'all' || item.availability === query.status) && (query.componentKind === 'all' || item.componentKind === query.componentKind));
+    matches.sort((a,b) => query.sort === 'name' || query.sort === 'name-desc' ? (query.sort === 'name-desc' ? -1 : 1) * a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}) || a.id.localeCompare(b.id) : (query.sort === 'oldest' ? 1 : -1) * String(a.modifiedAt || '').localeCompare(String(b.modifiedAt || '')) || a.id.localeCompare(b.id));
+    const page = matches.slice(query.offset,query.offset+query.limit);
+    const decoratedSummaries = query.view === 'summary' && typeof modelQueries.decorateSummaries === 'function' ? new Map((await modelQueries.decorateSummaries(page.filter(item=>item.entryType==='file'))).map(item=>[item.id,item])) : null;
+    const items = await Promise.all(page.map(async item => {
+      if (item.entryType === 'package') return structuredClone(item);
+      if (decoratedSummaries) return fileEntry(decoratedSummaries.get(item.id));
+      const current = await modelQueries.read(item.id), decorated = query.view === 'summary' ? modelSummary(current) : current;
+      return fileEntry(decorated);
+    }));
+    return { items, total:matches.length, facets:{ total:chosen.length, libraryTotal:searched.length, purposes:purposeRows, groups:facet(groups,count(chosen,category)), statuses:facet(statuses,count(chosen,item=>item.availability)), kinds:facet(COMPONENT_KINDS,count(chosen,item=>item.componentKind)), bases:[...new Set(chosen.map(item=>item.base))].sort(), baseGroups:[...baseGroups.values()], familyGroups:[...familyGroups.values()], folders:foldersFor(navigationRows) } };
+  }
+  async function sources(input = {}) {
+    const query = normalizeQuery(input), state = await snapshot();
+    const items = scoped(state.items,query).filter(item => query.purpose === 'all' || item.purposes.includes(query.purpose));
+    const counts = count(items,item=>item.sourceId), sourceCounts = count(state.items,item=>item.sourceId), components = count(items.filter(item=>item.componentKind),item=>item.sourceId), folders = foldersFor(items);
+    // The indexed library owns folder scope, including empty registered main
+    // folders and component-only roots. Logical runtime packages may add their
+    // own source, but an empty component folder must not leak into Models.
+    const scopeSources = query.scope === 'all' ? null : new Set(library.listSources({scope:query.scope}).map(source=>source.id));
+    const packageSources = new Set(items.filter(item=>item.entryType==='package').map(item=>item.sourceId));
+    return { items:state.sources.filter(source => !scopeSources || scopeSources.has(source.id) || packageSources.has(source.id)).map(source => ({ ...source, sourceTotalCount:sourceCounts.get(source.id) || 0, totalCount:counts.get(source.id) || 0, modelCount:counts.get(source.id) || 0, componentCount:components.get(source.id) || 0, latestModified:folders.filter(item=>item.sourceId===source.id).map(item=>item.latestModified).filter(Boolean).sort().at(-1)||null, oldestModified:folders.filter(item=>item.sourceId===source.id).map(item=>item.oldestModified).filter(Boolean).sort()[0]||null })).filter(source => source.modelCount || query.purpose === 'all') };
+  }
+  async function read(id) {
+    if (typeof id !== 'string' || !id.trim()) throw fail(400, 'A model ID is required.');
+    const state = await snapshot(), alias = state.aliases.get(id), entry = state.byId.get(alias || id);
+    if (entry?.entryType === 'package') return { ...structuredClone(entry), ...(alias ? { id, packageId:entry.id, requestedFileId:id } : {}) };
+    if (id.startsWith('package:')) throw fail(404, 'The model package could not be found.');
+    return fileEntry(await modelQueries.read(id));
+  }
+  return { list, sources, read, invalidate, close() { unsubscribe?.(); invalidate(); } };
+}

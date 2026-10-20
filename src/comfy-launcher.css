@@ -227,10 +227,10 @@
   font: 11px/1.7 ui-monospace, "Cascadia Mono", Consolas, "Noto Sans KR", "Malgun Gothic", "Segoe UI Emoji", monospace;
   tab-size: 4;
 }
-.cl-log-line { display: grid; grid-template-columns: 66px 44px minmax(0, 1fr); align-items: start; gap: 8px; }
+.cl-log-line { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); align-items: start; gap: 8px; }
 .cl-log-line > span:last-child { white-space: pre-wrap; overflow-wrap: anywhere; }
 .cl-log-line time,
-.cl-log-stream { color: var(--muted); font-size: 10px; user-select: none; }
+.cl-log-stream { color: var(--muted); font-size: 10px; user-select: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* Stream and severity are independent: normal ComfyUI progress often uses stderr. */
 .cl-level-error { --cl-log-tone: var(--cl-log-error); }
 .cl-level-warning { --cl-log-tone: var(--cl-log-warning); }

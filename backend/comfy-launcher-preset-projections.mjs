@@ -29,14 +29,25 @@ export function launchPresetCapabilities(value) {
     known: Boolean(value?.known),
     ...Object.fromEntries(Object.entries(launchPresetModes).map(([field, ids]) => [field, ids.map(id => {
       const mode = value?.[field]?.find(item => item.id === id);
-      return { id, available: Boolean(mode?.available), missingCount: Math.min(2, Array.isArray(mode?.missing) ? mode.missing.length : 0) };
+      return { id, available: Boolean(mode?.available), missingCount: Math.min(2, Array.isArray(mode?.missing) ? mode.missing.length : 0),
+        ...(field === 'attention' && id === 'sage' && typeof mode?.dependencyReady === 'boolean' ? {
+          flagSupported: Boolean(mode.flagSupported), dependencyReady: mode.dependencyReady, reason: String(mode.reason || '').slice(0, 500),
+        } : {}) };
     })])),
     disableSmartMemory: Boolean(value?.flags?.includes('--disable-smart-memory')),
-    dependencyCheck: 'not-performed',
+    dependencyCheck: value?.dependencyCheck === 'sage-managed-receipt' ? 'sage-managed-receipt' : 'not-performed',
+    ...(value?.dependencyCheck === 'sage-managed-receipt' && value?.accelerators?.sage ? { accelerators: { sage: {
+      status: value.accelerators.sage.status, revision: value.accelerators.sage.revision, version: value.accelerators.sage.version,
+      kernel: value.accelerators.sage.kernel, checkedAt: value.accelerators.sage.checkedAt, reason: value.accelerators.sage.reason,
+      validation: value.accelerators.sage.validation ? {
+        scope: value.accelerators.sage.validation.scope, cases: value.accelerators.sage.validation.cases,
+        generationValidated: value.accelerators.sage.validation.generationValidated,
+      } : null,
+    } } } : {}),
   };
 }
 
-export function launchPresetDetail(environment, preferences, preset, capabilities) {
+export function launchPresetDetail(environment, preferences, preset, capabilities, { fullConfiguration = false } = {}) {
   const config = preset.config || {};
   const name = preset.name ?? '', settings = {
     memory: config.memory ?? 'automatic', manager: config.manager ?? 'disabled', attention: config.attention ?? 'automatic',
@@ -52,6 +63,11 @@ export function launchPresetDetail(environment, preferences, preset, capabilitie
     builtin: Boolean(preset.builtin), selected: preferences.selectedPresetId === preset.id,
     default: preferences.defaultPresetId === preset.id, revision: launchPresetRevision(environment, preferences),
     settings,
+    ...(fullConfiguration ? { configuration: { ...settings,
+      outputDirectory: config.outputDirectory || '', modelsDirectory: config.modelsDirectory || '',
+      extraModelPathsConfigs: [...(config.extraModelPathsConfigs || [])], advancedArguments: config.advancedArguments || '' },
+      execution: { root: environment.root || '', python: environment.python || '', argumentValidation: 'installed-cli-catalog', shell: false },
+    } : {}),
     retained: {
       outputDirectory: Boolean(config.outputDirectory), modelsDirectory: Boolean(config.modelsDirectory),
       extraModelPathsConfigCount: Array.isArray(config.extraModelPathsConfigs) ? Math.min(24, config.extraModelPathsConfigs.length) : 0,

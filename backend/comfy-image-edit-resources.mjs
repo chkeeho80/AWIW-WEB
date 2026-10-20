@@ -11,6 +11,13 @@ const GUIDANCE = Object.freeze({
   samplingResolution: 1024,
   note: 'Both editing engines load the large Qwen Image 2.1 base model and Qwen3-VL encoder. The official Union model card recommends offloading them on a single consumer GPU; the Union branch is additional. No fixed minimum VRAM or RAM is published. Weight file size does not measure peak runtime memory, and this check cannot guarantee a peak fits. Small editing crops still sample at approximately 1024 resolution.',
 });
+const FLUX3_GUIDANCE = Object.freeze({
+  sourceUrl: 'https://github.com/Comfy-Org/workflow_templates/blob/main/templates/image_flux3_klein_distilled_image_edit.json',
+  officialMinimumVramGiB: null, officialMinimumRamGiB: null,
+  controlBranchApproxBytes: 0, offloadRecommended: null,
+  samplingResolution: 1024, samplingMegapixels: 1,
+  note: 'FLUX.3 reference editing uses the installed FLUX.3 model, Qwen3-VL encoder and Flux.2 VAE, without the Qwen Fun Union control branch. The distilled example resizes references to about one megapixel. This live memory check is not a benchmark or a guaranteed minimum hardware requirement; model precision, image size and the running ComfyUI memory mode affect runtime memory.',
+});
 const bytes = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 const percent = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
 const text = value => typeof value === 'string' ? value.slice(0, 240) : '';
@@ -124,5 +131,6 @@ export function assessImageEditResources({ engine = 'reference-edit', connection
   const status = !canGenerate ? 'blocked' : !ram.fresh || memoryMode.id === 'unknown'
     || memoryMode.id !== 'cpu' && !gpu.fresh ? 'unknown' : issues.length ? 'caution' : 'ready';
   return { canGenerate, status, engine, checkedAt: new Date(now).toISOString(), issues,
-    hardware: { ram, gpu, cpu }, memoryMode, guidance: { ...GUIDANCE }, policy: { ...POLICY } };
+    hardware: { ram, gpu, cpu }, memoryMode,
+    guidance: { ...(engine === 'flux3-reference-edit' ? FLUX3_GUIDANCE : GUIDANCE) }, policy: { ...POLICY } };
 }

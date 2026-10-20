@@ -1,5 +1,6 @@
 import { registerMessages, t } from './i18n.js';
 import { iconPath, renderIcon } from './icons.js';
+import { newComposerEnvironment } from './composer-execution-environment.js';
 
 registerMessages('comfyStatus', {
   en: { title: 'ComfyUI', online: 'Online', offline: 'Offline', unknown: 'No registered environment', checking: 'Checking connection', stale: 'Waiting to refresh', unavailable: 'Status unavailable', open: 'Open ComfyUI Launcher · {status}' },
@@ -15,7 +16,8 @@ export function createComfyStatus({ element, environmentId = '', fetchImpl = glo
   mounted.get(element)?.dispose();
   const doc = element.ownerDocument, win = doc.defaultView;
   let selected = String(environmentId || ''), environmentName = '', status = 'unknown', reason = selected ? 'checking' : 'unknown', checkedAt = null;
-  let discovering = autoDiscover && !selected, disposed = false, revision = 0, failures = 0, timer = null, request = null, published = '';
+  let followRuntime = autoDiscover && !selected;
+  let discovering = followRuntime, disposed = false, revision = 0, failures = 0, timer = null, request = null, published = '';
   element.classList.add('comfy-status');
   element.innerHTML = `<a class="nav-item comfy-status-link" href="#comfy/launcher"><span class="comfy-status-icon" style="--comfy-status-icon:url('${iconPath('plug-zap')}')">${renderIcon('plug-zap')}<i class="comfy-status-signal" aria-hidden="true"></i></span><span class="nav-name"><strong data-comfy-status-title></strong><small data-comfy-status-text role="status" aria-live="polite"></small></span></a>`;
   const link = element.querySelector('a'), title = element.querySelector('[data-comfy-status-title]'), text = element.querySelector('[data-comfy-status-text]');
@@ -47,13 +49,22 @@ export function createComfyStatus({ element, environmentId = '', fetchImpl = glo
   }
   async function probe(record) {
     const current = () => !disposed && !doc.hidden && revision === record.revision && request === record && !record.controller.signal.aborted;
-    if (!selected && discovering) {
+    if (followRuntime || !selected && discovering) {
       const data = await readJson('/api/comfy/environments', record.controller);
       if (!current()) return;
       if (!Array.isArray(data?.items)) throw new Error('Invalid environment list');
-      const first = data.items.find(item => item.defaultForNewWork&&typeof item?.id === 'string'&&item.id)||data.items.find(item => typeof item?.id === 'string' && item.id);
-      if (!first) { status = 'unknown'; reason = 'unknown'; failures = 0; paint(); return; }
-      selected = first.id; environmentName = String(first.name || ''); discovering = false; reason = 'checking'; paint();
+      const rows = data.items.filter(item => typeof item?.id === 'string' && item.id);
+      const choice = newComposerEnvironment(rows);
+      const first = rows.find(item => item.id === choice.environmentId);
+      if (!first) { selected = ''; environmentName = ''; checkedAt = null; status = 'unknown'; reason = 'unknown'; failures = 0; discovering = followRuntime; paint(); return; }
+      selected = first.id; environmentName = String(first.name || ''); discovering = false;
+      // The common catalog already contains a fresh, bounded endpoint health
+      // observation. Follow it on every poll rather than pinning the shell to
+      // whichever saved default happened to exist when the app was mounted.
+      if (['ready', 'offline'].includes(first.runtimeState) && typeof first.runtimeCheckedAt === 'string' && Number.isFinite(Date.parse(first.runtimeCheckedAt))) {
+        status = first.runtimeState === 'ready' ? 'online' : 'offline'; checkedAt = first.runtimeCheckedAt; reason = status; failures = status === 'online' ? 0 : failures + 1; paint(); return;
+      }
+      reason = 'checking'; paint();
     }
     if (!selected || !current()) return;
     const id = selected, data = await readJson(`/api/comfy/environments/${encodeURIComponent(id)}/health`, record.controller);
@@ -83,7 +94,7 @@ export function createComfyStatus({ element, environmentId = '', fetchImpl = glo
     if (disposed) return Promise.resolve(snapshot());
     const next = String(id || '');
     if (!next) {
-      revision++; cancelRequest(); clearTimeout(timer); timer = null; discovering = false;
+      revision++; cancelRequest(); clearTimeout(timer); timer = null; discovering = false; followRuntime = false;
       selected = ''; environmentName = ''; status = 'unknown'; reason = 'unknown'; checkedAt = null; failures = 0; paint();
       return Promise.resolve(snapshot());
     }

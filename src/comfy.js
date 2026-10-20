@@ -7,12 +7,13 @@ import { createComfyManager } from './comfy-manager.js';
 import { createComfyTerminal } from './comfy-terminal.js';
 import { createComfyModelHub } from './comfy-model-hub.js';
 import { enhanceChoicePickers } from './choice-picker.js';
+import { modelHubTarget, readModelHubTarget } from './composer-hints.js';
 
 const tr=(key,values)=>t(`comfy.${key}`,values);
 export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},components={},onEnvironmentsChanged=()=>{},onEnvironmentSelected=()=>{}}={}) {
   const esc=escapeHtml||(value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
   const state={environments:[],environmentId:'',loaded:false,editing:false,error:'',capabilities:null,capabilitiesOpen:false,capabilitiesBusy:false,migration:null,migrationSource:'',migrationResult:null,migrationSelected:[],migrationBusy:false,builtin:null};
-  let host,leaf='launcher',epoch=0,events,requests,active,choicePickers,builtinTimer;
+  let host,leaf='launcher',epoch=0,events,requests,active,choicePickers,builtinTimer,hubTarget={};
   const current=()=>state.environments.find(item=>item.id===state.environmentId);
   const api=async(path,body,method=body?'POST':'GET')=>{
     const own=epoch;
@@ -22,7 +23,7 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
     if(!response.ok)throw Object.assign(new Error(data.error?.message||tr('error')),{code:data.error?.code||data.code,sourceUrl:data.error?.sourceUrl||data.sourceUrl,statusCode:response.status});
     return data;
   };
-  const common={api,esc,icon,toast,navigate,onPrepareModels:request=>{modelHub.selectBundle(request?.bundleId||'');navigate('comfy','model-hub');},onConnection:checked=>{
+  const common={api,esc,icon,toast,navigate,onPrepareModels:request=>navigate('comfy',modelHubTarget({environmentId:state.environmentId,bundleId:request?.bundleId,returnTo:'comfy/workspace'})),onConnection:checked=>{
     state.environments=state.environments.map(item=>item.id===checked.id?checked:item);
     launcher.refreshEnvironment?.();choicePickers?.sync();
     paintMetadataResume();
@@ -97,7 +98,9 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
   function render(nextLeaf=leaf) {
     leaf=nextLeaf;
     const setupVisible=state.loaded&&(state.editing||!current());
-    return `<div class="comfy-live" data-comfy-leaf="${esc(leaf)}" ${setupVisible?'data-comfy-setup':''}>${state.error?`<p class="comfy-error panel" role="alert">${esc(state.error)}</p>`:''}${['launcher','model-hub','updates'].includes(leaf)?`<div data-comfy-metadata-resume>${metadataResume()}</div>`:''}${setupVisible?setupView():!state.loaded?`<p class="muted">${tr('loading')}</p>`:'<div data-comfy-component></div>'}</div>`;
+    const titleKey=['launcher','workspace','model-hub','updates','custom-nodes','console'].includes(leaf)?leaf:'launcher';
+    const heading=`<header class="studio-heading comfy-studio-heading"><div><span class="studio-kicker">ComfyUI</span><h1>${esc(tr('studioTitle_'+titleKey))}</h1></div><p>${esc(tr('studioHelp_'+titleKey))}</p></header>`;
+    return `<div class="comfy-live" data-comfy-leaf="${esc(leaf)}" ${setupVisible?'data-comfy-setup':''}>${heading}${state.error?`<p class="comfy-error panel" role="alert">${esc(state.error)}</p>`:''}${['launcher','model-hub','updates'].includes(leaf)?`<div data-comfy-metadata-resume>${metadataResume()}</div>`:''}${setupVisible?setupView():!state.loaded?`<p class="muted">${tr('loading')}</p>`:'<div data-comfy-component></div>'}</div>`;
   }
   function setupView(){
     return (state.editing&&current()?`<div class="comfy-setup-navigation">${button(tr('backToEnvironment'),'cancel-setup')}</div>`:'')+setup.render();
@@ -115,10 +118,11 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
       if(setupSlot){setupSlot.remove();component.hidden=false;live.removeAttribute('data-comfy-setup');choicePickers?.sync();return;}
     }
     active?.unmount();active=null;host.innerHTML=render();choicePickers?.sync();
+    if(leaf==='model-hub'&&state.error&&hubTarget.returnTo)host.querySelector('.comfy-live')?.insertAdjacentHTML('beforeend',`<a class="button" data-hub-return href="#${esc(hubTarget.returnTo)}">${esc(t('comfyModelHub.returnToWork'))}</a>`);
     if(!state.loaded||state.editing||!current())return;
     const slot=host.querySelector('[data-comfy-component]');if(!slot)return;
     active=leaf==='launcher'?launcher:leaf==='workspace'?workspace:leaf==='console'?terminal:leaf==='model-hub'?modelHub:manager;
-    active.mount(slot,{environmentId:state.environmentId,environment:current(),leaf,...(leaf==='launcher'?{renderEnvironment:environmentView}:{})});
+    active.mount(slot,{environmentId:state.environmentId,environment:current(),leaf,...(leaf==='model-hub'?{target:hubTarget}:{}),...(leaf==='launcher'?{renderEnvironment:environmentView}:{})});
   }
   function select(id) {
     const pending=workspace.getMetadataWorkflowResume?.();
@@ -128,6 +132,10 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
   async function load() {
     const own=epoch;
     state.environments=(await api('/environments')).items;
+    if(leaf==='model-hub'&&hubTarget.environmentId){
+      if(!state.environments.some(item=>item.id===hubTarget.environmentId)){state.environmentId='';throw new Error(t('comfyModelHub.targetEnvironmentUnavailable'));}
+      state.environmentId=hubTarget.environmentId;
+    }
     try{state.builtin=(await api('/setup/managed')).builtin;}catch(error){if(error.name==='AbortError'||own!==epoch)throw error;state.builtin=null;}
     if(own!==epoch)return;
     onEnvironmentsChanged(state.environments);
@@ -146,7 +154,7 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
   }
   function unmount() {clearTimeout(builtinTimer);epoch++;events?.abort();choicePickers=null;requests?.abort();active?.unmount();active=null;host=null;if(typeof document!=='undefined')document.body?.classList.remove('comfy-category-page');}
   function mount(element,nextLeaf='launcher') {
-    unmount();host=element;leaf=nextLeaf;events=new AbortController();requests=new AbortController();setup.bind(host,events.signal);if(typeof document!=='undefined')document.body?.classList.add('comfy-category-page');
+    unmount();host=element;leaf=nextLeaf;hubTarget=leaf==='model-hub'?readModelHubTarget(globalThis.location?.hash||globalThis.window?.location?.hash||''):{};events=new AbortController();requests=new AbortController();setup.bind(host,events.signal);if(typeof document!=='undefined')document.body?.classList.add('comfy-category-page');
     choicePickers=enhanceChoicePickers(host,{selector:'[data-comfy-env]',signal:events.signal});
     host.addEventListener('change',event=>{
       if(event.target.matches('[data-comfy-env]')){select(event.target.value);paint();}

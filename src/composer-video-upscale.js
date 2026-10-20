@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { composerHint, modelHubTarget } from './composer-hints.js';
 import './locales/composer-video-upscale.js';
 
 const tr = (key, values) => t('videoUpscale.' + key, values);
@@ -7,12 +8,13 @@ const names = values => Array.isArray(values) ? [...new Set(values.filter(value 
 const dimensions = info => Number.isSafeInteger(info?.width) && info.width > 0 && Number.isSafeInteger(info?.height) && info.height > 0 ? { width: info.width, height: info.height } : null;
 const sourcePresent = source => Boolean(source && (source.kind === 'asset' && typeof source.assetId === 'string' && source.assetId
   || source.kind === 'job' && typeof source.promptId === 'string' && source.promptId && Number.isSafeInteger(source.fileIndex) && source.fileIndex >= 0));
-const identity = context => JSON.stringify([context?.environmentId || '', context?.projectId || '', context?.revision ?? null]);
+const executionEnvironment = context => context?.executionEnvironmentId || context?.environmentId || '';
+const identity = context => JSON.stringify([context?.environmentId || '', executionEnvironment(context), context?.projectId || '', context?.revision ?? null]);
 let serial = 0;
 
 // This dialog reviews an export request. The composer owns saving the project,
 // source revisions, submission and ongoing export progress.
-export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetcher = (...args) => fetch(...args), onSubmit = async () => false } = {}) {
+export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetcher = (...args) => fetch(...args), onSubmit = async () => false, navigate = () => {} } = {}) {
   const esc = escapeHtml, titleId = 'video-upscale-' + ++serial;
   let modal = null, opener = null, context = {}, catalog = null, controller = null, epoch = 0;
   let target = 'clip', model = '', vae = '', loading = false, submitting = false, error = '';
@@ -37,12 +39,12 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
     return '';
   }
   function blocker() {
-    if (!context.environmentId) return tr('noEnvironment');
+    if (!executionEnvironment(context)) return tr('noEnvironment');
     if (!context.projectId) return tr('noProject');
     if (context.disabled) return context.disabledReason || tr('disabled');
     if (target === 'sequence' ? !hasSequence() : !hasClip()) return tr(target === 'sequence' ? 'noSequence' : 'noClip');
     if (loading) return '';
-    if (!ready()) return catalog?.reason || engine()?.reason || tr('unavailable');
+    if (!ready()) return composerHint(catalog) || composerHint(engine()) || tr('unavailable');
     if (!modelNames().includes(model) || !vaeNames().includes(vae)) return tr('selectionRequired');
     if (Array.isArray(engine()?.limits?.scales) && !engine().limits.scales.includes(2)) return tr('unavailable');
     return sizeIssue();
@@ -80,21 +82,24 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
       field.disabled = busy() || Boolean(context.disabled) || !ready();
     }
     const submit = modal.querySelector('[data-vu-action=submit]'); submit.disabled = busy() || Boolean(blocker()); submit.textContent = tr(submitting ? 'submitting' : 'submit');
-    modal.querySelector('[data-vu-action=refresh]').disabled = submitting || loading || !context.environmentId;
+    modal.querySelector('[data-vu-action=refresh]').disabled = submitting || loading || !executionEnvironment(context);
     modal.querySelector('[data-vu-action=close]').disabled = submitting;
+    let setup=modal.querySelector('[data-vu-action=hub]');
+    if(!setup){setup=modal.ownerDocument.createElement('button');setup.type='button';setup.className='button';setup.dataset.vuAction='hub';setup.textContent=tr('modelHub');modal.querySelector('.cv-upscale-catalog').append(setup);}
+    setup.hidden=loading||ready();setup.disabled=submitting||loading||!executionEnvironment(context);
     modal.setAttribute('aria-busy', String(busy()));
   }
   async function loadCatalog() {
     if (!modal || submitting) return false;
-    const own = epoch, environmentId = context.environmentId;
+    const own = epoch, environmentId = executionEnvironment(context);
     controller?.abort(); controller = new AbortController(); const signal = controller.signal;
     if (!environmentId) { catalog = null; loading = false; error = ''; paint(); return false; }
     loading = true; error = ''; paint();
     try {
       const response = await fetcher(`/api/comfy/environments/${encodeURIComponent(environmentId)}/video/upscale/catalog`, { signal });
       const data = await response.json();
-      if (!current(own) || signal.aborted || environmentId !== context.environmentId) return false;
-      if (!response.ok) throw new Error(data?.error?.message || tr('loadFailed'));
+      if (!current(own) || signal.aborted || environmentId !== executionEnvironment(context)) return false;
+      if (!response.ok) throw new Error(composerHint(data?.error, 'message') || tr('loadFailed'));
       if (!data || typeof data.ready !== 'boolean' || !Array.isArray(data.engines)) throw new Error(tr('loadFailed'));
       catalog = data;
       const availableModels = modelNames(), availableVaes = vaeNames(), defaults = engine()?.defaults || {};
@@ -153,6 +158,7 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
         if (control.dataset.vuAction === 'close') close();
         if (control.dataset.vuAction === 'refresh') void loadCatalog();
         if (control.dataset.vuAction === 'submit') void submit();
+        if (control.dataset.vuAction === 'hub') {const environmentId=executionEnvironment(context);close({restoreFocus:false});navigate('comfy',modelHubTarget({environmentId,bundleId:'seedvr2',returnTo:'composer/video'}));}
       } else if (event.target === dialog && !submitting) {
         const box = dialog.getBoundingClientRect();
         if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close();

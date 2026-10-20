@@ -37,16 +37,13 @@ body:has([data-asset-detail]) .sidebar{min-height:0;overflow-y:auto}
 .asset-detail-grid .asset-detail-related{overflow:auto}
 .asset-detail-related>summary{list-style:none;cursor:pointer;margin:0}
 .asset-detail-related>summary::-webkit-details-marker{display:none}
-.asset-detail-related>summary>.icon{width:14px;height:14px;flex:none}
+.asset-detail-related[open]>summary>.icon{box-sizing:border-box;width:26px;height:26px;max-height:26px;flex:0 0 26px;padding:6px;border-radius:6px;background:transparent}
+.asset-detail-related[open]>summary:hover>.icon{background:var(--surface-hover)}
 body .asset-detail-grid .asset-detail-related-content{display:block;min-width:0;padding:12px}
 .asset-detail-related h3{font-size:12px}.asset-detail-empty{font-size:12px;line-height:1.7;color:var(--muted);margin:0}
 
-/* Collapse and resize controls occupy their own tracks, never overlay content. */
-.asset-detail-divider{height:100%;min-width:0}
-body.asset-library-page .asset-detail-grid .asset-detail-stack-toggle{display:none}
-.asset-detail-divider-controls{display:flex;flex:0 0 auto;flex-direction:column;align-items:center;gap:3px;padding:5px 0}
-body.asset-library-page .asset-detail-divider-controls>.asset-region-toggle{width:calc(var(--panel-divider-width,12px) - 2px)}
-.asset-detail-divider-controls .asset-region-toggle>.icon{max-width:100%;object-fit:contain}
+/* Headers collapse their own panel; transparent gaps only resize. */
+body.asset-library-page .asset-detail-grid .asset-detail-divider{height:100%;min-width:0;width:var(--panel-divider-width,12px);border:0;background:transparent}
 body.asset-library-page .asset-detail-grid .asset-detail-closed{display:flex;width:var(--panel-collapsed-width,20px);height:100%;padding:0;gap:10px;border-block:0;align-items:center;cursor:pointer;flex-direction:column;border-radius:0;font:inherit}
 .asset-detail-grid .asset-detail-closed>.asset-region-toggle{width:calc(var(--panel-collapsed-width,20px) - 2px);height:40px}
 .asset-detail-grid .asset-detail-closed>.asset-region-label{padding:0}
@@ -89,12 +86,19 @@ body.asset-library-page .asset-detail-grid .asset-detail-closed{display:flex;wid
 @keyframes asset-content-enter{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}
 @keyframes asset-pulse{from{opacity:.35}to{opacity:1}}
 
+@media(min-width:1000px){
+ .asset-detail-grid>:is(.asset-detail-visual,.asset-detail-content):not([data-asset-region-collapsed=true]){display:flex;flex-direction:column;overflow:clip}
+ .asset-detail-grid>.asset-detail-related[open]{display:grid;grid-template-rows:40px minmax(0,1fr);overflow:clip}
+ .asset-detail-related[open]::details-content{display:flex;flex-direction:column;min-height:0;overflow:clip}
+ .asset-detail-grid .asset-region-header{position:static}
+ .asset-detail-grid :is(.asset-detail-visual-body,.asset-detail-content-body,.asset-detail-related-content){flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+}
 @media(max-width:999px){
  .asset-detail-grid{display:flex;flex-direction:column;overflow:auto}
  .asset-detail-grid>:is(.asset-detail-visual,.asset-detail-content,.asset-detail-related){flex:none;overflow:visible;width:100%;min-height:0}
  body.asset-library-page .asset-detail-grid .asset-detail-divider{display:none}
- body.asset-library-page .asset-detail-grid .asset-detail-stack-toggle{display:flex}
- .asset-detail-stack-toggle>.icon{transform:rotate(90deg)}
+ .asset-detail-header-toggle>.icon{transform:rotate(90deg)}
+ .asset-detail-related[open]>.asset-detail-related-heading>.icon{transform:rotate(-90deg)}
  .asset-detail-grid .asset-detail-visual-body{min-height:320px;height:52dvh;max-height:700px;flex:none}
  body.asset-library-page .asset-detail-grid .asset-detail-closed{height:40px;min-height:40px;width:100%;flex-direction:row;gap:8px;border-inline:0;border-bottom:1px solid var(--line)}
  .asset-detail-grid :is(.asset-detail-closed,.asset-detail-related-closed)>.asset-region-toggle{width:38px;height:40px}

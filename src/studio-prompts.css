@@ -1,0 +1,121 @@
+/* Saved writing stays a text library; Composer owns editing and execution. */
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-library-workspace {
+  width:100%; max-width:2400px; margin:0 auto; padding:0 24px 22px; min-width:0;
+  --asset-navigation-size:280px; --panel-divider-width:12px; --panel-collapsed-width:28px;
+  --asset-navigation-gap:20px; --accent:var(--studio-blue); --accent-ink:var(--studio-blue);
+  --accent-soft:var(--studio-selection-neutral); --surface:var(--library-card);
+  --surface-2:var(--library-card-alt); --surface-hover:var(--library-hover);
+}
+:root[data-ui="studio"][data-studio-page="prompts-library"] .studio-prompts-heading {
+  display:flex; align-items:center; justify-content:space-between; gap:20px;
+  flex:0 0 76px; min-height:76px; padding:0 2px;
+}
+:root[data-ui="studio"][data-studio-page="prompts-library"] .studio-prompts-heading > div { display:flex; align-items:baseline; gap:15px; min-width:0; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .studio-prompts-heading h1 { margin:0; color:var(--ink); font-size:24px; line-height:1.25; font-weight:640; letter-spacing:-.035em; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .studio-prompts-heading .studio-kicker { color:var(--muted); font-size:10px; letter-spacing:.13em; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .studio-prompts-heading p { margin:0; color:var(--muted); font-size:12px; line-height:1.5; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace { gap:0; min-width:0; background:transparent; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace [data-asset-navigation-panel] {
+  background:linear-gradient(150deg,var(--library-card),var(--library-card-low) 75%);
+  border:1px solid var(--library-line); border-radius:14px; box-shadow:0 8px 24px #00000016,inset 0 1px #ffffff03;
+}
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace .asset-navigation-heading.asset-region-header { height:62px; min-height:62px; padding:0 17px; background:transparent; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace .asset-navigation-title { font-size:16px; font-weight:600; letter-spacing:-.02em; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace .asset-navigation-content { padding:0 13px 18px; scrollbar-gutter:stable; background:transparent; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace .asset-navigation-content > nav { display:grid; gap:4px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace [data-asset-navigation-item] { min-height:38px; padding:8px 10px; font-size:13px; color:var(--muted); border:0; border-radius:7px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace [data-asset-navigation-item][aria-pressed=true] { background:var(--studio-selection-fill); color:var(--studio-selection-ink); border-radius:4px; box-shadow:none; font-weight:600; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-navigation-help { margin:22px 6px 0; color:var(--subtle); font-size:11px; line-height:1.75; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace .asset-navigation-actions { padding:14px 13px; gap:8px; background:transparent; border:0; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace .asset-navigation-actions .button { min-height:36px; padding:8px 11px; border-radius:8px; font-size:12px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace .asset-navigation-primary .button { background:var(--library-blue-chip); border-color:transparent; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace .asset-navigation-more > summary { height:33px; padding:6px 10px; color:var(--muted); font-size:11px; }
+
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results {
+  border:1px solid var(--library-line); border-radius:14px;
+  background:linear-gradient(140deg,var(--library-card),var(--library-card-low) 60%);
+  box-shadow:0 8px 28px #0000001a,inset 0 1px #ffffff03;
+}
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .asset-browse-controls { min-height:70px; height:auto; padding:14px 16px; gap:14px; background:transparent; flex-wrap:wrap; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .asset-library-toolbar { flex:1 1 400px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .search-field { height:40px; padding:0 13px; gap:9px; border:1px solid var(--library-line); border-radius:9px; background:var(--library-input); box-shadow:inset 0 1px 3px #00000013; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .search-field input { padding:7px 0; color:var(--ink); font-size:13px; font-weight:400; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .search-field input::placeholder { color:var(--muted); }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .search-field > .icon { width:17px; height:17px; color:var(--muted); }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .asset-library-filters select { min-height:36px; height:36px; padding:7px 10px; min-width:125px; max-width:180px; border:1px solid var(--library-line); border-radius:8px; background:var(--library-button); color:var(--ink); font-size:12px; font-weight:400; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .p-saved-scroll { padding:2px 16px 18px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .prompt-v2-grid { grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr)); gap:16px; align-content:start; align-items:start; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .p-saved-card {
+  display:flex; flex-direction:column; min-width:0; padding:18px; border:1px solid var(--library-line); border-radius:12px;
+  background:linear-gradient(145deg,var(--library-detail),var(--library-card)); box-shadow:0 5px 15px #00000015;
+}
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-card .p-card-heading { margin:0 0 13px; align-items:flex-start; gap:12px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-card .p-card-heading h3 { margin:11px 0 0; color:var(--ink); font-size:16px; font-weight:600; line-height:1.45; letter-spacing:-.02em; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-card-labels { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-card-labels > span { padding:4px 7px; border-radius:5px; font-size:10px; line-height:1.25; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-kind.is-final { background:var(--library-blue-chip); color:var(--ink); font-weight:600; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-kind.is-draft { background:var(--library-violet-chip); color:var(--ink); font-weight:600; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-format { background:var(--library-button); color:var(--muted); }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-card .p-card-heading > .button { width:30px; min-height:30px; padding:3px; font-size:20px; color:var(--muted); border:0; background:transparent; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-card .p-card-heading > .button[aria-pressed=true] { color:var(--studio-amber); background:var(--library-amber-chip); }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-card-text { margin-bottom:14px; min-width:0; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-card .prompt-v2-preview { margin:0 0 7px; min-height:7.2em; color:var(--muted); font-size:13px; line-height:1.8; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-card-text:has(.p-saved-reader[open]) > .prompt-v2-preview { display:none; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-reader > summary { display:flex; align-items:center; gap:5px; width:fit-content; min-height:28px; color:var(--muted); font-size:11px; cursor:pointer; list-style:none; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-reader > summary::-webkit-details-marker { display:none; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-reader > summary:hover { color:var(--ink); }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-reader > summary .icon { width:12px; height:12px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-reader[open] > summary .icon { transform:rotate(180deg); }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-reader-content { max-height:300px; padding:12px; margin-top:5px; overflow:auto; overscroll-behavior:contain; border:1px solid var(--library-line); border-radius:8px; background:var(--library-preview); }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-reader-content h4 { margin:0 0 7px; color:var(--subtle); font-size:10px; font-weight:500; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-reader-content pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--ink); font:inherit; font-size:13px; line-height:1.8; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-reader-content pre + h4 { margin-top:16px; padding-top:13px; border-top:1px solid var(--library-line); }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-card-meta { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:16px; color:var(--subtle); font-size:11px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-card-meta .p-keywords { margin:0; gap:5px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-card-meta .p-keywords span { padding:3px 6px; border-radius:4px; background:var(--library-button); color:var(--muted); font-size:10px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-card-actions { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin-top:auto; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-library-workspace .button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:33px; padding:7px 10px; border:1px solid var(--library-line); border-radius:7px; background:var(--library-button); color:var(--ink); font-size:12px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-library-workspace .button:hover:not(:disabled) { background:var(--library-hover); border-color:var(--library-border-strong); }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-library-workspace .button .icon { width:14px; height:14px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-library-workspace .p-saved-open { background:var(--library-blue-chip); border-color:transparent; font-weight:600; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-library-workspace .p-saved-image { background:var(--library-amber-chip); border-color:transparent; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-library-workspace .button:disabled { opacity:.4; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-card-tools { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:13px; padding-top:9px; border-top:1px solid var(--library-line); }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-card-tools > span { display:flex; align-items:center; gap:4px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-library-workspace .p-saved-card-tools .button { min-height:29px; padding:5px 6px; border-color:transparent; background:transparent; color:var(--muted); font-size:11px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-library-workspace .p-saved-card-tools .p-saved-tool { width:30px; padding:5px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-library-workspace .p-saved-card-tools .danger:hover:not(:disabled) { background:var(--library-red-chip); color:var(--ink); }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .asset-list-footer { min-height:46px; padding:10px 16px; background:var(--library-chrome); border-top:1px solid var(--library-line); font-size:11px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .asset-list-footer .results-meta { margin:0; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .empty-state { color:var(--muted); }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-details-dialog { width:min(560px,calc(100vw - 40px)); padding:24px; border:1px solid var(--library-line); border-radius:16px; background:var(--library-detail); color:var(--ink); }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-details-dialog .panel-title { align-items:center; margin:0 0 13px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-details-dialog h2 { margin:0; font-size:20px; font-weight:600; letter-spacing:-.02em; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-details-dialog > p { margin:0 0 22px; color:var(--muted); font-size:12px; line-height:1.7; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-details-dialog .prompt-field { display:grid; gap:8px; margin:0 0 18px; font-size:12px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-details-dialog .prompt-field input { min-width:0; width:100%; min-height:39px; border:1px solid var(--library-field-border); border-radius:8px; padding:9px 11px; background:var(--library-input); color:var(--ink); font-size:13px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-details-dialog .dialog-actions { margin:24px 0 0; padding:0; gap:8px; }
+:root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-details-dialog .button.primary { background:var(--library-blue-chip); border-color:transparent; font-weight:600; }
+
+@media(max-width:1000px) {
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .p-library-workspace { padding-inline:18px; }
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .studio-prompts-heading p { display:none; }
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace { --asset-navigation-size:240px; --asset-navigation-gap:16px; }
+}
+@media(max-width:760px) {
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .p-library-workspace { padding:0 12px 14px; }
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .studio-prompts-heading { flex-basis:68px; min-height:68px; }
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .studio-prompts-heading > div { align-items:flex-start; flex-direction:column; gap:5px; }
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .studio-prompts-heading h1 { font-size:22px; }
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace { row-gap:14px; }
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace [data-asset-navigation-panel] { max-height:200px; }
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-navigation-help { display:none; }
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace .asset-navigation-heading.asset-region-header { height:48px; min-height:48px; padding-inline:13px; }
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace .asset-navigation-content { padding:0 8px 8px; }
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace .asset-navigation-content > nav { grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-workspace .asset-navigation-actions { padding:4px 12px 9px; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; }
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .asset-browse-controls { padding:12px; gap:10px; }
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .asset-library-toolbar { flex-basis:100%; }
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .p-saved-scroll { padding:0 12px 14px; }
+  :root[data-ui="studio"][data-studio-page="prompts-library"] .p-saved-results .p-saved-card { padding:15px; }
+}

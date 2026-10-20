@@ -4,7 +4,7 @@ import { createAssetNavigationPanel } from './asset-navigation-panel.js';
 
 export function createActivity({ escapeHtml = escape, toast = () => {}, navigate = () => {}, openModel = () => {}, openMedia } = {}) {
   const e = escapeHtml, tr = (en, ko) => getLocale() === 'ko' ? ko : en;
-  const fresh = () => ({ items: [], counts: {}, total: 0, nextCursor: null, visibleLimit: 50, scope:'', linkedId:'', routeKey:null, routeDefaults:null, domain: '', status: 'all', q: '', qDraft: '', from: '', to: '', selected: '', loading: true, more: false, error: '', loaded: false });
+  const fresh = () => ({ items: [], counts: {}, total: 0, nextCursor: null, visibleLimit: 50, scope:'', linkedId:'', sourceKind:'', sourceId:'', routeKey:null, routeDefaults:null, domain: '', status: 'all', q: '', qDraft: '', from: '', to: '', selected: '', selecting:false, checked:[], loading: true, more: false, error: '', loaded: false });
   const states = { tasks: fresh(), history: fresh() }, details = new Map(), detailErrors = new Map(), actionErrors = new Map(), detailErrorVersions = new Map(), pending = new Set(), requests = new Set(), logStates = new Map(), reads = new Map();
   const expandedCategories = new Set(['assets', 'prompts', 'comfy', 'civitai']);
   const navigation = createAssetNavigationPanel({ key: 'activity', labels: {
@@ -16,13 +16,13 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
   const state = () => states[view];
   function applyRoute(params, force = false) {
     const query = params instanceof URLSearchParams ? params : new URLSearchParams(typeof params === 'string' ? params.replace(/^.*\?/, '') : params || {});
-    const s=state(), explicit=['domain','scope','id'].some(key=>query.has(key)), key=[query.get('domain')||'',query.get('scope')||'',query.get('id')||''].join('|');
+    const s=state(), explicit=['domain','scope','id','sourceKind','sourceId'].some(key=>query.has(key)), key=['domain','scope','id','sourceKind','sourceId'].map(key=>query.get(key)||'').join('|');
     if(!force&&s.routeKey===key)return false;
-    const fields=['domain','scope','status','q','qDraft','from','to'];
+    const fields=['domain','scope','status','q','qDraft','from','to','sourceKind','sourceId'];
     if(explicit){
       if(!s.routeDefaults)s.routeDefaults=Object.fromEntries(fields.map(field=>[field,s[field]]));
       const scope=query.get('scope')||'';
-      Object.assign(s,{domain:scopeConfig(scope)?.domain||query.get('domain')||'',scope,linkedId:query.get('id')||'',status:'all',q:'',qDraft:'',from:'',to:'',selected:query.get('id')||''});
+      Object.assign(s,{domain:scopeConfig(scope)?.domain||query.get('domain')||'',scope,linkedId:query.get('id')||'',sourceKind:query.get('sourceKind')||'',sourceId:query.get('sourceId')||'',status:'all',q:'',qDraft:'',from:'',to:'',selected:query.get('id')||'',checked:[],selecting:false});
       expandedCategories.add(s.domain);
     }else if(s.routeDefaults){
       Object.assign(s,s.routeDefaults);
@@ -72,23 +72,26 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
   const validDates = () => !state().from || !state().to || state().from <= state().to;
   function schedule() {
     clearTimeout(timer); timer = null;
-    if (visible() && validDates()) timer = setTimeout(() => { if (visible() && validDates()) load('refresh'); }, Math.min(30000, (view === 'tasks' ? 2500 : 10000) * 2 ** Math.min(state().failures || 0, 4)));
+    if (visible() && validDates()) timer = setTimeout(() => { if (visible() && validDates()) load('refresh', { background: true }); }, Math.min(30000, (view === 'tasks' ? 2500 : 10000) * 2 ** Math.min(state().failures || 0, 4)));
   }
   function visibilityChanged() {
     clearTimeout(timer); timer = null;
-    if (visible() && validDates() && !state().loading) load('refresh');
+    if (visible() && validDates() && !state().loading) load('refresh', { background: true });
   }
-  async function load(mode = 'replace') {
+  async function load(mode = 'replace', { background = false } = {}) {
     clearTimeout(timer);
     if (!validDates()) {
       Object.assign(state(), { loading: false, more: false, error: tr('The end date must be on or after the start date.', '종료일은 시작일과 같거나 이후여야 합니다.') }); repaint(); return;
     }
     const s = state(), token = epoch, sequence = ++listSequence, current = () => root && token === epoch && sequence === listSequence && s === state();
-    s.loading = true; s.more = mode === 'more'; repaint();
+    // Polling keeps the existing controls steady; explicit reads retain loading feedback.
+    s.loading = true; s.background = background && s.loaded; s.more = mode === 'more'; repaint();
     const requested = view === 'tasks' ? s.visibleLimit + (mode === 'more' ? 50 : 0) : 50;
     const query = new URLSearchParams({ view, domain: s.domain, status: s.status, q: s.q, limit: String(Math.min(500, requested)) });
     if(s.scope)query.set('scope',s.scope);
     if(s.linkedId)query.set('id',s.linkedId);
+    if(s.sourceKind)query.set('sourceKind',s.sourceKind);
+    if(s.sourceId)query.set('sourceId',s.sourceId);
     if (s.from) query.set('from', new Date(s.from + 'T00:00:00').toISOString());
     if (s.to) query.set('to', new Date(s.to + 'T23:59:59.999').toISOString());
     if (view === 'history' && mode === 'more' && s.nextCursor) query.set('before', s.nextCursor);
@@ -109,15 +112,19 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
       const items = retain ? new Map(s.items.map(item => [item.id, item])) : new Map();
       for (const item of result.items) items.set(item.id, item);
       s.items = [...items.values()].sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+      s.checked=s.checked.filter(id=>s.items.some(item=>item.id===id&&TERMINAL.has(item.status)));
       s.counts = result.counts || {}; s.total = result.total || 0;
       if (view === 'tasks') s.visibleLimit = requested;
       if (mode !== 'refresh' || !retain) s.nextCursor = result.nextCursor || null;
       s.loaded = true; s.error = ''; s.failures = 0;
+      // A queued MCP reservation can acquire its native execution ID while
+      // this exact Tasks link is open. Keep the selected task expanded.
+      if(result.resolvedActivityId&&s.selected===s.linkedId)s.selected=result.resolvedActivityId;
       if (s.selected && !s.items.some(item => item.id === s.selected)) { s.selected = ''; detailSequence++; reading = ''; }
       const selected = s.items.find(item => item.id === s.selected);
       if (selected && details.get(selected.id)?.updatedAt !== selected.updatedAt && reading !== selected.id && (!detailErrors.has(selected.id) || detailErrorVersions.get(selected.id) !== selected.updatedAt)) read(selected.id);
     } catch (error) { if (current() && error.name !== 'AbortError') { s.error = error.message; s.failures = (s.failures || 0) + 1; } }
-    finally { if (current()) { s.loading = false; s.more = false; repaint(); schedule(); } }
+    finally { if (current()) { s.loading = false; s.background = false; s.more = false; repaint(); schedule(); } }
   }
   async function read(id) {
     const s = state(), token = epoch, sequence = ++detailSequence, version = s.items.find(item => item.id === id)?.updatedAt;
@@ -130,7 +137,7 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
   }
   function changeFilters() {
     rememberDetail(); reads.get('detail')?.abort(); reads.get('list')?.abort();
-    const s = state(); s.selected = ''; s.visibleLimit = 50; detailSequence++; listSequence++; clearTimeout(timer); reading = '';
+    const s = state(); s.selected = ''; s.checked=[]; s.selecting=false; s.visibleLimit = 50; detailSequence++; listSequence++; clearTimeout(timer); reading = '';
     if (s.from && s.to && s.from > s.to) { s.loading = false; s.more = false; s.error = tr('The end date must be on or after the start date.', '종료일은 시작일과 같거나 이후여야 합니다.'); repaint(); return; }
     root.querySelector('[data-ac-scroll]').scrollTop = 0;
     load('replace');
@@ -141,6 +148,10 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
     try {
       await api(url, body);
       if (!root || token !== epoch) return;
+      if(url==='/api/activity/dismiss-selected'){
+        s.checked=[];
+        toast(tr('Selected tasks were closed. Their history is kept.','선택한 작업을 닫았어요. 활동 기록은 보관돼요.'));
+      }
       details.delete(id); detailErrors.delete(id); detailErrorVersions.delete(id); await load('replace');
     } catch (error) { if (root && token === epoch && error.name !== 'AbortError') { if (id === '*') s.actionError = error.message; else actionErrors.set(id, error.message); toast(error.message); } }
     finally { if (token === epoch) { pending.delete(id); if (root) repaint(); } }
@@ -166,8 +177,8 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
         const config = action === 'scope' ? scopeConfig(id) : null;
         if (action === 'scope' && !config || action === 'category' && !['', 'assets', 'prompts', 'comfy', 'civitai'].includes(id)) return;
         const domain = config?.domain || id, scope = config ? id : '';
-        if (s.domain === domain && s.scope === scope && !s.linkedId) return;
-        Object.assign(s, { domain, scope, linkedId: '', routeDefaults: null, routeKey: '||', items: [], nextCursor: null, counts: {}, total: 0, loaded: false });
+        if (s.domain === domain && s.scope === scope && !s.linkedId && !s.sourceId && !s.sourceKind) return;
+        Object.assign(s, { domain, scope, linkedId: '', sourceKind:'',sourceId:'',routeDefaults: null, routeKey: '||||', items: [], nextCursor: null, counts: {}, total: 0, loaded: false });
         // A category chosen in the browser replaces any record/scope deep link.
         // Keep ordinary filters in memory instead of remounting their inputs.
         const page = root.ownerDocument.defaultView;
@@ -176,10 +187,16 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
         expandedCategories.add(domain);
         changeFilters();
       }
-      else if(action==='clear-scope'){s.routeDefaults=null;s.domain='';s.scope='';s.linkedId='';s.q='';s.qDraft='';s.status='all';s.from='';s.to='';navigate(view==='history'?'activity/all':'tasks/all');}
+      else if(action==='clear-scope'){s.routeDefaults=null;s.domain='';s.scope='';s.linkedId='';s.sourceKind='';s.sourceId='';s.q='';s.qDraft='';s.status='all';s.from='';s.to='';navigate(view==='history'?'activity/all':'tasks/all');}
       else if (action === 'switch-view') navigate(id === 'history' ? 'activity/all' : 'tasks/all');
       else if (action === 'refresh') load('refresh');
-      else if (action === 'more' && s.nextCursor && !s.loading) load('more');
+      else if (action === 'more' && s.nextCursor && (!s.loading || s.background)) load('more');
+      else if(action==='toggle-selection'&&view==='tasks'&&!pending.size){s.selecting=!s.selecting;s.checked=[];repaint();}
+      else if(action==='dismiss-selected'&&view==='tasks'&&s.checked.length&&!pending.size)mutate('*','/api/activity/dismiss-selected',{activityIds:[...s.checked]});
+      else if(action==='scan-history'&&item?.scanHistory){
+        const query=new URLSearchParams({domain:'assets',sourceKind:item.scanHistory.sourceKind,sourceId:item.scanHistory.sourceId});
+        navigate('activity/all?'+query);
+      }
       else if (action === 'dismiss' && item && TERMINAL.has(item.status)) mutate(id, '/api/activity/' + encodeURIComponent(id) + '/dismiss');
       else if (action === 'dismiss-completed') mutate('*', '/api/activity/dismiss-completed');
       else if (action === 'open' && workspaceRoute(item)) {
@@ -195,7 +212,14 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
       }
     };
     root.oninput = event => { if (event.target.dataset.acField === 'q') state().qDraft = event.target.value; };
-    root.onchange = event => { const field = event.target.dataset.acField; if (['status', 'from', 'to'].includes(field)) { state()[field] = event.target.value; changeFilters(); } };
+    root.onchange = event => {
+      const s=state(),check=event.target.dataset.acCheck;
+      if(check&&view==='tasks'&&s.selecting&&!pending.size){
+        const ids=check==='all'?s.items.filter(item=>TERMINAL.has(item.status)).map(item=>item.id):s.items.filter(item=>item.id===check&&TERMINAL.has(item.status)).map(item=>item.id);
+        s.checked=event.target.checked?[...new Set([...s.checked,...ids])].slice(0,100):s.checked.filter(id=>!ids.includes(id));repaint();return;
+      }
+      const field = event.target.dataset.acField; if (['status', 'from', 'to'].includes(field)) { s[field] = event.target.value; changeFilters(); }
+    };
     root.onsubmit = event => { if (!event.target.matches('[data-ac-search]')) return; event.preventDefault(); state().q = state().qDraft.trim(); changeFilters(); };
     load('replace');
   }

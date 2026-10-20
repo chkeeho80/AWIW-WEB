@@ -25,9 +25,10 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
     let checkedAt = check?.at || '';
     if (checkedAt && Number.isFinite(Date.parse(checkedAt))) checkedAt = new Intl.DateTimeFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(checkedAt));
     return `<section class="settings-workspace settings-connections-workspace" aria-busy="${loading || busy}">
+      <header class="studio-heading settings-studio-heading"><div><span class="studio-kicker">${tr('Settings / Civitai','설정 / Civitai')}</span><h1>${tr('Civitai connection','Civitai 연결')}</h1></div><p>${tr('Manage your key, website links, previews and connection checks.','API 키·방문 주소·미리보기·연결 상태를 관리합니다.')}</p></header>
       <div class="settings-connections-regions" data-u-scroll="connections">
         <section class="settings-region settings-connection-key" aria-labelledby="settings-civitai-title">
-          <header class="settings-region-header"><h2 id="settings-civitai-title">Civitai</h2>${loaded ? `<span class="settings-state ${s.configured ? 'is-ready' : ''}">${s.configured ? tr('API key saved', 'API 키 저장됨') : tr('No API key', 'API 키 없음')}</span>` : ''}</header>
+          <header class="settings-region-header"><div class="settings-region-heading"><h2 id="settings-civitai-title">Civitai</h2><p>${tr('Your personal access key','개인 접근 키')}</p></div>${loaded ? `<span class="settings-state ${s.configured ? 'is-ready' : ''}">${s.configured ? tr('API key saved', 'API 키 저장됨') : tr('No API key', 'API 키 없음')}</span>` : ''}</header>
           <div class="settings-region-body" data-u-scroll="key">
             <div class="settings-section">
               <label class="field">${tr('Personal API key', '개인 API 키')}<input id="u-api-key" type="password" autocomplete="new-password" placeholder="${s.configured ? tr('Enter a replacement key', '교체할 키 입력') : tr('Enter API key', 'API 키 입력')}" ${busy || !loaded ? 'disabled' : ''}></label>
@@ -41,9 +42,13 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
           </div>
         </section>
         <section class="settings-region settings-connection-status" aria-labelledby="settings-connection-title">
-          <header class="settings-region-header"><h2 id="settings-connection-title">${tr('Connection & previews', '연결 및 미리보기')}</h2></header>
+          <header class="settings-region-header"><div class="settings-region-heading"><h2 id="settings-connection-title">${tr('Connection & previews', '연결 및 미리보기')}</h2><p>${tr('Catalog access and remote media','카탈로그 접근 및 원격 미디어')}</p></div></header>
           ${error || loading ? `<div class="settings-region-feedback">${error ? `<p class="notice warning" role="alert">${e(error)}</p>` : ''}${loading ? `<p class="muted" role="status">${tr('Loading connection settings…', '연결 설정 불러오는 중…')}</p>` : ''}</div>` : ''}
           <div class="settings-region-body" data-u-scroll="status">
+            <div class="settings-section">
+              <label class="settings-row"><span>${tr('Civitai website', 'Civitai 방문 주소')}</span><select id="u-civitai-domain" ${busy || !loaded ? 'disabled' : ''}><option value="civitai.com" ${s.preferredDomain !== 'civitai.red' ? 'selected' : ''}>civitai.com</option><option value="civitai.red" ${s.preferredDomain === 'civitai.red' ? 'selected' : ''}>civitai.red</option></select></label>
+              <p class="settings-field-note muted">${tr('Links in AWIW and connected AI chats open the selected website. This choice is shared across browsers on this PC; API requests and downloads keep their existing routes.', '앱과 연결된 AI 채팅의 Civitai 링크에 적용하며, 이 PC의 모든 브라우저에서 공유합니다. API 요청과 다운로드 경로는 바뀌지 않습니다.')}</p>
+            </div>
             <div class="settings-section">
               <label class="settings-row"><span>${tr('Load Civitai previews', 'Civitai 미리보기 불러오기')}</span><input id="u-media" type="checkbox" ${s.mediaEnabled !== false ? 'checked' : ''} ${busy || !loaded ? 'disabled' : ''}></label>
               <p class="settings-field-note muted">${tr('Show remote images and videos when browsing Civitai.', 'Civitai를 탐색할 때 원격 이미지와 영상 미리보기를 표시합니다.')}</p>
@@ -89,11 +94,12 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
       const result = await api(action === 'check' ? '/api/settings/civitai/check' : '/api/settings/civitai', action === 'save-key' ? { apiKey: keyDraft } : action === 'remove-key' ? { apiKey: '' } : changes || {});
       if (!current(token)) return;
       settings = action === 'check' ? { ...settings, lastCheck: result } : { ...settings, ...result };
+      if (action === 'domain') document.dispatchEvent(new CustomEvent('awiw:civitai-settings-changed', { detail: { preferredDomain: settings.preferredDomain } }));
       if (action === 'save-key' || action === 'remove-key') keyDraft = '';
       if (action === 'check') {
         if (result.status === 'reachable') toast(tr('Civitai connection verified.', 'Civitai 연결을 확인했습니다.'),{kind:'success'});
         else if (result.status === 'error') toast(result.error || result.note || tr('Civitai connection failed.', 'Civitai 연결에 실패했습니다.'),{kind:'error'});
-      } else toast(action === 'save-key' ? tr('API key saved.', 'API 키를 저장했습니다.') : action === 'remove-key' ? tr('Saved API key removed.', '저장된 API 키를 제거했습니다.') : tr('Preview preference saved.', '미리보기 설정을 저장했습니다.'),{kind:'success'});
+      } else toast(action === 'save-key' ? tr('API key saved.', 'API 키를 저장했습니다.') : action === 'remove-key' ? tr('Saved API key removed.', '저장된 API 키를 제거했습니다.') : action === 'domain' ? tr('Civitai website preference saved.', 'Civitai 방문 주소를 저장했습니다.') : tr('Preview preference saved.', '미리보기 설정을 저장했습니다.'),{kind:'success'});
     } catch (reason) {
       if (!current(token) || reason.name === 'AbortError') return;
       error = reason.message;
@@ -117,6 +123,7 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
     };
     root.oninput = event => { if (event.target.id === 'u-api-key' && !busy && loaded) keyDraft = event.target.value; };
     root.onchange = event => {
+      if (event.target.id === 'u-civitai-domain') return mutate('domain', { preferredDomain: event.target.value });
       if (event.target.id !== 'u-media') return;
       return mutate('media', { mediaEnabled: event.target.checked });
     };

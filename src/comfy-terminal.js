@@ -14,7 +14,10 @@ export function createComfyTerminal({ api, esc = escape, icon = () => '', toast 
   const selected = () => snapshot?.session?.id === sessionId ? snapshot.session : null;
   const endpoint = () => `/environments/${encodeURIComponent(environmentId)}/terminal`;
   const element = selector => host?.querySelector(selector);
-  const button = (label, action) => `<button type="button" class="button" data-terminal-action="${action}">${esc(label)}</button>`;
+  const button = (label, action) => {
+    const symbol=({create:'plus',interrupt:'square',end:'x','delete-session':'trash-2',copy:'copy',save:'save'})[action];
+    return `<button type="button" class="button" data-terminal-action="${action}">${symbol?icon(symbol):''}<span>${esc(label)}</span></button>`;
+  };
   function paint() {
     if (!host) return;
     if (!environmentId) { host.innerHTML = `<p class="muted">${esc(tr('noEnvironment'))}</p>`; return; }
@@ -23,7 +26,7 @@ export function createComfyTerminal({ api, esc = escape, icon = () => '', toast 
         <label class="field comfy-terminal-session"><span>${esc(tr('sessions'))}</span><select data-terminal-session aria-label="${esc(tr('sessions'))}"></select><strong data-terminal-single-session></strong></label>
         <span class="status-pill" data-terminal-status></span>
         <div class="comfy-terminal-location"><span>${esc(tr('workingFolder'))}</span><code data-terminal-cwd></code></div>
-        <div class="comfy-terminal-session-actions">${button(tr('newSession'), 'create')}${button(tr('interrupt'), 'interrupt')}${button(tr('end'), 'end')}${button(tr('removeSession'), 'delete-session')}</div>
+        <div class="comfy-terminal-session-actions" role="group" aria-label="${esc(tr('sessionActions'))}">${button(tr('newSession'), 'create')}${button(tr('interrupt'), 'interrupt')}${button(tr('end'), 'end')}${button(tr('removeSession'), 'delete-session')}</div>
       </header>
       <details class="comfy-terminal-removed" data-terminal-removed hidden><summary data-terminal-removed-summary></summary><div data-terminal-removed-list></div></details>
       <p class="comfy-terminal-notice muted small" data-terminal-notice hidden></p>
@@ -32,7 +35,7 @@ export function createComfyTerminal({ api, esc = escape, icon = () => '', toast 
           <div class="comfy-terminal-output-tools"><strong>${esc(tr('output'))}</strong><label><input type="checkbox" data-terminal-follow checked> ${esc(tr('follow'))}</label>${button(tr('copy'), 'copy')}<button type="button" class="button" data-terminal-action="reuse" aria-expanded="${!reuseRegion.isCollapsed()}" aria-controls="comfy-terminal-reuse">${esc(tr('saved'))}</button></div>
           <pre class="comfy-terminal-output" data-terminal-output tabindex="0" role="log" aria-live="off" aria-label="${esc(tr('output'))}"></pre>
         </div>
-        ${reuseRegion.render({id:'comfy-terminal-reuse',className:'comfy-terminal-reuse-region',actions:button(tr('close'),'close-reuse'),contentAttributes:`data-terminal-reuse aria-label="${esc(tr('saved'))}"`,content:`<div class="comfy-terminal-reuse-content"><div class="comfy-terminal-templates"><label class="field"><span>${esc(tr('templates'))}</span><select data-terminal-template><option value="">${esc(tr('chooseTemplate'))}</option>${['python', 'pythonPath', 'pip', 'packages'].map(key => `<option value="${key}">${esc(tr(key))}</option>`).join('')}</select></label><p class="muted small">${esc(tr('templateHelp'))}</p></div><div data-terminal-saved></div><details class="comfy-terminal-help"><summary>${esc(tr('about'))}</summary><p>${esc(tr('description'))}</p><p>${esc(tr('limitation'))}</p></details></div>`})}
+        ${reuseRegion.render({id:'comfy-terminal-reuse',className:'comfy-terminal-reuse-region',headerToggleAttributes:'data-terminal-action="close-reuse"',contentAttributes:`data-terminal-reuse aria-label="${esc(tr('saved'))}"`,content:`<div class="comfy-terminal-reuse-content"><div class="comfy-terminal-templates"><label class="field"><span>${esc(tr('templates'))}</span><select data-terminal-template><option value="">${esc(tr('chooseTemplate'))}</option>${['python', 'pythonPath', 'pip', 'packages'].map(key => `<option value="${key}">${esc(tr(key))}</option>`).join('')}</select></label><p class="muted small">${esc(tr('templateHelp'))}</p></div><div data-terminal-saved></div><details class="comfy-terminal-help"><summary>${esc(tr('about'))}</summary><p>${esc(tr('description'))}</p><p>${esc(tr('limitation'))}</p></details></div>`})}
       </div>
       <footer class="comfy-terminal-composer"><p class="comfy-error" data-terminal-error role="status" hidden></p><form data-terminal-form><label class="field"><span data-terminal-input-label>${esc(tr('command'))}</span><input data-terminal-command autocomplete="off" spellcheck="false" aria-label="${esc(tr('command'))}"></label><div class="comfy-terminal-input-actions"><button class="button primary" type="submit" data-terminal-submit>${esc(tr('run'))}</button>${button(tr('save'), 'save')}</div></form><p class="muted small" data-terminal-input-help>${esc(tr('commandHelp'))}</p></footer>
     </section>`;
@@ -141,7 +144,7 @@ export function createComfyTerminal({ api, esc = escape, icon = () => '', toast 
     if (control.dataset.terminalDelete) { await action('delete-command', { id: control.dataset.terminalDelete }); return; }
     if (control.dataset.terminalRestore) { if (snapshot?.removedSessions?.some(item => item.id === control.dataset.terminalRestore)) await action('restore-session', { sessionId:control.dataset.terminalRestore }); return; }
     const name = control.dataset.terminalAction;
-    if (name === 'reuse' || name === 'close-reuse') { showReuse(name === 'reuse' && element('[data-terminal-reuse]')?.hidden); return; }
+    if (name === 'reuse' || name === 'close-reuse') { event.preventDefault?.(); showReuse(name === 'reuse' && element('[data-terminal-reuse]')?.hidden); return; }
     if (name === 'copy') { try { await navigator.clipboard.writeText(output); toast(tr('copied'), {kind:'success'}); } catch (caught) { const message=caught.message||tr('error'); error(message); toast(message, {kind:'error'}); } return; }
     if (name === 'save') { if (input?.value.trim()) await action('save-command', { command: input.value }); return; }
     if (name === 'delete-session' && selected()?.status !== 'ended') return;

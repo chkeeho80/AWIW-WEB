@@ -1,9 +1,9 @@
-import { randomUUID, randomInt } from 'node:crypto';
+import { randomUUID, randomInt, createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { createImageEditAssets, decodeEditMaskData, decodeEditImageData, normalizeEditRegionOptions, EDIT_MAX_BYTES } from './comfy-image-edit-assets.mjs';
 import { inspectEditCapabilities, compileSelectionWorkflow, compileStructureGuideWorkflow, compileEditWorkflow, compileGuidedGenerationWorkflow } from './comfy-image-edit-workflow.mjs';
 import { normalizeStructureGuide, inspectStructureGuideModes } from './comfy-image-edit-engine.mjs';
-import { IMAGE_EDIT_OPERATIONS } from './comfy-image-edit-prompts.mjs';
+import { IMAGE_EDIT_OPERATIONS, isDirectorOpeningCompositionRequest } from './comfy-image-edit-prompts.mjs';
 import { needsImageEditTranslation } from './image-edit-prompt-assist.mjs';
 import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
 
@@ -25,7 +25,9 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     const environment = getEnvironment(environmentId), connection = await check(environment);
     if (connection.connection !== 'connected') return { environment, connection, capabilities: {
       selection: { available: false, reason: offlineReason }, structureGuide: { ...inspectStructureGuideModes({}), available: false, reason: offlineReason },
-      editing: { available: false, reason: offlineReason, nativeGuidedGeneration: { available: false, reason: offlineReason } }, action: 'openLauncher',
+      editing: { available: false, reason: offlineReason, referenceEdit: { available: false, reason: offlineReason },
+        nativeInpaint: { available: false, reason: offlineReason }, flux3ReferenceEdit: { available: false, reason: offlineReason },
+        nativeGuidedGeneration: { available: false, reason: offlineReason } }, action: 'openLauncher',
     } };
     const schemas = await request(environment, 'object_info');
     let snapshot = {};
@@ -41,7 +43,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
   async function resources(environmentId, body = {}, connection) {
     getEnvironment(environmentId);
     const engine = body?.engine === undefined ? 'reference-edit' : body.engine;
-    if (!plain(body) || !['reference-edit', 'native-inpaint'].includes(engine)) throw fail(400, 'Choose Reference edit or Fun Union.');
+    if (!plain(body) || !['reference-edit', 'native-inpaint', 'flux3-reference-edit'].includes(engine)) throw fail(400, 'Choose Reference edit, Fun Union or FLUX.3 reference edit.');
     if (!readResourceAssessment) return { canGenerate: true, status: 'unknown', issues: [], hardware: {}, checkedAt: new Date().toISOString() };
     return readResourceAssessment(environmentId, engine, connection);
   }
@@ -101,10 +103,12 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
   function requireCapability(inspected, kind) {
     if (!inspected.capabilities[kind]?.available) throw fail(409, inspected.capabilities[kind]?.reason || 'This image-editing operation is unavailable.');
   }
-  async function enqueue(inspected, prepared, purpose, edit) {
+  async function enqueue(inspected, prepared, purpose, edit, admission = {}) {
     const result = await submit(inspected.environment, { prompt: prepared.prompt, graph: prepared.graph, name: prepared.name,
       image: { settings: prepared.settings, recipeId: prepared.recipeId, purpose, edit },
-      ...(prepared.executionBinding === undefined ? {} : { executionBinding: prepared.executionBinding }) });
+      ...(prepared.executionBinding === undefined ? {} : { executionBinding: prepared.executionBinding }),
+      ...(admission.jobReservation ? { jobReservation: admission.jobReservation } : {}),
+      ...(admission.assertExecutionAdmission ? { assertExecutionAdmission: admission.assertExecutionAdmission } : {}) });
     return { ...result, promptId: result.prompt_id, settings: prepared.settings };
   }
   async function segment(environmentId, body) {
@@ -157,6 +161,20 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
       : await assets.mask(environmentId, body.sourceId, decodeEditMaskData(body.maskDataUrl));
     return { mask, region: await assets.region(environmentId, body.sourceId, mask.id, { operation: body.operation, ...normalizeEditRegionOptions(body) }) };
   }
+  async function readPromptContext(environmentId, body) {
+    getEnvironment(environmentId);
+    if (!plain(body) || !IMAGE_EDIT_OPERATIONS.includes(body.operation)
+        || Boolean(body.maskId) === Boolean(body.maskDataUrl)) throw fail(400, 'Choose an image and one selection mask before preparing the edit.');
+    const source = await assets.read(environmentId, body.sourceId, 'source');
+    const selection = body.maskId ? await assets.read(environmentId, body.maskId, 'mask')
+      : { id: '', sourceId: source.id, buffer: decodeEditMaskData(body.maskDataUrl) };
+    if (selection.sourceId !== source.id) throw fail(409, 'This selection belongs to another image. Select the area again.');
+    const region = await assets.regionFromMaskBuffer(environmentId, source.id, selection.buffer,
+      { operation: body.operation, ...normalizeEditRegionOptions(body) });
+    selection.digest ||= createHash('sha256').update(selection.buffer).digest('hex');
+    return { source, mask: selection, fullMaskBuffer: region.fullMaskBuffer,
+      crop: region.crop, selectionBounds: region.selectionBounds, controls: region.controls };
+  }
   async function regionPreview(environmentId, body) {
     if (!plain(body) || !IMAGE_EDIT_OPERATIONS.includes(body.operation)) throw fail(400, 'Choose Modify, Add or Remove.');
     normalizeEditRegionOptions(body);
@@ -166,13 +184,13 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     const mask = await assets.mask(environmentId, body.sourceId, region.fullMaskBuffer);
     return { sourceId: body.sourceId, mask, crop: region.crop, selectionBounds: region.selectionBounds, effectiveBounds: region.effectiveBounds, controls: region.controls };
   }
-  async function generate(environmentId, body) {
-    if (body?.generationMode === 'guided') return generateGuided(environmentId, body);
+  async function generate(environmentId, body, admission) {
+    if (body?.generationMode === 'guided') return generateGuided(environmentId, body,admission);
     if (body?.generationMode !== undefined && body.generationMode !== 'masked') throw Object.assign(fail(400, 'Choose masked editing or independent guided generation.'), { code: 'invalid_generation_mode' });
     if (!plain(body) || !IMAGE_EDIT_OPERATIONS.includes(body.operation)) throw fail(400, 'Choose Modify, Add or Remove.');
     const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     const engine = body.engine === undefined ? 'reference-edit' : body.engine;
-    if (!['reference-edit', 'native-inpaint'].includes(engine)) throw Object.assign(fail(400, 'Choose Reference edit or Fun Union.'), { code: 'invalid_engine' });
+    if (!['reference-edit', 'native-inpaint', 'flux3-reference-edit'].includes(engine)) throw Object.assign(fail(400, 'Choose Reference edit, Fun Union or FLUX.3 reference edit.'), { code: 'invalid_engine' });
     if (body.operation !== 'remove' && (typeof body.replacementPrompt !== 'string' || !body.replacementPrompt.trim() || body.replacementPrompt.length > 8000)) throw fail(400, 'Describe the change in up to 8000 characters.');
     const scenePrompt = body.scenePrompt === undefined ? '' : body.scenePrompt;
     if (typeof scenePrompt !== 'string' || scenePrompt.length > 4000) throw fail(400, 'Describe the scene in up to 4000 characters.');
@@ -185,7 +203,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     if (body.operation === 'remove' && structureGuide) throw Object.assign(fail(409, 'Disable outline guidance when removing content; it preserves the shapes being removed.'), { code: 'structure_guide_remove_conflict' });
     if (engine !== 'native-inpaint' && (structureGuide || controlStrength !== 1)) throw Object.assign(fail(409, 'Use Fun Union for structure guidance and control-strength settings.'), { code: 'structure_guide_unsupported' });
     const seed = body.seed === undefined ? randomInt(0, 2 ** 32) : body.seed;
-    const steps = body.steps === undefined ? (engine === 'native-inpaint' || body.operation === 'remove' ? 40 : 20) : body.steps;
+    const steps = body.steps === undefined ? (engine === 'flux3-reference-edit' ? 16 : engine === 'native-inpaint' || body.operation === 'remove' ? 40 : 20) : body.steps;
     if (!Number.isSafeInteger(seed) || seed < 0 || !Number.isInteger(steps) || steps < 1 || steps > 100) throw fail(400, 'Use a valid seed and between 1 and 100 editing steps.');
     const original = assets.get(environmentId, body.sourceId, 'source');
     const preparedGuide = structureGuide ? await assets.read(environmentId, body.structureGuide.guideId, 'guide') : null;
@@ -197,19 +215,28 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     }
     const reference = body.referenceSourceId ? await assets.read(environmentId, body.referenceSourceId, 'source') : null;
     const inspected = await inspect(environmentId); requireCapability(inspected, 'editing');
-    if (engine === 'native-inpaint' && !inspected.capabilities.editing.nativeInpaint.available) {
-      throw Object.assign(fail(409, inspected.capabilities.editing.nativeInpaint.reason), { code: 'native_inpaint_unavailable' });
-    }
+    const selectedCapability = inspected.capabilities.editing[engine === 'flux3-reference-edit' ? 'flux3ReferenceEdit' : engine === 'native-inpaint' ? 'nativeInpaint' : 'referenceEdit'];
+    if (!selectedCapability?.available) throw Object.assign(fail(409, selectedCapability?.reason || 'The selected editing engine is unavailable.'),
+      { code: engine === 'native-inpaint' ? 'native_inpaint_unavailable' : 'editing_unavailable' });
     const resourceAssessment = await resources(environmentId, { engine }, inspected.connection);
     if (resourceAssessment.canGenerate === false) throw Object.assign(fail(409, resourceAssessment.issues?.find(issue => issue.severity === 'error')?.message || 'Resolve the memory warning before generating.'),
       { code: 'image_edit_memory_blocked', details: { resourceAssessment } });
     const assistant = promptAssist?.();
-    let instruction = { replacementPrompt: body.operation === 'remove' ? '' : body.replacementPrompt, scenePrompt };
+    let instruction = { replacementPrompt: body.operation === 'remove' && engine !== 'flux3-reference-edit' ? '' : body.replacementPrompt || '', scenePrompt };
     if (assistant) instruction = await assistant.resolve(environmentId, body);
     else if (body.preparedId || [instruction.replacementPrompt, scenePrompt].some(needsImageEditTranslation))
       throw Object.assign(fail(409, 'Prepare and review the English editing instruction before generating.'), { code: 'prompt_assist_required' });
+    if (engine === 'flux3-reference-edit' && body.operation === 'remove'
+        && ![instruction.replacementPrompt, instruction.scenePrompt].some(value => typeof value === 'string' && value.trim())) {
+      throw fail(400, 'Prepare a removal instruction or describe the edited scene for FLUX.3.');
+    }
     await captureComfyExecutionBinding(validateExecutionBinding, environmentId, binding);
     const { mask, region } = await selectionRegion(environmentId, body);
+    const directorOpeningComposition = isDirectorOpeningCompositionRequest(body);
+    if (directorOpeningComposition && (region.crop.x !== 0 || region.crop.y !== 0
+      || region.crop.width !== original.width || region.crop.height !== original.height
+      || !(await sharp(region.fullMaskBuffer).extractChannel(0).raw().toBuffer()).every(value => value === 255)))
+      throw Object.assign(fail(400, 'Compose the Director opening with its complete full-frame selection.'), { code: 'director_opening_composition_region_invalid' });
     if (engine === 'native-inpaint' && body.operation === 'remove'
       && (await sharp(region.fullMaskBuffer).extractChannel(0).raw().toBuffer()).every(value => value >= 128)) {
       throw Object.assign(fail(409, 'Select only the content to remove so the surrounding scene remains available.'), { code: 'removal_context_required' });
@@ -218,6 +245,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
       replacementPrompt: instruction.replacementPrompt, scenePrompt: instruction.scenePrompt,
       ...(instruction.promptPreparation ? { promptPreparation: instruction.promptPreparation } : {}),
       ...(reference ? { referenceFile: 'awiw_edits/reference.png' } : {}),
+      ...(directorOpeningComposition ? { directorOpeningCompositionRequest: body } : {}),
       structureGuide, ...(preparedGuide ? { guideFile: 'awiw_edits/guide.png' } : {}), controlStrength, ...regionControls,
       seed, steps, filenamePrefix: `AWIW/Edits/Edit-${randomUUID()}` };
     // Validate live node ranges before sending any source data to ComfyUI.
@@ -230,13 +258,14 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     const referenceFile = reference ? await upload(inspected.environment, reference.buffer, binding) : '';
     const guideFile = preparedGuide ? await upload(inspected.environment, await sharp(preparedGuide.buffer).extract({ left: region.crop.x, top: region.crop.y, width: region.crop.width, height: region.crop.height }).png().toBuffer(), binding) : '';
     const prepared = rememberSettings(compileEditWorkflow({ ...options, sourceFile, cropFile, maskFile, referenceFile, guideFile }), {
-      sourceId: body.sourceId, maskId: mask.id, effectiveMaskId: effectiveMask.id,
+      sourceId: body.sourceId, sourceDigest: original.digest, maskId: mask.id, effectiveMaskId: effectiveMask.id,
+      ...(reference ? { referenceSourceId: reference.id, referenceDigest: reference.digest } : {}),
       ...(preparedGuide ? { structureGuide: { ...structureGuide, guideId: preparedGuide.id, sourceId: original.id } } : {}) });
     return enqueue(inspected, withComfyExecutionBinding(prepared, binding), 'edit', { sourceId: body.sourceId, maskId: mask.id, effectiveMaskId: effectiveMask.id, crop: region.crop, resourceAssessment,
       controls: regionControls, ...(preparedGuide ? { guideId: preparedGuide.id, structureGuide, controlStrength } : {}),
-      ...(reference ? { referenceSourceId: body.referenceSourceId } : {}) });
+      ...(reference ? { referenceSourceId: body.referenceSourceId } : {}) }, admission);
   }
-  async function generateGuided(environmentId, body) {
+  async function generateGuided(environmentId, body,admission) {
     if (!plain(body) || body.engine !== 'native-inpaint' || body.operation !== 'modify'
       || typeof body.replacementPrompt !== 'string' || !body.replacementPrompt.trim() || body.replacementPrompt.length > 8000
       || ['maskId', 'maskDataUrl', 'maskExpansion', 'feather', 'contextPadding', 'referenceSourceId'].some(key => body[key] !== undefined)
@@ -265,7 +294,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
       sourceId: original.id, sourceDigest: original.digest, structureGuide: { ...structureGuide, guideId: guide.id, sourceId: original.id,
         ...(guide.metadata.importedGuideSourceId ? { importedGuideSourceId: guide.metadata.importedGuideSourceId } : {}), extractor: guide.metadata.extractor || 'native-canny' } });
     return enqueue(inspected, withComfyExecutionBinding(prepared, binding), 'guided', { generationMode: 'guided', sourceId: original.id, sourceDigest: original.digest,
-      guideId: guide.id, structureGuide, controlStrength: options.controlStrength, resourceAssessment });
+      guideId: guide.id, structureGuide, controlStrength: options.controlStrength, resourceAssessment },admission);
   }
   function assertGuide(original, guide, options) {
     if (guide.sourceId !== original.id || guide.metadata?.sourceDigest !== original.digest
@@ -327,8 +356,9 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     });
   }
   return { catalog: id => run(() => catalog(id)), resources: (id, body) => run(() => resources(id, body)), source: (id, body) => run(() => source(id, body)),
+    readPromptContext: (id, body) => run(() => readPromptContext(id, body)),
     readSourceImage: (id, sourceId) => run(async () => { const original = await assets.read(id, sourceId, 'source'); return { buffer: original.buffer, name: original.name, width: original.width, height: original.height }; }),
-    segment: (id, body) => run(() => segment(id, body)), guide: (id, body) => run(() => guide(id, body)), regionPreview: (id, body) => run(() => regionPreview(id, body)), generate: (id, body) => run(() => generate(id, body)),
+    segment: (id, body) => run(() => segment(id, body)), guide: (id, body) => run(() => guide(id, body)), regionPreview: (id, body) => run(() => regionPreview(id, body)), generate: (id, body, admission) => run(() => generate(id, body, admission)),
     getJob: (id, promptId) => run(() => job(id, promptId)), handle,
     async close() { closed = true; await Promise.allSettled([...pending]); assets.close(); } };
 }

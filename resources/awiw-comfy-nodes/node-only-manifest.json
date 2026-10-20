@@ -267,8 +267,8 @@
     },
     {
       "path": "features/ModelStudio/__init__.py",
-      "bytes": 58379,
-      "sha256": "bbd9823464c87bab90c9d3c175af9dd5d81f58cc93c5d1091145fd4a8a4ef9bf"
+      "bytes": 60314,
+      "sha256": "520c0765c2011b56f0538e94880c0802fb9c81e1dc26fe16ba346808ef85ba51"
     },
     {
       "path": "features/MultilineText/__init__.py",
@@ -322,8 +322,8 @@
     },
     {
       "path": "features/SamplerStudio/__init__.py",
-      "bytes": 57860,
-      "sha256": "a7f4a39a91950f6bbefcc26a21a7ae5c660e76e29e5cd92e355c66be30783598"
+      "bytes": 58619,
+      "sha256": "597c872694a95e66e9f3384408f877d1ce5984b52d1467310ba5fccaa05e7a8d"
     },
     {
       "path": "features/SeedMemory/__init__.py",
@@ -632,8 +632,8 @@
     },
     {
       "path": "web/WorkflowTemplates/workflow_import.js",
-      "bytes": 12843,
-      "sha256": "ac9ff75c53de5d8d65b315cb93247ceeddf19b3724b0b6c6b65babc77d46aa91"
+      "bytes": 18208,
+      "sha256": "720faa892609eea6df3e4ff0ad27756d3188dc1b4c8eb59386e36e10229421ad"
     },
     {
       "path": "web/WorkflowTemplates/workflow_open.js",
@@ -642,8 +642,8 @@
     },
     {
       "path": "web/WorkflowTemplates/workflow_recipes.js",
-      "bytes": 47350,
-      "sha256": "abf818e35f63293960a1d7840d34725972910c7252a7674e31cb771fbf580726"
+      "bytes": 48506,
+      "sha256": "b2c5bdfeaa4d73a270ca5173a9d442f336262e1f73d17f96755bc5c22ee77bb8"
     },
     {
       "path": "web/WorkflowTemplates/workflow_templates.js",
@@ -764,6 +764,11 @@
       "path": "web/_awiw_core/workflow_timer.js",
       "bytes": 7019,
       "sha256": "3f7a7b24bd2f7fc20e1b611b4ff311bed050aa88d3a6be914cb65d63043f3d3d"
+    },
+    {
+      "path": "web/_awiw_core/workflow_wireless_restore.js",
+      "bytes": 7112,
+      "sha256": "bb31e885f12d9fe56c300515078560cbab38e81972ea6bd20a03738bd019e48b"
     }
   ]
 }
