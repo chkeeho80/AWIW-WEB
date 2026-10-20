@@ -78,8 +78,8 @@ async function fixture(t, options = {}) {
   return { oauth, request, register, begin, finish, token, stop };
 }
 
-async function persistenceFixture() {
-  const parent = await ensureDevelopmentDirectory(undefined, 'tailscale-oauth-persistence-2026-10-19', 'fixtures');
+async function persistenceFixture(task = 'tailscale-oauth-persistence-2026-10-19') {
+  const parent = await ensureDevelopmentDirectory(undefined, task, 'fixtures');
   const directory = await mkdtemp(join(parent, 'oauth-'));
   const counts = { protect: 0, unprotect: 0 };
   return {
@@ -89,10 +89,10 @@ async function persistenceFixture() {
   };
 }
 
-async function approvedToken(f, { image = false, scope: selectedScope, resource: selectedResource, redirectUris = [REDIRECT] } = {}) {
+async function approvedToken(f, { image = false, scope: selectedScope, resource: selectedResource, redirectUris = [REDIRECT], clientName } = {}) {
   const scope = `${selectedScope || (image ? IMAGE_SCOPES : REMOTE_MCP_SCOPE)} offline_access`;
   const resource = selectedResource || (image ? IMAGE_RESOURCE : RESOURCE);
-  const registered = await f.register({ scope, redirect_uris: redirectUris });
+  const registered = await f.register({ scope, redirect_uris: redirectUris, ...(clientName ? { client_name: clientName } : {}) });
   assert.equal(registered.response.status, 201);
   const start = await f.begin(registered.body, { scope, resource, redirect_uri: redirectUris[0] });
   assert.equal(f.oauth.approve(f.oauth.pending()[0].id), true);
@@ -101,6 +101,47 @@ async function approvedToken(f, { image = false, scope: selectedScope, resource:
   assert.equal(issued.response.status, 200, JSON.stringify(issued.body));
   return { client: registered.body, token: issued.body };
 }
+
+test('authenticated actor identifies the approved Grant and callback provider across restart and refresh, not client_name', async t => {
+  const persistence = await persistenceFixture('stabilization-2026-10-20');
+  const first = await fixture(t, { persistence });
+  const { client, token } = await approvedToken(first, { redirectUris: GROK_REDIRECTS, clientName: 'ChatGPT web' });
+  const authorized = await first.oauth.authorizeBearer(token.access_token, RESOURCE), actor = authorized.actor;
+  assert.equal(actor.kind, 'oauth'); assert.equal(actor.provider, 'grok'); assert.equal(authorized.clientProvider, 'grok');
+  assert.equal(actor.clientId, client.client_id); assert.ok(actor.grantId); assert.equal(actor.approvalMetadata, 'recorded');
+  assert.ok(Number.isFinite(Date.parse(actor.approvedAt))); assert.ok(Number.isFinite(Date.parse(actor.grantIssuedAt)));
+  assert.equal(actor.redirectOrigin, 'https://grok.com');
+  assert.deepEqual(actor.registeredRedirectOrigins, ['https://grok.com', 'https://console.x.ai']);
+  assert.equal(actor.clientNameSelfReported, 'ChatGPT web'); assert.equal(actor.humanConfirmationVerified, false);
+  assert.ok(!JSON.stringify(actor).includes(token.access_token)); assert.ok(!JSON.stringify(actor).includes(token.refresh_token));
+  await first.stop();
+  const second = await fixture(t, { persistence });
+  assert.deepEqual((await second.oauth.authorizeBearer(token.access_token, RESOURCE)).actor, actor);
+  const refreshed = await second.token({ grant_type: 'refresh_token', client_id: client.client_id, refresh_token: token.refresh_token, resource: RESOURCE });
+  assert.equal(refreshed.response.status, 200, JSON.stringify(refreshed.body));
+  assert.deepEqual((await second.oauth.authorizeBearer(refreshed.body.access_token, RESOURCE)).actor, actor);
+  assert.equal(second.oauth.approvedCount(), 1); assert.equal(second.oauth.pending().length, 0);
+});
+
+test('legacy approved grants stay usable without fabricating an exact approval time or selected redirect', async t => {
+  const persistence = await persistenceFixture('stabilization-2026-10-20');
+  const first = await fixture(t, { persistence }), issued = await approvedToken(first);
+  const before = (await first.oauth.authorizeBearer(issued.token.access_token, RESOURCE)).actor;
+  await first.stop();
+  // Remove only new provenance from an isolated encrypted fixture to reproduce
+  // a real pre-upgrade Grant. Its identity, issue time, TTL and scopes remain.
+  const store = await createDurableRemoteOAuthStore({ issuer: ISSUER, persistence, createIdentity: () => assert.fail('Existing identity must be reused') });
+  const adapter = new store.Adapter('Grant'), raw = await adapter.find(before.grantId);
+  const { awiwApproval: _newMetadata, ...legacy } = raw;
+  await adapter.upsert(before.grantId, legacy, raw.exp - Math.floor(Date.now() / 1000)); await store.close();
+  const second = await fixture(t, { persistence });
+  const restored = await second.oauth.authorizeBearer(issued.token.access_token, RESOURCE);
+  assert.equal(restored.actor.approvalMetadata, 'legacy'); assert.equal(restored.actor.clientId, before.clientId);
+  assert.equal(restored.actor.grantId, before.grantId); assert.equal(restored.actor.grantIssuedAt, before.grantIssuedAt);
+  assert.equal(restored.actor.approvedAt, undefined); assert.equal(restored.actor.redirectOrigin, undefined);
+  assert.deepEqual(restored.actor.registeredRedirectOrigins, ['https://claude.ai']);
+  assert.equal(second.oauth.approvedCount(), 1); assert.equal(second.oauth.pending().length, 0);
+});
 
 test('fixed-origin approvals, client registration, access and rotated refresh survive shutdown without repeated DPAPI calls', async t => {
   const persistence = await persistenceFixture();
@@ -425,7 +466,7 @@ test('authenticated full App Claude, Google and Grok retain presentation hints a
   assert.equal((await first.oauth.authorizeBearer(google.token.access_token, IMAGE_RESOURCE)).clientProvider, 'gemini');
   assert.equal((await first.oauth.authorizeBearer(claude.token.access_token, IMAGE_RESOURCE)).clientProvider, 'claude');
   assert.equal((await first.oauth.authorizeBearer(grok.token.access_token, IMAGE_RESOURCE)).clientProvider, 'grok');
-  assert.equal((await first.oauth.authorizeBearer(read.token.access_token, RESOURCE)).clientProvider, undefined);
+  assert.equal((await first.oauth.authorizeBearer(read.token.access_token, RESOURCE)).clientProvider, 'gemini');
   await first.stop();
   const restored = await fixture(t, options);
   const verifyClaudeGateway = async token => {
@@ -449,7 +490,7 @@ test('authenticated full App Claude, Google and Grok retain presentation hints a
   };
   await verifyClaudeGateway(claude.token.access_token);
   for (const [saved, resource, expected] of [[google, IMAGE_RESOURCE, 'gemini'], [claude, IMAGE_RESOURCE, 'claude'],
-    [grok, IMAGE_RESOURCE, 'grok'], [read, RESOURCE, undefined]]) {
+    [grok, IMAGE_RESOURCE, 'grok'], [read, RESOURCE, 'gemini']]) {
     assert.equal((await restored.oauth.authorizeBearer(saved.token.access_token, resource)).clientProvider, expected);
     const refresh = await restored.token({ grant_type: 'refresh_token', client_id: saved.client.client_id,
       refresh_token: saved.token.refresh_token, resource });
@@ -717,7 +758,9 @@ test('image OAuth is opt-in and discovery keeps the read-only resource unchanged
 test('separate image approval binds audience, scope, capability profile and pending permission copy', async t => {
   const f = await fixture(t, { allowImageGeneration: true });
   const existing = await approvedToken(f);
-  assert.deepEqual(await f.oauth.authorizeBearer(existing.token.access_token, RESOURCE), { profile: 'planning-readonly', resource: RESOURCE, scope: REMOTE_MCP_SCOPE });
+  const { actor: readActor, clientProvider: readProvider, ...readPolicy } = await f.oauth.authorizeBearer(existing.token.access_token, RESOURCE);
+  assert.deepEqual(readPolicy, { profile: 'planning-readonly', resource: RESOURCE, scope: REMOTE_MCP_SCOPE });
+  assert.equal(readActor.clientId, existing.client.client_id); assert.equal(readProvider, 'claude');
   assert.equal(await f.oauth.authorizeBearer(existing.token.access_token, IMAGE_RESOURCE), null);
   assert.equal(f.oauth.imageApprovedCount(), 0);
   const registration = await f.register({ scope: `${IMAGE_SCOPES} offline_access`, client_name: 'Claude Image Test' });
@@ -737,7 +780,9 @@ test('separate image approval binds audience, scope, capability profile and pend
   const issued = await f.token({ grant_type: 'authorization_code', client_id: registration.body.client_id, redirect_uri: REDIRECT, code: finished.location.searchParams.get('code'), code_verifier: start.verifier, resource: IMAGE_RESOURCE });
   assert.equal(issued.response.status, 200, JSON.stringify(issued.body));
   assert.equal(issued.body.scope, IMAGE_SCOPES);
-  assert.deepEqual(await f.oauth.authorizeBearer(issued.body.access_token, IMAGE_RESOURCE), { profile: 'image-create', resource: IMAGE_RESOURCE, scope: IMAGE_SCOPES });
+  const { actor: imageActor, clientProvider: imageProvider, ...imagePolicy } = await f.oauth.authorizeBearer(issued.body.access_token, IMAGE_RESOURCE);
+  assert.deepEqual(imagePolicy, { profile: 'image-create', resource: IMAGE_RESOURCE, scope: IMAGE_SCOPES });
+  assert.equal(imageActor.clientId, registration.body.client_id); assert.equal(imageProvider, 'claude');
   assert.equal(await f.oauth.authorizeBearer(issued.body.access_token, RESOURCE), null);
   assert.equal(await f.oauth.validateBearer(issued.body.access_token), false);
   assert.equal(await f.oauth.validateBearer(existing.token.access_token), true);

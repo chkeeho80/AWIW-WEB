@@ -1,0 +1,80 @@
+# 현재 자동 검사와 검증 범위
+
+기본 검사는 Node 24 이상에서 `npm test`로 실행합니다. JavaScript 테스트와 그 안에서 호출하는 Python 계약 검사가 포함됩니다. 테스트 통과는 실제 모델의 속도·메모리 적합성이나 결과물의 품질을 확인했다는 뜻이 아닙니다. 모델 생성·청취·이미지 확인과 외부 서비스의 실제 연결은 별도 검증으로 남깁니다.
+
+## 실행 환경과 데이터 분리
+
+전체 검사는 설치된 엔진·사용자 자료가 없는 별도 checkout에서 실행하는 것을 권장합니다. 일부 통합 검사는 임시 데이터 폴더를 사용해도 앱 루트의 기본 실행 환경 경로를 확인하기 때문입니다. 운영 중인 앱의 `.awiw-data`, `output`, 설치된 `runtimes`, 연결 키를 시험 폴더로 복사하지 않습니다. 로컬에서 `npm ci`를 다시 실행할 때도 운영 checkout의 `node_modules`를 교체하지 말고 이 별도 checkout에서 준비합니다.
+
+다음은 Windows PowerShell의 예입니다. `tools/development-paths.mjs`로 안전한 작업 경로를 먼저 만들며, 생성한 자료는 `.development/runs` 아래에 모읍니다.
+
+```powershell
+node --input-type=module -e 'import {ensureDevelopmentDirectory} from "./tools/development-paths.mjs"; for (const name of ["verification", "verification/temp", "verification/data", "verification/node-data"]) await ensureDevelopmentDirectory(undefined,"runs",...name.split("/"));'
+$checkRoot = Join-Path (Get-Location) '.development/runs/verification'
+$env:AWIW_PREPARE_BUILTIN = '0'
+$env:AWIW_DATA_DIR = Join-Path $checkRoot 'data'
+$env:AWIW_NODE_DATA_DIR = Join-Path $checkRoot 'node-data'
+$env:TEMP = Join-Path $checkRoot 'temp'
+$env:TMP = $env:TEMP
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:PYTHONUTF8 = '1'
+$env:AWIW_TEST_PYTHON = (Get-Command python).Source
+$env:AWIW_TEST_COMFY_PYTHON = $env:AWIW_TEST_PYTHON
+npm run test:ci
+```
+
+`test:ci`는 파일별 동시 실행을 2개로 제한하고 개별 검사에 120초 제한을 적용합니다. 기본 `npm test`의 검사 파일을 줄이거나 Director의 공유 기능 검사를 제외하지 않습니다. 샌드박스의 프로세스·소켓·임시 파일 권한 실패는 제품 결함과 구분해 기록하고, 해당 실패를 제외한 전체 통과라고 보고하지 않습니다.
+
+## Python 전체 목록과 별도 명령
+
+`tools/python-contracts.mjs`에 현재 `tests/*.py` 15개의 실행 경로와 의존성을 등록했습니다. 파일이 새로 생겼는데 목록에 없거나 JS 래퍼의 참조가 사라지면 목록 검사가 실패합니다.
+
+```powershell
+npm run test:python:inventory
+npm run test:python:cpu
+npm run test:python:native
+# 기계 판독 보고서: stdout을 작업별 .development 폴더에 보관
+node tools/python-contracts.mjs cpu --json
+```
+
+| 그룹 | 파일 | 의존성·실행 범위 |
+| --- | --- | --- |
+| CPU | 노드 저장 위치, Prompt Encoder 보존, Qwen Image 2.1, Sampler preview | 표준 Python. 이번에 기본 JS 검사와 연결한 4개 파일 |
+| CPU | FLUX.3, Model Studio 로더, Prompt Generator, Sampler 정수 정밀도, Upscale core·migration, node-only verifier | 표준 Python. 기존 JS 래퍼 유지 |
+| CPU | Generation Archive provenance·model-files | NumPy·Pillow. 기존 JS 래퍼 유지 |
+| Native | Radio speech node | NumPy·Torch·torchaudio의 CPU 배열·가짜 음성 worker 계약. 기본 JS 래퍼는 준비되지 않은 오디오 하위 검사의 건너뜀 수를 표시 |
+| Native | ACE Repaint | 기존 Comfy ACE 1.5 소스·Torch·loguru 및 번들 보정 자료를 사용하는 CPU 계약. 기본 JS 검사에 자동으로 포함하지 않음 |
+
+CPU 13개 파일은 `tools/requirements-python-contracts.txt`의 작은 시험 의존성만 필요합니다. 별도 시험 Python에 `python -m pip install -r tools/requirements-python-contracts.txt`로 준비할 수 있습니다. 이 목록에는 Comfy·Torch·음성 엔진이나 모델이 없습니다. 기본 검사와 CPU 전용 명령을 모두 실행하면 일부 계약은 두 번 실행됩니다. 이는 목록 전체를 별도로 검증하기 위한 의도적인 중복입니다.
+
+Native 명령은 `AWIW_TEST_COMFY_PYTHON`을 명시하지 않으면 **미준비**로 종료합니다. ACE의 Comfy 소스는 `AWIW_TEST_COMFY_ROOT`로 지정하며, 생략 시 이 checkout의 `runtimes/native/ComfyUI`를 확인합니다. 실제 엔진을 설치하거나 운영 Comfy에 HTTP 요청을 보내지 않고, 모델 가중치·GPU 추론도 실행하지 않습니다. 이미 준비된 시험 실행 환경만 사용합니다.
+
+```powershell
+$env:AWIW_TEST_COMFY_PYTHON = 'D:\TestRuntimes\Comfy\venv\Scripts\python.exe'
+$env:AWIW_TEST_COMFY_ROOT = 'D:\TestRuntimes\Comfy'
+npm run test:python:native
+```
+
+Python 전용 실행기는 각 파일을 별도 프로세스에서 실행하고 `unittest`의 실제 검사 수·실패·오류·건너뜀을 집계합니다. 종료 코드 **0은 선택한 모든 검사 통과**, **1은 검사 실패·목록 오류**, **2는 의존성 미준비 또는 내부 건너뜀으로 검증 미완료**입니다. `OK (skipped=...)`나 Python 실행 파일 부재를 전체 통과로 기록하지 않습니다. 아무 검사도 실행되지 않은 파일 역시 실패입니다. 일부 기존 JS 래퍼의 선택적 건너뜀은 남아 있으므로 `npm test`만으로 Native 검사를 완료했다고 판단하지 않습니다.
+
+## Windows CI
+
+[Windows checks](../.github/workflows/windows-checks.yml)는 push·pull request·수동 실행 시 Windows, Node 24, Python 3.12에서 다음을 수행합니다.
+
+1. 새 runner에서 lockfile 기준 JS 의존성과 NumPy·Pillow 시험 의존성 설치
+2. Python 목록 및 CPU 13개 파일 실행. 미준비·건너뜀이 있으면 실패
+3. 모든 기본 JS 검사와 연결된 Python 검사를 동시 실행 수 2로 실행
+4. 제품 배포본 생성·manifest 검증과 별도 데이터·실행 환경 경로의 오프라인 기동 확인
+5. JS TAP·Python JSON·배포 확인 보고서를 14일 보관
+
+공식 GitHub Actions는 확인한 커밋으로 고정하고 권한은 `contents: read`만 사용합니다. 사용자 모델·연결 키·운영 자산을 업로드하지 않으며 실제 제품 배포나 외부 서비스 실행도 하지 않습니다. 별도 설치가 필요한 Native 그룹은 이 가벼운 CI에 포함하지 않습니다. Radio의 일부 표준 계약은 JS에서 실행되지만, 오디오 하위 검사 건너뜀은 로그에 명시합니다.
+
+워크플로 파일을 추가한 것과 GitHub에서 실제 실행이 성공한 것은 다릅니다. 첫 원격 CI 결과를 확인하기 전에는 CI 통과를 주장하지 않습니다. 로컬의 검사 결과도 실행 환경·실패·건너뜀을 함께 기록합니다. lint·타입 검사는 아직 이 명령에 포함되지 않으며, 이후 분리·수정한 모듈부터 점진적으로 적용할 범위입니다.
+
+## 2026-10-20 안정화 시점의 기준선
+
+수정 전 체크포인트 `ce893a7`의 격리 사본을 Node 25.2.1·파일 동시 실행 2개로 검사했다. 러너 집계는 11,228개 중 통과 11,037개·실패 182개·건너뜀 9개, 약 22분 9초였다. 실패에는 부모 subtest 집계 4개가 포함된다. Director 모의 응답이 무기한 대기해 해당 자식 프로세스 하나만 종료했으므로 그 파일의 뒤 5개 검사는 집계에 없고, 완전히 무개입인 전체 기준선으로 취급하지 않는다. 당시 기본 Python에는 NumPy가 준비되지 않았다.
+
+실패 다수는 보류된 Director의 모의 런타임·현재 계약 불일치에 있지만, 전부 낡은 검사라고 단정하지 않는다. 일부는 개시 영수증·대사 검증·프레임 그리드 등 동작을 다시 대조해야 한다. 그 밖에 자산 초기 스캔 경합과 영상 작업 복원 시 자동 저장도 별도 확인 대상으로 남았다. 현재 동작이 명확한 Saved Work 보존, 게이트웨이 도구 목록, UI 문구·HTTP 준비 상태의 낡은 검사는 제품 동작을 바꾸지 않고 갱신했다.
+
+따라서 현재 CI는 **구성됐으나 전체 통과가 확보되지 않은 상태**다. Director 검사를 제거하거나 실패를 허용해 초록색으로 만들지 않았다. 이번 실행 기록·OAuth 주체 전달·UI·도구 분류의 집중 검사, Python CPU·Native 계약, 배포본 독립 기동 결과는 전체 통과 주장과 구분해 기록한다. 전체 TAP·실패 분류·집중 검사 증빙은 저장소의 `.development/runs/external-review-stabilization-2026-10-20/`에 보존한다.

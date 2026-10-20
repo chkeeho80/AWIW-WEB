@@ -6,6 +6,8 @@ ChatGPT·Claude 웹과 로컬 stdio의 **AWIW 전체 기능 사용**(`app-use`)�
 
 ## 기존 앱에 연결하기
 
+실행 주체·활동 기록·영수증 보존과 손상 복구는 [MCP 실행 이력과 복구](mcp-execution-history.md)를 참고한다. 실제 전체 앱 도구의 효과·확인 분류는 `npm run test:mcp:inventory`로 추출한다. 이번 안정화에서 기존 원격 실행 확인 정책이나 연결 승인을 바꾸지 않았다.
+
 기존 곡의 구간 수정·끝부분 이어쓰기는 [Music Repaint 안내](music-repaint.md)를 참고한다. 기존 앱 권한에서 등록 음악 자산을 소스로 사용하며, 지원 런타임의 실제 준비 상태를 먼저 확인한다.
 
 로컬 MCP는 실행 중인 AWIW의 기존 HTTP 서비스를 호출하는 stdio 어댑터다. 자체 데이터베이스나 별도 AWIW 서버를 만들지 않는다. 아래의 선택형 원격 MCP도 같은 도구 구현을 사용한다. 앱을 먼저 `npm start` 또는 Windows의 `start.cmd`로 실행한다. Comfy 관련 도구는 등록된 환경 ID를 선택하며, 실행·노드 조회에는 해당 환경의 상태도 확인해야 한다.

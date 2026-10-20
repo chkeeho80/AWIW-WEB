@@ -1,0 +1,88 @@
+name: Windows checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts-and-release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      AWIW_PREPARE_BUILTIN: '0'
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONUTF8: '1'
+    steps:
+      # Official v7 tags resolved to these commits on 2026-10-20.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: '3.12'
+      - name: Prepare isolated check paths
+        run: |
+          node --input-type=module -e 'import {ensureDevelopmentDirectory} from "./tools/development-paths.mjs"; for (const name of ["ci", "ci/data", "ci/node-data", "ci/temp"]) await ensureDevelopmentDirectory(undefined,"runs",...name.split("/"));'
+          $proof = Join-Path $env:GITHUB_WORKSPACE '.development/runs/ci'
+          "AWIW_DATA_DIR=$proof/data" >> $env:GITHUB_ENV
+          "AWIW_NODE_DATA_DIR=$proof/node-data" >> $env:GITHUB_ENV
+          "TEMP=$proof/temp" >> $env:GITHUB_ENV
+          "TMP=$proof/temp" >> $env:GITHUB_ENV
+          $python = (Get-Command python).Source
+          "AWIW_TEST_PYTHON=$python" >> $env:GITHUB_ENV
+          "AWIW_TEST_COMFY_PYTHON=$python" >> $env:GITHUB_ENV
+      - name: Install locked JavaScript and CPU fixture dependencies
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install --disable-pip-version-check -r tools/requirements-python-contracts.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check Python inventory and execute every CPU contract
+        run: |
+          npm run test:python:inventory
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tools/python-contracts.mjs cpu --json > .development/runs/ci/python-cpu.json
+          exit $LASTEXITCODE
+      - name: Execute JavaScript suite and wired Python fixtures
+        run: |
+          npm run test:ci 2>&1 | Tee-Object -FilePath .development/runs/ci/javascript.tap
+          exit $LASTEXITCODE
+      - name: Build, verify and start the portable release offline
+        run: |
+          @'
+          import {writeFile} from 'node:fs/promises';
+          import {buildRelease} from './tools/build-release.mjs';
+          import {verifyReleaseStartup} from './tools/verify-release-startup.mjs';
+          const release = await buildRelease();
+          const startup = await verifyReleaseStartup(release.output);
+          const proof = {release, startup};
+          await writeFile('.development/runs/ci/release.json', JSON.stringify(proof, null, 2) + '\n');
+          console.log(JSON.stringify(proof, null, 2));
+          '@ | node --input-type=module
+          exit $LASTEXITCODE
+      - name: Retain check reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-check-reports
+          path: |
+            .development/runs/ci/*.json
+            .development/runs/ci/*.tap
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 14

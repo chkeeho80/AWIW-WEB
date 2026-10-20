@@ -45,7 +45,7 @@ test('a dangerous request cannot execute, self approve, mutate its intent or acc
   await assert.rejects(f.request({ target: 'different' }), { statusCode: 409 });
   await assert.rejects(approve(f, 'wrong'), { statusCode: 409 });
   await assert.rejects(f.handle('POST', '/api/mcp/operations/request', { operationId: id, toolName: 'awiw_owner_approve', input: {} }), { statusCode: 403 });
-  assert.ok(!(await readFile(join(f.directory, 'receipts.json'), 'utf8')).includes('never-persist-this-secret'));
+  assert.ok(!(await readFile(join(f.directory, 'receipts-ledger.jsonl'), 'utf8')).includes('never-persist-this-secret'));
   assert.equal(f.calls.length, 0);
 });
 
@@ -131,7 +131,7 @@ test('client admission executes one immutable intent once without a local pendin
     await f.restart();
     assert.equal((await hostRequest(f, { target: 'client-exact-target', apiKey: 'never-persist-client-secret' })).data.status, 'completed');
     assert.equal(f.calls.length, 1);
-    const stored = await readFile(join(f.directory, 'receipts.json'), 'utf8');
+    const stored = await readFile(join(f.directory, 'receipts-ledger.jsonl'), 'utf8');
     assert.ok(!stored.includes('never-persist-client-secret')); assert.ok(stored.includes('"confirmationSource":"client"'));
   } finally { release(); }
 });
@@ -191,7 +191,7 @@ test('client execution retains only bounded scrubbed results', async t => {
   await hostRequest(f, { target: 'bounded-result-target' });
   const receipt = await settled(f);
   assert.equal(receipt.status, 'completed'); assert.equal(receipt.result.resultTruncated, true);
-  const stored = await readFile(join(f.directory, 'receipts.json'), 'utf8');
+  const stored = await readFile(join(f.directory, 'receipts-ledger.jsonl'), 'utf8');
   assert.ok(!stored.includes('private-result-secret')); assert.ok(stored.length < 10000);
 });
 

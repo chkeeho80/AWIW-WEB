@@ -39,6 +39,10 @@ __pycache__/
 *.sqlite3-shm
 *.db
 
+# Pinned, licensed ACE Repaint calibration is a required product resource.
+# Keep every other downloaded .pt model excluded.
+!resources/awiw-ace-edit-nodes/data/silence_latent.pt
+
 # Editor and operating system files
 .DS_Store
 Thumbs.db

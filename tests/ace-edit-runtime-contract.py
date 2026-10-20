@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import os
 from pathlib import Path
 import sys
 import types
@@ -10,7 +11,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 RESOURCE = ROOT / "resources" / "awiw-ace-edit-nodes"
-COMFY = ROOT / "runtimes" / "native" / "ComfyUI"
+COMFY = Path(os.environ.get("AWIW_TEST_COMFY_ROOT", ROOT / "runtimes" / "native" / "ComfyUI")).resolve()
 sys.path.insert(0, str(COMFY))
 sys.argv = [sys.argv[0], "--cpu"]
 

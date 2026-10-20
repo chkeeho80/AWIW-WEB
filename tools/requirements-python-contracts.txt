@@ -1,0 +1,4 @@
+# CPU contract fixtures only; no Torch, ComfyUI, engines or model downloads.
+# These versions passed the CPU contract group on 2026-10-20 (Python >=3.12).
+numpy==2.5.2
+Pillow==12.3.0

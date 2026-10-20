@@ -21,6 +21,28 @@ test('Director planning activity opens its main workspace while other creative t
   assert.equal(workspaceRoute({ domain: 'prompts', action: 'prompt-saved' }), '#assets/prompts');
 });
 
+test('external AI history filters MCP calls and renders authenticated identifiers with self-reported names escaped', async t => {
+  for (const language of ['en', 'ko']) await t.test(language, async t => {
+    const item = task('mcp-call', { domain: 'mcp', action: 'mcp-call', titleEn: 'External AI · Settings', titleKo: '외부 AI · Settings',
+      target: 'Grok web', status: 'complete', route: '#settings/ai-connections' });
+    const f = setup(t, { items: [item], view: 'history', language, onDetail: () => ({ ...item, detail: { facts: [
+      { labelEn: 'OAuth client ID', labelKo: 'OAuth 클라이언트 ID', value: 'fixture-client' },
+      { labelEn: 'Client name (self-reported)', labelKo: '클라이언트가 밝힌 이름', value: '<script>claimed-Claude</script>' },
+    ] } }) });
+    await until(() => f.root.querySelector('[data-ac-item]'));
+    f.click('[data-ac-action="scope"][data-ac-id="mcp-calls"]');
+    await until(() => f.lists().some(call => call.query.get('scope') === 'mcp-calls'));
+    await until(() => f.root.querySelector('[data-ac-action="select"]'));
+    f.click('[data-ac-action="select"]');
+    await until(() => f.root.querySelector('.activity-facts'));
+    assert.match(f.root.querySelector('.activity-facts').textContent, /fixture-client/);
+    assert.match(f.root.querySelector('.activity-facts').textContent, /<script>claimed-Claude<\/script>/);
+    assert.equal(f.root.querySelector('.activity-facts script'), null);
+    f.click('[data-ac-action="open"]');
+    assert.deepEqual(f.navigation, ['settings/ai-connections']);
+  });
+});
+
 test('Tasks selection closes only selected ended records and keeps running work out of the request', async t => {
   const f=setup(t,{items:[task('running'),task('warning',{status:'partial'}),task('failed',{status:'failed'})],onPost:(call,data)=>{
     assert.equal(call.path,'/api/activity/dismiss-selected');

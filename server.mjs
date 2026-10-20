@@ -3,6 +3,7 @@ import { createTaskController } from './backend/task-control.mjs';
 import { createSettingsService } from './backend/settings.mjs';
 import { createAiConnections } from './backend/ai-connections.mjs';
 import { createMcpOperations } from './backend/mcp-operations.mjs';
+import { createMcpAuditService } from './backend/mcp-audit.mjs';
 import { attachOperationReviews } from './backend/mcp-operation-reviews.mjs';
 import { createAwiwTools } from './mcp/tools.mjs';
 import { createAwiwHttpClient } from './mcp/awiw-http-client.mjs';
@@ -188,7 +189,7 @@ async function serveHandle(request,response,file){
 }
 // Close consumers before the services they use. Activity remains available
 // while final job states are persisted; its polling stops before workers close.
-const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','remoteAiConnections','aiConnections','mcpOperations','httpDrain','activityObserver','settings',
+const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','remoteAiConnections','aiConnections','mcpOperations','httpDrain','mcpAudit','activityObserver','settings',
   'environmentMigration','modelAssetCatalog','hashEnrichment','components','assetDeletions','assetMoves','assetProvenance','mcpComposers','mcpImageEditSave','mcpAssets',
   'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','imageEditPromptAssist','imageEditGuidance','imageRemix','musicVideo','director','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
   'promptReferences','radioAi','musicAi','promptAi','prompts','composerWorks','library','activity'];
@@ -333,7 +334,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     if(!address||typeof address!=='object')throw failure(503,'Start the AWIW local server before connecting.');
     return 'http://127.0.0.1:'+address.port;
   }});
-  const remoteAiConnections=await start('remoteAiConnections',createRemoteAiConnections,{dataDir:resolve(dataDir),getBaseUrl:()=>{
+  let mcpAudit;
+  const remoteAiConnections=await start('remoteAiConnections',createRemoteAiConnections,{dataDir:resolve(dataDir),onToolCall:event=>mcpAudit?.record(event),getBaseUrl:()=>{
     const address=server.address();
     if(!address||typeof address!=='object')throw failure(503,'Start the AWIW local server before connecting.');
     return 'http://127.0.0.1:'+address.port;
@@ -364,12 +366,14 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     return activeMutations?[...tasks,{id:'http-mutations',action:'request',status:'running',titleEn:'Saving or preparing a request',titleKo:'저장 또는 요청 준비 중'}]:tasks;
   }});
   let operationTools;
-  const mcpOperations=await start('mcpOperations',createMcpOperations,{directory:resolve(dataDir,'mcp-operations'),getTools:()=>{
+  const getOperationTools=()=>{
     if(!operationTools){const address=server.address();if(!address||typeof address!=='object')throw failure(503,'Start the local application first.');
       operationTools=attachOperationReviews(createAwiwTools(createAwiwHttpClient({url:'http://127.0.0.1:'+address.port,maxResponseBytes:4_000_000}),{profile:'partner',capabilities:['app-use']}),{modelHub,civitai,studio});}
     return operationTools;
-  }});
-  const services=[runtimeControl,mcpOperations,executionEnvironments,environmentMigration,activity,settings,remoteAiConnections,aiConnections,mcpAssets,mcpComposers,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,director,imageRemix,promptAi,prompts,composerWorks];
+  };
+  const mcpOperations=await start('mcpOperations',createMcpOperations,{directory:resolve(dataDir,'mcp-operations'),getTools:getOperationTools});
+  mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
+  const services=[runtimeControl,mcpAudit,mcpOperations,executionEnvironments,environmentMigration,activity,settings,remoteAiConnections,aiConnections,mcpAssets,mcpComposers,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,director,imageRemix,promptAi,prompts,composerWorks];
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,
     isForegroundBusy:()=>library.isForegroundBusy()||

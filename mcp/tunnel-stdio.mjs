@@ -25,6 +25,9 @@ try {
   if (capabilities.length) process.argv.push('--capabilities', capabilities.join(','));
   if (discoveryPath) process.env.AWIW_MCP_DISCOVERY_FILE = discoveryPath;
   if (toolPresentation === 'gateway') process.env.AWIW_MCP_TOOL_PRESENTATION = toolPresentation;
+  // The managed owner chose this transport. Remote initialize.clientInfo and
+  // tool arguments cannot select this provenance or claim a human approval.
+  process.env.AWIW_MCP_MANAGED_CHATGPT = '1';
   // Managed remote App connections confirm execution in their chat host. Direct
   // local STDIO keeps its existing local owner confirmation by default.
   if (profile === 'partner' && capabilities.includes('app-use')) process.env.AWIW_MCP_EXECUTION_CONFIRMATION = 'client';

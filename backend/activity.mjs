@@ -3,6 +3,7 @@ import { activityId, activityText as text, createActivityStore } from './activit
 import { comfyOperationDetail } from './activity-comfy-detail.mjs';
 import { createActivityOperations } from './activity-operations.mjs';
 import { createActivityHttpHandler } from './activity-http.mjs';
+import { mcpAuditActivity } from './mcp-audit.mjs';
 
 const ACTIVE = new Set(['queued','running','paused']);
 const attention = new Set(['failed','partial','interrupted']);
@@ -68,6 +69,8 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       if(['running','queued'].includes(current))controls.push(control('pause','Pause','일시 정지','/api/civitai/source-sync/'+j.id,{action:'pause'}));
       if(current==='paused'||attention.has(current))controls.push(control('resume',attention.has(current)?'Retry failed models':'Resume',attention.has(current)?'실패 모델 다시 시도':'계속','/api/civitai/source-sync/'+j.id,{action:attention.has(current)?'retry':'resume'}));
       item={id:activityId('source-sync:'+j.id+':'+runId),domain:'civitai',action:'source-sync',titleEn:'Folder Civitai sync',titleKo:'폴더 Civitai 동기화',target:j.name||j.path,status:current,createdAt,updatedAt:p.updatedAt||createdAt,progress:progress(p.completed,p.total,'models'),route:'#assets/models',controls,detail:{sourceId:j.id,sourceKind:'models',facts:[fact('Folder','폴더',j.path),fact('Matched','일치',p.matched||0),fact('No public match','공개 일치 정보 없음',p.noMatch||0),fact('Reused cache','캐시 재사용',p.cached||0),fact('Preview failures','미리보기 실패',p.previewFailed||0)],errors:[...errors(p.error),...(event.issues||[]).slice(0,50).map(i=>({message:text(i.error,2000),target:text(i.file,1000)}))]}};
+    } else if(event.kind==='mcp-operation'){
+      item=mcpAuditActivity(j,id=>store.has(id)?store.read(id):null);
     } else if(event.kind==='change'){
       item={...j,id:activityId('change:'+randomUUID()),status:'complete',createdAt:stamp(),updatedAt:stamp()};
     } else if(event.kind==='source'){
@@ -175,6 +178,9 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       const existed=store.has(item.id);
       if(existed&&['scan','source-sync'].includes(event.kind)&&event.issues===undefined&&attention.has(item.status)){const previous=store.read(item.id);if(previous.detail.errors?.length)item.detail.errors=previous.detail.errors;}
       const record=store.record(item);
+      // Successful call receipts stay in Activity without crowding recent
+      // generation Tasks. Failed calls remain visible for inspection.
+      if(event.kind==='mcp-operation'&&item.status==='complete')store.dismiss(item.id);
       if(event.kind==='comfy-job'&&typeof j.requestId==='string'&&j.promptId&&j.id===j.promptId){
         const provisional=j.mcpImageRequest===true?(j.mcpImageAdvanced===true?'mcp-image-advanced-':'mcp-image-')+j.requestId
           :j.mcpComposerRequest===true&&typeof j.mcpComposerKind==='string'?'mcp-'+j.mcpComposerKind+'-'+j.requestId:null;

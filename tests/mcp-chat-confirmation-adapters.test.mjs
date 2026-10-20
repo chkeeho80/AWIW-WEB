@@ -6,6 +6,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { createRemotePlanningMcp } from '../mcp/remote-http.mjs';
 import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
+import { managedChatGptActor } from '../mcp/actor.mjs';
 
 const cwd = fileURLToPath(new URL('../', import.meta.url));
 const operationId = '00000000-0000-4000-8000-000000000002';
@@ -13,11 +14,12 @@ const target = { feedId: 'feed_00000000-0000-4000-8000-000000000001', revision: 
 const toolName = 'awiw_civitai_curate_feed_remove';
 
 async function ownerFixture(t) {
-  const requests = [];
+  const requests = [], audit = [];
   const server = http.createServer(async (req, res) => {
     let text = ''; for await (const chunk of req) text += chunk;
     const path = new URL(req.url, 'http://127.0.0.1').pathname;
     const body = text ? JSON.parse(text) : undefined;
+    if (path === '/api/mcp/audit') { audit.push(body); res.writeHead(200, { 'content-type': 'application/json' }); res.end('{}'); return; }
     requests.push({ method: req.method, path, body });
     const isClient = path === '/api/mcp/operations/host-request';
     const valid = isClient || path === '/api/mcp/operations/request';
@@ -27,7 +29,7 @@ async function ownerFixture(t) {
   });
   await listenForFetch(server);
   t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
-  return { requests, url: `http://127.0.0.1:${server.address().port}` };
+  return { requests, audit, url: `http://127.0.0.1:${server.address().port}` };
 }
 
 for (const [era, mode] of [['legacy', 'legacy'], ['modern', { pin: '2026-07-28' }]]) {
@@ -70,7 +72,15 @@ for (const [era, mode] of [['legacy', 'legacy'], ['modern', { pin: '2026-07-28' 
       assert.equal(result.structuredContent.data.confirmationSource, isLocal ? undefined : 'client');
       assert.deepEqual(owner.requests, [{ method: 'POST',
         path: isLocal ? '/api/mcp/operations/request' : '/api/mcp/operations/host-request',
-        body: { operationId, toolName, input: target, connectionLabel: 'External AI' } }]);
+        body: { operationId, toolName, input: target,
+          connectionLabel: adapter === 'managed-tunnel' ? 'ChatGPT web' : 'External AI',
+          ...(adapter === 'managed-tunnel' ? { actor: managedChatGptActor() } : {}) } }]);
+      if (adapter === 'managed-tunnel') {
+        assert.deepEqual(owner.audit.map(event => event.phase), ['started', 'completed']);
+        assert.ok(owner.audit.every(event => event.toolName === toolName));
+        assert.deepEqual(owner.audit[0].actor, managedChatGptActor());
+        assert.doesNotMatch(JSON.stringify(owner.audit), /feedId|fixture-oauth-app-token/);
+      }
     });
   }
 }

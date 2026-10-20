@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
-import { join } from 'node:path';
 import { appOperationEffect } from '../mcp/app-operation-policy.mjs';
+import { sanitizeMcpActor, mcpActorLabel } from '../mcp/actor.mjs';
+import { createMcpOperationReceiptStore } from './mcp-operation-receipt-store.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -28,92 +28,100 @@ const bounded = value => {
 // gesture; no model-supplied confirmation boolean can select this path. Local
 // approval/denial remains absent from the MCP catalog. Arguments stay in memory;
 // durable receipts never contain submitted credentials or shell text.
-export async function createMcpOperations({ directory, getTools, now = Date.now, onChange = () => {} }) {
-  await mkdir(directory, { recursive: true });
-  const filename = join(directory, 'receipts.json'), records = new Map(), pending = new Map(), running = new Set();
-  let closed = false, writes = Promise.resolve();
-  try {
-    const saved = JSON.parse(await readFile(filename, 'utf8'));
-    if (!Array.isArray(saved.items) || saved.items.length > 1000) throw fail(500, 'Invalid operation receipt store.');
-    for (const record of saved.items) {
-      if (!uuid.test(record.id) || !/^[a-f0-9]{64}$/.test(record.digest)
-        || record.confirmationSource !== undefined && !['local', 'client'].includes(record.confirmationSource)) throw fail(500, 'Invalid operation receipt.');
-      const interrupted = ['pending', 'running'].includes(record.status);
-      records.set(record.id, { ...record, ...(interrupted ? { status: record.status === 'pending' ? 'expired' : 'uncertain',
-        message: 'The application restarted. Nothing is automatically repeated; inspect the domain state before another request.' } : {}) });
-    }
-  } catch (error) { if (error.code !== 'ENOENT') throw error; }
-  function persist() {
-    const body = JSON.stringify({ version: 1, items: [...records.values()] });
-    writes = writes.then(async () => { await writeFile(filename + '.tmp', body, { mode: 0o600 }); await rename(filename + '.tmp', filename); });
-    return writes;
+export async function createMcpOperations({ directory, getTools, now = Date.now, onChange = () => {}, receiptStorage = {} }) {
+  const storage = await createMcpOperationReceiptStore({ ...receiptStorage, directory, now });
+  const records = storage.records, pending = new Map(), running = new Set();
+  let closed = false;
+  async function persist(record) {
+    try {
+      const metadata = await storage.commit(record);
+      Object.assign(record, metadata); delete record.result;
+    } catch (error) { onChange(); throw error; }
+  }
+  for (const record of records.values()) {
+    if (!['pending', 'running'].includes(record.status)) continue;
+    record.status = record.status === 'pending' ? 'expired' : 'uncertain';
+    record.updatedAt = new Date(now()).toISOString();
+    record.message = 'The application restarted. Nothing is automatically repeated; inspect the domain state before another request.';
+    if (storage.status().mutationsAllowed) await persist(record).catch(() => {});
   }
   const receiptView = record => {
-    if (record.confirmationSource !== 'client') return { ...record };
+    const { resultRef: _resultRef, result: _result, ...publicRecord } = record;
+    if (record.confirmationSource !== 'client') return publicRecord;
     // An old pending-request deadline describes neither permission nor an
     // execution timeout for a client-admitted operation. Make the next read
     // explicit so clients do not mistake running for another approval wait.
-    const { expiresAt: _pendingDeadline, ...receipt } = record;
+    const { expiresAt: _pendingDeadline, ...receipt } = publicRecord;
     return { ...receipt, requiresLocalApproval: false,
       nextAction: record.status === 'running' ? 'read_same_operation_until_terminal'
         : record.status === 'completed' ? 'complete' : 'inspect_original_owner_do_not_retry' };
   };
-  const view = record => ({ ...receiptView(record), ...(pending.has(record.id) ? { arguments: visible(pending.get(record.id).input),
+  const view = async record => ({ ...receiptView(record), ...(record.result !== undefined || record.resultRef ? { result: await storage.result(record) } : {}),
+    ...(pending.has(record.id) ? { arguments: visible(pending.get(record.id).input),
     ...(pending.get(record.id).review ? { review: visible(pending.get(record.id).review) } : {}) } : {}) });
-  function expire() {
+  async function expire() {
     for (const [id] of pending) {
       const record = records.get(id);
-      if (Date.parse(record.expiresAt) <= now()) { pending.delete(id); record.status = 'expired'; record.updatedAt = new Date(now()).toISOString(); }
+      if (Date.parse(record.expiresAt) <= now()) {
+        pending.delete(id); record.status = 'expired'; record.updatedAt = new Date(now()).toISOString();
+        if (storage.status().mutationsAllowed) await persist(record).catch(() => {});
+      }
     }
+  }
+  const actorIdentity = actor => actor && JSON.stringify([actor.kind, actor.provider, actor.clientId, actor.grantId]);
+  function replay(previous, fingerprint, confirmationSource, actor) {
+    if ((previous.intentDigest || previous.digest) !== fingerprint) throw fail(409, 'This operation ID already belongs to different arguments.');
+    if ((previous.confirmationSource || 'local') !== confirmationSource) throw fail(409, 'This operation ID belongs to a different confirmation source. Inspect its original receipt.');
+    if (previous.actor && actorIdentity(previous.actor) !== actorIdentity(actor)) throw fail(409, 'This operation ID belongs to a different authenticated connection.');
+    return view(previous);
   }
   async function request(body, confirmationSource = 'local') {
     if (closed) throw fail(503, 'The approval owner is closing.');
-    if (!body || Object.keys(body).some(key => !['operationId', 'toolName', 'input', 'connectionLabel'].includes(key))
+    if (!body || Object.keys(body).some(key => !['operationId', 'toolName', 'input', 'connectionLabel', 'actor'].includes(key))
       || !uuid.test(body.operationId) || typeof body.toolName !== 'string') throw fail(400, 'Use the exact operation ID and named application tool.');
     const tool = getTools().find(value => value.name === body.toolName);
     if (!tool || body.toolName.startsWith('awiw_operation') || appOperationEffect(tool).confirmation !== 'required') throw fail(403, 'This is not a confirmable application operation.');
     let input;
     try { input = tool.inputSchema.parse(body.input); } catch { throw fail(400, 'Check the original tool arguments.'); }
     if (Buffer.byteLength(JSON.stringify(input)) > 256000) throw fail(413, 'Operation arguments exceed the approval limit.');
-    const fingerprint = digest({ name: tool.name, input });
-    expire();
+    const fingerprint = digest({ name: tool.name, input }), actor = sanitizeMcpActor(body.actor);
+    await expire();
     const previous = records.get(body.operationId);
     if (previous) {
-      if ((previous.intentDigest || previous.digest) !== fingerprint) throw fail(409, 'This operation ID already belongs to different arguments.');
-      if ((previous.confirmationSource || 'local') !== confirmationSource) throw fail(409, 'This operation ID belongs to a different confirmation source. Inspect its original receipt.');
-      return view(previous);
+      return replay(previous, fingerprint, confirmationSource, actor);
     }
-    if (records.size >= 1000 || pending.size >= 40) throw fail(429, 'The owner approval queue is full. Resolve outstanding requests in AWIW.');
+    storage.assertWritable();
+    if (pending.size >= 40) throw fail(429, 'There are 40 pending owner requests. Approve, deny or let them expire before preparing another request.');
     const review = tool.prepareApproval ? await tool.prepareApproval(input) : undefined;
     if (review !== undefined && Buffer.byteLength(JSON.stringify(visible(review))) > 256000) throw fail(413, 'The reviewed target is too large. Prepare a smaller operation so the owner can inspect every target.');
     // A concurrent request can have completed while the owner review was read.
     // Never replace its receipt or resurrect an already approved operation.
     const concurrent = records.get(body.operationId);
     if (concurrent) {
-      if ((concurrent.intentDigest || concurrent.digest) !== fingerprint) throw fail(409, 'This operation ID already belongs to different arguments.');
-      if ((concurrent.confirmationSource || 'local') !== confirmationSource) throw fail(409, 'This operation ID belongs to a different confirmation source. Inspect its original receipt.');
-      return view(concurrent);
+      return replay(concurrent, fingerprint, confirmationSource, actor);
     }
     if (closed) throw fail(503, 'The approval owner is closing.');
-    if (records.size >= 1000 || pending.size >= 40) throw fail(429, 'The owner approval queue is full.');
+    storage.assertWritable();
+    if (pending.size >= 40) throw fail(429, 'There are 40 pending owner requests. Resolve those requests before preparing another one.');
     const at = new Date(now()).toISOString();
     const record = { id: body.operationId, toolName: tool.name, title: tool.title, effect: appOperationEffect(tool), intentDigest: fingerprint,
       digest: review === undefined ? fingerprint : digest({ intent: fingerprint, review }),
       ...(confirmationSource === 'client' ? { confirmationSource: 'client' } : {}),
-      connectionLabel: typeof body.connectionLabel === 'string' ? body.connectionLabel.slice(0, 80) : 'External AI', status: 'pending',
+      ...(actor ? { actor } : {}),
+      connectionLabel: mcpActorLabel(actor, typeof body.connectionLabel === 'string' ? body.connectionLabel.slice(0, 80) : 'External AI'), status: 'pending',
       createdAt: at, updatedAt: at, expiresAt: new Date(now() + 10 * 60 * 1000).toISOString(),
       message: 'No action has run. The owner must approve the exact arguments in AWIW.' };
     const intent = { tool, input, review };
     records.set(record.id, record); pending.set(record.id, intent);
     if (confirmationSource === 'client') return executeOperation(record, intent);
-    await persist(); onChange(); return view(record);
+    await persist(record); onChange(); return view(record);
   }
   async function decide(id, action, body) {
-    expire();
+    await expire(); storage.assertWritable();
     const record = records.get(id), intent = pending.get(id);
     if (closed || !record || record.status !== 'pending' || !intent) throw fail(409, 'This request is no longer awaiting approval.');
     if (body?.digest !== record.digest || Object.keys(body).some(key => key !== 'digest')) throw fail(409, 'Approve the exact displayed operation digest.');
-    if (action === 'deny') { pending.delete(id); record.updatedAt = new Date(now()).toISOString(); record.status = 'denied'; record.message = 'The owner denied this operation. Nothing executed.'; await persist(); return view(record); }
+    if (action === 'deny') { pending.delete(id); record.updatedAt = new Date(now()).toISOString(); record.status = 'denied'; record.message = 'The owner denied this operation. Nothing executed.'; await persist(record); return view(record); }
     return executeOperation(record, intent);
   }
   async function executeOperation(record, intent) {
@@ -123,26 +131,32 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
     record.status = 'running'; record.message = record.confirmationSource === 'client'
       ? 'The connected client submitted these exact arguments for execution. This receipt does not attest a human confirmation gesture. Inspect the receipt; never resubmit with a new ID.'
       : 'The owner approved these exact arguments. Inspect the receipt; never resubmit with a new ID.';
-    const admitted = persist();
+    const admitted = persist(record);
     const execution = admitted.then(async () => {
       if (intent.review !== undefined) {
         const current = await intent.tool.prepareApproval(intent.input);
         if (digest({ intent: record.intentDigest, review: current }) !== record.digest) throw fail(409, 'The reviewed target changed after the approval request.');
       }
       return intent.tool.execute(intent.input);
-    }).then(result => {
-      record.status = 'completed'; record.result = bounded(result); record.message = record.confirmationSource === 'client'
+    }).then(result => ({ status: 'completed', result: bounded(result), message: record.confirmationSource === 'client'
         ? 'The client-requested operation returned. Inspect domain job status for background work.'
-        : 'The approved request returned. Inspect domain job status for background work.';
-    }).catch(error => {
+        : 'The approved request returned. Inspect domain job status for background work.' })).catch(error => {
       const status = error?.statusCode || 500;
-      record.status = [499, 500, 502, 503, 504].includes(status) ? 'uncertain' : 'failed';
-      record.error = { statusCode: status }; record.message = record.status === 'uncertain'
+      const outcome = [499, 500, 502, 503, 504].includes(status) ? 'uncertain' : 'failed';
+      return { status: outcome, error: { statusCode: status }, message: outcome === 'uncertain'
         ? 'Execution may have been accepted. Inspect the original domain state; this operation is never automatically repeated.'
-        : 'The original owner rejected the request. Refresh its state before preparing another request.';
-    }).finally(async () => {
-      record.updatedAt = new Date(now()).toISOString();
-      try { await persist(); } catch { record.status = 'uncertain'; record.message = 'The receipt could not be persisted. Inspect the original domain state before any new request.'; }
+        : 'The original owner rejected the request. Refresh its state before preparing another request.' };
+    }).then(async outcome => {
+      const terminal = { ...record, ...outcome, updatedAt: new Date(now()).toISOString() };
+      try {
+        await persist(terminal);
+        // A completed response is published only after its terminal receipt
+        // and result archive are durable, never during their pending write.
+        Object.assign(record, terminal);
+      } catch {
+        record.status = 'uncertain'; record.message = 'The receipt could not be persisted. Inspect the original domain state before any new request.';
+      }
+    }).finally(() => {
       running.delete(execution); onChange();
     });
     running.add(execution);
@@ -156,20 +170,18 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
       return { status: 202, data: receipt };
     }
     if (path === '/api/mcp/operations' && method === 'GET') {
-      expire(); const items = [...records.values()].filter(value => query.get('status') === 'all' || value.status === 'pending');
-      return { status: 200, data: { items: items.slice(-100).reverse().map(item => {
-        if (query.get('view') !== 'summary') return view(item);
-        const { result: _result, ...summary } = receiptView(item); return summary;
-      }), total: items.length } };
+      await expire(); const items = [...records.values()].filter(value => query.get('status') === 'all' || value.status === 'pending');
+      const views = await Promise.all(items.slice(-100).reverse().map(item => query.get('view') !== 'summary' ? view(item) : receiptView(item)));
+      return { status: 200, data: { items: views, total: items.length, storage: storage.status() } };
     }
     const match = /^\/api\/mcp\/operations\/([^/]+)(?:\/(approve|deny))?$/.exec(path);
     if (!match || !uuid.test(match[1])) throw fail(404, 'The application operation was not found.');
     if (match[2] && method === 'POST') return { status: 202, data: await decide(match[1], match[2], body) };
     if (!match[2] && method === 'GET') {
-      expire(); const record = records.get(match[1]); if (!record) throw fail(404, 'The operation receipt is not retained.');
-      return { status: 200, data: query.get('view') === 'summary' ? receiptView(record) : view(record) };
+      await expire(); const record = records.get(match[1]); if (!record) throw fail(404, 'The operation receipt is not retained.');
+      return { status: 200, data: query.get('view') === 'summary' ? receiptView(record) : await view(record) };
     }
     throw fail(405, 'Unsupported operation action.');
   }
-  return { handle, async close() { closed = true; await Promise.allSettled([...running]); await persist(); } };
+  return { handle, async close() { closed = true; await Promise.allSettled([...running]); await storage.close(); } };
 }

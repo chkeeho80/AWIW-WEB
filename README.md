@@ -71,7 +71,7 @@ The managed Comfy installer selects a **NVIDIA CUDA or CPU** profile; it does no
 **Images:** Krea2 Turbo, Qwen Image, SD / SDXL, FLUX.1 Dev, FLUX.3 Image Klein, Anima, and Z-Image, with Union guides and optional SeedVR2 upscaling. Image editing includes Qwen, FLUX.3 and Fun Union, plus crop, resize, color adjustments, LUT and HDR output.<br>
 **Video:** Wan 2.2 (image-to-video), LTX 2.3, and MiniMax H3, including H3 4-step v1.2 and Ref2VA profiles. Standard H3 VAE remains the default; LightVAE is an optional faster decoder. **Music:** YuE2 and ACE-Step 1.5 Turbo AIO.
 
-**Voice:** Qwen3-TTS 1.7B CustomVoice speech generation and Qwen3-ASR 0.6B transcription (with optional Whisper large-v3-turbo) use isolated local runtimes. Save speech as reusable audio assets and corrected transcripts as Prompt assets. Existing authoring stays intact when an asset opens a new Voice work.
+**Voice:** Qwen3-TTS 1.7B CustomVoice is the default, with 0.6B for lower memory use and CosyVoice3 for reference voices. Qwen3-ASR 0.6B and optional Whisper large-v3-turbo handle transcription in isolated local runtimes. Save speech as reusable audio assets and corrected transcripts as saved Voice work. Reopen that work to edit the text and use it for speech generation; transcripts are not Prompt assets. Existing authoring stays intact when an audio asset opens a new Voice work.
 
 Correct model files and nodes are required. Performance and output quality vary with the model, settings, and hardware. H3 v1.2 has completed real GPU generation, including a roughly 15-second single video whose audio the user accepted; this does not establish a minimum GPU requirement or validate every duration and input. The video composer separates model/workflow limits, guidance and matching completed runs. H3 shows a model license notice on first selection.
 
@@ -89,6 +89,8 @@ The [documentation index](docs/README.md) links to model preparation and validat
 ## Learn more
 
 [Setup & feature guides (Korean)](docs/README.md) · [Current support](docs/current-support.md) · [Data & backups](docs/user-data-backup.md) · [Local API & MCP](docs/local-mcp.md) · [MCP coverage](docs/mcp-coverage-checklist-2026-10-02.md)
+
+Development checks, Python dependency groups, skipped-test reporting and the Windows CI workflow are described in [Verification](docs/verification.md). Automated contracts, real model execution and output quality are separate checks.
 
 *Screenshots show the real UI using isolated example data and a simulated generation backend, without personal assets. See [screenshot sources](docs/images/README.md); the examples do not demonstrate generation quality or speed.*
 

@@ -8,6 +8,7 @@ import { APP_GATEWAY_NAMES } from '../mcp/app-tool-gateway.mjs';
 import { PLANNING_READONLY_TOOLS as names, PLANNING_READONLY_PROFILE,
   IMAGE_CREATE_PROFILE, IMAGE_CREATE_TOOLS } from '../mcp/profiles.mjs';
 import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
+import { sanitizeMcpActor } from '../mcp/actor.mjs';
 
 const token = 'fixture-only-remote-planning-token-0123456789';
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
@@ -56,6 +57,26 @@ function sdkClient(t, endpoint, mode, { path = '/mcp', bearer = token } = {}) {
   t.after(() => client.close());
   return { client, transport, responses };
 }
+
+test('remote dispatch forwards authenticated actor to the audit observer and preserves results after observer failure', async t => {
+  const bearer = 'fixture-actor-access-token', events = [];
+  const actor = sanitizeMcpActor({ version: 1, kind: 'oauth', provider: 'grok', clientId: 'client-fixture', grantId: 'grant-fixture',
+    grantIssuedAt: '2026-10-20T00:00:00Z', approvalMetadata: 'legacy', registeredRedirectOrigins: ['https://grok.com'],
+    clientNameSelfReported: 'Claude web' });
+  const endpoint = await fixture(t, { auth: { toolCapabilities: ['app-use'], getResource: path => 'https://fixture.example' + path,
+    authorizeBearer: (value, resource) => value === bearer ? { profile: 'partner', resource, capabilities: ['app-use'], clientProvider: 'grok', actor } : null,
+    onToolCall: event => { events.push(event); throw new Error('private-observer-output'); } } });
+  const { client, transport } = sdkClient(t, endpoint, 'legacy', { path: '/mcp-image', bearer });
+  await client.connect(transport);
+  const result = await client.callTool({ name: 'awiw_app_read', arguments: { toolName: 'awiw_environments_list', argumentsJson: '{}' } });
+  assert.notEqual(result.isError, true, JSON.stringify(result));
+  assert.deepEqual(events.map(event => [event.toolName, event.phase]), [
+    ['awiw_environments_list', 'started'], ['awiw_environments_list', 'completed'],
+  ]);
+  assert.deepEqual(events[0].actor, actor); assert.equal(endpoint.diagnostic().auditObserverFailures, 2);
+  assert.ok(endpoint.diagnostic().recent.every(entry => entry.provider === 'grok'));
+  assert.doesNotMatch(JSON.stringify(events), /fixture-actor-access-token|argumentsJson|private-observer-output/);
+});
 
 for (const [era, mode] of [['legacy', 'legacy'], ['modern', { pin: '2026-07-28' }]]) {
   test(`remote ${era} SDK serves exactly seven tools as stateless JSON`, { timeout: 15000 }, async t => {

@@ -76,7 +76,8 @@ test('bounded MCP request diagnostics are available only in the local owner conn
 });
 
 test('the tunnel publishes only a separate loopback MCP listener and keeps its key out of snapshots, argv, environment and disk config', async t => {
-  const f = await fixture(t);
+  const onToolCall = () => {};
+  const f = await fixture(t, { onToolCall });
   await f.post('start', { allowPublicAccess: true });
   await until(async () => (await f.service.snapshot()).runtime.state === 'ready');
   const state = await f.service.snapshot(), call = f.spawns[0];
@@ -88,6 +89,8 @@ test('the tunnel publishes only a separate loopback MCP listener and keeps its k
   assert.equal(call.args[call.args.indexOf('--protocol') + 1], 'http2');
   assert.equal(call.options.windowsHide, true); assert.equal(call.options.shell, false);
   assert.equal(f.protocols[0].baseUrl, 'http://127.0.0.1:4173'); assert.equal(f.protocols[0].token, key);
+  assert.equal(f.protocols[0].connectionLabel, undefined, 'One shared OAuth transport must not label every provider Claude');
+  assert.equal(f.protocols[0].onToolCall, onToolCall);
   assert.deepEqual(f.protocols[0].allowedHosts, ['localhost', '127.0.0.1']); assert.deepEqual(f.protocols[0].allowedOrigins, []);
   assert.equal(typeof f.protocols[0].authorizeBearer, 'function');
   assert.match(f.protocols[0].authenticationChallenge(), /resource_metadata="https:\/\/synthetic-test-relay.trycloudflare.com\/.well-known\/oauth-protected-resource\/mcp"/);

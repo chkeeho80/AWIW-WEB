@@ -7,6 +7,7 @@ import { createAwiwTools } from './tools.mjs';
 import { APP_GATEWAY_NAMES } from './app-tool-gateway.mjs';
 import { PARTNER_PROFILE, normalizeMcpCapabilities, expandMcpCapabilities, CREATIVE_CAPABILITY, APP_CAPABILITY } from './capabilities.mjs';
 import { IMAGE_CREATE_PROFILE, PLANNING_READONLY_PROFILE, selectMcpProfileTools } from './profiles.mjs';
+import { sanitizeMcpActor } from './actor.mjs';
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const DIAGNOSTIC_METHODS = new Set(['initialize', 'notifications/initialized', 'ping', 'tools/list', 'tools/call',
@@ -63,12 +64,13 @@ async function readBytes(body, signal) {
 // Host/origin allowlists contain hostnames, following the SDK helper contract.
 export function createRemotePlanningMcp({ baseUrl, token, authorizeBearer, authenticationChallenge, getResource,
   allowImageGeneration = false, toolCapabilities,
-  allowedHosts = ['localhost', '127.0.0.1'], allowedOrigins = [], connectionLabel } = {}) {
+  allowedHosts = ['localhost', '127.0.0.1'], allowedOrigins = [], connectionLabel, onToolCall } = {}) {
   if (typeof token !== 'string' || token.length < 32 || token.length > 512 || !bearerToken.test(token)) {
     throw new TypeError('Use a dedicated MCP bearer token of at least 32 characters.');
   }
   if (authorizeBearer !== undefined && typeof authorizeBearer !== 'function') throw new TypeError('Use a token validator.');
   if (getResource !== undefined && typeof getResource !== 'function') throw new TypeError('Use a resource resolver.');
+  if (onToolCall !== undefined && typeof onToolCall !== 'function') throw new TypeError('Use a tool-call observer.');
   if (typeof allowImageGeneration !== 'boolean' || allowImageGeneration && (!authorizeBearer || !getResource)) {
     throw new TypeError('Image creation requires an explicit option and resource-bound OAuth validation.');
   }
@@ -81,6 +83,7 @@ export function createRemotePlanningMcp({ baseUrl, token, authorizeBearer, authe
   const recentRequests = [], countsByMethod = {};
   const requestCounts = { authenticated: 0, claude: 0, gemini: 0, grok: 0, other: 0, observedMessages: 0, toolCalls: 0, errors: 0,
     unauthenticated401: 0, methodRejected405: 0 };
+  let auditObserverFailures = 0;
   const increment = (target, name) => { target[name] = Math.min(Number.MAX_SAFE_INTEGER, (target[name] || 0) + 1); };
   const observe = (record, body) => {
     const entries = Array.isArray(body) ? body.slice(0, 8) : [body];
@@ -109,6 +112,8 @@ export function createRemotePlanningMcp({ baseUrl, token, authorizeBearer, authe
     const owner = owners.get(requestInfo);
     if (!owner || owner.controller.signal.aborted || closed) throw failure(503, 'The MCP request is closing.');
     const product = createAwiwMcpServer({ http, profile: owner.profile, toolPresentation: owner.toolPresentation,
+      ...(owner.actor ? { actor: owner.actor } : {}),
+      ...(onToolCall ? { onToolCall: async event => { try { await onToolCall(event); } catch { auditObserverFailures++; } } } : {}),
       ...(owner.profile===PARTNER_PROFILE?{capabilities:owner.capabilities}:{}),
       ...(owner.profile === PARTNER_PROFILE && owner.capabilities?.includes(APP_CAPABILITY) ? { executionConfirmation: 'client' } : {}),
       ...(connectionLabel ? { connectionLabel } : {}) });
@@ -205,7 +210,7 @@ export function createRemotePlanningMcp({ baseUrl, token, authorizeBearer, authe
     }
     const match = /^Bearer ([A-Za-z0-9._~+/-]+=*)$/i.exec(request.headers.get('authorization') ?? '');
     let profile = image ? IMAGE_CREATE_PROFILE : PLANNING_READONLY_PROFILE;
-    let capabilities, toolPresentation = 'direct', provider = 'other';
+    let capabilities, actor, toolPresentation = 'direct', provider = 'other';
     const probe = Boolean(match && match[1].length <= 512 && timingSafeEqual(expected, digest(match[1])));
     // The listener's private readiness credential can only inspect /mcp. It
     // never becomes an image capability, even if the OAuth callback is faulty.
@@ -220,6 +225,7 @@ export function createRemotePlanningMcp({ baseUrl, token, authorizeBearer, authe
             && parsed.pathname === url.pathname && !parsed.search && !parsed.hash && parsed.href === resource;
         }
         const grant = await authorizeBearer(match[1], validResource ? resource : undefined);
+        actor = sanitizeMcpActor(grant?.actor);
         // Boolean validators are retained for the existing read-only transport.
         // Image access always needs an exact public resource and named profile;
         // route selection alone or an old read grant must never widen access.
@@ -243,12 +249,13 @@ export function createRemotePlanningMcp({ baseUrl, token, authorizeBearer, authe
       const challenge = authenticationChallenge?.(url.pathname) || 'Bearer realm="awiw-planning"';
       return answer(401, 'MCP bearer authentication is required.', { 'www-authenticate': challenge });
     }
+    if (actor) provider = actor.provider;
     if (!isJsonContentType(request.headers.get('content-type'))) {
       return Promise.resolve(answer(415, 'Use application/json for MCP requests.'));
     }
     const accept = request.headers.get('accept') || '', version = request.headers.get('MCP-Protocol-Version');
     const record = { controller: new AbortController(), resources: new Set(), done: undefined, profile, capabilities, toolPresentation,
-      provider, diagnosticEntries: [], resultError: false, acceptsJson: /(?:^|,)\s*application\/json(?:\s*;|\s*,|$)/i.test(accept),
+      provider, actor, diagnosticEntries: [], resultError: false, acceptsJson: /(?:^|,)\s*application\/json(?:\s*;|\s*,|$)/i.test(accept),
       acceptsSse: /(?:^|,)\s*text\/event-stream(?:\s*;|\s*,|$)/i.test(accept),
       protocolVersion: version === null ? 'unspecified' : DIAGNOSTIC_VERSIONS.has(version) ? version : 'other' };
     increment(requestCounts, 'authenticated'); increment(requestCounts, provider);
@@ -284,5 +291,5 @@ export function createRemotePlanningMcp({ baseUrl, token, authorizeBearer, authe
     return closing;
   }
   return Object.freeze({ handler, close, diagnostic: () => closed ? null
-    : structuredClone({ counts: requestCounts, countsByMethod, recent: recentRequests }) });
+    : structuredClone({ counts: requestCounts, countsByMethod, recent: recentRequests, auditObserverFailures }) });
 }
