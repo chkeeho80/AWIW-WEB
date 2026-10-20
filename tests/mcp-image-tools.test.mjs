@@ -108,8 +108,9 @@ async function fixture(t) {
   const server = http.createServer(async (req, res) => {
     let raw = ''; for await (const chunk of req) raw += chunk;
     const path = new URL(req.url, 'http://127.0.0.1').pathname;
-    requests.push({ method: req.method, path, body: raw ? JSON.parse(raw) : undefined });
+    requests.push({ method: req.method, path, body: raw ? JSON.parse(raw) : undefined, headers: { ...req.headers } });
     const answer = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+    if (path === '/api/mcp/audit') return answer(202, { recorded: true });
     if (path.endsWith('/mcp-image/catalog')) return answer(200, catalog);
     if (path.endsWith('/mcp-image/generate') && JSON.parse(raw).settings.prompt === 'fixture-error') return answer(504, { message: 'sk-private-provider-secret C:/private/file' });
     if (path.includes('/mcp-image/')) return answer(req.method === 'POST' ? 202 : 200, receipt);
@@ -118,6 +119,34 @@ async function fixture(t) {
   await listenForFetch(server);
   t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
   return { requests, url: `http://127.0.0.1:${server.address().port}` };
+}
+
+function assertImageAudit(requests, tunnel) {
+  const audit = requests.filter(request => request.path === '/api/mcp/audit');
+  const expectedNames = ['awiw_image_catalog', 'awiw_image_generate', 'awiw_image_job_get', 'awiw_image_save', 'awiw_image_generate'];
+  assert.equal(audit.length, tunnel ? expectedNames.length * 2 : 0);
+  if (!tunnel) return;
+  const ids = new Set();
+  for (let index = 0; index < expectedNames.length; index++) {
+    const pair = audit.slice(index * 2, index * 2 + 2), failed = index === expectedNames.length - 1;
+    assert.deepEqual(pair.map(request => request.body.phase), ['started', failed ? 'failed' : 'completed']);
+    assert.equal(pair[0].body.id, pair[1].body.id);
+    assert.equal(ids.has(pair[0].body.id), false, 'Each invocation has a unique audit identity');
+    ids.add(pair[0].body.id);
+    for (const request of pair) {
+      assert.equal(request.method, 'POST');
+      assert.equal(request.headers['x-awiw-request'], '1');
+      assert.equal(request.headers.authorization, undefined);
+      assert.equal(request.headers.cookie, undefined);
+      assert.deepEqual(Object.keys(request.body).sort(), ['actor', 'at', 'id', 'phase', ...(request.body.phase === 'failed' ? ['statusCode'] : []), 'toolName']);
+      assert.match(request.body.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+      assert.equal(new Date(request.body.at).toISOString(), request.body.at);
+      assert.equal(request.body.toolName, expectedNames[index]);
+      assert.deepEqual(request.body.actor, { version: 1, kind: 'managed-tunnel', provider: 'chatgpt', approvalMetadata: 'managed-client', humanConfirmationVerified: false });
+      if (request.body.phase === 'failed') assert.equal(request.body.statusCode, 504);
+    }
+  }
+  assert.doesNotMatch(JSON.stringify(audit), /fixture-env|fixture-error|sunny bookstore|private|fixture-only-secret|OPENAI_API_KEY|11000000-0000-4000-8000-000000000001/);
 }
 
 for (const [era, mode] of [['legacy', 'legacy'], ['modern', { pin: '2026-07-28' }]]) {
@@ -158,6 +187,17 @@ for (const [era, mode] of [['legacy', 'legacy'], ['modern', { pin: '2026-07-28' 
         assert.equal(failure.isError, true);
         assert.match(failure.structuredContent.error.message, /awiw_image_job_get.*original.*requestId/);
         assert.doesNotMatch(JSON.stringify(failure), /private-provider|C:\/private/);
+        const requests = f.requests.slice(before), feature = requests.filter(request => request.path !== '/api/mcp/audit');
+        assert.deepEqual(feature.map(({ method, path, body }) => ({ method, path, body })), [
+          { method: 'GET', path: '/api/comfy/environments/fixture-env/mcp-image/catalog', body: undefined },
+          { method: 'POST', path: '/api/comfy/environments/fixture-env/mcp-image/generate', body: { requestId, settings: input.settings, name: input.name } },
+          { method: 'GET', path: `/api/comfy/environments/fixture-env/mcp-image/jobs/${requestId}`, body: undefined },
+          { method: 'POST', path: '/api/comfy/environments/fixture-env/mcp-image/save', body: { requestId, fileIndex: 0 } },
+          { method: 'POST', path: '/api/comfy/environments/fixture-env/mcp-image/generate', body: { requestId, settings: { ...input.settings, prompt: 'fixture-error' }, name: input.name } },
+        ]);
+        assert.deepEqual(requests.map(request => request.path), feature.flatMap(request => tunnel
+          ? ['/api/mcp/audit', request.path, '/api/mcp/audit'] : [request.path]));
+        assertImageAudit(requests, tunnel);
         assert.equal(stderr, '');
       } finally { await client.close(); }
     }

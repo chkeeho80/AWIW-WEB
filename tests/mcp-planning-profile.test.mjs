@@ -56,8 +56,9 @@ async function fixture(t) {
   const server = http.createServer(async (req, res) => {
     let raw = ''; for await (const chunk of req) raw += chunk;
     const path = new URL(req.url, 'http://127.0.0.1').pathname;
-    requests.push({ method: req.method, path, body: raw ? JSON.parse(raw) : undefined });
-    const json = data => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
+    requests.push({ method: req.method, path, body: raw ? JSON.parse(raw) : undefined, headers: { ...req.headers } });
+    const json = (data, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
+    if (path === '/api/mcp/audit') return json({ recorded: true }, 202);
     if (path === '/api/comfy/environments') return json({ items: [{ id: 'env', name: 'Fixture', connection: 'ready' }] });
     if (path.endsWith('/runtime')) return json({ runtime: { environmentId: 'env', state: 'ready', owned: true } });
     if (path === '/api/comfy/model-hub/catalog') return json({ items: [{ id: 'fixture', name: 'Fixture model', purposes: ['image'], availabilityStatus: 'ready' }] });
@@ -70,6 +71,32 @@ async function fixture(t) {
   await listenForFetch(server);
   t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
   return { requests, url: `http://127.0.0.1:${server.address().port}` };
+}
+
+function assertPlanningAudit(requests, tunnel, expectedNames) {
+  const audit = requests.filter(request => request.path === '/api/mcp/audit');
+  assert.equal(audit.length, tunnel ? expectedNames.length * 2 : 0);
+  if (!tunnel) return;
+  const ids = new Set();
+  for (let index = 0; index < expectedNames.length; index++) {
+    const pair = audit.slice(index * 2, index * 2 + 2);
+    assert.deepEqual(pair.map(request => request.body.phase), ['started', 'completed']);
+    assert.equal(pair[0].body.id, pair[1].body.id);
+    assert.equal(ids.has(pair[0].body.id), false, 'Each actual tool call has a distinct audit identity');
+    ids.add(pair[0].body.id);
+    for (const request of pair) {
+      assert.equal(request.method, 'POST');
+      assert.equal(request.headers['x-awiw-request'], '1');
+      assert.equal(request.headers.authorization, undefined);
+      assert.equal(request.headers.cookie, undefined);
+      assert.deepEqual(Object.keys(request.body).sort(), ['actor', 'at', 'id', 'phase', 'toolName']);
+      assert.match(request.body.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+      assert.equal(new Date(request.body.at).toISOString(), request.body.at);
+      assert.equal(request.body.toolName, expectedNames[index]);
+      assert.deepEqual(request.body.actor, { version: 1, kind: 'managed-tunnel', provider: 'chatgpt', approvalMetadata: 'managed-client', humanConfirmationVerified: false });
+    }
+  }
+  assert.doesNotMatch(JSON.stringify(audit), /FixtureNode|Hello|fixture-only-control-key|fixture-only-provider-key|CONTROL_PLANE_API_KEY|OPENAI_API_KEY/);
 }
 
 for (const [era, mode] of [['legacy', 'legacy'], ['modern', { pin: '2026-07-28' }]]) {
@@ -92,14 +119,15 @@ for (const [era, mode] of [['legacy', 'legacy'], ['modern', { pin: '2026-07-28' 
         assert.equal(f.requests.length, before, 'discovery makes no HTTP calls');
         assert.match(client.getInstructions(), /Only seven read\/check tools/);
         assert.doesNotMatch(client.getInstructions(), /Studio|Curate|enabled/);
-        for (const [name, args] of [
+        const calls = [
           ['awiw_environments_list', {}], ['awiw_runtime_read', { environmentId: 'env' }],
           ['awiw_model_hub_list', { environmentId: 'env' }],
           ['awiw_model_hub_bundle_get', { environmentId: 'env', bundleId: 'fixture' }],
           ['awiw_nodes_search', { environmentId: 'env', query: 'Fixture' }],
           ['awiw_node_describe', { environmentId: 'env', classType: 'FixtureNode' }],
           ['awiw_workflow_validate', { environmentId: 'env', workflow: { '1': { class_type: 'FixtureNode', inputs: { text: 'Hello' } } } }],
-        ]) {
+        ];
+        for (const [name, args] of calls) {
           const result = await client.callTool({ name, arguments: args });
           assert.notEqual(result.isError, true, `${name}, HTTP requests ${f.requests.length}: ${JSON.stringify(result)}`);
           if (name === 'awiw_workflow_validate') assert.equal(result.structuredContent.data.nativeValidation, 'not-run');
@@ -110,8 +138,19 @@ for (const [era, mode] of [['legacy', 'legacy'], ['modern', { pin: '2026-07-28' 
           assert.equal(result.isError, true);
         }
         assert.equal(f.requests.length, afterReads, 'excluded tools never reach the HTTP owner');
-        assert.equal(f.requests.slice(before).filter(request => request.method !== 'GET').length, 1);
-        assert.ok(f.requests.slice(before).filter(request => request.method === 'POST').every(request => request.path.endsWith('/validate-workflow')));
+        const requests = f.requests.slice(before), feature = requests.filter(request => request.path !== '/api/mcp/audit');
+        assert.deepEqual(feature.map(({ method, path }) => ({ method, path })), [
+          { method: 'GET', path: '/api/comfy/environments' },
+          { method: 'GET', path: '/api/comfy/environments/env/runtime' },
+          { method: 'GET', path: '/api/comfy/model-hub/catalog' },
+          { method: 'GET', path: '/api/comfy/model-hub/bundles/fixture' },
+          { method: 'GET', path: '/api/comfy/environments/env/nodes' },
+          { method: 'GET', path: '/api/comfy/environments/env/nodes/FixtureNode' },
+          { method: 'POST', path: '/api/comfy/environments/env/validate-workflow' },
+        ]);
+        assert.deepEqual(requests.map(request => request.path), feature.flatMap(request => tunnel
+          ? ['/api/mcp/audit', request.path, '/api/mcp/audit'] : [request.path]));
+        assertPlanningAudit(requests, tunnel, calls.map(([name]) => name));
         assert.equal(stderr, '');
       } finally { await client.close(); }
     }

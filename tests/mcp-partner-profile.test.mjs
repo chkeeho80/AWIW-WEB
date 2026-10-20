@@ -122,7 +122,8 @@ async function fixture(t) {
   const server = http.createServer(async (req, res) => {
     let raw = ''; for await (const chunk of req) raw += chunk;
     const path = new URL(req.url, 'http://127.0.0.1').pathname;
-    requests.push({ method: req.method, path, body: raw ? JSON.parse(raw) : undefined });
+    requests.push({ method: req.method, path, body: raw ? JSON.parse(raw) : undefined, headers: { ...req.headers } });
+    if (path === '/api/mcp/audit') { res.writeHead(202, { 'content-type': 'application/json' }); res.end('{"recorded":true}'); return; }
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ assetId: 'image_fixture', mediaType: 'image', availability: 'available', fileVerified: true,
       preview: state.preview }));
@@ -130,6 +131,26 @@ async function fixture(t) {
   await listenForFetch(server);
   t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
   return { requests, state, url: `http://127.0.0.1:${server.address().port}` };
+}
+
+function assertPreviewAudit(requests, tunnel) {
+  const audit = requests.filter(request => request.path === '/api/mcp/audit');
+  assert.equal(audit.length, tunnel ? 2 : 0, 'Only managed remote calls emit owner audit events');
+  if (!tunnel) return;
+  assert.deepEqual(audit.map(request => request.body.phase), ['started', 'completed']);
+  assert.equal(audit[0].body.id, audit[1].body.id);
+  for (const request of audit) {
+    assert.equal(request.method, 'POST');
+    assert.equal(request.headers['x-awiw-request'], '1');
+    assert.equal(request.headers.authorization, undefined);
+    assert.equal(request.headers.cookie, undefined);
+    assert.deepEqual(Object.keys(request.body).sort(), ['actor', 'at', 'id', 'phase', 'toolName']);
+    assert.match(request.body.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    assert.equal(new Date(request.body.at).toISOString(), request.body.at);
+    assert.equal(request.body.toolName, 'awiw_asset_preview');
+    assert.deepEqual(request.body.actor, { version: 1, kind: 'managed-tunnel', provider: 'chatgpt', approvalMetadata: 'managed-client', humanConfirmationVerified: false });
+  }
+  assert.doesNotMatch(JSON.stringify(audit), /image_fixture|UklGRg|fixture-only-secret|OPENAI_API_KEY/);
 }
 
 for (const tunnel of [false, true]) for (const [era, mode] of [['legacy', 'legacy'], ['modern', { pin: '2026-07-28' }]]) {
@@ -165,7 +186,12 @@ for (const tunnel of [false, true]) for (const [era, mode] of [['legacy', 'legac
         if (effectiveCapabilities.includes('assets-content')) {
           const preview = await client.callTool({ name: 'awiw_asset_preview', arguments: { assetId: 'image_fixture' } });
           assert.notEqual(preview.isError, true, JSON.stringify(preview));
-          assert.equal(f.requests.at(-1).path, '/api/mcp/assets/preview/image_fixture');
+          const requests = f.requests.slice(before), feature = requests.filter(request => request.path !== '/api/mcp/audit');
+          assert.deepEqual(requests.map(request => request.path), tunnel
+            ? ['/api/mcp/audit', '/api/mcp/assets/preview/image_fixture', '/api/mcp/audit']
+            : ['/api/mcp/assets/preview/image_fixture']);
+          assert.deepEqual(feature.map(({ method, path, body }) => ({ method, path, body })), [{ method: 'GET', path: '/api/mcp/assets/preview/image_fixture', body: undefined }]);
+          assertPreviewAudit(requests, tunnel);
           assert.equal(preview.content[1].type, 'image');
           assert.equal(preview.content[1].mimeType, 'image/webp');
           assert.equal(preview.content[1].data, f.state.preview.data);
