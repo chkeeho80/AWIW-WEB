@@ -74,6 +74,18 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
   function verifiedMessage() {
     return tr('Local server and relay polling verified. Test an actual MCP call in ChatGPT to confirm the connection.', '로컬 서버와 중계 접속을 확인했습니다. ChatGPT에서 실제 MCP 호출로 연결을 확인하세요.');
   }
+  function diagnosticMessage(runtime) {
+    const diagnostic = snapshot?.diagnostic;
+    if (!diagnostic) return '';
+    if (!runtime.controlPlane) return diagnostic.message || '';
+    if (diagnostic.ok === true && runtime.state === 'stopped' && !runtime.pid) {
+      return tr('Configuration check passed. Start the tunnel to verify relay polling, then test an MCP call in ChatGPT.',
+        '설정 검사를 통과했습니다. 터널을 시작해 중계 접속을 확인한 뒤 ChatGPT에서 MCP 호출을 테스트하세요.');
+    }
+    if (diagnostic.ok === true && verifiedReady(runtime)) return verifiedMessage();
+    return authenticationMessage(runtime.controlPlane.code || runtime.lastError?.code)
+      || tr('The local tunnel is not ready. Check its status and retry.', '로컬 터널이 아직 준비되지 않았습니다. 상태를 확인하고 다시 시도하세요.');
+  }
   function authenticationMessage(code) {
     if (code === 'mcp_key_rejected') return tr('OpenAI rejected the runtime key (401). It may have expired or been revoked. Stop the tunnel, replace the key and save. Keep the tunnel ID and plugin registration.', 'OpenAI가 런타임 키를 거부했습니다(401). 만료되거나 폐기된 키일 수 있습니다. 터널을 중지하고 키를 교체·저장하세요. 터널 ID와 플러그인 등록은 유지하세요.');
     if (code === 'mcp_access_denied') return tr('OpenAI denied tunnel access (403). Check the key’s Tunnels Read/Use permissions and organization access. Keep the tunnel ID and plugin registration.', 'OpenAI가 터널 접근을 거부했습니다(403). 키의 Tunnels Read·Use 권한과 조직 접근 권한을 확인하세요. 터널 ID와 플러그인 등록은 유지하세요.');
@@ -260,10 +272,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
     setText('[data-ai-remote]', !loaded ? '—' : remoteLabel(runtime));
     setText('[data-ai-checked]', loaded ? formatTime(runtime.checkedAt) : '—');
     setNote('[data-ai-runtime-error]', runtimeMessage(runtime));
-    setNote('[data-ai-diagnostic]', snapshot?.diagnostic ? runtime.controlPlane
-      ? snapshot.diagnostic.ok === true && runtime.controlPlane.state === 'accepted' ? verifiedMessage()
-        : authenticationMessage(runtime.controlPlane.code || runtime.lastError?.code) || tr('The local tunnel is not ready. Check its status and retry.', '로컬 터널이 아직 준비되지 않았습니다. 상태를 확인하고 다시 시도하세요.')
-      : snapshot.diagnostic.message || '' : '');
+    setNote('[data-ai-diagnostic]', diagnosticMessage(runtime));
     setText('[data-ai-operation]', busy ? ({ install: tr('Installing…', '설치 중…'), save: tr('Saving…', '저장 중…'), check: tr('Checking…', '확인 중…'), start: tr('Starting…', '시작 중…'), stop: tr('Stopping…', '중지 중…'), 'remove-key': tr('Removing key…', '키 제거 중…') })[busy] : '');
     setDisabled('copy', !loaded); setDisabled('refresh', loading || isBusy);
     setDisabled('install', !supported || isBusy || client().installed || client().installing || active());

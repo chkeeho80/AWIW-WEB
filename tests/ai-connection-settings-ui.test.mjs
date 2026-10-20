@@ -704,6 +704,23 @@ test('connection diagnostics use the returned result and escape external message
   assert.equal(f.get('[data-ai-tunnel-status]').textContent, 'Stopped');
 });
 
+test('stopped configuration check passes without claiming a relay or ChatGPT connection', async t => {
+  for (const locale of ['en', 'ko']) await t.test(locale, async t => {
+    const f = fixture(t, call => Response.json({ ...baseline({ runtime: {
+      state: 'stopped', pid: null, ready: false, health: false, localReady: false,
+      controlPlane: { state: 'unknown', checkedAt: null },
+    } }), ...(call.method === 'POST' ? { diagnostic: { ok: true, message: 'untrusted diagnostic wording' } } : {}) }), { locale });
+    await until(() => !f.get('[data-ai-action="check"]').disabled);
+    f.click('check'); await until(() => !f.get('[data-ai-diagnostic]').hidden);
+    const text = f.get('[data-ai-diagnostic]').textContent;
+    assert.match(text, locale === 'ko' ? /설정 검사를 통과/ : /Configuration check passed/);
+    assert.match(text, locale === 'ko' ? /터널을 시작/ : /Start the tunnel/);
+    assert.doesNotMatch(text, /untrusted|not ready|아직 준비되지/);
+    assert.equal(f.get('[data-ai-action="stop"]').disabled, true);
+    assert.equal(f.get('[data-ai-action="start"]').disabled, false);
+  });
+});
+
 test('unsupported systems retain common local MCP copy and disable ChatGPT managed controls', async t => {
   const f = fixture(t, () => Response.json(baseline({ supported: false })));
   await until(() => f.get('[data-ai-copy-status]') && f.get('[data-ai-action="copy"]').disabled === false);
