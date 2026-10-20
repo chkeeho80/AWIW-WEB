@@ -82,13 +82,13 @@ export function createStudioResourceLibrary({ db, civitai, tokenProvider = () =>
   function seedRecent() {
     if (setting('studioResourceHistorySeeded')) return;
     transaction(() => {
-      const seen = new Set();
+      const seen = new Set(), seedNow = Date.now();
       for (const reference of draftResources()) {
         const id = Number(reference.versionId);
         if (!Number.isSafeInteger(id) || id < 1 || seen.has(id)) continue;
         seen.add(id);
         const version = cached(id);
-        if (version) db.prepare('INSERT OR IGNORE INTO studio_resources(version_id,snapshot,selected_at) VALUES(?,?,?)').run(id, JSON.stringify(snapshot(version)), Math.max(1, Date.now() - seen.size));
+        if (version) db.prepare('INSERT OR IGNORE INTO studio_resources(version_id,snapshot,selected_at) VALUES(?,?,?)').run(id, JSON.stringify(snapshot(version)), Math.max(1, seedNow - seen.size));
         if (seen.size >= RECENT_LIMIT) break;
       }
       trimRecent();
