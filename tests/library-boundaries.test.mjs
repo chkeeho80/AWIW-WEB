@@ -44,10 +44,10 @@ test('library schema initialization is idempotent and preserves indexed identity
   assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
   assert.equal(db.prepare('PRAGMA busy_timeout').get().timeout, 5000);
   assert.deepEqual(before.schema.filter(row => row.type === 'index' && row.sql).map(row => row.name), [
-    'model_deletion_retained_revision', 'models_component_kind', 'models_family',
-    'models_file_size', 'models_group', 'models_source', 'models_verified_sha256',
+    'model_deletion_retained_revision', 'models_component_kind', 'models_domain', 'models_family',
+    'models_file_name', 'models_file_size', 'models_group', 'models_source', 'models_verified_sha256',
   ]);
-  assert.deepEqual(before.migrations.map(row => row.name), ['qwen-image-21-family-v1', 'model-patch-components-v1']);
+  assert.deepEqual(before.migrations.map(row => row.name), ['qwen-image-21-family-v1', 'model-patch-components-v1', 'voice-model-packages-v1']);
 });
 
 test('an interrupted additive migration rolls back without taking connection ownership or losing legacy hashes', t => {
@@ -189,6 +189,11 @@ test('library reads retain current provider revisions and verified provenance wh
   assert.equal(library.getModel('current').family, 'QWEN21');
   assert.equal(library.getModel('stale').family, 'OTHER');
   assert.equal(library.getModel('offline').availability, 'unverified');
+  const purposeCandidates=library.findModelPurposeCandidates({names:['current.safetensors','stale.safetensors','retained.safetensors','offline.safetensors']});
+  assert.deepEqual(purposeCandidates.map(item=>item.id),['current','retained','stale']);
+  assert.equal(purposeCandidates.find(item=>item.id==='current').familySource,'civitai');
+  assert.equal(purposeCandidates.find(item=>item.id==='retained').family,'QWEN21');
+  assert.equal(purposeCandidates.find(item=>item.id==='stale').family,'OTHER');
   for (const query of [{}, { metadata: 'synced' }, { q: 'Archive moonlight' }, { family: 'QWEN21', limit: 1 }, { offset: 1, limit: 2 }]) {
     const full = library.listModels(query), summary = library.listModels({ ...query, view: 'summary' });
     assert.deepEqual(summary.items, full.items.map(modelSummary));
@@ -211,7 +216,7 @@ test('resource and identity reads keep availability rules and close rejection at
   assert.equal(candidates.length, 7);
   assert.ok(candidates.every(item => item.signature === 'saved-file'));
   await library.close();
-  for (const read of [() => library.listModels(), () => library.getModel('current'), () => library.listResourceModels(), () => library.findModelsBySha256(model.hash), () => library.findModelIdentityCandidates()]) {
+  for (const read of [() => library.listModels(), () => library.getModel('current'), () => library.listResourceModels(), () => library.findModelsBySha256(model.hash), () => library.findModelIdentityCandidates(), () => library.findModelPurposeCandidates()]) {
     assert.throws(read, cause => cause.statusCode === 503);
   }
 });

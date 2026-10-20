@@ -349,3 +349,12 @@ test('a Korean independent prompt prepares and submits that full scene rather th
   const preparation = f.calls.find(call => call.url.endsWith('/prompt-assist/prepare')).body; assert.equal(preparation.generationMode, 'guided'); assert.equal(preparation.replacementPrompt, '달빛 정원에 놓인 도자기 주전자'); assert.equal(preparation.scenePrompt, ''); assert.equal(preparation.operation, 'modify');
   f.click('use-prepared'); assert.equal(f.element('generate').disabled, false); f.click('generate'); await until(() => f.element('apply')); const body = f.calls.find(call => call.url.endsWith('/generate')).body; assert.equal(body.replacementPrompt, '달빛 정원에 놓인 도자기 주전자'); assert.ok(body.preparedId); assert.equal(Object.hasOwn(body, 'scenePrompt'), false); assert.equal(Object.hasOwn(body, 'maskDataUrl'), false);
 });
+
+
+test('restored accepted guided English gets a fresh manual preparation ID without image analysis or repeated translation',async t=>{
+  const f=await fixture(t);f.click('generation-mode','guided');f.input('generationPrompt','달빛 정원의 도자기 주전자');await f.extract();f.click('prepare-english');await until(()=>f.client.exportState().prepared);f.click('use-prepared');
+  const saved=f.client.exportState();saved.prepared.preparedAt=new Date(Date.now()-31*60*1000).toISOString();const oldId=saved.prepared.preparedId;
+  await f.client.restoreState(saved);const before=f.calls.length;assert.equal(f.element('generate').disabled,false);f.click('generate');await until(()=>f.element('apply'));
+  const calls=f.calls.slice(before),registration=calls.find(call=>call.url.endsWith('/prompt-assist/prepare'));assert.ok(registration);assert.equal(registration.body.mode,'manual');assert.equal(registration.body.generationMode,'guided');assert.equal(registration.body.preparedReplacementPrompt,saved.prepared.prepared.replacementPrompt);assert.equal(registration.body.scenePrompt,'');assert.equal(registration.body.maskId,undefined);assert.equal(registration.body.maskDataUrl,undefined);
+  const submitted=calls.find(call=>call.url.endsWith('/generate')).body;assert.notEqual(submitted.preparedId,oldId);assert.equal(submitted.generationMode,'guided');assert.equal(submitted.replacementPrompt,saved.generationPrompt);assert.equal(f.client.exportState().prepared.method,'manual');assert.equal(calls.filter(call=>call.url.endsWith('/prompt-assist/prepare')).length,1);
+});

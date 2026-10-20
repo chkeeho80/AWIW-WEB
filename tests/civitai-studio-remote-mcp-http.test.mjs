@@ -25,7 +25,7 @@ async function fixture(t){
   let value;
   if(route==='/api/trpc/user.getSelfStatus')value=trpc({id:state.accountId});
   else if(route==='/api/v1/image-upload'){const index=state.uploadIndex++;value={id:uuids[index],uploadURL:r2+'/civitai-prod/images/'+index+'?X-Amz-Signature='+('a'.repeat(64))};}
-  else if(route==='/api/trpc/post.createWithImages'){state.createdPost={id:41,title:body.json.title,detail:body.json.detail,modelVersionId:body.json.modelVersionId??null,publishedAt:null,user:{id:state.accountId},images:body.json.images.map((image,index)=>({id:101+index,index,url:image.url}))};value=trpc({id:41,publishedAt:null,imageIds:state.createdPost.images.map(image=>image.id)});}
+  else if(route==='/api/trpc/post.createWithImages'){state.createdPost={id:41,title:body.json.title,detail:body.json.detail,modelVersionId:body.json.modelVersionId??null,publishedAt:null,user:{id:state.accountId},images:body.json.images.map((image,index)=>({id:101+index,index,type:'image',url:image.url,resourceHelper:[]}))};value=trpc({id:41,publishedAt:null,imageIds:state.createdPost.images.map(image=>image.id)});}
   else if(route==='/api/trpc/post.updateImage')value=trpc(null);
   else if(route==='/api/trpc/post.addResourceToImage')value=trpc([{id:11}]);
   else if(route==='/api/trpc/post.getEdit')value=trpc(state.createdPost);

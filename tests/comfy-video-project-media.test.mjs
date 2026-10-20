@@ -10,6 +10,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import sharp from 'sharp';
 import { createComfyVideoProjectMedia, validateAnimatedWebpExport } from '../backend/comfy-video-project-media.mjs';
+import { createDirectorFilmSave } from '../backend/director-film-save.mjs';
 
 const require = createRequire(import.meta.url), ffmpeg = require('ffmpeg-static');
 async function temporary(t) {
@@ -32,6 +33,91 @@ async function color(filename, color, size, fps, duration) {
   await process(['-v', 'error', '-nostdin', '-f', 'lavfi', '-i', `color=c=${color}:s=${size}:r=${fps}:d=${duration}`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-threads', '1', '-n', filename]);
 }
 const status = code => error => error.statusCode === code;
+test('job revisions pin the resolved owner consistently across take inspection and timeline continuation', async t => {
+  const folder = await temporary(t), input = path.join(folder, 'take.mp4');
+  await color(input, 'blue', '96x64', 12, 1);
+  const resolutions = [];
+  const service = await createComfyVideoProjectMedia({ directory: path.join(folder, 'media'), resolveJobFile: async environmentId => { resolutions.push(environmentId); return { path: input }; } });
+  t.after(() => service.close());
+  const implicit = { source: { kind: 'job', promptId: 'take', fileIndex: 0 } };
+  const explicit = { source: { ...implicit.source, environmentId: 'execution-env' } };
+  const inspected = await service.probe('execution-env', explicit);
+  const timeline = await service.probe('execution-env', implicit);
+  assert.equal(inspected.revision, timeline.revision);
+  const endpoint = await service.frame('execution-env', { ...implicit, sourceRevision: inspected.revision, time: 0.5 });
+  assert.ok(endpoint.dataUrl.startsWith('data:image/'));
+  const fromOtherOwner = await service.probe('project-owner', explicit);
+  assert.equal(fromOtherOwner.revision, inspected.revision);
+  assert.notEqual((await service.probe('other-env', implicit)).revision, inspected.revision);
+  assert.deepEqual(resolutions.slice(0, 4), Array(4).fill('execution-env'));
+  await fs.appendFile(input, 'changed');
+  await assert.rejects(service.frame('execution-env', { ...implicit, sourceRevision: inspected.revision, time: 0.5 }), status(409));
+});
+test('assembly identity pins actual source revisions and output options while ignoring authoring labels and placement IDs', async t => {
+  const folder = await temporary(t), input = path.join(folder, 'input.mp4'); await fs.writeFile(input, 'fixture input');
+  const service = await createComfyVideoProjectMedia({ directory: path.join(folder, 'media'), resolveJobFile: async () => ({ path: input }) }); t.after(() => service.close());
+  const clip = { promptId: 'take', fileIndex: 0, timelineId: 'placement', trimStart: 0, trimEnd: 1 };
+  const first = await service.assemblyKey('env', { name: 'First work', projectId: 'work', clips: [clip], format: 'mp4' });
+  assert.equal(await service.assemblyKey('env', { name: 'Renamed work', projectId: 'other label', clips: [{ ...clip, timelineId: 'new-placement' }], format: 'mp4' }), first);
+  for (const patch of [{ format: 'webm' }, { width: 640 }, { fps: 24 }, { clips: [{ ...clip, trimStart: .2 }] }]) assert.notEqual(await service.assemblyKey('env', { clips: [clip], format: 'mp4', ...patch }), first);
+  const current = await service.openSource('env', { promptId: 'take', fileIndex: 0 }); await current.handle.close();
+  await fs.writeFile(input, 'different source content');
+  assert.notEqual(await service.assemblyKey('env', { clips: [clip], format: 'mp4' }), first);
+  await assert.rejects(service.assemblyKey('env', { clips: [{ ...clip, sourceRevision: current.cacheKey.slice('project-source-'.length) }], format: 'mp4' }), status(409));
+});
+
+test('existing assemblies save offline and internal film, preview and visible output recover together after restart', async t => {
+  const folder = await temporary(t), directory = path.join(folder, 'private', 'media'), id = randomUUID(), assetId = 'image_saved_film'; await fs.mkdir(directory, { recursive: true });
+  const record = { version: 1, id, environmentId: 'env', projectId: 'project', name: 'Saved film', filename: 'Saved film.webm', format: 'webm', status: 'complete', hasPreview: true, clips: [{ promptId: 'take', fileIndex: 0 }], duration: 2.25 };
+  const film = path.join(directory, id + '.webm'), preview = path.join(directory, id + '.preview.mp4');
+  await fs.writeFile(path.join(directory, id + '.json'), JSON.stringify(record)); await fs.writeFile(film, 'film bytes'); await fs.writeFile(preview, 'preview bytes');
+  const gallery = { async indexSavedFilm(path) { return { path, assetId }; }, async refreshSavedFilm() {} };
+  const saveOptions = { directory: path.join(folder, 'private', 'saves'), appRoot: path.join(folder, 'app'), gallery };
+  let filmSave = await createDirectorFilmSave(saveOptions);
+  const options = { directory, resolveJobFile: () => { throw Error('Completed film save must work without resolving Comfy clips'); } };
+  let service = await createComfyVideoProjectMedia({ ...options, filmSave }); t.after(() => service.close());
+  const saved = await service.saveFilm('env', id);
+  assert.equal(saved.saveStatus, 'saved'); assert.equal(saved.assetId, assetId); assert.equal(saved.duration, 2.25);
+  const deleted = await service.trashExport('env', id); assert.ok(deleted.deletedAt); assert.equal(deleted.fileAvailable, false); assert.equal(deleted.outputAvailable, false);
+  for (const file of [film, preview, saved.outputPath]) await assert.rejects(fs.readFile(file), { code: 'ENOENT' });
+  await assert.rejects(service.open('env', id), status(404));
+  await service.close(); filmSave = await createDirectorFilmSave(saveOptions); service = await createComfyVideoProjectMedia({ ...options, filmSave });
+  assert.ok((await service.get('env', id)).deletedAt);
+  await fs.writeFile(saved.outputPath, 'occupied by another film');
+  await assert.rejects(service.restoreExport('env', id), status(409));
+  assert.equal(await fs.readFile(saved.outputPath, 'utf8'), 'occupied by another film'); await assert.rejects(fs.readFile(film), { code: 'ENOENT' });
+  await fs.unlink(saved.outputPath); const restored = await service.restoreExport('env', id);
+  assert.equal(restored.deletedAt, null); assert.equal(restored.saveStatus, 'saved'); assert.equal(restored.assetId, assetId); assert.equal(restored.fileAvailable, true);
+  assert.equal(await fs.readFile(film, 'utf8'), 'film bytes'); assert.equal(await fs.readFile(preview, 'utf8'), 'preview bytes'); assert.equal(await fs.readFile(saved.outputPath, 'utf8'), 'film bytes');
+  await assert.rejects(service.trashExport('foreign', id), status(404));
+});
+
+test('restored exports expose only verified current storage paths and file sizes without rewriting receipts', async t => {
+  const folder = await temporary(t), directory = path.join(folder, 'media'), id = randomUUID();
+  await fs.mkdir(directory);
+  const filename = path.join(directory, id + '.mp4'), recordFile = path.join(directory, id + '.json');
+  const record = { version: 1, id, environmentId: 'env', projectId: 'saved-project', name: 'Saved film', filename: 'Saved film.mp4', format: 'mp4', status: 'complete',
+    clips: [{ promptId: 'saved-clip', fileIndex: 0 }], storagePath: 'C:/old-installation/film.mp4', storageFolder: 'C:/old-installation', sizeBytes: 999 };
+  const saved = JSON.stringify(record), bytes = Buffer.from('saved-output');
+  await fs.writeFile(recordFile, saved); await fs.writeFile(filename, bytes);
+  const service = await createComfyVideoProjectMedia({ directory, resolveJobFile: async () => { throw Error('Storage metadata must not rerun source resolution.'); } });
+  t.after(() => service.close());
+  const current = await service.get('env', id), root = await fs.realpath(directory);
+  assert.equal(current.storagePath, path.join(root, id + '.mp4')); assert.equal(current.storageFolder, root);
+  assert.equal(current.sizeBytes, bytes.length); assert.equal(current.fileAvailable, true); assert.equal(current.filename, 'Saved film.mp4');
+  assert.equal(await fs.readFile(recordFile, 'utf8'), saved);
+  const opened = await service.open('env', id); assert.equal(opened.path, current.storagePath); await opened.handle.close();
+  await assert.rejects(service.get('foreign-env', id), status(404));
+  await assert.rejects(service.open('foreign-env', id), status(404));
+  await fs.unlink(filename);
+  const missing = await service.get('env', id);
+  assert.equal(missing.status, 'complete'); assert.equal(missing.fileAvailable, false);
+  for (const key of ['storagePath', 'storageFolder', 'sizeBytes']) assert.equal(key in missing, false);
+  await fs.mkdir(filename);
+  assert.equal((await service.get('env', id)).fileAvailable, false, 'A directory must never be reported as a saved video file');
+  assert.equal(await fs.readFile(recordFile, 'utf8'), saved);
+});
+
 test('timeline sources retain each generated clip environment while assembly stays in its project', async t => {
   const folder=await temporary(t),input=path.join(folder,'mixed-origin.mp4'),calls=[];
   await color(input,'blue','96x64',10,.4);
@@ -47,19 +133,23 @@ test('timeline sources retain each generated clip environment while assembly sta
 test('AI export restores each clip once, keeps original trimmed audio and commits upscale provenance', async t => {
   const folder = await temporary(t), input = path.join(folder, 'source.mp4'), directory = path.join(folder, 'media');
   await process(['-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'color=c=red:s=96x64:r=10:d=1', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-threads', '1', '-n', input]);
-  const settings = { engine: 'seedvr2', model: 'seedvr2_7b_fp8_e4m3fn.safetensors', vae: 'seedvr2_ema_vae_fp16.safetensors', scale: 2 }, calls = [], progress = [];
-  const service = await createComfyVideoProjectMedia({ directory, resolveJobFile: async () => ({ path: input }), upscale: {
-    validate: async (_, value) => structuredClone(value), run: async (_, operation) => { calls.push('run'); return operation(); },
+  const settings = { engine: 'seedvr2', model: 'seedvr2_7b_fp8_e4m3fn.safetensors', vae: 'seedvr2_ema_vae_fp16.safetensors', scale: 2 }, calls = [], progress = [], owners = [], targets = [];
+  const binding = { environmentId: 'live-engine', identity: 'live-installation' };
+  const service = await createComfyVideoProjectMedia({ directory, resolveJobFile: async env => { owners.push(env); return { path: input }; }, upscale: {
+    validate: async (env, value) => { targets.push(env); return structuredClone(value); }, run: async (env, operation, signal, options) => { targets.push(env); assert.deepEqual(options.executionBinding, binding); calls.push('run'); return operation(); },
     async processClip(value) {
+      targets.push(value.environmentId);
       calls.push(value.index); assert.equal(value.input.path, input); assert.deepEqual(value.settings, settings);
       const output = path.join(value.scratch, 'restored-' + value.index + '.mp4');
       await color(output, 'blue', '192x128', 10, .4); return { path: output };
     },
   } }); t.after(() => service.close());
   const before = await fs.readFile(input);
-  const record = await service.export('env', { projectId: 'upscale-test', clips: [{ promptId: 'tone', fileIndex: 0, trimStart: .2, trimEnd: .6 }, { promptId: 'tone', fileIndex: 0, trimStart: .6, trimEnd: 1 }], upscale: settings, onProgress: async value => progress.push(value) });
+  const record = await service.export('env', { projectId: 'upscale-test', executionEnvironmentId: 'live-engine', executionBinding: binding, clips: [{ promptId: 'tone', fileIndex: 0, trimStart: .2, trimEnd: .6 }, { promptId: 'tone', fileIndex: 0, trimStart: .6, trimEnd: 1 }], upscale: settings, onProgress: async value => progress.push(value) });
   assert.deepEqual(calls, ['run', 0, 1]); assert.equal(record.width, 192); assert.equal(record.height, 128); assert.equal(record.fps, 10);
   assert.equal(record.hasAudio, true); assert.deepEqual(record.upscale, { ...settings, windowFrames: 9 });
+  assert.equal(record.environmentId, 'env'); assert.equal(record.executionEnvironmentId, 'live-engine'); assert.deepEqual(record.executionBinding, binding);
+  assert.ok(owners.length >= 2 && owners.every(env => env === 'env')); assert.deepEqual(targets, ['live-engine', 'live-engine', 'live-engine', 'live-engine']);
   const output = await service.open('env', record.id); await output.handle.close();
   const samples = await audioSamples(output.path); assert.ok(soundAt(samples, .15).rms > .02); assert.ok(soundAt(samples, .6).rms > .02);
   // Inspect the published stream directly; the upscale hook supplies blue frames.
@@ -139,7 +229,7 @@ test('mixed timelines preserve trimmed audio, insert silence and align audio wit
   }
   assert.deepEqual(await fs.readFile(tone), originals[0]); assert.deepEqual(await fs.readFile(silent), originals[1]);
   await service.close(); const restored = await createComfyVideoProjectMedia({ directory, resolveJobFile: async () => ({ path: tone }) }); t.after(() => restored.close());
-  for (const record of records) assert.equal(restored.get('env', record.id).hasAudio, true);
+  for (const record of records) assert.equal((await restored.get('env', record.id)).hasAudio, true);
   assert.ok((await fs.readdir(directory)).every(name => !name.startsWith('work-')));
 });
 
@@ -195,7 +285,7 @@ test('unchanged native MP4 export preserves encoded video and audio packets with
   }
   assert.deepEqual(await fs.readFile(input), original); assert.ok((await fs.readdir(directory)).every(name => !name.startsWith('work-')));
   await service.close(); const restored = await createComfyVideoProjectMedia({ directory, resolveJobFile }); t.after(() => restored.close());
-  assert.ok((await fs.readdir(directory)).filter(name => name.endsWith('.json')).every(name => restored.get('env', name.slice(0, -5)).hasAudio));
+  assert.ok((await Promise.all((await fs.readdir(directory)).filter(name => name.endsWith('.json')).map(async name => (await restored.get('env', name.slice(0, -5))).hasAudio))).every(Boolean));
 });
 
 test('edits, imports and unverified native frame counts retain normal video export processing', async t => {
@@ -350,10 +440,10 @@ test('mixed asset/job timeline clips export in instance order, retain independen
   assert.equal((await fs.readdir(directory)).some(name => name.startsWith('work-')), false);
   await service.close();
   const restored = await createComfyVideoProjectMedia({ directory, resolveJobFile, resolveAssetFile }); t.after(() => restored.close());
-  const preserved = restored.get('env', record.id);
+  const preserved = await restored.get('env', record.id);
   assert.deepEqual(preserved.clips, record.clips);
   preserved.clips[0].source.assetId = 'changed-in-caller';
-  assert.equal(restored.get('env', record.id).clips[0].source.assetId, 'image_blue');
+  assert.equal((await restored.get('env', record.id)).clips[0].source.assetId, 'image_blue');
   assert.ok(resolveCalls > 0 && jobCalls > 0);
 });
 

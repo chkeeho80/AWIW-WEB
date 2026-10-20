@@ -15,16 +15,24 @@ function fixture(t, options = {}) {
   const dom = new JSDOM('<button id="open">AI upscale</button><div id="root"></div>', { url: 'http://localhost:4173' });
   dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   dom.window.HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new dom.window.Event('close')); };
-  const root = dom.window.document.querySelector('#root'), opener = dom.window.document.querySelector('#open'), calls = [], submissions = [];
+  const root = dom.window.document.querySelector('#root'), opener = dom.window.document.querySelector('#open'), calls = [], submissions = [],navigation=[];
   const dialog = createVideoUpscale({ fetcher: async (url, init) => { calls.push({ url, init }); return options.fetcher ? options.fetcher(url, init) : json(options.catalog || catalog()); },
-    onSubmit: options.onSubmit || (payload => { submissions.push(payload); return true; }) });
+    onSubmit: options.onSubmit || (payload => { submissions.push(payload); return true; }),navigate:(...args)=>navigation.push(args) });
   opener.focus(); dialog.open({ host: root, context: options.context || context() });
   const click = action => { const node = root.querySelector(`[data-vu-action="${action}"]`); assert.ok(node, action); node.click(); };
   const selectTarget = value => { const input = root.querySelector(`[data-vu-target="${value}"]`); input.checked = true; input.dispatchEvent(new dom.window.Event('change', { bubbles: true })); };
   const select = (field, value) => { const node = root.querySelector(`[data-vu-field="${field}"]`); node.value = value; node.dispatchEvent(new dom.window.Event('change', { bubbles: true })); };
   t.after(() => { dialog.destroy(); dom.window.close(); setLocale('en'); });
-  return { dialog, root, opener, dom, calls, submissions, click, selectTarget, select };
+  return { dialog, root, opener, dom, calls, submissions,navigation, click, selectTarget, select };
 }
+
+test('missing SeedVR2 files open their exact Model Hub bundle for the current execution without exporting',async t=>{
+ const f=fixture(t,{context:context({executionEnvironmentId:'running'}),catalog:catalog({ready:false,engines:[{id:'seedvr2',ready:false,models:[],vaes:[],missingNodes:[]}]})});
+ await until(()=>!f.root.querySelector('[data-vu-action=refresh]').disabled);
+ assert.equal(f.root.querySelector('[data-vu-action=hub]').hidden,false);f.click('hub');
+ assert.deepEqual(f.navigation,[['comfy','model-hub?environmentId=running&bundle=seedvr2-core&returnTo=composer%2Fvideo']]);
+ assert.equal(f.root.querySelector('dialog'),null);assert.equal(f.submissions.length,0);assert.equal(f.calls.length,1);
+});
 
 test('upscale opens a review for the full timeline by default and submits only the explicit 2x MP4 request', async t => {
   const f = fixture(t); await until(() => !f.root.querySelector('[data-vu-action=submit]').disabled);
@@ -35,6 +43,12 @@ test('upscale opens a review for the full timeline by default and submits only t
   assert.ok(f.calls.every(call => !call.init.method)); f.click('submit'); await until(() => f.root.querySelector('dialog') === null);
   assert.deepEqual(f.submissions, [{ target: 'sequence', upscale: { engine: 'seedvr2', model: 'seedvr2.safetensors', vae: 'seedvr2_vae.safetensors', scale: 2 }, format: 'mp4' }]);
   assert.equal(f.dom.window.document.activeElement, f.opener);
+});
+
+test('upscale catalog follows the running engine separately from the project owner and closes a stale review',async t=>{
+  const f=fixture(t,{context:context({executionEnvironmentId:'running'})});await until(()=>!f.root.querySelector('[data-vu-action=submit]').disabled);
+  assert.equal(f.calls[0].url,'/api/comfy/environments/running/video/upscale/catalog');assert.equal(f.submissions.length,0);
+  f.dialog.setContext(context({executionEnvironmentId:'another'}));assert.equal(f.root.querySelector('dialog'),null);assert.equal(f.submissions.length,0);
 });
 
 test('an imported preview without a timeline defaults to clip and advanced model choices remain installed choices', async t => {
@@ -125,4 +139,14 @@ test('Korean modal explains source, temporal processing, memory and missing sele
   assert.match(f.root.querySelector('[data-vu-dimensions]').textContent, /원본 해상도를 확인/);
   f.dialog.setContext(context({ timeline: [], preview: null })); assert.equal(f.root.querySelector('[data-vu-action=submit]').disabled, true);
   assert.match(f.root.textContent, /완성된 영상을 먼저 미리보기/);
+});
+
+
+test('upscale renders Korean catalog blockers and preserves exact missing node names', async t => {
+  setLocale('ko');
+  const f=fixture(t,{catalog:catalog({ready:false,reason:'Update ComfyUI for compatible native video restoration nodes: SeedVR2Preprocess.',reasonCode:'videoUpscaleNodes',reasonValues:{nodes:['SeedVR2Preprocess']},engines:[{id:'seedvr2',ready:false,missingNodes:['SeedVR2Preprocess'],models:[],vaes:[]}]})});
+  await until(()=>f.root.querySelector('[data-vu-error]').textContent.includes('SeedVR2Preprocess'));
+  assert.match(f.root.querySelector('[data-vu-error]').textContent,/영상 복원 노드.*업데이트.*SeedVR2Preprocess/);
+  assert.equal(f.root.querySelector('[data-vu-action=submit]').disabled,true);
+  assert.equal(f.submissions.length,0);
 });

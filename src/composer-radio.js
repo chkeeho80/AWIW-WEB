@@ -1,6 +1,7 @@
 import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest } from './composer-execution-environment.js';
 import { restoreComposerJobEnvironments, rememberComposerJobEnvironment, composerJobEnvironment, composerJobEnvironmentGroups } from './composer-job-environments.js';
 import { t, getLocale } from './i18n.js';
+import { composerHint,modelHubTarget } from './composer-hints.js';
 import './locales/composer-radio.js';
 import { enhanceChoicePickers } from './choice-picker.js';
 import { radioCastView, radioLinesView, radioWorkspaceView } from './composer-radio-view.js';
@@ -9,6 +10,8 @@ import { renderComposerIconButton, renderComposerIconLink } from './composer-con
 import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js';
 import { createComposerWorkSession, workText } from './composer-work-session.js';
 import { renderComposerStart, composerStartText } from './composer-start.js';
+import { createComposerAiSetup } from './composer-ai-setup.js';
+import { createRadioVoicePreview } from './composer-radio-voice-preview.js';
 
 const STORAGE = 'awiw.composer.radio.v1';
 const REGION_STORAGE = 'awiw.composer.radio.regions.v1';
@@ -52,6 +55,7 @@ export function safeRadioMediaUrl(value, gallery = false) {
 }
 
 export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {},navigate = () => {},openWorkflow = () => {},fetcher = (...args) => fetch(...args),storage,workStore,pollMs = 2000} = {}) {
+  const aiSetup=createComposerAiSetup({fetcher,toast,onClose:()=>checkAi()});
   if (storage === undefined) try { storage = globalThis.localStorage; } catch { storage = null; }
   const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g,char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])));
   let saved; try { saved = JSON.parse(storage?.getItem(STORAGE) || 'null'); } catch {}
@@ -61,7 +65,7 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
   state.executionBinding = composerExecutionBinding(saved?.executionBinding);
   let host,controller,timer,searchTimer,splitters,epoch=0,checking=false,polling=false,liveChecking=false,admitting=false,aiPolling=false,readNumber=0,pickerRead=0,backgroundRead=0,environmentStamp='';
   let choicesHtml='',historyHtml='',aiHtml='',mediaKey='',actionsHtml='',backgroundKey='';
-  let workSession,legacyHistory=true,displayedWork=false,sessionReady=false,pendingAsset=null,assetOpening=false;
+  let workSession,legacyHistory=true,displayedWork=false,sessionReady=false,pendingAsset=null,assetOpening=false,resultOpeningKey='',resultAssetError=null;
   const hasWork=()=>workSession?.hasCurrent()===true;
   state.jobIds=Array.isArray(saved?.jobIds)?saved.jobIds.filter(id=>typeof id==='string'&&id.length<=100):[];state.jobEnvironments=restoreComposerJobEnvironments(saved?.jobEnvironments,state.jobIds,state.environmentId);if(state.jobIds.includes(saved?.selectedJobId))state.selectedId=saved.selectedJobId;state.aiUncertain=saved?.aiUncertain===true;state.aiKnownRunIds=Array.isArray(saved?.aiRequest?.knownRunIds)?saved.aiRequest.knownRunIds.filter(validId).slice(0,256):[];
   state.uncertain=saved?.generationUncertain===true;
@@ -84,6 +88,7 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
   const dialogueValid = () => state.draft.lines.length>0 && spokenCount()<=12000 && state.draft.lines.every(line=>line.text.trim() && state.draft.cast.some(character=>character.id===line.castId) && Number.isFinite(line.pause) && line.pause>=0 && line.pause<=5);
   const spokenCount = () => state.draft.lines.reduce((count,line)=>count+line.text.trim().length,0);
   const generationBlocker = () => {
+    if(voicePreview.busy())return 'voiceBusy';
     if(state.submitting)return 'submitting';
     if(state.uncertain)return 'generationUncertain';
     if(state.loading||checking)return 'generationChecking';
@@ -101,7 +106,7 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
     return '';
   };
   const ready = () => hasWork() && !generationBlocker();
-  const actionIcons = {library:'action-open-library',reuse:'action-reuse-settings',workflow:'workflow',refresh:'action-refresh',hub:'box','ai-refresh':'action-refresh',undo:'action-undo','background-remove':'x','background-close':'x','remove-cast':'trash-2','remove-line':'trash-2','line-up':'chevron-up','line-down':'chevron-down'};
+  const actionIcons = {library:'action-open-library','show-asset':'action-open-library',reuse:'action-reuse-settings',workflow:'workflow',refresh:'action-refresh',hub:'box','ai-refresh':'action-refresh',undo:'action-undo','background-remove':'x','background-close':'x','remove-cast':'trash-2','remove-line':'trash-2','line-up':'chevron-up','line-down':'chevron-down'};
   const button = (action,label,disabled=false,value) => {
     const attributes = `data-cr-action="${action}"${value !== undefined ? ` data-value="${esc(value)}"` : ''}`;
     return actionIcons[action] ? renderComposerIconButton({icon:actionIcons[action],label,disabled,attributes}) : `<button type="button" class="button" ${attributes}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
@@ -111,9 +116,11 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
     if(body!==undefined&&/\/(?:prepare|generate)$/.test(url))body=composerExecutionRequest(state,body);
     const own=epoch,response=await fetcher(url,{signal,method:body === undefined ? 'GET' : 'POST',headers:body === undefined ? {} : {'Content-Type':'application/json','X-AWIW-Request':'1'},...(body === undefined ? {} : {body:JSON.stringify(body)})}),data=await response.json();
     if (own !== epoch) throw new DOMException('Radio workspace changed.','AbortError');
-    if (!response.ok) throw Object.assign(new Error(data.error?.message || tr('connectionError')),{statusCode:response.status});
+    if (!response.ok) throw Object.assign(new Error(composerHint(data.error, 'message') || tr('connectionError')),{statusCode:response.status});
     return data;
   };
+  const voicePreview=createRadioVoicePreview({tr,esc,request,route,safeUrl:safeRadioMediaUrl,context:()=>({draft:state.draft,catalog:state.catalog,environmentId:state.environmentId,executionBinding:state.executionBinding,speakers:speakers(),episodeBusy:state.submitting||state.uncertain||state.jobs.some(active),setupReason:composerHint(state.catalog)}),onChange:()=>{persist();paintToolbar();}});
+  voicePreview.restore(saved?.voicePreview);
   function persist() {
     if(workSession && !hasWork())return;
     if(state.undo && state.undo.after!==source())state.undo=null;
@@ -121,9 +128,9 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
     workSession?.capture();
     const label=host?.querySelector('[data-cr-storage]'); if(label){label.textContent=tr(state.storageError ? 'storageError' : 'local');label.dataset.state=state.storageError ? 'error' : 'saved';}
   }
-  function workSnapshot(){return clone({draft:state.draft,title:state.title,premise:state.premise,targetSeconds:state.targetSeconds,environmentId:state.environmentId,executionBinding:state.executionBinding,backgroundName:state.backgroundName,aiModelId:state.aiModelId,polishInstruction:state.polishInstruction,performanceInstruction:state.performanceInstruction,aiRequest:{id:state.aiRequestId,source:state.aiSource,lineIds:state.aiLineIds,kind:state.aiMode,knownRunIds:state.aiKnownRunIds},aiUncertain:state.aiUncertain,jobIds:state.jobIds,jobEnvironments:state.jobEnvironments,selectedJobId:state.selectedId,generationUncertain:state.uncertain});}
+  function workSnapshot(){return clone({draft:state.draft,title:state.title,premise:state.premise,targetSeconds:state.targetSeconds,environmentId:state.environmentId,executionBinding:state.executionBinding,backgroundName:state.backgroundName,aiModelId:state.aiModelId,polishInstruction:state.polishInstruction,performanceInstruction:state.performanceInstruction,aiRequest:{id:state.aiRequestId,source:state.aiSource,lineIds:state.aiLineIds,kind:state.aiMode,knownRunIds:state.aiKnownRunIds},aiUncertain:state.aiUncertain,jobIds:state.jobIds,jobEnvironments:state.jobEnvironments,selectedJobId:state.selectedId,generationUncertain:state.uncertain,voicePreview:voicePreview.snapshot()});}
   async function applyWorkSnapshot(value){
-    ++epoch;checking=polling=aiPolling=false;readNumber++;pickerRead++;backgroundRead++;clearTimeout(searchTimer);disclosureState.clear();
+    ++epoch;voicePreview.restore(value?.voicePreview);checking=polling=aiPolling=false;readNumber++;pickerRead++;backgroundRead++;clearTimeout(searchTimer);disclosureState.clear();
     const previousEnvironment=state.environmentId;
     Object.assign(state,{draft:restoreRadioDraft(value?.draft),title:bounded(value?.title,160),premise:bounded(value?.premise,2000),targetSeconds:Number.isFinite(value?.targetSeconds)&&value.targetSeconds>=15&&value.targetSeconds<=300?value.targetSeconds:90,environmentId:bounded(value?.environmentId,100),executionBinding:composerExecutionBinding(value?.executionBinding),backgroundName:bounded(value?.backgroundName,300),backgroundUrl:'',backgroundError:'',aiModelId:bounded(value?.aiModelId,120),polishInstruction:bounded(value?.polishInstruction,1000),performanceInstruction:bounded(value?.performanceInstruction,1000),aiRequestId:bounded(value?.aiRequest?.id,100),aiSource:bounded(value?.aiRequest?.source,200000),aiMode:['ideas','script','polish','performance'].includes(value?.aiRequest?.kind)?value.aiRequest.kind:'script',aiLineIds:Array.isArray(value?.aiRequest?.lineIds)?value.aiRequest.lineIds.filter(validId):[],aiRun:null,aiApplied:null,aiSubmitting:false,aiUncertain:value?.aiUncertain===true,aiChecking:true,aiError:'',aiReplace:false,undo:null,picker:false,pickerLoading:false,pickerError:'',audioAssets:[],audioQuery:'',jobs:[],selected:null,selectedId:'',jobIds:Array.isArray(value?.jobIds)?value.jobIds.filter(id=>typeof id==='string'&&id.length<=100):[],error:'',historyError:'',uncertain:false,submitting:false,canceling:false,releasing:false});
     state.jobEnvironments=restoreComposerJobEnvironments(value?.jobEnvironments,state.jobIds,state.environmentId);
@@ -134,14 +141,18 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
     legacyHistory=false;choicesHtml=historyHtml=aiHtml=mediaKey=actionsHtml=backgroundKey='';
     if(host){for(const field of host.querySelectorAll('[data-cr-ai-input]'))field.value=state[field.dataset.crAiInput];syncDraft();paintPicker();paintResults();await Promise.allSettled([refresh(),checkAi(),restoreBackgroundPresentation()]);}
   }
-  workSession=createComposerWorkSession({kind:'radio',storage,store:workStore,hasLegacyWork:!!(saved?.draft && typeof saved.draft==='object' && !Array.isArray(saved.draft)),getSnapshot:workSnapshot,applySnapshot:applyWorkSnapshot,createSnapshot:()=>{const next=defaults();Object.assign(next,{model:state.draft.model,format:state.draft.format,language:state.draft.language,seed:state.draft.seed});next.cast[0].speaker=next.language==='Korean'?'sohee':'ryan';return {...newComposerEnvironment(state.environments,state.environmentId),draft:next,title:'',premise:'',targetSeconds:state.targetSeconds,backgroundName:'',aiModelId:state.aiModelId,polishInstruction:state.polishInstruction,performanceInstruction:state.performanceInstruction,aiRequest:{id:'',source:'',lineIds:[],kind:'script'},jobIds:[],selectedJobId:''};},duplicateSnapshot:value=>({...value,aiRequest:{id:'',source:'',lineIds:[],kind:value.aiRequest?.kind||'script'},aiUncertain:false,jobIds:[],selectedJobId:'',generationUncertain:false}),isBusy:()=>hasWork()&&(state.submitting||state.uncertain||state.canceling||state.releasing||state.jobs.some(active)||!!(state.loading&&state.jobIds.length)||state.aiSubmitting||state.aiUncertain||active(state.aiRun)||!!(state.aiChecking&&state.aiRequestId)),toast,onChange:()=>{paintToolbar();resumeAsset();}});
+  workSession=createComposerWorkSession({kind:'radio',storage,store:workStore,hasLegacyWork:!!(saved?.draft && typeof saved.draft==='object' && !Array.isArray(saved.draft)),getSnapshot:workSnapshot,applySnapshot:applyWorkSnapshot,createSnapshot:()=>{const next=defaults();Object.assign(next,{model:state.draft.model,format:state.draft.format,language:state.draft.language,seed:state.draft.seed});next.cast[0].speaker=next.language==='Korean'?'sohee':'ryan';return {...newComposerEnvironment(state.environments,state.environmentId),draft:next,title:'',premise:'',targetSeconds:state.targetSeconds,backgroundName:'',aiModelId:state.aiModelId,polishInstruction:state.polishInstruction,performanceInstruction:state.performanceInstruction,aiRequest:{id:'',source:'',lineIds:[],kind:'script'},jobIds:[],selectedJobId:''};},duplicateSnapshot:value=>({...value,voicePreview:{text:value.voicePreview?.text||'',receipt:null},aiRequest:{id:'',source:'',lineIds:[],kind:value.aiRequest?.kind||'script'},aiUncertain:false,jobIds:[],selectedJobId:'',generationUncertain:false}),isBusy:()=>hasWork()&&(voicePreview.busy()||state.submitting||state.uncertain||state.canceling||state.releasing||state.jobs.some(active)||!!(state.loading&&state.jobIds.length)||state.aiSubmitting||state.aiUncertain||active(state.aiRun)||!!(state.aiChecking&&state.aiRequestId)),toast,onChange:()=>{paintToolbar();resumeAsset();}});
   workSession.restoreLocal();
   const viewContext = () => ({state, speakers, tr, esc, button, option});
   const castMarkup = () => radioCastView(viewContext());
   const linesMarkup = () => radioLinesView(viewContext());
   function dividerMarkup(region) {
-    const collapsed=regions[region+'Collapsed'],isIdea=region==='idea',label=tr(collapsed?isIdea?'showIdea':'showListen':isIdea?'hideIdea':'hideListen');
-    return `<div class="composer-region-divider"><div class="composer-region-resize" data-cr-region-resize="${region}" role="separator" tabindex="${collapsed?'-1':'0'}" aria-orientation="vertical" aria-label="${esc(tr(isIdea?'resizeIdea':'resizeListen'))}" aria-controls="cr-${region}-region"></div>${renderComposerIconButton({icon:isIdea?!collapsed?'chevron-left':'chevron-right':!collapsed?'chevron-right':'chevron-left',label,className:'composer-region-collapse',attributes:`data-cr-action="toggle-region" data-value="${region}" data-cr-region-toggle="${region}" aria-controls="cr-${region}-region" aria-expanded="${!collapsed}"`})}</div>`;
+    const collapsed=regions[region+'Collapsed'],isIdea=region==='idea';
+    return `<div class="composer-region-divider panel-resize-gap"><div class="composer-region-resize" data-cr-region-resize="${region}" role="separator" tabindex="${collapsed?'-1':'0'}" aria-orientation="vertical" aria-label="${esc(tr(isIdea?'resizeIdea':'resizeListen'))}" aria-controls="cr-${region}-region"></div></div>`;
+  }
+  function headerCollapse(region) {
+    const collapsed=regions[region+'Collapsed'],isIdea=region==='idea';
+    return renderComposerIconButton({icon:isIdea?'chevron-left':'chevron-right',label:tr(isIdea?'hideIdea':'hideListen'),className:'composer-region-collapse panel-header-toggle',attributes:`data-cr-action="toggle-region" data-value="${region}" data-cr-region-toggle="${region}" aria-controls="cr-${region}-region" aria-expanded="${!collapsed}"`});
   }
   function railMarkup(region) {
     const isIdea=region==='idea',collapsed=regions[region+'Collapsed'];
@@ -151,14 +162,16 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
     const columns=host?.querySelector('.cr-columns');if(!columns)return;
     for(const region of ['idea','listen']){
       const collapsed=regions[region+'Collapsed'],isIdea=region==='idea',controls=columns.querySelectorAll(`[data-cr-region-toggle="${region}"]`),panel=columns.querySelector(isIdea?'.cr-preparation':'.cr-side'),focused=host.ownerDocument.activeElement;
-      if((collapsed&&panel.contains(focused))||(!collapsed&&focused?.classList.contains('composer-region-rail')&&panel.contains(focused)))columns.querySelector(`.composer-region-collapse[data-cr-region-toggle="${region}"]`)?.focus({preventScroll:true});
+      const compactStudio=host.ownerDocument.documentElement.dataset.ui==='studio'&&host.ownerDocument.documentElement.dataset.studioPage==='radio';
+      const moveFocus=panel.contains(focused)&&(collapsed&&(host.ownerDocument.defaultView.innerWidth>=1000||compactStudio)||!collapsed&&focused?.classList.contains('composer-region-rail'));
       columns.dataset[isIdea?'crIdeaCollapsed':'crListenCollapsed']=String(collapsed);
       for(const control of controls){const label=tr(collapsed?isIdea?'showIdea':'showListen':isIdea?'hideIdea':'hideListen');control.setAttribute('aria-expanded',String(!collapsed));control.setAttribute('aria-label',label);control.setAttribute('title',label);control.dataset.composerTooltip=label;if(control.classList.contains('composer-region-collapse'))control.querySelector('img')?.setAttribute('src',`/public/icons/${isIdea?!collapsed?'chevron-left':'chevron-right':!collapsed?'chevron-right':'chevron-left'}.svg`);}
+      if(moveFocus)panel.querySelector(collapsed?'.composer-region-rail':'.panel-header-toggle')?.focus({preventScroll:true});
     }
     splitters?.refresh();
   }
   function setRegionCollapsed(region,collapsed){if(!['idea','listen'].includes(region))return;regions[region+'Collapsed']=collapsed;try{storage?.setItem(REGION_STORAGE,JSON.stringify(regions));}catch{}syncRegions();}
-  const render = () => radioWorkspaceView({...viewContext(), castMarkup, linesMarkup, regions, dividerMarkup, railMarkup,workToolbar:workSession.render(),workSaveButton:workSession.renderSaveButton(),startHtml:startMarkup(),hasWork:hasWork()});
+  const render = () => radioWorkspaceView({...viewContext(), castMarkup, linesMarkup, regions, dividerMarkup, railMarkup, headerCollapse,workToolbar:workSession.render(),workSaveButton:workSession.renderSaveButton(),startHtml:startMarkup(),hasWork:hasWork()});
   function startMarkup(disabled=false){return renderComposerStart({kind:'radio',choices:[{label:composerStartText('createRadio'),description:composerStartText('createRadioHelp'),icon:'radio',attributes:'data-work-action="new"',disabled}],openDisabled:disabled,toolsHtml:hasWork()?'':workSession.renderSaveButton({statusOnly:true})});}
   function paintWorkState(){
     if(!host)return;
@@ -192,17 +205,17 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
     workSession.paint();
     paintWorkState();
     host.querySelector('[data-cr-action=refresh]').disabled = state.loading;
-    const release = host.querySelector('[data-cr-action=release]'); release.disabled = state.releasing || state.jobs.some(active) || !state.catalog?.ready; release.textContent = tr(state.releasing ? 'releasing' : 'release');
+    const release = host.querySelector('[data-cr-action=release]'); release.disabled = state.releasing || voicePreview.busy() || state.jobs.some(active) || !state.catalog?.ready; release.textContent = tr(state.releasing ? 'releasing' : 'release');
     const blocker=generationBlocker(),generate=host.querySelector('[data-cr-generate]');generate.disabled=!hasWork()||!!blocker;const label=tr(state.submitting ? 'submitting' : 'generate');if(generate.textContent!==label)generate.textContent=label;
     generate.title=blocker ? tr(blocker) : tr('generationReady',{lines:state.draft.lines.length});
-    paintExecution();
+    paintExecution();voicePreview.paint();
   }
   function paintExecution() {
     if (!host) return;
     const current = state.jobs.find(job => job.status === 'running') || state.jobs.find(active), progress = current?.progress?.node;
     const blocker = generationBlocker(), offline = !state.loading && !state.catalog, disconnected = offline || state.uncertain;
     const title = disconnected ? tr(state.uncertain ? 'connectionError' : 'offline') : current ? status(current) : state.loading ? tr('generationChecking') : state.submitting ? tr('submitting') : !state.catalog?.ready ? tr('setup') : blocker ? tr(blocker) : tr('generationReady',{lines:state.draft.lines.length});
-    const detail = state.error || (!state.catalog?.ready && !state.loading ? state.catalog?.reason || tr('manualHelp') : '');
+    const detail = state.error || (!state.catalog?.ready && !state.loading ? composerHint(state.catalog) || tr('manualHelp') : '');
     const started = Date.parse(current?.startedAt || '');
     const elapsedMs = Number.isFinite(current?.progress?.elapsedSeconds) ? current.progress.elapsedSeconds * 1000 : Number.isFinite(started) ? Math.max(0, Date.now() - started) : null;
     paintComposerExecution(host, {state: disconnected ? 'disconnected' : current ? current.status : state.loading ? 'blocked' : state.submitting ? 'running' : state.error ? 'failed' : blocker ? 'blocked' : 'ready', active: !disconnected && (!!current || state.submitting), title, detail, value: progress?.value, max: progress?.max, elapsedMs: disconnected ? null : elapsedMs, progressLabel: tr('generateListen')});
@@ -230,6 +243,7 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
     if(cast)host.querySelector('[data-cr-cast]').innerHTML=castMarkup();
     if(lines)host.querySelector('[data-cr-lines]').innerHTML=linesMarkup();
     restoreDisclosures();
+    for(const card of host.querySelectorAll('[data-cr-line]')){const line=state.draft.lines.find(value=>value.id===card.dataset.crLine);if(line){const tone=String(Math.max(0,state.draft.cast.findIndex(character=>character.id===line.castId))%4);if(card.dataset.crCastTone!==tone)card.dataset.crCastTone=tone;}}
     host.querySelector('[data-cr-summary]').textContent=tr('lineSummary',{lines:state.draft.lines.length,characters:state.draft.cast.length})+' · '+tr('textCount',{count:spokenCount()});
     host.querySelector('[data-cr-script-error]').textContent=spokenCount()>12000 ? tr('textLimit') : '';
     for(const control of host.querySelectorAll('[data-cr-action=remove-cast]'))control.disabled=state.draft.cast.length===1 || state.draft.lines.some(line=>line.castId===control.dataset.value);
@@ -265,7 +279,7 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
     const modelChoice=state.aiModels.length>1 ? `<label class="cr-ai-model"><span class="sr-only">${tr('writingAi')}</span><select data-cr-ai-model${busy ? ' disabled' : ''}>${state.aiModels.map(model=>option(model.id,model.name || model.id,state.aiModelId)).join('')}</select></label>` : state.aiModels.length===1 ? `<span class="cr-ai-model"><span class="sr-only">${tr('writingAi')}</span><strong data-cr-ai-model-name>${esc(aiModelName(state.aiModelId))}</strong></span>` : '';
     const progress=`${tr('aiWorking')}${Number.isFinite(state.aiRun?.completedStages) && Number.isFinite(state.aiRun?.totalStages) ? ` ${state.aiRun.completedStages} / ${state.aiRun.totalStages}` : ''}`;
     const stopped=terminalAi() && state.aiRun.status!=='complete' ? `<p class="cr-ai-warning">${tr(candidates.length ? 'aiPartial' : 'aiStopped')}</p>` : '';
-    let markup=`<p class="cr-muted">${tr(state.aiChecking ? 'aiChecking' : state.aiReady && state.aiVersion<2 ? 'aiUpdateNeeded' : state.aiReady ? 'aiReady' : 'aiOffline')}</p><div class="cr-actions cr-ai-controls">${modelChoice}${button('ai-ideas',tr('aiIdeas'),!enabled || !writingValid())}${busy && state.aiRun?.id && kind==='ideas' ? button('ai-cancel',tr('aiCancel')) : button('ai-refresh',tr('aiRefresh'),state.aiChecking)}${!state.aiReady ? button('ai-setup',tr('aiSetup')) : ''}${state.undo && kind!=='script' ? button('undo',tr('aiUndo')) : ''}</div>${busy && kind==='ideas' ? `<p class="cr-muted" role="status">${progress}</p>` : ''}${state.aiError && kind==='ideas' ? `<p class="cr-error" role="status">${esc(state.aiError)}</p>` : ''}`;
+    let markup=`<p class="cr-muted">${tr(state.aiChecking ? 'aiChecking' : state.aiReady && state.aiVersion<2 ? 'aiUpdateNeeded' : state.aiReady ? 'aiReady' : 'aiOffline')}</p><div class="cr-actions cr-ai-controls">${modelChoice}${button('ai-ideas',tr('aiIdeas'),!enabled || !writingValid())}${busy && state.aiRun?.id && kind==='ideas' ? button('ai-cancel',tr('aiCancel')) : button('ai-refresh',tr('aiRefresh'),state.aiChecking)}${button('ai-setup',tr('aiSetup'),busy)}${state.undo && kind!=='script' ? button('undo',tr('aiUndo')) : ''}</div>${busy && kind==='ideas' ? `<p class="cr-muted" role="status">${progress}</p>` : ''}${state.aiError && kind==='ideas' ? `<p class="cr-error" role="status">${esc(state.aiError)}</p>` : ''}`;
     if(kind==='ideas'){
       markup+=stopped;
       if(terminalAi()){
@@ -354,12 +368,17 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
     state.draft.cast=nextCast;state.draft.lines=nextLines;state.title=nextTitle;state.premise=nextPremise;state.aiReplace=false;state.aiApplied={id:key,source:aiSourceFor(kind)};state.undo={before,after:source()};syncDraft();persist();toast(tr(kind==='ideas' ? 'aiStoryApplied' : kind==='performance' ? 'aiPerformanceApplied' : kind==='polish' ? 'aiPolishApplied' : 'aiApplied'));if(kind==='ideas')showDialogue();else if(kind==='script')showDialogue(true);
   }
   function selectedFile() {return (state.selected?.files || []).find(file=>safeRadioMediaUrl(file.url) && /\.(flac|wav|mp3|ogg|opus)$/i.test(file.filename || ''));}
+  const resultKey=(job,file)=>job&&file?JSON.stringify([composerJobEnvironment(state,job.promptId),job.promptId,job.files.indexOf(file)]):'';
   function paintResults() {
     if(!host)return;
     const selected=state.selected,file=selectedFile(),key=file ? `${selected.promptId}:${file.url}` : `empty:${selected?.status || ''}`;
     if(key!==mediaKey){host.querySelector('[data-cr-preview]').innerHTML=file ? `<strong data-cr-result-name>${esc(selected.name || tr('title'))}</strong><audio controls preload="metadata" src="${esc(file.url)}" aria-label="${esc(selected.name || tr('title'))}"></audio><small class="cr-muted" data-cr-result-time></small>` : `<div class="cr-empty">${icon('radio')}<strong>${selected ? status(selected) : tr('emptyResult')}</strong><p>${esc(selected?.error || tr('emptyResultHelp'))}</p></div>`;mediaKey=key;}
     if(file){host.querySelector('[data-cr-result-name]').textContent=selected.name || tr('title');const seconds=selected.progress?.elapsedSeconds ?? (selected.startedAt && selected.finishedAt ? (Date.parse(selected.finishedAt)-Date.parse(selected.startedAt))/1000 : null);host.querySelector('[data-cr-result-time]').textContent=Number.isFinite(seconds) && seconds>=0 ? tr('generationTime',{time:`${Math.floor(seconds/60)}m ${Math.round(seconds%60)}s`}) : '';}
-    const actions=`${file ? renderComposerIconLink({icon:'download',label:tr('download'),href:file.url,download:file.filename}) : ''}${selected?.settings ? button('reuse',tr('reuse')) : ''}${selected?.graph || selected?.prompt ? button('workflow',tr('workflow')) : ''}`;if(actions!==actionsHtml){host.querySelector('[data-cr-result-actions]').innerHTML=actions;actionsHtml=actions;}
+    const recorded=selected?.status==='complete'&&selected.outputsFinalized!==false&&file&&(!file.type||file.type==='output'),assetKey=resultKey(selected,file),fileIndex=file?selected.files.indexOf(file):-1,registration=selected?.assetRegistrations?.[fileIndex];
+    const actions=`${file ? renderComposerIconLink({icon:'download',label:tr('download'),href:file.url,download:file.filename}) : ''}${recorded?button('show-asset',tr('showAsset'),Boolean(resultOpeningKey)):''}${selected?.settings ? button('reuse',tr('reuse')) : ''}${selected?.graph || selected?.prompt ? button('workflow',tr('workflow')) : ''}`;if(actions!==actionsHtml){host.querySelector('[data-cr-result-actions]').innerHTML=actions;actionsHtml=actions;}
+    const location=host.querySelector('[data-cr-result-location]'),savedPath=registration?.status==='complete'?registration.path:[file?.subfolder,file?.filename].filter(Boolean).join('/');
+    location.hidden=!recorded;location.textContent=recorded?tr('savedFile',{path:savedPath||file.filename}):'';
+    const issue=host.querySelector('[data-cr-result-error]');issue.textContent=resultAssetError?.key===assetKey?resultAssetError.message:registration?.status==='failed'?tr('assetNotLinked',{error:registration.error}):'';issue.hidden=!issue.textContent;
     paintExecution();
     const markup=state.jobs.length ? state.jobs.map(job=>`<button type="button" class="cr-history-row" data-cr-action="select" data-value="${esc(job.promptId)}" aria-pressed="${state.selectedId===job.promptId}"><span>${esc(job.name || tr('title'))}</span><small>${status(job)}</small></button>`).join('') : `<p class="cr-muted">${tr('noHistory')}</p>`;
     if(markup!==historyHtml){const node=host.querySelector('[data-cr-history]'),top=node.scrollTop;node.innerHTML=markup;node.scrollTop=top;historyHtml=markup;}
@@ -380,11 +399,11 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
     catch(error){if(own===epoch && error.name!=='AbortError'){state.historyError=error.message;paintResults();}return false;}
     finally{if(own===epoch)polling=false;}
   }
-  const environmentFingerprint=rows=>JSON.stringify(rows.map(row=>[row.id,row.defaultForNewWork,row.executionBinding?.identity,row.executionBinding?.registryId,row.executionBinding?.profileRevision,row.connection]));
+  const environmentFingerprint=rows=>JSON.stringify(rows.map(row=>[row.id,row.defaultForNewWork,row.currentForNewWork,row.runtimeState,row.executionBinding?.identity,row.executionBinding?.registryId,row.executionBinding?.profileRevision,row.connection]));
   async function checkLiveEnvironment(){if(!host||!hasWork()||checking||liveChecking)return;liveChecking=true;const own=epoch;try{const value=await request('/api/comfy/environments'),rows=value.items||[],target={...state,environments:rows};retainComposerEnvironment(target,{busy:state.submitting||state.uncertain||state.jobs.some(active)});if(own===epoch&&(target.environmentId!==state.environmentId||environmentFingerprint(rows)!==environmentStamp||!state.catalog))await refresh({silent:true,environments:rows});}catch(error){if(own===epoch&&error.name!=='AbortError')state.error=error.message;}finally{if(own===epoch)liveChecking=false;}}
   async function refresh({silent=false,environments}={}) {
     if(!host || !hasWork() || checking)return;checking=true;if(!silent)state.loading=true;state.error='';const own=epoch;if(!silent)paintToolbar();
-    try{const value=environments?{items:environments}:await request('/api/comfy/environments');state.environments=value.items || [];environmentStamp=environmentFingerprint(state.environments);retainComposerEnvironment(state,{busy:state.submitting||state.uncertain||state.jobs.some(active)});if(!state.environmentId){state.catalog=null;return;}state.catalog=await request(route('/radio/catalog'));state.starting=false;if(!state.draft.model && state.catalog.defaults?.model)state.draft.model=state.catalog.defaults.model;await poll();}
+    try{const value=environments?{items:environments}:await request('/api/comfy/environments');state.environments=value.items || [];environmentStamp=environmentFingerprint(state.environments);retainComposerEnvironment(state,{busy:voicePreview.busy()||state.submitting||state.uncertain||state.jobs.some(active)});if(!state.environmentId){state.catalog=null;return;}state.catalog=await request(route('/radio/catalog'));state.starting=false;if(!state.draft.model && state.catalog.defaults?.model)state.draft.model=state.catalog.defaults.model;await poll();}
     catch(error){if(own===epoch && error.name!=='AbortError'){state.catalog=null;state.error=error.message;if(state.environmentId)await poll();}}
     finally{if(own===epoch){checking=false;state.loading=false;paintChoices();paintToolbar();paintResults();paintBackground();persist();}}
   }
@@ -427,6 +446,7 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
   }
   function changed(field) {
     if(!hasWork())return;
+    if(field.hasAttribute('data-cr-voice-text')){voicePreview.input(field.value);return;}
     if(field.hasAttribute('data-cr-ai-model')){if(!state.aiSubmitting && !active(state.aiRun) && state.aiModels.some(model=>model.id===field.value)){state.aiModelId=field.value;persist();paintAi();}return;}
     if(field.dataset.crAiInput){const key=field.dataset.crAiInput;if(['polishInstruction','performanceInstruction'].includes(key)){state[key]=bounded(field.value,1000);state.aiReplace=false;persist();paintAi();}return;}
     if(field.dataset.crAuthor){const key=field.dataset.crAuthor;state[key]=field.type==='number' ? field.valueAsNumber : field.value;}
@@ -453,6 +473,9 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
   }
   async function action(name,value) {
     if(!hasWork())return;
+    if(name==='voice-preview')return voicePreview.start(value);
+    if(name==='voice-stop')return voicePreview.cancel();
+    if(name==='voice-reconnect')return voicePreview.poll({retry:true});
     if(name==='toggle-region'){setRegionCollapsed(value,!regions[value+'Collapsed']);return;}
     if(name==='show-dialogue'){showDialogue();return;}
     if(name==='show-required'){
@@ -467,7 +490,24 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
       const selectors={generationModelNeeded:'[data-cr-field=model]',generationLanguageNeeded:'[data-cr-field=language]',generationFormatNeeded:'[data-cr-field=format]',generationCastNeeded:'[data-cr-cast] :invalid, [data-cr-cast-field=name]',generationSeedNeeded:'[data-cr-field=seed]',backgroundSetup:'[data-cr-action=background-remove]',invalidFolder:'[data-cr-field=folder]'};
       revealControl(host.querySelector(selectors[generationBlocker()] || '.cr-columns :invalid'));return;
     }
-    if(name==='refresh')return refresh();if(name==='launcher')return navigate('comfy','launcher');if(name==='hub')return navigate('comfy','model-hub');if(name==='library')return navigate('assets','music');if(name==='ai-setup')return navigate('composer','prompt');
+    if(name==='refresh')return refresh();if(name==='launcher')return navigate('comfy','launcher');if(name==='hub')return navigate('comfy',modelHubTarget({environmentId:state.environmentId,bundleId:'qwen3-tts-custom-voice',returnTo:'director/radio'}));if(name==='library')return navigate('assets','music');if(name==='ai-setup')return aiSetup.open();
+    if(name==='show-asset'){
+      const job=state.selected,file=selectedFile();if(resultOpeningKey||job?.status!=='complete'||job.outputsFinalized===false||!file||file.type&&file.type!=='output')return;
+      const own=epoch,owner=composerJobEnvironment(state,job.promptId),fileIndex=job.files.indexOf(file),key=resultKey(job,file);
+      resultOpeningKey=key;resultAssetError=null;paintResults();
+      try{
+        const receipt=await request(route(`/radio/jobs/${encodeURIComponent(job.promptId)}/asset`,owner),{fileIndex});
+        if(own!==epoch||!host)return;
+        if(!receipt?.assetId)throw Error(tr('assetUnavailable'));
+        const registration={status:'complete',...receipt};
+        for(const item of state.jobs)if(item.promptId===job.promptId&&composerJobEnvironment(state,item.promptId)===owner)item.assetRegistrations={...item.assetRegistrations,[fileIndex]:registration};
+        if(resultKey(state.selected,selectedFile())!==key)return;
+        state.selected.assetRegistrations={...state.selected.assetRegistrations,[fileIndex]:registration};
+        navigate('assets',`music?asset=${encodeURIComponent(receipt.assetId)}`);
+      }catch(error){if(own===epoch&&host&&error.name!=='AbortError'){resultAssetError={key,message:tr('assetNotLinked',{error:error.message})};}}
+      finally{if(resultOpeningKey===key)resultOpeningKey='';if(own===epoch)paintResults();}
+      return;
+    }
     if(name==='reconnect'){if(await poll()){state.uncertain=false;state.error='';persist();paintToolbar();}return;}
     if(name==='add-cast' && state.draft.cast.length<8){state.draft.cast.push({id:id(),name:`${tr('character')} ${state.draft.cast.length+1}`,speaker:state.draft.language==='Korean' ? 'sohee' : 'aiden',instruct:'',role:'character'});paintAuthorStructure({cast:true,lines:true});persist();paintAi();return;}
     if(name==='remove-cast'){if(state.draft.cast.length<=1 || state.draft.lines.some(line=>line.castId===value)){toast(tr('castInUse'));return;}state.draft.cast=state.draft.cast.filter(character=>character.id!==value);paintAuthorStructure({cast:true,lines:true});persist();paintAi();return;}
@@ -483,12 +523,12 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
     if(name==='reuse' && state.selected?.settings){state.draft=restoreRadioDraft(state.selected.settings);state.title=state.selected.name || state.title;state.undo=null;state.backgroundName=bounded(state.selected.settings.background?.filename,300);state.backgroundUrl='';state.backgroundError='';syncDraft();restoreBackgroundPresentation();toast(tr('settingsCopied'));return;}
     if(name==='workflow' && state.selected){const job=state.selected;return openWorkflow({name:job.name || tr('title'),environmentId:composerJobEnvironment(state,job.promptId),workflow:job.graph || job.prompt,format:job.graph ? 'comfy-ui' : 'comfy-api'});}
     if(name==='stop' && !state.canceling && state.jobs.some(job=>job.promptId===value && active(job))){state.canceling=true;paintResults();try{await request(route('/cancel',composerJobEnvironment(state,value)),{promptId:value});toast(tr('cancelRequested'));await poll();}finally{state.canceling=false;paintResults();}return;}
-    if(name==='release' && !state.releasing && !state.jobs.some(active)){state.releasing=true;paintToolbar();try{const result=await request(route('/memory/release'),{});toast(tr(result.requested ? 'released' : 'busy'));}finally{state.releasing=false;paintToolbar();}}
+    if(name==='release' && !state.releasing && !voicePreview.busy() && !state.jobs.some(active)){state.releasing=true;paintToolbar();try{const result=await request(route('/memory/release'),{});toast(tr(result.requested ? 'released' : 'busy'));}finally{state.releasing=false;paintToolbar();}}
   }
   function fail(error) {if(error.name==='AbortError' || !host)return;state.error=error.message;paintToolbar();}
-  function unmount(){sessionReady=false;if(state.submitting)state.uncertain=true;if(state.aiSubmitting)state.aiUncertain=true;workSession.unmount();splitters?.dispose();splitters=null;epoch++;controller?.abort();clearInterval(timer);clearTimeout(searchTimer);host=null;checking=false;polling=false;liveChecking=false;admitting=false;aiPolling=false;state.submitting=false;state.aiSubmitting=false;state.canceling=false;state.releasing=false;readNumber++;pickerRead++;backgroundRead++;}
+  function unmount(){voicePreview.unmount();aiSetup.close({notify:false,restoreFocus:false});sessionReady=false;if(state.submitting)state.uncertain=true;if(state.aiSubmitting)state.aiUncertain=true;workSession.unmount();splitters?.dispose();splitters=null;epoch++;controller?.abort();clearInterval(timer);clearTimeout(searchTimer);host=null;checking=false;polling=false;liveChecking=false;admitting=false;aiPolling=false;state.submitting=false;state.aiSubmitting=false;state.canceling=false;state.releasing=false;readNumber++;pickerRead++;backgroundRead++;}
   function mount(element) {
-    unmount();state.loading=true;state.aiChecking=true;host=element;controller=new AbortController();choicesHtml=historyHtml=aiHtml=mediaKey=actionsHtml=backgroundKey='';host.innerHTML=render();const options={signal:controller.signal};
+    unmount();state.loading=true;state.aiChecking=true;host=element;controller=new AbortController();choicesHtml=historyHtml=aiHtml=mediaKey=actionsHtml=backgroundKey='';host.innerHTML=render();voicePreview.mount(host);const options={signal:controller.signal};
     const columns=host.querySelector('.cr-columns'),remaining=other=>Math.max(0,columns.getBoundingClientRect().width-columns.querySelector(other).getBoundingClientRect().width-300-readPanelGeometry(columns).dividerWidth*2);
     splitters=bindComposerSplitters(columns,{key:'awiw.composer.radio.regions',storage,splitters:[{selector:'[data-cr-region-resize="idea"]',panel:'.cr-preparation',variable:'--cr-idea-width',min:300,max:()=>remaining('.cr-side'),direction:1,isCollapsed:()=>regions.ideaCollapsed},{selector:'[data-cr-region-resize="listen"]',panel:'.cr-side',variable:'--cr-listen-width',min:220,max:()=>remaining('.cr-preparation'),direction:-1,isCollapsed:()=>regions.listenCollapsed}]});
     host.addEventListener('click',event=>{const control=event.target.closest?.('[data-cr-action]');if(control && !control.disabled)action(control.dataset.crAction,control.dataset.value || '').catch(fail);else if(event.target.closest?.('[data-cr-generate]'))generate().catch(fail);},options);
@@ -497,7 +537,7 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
     host.addEventListener('change',event=>{if(!hasWork())return;const field=event.target;if(field.hasAttribute('data-cr-example') && ['Station','Radio','Shop'].includes(field.value)){state.premise=tr('example'+field.value+'Plot');if(!state.title)state.title=tr('example'+field.value);host.querySelector('[data-cr-author=premise]').value=state.premise;host.querySelector('[data-cr-author=title]').value=state.title;persist();paintAi();return;}changed(field);},options);
     host.addEventListener('submit',event=>event.preventDefault(),options);
     host.addEventListener('play',event=>{if(event.target.tagName==='AUDIO')for(const audio of host.querySelectorAll('audio'))if(audio!==event.target)audio.pause();},{...options,capture:true});
-    enhance();paintAuthorStructure();paintChoices();paintToolbar();paintResults();paintAi();paintBackground();persist();void workSession.mount(host).then(()=>{if(host===element){sessionReady=true;resumeAsset();restoreBackgroundPresentation();refresh();checkAi();}});timer=setInterval(async()=>{if(!host||host.ownerDocument.hidden)return;if(!checking)await checkLiveEnvironment();poll();if(active(state.aiRun))pollAi();if(state.starting && !checking)refresh();},pollMs);
+    enhance();paintAuthorStructure();paintChoices();paintToolbar();paintResults();paintAi();paintBackground();persist();void workSession.mount(host).then(()=>{if(host===element){sessionReady=true;resumeAsset();restoreBackgroundPresentation();refresh();checkAi();}});timer=setInterval(async()=>{if(!host||host.ownerDocument.hidden)return;if(!checking)await checkLiveEnvironment();poll();voicePreview.poll();if(active(state.aiRun))pollAi();if(state.starting && !checking)refresh();},pollMs);
   }
   function resumeAsset(){
     if(!pendingAsset||assetOpening||!host||!sessionReady||!workSession.canCreateWork())return;
@@ -506,12 +546,12 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
   }
   function openAsset(value) {
     if(!value?.settings)return false;
-    if(hasWork()&&(state.submitting||state.uncertain||state.canceling||state.releasing||state.jobs.some(active)||!!(state.loading&&state.jobIds.length)||state.aiSubmitting||state.aiUncertain||active(state.aiRun)||!!(state.aiChecking&&state.aiRequestId))){toast(workText('busy'));return false;}
+    if(hasWork()&&(voicePreview.busy()||state.submitting||state.uncertain||state.canceling||state.releasing||state.jobs.some(active)||!!(state.loading&&state.jobIds.length)||state.aiSubmitting||state.aiUncertain||active(state.aiRun)||!!(state.aiChecking&&state.aiRequestId))){toast(workText('busy'));return false;}
     if(!hasWork()){
-      const snapshot={...workSnapshot(),draft:restoreRadioDraft(value.settings),title:bounded(value.title,160),premise:'',environmentId:typeof value.environmentId==='string'?value.environmentId:state.environmentId,executionBinding:composerEnvironmentBinding(state.environments,value.environmentId||state.environmentId),backgroundName:bounded(value.settings.background?.filename,300),aiRequest:{id:'',source:'',lineIds:[],kind:'script',knownRunIds:[]},aiUncertain:false,jobIds:[],selectedJobId:'',generationUncertain:false};
-      pendingAsset=snapshot;navigate('composer','radio');resumeAsset();return true;
+      const snapshot={...workSnapshot(),draft:restoreRadioDraft(value.settings),title:bounded(value.title,160),premise:'',environmentId:typeof value.environmentId==='string'?value.environmentId:state.environmentId,executionBinding:composerEnvironmentBinding(state.environments,value.environmentId||state.environmentId),backgroundName:bounded(value.settings.background?.filename,300),aiRequest:{id:'',source:'',lineIds:[],kind:'script',knownRunIds:[]},aiUncertain:false,jobIds:[],selectedJobId:'',generationUncertain:false,voicePreview:{text:voicePreview.snapshot().text,receipt:null}};
+      pendingAsset=snapshot;navigate('director','radio');resumeAsset();return true;
     }
-    state.draft=restoreRadioDraft(value.settings);state.title=bounded(value.title,160,state.title);state.undo=null;state.backgroundName=bounded(value.settings.background?.filename,300);state.backgroundUrl='';state.backgroundError='';persist();if(host){syncDraft();restoreBackgroundPresentation();}navigate('composer','radio');return true;
+    voicePreview.restore({text:voicePreview.snapshot().text});state.draft=restoreRadioDraft(value.settings);state.title=bounded(value.title,160,state.title);state.undo=null;state.backgroundName=bounded(value.settings.background?.filename,300);state.backgroundUrl='';state.backgroundError='';persist();if(host){syncDraft();restoreBackgroundPresentation();}navigate('director','radio');return true;
   }
   return {mount,unmount,openAsset};
 }

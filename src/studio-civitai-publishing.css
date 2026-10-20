@@ -1,0 +1,610 @@
+/* Local authoring and review surfaces; native draft/editor ownership is unchanged. */
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .civitai-studio-heading {
+  max-width:none;
+  height:62px;
+  min-height:62px;
+  flex-basis:62px;
+  padding:0 2px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-topbar {
+  flex-basis:50px;
+  min-height:50px;
+  padding:8px 12px;
+  margin:0 0 12px;
+  border:1px solid var(--line);
+  border-radius:11px;
+  background:var(--studio-card);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-topbar .filter-tabs {
+  padding:0;
+  gap:5px;
+  border:0;
+  box-shadow:none;
+  background:var(--studio-mode-well);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-topbar .filter-tabs button {
+  height:32px;
+  padding:0 14px;
+  border:0;
+  box-shadow:none;
+  border-radius:5px;
+  background:var(--studio-mode-rest);
+  font-size:12px;
+  color:var(--muted);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-topbar .filter-tabs button[aria-pressed="true"] {
+  background:var(--studio-selection-fill);
+  color:var(--studio-selection-ink);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-current-title {
+  font-size:12px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .civitai-region-panel {
+  background:transparent;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .civitai-region-main {
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:linear-gradient(145deg,var(--studio-card-alt),var(--studio-card) 65%);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .civitai-region-heading {
+  height:48px;
+  min-height:48px;
+  flex-basis:48px;
+  padding:0 15px;
+  font-size:13px;
+  background:transparent;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-live .button {
+  min-height:34px;
+  padding:7px 10px;
+  border:1px solid var(--line);
+  border-radius:7px;
+  color:var(--muted);
+  background:var(--studio-button);
+  font-size:12px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-live .button:hover:not(:disabled) {
+  color:var(--ink);
+  background:var(--studio-hover);
+  border-color:var(--border-strong);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-live .button:is([data-s-action="new"],[data-s-action="review"],[data-s-action="recover"],[data-s-action="add-picked"],[data-s-action="submit"]) {
+  border-color:transparent;
+  color:var(--studio-primary-ink);
+  background:var(--studio-primary-fill);
+  font-weight:600;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-live .button:is([data-s-action="new"],[data-s-action="review"],[data-s-action="recover"],[data-s-action="add-picked"],[data-s-action="submit"]):hover:not(:disabled) {
+  border-color:transparent;
+  color:var(--studio-primary-ink);
+  background:var(--studio-primary-hover);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-live .button:is([data-s-action="pick"],[data-s-action="pick-body"],[data-s-action="find-resource"],[data-s-action="choose-resource"]) {
+  border-color:transparent;
+  background:color-mix(in srgb,var(--studio-blue) 17%,var(--studio-button));
+  color:var(--ink);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-live :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),select,textarea) {
+  border:1px solid var(--line);
+  border-radius:7px;
+  background:var(--studio-input);
+  color:var(--ink);
+  font-size:13px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-live :is(input,textarea)::placeholder {
+  color:var(--subtle);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-draft-search {
+  padding:12px 12px 3px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-draft-search > input {
+  height:35px;
+  padding:8px 10px;
+  font-size:12px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-draft-navigation .studio-shelf {
+  padding:0 8px 8px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-draft-link {
+  padding:11px 10px;
+  border:0;
+  border-radius:6px;
+  color:var(--muted);
+  background:transparent;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-draft-link:hover {
+  background:var(--studio-hover);
+  color:var(--ink);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-draft-link[aria-pressed="true"] {
+  background:var(--studio-selection-fill);
+  color:var(--studio-selection-ink);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-draft-link[aria-pressed="true"]:hover {
+  background:var(--studio-selection-fill);
+  color:var(--studio-selection-ink);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-draft-link strong {
+  font-size:12px;
+  line-height:1.5;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-current {
+  padding:3px 6px;
+  border-radius:4px;
+  color:var(--ink)!important;
+  background:color-mix(in srgb,var(--studio-blue) 16%,var(--studio-input));
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-navigation-actions {
+  padding:12px;
+  gap:7px;
+  background:transparent;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-navigation-actions .button:last-of-type {
+  width:34px;
+  padding:7px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-editor-scroll > .studio-authoring-layout {
+  gap:12px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-post-fields {
+  padding:13px 17px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--studio-card);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-post-heading {
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:14px;
+  margin:0 0 11px;
+  font-size:11px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-post-heading strong {
+  color:var(--ink);
+  font-size:12px;
+  font-weight:600;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-post-heading > span {
+  color:var(--subtle);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-meta-grid {
+  gap:15px;
+  grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-editor .field {
+  gap:6px;
+  color:var(--muted);
+  font-size:11px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] :is(.studio-image-details,.studio-article-main) {
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--studio-card);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-image-details {
+  padding-inline:17px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-image-authoring {
+  padding:17px 0;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-authoring-title {
+  gap:10px;
+  padding-bottom:14px;
+  margin-bottom:15px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-authoring-title h3 {
+  font-size:15px;
+  line-height:1.4;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] :is(.studio-prompt-heading,.studio-panel-heading,.studio-article-sidebar) h3 {
+  font-size:13px;
+  line-height:1.45;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-prompts {
+  grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);
+  gap:13px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-prompts textarea {
+  min-height:115px;
+  padding:11px 12px;
+  line-height:1.7;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] :is(.studio-parameters,.studio-resource-editor,.studio-json) {
+  margin-top:16px;
+  padding:14px;
+  border:1px solid var(--line);
+  border-radius:9px;
+  background:var(--studio-card-alt);
+  font-size:12px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-parameter-grid {
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:10px 13px;
+  margin-top:12px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-resource-editor .studio-authoring-title h3 {
+  font-size:13px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-resource-entry {
+  padding:11px 0;
+  gap:9px 11px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-resource-controls .studio-weight > input {
+  height:32px;
+  width:64px;
+  min-width:64px;
+  padding:5px 6px;
+  font-size:12px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-json textarea {
+  font:12px/1.7 "Cascadia Code",Consolas,monospace;
+  padding:11px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-image-library .civitai-region-content {
+  padding:13px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-selected-preview {
+  height:185px;
+  border:1px solid var(--line);
+  border-radius:9px;
+  background:var(--studio-preview);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-image-library .studio-list-hint {
+  margin:12px 0;
+  font-size:10px;
+  line-height:1.6;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-image-tile {
+  padding:7px;
+  gap:6px;
+  border:0;
+  border-radius:7px;
+  background:var(--studio-input);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-image-tile.selected {
+  background:var(--studio-selection-fill);
+  color:var(--studio-selection-ink);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-image-caption strong {
+  color:var(--ink);
+  font-size:12px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-image-tile.selected .studio-image-select {
+  color:inherit;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-image-tile.selected .studio-image-caption :is(strong,small) {
+  color:inherit;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-image-select img {
+  background:var(--studio-preview);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-image-order .button {
+  width:24px;
+  height:25px;
+  min-height:25px;
+  padding:0;
+  border:0;
+  background:transparent;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-writing-toolbar {
+  min-height:48px;
+  padding:8px 13px;
+  gap:6px;
+  background:var(--studio-card-alt);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-writing-toolbar .studio-format-group > .button {
+  min-height:28px;
+  height:28px;
+  padding:4px 6px;
+  border:0;
+  border-radius:5px;
+  background:var(--studio-mode-rest);
+  font-size:11px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-writing-toolbar .studio-format-group > .button[aria-pressed="true"],
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-writing-toolbar .studio-format-group > .button[aria-pressed="true"]:hover:not(:disabled) {
+  border:0;
+  box-shadow:none;
+  background:var(--studio-selection-fill);
+  color:var(--studio-selection-ink);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-writing-toolbar .button[data-s-action="pick-body"] {
+  background:color-mix(in srgb,var(--studio-blue) 17%,var(--studio-button));
+  color:var(--ink);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-article-main .studio-rich-host {
+  background:var(--studio-input);
+  padding-inline:30px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-rich-editor {
+  max-width:860px;
+  padding:24px 0;
+  font-size:14px;
+  line-height:1.85;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-rich-editor:focus-visible {
+  box-shadow:inset 0 0 0 1px var(--border-strong);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] :is(.studio-rich-editor,.studio-article-preview) :is(pre,code) {
+  background:var(--studio-card-alt);
+  color:var(--ink);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] :is(.studio-rich-editor,.studio-article-preview) :is(a,blockquote) {
+  color:var(--studio-blue);
+  border-color:var(--studio-blue);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-article-sidebar .civitai-region-content {
+  padding:14px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] :is(.studio-article-settings,.studio-article-cover,.studio-attachments,.studio-local-templates) {
+  padding:0 0 14px;
+  margin:0 0 16px;
+  border-top:0;
+  border-bottom:1px solid var(--line);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-local-templates {
+  margin-bottom:0;
+  border-bottom:0;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-cover-empty {
+  min-height:125px;
+  padding:15px;
+  border:1px dashed var(--border-strong);
+  border-radius:9px;
+  background:var(--studio-input);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-cover-empty:hover {
+  color:var(--ink);
+  border-color:var(--studio-blue);
+  background:color-mix(in srgb,var(--studio-blue) 8%,var(--studio-input));
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] :is(.studio-cover-preview,.studio-template-preview,.studio-model-thumb) {
+  background:var(--studio-preview);
+  border-color:var(--line);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-cover-hint {
+  border-color:var(--studio-amber);
+  background:color-mix(in srgb,var(--studio-amber) 10%,var(--studio-input));
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-submitbar {
+  min-height:64px;
+  margin-top:12px;
+  padding:10px 15px;
+  border:1px solid var(--line);
+  border-radius:11px;
+  background:var(--studio-card-alt);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-submitbar .studio-state {
+  padding:5px 8px;
+  border-radius:5px;
+  max-width:390px;
+  font-size:11px;
+  color:var(--muted);
+  background:var(--studio-input);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-state[data-save-state="saved"] {
+  background:var(--studio-ready-fill);
+  color:var(--ink);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-state:is([data-save-state="pending"],[data-save-state="saving"]) {
+  background:color-mix(in srgb,var(--studio-amber) 15%,var(--studio-input));
+  color:var(--ink);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-state[data-save-state="error"] {
+  background:color-mix(in srgb,var(--studio-red) 17%,var(--studio-input));
+  color:var(--ink);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-submitbar [data-s-action="save"] {
+  width:34px;
+  padding:7px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-more > summary {
+  min-height:34px;
+  background:var(--studio-button);
+  border-color:var(--line);
+  color:var(--muted);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-more > div {
+  background:var(--studio-card-alt);
+  border-color:var(--border-strong);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-more .button[data-s-action="delete"] {
+  color:var(--ink);
+  background:color-mix(in srgb,var(--studio-red) 14%,var(--studio-button));
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-notice {
+  border-color:color-mix(in srgb,var(--studio-amber) 30%,var(--line));
+  background:color-mix(in srgb,var(--studio-amber) 10%,var(--studio-card));
+  color:var(--ink);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-remote {
+  margin:0 0 12px;
+  background:var(--studio-ready-fill);
+  color:var(--ink);
+  border:0;
+  border-radius:9px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-empty {
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:linear-gradient(155deg,var(--studio-card-alt),var(--studio-card) 60%);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-empty > .icon {
+  width:58px;
+  height:58px;
+  padding:13px;
+  border-radius:12px;
+  color:var(--ink);
+  background:color-mix(in srgb,var(--studio-blue) 17%,var(--studio-input));
+  opacity:1;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-empty h2 {
+  font-size:24px;
+  font-weight:600;
+  letter-spacing:-.025em;
+  margin:21px 0 8px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-empty p {
+  max-width:430px;
+  margin:0 0 20px;
+}
+
+/* Pickers and the explicit review step remain native modal dialogs. */
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-live dialog {
+  border:1px solid var(--border-strong);
+  border-radius:14px;
+  padding:22px;
+  background:var(--studio-card);
+  color:var(--ink);
+  box-shadow:0 22px 70px #00000050;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-live dialog::backdrop {
+  background:var(--overlay-scrim,#00000090);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-live dialog h2 {
+  font-size:20px;
+  font-weight:600;
+  letter-spacing:-.025em;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-live dialog > header {
+  padding-bottom:14px;
+  border-bottom:1px solid var(--line);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-live dialog > footer {
+  padding-top:14px;
+  border-top:1px solid var(--line);
+  flex-wrap:wrap;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-picker-grid label {
+  padding:7px;
+  border-color:var(--line);
+  border-radius:8px;
+  background:var(--studio-input);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-picker-grid label:has(input:checked) {
+  border-color:transparent;
+  background:var(--studio-selection-fill);
+  color:var(--studio-selection-ink);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-resource-tabs {
+  border:0;
+  box-shadow:none;
+  background:var(--studio-mode-well);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-resource-tabs > .button {
+  border:0;
+  box-shadow:none;
+  background:var(--studio-mode-rest);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-resource-tabs > .button[aria-pressed="true"],
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-resource-tabs > .button[aria-pressed="true"]:hover:not(:disabled) {
+  border:0;
+  box-shadow:none;
+  background:var(--studio-selection-fill);
+  color:var(--studio-selection-ink);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-resource-dialog .studio-resource-profile {
+  background:var(--studio-input);
+  border:1px solid var(--line);
+  border-radius:9px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-resource-card {
+  border-color:var(--line);
+  border-radius:10px;
+  background:var(--studio-card-alt);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-resource-card [data-s-star] {
+  background:var(--studio-input);
+  color:var(--muted);
+  border:0;
+  border-radius:7px;
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-resource-card [data-s-star][aria-pressed="true"] {
+  color:var(--ink);
+  background:color-mix(in srgb,var(--studio-amber) 28%,var(--studio-input));
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-review-dialog dl {
+  padding:14px;
+  border:1px solid var(--line);
+  border-radius:9px;
+  background:var(--studio-input);
+}
+:root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-review-dialog pre {
+  background:var(--studio-input);
+  border:1px solid var(--line);
+  color:var(--ink);
+}
+
+@media (max-width:1100px) {
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-prompts {
+    grid-template-columns:minmax(0,1fr);
+  }
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-submitbar .studio-state {
+    max-width:260px;
+  }
+}
+@media (max-width:760px) {
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .civitai-studio-heading {
+    height:58px;
+    min-height:58px;
+    flex-basis:58px;
+  }
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-topbar {
+    flex-shrink:0;
+  }
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-post-heading > span {
+    display:none;
+  }
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-image-details {
+    padding-inline:13px;
+  }
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-image-authoring {
+    padding:13px 0;
+  }
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-selected-preview {
+    height:80px;
+  }
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-submitbar {
+    flex-wrap:wrap;
+    gap:9px;
+    padding:10px 12px;
+  }
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-submitbar .studio-actions {
+    flex-wrap:wrap;
+    justify-content:flex-end;
+    gap:7px;
+  }
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-submitbar .studio-state {
+    max-width:230px;
+  }
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-live dialog {
+    padding:16px;
+  }
+}
+@media (max-width:480px) {
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-meta-grid {
+    grid-template-columns:minmax(0,1fr);
+    gap:10px;
+  }
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-parameter-grid {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-post-options > div {
+    grid-template-columns:minmax(0,1fr);
+  }
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-article-main .studio-rich-host {
+    padding-inline:17px;
+  }
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-rich-editor {
+    padding:17px 0;
+    font-size:13px;
+  }
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-resource-entry {
+    grid-template-columns:minmax(0,1fr);
+  }
+  :root[data-ui="studio"][data-studio-page="civitai-studio"] .studio-resource-entry > details {
+    margin-left:0;
+  }
+}

@@ -60,7 +60,13 @@ export function createModelsPresentation({ state, icon, escapeHtml }) {
     return `<img class="${detail ? "model-detail-preview" : "asset-image"}" data-m-preview="${esc(item.id)}" data-m-preview-key="${esc(previewKey(item))}" src="${item.hasPreview ? `/api/models/${idPath(item.id)}/preview${item.previewRevision ? "?v=" + idPath(item.previewRevision) : ""}` : esc(item.remotePreview)}" alt="${detail ? esc(item.name) : ""}" loading="${detail ? "eager" : "lazy"}">`;
   }
   function modelTitle(item) {
-    return item.displayName || item.name || item.file;
+    return item.displayName || item.name || item.label || item.file;
+  }
+  function purposeLabel(id, fallback) {
+    const labels = { image: ['Image', '이미지'], video: ['Video', '영상'], music: ['Music', '음악'], voice: ['Voice', '음성'], 'local-ai': ['Local AI', '로컬 AI'], unknown: ['Unclassified', '미분류'], shared: ['Shared components', '공통 구성 요소'] };
+    const value = typeof id === 'object' ? id.id : id;
+    const descriptor = typeof id === 'object' ? id : state.facets?.purposes?.find(item => item.id === value);
+    return labels[value] ? ct(...labels[value]) : descriptor?.translations?.[getLocale()] || fallback || descriptor?.label || value;
   }
   function familyLabel(item) {
     return item.family || "OTHER";
@@ -89,5 +95,5 @@ export function createModelsPresentation({ state, icon, escapeHtml }) {
   function groupLabel(id, fallback) {
     return ["all", "checkpoints", "diffusion", "loras", "other"].includes(id) ? tr(id === "all" ? "allModels" : id) : fallback || id;
   }
-  return { esc, tr, text, locale, ct, button, option, alert, formatBytes, formatDate, facts, idPath, sourceFor, folderFor, itemStatus, previewKey, remotePreviewLabel, isVideo, coverMedia, videoPreview, preview, modelTitle, familyLabel, familyName, cardSubtitle, itemWarning, compactFacts, baseLabel, baseHint, groupLabel };
+  return { esc, tr, text, locale, ct, button, option, alert, formatBytes, formatDate, facts, idPath, sourceFor, folderFor, itemStatus, previewKey, remotePreviewLabel, isVideo, coverMedia, videoPreview, preview, modelTitle, familyLabel, familyName, cardSubtitle, itemWarning, compactFacts, baseLabel, baseHint, groupLabel, purposeLabel };
 }

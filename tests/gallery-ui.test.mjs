@@ -29,6 +29,71 @@ test('Create video hands off an available Gallery image identity and excludes vi
  assert.equal(videos.length,1);assert.ok(f.calls.every(call=>call.method==='GET'),'Preparing a Video draft must not mutate, upload or generate from the Gallery file');
 });
 
+test('Analyze image hands off original registered identity even without generation text and excludes unsupported media',async t=>{
+ const opened=[];
+ const f=await setup(t,{count:6,metadataOverride:{status:'none',positive:'',negative:''},itemOverrides:{1:{mediaType:'video',format:'mp4'},2:{availability:'missing'},3:{mediaType:'audio',format:'wav'},4:{format:'avif'},5:{availability:'unverified'}},callbacks:{openPromptReference:value=>opened.push(value)}});
+ await f.ui.open('image_0',{navigate:false});assert.equal(folderControl(f.root,'analyze-image')?.label,'Analyze image');assert.equal(folderControl(f.root,'prompt'),undefined);
+ f.root.click('analyze-image');await until(()=>opened.length===1);assert.deepEqual(opened,[{assetId:'image_0',name:'fixture-0.png'}]);
+ for(const id of ['image_1','image_2','image_3','image_4','image_5']){await f.ui.open(id,{navigate:false});assert.equal(folderControl(f.root,'analyze-image'),undefined,id);f.root.click('analyze-image');}
+ assert.equal(opened.length,1);assert.ok(f.calls.every(call=>call.method==='GET'),'Gallery does not upload, analyze, mutate or generate on the handoff itself');
+ setLocale('ko');await f.ui.open('image_0',{navigate:false});assert.equal(folderControl(f.root,'analyze-image')?.label,'이미지 분석');assert.doesNotMatch(f.ui.render(),/gallery\.analyzeImage/);
+});
+
+const archivedImageSettings=()=>({recipeId:'flux3-image-klein',prompt:'The complete recorded scene caption.',negativePrompt:'',
+ modelName:'flux3/flux3-image-klein-int8-convrot.safetensors',clipName1:'flux3/qwen3vl_4b_int8_convrot.safetensors',clipName2:'',vaeName:'flux3/flux2-vae.safetensors',width:1280,height:768,
+ generation:{seed:73,steps:16,cfg:1,sampler:'euler',scheduler:'simple'},loras:[],output:{format:'png',quality:95,pngCompression:4,embedWorkflow:true,subfolder:'AWIW/Flux3Klein/2026-10-17'},includeRefiner:false,includeUpscale:false});
+test('saved AWIW image authoring settings have a separate reuse action without changing Edit or Video handoffs',async t=>{
+ const settings=archivedImageSettings(),before=structuredClone(settings),opened=[],edits=[],videos=[];
+ const workflow={nodes:[],extra:{awiw_composer:{version:1,kind:'image',settings}}};
+ const f=await setup(t,{count:1,annotated:true,detailResponses:{image_0:{metadata:{positive:'Locally edited prompt must not replace the executed caption',workflow}}},callbacks:{openImageSettings:value=>opened.push(value),openImage:value=>edits.push(value),openVideo:value=>videos.push(value)}});
+ await f.ui.open('image_0',{navigate:false});assert.equal(folderControl(f.root,'create-image-settings')?.label,'Use generation settings');
+ assert.ok(folderControl(f.root,'edit-image'));assert.ok(folderControl(f.root,'create-video'));
+ f.root.click('create-image-settings');await until(()=>opened.length===1);
+ assert.deepEqual(opened[0],{assetId:'image_0',name:'fixture-0.png',generation:{version:1,kind:'image',settings:before}});
+ opened[0].generation.settings.prompt='A new draft caption';opened[0].generation.settings.generation.seed=999;
+ f.root.click('create-image-settings');await until(()=>opened.length===2);assert.deepEqual(opened[1].generation.settings,before);
+ f.root.click('edit-image');f.root.click('create-video');assert.deepEqual(edits,[{assetId:'image_0',name:'fixture-0.png'}]);assert.deepEqual(videos,edits);
+ assert.deepEqual(settings,before);assert.ok(f.calls.every(call=>call.method==='GET'));
+ setLocale('ko');assert.match(f.ui.render(),/생성 설정 사용/);assert.doesNotMatch(f.ui.render(),/gallery\.useImageSettings/);
+});
+
+test('image settings reuse rejects unknown or malformed authoring records and never infers settings from generic graphs',async t=>{
+ const settings=archivedImageSettings(),record={version:1,kind:'image',settings},opened=[];
+ const records=[{...record,version:2},{...record,kind:'image-edit'},{...record,settings:[]},{...record,settings:{recipeId:'flux3-image-klein'}},
+  {...record,settings:{...settings,generation:{...settings.generation,seed:'73'}}},{...record,settings:{...settings,output:[]}},
+  {...record,settings:{...settings,clipName1:null}},{...record,settings:{...settings,loras:[{name:'broken.safetensors',strengthModel:'one',strengthClip:1}]}}];
+ const details=Object.fromEntries(records.map((entry,index)=>['image_'+index,{metadata:{workflow:{nodes:[],extra:{awiw_composer:entry}}}}]));
+ details.image_8={metadata:{promptGraph:{extra:{awiw_composer:record}},positive:settings.prompt}};
+ details.image_9={metadata:{workflow:{nodes:[],extra:{awiw_composer:record}}}};
+ details.image_10={metadata:{workflow:{nodes:[],extra:{awiw_composer:record}}}};
+ details.image_11={metadata:{positive:settings.prompt,parameters:[{label:'Model',value:settings.modelName}]}};
+ const f=await setup(t,{count:12,detailResponses:details,itemOverrides:{9:{availability:'missing'},10:{mediaType:'video',format:'mp4'}},callbacks:{openImageSettings:value=>opened.push(value)}});
+ for(let index=0;index<12;index++){await f.ui.open('image_'+index,{navigate:false});assert.equal(folderControl(f.root,'create-image-settings'),undefined,'image_'+index);f.root.click('create-image-settings');}
+ assert.deepEqual(opened,[]);assert.ok(f.calls.every(call=>call.method==='GET'));
+});
+
+test('registered music hands off only its asset identity to the music video composer',async t=>{
+ const opened=[];
+ const f=await setup(t,{count:4,itemOverrides:{0:{mediaType:'audio',format:'flac',file:'song.flac'},1:{mediaType:'audio',format:'wav',availability:'missing'},2:{mediaType:'video',format:'mp4'}},callbacks:{openMusicVideo:value=>opened.push(value)}});
+ await f.ui.open('image_0',{navigate:false});assert.equal(folderControl(f.root,'create-music-video')?.label,'Create music video');
+ f.root.click('create-music-video');await until(()=>opened.length===1);
+ assert.deepEqual(opened,[{assetId:'image_0'}],'Actual lyrics, style and duration are resolved by the backend, not copied from the current screen.');
+ for(const id of ['image_1','image_2','image_3']){await f.ui.open(id,{navigate:false});assert.equal(folderControl(f.root,'create-music-video'),undefined);f.root.click('create-music-video');}
+ assert.equal(opened.length,1);assert.ok(f.calls.every(call=>call.method==='GET'));
+ setLocale('ko');await f.ui.open('image_0',{navigate:false});assert.match(f.ui.render(),/뮤직비디오 만들기/);
+});
+
+test('completed music video assets reopen their original music video work without changing existing video actions',async t=>{
+ const opened=[],musicVideo={workId:'music_video_work_1',source:{assetId:'original_song'}};
+ const f=await setup(t,{count:4,itemOverrides:{0:{mediaType:'video',format:'mp4',file:'song-video.mp4'},1:{mediaType:'video',format:'mp4',availability:'missing'},2:{mediaType:'video',format:'mp4'}},detailResponses:{image_0:{musicVideo},image_1:{musicVideo},image_2:{metadata:{musicVideo}}},callbacks:{openMusicVideoWork:id=>opened.push(id),sendVideo(){}}});
+ await f.ui.open('image_0',{navigate:false});assert.equal(folderControl(f.root,'music-video-work')?.label,'Open music video work');
+ assert.ok(folderControl(f.root,'send-video'),'The ordinary existing video action remains available.');
+ f.root.click('music-video-work');await until(()=>opened.length===1);assert.deepEqual(opened,['music_video_work_1']);
+ for(const id of ['image_1','image_2','image_3']){await f.ui.open(id,{navigate:false});assert.equal(folderControl(f.root,'music-video-work'),undefined);f.root.click('music-video-work');}
+ assert.equal(opened.length,1);assert.ok(f.calls.every(call=>call.method==='GET'));
+ setLocale('ko');await f.ui.open('image_0',{navigate:false});assert.match(f.ui.render(),/뮤직비디오 작업 열기/);
+});
+
 test('existing videos send their registered identity to the Video clip bin without sending still images or missing files',async t=>{
  const sent=[];
  const f=await setup(t,{count:3,itemOverrides:{0:{mediaType:'video',format:'webm'},1:{mediaType:'video',format:'webm',availability:'missing'}},callbacks:{sendVideo:value=>sent.push(value)}});
@@ -38,6 +103,50 @@ test('existing videos send their registered identity to the Video clip bin witho
  for(const id of ['image_1','image_2']){await f.ui.open(id,{navigate:false});assert.equal(folderControl(f.root,'send-video'),undefined);f.root.click('send-video');}
  assert.equal(sent.length,1);assert.ok(f.calls.every(call=>call.method==='GET'));
  setLocale('ko');await f.ui.open('image_0',{navigate:false});assert.match(f.ui.render(),/영상 컴포저로 보내기/);
+});
+
+test('retired voice-video integration is absent while ordinary video and transcription actions remain',async t=>{
+ const sent=[],transcribed=[],retired=[];
+ const voiceVideo={version:1,videoAssetId:'image_original_video',audioAssetId:'image_original_voice',settings:{offset:0,volumeDb:0,originalVolumeDb:-12,originalMuted:false}};
+ const f=await setup(t,{count:2,itemOverrides:{0:{mediaType:'audio',format:'wav',file:'voice.wav'},1:{mediaType:'video',format:'mp4',file:'saved-voiced-render.mp4'}},detailResponses:{image_1:{voiceVideo}},callbacks:{openVoice:value=>transcribed.push(value),sendVideo:value=>sent.push(value),openVoiceVideo:value=>retired.push(value)}});
+ await f.ui.open('image_0',{navigate:false});assert.ok(folderControl(f.root,'voice-stt'));
+ assert.equal(folderControl(f.root,'voice-video'),undefined);assert.equal(folderControl(f.root,'voice-video-reuse'),undefined);
+ f.root.click('voice-video');f.root.click('voice-video-reuse');f.root.click('voice-stt');await until(()=>transcribed.length===1);
+ await f.ui.open('image_1',{navigate:false});assert.ok(folderControl(f.root,'send-video'));
+ assert.equal(folderControl(f.root,'voice-video'),undefined);assert.equal(folderControl(f.root,'voice-video-reuse'),undefined);
+ f.root.click('voice-video');f.root.click('voice-video-reuse');f.root.click('send-video');await until(()=>sent.length===1);
+ assert.deepEqual(retired,[]);assert.deepEqual(sent,[{assetId:'image_1',name:'saved-voiced-render.mp4',mediaType:'video'}]);
+ assert.ok(f.calls.every(call=>call.method==='GET'),'removing this integration cannot alter saved files or their metadata');
+});
+
+test('saved video settings open a separate generation recipe without mutating the asset or its source settings',async t=>{
+ const opened=[],settings={preset:'h3-4step',prompt:'A kite crosses the sky',width:832,height:480,seconds:10,loras:[{name:'turbo.safetensors',weight:1}],audio:{enabled:true}};
+ const before=structuredClone(settings),generation={environmentId:'environment-1',promptId:'prompt-2',fileIndex:0,settings};
+ const f=await setup(t,{count:1,itemOverrides:{0:{mediaType:'video',format:'mp4',file:'kite.mp4'}},detailResponses:{image_0:{videoGeneration:generation}},callbacks:{openVideoSettings:value=>opened.push(value),sendVideo(){}}});
+ await f.ui.open('image_0',{navigate:false});
+ assert.equal(folderControl(f.root,'create-video-settings')?.label,'Create with these settings');
+ assert.ok(folderControl(f.root,'send-video'),'The existing clip-bin action stays available');
+ const document=new JSDOM(f.ui.render()).window.document;
+ assert.ok(document.querySelector('.asset-detail-tool-group [data-g-action="create-video-settings"]'),'Reuse belongs to the existing authoring tool group');
+ f.root.click('create-video-settings');await until(()=>opened.length===1);
+ assert.deepEqual(opened[0],{assetId:'image_0',name:'kite.mp4',environmentId:'environment-1',promptId:'prompt-2',fileIndex:0,settings:before});
+ opened[0].settings.prompt='Changed in a new draft';opened[0].settings.loras[0].weight=.25;opened[0].settings.audio.enabled=false;
+ f.root.click('create-video-settings');await until(()=>opened.length===2);
+ assert.deepEqual(opened[1].settings,before,'A draft cannot modify settings kept in the Gallery detail cache');
+ assert.deepEqual(settings,before);assert.ok(f.calls.every(call=>call.method==='GET'),'Reusing settings cannot alter the asset or submit generation');
+ setLocale('ko');assert.match(f.ui.render(),/이 설정으로 새 영상/);assert.doesNotMatch(f.ui.render(),/gallery\.createVideoSettings/);
+});
+
+test('video settings reuse excludes ordinary files, unavailable media, still images and absent settings',async t=>{
+ const opened=[],generation={environmentId:'environment-1',promptId:'prompt-2',fileIndex:0,settings:{preset:'h3-4step',prompt:'A kite'}};
+ const f=await setup(t,{count:7,itemOverrides:{0:{mediaType:'video',format:'mp4'},1:{mediaType:'video',format:'mp4',availability:'missing'},3:{mediaType:'video',format:'mp4'},4:{mediaType:'video',format:'mp4'},5:{mediaType:'video',format:'mp4'},6:{mediaType:'video',format:'mp4'}},detailResponses:{
+  image_1:{videoGeneration:generation},image_2:{videoGeneration:generation},image_3:{videoGeneration:{...generation,settings:null}},image_4:{videoGeneration:{...generation,settings:[]}},image_5:{videoGeneration:{...generation,settings:{}}},image_6:{metadata:{videoGeneration:generation,positive:'Embedded metadata is not verified provenance'}}
+ },callbacks:{openVideoSettings:value=>opened.push(value)}});
+ for(let index=0;index<7;index++){
+  await f.ui.open('image_'+index,{navigate:false});assert.equal(folderControl(f.root,'create-video-settings'),undefined,'image_'+index);
+  f.root.click('create-video-settings');
+ }
+ assert.deepEqual(opened,[]);assert.ok(f.calls.every(call=>call.method==='GET'));
 });
 
 test('metadata workflow action is available only for images with generation data and no embedded graph',async t=>{
@@ -165,7 +274,7 @@ class Surface{
  input(field,value){field.value=value;this.emit('input',field);}
 }
 
-async function setup(t,{count=2,watch=false,respectMediaType=false,itemOverrides={},annotated=false,remoteOnly=false,relations=null,generationReferences,modelDetails={},detailResponses={},modelLinkResponse=null,modelLookupResponse=null,metadataOverride={},callbacks={},holdSources=false,sourceOverride={},searchIndex=null,folders=[],additionalSources=[],issues=[],issueResponse={error:''}}={}){
+async function setup(t,{count=2,watch=false,respectMediaType=false,respectAvailability=false,itemOverrides={},annotated=false,remoteOnly=false,relations=null,generationReferences,modelDetails={},detailResponses={},modelLinkResponse=null,modelLookupResponse=null,metadataOverride={},callbacks={},holdSources=false,sourceOverride={},searchIndex=null,folders=[],additionalSources=[],issues=[],issueResponse={error:''}}={}){
  const keys=['fetch','document','window','navigator','sessionStorage','setTimeout','clearTimeout'],originals=new Map(keys.map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
  const timers=new Map(),calls=[],searches=[],models=[],modelOptions=[],prompts=[],copies=[],changes=[],navigations=[];let nextTimer=0;
  const holds=new Set(holdSources?['/api/gallery/sources']:[]),pending=new Map();
@@ -199,7 +308,7 @@ async function setup(t,{count=2,watch=false,respectMediaType=false,itemOverrides
    return Response.json({updated:body.ids.length});
   }
   if(parsed.pathname==='/api/gallery/images'){
-   const mediaType=parsed.searchParams.get('mediaType'),visible=respectMediaType&&['image','video'].includes(mediaType)?items.filter(item=>(item.mediaType||'image')===mediaType):items;const offset=Number(parsed.searchParams.get('offset')),limit=Math.min(120,Number(parsed.searchParams.get('limit')));return Response.json({items:visible.slice(offset,offset+limit),total:visible.length,folders,favorites:visible.filter(item=>item.favorite).length,searchIndex});
+   const mediaType=parsed.searchParams.get('mediaType'),availability=parsed.searchParams.get('availability'),visible=items.filter(item=>(!respectMediaType||!['image','video','audio'].includes(mediaType)||(item.mediaType||'image')===mediaType)&&(!respectAvailability||!['available','missing'].includes(availability)||item.availability===availability));const offset=Number(parsed.searchParams.get('offset')),limit=Math.min(120,Number(parsed.searchParams.get('limit')));return Response.json({items:visible.slice(offset,offset+limit),total:visible.length,folders,favorites:visible.filter(item=>item.favorite).length,searchIndex});
   }
   const modelId=parsed.pathname.match(/^\/api\/models\/([^/]+)$/)?.[1];
   if(modelId){assert.equal(method,'GET');const model=modelDetails[decodeURIComponent(modelId)];return model===null?Response.json({error:'Model unavailable'},{status:404}):Response.json(model??{id:decodeURIComponent(modelId),name:'Local model title',displayName:'Local model title',metadataSummary:{title:'Local model title',version:'v1'},file:'local-model.safetensors',hasPreview:true,previewRevision:'preview-1',availability:'available'});}
@@ -331,7 +440,7 @@ test('Music preparation banner uses audio counts and clears when the audio stage
 for(const mediaType of ['image','video','audio'])test(`${mediaType} Assets explains the shared folder scan while files are being discovered`,async t=>{
  const progress={...readyMediaProgress(mediaType),status:'running',phase:'discovering',scanScope:'shared',discovered:7,total:null,indexed:0},f=await setup(t,{count:1,callbacks:{mediaType},itemOverrides:{0:{mediaType,format:mediaType==='audio'?'flac':mediaType==='video'?'mp4':'png'}},sourceOverride:{status:'scanning',progress,sharedProgress:progress}});await tick();
  assert.match(f.root.html,/7 found/);assert.match(f.root.html,/aria-label="Discovering files"/);assert.match(f.root.html,/Folder discovery and indexing are shared by Images, Videos and Music/);assert.match(f.root.html,/These scan counts cover all media in the folder/);
- setLocale('ko');assert.match(f.ui.render(),/폴더 탐색과 파일 색인은 이미지, 비디오, 음악이 공유합니다/);assert.doesNotMatch(f.ui.render(),/gallery\.shared/);
+ setLocale('ko');assert.match(f.ui.render(),/폴더 탐색과 파일 색인은 이미지, 영상, 음악이 공유합니다/);assert.doesNotMatch(f.ui.render(),/gallery\.shared/);
 });
 
 test('dedicated media preparation results keep their source filter and exclude other media issues',async t=>{
@@ -556,6 +665,38 @@ test('Gallery refreshes presence filter preparation until classification is read
  assert.equal(f.calls.filter(call=>call.path==='/api/gallery/images').at(-1).query.get('metadata'),'unknown');
  assert.match(f.root.html,/Search ready/);assert.doesNotMatch(f.root.html,/Preparing metadata and workflow filters/);
  assert.equal([...f.timers.values()].filter(timer=>timer.ms===1000).length,0);
+});
+
+for(const [mediaType,format] of [['image','png'],['video','mp4'],['audio','flac']])test(`${mediaType} file status stays in advanced Filters and survives search, paging, folder and selection changes`,async t=>{
+ const itemOverrides=Object.fromEntries(Array.from({length:130},(_,index)=>[index,{mediaType,format,file:`fixture-${index}.${format}`,availability:index<60?'available':'missing'}]));
+ const f=await setup(t,{count:130,respectMediaType:true,respectAvailability:true,itemOverrides,callbacks:{mediaType}});
+ let dom=new JSDOM(f.ui.render()),doc=dom.window.document;
+ assert.equal(doc.querySelector('[data-g-action="filters"]').hidden,false,'All three media libraries share the Filters toggle');
+ assert.equal(doc.querySelector('[data-g-select="availability"]'),null,'No extra dropdown is added to the one-line toolbar');dom.window.close();
+ f.root.click('selection-mode');f.root.click('inspect','image_0');assert.match(f.root.html,/1 selected/);
+ f.root.click('filters');
+ dom=new JSDOM(f.ui.render());doc=dom.window.document;
+ const field=doc.querySelector('#gallery-advanced-filters [data-g-select="availability"]');assert.ok(field);
+ assert.deepEqual([...field.options].map(option=>option.value),['','available','missing']);
+ assert.equal(doc.querySelector('.asset-browse-controls [data-g-select="availability"]'),null);
+ if(mediaType==='audio')assert.equal(doc.querySelector('[data-g-select="minWidth"],[data-g-select="workflow"]'),null,'Music only gains its relevant file status filter');
+ dom.window.close();
+ f.root.emit('change',{dataset:{gSelect:'availability'},value:'missing',hasAttribute:()=>false});
+ await until(()=>f.root.html.includes('data-g-card="image_60"')&&!f.root.html.includes('data-g-card="image_0"'));
+ assert.match(f.root.html,/0 selected/);assert.match(f.ui.render(),/data-g-filter-count[^>]*>1<\/span>/);
+ assert.equal((f.root.html.match(/data-g-card=/g)||[]).length,60);
+ f.root.click('select-loaded');assert.equal(folderControl(f.root,'batch-remove-records')?.disabled,false);
+ f.root.click('more');await until(()=>(f.root.html.match(/data-g-card=/g)||[]).length===70);
+ f.root.emit('change',{dataset:{gSelect:'sort'},value:'name',hasAttribute:()=>false});await tick();
+ f.root.emit('change',{dataset:{gSelect:'format'},value:format,hasAttribute:()=>false});await tick();
+ f.root.click('folder',JSON.stringify(['source','album']));await tick();
+ f.root.input({dataset:{},hasAttribute:name=>name==='data-g-search',closest:()=>null},'fixture');await f.timer(220);
+ const query=f.calls.filter(call=>call.path==='/api/gallery/images').at(-1).query;
+ for(const [key,value] of Object.entries({availability:'missing',mediaType,sourceId:'source',folder:'album',q:'fixture',sort:'name',format}))assert.equal(query.get(key),value,key);
+ setLocale('ko');assert.match(f.ui.render(),/파일 상태/);assert.doesNotMatch(f.ui.render(),/gallery\.fileStatus/);
+ f.root.click('clear-filters');await tick();const cleared=f.calls.filter(call=>call.path==='/api/gallery/images').at(-1).query;
+ assert.equal(cleared.has('availability'),false);assert.equal(cleared.get('sort'),'name');assert.equal(cleared.get('format'),format);assert.equal(cleared.get('folder'),'album');assert.equal(cleared.get('q'),'fixture');
+ assert.ok(f.calls.every(call=>call.method==='GET'),'Filter and selection verification never changes an asset record');
 });
 
 test('Gallery exposes bulk file actions beside existing selection and only registered folder drop targets',async t=>{
@@ -1067,7 +1208,7 @@ test('Gallery video detail and full preview have explicit controls and exclude i
  assert.match(preview,/gallery-video-full/);assert.match(preview,/<video[^>]*controls/);assert.doesNotMatch(preview,/data-g-action="zoom"|<img[^>]+src="[^"]+\/file"|autoplay/);
  assert.match(preview,/data-g-download-video href="\/api\/gallery\/images\/image_0\/file" download="clip.webm"/);
  assert.equal((f.root.html.match(/data-g-download-video/g)||[]).length,2,'Detail and full preview each expose the same original download');
- setLocale('ko');f.root.innerHTML=f.ui.render();assert.match(f.root.html,/동영상 재생/);assert.match(f.root.html,/코덱/);assert.doesNotMatch(f.root.html,/gallery\./);
+ setLocale('ko');f.root.innerHTML=f.ui.render();assert.match(f.root.html,/영상 재생/);assert.match(f.root.html,/코덱/);assert.doesNotMatch(f.root.html,/gallery\./);
  assert.equal((f.root.html.match(/>영상 원본 저장<\/a>/g)||[]).length,2);
 });
 

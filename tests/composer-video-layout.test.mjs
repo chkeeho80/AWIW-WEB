@@ -16,20 +16,20 @@ const markup=({audioEnabled=true,loras=''}={})=>videoGenerationView({
   tr:key=>key,esc,button:(action,label)=>`<button type="button" data-cv-action="${action}">${label}</button>`,number:()=>'',check:()=>'',choices:()=>'',
 });
 
-test('inline LoRA stays in the model block with a compact side weight and per-item expert controls',t=>{
+test('inline LoRA stays in the material stack and disabled form with per-item controls',t=>{
   const loras='<section class="cv-section cv-loras"><div class="cv-section-heading"><h2>LoRAs <small>1</small></h2><div class="cv-actions"><button class="composer-icon-button">+</button></div></div><div class="cv-lora-list"><div class="cv-lora"><div class="cv-lora-identity"><span class="cv-lora-thumb">LoRA</span><span class="cv-lora-name"><strong>Saved motion</strong><small>motion.safetensors</small></span></div><div class="cv-lora-weight"><label class="field"><span>Weight</span><input type="number" value="0.6"></label></div><button class="composer-icon-button cv-lora-advanced">Advanced</button><button class="composer-icon-button cv-remove-lora">Remove</button><div class="cv-lora-triggers"><span>Triggers</span><div class="cv-trigger-chips"><button class="cv-trigger">+ Ocean motion</button></div></div></div></div></section>';
   const f=generationFixture(t,{loras}),section=f.find('.cv-loras'),row=f.find('.cv-lora'),weight=f.find('.cv-lora-weight input');
-  assert.equal(section.parentElement,f.find('.cv-generation-model'));assert.equal(f.find('.cv-settings-drawer').contains(section),false);assert.equal(f.find('[data-cv-detail=loras]'),null);
-  assert.equal(f.style(row).gridTemplateColumns,'minmax(0,1fr) 64px 28px 28px');assert.equal(f.style(row).minWidth,'0px');assert.equal(f.style(weight).width,'64px');assert.equal(f.style(weight).height,'30px');assert.equal(f.style(weight).textAlign,'center');
+  assert.equal(section.parentElement,f.find('.video-materials-column'));assert.equal(section.closest('fieldset'),f.find('.cv-fields'));assert.equal(weight.form,f.find('.cv-form'));assert.equal(f.find('.cv-settings-drawer').contains(section),false);assert.equal(f.find('[data-cv-detail=loras]'),null);
+  assert.equal(f.style(row).gridTemplateColumns,'minmax(0,1fr) 64px 28px 28px');assert.equal(f.style(row).minWidth,'0px');assert.equal(f.style(weight).width,'64px');assert.equal(f.style(weight).height,'34px');assert.equal(f.style(weight).textAlign,'center');
   assert.equal(f.style(f.find('.cv-lora-advanced')).width,'28px');assert.equal(f.style(f.find('.cv-remove-lora')).height,'28px');assert.equal(f.style(f.find('.cv-lora-triggers')).gridColumn,'1/-1');assert.equal(f.style(f.find('.cv-trigger-chips')).flexWrap,'wrap');
   assert.equal(f.style(f.find('.cv-lora-list')).maxHeight,'300px');assert.equal(f.style(f.find('.cv-lora-list')).overflow,'auto');
-  assert.equal(f.style(f.find('.cv-generation-model')).borderBottomWidth,'0px');assert.equal(f.style(f.find('.cv-generation-prompt')).borderTopWidth,'1px');
+  f.find('.cv-fields').disabled=true;assert.equal(weight.matches(':disabled'),true);
 });
 
 function generationFixture(t,options={}) {
-  const dom=new JSDOM(`<main class="creation-workbench cv-workspace"><form class="cv-form">${markup(options)}</form></main>`,{url:'http://localhost'}),original={};
+  const dom=new JSDOM(`<html data-ui="studio" data-studio-page="video"><main class="creation-workbench cv-workspace video-studio"><form class="cv-form">${markup(options)}</form></main></html>`,{url:'http://localhost'}),original={};
   for(const key of ['document','AbortController']){original[key]=Object.getOwnPropertyDescriptor(globalThis,key);Object.defineProperty(globalThis,key,{configurable:true,value:dom.window[key]});}
-  for(const file of ['composer-video.css','video-ideas.css','composer-video-prompt.css','composer-video-ai.css','composer-video-workbench.css']) {
+  for(const file of ['composer-video.css','video-ideas.css','composer-video-prompt.css','composer-video-ai.css','composer-video-workbench.css','studio-video.css']) {
     const style=dom.window.document.createElement('style');
     // Container/starting-style rules concern animation and candidate cards. Resolve the border
     // color token because JSDOM cannot parse custom properties inside border shorthands.
@@ -45,6 +45,22 @@ function generationFixture(t,options={}) {
 }
 
 async function settled(check){for(let index=0;index<100;index++){if(check())return;await pause(5);}assert.fail('Disclosure UI did not settle');}
+
+test('the stacked video inspector can grow with its form instead of spilling over the following result',()=>{
+  const dom=new JSDOM('<html data-ui="studio" data-studio-page="video"><main class="creation-workbench video-studio"><div class="cv-editing-grid"><section class="cv-inspector"></section><section class="cv-results"></section></div></main></html>');
+  try {
+    const {document}=dom.window,style=document.createElement('style');
+    style.textContent=readFileSync(new URL('../src/composer-video-workbench.css',import.meta.url),'utf8');document.head.append(style);
+    const studio=document.createElement('style');studio.textContent=readFileSync(new URL('../src/studio-video.css',import.meta.url),'utf8');document.head.append(studio);
+    // JSDOM does not evaluate viewport media queries. Apply the exact authored
+    // narrow-width rules to test their cascade against the workbench base.
+    const narrow=[...studio.sheet.cssRules].find(rule=>rule.conditionText==='(max-width:999px)');assert.ok(narrow);
+    const active=document.createElement('style');active.textContent=[...narrow.cssRules].map(rule=>rule.cssText).join('\n');document.head.append(active);
+    const inspector=dom.window.getComputedStyle(document.querySelector('.cv-inspector'));
+    assert.equal(inspector.maxHeight,'none');assert.equal(inspector.overflow,'visible');assert.equal(inspector.flex,'0 0 auto');
+    assert.equal(dom.window.getComputedStyle(document.querySelector('.cv-editing-grid')).display,'flex');
+  } finally { dom.window.close(); }
+});
 
 test('video grid defines its tracks where splitter widths are applied, including collapsed rails',()=>{
   const css=readFileSync(new URL('../src/composer-video-workbench.css',import.meta.url),'utf8');
@@ -80,12 +96,12 @@ test('scene assistance has one disclosure and one full-width planning surface be
   assert.equal(f.root.querySelectorAll('details[data-cvi-panel],details[data-cvp-panel]').length,0);
   const summary=panel.querySelector(':scope > summary'),style=f.style(summary),body=summary.nextElementSibling;
   assert.equal(panel.tagName,'DETAILS');assert.equal(panel.open,false);assert.equal(f.style(body).display,'none');
-  assert.equal(style.display,'flex');assert.equal(style.minHeight,'36px');assert.equal(style.color,'var(--ink)');
-  assert.equal(style.borderTopWidth,'1px');assert.equal(style.borderTopStyle,'solid');assert.equal(style.cursor,'pointer');
+  assert.equal(style.display,'flex');assert.equal(style.minHeight,'36px');assert.equal(style.color,'var(--studio-ai-ink)');
+  assert.equal(style.borderRadius,'7px');assert.equal(style.cursor,'pointer');
   summary.click();await settled(()=>panel.open&&f.calls.length===1&&!f.find('[data-cvi-action=refresh]').disabled);
   assert.equal(f.style(body).display,'grid');assert.equal(f.style(body).minWidth,'0px');
   assert.equal(ideas.hidden,false);assert.equal(f.find('[data-cvi-revision]').hidden,true);
-  assert.ok(f.calls.every(call=>call.method==='GET'));assert.equal(f.style(f.find('.cv-generation-prompt')).gridColumn,'1/-1');
+  assert.ok(f.calls.every(call=>call.method==='GET'));assert.equal(f.find('.cv-generation-prompt').parentElement,f.find('.video-direction-column'));assert.equal(prompt.form,f.find('.cv-form'));
 });
 
 test('disclosure and context updates preserve the mounted idea draft and focused input caret',async t=>{
@@ -101,12 +117,11 @@ test('disclosure and context updates preserve the mounted idea draft and focused
   assert.equal(f.calls.length,1);
 });
 
-test('Audio is one flat section with the toggle, state and optional VAE grouped together',t=>{
+test('Audio stays in the direction stack with the toggle, state and optional VAE grouped together',t=>{
   for(const audioEnabled of [false,true]) {
     const f=generationFixture(t,{audioEnabled}),section=f.find('.cv-generation-audio'),controls=f.find('[data-cv-audio]'),header=controls.querySelector('.cv-section-heading'),toggle=f.find('[data-cv-field=generateAudio]'),badge=f.find('[data-cv-audio-mode]'),vae=f.find('[data-cv-field="models.audioVae"]');
-    assert.equal(section.parentElement,f.find('.cv-fields'));assert.equal(section.contains(controls),true);assert.equal(section.contains(badge),true);assert.equal(header.contains(toggle),true);assert.equal(badge.parentElement,header);assert.equal(toggle.checked,audioEnabled);
-    assert.equal(f.style(section).gridColumn,'1/-1');assert.equal(f.style(section).backgroundColor,'rgba(0, 0, 0, 0)');assert.equal(f.style(section).borderRadius,'0px');
-    assert.equal(f.style(header).justifyContent,'flex-start');assert.equal(f.style(header).gap,'8px 12px');assert.equal(f.style(badge).flex,'0 0 auto');assert.equal(f.style(toggle.closest('label')).minHeight,'30px');
+    assert.equal(section.parentElement,f.find('.video-direction-column'));assert.equal(section.closest('fieldset'),f.find('.cv-fields'));assert.equal(section.contains(controls),true);assert.equal(section.contains(badge),true);assert.equal(header.contains(toggle),true);assert.equal(badge.parentElement,header);assert.equal(toggle.checked,audioEnabled);assert.equal(toggle.form,f.find('.cv-form'));
+    f.find('.cv-fields').disabled=true;assert.equal(toggle.matches(':disabled'),true);
     assert.equal(Boolean(vae),audioEnabled);if(vae){assert.equal(controls.contains(vae),true);assert.ok(header.compareDocumentPosition(vae)&f.dom.window.Node.DOCUMENT_POSITION_FOLLOWING);}
     assert.equal(f.style(controls.querySelector('.cv-audio-description')).display,audioEnabled?'block':'none');assert.equal(f.calls.length,0);
   }

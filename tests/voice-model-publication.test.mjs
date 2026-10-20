@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { createApp } from '../server.mjs';
+import { createComfyModelHub } from '../backend/comfy-model-hub.mjs';
+
+test('Voice publication registers one package root and separates package browsing from raw file identities', async t => {
+  const temporary = await fs.realpath(tmpdir());
+  const root = await fs.mkdtemp(path.join(temporary, 'awiw-voice-publication-'));
+  let published;
+  const app = await createApp({ appRoot: root, dataDir: path.join(root, 'data'), serviceFactories: {
+    modelHub: options => { published = options.onFilesPublished; return createComfyModelHub(options); },
+  } });
+  t.after(async () => {
+    await app.close();
+    const relative = path.relative(temporary, path.resolve(root));
+    assert.ok(relative && !path.isAbsolute(relative) && !relative.startsWith('..') && path.basename(root).startsWith('awiw-voice-publication-'));
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const packagePath = path.join(root, 'models', 'tts', 'Qwen3-TTS-12Hz-0.6B-CustomVoice');
+  const tokenizer = path.join(packagePath, 'speech_tokenizer', 'model.safetensors');
+  const main = path.join(packagePath, 'model.safetensors');
+  await fs.mkdir(path.dirname(tokenizer), { recursive: true });
+  await fs.writeFile(tokenizer, Buffer.alloc(128, 7));
+  assert.deepEqual(await published({ files: [{ path: tokenizer, role: 'tts', bundleId: 'qwen3-tts-0.6b-custom-voice' }] }), { warnings: [] });
+  assert.deepEqual(app.library.listSources().map(source => source.path), [packagePath]);
+  const original = app.library.listModels().items[0];
+  await fs.writeFile(main, Buffer.alloc(128, 8));
+  assert.deepEqual(await published({ files: [{ path: main, role: 'tts', bundleId: 'qwen3-tts-0.6b-custom-voice' }] }), { warnings: [] });
+  assert.equal(app.library.listSources().length, 1);
+  assert.equal(app.library.getModel(original.id).path, tokenizer);
+  assert.equal(app.library.listModels({ domain: 'visual', scope: 'all' }).total, 0);
+  assert.equal(app.library.listModels({ domain: 'voice' }).total, 2);
+  assert.equal(app.library.listModels().total, 2, 'machine/file lookup remains complete');
+
+  const ordinary = path.join(root, 'loras', 'ordinary.pt');
+  await fs.mkdir(path.dirname(ordinary), { recursive: true });
+  await fs.writeFile(ordinary, Buffer.alloc(128, 9));
+  await published({ files: [{ path: ordinary, role: 'loras' }] });
+  assert.equal(app.library.listModels({ domain: 'visual', scope: 'all' }).items[0].file, 'ordinary.pt');
+
+  await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  const get = async route => { const response = await fetch(base + route); return { response, data: await response.json() }; };
+  const page = await get('/api/models?domain=visual&scope=all&view=summary');
+  assert.equal(page.response.status, 200);
+  assert.equal(page.data.total, 1);
+  assert.equal(page.data.facets.total, 1);
+  assert.equal(page.data.items[0].file, 'ordinary.pt');
+  const sources = await get('/api/model-sources?domain=visual&scope=all');
+  assert.ok(sources.data.items.every(source => source.path !== packagePath));
+  const voice = await get('/api/models/voice');
+  assert.equal(voice.response.status, 200);
+  assert.equal(voice.data.total, 1);
+  const item = voice.data.items[0];
+  assert.equal(item.modelId, 'qwen3-tts-0.6b-custom-voice');
+  assert.equal(item.bundleId, 'qwen3-tts-0.6b-custom-voice');
+  assert.equal(item.path, packagePath);
+  assert.equal(item.ready, false, 'partial files must not claim a runnable package');
+  assert.ok(item.files.some(file => file.path === 'speech_tokenizer/model.safetensors' && file.role === 'tokenizer' && file.present));
+  assert.ok(item.files.some(file => file.path === 'model.safetensors' && file.role === 'model' && file.present));
+  assert.ok(item.files.some(file => !file.present), 'missing package requirements remain visible');
+  const raw = await get('/api/models/' + encodeURIComponent(original.id));
+  assert.equal(raw.response.status, 200);
+  assert.equal(raw.data.path, tokenizer);
+  assert.equal((await get('/api/models?domain=invalid')).response.status, 400);
+
+  const common = await get('/api/model-assets?scope=models&view=summary');
+  assert.equal(common.response.status, 200);
+  assert.equal(common.data.total, 2, 'one ordinary file and one model package share one browser');
+  assert.equal(common.data.facets.purposes.find(purpose => purpose.id === 'voice').count, 1);
+  const packagePage = await get('/api/model-assets?scope=models&purpose=voice&view=summary');
+  assert.equal(packagePage.data.total, 1);
+  assert.equal(packagePage.data.items[0].entryType, 'package');
+  assert.equal(packagePage.data.items[0].capabilities.fileActions, false);
+  assert.equal(packagePage.data.items[0].package.modelId, 'qwen3-tts-0.6b-custom-voice');
+  const packageRead = await get('/api/model-assets/' + encodeURIComponent(packagePage.data.items[0].id));
+  assert.equal(packageRead.response.status, 200);
+  assert.equal(packageRead.data.entryType, 'package');
+  const oldLink = await get('/api/model-assets/' + encodeURIComponent(original.id));
+  assert.equal(oldLink.response.status, 200);
+  assert.equal(oldLink.data.id, original.id, 'old file routes retain their original identity');
+  assert.equal(oldLink.data.entryType, 'package');
+  assert.equal(oldLink.data.capabilities.fileActions, false);
+  const commonSources = await get('/api/model-assets/sources?scope=models&purpose=voice');
+  assert.equal(commonSources.response.status, 200);
+  assert.equal(commonSources.data.items.find(source => source.path === packagePath).modelCount, 1);
+});

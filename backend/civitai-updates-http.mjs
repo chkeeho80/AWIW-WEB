@@ -13,7 +13,7 @@ export function createUpdatesHttpHandler(operations) {
     if (method === 'POST' && path === UPDATES_ROOT + '/refresh') return { data: await operations.refreshUpdates(body, options) };
     const media = /^\/api\/civitai\/updates\/media\/([a-f\d]{64})$/.exec(path);
     if (get && media) return { file: await operations.openMedia({ mediaId: media[1] }, options) };
-    const item = /^\/api\/civitai\/updates\/(changelog|announcement|justmaier)\/([1-9]\d*)(\/refresh)?$/.exec(path);
+    const item = /^\/api\/civitai\/updates\/(changelog|announcement|justmaier|civitaiofficial)\/([1-9]\d*)(\/refresh)?$/.exec(path);
     if (item && (get && !item[3] || method === 'POST' && item[3])) return { data: await operations[item[3] ? 'refreshUpdate' : 'getUpdate']({ source: item[1], id: Number(item[2]) }, options) };
     throw fail(404, 'The Updates action does not exist.');
   };

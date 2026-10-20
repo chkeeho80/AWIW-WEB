@@ -102,3 +102,42 @@ test('an already aborted owner cannot attach live handlers to a region', t => {
   assert.equal(controller.isCollapsed(), false);
   assert.equal(region.layout.style.getPropertyValue('--comfy-region-size'), '');
 });
+
+test('header collapse and named rail restore transfer focus while retaining body nodes, scroll and resized width', t => {
+  const f = fixture(t), controller = f.create(); t.after(() => controller.dispose());
+  const region = f.paint(controller); controller.mount(region.root);
+  const header = region.panel.querySelector('.panel-header-toggle'), rail = region.panel.querySelector('.panel-resize-gap'), restore = rail.querySelector('[data-comfy-region-toggle]');
+  const content = region.panel.querySelector('.comfy-region-content'), input = content.querySelector('input'), video = region.root.querySelector('video');
+  assert.equal(header.closest('.comfy-region-heading')?.tagName, 'HEADER');
+  assert.equal(header.querySelector('img').getAttribute('src'), '/public/icons/chevron-left.svg');
+  assert.equal(rail.querySelectorAll('[data-comfy-region-resize]').length, 1);
+  assert.equal(region.handle.getAttribute('role'), 'separator');
+  assert.equal(restore.hidden, true);
+  assert.equal(rail.querySelector('.comfy-region-label').hidden, true);
+  assert.equal(region.handle.hidden, false);
+  content.scrollTop = 117; input.value = 'Keep the edited query';
+  f.press(region.handle); region.handle.focus();
+  controller.setCollapsed(true);
+  assert.equal(f.dom.window.document.activeElement, restore, 'A focused splitter must not stay inside the hidden resize gap.');
+  assert.equal(restore.hidden, false); assert.equal(region.handle.hidden, true);
+  assert.equal(rail.querySelector('.comfy-region-label').hidden, false);
+  f.press(region.handle); assert.equal(region.layout.style.getPropertyValue('--comfy-region-size'), '336px');
+  restore.click();
+  assert.equal(f.dom.window.document.activeElement, header);
+  assert.equal(region.panel.querySelector('.comfy-region-content'), content); assert.equal(content.scrollTop, 117);
+  assert.equal(content.querySelector('input'), input); assert.equal(input.value, 'Keep the edited query');
+  assert.equal(region.root.querySelector('video'), video); assert.equal(region.layout.style.getPropertyValue('--comfy-region-size'), '336px');
+  header.focus(); header.click(); assert.equal(f.dom.window.document.activeElement, restore);
+});
+
+test('a custom body toolbar uses the same header control without adding a duplicate default heading', t => {
+  const f = fixture(t), controller = f.create(); t.after(() => controller.dispose());
+  const root = f.dom.window.document.querySelector('#first');
+  root.innerHTML = `<div ${controller.layoutAttributes()}>${controller.render({ id: 'catalog-body', heading: false, content: `<form class="custom-toolbar"><input value="Existing filter">${controller.headerToggle({ id: 'catalog-body', attributes: 'data-owner-close' })}</form><div class="existing-content">Saved results</div>` })}<section>Detail</section></div>`;
+  controller.mount(root);
+  const header = root.querySelector('.custom-toolbar .panel-header-toggle'), body = root.querySelector('.existing-content'), restore = root.querySelector('.comfy-region-rail [data-comfy-region-toggle]');
+  assert.equal(root.querySelector('.comfy-region-heading'), null); assert.equal(root.querySelectorAll('.panel-header-toggle').length, 1);
+  assert.equal(header.type, 'button'); assert.ok(header.hasAttribute('data-owner-close'));
+  header.focus(); header.click(); assert.equal(controller.isCollapsed(), true); assert.equal(f.dom.window.document.activeElement, restore);
+  restore.click(); assert.equal(controller.isCollapsed(), false); assert.equal(f.dom.window.document.activeElement, header); assert.equal(root.querySelector('.existing-content'), body);
+});

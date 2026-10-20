@@ -31,10 +31,11 @@ export function createVideoAIAssistant({ fetcher, storage, escapeHtml, getContex
     const value = context(), duration = Number(value.durationSeconds);
     panel.querySelector('[data-cvai-title]').textContent = tr('title');
     const label = panel.querySelector('[data-cvai-context]');
-    const first = value.mode === 'image' ? value.sourceName || tr('noImage') : tr('textVideo');
+    const first = value.mode === 'reference' ? tr('referenceVideo', { count: Array.isArray(value.referenceSourceIds) ? value.referenceSourceIds.length : 0 }) : value.mode === 'image' ? value.sourceName || tr('noImage') : tr('textVideo');
     const source=value.lastSourceId?[first,value.lastSourceName||tr('endingFrame')].join(' → '):first;
     label.textContent = [source, ...(Number.isFinite(duration) && duration > 0 ? [tr('duration', { seconds: Number(duration.toFixed(2)) })] : []), tr(value.includeAudio === true ? 'audioOn' : 'audioOff')].join(' · ');
     label.title = label.textContent;
+    if (value.mode === 'reference' && Array.isArray(value.referenceNames)) label.title += ' · ' + value.referenceNames.map((name, index) => `<Picture ${index + 1}> ${name}`).join(' · ');
     const status = panel.querySelector('[data-cvai-busy]'), running = busyMode();
     status.hidden = !running; status.textContent = running ? tr(running === 'ideas' ? 'planning' : 'recovering') : '';
     const heading = panel.querySelector('[data-cvai-recovery-title]'); if (heading) heading.textContent = tr('recovery');
@@ -60,5 +61,5 @@ export function createVideoAIAssistant({ fetcher, storage, escapeHtml, getContex
   function unmount() {
     controller?.abort(); controller = undefined; ideas.unmount(); recovery?.unmount(); host = undefined; opened = false; syncing = false;
   }
-  return { mount, unmount, sync, busy, busyMode };
+  return { mount, unmount, sync, busy, busyMode, refresh:()=>ideas.refresh() };
 }

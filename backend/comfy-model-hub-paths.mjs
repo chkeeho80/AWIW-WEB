@@ -3,12 +3,21 @@ import {lstat,readFile,readdir,realpath} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import path from 'node:path';
 import {parseComfyArguments} from './comfy-runtime.mjs';
-import {inspectDownloadDirectory,pathKey,validateDownloadPath} from './download-routing.mjs';
+import {inspectDownloadDirectory,pathKey,validateDownloadPath,safeDownloadFilename} from './download-routing.mjs';
 
 const fail=(message)=>Object.assign(new Error(message),{statusCode:409,code:'model-paths-unavailable'});
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const aliases={clip:'text_encoders',unet:'diffusion_models'};
-const roles=['checkpoints','diffusion_models','text_encoders','vae','vae_approx','model_patches','loras','upscale_models','latent_upscale_models','clip_vision','controlnet','embeddings','ipadapter','ip_adapter','adapters','t2i_adapter'];
+const roles=['checkpoints','diffusion_models','text_encoders','vae','vae_approx','model_patches','loras','upscale_models','latent_upscale_models','clip_vision','controlnet','embeddings','ipadapter','ip_adapter','adapters','t2i_adapter','tts','asr'];
+// Some native engines load a complete named snapshot, rather than independent
+// weights anywhere under a model category. Only the curated catalog owns layout.
+export function hubComponentDirectory(root,component){
+  if(component.directory===undefined)return root;
+  if(typeof component.directory!=='string'||!component.directory||component.directory.length>600||component.directory.includes('\\'))throw fail('The catalog model directory is invalid.');
+  const parts=component.directory.split('/');
+  for(const part of parts)if(!part||part==='.'||part==='..')throw fail('The catalog model directory is invalid.');else safeDownloadFilename(part);
+  return validateDownloadPath(path.join(root,...parts));
+}
 async function text(file,optional=false,signal){signal?.throwIfAborted();try{const info=await lstat(file);signal?.throwIfAborted();if(!info.isFile()||info.isSymbolicLink()||info.size>1024*1024)throw fail('A model path configuration is not a regular, bounded file: '+file);return await readFile(file,{encoding:'utf8',signal});}catch(error){signal?.throwIfAborted();if(optional&&error.code==='ENOENT')return null;throw error;}}
 function scalar(raw){
   const value=raw.trim();if(value.startsWith('"')){try{const parsed=JSON.parse(value);if(typeof parsed!=='string')throw new Error();return parsed;}catch{throw fail('A model path YAML uses unsupported quoted syntax.');}}
@@ -54,6 +63,10 @@ export async function resolveHubModelPaths({environment,launchConfig={},launchCo
     // Prefer the canonical folder for new files; legacy aliases remain searchable.
     children.sort((a,b)=>Number(b===role)-Number(a===role));for(const child of children)add(role,path.join(models,child),'ComfyUI · '+child);
   }
+  // AWIW Radio's shipped model_roots contract always searches models_dir/tts,
+  // including when no optional speech nodes have been installed yet.
+  add('tts',path.join(models,'tts'),'AWIW Voice · tts');
+  add('asr',path.join(models,'asr'),'AWIW Voice · asr');
   const configFiles=[path.join(root,'extra_model_paths.yaml'),...(launchConfig.extraModelPathsConfigs||[])],evidence=[];
   for(const [index,file]of [...new Set(configFiles)].entries()){
     signal?.throwIfAborted();const configPath=validateDownloadPath(file),source=await text(configPath,index===0,signal);if(source==null)continue;evidence.push([configPath,digest(source)]);

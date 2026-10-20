@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-ui="studio">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f5f6f4" />
+    <meta name="theme-color" content="#f5f5f7" />
     <script src="/src/theme-init.js"></script>
-    <title>Assets · AWIW</title>
+    <title data-i18n="shell.documentTitle">Assets · AWIW</title>
     <link rel="icon" type="image/png" href="/public/brand/awiw-favicon.png" />
     <link rel="icon" type="image/png" href="/public/brand/awiw-favicon-light.png" media="(prefers-color-scheme: dark)" />
     <link rel="stylesheet" href="/src/styles.css" />
@@ -16,14 +16,18 @@
     <link rel="stylesheet" href="/src/composer-image.css" />
     <link rel="stylesheet" href="/src/image-remix.css" />
     <link rel="stylesheet" href="/src/composer-video.css" />
+    <link rel="stylesheet" href="/src/composer-video-guidance.css" />
       <link rel="stylesheet" href="/src/video-ideas.css" />
     <link rel="stylesheet" href="/src/composer-video-upscale.css" />
     <link rel="stylesheet" href="/src/composer-music.css" />
+    <link rel="stylesheet" href="/src/composer-music-video.css" />
     <link rel="stylesheet" href="/src/composer-radio.css" />
+    <link rel="stylesheet" href="/src/composer-voice.css" />
     <link rel="stylesheet" href="/src/composer-video-assets.css" />
     <link rel="stylesheet" href="/src/composer-video-audio.css" />
     <link rel="stylesheet" href="/src/composer-video-workbench.css" />
     <link rel="stylesheet" href="/src/image-editor.css" />
+    <link rel="stylesheet" href="/src/image-postprocessing.css" />
     <link rel="stylesheet" href="/src/image-edit-source-picker.css" />
     <link rel="stylesheet" href="/src/composer-lora-picker.css" />
     <link rel="stylesheet" href="/src/prompt-ai.css" />
@@ -69,6 +73,37 @@
     <link rel="stylesheet" href="/src/civitai-workbench.css" />
     <link rel="stylesheet" href="/src/settings-workbench.css" />
     <link rel="stylesheet" href="/src/notifications.css" />
+    <link rel="stylesheet" href="/src/studio.css" />
+    <link rel="stylesheet" href="/src/studio-image.css" />
+    <link rel="stylesheet" href="/src/studio-video.css" />
+    <link rel="stylesheet" href="/src/studio-assets.css" />
+    <link rel="stylesheet" href="/src/studio-gallery.css" />
+    <link rel="stylesheet" href="/src/studio-components.css" />
+    <link rel="stylesheet" href="/src/studio-prompts.css" />
+    <link rel="stylesheet" href="/src/studio-prompt-composer.css" />
+    <link rel="stylesheet" href="/src/studio-music.css" />
+    <link rel="stylesheet" href="/src/studio-radio.css" />
+    <link rel="stylesheet" href="/src/studio-comfy.css" />
+    <link rel="stylesheet" href="/src/studio-comfy-manager.css" />
+    <link rel="stylesheet" href="/src/studio-comfy-model-hub.css" />
+    <link rel="stylesheet" href="/src/studio-comfy-workspace.css" />
+    <link rel="stylesheet" href="/src/studio-civitai.css" />
+    <link rel="stylesheet" href="/src/studio-civitai-curate.css" />
+    <link rel="stylesheet" href="/src/studio-civitai-search.css" />
+    <link rel="stylesheet" href="/src/studio-civitai-publishing.css" />
+    <link rel="stylesheet" href="/src/studio-civitai-updates.css" />
+    <link rel="stylesheet" href="/src/studio-sidebar.css" />
+    <link rel="stylesheet" href="/src/studio-activity.css" />
+    <link rel="stylesheet" href="/src/studio-settings.css" />
+    <link rel="stylesheet" href="/src/studio-headings.css" />
+    <link rel="stylesheet" href="/src/studio-frames.css" />
+    <link rel="stylesheet" href="/src/studio-controls.css" />
+    <link rel="stylesheet" href="/src/studio-dialogs.css" />
+    <link rel="stylesheet" href="/src/composer-director.css" />
+    <link rel="stylesheet" href="/src/panel-layout.css" />
+    <link rel="stylesheet" href="/src/panel-controls.css" />
+    <link rel="stylesheet" href="/src/shell-scroll-insets.css" />
+    <link rel="stylesheet" href="/src/global-task-status.css" />
     <script type="module" src="/src/app.js"></script>
   </head>
   <body>
@@ -92,7 +127,7 @@
       <div class="shell-main" id="shell-main">
         <header class="app-header" id="app-header">
           <div class="header-leading"><button class="icon-button mobile-menu" data-action="toggle-nav" aria-label="Open navigation" data-i18n-aria-label="shell.openNavigation" aria-expanded="false"></button><span class="breadcrumb" id="breadcrumb"></span><nav id="section-navigation" class="section-navigation" aria-label="Workspace navigation" data-i18n-aria-label="shell.subnavigation"></nav></div>
-          <div class="header-trailing"><button class="asset-activity" id="asset-activity" hidden type="button"></button></div>
+          <div class="header-trailing"><button class="asset-activity" id="asset-activity" hidden type="button"></button><button class="global-task-status" id="global-task-status" hidden type="button"></button></div>
         </header>
         <main id="main" tabindex="-1">
           <section class="workspace workspace-primary"><div id="page-heading"></div><div id="workspace-content"></div></section>

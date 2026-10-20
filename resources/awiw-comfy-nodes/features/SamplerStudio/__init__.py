@@ -46,6 +46,18 @@ _RUNTIME_UNAVAILABLE_CHOICE = "__comfyui_runtime_unavailable__"
 
 OFFICIAL_BUILTIN_SPECS = (
     {
+        "id": "builtin:comfyui-official-flux3-image-klein",
+        "name": "ComfyUI Official - FLUX.3 Image Klein",
+        "settings": {"steps": 16, "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0},
+        "match": {"exact_sources": [
+            "flux3-image-klein-int8-convrot.safetensors",
+            "flux3-image-klein-bf16.safetensors",
+            "flux3-image-klein-nvfp4.safetensors",
+        ], "families": []},
+        "source_url": "https://raw.githubusercontent.com/Comfy-Org/workflow_templates/main/templates/image_flux3_klein_distilled_t2i.json",
+        "notes": "Official distilled flow-map baseline. Exact-source matching excludes FLUX.3 base checkpoints, which use a different sampler baseline.",
+    },
+    {
         "id": "builtin:comfyui-official-qwen-image-2.1",
         "name": "ComfyUI Official - Qwen Image 2.1",
         "settings": {"steps": 25, "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0},

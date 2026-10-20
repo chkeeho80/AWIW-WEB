@@ -10,7 +10,7 @@ export function createCivitaiUpdates({escapeHtml=escape,now=Date.now,scheduleTas
   let root,events,requests,catalogRequest,detailRequest,generation=0,poll,searchTimer,detailSequence=0,catalogSequence=0,pollFailures=0,ratingKey='',freshnessTimer;
   const identity=item=>item.source+':'+item.id;
   const regionOptions={prefix:'civitai',storagePrefix:'awiw.civitai-region'};
-  const sourcesPanel=createWorkbenchRegionPanel({...regionOptions,key:'updates-sources',label:()=>getLocale()==='ko'?'출처와 검색':'Sources & search',defaultWidth:224,min:184,max:360,maxRatio:.4});
+  const sourcesPanel=createWorkbenchRegionPanel({...regionOptions,key:'updates-sources',label:()=>getLocale()==='ko'?'출처와 검색':'Sources & search',defaultWidth:224,min:184,max:360,maxRatio:.4,breakpoint:1101});
   const listPanel=createWorkbenchRegionPanel({...regionOptions,key:'updates-list',label:()=>getLocale()==='ko'?'업데이트':'Updates',defaultWidth:400,min:260,max:620,maxRatio:.6});
   async function api(route='',body,{controller=new AbortController()}={}) {
     const parent=requests?.signal,abort=()=>controller.abort(parent.reason);
@@ -35,6 +35,7 @@ export function createCivitaiUpdates({escapeHtml=escape,now=Date.now,scheduleTas
     if(!state.selected&&listPanel.isCollapsed())listPanel.setCollapsed(false);
     const active=globalThis.document?.activeElement;
     const field=active&&root.contains?.(active)&&active.matches?.('.cu-filters input')?{value:active.value,start:active.selectionStart,end:active.selectionEnd}:null;
+    const focusedHeader=active&&root.contains(active)&&active.matches?.('.panel-header-toggle')?active.closest('[data-civitai-region-key]')?.dataset.civitaiRegionKey:null;
     const view=views(),layout=root.querySelector('.cu-layout');
     if(!layout){root.innerHTML=render();parts.clear();restoreLayoutFocus();sourcesPanel.restore(root);listPanel.restore(root);return;}
     layout.className=layoutClass();
@@ -57,6 +58,7 @@ export function createCivitaiUpdates({escapeHtml=escape,now=Date.now,scheduleTas
     }
     if(field){const replacement=root.querySelector('.cu-filters input');if(replacement&&replacement!==active){replacement.value=field.value;replacement.focus({preventScroll:true});replacement.setSelectionRange(field.start,field.end);}}
     sourcesPanel.restore(root);listPanel.restore(root);
+    if(focusedHeader&&!active.isConnected){const replacement=root.querySelector(`[data-civitai-region-key="${focusedHeader}"] .panel-header-toggle`);if(replacement&&!replacement.closest('[hidden]'))replacement.focus({preventScroll:true});}
   }
   function closeDetail(){detailSequence++;detailRequest?.abort();state.selected='';state.detail=null;state.reading=false;state.detailError='';state.focused=false;}
   function invalidateCatalog(){catalogSequence++;catalogRequest?.abort();cancelTask(poll);}

@@ -7,7 +7,7 @@ import { setLocale } from '../src/i18n.js';
 
 const settle=async()=>{for(let i=0;i<8;i++)await tick();};
 const deferred=()=>{let resolve;const promise=new Promise(done=>{resolve=done;});return {promise,resolve};};
-const stepIds=['tools','source','python','dependencies','nodes','verify','register','start'];
+const stepIds=['tools','source','python','dependencies','nodes','accelerators','verify','register','start'];
 const running=(extra={})=>({id:'job-1',name:'AWIW ComfyUI',status:'running',stage:'dependencies',target:'C:/app/runtimes/comfyui',root:'C:/app/runtimes/comfyui/ComfyUI',python:'C:/app/runtimes/comfyui/ComfyUI/venv/Scripts/python.exe',profile:'nvidia-cu130',port:8189,output:'Installing packages...',createdAt:'2026-10-06T01:00:00.000Z',steps:stepIds.map((id,index)=>({id,status:index<3?'complete':index===3?'running':'pending'})),...extra});
 const info=(jobs=[])=>({supported:true,defaults:{target:'C:/app/runtimes/native',name:'AWIW ComfyUI',port:8189,profile:'nvidia-cu130'},profiles:[{id:'nvidia-cu130',label:'NVIDIA · CUDA 13.0'},{id:'nvidia-cu128',label:'NVIDIA · CUDA 12.8'},{id:'cpu',label:'CPU'}],jobs});
 class Clock {
@@ -272,4 +272,60 @@ test('expanded logs survive polling and all server-provided strings are inert te
 
 test('Korean managed installation includes consent, no-model scope and localized stage labels',async t=>{
   const f=fixture(t);setLocale('ko');await review(f);assert.match(f.ui.render(),/설치할 내용/);assert.match(f.ui.render(),/생성 모델은 다운로드하지 않습니다/);assert.match(f.ui.render(),/AWIW에 이 환경을 등록합니다/);f.host.click('managed-start');await settle();assert.match(f.ui.render(),/실행 패키지 설치/);assert.doesNotMatch(f.ui.render(),/comfySetup\./);
+});
+
+test('supplemental acceleration polls without reopening a completed core installation and stops when verified',async t=>{
+  const saved=running({status:'complete',environmentId:'builtin-env',accelerators:{status:'queued',version:'2.2.0'}});
+  const f=fixture(t,{jobs:[saved]});f.info.builtin={status:'complete',jobId:'job-1',environmentId:'builtin-env',accelerators:saved.accelerators};
+  await f.ui.showManaged({environmentId:'builtin-env'});let doc=html(f);
+  assert.equal(doc.querySelector('[data-csetup-job] .status-pill').textContent,'Complete');
+  assert.equal(doc.querySelector('[data-csetup-accelerator]').dataset.csetupAccelerator,'queued');
+  assert.match(doc.querySelector('[data-csetup-accelerator]').textContent,/2\.2\.0/);assert.equal(f.clock.tasks.size,1);
+  assert.equal(doc.querySelector('[data-csetup-action="managed-cancel"]'),null);
+  assert.equal(doc.querySelector('[data-csetup-action="managed-new"]').disabled,true);
+  f.job={...saved,accelerators:{status:'running',version:'2.2.0'}};await f.clock.advance(1500);
+  assert.equal(html(f).querySelector('[data-csetup-accelerator]').dataset.csetupAccelerator,'running');assert.deepEqual(f.installed,[]);
+  f.job={...saved,accelerators:{status:'ready',version:'2.2.0',checkedAt:'2026-10-07T01:00:00Z'}};await f.clock.advance(1500);doc=html(f);
+  assert.match(doc.querySelector('[data-csetup-accelerator]').textContent,/Includes 2\+\+ kernels/);
+  assert.equal(doc.querySelector('[data-csetup-action="managed-new"]').disabled,false);
+  assert.equal(f.clock.tasks.size,0);assert.deepEqual(f.installed,[]);
+});
+
+test('failed built-in acceleration offers a scoped retry and renders errors as inert expandable details',async t=>{
+  const saved=running({status:'complete',environmentId:'builtin-env',accelerators:{status:'failed',error:{message:'<script>package failed</script>'}}});
+  const f=fixture(t,{jobs:[saved]});f.info.builtin={status:'complete',jobId:'job-1',environmentId:'builtin-env'};
+  await open(f);let doc=html(f);
+  assert.match(doc.querySelector('[data-csetup-accelerator]').textContent,/Core ComfyUI is still installed/);
+  assert.equal(doc.querySelector('[data-csetup-open="managed-accelerator-error"]').open,false);
+  assert.equal(doc.querySelectorAll('script').length,0);assert.equal(doc.querySelector('[data-csetup-accelerator] [role="alert"]'),null);
+  assert.ok(doc.querySelector('[data-csetup-action="managed-accelerator-retry"]'));assert.equal(f.clock.tasks.size,0);
+  f.routeHandler=route=>route==='/setup/managed/prepare-default'?{job:{...saved,accelerators:{status:'queued'}}}:undefined;
+  f.host.click('managed-accelerator-retry');await settle();
+  assert.deepEqual(f.calls.at(-1),{route:'/setup/managed/prepare-default',body:{retryAccelerators:true}});
+  assert.equal(html(f).querySelector('[data-csetup-accelerator]').dataset.csetupAccelerator,'queued');assert.equal(f.clock.tasks.size,1);
+  assert.deepEqual(f.installed,[]);assert.equal(f.calls.some(call=>call.route.endsWith('/review')||call.route.endsWith('/start')),false);
+});
+
+test('unsupported and deferred acceleration keep core complete without polling forever or exposing retry for another install',async t=>{
+  const saved=running({status:'complete',environmentId:'other-env',accelerators:{status:'unsupported',reason:'cpu-only'}}),f=fixture(t,{jobs:[saved]});
+  await open(f);let doc=html(f);
+  assert.equal(doc.querySelector('[data-csetup-job] .status-pill').textContent,'Complete');
+  assert.match(doc.querySelector('[data-csetup-accelerator]').textContent,/standard attention/);
+  assert.equal(doc.querySelector('[data-csetup-action="managed-accelerator-retry"]'),null);assert.equal(f.clock.tasks.size,0);
+  for(const status of ['deferred','failed','interrupted']){
+    f.info=info([{...saved,accelerators:{status}}]);f.host.click('managed-refresh');await settle();doc=html(f);
+    assert.equal(doc.querySelector('[data-csetup-accelerator]').dataset.csetupAccelerator,status);
+    assert.equal(doc.querySelector('[data-csetup-action="managed-accelerator-retry"]'),null);assert.equal(f.clock.tasks.size,0);
+  }
+  f.host.click('managed-accelerator-retry');await settle();assert.equal(f.calls.some(call=>call.route.includes('prepare-default')),false);
+});
+
+test('built-in accelerator metadata and new install stage have complete Korean labels',async t=>{
+  const saved=running({status:'complete',environmentId:'builtin-env'}),f=fixture(t,{jobs:[saved]});
+  f.info.builtin={status:'complete',jobId:'job-1',environmentId:'builtin-env',accelerators:{status:'ready',version:'2.2.0'}};
+  setLocale('ko');await open(f);assert.match(f.ui.render(),/2\+\+ 커널을 포함/);assert.match(f.ui.render(),/SageAttention 2 준비/);assert.doesNotMatch(f.ui.render(),/comfySetup\./);
+  for(const status of ['queued','running','unsupported','failed','interrupted','deferred']){
+    f.info.builtin.accelerators={status,error:'검사 기록'};f.host.click('managed-refresh');await settle();
+    assert.doesNotMatch(f.ui.render(),/comfySetup\./);assert.match(f.ui.render(),/SageAttention 2/);
+  }
 });

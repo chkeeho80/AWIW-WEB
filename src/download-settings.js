@@ -102,13 +102,14 @@ export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
   }
   function render() {
     return `<section class="settings-workspace settings-downloads-workspace download-settings" aria-label="${tr('Downloads', '다운로드')}" aria-busy="${loading || busy}">
+      <header class="studio-heading settings-studio-heading"><div><span class="studio-kicker">${tr('Settings / Downloads','설정 / 다운로드')}</span><h1>${tr('Download settings','다운로드 설정')}</h1></div><p>${tr('Set the transfer engine and where new models are saved.','다운로드 엔진과 새 모델을 저장할 위치를 설정합니다.')}</p></header>
       <div class="settings-downloads-regions" data-d-scroll="workspace">
         <section class="settings-region settings-download-engine" aria-labelledby="download-engine-title">
-          <header class="settings-region-header"><h2 id="download-engine-title">${tr('Download engine', '다운로드 엔진')}</h2></header>
+          <header class="settings-region-header"><div class="settings-region-heading"><h2 id="download-engine-title">${tr('Download engine', '다운로드 엔진')}</h2><p>${tr('Transfer and resume options','파일 전송 및 이어받기 설정')}</p></div></header>
           <div class="settings-region-body" data-d-scroll="engine">${transferMarkup()}</div>
         </section>
         <section class="settings-region settings-download-folders" aria-labelledby="download-folders-title">
-          <header class="settings-region-header"><h2 id="download-folders-title">${tr('Download folders', '다운로드 폴더')}</h2></header>
+          <header class="settings-region-header"><div class="settings-region-heading"><h2 id="download-folders-title">${tr('Download folders', '다운로드 폴더')}</h2><p>${tr('Default destination and category overrides','기본 저장 위치 및 분류별 지정 경로')}</p></div></header>
           ${error || loading ? `<div class="download-settings-state">${error ? `<p class="notice warning" role="alert">${esc(error)}</p>` : ''}${loading ? `<p class="muted small" role="status">${tr('Loading download settings…', '다운로드 설정 불러오는 중…')}</p>` : ''}</div>` : ''}
           <div class="settings-region-body" data-d-scroll="folders">
             <section class="settings-section download-destination-section"><p class="download-intro muted small">${tr('Choose a base folder. Downloads are organized by model type and family automatically.', '기본 폴더를 선택하세요. 다운로드는 모델 유형과 계열에 따라 자동으로 정리됩니다.')}</p>${pathField('default', fieldLabel('default'), { base: true })}<p class="download-default-hint muted small">${tr('Leave blank to use the portable data folder. You can enter any absolute path, including a new folder.', '비워 두면 이동식 데이터 폴더를 사용합니다. 새 폴더를 포함한 전체 경로를 직접 입력할 수 있습니다.')}</p></section>

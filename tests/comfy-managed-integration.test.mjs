@@ -85,6 +85,22 @@ test('managed setup uses catalog registration and the normal owned runtime witho
   assert.equal(f.presetUpdates.filter(input => input.action === 'default').length, 2);
 });
 
+for (const status of ['ready', 'failed']) test(`accelerator ${status} restores the actual launch without overwriting saved presets`, async t => {
+  const f = await fixture(t);
+  const item = (await f.hooks.registerLocal({ name: 'Managed', root: f.root,
+    python: join(f.root, 'venv', 'Scripts', 'python.exe'), port: 8188 })).item;
+  await f.runtime.operations.updateLaunchPreset({ environmentId: item.id, action: 'save', id: 'user-preset', name: 'User preset',
+    config: { memory: 'automatic', attention: 'automatic' } });
+  const restoreLaunch = { presetId: 'user-preset', config: { memory: 'conserve_vram', attention: 'sage', previewMethod: 'auto',
+    advancedArguments: '--reserve-vram 2', outputDirectory: 'C:/user-output' } };
+  const before = structuredClone(f.presetUpdates);
+  await f.hooks.startRuntime(item.id, 'nvidia', { accelerators: { status }, restoreLaunch });
+  assert.deepEqual(f.launches, [{ environmentId: item.id, presetId: 'user-preset',
+    config: { ...restoreLaunch.config, attention: status === 'ready' ? 'sage' : 'automatic' } }]);
+  assert.deepEqual(f.presetUpdates, before);
+  assert.equal(restoreLaunch.config.attention, 'sage');
+});
+
 test('managed model reuse reads only scoped source roots and explicit component roots through async library hooks', async t => {
   const calls = [];
   let sources = [], roots = [];

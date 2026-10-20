@@ -11,12 +11,12 @@ const work=(id='one',text='Saved authoring',extra={})=>({id,title:id,snapshot:{d
 const collection=(items=[work()],activeId=items.find(item=>!item.deletedAt)?.id||'')=>({items,openIds:activeId?[activeId]:[],activeId});
 async function settle(){for(let i=0;i<15;i++)await tick();}
 const deferred=()=>{let resolve;const promise=new Promise(done=>{resolve=done;});return {promise,resolve};};
-async function fixture(t,{initial=collection(),gate}={}){
+async function fixture(t,{initial=collection(),gate,kind='music'}={}){
   const dom=new JSDOM('<main></main>'),root=dom.window.document.querySelector('main'),records=new Map();
   dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;};
   let server={revision:1,state:clone(initial)},author=clone(initial.items.find(item=>item.id===initial.activeId)?.snapshot||{draft:{text:''}}),writes=0,fail=false,busy=false;
-  const cache={...clone(server),committed:clone(server),pending:false};records.set('awiw.composer.works.music.v1',JSON.stringify(cache));
-  const session=createComposerWorkSession({kind:'music',hasLegacyWork:false,storage:{getItem:key=>records.get(key)||null,setItem:(key,value)=>records.set(key,value)},store:{load:async()=>clone(server),save:async(kind,{revision,state})=>{writes++;if(gate&&writes===1)await gate.promise;if(fail)throw new Error('Disk save failed');if(revision!==server.revision)throw Object.assign(new Error('Concurrent edit'),{status:409});server={revision:revision+1,state:clone(state)};return clone(server);}},getSnapshot:()=>author,applySnapshot:async value=>{author=clone(value);},createSnapshot:()=>({draft:{text:''},jobIds:[]}),isBusy:()=>busy});
+  const cache={...clone(server),committed:clone(server),pending:false};records.set('awiw.composer.works.'+kind+'.v1',JSON.stringify(cache));
+  const session=createComposerWorkSession({kind,hasLegacyWork:false,storage:{getItem:key=>records.get(key)||null,setItem:(key,value)=>records.set(key,value)},store:{load:async()=>clone(server),save:async(kind,{revision,state})=>{writes++;if(gate&&writes===1)await gate.promise;if(fail)throw new Error('Disk save failed');if(revision!==server.revision)throw Object.assign(new Error('Concurrent edit'),{status:409});server={revision:revision+1,state:clone(state)};return clone(server);}},getSnapshot:()=>author,applySnapshot:async value=>{author=clone(value);},createSnapshot:()=>({draft:{text:''},jobIds:[]}),isBusy:()=>busy});
   root.innerHTML=session.render()+'<footer>'+session.renderSaveButton()+'</footer>';await session.mount(root);
   t.after(async()=>{gate?.resolve();await settle();session.unmount();dom.window.close();});
   const action=async(name,id)=>{const el=root.querySelector(`[data-work-action="${name}"]${id?`[data-work-id="${id}"]`:''}`);assert.ok(el,name);el.click();await settle();};
@@ -44,25 +44,26 @@ test('authoring changed during a manual write is subsequently autosaved without 
   assert.equal(ui.server.state.items.length,1);assert.equal(ui.server.state.items[0].snapshot.draft.text,'Newer text typed while disk writes');assert.equal(ui.server.state.items[0].saveKind,'auto');assert.equal(ui.server.state.items[0].savedAt,undefined);assert.equal(ui.writes,2);
 });
 
-test('soft deleting an active work closes its tab, retains source/output references, and restoration stays closed until explicitly opened',async t=>{
+test('soft deleting an active work closes its tab and retains source/output references outside the Open list',async t=>{
   const ui=await fixture(t);await ui.session.save();const before=ui.session.getState().items[0].snapshot;await ui.action('open');await ui.action('delete','one');
   const deleted=ui.server.state.items[0];assert.equal(ui.session.hasCurrent(),false);assert.deepEqual(ui.server.state.openIds,[]);assert.ok(deleted.deletedAt);assert.deepEqual(deleted.snapshot,before);assert.equal(deleted.saveKind,'manual');
-  assert.equal(ui.root.querySelector('[data-work-action=choose][data-work-id=one]'),null);await ui.action('toggle-deleted');assert.ok(ui.root.querySelector('[data-work-action=restore][data-work-id=one]'));assert.equal(ui.root.querySelector('[data-work-action=choose][data-work-id=one]'),null);
-  await ui.action('restore','one');assert.equal(ui.session.hasCurrent(),false);assert.equal(ui.server.state.items[0].deletedAt,undefined);assert.ok(Date.parse(ui.server.state.items[0].restoredAt)>Date.parse(deleted.deletedAt));assert.deepEqual(ui.server.state.items[0].snapshot,before);
-  await ui.action('toggle-deleted');await ui.action('choose','one');assert.equal(ui.session.hasCurrent(),true);assert.equal(ui.session.getState().items.length,1);
+  assert.equal(ui.root.querySelector('[data-work-action=choose][data-work-id=one]'),null);
+  assert.equal(ui.root.querySelector('[data-work-action=toggle-deleted]'),null);
+  assert.equal(ui.root.querySelector('[data-work-action=restore]'),null);
+  await ui.action('open');assert.deepEqual(ui.server.state.items[0],deleted);assert.equal(ui.session.getState().items.length,1);
 });
 
 test('saved-work search retains its input focus through writes and row deletion gives focus to the next usable control',async t=>{
   const ui=await fixture(t,{initial:collection([work('one'),work('two')])});await ui.action('open');const query=ui.root.querySelector('[data-work-query]');query.focus();query.value='one';query.dispatchEvent(new ui.dom.window.Event('input',{bubbles:true}));await ui.session.save();
   assert.equal(ui.root.querySelector('[data-work-query]'),query);assert.equal(ui.dom.window.document.activeElement,query);assert.equal(query.value,'one');assert.equal(ui.root.querySelectorAll('[data-saved-work]').length,1);
-  const remove=ui.root.querySelector('[data-work-action=delete][data-work-id=one]');remove.focus();await ui.action('delete','one');assert.equal(ui.dom.window.document.activeElement.dataset.workAction,'toggle-deleted');assert.equal(query.value,'one');
+  const remove=ui.root.querySelector('[data-work-action=delete][data-work-id=one]');remove.focus();await ui.action('delete','one');assert.equal(ui.dom.window.document.activeElement,query);assert.equal(query.value,'one');
 });
 
-test('busy authoring blocks deletion and restoration, and deleting a selected work chooses another already-open work',async t=>{
+test('busy authoring blocks deletion, and deleting a selected work chooses another already-open work',async t=>{
   const initial=collection([work('one'),work('two'),work('deleted','Old',{deletedAt:'2026-10-05T02:00:00.000Z'})]);initial.openIds.push('two');
   const ui=await fixture(t,{initial});await ui.action('open');ui.busy=true;assert.equal(ui.root.querySelector('[data-work-action=delete]').disabled,true);await ui.action('delete','one');assert.equal(ui.server.revision,1);
-  ui.busy=false;await ui.action('toggle-deleted');ui.busy=true;assert.equal(ui.root.querySelector('[data-work-action=restore]').disabled,true);await ui.action('restore','deleted');assert.ok(ui.session.getState().items.find(item=>item.id==='deleted').deletedAt);
-  ui.busy=false;await ui.action('toggle-deleted');await ui.action('delete','one');assert.equal(ui.session.getState().activeId,'two');assert.deepEqual(ui.session.getState().openIds,['two']);assert.equal(ui.session.hasCurrent(),true);
+  assert.equal(ui.root.querySelector('[data-work-action=restore]'),null);assert.ok(ui.session.getState().items.find(item=>item.id==='deleted').deletedAt);
+  ui.busy=false;await ui.action('delete','one');assert.equal(ui.session.getState().activeId,'two');assert.deepEqual(ui.session.getState().openIds,['two']);assert.equal(ui.session.hasCurrent(),true);
 });
 
 test('deleting a retained work frees an active-work slot without erasing any tombstone',async t=>{
@@ -79,17 +80,27 @@ test('delete-vs-stale-edit conflicts preserve all authoring in deleted works and
   const deletedAgain=clone(remote);deletedAgain.items[0].deletedAt='2026-10-05T03:00:00.000Z';assert.ok(mergeComposerWorks({baseline:remote,local:restored,remote:deletedAgain}).state.items[0].deletedAt);
 });
 
-test('a real session CAS conflict with a remote deletion retains the original snapshot and the late draft in the deleted list',async t=>{
+test('a real session CAS conflict with a remote deletion retains both snapshots outside the Open list',async t=>{
   const ui=await fixture(t);ui.edit('Late local authoring');ui.external(state=>{state.items[0].deletedAt='2026-10-05T02:00:00.000Z';state.openIds=[];state.activeId='';});await ui.session.flush();
   assert.equal(ui.session.hasCurrent(),false);assert.deepEqual(ui.server.state.openIds,[]);assert.equal(ui.server.state.items.length,2);assert.equal(ui.server.state.items.every(item=>item.deletedAt),true);
   assert.equal(ui.server.state.items.find(item=>item.id==='one').snapshot.draft.text,'Saved authoring');assert.ok(ui.server.state.items.some(item=>item.snapshot.draft.text==='Late local authoring'));
-  await ui.action('open');assert.equal(ui.root.querySelectorAll('[data-work-action=choose]').length,0);await ui.action('toggle-deleted');assert.equal(ui.root.querySelectorAll('[data-work-action=restore]').length,2);
+  await ui.action('open');assert.equal(ui.root.querySelectorAll('[data-work-action=choose]').length,0);assert.equal(ui.root.querySelector('[data-work-action=toggle-deleted]'),null);assert.equal(ui.root.querySelector('[data-work-action=restore]'),null);
 });
 
 test('a deleted local work remains deleted after remount and automatic retry never labels an auto draft as manual',async t=>{
   const ui=await fixture(t);ui.edit('Automatic draft');ui.fail=true;await assert.rejects(ui.session.flush(),/Disk save failed/);ui.fail=false;await ui.session.recover();assert.equal(ui.server.state.items[0].saveKind,'auto');
   await ui.action('open');await ui.action('delete','one');const before=clone(ui.server.state);ui.session.unmount();await ui.session.mount(ui.root);assert.equal(ui.session.hasCurrent(),false);assert.deepEqual(ui.session.getState(),before);
-  await ui.action('open');await ui.action('toggle-deleted');assert.equal(ui.root.querySelectorAll('[data-work-action=restore]').length,1);
+  await ui.action('open');assert.equal(ui.root.querySelectorAll('[data-work-action=choose]').length,0);assert.equal(ui.root.querySelector('[data-work-action=restore]'),null);assert.deepEqual(ui.server.state,before);
+});
+
+for(const kind of ['image','music','radio'])test(`${kind}: Open lists only active works and search cannot expose retained deleted work`,async t=>{
+  const retained=work('deleted','Retained snapshot',{deletedAt:'2026-10-05T02:00:00.000Z'}),initial=collection([work('active'),retained],'active'),ui=await fixture(t,{kind,initial});
+  await ui.action('open');
+  assert.deepEqual([...ui.root.querySelectorAll('[data-saved-work]')].map(row=>row.dataset.savedWork),['active']);
+  assert.equal(ui.root.querySelector('[data-work-action=toggle-deleted],[data-work-action=restore]'),null);
+  const query=ui.root.querySelector('[data-work-query]');query.value='deleted';query.dispatchEvent(new ui.dom.window.Event('input',{bubbles:true}));
+  assert.equal(ui.root.querySelectorAll('[data-saved-work]').length,0);
+  assert.deepEqual(ui.server.state,initial);assert.equal(ui.writes,0);
 });
 
 test('a singleton matching a deleted saved work never imports a new live copy when its named-work cache is missing',async t=>{

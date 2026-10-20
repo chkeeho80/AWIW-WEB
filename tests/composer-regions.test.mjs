@@ -177,3 +177,13 @@ test('layout callbacks can adjust width and refresh without a competing resize l
   assert.equal(f.window.localStorage.getItem('test.regions.--panel-width'),'500');
   f.binder.refresh();assert.equal(changes,1);f.close();
 });
+
+test('a native scrollbar outside the panel track does not inflate saved or keyboard resize widths',()=>{
+  const f=setup(),input=f.panel.querySelector('textarea');
+  f.panel.classList.add('shell-balanced-scroll');f.panel.style.setProperty('--shell-scroll-outset','10px');
+  f.panel.getBoundingClientRect=()=>({width:(parseFloat(f.host.style.getPropertyValue('--panel-width'))||420)+(parseFloat(f.panel.style.getPropertyValue('--shell-scroll-outset'))||0)});
+  f.binder.refresh();assert.equal(f.handle.getAttribute('aria-valuenow'),'420');
+  f.press('ArrowRight');assert.equal(f.host.style.getPropertyValue('--panel-width'),'436px');assert.equal(f.window.localStorage.getItem('test.regions.--panel-width'),'436');assert.equal(f.handle.getAttribute('aria-valuenow'),'436');
+  f.panel.style.setProperty('--shell-scroll-outset','0px');f.binder.refresh();assert.equal(f.handle.getAttribute('aria-valuenow'),'436');
+  f.press('ArrowLeft');assert.equal(f.host.style.getPropertyValue('--panel-width'),'420px');assert.equal(f.panel.querySelector('textarea'),input);f.close();
+});

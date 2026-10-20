@@ -9,7 +9,7 @@ export const isAudioSourceRevision = value => typeof value === 'string' && value
 // source metadata must come from an inspected file, never from the caller.
 export function normalizeAudioTrack(value, { duration } = {}) {
   if (value === undefined || value === null) return null;
-  const allowed = ['source', 'sourceInfo', 'trimStart', 'trimEnd', 'offset', 'volumeDb', 'fadeIn', 'fadeOut', 'originalVolumeDb'];
+  const allowed = ['source', 'sourceInfo', 'trimStart', 'trimEnd', 'offset', 'volumeDb', 'fadeIn', 'fadeOut', 'originalVolumeDb', 'originalMuted'];
   if (!plain(value) || Object.keys(value).some(key => !allowed.includes(key))) throw fail('Provide one audio source and its timing and volume settings.');
   const source = value.source;
   if (!plain(source)) throw fail('Choose a recorded audio asset or uploaded audio file.');
@@ -22,6 +22,9 @@ export function normalizeAudioTrack(value, { duration } = {}) {
     if (revision !== undefined && !isAudioSourceRevision(revision)) throw fail('Choose a recorded audio source revision.');
   }
   const track = { source: { kind: source.kind, [idKey]: source[idKey] }, trimStart: 0, trimEnd: null, offset: 0, volumeDb: -12, fadeIn: 0, fadeOut: 0, originalVolumeDb: 0 };
+  if(value.originalMuted!==undefined&&typeof value.originalMuted!=='boolean')throw fail('Choose whether the original video audio is muted.');
+  // False remains implicit so legacy track receipts/assembly keys do not change.
+  if(value.originalMuted===true)track.originalMuted=true;
   for (const key of ['trimStart', 'trimEnd', 'offset', 'volumeDb', 'fadeIn', 'fadeOut', 'originalVolumeDb']) if (value[key] !== undefined) track[key] = value[key];
   for (const key of ['trimStart', 'offset', 'fadeIn', 'fadeOut']) if (!Number.isFinite(track[key]) || track[key] < 0 || track[key] > AUDIO_TRACK_MAX_SECONDS) throw fail('Choose audio times between zero and one hour.');
   if (track.trimEnd !== null && (!Number.isFinite(track.trimEnd) || track.trimEnd <= track.trimStart || track.trimEnd > AUDIO_TRACK_MAX_SECONDS)) throw fail('Choose an audio trim end after its start, within one hour.');

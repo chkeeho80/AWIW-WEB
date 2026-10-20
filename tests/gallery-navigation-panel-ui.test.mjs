@@ -41,6 +41,17 @@ async function setup(t,mediaType,total=1,{extraSources=[],folders=[]}={}){
 
 for(const mediaType of ['image','video','audio'])test(mediaType+' library keeps navigation collapse through search, selection, polling and remount',async t=>{
   const f=await setup(t,mediaType),{root,dom}=f;
+  const gap=root.querySelector('[data-asset-navigation-gap]'),handle=gap.querySelector('[data-asset-navigation-resize]');
+  const assertGap=()=>{
+    assert.equal(root.querySelectorAll('[data-asset-navigation-gap]').length,1,'Navigation redraws cannot accumulate sibling resize gaps');
+    const panel=root.querySelector('[data-asset-navigation-panel]'),currentGap=root.querySelector('[data-asset-navigation-gap]');
+    assert.equal(panel.querySelector('[data-asset-navigation-resize]'),null);
+    assert.equal(panel.nextElementSibling,currentGap);
+    assert.ok(currentGap.nextElementSibling.matches('.gallery-main'));
+    assert.equal(currentGap.querySelector('[data-asset-navigation-resize]').getAttribute('aria-controls'),'gallery-'+mediaType+'-navigation');
+    return currentGap;
+  };
+  assertGap();
   assert.equal(root.querySelector('.assets-top-actions'),null,'The floating Local library row is removed.');
   assert.equal(root.querySelector('.gallery-library-header').hidden,true,'An idle library starts with its actual controls.');
   const manage=root.querySelector('.asset-navigation-actions [data-g-action="manage"]');assert.ok(manage,'Folder management belongs to the navigation footer.');
@@ -54,26 +65,32 @@ for(const mediaType of ['image','video','audio'])test(mediaType+' library keeps 
   if(mediaType!=='audio')assert.ok(select.compareDocumentPosition(toolbar.querySelector('.asset-view-switch'))&dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
 
   root.querySelector('.asset-navigation-content').scrollTop=83;
-  root.querySelector('[data-asset-navigation-toggle]').focus();
-  const toggle=f.click('[data-asset-navigation-toggle]');
+  root.querySelector('[data-asset-navigation-toggle]:not([hidden])').focus();
+  const toggle=f.click('[data-asset-navigation-toggle]:not([hidden])');
   assert.equal(toggle.getAttribute('aria-expanded'),'false');assert.equal(root.querySelector('[data-asset-navigation-body]').hidden,true);
   assert.equal(dom.window.localStorage.getItem('awiw.asset-navigation.gallery-'+mediaType+'.collapsed'),'true');
+  assert.equal(handle.hidden,true,'Collapsing the named sidebar disables its external resize hit area');
   const calls=f.calls.length;f.source.count=2;await f.timer(3000);
   assert.ok(f.calls.length>calls);assert.equal(root.querySelector('[data-asset-navigation-body]').hidden,true,'Polling preserves the hidden navigation.');
   assert.equal(root.querySelector('.asset-navigation-content').scrollTop,83,'Polling retains the navigation scroll owner.');
-  assert.equal(dom.window.document.activeElement,root.querySelector('[data-asset-navigation-toggle]'),'Polling retains the focused collapse control.');
+  assert.equal(dom.window.document.activeElement,root.querySelector('[data-asset-navigation-toggle]:not([hidden])'),'Polling retains the focused collapse control.');
+  assert.equal(assertGap(),gap);assert.equal(handle.isConnected,true,'Polling replaces only the sidebar contents, leaving its external resize handle connected');
   const query=root.querySelector('[data-g-search]');query.focus();query.value='fixture';query.dispatchEvent(new dom.window.Event('input',{bubbles:true}));await f.timer(220);
   assert.equal(root.querySelector('[data-g-search]'),query);assert.equal(dom.window.document.activeElement,query);
   assert.equal(f.calls.filter(call=>call.path==='/api/gallery/images').at(-1).query.get('q'),'fixture');
+  assert.equal(assertGap(),gap);
   f.click('[data-g-action="selection-mode"]');f.click('[data-g-action="select-loaded"]');
   assert.equal(root.querySelector('[data-g-select-image="asset"]').checked,true,'The real card selector remains functional.');
   assert.equal(root.querySelector('[data-asset-navigation-body]').hidden,true,'Selection does not reopen navigation.');
   assert.equal(root.querySelector('.asset-navigation-content').scrollTop,83,'Selection redraw retains the navigation position.');
+  assertGap();
   await f.timer(3000);assert.equal(root.querySelector('[data-g-select-image="asset"]').checked,true);
   f.ui.unmount();root.innerHTML=f.ui.render();f.ui.mount(root);await flush();
   assert.equal(root.querySelector('[data-asset-navigation-body]').hidden,true);assert.equal(root.querySelector('[data-g-search]').value,'fixture');
   assert.equal(root.querySelector('.asset-navigation-content').scrollTop,83,'Remount restores the navigation position.');
-  f.click('[data-asset-navigation-toggle]');assert.equal(root.querySelector('[data-asset-navigation-body]').hidden,false);
+  assertGap();assert.equal(root.querySelector('[data-asset-navigation-gap] [data-asset-navigation-resize]').hidden,true);
+  f.click('[data-asset-navigation-toggle]:not([hidden])');assert.equal(root.querySelector('[data-asset-navigation-body]').hidden,false);
+  assert.equal(root.querySelector('[data-asset-navigation-gap] [data-asset-navigation-resize]').hidden,false);
   f.click('.asset-navigation-actions [data-g-action="manage"]');assert.equal(root.querySelector('[data-g-dialog="manage"]').open,true);
   assert.ok(f.calls.every(call=>call.method==='GET'),'Presentation controls do not mutate or scan the library.');
 });
@@ -94,7 +111,7 @@ test('video navigation collapse and background refresh leave the connected video
   const detached=[];
   const observer=new f.dom.window.MutationObserver(records=>{for(const record of records)for(const node of record.removedNodes)if(node===video||node.contains?.(video))detached.push(node);});
   observer.observe(f.root,{subtree:true,childList:true});t.after(()=>observer.disconnect());
-  f.click('[data-asset-navigation-toggle]');await flush();
+  f.click('[data-asset-navigation-toggle]:not([hidden])');await flush();
   assert.equal(f.root.querySelector('video'),video);assert.equal(video.isConnected,true);
   f.source.count=2;f.item.favorite=true;await f.timer(3000);
   const search=f.root.querySelector('[data-g-search]');search.value='fixture';search.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));await f.timer(220);

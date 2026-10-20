@@ -1,0 +1,181 @@
+/* Native package management keeps its list, details and review actions intact. */
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager {
+  gap:16px; color:var(--ink); font-size:13px;
+}
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager :is(h2,h3) { font-weight:640; letter-spacing:-.02em; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager :is(.cm-header,.cm-check-toolbar) {
+  min-height:48px; padding:0; gap:12px; border:0; background:transparent;
+}
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .button {
+  min-height:34px; padding:7px 11px; border:1px solid var(--line); border-radius:7px;
+  color:var(--ink); background:var(--studio-button); font-size:12px; line-height:1.4; box-shadow:none;
+}
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .button:hover:not(:disabled) { background:var(--studio-hover); }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .button.primary {
+  background:var(--studio-primary-fill); color:var(--studio-primary-ink); border-color:transparent; font-weight:650;
+}
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .button.primary:hover:not(:disabled) { background:var(--studio-primary-hover); }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager :is(.cm-header,.cm-source) .segmented,
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .segmented { gap:3px; padding:3px; border:0; border-radius:6px; background:var(--studio-mode-well,var(--studio-button)); box-shadow:none; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .segmented>.button { border:0; background:var(--studio-mode-rest,transparent); color:var(--muted); min-height:32px; padding:6px 13px; font-size:12px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .segmented>.button:is(.primary,[aria-pressed=true]) { color:var(--studio-selection-ink); background:var(--studio-selection-fill); border-radius:5px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-source.segmented>.button[aria-pressed=true] { color:var(--studio-selection-ink); background:var(--studio-selection-fill); border:0; box-shadow:none; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .segmented>.button:is(.primary,[aria-pressed=true]):hover:not(:disabled) { color:var(--studio-selection-ink); background:var(--studio-selection-fill); }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-activity-link { color:var(--muted); }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager [data-cm=remove] { color:var(--studio-red); background:var(--danger-bg); border-color:transparent; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager [data-cm=enable] { color:var(--studio-green); background:var(--success-bg); border-color:transparent; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager :is([data-cm=check],.cm-search-form>.primary) { background:var(--studio-selection-fill); color:var(--studio-selection-ink); border:0; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager :is([data-cm=check],.cm-search-form>.primary):hover:not(:disabled) { background:var(--info-bg); }
+/* A deep light action keeps its readable selection colors while hovered. */
+:root[data-ui=studio]:not([data-theme=dark]):is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager :is([data-cm=check],.cm-search-form>.primary):hover:not(:disabled) { background:var(--studio-selection-fill); color:var(--studio-selection-ink); }
+/* A card ends before the existing external resize gap. */
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager :is(.cm-split,.cm-registry-layout) { gap:12px; overflow:visible; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .comfy-region-panel { background:transparent; overflow:visible; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .comfy-region-main { border:1px solid var(--line); border-radius:12px; background:var(--studio-card); overflow:hidden; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager :is(.cm-package-detail,.cm-registry-detail,.cm-registry-placeholder) { border:1px solid var(--line); border-radius:12px; background:var(--studio-card); }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-list-heading { display:flex; align-items:center; gap:9px; flex:none; min-height:48px; padding:10px 14px 0; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-list-heading h3 { margin:0; font-size:14px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-library-count { padding:3px 7px; border-radius:5px; background:var(--info-bg); color:var(--studio-blue); font-size:10px; font-variant-numeric:tabular-nums; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-list-toolbar { min-height:54px; height:auto; padding:8px 10px 12px; border:0; gap:7px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-list-toolbar>select { flex-basis:116px; max-width:36%; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager :is(input:not([type=checkbox]),select) {
+  min-height:34px; height:34px; padding:6px 10px; font-size:12px; border:1px solid var(--line); border-radius:7px; background:var(--studio-input); color:var(--ink);
+}
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-package-list { padding:0 10px 10px; scrollbar-gutter:stable; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-package {
+  padding:12px; margin-block:3px; border:0; border-radius:7px; min-height:68px; gap:10px; background:transparent; box-shadow:none;
+}
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-package:hover { background:var(--studio-hover); }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-package.selected { background:var(--studio-selection-fill); color:var(--studio-selection-ink); box-shadow:none; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-package strong { font-size:13px; font-weight:620; line-height:1.5; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-package small { margin-top:4px; font-size:11px; line-height:1.5; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-package .cm-version-revision { font-size:10px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-list-status { min-height:40px; padding:9px 14px; background:var(--studio-card); color:var(--muted); border-top:1px solid var(--line); font-size:11px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager :is(.cm-package-detail,.cm-registry-detail)>.cm-detail-heading { min-height:58px; padding:12px 16px; gap:14px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager :is(.cm-package-detail,.cm-registry-detail) .cm-detail-heading h3 { font-size:17px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager :is(.cm-package-detail-body,.cm-registry-detail-body) { padding:16px; font-size:13px; line-height:1.65; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-node-enablement { margin:0 0 16px; font-size:12px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-facts { grid-template-columns:minmax(98px,140px) minmax(0,1fr); gap:0 20px; font-size:13px; margin:18px 0; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-facts :is(dt,dd) { margin:0; padding-block:11px; border-bottom:1px solid var(--line); }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-facts dt { font-size:12px; color:var(--muted); }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-facts dd { line-height:1.6; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager :is(.cm-package-detail-actions,.cm-registry-detail-actions) { padding:12px 16px; gap:8px; background:var(--studio-card-alt); }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-registry-placeholder { align-items:center; justify-content:center; text-align:center; padding:24px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-registry-placeholder>strong { font-size:16px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-registry-placeholder>p { max-width:36ch; font-size:12px; }
+
+/* State is expressed by quiet filled badges, with neutral page surfaces. */
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .status-pill { padding:4px 8px; border:0; border-radius:5px; background:var(--surface-3); color:var(--muted); font-size:10px; font-weight:550; line-height:1.5; white-space:normal; text-align:center; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager :is(.cm-status-enabled,.cm-status-complete,.cm-status-current,.cm-status-restored) { background:var(--success-bg); color:var(--studio-green); }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager :is(.cm-status-available,.cm-status-running,.cm-status-queued) { background:var(--info-bg); color:var(--studio-blue); }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager :is(.cm-status-diverged,.cm-status-unknown,.cm-status-warning,.cm-status-ahead) { background:var(--warning-bg); color:var(--studio-amber); }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager :is(.cm-status-failed,.cm-status-blocked) { background:var(--danger-bg); color:var(--studio-red); }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-node-flag { padding:2px 6px; border:0; border-radius:4px; font-size:10px; background:var(--surface-3); }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-node-flag-warning { color:var(--studio-amber); background:var(--warning-bg); }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-operation-notice { padding:12px 15px; border:0; border-radius:9px; color:var(--ink); background:var(--info-bg); font-size:12px; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager :is(.cm-notice,.cm-error) { border-radius:8px; font-size:12px; line-height:1.65; }
+
+/* The update inventory remains a single scroller, not a second task history. */
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-check-toolbar { min-height:58px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-check-toolbar>div:first-child { display:grid; gap:5px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-check-toolbar h2 { font-size:15px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-check-toolbar .small { font-size:11px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-updates-content { border:1px solid var(--line); border-radius:12px; padding:18px; background:var(--studio-card); font-size:13px; line-height:1.65; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-update-help { margin:0 0 18px; font-size:12px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-updates-content>[data-cm-operation]:not(:empty) { margin-bottom:16px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-core-update { padding:18px 20px; gap:20px; background:var(--studio-card-alt); border-color:var(--line); border-radius:10px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-core-update h3 { font-size:17px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-core-versions { gap:36px; margin-top:18px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-core-versions dt { font-size:11px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-core-versions dd { margin-top:3px; font-size:18px; font-weight:620; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-core-action { align-self:center; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-available-updates { margin-top:24px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-available-updates>.cm-update-heading { min-height:46px; padding:0 0 12px; gap:12px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-available-updates h3 { font-size:14px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-update-row { padding:15px 12px; gap:14px; background:var(--studio-card-alt); border-radius:7px; border:0; margin-block:5px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-update-row:has(input:checked) { background:var(--studio-selection-fill); }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-update-row-main>strong { font-size:13px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-update-versions { margin-top:5px; font-size:12px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-update-reason { margin-top:7px; font-size:11px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-update-group { margin-top:16px; border:1px solid var(--line); border-radius:8px; background:var(--studio-card-alt); }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-update-group>summary { padding:12px 14px; font-size:12px; color:var(--ink); }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-update-group>.cm-update-list { padding:4px 8px 8px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager :is(.cm-update-advanced,.cm-components) { margin-top:20px; padding-top:16px; font-size:12px; }
+:root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager :is(.cm-update-advanced,.cm-components)>summary { padding:3px 0; color:var(--muted); }
+
+/* Installation and review share the same bounded forms and action shelf. */
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-install-workspace { gap:16px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-install-controls { background:transparent; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-install-source-row { min-height:44px; padding:0; border:0; gap:14px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-install-source-row>p { font-size:12px; line-height:1.65; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-source-workspace { border:0; border-radius:0; background:transparent; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-source-workspace>.cm-install-controls { width:100%; max-width:1100px; border:1px solid var(--line); border-radius:12px; background:var(--studio-card); overflow:hidden; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-source-workspace .cm-install-source-row { padding:16px 20px; border-bottom:1px solid var(--line); }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-source-workspace .cm-source-install-form { max-width:none; padding:20px; gap:20px; grid-template-columns:minmax(0,1.1fr) minmax(260px,.9fr); align-items:start; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-source-install-fields { display:grid; gap:18px; min-width:0; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-source-install-fields .field { display:grid; gap:8px; margin:0; min-width:0; font-size:12px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-source-install-fields input { width:100%; height:40px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-install-input-row { gap:8px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-source-install-actions { display:flex; flex-wrap:wrap; grid-column:1/-1; gap:8px; padding-top:16px; border-top:1px solid var(--line); }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-source-install-actions .button { min-height:38px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-install-destination { padding:15px 18px; gap:7px; background:var(--studio-card-alt); border:1px solid var(--line); border-radius:9px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-install-destination strong { color:var(--ink); font-size:13px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-install-destination :is(code,strong) { font-family:var(--font-mono,"Cascadia Code",Consolas,monospace); font-size:12px; line-height:1.65; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-install-advanced { padding:12px 14px; border:1px solid var(--line); border-radius:8px; background:var(--studio-input); }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-install-advanced>summary { color:var(--ink); font-size:12px; }
+:root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-install-advanced>.field { margin:14px 0 8px; max-width:none; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-jobs-host:not(:empty) { padding:10px; border:1px solid var(--line); border-radius:10px; background:var(--studio-card); }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-current-operation { border:0; padding:4px; background:transparent; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-current-heading h3 { font-size:14px; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-review { border-color:var(--line); border-radius:14px; color:var(--ink); background:var(--studio-card); box-shadow:0 24px 90px var(--shadow); }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-review h2 { font-size:18px; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-review-footer { background:var(--studio-card-alt); gap:8px; }
+
+/* Dependency evidence and review details stay legible after expansion. */
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager :is(.cm-local-changes,.cm-dependency-items,.cm-job-log,.cm-recoverable,.cm-review-body>details,.cm-registry-version-info>details) {
+  margin-block:12px; padding:12px 14px; border:1px solid var(--line); border-radius:8px; background:var(--studio-input); min-width:0; font-size:12px; line-height:1.65;
+}
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager :is(.cm-local-changes,.cm-dependency-items,.cm-job-log,.cm-recoverable,.cm-review-body>details,.cm-registry-version-info>details)>summary {
+  color:var(--ink); cursor:pointer; overflow-wrap:anywhere; line-height:1.65;
+}
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager :is(.cm-local-changes,.cm-dependency-items,.cm-job-log,.cm-recoverable,.cm-review-body>details,.cm-registry-version-info>details)[open]>summary { margin-bottom:12px; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager pre { background:var(--studio-card-alt); color:var(--ink); border:1px solid var(--line); font:11px/1.75 "Cascadia Code",Consolas,monospace; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-review::backdrop { background:var(--overlay-scrim,#0009); backdrop-filter:blur(4px); }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-review>.cm-detail-heading { padding:18px 22px; background:var(--studio-card-alt); border-bottom:1px solid var(--line); }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-review-body { padding:18px 22px; font-size:13px; line-height:1.65; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-review-body>h3 { font-size:15px; margin:18px 0 10px; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-review-body>:first-child { margin-top:0; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-review-body>:last-child { margin-bottom:0; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-review-body code { font:11px/1.7 "Cascadia Code",Consolas,monospace; overflow-wrap:anywhere; }
+:root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-review-footer { flex-wrap:wrap; padding:14px 22px; }
+
+@media(max-width:1000px) {
+  :root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-source-workspace .cm-source-install-form { grid-template-columns:minmax(0,1fr); }
+  :root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-list-toolbar { flex-wrap:wrap; }
+  :root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-list-toolbar>input,
+  :root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-search-form.cm-list-toolbar>.field { flex:1 1 100%; }
+  :root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-list-toolbar>.panel-header-toggle { margin-inline-start:auto!important; }
+  :root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-core-update { flex-wrap:wrap; }
+  :root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-core-action { flex-basis:100%; }
+}
+@media(max-width:760px) {
+  :root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-source-workspace :is(.cm-install-source-row,.cm-source-install-form) { padding:14px 16px; }
+  :root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-review>:is(.cm-detail-heading,.cm-review-body,.cm-review-footer) { padding:14px 16px; }
+  :root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager .cm-review-body { max-height:calc(100dvh - 240px); }
+  :root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager :is(.cm-split,.cm-registry-layout) { display:flex; flex-direction:column; gap:12px; }
+  :root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .comfy-region-panel { flex-basis:300px; height:300px; max-height:38dvh; }
+  :root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .comfy-region-panel[data-comfy-region-collapsed=true] { flex-basis:40px; height:40px; max-height:40px; }
+  :root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-list-toolbar { flex-wrap:nowrap; }
+  :root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-list-toolbar>input,
+  :root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-search-form.cm-list-toolbar>.field { flex-basis:auto; }
+  :root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager :is(.cm-package-detail,.cm-registry-detail,.cm-registry-placeholder) { min-height:180px; }
+  :root[data-ui=studio][data-studio-page=comfy-nodes] .cm-manager .cm-facts { grid-template-columns:100px minmax(0,1fr); gap:0 12px; }
+  :root[data-ui=studio]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) .cm-manager :is(.cm-header,.cm-check-toolbar) { flex-wrap:wrap; }
+  :root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-check-toolbar>.cm-actions { width:auto; }
+  :root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-updates-content { padding:14px; }
+  :root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-core-update { padding:15px; }
+  :root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-core-versions { gap:24px; }
+  :root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-core-versions dd { font-size:16px; }
+  :root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-update-row { flex-wrap:wrap; }
+  :root[data-ui=studio][data-studio-page=comfy-updates] .cm-manager .cm-update-row>.status-pill { max-width:none; }
+}

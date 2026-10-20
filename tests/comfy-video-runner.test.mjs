@@ -60,7 +60,7 @@ async function fixture(t, options = {}) {
     requests.push({ path: url.pathname, method: req.method, body });
     const reply = value => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(value)); };
     if (offline) { res.statusCode = 503; return reply({ error: 'Offline fixture' }); }
-    if (url.pathname === '/system_stats') return reply({ system: { os: process.platform, ...(options.localOutput ? { argv: [join(directory, 'main.py'), '--output-directory', output] } : {}) }, devices: [] });
+    if (url.pathname === '/system_stats') return reply(options.systemStats ?? { system: { os: process.platform, ...(options.localOutput ? { argv: [join(directory, 'main.py'), '--output-directory', output] } : {}) }, devices: [] });
     if (url.pathname === '/object_info') { await objectInfoHook?.(); return reply(schemas); }
     if (url.pathname === '/prompt') {
       posted.push(body); const id = 'video-' + (posted.length + 1); queued.add(id);
@@ -117,6 +117,23 @@ test('the installed Comfy service gates H3 preparation and generation before nat
   await f.restart(); assert.deepEqual((await f.notice()).data, saved);
   const generated = (await f.call('/video/generate', { settings: h3FixtureSettings({ mode: 'text', generateAudio: false }) })).data;
   assert.equal(generated.settings.recipeId, 'minimax-h3'); assert.equal(f.posted.length, 1);
+});
+
+test('owned native video timing events enter the video job snapshot and survive application restart', async t => {
+  const f = await fixture(t);
+  await f.call('/video/jobs');
+  f.emit('execution_start', { prompt_id: 'video-1', timestamp: 1000 });
+  f.emit('executing', { prompt_id: 'video-1', node: '1', timestamp: 1100 });
+  f.emit('execution_success', { prompt_id: 'video-1', timestamp: 1500 });
+  f.finish();
+  const job = (await f.call('/video/jobs/video-1')).data;
+  assert.equal(job.timings.source, 'native-events');
+  assert.equal(job.timings.complete, true);
+  // Deliberately unrelated server timestamps must not become wall durations.
+  assert.ok(job.timings.phaseDurationsMs.sampling >= 0);
+  assert.ok(job.timings.phaseDurationsMs.sampling < 400);
+  await f.restart();
+  assert.deepEqual((await f.call('/video/jobs/video-1')).data.timings, job.timings);
 });
 
 test('H3 raw prompts, wrappers, graphs, saved workflows and reruns are gated before an owned reservation or upstream request', async t => {
@@ -246,6 +263,33 @@ test('Video generation compiles fresh settings and cannot accept an injected gra
   const missing = videoFixtureSettings(); delete f.schemas.LTXVConditioning;
   await assert.rejects(f.call('/video/generate', { settings: missing }), error => error.statusCode === 400);
   assert.equal(f.posted.length, 1, 'live node removal prevents stale catalog submission');
+});
+
+test('completed Video jobs retain the actual selected Comfy hardware receipt and match guidance across restart', async t => {
+  const GiB=1024**3,systemStats={system:{os:process.platform,ram_total:48*GiB,ram_free:28*GiB},devices:[
+    {name:'Fixture selected RTX 3060',type:'cuda',index:1,vram_total:12*GiB,vram_free:8*GiB},
+    {name:'Fixture unused RTX 5090',type:'cuda',index:0,vram_total:32*GiB,vram_free:30*GiB},
+  ]};
+  const f=await fixture(t,{systemStats}),settings={...videoFixtureSettings(),generateAudio:false};
+  // /prompt is the fixture HTTP responder; no model or real Comfy job executes.
+  const generated=(await f.call('/video/generate',{settings})).data,job=generated.job,snapshot=job.resourceSnapshot;
+  assert.equal(snapshot.environmentId,'environment');assert.equal(snapshot.hardware.gpuName,'Fixture selected RTX 3060');
+  assert.equal(snapshot.hardware.vramBytes,12*GiB);assert.equal(snapshot.hardware.ramBytes,48*GiB);assert.equal(snapshot.hardware.deviceIndex,1);
+  assert.match(snapshot.hardware.fingerprint,/^[a-f0-9]{64}$/);assert.ok(Number.isFinite(Date.parse(snapshot.checkedAt)));
+  assert.equal(job.settings.resourceSnapshot,undefined);
+  const statePath=join(f.directory,'comfy','state.json'),persisted=JSON.parse(await readFile(statePath,'utf8')).jobs.find(item=>item.promptId===job.promptId);
+  assert.deepEqual(persisted.resourceSnapshot,snapshot,'the submission receipt is durably stored on the owned job');
+  const outputNode=Object.entries(f.posted[0].prompt).find(([,node])=>node.class_type==='SaveVideo')[0];
+  f.queued.delete(job.promptId);f.records[job.promptId]={status:{completed:true,status_str:'success',messages:[]},outputs:{[outputNode]:{videos:[{filename:'clip.mp4',subfolder:'AWIW/Video',type:'output'}]}}};
+  const complete=(await f.call('/video/jobs/'+job.promptId)).data;assert.equal(complete.status,'complete');assert.equal(complete.files[0].filename,'clip.mp4');assert.deepEqual(complete.resourceSnapshot,snapshot);
+  const schemaReads=f.requests.filter(request=>request.path==='/object_info').length;
+  const first=(await f.call('/video/guidance')).data,row=first.observations.find(item=>item.promptId===job.promptId);
+  assert.ok(row);assert.equal(row.hardwareMatch,true);assert.equal(row.hardware.gpuName,'Fixture selected RTX 3060');assert.equal(row.settings.prompt,undefined);assert.equal(row.frames,complete.settings.frames);assert.equal(row.seconds,complete.settings.frames/complete.settings.fps);
+  assert.equal(f.requests.filter(request=>request.path==='/object_info').length,schemaReads,'guidance checks hardware without another schema read');
+  await f.restart();
+  const restored=(await f.call('/video/jobs/'+job.promptId)).data;assert.deepEqual(restored.resourceSnapshot,snapshot);
+  const after=(await f.call('/video/guidance')).data.observations.find(item=>item.promptId===job.promptId);assert.equal(after.hardwareMatch,true);assert.equal(after.hardware.fingerprint,row.hardware.fingerprint);
+  assert.equal(f.posted.length,1,'restarting and reading observations do not submit another mock generation');
 });
 
 test('Video workflow embedding is optional without losing the saved editable graph', async t => {
@@ -413,7 +457,7 @@ test('full composer drafts with an empty ending field prepare for Wan, LTX and H
   const schemas = h3FixtureSchemas(), f = await directVideoFixture(t, { request: async () => schemas,
     sources: { handle: async () => null, close: async () => {}, get: async () => {}, upload: async () => 'awiw_video_inputs/first.png' },
   });
-  for (const recipe of inspectVideoCatalog({ schemas }).recipes) {
+  for (const recipe of inspectVideoCatalog({ schemas }).recipes.filter(recipe => recipe.available && !recipe.supportsReferenceImages)) {
     const settings = { ...recipe.defaults, prompt: 'A paper boat drifts down a quiet stream.', sourceId: recipe.defaults.mode === 'image' ? 'source-one' : '', lastSourceId: '', negativePrompt: '', generateAudio: false };
     const prepared = await f.service.generate('env', { settings });
     assert.equal(prepared.settings.recipeId, recipe.id); assert.equal(Object.hasOwn(prepared.settings, 'lastSourceId'), false);

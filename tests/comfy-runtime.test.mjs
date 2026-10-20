@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { spawn } from 'node:child_process';
 import { createComfyRuntime, defaultComfyLaunchOptions, inspectComfyCapabilities, parseComfyArguments, validateComfyLaunchOptions } from '../backend/comfy-runtime.mjs';
+import { captureOwnedRuntimeRestarts, compactRuntimeRestarts, restoreOwnedRuntimeRestarts } from '../backend/app-supervisor.mjs';
 const allFlags=['--listen','--port','--cpu','--normalvram','--highvram','--disable-dynamic-vram','--lowvram','--novram','--gpu-only','--enable-manager','--disable-manager-ui','--enable-manager-legacy-ui','--use-sage-attention','--use-flash-attention','--use-pytorch-cross-attention','--use-split-cross-attention','--use-quad-cross-attention','--use-ck-attention','--disable-smart-memory','--output-directory','--models-directory','--extra-model-paths-config','--preview-method','--reserve-vram'];
 async function fixture(t,{script='console.log("fixture stdout"); console.error("fixture stderr");setInterval(()=>{},1000);',caps=allFlags,options={}}={}){
  const temp=await mkdtemp(join(tmpdir(),'awiw-runtime-')),root=join(temp,'ComfyUI'),dir=join(temp,'awiw');await mkdir(join(root,'comfy'),{recursive:true});await writeFile(join(root,'main.py'),script);await writeFile(join(root,'comfy','cli_args.py'),caps.map(flag=>`parser.add_argument("${flag}", help="fixture")`).join('\n'));
@@ -111,6 +112,41 @@ test('an explicit launch remembers its preset without saving one-time options an
   assert.equal(restarted.modelHubConfig(f.env.id).memory,'cpu','when stopped, Model Hub follows the remembered preset');
   assert.deepEqual(restarted.modelHubContext(f.env.id),{configSource:'preset',presetName:'CPU work'});
  } finally {await restarted.close();}
+});
+
+test('managed app restart preserves the actual temporary launch config through private IPC without rewriting its saved preset',async t=>{
+ const f=await fixture(t,{caps:[...allFlags,'--vram-headroom']});
+ const presetOptions=await f.call('launch-options/presets',{action:'save',name:'Saved defaults',config:{memory:'cpu',attention:'pytorch'}});
+ const presetId=presetOptions.selectedPresetId,presetBefore=structuredClone(presetOptions.presets.find(item=>item.id===presetId));
+ const output=join(f.temp,'output'),models=join(f.temp,'models'),yaml=join(f.temp,'paths.yaml');
+ await mkdir(output);await mkdir(models);await writeFile(yaml,'models: {}\n');
+ const started=await f.call('runtime/start',{presetId,config:{...defaultComfyLaunchOptions(),memory:'cpu',attention:'pytorch',manager:'enabled',
+  previewMethod:'auto',disableSmartMemory:true,outputDirectory:output,modelsDirectory:models,extraModelPathsConfigs:[yaml],advancedArguments:'--vram-headroom 2'}});
+ const receipt=await captureOwnedRuntimeRestarts({listEnvironments:async()=>[f.env],runtime:f.service.operations});
+ assert.deepEqual(receipt,[{environmentId:f.env.id,presetId,config:started.runtime.config}]);
+ assert.equal(receipt[0].config.advancedArguments,'--vram-headroom 2');
+ await f.service.close();
+ const replacement=await createComfyRuntime({dir:f.dir,appRoot:f.temp,getEnv:id=>id===f.env.id?f.env:null,probeIntervalMs:40,startupTimeoutMs:150});
+ try{
+  const failures=[];
+  // Child -> supervisor -> replacement child is a JSON-only private channel.
+  const bootstrap=compactRuntimeRestarts(JSON.parse(JSON.stringify(compactRuntimeRestarts(receipt))));
+  await restoreOwnedRuntimeRestarts({runtime:replacement.operations},bootstrap,detail=>failures.push(detail));
+  assert.deepEqual(failures,[]);
+  const restored=await replacement.operations.readRuntime({environmentId:f.env.id});
+  assert.notEqual(restored.runtime.id,started.runtime.id);
+  assert.equal(restored.runtime.owned,true);
+  assert.deepEqual(restored.runtime.config,started.runtime.config,'Every actual launch option is retained, including custom model/output paths.');
+  assert.ok(restored.runtime.command.includes('--vram-headroom'));
+  assert.equal(restored.runtime.command[restored.runtime.command.indexOf('--vram-headroom')+1],'2');
+  assert.ok(restored.history.some(run=>run.id===started.runtime.id&&run.state==='stopped'),'Prior launch provenance remains saved.');
+  const saved=await replacement.operations.readLaunchOptions({environmentId:f.env.id});
+  assert.deepEqual(saved.presets.find(item=>item.id===presetId),presetBefore);
+  assert.equal(saved.config.advancedArguments,'','The selected saved preset keeps its original options.');
+  const summary=await replacement.operations.readRuntime({environmentId:f.env.id,view:'summary'});
+  assert.equal(summary.runtime.config,undefined);assert.equal(summary.runtime.command,undefined);
+  await assert.rejects(replacement.operations.startRuntime({environmentId:f.env.id,presetId,config:started.runtime.config,view:'summary'}),/supported summary Launcher request fields/);
+ }finally{await replacement.close();}
 });
 test('path overrides and generated YAML stay in AWIW storage and preserve original models',async t=>{
  const f=await fixture(t),models=join(f.temp,'models'),output=join(f.temp,'outputs');await mkdir(join(models,'loras'),{recursive:true});await mkdir(join(models,'checkpoints'));await mkdir(output);await writeFile(join(models,'loras','model.safetensors'),'untouched');

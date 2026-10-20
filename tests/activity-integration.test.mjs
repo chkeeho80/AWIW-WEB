@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createApp } from '../server.mjs';
+import { activityId } from '../backend/activity-store.mjs';
 
 async function until(read, predicate) {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -51,6 +52,20 @@ async function fixture(t) {
     },
   };
 }
+
+test('HTTP selected dismissal groups only exact prior scan warnings and keeps history with source filters',async t=>{
+  const f=await fixture(t),store=f.app.activity.store,base=Date.now();
+  const rows=[['old','gallery','one'],['latest','gallery','one'],['other','gallery','two'],['model','models','one']].map(([name,sourceKind,sourceId],index)=>({id:activityId(name),domain:'assets',action:'scan',status:'partial',createdAt:new Date(base+index*1000).toISOString(),detail:{sourceId,sourceKind,facts:[{labelEn:'thumbnails',value:'0 / 1 (1 failed)'}],errors:[{message:'fixture decoder failure'}]}}));
+  for(const row of rows)store.record(row);
+  assert.equal((await f.request('/api/activity/tasks')).data.counts.attention,3);
+  assert.equal((await f.request('/api/activity/tasks')).data.counts.attentionRaw,4);
+  const path='/api/activity/dismiss-selected',body={activityIds:[activityId('latest')]};
+  assert.equal((await f.request(path,{method:'POST',body,guard:false})).status,403);
+  assert.equal(store.read(activityId('old')).dismissedAt,null);
+  const result=await f.request(path,{method:'POST',body});assert.equal(result.status,200);assert.equal(result.data.dismissed,2);assert.equal(result.data.groupedCount,1);assert.equal(result.data.historyRetained,true);
+  const history=await f.request('/api/activity?view=history&sourceKind=gallery&sourceId=one');assert.equal(history.data.total,2);assert.ok(history.data.items.every(item=>item.status==='partial'&&item.dismissedAt));
+  assert.equal((await f.request('/api/activity?view=history')).data.total,4);
+});
 
 test('server records committed Saved prompts, keeps working-draft autosaves quiet, and retains dismissal after restart', async t => {
   const f = await fixture(t);

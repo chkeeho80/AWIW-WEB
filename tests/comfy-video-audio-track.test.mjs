@@ -32,3 +32,11 @@ test('audio track validation rejects injected paths, alternate source revisions 
     ...['v1', 'a'.repeat(63), 'a'.repeat(65), 'A'.repeat(64), 'g'.repeat(64)].map(revision => ({ source, sourceInfo: { revision } })),
   ]) assert.throws(() => normalizeAudioTrack(input), { statusCode: 400 });
 });
+
+test('original mute is a strict optional boolean and false keeps the legacy receipt shape',()=>{
+  const legacy=normalizeAudioTrack({source});
+  assert.deepEqual(normalizeAudioTrack({source,originalMuted:false}),legacy);
+  assert.equal(Object.hasOwn(legacy,'originalMuted'),false);
+  assert.equal(normalizeAudioTrack({source,originalMuted:true}).originalMuted,true);
+  for(const originalMuted of [null,0,1,'false','true',{},[]])assert.throws(()=>normalizeAudioTrack({source,originalMuted}),{statusCode:400});
+});

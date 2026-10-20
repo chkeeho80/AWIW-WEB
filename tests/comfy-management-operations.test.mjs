@@ -60,7 +60,7 @@ test('management HTTP and direct operations share snapshots and existing respons
   const f = await fixture(t), op = f.operations;
   assert.equal(Object.isFrozen(op), true);
   assert.deepEqual(Object.keys(op).sort(), ['getInventory', 'getJobs', 'checkUpdates', 'reviewAction', 'applyAction', 'stopOwnedRuntime', 'runDiagnostic', 'cancelJob', 'getConsole', 'consoleAction', 'searchRegistry', 'getRegistryPackage',
-    'checkMaintenanceUpdates', 'reviewMaintenanceAction', 'getMaintenanceReview', 'applyMaintenanceAction', 'cancelMaintenanceJob'].sort());
+    'checkMaintenanceUpdates', 'reviewMaintenanceAction', 'getMaintenanceReview', 'applyMaintenanceAction', 'cancelMaintenanceJob', 'reviewSourceAction', 'getSourceReview'].sort());
   assert.deepEqual((await f.call('management')).data, await op.getInventory(f.env.id));
   assert.deepEqual((await f.call('jobs')).data, await op.getJobs(f.env.id));
   assert.deepEqual((await f.call('update-check', {})).data, await op.checkUpdates(f.env.id));

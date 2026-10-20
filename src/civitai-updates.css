@@ -3,7 +3,7 @@ body.civitai-updates-page .cu-workspace{display:grid;flex:1 1 0;min-width:0;min-
 body.civitai-updates-page #updates-content{display:flex;flex-direction:column;flex:1 1 0;min-width:0;min-height:0;overflow:hidden}
 .cu-sources-panel .civitai-region-heading>[data-cu-part=heading]{width:100%;min-width:0}
 .cu-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:100%}
-.cu-heading>strong{font-size:12px;white-space:nowrap}
+.cu-heading>strong{flex:1;min-width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cu-heading-actions{display:flex;align-items:center;gap:2px;flex:0 0 auto}
 body.civitai-updates-page .cu-workspace .cu-sources-panel .cu-icon-button{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;min-height:26px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--muted)}
 .cu-icon-button svg{width:16px;height:16px;flex:none}
@@ -57,7 +57,7 @@ body.civitai-updates-page.civitai-workbench-page .cu-workspace.reading-focus,bod
 .cu-item-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--muted);font-size:10px;line-height:1.5}
 .cu-source-badge{display:inline-block;padding:2px 5px;border-radius:3px;font-size:10px;background:var(--surface-3);color:var(--muted)}
 .cu-source-badge.is-changelog{color:var(--warning);background:var(--warning-bg)}
-.cu-source-badge.is-justmaier{color:var(--info);background:var(--info-bg)}
+.cu-source-badge.is-justmaier,.cu-source-badge.is-civitaiofficial{color:var(--info);background:var(--info-bg)}
 .cu-source-badge.is-announcement{color:var(--success);background:var(--success-bg)}
 .cu-topic{font-size:10px}
 .cu-topic::before{content:'·';margin-right:6px;color:var(--subtle)}

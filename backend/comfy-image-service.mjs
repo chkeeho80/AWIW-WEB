@@ -2,6 +2,7 @@ import { compileImageWorkflow, listImageRecipes, imageWorkflowSnapshot } from '.
 import { workflowOptions } from '../resources/awiw-comfy-nodes/web/WorkflowTemplates/workflow_recipes.js';
 import { win32, posix } from 'node:path';
 import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
+import { withComposerHint } from './comfy-composer-hints.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -42,18 +43,19 @@ export function imageOutputLocation(environment, connection) {
 
 // This application service owns Image recipes, not HTTP or the browser canvas.
 // A future API/MCP adapter can use the same catalog/prepare/generate operations.
-export function createComfyImageService({ getEnvironment, request, check, submit, listJobs, getJob, resolveRemixProvenance, validateExecutionBinding }) {
+export function createComfyImageService({ getEnvironment, request, check, submit, listJobs, getJob, resolveRemixProvenance, validateExecutionBinding, filterModelInputs }) {
   async function inspect(environmentId) {
     const environment = getEnvironment(environmentId), connection = await check(environment);
-    if (connection.connection !== 'connected') throw fail(409, 'ComfyUI is not running or cannot be reached. Open Launcher, start the selected environment, then try again.');
-    const schemas = await request(environment, 'object_info');
+    if (connection.connection !== 'connected') throw withComposerHint(fail(409, 'ComfyUI is not running or cannot be reached. Open Launcher, start the selected environment, then try again.'), { reasonCode: 'environmentOffline' });
+    let schemas = await request(environment, 'object_info');
     let snapshot;
     try { snapshot = await request(environment, 'anythingwhatiwant/model-studio'); }
     catch (error) {
-      if ([404, 405].includes(error.upstreamStatus)) throw fail(409, 'AWIW nodes are not available in the running ComfyUI. Install or update them in Workspace and restart ComfyUI.');
+      if ([404, 405].includes(error.upstreamStatus)) throw withComposerHint(fail(409, 'AWIW nodes are not available in the running ComfyUI. Install or update them in Workspace and restart ComfyUI.'), { reasonCode: 'imageAwiwNodesRestart' });
       throw error;
     }
-    if (!Array.isArray(snapshot?.profiles)) throw fail(409, 'The AWIW model catalog is incomplete. Update AWIW nodes and restart ComfyUI.');
+    if (!Array.isArray(snapshot?.profiles)) throw withComposerHint(fail(409, 'The AWIW model catalog is incomplete. Update AWIW nodes and restart ComfyUI.'), { reasonCode: 'imageIncompleteCatalog' });
+    if (filterModelInputs) ({ schemas, snapshot } = await filterModelInputs(environmentId, { schemas, snapshot, purpose: 'image' }));
     snapshot = imageWorkflowSnapshot(snapshot, schemas);
     return { environment, connection, schemas, snapshot };
   }
@@ -68,7 +70,7 @@ export function createComfyImageService({ getEnvironment, request, check, submit
     const { schemas, snapshot } = await inspect(environmentId);
     return withComfyExecutionBinding(compileImageWorkflow({ settings: body.settings ?? body, schemas, snapshot }), binding);
   }
-  async function generate(environmentId, body = {}) {
+  async function generate(environmentId, body = {}, admission = {}) {
     // Always compile against a fresh live catalog; a client cannot submit a stale
     // prepared graph or smuggle a different graph into this recipe operation.
     const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body?.executionBinding);
@@ -89,6 +91,11 @@ export function createComfyImageService({ getEnvironment, request, check, submit
       prompt: prepared.prompt, graph: prepared.graph,
       name: body.name || prepared.name || 'Composer Image',
       image: { settings: prepared.settings, recipeId: prepared.recipeId },
+      // Internal adapters can bind the normal Composer submission to a durable
+      // reservation. These hooks are never read from an HTTP request body.
+      ...(admission.jobReservation ? { jobReservation: admission.jobReservation } : {}),
+      ...(admission.assertExecutionAdmission ? { assertExecutionAdmission: admission.assertExecutionAdmission } : {}),
+      ...(admission.onNativeDispatch ? { onNativeDispatch: admission.onNativeDispatch } : {}),
       ...(prepared.executionBinding === undefined ? {} : { executionBinding: prepared.executionBinding }),
     });
     return { ...result, settings: prepared.settings, graph: prepared.graph };

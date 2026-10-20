@@ -74,6 +74,22 @@ export async function createAssetDeletionsService({dataDir,library,gallery,asser
     if(asset.availability!=='available')throw fail(409,'The original file is not available. Refresh or rescan the folder first.');
     return{asset,checked:await inspectFile(asset)};
   }
+  async function preparedAsset(item){
+    const service=provider(item.kind);
+    if(typeof service.refreshDeletionAsset!=='function')return checkedAsset(item);
+    const before=await service.getDeletionAsset(item.assetId);
+    if(before.availability!=='available')throw fail(409,'The original file is not available. Refresh or rescan the folder first.');
+    // Refresh selected file facts under the existing lease, before presenting
+    // a new review. A replaced file or redirected registration still requires
+    // an explicit rescan; refreshing never changes what was selected.
+    await service.refreshDeletionAsset(item.assetId);
+    const current=await checkedAsset(item),after=current.asset;
+    const fileIdentity=value=>typeof value.signature==='string'?value.signature.split(':').slice(0,2).join(':'):null;
+    if(before.id!==after.id||before.sourceId!==after.sourceId||!equal(before.path,after.path)||!equal(before.root,after.root)
+      ||before.rootIdentity!==after.rootIdentity||!fileIdentity(before)||fileIdentity(before)!==fileIdentity(after))
+      throw fail(409,'The selected file or its registered folder changed. Rescan it before deleting.');
+    return current;
+  }
   async function validate(item){
     const {asset,checked}=await checkedAsset(item);
     if(asset.sourceId!==item.snapshot.sourceId||!equal(asset.path,item.snapshot.path)||!equal(asset.root,item.snapshot.root)||asset.signature!==item.snapshot.signature||JSON.stringify(checked)!==JSON.stringify(item.checked))throw fail(409,'A reviewed file or folder changed. Prepare a new deletion review.');
@@ -82,7 +98,7 @@ export async function createAssetDeletionsService({dataDir,library,gallery,asser
   async function prepareReview(body){
     if(closed)throw fail(503,'The server is stopping.');const chosen=selection(body),release=await lease(chosen);
     try{
-      const items=[];for(const selected of chosen){const{asset,checked}=await checkedAsset(selected);items.push({...selected,name:asset.name,status:'review',snapshot:asset,checked,files:[{path:asset.path,role:selected.kind,sizeBytes:checked.sizeBytes}]});}
+      const items=[];for(const selected of chosen){const{asset,checked}=await preparedAsset(selected);items.push({...selected,name:asset.name,status:'review',snapshot:asset,checked,files:[{path:asset.path,role:selected.kind,sizeBytes:checked.sizeBytes}]});}
       if(new Set(items.map(i=>fold(i.snapshot.path))).size!==items.length)throw fail(409,'The same file is registered more than once in this selection.');
       const op={id:randomUUID(),kind:items.every(i=>i.kind===items[0].kind)?items[0].kind:'mixed',assetId:items.length===1?items[0].assetId:null,name:items.length===1?items[0].name:items.length+' assets',deleteMetadata:body.deleteMetadata,mode:body.items===undefined?body.mode:null,status:'review',nonce:randomBytes(32).toString('hex'),expiresAt:clock()+10*60*1000,createdAt:new Date(clock()).toISOString(),files:items.flatMap(i=>i.files),warnings:[]};
       if(body.items!==undefined)op.items=items;else Object.assign(op,{snapshot:items[0].snapshot,checked:items[0].checked});
@@ -121,7 +137,12 @@ export async function createAssetDeletionsService({dataDir,library,gallery,asser
     if(op.items){if(!['recycle','permanent'].includes(body.mode))throw fail(400,'Choose Recycle Bin or permanent deletion at final confirmation.');op.mode=body.mode;}
     const promise=perform(op);active.set(op.id,promise);try{return await promise;}finally{active.delete(op.id);}
   }
-  return{review,apply,activityOperations:()=>db.prepare('SELECT payload FROM deletions').all().map(r=>JSON.parse(r.payload)).filter(o=>o.status!=='review').map(o=>expose(o)),
-    async handle({method,path:route,body}){if(route==='/api/asset-deletions/review'&&method==='POST')return{data:await review(body)};if(route==='/api/asset-deletions/apply'&&method==='POST')return{data:await apply(body)};return null;},
+  function readReview(id){
+    if(closed)throw fail(503,'The server is stopping.');
+    const op=load(id);if(op.status!=='review'||clock()>op.expiresAt)throw fail(409,'This deletion review expired or was already consumed. Prepare a new review only for a new deletion decision.');
+    return{review:expose(op,true)};
+  }
+  return{review,readReview,apply,activityOperations:()=>db.prepare('SELECT payload FROM deletions').all().map(r=>JSON.parse(r.payload)).filter(o=>o.status!=='review').map(o=>expose(o)),
+    async handle({method,path:route,body}){const selected=route.match(/^\/api\/asset-deletions\/reviews\/([A-Za-z0-9_-]{1,200})$/);if(selected&&method==='GET')return{data:readReview(selected[1])};if(route==='/api/asset-deletions/review'&&method==='POST')return{data:await review(body)};if(route==='/api/asset-deletions/apply'&&method==='POST')return{data:await apply(body)};return null;},
     async close(){closed=true;await Promise.allSettled([...active.values(),...reviews]);db.close();}};
 }

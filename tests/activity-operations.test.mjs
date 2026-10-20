@@ -29,7 +29,7 @@ async function fixture(t) {
 test('Activity exposes frozen Promise operations with copied filters, nested results and existing Tasks policy', async t => {
   const f = await fixture(t), ops = f.service.operations;
   assert.ok(Object.isFrozen(ops));
-  assert.deepEqual(Object.keys(ops), ['listActivity', 'listTasks', 'getActivity', 'dismissTask', 'dismissCompletedTasks', 'readActivityLog', 'controlTask']);
+  assert.deepEqual(Object.keys(ops), ['listActivity', 'listTasks', 'listActiveWork', 'getActivity', 'dismissTask', 'dismissSelectedTasks', 'dismissCompletedTasks', 'readActivityLog', 'controlTask']);
   f.service.store.record(record(1));f.service.store.record(record(2, 'failed'));f.service.store.record(record(3, 'paused'));
   const input = { view: 'history', domain: 'assets', limit: 1 }, pending = ops.listActivity(input);
   assert.ok(pending instanceof Promise);input.domain = 'comfy';input.limit = 500;

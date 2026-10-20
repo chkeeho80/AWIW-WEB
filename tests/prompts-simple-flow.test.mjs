@@ -61,7 +61,7 @@ test('remembered material collapse reopens without changing the draft',async t=>
   assert.equal(f.host.querySelector('.p-materials-slot').hidden,false,'the named collapsed region stays in the grid');
   assert.equal(f.host.querySelector('.p-compose-grid').dataset.materials,'closed');
   const rail=f.host.querySelector('.p-materials-slot > .composer-region-rail');assert.match(rail.getAttribute('aria-label'),/Show materials/);assert.equal(rail.querySelector('span').textContent,'Materials');assert.equal(rail.querySelector('img').getAttribute('src'),'/public/icons/chevron-right.svg');
-  rail.focus();rail.click();await settle();assert.equal(localStorage.getItem('awiw.prompts.materials.collapsed'),'false');assert.deepEqual(f.current().draft,before);assert.equal(document.activeElement,f.host.querySelector('.p-material-divider > .composer-region-collapse'),'opening the named rail moves focus to a visible boundary control');
+  rail.focus();rail.click();await settle();assert.equal(localStorage.getItem('awiw.prompts.materials.collapsed'),'false');assert.deepEqual(f.current().draft,before);assert.equal(document.activeElement,f.host.querySelector('.p-material-heading .panel-header-toggle'),'opening the named rail moves focus to the visible header control');
 });
 
 test('mobile Materials header and named rail close and reopen the panel with visible focus',async t=>{
@@ -69,9 +69,9 @@ test('mobile Materials header and named rail close and reopen the panel with vis
   boundary.style.display='none';
   rail.focus();rail.click();await settle();
   const focused=document.activeElement;
-  assert.equal(grid.dataset.materials,'open');assert.equal(focused,panel.querySelector('.p-material-heading [data-p-action="randomize"]'),'compact expansion focuses a visible material control, not the hidden divider');
+  assert.equal(grid.dataset.materials,'open');assert.equal(focused,panel.querySelector('.p-material-heading .panel-header-toggle'),'compact expansion focuses the visible header control');
   assert.equal(focused.closest('.p-material-divider'),null);for(let node=focused;node&&node!==f.host;node=node.parentElement){assert.equal(node.hasAttribute('hidden'),false);assert.equal(node.hasAttribute('inert'),false);assert.notEqual(f.dom.window.getComputedStyle(node).display,'none');}
-  const close=panel.querySelector('.p-material-mobile-collapse');assert.ok(close.classList.contains('composer-icon-button'));assert.equal(close.querySelector('img').getAttribute('src'),'/public/icons/chevron-left.svg');assert.equal(close.getAttribute('aria-expanded'),'true');
+  const close=panel.querySelector('.panel-header-toggle');assert.ok(close.classList.contains('composer-icon-button'));assert.equal(close.querySelector('img').getAttribute('src'),'/public/icons/chevron-left.svg');assert.equal(close.getAttribute('aria-expanded'),'true');
   close.focus();close.click();await settle();assert.equal(grid.dataset.materials,'closed');assert.equal(document.activeElement,rail,'closing through the mobile header focuses the horizontal named rail');assert.equal(rail.getAttribute('aria-expanded'),'false');
   rail.click();await settle();assert.equal(grid.dataset.materials,'open');assert.equal(document.activeElement,focused);assert.equal(close.getAttribute('aria-expanded'),'true');assert.equal(close.dataset.composerTooltip,close.getAttribute('aria-label'));
   assert.equal(f.host.querySelector('#p-materials'),panel);assert.equal(f.host.querySelector('[data-p-source="positive"]'),editor);assert.deepEqual(f.current().draft,before);assert.equal(f.calls.some(call=>call.route==='ai/runs'&&call.method==='POST'),false);
@@ -86,7 +86,7 @@ test('shared toolbar separates work actions, named tabs and tools while keeping 
   const entries=[...tabs.querySelectorAll('.composer-work-tab')];assert.equal(entries.length,8);assert.equal(tabs.querySelectorAll('[role=tab][aria-selected=true]').length,1);
   for(const entry of entries){assert.equal(entry.children[0].getAttribute('role'),'tab');assert.equal(entry.children[1].dataset.pAction,'close-draft');}
   assert.equal(toolbar.querySelector('[data-p-action="toggle-materials"]'),null);
-  const close=f.host.querySelector('.p-material-divider > [data-p-action="toggle-materials"]');assert.equal(close.previousElementSibling.getAttribute('role'),'separator');
+  const close=f.host.querySelector('.p-material-heading .panel-header-toggle');assert.ok(close);assert.equal(f.host.querySelector('.p-material-divider button'),null);assert.equal(f.host.querySelector('.p-material-divider > [role=separator]').getAttribute('aria-controls'),'p-materials');
   tabs.scrollLeft=180;await f.click('toggle-materials');assert.equal(f.host.querySelector('.composer-work-tabs'),tabs);assert.equal(tabs.scrollLeft,180);assert.deepEqual(f.current(),before);
 });
 
@@ -142,7 +142,7 @@ test('materials are an independent column and folding preserves live editor, AI 
   assert.equal(idea.closest('.p-compose-editor'),column,'AI expansion belongs to the editor and cannot push the catalogue down');
   assert.equal(f.host.querySelector('.p-compose-support'),null,'a hidden catalogue reserves no support column');
   topic.value='Keep this unsent idea';topic.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));
-  editor.focus();editor.setSelectionRange(4,11);const before=structuredClone(f.current().draft),toggle=f.host.querySelector('.p-material-divider > .composer-region-collapse'),svg=toggle.querySelector('img,svg');
+  editor.focus();editor.setSelectionRange(4,11);const before=structuredClone(f.current().draft),toggle=f.host.querySelector('.p-material-heading .panel-header-toggle'),svg=toggle.querySelector('img,svg');
   assert.ok(svg,'the compact material toggle has an icon');
   for(const shown of [false,true,false]){
     await f.click('toggle-materials');
@@ -157,7 +157,7 @@ test('materials are an independent column and folding preserves live editor, AI 
     assert.equal(toggle.querySelector('img,svg'),svg,'updating the tooltip keeps its icon');
     assert.deepEqual(f.current().draft,before,'folding does not create draft mutations');
   }
-  await f.click('toggle-materials');const localClose=grid.querySelector('.p-material-divider [data-p-action="toggle-materials"]');localClose.focus();localClose.click();await settle();assert.equal(materials.hidden,false);assert.equal(grid.dataset.materials,'closed');assert.equal(document.activeElement,localClose,'the boundary collapse control remains visible and focused');assert.equal(localClose.querySelector('img').getAttribute('src'),'/public/icons/chevron-right.svg');
+  await f.click('toggle-materials');const localClose=grid.querySelector('.p-material-heading .panel-header-toggle'),localRail=grid.querySelector('.p-materials-slot > .composer-region-rail');localClose.focus();localClose.click();await settle();assert.equal(materials.hidden,false);assert.equal(grid.dataset.materials,'closed');assert.equal(document.activeElement,localRail,'closing the header moves focus to the visible named rail');assert.equal(localRail.querySelector('img').getAttribute('src'),'/public/icons/chevron-right.svg');
   await f.click('undo');assert.equal(f.host.querySelector('[data-p-source="positive"]').value,'A red boat on a quiet lake.');
   await f.click('redo');assert.deepEqual(f.current().draft,before);
   assert.equal(f.calls.some(call=>call.route==='ai/runs'&&call.method==='POST'),false);
@@ -223,4 +223,12 @@ test('Duplicate, rename and close preserve working drafts and reopen from the sh
   await f.click('open-work');assert.ok(f.host.querySelector('[data-p-dialog]').open);await f.click('activate-draft',copyId);assert.equal(f.current().draft.title,'A separate version');assert.equal(f.host.querySelectorAll('.composer-work-tab-button').length,2);
   await f.click('activate-draft',originalId);assert.equal(f.current().draft.savedId,original.savedId);await f.click('close-draft',copyId);assert.equal(f.current().retainedDrafts.length,1);await f.click('open-work');await f.click('activate-draft',copyId);assert.equal(f.current().draft.title,'A separate version');
   await f.click('save-current');assert.equal(f.current().saved.length,2);assert.equal(f.current().saved.find(item=>item.id===original.savedId).title,original.title);
+});
+
+
+test('Prompt panel header collapse keeps a resize-only gap, named rail focus and exact authoring',async t=>{
+  const f=await fixture(t),panel=f.host.querySelector('#p-materials'),grid=f.host.querySelector('.p-compose-grid'),header=panel.querySelector('.panel-header-toggle'),gap=f.host.querySelector('.p-material-divider'),rail=grid.querySelector('.composer-region-rail'),writing=f.host.querySelector('[data-p-source=positive]'),before=structuredClone(f.current().draft);
+  assert.ok(gap.classList.contains('panel-resize-gap'));assert.equal(gap.querySelectorAll('button').length,0);assert.equal(gap.querySelector('[role=separator]').getAttribute('aria-controls'),'p-materials');assert.ok(header.closest('.composer-panel-header'));
+  writing.setSelectionRange(3,8);writing.scrollTop=31;header.focus();header.click();await settle();assert.equal(grid.dataset.materials,'closed');assert.equal(document.activeElement,rail);
+  rail.click();await settle();assert.equal(grid.dataset.materials,'open');assert.equal(document.activeElement,header);assert.equal(f.host.querySelector('#p-materials'),panel);assert.equal(f.host.querySelector('[data-p-source=positive]'),writing);assert.equal(writing.selectionStart,3);assert.equal(writing.selectionEnd,8);assert.equal(writing.scrollTop,31);assert.deepEqual(f.current().draft,before);
 });

@@ -1,0 +1,82 @@
+import {getLocale} from './i18n.js';
+
+const phases={
+  queued:['Queued','대기 중'],submitting:['Submitting','작업 전달 중'],checking:['Checking status','상태 확인 중'],
+  preparing:['Preparing','준비 중'],loading:['Loading model','모델 로딩 중'],starting:['Starting','시작 중'],stopping:['Stopping','종료 중'],
+  generating:['Generating','생성 중'],sampling:['Sampling','생성 중'],decoding:['Decoding','복원 중'],saving:['Saving','저장 중'],
+  encoding:['Encoding inputs','입력 준비 중'],'preparing-sampling':['Preparing generation','생성 준비 중'],polishing:['Refining','정제 중'],upscaling:['Upscaling','확대 중'],'starting-slow':['Still starting','시작 중'],
+  downloading:['Downloading','다운로드 중'],scanning:['Scanning','스캔 중'],indexing:['Indexing','등록 중'],
+  metadata:['Reading metadata','메타데이터 읽는 중'],thumbnails:['Preparing thumbnails','썸네일 준비 중'],
+  syncing:['Syncing','동기화 중'],waiting:['Waiting','대기 중'],exporting:['Exporting','내보내는 중'],
+};
+const finite=value=>value!==null&&value!==undefined&&Number.isFinite(Number(value));
+
+// Mounted once in the shell. Read the shared task owner, never infer work from
+// GPU usage or keep a separate frontend list of jobs submitted by this tab.
+export function createGlobalTaskStatus({element,navigate,fetchImpl=globalThis.fetch,locale=getLocale,intervalMs=1500,idleMs=3000,timeoutMs=8000}){
+  const doc=element.ownerDocument,win=doc.defaultView;
+  let timer=null,timeout=null,controller=null,inFlight=false,disposed=false,failures=0,primaryId=null;
+  let snapshot={items:[],total:0},stale=false,announcement='';
+  element.innerHTML='<span class="global-task-dot" aria-hidden="true"></span><span class="global-task-copy"><span class="global-task-heading"><span data-work-title></span><span data-work-count></span></span><span class="global-task-detail"><span data-work-phase></span><span data-work-value></span></span><span class="global-task-track" role="progressbar"><span data-work-fill></span></span></span><span class="global-task-chevron" aria-hidden="true">›</span>';
+  const title=element.querySelector('[data-work-title]'),count=element.querySelector('[data-work-count]'),phase=element.querySelector('[data-work-phase]'),value=element.querySelector('[data-work-value]'),track=element.querySelector('[role="progressbar"]'),fill=element.querySelector('[data-work-fill]');
+  const live=doc.createElement('span');live.className='global-task-announcement';live.setAttribute('role','status');live.setAttribute('aria-live','polite');element.after(live);
+  const tr=(en,ko)=>locale()==='ko'?ko:en;
+  const setText=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
+  const setAttr=(node,key,text)=>{if(text==null){if(node.hasAttribute(key))node.removeAttribute(key);}else if(node.getAttribute(key)!==String(text))node.setAttribute(key,String(text));};
+  const visible=()=>doc.visibilityState!=='hidden';
+  function announce(text){if(text!==announcement){announcement=text;setText(live,text);}}
+  function render(){
+    const items=snapshot.items;
+    const previous=items.find(item=>item.id===primaryId),item=previous?.status==='running'?previous:items.find(item=>item.status==='running')||previous||items[0];
+    if(!item){element.hidden=true;primaryId=null;if(announcement)announce(tr('All tasks finished','진행 중인 작업이 끝났어요'));return;}
+    primaryId=item.id;element.hidden=false;
+    const delayed=stale||item.observationStatus==='disconnected';
+    element.dataset.state=delayed?'stale':item.status;
+    const label=item[locale()==='ko'?'titleKo':'titleEn']||item.titleEn||item.titleKo||tr('Background task','백그라운드 작업');
+    const heading=item.target&&item.target!==label?label+' · '+item.target:label;
+    const stage=delayed?tr('Status update delayed','상태 갱신 지연'):item.status==='queued'?tr('Queued','대기 중'):phases[item.phase]?tr(...phases[item.phase]):tr('Running','진행 중');
+    const progress=item.progress;
+    const known=item.status!=='queued'&&finite(progress?.completed)&&finite(progress?.total)&&Number(progress.total)>0;
+    const percent=known?Math.max(0,Math.min(100,Number(progress.completed)/Number(progress.total)*100)):null;
+    const num=number=>Number(number).toLocaleString(locale()==='ko'?'ko-KR':'en-US',{maximumFractionDigits:1});
+    const step=known&&progress.unit==='steps';
+    const detail=known?(step?`${num(progress.completed)}/${num(progress.total)} `+tr('steps','스텝'):`${Math.floor(percent)}%`):'';
+    const scope=progress?.scope==='node'?tr('Current node','현재 노드'):tr('Current stage','현재 단계');
+    const progressHelp=known?`${scope}${progress.label?' · '+progress.label:''}: ${detail}`:tr('Progress is not available for this stage.','현재 단계는 진행률을 제공하지 않아요.');
+    const more=Math.max(0,snapshot.total-1);
+    setText(title,heading);setText(count,more?tr(`+${more}`,`외 ${more}개`):'');count.hidden=!more;
+    setText(phase,stage);setText(value,detail);
+    track.dataset.mode=known?'determinate':item.status==='queued'||delayed?'waiting':'indeterminate';
+    setAttr(track,'aria-label',scope);setAttr(track,'aria-valuemin',known?'0':null);setAttr(track,'aria-valuemax',known?'100':null);setAttr(track,'aria-valuenow',known?String(Math.floor(percent)):null);setAttr(track,'aria-valuetext',known?progressHelp:stage);
+    const width=known?percent+'%':'';if(fill.style.width!==width)fill.style.width=width;
+    const help=[heading,stage,progressHelp,snapshot.total>1?tr(`${snapshot.total} active tasks`,`${snapshot.total}개 작업 진행 중`):'',tr('Open Tasks for details','클릭하면 Tasks에서 자세히 볼 수 있어요')].filter(Boolean).join('\n');
+    setAttr(element,'title',help);setAttr(element,'aria-label',help.replaceAll('\n',' · '));
+    // Announce stage changes, not each sampler step or download byte update.
+    announce(`${heading} · ${stage}${more?tr(` · ${snapshot.total} tasks`,` · ${snapshot.total}개 작업`):''}`);
+  }
+  function schedule(){
+    win.clearTimeout(timer);timer=null;
+    if(disposed||!visible())return;
+    timer=win.setTimeout(load,Math.min(30000,(snapshot.total?intervalMs:idleMs)*2**Math.min(failures,4)));
+  }
+  async function load(){
+    if(disposed||inFlight||!visible())return;
+    win.clearTimeout(timer);timer=null;inFlight=true;controller=new AbortController();
+    const requestController=controller;
+    try{
+      const read=async()=>{const response=await fetchImpl('/api/activity/work?limit=8',{signal:requestController.signal,cache:'no-store'});if(!response.ok)throw new Error('Work status unavailable');return response.json();};
+      // The deadline also bounds adapters/browser requests that ignore abort.
+      const data=await Promise.race([read(),new Promise((_,reject)=>{timeout=win.setTimeout(()=>{requestController.abort();reject(new Error('Work status timed out'));},timeoutMs);})]);if(disposed)return;
+      if(!Array.isArray(data.items)||!Number.isSafeInteger(data.total)||data.total<0||data.items.some(item=>!item?.id||!['running','queued'].includes(item.status))||(data.total>0&&!data.items.length))throw new Error('Invalid work status');
+      stale=data.availability?.status==='partial';
+      if(!stale||data.items.length||!snapshot.total)snapshot=data;
+      failures=stale?failures+1:0;render();
+    }catch{if(!disposed){failures++;stale=true;render();}}
+    finally{win.clearTimeout(timeout);timeout=null;inFlight=false;controller=null;if(!disposed)schedule();}
+  }
+  const wake=()=>{win.clearTimeout(timer);timer=null;if(visible())void load();};
+  const open=()=>{if(primaryId)navigate('tasks','all?id='+encodeURIComponent(primaryId));};
+  element.addEventListener('click',open);doc.addEventListener('visibilitychange',wake);win.addEventListener('focus',wake);
+  element.hidden=true;void load();
+  return{refresh:render,dispose(){disposed=true;win.clearTimeout(timer);win.clearTimeout(timeout);controller?.abort();element.removeEventListener('click',open);doc.removeEventListener('visibilitychange',wake);win.removeEventListener('focus',wake);live.remove();}};
+}

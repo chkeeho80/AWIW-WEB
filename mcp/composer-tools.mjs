@@ -1,0 +1,112 @@
+import * as z from 'zod/v4';
+import { createHttpTool, environmentFields, readonlyHints, selectedFields, identifier } from './tool-support.mjs';
+import { composerCatalog, composerJob } from './composer-projections.mjs';
+import { IMAGE_EDIT_REGION_LIMITS } from '../backend/comfy-image-edit-region-options.mjs';
+
+const requestId = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+const text = maximum => z.string().max(maximum).regex(/^[^\0]*$/);
+const choice = text(1024).refine(value => !/[:\x00-\x1f\x7f]|^[\\/]/.test(value)
+  && !value.split(/[\\/]/).some(part => ['.', '..'].includes(part)), 'Choose an installed catalog file, not a path or URL.');
+const integer = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const positive = z.number().positive().finite();
+const name = text(160).trim().min(1).regex(/^[^\r\n]*$/);
+const box = z.strictObject({ x: integer, y: integer, width: integer.min(1), height: integer.min(1) });
+const models = z.strictObject(Object.fromEntries(['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae', 'videoDecoder'].map(key => [key, choice.optional()])));
+const videoSettings = z.strictObject({
+  recipeId: text(100).min(1), mode: z.enum(['text', 'image', 'reference']).optional(),
+  prompt: text(16000).trim().min(1), negativePrompt: text(16000).optional(),
+  width: integer.min(1).optional(), height: integer.min(1).optional(), frames: integer.min(1).optional(), fps: positive.optional(),
+  seed: integer.optional(), steps: integer.min(1).optional(), cfg: z.number().finite().optional(),
+  memoryMode: z.enum(['balanced', 'conservative']).optional(), models: models.optional(),
+  generateAudio: z.boolean().optional(), samplingProfileId: text(100).optional(), decodingProfileId: text(100).optional(),
+  refImageSize: z.enum(['match', 'max']).optional(),
+  loras: z.array(z.strictObject({ name: choice, strengthModel: z.number().finite().optional(), strengthClip: z.number().finite().optional(), phase: z.enum(['both', 'high', 'low']).optional() })).max(16).optional(),
+});
+const musicSettings = z.strictObject({
+  recipeId: z.enum(['yue2', 'ace-step-1.5']), checkpoint: choice.optional(), style: text(10000).trim().min(1), lyrics: text(50000).optional(),
+  maxDuration: positive.optional(), seed: integer.optional(), steps: integer.min(1).optional(),
+  planning: z.enum(['full', 'melody', 'off']).optional(), format: z.enum(['wav', 'mp3', 'flac', 'ogg', 'opus']).optional(),
+  bpm: integer.optional(), keyscale: text(100).optional(), timesignature: text(100).optional(), language: text(100).optional(),
+  taskType: z.enum(['text2music', 'repaint']).optional(),
+  sourceAssetId: identifier.optional(), sourceRevision: identifier.optional(),
+  repaintingStart: z.number().finite().min(0).describe('Start of the selected repair region in seconds. ACE Repaint repairs a 3–90 second interval.').optional(),
+  repaintingEnd: positive.describe('End of the selected 3–90 second repair region in seconds; include the entire new ending when extending.').optional(),
+}).superRefine((value, context) => {
+  if (value.taskType === 'repaint') {
+    if (value.recipeId !== 'ace-step-1.5') context.addIssue({ code: 'custom', path: ['recipeId'], message: 'Repaint requires an available ACE-Step editing recipe.' });
+    if (!value.sourceAssetId) context.addIssue({ code: 'custom', path: ['sourceAssetId'], message: 'Choose a registered audio asset to edit.' });
+    if (value.maxDuration === undefined) context.addIssue({ code: 'custom', path: ['maxDuration'], message: 'Choose the final total duration explicitly for Repaint.' });
+    if (value.repaintingStart === undefined || value.repaintingEnd === undefined
+      || value.repaintingEnd - value.repaintingStart < 3 || value.repaintingEnd - value.repaintingStart > 90) {
+      context.addIssue({ code: 'custom', path: ['repaintingEnd'], message: 'Choose a 3–90 second edit interval.' });
+    }
+    if (value.maxDuration !== undefined && value.repaintingEnd > value.maxDuration) context.addIssue({ code: 'custom', path: ['maxDuration'], message: 'The final duration must contain the complete edit interval.' });
+  } else if (['sourceAssetId', 'sourceRevision', 'repaintingStart', 'repaintingEnd'].some(key => value[key] !== undefined)) {
+    context.addIssue({ code: 'custom', path: ['taskType'], message: 'Choose Repaint explicitly when supplying source audio or an edit interval.' });
+  }
+});
+const editSettings = z.strictObject({
+  engine: z.enum(['reference-edit', 'native-inpaint', 'flux3-reference-edit']), operation: z.enum(['modify', 'add', 'remove']),
+  replacementPrompt: text(8000).optional(), scenePrompt: text(4000).optional(), seed: integer.optional(), steps: integer.min(1).max(100).optional(),
+  maskExpansion: z.number().int().min(IMAGE_EDIT_REGION_LIMITS.maskExpansion.min).max(IMAGE_EDIT_REGION_LIMITS.maskExpansion.max)
+    .describe('Optional selection expansion in pixels. Omit to retain the existing editor default.').optional(),
+  feather: z.number().int().min(IMAGE_EDIT_REGION_LIMITS.feather.min).max(IMAGE_EDIT_REGION_LIMITS.feather.max)
+    .describe('Optional edge softness in pixels. Omit to retain the existing editor default.').optional(),
+  contextPadding: z.number().int().min(IMAGE_EDIT_REGION_LIMITS.contextPadding.min).max(IMAGE_EDIT_REGION_LIMITS.contextPadding.max).nullable()
+    .describe('Omit or use null for automatic existing-editor context. An explicit pixel padding must be 32–512; zero is invalid.').optional(),
+  controlStrength: z.number().finite().describe('Union/native-inpaint-only positive control strength. FLUX.3 and Qwen reference edits accept only the unchanged default 1; normally omit this field.').optional(),
+}).superRefine((value, context) => {
+  if (value.controlStrength !== undefined && (value.engine === 'native-inpaint' ? value.controlStrength <= 0 : value.controlStrength !== 1)) {
+    context.addIssue({ code: 'custom', path: ['controlStrength'], message: 'Only Union supports a custom positive control strength. Omit this setting for FLUX.3 or Qwen reference editing.' });
+  }
+});
+const voiceSettings = z.strictObject({ modelId: text(100).optional(), text: text(3000).optional(), language: text(40).optional(), voice: text(40).optional(),
+  instruction: text(500).optional(), seed: integer.optional(), referenceText: text(3000).optional() });
+export const composerSchemas = Object.freeze({
+  video: z.strictObject({ ...environmentFields, requestId, settings: videoSettings, name: name.optional(),
+    sourceAssetId: identifier.optional(), lastAssetId: identifier.optional(), referenceAssetIds: z.array(identifier).min(1).max(9).optional(), guideAssetId: identifier.optional() }),
+  music: z.strictObject({ ...environmentFields, requestId, settings: musicSettings, name: name.optional() }),
+  'image-edit': z.strictObject({ ...environmentFields, requestId, settings: editSettings, name: name.optional(), assetId: identifier,
+    selection: box, referenceAssetId: identifier.optional() }),
+  voice: z.strictObject({ requestId, kind: z.enum(['tts', 'stt']), settings: voiceSettings, name: name.optional(),
+    sourceAssetId: identifier.optional(), referenceAssetId: identifier.optional(), presetId: identifier.optional() }),
+});
+export const composerSaveSchema = z.strictObject({ environmentId: identifier.optional(), requestId, fileIndex: integer.optional(), name: name.optional() });
+const readonly = { ...readonlyHints, openWorldHint: true };
+const mutation = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
+const descriptions = {
+  video: 'Video Composer, including registered image assets as starting/ending frames or Ref2VA references. This creates one video, not a Director project or automatic continuation.',
+  music: 'Music Composer with its installed YuE2 or ACE-Step engine. ACE Repaint edits a registered sourceAssetId over repaintingStart/repaintingEnd seconds; maxDuration is the final total duration, including an extension when the live recipe.repaint.extend capability allows it. Read recipe.repaint.ready before editing. Keep original audio outside the edit range; never substitute a fresh song or a same-seed longer rerun for a source-preserving repair. Existing source audio and prior results remain unchanged.',
+  'image-edit': 'Image Composer editing of an existing image asset and an explicit pixel rectangle. The existing crop, mask and compositing path preserves the original image. Normally omit optional region/control fields to use the editor defaults; custom controlStrength is Union-only, and explicit contextPadding is 32–512 px, never zero.',
+  voice: 'Voice Composer for one speech utterance or one transcription. Use bundled voice preset IDs or registered audio assets; no microphone access or automatic translation.',
+};
+
+// Capability selection happens centrally. These definitions never grant their
+// own access and never accept graphs, uploads, disk paths or external URLs.
+export function createComposerTools(http) {
+  return Object.keys(composerSchemas).flatMap(kind => {
+    const prefix = kind.replaceAll('-', '_'), label = kind === 'image-edit' ? 'Image editing' : kind[0].toUpperCase() + kind.slice(1);
+    const query = input => kind === 'voice' ? {} : { environmentId: input.environmentId };
+    const location = `/api/mcp-composers/${kind}`;
+    const fields = kind === 'voice' ? {} : environmentFields;
+    return [
+      createHttpTool(http, { name: `${prefix}_catalog`, title: `${label} recipes and readiness`,
+        description: `Read live readiness, installed model choices and settings for ${descriptions[kind]} Read this before generation. No runtime start, download or file change. Hardware guidance is not a proven support guarantee.`,
+        inputSchema: z.strictObject(fields), request: input => ({ path: `${location}/catalog`, query: query(input) }),
+        project: (value, input) => composerCatalog(value, { ...input, composer: kind }), annotations: readonly }),
+      createHttpTool(http, { name: `${prefix}_generate`, title: `Generate with ${label}`,
+        description: `Use the existing ${descriptions[kind]} Supply a stable lowercase UUID requestId. Retained admission records recover accepted results after connection loss; check ${prefix}_job_get with the same ID after an uncertain reply. Never blindly issue a new ID or regenerate after a missing record. A cancelled MCP wait does not stop accepted work. No raw graph, disk path, arbitrary URL, download or model installation. Call ${prefix}_save explicitly for an Assets receipt.`,
+        inputSchema: composerSchemas[kind], request: input => ({ method: 'POST', path: `${location}/generate`, body: input }),
+        project: (value, input) => composerJob(value, { ...input, composer: kind }), annotations: mutation }),
+      createHttpTool(http, { name: `${prefix}_job_get`, title: `Read one MCP ${label} request`,
+        description: `Read only the ${label} request admitted by this exact requestId. Reconcile accepted native results without another generation. Returns bounded result references, safe settings and a saved asset or Voice transcription work receipt; never raw graphs, arbitrary jobs, provider errors or private output paths.`,
+        inputSchema: z.strictObject({ ...fields, requestId }), request: input => ({ path: `${location}/jobs/${encodeURIComponent(input.requestId)}`, query: query(input) }),
+        project: (value, input) => composerJob(value, { ...input, composer: kind }), annotations: readonly }),
+      createHttpTool(http, { name: `${prefix}_save`, title: kind === 'voice' ? 'Save completed Voice speech or transcription' : `Save completed ${label} result to Assets`,
+        description: `Save only the exact completed result of an MCP-admitted ${label} request through the existing Composer save path. fileIndex selects a recorded native output for Video/Music. Voice saves speech to audio Assets and transcription to a Voice saved work, not Prompt assets; image editing saves the materialized edited result. Existing assets and original sources are preserved. Repeat the same request after a lost save reply; never generate again to recover a save.${kind === 'voice' ? ' Reopen a returned work.workId with awiw_app_composer_work_get (kind voice); use snapshot.transcript as settings.text for a new speech request. awiw_app_composer_work_open selects the saved work, and composer_work_save preserves reviewed edits using the current revision. Older already-saved Prompt receipts remain unchanged.' : ''}`,
+        inputSchema: z.strictObject({ ...fields, requestId, fileIndex: integer.optional(), name: name.optional() }),
+        request: input => ({ method: 'POST', path: `${location}/save`, body: selectedFields(input, ['environmentId', 'requestId', 'fileIndex', 'name']) }),
+        project: (value, input) => composerJob(value, { ...input, composer: kind }), annotations: mutation }),
+    ];
+  });
+}

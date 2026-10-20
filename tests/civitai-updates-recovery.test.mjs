@@ -34,7 +34,7 @@ async function fixture(t, handler = () => json(page([])), options = {}) {
     dataDir: dir,
     fetchImpl: async (url, requestOptions) => {
       calls.push({ url: new URL(url), options: requestOptions });
-      return handler(new URL(url), requestOptions);
+      const parsed=new URL(url);return parsed.pathname==='/api/v1/articles'&&parsed.searchParams.get('username')==='CivitaiOfficial'?json({items:[]}):handler(parsed, requestOptions);
     },
   });
   const db = new DatabaseSync(join(dir, 'civitai-updates.sqlite3'));

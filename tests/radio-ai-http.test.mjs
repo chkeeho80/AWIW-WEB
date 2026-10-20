@@ -78,7 +78,7 @@ test('Radio writing exposes an editable script through the guarded HTTP API with
   const state = await (await fetch(base + '/api/radio/ai/status')).json();
   assert.equal(state.runtime.ready, true); assert.equal(state.activeRun, null); assert.equal(state.runs[0].id, run.id); assert.equal(state.assistantVersion, 2); assert.deepEqual(state.kinds, ['ideas', 'script', 'polish', 'performance']);
   const history = app.activity.store.list({ scope: 'radio-ai', view: 'history' });
-  assert.equal(history.total, 1); assert.equal(history.items[0].route, '#composer/radio');
+  assert.equal(history.total, 1); assert.equal(history.items[0].route, '#director/radio');
   const bad = await fetch(base + '/api/radio/ai/runs', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify({ ...input, cast: [] }) });
   assert.equal(bad.status, 400); await bad.arrayBuffer(); assert.equal(runtime.calls.length, 3);
   await app.radioAi.close(); assert.equal(runtime.closeCalls, 0, 'Radio must leave shared AI runtime ownership with Prompt AI');
@@ -170,7 +170,7 @@ test('Requests preserve the current source snapshot and selected writer across r
   const altered = f.service.readRun(created.id); altered.candidate.lines[0].text = 'External mutation';
   assert.notEqual(f.service.readRun(created.id).candidate.lines[0].text, altered.candidate.lines[0].text);
   await f.restart(); assert.deepEqual(f.service.readRun(created.id), complete); assert.equal(f.runtime.closeCalls, 0);
-  assert.ok(events.some(event => event.kind === 'radio-ai' && event.data.status === 'complete' && event.data.route === '#composer/radio'));
+  assert.ok(events.some(event => event.kind === 'radio-ai' && event.data.status === 'complete' && event.data.route === '#director/radio'));
   assert.deepEqual((await readdir(f.dataDir)).sort(), ['radio-ai'], 'Writing does not modify Composer, Prompt assets, or speech records');
   assert.equal(await f.service.handle({ method: 'GET', path: '/api/music/ai/status' }), null);
   await assert.rejects(f.service.handle({ method: 'GET', path: '/api/radio/ai/runs/not_found' }), error => error.statusCode === 404);

@@ -1,0 +1,3927 @@
+{
+  "description": "Exact real d1eae first checkpoint repair. Unrelated old committed Plan/history metadata removed only after full public schema/messages equality proof. No native/semantic approval fixture.",
+  "project": {
+    "id": "director_b6b3c21a-2832-4169-9689-5817380a412d",
+    "name": "Common flow · Fresh none · 60 seconds",
+    "idea": "",
+    "script": "",
+    "style": "",
+    "targetSeconds": 60,
+    "language": "English",
+    "spokenLanguage": "English",
+    "modelId": "qwen3-8b",
+    "analysisModelId": "gemma4-e4b",
+    "environmentId": "258f887e-2d2d-4fb7-be11-aa5634495804",
+    "recipeId": "minimax-h3-ref2va",
+    "videoSettings": {
+      "recipeId": "minimax-h3-ref2va",
+      "mode": "reference",
+      "width": 512,
+      "height": 768,
+      "frames": 124,
+      "fps": 24,
+      "steps": 4,
+      "cfg": 1,
+      "samplingProfileId": "lightx2v-ref2va-4step",
+      "referenceSourceIds": [],
+      "refImageSize": "match",
+      "seed": 0,
+      "memoryMode": "balanced",
+      "generateAudio": true,
+      "models": {
+        "primary": "H3\\minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+        "secondary": "",
+        "textEncoder": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+        "projection": "",
+        "vae": "minimax_h3_video_vae_int8_convrot.safetensors",
+        "audioVae": "minimax_h3_audio_vae_fp32.safetensors"
+      },
+      "loras": [
+        {
+          "name": "H3\\minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+          "strengthModel": 1,
+          "strengthClip": 0,
+          "phase": "both"
+        }
+      ],
+      "output": {
+        "folder": "H3_Relay_Director_Validation",
+        "embedWorkflow": true,
+        "format": "mp4"
+      }
+    },
+    "references": [],
+    "referenceAnalysis": [],
+    "story": {
+      "id": "story_d201866c-a49d-42a5-ad2a-6e91e326d379",
+      "status": "confirmed",
+      "mode": "random",
+      "title": "The Last Light",
+      "synopsis": "A lonely man living in a remote cabin discovers an old lantern that brings back memories of his lost wife. As the light flickers, he is forced to confront the past and find closure.",
+      "bible": "The story follows Eli, a reclusive man who lives in a small cabin in the mountains. He is haunted by the memory of his wife, Clara, who died in a car accident years ago. The lantern, found in the attic, is a gift from Clara and holds sentimental value. The narrative explores themes of grief, memory, and healing.",
+      "script": "Eli sits alone in his cabin, surrounded by the silence of the mountains. He stares at the flickering fire in the hearth, lost in thought. As he rummages through the attic, he finds an old lantern with a faded inscription: 'For Clara.' Memories flood back of their last night together, the laughter, the promise of a future. The lantern's light grows brighter, illuminating the room with a warm glow. Eli walks to the window, looking at the stars, and whispers, 'I miss you, Clara.' The lantern suddenly extinguishes, leaving him in darkness. He closes his eyes, embracing the silence, and finds peace.",
+      "endingPrompt": "Eli finds peace in the darkness, having accepted the loss of his wife and found solace in the memories they shared.",
+      "characters": [
+        {
+          "id": "eli",
+          "name": "Eli",
+          "appearance": "A middle-aged man with a weathered face and tired eyes. He wears a faded flannel shirt and jeans.",
+          "imagePrompt": "A middle-aged man with a weathered face and tired eyes. He wears a faded flannel shirt and jeans.",
+          "referenceIds": []
+        },
+        {
+          "id": "clara",
+          "name": "Clara",
+          "appearance": "A young woman with long hair and a warm smile. She is remembered through flashbacks.",
+          "imagePrompt": "A young woman with long hair and a warm smile. She is remembered through flashbacks.",
+          "referenceIds": []
+        }
+      ],
+      "locations": [
+        {
+          "id": "cabin",
+          "name": "Cabin in the Mountains",
+          "description": "A small, rustic cabin surrounded by pine trees. It has a large fireplace and an attic with old belongings.",
+          "imagePrompt": "A small, rustic cabin surrounded by pine trees. It has a large fireplace and an attic with old belongings.",
+          "referenceIds": []
+        }
+      ],
+      "beats": [
+        {
+          "id": "event_001",
+          "title": "Echoes of the Past",
+          "description": "Eli sits alone in his cabin, surrounded by the silence of the mountains. He stares at the flickering fire in the hearth, lost in thought. As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. The scene ends with him sitting in silence, the memory lingering like a ghost.",
+          "cause": "Eli is in his cabin, staring at the fire, lost in thought and solitude.",
+          "result": "Eli is in a state of quiet reflection, surrounded by the stillness of the mountain cabin.",
+          "characterIds": [
+            "eli"
+          ],
+          "locationId": "cabin",
+          "dialogue": [],
+          "weight": 1,
+          "groupId": "world_2764182d02bee1c5",
+          "referenceIds": []
+        },
+        {
+          "id": "event_002",
+          "title": "The Lantern's Whisper",
+          "description": "Eli descends into the attic, drawn by a faint glimmer of light. He opens an old chest, revealing a lantern with a faded inscription: 'For Clara.' As he lifts it, the lantern flickers to life, casting golden light across the attic. The camera lingers on the inscription as Eli's eyes well up with emotion. The lantern's glow illuminates the dust-laden corners of the attic, while the faint sound of wind through the cabin's window adds a haunting layer to the scene. The lantern becomes a symbol of Clara's enduring presence in Eli's life.",
+          "cause": "Eli is in the attic, searching through old belongings, driven by an unspoken memory.",
+          "result": "Eli finds the lantern and recognizes its significance as a gift from Clara.",
+          "characterIds": [
+            "eli"
+          ],
+          "locationId": "cabin",
+          "dialogue": [],
+          "weight": 1,
+          "groupId": "world_2764182d02bee1c5",
+          "referenceIds": []
+        },
+        {
+          "id": "event_003",
+          "title": "Echoes of Clara",
+          "description": "Eli's memories of Clara and their past life begin to surface as he holds the lantern. The lantern's light illuminates the room with a warm glow, revealing fragments of their shared history.",
+          "cause": "Eli is in the attic, holding the lantern that symbolizes Clara's presence, triggering a flood of memories.",
+          "result": "Eli is transported into a series of vivid flashbacks of his life with Clara, rekindling emotions and memories.",
+          "characterIds": [
+            "eli",
+            "clara"
+          ],
+          "locationId": "cabin",
+          "dialogue": [],
+          "weight": 1,
+          "groupId": "world_2764182d02bee1c5",
+          "referenceIds": []
+        },
+        {
+          "id": "event_004",
+          "title": "The Warm Glow",
+          "description": "The lantern's light intensifies, creating a warm and nostalgic atmosphere. Eli is enveloped in a warm glow, symbolizing the presence of Clara's memory.",
+          "cause": "Eli is in the attic, holding the lantern that symbolizes Clara's presence, triggering a flood of memories.",
+          "result": "Eli is enveloped in a warm glow, symbolizing the presence of Clara's memory.",
+          "characterIds": [
+            "eli"
+          ],
+          "locationId": "cabin",
+          "dialogue": [],
+          "weight": 1,
+          "groupId": "world_2764182d02bee1c5",
+          "referenceIds": []
+        },
+        {
+          "id": "event_005",
+          "title": "The Whisper of the Stars",
+          "description": "Eli walks to the window, looking at the stars, and whispers, 'I miss you, Clara.' The lantern's light casts long shadows across the attic floor as he confronts his grief directly, acknowledging his loss with a heartfelt whisper.",
+          "cause": "Eli is in the attic, surrounded by the warm glow of the lantern that symbolizes Clara's memory. He has just experienced a flood of memories from the previous event, and now he is g",
+          "result": "Eli confronts his grief directly, acknowledging his loss with a heartfelt whisper.",
+          "characterIds": [
+            "eli"
+          ],
+          "locationId": "cabin",
+          "dialogue": [
+            {
+              "characterId": "eli",
+              "text": "I miss you, Clara.",
+              "delivery": "Eli stands at the window, his silhouette framed by the lantern's glow. He pauses, then turns slowly, his voice trembling as he whispers, 'I miss you, Clara.' The words hang in the air like a fragile thread, and for a moment, the silence is louder than the sound of his voice."
+            }
+          ],
+          "weight": 1,
+          "groupId": "world_2764182d02bee1c5",
+          "referenceIds": []
+        },
+        {
+          "id": "event_006",
+          "title": "The Embrace of Silence",
+          "description": "The lantern's light fades, plunging Eli into darkness as he accepts his loss. He embraces the silence and finds peace in the darkness, having accepted Clara's absence.",
+          "cause": "Eli is in the attic, surrounded by the warm glow of the lantern that symbolizes Clara's memory. He has just experienced a flood of memories from the previous event, and now he is g",
+          "result": "Eli embraces the silence and finds peace in the darkness, having accepted Clara's absence.",
+          "characterIds": [
+            "eli"
+          ],
+          "locationId": "cabin",
+          "dialogue": [],
+          "weight": 1,
+          "groupId": "world_2764182d02bee1c5",
+          "referenceIds": []
+        }
+      ],
+      "continuity": {
+        "version": 1,
+        "objective": "The Last Light",
+        "groups": [
+          {
+            "id": "world_2764182d02bee1c5",
+            "locationId": "cabin",
+            "layout": "A small, rustic cabin surrounded by pine trees. It has a large fireplace and an attic with old belongings.",
+            "axis": "cabin to attic",
+            "cameraSide": "left side of the fixed set axis",
+            "props": [
+              {
+                "id": "prop_c327cd4d_1",
+                "description": "Old trunk in the corner of the cabin",
+                "initialState": {
+                  "exists": true,
+                  "location": "cabin corner",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "prop_c327cd4d_2",
+                "description": "Old photo of Clara",
+                "initialState": {
+                  "exists": true,
+                  "location": "inside old trunk",
+                  "ownerId": "",
+                  "visibility": "hidden"
+                }
+              },
+              {
+                "id": "prop_c327cd4d_3",
+                "description": "Lantern with faded inscription 'For Clara'",
+                "initialState": {
+                  "exists": false,
+                  "location": "attic",
+                  "ownerId": "",
+                  "visibility": "hidden"
+                }
+              },
+              {
+                "id": "prop_c327cd4d_4",
+                "description": "Old chest in the attic",
+                "initialState": {
+                  "exists": true,
+                  "location": "attic",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "prop_c327cd4d_5",
+                "description": "Cabin fireplace",
+                "initialState": {
+                  "exists": true,
+                  "location": "cabin hearth",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "prop_c327cd4d_6",
+                "description": "Attic window",
+                "initialState": {
+                  "exists": true,
+                  "location": "attic",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "prop_c327cd4d_7",
+                "description": "Dust-laden attic corners",
+                "initialState": {
+                  "exists": true,
+                  "location": "attic",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "prop_c327cd4d_8",
+                "description": "Faded flannel shirt worn by Eli",
+                "initialState": {
+                  "exists": true,
+                  "location": "Eli's body",
+                  "ownerId": "eli",
+                  "visibility": "visible"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "fingerprint": "09da52378363388e070dc9e145ed947f5736fc5ff390b69c74d00d363c0a168b",
+      "generatedSource": {
+        "version": 1,
+        "scriptDigest": "081b7d10c253a9b06c4df5b049583391b2f59313c1a9fa56ed07154dcc5b4162",
+        "inputAuthorityDigest": "a641a69b7cf37db83e709a96380341edea715a56e3cef27cfeadccbfa75d2bcb"
+      },
+      "createdAt": "2026-10-11T04:59:24.784Z",
+      "updatedAt": "2026-10-11T05:51:35.391Z",
+      "inputFingerprint": "f0a51298027d75b9e0a73ad635f982ea1291c655f340b19200b11e4ad1ebe91c",
+      "pipeline": "narrative-first-v1",
+      "worldPrepared": true,
+      "confirmedAt": "2026-10-11T13:02:38.054Z",
+      "productionScript": "Eli sits alone in his cabin, surrounded by the silence of the mountains. He stares at the flickering fire in the hearth, lost in thought. As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. The scene ends with him sitting in silence, the memory lingering like a ghost.\n\nEli descends into the attic, drawn by a faint glimmer of light. He opens an old chest, revealing a lantern with a faded inscription: 'For Clara.' As he lifts it, the lantern flickers to life, casting golden light across the attic. The camera lingers on the inscription as Eli's eyes well up with emotion. The lantern's glow illuminates the dust-laden corners of the attic, while the faint sound of wind through the cabin's window adds a haunting layer to the scene. The lantern becomes a symbol of Clara's enduring presence in Eli's life.\n\nEli's memories of Clara and their past life begin to surface as he holds the lantern. The lantern's light illuminates the room with a warm glow, revealing fragments of their shared history.\n\nThe lantern's light intensifies, creating a warm and nostalgic atmosphere. Eli is enveloped in a warm glow, symbolizing the presence of Clara's memory.\n\nEli walks to the window, looking at the stars, and whispers, 'I miss you, Clara.' The lantern's light casts long shadows across the attic floor as he confronts his grief directly, acknowledging his loss with a heartfelt whisper.\n\nEli\n(Eli stands at the window, his silhouette framed by the lantern's glow. He pauses, then turns slowly, his voice trembling as he whispers, 'I miss you, Clara.' The words hang in the air like a fragile thread, and for a moment, the silence is louder than the sound of his voice.)\nI miss you, Clara.\n\nThe lantern's light fades, plunging Eli into darkness as he accepts his loss. He embraces the silence and finds peace in the darkness, having accepted Clara's absence.",
+      "storyboard": {
+        "version": 1,
+        "scope": "production-event-allocation",
+        "semanticApproval": false,
+        "allocationFingerprint": "4a74548352fb2d80c8514ed55619111a757964aeabf024e93aebb9d3f00ee492",
+        "productionSource": {
+          "version": 1,
+          "source": "expanded-shot-plan",
+          "offsetUnit": "utf16-code-unit",
+          "storyScriptDigest": "081b7d10c253a9b06c4df5b049583391b2f59313c1a9fa56ed07154dcc5b4162",
+          "storyAuthorityDigest": "dbd2f053cea8488c14cc85ef53b5d5da165874c416ea6faa11ad3e8669564073",
+          "scriptDigest": "d744ad011806c6f750d101490b8ef50105216888d7758908086499f68bdcdb9a",
+          "eventsDigest": "4df0c5c6a40002082fdebe52a5fc34fa83c428ec1dae85d2dad6c36637a1068d",
+          "rangesDigest": "e9831e3861854b066d44685718fa651cc49db7f5f9e5627997f2d9fdd9f081cb",
+          "targetSeconds": 60,
+          "humanInputDigest": "583aaddcd3c8b1b6e6af59361952982f9954758ae2b9c4831128bdfa6066d304",
+          "provenanceDigest": "8e27aa729bd37c3acd2147125d1a01e8e78b03f1bbf8ec8060327290d1b0615a"
+        },
+        "sourceRanges": [
+          {
+            "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+            "eventId": "event_001",
+            "mode": "temporal-source-coverage",
+            "source": "expanded-shot-plan",
+            "startSeconds": 0,
+            "endSeconds": 10,
+            "duration": 10,
+            "startFraction": 0,
+            "endFraction": 0.16666666666666666,
+            "startOffset": 0,
+            "endOffset": 617,
+            "sourceText": "Eli sits alone in his cabin, surrounded by the silence of the mountains. He stares at the flickering fire in the hearth, lost in thought. As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. The scene ends with him sitting in silence, the memory lingering like a ghost.\n\n"
+          },
+          {
+            "shotId": "shot_04028faf-d453-4425-b968-bba9b54d1e50",
+            "eventId": "event_002",
+            "mode": "temporal-source-coverage",
+            "source": "expanded-shot-plan",
+            "startSeconds": 10,
+            "endSeconds": 20,
+            "duration": 10,
+            "startFraction": 0.16666666666666666,
+            "endFraction": 0.3333333333333333,
+            "startOffset": 617,
+            "endOffset": 1157,
+            "sourceText": "Eli descends into the attic, drawn by a faint glimmer of light. He opens an old chest, revealing a lantern with a faded inscription: 'For Clara.' As he lifts it, the lantern flickers to life, casting golden light across the attic. The camera lingers on the inscription as Eli's eyes well up with emotion. The lantern's glow illuminates the dust-laden corners of the attic, while the faint sound of wind through the cabin's window adds a haunting layer to the scene. The lantern becomes a symbol of Clara's enduring presence in Eli's life.\n\n"
+          },
+          {
+            "shotId": "shot_f909cc73-c90d-4ad5-b97d-ad4defc234cb",
+            "eventId": "event_003",
+            "mode": "temporal-source-coverage",
+            "source": "expanded-shot-plan",
+            "startSeconds": 20,
+            "endSeconds": 30,
+            "duration": 10,
+            "startFraction": 0.3333333333333333,
+            "endFraction": 0.5,
+            "startOffset": 1157,
+            "endOffset": 1348,
+            "sourceText": "Eli's memories of Clara and their past life begin to surface as he holds the lantern. The lantern's light illuminates the room with a warm glow, revealing fragments of their shared history.\n\n"
+          },
+          {
+            "shotId": "shot_8cd73784-61ef-4077-9d50-16b6e017a603",
+            "eventId": "event_004",
+            "mode": "temporal-source-coverage",
+            "source": "expanded-shot-plan",
+            "startSeconds": 30,
+            "endSeconds": 40,
+            "duration": 10,
+            "startFraction": 0.5,
+            "endFraction": 0.6666666666666666,
+            "startOffset": 1348,
+            "endOffset": 1501,
+            "sourceText": "The lantern's light intensifies, creating a warm and nostalgic atmosphere. Eli is enveloped in a warm glow, symbolizing the presence of Clara's memory.\n\n"
+          },
+          {
+            "shotId": "shot_2e9020fb-998f-4b5a-ab0c-d0247d715f23",
+            "eventId": "event_005",
+            "mode": "temporal-source-coverage",
+            "source": "expanded-shot-plan",
+            "startSeconds": 40,
+            "endSeconds": 50,
+            "duration": 10,
+            "startFraction": 0.6666666666666666,
+            "endFraction": 0.8333333333333334,
+            "startOffset": 1501,
+            "endOffset": 2033,
+            "sourceText": "Eli walks to the window, looking at the stars, and whispers, 'I miss you, Clara.' The lantern's light casts long shadows across the attic floor as he confronts his grief directly, acknowledging his loss with a heartfelt whisper.\n\nEli\n(Eli stands at the window, his silhouette framed by the lantern's glow. He pauses, then turns slowly, his voice trembling as he whispers, 'I miss you, Clara.' The words hang in the air like a fragile thread, and for a moment, the silence is louder than the sound of his voice.)\nI miss you, Clara.\n\n"
+          },
+          {
+            "shotId": "shot_0c37d1ae-7f3f-4ce6-aa9d-a25b932d5b7f",
+            "eventId": "event_006",
+            "mode": "temporal-source-coverage",
+            "source": "expanded-shot-plan",
+            "startSeconds": 50,
+            "endSeconds": 60,
+            "duration": 10,
+            "startFraction": 0.8333333333333334,
+            "endFraction": 1,
+            "startOffset": 2033,
+            "endOffset": 2200,
+            "sourceText": "The lantern's light fades, plunging Eli into darkness as he accepts his loss. He embraces the silence and finds peace in the darkness, having accepted Clara's absence."
+          }
+        ],
+        "generatedEvents": [
+          {
+            "id": "event_001",
+            "title": "Echoes of the Past",
+            "description": "Eli sits alone in his cabin, surrounded by the silence of the mountains. He stares at the flickering fire in the hearth, lost in thought. As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. The scene ends with him sitting in silence, the memory lingering like a ghost.",
+            "cause": "Eli is in his cabin, staring at the fire, lost in thought and solitude.",
+            "result": "Eli is in a state of quiet reflection, surrounded by the stillness of the mountain cabin.",
+            "characterIds": [
+              "eli"
+            ],
+            "locationId": "cabin",
+            "dialogue": [],
+            "weight": 1,
+            "groupId": "world_2764182d02bee1c5",
+            "referenceIds": []
+          },
+          {
+            "id": "event_002",
+            "title": "The Lantern's Whisper",
+            "description": "Eli descends into the attic, drawn by a faint glimmer of light. He opens an old chest, revealing a lantern with a faded inscription: 'For Clara.' As he lifts it, the lantern flickers to life, casting golden light across the attic. The camera lingers on the inscription as Eli's eyes well up with emotion. The lantern's glow illuminates the dust-laden corners of the attic, while the faint sound of wind through the cabin's window adds a haunting layer to the scene. The lantern becomes a symbol of Clara's enduring presence in Eli's life.",
+            "cause": "Eli is in the attic, searching through old belongings, driven by an unspoken memory.",
+            "result": "Eli finds the lantern and recognizes its significance as a gift from Clara.",
+            "characterIds": [
+              "eli"
+            ],
+            "locationId": "cabin",
+            "dialogue": [],
+            "weight": 1,
+            "groupId": "world_2764182d02bee1c5",
+            "referenceIds": []
+          },
+          {
+            "id": "event_003",
+            "title": "Echoes of Clara",
+            "description": "Eli's memories of Clara and their past life begin to surface as he holds the lantern. The lantern's light illuminates the room with a warm glow, revealing fragments of their shared history.",
+            "cause": "Eli is in the attic, holding the lantern that symbolizes Clara's presence, triggering a flood of memories.",
+            "result": "Eli is transported into a series of vivid flashbacks of his life with Clara, rekindling emotions and memories.",
+            "characterIds": [
+              "eli",
+              "clara"
+            ],
+            "locationId": "cabin",
+            "dialogue": [],
+            "weight": 1,
+            "groupId": "world_2764182d02bee1c5",
+            "referenceIds": []
+          },
+          {
+            "id": "event_004",
+            "title": "The Warm Glow",
+            "description": "The lantern's light intensifies, creating a warm and nostalgic atmosphere. Eli is enveloped in a warm glow, symbolizing the presence of Clara's memory.",
+            "cause": "Eli is in the attic, holding the lantern that symbolizes Clara's presence, triggering a flood of memories.",
+            "result": "Eli is enveloped in a warm glow, symbolizing the presence of Clara's memory.",
+            "characterIds": [
+              "eli"
+            ],
+            "locationId": "cabin",
+            "dialogue": [],
+            "weight": 1,
+            "groupId": "world_2764182d02bee1c5",
+            "referenceIds": []
+          },
+          {
+            "id": "event_005",
+            "title": "The Whisper of the Stars",
+            "description": "Eli walks to the window, looking at the stars, and whispers, 'I miss you, Clara.' The lantern's light casts long shadows across the attic floor as he confronts his grief directly, acknowledging his loss with a heartfelt whisper.",
+            "cause": "Eli is in the attic, surrounded by the warm glow of the lantern that symbolizes Clara's memory. He has just experienced a flood of memories from the previous event, and now he is g",
+            "result": "Eli confronts his grief directly, acknowledging his loss with a heartfelt whisper.",
+            "characterIds": [
+              "eli"
+            ],
+            "locationId": "cabin",
+            "dialogue": [
+              {
+                "characterId": "eli",
+                "text": "I miss you, Clara.",
+                "delivery": "Eli stands at the window, his silhouette framed by the lantern's glow. He pauses, then turns slowly, his voice trembling as he whispers, 'I miss you, Clara.' The words hang in the air like a fragile thread, and for a moment, the silence is louder than the sound of his voice."
+              }
+            ],
+            "weight": 1,
+            "groupId": "world_2764182d02bee1c5",
+            "referenceIds": []
+          },
+          {
+            "id": "event_006",
+            "title": "The Embrace of Silence",
+            "description": "The lantern's light fades, plunging Eli into darkness as he accepts his loss. He embraces the silence and finds peace in the darkness, having accepted Clara's absence.",
+            "cause": "Eli is in the attic, surrounded by the warm glow of the lantern that symbolizes Clara's memory. He has just experienced a flood of memories from the previous event, and now he is g",
+            "result": "Eli embraces the silence and finds peace in the darkness, having accepted Clara's absence.",
+            "characterIds": [
+              "eli"
+            ],
+            "locationId": "cabin",
+            "dialogue": [],
+            "weight": 1,
+            "groupId": "world_2764182d02bee1c5",
+            "referenceIds": []
+          }
+        ],
+        "progressionPlan": {
+          "version": 2,
+          "scope": "film-progression-proposal",
+          "semanticApproval": false,
+          "pixelApproval": false,
+          "inputFingerprint": "7e988f039c43bf72a136815d95a4972b6c4528eb4579b3c8ea5ffe37f374598a",
+          "complete": true,
+          "speechOwnership": {
+            "0": {
+              "usage": "context",
+              "eventId": null,
+              "characterId": null
+            },
+            "1": {
+              "usage": "spoken",
+              "eventId": "event_005",
+              "characterId": "eli"
+            }
+          },
+          "entries": [
+            {
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "eventId": "event_001",
+              "duration": 10,
+              "startSeconds": 0,
+              "endSeconds": 10,
+              "incoming": "Eli sits alone in his cabin, surrounded by the silence of the mountains. He stares at the flickering fire in the hearth, lost in thought.",
+              "development": "Eli is in his cabin, staring at the fire, lost in thought and solitude.",
+              "result": "Eli is in a state of quiet reflection, surrounded by the stillness of the mountain cabin.",
+              "characterIds": [
+                "eli"
+              ],
+              "locationId": "cabin",
+              "newDialogue": [],
+              "speechAssignments": [],
+              "dialogue": []
+            },
+            {
+              "shotId": "shot_04028faf-d453-4425-b968-bba9b54d1e50",
+              "eventId": "event_002",
+              "duration": 10,
+              "startSeconds": 10,
+              "endSeconds": 20,
+              "incoming": "As he rummages through the attic, he finds an old lantern with a faded inscription: 'For Clara.'",
+              "development": "Eli discovers a lantern in the attic with a sentimental message from Clara.",
+              "result": "Eli finds the lantern and recognizes its significance as a gift from Clara.",
+              "characterIds": [
+                "eli"
+              ],
+              "locationId": "cabin",
+              "newDialogue": [],
+              "speechAssignments": [],
+              "dialogue": []
+            },
+            {
+              "shotId": "shot_f909cc73-c90d-4ad5-b97d-ad4defc234cb",
+              "eventId": "event_003",
+              "duration": 10,
+              "startSeconds": 20,
+              "endSeconds": 30,
+              "incoming": "Memories flood back of their last night together, the laughter, the promise of a future.",
+              "development": "Eli's memories of Clara and their past life begin to surface as he holds the lantern.",
+              "result": "Eli is transported into a series of vivid flashbacks of his life with Clara.",
+              "characterIds": [
+                "eli",
+                "clara"
+              ],
+              "locationId": "cabin",
+              "newDialogue": [],
+              "speechAssignments": [],
+              "dialogue": []
+            },
+            {
+              "shotId": "shot_8cd73784-61ef-4077-9d50-16b6e017a603",
+              "eventId": "event_004",
+              "duration": 10,
+              "startSeconds": 30,
+              "endSeconds": 40,
+              "incoming": "The lantern's light grows brighter, illuminating the room with a warm glow.",
+              "development": "The lantern's light intensifies, creating a warm and nostalgic atmosphere.",
+              "result": "Eli is enveloped in a warm glow, symbolizing the presence of Clara's memory.",
+              "characterIds": [
+                "eli"
+              ],
+              "locationId": "cabin",
+              "newDialogue": [],
+              "speechAssignments": [],
+              "dialogue": []
+            },
+            {
+              "shotId": "shot_2e9020fb-998f-4b5a-ab0c-d0247d715f23",
+              "eventId": "event_005",
+              "duration": 10,
+              "startSeconds": 40,
+              "endSeconds": 50,
+              "incoming": "Eli walks to the window, looking at the stars, and whispers, 'I miss you, Clara.'",
+              "development": "Eli expresses his longing for Clara by the window, under the light of the lantern.",
+              "result": "Eli confronts his grief directly, acknowledging his loss with a heartfelt whisper.",
+              "characterIds": [
+                "eli"
+              ],
+              "locationId": "cabin",
+              "newDialogue": [],
+              "speechAssignments": [
+                {
+                  "sourceIndex": 1,
+                  "characterId": "eli"
+                }
+              ],
+              "dialogue": [
+                {
+                  "characterId": "eli",
+                  "text": "I miss you, Clara.",
+                  "delivery": ""
+                }
+              ]
+            },
+            {
+              "shotId": "shot_0c37d1ae-7f3f-4ce6-aa9d-a25b932d5b7f",
+              "eventId": "event_006",
+              "duration": 10,
+              "startSeconds": 50,
+              "endSeconds": 60,
+              "incoming": "The lantern suddenly extinguishes, leaving him in darkness. He closes his eyes, embracing the silence, and finds peace.",
+              "development": "The lantern's light fades, plunging Eli into darkness as he accepts his loss.",
+              "result": "Eli embraces the silence and finds peace in the darkness, having accepted Clara's absence.",
+              "characterIds": [
+                "eli"
+              ],
+              "locationId": "cabin",
+              "newDialogue": [],
+              "speechAssignments": [],
+              "dialogue": []
+            }
+          ],
+          "sourceSpeech": [
+            {
+              "sourceIndex": 0,
+              "source": "original-story",
+              "characterId": null,
+              "text": "For Clara.",
+              "delivery": "",
+              "startOffset": 222,
+              "endOffset": 234
+            },
+            {
+              "sourceIndex": 1,
+              "source": "original-story",
+              "characterId": null,
+              "text": "I miss you, Clara.",
+              "delivery": "",
+              "startOffset": 461,
+              "endOffset": 481
+            }
+          ],
+          "sourceRoleConfirmations": {
+            "version": 1,
+            "scope": "bounded-progression-source-role",
+            "inputFingerprint": "7e988f039c43bf72a136815d95a4972b6c4528eb4579b3c8ea5ffe37f374598a",
+            "semanticApproval": false,
+            "decisions": [
+              {
+                "sourceIndex": 1,
+                "usage": "spoken",
+                "speakerId": "eli",
+                "sourceContext": {
+                  "before": {
+                    "ref": "B1",
+                    "role": "source-before",
+                    "startOffset": 324,
+                    "endOffset": 461,
+                    "text": "The lantern's light grows brighter, illuminating the room with a warm glow. Eli walks to the window, looking at the stars, and whispers, "
+                  },
+                  "utterance": {
+                    "ref": "U1",
+                    "role": "source-occurrence",
+                    "startOffset": 461,
+                    "endOffset": 481,
+                    "text": "'I miss you, Clara.'"
+                  },
+                  "after": {
+                    "ref": "A1",
+                    "role": "source-after",
+                    "startOffset": 481,
+                    "endOffset": 542,
+                    "text": " The lantern suddenly extinguishes, leaving him in darkness. "
+                  }
+                },
+                "comparison": {
+                  "reason": "The whisper is correctly performed in event_005, matching the source's chronology.",
+                  "verdict": "coherent",
+                  "revisionInstructions": ""
+                },
+                "chronology": {
+                  "reason": "The whisper is correctly performed in event_005, matching the source's chronology.",
+                  "verdict": "coherent",
+                  "revisionInstructions": ""
+                }
+              }
+            ],
+            "fingerprint": "1e29b04eee5100bb7b5f4f3e5400aaee1d6c9fff403d8883089b3194331fdd1f"
+          }
+        },
+        "objectInventories": [
+          {
+            "props": [
+              {
+                "id": "prop_c327cd4d_1",
+                "description": "Old trunk in the corner of the cabin",
+                "initialState": {
+                  "exists": true,
+                  "location": "cabin corner",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "prop_c327cd4d_2",
+                "description": "Old photo of Clara",
+                "initialState": {
+                  "exists": true,
+                  "location": "inside old trunk",
+                  "ownerId": "",
+                  "visibility": "hidden"
+                }
+              },
+              {
+                "id": "prop_c327cd4d_3",
+                "description": "Lantern with faded inscription 'For Clara'",
+                "initialState": {
+                  "exists": false,
+                  "location": "attic",
+                  "ownerId": "",
+                  "visibility": "hidden"
+                }
+              },
+              {
+                "id": "prop_c327cd4d_4",
+                "description": "Old chest in the attic",
+                "initialState": {
+                  "exists": true,
+                  "location": "attic",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "prop_c327cd4d_5",
+                "description": "Cabin fireplace",
+                "initialState": {
+                  "exists": true,
+                  "location": "cabin hearth",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "prop_c327cd4d_6",
+                "description": "Attic window",
+                "initialState": {
+                  "exists": true,
+                  "location": "attic",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "prop_c327cd4d_7",
+                "description": "Dust-laden attic corners",
+                "initialState": {
+                  "exists": true,
+                  "location": "attic",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "prop_c327cd4d_8",
+                "description": "Faded flannel shirt worn by Eli",
+                "initialState": {
+                  "exists": true,
+                  "location": "Eli's body",
+                  "ownerId": "eli",
+                  "visibility": "visible"
+                }
+              }
+            ],
+            "evidence": [
+              {
+                "propId": "prop_c327cd4d_1",
+                "eventId": "event_001",
+                "quote": "Eli sits alone in his cabin, surrounded by the silence of the mountains. He stares at the flickering fire in the hearth, lost in thought. As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. The scene ends with him sitting in silence, the memory lingering like a ghost."
+              },
+              {
+                "propId": "prop_c327cd4d_2",
+                "eventId": "event_001",
+                "quote": "Eli sits alone in his cabin, surrounded by the silence of the mountains. He stares at the flickering fire in the hearth, lost in thought. As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. The scene ends with him sitting in silence, the memory lingering like a ghost."
+              },
+              {
+                "propId": "prop_c327cd4d_3",
+                "eventId": "event_002",
+                "quote": "Eli descends into the attic, drawn by a faint glimmer of light. He opens an old chest, revealing a lantern with a faded inscription: 'For Clara.' As he lifts it, the lantern flickers to life, casting golden light across the attic. The camera lingers on the inscription as Eli's eyes well up with emotion. The lantern's glow illuminates the dust-laden corners of the attic, while the faint sound of wind through the cabin's window adds a haunting layer to the scene. The lantern becomes a symbol of Clara's enduring presence in Eli's life."
+              },
+              {
+                "propId": "prop_c327cd4d_4",
+                "eventId": "event_002",
+                "quote": "Eli descends into the attic, drawn by a faint glimmer of light. He opens an old chest, revealing a lantern with a faded inscription: 'For Clara.' As he lifts it, the lantern flickers to life, casting golden light across the attic. The camera lingers on the inscription as Eli's eyes well up with emotion. The lantern's glow illuminates the dust-laden corners of the attic, while the faint sound of wind through the cabin's window adds a haunting layer to the scene. The lantern becomes a symbol of Clara's enduring presence in Eli's life."
+              },
+              {
+                "propId": "prop_c327cd4d_5",
+                "eventId": "event_001",
+                "quote": "Eli sits alone in his cabin, surrounded by the silence of the mountains. He stares at the flickering fire in the hearth, lost in thought. As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. The scene ends with him sitting in silence, the memory lingering like a ghost."
+              },
+              {
+                "propId": "prop_c327cd4d_6",
+                "eventId": "event_005",
+                "quote": "Eli walks to the window, looking at the stars, and whispers, 'I miss you, Clara.' The lantern's light casts long shadows across the attic floor as he confronts his grief directly, acknowledging his loss with a heartfelt whisper."
+              },
+              {
+                "propId": "prop_c327cd4d_7",
+                "eventId": "event_002",
+                "quote": "Eli descends into the attic, drawn by a faint glimmer of light. He opens an old chest, revealing a lantern with a faded inscription: 'For Clara.' As he lifts it, the lantern flickers to life, casting golden light across the attic. The camera lingers on the inscription as Eli's eyes well up with emotion. The lantern's glow illuminates the dust-laden corners of the attic, while the faint sound of wind through the cabin's window adds a haunting layer to the scene. The lantern becomes a symbol of Clara's enduring presence in Eli's life."
+              },
+              {
+                "propId": "prop_c327cd4d_8",
+                "eventId": "event_001",
+                "quote": "Eli sits alone in his cabin, surrounded by the silence of the mountains. He stares at the flickering fire in the hearth, lost in thought. As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. The scene ends with him sitting in silence, the memory lingering like a ghost."
+              }
+            ],
+            "roles": [
+              {
+                "propId": "prop_c327cd4d_1",
+                "kind": "movable-object",
+                "origin": "already-present-at-film-start"
+              },
+              {
+                "propId": "prop_c327cd4d_2",
+                "kind": "movable-object",
+                "origin": "already-present-at-film-start"
+              },
+              {
+                "propId": "prop_c327cd4d_3",
+                "kind": "movable-object",
+                "origin": "physically-created-later-on-camera"
+              },
+              {
+                "propId": "prop_c327cd4d_4",
+                "kind": "movable-object",
+                "origin": "already-present-at-film-start"
+              },
+              {
+                "propId": "prop_c327cd4d_5",
+                "kind": "articulated-fixture",
+                "origin": "already-present-at-film-start"
+              },
+              {
+                "propId": "prop_c327cd4d_6",
+                "kind": "articulated-fixture",
+                "origin": "already-present-at-film-start"
+              },
+              {
+                "propId": "prop_c327cd4d_7",
+                "kind": "articulated-fixture",
+                "origin": "already-present-at-film-start"
+              },
+              {
+                "propId": "prop_c327cd4d_8",
+                "kind": "worn-object",
+                "origin": "already-present-at-film-start"
+              }
+            ],
+            "stateEvidence": [
+              {
+                "propId": "prop_c327cd4d_1",
+                "custody": "unheld",
+                "eventId": "event_001",
+                "evidence": "Eli begins to rummage through an old trunk in the corner, implying it is physically present and unheld at film start."
+              },
+              {
+                "propId": "prop_c327cd4d_2",
+                "custody": "unheld",
+                "eventId": "event_001",
+                "evidence": "The old photo of Clara is inside the trunk, unheld and hidden until Eli opens it during the first action."
+              },
+              {
+                "propId": "prop_c327cd4d_3",
+                "custody": "unheld",
+                "eventId": "event_002",
+                "evidence": "The lantern is physically created later, so it does not exist at film start."
+              },
+              {
+                "propId": "prop_c327cd4d_4",
+                "custody": "unheld",
+                "eventId": "event_002",
+                "evidence": "The old chest is already present in the attic, unheld and visible at film start."
+              },
+              {
+                "propId": "prop_c327cd4d_5",
+                "custody": "unheld",
+                "eventId": "event_001",
+                "evidence": "The cabin fireplace is a fixed fixture, visible and unheld at film start."
+              },
+              {
+                "propId": "prop_c327cd4d_6",
+                "custody": "unheld",
+                "eventId": "event_005",
+                "evidence": "The attic window is a fixed fixture, visible and unheld at film start."
+              },
+              {
+                "propId": "prop_c327cd4d_7",
+                "custody": "unheld",
+                "eventId": "event_002",
+                "evidence": "Dust-laden attic corners are a fixed fixture, visible and unheld at film start."
+              },
+              {
+                "propId": "prop_c327cd4d_8",
+                "custody": "worn",
+                "eventId": "event_001",
+                "evidence": "Eli is described as wearing a faded flannel shirt, which is already worn at film start."
+              }
+            ],
+            "locationId": "cabin",
+            "groupId": "world_2764182d02bee1c5",
+            "coverage": {
+              "version": 1,
+              "scope": "source-object-coverage",
+              "sourceFingerprint": "286fb57acea3a7b3f9a09b120e60177dc82afab9ad940c52ed73f7040563b5b9",
+              "registryFingerprint": "7113c317c15119d91890fd442e88749d281e370a5009481aed3cef1c23b15eb8",
+              "eventUsage": {
+                "event_001": [
+                  "prop_c327cd4d_1",
+                  "prop_c327cd4d_2",
+                  "prop_c327cd4d_5",
+                  "prop_c327cd4d_8"
+                ],
+                "event_002": [
+                  "prop_c327cd4d_3",
+                  "prop_c327cd4d_4",
+                  "prop_c327cd4d_7"
+                ],
+                "event_003": [
+                  "prop_c327cd4d_3"
+                ],
+                "event_004": [
+                  "prop_c327cd4d_3"
+                ],
+                "event_005": [
+                  "prop_c327cd4d_3",
+                  "prop_c327cd4d_6"
+                ],
+                "event_006": [
+                  "prop_c327cd4d_3"
+                ]
+              },
+              "originalReply": {
+                "causalProps": {
+                  "prop_c327cd4d_1": {
+                    "kind": "movable-object",
+                    "origin": "already-present-at-film-start",
+                    "sourceEvidence": {
+                      "eventId": "event_001",
+                      "field": "description"
+                    },
+                    "usedByEventIds": [
+                      "event_001"
+                    ]
+                  },
+                  "prop_c327cd4d_2": {
+                    "kind": "movable-object",
+                    "origin": "already-present-at-film-start",
+                    "sourceEvidence": {
+                      "eventId": "event_001",
+                      "field": "description"
+                    },
+                    "usedByEventIds": [
+                      "event_001"
+                    ]
+                  },
+                  "prop_c327cd4d_3": {
+                    "kind": "movable-object",
+                    "origin": "physically-created-later-on-camera",
+                    "sourceEvidence": {
+                      "eventId": "event_002",
+                      "field": "description"
+                    },
+                    "usedByEventIds": [
+                      "event_002",
+                      "event_003",
+                      "event_004",
+                      "event_005",
+                      "event_006"
+                    ]
+                  },
+                  "prop_c327cd4d_4": {
+                    "kind": "movable-object",
+                    "origin": "already-present-at-film-start",
+                    "sourceEvidence": {
+                      "eventId": "event_002",
+                      "field": "description"
+                    },
+                    "usedByEventIds": [
+                      "event_002"
+                    ]
+                  },
+                  "prop_c327cd4d_5": {
+                    "kind": "articulated-fixture",
+                    "origin": "already-present-at-film-start",
+                    "sourceEvidence": {
+                      "eventId": "event_001",
+                      "field": "description"
+                    },
+                    "usedByEventIds": [
+                      "event_001"
+                    ]
+                  },
+                  "prop_c327cd4d_6": {
+                    "kind": "articulated-fixture",
+                    "origin": "already-present-at-film-start",
+                    "sourceEvidence": {
+                      "eventId": "event_005",
+                      "field": "description"
+                    },
+                    "usedByEventIds": [
+                      "event_005"
+                    ]
+                  },
+                  "prop_c327cd4d_7": {
+                    "kind": "articulated-fixture",
+                    "origin": "already-present-at-film-start",
+                    "sourceEvidence": {
+                      "eventId": "event_002",
+                      "field": "description"
+                    },
+                    "usedByEventIds": [
+                      "event_002"
+                    ]
+                  },
+                  "prop_c327cd4d_8": {
+                    "kind": "worn-object",
+                    "origin": "already-present-at-film-start",
+                    "sourceEvidence": {
+                      "eventId": "event_001",
+                      "field": "description"
+                    },
+                    "usedByEventIds": [
+                      "event_001"
+                    ]
+                  },
+                  "prop_c327cd4d_9": null,
+                  "prop_c327cd4d_10": null,
+                  "prop_c327cd4d_11": null,
+                  "prop_c327cd4d_12": null,
+                  "prop_c327cd4d_13": null,
+                  "prop_c327cd4d_14": null,
+                  "prop_c327cd4d_15": null,
+                  "prop_c327cd4d_16": null
+                }
+              },
+              "semanticApproval": false,
+              "pixelApproval": false
+            }
+          }
+        ],
+        "initialStaging": {
+          "version": 2,
+          "scriptDigest": "d744ad011806c6f750d101490b8ef50105216888d7758908086499f68bdcdb9a",
+          "sets": [
+            {
+              "groupId": "world_2764182d02bee1c5",
+              "locationId": "cabin",
+              "openingSourceRange": {
+                "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+                "eventId": "event_001",
+                "mode": "temporal-source-coverage",
+                "source": "expanded-shot-plan",
+                "startSeconds": 0,
+                "endSeconds": 10,
+                "duration": 10,
+                "startFraction": 0,
+                "endFraction": 0.16666666666666666,
+                "startOffset": 0,
+                "endOffset": 617,
+                "sourceText": "Eli sits alone in his cabin, surrounded by the silence of the mountains. He stares at the flickering fire in the hearth, lost in thought. As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. The scene ends with him sitting in silence, the memory lingering like a ghost.\n\n"
+              },
+              "actors": {
+                "eli": {
+                  "presenceTiming": "later-event",
+                  "presence": "not-yet-entered",
+                  "position": "",
+                  "facing": "",
+                  "travel": "",
+                  "pose": "",
+                  "source": {
+                    "cueId": "source_0_73",
+                    "startOffset": 0,
+                    "endOffset": 73,
+                    "text": "Eli sits alone in his cabin, surrounded by the silence of the mountains. "
+                  }
+                },
+                "clara": {
+                  "presenceTiming": "later-event",
+                  "presence": "not-yet-entered",
+                  "position": "",
+                  "facing": "",
+                  "travel": "",
+                  "pose": "",
+                  "source": {
+                    "cueId": "source_0_73",
+                    "startOffset": 0,
+                    "endOffset": 73,
+                    "text": "Eli sits alone in his cabin, surrounded by the silence of the mountains. "
+                  }
+                }
+              },
+              "openingStill": {
+                "version": 1,
+                "text": "Eli sits alone in his cabin, surrounded by the silence of the mountains. The flickering fire in the hearth casts long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. The light from the fire is dim and warm, casting a soft glow on his face, which is framed by the shadow of the cabin's structure. His posture is slouched, his gaze fixed on the fire, lost in thought. His eyes are dry but reflective, as if searching for something beyond the flames. There is no contact with any other subject at this instant."
+              }
+            }
+          ]
+        }
+      }
+    },
+    "comments": []
+  },
+  "allocation": {
+    "version": 1,
+    "targetSeconds": 60,
+    "shots": [
+      {
+        "id": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+        "beatId": "event_001",
+        "scene": 1,
+        "position": 1,
+        "duration": 10,
+        "startSeconds": 0,
+        "endSeconds": 10
+      },
+      {
+        "id": "shot_04028faf-d453-4425-b968-bba9b54d1e50",
+        "beatId": "event_002",
+        "scene": 2,
+        "position": 2,
+        "duration": 10,
+        "startSeconds": 10,
+        "endSeconds": 20
+      },
+      {
+        "id": "shot_f909cc73-c90d-4ad5-b97d-ad4defc234cb",
+        "beatId": "event_003",
+        "scene": 3,
+        "position": 3,
+        "duration": 10,
+        "startSeconds": 20,
+        "endSeconds": 30
+      },
+      {
+        "id": "shot_8cd73784-61ef-4077-9d50-16b6e017a603",
+        "beatId": "event_004",
+        "scene": 4,
+        "position": 4,
+        "duration": 10,
+        "startSeconds": 30,
+        "endSeconds": 40
+      },
+      {
+        "id": "shot_2e9020fb-998f-4b5a-ab0c-d0247d715f23",
+        "beatId": "event_005",
+        "scene": 5,
+        "position": 5,
+        "duration": 10,
+        "startSeconds": 40,
+        "endSeconds": 50
+      },
+      {
+        "id": "shot_0c37d1ae-7f3f-4ce6-aa9d-a25b932d5b7f",
+        "beatId": "event_006",
+        "scene": 6,
+        "position": 6,
+        "duration": 10,
+        "startSeconds": 50,
+        "endSeconds": 60
+      }
+    ],
+    "limits": {
+      "recipeId": "minimax-h3-ref2va",
+      "fps": 24,
+      "minFrames": 124,
+      "maxFrames": 362,
+      "minSeconds": 4,
+      "nativeMinSeconds": 5.166666666666667,
+      "maxSeconds": 15,
+      "maxShots": 96,
+      "supportsReferenceImages": true,
+      "connectionModes": [
+        "cut",
+        "continue"
+      ],
+      "noSpeech": false,
+      "directorStyle": "",
+      "audioEnabled": true
+    }
+  },
+  "automaticRepair": {
+    "source": "shot-checkpoint-semantic-review",
+    "findings": [
+      {
+        "shotIds": [
+          "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7"
+        ],
+        "origin": "shot_plan",
+        "objectEvidence": [],
+        "diagnosis": {
+          "authority": "fallible-model-proposal",
+          "reason": "The current event aligns with the original story's setup and script. Eli's actions in the cabin, interacting with the attic trunk and recalling Clara, directly follow the established narrative. The human authority's complete instructions and consistent character/location details ensure coherence. No source collisions妨碍",
+          "proposedRepairDirection": "Focus on Eli's face as he touches the photo, with the fire's shadows stretching across the cabin walls. Use close-ups of trembling hands and the trunk's contents to emphasize memory triggers. End with a wide shot of Eli sitting in silence, maintaining the original script's atmospheric stillness."
+        },
+        "identityAuthority": "scope-resolved-registered-objects-and-literal-source-quotes",
+        "semanticApproval": false,
+        "pixelApproval": false,
+        "source": "independent-source-confirmation",
+        "sourceConfirmationId": "director_source_confirmation_86260d95-4f34-4fd2-b0c8-66fdbab4bcaf"
+      }
+    ],
+    "firstAffectedShotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+    "rejectedFindings": [
+      {
+        "shotIds": [
+          "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7"
+        ],
+        "origin": "shot_plan",
+        "comparisonEvidence": {
+          "sourceRefs": [
+            "S0",
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "S9",
+            "S10",
+            "S11",
+            "S12",
+            "S13",
+            "S14",
+            "S15",
+            "S16",
+            "S17"
+          ],
+          "timedFactRefs": [
+            "T0",
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5",
+            "T6",
+            "T7",
+            "T8",
+            "T9",
+            "T10",
+            "T11",
+            "T12",
+            "T13",
+            "T14",
+            "T15",
+            "T16",
+            "T17",
+            "T18",
+            "T19",
+            "T20"
+          ],
+          "requirementMeaning": "The shot's object inventory and continuity must align with literal source fields and timed facts. Conflicts in prop existence and state transitions violate the registry's semantic approval rules.",
+          "comparison": "Prop_c327cd4d_3 is marked as 'exists': false in the inventory but is referenced in the timed facts as part of the attic's 'dust-laden corners' (F13). This creates a contradiction between the registry and the allocated source. Additionally, the transition from the trunk (prop_c327cd4d_1) to the photo (prop_c327cd4d_2) lacks explicit state changes in the 'propChanges' field, risking continuity gaps.",
+          "sourceEvidence": [
+            {
+              "sourceAlias": "S0",
+              "sourcePath": "/sourceConstraints/bible",
+              "exactText": "The story follows Eli, a reclusive man who lives in a small cabin in the mountains. He is haunted by the memory of his wife, Clara, who died in a car accident years ago. The lantern, found in the attic, is a gift from Clara and holds sentimental value. The narrative explores themes of grief, memory, and healing.",
+              "startOffset": 0,
+              "endOffset": 313
+            },
+            {
+              "sourceAlias": "S1",
+              "sourcePath": "/sourceConstraints/characters/0/name",
+              "exactText": "Eli",
+              "startOffset": 0,
+              "endOffset": 3
+            },
+            {
+              "sourceAlias": "S2",
+              "sourcePath": "/sourceConstraints/characters/0/appearance",
+              "exactText": "A middle-aged man with a weathered face and tired eyes. He wears a faded flannel shirt and jeans.",
+              "startOffset": 0,
+              "endOffset": 97
+            },
+            {
+              "sourceAlias": "S3",
+              "sourcePath": "/sourceConstraints/characters/1/name",
+              "exactText": "Clara",
+              "startOffset": 0,
+              "endOffset": 5
+            },
+            {
+              "sourceAlias": "S4",
+              "sourcePath": "/sourceConstraints/characters/1/appearance",
+              "exactText": "A young woman with long hair and a warm smile. She is remembered through flashbacks.",
+              "startOffset": 0,
+              "endOffset": 84
+            },
+            {
+              "sourceAlias": "S5",
+              "sourcePath": "/sourceConstraints/locations/0/name",
+              "exactText": "Cabin in the Mountains",
+              "startOffset": 0,
+              "endOffset": 22
+            },
+            {
+              "sourceAlias": "S6",
+              "sourcePath": "/sourceConstraints/locations/0/description",
+              "exactText": "A small, rustic cabin surrounded by pine trees. It has a large fireplace and an attic with old belongings.",
+              "startOffset": 0,
+              "endOffset": 106
+            },
+            {
+              "sourceAlias": "S7",
+              "sourcePath": "/sourceConstraints/continuityGroups/0/axis",
+              "exactText": "cabin to attic",
+              "startOffset": 0,
+              "endOffset": 14
+            },
+            {
+              "sourceAlias": "S8",
+              "sourcePath": "/sourceConstraints/continuityGroups/0/cameraSide",
+              "exactText": "left side of the fixed set axis",
+              "startOffset": 0,
+              "endOffset": 31
+            },
+            {
+              "sourceAlias": "S9",
+              "sourcePath": "/sourceConstraints/continuityGroups/0/props/0/description",
+              "exactText": "Old trunk in the corner of the cabin",
+              "startOffset": 0,
+              "endOffset": 36
+            },
+            {
+              "sourceAlias": "S10",
+              "sourcePath": "/sourceConstraints/continuityGroups/0/props/1/description",
+              "exactText": "Old photo of Clara",
+              "startOffset": 0,
+              "endOffset": 18
+            },
+            {
+              "sourceAlias": "S11",
+              "sourcePath": "/sourceConstraints/continuityGroups/0/props/2/description",
+              "exactText": "Lantern with faded inscription 'For Clara'",
+              "startOffset": 0,
+              "endOffset": 42
+            },
+            {
+              "sourceAlias": "S12",
+              "sourcePath": "/sourceConstraints/continuityGroups/0/props/3/description",
+              "exactText": "Old chest in the attic",
+              "startOffset": 0,
+              "endOffset": 22
+            },
+            {
+              "sourceAlias": "S13",
+              "sourcePath": "/sourceConstraints/continuityGroups/0/props/4/description",
+              "exactText": "Cabin fireplace",
+              "startOffset": 0,
+              "endOffset": 15
+            },
+            {
+              "sourceAlias": "S14",
+              "sourcePath": "/sourceConstraints/continuityGroups/0/props/5/description",
+              "exactText": "Attic window",
+              "startOffset": 0,
+              "endOffset": 12
+            },
+            {
+              "sourceAlias": "S15",
+              "sourcePath": "/sourceConstraints/continuityGroups/0/props/6/description",
+              "exactText": "Dust-laden attic corners",
+              "startOffset": 0,
+              "endOffset": 24
+            },
+            {
+              "sourceAlias": "S16",
+              "sourcePath": "/sourceConstraints/continuityGroups/0/props/7/description",
+              "exactText": "Faded flannel shirt worn by Eli",
+              "startOffset": 0,
+              "endOffset": 31
+            },
+            {
+              "sourceAlias": "S17",
+              "sourcePath": "/currentShotFocus/allocatedSource/sourceText",
+              "exactText": "Eli sits alone in his cabin, surrounded by the silence of the mountains. He stares at the flickering fire in the hearth, lost in thought. As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. The scene ends with him sitting in silence, the memory lingering like a ghost.\n\n",
+              "startOffset": 0,
+              "endOffset": 617
+            }
+          ],
+          "timedEvidence": [
+            {
+              "timedFactRef": "T0",
+              "path": "/completeShotDirections/0/timedDirection/segments/0/START",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 0,
+              "startSeconds": 0,
+              "endSeconds": 2,
+              "role": "START",
+              "exactValue": {
+                "actors": {
+                  "eli": {
+                    "presence": "in-scene",
+                    "position": "cabin",
+                    "facing": "fireplace",
+                    "travel": "none",
+                    "pose": "sitting"
+                  },
+                  "clara": {
+                    "presence": "offscreen",
+                    "position": "attic",
+                    "facing": "unknown",
+                    "travel": "none",
+                    "pose": "unknown"
+                  }
+                },
+                "props": [
+                  {
+                    "id": "prop_c327cd4d_1",
+                    "exists": true,
+                    "location": "cabin corner",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_2",
+                    "exists": true,
+                    "location": "inside old trunk",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  },
+                  {
+                    "id": "prop_c327cd4d_3",
+                    "exists": false,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  },
+                  {
+                    "id": "prop_c327cd4d_4",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_5",
+                    "exists": true,
+                    "location": "cabin hearth",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_6",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_7",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_8",
+                    "exists": true,
+                    "location": "Eli's body",
+                    "ownerId": "eli",
+                    "visibility": "visible"
+                  }
+                ]
+              }
+            },
+            {
+              "timedFactRef": "T1",
+              "path": "/completeShotDirections/0/timedDirection/segments/0/performed",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 0,
+              "startSeconds": 0,
+              "endSeconds": 2,
+              "role": "performed",
+              "exactValue": {
+                "eli": {
+                  "action": "Eli sits alone in his cabin, surrounded by the silence of the mountains.",
+                  "sourceCueCopyIndices": [
+                    0
+                  ]
+                },
+                "clara": {
+                  "action": "Clara is offscreen, her presence felt through the memory of the old photo."
+                }
+              }
+            },
+            {
+              "timedFactRef": "T2",
+              "path": "/completeShotDirections/0/timedDirection/segments/0/END",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 0,
+              "startSeconds": 0,
+              "endSeconds": 2,
+              "role": "END",
+              "exactValue": {
+                "actors": {
+                  "eli": {
+                    "presence": "in-scene",
+                    "position": "cabin",
+                    "facing": "fireplace",
+                    "travel": "none",
+                    "pose": "sitting"
+                  },
+                  "clara": {
+                    "presence": "offscreen",
+                    "position": "attic",
+                    "facing": "unknown",
+                    "travel": "none",
+                    "pose": "unknown"
+                  }
+                },
+                "props": [
+                  {
+                    "id": "prop_c327cd4d_1",
+                    "exists": true,
+                    "location": "cabin corner",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_2",
+                    "exists": true,
+                    "location": "inside old trunk",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  },
+                  {
+                    "id": "prop_c327cd4d_3",
+                    "exists": false,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  },
+                  {
+                    "id": "prop_c327cd4d_4",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_5",
+                    "exists": true,
+                    "location": "cabin hearth",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_6",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_7",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_8",
+                    "exists": true,
+                    "location": "Eli's body",
+                    "ownerId": "eli",
+                    "visibility": "visible"
+                  }
+                ]
+              }
+            },
+            {
+              "timedFactRef": "T3",
+              "path": "/completeShotDirections/0/timedDirection/segments/0/camera",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 0,
+              "startSeconds": 0,
+              "endSeconds": 2,
+              "role": "camera",
+              "exactValue": {
+                "shotSize": "wide",
+                "angle": "low-angle",
+                "movement": "slow-push-in",
+                "focusEntityId": "eli",
+                "framedActorIds": [
+                  "eli"
+                ],
+                "framedPropIds": [
+                  "prop_c327cd4d_5"
+                ],
+                "endPicture": "scene",
+                "direction": "wide shot of Eli sitting by the fire, cabin in background"
+              }
+            },
+            {
+              "timedFactRef": "T4",
+              "path": "/completeShotDirections/0/timedDirection/segments/0",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 0,
+              "startSeconds": 0,
+              "endSeconds": 2,
+              "role": "window",
+              "exactValue": {
+                "startSeconds": 0,
+                "endSeconds": 2,
+                "sourceCues": [
+                  {
+                    "index": 0,
+                    "startOffset": 0,
+                    "endOffset": 73,
+                    "text": "Eli sits alone in his cabin, surrounded by the silence of the mountains. "
+                  },
+                  {
+                    "index": 4,
+                    "startOffset": 394,
+                    "endOffset": 537,
+                    "text": "The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. "
+                  }
+                ],
+                "START": {
+                  "actors": {
+                    "eli": {
+                      "presence": "in-scene",
+                      "position": "cabin",
+                      "facing": "fireplace",
+                      "travel": "none",
+                      "pose": "sitting"
+                    },
+                    "clara": {
+                      "presence": "offscreen",
+                      "position": "attic",
+                      "facing": "unknown",
+                      "travel": "none",
+                      "pose": "unknown"
+                    }
+                  },
+                  "props": [
+                    {
+                      "id": "prop_c327cd4d_1",
+                      "exists": true,
+                      "location": "cabin corner",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_2",
+                      "exists": true,
+                      "location": "inside old trunk",
+                      "ownerId": "",
+                      "visibility": "hidden"
+                    },
+                    {
+                      "id": "prop_c327cd4d_3",
+                      "exists": false,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "hidden"
+                    },
+                    {
+                      "id": "prop_c327cd4d_4",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_5",
+                      "exists": true,
+                      "location": "cabin hearth",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_6",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_7",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_8",
+                      "exists": true,
+                      "location": "Eli's body",
+                      "ownerId": "eli",
+                      "visibility": "visible"
+                    }
+                  ]
+                },
+                "performed": {
+                  "eli": {
+                    "action": "Eli sits alone in his cabin, surrounded by the silence of the mountains.",
+                    "sourceCueCopyIndices": [
+                      0
+                    ]
+                  },
+                  "clara": {
+                    "action": "Clara is offscreen, her presence felt through the memory of the old photo."
+                  }
+                },
+                "END": {
+                  "actors": {
+                    "eli": {
+                      "presence": "in-scene",
+                      "position": "cabin",
+                      "facing": "fireplace",
+                      "travel": "none",
+                      "pose": "sitting"
+                    },
+                    "clara": {
+                      "presence": "offscreen",
+                      "position": "attic",
+                      "facing": "unknown",
+                      "travel": "none",
+                      "pose": "unknown"
+                    }
+                  },
+                  "props": [
+                    {
+                      "id": "prop_c327cd4d_1",
+                      "exists": true,
+                      "location": "cabin corner",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_2",
+                      "exists": true,
+                      "location": "inside old trunk",
+                      "ownerId": "",
+                      "visibility": "hidden"
+                    },
+                    {
+                      "id": "prop_c327cd4d_3",
+                      "exists": false,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "hidden"
+                    },
+                    {
+                      "id": "prop_c327cd4d_4",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_5",
+                      "exists": true,
+                      "location": "cabin hearth",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_6",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_7",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_8",
+                      "exists": true,
+                      "location": "Eli's body",
+                      "ownerId": "eli",
+                      "visibility": "visible"
+                    }
+                  ]
+                },
+                "propChanges": {
+                  "prop_c327cd4d_1": {
+                    "exists": true,
+                    "location": "cabin corner",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  "prop_c327cd4d_5": {
+                    "exists": true,
+                    "location": "cabin hearth",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  }
+                },
+                "camera": {
+                  "shotSize": "wide",
+                  "angle": "low-angle",
+                  "movement": "slow-push-in",
+                  "focusEntityId": "eli",
+                  "framedActorIds": [
+                    "eli"
+                  ],
+                  "framedPropIds": [
+                    "prop_c327cd4d_5"
+                  ],
+                  "endPicture": "scene",
+                  "direction": "wide shot of Eli sitting by the fire, cabin in background"
+                },
+                "sound": {
+                  "ambience": "crackling fire, distant wind",
+                  "effects": "none",
+                  "music": "none"
+                },
+                "dialogue": []
+              }
+            },
+            {
+              "timedFactRef": "T5",
+              "path": "/completeShotDirections/0/timedDirection/segments/1/START",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 1,
+              "startSeconds": 2,
+              "endSeconds": 5,
+              "role": "START",
+              "exactValue": {
+                "actors": {
+                  "eli": {
+                    "presence": "in-scene",
+                    "position": "cabin",
+                    "facing": "fireplace",
+                    "travel": "none",
+                    "pose": "sitting"
+                  },
+                  "clara": {
+                    "presence": "offscreen",
+                    "position": "attic",
+                    "facing": "unknown",
+                    "travel": "none",
+                    "pose": "unknown"
+                  }
+                },
+                "props": [
+                  {
+                    "id": "prop_c327cd4d_1",
+                    "exists": true,
+                    "location": "cabin corner",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_2",
+                    "exists": true,
+                    "location": "inside old trunk",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  },
+                  {
+                    "id": "prop_c327cd4d_3",
+                    "exists": false,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  },
+                  {
+                    "id": "prop_c327cd4d_4",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_5",
+                    "exists": true,
+                    "location": "cabin hearth",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_6",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_7",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_8",
+                    "exists": true,
+                    "location": "Eli's body",
+                    "ownerId": "eli",
+                    "visibility": "visible"
+                  }
+                ]
+              }
+            },
+            {
+              "timedFactRef": "T6",
+              "path": "/completeShotDirections/0/timedDirection/segments/1/performed",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 1,
+              "startSeconds": 2,
+              "endSeconds": 5,
+              "role": "performed",
+              "exactValue": {
+                "eli": {
+                  "action": "Eli stares at the flickering fire in the hearth, lost in thought."
+                },
+                "clara": {
+                  "action": "Clara's memory is evoked through the flickering fire, her presence felt through the warmth of her smile."
+                }
+              }
+            },
+            {
+              "timedFactRef": "T7",
+              "path": "/completeShotDirections/0/timedDirection/segments/1/END",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 1,
+              "startSeconds": 2,
+              "endSeconds": 5,
+              "role": "END",
+              "exactValue": {
+                "actors": {
+                  "eli": {
+                    "presence": "in-scene",
+                    "position": "cabin",
+                    "facing": "fireplace",
+                    "travel": "none",
+                    "pose": "sitting"
+                  },
+                  "clara": {
+                    "presence": "offscreen",
+                    "position": "attic",
+                    "facing": "unknown",
+                    "travel": "none",
+                    "pose": "unknown"
+                  }
+                },
+                "props": [
+                  {
+                    "id": "prop_c327cd4d_1",
+                    "exists": true,
+                    "location": "cabin corner",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_2",
+                    "exists": true,
+                    "location": "inside old trunk",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  },
+                  {
+                    "id": "prop_c327cd4d_3",
+                    "exists": false,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  },
+                  {
+                    "id": "prop_c327cd4d_4",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_5",
+                    "exists": true,
+                    "location": "cabin hearth",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_6",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_7",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_8",
+                    "exists": true,
+                    "location": "Eli's body",
+                    "ownerId": "eli",
+                    "visibility": "visible"
+                  }
+                ]
+              }
+            },
+            {
+              "timedFactRef": "T8",
+              "path": "/completeShotDirections/0/timedDirection/segments/1/camera",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 1,
+              "startSeconds": 2,
+              "endSeconds": 5,
+              "role": "camera",
+              "exactValue": {
+                "shotSize": "medium",
+                "angle": "eye-level",
+                "movement": "slow-push-in",
+                "focusEntityId": "eli",
+                "framedActorIds": [
+                  "eli"
+                ],
+                "framedPropIds": [
+                  "prop_c327cd4d_5"
+                ],
+                "endPicture": "scene",
+                "direction": "medium shot of Eli's face, firelight casting shadows"
+              }
+            },
+            {
+              "timedFactRef": "T9",
+              "path": "/completeShotDirections/0/timedDirection/segments/1",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 1,
+              "startSeconds": 2,
+              "endSeconds": 5,
+              "role": "window",
+              "exactValue": {
+                "startSeconds": 2,
+                "endSeconds": 5,
+                "sourceCues": [
+                  {
+                    "index": 1,
+                    "startOffset": 73,
+                    "endOffset": 138,
+                    "text": "He stares at the flickering fire in the hearth, lost in thought. "
+                  },
+                  {
+                    "index": 5,
+                    "startOffset": 537,
+                    "endOffset": 615,
+                    "text": "The scene ends with him sitting in silence, the memory lingering like a ghost."
+                  }
+                ],
+                "START": {
+                  "actors": {
+                    "eli": {
+                      "presence": "in-scene",
+                      "position": "cabin",
+                      "facing": "fireplace",
+                      "travel": "none",
+                      "pose": "sitting"
+                    },
+                    "clara": {
+                      "presence": "offscreen",
+                      "position": "attic",
+                      "facing": "unknown",
+                      "travel": "none",
+                      "pose": "unknown"
+                    }
+                  },
+                  "props": [
+                    {
+                      "id": "prop_c327cd4d_1",
+                      "exists": true,
+                      "location": "cabin corner",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_2",
+                      "exists": true,
+                      "location": "inside old trunk",
+                      "ownerId": "",
+                      "visibility": "hidden"
+                    },
+                    {
+                      "id": "prop_c327cd4d_3",
+                      "exists": false,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "hidden"
+                    },
+                    {
+                      "id": "prop_c327cd4d_4",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_5",
+                      "exists": true,
+                      "location": "cabin hearth",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_6",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_7",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_8",
+                      "exists": true,
+                      "location": "Eli's body",
+                      "ownerId": "eli",
+                      "visibility": "visible"
+                    }
+                  ]
+                },
+                "performed": {
+                  "eli": {
+                    "action": "Eli stares at the flickering fire in the hearth, lost in thought."
+                  },
+                  "clara": {
+                    "action": "Clara's memory is evoked through the flickering fire, her presence felt through the warmth of her smile."
+                  }
+                },
+                "END": {
+                  "actors": {
+                    "eli": {
+                      "presence": "in-scene",
+                      "position": "cabin",
+                      "facing": "fireplace",
+                      "travel": "none",
+                      "pose": "sitting"
+                    },
+                    "clara": {
+                      "presence": "offscreen",
+                      "position": "attic",
+                      "facing": "unknown",
+                      "travel": "none",
+                      "pose": "unknown"
+                    }
+                  },
+                  "props": [
+                    {
+                      "id": "prop_c327cd4d_1",
+                      "exists": true,
+                      "location": "cabin corner",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_2",
+                      "exists": true,
+                      "location": "inside old trunk",
+                      "ownerId": "",
+                      "visibility": "hidden"
+                    },
+                    {
+                      "id": "prop_c327cd4d_3",
+                      "exists": false,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "hidden"
+                    },
+                    {
+                      "id": "prop_c327cd4d_4",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_5",
+                      "exists": true,
+                      "location": "cabin hearth",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_6",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_7",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_8",
+                      "exists": true,
+                      "location": "Eli's body",
+                      "ownerId": "eli",
+                      "visibility": "visible"
+                    }
+                  ]
+                },
+                "propChanges": {
+                  "prop_c327cd4d_1": {
+                    "exists": true,
+                    "location": "cabin corner",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  "prop_c327cd4d_5": {
+                    "exists": true,
+                    "location": "cabin hearth",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  }
+                },
+                "camera": {
+                  "shotSize": "medium",
+                  "angle": "eye-level",
+                  "movement": "slow-push-in",
+                  "focusEntityId": "eli",
+                  "framedActorIds": [
+                    "eli"
+                  ],
+                  "framedPropIds": [
+                    "prop_c327cd4d_5"
+                  ],
+                  "endPicture": "scene",
+                  "direction": "medium shot of Eli's face, firelight casting shadows"
+                },
+                "sound": {
+                  "ambience": "crackling fire, distant wind",
+                  "effects": "none",
+                  "music": "none"
+                },
+                "dialogue": []
+              }
+            },
+            {
+              "timedFactRef": "T10",
+              "path": "/completeShotDirections/0/timedDirection/segments/2/START",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 2,
+              "startSeconds": 5,
+              "endSeconds": 8,
+              "role": "START",
+              "exactValue": {
+                "actors": {
+                  "eli": {
+                    "presence": "in-scene",
+                    "position": "cabin",
+                    "facing": "fireplace",
+                    "travel": "none",
+                    "pose": "sitting"
+                  },
+                  "clara": {
+                    "presence": "offscreen",
+                    "position": "attic",
+                    "facing": "unknown",
+                    "travel": "none",
+                    "pose": "unknown"
+                  }
+                },
+                "props": [
+                  {
+                    "id": "prop_c327cd4d_1",
+                    "exists": true,
+                    "location": "cabin corner",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_2",
+                    "exists": true,
+                    "location": "inside old trunk",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  },
+                  {
+                    "id": "prop_c327cd4d_3",
+                    "exists": false,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  },
+                  {
+                    "id": "prop_c327cd4d_4",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_5",
+                    "exists": true,
+                    "location": "cabin hearth",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_6",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_7",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_8",
+                    "exists": true,
+                    "location": "Eli's body",
+                    "ownerId": "eli",
+                    "visibility": "visible"
+                  }
+                ]
+              }
+            },
+            {
+              "timedFactRef": "T11",
+              "path": "/completeShotDirections/0/timedDirection/segments/2/performed",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 2,
+              "startSeconds": 5,
+              "endSeconds": 8,
+              "role": "performed",
+              "exactValue": {
+                "eli": {
+                  "action": "Eli begins to rummage through an old trunk in the corner, revealing memories of Clara."
+                },
+                "clara": {
+                  "action": "Clara's memory is revealed through the old trunk, her presence felt through the warmth of her smile."
+                }
+              }
+            },
+            {
+              "timedFactRef": "T12",
+              "path": "/completeShotDirections/0/timedDirection/segments/2/END",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 2,
+              "startSeconds": 5,
+              "endSeconds": 8,
+              "role": "END",
+              "exactValue": {
+                "actors": {
+                  "eli": {
+                    "presence": "in-scene",
+                    "position": "cabin",
+                    "facing": "trunk",
+                    "travel": "none",
+                    "pose": "rummaging"
+                  },
+                  "clara": {
+                    "presence": "offscreen",
+                    "position": "attic",
+                    "facing": "unknown",
+                    "travel": "none",
+                    "pose": "unknown"
+                  }
+                },
+                "props": [
+                  {
+                    "id": "prop_c327cd4d_1",
+                    "exists": true,
+                    "location": "cabin corner",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_2",
+                    "exists": true,
+                    "location": "inside old trunk",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  },
+                  {
+                    "id": "prop_c327cd4d_3",
+                    "exists": false,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  },
+                  {
+                    "id": "prop_c327cd4d_4",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_5",
+                    "exists": true,
+                    "location": "cabin hearth",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_6",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_7",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_8",
+                    "exists": true,
+                    "location": "Eli's body",
+                    "ownerId": "eli",
+                    "visibility": "visible"
+                  }
+                ]
+              }
+            },
+            {
+              "timedFactRef": "T13",
+              "path": "/completeShotDirections/0/timedDirection/segments/2/camera",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 2,
+              "startSeconds": 5,
+              "endSeconds": 8,
+              "role": "camera",
+              "exactValue": {
+                "shotSize": "close-up",
+                "angle": "over-shoulder",
+                "movement": "slow-push-in",
+                "focusEntityId": "eli",
+                "framedActorIds": [
+                  "eli"
+                ],
+                "framedPropIds": [
+                  "prop_c327cd4d_1"
+                ],
+                "endPicture": "scene",
+                "direction": "close-up of Eli's hands rummaging through the trunk"
+              }
+            },
+            {
+              "timedFactRef": "T14",
+              "path": "/completeShotDirections/0/timedDirection/segments/2",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 2,
+              "startSeconds": 5,
+              "endSeconds": 8,
+              "role": "window",
+              "exactValue": {
+                "startSeconds": 5,
+                "endSeconds": 8,
+                "sourceCues": [
+                  {
+                    "index": 2,
+                    "startOffset": 138,
+                    "endOffset": 245,
+                    "text": "As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. "
+                  }
+                ],
+                "START": {
+                  "actors": {
+                    "eli": {
+                      "presence": "in-scene",
+                      "position": "cabin",
+                      "facing": "fireplace",
+                      "travel": "none",
+                      "pose": "sitting"
+                    },
+                    "clara": {
+                      "presence": "offscreen",
+                      "position": "attic",
+                      "facing": "unknown",
+                      "travel": "none",
+                      "pose": "unknown"
+                    }
+                  },
+                  "props": [
+                    {
+                      "id": "prop_c327cd4d_1",
+                      "exists": true,
+                      "location": "cabin corner",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_2",
+                      "exists": true,
+                      "location": "inside old trunk",
+                      "ownerId": "",
+                      "visibility": "hidden"
+                    },
+                    {
+                      "id": "prop_c327cd4d_3",
+                      "exists": false,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "hidden"
+                    },
+                    {
+                      "id": "prop_c327cd4d_4",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_5",
+                      "exists": true,
+                      "location": "cabin hearth",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_6",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_7",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_8",
+                      "exists": true,
+                      "location": "Eli's body",
+                      "ownerId": "eli",
+                      "visibility": "visible"
+                    }
+                  ]
+                },
+                "performed": {
+                  "eli": {
+                    "action": "Eli begins to rummage through an old trunk in the corner, revealing memories of Clara."
+                  },
+                  "clara": {
+                    "action": "Clara's memory is revealed through the old trunk, her presence felt through the warmth of her smile."
+                  }
+                },
+                "END": {
+                  "actors": {
+                    "eli": {
+                      "presence": "in-scene",
+                      "position": "cabin",
+                      "facing": "trunk",
+                      "travel": "none",
+                      "pose": "rummaging"
+                    },
+                    "clara": {
+                      "presence": "offscreen",
+                      "position": "attic",
+                      "facing": "unknown",
+                      "travel": "none",
+                      "pose": "unknown"
+                    }
+                  },
+                  "props": [
+                    {
+                      "id": "prop_c327cd4d_1",
+                      "exists": true,
+                      "location": "cabin corner",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_2",
+                      "exists": true,
+                      "location": "inside old trunk",
+                      "ownerId": "",
+                      "visibility": "hidden"
+                    },
+                    {
+                      "id": "prop_c327cd4d_3",
+                      "exists": false,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "hidden"
+                    },
+                    {
+                      "id": "prop_c327cd4d_4",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_5",
+                      "exists": true,
+                      "location": "cabin hearth",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_6",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_7",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_8",
+                      "exists": true,
+                      "location": "Eli's body",
+                      "ownerId": "eli",
+                      "visibility": "visible"
+                    }
+                  ]
+                },
+                "propChanges": {
+                  "prop_c327cd4d_1": {
+                    "exists": true,
+                    "location": "cabin corner",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  "prop_c327cd4d_2": {
+                    "exists": true,
+                    "location": "inside old trunk",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  }
+                },
+                "camera": {
+                  "shotSize": "close-up",
+                  "angle": "over-shoulder",
+                  "movement": "slow-push-in",
+                  "focusEntityId": "eli",
+                  "framedActorIds": [
+                    "eli"
+                  ],
+                  "framedPropIds": [
+                    "prop_c327cd4d_1"
+                  ],
+                  "endPicture": "scene",
+                  "direction": "close-up of Eli's hands rummaging through the trunk"
+                },
+                "sound": {
+                  "ambience": "crackling fire, distant wind",
+                  "effects": "none",
+                  "music": "none"
+                },
+                "dialogue": []
+              }
+            },
+            {
+              "timedFactRef": "T15",
+              "path": "/completeShotDirections/0/timedDirection/segments/3/START",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 3,
+              "startSeconds": 8,
+              "endSeconds": 10,
+              "role": "START",
+              "exactValue": {
+                "actors": {
+                  "eli": {
+                    "presence": "in-scene",
+                    "position": "cabin",
+                    "facing": "trunk",
+                    "travel": "none",
+                    "pose": "rummaging"
+                  },
+                  "clara": {
+                    "presence": "offscreen",
+                    "position": "attic",
+                    "facing": "unknown",
+                    "travel": "none",
+                    "pose": "unknown"
+                  }
+                },
+                "props": [
+                  {
+                    "id": "prop_c327cd4d_1",
+                    "exists": true,
+                    "location": "cabin corner",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_2",
+                    "exists": true,
+                    "location": "inside old trunk",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  },
+                  {
+                    "id": "prop_c327cd4d_3",
+                    "exists": false,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  },
+                  {
+                    "id": "prop_c327cd4d_4",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_5",
+                    "exists": true,
+                    "location": "cabin hearth",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_6",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_7",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_8",
+                    "exists": true,
+                    "location": "Eli's body",
+                    "ownerId": "eli",
+                    "visibility": "visible"
+                  }
+                ]
+              }
+            },
+            {
+              "timedFactRef": "T16",
+              "path": "/completeShotDirections/0/timedDirection/segments/3/performed",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 3,
+              "startSeconds": 8,
+              "endSeconds": 10,
+              "role": "performed",
+              "exactValue": {
+                "eli": {
+                  "action": "Eli's hands tremble slightly as he touches an old photo of Clara."
+                },
+                "clara": {
+                  "action": "Clara's memory lingers like a ghost, her presence felt through the old photo."
+                }
+              }
+            },
+            {
+              "timedFactRef": "T17",
+              "path": "/completeShotDirections/0/timedDirection/segments/3/END",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 3,
+              "startSeconds": 8,
+              "endSeconds": 10,
+              "role": "END",
+              "exactValue": {
+                "actors": {
+                  "eli": {
+                    "presence": "in-scene",
+                    "position": "cabin",
+                    "facing": "photo",
+                    "travel": "none",
+                    "pose": "touching"
+                  },
+                  "clara": {
+                    "presence": "offscreen",
+                    "position": "attic",
+                    "facing": "unknown",
+                    "travel": "none",
+                    "pose": "unknown"
+                  }
+                },
+                "props": [
+                  {
+                    "id": "prop_c327cd4d_1",
+                    "exists": true,
+                    "location": "cabin corner",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_2",
+                    "exists": true,
+                    "location": "inside old trunk",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_3",
+                    "exists": false,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  },
+                  {
+                    "id": "prop_c327cd4d_4",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_5",
+                    "exists": true,
+                    "location": "cabin hearth",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_6",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_7",
+                    "exists": true,
+                    "location": "attic",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  },
+                  {
+                    "id": "prop_c327cd4d_8",
+                    "exists": true,
+                    "location": "Eli's body",
+                    "ownerId": "eli",
+                    "visibility": "visible"
+                  }
+                ]
+              }
+            },
+            {
+              "timedFactRef": "T18",
+              "path": "/completeShotDirections/0/timedDirection/segments/3/camera",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 3,
+              "startSeconds": 8,
+              "endSeconds": 10,
+              "role": "camera",
+              "exactValue": {
+                "shotSize": "extreme-close-up",
+                "angle": "over-shoulder",
+                "movement": "slow-push-in",
+                "focusEntityId": "eli",
+                "framedActorIds": [
+                  "eli"
+                ],
+                "framedPropIds": [
+                  "prop_c327cd4d_2"
+                ],
+                "endPicture": "scene",
+                "direction": "extreme close-up of Eli touching the photo of Clara"
+              }
+            },
+            {
+              "timedFactRef": "T19",
+              "path": "/completeShotDirections/0/timedDirection/segments/3",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "windowIndex": 3,
+              "startSeconds": 8,
+              "endSeconds": 10,
+              "role": "window",
+              "exactValue": {
+                "startSeconds": 8,
+                "endSeconds": 10,
+                "sourceCues": [
+                  {
+                    "index": 3,
+                    "startOffset": 245,
+                    "endOffset": 394,
+                    "text": "The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. "
+                  }
+                ],
+                "START": {
+                  "actors": {
+                    "eli": {
+                      "presence": "in-scene",
+                      "position": "cabin",
+                      "facing": "trunk",
+                      "travel": "none",
+                      "pose": "rummaging"
+                    },
+                    "clara": {
+                      "presence": "offscreen",
+                      "position": "attic",
+                      "facing": "unknown",
+                      "travel": "none",
+                      "pose": "unknown"
+                    }
+                  },
+                  "props": [
+                    {
+                      "id": "prop_c327cd4d_1",
+                      "exists": true,
+                      "location": "cabin corner",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_2",
+                      "exists": true,
+                      "location": "inside old trunk",
+                      "ownerId": "",
+                      "visibility": "hidden"
+                    },
+                    {
+                      "id": "prop_c327cd4d_3",
+                      "exists": false,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "hidden"
+                    },
+                    {
+                      "id": "prop_c327cd4d_4",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_5",
+                      "exists": true,
+                      "location": "cabin hearth",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_6",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_7",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_8",
+                      "exists": true,
+                      "location": "Eli's body",
+                      "ownerId": "eli",
+                      "visibility": "visible"
+                    }
+                  ]
+                },
+                "performed": {
+                  "eli": {
+                    "action": "Eli's hands tremble slightly as he touches an old photo of Clara."
+                  },
+                  "clara": {
+                    "action": "Clara's memory lingers like a ghost, her presence felt through the old photo."
+                  }
+                },
+                "END": {
+                  "actors": {
+                    "eli": {
+                      "presence": "in-scene",
+                      "position": "cabin",
+                      "facing": "photo",
+                      "travel": "none",
+                      "pose": "touching"
+                    },
+                    "clara": {
+                      "presence": "offscreen",
+                      "position": "attic",
+                      "facing": "unknown",
+                      "travel": "none",
+                      "pose": "unknown"
+                    }
+                  },
+                  "props": [
+                    {
+                      "id": "prop_c327cd4d_1",
+                      "exists": true,
+                      "location": "cabin corner",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_2",
+                      "exists": true,
+                      "location": "inside old trunk",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_3",
+                      "exists": false,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "hidden"
+                    },
+                    {
+                      "id": "prop_c327cd4d_4",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_5",
+                      "exists": true,
+                      "location": "cabin hearth",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_6",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_7",
+                      "exists": true,
+                      "location": "attic",
+                      "ownerId": "",
+                      "visibility": "visible"
+                    },
+                    {
+                      "id": "prop_c327cd4d_8",
+                      "exists": true,
+                      "location": "Eli's body",
+                      "ownerId": "eli",
+                      "visibility": "visible"
+                    }
+                  ]
+                },
+                "propChanges": {
+                  "prop_c327cd4d_2": {
+                    "exists": true,
+                    "location": "inside old trunk",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  }
+                },
+                "camera": {
+                  "shotSize": "extreme-close-up",
+                  "angle": "over-shoulder",
+                  "movement": "slow-push-in",
+                  "focusEntityId": "eli",
+                  "framedActorIds": [
+                    "eli"
+                  ],
+                  "framedPropIds": [
+                    "prop_c327cd4d_2"
+                  ],
+                  "endPicture": "scene",
+                  "direction": "extreme close-up of Eli touching the photo of Clara"
+                },
+                "sound": {
+                  "ambience": "crackling fire, distant wind",
+                  "effects": "none",
+                  "music": "none"
+                },
+                "dialogue": []
+              }
+            },
+            {
+              "timedFactRef": "T20",
+              "path": "/currentShotFocus/firstPictureFocus/firstPicture",
+              "shotId": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+              "role": "first-picture",
+              "instantSeconds": 0,
+              "exactValue": {
+                "version": 1,
+                "text": "wide, low-angle still at clip time zero. Setting context (crop may omit background details): Cabin in the Mountains: A small, rustic cabin surrounded by pine trees. It has a large fireplace and an attic with old belongings.. Eli; A middle-aged man with a weathered face and tired eyes. He wears a faded flannel shirt and jeans., at cabin, body facing fireplace, with motion none and pose sitting. Cabin fireplace: cabin hearth; resting independently."
+              }
+            }
+          ],
+          "authority": "scope-resolved-facts-with-fallible-comparison",
+          "semanticApproval": false,
+          "pixelApproval": false
+        },
+        "objectEvidence": [
+          {
+            "target": {
+              "kind": "registered-object",
+              "registryRef": "P2",
+              "description": "Lantern with faded inscription 'For Clara'"
+            },
+            "resolvedObject": {
+              "registryRef": "P2",
+              "groupId": "world_2764182d02bee1c5",
+              "id": "prop_c327cd4d_3",
+              "description": "Lantern with faded inscription 'For Clara'"
+            },
+            "sourceAlias": "S12",
+            "sourcePath": "/sourceConstraints/continuityGroups/0/props/3/description",
+            "exactText": "Old chest in the attic",
+            "startOffset": 0,
+            "endOffset": 22,
+            "semanticApproval": false,
+            "pixelApproval": false
+          },
+          {
+            "target": {
+              "kind": "registered-object",
+              "registryRef": "P3",
+              "description": "Old chest in the attic"
+            },
+            "resolvedObject": {
+              "registryRef": "P3",
+              "groupId": "world_2764182d02bee1c5",
+              "id": "prop_c327cd4d_4",
+              "description": "Old chest in the attic"
+            },
+            "sourceAlias": "S12",
+            "sourcePath": "/sourceConstraints/continuityGroups/0/props/3/description",
+            "exactText": "Old chest in the attic",
+            "startOffset": 0,
+            "endOffset": 22,
+            "semanticApproval": false,
+            "pixelApproval": false
+          }
+        ],
+        "diagnosis": {
+          "authority": "fallible-model-proposal",
+          "reason": "The shot's object inventory (F8) includes prop_c327cd4d_3 (dust-laden attic corners) as 'exists': false, but it is referenced in the timed facts (T12) as part of the attic's environment. This violates the rule that 'source-only objects get no ID' and creates ambiguity in the physical presence of attic elements. The transition from the trunk to the photo also lacks explicit prop state updates, brek",
+          "proposedRepairDirection": "Update the inventory to reflect prop_c327cd4d_3's existence and ensure all prop state changes are explicitly documented in 'propChanges' during transitions. Verify that all referenced objects in timed facts align with their registry entries."
+        },
+        "identityAuthority": "scope-resolved-registered-objects-and-literal-source-quotes",
+        "semanticApproval": false,
+        "pixelApproval": false
+      }
+    ],
+    "sourceParticipants": [],
+    "failedContract": {
+      "id": "shot_9df601f2-82bf-4499-8ccf-426c8d2b19f7",
+      "scene": 1,
+      "title": "Echoes of the Past",
+      "description": "Eli sits alone in his cabin, surrounded by the silence of the mountains. He stares at the flickering fire in the hearth, lost in thought. As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. The scene ends with him sitting in silence, the memory lingering like a ghost.",
+      "prompt": "Time-ranged shot direction:\nSource cues supply the primary action and sound in their assigned time range. Sound layers below supplement that source; none means no additional layer.\nOpening:\nEli: presence=in-scene; position=cabin; facing=fireplace; travel=none; pose=sitting.\nClara: presence=offscreen; position=attic; facing=unknown; travel=none; pose=unknown.\nprop_c327cd4d_1: exists=true; location=cabin corner; ownerId=; visibility=visible.\nprop_c327cd4d_2: exists=true; location=inside old trunk; ownerId=; visibility=hidden.\nprop_c327cd4d_3: exists=false; location=attic; ownerId=; visibility=hidden.\nprop_c327cd4d_4: exists=true; location=attic; ownerId=; visibility=visible.\nprop_c327cd4d_5: exists=true; location=cabin hearth; ownerId=; visibility=visible.\nprop_c327cd4d_6: exists=true; location=attic; ownerId=; visibility=visible.\nprop_c327cd4d_7: exists=true; location=attic; ownerId=; visibility=visible.\nprop_c327cd4d_8: exists=true; location=Eli's body; ownerId=Eli; visibility=visible.\n[0-2s]\nSource cue: Eli sits alone in his cabin, surrounded by the silence of the mountains. \nSource cue: The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. \nClara: Clara is offscreen, her presence felt through the memory of the old photo.\nCamera: wide, low-angle, slow-push-in; framed Eli; pictured objects prop_c327cd4d_5; focus Eli; wide shot of Eli sitting by the fire, cabin in background; end picture scene.\nAmbience: crackling fire, distant wind\nAdditional effects: none\nMusic: none\n[2-5s]\nSource cue: He stares at the flickering fire in the hearth, lost in thought. \nSource cue: The scene ends with him sitting in silence, the memory lingering like a ghost.\nEli: Eli stares at the flickering fire in the hearth, lost in thought.\nClara: Clara's memory is evoked through the flickering fire, her presence felt through the warmth of her smile.\nCamera: medium, eye-level, slow-push-in; framed Eli; pictured objects prop_c327cd4d_5; focus Eli; medium shot of Eli's face, firelight casting shadows; end picture scene.\nAmbience: crackling fire, distant wind\nAdditional effects: none\nMusic: none\n[5-8s]\nSource cue: As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. \nEli: Eli begins to rummage through an old trunk in the corner, revealing memories of Clara.\nEli at 8s: facing=trunk; pose=rummaging.\nClara: Clara's memory is revealed through the old trunk, her presence felt through the warmth of her smile.\nCamera: close-up, over-shoulder, slow-push-in; framed Eli; pictured objects prop_c327cd4d_1; focus Eli; close-up of Eli's hands rummaging through the trunk; end picture scene.\nAmbience: crackling fire, distant wind\nAdditional effects: none\nMusic: none\n[8-10s]\nSource cue: The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. \nEli: Eli's hands tremble slightly as he touches an old photo of Clara.\nEli at 10s: facing=photo; pose=touching.\nClara: Clara's memory lingers like a ghost, her presence felt through the old photo.\nprop_c327cd4d_2: visibility=visible.\nCamera: extreme-close-up, over-shoulder, slow-push-in; framed Eli; pictured objects prop_c327cd4d_2; focus Eli; extreme close-up of Eli touching the photo of Clara; end picture scene.\nAmbience: crackling fire, distant wind\nAdditional effects: none\nMusic: none\nScene character identities: eli, clara. Use their shared film references.\nCamera-visible identities at opening: eli. Camera-visible identities at ending: eli.\nParticipants outside the camera frame keep their stated physical state. Camera movement changes the view; the current action determines actor locations, facing and physical changes.\nCurrent location identity: cabin. Use its shared film reference.\nShared scene layout: A small, rustic cabin surrounded by pine trees. It has a large fireplace and an attic with old belongings.\nStable action axis: cabin to attic\nCamera remains on: left side of the fixed set axis\nProp prop_c327cd4d_1 identity/appearance: Old trunk in the corner of the cabin. Its actual location and physical holding are specified by the exact state below.\nProp prop_c327cd4d_2 identity/appearance: Old photo of Clara. Its actual location and physical holding are specified by the exact state below.\nProp prop_c327cd4d_3 identity/appearance: Lantern with faded inscription 'For Clara'. Its actual location and physical holding are specified by the exact state below.\nProp prop_c327cd4d_4 identity/appearance: Old chest in the attic. Its actual location and physical holding are specified by the exact state below.\nProp prop_c327cd4d_5 identity/appearance: Cabin fireplace. Its actual location and physical holding are specified by the exact state below.\nProp prop_c327cd4d_6 identity/appearance: Attic window. Its actual location and physical holding are specified by the exact state below.\nProp prop_c327cd4d_7 identity/appearance: Dust-laden attic corners. Its actual location and physical holding are specified by the exact state below.\nProp prop_c327cd4d_8 identity/appearance: Faded flannel shirt worn by Eli. Its actual location and physical holding are specified by the exact state below.\nExact world state at this opening:\nActor eli: position cabin; facing fireplace; travel none; pose sitting.\nActor clara: position attic; facing unknown; travel none; pose unknown.\nProp prop_c327cd4d_1: exists; location cabin corner; not held or worn by any actor; visible.\nProp prop_c327cd4d_2: exists; location inside old trunk; not held or worn by any actor; hidden.\nProp prop_c327cd4d_3: does not exist; location attic; not held or worn by any actor; hidden.\nProp prop_c327cd4d_4: exists; location attic; not held or worn by any actor; visible.\nProp prop_c327cd4d_5: exists; location cabin hearth; not held or worn by any actor; visible.\nProp prop_c327cd4d_6: exists; location attic; not held or worn by any actor; visible.\nProp prop_c327cd4d_7: exists; location attic; not held or worn by any actor; visible.\nProp prop_c327cd4d_8: exists; location Eli's body; physically held/carried/worn by eli; visible.\nRequired resulting world state:\nActor eli: position cabin; facing photo; travel none; pose touching.\nActor clara: position attic; facing unknown; travel none; pose unknown.\nProp prop_c327cd4d_1: exists; location cabin corner; not held or worn by any actor; visible.\nProp prop_c327cd4d_2: exists; location inside old trunk; not held or worn by any actor; visible.\nProp prop_c327cd4d_3: does not exist; location attic; not held or worn by any actor; hidden.\nProp prop_c327cd4d_4: exists; location attic; not held or worn by any actor; visible.\nProp prop_c327cd4d_5: exists; location cabin hearth; not held or worn by any actor; visible.\nProp prop_c327cd4d_6: exists; location attic; not held or worn by any actor; visible.\nProp prop_c327cd4d_7: exists; location attic; not held or worn by any actor; visible.\nProp prop_c327cd4d_8: exists; location Eli's body; physically held/carried/worn by eli; visible.\nRetain the same scene axis, actor facing/travel and prop state across composition cuts.\nCarry out this current action once, progressing from its opening state to its stated result within this shot.\nThis shot has no dialogue or narration. Audio: ambience, sound effects and instrumental music only; no spoken words or vocals.",
+      "beatId": "event_001",
+      "startState": "Actor eli: position cabin; facing fireplace; travel none; pose sitting.\nActor clara: position attic; facing unknown; travel none; pose unknown.\nProp prop_c327cd4d_1: exists; location cabin corner; not held or worn by any actor; visible.\nProp prop_c327cd4d_2: exists; location inside old trunk; not held or worn by any actor; hidden.\nProp prop_c327cd4d_3: does not exist; location attic; not held or worn by any actor; hidden.\nProp prop_c327cd4d_4: exists; location attic; not held or worn by any actor; visible.\nProp prop_c327cd4d_5: exists; location cabin hearth; not held or worn by any actor; visible.\nProp prop_c327cd4d_6: exists; location attic; not held or worn by any actor; visible.\nProp prop_c327cd4d_7: exists; location attic; not held or worn by any actor; visible.\nProp prop_c327cd4d_8: exists; location Eli's body; physically held/carried/worn by eli; visible.",
+      "action": "Eli sits alone in his cabin, surrounded by the silence of the mountains. He stares at the flickering fire in the hearth, lost in thought. As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. The scene ends with him sitting in silence, the memory lingering like a ghost.",
+      "endState": "Actor eli: position cabin; facing photo; travel none; pose touching.\nActor clara: position attic; facing unknown; travel none; pose unknown.\nProp prop_c327cd4d_1: exists; location cabin corner; not held or worn by any actor; visible.\nProp prop_c327cd4d_2: exists; location inside old trunk; not held or worn by any actor; visible.\nProp prop_c327cd4d_3: does not exist; location attic; not held or worn by any actor; hidden.\nProp prop_c327cd4d_4: exists; location attic; not held or worn by any actor; visible.\nProp prop_c327cd4d_5: exists; location cabin hearth; not held or worn by any actor; visible.\nProp prop_c327cd4d_6: exists; location attic; not held or worn by any actor; visible.\nProp prop_c327cd4d_7: exists; location attic; not held or worn by any actor; visible.\nProp prop_c327cd4d_8: exists; location Eli's body; physically held/carried/worn by eli; visible.",
+      "locationId": "cabin",
+      "characterIds": [
+        "eli",
+        "clara"
+      ],
+      "dialogue": [],
+      "sound": {
+        "ambience": "crackling fire, distant wind",
+        "effects": "none",
+        "music": "none"
+      },
+      "duration": 10,
+      "connection": "cut",
+      "sourceId": "",
+      "lastSourceId": "",
+      "referenceIds": [],
+      "camera": {
+        "shotSize": "wide",
+        "angle": "low-angle",
+        "movement": "slow-push-in",
+        "focusEntityId": "eli",
+        "frameCast": {
+          "startIds": [
+            "eli"
+          ],
+          "endIds": [
+            "eli"
+          ]
+        }
+      },
+      "continuity": {
+        "groupId": "world_2764182d02bee1c5",
+        "cameraSide": "left side of the fixed set axis",
+        "start": {
+          "actors": [
+            {
+              "id": "eli",
+              "position": "cabin",
+              "facing": "fireplace",
+              "travel": "none",
+              "pose": "sitting"
+            },
+            {
+              "id": "clara",
+              "position": "attic",
+              "facing": "unknown",
+              "travel": "none",
+              "pose": "unknown"
+            }
+          ],
+          "props": [
+            {
+              "id": "prop_c327cd4d_1",
+              "exists": true,
+              "location": "cabin corner",
+              "ownerId": "",
+              "visibility": "visible"
+            },
+            {
+              "id": "prop_c327cd4d_2",
+              "exists": true,
+              "location": "inside old trunk",
+              "ownerId": "",
+              "visibility": "hidden"
+            },
+            {
+              "id": "prop_c327cd4d_3",
+              "exists": false,
+              "location": "attic",
+              "ownerId": "",
+              "visibility": "hidden"
+            },
+            {
+              "id": "prop_c327cd4d_4",
+              "exists": true,
+              "location": "attic",
+              "ownerId": "",
+              "visibility": "visible"
+            },
+            {
+              "id": "prop_c327cd4d_5",
+              "exists": true,
+              "location": "cabin hearth",
+              "ownerId": "",
+              "visibility": "visible"
+            },
+            {
+              "id": "prop_c327cd4d_6",
+              "exists": true,
+              "location": "attic",
+              "ownerId": "",
+              "visibility": "visible"
+            },
+            {
+              "id": "prop_c327cd4d_7",
+              "exists": true,
+              "location": "attic",
+              "ownerId": "",
+              "visibility": "visible"
+            },
+            {
+              "id": "prop_c327cd4d_8",
+              "exists": true,
+              "location": "Eli's body",
+              "ownerId": "eli",
+              "visibility": "visible"
+            }
+          ]
+        },
+        "end": {
+          "actors": [
+            {
+              "id": "eli",
+              "position": "cabin",
+              "facing": "photo",
+              "travel": "none",
+              "pose": "touching"
+            },
+            {
+              "id": "clara",
+              "position": "attic",
+              "facing": "unknown",
+              "travel": "none",
+              "pose": "unknown"
+            }
+          ],
+          "props": [
+            {
+              "id": "prop_c327cd4d_1",
+              "exists": true,
+              "location": "cabin corner",
+              "ownerId": "",
+              "visibility": "visible"
+            },
+            {
+              "id": "prop_c327cd4d_2",
+              "exists": true,
+              "location": "inside old trunk",
+              "ownerId": "",
+              "visibility": "visible"
+            },
+            {
+              "id": "prop_c327cd4d_3",
+              "exists": false,
+              "location": "attic",
+              "ownerId": "",
+              "visibility": "hidden"
+            },
+            {
+              "id": "prop_c327cd4d_4",
+              "exists": true,
+              "location": "attic",
+              "ownerId": "",
+              "visibility": "visible"
+            },
+            {
+              "id": "prop_c327cd4d_5",
+              "exists": true,
+              "location": "cabin hearth",
+              "ownerId": "",
+              "visibility": "visible"
+            },
+            {
+              "id": "prop_c327cd4d_6",
+              "exists": true,
+              "location": "attic",
+              "ownerId": "",
+              "visibility": "visible"
+            },
+            {
+              "id": "prop_c327cd4d_7",
+              "exists": true,
+              "location": "attic",
+              "ownerId": "",
+              "visibility": "visible"
+            },
+            {
+              "id": "prop_c327cd4d_8",
+              "exists": true,
+              "location": "Eli's body",
+              "ownerId": "eli",
+              "visibility": "visible"
+            }
+          ]
+        },
+        "transitionReason": "",
+        "stateDigest": "1ab67edf2eeb0236404387584d4f11ac74da32c3665f311fab53ee0f8a9c8024"
+      },
+      "promptProvenance": {
+        "version": 1,
+        "source": "structured-ai",
+        "rawPrompt": "Eli sits alone in his cabin, surrounded by the silence of the mountains. He stares at the flickering fire in the hearth, lost in thought. As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. The scene ends with him sitting in silence, the memory lingering like a ghost.",
+        "promptDigest": "13577b4ff799f92eef0436160d9be06715ad12d86506bbcca87131b50b256044"
+      },
+      "cameraAuthority": {
+        "version": 1,
+        "source": "automatic-staging",
+        "cameraDigest": "744973359ed86359b02f7bf83cf739bd1e8befca4e36c7c593c37e6413fad4cc",
+        "shotDigest": "82e2f12c75d6a1fc3b161ee855516d6bf545b3f3fae6b6e59a837791992210ac",
+        "authorityDigest": "1e6a5f80d5fc3cae638d1e088e48f32235a33f133d7afea91f3f159ad7874c1a",
+        "movement": {
+          "kind": "exact",
+          "allowedMovements": [
+            "slow-push-in"
+          ],
+          "sourceEvidence": "The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind."
+        }
+      },
+      "timeline": {
+        "version": 1,
+        "duration": 10,
+        "opening": {
+          "actors": {
+            "eli": {
+              "presence": "in-scene",
+              "position": "cabin",
+              "facing": "fireplace",
+              "travel": "none",
+              "pose": "sitting"
+            },
+            "clara": {
+              "presence": "offscreen",
+              "position": "attic",
+              "facing": "unknown",
+              "travel": "none",
+              "pose": "unknown"
+            }
+          },
+          "props": [
+            {
+              "id": "prop_c327cd4d_1",
+              "exists": true,
+              "location": "cabin corner",
+              "ownerId": "",
+              "visibility": "visible"
+            },
+            {
+              "id": "prop_c327cd4d_2",
+              "exists": true,
+              "location": "inside old trunk",
+              "ownerId": "",
+              "visibility": "hidden"
+            },
+            {
+              "id": "prop_c327cd4d_3",
+              "exists": false,
+              "location": "attic",
+              "ownerId": "",
+              "visibility": "hidden"
+            },
+            {
+              "id": "prop_c327cd4d_4",
+              "exists": true,
+              "location": "attic",
+              "ownerId": "",
+              "visibility": "visible"
+            },
+            {
+              "id": "prop_c327cd4d_5",
+              "exists": true,
+              "location": "cabin hearth",
+              "ownerId": "",
+              "visibility": "visible"
+            },
+            {
+              "id": "prop_c327cd4d_6",
+              "exists": true,
+              "location": "attic",
+              "ownerId": "",
+              "visibility": "visible"
+            },
+            {
+              "id": "prop_c327cd4d_7",
+              "exists": true,
+              "location": "attic",
+              "ownerId": "",
+              "visibility": "visible"
+            },
+            {
+              "id": "prop_c327cd4d_8",
+              "exists": true,
+              "location": "Eli's body",
+              "ownerId": "eli",
+              "visibility": "visible"
+            }
+          ]
+        },
+        "segments": [
+          {
+            "index": 0,
+            "startSeconds": 0,
+            "endSeconds": 2,
+            "sourceCues": [
+              {
+                "index": 0,
+                "startOffset": 0,
+                "endOffset": 73,
+                "text": "Eli sits alone in his cabin, surrounded by the silence of the mountains. "
+              },
+              {
+                "index": 4,
+                "startOffset": 394,
+                "endOffset": 537,
+                "text": "The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. "
+              }
+            ],
+            "actors": {
+              "eli": {
+                "action": "Eli sits alone in his cabin, surrounded by the silence of the mountains.",
+                "endState": {
+                  "presence": "in-scene",
+                  "position": "cabin",
+                  "facing": "fireplace",
+                  "travel": "none",
+                  "pose": "sitting"
+                }
+              },
+              "clara": {
+                "action": "Clara is offscreen, her presence felt through the memory of the old photo.",
+                "endState": {
+                  "presence": "offscreen",
+                  "position": "attic",
+                  "facing": "unknown",
+                  "travel": "none",
+                  "pose": "unknown"
+                }
+              }
+            },
+            "propChanges": {
+              "prop_c327cd4d_1": {
+                "exists": true,
+                "location": "cabin corner",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              "prop_c327cd4d_5": {
+                "exists": true,
+                "location": "cabin hearth",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            },
+            "camera": {
+              "shotSize": "wide",
+              "angle": "low-angle",
+              "movement": "slow-push-in",
+              "focusEntityId": "eli",
+              "framedActorIds": [
+                "eli"
+              ],
+              "framedPropIds": [
+                "prop_c327cd4d_5"
+              ],
+              "endPicture": "scene",
+              "direction": "wide shot of Eli sitting by the fire, cabin in background"
+            },
+            "sound": {
+              "ambience": "crackling fire, distant wind",
+              "effects": "none",
+              "music": "none"
+            },
+            "dialogueIndices": [],
+            "dialogue": []
+          },
+          {
+            "index": 1,
+            "startSeconds": 2,
+            "endSeconds": 5,
+            "sourceCues": [
+              {
+                "index": 1,
+                "startOffset": 73,
+                "endOffset": 138,
+                "text": "He stares at the flickering fire in the hearth, lost in thought. "
+              },
+              {
+                "index": 5,
+                "startOffset": 537,
+                "endOffset": 615,
+                "text": "The scene ends with him sitting in silence, the memory lingering like a ghost."
+              }
+            ],
+            "actors": {
+              "eli": {
+                "action": "Eli stares at the flickering fire in the hearth, lost in thought.",
+                "endState": {
+                  "presence": "in-scene",
+                  "position": "cabin",
+                  "facing": "fireplace",
+                  "travel": "none",
+                  "pose": "sitting"
+                }
+              },
+              "clara": {
+                "action": "Clara's memory is evoked through the flickering fire, her presence felt through the warmth of her smile.",
+                "endState": {
+                  "presence": "offscreen",
+                  "position": "attic",
+                  "facing": "unknown",
+                  "travel": "none",
+                  "pose": "unknown"
+                }
+              }
+            },
+            "propChanges": {
+              "prop_c327cd4d_1": {
+                "exists": true,
+                "location": "cabin corner",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              "prop_c327cd4d_5": {
+                "exists": true,
+                "location": "cabin hearth",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            },
+            "camera": {
+              "shotSize": "medium",
+              "angle": "eye-level",
+              "movement": "slow-push-in",
+              "focusEntityId": "eli",
+              "framedActorIds": [
+                "eli"
+              ],
+              "framedPropIds": [
+                "prop_c327cd4d_5"
+              ],
+              "endPicture": "scene",
+              "direction": "medium shot of Eli's face, firelight casting shadows"
+            },
+            "sound": {
+              "ambience": "crackling fire, distant wind",
+              "effects": "none",
+              "music": "none"
+            },
+            "dialogueIndices": [],
+            "dialogue": []
+          },
+          {
+            "index": 2,
+            "startSeconds": 5,
+            "endSeconds": 8,
+            "sourceCues": [
+              {
+                "index": 2,
+                "startOffset": 138,
+                "endOffset": 245,
+                "text": "As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. "
+              }
+            ],
+            "actors": {
+              "eli": {
+                "action": "Eli begins to rummage through an old trunk in the corner, revealing memories of Clara.",
+                "endState": {
+                  "presence": "in-scene",
+                  "position": "cabin",
+                  "facing": "trunk",
+                  "travel": "none",
+                  "pose": "rummaging"
+                }
+              },
+              "clara": {
+                "action": "Clara's memory is revealed through the old trunk, her presence felt through the warmth of her smile.",
+                "endState": {
+                  "presence": "offscreen",
+                  "position": "attic",
+                  "facing": "unknown",
+                  "travel": "none",
+                  "pose": "unknown"
+                }
+              }
+            },
+            "propChanges": {
+              "prop_c327cd4d_1": {
+                "exists": true,
+                "location": "cabin corner",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              "prop_c327cd4d_2": {
+                "exists": true,
+                "location": "inside old trunk",
+                "ownerId": "",
+                "visibility": "hidden"
+              }
+            },
+            "camera": {
+              "shotSize": "close-up",
+              "angle": "over-shoulder",
+              "movement": "slow-push-in",
+              "focusEntityId": "eli",
+              "framedActorIds": [
+                "eli"
+              ],
+              "framedPropIds": [
+                "prop_c327cd4d_1"
+              ],
+              "endPicture": "scene",
+              "direction": "close-up of Eli's hands rummaging through the trunk"
+            },
+            "sound": {
+              "ambience": "crackling fire, distant wind",
+              "effects": "none",
+              "music": "none"
+            },
+            "dialogueIndices": [],
+            "dialogue": []
+          },
+          {
+            "index": 3,
+            "startSeconds": 8,
+            "endSeconds": 10,
+            "sourceCues": [
+              {
+                "index": 3,
+                "startOffset": 245,
+                "endOffset": 394,
+                "text": "The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. "
+              }
+            ],
+            "actors": {
+              "eli": {
+                "action": "Eli's hands tremble slightly as he touches an old photo of Clara.",
+                "endState": {
+                  "presence": "in-scene",
+                  "position": "cabin",
+                  "facing": "photo",
+                  "travel": "none",
+                  "pose": "touching"
+                }
+              },
+              "clara": {
+                "action": "Clara's memory lingers like a ghost, her presence felt through the old photo.",
+                "endState": {
+                  "presence": "offscreen",
+                  "position": "attic",
+                  "facing": "unknown",
+                  "travel": "none",
+                  "pose": "unknown"
+                }
+              }
+            },
+            "propChanges": {
+              "prop_c327cd4d_2": {
+                "exists": true,
+                "location": "inside old trunk",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            },
+            "camera": {
+              "shotSize": "extreme-close-up",
+              "angle": "over-shoulder",
+              "movement": "slow-push-in",
+              "focusEntityId": "eli",
+              "framedActorIds": [
+                "eli"
+              ],
+              "framedPropIds": [
+                "prop_c327cd4d_2"
+              ],
+              "endPicture": "scene",
+              "direction": "extreme close-up of Eli touching the photo of Clara"
+            },
+            "sound": {
+              "ambience": "crackling fire, distant wind",
+              "effects": "none",
+              "music": "none"
+            },
+            "dialogueIndices": [],
+            "dialogue": []
+          }
+        ],
+        "firstPicture": {
+          "version": 1,
+          "text": "wide, low-angle still at clip time zero. Setting context (crop may omit background details): Cabin in the Mountains: A small, rustic cabin surrounded by pine trees. It has a large fireplace and an attic with old belongings.. Eli; A middle-aged man with a weathered face and tired eyes. He wears a faded flannel shirt and jeans., at cabin, body facing fireplace, with motion none and pose sitting. Cabin fireplace: cabin hearth; resting independently."
+        },
+        "sourceCues": [
+          {
+            "index": 0,
+            "startOffset": 0,
+            "endOffset": 73,
+            "text": "Eli sits alone in his cabin, surrounded by the silence of the mountains. "
+          },
+          {
+            "index": 1,
+            "startOffset": 73,
+            "endOffset": 138,
+            "text": "He stares at the flickering fire in the hearth, lost in thought. "
+          },
+          {
+            "index": 2,
+            "startOffset": 138,
+            "endOffset": 245,
+            "text": "As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of Clara. "
+          },
+          {
+            "index": 3,
+            "startOffset": 245,
+            "endOffset": 394,
+            "text": "The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile and the sound of her laughter echoing in his mind. "
+          },
+          {
+            "index": 4,
+            "startOffset": 394,
+            "endOffset": 537,
+            "text": "The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble slightly as he touches an old photo of Clara. "
+          },
+          {
+            "index": 5,
+            "startOffset": 537,
+            "endOffset": 615,
+            "text": "The scene ends with him sitting in silence, the memory lingering like a ghost."
+          }
+        ],
+        "sourceRolePartition": {
+          "version": 1,
+          "sourceDigest": "e98f7cae971a1d612123c0d8350de9a71d1a4a573e38251c84077a7f2355ab54",
+          "scope": "creative-visual-cue-roles",
+          "semanticApproval": false,
+          "cues": [
+            {
+              "index": 0,
+              "startOffset": 0,
+              "endOffset": 73,
+              "parts": [
+                {
+                  "startOffset": 0,
+                  "endOffset": 73,
+                  "role": "established-condition",
+                  "evidence": "Eli sits alone in his cabin, surrounded by the silence of the mountains."
+                }
+              ]
+            },
+            {
+              "index": 1,
+              "startOffset": 73,
+              "endOffset": 138,
+              "parts": [
+                {
+                  "startOffset": 73,
+                  "endOffset": 138,
+                  "role": "established-condition",
+                  "evidence": "He stares at the flickering fire in the hearth, lost in thought."
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "startOffset": 138,
+              "endOffset": 245,
+              "parts": [
+                {
+                  "startOffset": 138,
+                  "endOffset": 245,
+                  "role": "performed-event",
+                  "evidence": "As the flames dance, he begins to rummage through an old trunk in the corner, revealing memories of"
+                }
+              ]
+            },
+            {
+              "index": 3,
+              "startOffset": 245,
+              "endOffset": 394,
+              "parts": [
+                {
+                  "startOffset": 245,
+                  "endOffset": 394,
+                  "role": "camera-direction",
+                  "evidence": "The camera slowly zooms in on his face as he recalls their time together, the warmth of her smile"
+                }
+              ]
+            },
+            {
+              "index": 4,
+              "startOffset": 394,
+              "endOffset": 537,
+              "parts": [
+                {
+                  "startOffset": 394,
+                  "endOffset": 537,
+                  "role": "performed-event",
+                  "evidence": "The fire crackles softly, casting long shadows across the cabin walls, while Eli's hands tremble"
+                }
+              ]
+            },
+            {
+              "index": 5,
+              "startOffset": 537,
+              "endOffset": 615,
+              "parts": [
+                {
+                  "startOffset": 537,
+                  "endOffset": 615,
+                  "role": "closing-cue",
+                  "evidence": "The scene ends with him sitting in silence, the memory lingering like a ghost."
+                }
+              ]
+            }
+          ]
+        },
+        "sourcePictureTreatment": {
+          "kind": "scene"
+        },
+        "sourceDigest": "f59b870388fc35e5ecf59d07147c93b815d42a91bb7481f89241d108dd4473fc",
+        "timelineDigest": "2d8abcc8b4bf4cd18335b7da0124cc42917e7bd81cbe7a2f8e209ad62cc80db7"
+      },
+      "timelineProvenance": {
+        "version": 1,
+        "source": "timed-ai",
+        "timelineDigest": "4a89631e772ca46236840859b7a593bab2b909a722a5ef7c0b456cf508558f03",
+        "contractDigest": "db6195fbd5e166687a0fdab6f2f83bac704a9d0dcf1c697dd240769b052cbb97",
+        "authorityDigest": "97e926eeed447272a80b3154fb8f1483eaac0e892acdf2d62eb88e9f6652648b"
+      }
+    }
+  },
+  "expected": {
+    "contextTokens": 16384,
+    "maxTokens": 6208,
+    "originalSourceSha256": "081b7d10c253a9b06c4df5b049583391b2f59313c1a9fa56ed07154dcc5b4162",
+    "endingSha256": "ffbaba23562ae1a6ff8b1e1c921a3a635d8cdee50a1389daf8298947e2beea4c",
+    "fittedMessagesSha256": "a0e77c5ba0141099f976b9c8a5445280d2ed478709075e8d0b63c7fc4095f985",
+    "schemaSha256": "8b43cec97d20083ca03bf027faa3ccd6b6bc3c3b59ba6bfe3ee3082b25251e01",
+    "decodedSha256": "085ab5f4ec12f80fc7919f6faebe4c27f09e8dac0fada78efdbd8158defac676",
+    "nativeTotal": 15808,
+    "negativeFindingsCount": 1,
+    "smallMessagesSha256": "d664e1849d418695c75af1ceb9368c2f7cebd866e9ce8ff15a751b5d64ea9f8a",
+    "plainMessagesSha256": "4c4a9c6d117a67f6d7180d4160a16960dc8202b719fa129db8aa9754a1b080d8"
+  }
+}

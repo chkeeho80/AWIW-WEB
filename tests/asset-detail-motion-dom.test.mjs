@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
-import {createAssetDetailMotion,renderAssetDetail} from '../src/asset-detail.js';
+import {createAssetDetailMotion,renderAssetDetail,patchAssetDetail} from '../src/asset-detail.js';
 import {patchAssetMedia} from '../src/asset-dom.js';
 
 const styles=await readFile(new URL('../src/asset-detail.css',import.meta.url),'utf8');
@@ -34,10 +34,10 @@ function setup(t,{type='video',reduced=false,unsupported=false,throws=false}={})
   const motion=createAssetDetailMotion({getRoot:()=>root});
   t.after(()=>{motion.dispose();dom.window.close();for(const[key,value]of saved)value?Object.defineProperty(globalThis,key,value):delete globalThis[key];});
   return{dom,root,motion,frames,animations,card,holder,hero,visibility:node=>dom.window.getComputedStyle(node).visibility,
-    replaceDetail(id='one',{retainVideo=false}={}){
+    replaceDetail(id='one',{retainVideo=false,retainDetail=false}={}){
       const old=root.querySelector('[data-asset-detail]'),template=document.createElement('template');template.innerHTML=markup(type,id);
       const next=template.content.firstElementChild;
-      if(retainVideo)assert.equal(patchAssetMedia(old,next),true);else old.replaceWith(next);
+      if(retainDetail)assert.equal(patchAssetDetail(old,next),true);else if(retainVideo)assert.equal(patchAssetMedia(old,next),true);else old.replaceWith(next);
       motion.sync();return root.querySelector('[data-asset-detail]');
     },
     clear(){root.querySelector('[data-asset-detail]')?.remove();},
@@ -83,6 +83,13 @@ test('an asynchronously decoded image inherits the mask and is revealed without 
   assert.equal(s.visibility(decoded),'hidden');
   s.animations[0].finish();await entered;
   assert.equal(s.visibility(decoded),'visible');assert.equal(decoded.classList.contains('asset-motion-destination'),false);
+});
+
+test('same-asset image hydration keeps the connected destination hidden until its flight finishes',async t=>{
+  const s=setup(t,{type:'image'});s.motion.capture(s.card());s.motion.enter();const entered=s.frames.shift()();
+  const hero=s.hero();s.replaceDetail('one',{retainDetail:true});
+  assert.equal(s.hero(),hero);assert.equal(hero.classList.contains('asset-motion-destination'),true);assert.equal(s.visibility(hero),'hidden');
+  s.animations[0].finish();await entered;assert.equal(s.visibility(hero),'visible');assert.equal(hero.classList.contains('asset-motion-destination'),false);
 });
 
 for(const options of [{reduced:true},{unsupported:true},{}])test(`detail without a usable flight leaves the destination visible (${JSON.stringify(options)})`,async t=>{

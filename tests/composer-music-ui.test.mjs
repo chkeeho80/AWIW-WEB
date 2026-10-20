@@ -5,13 +5,15 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { createMusicComposer, musicWritingBrief, restoreMusicDraft, safeMusicMediaUrl } from '../src/composer-music.js';
 import { musicStyles, randomMusicMaterials, randomMusicStyle, musicThemeIdeas, musicThemeIdeaValues, buildMusicStyle } from '../src/music-writing-materials.js';
 import { setLocale } from '../src/i18n.js';
+import { musicSettingsFromGraph } from '../backend/gallery-audio.mjs';
+import { musicGenerationSettings } from '../src/music-engine-drafts.js';
 
 const json = (value, status = 200) => new Response(JSON.stringify(value), {status});
 const catalog = {ready:true, models:['yue2.safetensors'], missingNodes:[], defaults:{checkpoint:'yue2.safetensors'}, formats:['flac','mp3'], limits:{maxDuration:{min:.04,max:900}, steps:{min:1,max:10000}, seed:{min:0,max:Number.MAX_SAFE_INTEGER}}};
 const multiCatalog = { ...catalog, recipes:[{...catalog,id:'yue2',name:'YuE 2'},{id:'ace-step-1.5',name:'ACE-Step 1.5',ready:true,models:['ace-turbo.safetensors','ace-other.safetensors'],missingNodes:[],formats:['flac','wav','mp3'],supportsInstrumental:true,defaults:{checkpoint:'ace-turbo.safetensors',steps:8,bpm:120,keyscale:'C major',timesignature:'4',language:'en'},limits:{maxDuration:{min:1,max:600},steps:{min:1,max:10000},seed:{min:0,max:Number.MAX_SAFE_INTEGER},bpm:{min:10,max:300}},choices:{keyscale:['C major','D minor'],timesignature:['4','3'],language:['en','ko','unknown']}}]};
 const durationLyrics = `[Verse]\n${Array(12).fill('오늘의 작은 기억을 품고 내일의 길로 걸어가').join('\n')}\n[Chorus]\n${Array(12).fill('빛나는 그 순간을 함께 기억하며 다시 노래해').join('\n')}`;
 async function until(check) { for (let i=0;i<150;i++) { if (check()) return; await pause(10); } assert.fail('Music UI did not settle'); }
-async function fixture(t, {saved, savedRegions, offline = false, fetchOverride, storageAvailable = true, pollMs = 100000, empty = false, workStore} = {}) {
+async function fixture(t, {saved, savedRegions, offline = false, fetchOverride, storageAvailable = true, pollMs = 100000, empty = false, workStore, openMusicVideo} = {}) {
   const dom = new JSDOM('<div id="root"></div>', {url:'http://localhost:4173',pretendToBeVisual:true}), original = {};
   for (const key of ['document','window','AbortController','DOMException','CustomEvent']) { original[key] = Object.getOwnPropertyDescriptor(globalThis,key); Object.defineProperty(globalThis,key,{configurable:true,value:dom.window[key]}); }
   // Existing authoring tests start with a legacy work; empty fixtures exercise deliberate entry.
@@ -33,7 +35,7 @@ async function fixture(t, {saved, savedRegions, offline = false, fetchOverride, 
     if (url.endsWith('/memory/release')) return json({requested:true});
     throw new Error('Unexpected Music request '+url);
   };
-  const client = createMusicComposer({fetcher, storage:storageAvailable ? {getItem:key=>store.get(key),setItem:(key,value)=>store.set(key,value)} : null, workStore, navigate:(...args)=>moves.push(args), openWorkflow:value=>workflows.push(value),toast:(value,options)=>{toasts.push(value);notifications.push({message:value,...options});},pollMs});
+  const client = createMusicComposer({fetcher, storage:storageAvailable ? {getItem:key=>store.get(key),setItem:(key,value)=>store.set(key,value)} : null, workStore, openMusicVideo, navigate:(...args)=>moves.push(args), openWorkflow:value=>workflows.push(value),toast:(value,options)=>{toasts.push(value);notifications.push({message:value,...options});},pollMs});
   const root = dom.window.document.querySelector('#root'); client.mount(root);
   t.after(()=>{client.unmount();dom.window.close();for(const key of Object.keys(original))if(original[key])Object.defineProperty(globalThis,key,original[key]);else delete globalThis[key];setLocale('en');});
   const input = (key,value,material=false) => { const field=root.querySelector(`[data-cm-${material?'material':'field'}="${key}"]`);assert.ok(field,key);if(field.type==='checkbox')field.checked=value;else field.value=value;field.dispatchEvent(new dom.window.Event(field.tagName==='SELECT'||field.type==='checkbox'?'change':'input',{bubbles:true})); };
@@ -47,6 +49,57 @@ async function fixture(t, {saved, savedRegions, offline = false, fetchOverride, 
 }
 
 const musicWorks=f=>JSON.parse(f.store.get('awiw.composer.works.music.v1')).state;
+const repaintCatalog=()=>{const value=structuredClone(multiCatalog);value.recipes[1].repaint={supported:true,ready:true,extend:true};return value;};
+const repaintSource={id:'source1',assetId:'image_original',revision:'revision-original',name:'Original song.flac',duration:40,url:'/api/comfy/environments/env/music/sources/source1/file'};
+
+test('Music Repaint chooses an existing audio asset, sends a pinned interval, and restores it without generating again',async t=>{
+  const f=await fixture(t,{saved:{draft:{recipeId:'ace-step-1.5',checkpoint:'ace-turbo.safetensors',style:'Keep the original melody and solo vocal, 96 BPM',lyrics:'[Chorus]\n다시 아침으로 가',maxDuration:40},durationAuto:false},fetchOverride:async(url,options)=>{
+    if(url.startsWith('/api/gallery/images?'))return json({items:[{id:'image_original',mediaType:'audio',availability:'available',name:'Original song.flac'},{id:'missing',mediaType:'audio',availability:'missing'}]});
+    if(url.endsWith('/music/sources')){assert.equal(JSON.parse(options.body).assetId,'image_original');return json(repaintSource);}
+  }});
+  await enableEngines(f,repaintCatalog());supportWorkDialogs(f);f.input('taskType','repaint');
+  assert.equal(f.root.querySelector('[data-cm-generate]').disabled,true);
+  assert.equal(f.root.querySelector('[data-cm-duration-auto]').disabled,true);
+  f.click('pick-source');await until(()=>f.root.querySelector('[data-cm-action=use-source]'));assert.equal(f.root.querySelectorAll('[data-cm-action=use-source]').length,1);f.click('use-source','image_original');
+  await until(()=>f.root.querySelector('[data-cm-repaint-source] audio')&&!f.root.querySelector('[data-cm-generate]').disabled);
+  assert.equal(f.root.querySelector('[data-cm-field=repaintingStart]').valueAsNumber,32);assert.equal(f.root.querySelector('[data-cm-field=repaintingEnd]').valueAsNumber,40);
+  assert.equal(f.root.querySelector('[data-cm-field=maxDuration]').valueAsNumber,40);
+  f.input('maxDuration',48);f.input('repaintingEnd',48);f.input('lyrics','[Chorus]\n다시 아침으로 가\n[Outro]');
+  for(const start of [48,47,0]){f.input('repaintingStart',start);assert.equal(f.root.querySelector('[data-cm-generate]').disabled,start!==0);}
+  f.input('maxDuration',140);f.input('repaintingEnd',140);assert.equal(f.root.querySelector('[data-cm-generate]').disabled,true);f.input('maxDuration',48);f.input('repaintingEnd',48);f.input('repaintingStart',32);assert.equal(f.root.querySelector('[data-cm-generate]').disabled,false);
+  const sourcePlayer=f.root.querySelector('[data-cm-repaint-source] audio');f.click('refresh');await until(()=>!f.root.querySelector('[data-cm-action=refresh]').disabled);assert.equal(f.root.querySelector('[data-cm-repaint-source] audio'),sourcePlayer,'a source refresh retains the player when its identity is unchanged');
+  f.root.querySelector('[data-cm-generate]').click();await until(()=>f.jobs.length===1);
+  const request=f.calls.find(call=>call.url.endsWith('/generate'));assert.equal(request.body.settings.taskType,'repaint');assert.equal(request.body.settings.sourceAssetId,'image_original');assert.equal(request.body.settings.sourceRevision,'revision-original');assert.equal(request.body.settings.repaintingStart,32);assert.equal(request.body.settings.repaintingEnd,48);assert.equal(request.body.settings.maxDuration,48);
+  f.jobs[0].status='complete';f.click('refresh');await until(()=>!f.root.querySelector('[data-work-action=close]').disabled);
+  f.client.unmount();f.client.mount(f.root);await until(()=>!f.root.querySelector('[data-cm-action=refresh]').disabled&&f.root.querySelector('[data-cm-repaint-source] audio'));
+  assert.equal(f.root.querySelector('[data-cm-field=taskType]').value,'repaint');assert.equal(f.root.querySelector('[data-cm-field=repaintingEnd]').valueAsNumber,48);assert.equal(f.root.querySelector('[data-cm-field=maxDuration]').valueAsNumber,48);assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,1);
+  assert.equal(musicWorks(f).items.find(item=>item.id===musicWorks(f).activeId).snapshot.draft.sourceRevision,'revision-original');
+});
+
+test('Music Repaint never reports ready for missing source files, changed revisions, or absent edit capability',async t=>{
+  let failed=true,revision='revision-original';
+  const f=await fixture(t,{saved:{draft:{recipeId:'ace-step-1.5',checkpoint:'ace-turbo.safetensors',style:'Keep this melody',lyrics:'[Outro]',taskType:'repaint',sourceAssetId:'image_original',sourceRevision:'revision-original',repaintingStart:32,repaintingEnd:40,maxDuration:40},durationAuto:false},fetchOverride:async url=>url.endsWith('/music/sources')?(failed?json({error:{message:'Original file is missing'}},404):json({...repaintSource,revision})):undefined});
+  await enableEngines(f,repaintCatalog());assert.equal(f.root.querySelector('[data-cm-generate]').disabled,true);assert.match(f.root.querySelector('[data-cm-source-error]').textContent,/missing/);
+  failed=false;revision='changed';f.click('refresh');await until(()=>!f.root.querySelector('[data-cm-action=refresh]').disabled&&/changed/.test(f.root.querySelector('[data-cm-source-error]').textContent));assert.equal(f.root.querySelector('[data-cm-generate]').disabled,true);assert.equal(JSON.parse(f.store.get('awiw.composer.music.v1')).draft.sourceRevision,'revision-original');
+  revision='revision-original';f.click('refresh');await until(()=>f.root.querySelector('[data-cm-generate]').disabled===false);
+  const unavailable=repaintCatalog();unavailable.recipes[1].repaint.ready=false;unavailable.recipes[1].repaint.reason='Repaint components missing';await enableEngines(f,unavailable);assert.equal(f.root.querySelector('[data-cm-generate]').disabled,true);assert.match(f.root.querySelector('[data-cm-repaint-error]').textContent,/components missing/);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('Music Repaint asset settings reopen their pinned source and range while new generation sends no editing fields',async t=>{
+  const f=await fixture(t,{fetchOverride:async url=>url.endsWith('/music/sources')?json(repaintSource):undefined});await enableEngines(f,repaintCatalog());
+  const settings={recipeId:'ace-step-1.5',checkpoint:'ace-turbo.safetensors',style:'Keep melody, 96 BPM',lyrics:'[Outro]',taskType:'repaint',sourceAssetId:'image_original',sourceRevision:'revision-original',repaintingStart:34,repaintingEnd:46,maxDuration:46};
+  assert.equal(f.client.openAsset({settings,environmentId:'env'}),true);await until(()=>f.root.querySelector('[data-cm-repaint-source] audio')&&!f.root.querySelector('[data-cm-action=refresh]').disabled);
+  assert.equal(f.root.querySelector('[data-cm-field=repaintingStart]').valueAsNumber,34);assert.equal(f.root.querySelector('[data-cm-field=repaintingEnd]').valueAsNumber,46);assert.equal(f.root.querySelector('[data-cm-field=maxDuration]').valueAsNumber,46);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+  f.input('taskType','text2music');const draft=JSON.parse(f.store.get('awiw.composer.music.v1')).draft,request=musicGenerationSettings(draft);for(const key of ['taskType','sourceAssetId','sourceRevision','repaintingStart','repaintingEnd'])assert.equal(Object.hasOwn(request,key),false);assert.equal(f.root.querySelector('[data-cm-field=repaintingStart]').disabled,true);
+});
+
+test('Music Repaint keeps an exact measured fractional duration instead of rounding an uneditable source length',async t=>{
+  const source={...repaintSource,duration:40.032};
+  const f=await fixture(t,{fetchOverride:async url=>url.endsWith('/music/sources')?json(source):undefined}),catalog=repaintCatalog();catalog.recipes[1].repaint.extend=false;await enableEngines(f,catalog);
+  f.client.openAsset({settings:{recipeId:'ace-step-1.5',checkpoint:'ace-turbo.safetensors',style:'Keep this melody',lyrics:'[Outro]',taskType:'repaint',sourceAssetId:source.assetId,sourceRevision:source.revision,repaintingStart:32,repaintingEnd:source.duration,maxDuration:source.duration},environmentId:'env'});
+  await until(()=>f.root.querySelector('[data-cm-repaint-source] audio')&&!f.root.querySelector('[data-cm-generate]').disabled);
+  const duration=f.root.querySelector('[data-cm-field=maxDuration]'),end=f.root.querySelector('[data-cm-field=repaintingEnd]');assert.equal(duration.valueAsNumber,40.032);assert.equal(end.valueAsNumber,40.032);assert.equal(duration.step,'any');assert.equal(duration.readOnly,true);assert.equal(end.validity.stepMismatch,false);assert.equal(f.root.querySelector('form').checkValidity(),true);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
 const executionBinding=(environmentId,identity)=>({adapterId:'comfy',registryId:'registry',environmentId,identity});
 
 test('Music reuses a draft with the current installation and keeps earlier results on their original environment',async t=>{
@@ -58,7 +111,7 @@ test('Music reuses a draft with the current installation and keeps earlier resul
   }});
   f.setEnvironments([{id:'old',defaultForNewWork:true,executionBinding:oldBinding}]);f.click('refresh');await until(()=>!f.root.querySelector('[data-cm-action=refresh]').disabled);
   f.root.querySelector('[data-cm-generate]').click();await until(()=>f.root.querySelector('audio')&&musicWorks(f).items[0].snapshot.jobIds.includes('old-song'));
-  f.setEnvironments([{id:'old',defaultForNewWork:false,executionBinding:oldBinding},{id:'new',defaultForNewWork:true,executionBinding:newBinding}]);f.click('refresh');await until(()=>!f.root.querySelector('[data-cm-action=refresh]').disabled&&JSON.parse(f.store.get('awiw.composer.music.v1')).environmentId==='new');
+  f.setEnvironments([{id:'old',defaultForNewWork:true,currentForNewWork:false,runtimeState:'offline',executionBinding:oldBinding},{id:'new',defaultForNewWork:false,currentForNewWork:true,runtimeState:'ready',executionBinding:newBinding}]);f.click('refresh');await until(()=>!f.root.querySelector('[data-cm-action=refresh]').disabled&&JSON.parse(f.store.get('awiw.composer.music.v1')).environmentId==='new');
   assert.equal(f.root.querySelector('[data-cm-field=lyrics]').value,'[Verse]\nKeep my words');assert.equal(f.root.querySelector('audio').getAttribute('src'),oldJobs[0].files[0].url);
   f.click('workflow');assert.equal(f.workflows.at(-1).environmentId,'old');
   f.root.querySelector('[data-cm-generate]').click();await until(()=>newJobs.length===1);const request=f.calls.find(call=>call.url==='/api/comfy/environments/new/music/generate');assert.deepEqual(request.body.executionBinding,newBinding);
@@ -158,9 +211,13 @@ test('Music work changes wait for generation and completed outputs belong only t
   await musicWorkAction(f,'duplicate');const second=musicWorks(f).activeId;f.root.querySelector('[data-cm-generate]').click();await until(()=>f.jobs.length===1);
   assert.equal(f.root.querySelector('[data-work-action=new]').disabled,true);assert.equal(f.root.querySelector(`[data-work-action=activate][data-work-id="${first}"]`).disabled,true);
   const finished={...f.jobs[0],status:'complete',files:[{filename:'song.flac',mimeType:'audio/flac',url:'/api/comfy/environments/env/output?promptId=music1&index=0'}]};f.setJobs([finished]);f.click('refresh');await until(()=>!f.root.querySelector('[data-work-action=new]').disabled&&f.root.querySelector('audio'));
+  const resultActions=f.root.querySelector('[data-cm-result-actions]');assert.ok(resultActions.querySelector('a[href*="promptId=music1"]'));for(const action of ['show-asset','reuse','workflow'])assert.ok(resultActions.querySelector(`[data-cm-action=${action}]`));
   await musicWorkAction(f,'activate',first);assert.equal(f.root.querySelector('[data-cm-preview] audio'),null);assert.equal(f.root.querySelector('[data-cm-action=select]'),null);
+  assert.equal(resultActions.childElementCount,0,'an empty work cannot retain another work’s download, asset, reuse or graph controls');
   await musicWorkAction(f,'activate',second);assert.ok(f.root.querySelector('[data-cm-preview] audio'));const snapshot=musicWorks(f).items.find(item=>item.id===second).snapshot;assert.deepEqual(snapshot.jobIds,['music1']);assert.equal(snapshot.selectedJobId,'music1');assert.equal(Object.hasOwn(snapshot,'selected'),false);assert.equal(JSON.stringify(snapshot).includes('song.flac'),false);
+  assert.ok(resultActions.querySelector('a[href*="promptId=music1"]'),'returning to the owned recording restores its controls');
   await musicWorkAction(f,'duplicate');assert.equal(f.root.querySelector('[data-cm-preview] audio'),null);assert.deepEqual(musicWorks(f).items.find(item=>item.id===musicWorks(f).activeId).snapshot.jobIds,[]);
+  assert.equal(resultActions.childElementCount,0,'a duplicate with no result starts without stale actions');
 });
 
 async function enableEngines(f, value = multiCatalog) { f.setCatalog(structuredClone(value));f.click('refresh');await until(()=>!f.root.querySelector('[data-cm-action=refresh]').disabled); }
@@ -245,6 +302,21 @@ test('recording and asset settings restore their actual engine without changing 
   f.engine('yue2');assert.equal(f.root.querySelector('[data-cm-field=steps]').valueAsNumber,28);f.engine('ace-step-1.5');
   f.client.openAsset({settings:{checkpoint:'yue2.safetensors',style:'Legacy song',lyrics:'[Verse]\nOld saved words',maxDuration:70}});
   assert.equal(f.root.querySelector('[data-cm-recipe]').value,'yue2');assert.equal(f.root.querySelector('[data-cm-field=steps]').valueAsNumber,32);assert.equal(f.root.querySelector('[data-cm-field=lyrics]').value,'[Verse]\nOld saved words');assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+for(const empty of [false,true])test(`ACE audio asset reuse preserves the archived engine and settings in ${empty?'an empty':'an existing'} work`,async t=>{
+ const f=await fixture(t,{empty});f.setCatalog(multiCatalog);
+ if(!empty){f.click('refresh');await until(()=>f.root.querySelector('[data-cm-recipe]'));}
+ const source={recipeId:'ace-step-1.5',checkpoint:'ace-other.safetensors',style:'Dream pop, 73 BPM',lyrics:'[Verse]\nA stored ACE song',maxDuration:44,seed:82,steps:8,format:'wav',folder:'songs',bpm:73,keyscale:'D minor',timesignature:'3',language:'ko'};
+ const before=structuredClone(source),workflow={extra:{awiw_composer:{version:1,kind:'music',recipeId:source.recipeId,settings:source}}};
+ assert.equal(f.client.openAsset({settings:musicSettingsFromGraph(null,workflow),sourceReference:{type:'gallery',id:'ace-audio-asset'}}),true);
+ await until(()=>f.root.querySelector('[data-cm-recipe]')?.value==='ace-step-1.5'&&!f.root.querySelector('[data-cm-action=refresh]').disabled);
+ const draft=JSON.parse(f.store.get('awiw.composer.music.v1')).draft;
+ for(const [key,value]of Object.entries(source))assert.deepEqual(draft[key],value,key);
+ assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false,'Opening an asset must not create audio.');
+ f.root.querySelector('[data-cm-generate]').click();await until(()=>f.calls.some(call=>call.url.endsWith('/generate')));
+ assert.deepEqual(f.calls.find(call=>call.url.endsWith('/generate')).body.settings,source);
+ assert.deepEqual(source,before);
 });
 
 test('Music draft restoration accepts known fields and never accepts unsafe media URLs',()=>{
@@ -484,9 +556,9 @@ test('refinement captures editable lyrics, style and direction while polling pre
   assert.equal(f.root.querySelector('[data-cm-field=lyrics]'),lyrics);assert.equal(f.root.ownerDocument.activeElement,lyrics);assert.equal(lyrics.selectionStart,3);assert.equal(lyrics.selectionEnd,5);assert.equal(lyrics.scrollTop,15);assert.equal(f.root.querySelector('audio'),audio);assert.equal(audio.currentTime,7);
 });
 
-test('local AI cancellation leaves manual writing intact and unprepared setup has a truthful navigation action',async t=>{
+test('local AI cancellation leaves manual writing intact and unprepared setup opens the common settings without navigation',async t=>{
   const f=await writingFixture(t,{pollMs:25});f.input('style','Pop');f.input('lyrics','Manual lyrics');f.aiClick('draft');await until(()=>f.root.querySelector('[data-cm-ai-action=cancel]'));f.aiClick('cancel','write1');await until(()=>f.calls.some(call=>call.url.endsWith('/write1/cancel')));assert.equal(f.root.querySelector('[data-cm-field=lyrics]').value,'Manual lyrics');
-  f.setStatus({runtime:{ready:false}});await until(()=>f.root.querySelector('[data-cm-ai-action=setup]'));assert.equal(f.root.querySelector('[data-cm-ai-action=draft]').disabled,true);f.aiClick('setup');assert.deepEqual(f.moves.at(-1),['composer','prompt']);
+  f.setStatus({runtime:{ready:false}});await until(()=>f.root.querySelector('[data-cm-ai-action=setup]')?.disabled===false);assert.equal(f.root.querySelector('[data-cm-ai-action=draft]').disabled,true);const moves=structuredClone(f.moves);f.aiClick('setup');await until(()=>f.dom.window.document.querySelector('[data-composer-ai-setup] [data-p-ai-dialog=settings]'));assert.deepEqual(f.moves,moves);assert.equal(f.root.querySelector('[data-cm-field=lyrics]').value,'Manual lyrics');
   f.click('random-materials');assert.equal(f.root.querySelector('[data-cm-field=lyrics]').value,'Manual lyrics');
 });
 
@@ -735,4 +807,60 @@ test('restored legacy invalid output folders are validated before first generati
   const advanced=f.root.querySelector('[data-cm-details=generation]'),folder=f.root.querySelector('[data-cm-field=folder]');
   assert.equal(advanced.open,false);assert.equal(folder.value,'../outside');assert.match(folder.validationMessage,/relative subfolder/);f.root.querySelector('[data-cm-generate]').click();assert.equal(advanced.open,true);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
   advanced.open=false;f.click('refresh');await until(()=>!f.root.querySelector('[data-cm-action=refresh]').disabled);assert.equal(advanced.open,false);assert.match(folder.validationMessage,/relative subfolder/);f.root.querySelector('[data-cm-generate]').click();assert.equal(advanced.open,true);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);assert.equal(f.root.querySelector('[data-cm-field=lyrics]').value,'[Verse]\nKeep the legacy draft');
+});
+
+
+test('Music renders Korean setup reasons while keeping the user lyrics and exact node identifiers', async t => {
+  const f=await fixture(t);f.input('lyrics','Keep my original lyrics');
+  f.setCatalog({...catalog,ready:false,reason:'Update ComfyUI for compatible native Music nodes: YuE2GenerateMusic.',reasonCode:'musicNodes',reasonValues:{nodes:['YuE2GenerateMusic']}});
+  setLocale('ko');f.click('refresh');await until(()=>!f.root.querySelector('[data-cm-action=refresh]').disabled);
+  assert.match(f.root.querySelector('[data-composer-detail]').textContent,/음악 노드.*YuE2GenerateMusic/);
+  assert.equal(f.root.querySelector('[data-cm-field=lyrics]').value,'Keep my original lyrics');
+  assert.equal(f.root.querySelector('[data-cm-generate]').disabled,true);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+
+test('Music renders structured prepare errors from the current API without losing the lyric draft', async t => {
+  const f=await fixture(t,{fetchOverride:async url=>url.endsWith('/music/generate')?json({error:{message:'Update ComfyUI for compatible native Music nodes: YuE2GenerateMusic.',code:'music_setup_required',messageCode:'musicNodes',messageValues:{nodes:['YuE2GenerateMusic']}}},400):null});
+  f.input('style','A quiet acoustic song');f.input('lyrics','Keep these exact lyrics');setLocale('ko');
+  f.root.querySelector('[data-cm-generate]').click();await until(()=>f.root.querySelector('[data-composer-detail]').textContent.includes('YuE2GenerateMusic'));
+  assert.match(f.root.querySelector('[data-composer-detail]').textContent,/음악 노드.*업데이트.*YuE2GenerateMusic/);
+  assert.equal(f.root.querySelector('[data-cm-field=lyrics]').value,'Keep these exact lyrics');
+  assert.equal(f.jobs.length,0);
+});
+
+
+test('music panel header toggles retain named rail focus, inputs and independent resize gaps',async t=>{
+  const f=await fixture(t),columns=f.root.querySelector('.cm-columns'),setup=f.root.querySelector('.cm-author'),field=f.root.querySelector('[data-cm-material=theme]'),before=f.store.get('awiw.composer.music.v1');
+  const header=setup.querySelector('.panel-header-toggle'),rail=setup.querySelector('.composer-region-rail');assert.ok(header.closest('.composer-panel-header'));
+  for(const gap of columns.querySelectorAll('.composer-region-divider')){assert.ok(gap.classList.contains('panel-resize-gap'));assert.equal(gap.querySelectorAll('button').length,0);assert.equal(gap.querySelector('[role=separator]').getAttribute('aria-orientation'),'vertical');}
+  field.setSelectionRange(0,0);field.scrollTop=27;header.focus();header.click();assert.equal(document.activeElement,rail);assert.equal(columns.dataset.cmIdeaCollapsed,'true');
+  rail.click();assert.equal(document.activeElement,header);assert.equal(columns.dataset.cmIdeaCollapsed,'false');assert.equal(f.root.querySelector('[data-cm-material=theme]'),field);assert.equal(field.scrollTop,27);assert.equal(f.store.get('awiw.composer.music.v1'),before);
+  const listen=f.root.querySelector('.cm-side'),listenHeader=listen.querySelector('.panel-header-toggle'),listenRail=listen.querySelector('.composer-region-rail');assert.ok(listenHeader.closest('.composer-panel-header'));listenHeader.focus();listenHeader.click();assert.equal(document.activeElement,listenRail);listenRail.click();assert.equal(document.activeElement,listenHeader);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('Music exposes immutable recording lyrics and opens the owned saved audio asset without changing edited writing',async t=>{
+  const original={recipeId:'ace-step-1.5',checkpoint:'ace-turbo.safetensors',style:'Warm Korean pop, 90 BPM',lyrics:'[Verse]\n처음의 가사',maxDuration:12,seed:538217,steps:8,bpm:90,keyscale:'C major',timesignature:'4',language:'ko',format:'flac'},handoffs=[];
+  const job={promptId:'old-song',environmentId:'old',status:'complete',settings:structuredClone(original),files:[{filename:'song.flac',url:'/api/comfy/environments/old/output?promptId=old-song&index=0'}]};
+  const f=await fixture(t,{saved:{environmentId:'env',draft:{...original,style:'Edited style',lyrics:'Edited lyrics'},jobIds:['old-song'],jobEnvironments:{'old-song':'old'},selectedJobId:'old-song'},openMusicVideo:data=>handoffs.push(data),fetchOverride:async(url,options)=>{
+    if(url==='/api/comfy/environments/old/music/jobs')return json({items:[job]});
+    if(url==='/api/comfy/environments/env/music/jobs')return json({items:[]});
+    if(url==='/api/comfy/environments/old/music/jobs/old-song')return json(job);
+    if(url==='/api/comfy/environments/old/music/jobs/old-song/asset'){assert.deepEqual(JSON.parse(options.body),{fileIndex:0});return json({assetId:'audio-original'});}
+  }});
+  await until(()=>f.root.querySelector('[data-cm-action=show-asset]'));
+  assert.match(f.root.querySelector('[data-cm-record-settings-body]').textContent,/처음의 가사/);
+  assert.doesNotMatch(f.root.querySelector('[data-cm-record-settings-body]').textContent,/Edited lyrics/);
+  f.input('lyrics','Keep this later edit');f.click('show-asset');await until(()=>f.moves.length===1);
+  assert.deepEqual(f.moves[0],['assets','music?asset=audio-original']);assert.equal(f.root.querySelector('[data-cm-field=lyrics]').value,'Keep this later edit');
+  f.click('music-video');await until(()=>handoffs.length===1);assert.deepEqual(handoffs[0],{assetId:'audio-original',environmentId:'old',promptId:'old-song',fileIndex:0,settings:original});
+  assert.deepEqual(job.settings,original);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('Music missing-model handoff names its selected engine and real environment and returns to Music',async t=>{
+  const f=await fixture(t,{saved:{environmentId:'env',draft:{recipeId:'ace-step-1.5',checkpoint:'missing.safetensors',style:'Keep my style',lyrics:'Keep my lyrics'}}});
+  f.click('hub');const [category,target]=f.moves.at(-1),query=new URLSearchParams(target.split('?')[1]);
+  assert.equal(category,'comfy');assert.equal(target.split('?')[0],'model-hub');assert.equal(query.get('environmentId'),'env');assert.equal(query.get('bundle'),'ace-step-1.5');assert.equal(query.get('returnTo'),'composer/music');
+  assert.equal(f.root.querySelector('[data-cm-field=lyrics]').value,'Keep my lyrics');assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
 });

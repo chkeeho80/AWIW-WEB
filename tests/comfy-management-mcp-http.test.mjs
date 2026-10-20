@@ -6,10 +6,22 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createComfyManagement } from '../backend/comfy-management.mjs';
 import { createComfyService } from '../backend/comfy.mjs';
-import { comfyManagementJobLogSummary } from '../backend/comfy-management-mcp-projections.mjs';
+import { comfyManagementJobLogSummary, comfyManagementOperationSummary } from '../backend/comfy-management-mcp-projections.mjs';
 
 const secret = 'management-fixture-private';
 const date = '2026-10-02T00:00:00.000Z';
+test('browser managed-stop readiness keeps the existing bounded MCP runtime prerequisite', () => {
+  for (const [kind, code] of [
+    ['runtime','runtime_unowned'],['runtime','runtime_transition'],['runtime','runtime_changed'],
+    ['runtime','update_readiness_unavailable'],['generation','generation_busy'],
+  ]) {
+    const source={runtime:{state:'running',owned:true},blocker:{kind,code,message:secret},canReview:true,canApply:false,canStopForUpdate:false};
+    assert.deepEqual(comfyManagementOperationSummary(source),{runtime:{state:'running',owned:true},blocker:{kind:'runtime',code:'runtime_running'},canReview:true,canApply:false});
+    assert.equal(source.blocker.code,code,'projection must not rewrite browser readiness');
+  }
+  for (const blocker of [{kind:'runtime',code:'unknown_update_reason'}, {kind:'generation',code:'unknown_generation_reason'}, {kind:'management',code:'generation_busy'}])
+    assert.throws(()=>comfyManagementOperationSummary({runtime:{state:'running',owned:true},blocker}),{statusCode:502});
+});
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => {
   let resolve;
@@ -411,7 +423,7 @@ test('full Comfy facade routes summary reads and forwards cancellation through t
   assert.equal((await service.handle({ method: 'GET', path: prefix, query: new URLSearchParams() })).data.installed, true);
   assert.equal((await service.handle({ method: 'GET', path: prefix + '/jobs', query: new URLSearchParams() })).data.retainedLimit, 40);
   assert.equal(requests, 0);
-  assert.equal(Object.keys(service.management).length, 17);
+  assert.equal(Object.keys(service.management).length, 19);
   const controller = new AbortController();
   const reading = service.handle({ method: 'GET', path: prefix + '/registry', query: new URLSearchParams({ query: 'Fixture' }), signal: controller.signal });
   await entered.promise;

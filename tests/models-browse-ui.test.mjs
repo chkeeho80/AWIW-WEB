@@ -25,8 +25,8 @@ async function setup(t,{locale='en',count=240,modelItems=null,includeFacetTotal=
  Object.defineProperty(globalThis,'document',{configurable:true,value:{activeElement:null,documentElement:{lang:locale},body:{classList:classes()}}});
  globalThis.fetch=async(url,options={})=>{
   const parsed=new URL(url,'http://localhost'),query=parsed.searchParams,call={path:parsed.pathname,query,signal:options.signal};calls.push(call);
-  if(parsed.pathname==='/api/model-sources')return Response.json({items:[source]});
-  assert.equal(parsed.pathname,'/api/models');assert.equal(options.method,'GET');
+  if(parsed.pathname==='/api/model-assets/sources')return Response.json({items:[source]});
+  assert.equal(parsed.pathname,'/api/model-assets');assert.equal(options.method,'GET');
   let scoped=items.filter(item=>(!query.get('q')||item.name.includes(query.get('q')))&&(!query.get('sourceId')||query.get('sourceId')==='all'||item.sourceId===query.get('sourceId')));
   if(query.get('metadata')==='synced')scoped=scoped.filter(item=>item.synced);
   if(query.get('metadata')==='missing')scoped=scoped.filter(item=>!item.synced);
@@ -50,7 +50,7 @@ async function setup(t,{locale='en',count=240,modelItems=null,includeFacetTotal=
  setLocale(locale);const ui=createModels({});root.innerHTML=ui.render();ui.mount(root);
  t.after(()=>{ui.unmount();delete globalThis.window;setLocale('en');for(const[name,descriptor]of originals)if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];});
  await until(()=>root.ids().length===Math.min(items.length,60));await tick();
- return{root,ui,calls,source,holds,get items(){return items;},set items(value){items=value;},get reads(){return calls.filter(call=>call.path==='/api/models');},holdNext(predicate=()=>true){hold=predicate;},failNext(predicate=()=>true){fail=predicate;},async release(){assert.ok(holds.length);holds.shift().resolve();await tick();},async timer(ms=3000){const entry=[...timers].find(([,timer])=>timer.ms===ms);assert.ok(entry,'A '+ms+'ms timer was expected');timers.delete(entry[0]);await entry[1].fn();await tick();}};
+ return{root,ui,calls,source,holds,get items(){return items;},set items(value){items=value;},get reads(){return calls.filter(call=>call.path==='/api/model-assets');},holdNext(predicate=()=>true){hold=predicate;},failNext(predicate=()=>true){fail=predicate;},async release(){assert.ok(holds.length);holds.shift().resolve();await tick();},async timer(ms=3000){const entry=[...timers].find(([,timer])=>timer.ms===ms);assert.ok(entry,'A '+ms+'ms timer was expected');timers.delete(entry[0]);await entry[1].fn();await tick();}};
 }
 
 test('Models starts with collapsed category groups and preserves a user expansion during refresh',async t=>{

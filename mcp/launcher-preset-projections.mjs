@@ -30,17 +30,40 @@ function settings(value) {
 
 function capabilities(value) {
   const source = record(value), result = { known: boolean(source.known) };
+  const managedSage = source.dependencyCheck === 'sage-managed-receipt';
+  if (!managedSage && source.dependencyCheck !== 'not-performed') invalid();
   for (const [key, ids] of Object.entries(choices)) {
     const rows = source[key];
     if (!Array.isArray(rows) || rows.length !== ids.length) invalid();
     result[key] = rows.map((value, index) => {
       const row = record(value), available = boolean(row.available), missingCount = integer(row.missingCount, 2);
-      if (row.id !== ids[index] || available !== (missingCount === 0)) invalid();
+      if (row.id !== ids[index]) invalid();
+      if (managedSage && key === 'attention' && row.id === 'sage') {
+        const flagSupported = boolean(row.flagSupported), dependencyReady = boolean(row.dependencyReady);
+        if (flagSupported !== (missingCount === 0) || available !== (flagSupported && dependencyReady)) invalid();
+        return { id: row.id, available, missingCount, flagSupported, dependencyReady };
+      }
+      if (available !== (missingCount === 0)) invalid();
       return { id: row.id, available, missingCount };
     });
   }
-  if (source.dependencyCheck !== 'not-performed') invalid();
-  return { ...result, disableSmartMemory: boolean(source.disableSmartMemory), dependencyCheck: 'not-performed' };
+  if (managedSage) {
+    const sage = record(record(source.accelerators).sage);
+    const statuses = ['not-prepared', 'queued', 'running', 'ready', 'unsupported', 'failed', 'interrupted', 'deferred', 'unverified'];
+    if (!statuses.includes(sage.status)) invalid();
+    const optionalString = (value, max) => value == null ? null : exact(value, max, /^[^\r\n]*$/);
+    const checkedAt = optionalString(sage.checkedAt, 40);
+    if (checkedAt && !Number.isFinite(Date.parse(checkedAt))) invalid();
+    let validation = null;
+    if (sage.validation) {
+      const proof = record(sage.validation);
+      if (proof.scope !== 'gpu-kernel-and-sdpa-reference') invalid();
+      validation = { scope: proof.scope, cases: integer(proof.cases, 8), generationValidated: boolean(proof.generationValidated) };
+    }
+    result.accelerators = { sage: { status: sage.status, revision: optionalString(sage.revision, 120),
+      version: optionalString(sage.version, 100), kernel: optionalString(sage.kernel, 40), checkedAt, validation } };
+  }
+  return { ...result, disableSmartMemory: boolean(source.disableSmartMemory), dependencyCheck: source.dependencyCheck };
 }
 
 function identity(value, input) {

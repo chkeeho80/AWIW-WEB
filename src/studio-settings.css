@@ -1,0 +1,211 @@
+/* Settings keeps its native inputs, local state and controls inside the studio frame. */
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-workspace {
+  width:100%; max-width:1512px; margin-inline:auto; padding:0 26px 22px;
+  background:transparent; border:0; border-radius:0;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-studio-heading {
+  max-width:none; height:76px; min-height:76px; flex:0 0 76px; padding:0;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] :is(.settings-general-regions,.settings-connections-regions,.settings-downloads-regions) {
+  gap:20px; min-width:0; min-height:0;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-general-regions {
+  grid-template-columns:minmax(0,1.08fr) minmax(0,1fr); align-items:start;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-connections-regions {
+  grid-template-columns:repeat(2,minmax(0,1fr)); flex:0 1 auto;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-downloads-regions {
+  grid-template-columns:minmax(330px,400px) minmax(0,1fr);
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-region {
+  max-height:100%; border:1px solid var(--line); border-radius:14px;
+  background:var(--studio-card); box-shadow:0 5px 18px #00000009;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-general-regions>[data-u-server-controls] {
+  align-self:start; max-height:100%; border:0; margin:0;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] :is(.settings-connections-regions,.settings-downloads-regions)>.settings-region+.settings-region {
+  border-left:1px solid var(--line);
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-download-engine { align-self:start; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-header {
+  flex:0 0 auto; min-height:70px; padding:16px 19px; gap:12px;
+  background:var(--studio-card-alt); border-bottom:1px solid var(--line);
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-header h2 {
+  font-size:15px; line-height:21px; font-weight:640; letter-spacing:-.025em;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-heading { min-width:0; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-heading>p {
+  margin:4px 0 0; color:var(--subtle); font-size:11px; line-height:1.5;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-body {
+  padding:0 19px 4px; background:transparent; scrollbar-gutter:auto;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-section { padding:19px 0; }
+:root[data-ui="studio"][data-studio-page^="settings-"] :is(.settings-section h3,.theme-settings legend) {
+  font-size:13px; font-weight:620; line-height:20px; margin-bottom:11px;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] :is(.settings-field-note,.server-controls .server-start-hint,.server-controls .server-draft-note) {
+  max-width:66ch; font-size:12px; line-height:1.65; color:var(--muted);
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-region .settings-row {
+  min-height:44px; gap:22px; padding:8px 0; font-size:12px;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-row>span { min-width:0; line-height:1.5; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-row select { width:250px; flex:0 1 250px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-row select#language-select { width:190px; flex-basis:190px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] :is(.settings-region,.download-folder-dialog) .field { font-size:12px; gap:8px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] :is(.field input,.field select,.settings-row select,.download-path-controls>input) {
+  min-height:36px; height:36px; padding:7px 10px; border:1px solid var(--line);
+  border-radius:7px; background:var(--studio-input); color:var(--ink); font-size:12px;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] :is(input,select):disabled { color:var(--muted); background:var(--studio-input); }
+:root[data-ui="studio"][data-studio-page^="settings-"] input::placeholder { color:var(--subtle); }
+:root[data-ui="studio"][data-studio-page^="settings-"] .button {
+  min-height:35px; padding:7px 12px; border:1px solid var(--line); border-radius:7px;
+  color:var(--ink); background:var(--studio-button); font-size:12px; line-height:19px; font-weight:600;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .button:hover:not(:disabled) { background:var(--studio-hover); }
+:root[data-ui="studio"][data-studio-page^="settings-"] .button.primary {
+  min-width:125px; border-color:var(--studio-primary-border); color:var(--studio-primary-ink); background:var(--studio-primary-fill);
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .button.primary:hover:not(:disabled) { color:var(--studio-primary-ink); background:var(--studio-primary-hover); }
+:root[data-ui="studio"][data-studio-page^="settings-"] :is([data-u-action="check"],[data-u-action="reset-panel-sizes"],[data-component-setting-open],[data-server-action="refresh"],[data-d-action="browse"]) {
+  border-color:transparent; background:var(--studio-selection-fill); color:var(--studio-selection-ink);
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] :is([data-u-action="check"],[data-u-action="reset-panel-sizes"],[data-component-setting-open],[data-server-action="refresh"],[data-d-action="browse"]):hover:not(:disabled) {
+  background:var(--info-bg); color:var(--ink);
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] :is(.server-stop-button,[data-u-action="remove-key"]) {
+  border-color:transparent; color:var(--studio-red); background:var(--danger-bg);
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] :is(.server-stop-button,[data-u-action="remove-key"]):hover:not(:disabled) { background:var(--danger-border); color:var(--ink); }
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-form-actions {
+  min-height:56px; padding:12px 19px; gap:12px; background:var(--studio-card-alt); font-size:11px; line-height:1.5;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] :is(.settings-connections-workspace,.settings-downloads-workspace)>.settings-form-actions {
+  margin-top:16px; border:1px solid var(--line); border-radius:11px;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-form-status { color:var(--studio-amber); }
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-feedback,
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-settings-state { margin:0; padding:14px 19px 0; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .notice { border-radius:8px; font-size:12px; line-height:1.6; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-state {
+  flex:none; max-width:100%; padding:4px 8px; font-size:10px; line-height:17px; border:0; border-radius:5px;
+  background:var(--studio-button); color:var(--muted);
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-state.is-ready { background:var(--studio-ready-fill); color:var(--studio-green); }
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-state.is-error { background:var(--danger-bg); color:var(--studio-red); }
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-facts { gap:12px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-facts>div { grid-template-columns:100px minmax(0,1fr); align-items:center; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-facts .settings-state { justify-self:start; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-check-error { color:var(--studio-red); }
+
+/* The preview samples reflect neutral studio chrome without altering theme behavior. */
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-options { gap:12px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-choice {
+  padding:10px; border:0; border-radius:8px; gap:5px; background:var(--studio-button); box-shadow:none;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-choice:hover { background:var(--studio-hover); }
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-choice:has(:checked) {
+  background:var(--studio-selection-fill); color:var(--studio-selection-ink); box-shadow:none;
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-choice input { right:10px; top:90px; bottom:auto; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-choice-title { font-size:12px; line-height:19px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-choice small { min-height:33px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-swatch { height:66px; border-color:#c6c6cf; background:#f5f5f7; border-radius:5px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-swatch i { background:#fafafa; border-color:#e1e1e7; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-swatch b { background:#dedee6; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-swatch em { background:#ffffff; border-color:#e1e1e7; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-swatch-dark { background:#0c0c0c; border-color:#303030; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-swatch-dark i { background:#080808; border-color:#272727; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-swatch-dark b { background:#799ebf; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-swatch-dark em { background:#181818; border-color:#333333; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-swatch-system { background:linear-gradient(120deg,#f5f5f7 50%,#0c0c0c 50%); }
+:root[data-ui="studio"][data-studio-page^="settings-"] .theme-swatch-system em { background:linear-gradient(120deg,#ffffff 50%,#181818 50%); border-color:#78838b; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-panel-sizes [role="status"] { color:var(--studio-blue); }
+:root[data-ui="studio"][data-studio-page^="settings-"] .server-controls .server-stop-review { border-radius:9px; background:var(--danger-bg); margin:8px 0 16px; padding:16px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .server-stop-review .toolbar { gap:8px; margin-top:14px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .server-active-tasks { background:var(--warning-bg); color:var(--ink); border-radius:9px; }
+
+/* Destination rules expand inside the existing folder scroller. */
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-transfer-fields { gap:18px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] :is(.download-transfer-threshold,.download-transfer-connections)>input { max-width:125px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-path-field { padding:14px 0; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-base-field { padding:0; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-path-field>label { font-weight:600; margin-bottom:8px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-path-controls { gap:8px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-path-controls>.button { min-height:36px; height:36px; font-size:11px; padding-inline:10px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-path-help { margin-top:8px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-categories>summary { min-height:35px; font-size:13px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-kind { margin-top:8px; border:1px solid var(--line); border-radius:8px; background:var(--studio-input); }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-kind>summary { min-height:43px; padding:9px 12px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-kind[open]>summary { background:var(--studio-selection-neutral); border-radius:7px 7px 0 0; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-kind-content { padding:10px 14px 4px; gap:0 16px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-family-heading { margin-top:8px; padding-top:14px; font-size:11px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-folder-dialog {
+  width:min(720px,calc(100vw - 32px)); padding:22px; border:1px solid var(--line); border-radius:15px;
+  background:var(--studio-card); color:var(--ink); box-shadow:0 24px 90px var(--shadow);
+}
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-folder-dialog::backdrop { background:#00000080; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-folder-dialog .panel-title { margin:0; padding:0; border:0; background:transparent; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-folder-dialog h2 { font-size:18px; letter-spacing:-.03em; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-folder-dialog .toolbar { gap:8px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-directory-list { border:1px solid var(--line); border-radius:9px; background:var(--studio-input); }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-directory-list .folder-directory-row { min-height:42px; font-size:12px; }
+:root[data-ui="studio"][data-studio-page^="settings-"] .download-browser-footer { border-top:1px solid var(--line); padding-top:12px; }
+
+@media(max-width:1100px) {
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-downloads-regions { grid-template-columns:minmax(290px,340px) minmax(0,1fr); }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-header { flex-wrap:wrap; }
+}
+@media(max-width:900px) {
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-workspace { padding:0 0 18px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-studio-heading { height:58px; min-height:58px; flex-basis:58px; padding:0 18px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-studio-heading>p { display:none; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] :is(.settings-general-regions,.settings-connections-regions,.settings-downloads-regions) {
+    display:block; flex:1; overflow:auto; scrollbar-gutter:auto; padding-inline:18px;
+  }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-downloads-workspace>.settings-form-actions { margin-inline:18px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] :is(.settings-general-regions,.settings-connections-regions,.settings-downloads-regions)>.settings-region,
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-general-regions>[data-u-server-controls] {
+    max-height:none; overflow:visible; margin-bottom:16px;
+  }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-general-regions>[data-u-server-controls] { border:0; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-server-region { max-height:none; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region { overflow:hidden; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-body { overflow:visible; padding-inline:16px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-header { padding:14px 16px; min-height:64px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-feedback,
+  :root[data-ui="studio"][data-studio-page^="settings-"] .download-settings-state { padding-inline:16px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-form-actions { flex-wrap:wrap; padding-inline:16px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .download-transfer-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .download-kind-content { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:680px) {
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-studio-heading { padding-inline:12px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] :is(.settings-general-regions,.settings-connections-regions,.settings-downloads-regions) { padding-inline:12px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-downloads-workspace>.settings-form-actions { margin-inline:12px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-studio-heading>div { gap:9px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-studio-heading h1 { font-size:20px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-studio-heading .studio-kicker { display:none; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] :is(.download-transfer-fields,.download-kind-content) { grid-template-columns:minmax(0,1fr); }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .download-path-controls { flex-wrap:wrap; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .download-path-controls>input { flex-basis:100%; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .download-folder-dialog { padding:16px; }
+}
+@media(max-width:480px) {
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region .settings-row { flex-wrap:wrap; gap:9px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-row>span { flex:1; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-row select { flex:0 0 100%; width:100%; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-row select#language-select { flex-basis:100%; width:100%; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .theme-options { gap:6px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .theme-choice { padding:7px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .theme-choice input { top:72px; right:7px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .theme-swatch { height:51px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .theme-choice small { min-height:50px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-action-buttons { gap:7px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-facts>div { grid-template-columns:75px minmax(0,1fr); }
+}

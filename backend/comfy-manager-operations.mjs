@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { hasTrackedChanges, assertGitUpdatePathsSafe } from './comfy-git-state.mjs';
 import { verifyComfyDependencies } from './comfy-dependency-check.mjs';
 import { readComfyNodeVersion, parseComfyNodeVersion } from './comfy-node-version.mjs';
+import { comfyGitDiagnosticDetail } from './comfy-git-inspection.mjs';
 import { installBase, directoryIdentity, assertInstallAvailable, verifyInstallBase, verifyContainedUnlinkedPath } from './comfy-maintenance-paths.mjs';
 import { ensureRecoveryDirectory, moveRecoveryTree } from './comfy-recovery-storage.mjs';
 
@@ -26,10 +27,10 @@ async function sourceIdentity(path) {
 const apiId = value => { if (!ID.test(value || '')) throw fail(400, 'Choose a valid Registry package.'); return encodeURIComponent(value); };
 const apiVersion = value => { if (!VERSION.test(value || '')) throw fail(400, 'Choose an exact published package version.'); return encodeURIComponent(value); };
 const officialCore = remote => /^https:\/\/github\.com\/(?:Comfy-Org|comfyanonymous)\/ComfyUI(?:\.git)?\/?$/i.test(remote || '');
-const updateMessages = { local_changes: 'Tracked source changes must be preserved before updating. Unrelated untracked files do not block updates.', not_git: 'This installation has no Git source checkout.', linked_directory: 'Linked package folders cannot be updated here.', detached_head: 'Select a tracked Git branch before updating this node.', non_official_core: 'Stable Core updates require the official ComfyUI repository.', not_tracking_origin: 'This branch does not track origin.', local_ahead: 'The local revision is ahead of the remote revision; no downgrade will be applied.', diverged: 'Local and remote revisions have diverged. Automatic fast-forward updates cannot preserve both histories.', version_unknown: 'The installed or remote version could not be determined.' };
+const updateMessages = { local_changes: 'Tracked source changes must be preserved before updating. Unrelated untracked files do not block updates.', not_git: 'This installation has no Git source checkout.', git_metadata_invalid: 'The Git checkout metadata is incomplete or identifies a different repository.', git_unavailable: 'The Git executable could not be found.', git_inspection_failed: 'The Git checkout could not be inspected.', linked_directory: 'Linked package folders cannot be updated here.', detached_head: 'Select a tracked Git branch before updating this node.', non_official_core: 'Stable Core updates require the official ComfyUI repository.', not_tracking_origin: 'This branch does not track origin.', local_ahead: 'The local revision is ahead of the remote revision; no downgrade will be applied.', diverged: 'Local and remote revisions have diverged. Automatic fast-forward updates cannot preserve both histories.', version_unknown: 'The installed or remote version could not be determined.' };
 function sourceReason(source, core) {
   if (source?.linked) return 'linked_directory';
-  if (!source?.git) return 'not_git';
+  if (!source?.git) return ['git_metadata_invalid', 'git_unavailable', 'git_inspection_failed'].includes(source?.gitInspection?.reasonCode) ? source.gitInspection.reasonCode : 'not_git';
   if (hasTrackedChanges(source)) return 'local_changes';
   if (core && !officialCore(source.remote)) return 'non_official_core';
   if (!core && !source.branch) return 'detached_head';
@@ -37,11 +38,20 @@ function sourceReason(source, core) {
 }
 function projectUpdateRow(row, source, core) {
   const stale = Boolean(row.localHead && row.localHead !== source?.head), changes = source?.changes || [], availability = stale ? 'unknown' : row.availability || 'unknown', excluded = sourceReason(source, core);
-  const result = { ...row, installed: source?.version || source?.head?.slice(0, 12) || null, installedVersion: source?.version || null, installedRevision: source?.head || null, installedVersionSource: source?.versionSource || null, availability, trackedChanges: source?.trackedChanges || changes.filter(line => !line.startsWith('?? ')), untrackedChanges: source?.untrackedChanges || changes.filter(line => line.startsWith('?? ')), changesTruncated: Boolean(source?.changesTruncated), canReview: false };
+  const result = { ...row, message: comfyGitDiagnosticDetail(row.message), installed: source?.version || source?.head?.slice(0, 12) || null, installedVersion: source?.version || null, installedRevision: source?.head || null, installedVersionSource: source?.versionSource || null, availability, trackedChanges: source?.trackedChanges || changes.filter(line => !line.startsWith('?? ')), untrackedChanges: source?.untrackedChanges || changes.filter(line => line.startsWith('?? ')), changesTruncated: Boolean(source?.changesTruncated), canReview: false };
+  if (source?.gitInspection) result.gitInspection = { ...source.gitInspection, detail: comfyGitDiagnosticDetail(source.gitInspection.detail) };
+  else delete result.gitInspection;
+  // A source blocker and a remote lookup failure are independent observations.
+  // Keep both, so fixing the checkout cannot erase the failed remote check.
+  const remoteFailure = row.remoteCheck?.status === 'failed' ? row.remoteCheck
+    : row.state === 'failed' && row.reasonCode === 'check_failed' ? row : null;
+  if (remoteFailure) result.remoteCheck = { status: 'failed', reasonCode: 'check_failed', message: comfyGitDiagnosticDetail(remoteFailure.message) };
+  else delete result.remoteCheck;
   // A local update can finish between check and refresh. Do not present a
   // cached target as the next version of a different installed revision.
   if (stale) Object.assign(result, { latest: null, latestVersion: null, latestRevision: null, latestVersionSource: null, commit: null });
   if (excluded) return { ...result, state: 'excluded', reasonCode: excluded, message: updateMessages[excluded] };
+  if (result.remoteCheck) return { ...result, state: 'failed', reasonCode: 'check_failed', message: result.remoteCheck.message };
   if (row.state === 'failed' || row.reasonCode === 'not_tracking_origin') return result;
   const reasonCode = { available: 'update_available', current: 'up_to_date', ahead: 'local_ahead', diverged: 'diverged', unknown: 'version_unknown' }[availability];
   return { ...result, state: availability, reasonCode, message: updateMessages[reasonCode] || '', canReview: availability === 'available' };
@@ -85,8 +95,11 @@ export function inspectRegistryArchive(data) {
   return { files, totalBytes, sha256: digest(data) };
 }
 
-export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, rootFor, pythonFor, packagePath, fingerprint, treeSize, recoveryBaseFor = env => join(env.root, 'awiw-backups'), fetchImpl = fetch, runCommand, append, persist, inspectPackages = async python => { const result = await promisify(execFile)(python, ['-I', '-m', 'pip', '--isolated', 'list', '--format=json', '--disable-pip-version-check'], { shell: false, windowsHide: true, timeout: 30000, maxBuffer: 5 * 1024 ** 2 }); return JSON.parse(result.stdout); } }) {
-  const checks = new Map();
+export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, rootFor, pythonFor, packagePath, fingerprint, treeSize, recoveryBaseFor = env => join(env.root, 'awiw-backups'), fetchImpl = fetch, runCommand, append, persist, initialChecks = [], inspectPackages = async python => { const result = await promisify(execFile)(python, ['-I', '-m', 'pip', '--isolated', 'list', '--format=json', '--disable-pip-version-check'], { shell: false, windowsHide: true, timeout: 30000, maxBuffer: 5 * 1024 ** 2 }); return JSON.parse(result.stdout); } }) {
+  const checks = new Map(initialChecks.filter(record => typeof record?.environmentId === 'string' && typeof record.environmentSnapshot === 'string'
+    && Number.isFinite(Date.parse(record.result?.checkedAt)) && Array.isArray(record.result?.rows) && record.result.rows.length <= 513)
+    .map(record => [record.environmentId, structuredClone(record)]));
+  const environmentSnapshot = env => JSON.stringify([env.root, env.python, env.url]);
   async function verifyRoot(env, plan) {
     if (await rootFor(env) !== plan.root || await sourceIdentity(plan.root) !== plan.rootIdentity) throw fail(409, 'The installation folder changed after review. Review again.');
   }
@@ -148,7 +161,8 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
       const match = name.match(/^(torch|torchvision|torchaudio|sageattention|comfyui_manager|comfyui_frontend_package)-(.+)\.dist-info$/i);
       if (match) components.push({ name: match[1], version: match[2], status: 'installed', updateMode: ['torch', 'torchvision', 'torchaudio'].includes(match[1].toLowerCase()) ? 'preserved-runtime' : 'requirements', path: site });
     }
-    const core = { id: 'core', name: 'ComfyUI', path: root, version, ...await repoInfo(root) }, cached = checks.get(env.id);
+    const core = { id: 'core', name: 'ComfyUI', path: root, version, ...await repoInfo(root) }, record = checks.get(env.id);
+    const cached = record?.environmentSnapshot === environmentSnapshot(env) ? record.result : null;
     // Refresh local blockers against the current checkout without repeating remote
     // requests. The remote comparison keeps its original checkedAt timestamp.
     const check = cached ? { ...cached, rows: cached.rows.filter(row => row.id === 'core' || nodes.some(node => node.id === row.id)).map(row => projectUpdateRow(row, row.id === 'core' ? core : nodes.find(node => node.id === row.id), row.id === 'core')) } : null;
@@ -192,7 +206,8 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
         rows.push(projectUpdateRow(row, node, false));
       }
     }));
-    const result = { checkedAt: new Date().toISOString(), rows: rows.sort((a, b) => a.id === 'core' ? -1 : b.id === 'core' ? 1 : a.name.localeCompare(b.name)) }; checks.set(env.id, result); return result;
+    const result = { checkedAt: new Date().toISOString(), rows: rows.sort((a, b) => a.id === 'core' ? -1 : b.id === 'core' ? 1 : a.name.localeCompare(b.name)) };
+    checks.set(env.id, { environmentId: env.id, environmentSnapshot: environmentSnapshot(env), result: structuredClone(result) }); return result;
   }
   async function environment(plan, env) {
     plan.python = await pythonFor(env, plan.root); plan.venv = dirname(dirname(plan.python));

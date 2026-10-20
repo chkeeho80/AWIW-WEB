@@ -174,6 +174,47 @@ test('Model Hub catalog and bundle results preserve availability evidence while 
   assert.equal(response.bundle.components[0].variants[0].evidence.candidateCount, 1);
 });
 
+test('Model Hub reads preserve application readiness separately from selected Comfy availability without runtime private fields', async () => {
+  let response;
+  const tools = createAwiwTools({ async request() { return response; } });
+  const states = [
+    { status: 'ready', ready: true, modelReady: true, runtimeReady: true, inSelectedEnvironment: false },
+    { status: 'runtime-missing', ready: false, modelReady: true, runtimeReady: false, inSelectedEnvironment: true },
+    { status: 'model-missing', ready: false, modelReady: false, runtimeReady: true, inSelectedEnvironment: false },
+    { status: 'unknown', ready: false, modelReady: false, runtimeReady: false, inSelectedEnvironment: false },
+  ];
+  for (const state of states) {
+    const expected = { scope: 'application', modelId: 'qwen3-tts-custom-voice', verification: 'compatible-layout', ...state };
+    const runtime = { ...expected, modelPath: privateValue, pythonPath: privateValue, files: [{ path: privateValue }],
+      reason: privateValue, token: privateValue, checkedAt: privateValue };
+    const raw = { id: bundleId, availabilityStatus: 'missing', purposes: ['voice', 'local-ai'], runtimeAvailability: runtime };
+    response = { items: [raw], total: 1 };
+    const listItem = (await find(tools, 'model_hub_list').execute({ environmentId })).items[0];
+    response = { bundle: raw };
+    const detail = (await find(tools, 'model_hub_bundle_get').execute({ environmentId, bundleId })).bundle;
+    for (const result of [listItem, detail]) {
+      assert.equal(result.availabilityStatus, 'missing');
+      assert.deepEqual(result.purposes, ['voice', 'local-ai']);
+      assert.deepEqual(result.runtimeAvailability, expected);
+      assert.doesNotMatch(JSON.stringify(result), /fixture-private|fixture-credential|modelPath|pythonPath|"files"|"reason"|"token"|checkedAt/);
+    }
+    listItem.purposes.push('caller-mutation'); listItem.runtimeAvailability.ready = !state.ready;
+    assert.deepEqual(raw.purposes, ['voice', 'local-ai']); assert.equal(runtime.ready, state.ready);
+  }
+  response = { items: [{ id: 'ordinary-comfy-bundle', purposes: ['image', 'video', 'all', '../private', {}, 1, 'x'.repeat(65)] }] };
+  const ordinary = (await find(tools, 'model_hub_list').execute({ environmentId })).items[0];
+  assert.deepEqual(ordinary.purposes, ['image', 'video']);
+  assert.equal(Object.hasOwn(ordinary, 'runtimeAvailability'), false, 'absence is not reported as ready or missing');
+  response = { bundle: { id: bundleId, purposes: Array.from({ length: 40 }, () => 'voice'),
+    runtimeAvailability: { scope: 'application', modelId: 'm'.repeat(200), status: 's'.repeat(100), verification: 'v'.repeat(100),
+      ready: 'true', modelReady: 1, runtimeReady: null, inSelectedEnvironment: {} } } };
+  const malformed = (await find(tools, 'model_hub_bundle_get').execute({ environmentId, bundleId })).bundle;
+  assert.equal(malformed.purposes.length, 32);
+  assert.deepEqual(malformed.runtimeAvailability, { scope: 'application', modelId: 'm'.repeat(160), status: 's'.repeat(40), verification: 'v'.repeat(40) });
+  response.bundle.runtimeAvailability.scope = 'unrecognized';
+  assert.equal(Object.hasOwn((await find(tools, 'model_hub_bundle_get').execute({ environmentId, bundleId })).bundle, 'runtimeAvailability'), false);
+});
+
 test('Model Hub job reads and mutation receipts retain scoped provenance and progress without paths or raw provider errors', async () => {
   let response;
   const tools = createAwiwTools({ async request() { return response; } }, { allowModelDownloads: true });

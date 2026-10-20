@@ -21,6 +21,7 @@ async function setup(context,{draft={},runtime={ready:true},initialRun=null,auth
   f.ai=createMusicWritingAi({escapeHtml:esc,getDraft:()=>structuredClone(f.draft),getAuthorSource:()=>f.authorSource,applyDraft:value=>{f.undo.push(structuredClone(f.draft));f.applied.push(value);Object.assign(f.draft,structuredClone(value));},undoDraft:()=>{f.draft=f.undo.pop();},canUndo:()=>f.undo.length>0,navigate:(...args)=>f.moves.push(args),toast:value=>f.toasts.push(value),pollMs:20,fetcher:async(url,options={})=>{
     const body=options.body?JSON.parse(options.body):undefined;f.calls.push({url,body});
     if(url==='/api/music/ai/status')return json({runtime:f.runtime,runs:f.runs,activeRun:['queued','running'].includes(f.current?.status)?f.current:null});
+    if(url==='/api/prompts/ai/status')return json({runtime:f.runtime,runs:[],activeRun:null});
     if(url==='/api/music/ai/runs'){
       if(f.rejectRequest)throw new TypeError('Local writing interrupted');
       f.current={id:`run-${f.runs.length+1}`,kind:body.kind,status:'queued',createdAt:'2026-09-30T10:00:00Z',input:body,...(body.sourceIdea?{sourceIdea:body.sourceIdea,totalStages:1}:{}),candidates:[]};f.runs=[f.current,...f.runs];const created=f.current;if(f.createGate)await f.createGate;return json(created);
@@ -54,8 +55,12 @@ test('song ideas work from a blank draft and only explicit application changes u
 
 test('blank ideas are enabled but unavailable local AI disables all AI generation actions',async context=>{
   const f=await setup(context);assert.equal(f.root.querySelector('[data-cm-ai-action=ideas]').disabled,false);assert.equal(f.root.querySelector('[data-cm-ai-action=refine]').disabled,true);
-  f.runtime={ready:false};await until(()=>f.root.querySelector('[data-cm-ai-action=setup]'));assert.equal(f.root.querySelector('[data-cm-ai-action=ideas]').disabled,true);assert.equal(f.root.querySelector('[data-cm-ai-action=draft]').disabled,true);
-  f.click('setup');assert.deepEqual(f.moves,[['composer','prompt']]);assert.equal(f.applied.length,0);
+  assert.equal(f.root.querySelector('[data-cm-ai-action=setup]').disabled,false);
+  f.runtime={ready:false};await until(()=>f.root.querySelector('[data-cm-ai-action=ideas]').disabled);assert.ok(f.root.querySelector('[data-cm-ai-action=setup]'));assert.equal(f.root.querySelector('[data-cm-ai-action=draft]').disabled,true);
+  const direction=f.root.querySelector('[data-cm-ai-direction]');direction.value='Keep my song direction';direction.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));
+  f.click('setup');await until(()=>f.dom.window.document.querySelector('[data-composer-ai-setup]'));
+  assert.deepEqual(f.moves,[]);assert.equal(f.applied.length,0);assert.equal(f.root.querySelector('[data-cm-ai-direction]'),direction);assert.equal(direction.value,'Keep my song direction');
+  assert.ok(f.dom.window.document.querySelector('[data-p-ai-dialog=settings]'));assert.equal(f.dom.window.document.querySelector('[data-p-ai-dialog=candidates]'),null);
 });
 
 test('old lyrics and default writing choices do not enable new lyric drafting without a current brief',async context=>{

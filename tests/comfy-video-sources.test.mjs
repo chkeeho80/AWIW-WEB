@@ -49,6 +49,22 @@ test('a project can copy verified starting images for another selected engine wi
   assert.equal(uploads.length, 0);assert.throws(()=>sources.get('old-engine', copied.id),{statusCode:404});
   const unchanged = await sources.clone('old-engine', original.id, 'old-engine');assert.equal(unchanged.id,original.id);
   await assert.rejects(sources.clone('wrong-owner', original.id, 'new-engine'),{statusCode:404});
+  const retry = await sources.clone('old-engine', original.id, 'new-engine');
+  assert.equal(retry.id, copied.id, 'repeated planning and generation reuse the same transferred input');
+});
+
+test('identical verified image content keeps its native input name across retries and different source records', async t => {
+  const { sources, uploads, dataUrl } = await fixture(t);
+  const a = await sources.source('env', { dataUrl, name: 'Character.png' });
+  const b = await sources.source('env', { dataUrl, name: 'Same character.png' });
+  const first = await sources.upload('env', a.id);
+  assert.equal(await sources.upload('env', a.id), first);
+  assert.equal(await sources.upload('env', b.id), first);
+  assert.match(first, /^awiw_video_inputs\/awiw-video-[a-f0-9]{64}\.png$/);
+  assert.equal(uploads.length, 3, 'retry still verifies the connected engine receives the input');
+  const changed = await sharp({ create: { width: 48, height: 32, channels: 3, background: '#223344' } }).png().toBuffer();
+  const c = await sources.source('env', { dataUrl: 'data:image/png;base64,' + changed.toString('base64') });
+  assert.notEqual(await sources.upload('env', c.id), first);
 });
 
 test('stored authoring images remain readable after their old engine registration is removed', async t => {

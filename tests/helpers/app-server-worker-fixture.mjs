@@ -16,6 +16,11 @@ export async function createApp() {
   record('app-created'); const server = new EventEmitter();
   server.listen = () => queueMicrotask(() => server.emit('listening'));
   return { server,
+    aiConnections: { restore: async () => {
+      record('openai-restored');
+      if (process.env.AWIW_WORKER_BOOTSTRAP_OPENAI_FAIL === '1') throw new Error('private-fixture-openai-failure');
+    } },
+    remoteAiConnections: { restore: async () => record('remote-ai-restored') },
     comfy: { runtime: { startRuntime: async input => record('restored-runtime', input) },
       prepareDefault: async () => {
         record('prepare-default');

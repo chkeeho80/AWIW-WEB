@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createComfyMusicService } from '../backend/comfy-music-service.mjs';
 import { musicFixtureSchemas, musicFixtureSettings } from './helpers/comfy-music-fixture.mjs';
+import { aceRepaintFixtureSchemas, aceRepaintFixtureSettings, aceRepaintFixtureSource } from './helpers/comfy-ace-repaint-fixture.mjs';
 
 function fixture(t, options = {}) {
   const schemas = options.schemas ?? musicFixtureSchemas();
@@ -18,6 +19,7 @@ function fixture(t, options = {}) {
     submit: async (env, body) => { posted.push(structuredClone(body)); return { promptId: 'song-1', job: { promptId: 'song-1', status: 'queued' } }; },
     listJobs: async id => { jobReads.push(['list', id]); return { items: [{ promptId: 'song-1', origin: 'music', settings: musicFixtureSettings() }] }; },
     getJob: async (id, promptId) => { jobReads.push(['get', id, promptId]); return { promptId, origin: 'music', settings: musicFixtureSettings() }; },
+    sources: options.sources,
   });
   t.after(() => service.close());
   const call = (action, method = 'GET', body) => service.handle({ path: `/api/comfy/environments/studio/music/${action}`, method, body });
@@ -106,4 +108,67 @@ test('preparing state covers all concurrent operations and close waits for them'
   assert.equal(closed, false); release();
   await Promise.all([first, second, closing]);
   assert.equal(closed, true); assert.equal(f.service.isPreparing(), false); assert.equal(f.posted.length, 1);
+});
+
+test('Music Repaint preparation pins current registered audio and keeps source/settings in the existing owned submission', async t => {
+  const root = await temporaryOutput(t), source = aceRepaintFixtureSource(), calls = [];
+  const sources = { readiness: async () => ({ ready: true }),
+    source: async (id, body) => { calls.push(['source', id, body]); return source; }, get: async (id, sourceId) => { assert.equal(sourceId, source.id); return source; },
+    stage: async (id, assetId, environment, connection, options) => { calls.push(['stage', id, assetId, options.expectedRevision]); await options.beforeMutation(); return source; } };
+  const f = fixture(t, { schemas: aceRepaintFixtureSchemas(), sources, connection: connectionAt(root) });
+  const imported = await f.call('sources', 'POST', { assetId: source.assetId }); assert.equal(imported.status, 201); assert.equal(imported.data.revision, source.revision);
+  assert.equal((await f.call('sources/' + source.id)).data.assetId, source.assetId);
+  assert.equal((await f.service.catalog('studio')).recipes[1].repaint.ready, true);
+  const settings = aceRepaintFixtureSettings(); delete settings.sourceRevision;
+  const prepared = await f.service.prepare('studio', { settings }); assert.equal(prepared.settings.sourceRevision, source.revision);
+  const result = await f.service.generate('studio', { settings }); assert.equal(result.promptId, 'song-1'); assert.equal(f.posted.length, 1);
+  assert.equal(f.posted[0].music.settings.sourceRevision, source.revision); assert.equal(f.posted[0].music.settings.taskType, 'repaint');
+  assert.equal(f.posted[0].graph.extra.awiw_composer.source.assetId, source.assetId);
+  assert.ok(Object.values(f.posted[0].prompt).some(node => node.class_type === 'AWIWACEStep15SpliceAudio'));
+  assert.equal(calls.filter(call => call[0] === 'stage').length, 2);
+  assert.equal(settings.sourceRevision, undefined, 'preparation does not mutate the authoring draft');
+});
+
+test('Music Repaint refuses unavailable runtime, source binding and stale revisions before native submission', async t => {
+  let staged = 0;
+  const sources = { readiness: async () => ({ ready: true }), stage: async () => { staged++; throw Object.assign(Error('The original Music audio changed.'), { statusCode: 409 }); } };
+  const f = fixture(t, { schemas: aceRepaintFixtureSchemas(), sources });
+  await assert.rejects(f.service.generate('studio', { settings: aceRepaintFixtureSettings() }), error => error.statusCode === 409 && /changed/.test(error.message));
+  assert.equal(f.posted.length, 0); assert.equal(staged, 1);
+  delete f.schemas.AWIWACEStep15EditBridge;
+  await assert.rejects(f.service.generate('studio', { settings: aceRepaintFixtureSettings() }), error => error.statusCode === 409);
+  assert.equal(staged, 1, 'missing runtime does not import into native input'); assert.equal(f.posted.length, 0);
+  const unavailable = fixture(t, { schemas: aceRepaintFixtureSchemas(), sources: { readiness: async () => ({ ready: false, reason: 'Local input unavailable.' }), stage: async () => { throw Error('must not stage'); } } });
+  assert.equal((await unavailable.service.catalog('studio')).recipes[1].repaint.ready, false);
+  assert.equal((await unavailable.service.catalog('studio')).recipes[1].repaint.reason, 'Local input unavailable.');
+  await assert.rejects(unavailable.service.generate('studio', { settings: aceRepaintFixtureSettings() }), error => error.statusCode === 409 && /Local input/.test(error.message));
+  assert.equal(unavailable.posted.length, 0);
+});
+
+test('first-use Repaint stages a new source before reading dynamic LoadAudio choices and never compiles its stale catalog', async t => {
+  const root = await temporaryOutput(t), source = aceRepaintFixtureSource(), schemas = aceRepaintFixtureSchemas();
+  const input = join(root, 'input'); await mkdir(join(input, 'nested'), { recursive: true });
+  await writeFile(join(input, 'nested', 'previous.flac'), 'Nested files are not visible to native LoadAudio.');
+  const enumerate = async () => { schemas.LoadAudio.input.required.audio[1].options = (await readdir(input, { withFileTypes: true }))
+    .filter(entry => entry.isFile() && entry.name.endsWith('.flac')).map(entry => entry.name).sort(); };
+  const sources = { readiness: async () => ({ ready: true }), stage: async () => {
+    assert.deepEqual(schemas.LoadAudio.input.required.audio[1].options, [], 'the flat source did not exist in the initial native catalog');
+    await writeFile(join(input, source.file), 'Registered source bytes; not generated.'); return source;
+  } };
+  const f = fixture(t, { schemas, sources, connection: connectionAt(root), beforeCatalog: enumerate });
+  const prepared = await f.service.prepare('studio', { settings: aceRepaintFixtureSettings() });
+  assert.equal(Object.values(prepared.prompt).find(node => node.class_type === 'LoadAudio').inputs.audio, source.file);
+  assert.deepEqual(f.requests, ['object_info', 'object_info']); assert.equal(f.posted.length, 0);
+  await rm(join(input, source.file));
+  await f.service.generate('studio', { settings: aceRepaintFixtureSettings() });
+  assert.equal(f.posted.length, 1, 'first-use input registration does not require a second user generation request');
+});
+
+test('a runtime contract that disappears while staging is rejected from the refreshed catalog before submission', async t => {
+  const schemas = aceRepaintFixtureSchemas(), source = aceRepaintFixtureSource();
+  const f = fixture(t, { schemas, sources: { readiness: async () => ({ ready: true }), stage: async () => {
+    delete schemas.AWIWACEStep15EditBridge; return source;
+  } } });
+  await assert.rejects(f.service.generate('studio', { settings: aceRepaintFixtureSettings() }), error => error.code === 'music_repaint_unavailable');
+  assert.deepEqual(f.requests, ['object_info', 'object_info']); assert.equal(f.posted.length, 0);
 });

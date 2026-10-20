@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { dirname, join, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-async function fixture(t, env = {}) {
+async function fixture(t, env = {}, restore = [{ environmentId: 'owned-comfy', presetId: 'saved-preset' }]) {
   const scope = join(dirname(fileURLToPath(import.meta.url)), '..', '.development', 'test-data');
   await mkdir(scope, { recursive: true }); const prefix = join(scope, 'awiw-worker-bootstrap-'), root = await mkdtemp(prefix);
   const path = join(root, 'events.jsonl'), phases = [], waiters = []; let stderr = '', result;
@@ -44,14 +44,14 @@ async function fixture(t, env = {}) {
     const offset = relative(scope, root); assert.ok(!isAbsolute(offset) && !offset.startsWith('..') && root.startsWith(prefix));
     await rm(root, { recursive: true, force: true });
   });
-  worker.send({ type: 'awiw:bootstrap', instanceId: 'fixture-worker', restore: [{ environmentId: 'owned-comfy', presetId: 'saved-preset' }] });
+  worker.send({ type: 'awiw:bootstrap', instanceId: 'fixture-worker', restore });
   return { waitFor, stop, get stderr() { return stderr; }, read: async () => (await readFile(path, 'utf8')).trim().split('\n').map(line => JSON.parse(line)) };
 }
 
 test('normal managed IPC worker prepares the first builtin after readiness and owned runtime restoration', async t => {
   const f = await fixture(t);
   await f.waitFor(message => message.type === 'fixture:event' && message.phase === 'registry-refreshed');
-  assert.deepEqual((await f.read()).map(row => row.phase), ['app-created', 'ready', 'restored-runtime', 'prepare-default', 'registry-refreshed']);
+  assert.deepEqual((await f.read()).map(row => row.phase), ['app-created', 'ready', 'openai-restored', 'remote-ai-restored', 'restored-runtime', 'prepare-default', 'registry-refreshed']);
   assert.equal((await f.stop()).code, 0);
 });
 
@@ -59,7 +59,18 @@ test('managed worker explicit builtin opt-out restores only owned sessions witho
   const f = await fixture(t, { AWIW_PREPARE_BUILTIN: '0' });
   await f.waitFor(message => message.type === 'fixture:event' && message.phase === 'restored-runtime');
   assert.equal((await f.stop()).code, 0);
-  assert.deepEqual((await f.read()).map(row => row.phase), ['app-created', 'ready', 'restored-runtime', 'app-closed']);
+  assert.deepEqual((await f.read()).map(row => row.phase), ['app-created', 'ready', 'openai-restored', 'remote-ai-restored', 'restored-runtime', 'app-closed']);
+});
+
+test('managed worker restores the private actual launch config before builtin preparation without changing the saved preset', async t => {
+  const config = { memory: 'automatic', manager: 'enabled', attention: 'sage', previewMethod: 'auto', disableSmartMemory: false,
+    outputDirectory: 'C:\\AWIW\\output', modelsDirectory: '', extraModelPathsConfigs: ['C:\\AWIW\\models.yaml'], advancedArguments: '--vram-headroom 2' };
+  const f = await fixture(t, {}, [{ environmentId: 'owned-comfy', presetId: 'saved-preset', config, command: ['not-a-launch-option'], logs: ['private-log'] }]);
+  await f.waitFor(message => message.type === 'fixture:event' && message.phase === 'registry-refreshed');
+  const rows = await f.read(), restored = rows.find(row => row.phase === 'restored-runtime');
+  assert.deepEqual(restored, { phase: 'restored-runtime', environmentId: 'owned-comfy', presetId: 'saved-preset', config });
+  assert.ok(rows.findIndex(row => row.phase === 'restored-runtime') < rows.findIndex(row => row.phase === 'prepare-default'));
+  assert.equal((await f.stop()).code, 0);
 });
 
 test('builtin preparation failure is reported while the ready worker remains usable and closes cleanly', async t => {
@@ -68,4 +79,15 @@ test('builtin preparation failure is reported while the ready worker remains usa
   assert.equal((await f.stop()).code, 0);
   assert.match(f.stderr, /Built-in runtime preparation: fixture-preparation-failure/);
   assert.ok(!(await f.read()).some(row => row.phase === 'registry-refreshed'));
+});
+
+test('a saved ChatGPT restore failure cannot prevent remote connection restore or normal ready worker use', async t => {
+  const f = await fixture(t, { AWIW_WORKER_BOOTSTRAP_OPENAI_FAIL: '1' });
+  await f.waitFor(message => message.type === 'fixture:event' && message.phase === 'registry-refreshed');
+  const phases = (await f.read()).map(row => row.phase);
+  assert.ok(phases.indexOf('ready') < phases.indexOf('openai-restored'));
+  assert.ok(phases.indexOf('openai-restored') < phases.indexOf('remote-ai-restored'));
+  assert.match(f.stderr, /Saved ChatGPT connection could not be restored/);
+  assert.doesNotMatch(f.stderr, /private-fixture-openai-failure/);
+  assert.equal((await f.stop()).code, 0);
 });

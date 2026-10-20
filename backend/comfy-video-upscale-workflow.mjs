@@ -1,5 +1,6 @@
 import { graphFor, choices, definitions, kind } from './comfy-composer-graph.mjs';
 import { validatePrompt } from './comfy-workflows.mjs';
+import { withComposerHint } from './comfy-composer-hints.mjs';
 
 export const VIDEO_UPSCALE_LIMITS = Object.freeze({ maxSide: 2048, maxPixels: 2097152, maxFrames: 9, windowFrames: 9, maxFps: 60, maxSeed: 0xffffffff });
 export const VIDEO_UPSCALE_RECIPE_ID = 'seedvr2';
@@ -77,6 +78,8 @@ export function inspectVideoUpscaleCatalog({ schemas = {} } = {}) {
   const engine = { id: VIDEO_UPSCALE_RECIPE_ID, name: 'SeedVR2', engine: VIDEO_UPSCALE_RECIPE_ID, recipeId: VIDEO_UPSCALE_RECIPE_ID,
     ready: !missingNodes.length && Boolean(models.length && vaes.length), missingNodes, models, vaes,
     defaults: { engine: VIDEO_UPSCALE_RECIPE_ID, model, vae, scale: 2, seed: 0 }, limits: { ...VIDEO_UPSCALE_LIMITS, scales: [2] },
+    reasonCode: missingNodes.length ? 'videoUpscaleNodes' : !models.length ? 'videoUpscaleModel' : !vaes.length ? 'videoUpscaleVae' : '',
+    reasonValues: missingNodes.length ? { nodes: [...missingNodes] } : {},
     reason: missingNodes.length ? `Update ComfyUI for compatible native video restoration nodes: ${missingNodes.join(', ')}.`
       : !models.length ? 'Choose an installed native SeedVR2 3B or 7B model.'
         : !vaes.length ? 'Install the explicitly named SeedVR2 VAE before restoring video.' : '',
@@ -88,11 +91,11 @@ function normalize(settings, sourceVideo, catalog) {
   if (!plain(settings) || Object.keys(settings).some(name => !['engine', 'scale', 'model', 'vae', 'width', 'height', 'seed'].includes(name))) {
     throw fail('invalid_video_upscale_settings', 'Use supported video restoration settings.');
   }
-  if (!catalog.ready) throw fail('video_upscale_setup_required', catalog.reason);
+  if (!catalog.ready) throw withComposerHint(fail('video_upscale_setup_required', catalog.reason), catalog);
   const engine = settings.engine ?? VIDEO_UPSCALE_RECIPE_ID, scale = settings.scale ?? 2;
   if (engine !== VIDEO_UPSCALE_RECIPE_ID || scale !== 2) throw fail('invalid_video_upscale_settings', 'Choose SeedVR2 with 2× upscaling.');
   const model = settings.model ?? catalog.defaults.model, vae = settings.vae ?? catalog.defaults.vae;
-  if (!catalog.models.includes(model) || !catalog.vaes.includes(vae)) throw fail('invalid_video_upscale_models', 'Choose the installed native SeedVR2 model and its VAE.');
+  if (!catalog.models.includes(model) || !catalog.vaes.includes(vae)) throw withComposerHint(fail('invalid_video_upscale_models', 'Choose the installed native SeedVR2 model and its VAE.'), { reasonCode: 'videoUpscaleSelectFiles' });
   if (!plain(sourceVideo) || typeof sourceVideo.filename !== 'string' || !/^awiw_video_upscale_inputs\/[A-Za-z0-9_-]+\.(?:mp4|mkv)$/.test(sourceVideo.filename)
     || ![sourceVideo.width, sourceVideo.height, sourceVideo.frameCount].every(Number.isSafeInteger)
     || sourceVideo.width < 2 || sourceVideo.height < 2 || sourceVideo.width > 4096 || sourceVideo.height > 4096

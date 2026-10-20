@@ -1,0 +1,395 @@
+import { getLocale, t } from './i18n.js';
+import { filerobotKoreanMessages } from './locales/image-postprocessing.js';
+import { createImagePostprocessingViewport, imagePostprocessingDraftGeometry } from './image-postprocessing-viewport.js';
+import { createImagePostprocessingPan } from './image-postprocessing-pan.js';
+
+const API = '/api/image-postprocessing';
+const VENDOR_URL = '/public/vendor/filerobot/filerobot-4.9.1.awiw-crop-zoom.min.js';
+const tr = (key, values) => t('imagePostprocessing.' + key, values);
+const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const copy = value => JSON.parse(JSON.stringify(value));
+const text = (value, limit = 1024) => typeof value === 'string' ? value.slice(0, limit) : '';
+const sourceUrl = value => typeof value === 'string' && /^\/api\/image-postprocessing\/sources\/[\w-]+\/file$/.test(value) ? value : '';
+const imageDataUrl = value => typeof value === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(value) ? value : '';
+const assetUrl = value => typeof value === 'string' && /^\/api\/gallery\/images\/[\w-]+\/(?:file|thumbnail)(?:\?v=[\w-]+)?$/.test(value) ? value : '';
+
+function sourceRecord(value) {
+  if (!value || typeof value.id !== 'string' || !/^[\w-]{1,128}$/.test(value.id) || !sourceUrl(value.url) || !Number.isInteger(value.width) || !Number.isInteger(value.height) || value.width < 1 || value.height < 1 || value.width * value.height > 40_000_000) return null;
+  const previous = value.previousPostprocessing;
+  const sdrFromHdr = value.sdrFromHdr === true || previous?.type === 'hdr' || ['sdr-to-hdr', 'hdr-export'].includes(previous?.operation);
+  return { id: value.id, url: value.url, name: text(value.name), width: value.width, height: value.height, originalAssetId: text(value.originalAssetId), ...(sdrFromHdr ? { sdrFromHdr: true } : {}) };
+}
+
+// Drafts contain only an opaque source pointer and editing instructions. They do
+// not embed source or output pixels and cannot refer the editor to remote URLs.
+export function restoreImagePostprocessingDraft(value) {
+  const source = sourceRecord(value?.source);
+  let designState = null;
+  try {
+    if (source && value.designState && typeof value.designState === 'object' && !Array.isArray(value.designState)) {
+      const serialized = JSON.stringify(value.designState);
+      if (serialized.length <= 512 * 1024) designState = { ...JSON.parse(serialized), imgSrc: source.url };
+    }
+  } catch { /* An invalid vendor state must not hide an otherwise valid source. */ }
+  return {
+    source, designState, lutId: text(value?.lutId, 128),
+    lutStrength: Number.isFinite(value?.lutStrength) && value.lutStrength >= 0 && value.lutStrength <= 1 ? value.lutStrength : 1,
+    outputFormat: value?.outputFormat === 'hdr-avif' ? 'hdr-avif' : 'png',
+    targetNits: Number.isFinite(value?.targetNits) && value.targetNits >= 100 && value.targetNits <= 2000 ? Math.round(value.targetNits) : 650,
+    hdrBackground: typeof value?.hdrBackground === 'string' && /^#[a-fA-F0-9]{6}$/.test(value.hdrBackground) ? value.hdrBackground.toLowerCase() : '#ffffff',
+    dirty: Boolean(source && value?.dirty),
+  };
+}
+
+let vendorPromise;
+export function loadFilerobot({ document: doc = globalThis.document } = {}) {
+  if (globalThis.FilerobotImageEditor) return Promise.resolve(globalThis.FilerobotImageEditor);
+  if (vendorPromise) return vendorPromise;
+  vendorPromise = new Promise((resolve, reject) => {
+    if (!doc) { reject(new Error(tr('editorError'))); return; }
+    const script = doc.createElement('script');
+    script.src = VENDOR_URL; script.async = true; script.dataset.awiwFilerobot = '4.9.1';
+    script.onload = () => globalThis.FilerobotImageEditor ? resolve(globalThis.FilerobotImageEditor) : reject(new Error(tr('editorError')));
+    script.onerror = () => { script.remove(); reject(new Error(tr('editorError'))); };
+    doc.head.append(script);
+  }).catch(error => { vendorPromise = null; throw error; });
+  return vendorPromise;
+}
+
+function editorTheme(host) {
+  const css = globalThis.getComputedStyle?.(host);
+  const color = (name, fallback) => css?.getPropertyValue(name)?.trim() || fallback;
+  const surface = color('--surface', '#fff'), ink = color('--ink', '#202428'), muted = color('--muted', '#636b73');
+  const raised = color('--surface-2', color('--surface-hover', '#f2f3f4')), line = color('--line', '#dadde0');
+  return {
+    typography: { fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif' },
+    palette: {
+      'bg-primary': surface, 'bg-primary-light': surface, 'bg-primary-hover': raised, 'bg-primary-active': raised,
+      'bg-primary-stateless': surface, 'bg-secondary': raised, 'bg-stateless': surface, 'bg-base-light': raised, 'bg-base-medium': raised,
+      'bg-grey': raised, 'bg-hover': raised, 'bg-active': color('--accent-soft', '#e7e8ef'),
+      'txt-primary': ink, 'txt-secondary': muted, 'txt-secondary-invert': ink, 'txt-placeholder': muted,
+      'icon-primary': ink, 'icons-secondary': muted, 'icons-placeholder': muted,
+      'borders-primary': line, 'borders-secondary': line, 'borders-base-light': line,
+      'border-primary-stateless':line,'borders-primary-hover':color('--border-strong',line),'borders-item':line,
+      'accent-stateless':color('--accent','#626d87'),'icons-primary-hover':ink,'icons-muted':muted,
+      'borders-strong': color('--border-strong', line), 'accent-primary': color('--accent', '#626d87'),
+    },
+  };
+}
+
+export function createImagePostprocessing({ fetcher = (...args) => fetch(...args), escapeHtml = escape, onBack = () => {}, onStateChange = () => {}, onSaved = () => {}, navigate = () => {}, renderSaveButton = () => '', loadEditor = loadFilerobot, getExecutionEnvironment = () => null } = {}) {
+  const esc = escapeHtml;
+  let host = null, controller = null, editor = null, toolbarObserver=null, deferredEditor=null, epoch = 0, previewVersion = 0;
+  let source = null, designState = null, lutId = '', lutStrength = 1, luts = [], busy = '', error = '', dirty = false, ready = false;
+  let preview = null, previewVisible = false, previewStale = false, saved = null, sourceRevision = 0;
+  let outputFormat = 'png', targetNits = 650, hdrBackground = '#ffffff', executionEnvironment = null, hdrCapabilities = null, hdrChecking = false, hdrRevision = 0;
+  let viewState={ready:false,canZoom:false,cropActive:false};
+  const viewport=createImagePostprocessingViewport({getEditor:()=>editor,getHost:()=>host?.querySelector('[data-ipp-editor]'),onViewChange:value=>{viewState=value;decorateViewControls();}});
+  const viewPan=createImagePostprocessingPan({getHost:()=>host?.querySelector('[data-ipp-editor]'),panBy:(dx,dy)=>viewport.panBy(dx,dy),zoomBy:(factor,anchor)=>viewport.zoomBy(factor,anchor),canPan:()=>Boolean(ready&&!busy&&viewState.canZoom),onChange:()=>decorateViewControls()});
+  const current = own => Boolean(host && epoch === own && !controller?.signal.aborted);
+  const sourceCurrent = (own, revision) => current(own) && sourceRevision === revision;
+  const notify = () => onStateChange(getSessionState());
+  const selectedLut = () => luts.find(row => row.id === lutId);
+  const environmentId = () => {
+    const value = executionEnvironment ?? getExecutionEnvironment();
+    return text(typeof value === 'string' ? value : value?.environmentId);
+  };
+  const hdrReady = () => Boolean(hdrCapabilities?.available && hdrCapabilities.environmentId === environmentId());
+  function decorateViewControls(){
+    const zoomOut=host?.querySelector('.FIE_topbar-zoom-out-btn'),label=host?.querySelector('.FIE_topbar-zoom-label');
+    if(!zoomOut||!label)return;
+    const group=zoomOut.parentElement;
+    if(!group.querySelector('[data-ipp-action="fit"]')){
+      const doc=host.ownerDocument;
+      for(const [action,key] of [['fit','viewFit'],['actual','viewActual'],['pan','viewPan']]){const button=doc.createElement('button');button.type='button';button.className='button ipp-view-button';button.dataset.ippAction=action;button.textContent=tr(key);group.insertBefore(button,zoomOut);}
+      const note=doc.createElement('small');note.className='ipp-crop-view-note';note.dataset.ippCropView='';note.textContent=tr('cropViewHelp');group.append(note);
+    }
+    for(const button of group.querySelectorAll('.ipp-view-button')){button.disabled=Boolean(busy||!viewState.canZoom);button.title=tr(button.dataset.ippAction==='pan'?'viewPanHelp':'viewHelp');if(button.dataset.ippAction==='pan')button.setAttribute('aria-pressed',String(viewPan.enabled));}
+    for(const button of group.querySelectorAll('.FIE_topbar-zoom-in-btn,.FIE_topbar-zoom-out-btn'))button.disabled=Boolean(busy||!viewState.canZoom);
+    viewPan.refresh();
+    const note=host.querySelector('[data-ipp-crop-view]'),tabs=host.querySelector('.FIE_tabs');
+    if(note){if(tabs&&note.parentElement!==tabs)tabs.append(note);note.hidden=!viewState.cropActive;}
+    label.dataset.ippViewLabel=tr('viewScale');label.dataset.ippViewPercent=(viewState.percent||100)+'%';label.title=tr('viewHelp');label.setAttribute('role','status');label.removeAttribute('tabindex');label.removeAttribute('aria-disabled');
+    label.setAttribute('aria-label',tr('viewScale')+' '+label.dataset.ippViewPercent);
+    const dimensions=host.querySelector('.FIE_topbar-center-options label[title]:not(.FIE_topbar-zoom-label)');if(dimensions)dimensions.dataset.ippOutputLabel=tr('savedPixels');
+    const reset=host.querySelector('.FIE_resize-reset-button');if(reset){reset.title=tr('resetResize');reset.setAttribute('aria-label',tr('resetResize'));}
+  }
+  function getSessionState() { return { hasSource: Boolean(source), sourceId: source?.id || '', environmentId: '', dirty, canChangeSource: !busy, loading: busy === 'loading', busy: Boolean(busy) }; }
+  function captured() {
+    if (!editor || !ready) return null;
+    const value = editor.getCurrentImgData({ extension: 'png' }, 1, true);
+    try {
+      if (!value?.imageData?.imageCanvas && !imageDataUrl(value?.imageData?.imageBase64)) return null;
+      const dataUrl = value.imageData.imageCanvas?.toDataURL('image/png') || value.imageData.imageBase64;
+      return { dataUrl, designState: { ...copy(value.designState || {}), imgSrc: source.url } };
+    } finally { value?.hideLoadingSpinner?.(); }
+  }
+  function exportState() {
+    try { const output = captured(); if (output) designState = output.designState; } catch { /* Retain the latest successfully captured instructions. */ }
+    return restoreImagePostprocessingDraft({ source, designState: imagePostprocessingDraftGeometry(designState, source), lutId, lutStrength, outputFormat, targetNits, hdrBackground, dirty });
+  }
+  async function request(path, body) {
+    const response = await fetcher(API + path, { signal: controller?.signal, method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result?.error?.message || (typeof result?.error === 'string' ? result.error : tr('error')));
+    return result;
+  }
+  function outputControls() {
+    return `<section class="ipp-output"><h3>${esc(tr('output'))}</h3><label class="ipp-output-format"><span>${esc(tr('outputFormat'))}</span><select data-ipp-output aria-label="${esc(tr('outputFormat'))}"><option value="png">${esc(tr('outputPng'))}</option><option value="hdr-avif">${esc(tr('outputHdr'))}</option></select></label><div data-ipp-hdr hidden><label class="ipp-target-nits"><span>${esc(tr('targetNits'))}</span><input type="number" min="100" max="2000" step="1" value="650" data-ipp-nits></label><label class="ipp-hdr-background"><span>${esc(tr('hdrBackground'))}</span><input type="color" value="#ffffff" data-ipp-hdr-background aria-label="${esc(tr('hdrBackground'))}"></label><p class="ipp-hdr-help">${esc(tr('hdrBackgroundHelp'))}</p><p class="ipp-hdr-help">${esc(tr('hdrHelp'))}</p><p data-ipp-hdr-status role="status" aria-live="polite"></p><button type="button" class="button" data-ipp-action="hdr-refresh">${esc(tr('hdrCheck'))}</button></div></section>`;
+  }
+  function shell() {
+    return `<section class="ipp-workspace" aria-busy="false">
+      <header class="ipp-header"><h2>${esc(tr('title'))}</h2><div class="ipp-source" data-ipp-source></div><button type="button" class="button" data-ipp-action="back">${esc(tr('back'))}</button></header>
+      <p class="ipp-source-notice" data-ipp-hdr-source-note role="note" hidden></p>
+      <div class="ipp-layout"><main class="ipp-main"><div class="ipp-editor" data-ipp-editor></div><div class="ipp-empty" data-ipp-empty>${esc(tr('empty'))}</div><div class="ipp-preview" data-ipp-preview hidden><div class="ipp-preview-heading"><p>${esc(tr('previewHelp'))}</p><button class="button" type="button" data-ipp-action="editing">${esc(tr('returnToEditing'))}</button></div><p class="ipp-preview-stale" data-ipp-stale hidden>${esc(tr('previewStale'))}</p><img data-ipp-preview-image alt="${esc(tr('preview'))}"></div></main>
+      <aside class="ipp-sidebar" aria-label="${esc(tr('finishingSettings'))}"><section><h3>${esc(tr('lut'))}</h3><p>${esc(tr('lutHelp'))}</p><div class="ipp-lut-controls"><label><select data-ipp-lut aria-label="${esc(tr('lut'))}"></select></label><label class="button ipp-lut-import" title="${esc(tr('importLut'))}">${esc(tr('importLutShort'))}<input type="file" data-ipp-lut-file aria-label="${esc(tr('importLut'))}" accept=".cube"></label><label class="ipp-strength"><span>${esc(tr('strength'))}<output data-ipp-strength-value>100%</output></span><input type="range" data-ipp-strength min="0" max="100" step="1" value="100"></label><button type="button" class="button" data-ipp-action="preview">${esc(tr('preview'))}</button></div></section>${outputControls()}<section class="ipp-result" data-ipp-result hidden></section></aside></div>
+      <p class="ipp-error" role="alert" data-ipp-error hidden></p><footer class="ipp-footer"><p>${esc(tr('saveHelp'))}</p><div class="ipp-footer-actions"><span class="ipp-status" role="status" aria-live="polite" data-ipp-status></span>${renderSaveButton()}<button type="button" class="button primary" data-ipp-action="save">${esc(tr('save'))}</button></div></footer></section>`;
+  }
+  function paint() {
+    if (!host) return;
+    host.querySelector('.ipp-workspace')?.setAttribute('aria-busy', String(Boolean(busy)));
+    const empty = host.querySelector('[data-ipp-empty]'); empty.hidden = Boolean(source && ready); empty.textContent = busy === 'loading' ? tr('loading') : source && !ready ? tr('loadingEditor') : tr('empty');
+    const sourceBox = host.querySelector('[data-ipp-source]'); sourceBox.innerHTML = source ? `<strong title="${esc(source.name || source.id)}">${esc(source.name || source.id)}</strong><small>${esc(tr('sourceDimensions', source))}</small><small class="ipp-preserved">${esc(tr('originalPreserved'))}</small>` : '';
+    const hdrSourceNote = host.querySelector('[data-ipp-hdr-source-note]');
+    hdrSourceNote.hidden = !source?.sdrFromHdr;
+    hdrSourceNote.textContent = source?.sdrFromHdr ? tr(outputFormat === 'hdr-avif' ? 'hdrSourceReexport' : 'hdrSourceSdrSave') : '';
+    const select = host.querySelector('[data-ipp-lut]');
+    const options = [{ id: '', name: tr('lutNone') }, ...luts];
+    if (lutId && !selectedLut()) options.push({ id: lutId, name: lutId });
+    const optionHTML = options.map(row => `<option value="${esc(row.id)}" ${row.id === lutId ? 'selected' : ''}>${esc(row.title || row.name || row.id)}</option>`).join('');
+    if (select.innerHTML !== optionHTML) select.innerHTML = optionHTML;
+    select.disabled = Boolean(busy); select.value = lutId;
+    const strength = host.querySelector('[data-ipp-strength]'); strength.value = String(Math.round(lutStrength * 100)); strength.disabled = Boolean(busy || !lutId);
+    host.querySelector('[data-ipp-strength-value]').textContent = Math.round(lutStrength * 100) + '%';
+    host.querySelector('[data-ipp-lut-file]').disabled = Boolean(busy);
+    host.querySelector('[data-ipp-action="preview"]').disabled = Boolean(busy || !source || !ready || !lutId);
+    host.querySelector('[data-ipp-action="save"]').disabled = Boolean(busy || !source || !ready || outputFormat === 'hdr-avif' && (hdrChecking || !hdrReady()));
+    host.querySelector('[data-ipp-action="save"]').textContent = tr(outputFormat === 'hdr-avif' ? busy === 'saving' ? 'hdrSaving' : 'hdrSave' : busy === 'saving' ? 'saving' : 'save');
+    host.querySelector('[data-ipp-action="back"]').disabled = Boolean(busy);
+    const message = host.querySelector('[data-ipp-error]'); message.hidden = !error; message.textContent = error;
+    host.querySelector('[data-ipp-status]').textContent = busy ? tr({ loading: 'loading', saving: 'saving', preview: 'previewing', import: 'importing' }[busy] || 'loadingEditor') : '';
+    host.querySelector('[data-ipp-preview]').hidden = !previewVisible;
+    const previewImage = host.querySelector('[data-ipp-preview-image]'); if (preview && previewImage.getAttribute('src') !== preview.dataUrl) previewImage.src = preview.dataUrl;
+    host.querySelector('[data-ipp-stale]').hidden = !previewStale;
+    const format = host.querySelector('[data-ipp-output]'); format.value = outputFormat; format.disabled = Boolean(busy);
+    host.querySelector('[data-ipp-hdr]').hidden = outputFormat !== 'hdr-avif';
+    const nits = host.querySelector('[data-ipp-nits]');
+    if (nits !== host.ownerDocument.activeElement) nits.value = String(targetNits);
+    nits.disabled = Boolean(busy);
+    const background = host.querySelector('[data-ipp-hdr-background]'); background.value = hdrBackground; background.disabled = Boolean(busy);
+    const capability = hdrCapabilities?.environmentId === environmentId() ? hdrCapabilities : null;
+    host.querySelector('[data-ipp-hdr-status]').textContent = hdrChecking ? tr('hdrChecking') : hdrReady() ? tr('hdrReady') : capability?.reason || tr(environmentId() ? 'hdrUnavailable' : 'hdrEnvironment');
+    host.querySelector('[data-ipp-action="hdr-refresh"]').disabled = Boolean(busy || hdrChecking);
+    const result = host.querySelector('[data-ipp-result]'); result.hidden = !saved;
+    decorateViewControls();
+    if (saved && result.dataset.assetId !== saved.assetId) {
+      result.dataset.assetId = saved.assetId;
+      const isHdr = saved.format === 'avif' || saved.postprocessing?.hdr || saved.previewUrl;
+      const image = assetUrl(saved.previewUrl) || (isHdr ? '' : assetUrl(saved.url)) || `/api/gallery/images/${encodeURIComponent(saved.assetId)}/thumbnail`;
+      result.innerHTML = `<h3>${esc(tr('saved'))}</h3><img class="ipp-result-image" src="${esc(image)}" alt="${esc(tr(isHdr ? 'hdrPreview' : 'saved'))}">${isHdr ? `<p>${esc(tr('hdrPreviewHelp'))}</p>` : ''}<p class="ipp-saved-message">${esc(tr('savedReopenHelp'))}</p><div class="ipp-result-actions"><button type="button" class="button" data-ipp-action="asset">${esc(tr('openAsset'))}</button><button type="button" class="button" data-ipp-action="reopen">${esc(tr('editSaved'))}</button></div>`;
+    }
+  }
+  function changed() { dirty = true; previewStale = Boolean(preview); previewVersion++; error = ''; paint(); notify(); }
+  async function checkHdrCapabilities() {
+    const own = epoch, revision = ++hdrRevision, id = environmentId();
+    hdrCapabilities = null;
+    if (!id) { hdrChecking = false; hdrCapabilities = { environmentId: '', available: false, reason: tr('hdrEnvironment') }; paint(); return false; }
+    hdrChecking = true; paint();
+    try {
+      const result = await request('/hdr-capabilities?environmentId=' + encodeURIComponent(id));
+      if (!current(own) || revision !== hdrRevision || id !== environmentId()) return false;
+      hdrCapabilities = { environmentId: id, available: result.available === true, reason: text(result.reason, 2000) };
+      return hdrCapabilities.available;
+    } catch (problem) {
+      if (current(own) && revision === hdrRevision && id === environmentId()) hdrCapabilities = { environmentId: id, available: false, reason: problem.message || tr('hdrUnavailable') };
+      return false;
+    } finally { if (current(own) && revision === hdrRevision) { hdrChecking = false; paint(); } }
+  }
+  function setExecutionEnvironment(value) {
+    const before = environmentId();
+    executionEnvironment = value && typeof value === 'object' ? { environmentId: text(value.environmentId), executionBinding: value.executionBinding } : typeof value === 'string' ? value : null;
+    if (environmentId() !== before || hdrCapabilities && hdrCapabilities.environmentId !== environmentId()) { hdrRevision++; hdrCapabilities = null; hdrChecking = false; }
+    paint();
+    return outputFormat === 'hdr-avif' && host ? checkHdrCapabilities() : Promise.resolve(true);
+  }
+  function clearDeferredEditor() {
+    deferredEditor?.observer.disconnect(); deferredEditor = null;
+  }
+  function editorIsVisible() {
+    const bounds = host?.querySelector('[data-ipp-editor]')?.getBoundingClientRect();
+    return Boolean(bounds && bounds.width > 0 && bounds.height > 0);
+  }
+  function deferEditorUntilVisible(own, revision) {
+    clearDeferredEditor();
+    const element = host?.querySelector('[data-ipp-editor]');
+    const Observer = host?.ownerDocument.defaultView?.ResizeObserver || globalThis.ResizeObserver;
+    if (!element || !Observer) return false;
+    const deferred = { observer: null };
+    deferred.observer = new Observer(() => {
+      if (deferredEditor !== deferred || !sourceCurrent(own, revision)) return;
+      if (!editorIsVisible()) return;
+      clearDeferredEditor(); busy = 'loading'; paint(); notify();
+      void startEditor(own, revision).finally(() => {
+        if (sourceCurrent(own, revision)) { busy = ''; paint(); notify(); }
+      });
+    });
+    deferredEditor = deferred;
+    deferred.observer.observe(element);
+    return true;
+  }
+  async function startEditor(own = epoch, revision = sourceRevision) {
+    if (!source || !sourceCurrent(own, revision)) return;
+    clearDeferredEditor();
+    toolbarObserver?.disconnect(); toolbarObserver=null; viewPan.dispose(); viewport.dispose(); editor?.terminate?.(); editor=null;
+    ready = false; paint();
+    // Retained basic drafts can belong to a saved Create/AI work. Their source
+    // and instructions are valid without starting a zero-size vendor canvas.
+    if (!editorIsVisible()) return deferEditorUntilVisible(own, revision);
+    try {
+      const Constructor = await loadEditor(); if (!sourceCurrent(own, revision)) return;
+      if (!editorIsVisible()) return deferEditorUntilVisible(own, revision);
+      const translations = { ...(getLocale() === 'ko' ? filerobotKoreanMessages : {}), adjustTab:tr('adjust'),finetuneTab:tr('finetune'),filtersTab:tr('filters'),resize:tr('resize'),resizeTab:tr('resize') };
+      editor = new Constructor(host.querySelector('[data-ipp-editor]'), {
+        source: source.url, loadableDesignState: designState || undefined,
+        useBackendTranslations: false, useCloudimage: false, noCrossOrigin: true,
+        defaultSavedImageType: 'png', defaultSavedImageName: 'AWIW-image', savingPixelRatio: 1,
+        removeSaveButton: true, showBackButton: false, avoidChangesNotSavedAlertOnLeave: true,
+        tabsIds: ['Adjust', 'Finetune', 'Filters', 'Resize'], defaultTabId: 'Finetune', defaultToolId: 'Brightness',
+        observePluginContainerSize: true, awiwCropZoom: true, theme: editorTheme(host), language: getLocale(), translations,
+        onModify: state => { if(!sourceCurrent(own,revision))return;const authored=viewport.observeDesignState(state);if (ready && authored && (dirty || state?.haveNotSavedChanges !== false)) changed(); },
+        onSave: () => {},
+      });
+      editor.render();
+      viewPan.mount();
+      const Observer=host.ownerDocument.defaultView?.MutationObserver;
+      if(Observer){toolbarObserver=new Observer(decorateViewControls);toolbarObserver.observe(host.querySelector('[data-ipp-editor]'),{childList:true,subtree:true});}
+      const initialized=await viewport.start(designState,{sourceUrl:source.url});
+      if(!sourceCurrent(own,revision))return;
+      if(!initialized)throw new Error(tr('imageNotReady'));
+      ready = true; paint(); return true;
+    } catch (problem) { if (sourceCurrent(own, revision)) { ready = false; error = problem.message || tr('editorError'); paint(); } return false; }
+  }
+  async function loadLuts(own = epoch) {
+    try { const result = await request('/luts'); if (current(own)) { luts = Array.isArray(result.items) ? result.items : []; paint(); } } catch { /* A source can still be edited without an imported LUT. */ }
+  }
+  async function open({ request: selection, assetId, dataUrl, imageDataUrl: imageData, name } = {}) {
+    selection ||= { assetId, dataUrl: dataUrl || imageData, name };
+    if (!host || busy) return false;
+    const own = epoch, revision = ++sourceRevision;
+    clearDeferredEditor();
+    busy = 'loading'; error = ''; paint(); notify();
+    try {
+      const result = await request('/sources', selection.assetId ? { assetId: selection.assetId } : { dataUrl: selection.dataUrl || selection.imageDataUrl, name: selection.name });
+      if (!sourceCurrent(own, revision)) return false;
+      const next = sourceRecord(result.source || result); if (!next) throw new Error(tr('sourceError'));
+      source = next; designState = null; lutId = ''; lutStrength = 1; outputFormat = 'png'; targetNits = 650; hdrBackground = '#ffffff'; preview = null; previewVisible = false; previewStale = false; dirty = false; saved = null;
+      const started = await startEditor(own, revision); return sourceCurrent(own, revision) && Boolean(started);
+    } catch (problem) { if (sourceCurrent(own, revision)) { error = problem.message || tr('sourceError'); paint(); } return false; }
+    finally { if (sourceCurrent(own, revision)) { busy = ''; paint(); notify(); } }
+  }
+  async function process(action) {
+    if (!host || busy || !source) return false;
+    const hdrSave = action === 'save' && outputFormat === 'hdr-avif';
+    if (hdrSave && (hdrChecking || !hdrReady())) { error = hdrCapabilities?.reason || tr(environmentId() ? 'hdrUnavailable' : 'hdrEnvironment'); paint(); return false; }
+    const own = epoch, revision = sourceRevision, version = previewVersion;
+    busy = action === 'save' ? 'saving' : 'preview'; error = ''; paint(); notify();
+    try {
+      const output = captured(); if (!output) throw new Error(tr('imageNotReady'));
+      designState = output.designState;
+      const result = await request(hdrSave ? '/hdr' : '/' + action, { sourceId: source.id, ...output, lutId, lutStrength, ...(hdrSave ? { environmentId: environmentId(), executionBinding: (executionEnvironment ?? getExecutionEnvironment())?.executionBinding, targetNits, hdrBackground } : {}) });
+      if (!sourceCurrent(own, revision)) return false;
+      if (action === 'preview') {
+        if (!imageDataUrl(result.dataUrl)) throw new Error(tr('error'));
+        preview = result; previewVisible = true; previewStale = version !== previewVersion;
+      } else {
+        if (!result.assetId) throw new Error(tr('error'));
+        saved = result; dirty = false; onSaved(result);
+      }
+      return true;
+    } catch (problem) { if (sourceCurrent(own, revision)) error = problem.message || tr('error'); return false; }
+    finally { if (sourceCurrent(own, revision)) { busy = ''; paint(); notify(); } }
+  }
+  async function importLut(file) {
+    if (!file || busy) return;
+    if (!/\.cube$/i.test(file.name) || file.size > 10 * 1024 * 1024) { error = tr('lutError'); paint(); return; }
+    const own = epoch, revision = sourceRevision; busy = 'import'; error = ''; paint();
+    try {
+      const result = await request('/luts', { name: file.name, content: await file.text() });
+      if (!sourceCurrent(own, revision)) return;
+      const row = result.lut || result; if (typeof row.id !== 'string') throw new Error(tr('lutError'));
+      luts = [row, ...luts.filter(item => item.id !== row.id)]; lutId = row.id; changed();
+    } catch (problem) { if (sourceCurrent(own, revision)) error = problem.message || tr('lutError'); }
+    finally { if (sourceCurrent(own, revision)) { busy = ''; paint(); notify(); } }
+  }
+  async function exportImage() {
+    if (!host || busy || !source) throw new Error(tr('imageNotReady'));
+    const own = epoch, revision = sourceRevision;
+    busy = 'preview'; error = ''; paint();
+    try {
+      const output = captured(); if (!output) throw new Error(tr('imageNotReady'));
+      designState = output.designState;
+      if (!lutId || lutStrength === 0) return { dataUrl: output.dataUrl, name: source.name || 'AWIW-image.png' };
+      const result = await request('/preview', { sourceId: source.id, ...output, lutId, lutStrength });
+      if (!sourceCurrent(own, revision)) throw new DOMException('Image editor changed.', 'AbortError');
+      if (!imageDataUrl(result.dataUrl)) throw new Error(tr('error'));
+      return { dataUrl: result.dataUrl, name: source.name || 'AWIW-image.png' };
+    } finally { if (sourceCurrent(own, revision)) { busy = ''; paint(); } }
+  }
+  function unmount() {
+    if (editor && ready) exportState();
+    sourceRevision++; epoch++; hdrRevision++; hdrChecking = false; controller?.abort(); controller = null;
+    clearDeferredEditor();toolbarObserver?.disconnect();toolbarObserver=null;viewPan.dispose();viewport.dispose();editor?.terminate?.(); editor = null; ready = false; host = null; busy = '';
+  }
+  function mount(element) {
+    unmount(); host = element; controller = new AbortController(); host.innerHTML = shell();
+    const signal = controller.signal;
+    host.addEventListener('click',event=>{
+      const button=event.target.closest('.FIE_topbar-zoom-in-btn,.FIE_topbar-zoom-out-btn');
+      if(!button)return;
+      event.preventDefault();event.stopImmediatePropagation();
+      if(!busy&&viewState.canZoom)viewport.zoomBy(button.matches('.FIE_topbar-zoom-in-btn')?1.1:1/1.1);
+    },{capture:true,signal});
+    host.addEventListener('click', event => {
+      const action = event.target.closest('[data-ipp-action]')?.dataset.ippAction;
+      if (action === 'back' && !busy) onBack();
+      if (action === 'preview') void process('preview');
+      if (action === 'save') void process('save');
+      if (action === 'editing') { previewVisible = false; paint(); }
+      if (action === 'asset' && saved) navigate('assets', 'images?asset=' + encodeURIComponent(saved.assetId));
+      if (action === 'reopen' && saved && !busy) void open({ request: { assetId: saved.assetId } });
+      if (action === 'hdr-refresh' && !busy) void checkHdrCapabilities();
+      if(action==='fit'&&!busy)viewport.fit();
+      if(action==='actual'&&!busy)viewport.actualSize();
+      if(action==='pan'&&!busy)viewPan.toggle();
+    }, { signal });
+    host.addEventListener('change', event => {
+      if (event.target.matches('[data-ipp-lut]')) { lutId = event.target.value; changed(); }
+      if (event.target.matches('[data-ipp-lut-file]')) { const file = event.target.files?.[0]; event.target.value = ''; void importLut(file); }
+      if (event.target.matches('[data-ipp-output]')) { outputFormat = event.target.value === 'hdr-avif' ? 'hdr-avif' : 'png'; changed(); if (outputFormat === 'hdr-avif') void checkHdrCapabilities(); }
+      if (event.target.matches('[data-ipp-nits]')) { const value = Number(event.target.value); targetNits = Number.isFinite(value) ? Math.round(Math.max(100, Math.min(2000, value))) : 650; changed(); event.target.value = String(targetNits); }
+      if (event.target.matches('[data-ipp-hdr-background]')) { hdrBackground = /^#[a-fA-F0-9]{6}$/.test(event.target.value) ? event.target.value.toLowerCase() : '#ffffff'; changed(); }
+    }, { signal });
+    host.addEventListener('input', event => { if (event.target.matches('[data-ipp-strength]')) { lutStrength = Number(event.target.value) / 100; changed(); } }, { signal });
+    paint(); void loadLuts(); if (source) void startEditor(); if (outputFormat === 'hdr-avif') void checkHdrCapabilities();
+    return this;
+  }
+  async function restoreState(value) {
+    const state = restoreImagePostprocessingDraft(value);
+    const revision = ++sourceRevision;clearDeferredEditor();toolbarObserver?.disconnect();viewPan.dispose();viewport.dispose();editor?.terminate?.(); editor = null; ready = false; busy = '';
+    ({ source, designState, lutId, lutStrength, outputFormat, targetNits, hdrBackground, dirty } = state);
+    preview = null; previewVisible = false; previewStale = false; saved = null; error = '';
+    if (!host) return Boolean(source);
+    const own = epoch;
+    if (!source) { ready = false; paint(); notify(); return false; }
+    busy = 'loading'; paint();
+    try {
+      const result = await request('/sources/' + encodeURIComponent(source.id));
+      if (!sourceCurrent(own, revision)) return false;
+      const validated = sourceRecord(result.source || result); if (!validated) throw new Error(tr('draftMissing'));
+      source = validated; if (designState) designState.imgSrc = source.url;
+      const started = await startEditor(own, revision); if (sourceCurrent(own, revision) && outputFormat === 'hdr-avif') void checkHdrCapabilities(); return sourceCurrent(own, revision) && Boolean(started);
+    } catch (problem) { if (sourceCurrent(own, revision)) { ready = false; error = problem.message || tr('draftMissing'); } return false; }
+    finally { if (sourceCurrent(own, revision)) { busy = ''; paint(); notify(); } }
+  }
+  return { mount, unmount, open, exportState, exportImage, restoreState, restoreDraft: restoreState, getSessionState, save: () => process('save'), preview: () => process('preview'), setExecutionEnvironment };
+}

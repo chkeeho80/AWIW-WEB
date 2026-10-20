@@ -50,6 +50,14 @@
 .cm-current-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
 .cm-current-heading h3{font-size:14px}
 .cm-current-operation>.cm-job:last-child{border-bottom:0;padding-bottom:0}
+.cm-update-progress{display:grid;gap:9px;padding:12px 0;font-size:12px}
+.cm-update-progress-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 14px}
+.cm-job-elapsed{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cm-job-connection{margin:0 0 10px;color:var(--warning,var(--muted));font-size:12px;line-height:1.6}
+.cm-update-progress progress{display:block;width:100%;height:8px;accent-color:var(--accent)}
+.cm-manager[data-cm-leaf="updates"] .cm-jobs-host{flex-shrink:0;max-height:44%}
+.cm-manager[data-cm-leaf="updates"] .cm-job-log pre,.cm-review [data-cm-review-jobs] .cm-job-log pre{max-height:150px}
+.cm-review [data-cm-review-jobs]:not(:empty){margin-bottom:16px}
 .cm-recoverable{border-top:1px solid var(--line);padding-top:14px;font-size:13px}
 .cm-recoverable>summary{font-weight:600;cursor:pointer}
 .cm-recoverable-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}

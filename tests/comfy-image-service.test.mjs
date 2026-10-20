@@ -145,6 +145,27 @@ test('Image prepare and generate use complete manual files when the recommended 
   assert.deepEqual(restored.graph.extra.awiw_composer.components.map(component => component.name), Object.values(selections));
 });
 
+test('MCP image adapter reuses the native single-image recipe and durable job instead of accepting graphs', async t => {
+  const f = await fixture(t), requestId = '019a021b-65db-7000-8000-333333333333';
+  const { output: _output, ...mcpSettings } = settings();
+  const body = { requestId, name: 'MCP integration image', settings: mcpSettings };
+  const first = (await f.call('/mcp-image/generate', body)).data;
+  assert.equal(first.status, 'queued'); assert.equal(first.reused, false); assert.equal(first.promptId, 'image-1');
+  assert.equal(f.posted.length, 1);
+  const latent = Object.values(f.posted[0].prompt).find(node => node.class_type === 'Anythingwhatiwant_EmptyLatentStudio');
+  assert.equal(latent.inputs.batch_size, 1);
+  const archive = Object.values(f.posted[0].prompt).find(node => node.class_type === 'Anythingwhatiwant_GenerationArchive');
+  assert.match(archive.inputs.filename_prefix, /^MCP Images\//);
+  assert.doesNotMatch(JSON.stringify(first), /class_type|filename_prefix|raw graph/);
+  f.finish();
+  const completed = (await f.call('/mcp-image/jobs/' + requestId)).data;
+  assert.equal(completed.status, 'complete'); assert.equal(completed.outputs[0].filename, 'result.png');
+  await f.restart();
+  const repeated = (await f.call('/mcp-image/generate', body)).data;
+  assert.equal(repeated.reused, true); assert.equal(repeated.promptId, 'image-1'); assert.equal(f.posted.length, 1);
+  await assert.rejects(f.call('/mcp-image/generate', { ...body, workflow: {} }), { statusCode: 400 });
+});
+
 test('manual selection is revalidated against the current slot catalog and native incompatibility never retries a default', async t => {
   const f = await fixture(t), selections = installManualBundle(f), { clipName2, ...single } = selections;
   const input = { recipeId: 'krea2-turbo', prompt: 'A calm robot', ...single };
@@ -160,14 +181,14 @@ test('manual selection is revalidated against the current slot catalog and nativ
   assert.equal((await f.call('/image/jobs')).data.items.length, 0, 'failed submission has no fabricated successful job');
 });
 
-test('Image catalog and prepare use current schemas, producing a connected editable graph without execution', async t => {
+test('Image catalog and prepare keep a wireless editable graph with exact executable inputs without submitting', async t => {
   const f = await fixture(t), catalog = (await f.call('/image/catalog')).data;
   assert.equal(catalog.environment.connection, 'connected');
   assert.ok(catalog.recipes.find(recipe => recipe.id === 'sdxl-checkpoint').available);
   assert.deepEqual(catalog.options.loras, ['watercolor.safetensors']);
   const prepared = (await f.call('/image/prepare', { settings: settings() })).data;
   assert.equal(Object.values(prepared.prompt).find(node => node.class_type === 'Anythingwhatiwant_SamplerStudio').inputs.preview_enabled, true, 'The image sampler requests native previews when the launch policy enables them');
-  assert.ok(prepared.graph.links.length > 0); assert.equal(f.posted.length, 0);
+  assert.deepEqual(prepared.graph.links, []); assert.equal(f.posted.length, 0);
   const translated = normalizeWorkflow(prepared.graph, f.schemas).prompt;
   for (const [id, node] of Object.entries(prepared.prompt)) assert.deepEqual(translated[id].inputs, node.inputs, `${id} editable graph keeps the executed values`);
   assert.deepEqual(prepared.prompt['5'].inputs.model, ['2', 0]);
@@ -183,7 +204,10 @@ test('Image generation snapshots settings and graph, ignores injected prompts an
   const result = await f.call('/image/generate', { settings: input, prompt: { evil: { class_type: 'NotAllowed', inputs: {} } } });
   assert.equal(result.status, 202); assert.equal(result.data.prompt_id, 'image-1');
   assert.ok(f.posted[0].client_id); assert.equal(f.posted[0].prompt.evil, undefined);
-  assert.ok(f.posted[0].extra_data.extra_pnginfo.workflow.links.length > 0);
+  const archivedGraph=f.posted[0].extra_data.extra_pnginfo.workflow;
+  assert.deepEqual(archivedGraph.links,[]);
+  assert.deepEqual(normalizeWorkflow(archivedGraph,f.schemas).prompt,f.posted[0].prompt,
+    'the actual saved PNG workflow keeps wireless authoring and reproduces every submitted input');
   input.prompt = 'mutated'; input.generation.seed = 999;
   const job = (await f.call('/image/jobs/image-1')).data;
   assert.equal(job.settings.prompt, 'A quiet forest 한글'); assert.equal(job.settings.generation.seed, 42);

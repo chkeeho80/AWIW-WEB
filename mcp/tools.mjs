@@ -23,6 +23,15 @@ import { createUpdatesTools } from './updates-tools.mjs';
 import { createSourceSyncTools } from './source-sync-tools.mjs';
 import { createComfyManagementTools } from './comfy-management-tools.mjs';
 import { createComfyMaintenanceTools } from './comfy-maintenance-tools.mjs';
+import { createImageTools } from './image-tools.mjs';
+import { IMAGE_CREATE_PROFILE } from './profiles.mjs';
+import { PARTNER_PROFILE, APP_CAPABILITY, normalizeMcpCapabilities, expandMcpCapabilities } from './capabilities.mjs';
+import { MCP_SCOPE_NAMES } from './scopes.mjs';
+import { createAppTools } from './app-tools.mjs';
+import { createAssetTools } from './asset-tools.mjs';
+import { createComposerTools } from './composer-tools.mjs';
+import { createMediaResultTools } from './media-results.mjs';
+import { createCivitaiMediaResultTools } from './civitai-media-results.mjs';
 import { createHttpTool, identifier as id, pageOffset as offset, pageLimit as limit,
   environmentFields as env, environmentRoute as route, selectedFields as fields, readonlyHints as readonly } from './tool-support.mjs';
 
@@ -31,15 +40,20 @@ const shortText = z.string().max(200);
 
 // Read operations remain available by default. Each mutation family requires an
 // explicit startup scope. Process control is limited to the named runtime tools.
-export function createAwiwTools(http, { allowWorkflowWrite = false, allowExecution = false, allowTaskControl = false, allowRuntimeControl = false, allowSettingsWrite = false, allowModelDownloads = false, allowCivitaiDownloads = false, allowCurateWrite = false, allowStudioWrite = false, allowStudioSubmit = false, allowUpdatesRefresh = false, allowSourceSync = false, allowComfyUpdateCheck = false, allowComfyMaintenance = false, allowLauncherPresets = false, allowComfyEnvironments = false, allowComfyNodePack = false, allowConsoleRecords = false, allowComfyDiagnostics = false, allowStudioRefresh = false, allowCurateQueries = false } = {}) {
+export function createAwiwTools(http, options = {}) {
+  const { profile, capabilities } = options;
+  const app = profile === PARTNER_PROFILE && normalizeMcpCapabilities(capabilities).includes(APP_CAPABILITY);
+  const { allowWorkflowWrite = false, allowExecution = false, allowTaskControl = false, allowRuntimeControl = false, allowSettingsWrite = false, allowModelDownloads = false, allowCivitaiDownloads = false, allowCurateWrite = false, allowStudioWrite = false, allowStudioSubmit = false, allowUpdatesRefresh = false, allowSourceSync = false, allowComfyUpdateCheck = false, allowComfyMaintenance = false, allowLauncherPresets = false, allowComfyEnvironments = false, allowComfyNodePack = false, allowConsoleRecords = false, allowComfyDiagnostics = false, allowStudioRefresh = false, allowCurateQueries = false } = app
+    ? { ...options, ...Object.fromEntries(MCP_SCOPE_NAMES.map(name => [name, true])) } : options;
+  const selectedCapabilities = profile === PARTNER_PROFILE ? expandMcpCapabilities(capabilities) : [];
   const tool = (name, title, description, shape, call, projection, live = false) => createHttpTool(http, {
     name, title, description, inputSchema: z.strictObject(shape), request: call, project: projection,
     annotations: { ...readonly, openWorldHint: live },
   });
   return [
-    tool('environments_list', 'Comfy environments', 'List registered Comfy environments and last observed connection state. Does not connect, launch or disclose credentials/installation paths.',
+    tool('environments_list', 'ComfyUI environments', 'List registered ComfyUI environments and last observed connection state. Does not connect, launch or disclose credentials/installation paths.',
       { offset, limit }, input => ({ path: '/api/comfy/environments' }), pageEnvironments),
-    tool('runtime_read', 'Comfy runtime status and sessions', 'Read the current AWIW-owned runtime status and bounded launch history with session IDs for runtime_log_read. No launch, restart, raw command or log body. Ready requires readyAt; starting/starting-slow is not Ready.',
+    tool('runtime_read', 'ComfyUI runtime status and sessions', 'Read the current AWIW-owned ComfyUI runtime status and bounded launch history with session IDs for runtime_log_read. No launch, restart, raw command or log body. Ready requires readyAt; starting/starting-slow is not Ready.',
       { ...env, runId: id.optional() }, input => ({ path: `${route(input)}/runtime`, query: { view: 'summary', ...fields(input, ['runId']) } }), runtimeSummary),
     tool('resources_read', 'PC resources', 'Read current CPU, RAM and GPU memory through the existing cached PC sampler. Does not release models or reset memory.',
       {}, () => ({ path: '/api/comfy/system/resources' }), resourceSummary),
@@ -88,5 +102,11 @@ export function createAwiwTools(http, { allowWorkflowWrite = false, allowExecuti
     ...createStudioEditingTools(http, { allowStudioWrite, allowStudioRefresh }),
     ...createUpdatesTools(http, { allowUpdatesRefresh }),
     ...createSourceSyncTools(http, { allowSourceSync }),
+    ...(profile === IMAGE_CREATE_PROFILE || selectedCapabilities.includes('image-create') ? createImageTools(http) : []),
+    ...(profile === PARTNER_PROFILE && selectedCapabilities.some(id => ['assets-read', 'assets-content'].includes(id)) ? createAssetTools(http) : []),
+    ...(profile === PARTNER_PROFILE && selectedCapabilities.some(id => ['image-edit', 'video-create', 'music-create', 'voice-use'].includes(id)) ? createComposerTools(http) : []),
+    ...(app ? createAppTools(http) : []),
+    ...(app ? createMediaResultTools(http) : []),
+    ...(app ? createCivitaiMediaResultTools(http) : []),
   ];
 }

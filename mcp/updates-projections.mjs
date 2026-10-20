@@ -1,5 +1,5 @@
 const fail = () => { throw Object.assign(new Error('The Updates summary is unsupported.'), { statusCode: 502 }); };
-const sources = ['changelog', 'announcement', 'justmaier'];
+const sources = ['changelog', 'announcement', 'justmaier', 'civitaiofficial'];
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const date = value => value === null || typeof value === 'string' && Number.isFinite(Date.parse(value))
   && new Date(value).toISOString() === value;
@@ -49,9 +49,9 @@ export function updatesPage(value, input = {}) {
   if (new Set(items.map(row => row.source + ':' + row.id)).size !== items.length
     || source !== 'all' && items.some(row => row.source !== source)) fail();
   for (const key of sources) { if (!count(value.counts?.[key]) || value.counts[key] > 120) fail(); counts[key] = value.counts[key]; }
-  if (counts.announcement + counts.justmaier > 120 || value.total > Object.values(counts).reduce((a, b) => a + b, 0)) fail();
+  if (counts.announcement + counts.justmaier + counts.civitaiofficial > 120 || value.total > Object.values(counts).reduce((a, b) => a + b, 0)) fail();
   const feeds = [feed(value.sources[0], 'changelog'), feed(value.sources[1], 'articles')];
-  if (feeds[0].count !== counts.changelog || feeds[1].count !== counts.announcement + counts.justmaier) fail();
+  if (feeds[0].count !== counts.changelog || feeds[1].count !== counts.announcement + counts.justmaier + counts.civitaiofficial) fail();
   const raw = value.facets;
   if (!Array.isArray(raw?.types) || raw.types.length > 64 || raw.types.some(type => !label(type, 192))
     || !Array.isArray(raw.tags) || raw.tags.length > 128 || raw.tags.some(tag => !label(tag, 128))

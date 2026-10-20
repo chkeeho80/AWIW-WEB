@@ -1,5 +1,6 @@
 import {bindComposerSplitters} from './composer-regions.js';
 import {getLocale} from './i18n.js';
+import {subscribePanelSizeReset} from './panel-size-preferences.js';
 
 const regions=['visual','details','related'];
 const label=(en,ko)=>getLocale()==='ko'?ko:en;
@@ -8,7 +9,16 @@ const variables={visual:'--asset-detail-visual-width',related:'--asset-detail-re
 /** Shared detail boundaries keep media, editing fields and scroll positions alive. */
 export function createAssetDetailRegions({getRoot,storage}={}){
   const states=new Map();
-  let current=null,binder=null,removeListeners=[];
+  let current=null,binder=null,removeListeners=[],resetView=null,unsubscribeSizeReset=null;
+  function subscribeSizeReset(view){
+    if(!view||view===resetView)return;
+    unsubscribeSizeReset?.();resetView=view;
+    // Keep this subscription across type switches and temporary unbinding: the
+    // controller retains widths for types that do not currently have a binder.
+    unsubscribeSizeReset=subscribePanelSizeReset(view,()=>{
+      for(const state of states.values())state.widths={};
+    });
+  }
   function unbind(){
     binder?.dispose();binder=null;
     removeListeners.forEach(remove=>remove());removeListeners=[];current=null;
@@ -27,7 +37,7 @@ export function createAssetDetailRegions({getRoot,storage}={}){
         if(pane.open===collapsed)pane.open=!collapsed;
       }else{
         for(const child of pane.children)child.hidden=child.classList.contains('asset-detail-closed')?!collapsed:collapsed;
-        pane.tabIndex=collapsed?-1:name==='details'?0:-1;
+        pane.tabIndex=-1;
       }
     }
     const visible=regions.filter(name=>!state.collapsed[name]);
@@ -51,10 +61,17 @@ export function createAssetDetailRegions({getRoot,storage}={}){
     const {state,panes}=current;
     if(!state.collapsed[name]&&regions.filter(region=>!state.collapsed[region]).length===1)return;
     state.collapsed[name]=!state.collapsed[name];apply();store(state);
-    if(!state.collapsed[name])(name==='related'?panes[name].querySelector('summary'):panes[name]).focus?.({preventScroll:true});
+    if(!state.collapsed[name]){
+      const target=name==='related'?panes[name].querySelector('summary'):panes[name].querySelector(name==='details'?'.asset-detail-content-body':'.asset-detail-visual-body');
+      (target||panes[name]).focus?.({preventScroll:true});
+    }else{
+      const target=panes[name].querySelector(name==='related'?'summary':'.asset-detail-closed');
+      target?.focus?.({preventScroll:true});
+    }
   }
   function sync(){
-    const detail=getRoot?.()?.querySelector?.('[data-asset-detail]');
+    const root=getRoot?.(),detail=root?.querySelector?.('[data-asset-detail]');
+    subscribeSizeReset(detail?.ownerDocument?.defaultView||root?.ownerDocument?.defaultView||root?.defaultView);
     if(detail?.nodeType!==1){if(current)unbind();return;}
     const grid=detail.querySelector('.asset-detail-grid');
     if(!grid)return;
@@ -102,5 +119,5 @@ export function createAssetDetailRegions({getRoot,storage}={}){
     )});
     apply();
   }
-  return {sync,dispose(){unbind();states.clear();}};
+  return {sync,dispose(){unbind();unsubscribeSizeReset?.();unsubscribeSizeReset=null;resetView=null;states.clear();}};
 }

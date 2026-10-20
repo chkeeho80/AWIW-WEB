@@ -27,6 +27,20 @@ test('almost full VRAM and reusable torch memory never block same-model reuse', 
   assert.deepEqual(codes(result), ['vram_pressure']); assert.equal(result.hardware.gpu.torchReusableBytes, 5 * GIB);
 });
 
+test('FLUX.3 resource guidance names its actual reference workflow without inheriting Union weights or limits', () => {
+  const result = assessImageEditResources({ ...fixture({ argv: ['main.py', '--gpu-only'] }), engine: 'flux3-reference-edit' });
+  assert.equal(result.canGenerate, true);
+  assert.equal(result.engine, 'flux3-reference-edit');
+  assert.equal(result.guidance.controlBranchApproxBytes, 0);
+  assert.equal(result.guidance.samplingMegapixels, 1);
+  assert.equal(result.guidance.officialMinimumVramGiB, null);
+  assert.equal(result.guidance.officialMinimumRamGiB, null);
+  assert.match(result.guidance.sourceUrl, /image_flux3_klein_distilled_image_edit/);
+  assert.ok(!codes(result).includes('union_offload_disabled'));
+  const pressure = assessImageEditResources({ ...fixture({ ramFree: GIB }), engine: 'flux3-reference-edit' });
+  assert.equal(pressure.canGenerate, false, 'Live host pressure still uses the existing common policy');
+});
+
 test('fresh RAM danger blocks at 95 percent or less than 2 GiB free, with elevation at 85 percent', () => {
   let result = assessImageEditResources(fixture({ ramFree: 3 * GIB }));
   assert.equal(result.canGenerate, false); assert.equal(result.status, 'blocked'); assert.ok(codes(result).includes('ram_pressure_high'));

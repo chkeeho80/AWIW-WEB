@@ -2,13 +2,13 @@ import fs from 'node:fs';
 
 const contract = JSON.parse(fs.readFileSync(new URL('../../resources/awiw-comfy-nodes/contracts/awiw_contracts.json', import.meta.url)));
 const dynamic = {
-  preset_id: ['manual', 'builtin:krea2', 'builtin:qwen-image-2.1', 'builtin:flux1-dev', 'builtin:qwen-image', 'builtin:anima-base-v1', 'builtin:z-image-base', 'builtin:z-image-turbo'],
-  checkpoint_name: ['sd15.safetensors', 'sdxl.safetensors'], diffusion_name: ['krea', 'qwen21', 'flux1', 'qwen', 'anima', 'zbase', 'zturbo'].map(name => `${name}.safetensors`),
-  clip_name1: ['krea', 'qwen21', 'flux1', 'qwen', 'anima', 'zbase', 'zturbo'].map(name => `clip-${name}.safetensors`), clip_name2: ['clip-krea.safetensors', 'clip-qwen21.safetensors', 'clip-flux1-second.safetensors'],
-  vae_name: [...['krea', 'qwen21', 'flux1', 'qwen', 'anima', 'zbase', 'zturbo'].map(name => `vae-${name}.safetensors`), 'alternate-vae.safetensors'],
-  weight_dtype: ['default'], clip_type: ['stable_diffusion', 'krea2', 'qwen_image', 'flux', 'lumina2'], clip_device: ['default'],
+  preset_id: ['manual', 'builtin:krea2', 'builtin:qwen-image-2.1', 'builtin:flux1-dev', 'builtin:flux3-image-klein', 'builtin:qwen-image', 'builtin:anima-base-v1', 'builtin:z-image-base', 'builtin:z-image-turbo'],
+  checkpoint_name: ['sd15.safetensors', 'sdxl.safetensors'], diffusion_name: ['krea', 'qwen21', 'flux1', 'flux3', 'qwen', 'anima', 'zbase', 'zturbo'].map(name => `${name}.safetensors`),
+  clip_name1: ['krea', 'qwen21', 'flux1', 'flux3', 'qwen', 'anima', 'zbase', 'zturbo'].map(name => `clip-${name}.safetensors`), clip_name2: ['clip-krea.safetensors', 'clip-qwen21.safetensors', 'clip-flux1-second.safetensors'],
+  vae_name: [...['krea', 'qwen21', 'flux1', 'flux3', 'qwen', 'anima', 'zbase', 'zturbo'].map(name => `vae-${name}.safetensors`), 'alternate-vae.safetensors'],
+  weight_dtype: ['default'], clip_type: ['stable_diffusion', 'krea2', 'qwen_image', 'flux', 'flux3', 'lumina2'], clip_device: ['default'],
   secondary_diffusion_name: ['', 'krea.safetensors'], lora_name: ['__awiw_no_lora_selected__', 'watercolor.safetensors'],
-  preset: ['builtin:comfy-default', 'builtin:comfyui-official-sd15', 'builtin:comfyui-official-krea2-turbo', 'builtin:comfyui-official-qwen-image-2.1', 'builtin:comfyui-official-flux1-dev'],
+  preset: ['builtin:comfy-default', 'builtin:comfyui-official-sd15', 'builtin:comfyui-official-krea2-turbo', 'builtin:comfyui-official-qwen-image-2.1', 'builtin:comfyui-official-flux1-dev', 'builtin:comfyui-official-flux3-image-klein'],
   sampler_name: ['euler', 'heun', 'er_sde', 'res_multistep'], scheduler: ['normal', 'simple'],
   core_model: ['seedvr2.safetensors'], core_vae: ['seedvr2-vae.safetensors'],
 };
@@ -49,7 +49,7 @@ export function imageFixtureSchemas({ legacyCombos = false } = {}) {
 
 export function imageFixtureSnapshot() {
   return {
-    profiles: [['krea2', 'krea', 'krea2'], ['qwen-image-2.1', 'qwen21', 'qwen_image'], ['flux1-dev', 'flux1', 'flux'],
+    profiles: [['krea2', 'krea', 'krea2'], ['qwen-image-2.1', 'qwen21', 'qwen_image'], ['flux1-dev', 'flux1', 'flux'], ['flux3-image-klein', 'flux3', 'flux3'],
       ['qwen-image', 'qwen', 'qwen_image'], ['anima-base-v1', 'anima', 'stable_diffusion'],
       ['z-image-base', 'zbase', 'lumina2'], ['z-image-turbo', 'zturbo', 'lumina2']].map(([id, name, clipType]) => ({
       id: `builtin:${id}`, status: 'ready',

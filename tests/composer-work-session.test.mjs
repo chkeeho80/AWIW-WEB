@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setImmediate as tick } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
 import { createComposerWorkSession } from '../src/composer-work-session.js';
-import { renderComposerWorkbar, renderWorkMode } from '../src/composer-workbar.js';
+import { renderComposerWorkbar, paintComposerWorkbar, renderWorkMode } from '../src/composer-workbar.js';
 
 const flush=async()=>{for(let i=0;i<8;i++)await tick();};
 const storage=()=>{const map=new Map();return {getItem:key=>map.get(key)||null,setItem:(key,value)=>map.set(key,value)};};
@@ -57,6 +57,39 @@ test('document tabs and modes have separate accessible roles and escaped names',
   assert.equal(doc.querySelector('[data-work-action=open] img').getAttribute('src'),'/public/icons/folder-open.svg');
   const bar=doc.querySelector('[data-composer-workbar]');assert.deepEqual([...bar.children].map(node=>node.className),['composer-workbar-actions','composer-work-tabs','composer-work-modes','composer-workbar-tools']);
   dom.window.close();
+});
+
+test('work status paints retain each tab, icon, focus and horizontal scroll while updating its actual busy state',async t=>{
+  let busy=false;const ui=await fixture(t,{busy:()=>busy});await ui.click('duplicate');
+  const tabs=ui.root.querySelector('.composer-work-tabs'),before=[...tabs.children],active=tabs.querySelector('[aria-selected=true]'),close=active.parentElement.querySelector('[data-work-action=close]'),icon=close.querySelector('img');
+  tabs.scrollLeft=95;close.focus();
+  for(const next of [true,false,true,false]){
+    busy=next;ui.session.paint();
+    assert.equal(tabs.children.length,before.length);before.forEach((node,index)=>assert.equal(tabs.children[index],node,'Changing readiness does not detach document tabs'));
+    assert.equal(ui.root.querySelector(`[data-work-action=close][data-work-id="${close.dataset.workId}"]`),close);
+    assert.equal(close.querySelector('img'),icon);assert.equal(close.disabled,next);
+    assert.equal(ui.root.ownerDocument.activeElement,close);assert.equal(tabs.scrollLeft,95);
+    assert.equal(active.getAttribute('aria-selected'),'true');
+  }
+  await ui.click('activate',ui.session.getState().openIds[0]);
+  before.forEach((node,index)=>assert.equal(tabs.children[index],node,'Selection updates attributes on the existing keyed tabs'));
+  assert.equal(active.getAttribute('aria-selected'),'false');
+  for(let i=0;i<3;i++)ui.session.paint();
+  before.forEach((node,index)=>assert.equal(tabs.children[index],node));
+});
+
+test('closing an earlier work and reordering retained tabs preserve focused controls and restore focus when their tab closes',()=>{
+  const dom=new JSDOM('<main></main>',{pretendToBeVisual:true}),root=dom.window.document.querySelector('main');
+  try{
+    const tabs=[{id:'a',title:'First'},{id:'b',title:'Second'},{id:'c',title:'Third'}],paint=items=>paintComposerWorkbar(root,renderComposerWorkbar({kind:'image',tabs:items,activeId:'b'}));
+    paint(tabs);const strip=root.querySelector('.composer-work-tabs'),retained=strip.querySelector('[data-work-tab=b]'),focused=retained.querySelector('[data-work-action=close]'),icon=focused.querySelector('img');
+    strip.scrollLeft=83;focused.focus();paint(tabs.slice(1));
+    assert.equal(dom.window.document.activeElement,focused,'Closing an earlier tab retains focus even when the surviving tab moves');assert.equal(strip.children[0],retained);assert.equal(strip.scrollLeft,83);assert.equal(focused.querySelector('img'),icon);
+    paint([tabs[2],{...tabs[1],title:'Second renamed'}]);
+    assert.equal(dom.window.document.activeElement,focused,'Reordering a connected tab does not leave keyboard focus on the page');assert.equal(strip.children[1],retained);assert.equal(strip.scrollLeft,83);assert.equal(retained.querySelector('[role=tab]').textContent,'Second renamed');
+    paintComposerWorkbar(root,renderComposerWorkbar({kind:'image',tabs:[tabs[2]],activeId:'c'}));
+    assert.equal(dom.window.document.activeElement,strip.querySelector('[role=tab][aria-selected=true]'),'Closing the focused tab falls back to the selected surviving tab');assert.equal(strip.scrollLeft,83);
+  }finally{dom.window.close();}
 });
 
 test('manual work save announces confirmed success while automatic flushes stay quiet',async t=>{

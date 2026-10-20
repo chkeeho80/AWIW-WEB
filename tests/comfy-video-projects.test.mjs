@@ -4,6 +4,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile, mkdir, symlink, unlink } fro
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { createComfyVideoProjects } from '../backend/comfy-video-projects.mjs';
+import { createHash } from 'node:crypto';
 
 const draft = { recipeId: 'ltx23', prompt: 'A paper boat on a pond', width: 640, height: 384, frames: 49, fps: 24, seed: 3, models: { primary: 'ltx.safetensors' }, output: { embedWorkflow: true } };
 const scene = (id, more = {}) => ({ id, name: id, settings: structuredClone(draft), random: false, selectedCandidateId: null, trimStart: 0, trimEnd: null, ...more });
@@ -63,6 +64,256 @@ async function settled(f, id) {
   }
   throw new Error('Project did not settle.');
 }
+
+test('H3 decoding selection and exact decoder survive save and reopen while earlier takes retain their generation settings', async t => {
+  const f = await fixture(t), lite = { ...structuredClone(draft), recipeId: 'minimax-h3', decodingProfileId: 'lightvae-lite-int8',
+    models: { primary: 'H3/minimax_h3_fl2va_pruned_int8_convrot.safetensors', vae: 'H3/minimax_h3_video_vae_int8_convrot.safetensors',
+      videoDecoder: 'LightVAE/lightvae-lite-h3-decoder-int8-convrot.safetensors' } };
+  let project = (await f.call('', { name: 'Fast reconstruction work', draft: lite, random: false, saveKind: 'manual' })).data;
+  assert.deepEqual(project.scenes[0].settings, lite);
+  lite.models.videoDecoder = 'a later client edit.safetensors';
+  assert.equal((await f.call('/' + project.id)).data.scenes[0].settings.models.videoDecoder, 'LightVAE/lightvae-lite-h3-decoder-int8-convrot.safetensors');
+  await f.call(`/${project.id}/generate`, { revision: project.revision, sceneIds: [project.scenes[0].id] });
+  project = await settled(f, project.id);
+  const generated = structuredClone(project.scenes[0].candidates[0].settings);
+  assert.equal(generated.decodingProfileId, 'lightvae-lite-int8');
+  assert.equal(generated.models.videoDecoder, 'LightVAE/lightvae-lite-h3-decoder-int8-convrot.safetensors');
+  const scenes = structuredClone(project.scenes);
+  scenes[0].settings.decodingProfileId = 'standard'; delete scenes[0].settings.models.videoDecoder;
+  project = (await f.call(`/${project.id}/save`, { revision: project.revision, scenes, saveKind: 'manual' })).data;
+  await f.restart();
+  const reopened = (await f.call('/' + project.id)).data;
+  assert.equal(reopened.scenes[0].settings.decodingProfileId, 'standard');
+  assert.deepEqual(reopened.scenes[0].candidates[0].settings, generated, 'Changing the current work must not rewrite its generated take.');
+  const reused = (await f.call('', { name: 'Reused fast reconstruction result', draft: reopened.scenes[0].candidates[0].settings, random: false })).data;
+  await f.restart();
+  assert.deepEqual((await f.call('/' + reused.id)).data.scenes[0].settings, generated);
+  const legacy = (await f.call('', { draft })).data;
+  assert.deepEqual(legacy.scenes[0].settings, draft, 'Older works without a decoding profile keep their saved settings.');
+  await assert.rejects(f.call('', { draft: { ...draft, decodingProfileId: 'unknown-decoder' } }), { statusCode: 400 });
+});
+
+test('shared saved work metadata lists every owner once and excludes deleted work by default without rewriting files', async t => {
+  const f = await fixture(t);
+  const first = (await f.call('', { name: 'Manual owner one', draft, saveKind: 'manual' })).data;
+  const second = (await f.call('', { name: 'Manual owner two', draft, saveKind: 'manual' }, 'POST', 'other')).data;
+  const removed = (await f.call('', { name: 'Deleted work', draft })).data;
+  await f.call(`/${removed.id}/delete`, { revision: removed.revision });
+  const files = await readdir(f.directory), before = await Promise.all(files.map(file => readFile(join(f.directory, file), 'utf8')));
+  const shared = (await f.service.handle({ method: 'GET', path: '/api/comfy/video/projects' })).data;
+  assert.deepEqual(new Set(shared.items.map(item => item.id)), new Set([first.id, second.id]));
+  assert.deepEqual(new Set(shared.items.map(item => item.environmentId)), new Set(['env', 'other']));
+  assert.ok(shared.items.every(item => item.environmentRegistered && item.saveKind === 'manual'));
+  assert.ok(shared.items.every(item => !('scenes' in item) && !('settings' in item)), 'The shared endpoint returns saved work metadata, not authored content.');
+  assert.deepEqual(shared.items.map(item => item.updatedAt), shared.items.map(item => item.updatedAt).sort().reverse());
+  const all = (await f.service.handle({ method: 'GET', path: '/api/comfy/video/projects', query: new URLSearchParams({ includeDeleted: 'true' }) })).data;
+  assert.equal(all.items.length, 3); assert.ok(all.items.find(item => item.id === removed.id).deletedAt);
+  assert.deepEqual((await f.call()).data.items.map(item => item.id), [first.id]);
+  assert.deepEqual((await f.call('', undefined, 'GET', 'other')).data.items.map(item => item.id), [second.id]);
+  assert.deepEqual(await Promise.all(files.map(file => readFile(join(f.directory, file), 'utf8'))), before);
+  assert.equal(f.submissions.length, 0);
+});
+
+test('saved Video work descriptions project only the first authored scene and cannot mutate its settings or load media',async t=>{
+  const f=await fixture(t),settings={...structuredClone(draft),mode:'image',prompt:'First scene: '+ 'detailed action '.repeat(250),models:{primary:'LTX/ltx-2.3-dev.safetensors',textEncoder:'private-encoder.safetensors'},sourceId:'private-reference'};
+  const project=(await f.call('',{name:'Same title',draft:settings})).data;
+  const listed=(await f.service.listAll()).items.find(item=>item.id===project.id),summary=listed.workSummary;
+  assert.equal(summary.recipeId,'ltx23');assert.equal(summary.mode,'image');assert.equal(summary.prompt,settings.prompt.slice(0,2000));
+  assert.deepEqual(summary.models,{primary:settings.models.primary});assert.equal(summary.width,settings.width);assert.equal(summary.frames,settings.frames);assert.equal(summary.fps,settings.fps);
+  assert.equal(summary.sourceId,undefined);assert.equal(summary.models.textEncoder,undefined);assert.equal(listed.scenes,undefined);
+  summary.prompt='Changed only in caller';summary.models.primary='changed.safetensors';
+  const reopened=(await f.call('/'+project.id)).data;assert.deepEqual(reopened.scenes[0].settings,settings);
+  assert.equal(f.probes.length,0);assert.equal(f.submissions.length,0);assert.equal(f.exports.length,0);
+});
+
+test('shared saved work metadata retains an unregistered owner identity and marks it without losing the work', async t => {
+  const registered = new Set(['env', 'other']);
+  const f = await fixture(t, { getEnvironment(id) { if (!registered.has(id)) throw Object.assign(new Error('Unknown environment'), { statusCode: 404 }); return { id }; } });
+  const project = (await f.call('', { name: 'Saved before unregistering', draft }, 'POST', 'other')).data;
+  registered.delete('other');
+  const result = await f.service.listAll();
+  assert.equal(result.items.length, 1); assert.equal(result.items[0].id, project.id);
+  assert.equal(result.items[0].environmentId, 'other'); assert.equal(result.items[0].environmentRegistered, false);
+  assert.equal((await f.service.list('other')).items[0].id, project.id);
+  await assert.rejects(f.call('/' + project.id), { statusCode: 404 });
+});
+
+test('shared saved work routing is GET-only and never weakens owner-specific operations', async t => {
+  const f = await fixture(t), project = (await f.call('', { name: 'Owned work', draft })).data;
+  for (const method of ['POST', 'PUT', 'DELETE', 'HEAD']) await assert.rejects(f.service.handle({ method, path: '/api/comfy/video/projects', body: { environmentId: 'other', id: project.id } }), { statusCode: 405 });
+  for (const query of [new URLSearchParams({ environmentId: 'other' }), { includeDeleted: 'all' }, new URLSearchParams('includeDeleted=true&includeDeleted=false'), { projectId: project.id }]) {
+    await assert.rejects(f.service.handle({ method: 'GET', path: '/api/comfy/video/projects', query }), { statusCode: 400 });
+  }
+  assert.equal(await f.service.handle({ method: 'GET', path: '/api/comfy/video/projects/' + project.id }), null);
+  await assert.rejects(f.call('/' + project.id, undefined, 'GET', 'other'), { statusCode: 404 });
+  await assert.rejects(f.call('/' + project.id + '/save', { revision: project.revision, name: 'Not the owner', scenes: project.scenes }, 'POST', 'other'), { statusCode: 404 });
+  assert.equal((await f.call('/' + project.id)).data.name, 'Owned work');
+});
+
+test('music video workspace markers are internal, scoped, hidden from ordinary work lists and durable', async t => {
+  const f = await fixture(t);
+  const musicVideo = { workId: 'music_work_1', source: { assetId: 'song_1', duration: 12, revision: audioRevision,
+    lyrics: 'The original recorded lyrics', style: 'Warm acoustic pop', settings: { recipeId: 'ace-step-1.5', seed: 72 } },
+    visualDirection: 'Bright moving scenes', scenes: [{ id: 'mv_scene', start: 0, duration: 12, prompt: 'A bright action.' }] };
+  const ordinary = (await f.call('', { name: 'Ordinary composer work', draft, workspace: 'music-video', musicVideo })).data;
+  assert.equal(ordinary.workspace, undefined); assert.equal(ordinary.musicVideo, undefined);
+  const privateWork = await f.service.createMusicVideo('env', { name: 'Full song music video', scenes: [scene('mv_scene')] }, musicVideo);
+  assert.equal(privateWork.workspace, 'music-video'); assert.deepEqual(privateWork.musicVideo, musicVideo);
+  assert.deepEqual((await f.service.list('env')).items.map(item => item.id), [ordinary.id]);
+  assert.deepEqual((await f.service.listAll()).items.map(item => item.id), [ordinary.id]);
+  assert.deepEqual((await f.service.handle({ method: 'GET', path: '/api/comfy/video/projects', query: { includeDeleted: 'true' } })).data.items.map(item => item.id), [ordinary.id]);
+  const attempted = (await f.call(`/${privateWork.id}/save`, { revision: privateWork.revision, workspace: undefined, musicVideo: { workId: 'another_work' } })).data;
+  assert.equal(attempted.musicVideo.workId, 'music_work_1'); assert.equal(attempted.workspace, 'music-video');
+  await assert.rejects(f.service.setMusicVideoMetadata('env', privateWork.id, { revision: attempted.revision, musicVideo: { ...musicVideo, workId: 'another_work' } }), { statusCode: 403 });
+  await assert.rejects(f.service.setMusicVideoMetadata('env', ordinary.id, { revision: ordinary.revision, musicVideo }), { statusCode: 403 });
+  const revised = await f.service.setMusicVideoMetadata('env', privateWork.id, { revision: attempted.revision, musicVideo: { ...musicVideo, visualDirection: 'Updated authored visual direction' } });
+  await f.restart();
+  const reopened = await f.service.get('env', privateWork.id);
+  assert.equal(reopened.workspace, 'music-video'); assert.equal(reopened.musicVideo.visualDirection, revised.musicVideo.visualDirection);
+  assert.equal(reopened.musicVideo.source.settings.recipeId, 'ace-step-1.5');
+  assert.deepEqual((await f.service.listAll()).items.map(item => item.id), [ordinary.id]);
+  assert.equal(f.submissions.length, 0);
+});
+
+test('music video assembly passes immutable song and exact selected take provenance to media without a Director inspector', async t => {
+  const f = await fixture(t), metadata = { workId: 'music_work_2', source: { assetId: 'song_2', revision: audioRevision, duration: 2, lyrics: 'Original song words', style: 'Piano', settings: { recipeId: 'yue2' } }, visualDirection: 'A bright scene', scenes: [{ id: 'scene_1', start: 0, duration: 2 }] };
+  let project = await f.service.createMusicVideo('env', { name: 'Music video provenance', scenes: [scene('scene_1')] }, metadata);
+  await f.service.generate('env', project.id, { revision: project.revision, sceneIds: ['scene_1'] }); project = await settled(f, project.id);
+  const take = project.scenes[0].candidates.find(item => item.promptId === project.scenes[0].selectedCandidateId);
+  project = await f.service.save('env', project.id, { revision: project.revision, timeline: [timelineClip('scene_1', take.promptId, { trimEnd: 2 })] });
+  await f.service.exportProject('env', project.id, { revision: project.revision, format: 'mp4' }); project = await settled(f, project.id);
+  assert.equal(project.exports[0].status, 'complete'); assert.equal(f.exports.length, 1);
+  const payload = f.exports[0]; assert.equal(payload.musicVideo.workId, metadata.workId); assert.deepEqual(payload.musicVideo.source, metadata.source);
+  assert.equal(payload.musicVideo.scenes[0].candidate.promptId, take.promptId); assert.deepEqual(payload.musicVideo.scenes[0].candidate.settings, take.settings);
+  assert.equal(project.directorVerification, undefined);
+});
+
+test('Director video admission checks the actual ordered batch while retaining complete film authority', async t => {
+  const f = await fixture(t), ids = ['opening', 'continuation', 'future-cut'];
+  const project = (await f.call('', { name: 'Scoped Director film', scenes: ids.map(id => scene(id)) })).data;
+  const authority = { id: 'director-scope', environmentId: 'env', story: { status: 'confirmed', script: 'Complete unchanged film source.' },
+    plan: { shots: ids.map(id => ({ id, action: 'Complete source for ' + id })) } };
+  const calls = [], stoppedBeforeMutation = Object.assign(new Error('Admission recorded'), { code: 'test-admission-recorded' });
+  const inspector = { async preflight(context, env, options) { calls.push({ context, env, options }); throw stoppedBeforeMutation; }, async inspect() {} };
+  const registered = await f.service.configureDirectorVerification('env', project.id,
+    { revision: project.revision, ownerId: authority.id, project: authority }, inspector);
+  for (const [requested, expected] of [[['opening'], ['opening']], [['continuation', 'opening'], ['opening', 'continuation']], [['future-cut'], ['future-cut']]]) {
+    await assert.rejects(f.call('/' + project.id + '/generate', { revision: registered.revision, sceneIds: requested }), { code: stoppedBeforeMutation.code });
+    const call = calls.at(-1);
+    assert.deepEqual(call.options.shotIds, expected);
+    assert.deepEqual(call.context, authority, 'Earlier and future source context remains available to the current-shot inspector.');
+    assert.equal(call.env, 'env');
+  }
+  assert.equal(f.submissions.length, 0);
+  assert.equal((await f.call('/' + project.id)).data.run, null, 'No generation starts when selected-shot admission fails.');
+});
+async function observed(f, id, predicate) {
+  for (let n = 0; n < 200; n++) {
+    const project = (await f.call('/' + id)).data;
+    if (predicate(project)) return project;
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  throw new Error('Expected video project state was not observed.');
+}
+
+async function savedFilmFixture(t) {
+  const receipts = new Map(), assembled = [], saved = [], deleted = [], restored = []; let failSave = false;
+  const f = await fixture(t, { media: {
+    async probe(env, { source }) { return { duration: 2, width: 640, height: 384, fps: 24, filename: source.promptId + '.mp4', revision: 'a'.repeat(64) }; },
+    async assemblyKey(env, value) { return createHash('sha256').update(JSON.stringify({ env, clips: value.clips.map(({ source, sourceRevision, trimStart, trimEnd }) => ({ source, sourceRevision, trimStart, trimEnd })), format: value.format, width: value.width, height: value.height, fps: value.fps })).digest('hex'); },
+    async export(env, value) { assembled.push(value); const receipt = { id: value.exportId, environmentId: env, projectId: value.projectId, assemblyKey: value.assemblyKey, status: 'complete', format: value.format, clips: structuredClone(value.clips), duration: 2, fileAvailable: true, filename: value.name + '.mp4' }; receipts.set(receipt.id, receipt); return structuredClone(receipt); },
+    async get(env, id) { const receipt = receipts.get(id); if (!receipt || receipt.environmentId !== env) throw Object.assign(new Error('Unknown film'), { statusCode: 404 }); return structuredClone(receipt); },
+    async saveFilm(env, id, { folder } = {}) { saved.push({ env, id, folder }); const receipt = receipts.get(id); Object.assign(receipt, failSave ? { saveStatus: 'failed', saveError: 'Folder temporarily unavailable' } : { saveStatus: 'saved', assetId: 'image_' + id, outputPath: (folder || 'default') + '/' + id + '.mp4', outputAvailable: true }); if (!failSave) delete receipt.saveError; return structuredClone(receipt); },
+    async trashExport(env, id) { deleted.push(id); const receipt = receipts.get(id); Object.assign(receipt, { deletedAt: new Date().toISOString(), saveStatus: 'deleted', fileAvailable: false, outputAvailable: false }); return structuredClone(receipt); },
+    async restoreExport(env, id) { restored.push(id); const receipt = receipts.get(id); Object.assign(receipt, { deletedAt: null, saveStatus: 'saved', fileAvailable: true, outputAvailable: true }); return structuredClone(receipt); },
+  } });
+  f.records.set('take-one', doneJob('take-one'));
+  const created = (await f.call('', { draft })).data;
+  const project = (await f.call('/' + created.id + '/save', { revision: created.revision, timeline: [timelineClip('timeline-one', 'take-one')] })).data;
+  return { ...f, get service() { return f.service; }, project, receipts, assembled, saved, deleted, restored, failSave(value) { failSave = value; } };
+}
+
+test('Assemble and save reuses film contents across authoring revisions and preserves ordered trims and format options', async t => {
+  const f = await savedFilmFixture(t); let project = f.project;
+  await f.call('/' + project.id + '/export', { revision: project.revision, saveFilm: true }); project = await settled(f, project.id);
+  const first = project.exports[0]; assert.equal(first.saveStatus, 'saved'); assert.equal(f.assembled.length, 1);
+  assert.equal(f.saved.length, 1); assert.equal(f.assembled[0].assemblyKey, first.assemblyKey);
+  project = (await f.call('/' + project.id + '/save', { revision: project.revision, name: 'Renamed work', timeline: [{ ...project.timeline[0], id: 'new-placement', name: 'Renamed placement' }] })).data;
+  project = (await f.call('/' + project.id + '/export', { revision: project.revision, saveFilm: true })).data;
+  assert.equal(project.exports.length, 1); assert.equal(project.exports[0].id, first.id); assert.equal(f.assembled.length, 1);
+  project = (await f.call('/' + project.id + '/save', { revision: project.revision, timeline: [{ ...project.timeline[0], trimStart: .5 }] })).data;
+  await f.call('/' + project.id + '/export', { revision: project.revision, saveFilm: true }); project = await settled(f, project.id);
+  assert.equal(project.exports.length, 2); assert.equal(f.assembled.length, 2);
+  await f.call('/' + project.id + '/export', { revision: project.revision, saveFilm: true, format: 'webm' }); project = await settled(f, project.id);
+  assert.equal(project.exports.length, 3); assert.equal(f.assembled.length, 3);
+  assert.notEqual(project.exports[1].assemblyKey, first.assemblyKey); assert.notEqual(project.exports[2].assemblyKey, project.exports[1].assemblyKey);
+});
+
+test('saved film retry does not assemble again and film deletion/restoration retain history with revision and ownership checks', async t => {
+  const f = await savedFilmFixture(t); let project = f.project; f.failSave(true);
+  await f.call('/' + project.id + '/export', { revision: project.revision, saveFilm: true }); project = await settled(f, project.id);
+  const id = project.exports[0].id; assert.equal(project.exports[0].status, 'complete'); assert.equal(project.exports[0].saveStatus, 'failed');
+  f.failSave(false);
+  project = await f.service.saveExport('env', project.id, id, { revision: project.revision, saveFolder: 'chosen' });
+  assert.equal(f.assembled.length, 1); assert.equal(project.exports[0].saveStatus, 'saved'); assert.equal(project.exports[0].saveError, undefined);
+  assert.equal(project.exports[0].outputPath, 'chosen/' + id + '.mp4');
+  await assert.rejects(f.service.deleteExport('env', project.id, id, { revision: project.revision - 1 }), { statusCode: 409 });
+  assert.equal(f.deleted.length, 0);
+  const before = structuredClone(project.exports[0]);
+  project = await f.service.deleteExport('env', project.id, id, { revision: project.revision });
+  assert.equal(project.exports.length, 1); assert.equal(project.exports[0].saveStatus, 'deleted'); assert.ok(project.exports[0].deletedAt);
+  assert.deepEqual(project.exports[0].clips, before.clips); assert.equal(project.exports[0].duration, before.duration);
+  const foreign = (await f.call('', { draft })).data;
+  await assert.rejects(f.service.restoreExport('env', foreign.id, id, { revision: foreign.revision }), { statusCode: 404 }); assert.equal(f.restored.length, 0);
+  project = await f.service.restoreExport('env', project.id, id, { revision: project.revision });
+  assert.equal(project.exports[0].deletedAt, null); assert.equal(project.exports[0].assetId, before.assetId); assert.equal(project.exports[0].saveStatus, 'saved');
+  assert.equal(f.assembled.length, 1);
+});
+
+test('deleted film history frees export capacity while stale and foreign receipts cannot mutate file storage', async t => {
+  const f = await savedFilmFixture(t); let project = f.project;
+  await f.call('/' + project.id + '/export', { revision: project.revision, saveFilm: true }); project = await settled(f, project.id);
+  const original = project.exports[0], file = join(f.directory, project.id + '.json'), stored = JSON.parse(await readFile(file, 'utf8'));
+  stored.exports.push(...Array.from({ length: 31 }, (_, index) => ({ id: 'older-' + index, projectId: project.id, status: 'complete', format: 'mp4', clips: original.clips })));
+  await writeFile(file, JSON.stringify(stored)); await f.restart();
+  await assert.rejects(f.call('/' + project.id + '/export', { revision: project.revision, saveFilm: true, format: 'webm' }), { statusCode: 409 }); assert.equal(f.assembled.length, 1);
+  project = await f.service.deleteExport('env', project.id, original.id, { revision: project.revision });
+  await f.call('/' + project.id + '/export', { revision: project.revision, saveFilm: true, format: 'webm' }); project = await settled(f, project.id);
+  assert.equal(project.exports.length, 33); assert.equal(project.exports.filter(item => !item.deletedAt).length, 32); assert.equal(f.assembled.length, 2);
+  await assert.rejects(f.service.restoreExport('env', project.id, original.id, { revision: project.revision }), { statusCode: 409 }); assert.equal(f.restored.length, 0);
+  const available = project.exports.at(-1), current = f.receipts.get(available.id); current.projectId = 'foreign-project';
+  await assert.rejects(f.service.deleteExport('env', project.id, available.id, { revision: project.revision }), { statusCode: 404 }); assert.equal(f.deleted.length, 1);
+});
+
+test('persisted completed exports gain current verified storage metadata on get and list without changing saved work', async t => {
+  let current;
+  const calls = [];
+  const f = await fixture(t, { media: { async get(environmentId, exportId) { calls.push({ environmentId, exportId }); return structuredClone(current); } } });
+  const project = (await f.call('', { draft })).data, exportId = 'saved-export';
+  const file = join(f.directory, project.id + '.json'), saved = JSON.parse(await readFile(file, 'utf8'));
+  saved.exports = [{ id: exportId, status: 'complete', projectId: project.id, url: '/api/old-export', duration: 60,
+    storagePath: 'C:/old/film.mp4', storageFolder: 'C:/old', sizeBytes: 999, fileAvailable: true }];
+  const before = JSON.stringify(saved); await writeFile(file, before);
+  current = { id: exportId, projectId: project.id, environmentId: 'env', filename: 'Film.mp4', url: '/api/current-export',
+    storagePath: join(f.directory, 'current.mp4'), storageFolder: f.directory, sizeBytes: 1234, fileAvailable: true };
+  await f.restart();
+  const read = (await f.call('/' + project.id)).data, listed = (await f.call()).data.items.find(item => item.id === project.id);
+  for (const record of [read.exports[0], listed.exports[0]]) {
+    assert.equal(record.storagePath, current.storagePath); assert.equal(record.storageFolder, current.storageFolder);
+    assert.equal(record.sizeBytes, 1234); assert.equal(record.fileAvailable, true); assert.equal(record.url, current.url);
+    assert.equal(record.duration, 60); assert.equal(record.status, 'complete');
+  }
+  assert.ok(calls.every(call => call.environmentId === 'env' && call.exportId === exportId));
+  assert.equal(read.revision, saved.revision); assert.equal(await readFile(file, 'utf8'), before);
+  current = { id: exportId, projectId: project.id, environmentId: 'env', fileAvailable: false };
+  const missing = (await f.call('/' + project.id)).data.exports[0];
+  assert.equal(missing.status, 'complete'); assert.equal(missing.fileAvailable, false);
+  for (const key of ['storagePath', 'storageFolder', 'sizeBytes']) assert.equal(key in missing, false);
+  current = { ...current, projectId: 'another-project', fileAvailable: true, storagePath: 'C:/another/film.mp4' };
+  const foreign = (await f.call('/' + project.id)).data.exports[0];
+  assert.equal(foreign.fileAvailable, false); assert.equal('storagePath' in foreign, false);
+  assert.equal(await readFile(file, 'utf8'), before);
+});
 
 test('saved video authoring can rerun on a replacement while each completed run keeps its installation binding', async t => {
   let current={adapterId:'comfy',environmentId:'env',registryId:'comfy:env',identity:'original',profileRevision:'first',profile:{software:{version:'first'}}};
@@ -168,6 +419,31 @@ test('cross-environment queued video runs remain owned by their execution target
   assert.equal(f.service.busy('other'),true);assert.equal(f.service.busy('env'),false);
   await f.call(`/${project.id}/stop`,{});const stopped=await settled(f,project.id);
   assert.equal(stopped.run.status,'canceled');assert.deepEqual(cancels,[{env:'other',id:'target-queued'}]);assert.ok(polls.every(env=>env==='other'));
+});
+
+test('Director reference inputs persist in authoring and transfer in order to a different execution engine', async t => {
+  const copies = [], submitted = []; let f;
+  f = await fixture(t, { sources: { async clone(origin, id, target) { copies.push({ origin, id, target }); return { id: 'copied-' + id }; } },
+    generate: async (env, body) => {
+      submitted.push({ env, settings: structuredClone(body.settings) });
+      const job = doneJob('ref-job', { environmentId: env, settings: body.settings });
+      f.records.set(job.promptId, job); return { job, settings: body.settings };
+    } });
+  const refSettings = { ...draft, recipeId: 'minimax-h3-ref2va', mode: 'reference', referenceSourceIds: ['character', 'location'],
+    refImageSize: 'match', samplingProfileId: 'lightx2v-ref2va-4step' };
+  const project = (await f.call('', { scenes: [scene('ref-shot', { settings: refSettings })] })).data;
+  await f.restart();
+  assert.deepEqual((await f.call('/' + project.id)).data.scenes[0].settings, refSettings);
+  await f.call(`/${project.id}/generate`, { revision: project.revision, sceneIds: ['ref-shot'], executionEnvironmentId: 'other' });
+  const complete = await settled(f, project.id);
+  assert.equal(complete.run.status, 'complete');
+  assert.deepEqual(complete.scenes[0].settings.referenceSourceIds, ['character', 'location']);
+  assert.deepEqual(submitted[0].settings.referenceSourceIds, ['copied-character', 'copied-location']);
+  assert.deepEqual(copies, [{ origin: 'env', id: 'character', target: 'other' }, { origin: 'env', id: 'location', target: 'other' }]);
+  assert.equal(complete.scenes[0].candidates[0].settings.samplingProfileId, refSettings.samplingProfileId);
+  for (const invalid of [['same', 'same'], ['../path'], Array.from({ length: 10 }, (_, i) => `ref${i}`)]) {
+    await assert.rejects(f.call('', { scenes: [scene('invalid', { settings: { ...refSettings, referenceSourceIds: invalid } })] }), { statusCode: 400 });
+  }
 });
 
 test('a cross-environment continuation reads its historical clip owner and stores the new starting frame for its selected target', async t => {
@@ -543,6 +819,59 @@ test('continuation uses the previous selected trimmed take, preserves dependency
   assert.equal(saved.scenes[1].staleContinuation, true);
 });
 
+test('native-padded generation preserves its planned visible trim and continues from that endpoint', async t => {
+  const f = await fixture(t), created = (await f.call('', { scenes: [scene('first', { trimEnd: 1.5 }), scene('next', { continuation: { sceneId: 'first' } })] })).data;
+  await f.call(`/${created.id}/generate`, { revision: created.revision, sceneIds: ['first', 'next'] });
+  const result = await settled(f, created.id);
+  assert.equal(result.run.status, 'complete'); assert.equal(result.scenes[0].trimEnd, 1.5);
+  assert.equal(f.frames[0].time, 1.5 - 1 / 24); assert.equal(result.scenes[1].candidates[0].continuation.trimEnd, 1.5);
+  const bad = (await f.call('', { scenes: [scene('too-short', { settings: { ...draft, frames: 24 }, trimEnd: 1.5 })] })).data;
+  await f.call(`/${bad.id}/generate`, { revision: bad.revision, sceneIds: ['too-short'] });
+  const rejected = await settled(f, bad.id);
+  assert.equal(rejected.run.status, 'failed'); assert.match(rejected.run.error, /trim range exceeds/);
+  assert.equal(f.submissions.length, 2);
+});
+
+test('H3 reference continuity guides displayed endpoints and preserves cut composition across execution environments', async t => {
+  const jobs = new Map(), submitted = [], copies = [], imports = []; let serial = 0;
+  const f = await fixture(t, {
+    async generate(env, { settings }) {
+      const id = 'guided-' + ++serial, job = doneJob(id, { environmentId: env, settings: structuredClone(settings) });
+      jobs.set(id, job); submitted.push(structuredClone(settings)); return { job, settings };
+    },
+    async getJob(env, id) { const job = jobs.get(id); assert.equal(job.environmentId, env); return structuredClone(job); },
+    sources: {
+      async source(env, body) { imports.push({ env, body }); return { id: 'boundary-' + imports.length }; },
+      async clone(owner, id, target) { copies.push({ owner, id, target }); return { id: 'copied-' + id }; },
+    },
+  });
+  const ref = { ...draft, recipeId: 'minimax-h3-ref2va', mode: 'reference', frames: 124, fps: 24, steps: 4,
+    referenceSourceIds: ['cast', 'location'], samplingProfileId: 'lightx2v-ref2va-4step' };
+  const created = (await f.call('', { scenes: [
+    scene('first', { settings: { ...ref, guideSourceId: 'opening-first' }, trimEnd: 1.5 }),
+    scene('cut', { settings: { ...ref, guideSourceId: 'opening-cut' }, trimEnd: 1.5, continuation: { sceneId: 'first', target: 'reference' } }),
+    scene('continue', { settings: { ...ref, guideSourceId: 'opening-continue' }, trimEnd: 1.5, continuation: { sceneId: 'cut', target: 'guide' } }),
+  ] })).data;
+  await f.call('/' + created.id + '/generate', { revision: created.revision, executionEnvironmentId: 'other', sceneIds: ['first', 'cut', 'continue'] });
+  const finished = await settled(f, created.id);
+  assert.equal(finished.run.status, 'complete'); assert.equal(submitted.length, 3);
+  assert.ok(submitted.every(settings => settings.mode === 'reference' && settings.sourceId === undefined && settings.steps === 4));
+  assert.deepEqual(submitted[0].referenceSourceIds, ['copied-cast', 'copied-location']);
+  assert.equal(submitted[0].guideSourceId, 'copied-opening-first');
+  assert.deepEqual(submitted[1].referenceSourceIds, ['copied-cast', 'copied-location', 'boundary-1']);
+  assert.equal(submitted[1].guideSourceId, 'copied-opening-cut'); assert.match(submitted[1].prompt, /<Picture 3> is the preceding shot's last displayed frame/);
+  assert.equal(submitted[2].guideSourceId, 'boundary-2'); assert.deepEqual(submitted[2].referenceSourceIds, ['copied-cast', 'copied-location']);
+  assert.deepEqual(f.frames.map(frame => [frame.promptId, frame.time]), [['guided-1', 1.5 - 1 / 24], ['guided-2', 1.5 - 1 / 24]]);
+  assert.ok(imports.every(item => item.env === 'other')); assert.ok(!copies.some(item => item.id.startsWith('boundary-')));
+  assert.deepEqual(finished.scenes[1].continuation, { sceneId: 'first', candidateId: 'guided-1', target: 'reference' });
+  assert.equal(finished.scenes[1].candidates[0].continuation.boundarySourceId, 'boundary-1');
+  assert.equal(finished.scenes[2].candidates[0].continuation.target, 'guide');
+  const changed = structuredClone(finished.scenes); changed[0].trimEnd = 1;
+  const saved = (await f.call('/' + created.id + '/save', { revision: finished.revision, scenes: changed })).data;
+  assert.equal(saved.scenes[1].staleContinuation, true); assert.equal(saved.scenes[0].settings.guideSourceId, 'opening-first');
+  await assert.rejects(f.call('', { scenes: [scene('first'), scene('bad', { continuation: { sceneId: 'first', target: 'guide' } })] }), { statusCode: 400 });
+});
+
 test('candidate imports are owned jobs and candidate bodies cannot alter a saved recipe', async t => {
   const f = await fixture(t); f.records.set('good', doneJob('good')); f.records.set('wrong', doneJob('wrong', { environmentId: 'other' }));
   const project = (await f.call('', { scenes: [scene('first', { importPromptId: 'good' })] })).data;
@@ -643,6 +972,82 @@ test('stop during submission waits for the acknowledgment and cancels that exact
   assert.equal(stopped.run.status, 'stopping'); assert.deepEqual(canceled, []);
   release(); const final = await settled(f, project.id);
   assert.deepEqual(canceled, ['late-id']); assert.equal(final.run.status, 'canceled');
+});
+
+test('a timed-out native status request retains ownership and recovers the same take without another submission', async t => {
+  let disconnected = true, f;
+  f = await fixture(t, { async getJob(env, id) {
+    if (id === 'job-1' && disconnected) throw Object.assign(Error('The ComfyUI request timed out.'), { statusCode: 504 });
+    assert.equal(env, 'env'); return structuredClone(f.records.get(id));
+  } });
+  f.setAuto(false);
+  const project = (await f.call('', { scenes: [scene('first'), scene('second')] })).data;
+  await f.call(`/${project.id}/generate`, { revision: project.revision, sceneIds: ['first', 'second'] });
+  const reconnecting = await observed(f, project.id, p => p.run?.phase === 'reconnecting');
+  const take = reconnecting.scenes[0].candidates[0], runId = reconnecting.run.id;
+  assert.equal(reconnecting.run.status, 'running'); assert.equal(reconnecting.run.currentPromptId, 'job-1');
+  assert.match(reconnecting.run.connectionError, /request timed out/); assert.equal(reconnecting.run.error, null);
+  assert.equal(take.status, 'queued'); assert.equal(take.runId, runId); assert.match(take.connectionError, /request timed out/);
+  assert.equal(take.files.length, 0); assert.deepEqual(take.graph, { nodes: [] }); assert.equal(take.qualityReview, undefined);
+  assert.equal(f.service.busy('env'), true); assert.equal(f.submissions.length, 1);
+  await assert.rejects(f.call(`/${project.id}/generate`, { revision: reconnecting.revision, sceneIds: ['first'] }), { statusCode: 409 });
+  await assert.rejects(f.call(`/${project.id}/save`, { revision: reconnecting.revision, name: 'Changed during reconnect' }), { statusCode: 409 });
+  assert.equal(f.submissions.length, 1);
+  f.records.set('job-1', doneJob('job-1', { settings: take.settings })); disconnected = false; f.setAuto(true);
+  const final = await settled(f, project.id);
+  assert.equal(final.run.id, runId); assert.equal(final.run.status, 'complete'); assert.equal(final.run.connectionError, null);
+  assert.equal(final.run.error, null); assert.equal(final.scenes[0].candidates.length, 1);
+  assert.equal(final.scenes[0].candidates[0].promptId, take.promptId);
+  assert.deepEqual(final.scenes[0].candidates[0].settings, take.settings);
+  assert.deepEqual(final.scenes[0].candidates[0].graph, take.graph);
+  assert.equal(final.scenes[0].candidates[0].connectionError, undefined);
+  assert.deepEqual(final.scenes.map(row => row.candidates[0].status), ['complete', 'complete']);
+  assert.equal(f.submissions.length, 2, 'only the legitimately subsequent scene is submitted');
+  assert.equal(final.runs.at(-1).id, runId); assert.equal(final.runs.at(-1).status, 'complete');
+});
+
+test('Stop remains targeted during reconnect and an unobserved cancellation keeps duplicate generation blocked', async t => {
+  let disconnected = true, f;
+  f = await fixture(t, { async getJob(env, id) {
+    if (disconnected) throw Object.assign(Error('The ComfyUI request timed out.'), { statusCode: 504 });
+    assert.equal(env, 'env'); return structuredClone(f.records.get(id));
+  } });
+  f.setAuto(false);
+  const project = (await f.call('', { scenes: [scene('first'), scene('second')] })).data;
+  await f.call(`/${project.id}/generate`, { revision: project.revision, sceneIds: ['first', 'second'] });
+  const reconnecting = await observed(f, project.id, p => p.run?.phase === 'reconnecting');
+  const originalTake = reconnecting.scenes[0].candidates[0];
+  const stopping = (await f.call(`/${project.id}/stop`, {})).data;
+  assert.equal(stopping.run.status, 'stopping'); assert.deepEqual(f.canceled, ['job-1']);
+  assert.equal(stopping.run.currentPromptId, 'job-1'); assert.equal(stopping.scenes[0].candidates[0].status, 'queued');
+  assert.equal(f.service.busy('env'), true);
+  await assert.rejects(f.call(`/${project.id}/generate`, { revision: stopping.revision, sceneIds: ['second'] }), { statusCode: 409 });
+  disconnected = false;
+  const final = await settled(f, project.id);
+  assert.equal(final.run.status, 'canceled'); assert.equal(final.run.id, reconnecting.run.id);
+  assert.equal(final.scenes[0].candidates[0].status, 'canceled');
+  assert.deepEqual(final.scenes[0].candidates[0].settings, originalTake.settings);
+  assert.deepEqual(final.scenes[0].candidates[0].graph, originalTake.graph);
+  assert.equal(final.scenes[1].candidates.length, 0); assert.equal(f.submissions.length, 1);
+  assert.deepEqual(final.scenes.map(row => row.settings), project.scenes.map(row => row.settings));
+});
+
+test('a real native failure after reconnect still fails the run and does not start later scenes', async t => {
+  let disconnected = true, f;
+  f = await fixture(t, { async getJob(env, id) {
+    if (disconnected) throw Object.assign(Error('The ComfyUI request timed out.'), { statusCode: 504 });
+    assert.equal(env, 'env'); return structuredClone(f.records.get(id));
+  } });
+  f.setAuto(false);
+  const project = (await f.call('', { scenes: [scene('first'), scene('second')] })).data;
+  await f.call(`/${project.id}/generate`, { revision: project.revision, sceneIds: ['first', 'second'] });
+  const reconnecting = await observed(f, project.id, p => p.run?.phase === 'reconnecting');
+  f.records.set('job-1', doneJob('job-1', { status: 'failed', error: 'The native sampler failed.', files: [] })); disconnected = false;
+  const final = await settled(f, project.id);
+  assert.equal(final.run.id, reconnecting.run.id); assert.equal(final.run.status, 'failed');
+  assert.equal(final.run.error, 'The native sampler failed.'); assert.equal(final.run.connectionError, null);
+  assert.equal(final.scenes[0].candidates[0].status, 'failed'); assert.equal(final.scenes[0].candidates[0].error, 'The native sampler failed.');
+  assert.equal(final.scenes[1].candidates.length, 0); assert.equal(f.submissions.length, 1);
 });
 
 test('complete status arriving before the output file is finalized is retried', async t => {
@@ -1231,6 +1636,36 @@ test('legacy projects default to visible history and malformed stored hiding met
 
 const upscaleRequest = { engine: 'ltx23', model: 'upscale.safetensors', vae: 'vae.safetensors', scale: 2 };
 const verifiedUpscale = { ...upscaleRequest, modelRevision: 'verified-model' };
+test('upscale exports use the current engine for validation and release while media keeps the project owner', async t => {
+  const validations = [], releases = [], bindingChecks = [];
+  const binding = { adapterId: 'comfy', environmentId: 'other', identity: 'current-installation' };
+  const f = await fixture(t, {
+    async validateUpscale(env, value) { validations.push(env); return verifiedUpscale; },
+    async validateExecutionBinding(env, value) {
+      bindingChecks.push(env);
+      if (env !== 'other' || value && value.identity !== binding.identity) throw Object.assign(Error('Wrong installation'), { statusCode: 409 });
+      return structuredClone(binding);
+    },
+    async releaseMemory(env) { releases.push(env); return { requested: true }; },
+  });
+  const source = { kind: 'asset', assetId: 'original-video' };
+  f.assets.set(source.assetId, { environmentId: 'env', info: { duration: 2, width: 640, height: 384, fps: 24, revision: 'original-pin' } });
+  let project = (await f.call('', { timeline: [] })).data;
+  let began, finish;
+  const entered = new Promise(resolve => began = resolve), gate = new Promise(resolve => finish = resolve);
+  f.waitExport(async () => { began(); await gate; });
+  const admission = await f.call(`/${project.id}/export`, { revision: project.revision, target: 'clip', source, upscale: upscaleRequest, executionEnvironmentId: 'other', executionBinding: binding });
+  await entered;
+  assert.equal(admission.data.environmentId, 'env'); assert.equal(admission.data.exports[0].executionEnvironmentId, 'other');
+  assert.equal(f.service.busy('env'), false); assert.equal(f.service.busy('other'), true);
+  assert.equal(f.exports[0].executionEnvironmentId, 'other'); assert.deepEqual(f.exports[0].executionBinding, binding);
+  assert.deepEqual(f.exports[0].clips[0].source, source); assert.equal(f.exports[0].clips[0].sourceRevision, 'original-pin');
+  finish(); project = await exportWithRelease(f, project.id);
+  assert.equal(project.exports[0].status, 'complete'); assert.deepEqual(validations, ['other']); assert.deepEqual(releases, ['other']);
+  assert.ok(bindingChecks.length >= 4 && bindingChecks.every(env => env === 'other'));
+  await assert.rejects(f.call(`/${project.id}/export`, { revision: project.revision, target: 'clip', source, upscale: upscaleRequest, executionEnvironmentId: 'other', executionBinding: { ...binding, identity: 'old-installation' } }), /Wrong installation/);
+  assert.equal((await f.call('/' + project.id)).data.exports.length, 1);
+});
 async function exportWithRelease(f, id) {
   for (let n = 0; n < 200; n++) {
     const project = (await f.call('/' + id)).data;

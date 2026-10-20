@@ -42,6 +42,21 @@ test('H3 official defaults preserve execution filenames, base settings, componen
   assert.match(item.license.url, /MiniMaxAI\/MiniMax-H3\/blob\/main\/LICENSE$/);
 });
 
+test('H3 audio requires its own installed VAE while silent video remains usable', () => {
+  const schemas = h3FixtureSchemas();
+  h3FixtureChoices(schemas, 'VAELoader', 'vae_name', [h3FixtureModels.vae, 'unrelated-audio-vae.safetensors']);
+  const item = recipe(schemas);
+  assert.equal(item.available, true, 'The complete silent video path is still installed.');
+  assert.equal(item.audio, false);
+  assert.equal(item.audioSupport.available, false);
+  assert.equal(item.audioSupport.reasonCode, 'videoAudioVae');
+  assert.deepEqual(item.audioSupport.missingNodes, [], 'Installed nodes do not replace missing audio weights.');
+  assert.deepEqual(item.models.audioVaes, []);
+  assert.equal(item.defaults.models.audioVae, '');
+  assert.throws(() => build({ generateAudio: true }, schemas), error => error.code === 'video_audio_unavailable');
+  assert.doesNotThrow(() => build({ generateAudio: false }, schemas));
+});
+
 test('H3 compatible custom candidates require explicit selection and are never automatic defaults', () => {
   const schemas = h3FixtureSchemas();
   h3FixtureChoices(schemas, 'UNETLoader', 'unet_name', ['custom/minimax_h3_fl2va_bf16.safetensors']);
@@ -97,8 +112,8 @@ test('H3 text and VAE folders expose custom files by role without claiming unrel
   h3FixtureChoices(schemas, 'VAELoader', 'vae_name', ['H3/custom-video-vae.safetensors', 'H3/custom-audio-vae.safetensors', 'H3/custom-decoder.safetensors', 'unrelated-vae.safetensors']);
   const item = recipe(schemas);
   assert.deepEqual(item.models.textEncoders, ['H3/custom-encoder.safetensors']);
-  assert.deepEqual(item.models.vaes, ['H3/custom-video-vae.safetensors', 'H3/custom-decoder.safetensors']);
-  assert.deepEqual(item.models.audioVaes, ['H3/custom-audio-vae.safetensors', 'H3/custom-decoder.safetensors']);
+  assert.deepEqual(item.models.vaes, ['H3/custom-video-vae.safetensors']);
+  assert.deepEqual(item.models.audioVaes, ['H3/custom-audio-vae.safetensors']);
   assert.equal(item.defaults.models.textEncoder, ''); assert.equal(item.defaults.models.vae, ''); assert.equal(item.defaults.models.audioVae, '');
   assert.throws(() => build({}, schemas), /Select an installed textEncoder/);
   const selected = build({ generateAudio: true, models: { textEncoder: 'H3/custom-encoder.safetensors', vae: 'H3/custom-video-vae.safetensors', audioVae: 'H3/custom-audio-vae.safetensors' } }, schemas);

@@ -395,7 +395,7 @@ test('checkpoint families require an explicit choice and expose native inventory
     const source = checkpointSnapshot();
     const recipes = listRecipes(source);
     assert.deepEqual(recipes.map(recipe => recipe.id), ['krea2-turbo', 'qwen-image-2.1', 'sd15-checkpoint', 'sdxl-checkpoint',
-        'flux1-dev', 'qwen-image', 'anima-base-v1', 'z-image-base', 'z-image-turbo']);
+        'flux1-dev', 'flux3-image-klein', 'qwen-image', 'anima-base-v1', 'z-image-base', 'z-image-turbo']);
     for (const recipe of recipes.filter(recipe => recipe.modelSelection)) {
         assert.equal(recipe.available, true); assert.equal(recipe.modelSelection, true);
         assert.deepEqual(recipe.modelChoices, source.assets.checkpoints);

@@ -70,6 +70,22 @@ test('HTTP registration validates opt-in; existing local folders can enable all 
   assert.equal((await f.request('/api/models')).data.items[0].civitai.status,'matched');
 });
 
+test('targeted source refresh is confined to its registered folder and preserves unrelated records',async t=>{
+  const f=await fixture(t),folder=join(f.root,'Targeted refresh');await mkdir(folder);
+  const first=join(folder,'First.ckpt'),second=join(folder,'Second.ckpt');
+  await writeFile(first,'first model');await writeFile(second,'second model');
+  const registered=await f.request('/api/model-sources/batch',{paths:[folder]});
+  const id=registered.data.items[0].source.id,route='/api/model-sources/'+id+'/scan';
+  await until(()=>f.app.library.listSources(),items=>items[0]?.status==='ready'&&!f.app.library.isSourceBusy(id));
+  const before=f.app.library.listModels().items;
+  for(const body of [{paths:[]},{paths:'invalid'},{paths:[null]},{paths:['x'],extra:true},{paths:Array(2049).fill('')},{paths:[join(f.root,'Outside.ckpt')]}])assert.equal((await f.request(route,body)).status,400);
+  assert.equal((await f.request(route,{paths:[first]})).status,202);
+  await until(()=>f.app.library.listSources(),items=>items[0]?.status==='ready'&&!f.app.library.isSourceBusy(id));
+  const after=f.app.library.listModels().items;
+  assert.deepEqual(after.map(item=>[item.id,item.path,item.availability]),before.map(item=>[item.id,item.path,item.availability]));
+  assert.equal(f.calls.length,0,'A local evidence refresh must not enable provider synchronization');
+});
+
 test('Civitai uses SHA256 first; auxiliary hashes wait for all foreground sync and complete offline without invalidating the match',async t=>{
   const f=await fixture(t,{hashEnrichmentOptions:{idleMs:50,pollMs:20}}),folder=join(f.root,'SHA first');
   await mkdir(folder);await writeFile(join(folder,'Exact.ckpt'),f.bytes);

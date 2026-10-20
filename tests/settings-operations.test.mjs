@@ -25,9 +25,11 @@ test('Settings sections expose one store, detached projections and explicit brow
   assert.equal(initial.assetNavigation.scope, 'computer');
   await f.ops.saveAssetNavigationSettings({ visibility: 'show' });
   assert.equal((await f.ops.readSettings()).assetNavigation.visible, true);
-  await f.ops.saveCivitaiSettings({ apiKey: 'fixture-key', mediaEnabled: false });
+  await f.ops.saveCivitaiSettings({ apiKey: 'fixture-key', mediaEnabled: false, preferredDomain: 'civitai.red' });
   assert.equal((await f.civitai.operations.readSettings()).configured, true);
   const all = await f.ops.readSettings(); assert.equal(all.civitai.mediaEnabled, false);
+  assert.equal(all.civitai.preferredDomain, 'civitai.red');
+  assert.equal((await f.ops.readCivitaiSettings({ view: 'summary' })).preferredDomain, 'civitai.red');
   assert.ok(!JSON.stringify(all).includes('fixture-key'));
   all.downloads.downloadRouting.kinds.diffusion = 'caller changes';
   assert.deepEqual((await f.ops.readDownloadSettings()).downloadRouting.kinds, {});

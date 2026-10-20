@@ -21,6 +21,20 @@ async function fixture(t, service = false) {
 }
 const record = (id, status = 'complete', extra = {}) => ({ id, domain: 'assets', action: 'scan', status, titleEn: 'Gallery scan', titleKo: '갤러리 스캔', target: 'Pictures', createdAt: '2026-09-25T11:59:00Z', updatedAt: '2026-09-25T11:59:00Z', detail: { facts: [], errors: [] }, ...extra });
 
+test('Director planning records progress and its own cancel target without affecting video generation', async t => {
+  const { value: service } = await fixture(t, true);
+  const data = { id: 'director-ai-one', projectId: 'director-one', operation: 'plan', title: 'A short story', status: 'running', phase: 'shots', completedStages: 1, totalStages: 4, createdAt: '2026-10-07T01:00:00Z' };
+  service.capture({ kind: 'director-ai', data });
+  const item = service.store.list({ scope: 'director-ai' }).items[0];
+  assert.equal(item.route, '#director/film');
+  assert.equal(item.target, data.title);
+  assert.deepEqual(item.progress, { completed: 1, total: 4, unit: 'stages' });
+  assert.equal(item.controls[0].url, '/api/director/projects/director-one/cancel-ai');
+  service.capture({ kind: 'director-ai', data: { ...data, status: 'complete', completedStages: 4 } });
+  assert.equal(service.store.read(item.id).controls.length, 0);
+  assert.equal(service.store.list({ scope: 'director-ai', view: 'history' }).total, 1);
+});
+
 test('Music AI authoring is cancellable in Tasks and keeps its Composer route in history',async t=>{
  const {value:service}=await fixture(t,true);
  const data={id:'music_ai_one',kind:'draft',status:'running',phase:'drafting',createdAt:'2026-09-28T01:00:00Z',completedStages:1,totalStages:3};
@@ -57,7 +71,7 @@ test('Radio AI assistance keeps its action, candidate progress and partial resul
   const initial=service.capture({kind:'radio-ai',data});
   const item=service.store.read(initial.id);
   assert.equal(item.titleEn,titleEn);assert.equal(item.titleKo,titleKo);assert.equal(item.target,data.title);
-  assert.equal(item.route,'#composer/radio');assert.deepEqual(item.progress,{completed:0,total:totalStages,unit:totalStages>1?'candidates':'stages'});
+  assert.equal(item.route,'#director/radio');assert.deepEqual(item.progress,{completed:0,total:totalStages,unit:totalStages>1?'candidates':'stages'});
   const phase=item.detail.facts.find(fact=>fact.labelEn==='Phase');
   assert.ok(phase.valueEn && phase.valueKo);assert.notEqual(phase.valueEn,phase.valueKo);
   assert.deepEqual(item.controls,[{action:'cancel',labelEn:'Cancel',labelKo:'취소',method:'POST',url:'/api/radio/ai/runs/radio_'+kind+'/cancel',body:{}}]);
@@ -72,7 +86,7 @@ test('Radio AI assistance keeps its action, candidate progress and partial resul
  const partial=rows.find(row=>row.titleEn==='Radio script candidates');
  assert.equal(partial.status,'partial');assert.deepEqual(partial.progress,{completed:1,total:3,unit:'candidates'});
  assert.match(restored.store.read(partial.id).detail.errors[0].message,/next option/);
- assert.ok(rows.every(row=>row.route==='#composer/radio'&&row.controls.length===0));
+ assert.ok(rows.every(row=>row.route==='#director/radio'&&row.controls.length===0));
 });
 
 test('Legacy Radio writing events remain readable without invented stage progress',async t=>{
@@ -80,7 +94,7 @@ test('Legacy Radio writing events remain readable without invented stage progres
  const record=service.capture({kind:'radio-ai',data:{id:'radio_legacy',status:'complete',title:'Existing episode',createdAt:'2026-09-30T01:00:00Z'}});
  const item=service.store.read(record.id);
  assert.equal(item.titleEn,'Radio script draft');assert.equal(item.titleKo,'라디오 대본 초안');
- assert.equal(item.progress,null);assert.deepEqual(item.detail.facts,[]);assert.equal(item.route,'#composer/radio');assert.deepEqual(item.controls,[]);
+ assert.equal(item.progress,null);assert.deepEqual(item.detail.facts,[]);assert.equal(item.route,'#director/radio');assert.deepEqual(item.controls,[]);
 });
 
 test('Prompt records keep their activity domain while emitting current Composer destinations', async t => {

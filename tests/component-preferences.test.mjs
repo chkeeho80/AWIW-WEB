@@ -9,6 +9,14 @@ const deferred=()=>{let resolve;const promise=new Promise(done=>resolve=done);re
 const setting=(visible,visibility='auto',activated=visible)=>({visible,visibility,activated});
 const leaves=[['models','Models'],['components','Components'],['gallery','Gallery']];
 
+test('Korean component settings names the localized asset navigation path',()=>{
+  const preferences={get:()=>({loaded:true,busy:false,visible:true,visibility:'show'})};
+  const ui=createComponentSettings({preferences,tr:(_en,ko)=>ko,escapeHtml:String,navigate:()=>{}});
+  const html=ui.render();
+  assert.match(html,/자산 → 보조 모델/);
+  assert.doesNotMatch(html,/Assets|Components/);
+});
+
 test('fresh navigation has two tabs; persisted registration activates Components without starting scans',async()=>{
   const requests=[],changes=[];let server=setting(false);
   const prefs=createComponentPreferences({request:async(url,options)=>{requests.push({url,options});return Response.json(server);},onChange:next=>changes.push(next)});

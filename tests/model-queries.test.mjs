@@ -8,6 +8,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server.mjs';
 import { createModelQueries } from '../backend/model-queries.mjs';
 import { modelSummary } from '../backend/model-summary.mjs';
+import { inspectModelStructure } from '../backend/model-structure.mjs';
+import { lotusHeader, upsamplerHeader } from './helpers/model-structure-fixtures.mjs';
 
 const revision = model => [model.id, model.path, model.sizeBytes, model.modifiedAt, model.hash].join('|');
 const bytes = value => Buffer.byteLength(JSON.stringify(value));
@@ -123,6 +125,21 @@ test('summary projection follows provenance decoration and never exposes its lar
   assert.equal(summary.displayName, 'Archive title'); assert.equal(summary.metadataSummary.version, 'Archived version');
   assert.equal(summary.metadataSummary.description, undefined); assert.equal(summary.remoteMedia.meta, undefined);
   assert.equal(summary.path, base.path); assert.deepEqual(summary.provenancePrimary, decorated.provenancePrimary);
+});
+
+test('structural purpose evidence survives identical full and summary reads without raw inspection metadata', async t => {
+  const f=await fixture(t),dataDir=path.join(path.dirname(path.dirname(f.models[0].path)),'data');
+  const db=new DatabaseSync(path.join(dataDir,'library.sqlite3'));
+  try {
+    for(const header of [lotusHeader(),upsamplerHeader()]) {
+      const structure=inspectModelStructure(header),row=db.prepare('SELECT metadata_details FROM models WHERE id=?').get(f.models[0].id);
+      db.prepare('UPDATE models SET metadata_details=? WHERE id=?').run(JSON.stringify({...JSON.parse(row.metadata_details),modelStructure:structure,rawInspection:'private'.repeat(10000)}),f.models[0].id);
+      const full=f.app.modelQueries.list({sort:'name'}),summary=f.app.modelQueries.list({sort:'name',view:'summary'});
+      assert.deepEqual(summary.items,full.items.map(modelSummary));
+      assert.deepEqual(summary.items[0].modelStructure,structure);
+      assert.equal(summary.items[0].rawInspection,undefined);assert.equal(summary.items[0].metadata,undefined);
+    }
+  } finally {db.close();}
 });
 
 test('HTTP model folder selection reaches the shared query and preserves complete folder navigation',async t=>{

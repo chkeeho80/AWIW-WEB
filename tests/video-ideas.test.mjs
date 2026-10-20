@@ -117,6 +117,62 @@ test('Unavailable, foreign-environment and ending-incompatible text encoders fai
   assert.deepEqual(f.service.activityJobs(), []);
 });
 
+test('native video ideas and revisions execute on the current target while retaining original image and project context', async t => {
+  const catalogs = [], reads = [], copies = [], calls = [];
+  const png = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#aa3322' } }).png().toBuffer();
+  const bindingFor = environmentId => ({ adapterId: 'comfy', environmentId, identity: environmentId + '-installation' });
+  const native = {
+    async status(environmentId) {
+      catalogs.push(environmentId);
+      if (environmentId === input.environmentId) throw Error('Original engine offline');
+      return { ready: true, models: [{ id: 'comfy-te-' + environmentId, environmentId, provider: 'comfy', compatibility: 'unverified', installed: true, available: true, supportsEndingFrame: true }] };
+    },
+    async generate(args) { calls.push(args); return forModel(forRequest(args, personActionResult())); },
+    async captureExecutionBinding(environmentId, supplied) {
+      const binding = bindingFor(environmentId);
+      if (supplied && supplied.identity !== binding.identity) throw Object.assign(Error('Installation changed'), { statusCode: 409, code: 'execution_binding_changed' });
+      return binding;
+    },
+  };
+  const f = await fixture(t, runtimeFixture(), { textEncoderRuntime: native,
+    readSourceImage: async (owner, sourceId) => { reads.push([owner, sourceId]); return { buffer: png, name: sourceId + '.png' }; },
+    sources: { async clone(owner, sourceId, target) { copies.push([owner, sourceId, target]); return { id: target + '-' + sourceId }; } },
+  });
+  const body = { ...input, recipeId: 'minimax-h3', mode: 'image', sourceId: 'first', lastSourceId: 'last', executionEnvironmentId: 'live', executionBinding: bindingFor('live'), modelId: 'comfy-te-live' };
+  const queued = await f.service.start(body), base = await until(() => f.service.read(queued.id));
+  assert.equal(base.status, 'complete'); assert.equal(base.input.environmentId, input.environmentId); assert.equal(base.input.executionEnvironmentId, 'live');
+  assert.equal(base.input.sourceId, 'first'); assert.equal(base.input.lastSourceId, 'last');
+  assert.equal(calls[0].environmentId, 'live'); assert.equal(calls[0].sourceId, 'live-first'); assert.equal(calls[0].lastSourceId, 'live-last');
+  assert.deepEqual(calls[0].executionBinding, bindingFor('live'));
+  const next = await f.service.revise(revisionInput(base, undefined, { executionEnvironmentId: 'replacement', executionBinding: bindingFor('replacement'), modelId: 'comfy-te-replacement' }));
+  const revised = await until(() => f.service.read(next.id));
+  assert.equal(revised.status, 'complete'); assert.equal(revised.input.environmentId, input.environmentId);
+  assert.equal(calls[1].environmentId, 'replacement'); assert.equal(calls[1].sourceId, 'replacement-first'); assert.equal(calls[1].lastSourceId, 'replacement-last');
+  assert.deepEqual(reads, [[input.environmentId, 'first'], [input.environmentId, 'last'], [input.environmentId, 'first'], [input.environmentId, 'last']]);
+  assert.deepEqual(copies, [[input.environmentId, 'first', 'live'], [input.environmentId, 'last', 'live'], [input.environmentId, 'first', 'replacement'], [input.environmentId, 'last', 'replacement']]);
+  assert.deepEqual(catalogs, ['live', 'replacement']); assert.deepEqual(f.service.read(base.id), base);
+  await assert.rejects(f.service.revise(revisionInput(base, undefined, { executionEnvironmentId: 'replacement', sourceId: 'changed-image' })), { code: 'video-ideas-revision-context-changed' });
+  await assert.rejects(f.service.start({ ...body, executionBinding: { ...bindingFor('live'), identity: 'old-installation' } }), { code: 'execution_binding_changed' });
+  assert.equal(calls.length, 2); assert.equal(reads.length, 4);
+});
+
+test('cancelling native video ideas retains the admitted target and installation after selection changes', async t => {
+  const gate = deferred(), calls = [], binding = { adapterId: 'comfy', environmentId: 'admitted', identity: 'admitted-installation' };
+  const native = {
+    async status(environmentId) { return { models: [{ id: 'native-model', environmentId, provider: 'comfy', installed: true, available: true }] }; },
+    async captureExecutionBinding(environmentId, supplied) { assert.equal(environmentId, 'admitted'); if (supplied) assert.deepEqual(supplied, binding); return structuredClone(binding); },
+    async generate(args) { calls.push(args); gate.resolve(); return new Promise((resolve, reject) => args.signal.addEventListener('abort', () => reject(args.signal.reason), { once: true })); },
+  };
+  const f = await fixture(t, runtimeFixture(), { textEncoderRuntime: native });
+  const requested = { ...input, executionEnvironmentId: 'admitted', executionBinding: structuredClone(binding), modelId: 'native-model' };
+  const queued = await f.service.start(requested); await gate.promise;
+  requested.executionEnvironmentId = 'replacement'; requested.executionBinding.identity = 'replacement-installation';
+  f.service.cancel(queued.id); const finished = await until(() => f.service.read(queued.id));
+  assert.equal(finished.status, 'canceled'); assert.equal(finished.input.environmentId, input.environmentId);
+  assert.equal(finished.input.executionEnvironmentId, 'admitted'); assert.deepEqual(finished.input.executionBinding, binding);
+  assert.equal(calls.length, 1); assert.equal(calls[0].environmentId, 'admitted'); assert.deepEqual(calls[0].executionBinding, binding);
+});
+
 test('Text encoder catalog lookup is optional and environment-scoped; its failure does not block app-managed AI', async t => {
   const environments = [];
   const f = await fixture(t, runtimeFixture(), { textEncoderRuntime: { async status(id) { environments.push(id); throw new Error('Native catalog unavailable'); } } });
@@ -188,6 +244,57 @@ test('continuation source context is preserved and changed continuation cannot r
   assert.equal(f.runtime.calls.length, 1);
   const revised = await f.service.revise(revisionInput(base)), run = await until(() => f.service.read(revised.id));
   assert.equal(run.status, 'complete'); assert.equal(run.input.continuation, true); assert.equal(run.candidates.length, 1);
+});
+
+test('Ref2VA ideas analyze the ordered owned reference bytes without treating them as starting or ending frames', async t => {
+  const red=await sharp({create:{width:8,height:8,channels:3,background:'#ff0000'}}).png().toBuffer();
+  const blue=await sharp({create:{width:8,height:8,channels:3,background:'#0000ff'}}).png().toBuffer();
+  const reads=[],f=await fixture(t,runtimeFixture(args=>forRequest(args,result())),{readSourceImage:async(owner,id)=>{
+    reads.push([owner,id]);if(!['ref-red','ref-blue'].includes(id))throw Object.assign(Error('Wrong reference owner'),{statusCode:404});
+    return {buffer:id==='ref-red'?red:blue,name:id+'.png'};
+  }});
+  const body={...input,recipeId:'minimax-h3-ref2va',mode:'reference',sourceId:'',referenceSourceIds:['ref-red','ref-blue'],idea:'',prompt:''};
+  const normalized=normalizeVideoIdeasInput(body);assert.deepEqual(normalized.referenceSourceIds,body.referenceSourceIds);
+  for(const patch of [{referenceSourceIds:[]},{referenceSourceIds:['ref-red','ref-red']},{referenceSourceIds:['../private']},{referenceSourceIds:['https://other/image.png']},
+    {referenceSourceIds:Array.from({length:10},(_,i)=>'ref-'+i)},{referenceSourceIds:null},{sourceId:'ref-red'},{lastSourceId:'ref-blue'},{recipeId:'minimax-h3'},{mode:'text'}]){
+    assert.throws(()=>normalizeVideoIdeasInput({...body,...patch}),{statusCode:400});
+  }
+  const queued=await f.service.start(body),run=await until(()=>f.service.read(queued.id));
+  assert.equal(run.status,'complete');assert.equal(f.runtime.calls.length,1);assert.equal(run.input.modelId,'vision');
+  assert.deepEqual(reads,[[input.environmentId,'ref-red'],[input.environmentId,'ref-blue']]);
+  const call=f.runtime.calls[0],pictures=call.messages.slice(2);
+  assert.equal(pictures.length,2);assert.match(pictures[0].content[0].text,/<Picture 1>/);assert.match(pictures[1].content[0].text,/<Picture 2>/);
+  for(const [index,picture] of pictures.entries()){
+    const decoded=await sharp(Buffer.from(picture.content[1].image_url.url.split(',')[1],'base64')).raw().toBuffer();
+    assert.ok(index===0?decoded[0]>decoded[2]:decoded[2]>decoded[0]);assert.equal(picture.content.length,2);
+  }
+  assert.match(call.messages[0].content,/MiniMax H3 Ref2VA/);assert.match(call.messages[0].content,/not a sequence of frames/);
+  assert.match(call.messages[0].content,/one coherent continuous video scene/);assert.ok(!JSON.stringify(run).includes('data:image'));
+  assert.deepEqual(run.input.referenceSourceIds,['ref-red','ref-blue']);assert.deepEqual(run.input.referenceNames,['ref-red.png','ref-blue.png']);
+  await assert.rejects(f.service.revise(revisionInput(run,undefined,{referenceSourceIds:['ref-blue','ref-red']})),{code:'video-ideas-revision-context-changed'});
+  assert.equal(f.runtime.calls.length,1);
+  const revised=await f.service.revise(revisionInput(run,undefined,{referenceSourceIds:['ref-red','ref-blue']}));
+  assert.equal((await until(()=>f.service.read(revised.id))).status,'complete');assert.equal(f.runtime.calls.length,2);
+  await f.restart();assert.deepEqual(f.service.read(run.id).input.referenceSourceIds,['ref-red','ref-blue']);
+  await assert.rejects(f.service.start({...body,referenceSourceIds:['ref-red','foreign-ref']}),{statusCode:404});assert.equal(f.runtime.calls.length,2);
+});
+
+test('Ref2VA native planning transfers all nine references in order while the app AI image budget stays six',async t=>{
+  const ids=Array.from({length:9},(_,i)=>'reference-'+(i+1)),reads=[],copies=[],calls=[];
+  const buffer=await sharp({create:{width:8,height:8,channels:3,background:'#234567'}}).png().toBuffer();
+  const native={async status(environmentId){return {ready:true,models:[{id:'native-ref',provider:'comfy',environmentId,installed:true,available:true,compatibility:'unverified',supportsEndingFrame:true}]};},
+    async generate(args){calls.push(args);return forModel(forRequest(args,result()));}};
+  const f=await fixture(t,runtimeFixture(),{textEncoderRuntime:native,readSourceImage:async(owner,id)=>{reads.push([owner,id]);return {buffer,name:id+'.png'};},
+    sources:{async clone(owner,id,target){copies.push([owner,id,target]);return {id:target+'-'+id};}}});
+  const body={...input,recipeId:'minimax-h3-ref2va',mode:'reference',sourceId:'',idea:'',referenceSourceIds:ids};
+  await assert.rejects(f.service.start(body),error=>error.statusCode===400&&/at most six/.test(error.message));
+  assert.equal(reads.length,0);assert.equal(f.runtime.calls.length,0);assert.equal(f.service.activityJobs().length,0);
+  const initial=await f.service.start({...body,modelId:'native-ref',executionEnvironmentId:'live'}),run=await until(()=>f.service.read(initial.id));
+  assert.equal(run.status,'complete');assert.equal(calls.length,1);assert.equal(f.runtime.calls.length,0);
+  assert.deepEqual(reads,ids.map(id=>[input.environmentId,id]));assert.deepEqual(copies,ids.map(id=>[input.environmentId,id,'live']));
+  assert.deepEqual(calls[0].referenceSourceIds,ids.map(id=>'live-'+id));assert.equal(calls[0].sourceId,'');assert.equal(calls[0].lastSourceId,'');
+  assert.equal(calls[0].messages.filter(message=>Array.isArray(message.content)).length,9);
+  assert.deepEqual(run.input.referenceSourceIds,ids);assert.equal(run.input.environmentId,input.environmentId);
 });
 
 test('selected-plan revision uses only the saved chosen candidate and accepts current pacing/audio before chained revision', async t => {

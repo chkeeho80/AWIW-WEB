@@ -11,7 +11,7 @@ function fixture() {
     civitai: { operations: { changeSourceSync: method('sync'), cancelJob: method('download.cancel'), retryJob: method('download.retry') } },
     modelHub: { operations: { cancelDownload: method('hub.cancel'), retryDownload: method('hub.retry') } },
     components: handle('hash'), comfy: { ...handle('sequence'), execution: { cancel: method('owned.cancel') }, management: { cancelJob: method('management.cancel') } },
-    promptReferences: handle('references'), promptAi: handle('prompt'), musicAi: handle('music'), radioAi: handle('radio'), videoIdeas: handle('video'), imageRemix: handle('image-remix') });
+    promptReferences: handle('references'), promptAi: handle('prompt'), musicAi: handle('music'), radioAi: handle('radio'), videoIdeas: handle('video'), imageRemix: handle('image-remix'), director: handle('director') });
   const run = (action, url, body = {}) => controller({ action, currentControl: { action, url, body, method: 'POST' } });
   return { calls, run, controller };
 }
@@ -30,6 +30,7 @@ test('task dispatcher reuses known owners with reconstructed target and action o
     ['cancel', '/api/music/ai/runs/run-one/cancel', { prompt: 'discard' }, 'music'],
     ['cancel', '/api/radio/ai/runs/run-one/cancel', {}, 'radio'],
     ['cancel', '/api/video/ideas/runs/run-one/cancel', { prompt: 'discard' }, 'video'],
+    ['cancel', '/api/director/projects/project-one/cancel-ai', { prompt: 'discard' }, 'director'],
     ['cancel', '/api/image/remix/runs/run-one/cancel', { prompt: 'discard' }, 'image-remix'],
     ['cancel', '/api/prompts/ai/runs/run-one/cancel', {}, 'prompt'],
     ['cancel', '/api/prompts/references/jobs/run-one/cancel', {}, 'references'],
@@ -54,4 +55,13 @@ test('pre-aborted task control has no owner effect', async () => {
   const f = fixture(), controller = new AbortController(); controller.abort();
   await assert.rejects(f.controller({ action: 'pause', currentControl: { action: 'pause', method: 'POST', url: '/api/model-sources/source-one/pause' }, signal: controller.signal }), { statusCode: 499 });
   assert.deepEqual(f.calls, []);
+});
+
+test('removed video narration controls cannot dispatch to an obsolete owner',async()=>{
+  const f=fixture();
+  for(const url of ['/api/comfy/environments/env-one/video/narrations/narration-one/save','/api/comfy/environments/env-one/video/narrations/narration-one/cancel']){
+    await assert.rejects(f.run('cancel',url),{statusCode:409});
+    await assert.rejects(f.run('retry',url),{statusCode:409});
+  }
+  assert.deepEqual(f.calls,[]);
 });

@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { enhanceChoicePickers } from './choice-picker.js';
+import { createComposerAiSetup } from './composer-ai-setup.js';
 
 const tr = (key,values) => t(`composerMusic.${key}`,values);
 const isActive = run => ['queued','running'].includes(run?.status);
@@ -20,6 +21,7 @@ export function createMusicWritingAi({fetcher,escapeHtml:esc,getDraft,getAuthorS
   const changedSource=(run,draft=getDraft())=>source(run.input)!==source(draft)||(authorSources.has(run.id)&&authorSources.get(run.id)!==authorSource());
   function rememberAuthorSource(run,author){if(!run?.id)return;authorSources.set(run.id,author);if(authorSources.size>64)authorSources.delete(authorSources.keys().next().value);}
   const state={runtime:null,runs:[],activeRun:null,run:null,loading:true,pending:false,uncertain:false,error:'',pollError:'',direction:'',confirmCandidate:'',confirmMode:'',autoApplyRun:'',autoApplyPending:false,autoApplySource:'',autoApplyChanged:false};
+  const aiSetup=createComposerAiSetup({fetcher,toast,onClose:()=>refresh()});
   let ownedRunIds=null,selectedRunId='',postingSource='';
   let resultsHtml='',historyHtml='',runtimeHtml='';
   const button=(action,label,disabled=false,value='')=>`<button type="button" class="button" data-cm-ai-action="${action}" data-value="${esc(value)}"${disabled?' disabled':''}>${esc(label)}</button>`;
@@ -50,7 +52,7 @@ export function createMusicWritingAi({fetcher,escapeHtml:esc,getDraft,getAuthorS
   function paint(){
     onChange();
     if(!host)return;
-    const available=runtimeReady(),draft=getDraft(),runtime=state.loading?`<p class="cm-muted">${tr('aiChecking')}</p>`:available?`<span class="cm-tag">${tr('aiLocal')}</span>`:`<div class="cm-ai-note"><p>${esc(state.runtime?.error || tr('aiNotReady'))}</p><div class="cm-actions">${button('setup',tr('aiSetup'))}${button('refresh',tr('aiRefresh'),state.pending)}</div></div>`;
+    const available=runtimeReady(),draft=getDraft(),runtime=state.loading?`<p class="cm-muted">${tr('aiChecking')}</p>`:available?`<div class="cm-actions"><span class="cm-tag">${tr('aiLocal')}</span>${button('setup',tr('aiSetup'),busy())}</div>`:`<div class="cm-ai-note"><p>${esc(state.runtime?.error || tr('aiNotReady'))}</p><div class="cm-actions">${button('setup',tr('aiSetup'))}${button('refresh',tr('aiRefresh'),state.pending)}</div></div>`;
     if(runtime!==runtimeHtml){host.querySelector('[data-cm-ai-runtime]').innerHTML=runtime;runtimeHtml=runtime;}
     host.querySelector('[data-cm-ai-action=ideas]').disabled=busy()||!available;
     const draftButton=host.querySelector('[data-cm-ai-action=draft]'),hasBrief=hasDraftBrief({...draft,direction:state.direction});
@@ -110,7 +112,7 @@ export function createMusicWritingAi({fetcher,escapeHtml:esc,getDraft,getAuthorS
     finally{if(own===epoch)polling=false;}
   }
   async function action(name,value){
-    if(name==='setup'){toast(tr('aiSetupHelp'));navigate('composer','prompt');return;}
+    if(name==='setup'){aiSetup.open();return;}
     if(name==='refresh'){state.error='';return refresh();}
     if(name==='keep'){stopAutoApply();state.confirmCandidate='';paint();return;}
     if(name==='undo'){stopAutoApply();undoDraft();state.confirmCandidate='';paint();return;}
@@ -155,7 +157,7 @@ export function createMusicWritingAi({fetcher,escapeHtml:esc,getDraft,getAuthorS
   }
   function handleError(error){if(error.name!=='AbortError'&&host){state.error=error.message;paint();}}
   function inputTooLong(draft){return draft.style.length>4000||draft.lyrics.length>16000||(draft.materials?.theme||'').length>1200||(draft.materials?.keyphrase||'').length>400;}
-  function unmount(){stopAutoApply();if(state.pending)state.uncertain=true;epoch++;controller?.abort();clearInterval(timer);polling=false;state.pending=false;host=null;runRead++;}
+  function unmount(){aiSetup.close({notify:false,restoreFocus:false});stopAutoApply();if(state.pending)state.uncertain=true;epoch++;controller?.abort();clearInterval(timer);polling=false;state.pending=false;host=null;runRead++;}
   function mount(element){unmount();host=element;controller=new AbortController();resultsHtml=historyHtml=runtimeHtml='';host.innerHTML=render();const signal=controller.signal;
     host.addEventListener('input',event=>{if(event.target.matches('[data-cm-ai-direction]')){state.direction=event.target.value;paint();}},{signal});
     host.addEventListener('click',event=>{const control=event.target.closest('[data-cm-ai-action]');if(control)void action(control.dataset.cmAiAction,control.dataset.value).catch(handleError);},{signal});

@@ -135,14 +135,15 @@ test('manual readiness cannot bypass missing nodes, unsupported loader types or 
 for (const legacyCombos of [false, true]) test(`catalog and recipes compile with ${legacyCombos ? 'legacy' : 'V3'} live combo schemas`, () => {
   const schemas = imageFixtureSchemas({ legacyCombos }), snapshot = imageFixtureSnapshot();
   const recipes = listImageRecipes(snapshot, schemas);
-  assert.equal(recipes.length, 9);
+  assert.equal(recipes.length, 10);
   assert.ok(recipes.every(recipe => recipe.available));
   assert.equal(recipes[0].optionalMultilineText, false);
   assert.deepEqual(imageWorkflowSnapshot(snapshot, schemas).workflowOptions.loras, ['watercolor.safetensors']);
   for (const recipe of recipes) {
     const result = build({ recipeId: recipe.id, ...(recipe.modelSelection ? { modelName: recipe.modelChoices[0] } : {}) }, schemas, snapshot);
     assert.equal(result.graph.nodes.length, recipe.nodeCount);
-    assert.equal(result.graph.links.length, recipe.nodeCount === 9 ? 15 : 16);
+    assert.equal(result.graph.links.length, result.graph.nodes.some(node => node.type === 'ModelSamplingAuraFlow') ? 2 : 0,
+      'AWIW wireless execution edges are not serialized as canvas wires');
     assert.equal(result.settings.generation.steps, recipe.defaults.steps);
     assert.equal(inputs(result, 'GenerationArchive').filename_prefix, recipe.defaultOutputSubfolder + '/%time:HHmmss%_Generation');
     assert.equal(inputs(result, 'SamplerStudio').steps, recipe.defaults.steps);
@@ -160,6 +161,7 @@ test('catalog default output directories preserve the native folder names rather
     'sd15-checkpoint': 'AWIW/SD15/%date:yyyy-MM-dd%',
     'sdxl-checkpoint': 'AWIW/SDXL/%date:yyyy-MM-dd%',
     'flux1-dev': 'AWIW/Flux1Dev/%date:yyyy-MM-dd%',
+    'flux3-image-klein': 'AWIW/Flux3Klein/%date:yyyy-MM-dd%',
     'qwen-image': 'AWIW/QwenImage/%date:yyyy-MM-dd%',
     'anima-base-v1': 'AWIW/Anima/%date:yyyy-MM-dd%',
     'z-image-base': 'AWIW/ZImageBase/%date:yyyy-MM-dd%',
@@ -167,7 +169,7 @@ test('catalog default output directories preserve the native folder names rather
   });
 });
 
-test('headless compiler resolves native wireless lineage to explicit typed canvas links', () => {
+test('headless compiler keeps exact wireless providers in the UI while validating the full typed execution DAG', () => {
   const result = build({ generation: { seed: 424242 }, width: 832, height: 1216 });
   assert.deepEqual(inputs(result, 'LoRAStudio').model, ref(result, 'ModelStudio'));
   assert.deepEqual(inputs(result, 'PromptEncoder').clip, ref(result, 'LoRAStudio', 1));
@@ -180,16 +182,48 @@ test('headless compiler resolves native wireless lineage to explicit typed canva
   assert.deepEqual(inputs(result, 'GenerationArchive').positive_prompt, ref(result, 'PromptEncoder', 2));
   assert.equal(inputs(result, 'SeedMemory').seed, 424242);
   assert.equal(inputs(result, 'EmptyLatentStudio').manual_width, 832);
-  for (const [linkId, sourceId, slot, targetId, inputSlot, type] of result.graph.links) {
-    const source = result.graph.nodes.find(node => node.id === sourceId), target = result.graph.nodes.find(node => node.id === targetId);
-    assert.ok(source.outputs[slot].links.includes(linkId));
-    assert.equal(target.inputs[inputSlot].link, linkId);
-    assert.equal(target.inputs[inputSlot].type, type);
-    assert.ok(source.order < target.order);
+  assert.deepEqual(result.graph.links,[]);assert.equal(result.graph.last_link_id,0);
+  for (const [targetId,entry] of Object.entries(result.prompt)) for(const [name,value] of Object.entries(entry.inputs)) {
+    if(!Array.isArray(value))continue;
+    const [sourceId,slot]=value,source=result.graph.nodes.find(node=>String(node.id)===sourceId),target=result.graph.nodes.find(node=>String(node.id)===targetId);
+    const input=target.inputs.find(input=>input.name===name),selection=target.properties.awiw_wireless_sources[name];
+    assert.equal(input.link,null);assert.deepEqual(source.outputs[slot].links,[]);assert.equal(input.type,source.outputs[slot].type);assert.ok(source.order<target.order);
+    assert.deepEqual(selection,{source_id:sourceId,source_locator:sourceId,source_type:source.type,source_output_index:slot,source_output_name:source.outputs[slot].name});
   }
+  const graphBefore=structuredClone(result.graph);assert.deepEqual(normalizeWorkflow(result.graph,imageFixtureSchemas()).prompt,result.prompt);assert.deepEqual(result.graph,graphBefore);
   const sampler = result.graph.nodes.find(node => node.type.endsWith('_SamplerStudio'));
   assert.deepEqual(sampler.widgets_values.slice(0, 3), [424242, 'fixed', 'preset']);
   assert.equal(inputs(result, 'SamplerStudio').control_after_generate, undefined);
+});
+
+test('saved wireless provider choices remain exact when another matching node is added and never fall back after removal',()=>{
+  const schemas=imageFixtureSchemas(),result=build({},schemas),graph=structuredClone(result.graph);
+  const model=graph.nodes.find(node=>node.type===prefix+'ModelStudio'),other={...structuredClone(model),id:100};
+  graph.nodes.push(other);graph.last_node_id=100;
+  const before=structuredClone(graph),normalized=normalizeWorkflow(graph,schemas);
+  for(const [id,entry]of Object.entries(result.prompt))assert.deepEqual(normalized.prompt[id],entry);
+  assert.equal(normalized.prompt['100'].class_type,prefix+'ModelStudio');assert.deepEqual(graph,before);
+  graph.nodes=graph.nodes.filter(node=>node.id!==model.id);
+  assert.throws(()=>normalizeWorkflow(graph,schemas),/saved (?:wireless provider|provider|source)|wireless auto-link paused/i,
+    'a missing saved provider cannot redirect the generation to the new matching node');
+  assert.equal(normalizeWorkflow(result.prompt,schemas).prompt,result.prompt,'raw API prompts remain unchanged');
+});
+
+test('normalizing an explicit AWIW model wire preserves the user connection instead of overriding it with a wireless choice',()=>{
+  const schemas=imageFixtureSchemas(),result=build({},schemas),graph=structuredClone(result.graph);
+  const original=graph.nodes.find(node=>node.type===prefix+'ModelStudio'),other={...structuredClone(original),id:100};
+  const lora=graph.nodes.find(node=>node.type===prefix+'LoRAStudio'),slot=lora.inputs.findIndex(input=>input.name==='model');
+  graph.nodes.push(other);graph.last_node_id=100;graph.links.push([1,100,0,lora.id,slot,'MODEL']);graph.last_link_id=1;lora.inputs[slot].link=1;other.outputs[0].links.push(1);
+  const before=structuredClone(graph),normalized=normalizeWorkflow(graph,schemas).prompt;
+  assert.deepEqual(normalized[String(lora.id)].inputs.model,['100',0]);
+  assert.deepEqual(normalized[String(lora.id)].inputs.clip,['100',1],'the explicit MODEL/CLIP branch stays paired');
+  assert.deepEqual(graph,before);
+});
+
+test('wireless normalization does not expand missing-input validation to unrelated native or custom graph nodes',()=>{
+  const schemas={ExternalConsumer:{input:{required:{image:['IMAGE']}},output:[]}},graph={version:.4,nodes:[{id:1,type:'ExternalConsumer',inputs:[{name:'image',type:'IMAGE',link:null}],widgets_values:[]}],links:[]};
+  const before=structuredClone(graph),normalized=normalizeWorkflow(graph,schemas);
+  assert.deepEqual(normalized.prompt['1'].inputs,{});assert.deepEqual(graph,before);
 });
 
 test('checkpoint choice, VAE override, LoRA strengths and prompt text survive compilation exactly', () => {
@@ -262,6 +296,12 @@ test('Qwen and Z Image apply the official shift after LoRAs and retain archive p
     assert.equal(inputs(result, 'PromptEncoder').negative_mode, negativeMode);
     assert.deepEqual(['steps', 'cfg', 'sampler_name', 'scheduler'].map(name => inputs(result, 'SamplerStudio')[name]), [steps, cfg, sampler, 'simple']);
     assert.equal(new Set(result.graph.links.map(link => link[0])).size, result.graph.links.length);
+    assert.equal(result.graph.links.length,3,'only the model modifier input, sampler and refiner connections remain visible');
+    for(const [linkId,sourceId,slot,targetId,inputSlot,type]of result.graph.links){
+      const source=result.graph.nodes.find(node=>node.id===sourceId),target=result.graph.nodes.find(node=>node.id===targetId);
+      assert.ok(source.type==='ModelSamplingAuraFlow'||target.type==='ModelSamplingAuraFlow');assert.equal(type,'MODEL');
+      assert.equal(target.inputs[inputSlot].link,linkId);assert.ok(source.outputs[slot].links.includes(linkId));assert.ok(source.order<target.order);
+    }
     assert.deepEqual(normalizeWorkflow(result.graph, schemas).prompt, result.prompt);
   }
 });

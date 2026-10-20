@@ -100,6 +100,23 @@ test('existing files and files restored after the missing scan cannot have their
   assert.equal(await fs.readFile(f.original, 'utf8'), 'returned model');
 });
 
+test('removing a model record after an external move preserves the unregistered backup', async t => {
+  const f = await fixture(t), backupFolder = path.join(f.root, 'Unregistered backup');
+  await fs.mkdir(backupFolder);
+  const backup = path.join(backupFolder, path.basename(f.original));
+  const bytes = await fs.readFile(f.original);
+  await fs.rename(f.original, backup);
+  await scan(f.library, f.source.id);
+  assert.equal(f.library.getModel(f.model.id).availability, 'missing');
+  assert.deepEqual(await f.library.removeModelRecord(f.model.id), { removed: true, id: f.model.id });
+  assert.equal(f.library.getModel(f.model.id), null);
+  assert.deepEqual(await fs.readFile(backup), bytes);
+  assert.equal(await fs.readFile(f.companion, 'utf8'), '{"label":"retained companion"}');
+  assert.equal(await fs.readFile(path.join(f.folder, 'Kept.ckpt'), 'utf8'), 'unrelated model');
+  assert.equal(f.library.listSources().length, 1);
+  assert.equal(f.library.listModels().total, 1);
+});
+
 test('the final absence check rejects a model that reappears during root verification', async t => {
   const f = await fixture(t);
   await f.makeMissing();

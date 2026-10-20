@@ -4,6 +4,8 @@ import { randomUUID, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
 import { crc32 } from 'node:zlib';
+import { normalizeEditRegionOptions } from './comfy-image-edit-region-options.mjs';
+export { normalizeEditRegionOptions } from './comfy-image-edit-region-options.mjs';
 
 export const EDIT_MAX_BYTES = 64 * 1024 * 1024;
 export const EDIT_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
@@ -13,18 +15,6 @@ const hash = buffer => createHash('sha256').update(buffer).digest('hex');
 const idPattern = /^edit_[a-f0-9-]{36}$/;
 const imageOptions = { limitInputPixels: EDIT_MAX_PIXELS, animated: false, failOn: 'error' };
 const cleanName = name => String(name || 'Image.png').split(/[\\/]/).at(-1).replace(/[\x00-\x1f]/g, '').slice(0, 200) || 'Image.png';
-
-export function normalizeEditRegionOptions(value = {}) {
-  const maskExpansion = value.maskExpansion === undefined ? 3 : value.maskExpansion;
-  const feather = value.feather === undefined ? 1 : value.feather;
-  const contextPadding = value.contextPadding === undefined ? null : value.contextPadding;
-  if (!Number.isInteger(maskExpansion) || maskExpansion < 0 || maskExpansion > 32
-      || !Number.isInteger(feather) || feather < 0 || feather > 16
-      || contextPadding !== null && (!Number.isInteger(contextPadding) || contextPadding < 32 || contextPadding > 512)) {
-    throw fail(400, 'Use selection expansion from 0 to 32 px, boundary softness from 0 to 16 px, and automatic context or 32 to 512 px.');
-  }
-  return { maskExpansion, feather, contextPadding };
-}
 
 // Re-encoding the protected RGB must not discard the native generation recipe.
 // Copy only bounded, valid PNG text chunks; pixel/color chunks belong to the new PNG.
@@ -193,11 +183,10 @@ export async function createImageEditAssets({ directory }) {
       ...(original.metadata ? { metadata: { ...original.metadata,
         ...(kind === 'guide' ? { sourceDigest: get(environmentId, sourceId, 'source').digest } : {}) } } : {}) });
   }
-  async function region(environmentId, sourceId, maskId, { operation = 'replace', ...requested } = {}) {
+  async function regionFromMaskBuffer(environmentId, sourceId, maskBuffer, { operation = 'replace', ...requested } = {}) {
     const controls = normalizeEditRegionOptions(requested);
-    const original = await read(environmentId, sourceId, 'source'), selected = await read(environmentId, maskId, 'mask');
-    if (selected.sourceId !== sourceId) throw fail(409, 'This selection belongs to another image. Select the area again.');
-    const { pixels, bbox } = await maskPixels(selected.buffer, original);
+    const original = await read(environmentId, sourceId, 'source');
+    const { pixels, bbox } = await maskPixels(maskBuffer, original);
     const remove = operation === 'remove', fullScene = controls.contextPadding === null && remove && Math.max(original.width, original.height) <= 1024;
     const padding = controls.contextPadding ?? (remove ? Math.max(128, Math.min(512, Math.ceil(Math.max(bbox.width, bbox.height) * .5)))
       : Math.max(32, Math.min(192, Math.ceil(Math.max(bbox.width, bbox.height) * .2))));
@@ -227,5 +216,10 @@ export async function createImageEditAssets({ directory }) {
       effectiveBounds: { x: left, y: top, width: right - left, height: bottom - top },
       selectionBounds: { x: bbox.x - x, y: bbox.y - y, width: bbox.width, height: bbox.height }, cropBuffer: crop, maskBuffer: blend, fullMaskBuffer };
   }
-  return { get, dto, open, read, source, guide, mask, clone, region, artifact, close: () => db.close() };
+  async function region(environmentId, sourceId, maskId, options = {}) {
+    const selected = await read(environmentId, maskId, 'mask');
+    if (selected.sourceId !== sourceId) throw fail(409, 'This selection belongs to another image. Select the area again.');
+    return regionFromMaskBuffer(environmentId, sourceId, selected.buffer, options);
+  }
+  return { get, dto, open, read, source, guide, mask, clone, region, regionFromMaskBuffer, artifact, close: () => db.close() };
 }

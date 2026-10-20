@@ -1,5 +1,8 @@
+import { mountShellScrollInsets } from './shell-scroll-insets.js';
+
 // A shared scroll affordance; workspaces keep ownership of their data and actions.
 export function mountShellPresentation(doc, signal) {
+  mountShellScrollInsets(doc, signal);
   const timers = new Map();
   doc.addEventListener('scroll', event => {
     const area = event.target === doc ? doc.documentElement : event.target;

@@ -537,6 +537,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       return {items:items.slice(offset,offset+limit),total:items.length,offset,limit,hasMore:offset+limit<items.length};
     }),
     reviewDownload:operation(downloadReviews.review),
+    readDownloadReview:operation(downloadReviews.read),
     startReviewedDownload:operation((input,options)=>{civitaiSummaryBody(input,['reviewId']);if(!civitaiSummaryUuid(input.reviewId))throw fail(400,'Use a valid Civitai review ID.');return downloadReviews.start(input,options);}),
     listDownloadJobs:operation(downloadJobPage),getDownloadJob:operation(getDownloadJob),
     cancelDownloadJob:operation(input=>{const job=getDownloadJob(input);running.get(job.id)?.controller.abort();return job;}),

@@ -7,6 +7,8 @@ import { join, dirname, relative, isAbsolute, sep } from 'node:path';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { validateManagedSoftware } from './comfy-managed-release.mjs';
+import { createManagedSageProvision } from './comfy-managed-sage.mjs';
+import { installAceEditNodes, ACE_EDIT_PROFILE } from '../tools/install-ace-edit-nodes.mjs';
 
 const exec = promisify(execFile);
 const processGuardSource = fileURLToPath(new URL('../resources/comfy-managed-process.ps1', import.meta.url));
@@ -21,6 +23,7 @@ export const MANAGED_COMFY_PROFILE = Object.freeze({
     sha256: '5e100ee3d592ff500f4408a624f054d202e32d9dba8a12b2226bef81083fd778' },
 });
 export const MANAGED_AWIW_NODES = ['ModelStudio', 'LoRAStudio', 'PromptEncoder', 'EmptyLatentStudio', 'SamplerStudio', 'VAEDecodeStudio', 'ImagePreview', 'GenerationArchive', 'SeedMemory'].map(name => 'Anythingwhatiwant_' + name);
+export const MANAGED_ACE_EDIT_NODES = ['AWIWACEStep15RepaintTextEncode', 'AWIWACEStep15EditBridge', 'AWIWACEStep15SpliceAudio'];
 const flags = ['-c', 'core.autocrlf=false', '-c', 'protocol.file.allow=never'];
 const present = path => lstat(path).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
 const canceled = control => { if (control.signal.aborted) throw fail(409, 'Installation canceled.'); };
@@ -122,7 +125,8 @@ export async function downloadManagedArchive(asset, destination, control, fetchI
   await rename(partial, destination); return destination;
 }
 
-export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = command, readinessTimeout = 180000 } = {}) {
+export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = command, readinessTimeout = 180000, installAceEdit = installAceEditNodes } = {}) {
+  const sage = createManagedSageProvision({ run, downloadArchive: downloadManagedArchive, fetchImpl });
   const software = job => validateManagedSoftware(job.software || MANAGED_COMFY_PROFILE, MANAGED_COMFY_PROFILE);
   const checkPort = port => new Promise((resolve, reject) => {
     const server = createServer(); server.unref();
@@ -154,6 +158,11 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
           if (missing.length) throw Object.assign(fail(422, `AWIW nodes did not load: ${missing.join(', ')}.`), { compatibilityFailure: true });
           const invalid = MANAGED_AWIW_NODES.filter(name => !schemas[name]?.input || typeof schemas[name].input !== 'object' || !Array.isArray(schemas[name].output));
           if (invalid.length) throw Object.assign(fail(422, `AWIW node schemas are invalid: ${invalid.join(', ')}.`), { compatibilityFailure: true });
+          if (job.installedNodes?.aceEdit) {
+            const unavailable = MANAGED_ACE_EDIT_NODES.filter(name => !schemas[name]?.input || !Array.isArray(schemas[name]?.output)
+              || !String(schemas[name]?.description || '').includes(ACE_EDIT_PROFILE));
+            if (unavailable.length) throw Object.assign(fail(422, `Music Repaint runtime did not become ready: ${unavailable.join(', ')}.`), { compatibilityFailure: true });
+          }
           job.compatibility = { status: 'ready', scope: 'api-and-node-schemas', checkedAt: new Date().toISOString(),
             nodeCount: MANAGED_AWIW_NODES.length, generationValidated: false };
           control.append('ComfyUI API and AWIW node schemas are ready. Generation model and output validation are separate.\n'); return job.compatibility;
@@ -168,6 +177,7 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
   }
   return {
     checkPort, ready,
+    accelerators: (job, control) => sage.ensure(job, control),
     async prepareFallback(job, control) {
       await control.guard();
       // Preserve the rejected, app-owned candidate for diagnostics. No user
@@ -256,8 +266,12 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
       const result = await pack.install(job.root, { beforeCommit: control.guard, beforePublish: () => canceled(control) });
       const requirements = join(result.targetPath, 'requirements.txt');
       await run(job, control, job.python, ['-I', '-m', 'pip', '--isolated', 'install', '-r', requirements, '-c', join(job.target, 'torch-constraints.txt')], job.root);
+      await control.guard();
+      const aceEdit = await installAceEdit({ comfyRoot: job.root, beforeCommit: control.guard });
+      control.append(`Installed Music Repaint runtime ${aceEdit.profile}. Existing ACE models are reused.\n`);
+      await run(job, control, job.python, ['-I', '-m', 'pip', '--isolated', 'install', '-r', join(aceEdit.destination, 'requirements.txt'), '-c', join(job.target, 'torch-constraints.txt')], job.root);
       await run(job, control, job.python, ['-I', '-m', 'pip', '--isolated', 'check'], job.root);
-      return { version: result.bundleVersion, path: result.targetPath };
+      return { version: result.bundleVersion, path: result.targetPath, aceEdit: { profile: aceEdit.profile, path: aceEdit.destination } };
     },
     async modelPaths(job, control, paths) {
       await control.guard();

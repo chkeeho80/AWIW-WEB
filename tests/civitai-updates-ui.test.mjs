@@ -53,6 +53,15 @@ test('timeline uses the whole workspace until selection, then supports focus rea
   f.ui.unmount();assert.equal(f.classes.has('civitai-updates-page'),false);
 });
 
+test('CivitaiOfficial source filters, reads and refreshes its saved articles without changing JustMaier',async t=>{
+  const f=await fixture(t);f.items.push({...item(31,'civitaiofficial'),author:'CivitaiOfficial'});
+  assert.match(f.root.parts.get('filters').innerHTML,/data-value="civitaiofficial"/);
+  f.root.click('source','civitaiofficial');await settle();assert.match(f.root.parts.get('list').innerHTML,/CivitaiOfficial/);assert.doesNotMatch(f.root.parts.get('list').innerHTML,/Article 1/);
+  f.root.click('select','civitaiofficial:31');await settle();assert.match(f.root.parts.get('reader').innerHTML,/Saved body 31/);assert.equal(f.calls.at(-1).route,'/civitaiofficial/31');
+  f.root.click('refresh-detail');await settle();assert.ok(f.calls.some(call=>call.route==='/civitaiofficial/31/refresh'&&call.options.method==='POST'));
+  f.root.click('source','justmaier');await settle();assert.match(f.root.parts.get('list').innerHTML,/Article 2/);assert.doesNotMatch(f.root.parts.get('list').innerHTML,/Article 31/);
+});
+
 test('reselecting a saved unchanged article displays its body immediately without a network request',async t=>{
   const f=await fixture(t);f.root.click('select','announcement:1');await settle();f.root.click('close-detail');const before=f.calls.length;
   f.root.click('select','announcement:1');assert.match(f.root.parts.get('reader').innerHTML,/Saved body 1/);assert.doesNotMatch(f.root.parts.get('reader').innerHTML,/Loading article/);await settle();assert.equal(f.calls.length,before);

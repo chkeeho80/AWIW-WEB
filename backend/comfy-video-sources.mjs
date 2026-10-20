@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { createImageEditAssets, EDIT_MAX_BYTES } from './comfy-image-edit-assets.mjs';
 
 export const VIDEO_SOURCE_MAX_BYTES = 16 * 1024 * 1024;
@@ -17,7 +17,7 @@ export function decodeVideoSource(value) {
 // Only a server-owned source ID crosses the generation service boundary.
 export async function createComfyVideoSources({ directory, getEnvironment, request, readGalleryImage, readJobFile }) {
   const assets = await createImageEditAssets({ directory });
-  const pending = new Set(); let closed = false, closing;
+  const pending = new Set(), transfers = new Map(); let closed = false, closing;
   function run(fn) {
     if (closed) return Promise.reject(fail(503, 'Video image storage is shutting down.'));
     const operation = Promise.resolve().then(fn); pending.add(operation);
@@ -60,7 +60,12 @@ export async function createComfyVideoSources({ directory, getEnvironment, reque
     const environment = getEnvironment(environmentId);
     const original = await assets.read(environmentId, sourceId, 'source');
     if (original.buffer.length > EDIT_MAX_BYTES) throw fail(413, 'The normalized starting image is too large.');
-    const name = `awiw-video-${randomUUID()}.png`, subfolder = 'awiw_video_inputs';
+    // Stable, content-addressed inputs let native LoadImage/conditioning caches
+    // survive take retries. Always post verified bytes: a restarted engine may
+    // have lost its input directory. Comfy deduplicates identical uploads when
+    // overwrite is false, without replacing another file.
+    const digest = createHash('sha256').update(original.buffer).digest('hex');
+    const name = `awiw-video-${digest}.png`, subfolder = 'awiw_video_inputs';
     const formData = new FormData();
     formData.set('image', new Blob([original.buffer], { type: 'image/png' }), name);
     formData.set('type', 'input'); formData.set('subfolder', subfolder); formData.set('overwrite', 'false');
@@ -75,7 +80,16 @@ export async function createComfyVideoSources({ directory, getEnvironment, reque
     if (environmentId === targetEnvironmentId) return dto(environmentId, original);
     // Preserve the authored source and copy only verified AWIW-owned bytes.
     // Uploading into the selected engine remains a separate guarded operation.
-    return dto(targetEnvironmentId, await assets.source(targetEnvironmentId, original.buffer, { name: original.name }));
+    const key = JSON.stringify([environmentId, sourceId, targetEnvironmentId]);
+    if (!transfers.has(key)) {
+      const transfer = assets.source(targetEnvironmentId, original.buffer, { name: original.name });
+      transfers.set(key, transfer);
+      transfer.catch(() => { if (transfers.get(key) === transfer) transfers.delete(key); });
+      // This is an in-memory optimization, not the source of truth.
+      if (transfers.size > 1024) transfers.delete(transfers.keys().next().value);
+    }
+    const copied = await transfers.get(key);
+    return dto(targetEnvironmentId, await assets.read(targetEnvironmentId, copied.id, 'source'));
   }
   async function handle({ method, path, body = {} }) {
     const route = path.match(/^\/api\/comfy\/environments\/([^/]+)\/video\/sources(?:\/([^/]+)\/(file))?$/);

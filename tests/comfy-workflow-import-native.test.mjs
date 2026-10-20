@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorkflowImport, validateWorkflowImport, WORKFLOW_IMPORT_CHANNEL, MAX_IMPORT_BYTES } from '../resources/awiw-comfy-nodes/web/WorkflowTemplates/workflow_import.js';
 import { installWorkflowHandoffBridge } from '../resources/awiw-comfy-nodes/web/WorkflowTemplates/workflow_handoff.js';
+import { normalizeWorkflow } from '../backend/comfy-workflows.mjs';
+import { wiredImageFixture } from './helpers/wired-image-workflow-fixture.mjs';
+import { sameExecutionPrompt } from '../resources/awiw-comfy-nodes/web/_awiw_core/workflow_wireless_restore.js';
 
 const clone = value => structuredClone(value);
 const workflow = () => ({ id: 'saved-source-id', version: 0.4,
@@ -15,7 +18,7 @@ const request = patch => ({ name: '2026-09-25_generation.png', format: 'comfy-ui
 function fixture(options = {}) {
   const initial = { id: 'old-id', nodes: [{ id: 99, type: 'UserNode', widgets_values: ['unsaved text'] }], links: [] };
   const previous = { path: 'workflows/unsaved.json', name: 'unsaved', tracker: { state: clone(initial), undo: ['edit1'], redo: ['edit2'] } };
-  const calls = [], tabs = [previous];
+  const calls = [], tabs = [previous], drafts = new Map();
   let next = 0;
   const root = { state: clone(initial), serialize() { return clone(this.state); } };
   const store = { activeWorkflow: previous, isBusy: false,
@@ -25,7 +28,8 @@ function fixture(options = {}) {
     async openWorkflow(item) { this.activeWorkflow = item; calls.push(['activate', item.path]); return item; },
     async closeWorkflow(item) { assert.notEqual(item, this.activeWorkflow, 'Never close an active workflow'); calls.push(['close', item.path]); tabs.splice(tabs.indexOf(item), 1); },
   };
-  const capture = () => { calls.push(['capture', store.activeWorkflow.path]); store.activeWorkflow.tracker.state = root.serialize(); };
+  const capture = () => { calls.push(['capture', store.activeWorkflow.path]); store.activeWorkflow.tracker.state = root.serialize();
+    if (options.persistDrafts) drafts.set(store.activeWorkflow.path, root.serialize()); };
   const app = { rootGraph: root, extensionManager: { workflow: store }, async loadGraphData(graph, clean, restore, target, flags) {
     calls.push(['load', target.path, clone(graph), flags]); capture();
     transfer.beforeConfigureGraph(graph); root.state = clone(graph);
@@ -39,12 +43,14 @@ function fixture(options = {}) {
     calls.push(['api-load', target.path, clone(prompt)]); capture();
     root.state = { id: 'native-api-uuid', nodes: Object.entries(prompt).map(([id, node], i) => ({ id: Number.isNaN(+id) ? id : +id,
       type: node.class_type, pos: [i * 300, 60], widgets_values: Object.values(node.inputs).filter(value => !Array.isArray(value)) })), links: [] };
+    if (options.apiGraph) root.state = clone(options.apiGraph);
     if (options.fail === 'throw') throw new Error('Native API configure error');
     await options.onLoad?.({ root, store, transfer, target, tabs });
     await store.openWorkflow(target);
   } };
+  if (options.graphToPrompt) app.graphToPrompt = async () => options.graphToPrompt({ root, store, transfer, tabs });
   const transfer = createWorkflowImport({ app });
-  return { transfer, app, root, store, previous, initial, tabs, calls };
+  return { transfer, app, root, store, previous, initial, tabs, calls, drafts };
 }
 
 test('opens the original UI graph in a separate temporary tab, preserving missing nodes, geometry, properties, groups and undo', async () => {
@@ -83,6 +89,74 @@ test('uses native API loader with a temporary record, preserves prompt metadata 
   assert.deepEqual(f.calls.find(call => call[0] === 'api-load')[2], prompt);
   assert.equal(f.calls.filter(call => call[0] === 'load').length, 0);
   assert.deepEqual(f.previous.tracker, { state: f.initial, undo: ['edit1'], redo: ['edit2'] });
+});
+
+test('API import restores proven AWIW wireless selections in its own new tab without changing the existing work', async () => {
+  const source = wiredImageFixture(), before = clone(source);
+  const f = fixture({ apiGraph: source.graph, graphToPrompt({ root }) {
+    return { output: normalizeWorkflow(root.state, source.schemas).prompt, workflow: clone(root.state) };
+  } });
+  const result = await f.transfer.apply(request({ format: 'comfy-api', workflow: source.prompt }));
+  assert.equal(result.status, 'opened'); assert.equal(f.tabs.length, 2);
+  assert.equal(f.root.state.links.length, 0);
+  assert.ok(f.root.state.nodes.some(node => node.properties?.awiw_wireless_sources));
+  assert.ok(sameExecutionPrompt(normalizeWorkflow(f.root.state, source.schemas).prompt, source.prompt));
+  assert.deepEqual(source, before); assert.deepEqual(f.previous.tracker, { state: f.initial, undo: ['edit1'], redo: ['edit2'] });
+});
+
+test('native before-load persistence retains the verified wireless draft for reopening in another browser tab', async () => {
+  const source = wiredImageFixture();
+  const f = fixture({ apiGraph: source.graph, persistDrafts: true, graphToPrompt({ root }) {
+    return { output: normalizeWorkflow(root.state, source.schemas).prompt, workflow: clone(root.state) };
+  } });
+  await f.transfer.apply(request({ format: 'comfy-api', workflow: source.prompt }));
+  const restoredDraft = f.drafts.get(f.store.activeWorkflow.path);
+  assert.equal(f.calls.filter(call => call[0] === 'load').length, 2, 'reload only the new owned record to flush the native outgoing draft');
+  assert.equal(restoredDraft.id, f.root.state.id);
+  assert.equal(restoredDraft.links.length, 0);
+  assert.ok(restoredDraft.nodes.some(node => node.properties?.awiw_wireless_sources));
+  assert.ok(sameExecutionPrompt(normalizeWorkflow(restoredDraft, source.schemas).prompt, source.prompt));
+  assert.deepEqual(f.drafts.get(f.previous.path), f.initial);
+  assert.deepEqual(f.previous.tracker, { state: f.initial, undo: ['edit1'], redo: ['edit2'] });
+});
+
+test('a changed native widget value after wireless reload restores the original wired import instead of changing execution', async () => {
+  const source = wiredImageFixture();
+  const f = fixture({ apiGraph: source.graph, persistDrafts: true, graphToPrompt({ root }) {
+    const prompt = normalizeWorkflow(root.state, source.schemas).prompt;
+    if (!root.state.links.length) {
+      const sampler = Object.values(prompt).find(node => node.class_type === 'Anythingwhatiwant_SamplerStudio');
+      sampler.inputs.steps = 99;
+    }
+    return { output: prompt, workflow: clone(root.state) };
+  } });
+  assert.equal((await f.transfer.apply(request({ format: 'comfy-api', workflow: source.prompt }))).status, 'opened');
+  assert.deepEqual(f.root.state, source.graph);
+  assert.deepEqual(f.previous.tracker, { state: f.initial, undo: ['edit1'], redo: ['edit2'] });
+  assert.equal(f.calls.filter(call => call[0] === 'load').length, 3);
+  assert.deepEqual(f.drafts.get(f.store.activeWorkflow.path), source.graph, 'a rejected wireless intermediate is not left in the native draft cache');
+});
+
+test('native proof cannot restore over a third tab selected during wireless checking', async () => {
+  const source = wiredImageFixture(); let checks = 0, third;
+  const f = fixture({ apiGraph: source.graph, graphToPrompt({ root, store, tabs }) {
+    const result = { output: normalizeWorkflow(root.state, source.schemas).prompt, workflow: clone(root.state) };
+    if (++checks === 2) {
+      third = { path: 'new-user-tab.json', tracker: { state: { id: 'new-user-tab', nodes: [], links: [] } } };
+      tabs.push(third); store.activeWorkflow = third; root.state = clone(third.tracker.state);
+    }
+    return result;
+  } });
+  await assert.rejects(f.transfer.apply(request({ format: 'comfy-api', workflow: source.prompt })), { code: 'stale-workflow' });
+  assert.equal(f.store.activeWorkflow, third); assert.equal(f.root.state.id, 'new-user-tab');
+  assert.deepEqual(f.previous.tracker, { state: f.initial, undo: ['edit1'], redo: ['edit2'] });
+});
+
+test('UI workflow imports keep their authored wires and do not run API wireless conversion', async () => {
+  const source = wiredImageFixture(); let checks = 0;
+  const f = fixture({ graphToPrompt() { checks++; throw new Error('UI imports must not enter API conversion'); } });
+  await f.transfer.apply(request({ workflow: source.graph }));
+  assert.equal(checks, 0); assert.deepEqual(f.root.state.links, source.graph.links);
 });
 
 test('feature detects native API support before advertising or touching the canvas', async () => {

@@ -14,11 +14,11 @@ test('native removal describes a cleared background rather than leaving an uncon
     'removal must neither reuse inactive replacement text nor prescribe one regression scene');
 });
 
-test('native removal keeps the user scene as context without allowing it to replace the clearing objective', () => {
+test('native removal uses the completed scene without adding another empty-area target', () => {
   const scenePrompt = 'A softly lit stone wall with continuous grout lines.';
   const prompt = imageEditInstruction({ engine: 'native-inpaint', operation: 'remove', scenePrompt });
-  assert.ok(prompt.startsWith(scenePrompt), 'Union receives the completed target scene before local clearing constraints');
-  assert.match(prompt, /No replacement subject, object or decoration occupies the cleared area/);
+  assert.ok(prompt.startsWith(scenePrompt), 'Union receives the completed target scene');
+  assert.doesNotMatch(prompt, /empty, unoccupied|removed subject|No replacement/);
   assert.equal(prompt.split(scenePrompt).length - 1, 1, 'explicit scene context is retained exactly once');
 });
 
@@ -26,7 +26,7 @@ test('native removal retains other subjects in the supplied completed scene', ()
   const scenePrompt = 'A blue chair beside a continuous stone wall, with warm evening light.';
   const prompt = imageEditInstruction({ engine: 'native-inpaint', operation: 'remove', scenePrompt });
   assert.ok(prompt.startsWith(`${scenePrompt}\n`));
-  assert.match(prompt, /No replacement subject, object or decoration occupies the cleared area/);
+  assert.doesNotMatch(prompt, /empty, unoccupied|removed subject|No replacement/);
   assert.doesNotMatch(prompt, /no subjects anywhere|empty scene|<image\d+>/i);
 });
 

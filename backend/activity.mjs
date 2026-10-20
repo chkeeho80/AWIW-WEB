@@ -13,6 +13,11 @@ const errors = value => value ? [{message:text(value,4000)}] : [];
 const fact = (labelEn,labelKo,value) => ({labelEn,labelKo,value:text(value,4000)});
 const control = (action,labelEn,labelKo,url,body={}) => ({action,labelEn,labelKo,method:'POST',url,body});
 const progress = (done,total,unit='files') => Number.isFinite(Number(total))&&Number(total)>0 ? {completed:Math.max(0,Number(done)||0),total:Number(total),unit} : null;
+const executionProgress = job => {
+  const node=job.progress?.node;
+  if(job.progress?.status==='disconnected'||!Number.isFinite(node?.value)||!Number.isFinite(node?.max)||node.max<=0)return null;
+  return {completed:Math.max(0,Math.min(node.max,node.value)),total:node.max,unit:'steps',scope:'node',label:text(node.label,200)};
+};
 
 const bilingual = (field, en, ko) => ({ [field]:text(en,4000), [field+'En']:text(en,4000), [field+'Ko']:text(ko,4000) });
 const comfyFact = (labelEn,labelKo,en,ko=en) => ({labelEn,labelKo,...bilingual('value',en,ko)});
@@ -21,7 +26,7 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
   const stamp=()=>new Date(clock()).toISOString();
   try { store.interruptActive(); } catch (error) { store.close(); throw error; }
   let providers={},timer=null,closed=false,closing=null,taskController=null;
-  const boundary=createActivityOperations({store,getTaskController:()=>taskController});
+  const boundary=createActivityOperations({store,getTaskController:()=>taskController,refreshActiveWork:observe});
   const handle=createActivityHttpHandler({operations:boundary.operations});
   function captureUnsafe(event){
     if(closed||!event)return;
@@ -100,21 +105,29 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       if(!exporting&&['running','queued'].includes(state))controls.push(control('cancel','Stop sequence','장면 생성 중단','/api/comfy/environments/'+encodeURIComponent(j.environmentId)+'/video/projects/'+encodeURIComponent(j.projectId)+'/stop'));
       item={id:activityId(event.kind+':'+j.id),domain:'comfy',action:exporting?'video-export':'video-sequence',titleEn:exporting?'Video project export':'Video scene generation',titleKo:exporting?'영상 프로젝트 내보내기':'영상 장면 생성',target:j.name,status:state,createdAt:j.createdAt||j.startedAt,startedAt:j.startedAt,updatedAt:j.finishedAt||j.updatedAt||j.startedAt||j.createdAt,finishedAt:j.finishedAt,progress:progress(j.completed,j.total,'scenes'),route:route('composer','video'),controls,detail:{facts:[fact('Project','프로젝트',j.name),fact('Environment','환경',j.environmentName||j.environmentId),...(j.output?.filename?[fact('Output','출력',j.output.filename)]:[])],errors:errors(j.error),projectId:j.projectId,environmentId:j.environmentId}};
     } else if(event.kind==='comfy-job'||event.kind==='comfy-runtime'){
-      const runtime=event.kind==='comfy-runtime',state=j.activityUnverified&&ACTIVE.has(status(j.status))?'interrupted':status(j.status||j.state),controls=[];
+      const runtime=event.kind==='comfy-runtime',execution=j.kind==='execution'||j.mcpImageRequest===true||j.mcpComposerRequest===true,state=j.activityUnverified&&ACTIVE.has(status(j.status))?'interrupted':!runtime&&execution&&['submitting','unknown'].includes(j.status)?j.status==='submitting'?'queued':'running':status(j.status||j.state),controls=[];
       const operation=runtime?{facts:[],errors:errors(j.error)}:comfyOperationDetail(j,state);
       const base='/api/comfy/environments/'+encodeURIComponent(j.environmentId);
       const nodeNames=j.nodeNames?.length?j.nodeNames:(j.sourceRecovery||[]).map(r=>String(r.path||'').split(/[\\/]/).filter(Boolean).at(-1)).filter(Boolean);
       if(!runtime&&['queued','running'].includes(state)&&(j.kind==='execution'||j.canCancel))controls.push(control('cancel','Cancel','취소',base+(j.kind==='execution'?'/cancel':'/cancel-job'),j.kind==='execution'?{promptId:j.promptId}:{jobId:j.id}));
-      item={id:activityId(event.kind+':'+j.id),domain:'comfy',action:runtime?'launch':j.kind,titleEn:runtime?'ComfyUI session':j.name||'ComfyUI operation',titleKo:runtime?'ComfyUI 실행 세션':({execution:'워크플로 실행','core-update':'ComfyUI 업데이트','nodes-update':'커스텀 노드 업데이트','node-git-install':'Git 노드 설치','node-registry-install':'노드 설치','node-enable':'노드 활성화','node-disable':'노드 비활성화','node-remove':'노드 복구함 이동','node-restore':'노드 복원','node-dependencies':'노드 의존성 설치',diagnostic:'ComfyUI 진단'})[j.kind]||j.name||'ComfyUI 작업',target:runtime?j.name:j.target||j.name,status:state,createdAt:j.createdAt||j.submittedAt||j.startedAt,startedAt:j.startedAt||j.submittedAt,updatedAt:j.finishedAt||j.observedAt||j.startedAt||j.submittedAt,finishedAt:j.finishedAt,route:j.origin==='composer-image-remix'?route('composer','image'):j.origin==='composer-radio'?route('composer','radio'):j.origin==='composer-music'?route('composer','music'):route('comfy',runtime?'launcher':['core-update','nodes-update','git-update'].includes(j.kind)?'updates':j.kind==='execution'?'workspace':'custom-nodes'),controls,detail:{...operation,facts:[fact('Environment','환경',j.environmentName||'Removed environment'),...(nodeNames.length?[fact('Packages','대상 패키지',nodeNames.join(', '))]:[]),...(j.exitCode!==undefined&&j.exitCode!==null?[fact('Exit code','종료 코드',j.exitCode)]:[]),...operation.facts,...(j.backup?[fact('Recovery copy','복구 사본',j.backup)]:[])],errors:[...operation.errors,...(j.activityUnverified?[bilingual('message','The previous ComfyUI execution has not yet been confirmed.','이전 ComfyUI 실행의 완료 여부를 아직 확인하지 못했어요.')]:[])],log:text(j.output,60000),logTruncated:text(j.output,Infinity).length>60000,environmentId:j.environmentId,runId:runtime?j.id:undefined}};
+      item={id:activityId(event.kind+':'+j.id),domain:'comfy',action:runtime?'launch':j.kind||(execution?'execution':undefined),titleEn:runtime?'ComfyUI session':j.name||'ComfyUI operation',titleKo:runtime?'ComfyUI 실행 세션':j.origin==='composer-radio-preview'?'목소리 미리듣기':({execution:'워크플로 실행','core-update':'ComfyUI 업데이트','nodes-update':'커스텀 노드 업데이트','node-git-install':'Git 노드 설치','node-registry-install':'노드 설치','node-enable':'노드 활성화','node-disable':'노드 비활성화','node-remove':'노드 복구함 이동','node-restore':'노드 복원','node-dependencies':'노드 의존성 설치',diagnostic:'ComfyUI 진단'})[j.kind]||j.name||'ComfyUI 작업',target:runtime?j.name:j.target||j.name,status:state,createdAt:j.createdAt||j.submittedAt||j.startedAt,startedAt:j.startedAt||j.submittedAt,updatedAt:j.finishedAt||j.observedAt||j.startedAt||j.submittedAt,finishedAt:j.finishedAt,route:j.origin==='composer-image-remix'?route('composer','image'):['composer-radio','composer-radio-preview'].includes(j.origin)?route('director','radio'):j.origin==='composer-music'?route('composer','music'):route('comfy',runtime?'launcher':['core-update','nodes-update','git-update'].includes(j.kind)?'updates':execution?'workspace':'custom-nodes'),controls,detail:{...operation,facts:[fact('Environment','환경',j.environmentName||'Removed environment'),...(nodeNames.length?[fact('Packages','대상 패키지',nodeNames.join(', '))]:[]),...(j.exitCode!==undefined&&j.exitCode!==null?[fact('Exit code','종료 코드',j.exitCode)]:[]),...operation.facts,...(j.backup?[fact('Recovery copy','복구 사본',j.backup)]:[])],errors:[...operation.errors,...(j.activityUnverified?[bilingual('message','The previous ComfyUI execution has not yet been confirmed.','이전 ComfyUI 실행의 완료 여부를 아직 확인하지 못했어요.')]:[])],log:text(j.output,60000),logTruncated:text(j.output,Infinity).length>60000,environmentId:j.environmentId,runId:runtime?j.id:undefined}};
     } else if(event.kind==='prompt-reference'){
       const state=status(j.status),controls=[];if(state==='running')controls.push(control('cancel','Cancel','취소','/api/prompts/references/jobs/'+j.id+'/cancel'));
       item={id:activityId('prompt-reference:'+j.id),domain:'prompts',action:'ai',titleEn:'Reference image analysis',titleKo:'레퍼런스 이미지 분석',target:'',status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:progress(j.completed,j.total,'images'),route:route('composer','prompt'),controls,detail:{facts:[fact('Images','이미지',j.total)],errors:errors(j.error)}};
+    } else if(event.kind==='voice'){
+      const state=status(j.status),controls=[];if(['queued','running'].includes(state))controls.push(control('cancel','Cancel','취소','/api/voice/runs/'+j.id+'/cancel'));
+      item={id:activityId('voice:'+j.id),domain:'prompts',action:'voice',titleEn:j.operation==='setup'?'Voice runtime setup':j.kind==='stt'?'Audio transcription':'Speech generation',titleKo:j.operation==='setup'?'음성 실행 환경 준비':j.kind==='stt'?'오디오 받아쓰기':'음성 생성',target:j.name||j.title||j.source?.name||j.settings?.text?.slice(0,80)||'',status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:null,route:route('composer','voice'),controls,detail:{facts:[fact('Phase','단계',j.phase||''),fact('Model','모델',j.settings?.modelId||j.settings?.model||'')],errors:errors(j.error?.message||j.error)}};
     } else if(event.kind==='radio-ai'){
       const state=status(j.status),controls=[];if(['queued','running'].includes(state))controls.push(control('cancel','Cancel','취소','/api/radio/ai/runs/'+j.id+'/cancel'));
       const titles={ideas:['Radio story ideas','라디오 이야기 아이디어'],script:['Radio script candidates','라디오 대본 후보'],polish:['Radio dialogue refinement','라디오 대사 다듬기'],performance:['Radio acting and pauses','라디오 연기·쉼 추천']}[j.kind]||['Radio script draft','라디오 대본 초안'];
       const phase={queued:['Queued','대기 중'],writing:['Writing script candidates','대본 후보 작성 중'],ideas:['Proposing story ideas','이야기 아이디어 추천 중'],polishing:['Polishing dialogue','대사 다듬는 중'],performance:['Suggesting acting and pauses','연기와 쉼 추천 중'],retrying:['Rewriting an overlapping option','겹치는 후보 다시 작성 중'],complete:['Complete','완료'],partial:['Partially complete','일부 완료'],failed:['Failed','실패'],canceled:['Canceled','취소됨'],interrupted:['Interrupted','중단됨']}[j.phase]||[j.phase,j.phase];
       const multiple=j.kind==='ideas'||j.kind==='script'&&Number(j.totalStages)>1;
-      item={id:activityId('radio-ai:'+j.id),domain:'prompts',action:'radio-ai',titleEn:titles[0],titleKo:titles[1],target:j.title||'',status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:progress(j.completedStages,j.totalStages,multiple?'candidates':'stages'),route:route('composer','radio'),controls,detail:{facts:[...(j.phase?[comfyFact('Phase','단계',...phase)]:[]),...(Number.isFinite(j.candidateCount)?[fact('Ready suggestions','완료된 제안',j.candidateCount)]:[])],errors:errors(j.error)}};
+      item={id:activityId('radio-ai:'+j.id),domain:'prompts',action:'radio-ai',titleEn:titles[0],titleKo:titles[1],target:j.title||'',status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:progress(j.completedStages,j.totalStages,multiple?'candidates':'stages'),route:route('director','radio'),controls,detail:{facts:[...(j.phase?[comfyFact('Phase','단계',...phase)]:[]),...(Number.isFinite(j.candidateCount)?[fact('Ready suggestions','완료된 제안',j.candidateCount)]:[])],errors:errors(j.error)}};
+    } else if(event.kind==='director-ai'){
+      const state=status(j.status),controls=[];
+      if(['queued','running'].includes(state))controls.push(control('cancel','Cancel planning','계획 생성 취소','/api/director/projects/'+encodeURIComponent(j.projectId)+'/cancel-ai'));
+      const revising=j.operation==='revise';
+      item={id:activityId('director-ai:'+j.id),domain:'prompts',action:'director-ai',titleEn:revising?'Director plan revision':'Director story planning',titleKo:revising?'디렉터 계획 수정':'디렉터 이야기 계획',target:j.title||'',status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:progress(j.completedStages,j.totalStages,'stages'),route:route('director','film'),controls,detail:{facts:[fact('Phase','단계',j.phase)],errors:errors(j.error),projectId:j.projectId}};
     } else if(event.kind==='video-ai'){
       const state=status(j.status),controls=[];if(['queued','running'].includes(state))controls.push(control('cancel','Cancel','취소','/api/video/ideas/runs/'+j.id+'/cancel'));
       item={id:activityId('video-ai:'+j.id),domain:'prompts',action:'video-ai',titleEn:'Video concept suggestions',titleKo:'영상 구상 후보',target:'',status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:progress(j.completedStages,j.totalStages,'candidates'),route:route('composer','video'),controls,detail:{facts:[fact('Phase','단계',j.phase)],errors:errors(j.error)}};
@@ -138,6 +151,20 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       item={id:activityId('prompt-saved:'+j.id+':'+(event.imported?j.updatedAt:randomUUID())),domain:'prompts',action:'prompt-'+j.action,titleEn:t[0],titleKo:t[1],target:j.title,status:'complete',createdAt:event.imported?j.updatedAt:stamp(),route:route('assets','prompts'),detail:{facts:[fact('Prompt ID','프롬프트 ID',j.id)],errors:[]}};
     }
     if(item){
+      if(event.kind==='comfy-job'&&!j.promptId&&(j.mcpImageRequest===true||j.mcpComposerRequest===true)&&typeof j.environmentId==='string')item.id=activityId('comfy-job:'+j.environmentId+':'+j.id);
+      const phase=event.kind==='comfy-runtime'?j.state||j.status:event.kind==='comfy-job'?(j.status==='submitting'?'submitting':j.status==='unknown'?'checking':typeof j.stage==='string'?j.stage:j.stage?.id):event.kind==='scan'?j.progress?.phase:j.phase;
+      if(typeof phase==='string'&&phase)item.phase=phase;
+      if(event.kind==='comfy-job'&&j.kind==='execution'){
+        item.progress=executionProgress(j);
+        if(j.progress?.status==='disconnected')item.observationStatus='disconnected';
+      }
+      if(event.kind==='video-project-export'){
+        // Project scene counts do not measure encoding or muxing. Only an
+        // export owner's actual frame counter can give this stage a gauge.
+        item.progress=progress(j.progress?.completedFrames,j.progress?.frameCount,'frames');
+        const phase=j.progress?.stage||j.progress?.phase;
+        if(typeof phase==='string'&&phase)item.phase=phase;
+      }
       if(event.kind==='comfy-model-download'||event.kind==='civitai'&&j.kind==='download'){
         if(['builtin','aria2'].includes(j.transfer?.engine))item.transfer={engine:j.transfer.engine,resumed:j.transfer.resumed===true};
         item.resumeAvailable=j.resumeAvailable===true;
@@ -148,6 +175,16 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       const existed=store.has(item.id);
       if(existed&&['scan','source-sync'].includes(event.kind)&&event.issues===undefined&&attention.has(item.status)){const previous=store.read(item.id);if(previous.detail.errors?.length)item.detail.errors=previous.detail.errors;}
       const record=store.record(item);
+      if(event.kind==='comfy-job'&&typeof j.requestId==='string'&&j.promptId&&j.id===j.promptId){
+        const provisional=j.mcpImageRequest===true?(j.mcpImageAdvanced===true?'mcp-image-advanced-':'mcp-image-')+j.requestId
+          :j.mcpComposerRequest===true&&typeof j.mcpComposerKind==='string'?'mcp-'+j.mcpComposerKind+'-'+j.requestId:null;
+        if(provisional){
+          store.linkIdentity(activityId('comfy-job:'+j.environmentId+':'+provisional),item.id);
+          // Reconcile receipts emitted before admission IDs were scoped to
+          // their environment. The store verifies the exact owner matches.
+          store.linkIdentity(activityId('comfy-job:'+provisional),item.id);
+        }
+      }
       if(resolvedSyncSource){
         // A completed retry resolves the folder's current failures. Keep its
         // older attempts in history without leaving obsolete Tasks alerts.
@@ -167,10 +204,12 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
     for(const record of store.sourceRecords(id,kind))store.record({...record,controls:[],status:ACTIVE.has(record.status)?'interrupted':record.status,updatedAt:stamp(),detail:{...record.detail,message:'This folder is no longer registered.'}});
   }
   function observe(){
-    if(closed)return;
+    if(closed)return {observedAt:stamp(),availability:{status:'partial',failedSources:['activity']}};
+    const failedSources=[];
     for(const [kind,get]of Object.entries(providers)){
-      try{for(const data of get()||[])capture({kind,data,...(kind==='scan'?{sourceKind:data.sourceKind,issues:data.issues}:{}),...(kind==='prompt-saved'?{imported:true}:{})});}catch(error){console.error('Activity observation failed:',kind,text(error.message,1000));}
+      try{for(const data of get()||[])store.transaction(()=>captureUnsafe({kind,data,...(kind==='scan'?{sourceKind:data.sourceKind,issues:data.issues}:{}),...(kind==='prompt-saved'?{imported:true}:{})}));}catch(error){failedSources.push(kind);console.error('Activity observation failed:',kind,text(error.message,1000));}
     }
+    return {observedAt:stamp(),availability:{status:failedSources.length?'partial':'ready',failedSources}};
   }
   function connect(next){if(closed||closing)return;providers=next;observe();if(timer)clearInterval(timer);timer=setInterval(observe,pollMs);timer.unref?.();}
   function stopObserving(){clearInterval(timer);timer=null;}

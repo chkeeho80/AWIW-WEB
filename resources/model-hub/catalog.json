@@ -4,6 +4,11 @@
   "bundles": [
     {
       "id": "qwen-image-2.1-fun-union",
+      "translations": {
+        "ko": {
+          "summary": "기존 Qwen Image 2.1 기반 모델과 함께 사용하는 공식 제어·인페인팅 보조 모델입니다. AWIW 이미지 편집은 ComfyUI의 기본 인페인팅 기능을 사용하므로 기반 모델, 텍스트 인코더와 VAE가 먼저 설치되어 있어야 합니다."
+        }
+      },
       "name": "Qwen Image 2.1 · Fun Union editing branch",
       "family": "Qwen",
       "role": "dependency",
@@ -16,10 +21,25 @@
           "kind": "upstream"
         }
       ],
-      "dependencies": [{ "label": "Requires the Qwen Image 2.1 base model, text encoder and VAE.", "url": "https://huggingface.co/Qwen/Qwen-Image-2.1" }],
+      "dependencies": [
+        {
+          "label": "Requires the Qwen Image 2.1 base model, text encoder and VAE.",
+          "translations": {
+            "ko": {
+              "label": "Qwen Image 2.1 기반 모델, 텍스트 인코더와 VAE가 필요합니다."
+            }
+          },
+          "url": "https://huggingface.co/Qwen/Qwen-Image-2.1"
+        }
+      ],
       "components": [
         {
           "id": "union",
+          "translations": {
+            "ko": {
+              "label": "제어·인페인팅 보조 모델"
+            }
+          },
           "label": "Control and inpainting branch",
           "role": "model_patches",
           "required": true,
@@ -27,6 +47,12 @@
           "variants": [
             {
               "id": "qwen21-fun-union",
+              "translations": {
+                "ko": {
+                  "label": "공식 Union 보조 모델",
+                  "note": "기반 모델을 대체하지 않는 보조 모델입니다. 배포자가 연결한 Qwen 연구용 라이선스를 사용합니다. Qwen Image 2.1 Fun Union을 기본 지원하는 ComfyUI가 필요합니다."
+                }
+              },
               "label": "Official Union branch",
               "filename": "Qwen-Image-2.1-Fun-Controlnet-Union.safetensors",
               "repo": "alibaba-pai/Qwen-Image-2.1-Fun-Controlnet-Union",
@@ -44,7 +70,243 @@
       ]
     },
     {
+      "id": "flux3-image-klein",
+      "translations": {
+        "ko": {
+          "summary": "FLUX.3 Image Klein의 16스텝 증류 모델입니다. 기본은 INT8이며 BF16도 선택할 수 있습니다. 공식 배포 접근 승인과 FLUX.3 지원 ComfyUI가 필요합니다. 짧은 요청은 로컬 AI 등으로 장면 전체 캡션으로 확장하세요."
+        }
+      },
+      "name": "FLUX.3 Image Klein",
+      "family": "Flux.3",
+      "role": "generation",
+      "summary": "Official 16-step distilled FLUX.3 Image Klein, with INT8 as the default and BF16 available. Requires source-site access and native FLUX.3 ComfyUI support. Expand short requests into a full scene caption with an LLM before generation.",
+      "sources": [
+        {
+          "id": "upstream",
+          "label": "Black Forest Labs · FLUX.3 Image Klein for ComfyUI",
+          "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy",
+          "kind": "upstream"
+        },
+        {
+          "id": "native",
+          "label": "ComfyUI · native FLUX.3 support",
+          "url": "https://github.com/Comfy-Org/ComfyUI/pull/17064",
+          "kind": "comfy"
+        },
+        {
+          "id": "shared-encoder",
+          "label": "Comfy-Org · shared Krea Qwen3-VL encoder",
+          "url": "https://huggingface.co/Comfy-Org/Krea-2",
+          "kind": "comfy"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "Requires native FLUX.3 loaders, 16-step Euler sampling and CFG 1. Base checkpoints use different settings and are not included.",
+          "translations": {
+            "ko": {
+              "label": "FLUX.3 기본 로더와 16스텝 Euler·CFG 1 설정이 필요합니다. 별도 설정을 사용하는 Base 체크포인트는 포함하지 않습니다."
+            }
+          },
+          "url": "https://github.com/Comfy-Org/ComfyUI/pull/17064"
+        },
+        {
+          "label": "Use a full scene caption covering framing, subject, background and lighting. The official prompt upsampler or another LLM can write it; a separate upsampler weight is not required for an already-expanded caption.",
+          "translations": {
+            "ko": {
+              "label": "구도·피사체·배경·조명을 담은 전체 장면 캡션을 사용하세요. 공식 프롬프트 확장기나 다른 LLM을 사용할 수 있으며, 이미 완성된 캡션에는 별도 확장기 가중치가 필요하지 않습니다."
+            }
+          },
+          "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy#prompting"
+        },
+        {
+          "label": "The transformer and autoencoder use the FLUX Kommunity License; review its terms and source-site access conditions. The Qwen text encoder is Apache-2.0.",
+          "translations": {
+            "ko": {
+              "label": "확산 모델·VAE는 FLUX Kommunity License를 사용합니다. 이용 조건과 배포 사이트 접근 조건을 확인하세요. Qwen 텍스트 인코더는 Apache-2.0입니다."
+            }
+          },
+          "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy#license"
+        }
+      ],
+      "components": [
+        {
+          "id": "model",
+          "translations": {
+            "ko": {
+              "label": "증류 확산 모델"
+            }
+          },
+          "label": "Distilled diffusion model",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "flux3-image-klein-int8-convrot",
+          "variants": [
+            {
+              "id": "flux3-image-klein-int8-convrot",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot · 기본",
+                  "note": "넓은 GPU 호환성을 위한 16스텝 증류 체크포인트입니다. 공식 Hugging Face 페이지의 접근 승인이 필요합니다. AWIW가 이용 조건에 대신 동의하거나 인증 다운로드를 수행하지 않습니다."
+                }
+              },
+              "label": "INT8 ConvRot · default",
+              "filename": "flux3-image-klein-int8-convrot.safetensors",
+              "repo": "black-forest-labs/flux-3-image-klein-comfy",
+              "path": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+              "revision": "feef60b0aaf63a4773ace96636ebbcf43b881312",
+              "sha256": "847d8933548afd93df4af2cac2498e70891bf28d9dae06d695f536992e168fe2",
+              "sizeBytes": 5827874779,
+              "sourceUrl": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy/blob/feef60b0aaf63a4773ace96636ebbcf43b881312/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+              "gated": true,
+              "license": "flux-kommunity-license",
+              "presetCompatible": true,
+              "note": "Broad GPU compatibility; this is the distilled 16-step checkpoint. Requires access on the official Hugging Face page. AWIW cannot accept its conditions or authenticate a download for you."
+            },
+            {
+              "id": "flux3-image-klein-bf16",
+              "translations": {
+                "ko": {
+                  "label": "BF16 · 더 많은 메모리 사용",
+                  "note": "동일한 16스텝 증류 프로파일이며 메모리를 더 사용합니다. 공식 Hugging Face 페이지의 접근 승인이 필요합니다. AWIW가 이용 조건에 대신 동의하거나 인증 다운로드를 수행하지 않습니다."
+                }
+              },
+              "label": "BF16 · higher memory use",
+              "filename": "flux3-image-klein-bf16.safetensors",
+              "repo": "black-forest-labs/flux-3-image-klein-comfy",
+              "path": "diffusion_models/flux3-image-klein-bf16.safetensors",
+              "revision": "feef60b0aaf63a4773ace96636ebbcf43b881312",
+              "sha256": "c3e9813cdd049c831c836b2e9db61150e49a93fc1a4c63b256494642fee0bd7c",
+              "sizeBytes": 11097404512,
+              "sourceUrl": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy/blob/feef60b0aaf63a4773ace96636ebbcf43b881312/diffusion_models/flux3-image-klein-bf16.safetensors",
+              "gated": true,
+              "license": "flux-kommunity-license",
+              "presetCompatible": true,
+              "note": "Same distilled 16-step profile with higher memory use. Requires access on the official Hugging Face page. AWIW cannot accept its conditions or authenticate a download for you."
+            }
+          ]
+        },
+        {
+          "id": "textEncoder",
+          "translations": {
+            "ko": {
+              "label": "Qwen3-VL 4B 텍스트 인코더"
+            }
+          },
+          "label": "Qwen3-VL 4B text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "qwen3vl_4b_int8_convrot",
+          "variants": [
+            {
+              "id": "qwen3vl_4b_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot · 기본",
+                  "note": "CLIPLoader의 flux3 형식으로 불러옵니다. FLUX.2 텍스트 인코더 모드를 사용하지 않습니다. 공식 Hugging Face 페이지의 접근 승인이 필요합니다. AWIW가 이용 조건에 대신 동의하거나 인증 다운로드를 수행하지 않습니다."
+                }
+              },
+              "label": "INT8 ConvRot · default",
+              "filename": "qwen3vl_4b_int8_convrot.safetensors",
+              "repo": "black-forest-labs/flux-3-image-klein-comfy",
+              "path": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+              "revision": "feef60b0aaf63a4773ace96636ebbcf43b881312",
+              "sha256": "32de113cbf8282b02cbff0794b637b9d6676da09314a1db5a30bcea9bf4ee01c",
+              "sizeBytes": 4858559240,
+              "sourceUrl": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy/blob/feef60b0aaf63a4773ace96636ebbcf43b881312/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+              "gated": true,
+              "license": "apache-2.0",
+              "presetCompatible": true,
+              "note": "Use CLIPLoader type flux3, not the FLUX.2 text-encoder mode. Requires access on the official Hugging Face page. AWIW cannot accept its conditions or authenticate a download for you."
+            },
+            {
+              "id": "qwen3vl_4b_bf16",
+              "translations": {
+                "ko": {
+                  "label": "BF16 · BFL 배포본",
+                  "note": "메모리를 더 사용합니다. 기존 Krea BF16 파일과 파일 식별 정보가 다릅니다. 공식 Hugging Face 페이지의 접근 승인이 필요합니다. AWIW가 이용 조건에 대신 동의하거나 인증 다운로드를 수행하지 않습니다."
+                }
+              },
+              "label": "BF16 · BFL repack",
+              "filename": "qwen3vl_4b_bf16.safetensors",
+              "repo": "black-forest-labs/flux-3-image-klein-comfy",
+              "path": "text_encoders/qwen3vl_4b_bf16.safetensors",
+              "revision": "feef60b0aaf63a4773ace96636ebbcf43b881312",
+              "sha256": "f0b24fc5c8d7c0ea6ca909da14c20af5cac53f22506be942c6c956f838b9630f",
+              "sizeBytes": 8875719408,
+              "sourceUrl": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy/blob/feef60b0aaf63a4773ace96636ebbcf43b881312/text_encoders/qwen3vl_4b_bf16.safetensors",
+              "gated": true,
+              "license": "apache-2.0",
+              "presetCompatible": true,
+              "note": "Higher memory use. This published file has a different identity from the shared Krea BF16 file. Requires access on the official Hugging Face page. AWIW cannot accept its conditions or authenticate a download for you."
+            },
+            {
+              "id": "qwen3vl_4b_bf16_krea_shared",
+              "translations": {
+                "ko": {
+                  "label": "BF16 · Krea 공유 파일",
+                  "note": "기존 Krea의 Qwen3-VL 4B 파일을 확인해 재사용할 수 있습니다. BFL 배포 파일과 해시가 다르며 동일한 파일로 취급하지 않습니다. 실행 시 FLUX.3 로더 호환성 확인이 필요합니다."
+                }
+              },
+              "label": "BF16 · shared Krea file",
+              "filename": "qwen3vl_4b_bf16.safetensors",
+              "repo": "Comfy-Org/Krea-2",
+              "path": "text_encoders/qwen3vl_4b_bf16.safetensors",
+              "revision": "eb1eddd3983a54678545a9b2c178c5853b30f7be",
+              "sha256": "36f3ff447ef59201722e8f9ce6020c9819fdcfba6aa2608c4e09b1c0ce114e34",
+              "sizeBytes": 8875719384,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Krea-2/blob/eb1eddd3983a54678545a9b2c178c5853b30f7be/text_encoders/qwen3vl_4b_bf16.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true,
+              "note": "Existing Krea Qwen3-VL 4B file can be checked for reuse. Its hash differs from the BFL repack; it is not treated as identical. Runtime FLUX.3 loader compatibility still needs verification."
+            }
+          ]
+        },
+        {
+          "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "Flux.2 VAE"
+            }
+          },
+          "label": "Flux.2 VAE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "flux2-vae",
+          "variants": [
+            {
+              "id": "flux2-vae",
+              "translations": {
+                "ko": {
+                  "label": "Flux.2 VAE",
+                  "note": "기존 Flux.2 VAE가 정확히 동일한 파일이면 SHA256 확인 후 재사용합니다. 이름만 같은 다른 파일은 덮어쓰지 않습니다. 공식 Hugging Face 페이지의 접근 승인이 필요합니다. AWIW가 이용 조건에 대신 동의하거나 인증 다운로드를 수행하지 않습니다."
+                }
+              },
+              "label": "Flux.2 VAE",
+              "filename": "flux2-vae.safetensors",
+              "repo": "black-forest-labs/flux-3-image-klein-comfy",
+              "path": "vae/flux2-vae.safetensors",
+              "revision": "feef60b0aaf63a4773ace96636ebbcf43b881312",
+              "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+              "sizeBytes": 336211292,
+              "sourceUrl": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy/blob/feef60b0aaf63a4773ace96636ebbcf43b881312/vae/flux2-vae.safetensors",
+              "gated": true,
+              "license": "flux-kommunity-license",
+              "presetCompatible": true,
+              "note": "Reuses an existing byte-identical Flux.2 VAE after SHA256 verification. A different file with the same name is not overwritten. Requires access on the official Hugging Face page. AWIW cannot accept its conditions or authenticate a download for you."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "krea2",
+      "translations": {
+        "ko": {
+          "summary": "Model Studio의 Krea 2 프리셋에서 사용하는 공식 개별 파일 묶음입니다."
+        }
+      },
       "name": "Krea 2",
       "family": "Krea",
       "role": "generation",
@@ -67,6 +329,11 @@
       "components": [
         {
           "id": "model",
+          "translations": {
+            "ko": {
+              "label": "확산 모델"
+            }
+          },
           "label": "Diffusion model",
           "role": "diffusion_models",
           "required": true,
@@ -74,6 +341,11 @@
           "variants": [
             {
               "id": "krea2_turbo_bf16",
+              "translations": {
+                "ko": {
+                  "label": "BF16"
+                }
+              },
               "label": "BF16",
               "filename": "krea2_turbo_bf16.safetensors",
               "repo": "Comfy-Org/Krea-2",
@@ -88,6 +360,12 @@
             },
             {
               "id": "krea2_turbo_fp8_scaled",
+              "translations": {
+                "ko": {
+                  "label": "FP8 scaled",
+                  "note": "Model Studio에서 이 파일을 직접 선택하세요. 현재 자동 프리셋은 기본 변형 파일을 사용합니다."
+                }
+              },
               "label": "FP8 scaled",
               "filename": "krea2_turbo_fp8_scaled.safetensors",
               "repo": "Comfy-Org/Krea-2",
@@ -103,6 +381,12 @@
             },
             {
               "id": "krea2_turbo_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot",
+                  "note": "Model Studio에서 이 파일을 직접 선택하세요. 현재 자동 프리셋은 기본 변형 파일을 사용합니다."
+                }
+              },
               "label": "INT8 ConvRot",
               "filename": "krea2_turbo_int8_convrot.safetensors",
               "repo": "Comfy-Org/Krea-2",
@@ -120,6 +404,11 @@
         },
         {
           "id": "encoder",
+          "translations": {
+            "ko": {
+              "label": "Qwen3-VL 4B 텍스트 인코더"
+            }
+          },
           "label": "Qwen3-VL 4B text encoder",
           "role": "text_encoders",
           "required": true,
@@ -127,6 +416,11 @@
           "variants": [
             {
               "id": "qwen3vl_4b_bf16",
+              "translations": {
+                "ko": {
+                  "label": "BF16"
+                }
+              },
               "label": "BF16",
               "filename": "qwen3vl_4b_bf16.safetensors",
               "repo": "Comfy-Org/Krea-2",
@@ -141,6 +435,11 @@
             },
             {
               "id": "qwen3vl_4b_fp8_scaled",
+              "translations": {
+                "ko": {
+                  "label": "FP8 scaled"
+                }
+              },
               "label": "FP8 scaled",
               "filename": "qwen3vl_4b_fp8_scaled.safetensors",
               "repo": "Comfy-Org/Krea-2",
@@ -157,6 +456,11 @@
         },
         {
           "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "Qwen Image VAE"
+            }
+          },
           "label": "Qwen Image VAE",
           "role": "vae",
           "required": true,
@@ -164,6 +468,11 @@
           "variants": [
             {
               "id": "qwen_image_vae",
+              "translations": {
+                "ko": {
+                  "label": "기본"
+                }
+              },
               "label": "Default",
               "filename": "qwen_image_vae.safetensors",
               "repo": "Comfy-Org/Krea-2",
@@ -182,6 +491,11 @@
     },
     {
       "id": "qwen-image-2.1",
+      "translations": {
+        "ko": {
+          "summary": "Qwen 2.1 이미지 생성 모델, Qwen3-VL 인코더와 64채널 VAE를 개별 파일로 제공합니다. Qwen 2.1을 지원하는 ComfyUI가 필요합니다."
+        }
+      },
       "name": "Qwen Image 2.1",
       "family": "Qwen 2.1",
       "role": "generation",
@@ -199,12 +513,22 @@
       "dependencies": [
         {
           "label": "Current ComfyUI with Qwen Image 2.1 support",
+          "translations": {
+            "ko": {
+              "label": "Qwen Image 2.1을 지원하는 최신 ComfyUI"
+            }
+          },
           "route": "#comfy/updates"
         }
       ],
       "components": [
         {
           "id": "model",
+          "translations": {
+            "ko": {
+              "label": "확산 모델"
+            }
+          },
           "label": "Diffusion model",
           "role": "diffusion_models",
           "required": true,
@@ -212,6 +536,11 @@
           "variants": [
             {
               "id": "qwen_image_2.1_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot"
+                }
+              },
               "label": "INT8 ConvRot",
               "filename": "qwen_image_2.1_int8_convrot.safetensors",
               "repo": "Comfy-Org/Qwen-Image-2.1",
@@ -226,6 +555,12 @@
             },
             {
               "id": "qwen_image_2.1_bf16",
+              "translations": {
+                "ko": {
+                  "label": "BF16",
+                  "note": "Qwen Image 2.1 자동 프리셋에서 지원합니다. BF16은 INT8 ConvRot보다 메모리를 더 사용합니다."
+                }
+              },
               "label": "BF16",
               "filename": "qwen_image_2.1_bf16.safetensors",
               "repo": "Comfy-Org/Qwen-Image-2.1",
@@ -243,6 +578,11 @@
         },
         {
           "id": "encoder",
+          "translations": {
+            "ko": {
+              "label": "Qwen3-VL 8B 텍스트 인코더"
+            }
+          },
           "label": "Qwen3-VL 8B text encoder",
           "role": "text_encoders",
           "required": true,
@@ -250,6 +590,11 @@
           "variants": [
             {
               "id": "qwen3vl_8b_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot"
+                }
+              },
               "label": "INT8 ConvRot",
               "filename": "qwen3vl_8b_int8_convrot.safetensors",
               "repo": "Comfy-Org/Qwen-Image-2.1",
@@ -264,6 +609,12 @@
             },
             {
               "id": "qwen3vl_8b_bf16",
+              "translations": {
+                "ko": {
+                  "label": "BF16",
+                  "note": "Qwen Image 2.1 자동 프리셋에서 지원합니다. BF16은 INT8 ConvRot보다 메모리를 더 사용합니다."
+                }
+              },
               "label": "BF16",
               "filename": "qwen3vl_8b_bf16.safetensors",
               "repo": "Comfy-Org/Qwen-Image-2.1",
@@ -281,6 +632,11 @@
         },
         {
           "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "Qwen Image 2.1 VAE"
+            }
+          },
           "label": "Qwen Image 2.1 VAE",
           "role": "vae",
           "required": true,
@@ -288,6 +644,11 @@
           "variants": [
             {
               "id": "qwen_image_2.1_vae_bf16",
+              "translations": {
+                "ko": {
+                  "label": "BF16"
+                }
+              },
               "label": "BF16",
               "filename": "qwen_image_2.1_vae_bf16.safetensors",
               "repo": "Comfy-Org/Qwen-Image-2.1",
@@ -306,6 +667,11 @@
     },
     {
       "id": "flux1-dev",
+      "translations": {
+        "ko": {
+          "summary": "원본 FLUX.1 Dev의 개별 파일 묶음입니다. 확산 모델과 AE는 공식 Hugging Face 페이지에서 접근 권한을 받아야 합니다. 공개된 통합 체크포인트는 별도 묶음에서 제공합니다."
+        }
+      },
       "name": "FLUX.1 Dev",
       "family": "FLUX",
       "role": "generation",
@@ -336,6 +702,11 @@
       "components": [
         {
           "id": "model",
+          "translations": {
+            "ko": {
+              "label": "확산 모델 · 접근 권한 필요"
+            }
+          },
           "label": "Diffusion model · access required",
           "role": "diffusion_models",
           "required": true,
@@ -343,6 +714,11 @@
           "variants": [
             {
               "id": "flux1-dev",
+              "translations": {
+                "ko": {
+                  "label": "BF16"
+                }
+              },
               "label": "BF16",
               "filename": "flux1-dev.safetensors",
               "repo": "black-forest-labs/FLUX.1-dev",
@@ -359,6 +735,11 @@
         },
         {
           "id": "clip-l",
+          "translations": {
+            "ko": {
+              "label": "CLIP-L 텍스트 인코더"
+            }
+          },
           "label": "CLIP-L text encoder",
           "role": "text_encoders",
           "required": true,
@@ -366,6 +747,11 @@
           "variants": [
             {
               "id": "clip_l",
+              "translations": {
+                "ko": {
+                  "label": "기본"
+                }
+              },
               "label": "Default",
               "filename": "clip_l.safetensors",
               "repo": "comfyanonymous/flux_text_encoders",
@@ -382,6 +768,11 @@
         },
         {
           "id": "t5xxl",
+          "translations": {
+            "ko": {
+              "label": "T5XXL 텍스트 인코더"
+            }
+          },
           "label": "T5XXL text encoder",
           "role": "text_encoders",
           "required": true,
@@ -389,6 +780,11 @@
           "variants": [
             {
               "id": "t5xxl_fp16",
+              "translations": {
+                "ko": {
+                  "label": "FP16"
+                }
+              },
               "label": "FP16",
               "filename": "t5xxl_fp16.safetensors",
               "repo": "comfyanonymous/flux_text_encoders",
@@ -403,6 +799,12 @@
             },
             {
               "id": "t5xxl_fp8_e4m3fn_scaled",
+              "translations": {
+                "ko": {
+                  "label": "FP8 scaled",
+                  "note": "Model Studio에서 이 파일을 직접 선택하세요. 현재 자동 프리셋은 기본 변형 파일을 사용합니다."
+                }
+              },
               "label": "FP8 scaled",
               "filename": "t5xxl_fp8_e4m3fn_scaled.safetensors",
               "repo": "comfyanonymous/flux_text_encoders",
@@ -420,6 +822,11 @@
         },
         {
           "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "Flux AE · 접근 권한 필요"
+            }
+          },
           "label": "Flux AE · access required",
           "role": "vae",
           "required": true,
@@ -427,6 +834,11 @@
           "variants": [
             {
               "id": "ae",
+              "translations": {
+                "ko": {
+                  "label": "기본"
+                }
+              },
               "label": "Default",
               "filename": "ae.safetensors",
               "repo": "black-forest-labs/FLUX.1-dev",
@@ -445,6 +857,11 @@
     },
     {
       "id": "flux1-dev-checkpoint",
+      "translations": {
+        "ko": {
+          "summary": "텍스트 인코더가 포함된 ComfyUI FP8 체크포인트입니다. 체크포인트 모드에서 사용하세요. 원본 FLUX 확산 모델은 개별 파일 묶음에 속하며 이 체크포인트 묶음에는 포함되지 않습니다."
+        }
+      },
       "name": "FLUX.1 Dev · all-in-one",
       "family": "FLUX",
       "role": "generation",
@@ -459,6 +876,11 @@
       "components": [
         {
           "id": "checkpoint",
+          "translations": {
+            "ko": {
+              "label": "통합 체크포인트"
+            }
+          },
           "label": "Complete checkpoint",
           "role": "checkpoints",
           "required": true,
@@ -466,6 +888,12 @@
           "variants": [
             {
               "id": "flux1-dev-fp8",
+              "translations": {
+                "ko": {
+                  "label": "FP8",
+                  "note": "Model Studio의 체크포인트 모드에서 이 파일을 선택하세요. 개별 파일용 FLUX 자동 프리셋은 이 통합 체크포인트를 불러오지 않습니다."
+                }
+              },
               "label": "FP8",
               "filename": "flux1-dev-fp8.safetensors",
               "repo": "Comfy-Org/flux1-dev",
@@ -485,6 +913,11 @@
     },
     {
       "id": "anima-base-v1",
+      "translations": {
+        "ko": {
+          "summary": "Model Studio에서 사용하는 공식 Anima Base 개별 파일 묶음입니다."
+        }
+      },
       "name": "Anima Base v1.0",
       "family": "Anima",
       "role": "generation",
@@ -502,6 +935,11 @@
       "components": [
         {
           "id": "model",
+          "translations": {
+            "ko": {
+              "label": "확산 모델"
+            }
+          },
           "label": "Diffusion model",
           "role": "diffusion_models",
           "required": true,
@@ -509,6 +947,11 @@
           "variants": [
             {
               "id": "anima-base-v1.0",
+              "translations": {
+                "ko": {
+                  "label": "Base v1.0"
+                }
+              },
               "label": "Base v1.0",
               "filename": "anima-base-v1.0.safetensors",
               "repo": "circlestone-labs/Anima",
@@ -525,6 +968,11 @@
         },
         {
           "id": "encoder",
+          "translations": {
+            "ko": {
+              "label": "Qwen 3 0.6B Base 텍스트 인코더"
+            }
+          },
           "label": "Qwen 3 0.6B Base text encoder",
           "role": "text_encoders",
           "required": true,
@@ -532,6 +980,11 @@
           "variants": [
             {
               "id": "qwen_3_06b_base",
+              "translations": {
+                "ko": {
+                  "label": "기본"
+                }
+              },
               "label": "Default",
               "filename": "qwen_3_06b_base.safetensors",
               "repo": "circlestone-labs/Anima",
@@ -548,6 +1001,11 @@
         },
         {
           "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "Qwen Image VAE"
+            }
+          },
           "label": "Qwen Image VAE",
           "role": "vae",
           "required": true,
@@ -555,6 +1013,11 @@
           "variants": [
             {
               "id": "qwen_image_vae",
+              "translations": {
+                "ko": {
+                  "label": "기본"
+                }
+              },
               "label": "Default",
               "filename": "qwen_image_vae.safetensors",
               "repo": "circlestone-labs/Anima",
@@ -573,6 +1036,11 @@
     },
     {
       "id": "z-image-base",
+      "translations": {
+        "ko": {
+          "summary": "공식 Z-Image Base 모델, Qwen 인코더와 AE 묶음입니다."
+        }
+      },
       "name": "Z-Image Base",
       "family": "Z-Image",
       "role": "generation",
@@ -589,6 +1057,11 @@
       "components": [
         {
           "id": "model",
+          "translations": {
+            "ko": {
+              "label": "확산 모델"
+            }
+          },
           "label": "Diffusion model",
           "role": "diffusion_models",
           "required": true,
@@ -596,6 +1069,11 @@
           "variants": [
             {
               "id": "z_image_bf16",
+              "translations": {
+                "ko": {
+                  "label": "BF16"
+                }
+              },
               "label": "BF16",
               "filename": "z_image_bf16.safetensors",
               "repo": "Comfy-Org/z_image",
@@ -610,6 +1088,12 @@
             },
             {
               "id": "z_image_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot",
+                  "note": "Model Studio에서 이 파일을 직접 선택하세요. 현재 자동 프리셋은 기본 변형 파일을 사용합니다."
+                }
+              },
               "label": "INT8 ConvRot",
               "filename": "z_image_int8_convrot.safetensors",
               "repo": "Comfy-Org/z_image",
@@ -627,6 +1111,11 @@
         },
         {
           "id": "encoder",
+          "translations": {
+            "ko": {
+              "label": "Qwen 3 4B 텍스트 인코더"
+            }
+          },
           "label": "Qwen 3 4B text encoder",
           "role": "text_encoders",
           "required": true,
@@ -634,6 +1123,11 @@
           "variants": [
             {
               "id": "qwen_3_4b",
+              "translations": {
+                "ko": {
+                  "label": "기본"
+                }
+              },
               "label": "Default",
               "filename": "qwen_3_4b.safetensors",
               "repo": "Comfy-Org/z_image",
@@ -648,6 +1142,12 @@
             },
             {
               "id": "qwen_3_4b_fp8_mixed",
+              "translations": {
+                "ko": {
+                  "label": "FP8 mixed",
+                  "note": "Model Studio에서 이 파일을 직접 선택하세요. 현재 자동 프리셋은 기본 변형 파일을 사용합니다."
+                }
+              },
               "label": "FP8 mixed",
               "filename": "qwen_3_4b_fp8_mixed.safetensors",
               "repo": "Comfy-Org/z_image",
@@ -665,6 +1165,11 @@
         },
         {
           "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "AE"
+            }
+          },
           "label": "AE",
           "role": "vae",
           "required": true,
@@ -672,6 +1177,11 @@
           "variants": [
             {
               "id": "ae",
+              "translations": {
+                "ko": {
+                  "label": "기본"
+                }
+              },
               "label": "Default",
               "filename": "ae.safetensors",
               "repo": "Comfy-Org/z_image",
@@ -690,6 +1200,11 @@
     },
     {
       "id": "z-image-turbo",
+      "translations": {
+        "ko": {
+          "summary": "공식 Z-Image Turbo 모델, Qwen 인코더와 AE 묶음입니다."
+        }
+      },
       "name": "Z-Image Turbo",
       "family": "Z-Image",
       "role": "generation",
@@ -706,6 +1221,11 @@
       "components": [
         {
           "id": "model",
+          "translations": {
+            "ko": {
+              "label": "확산 모델"
+            }
+          },
           "label": "Diffusion model",
           "role": "diffusion_models",
           "required": true,
@@ -713,6 +1233,11 @@
           "variants": [
             {
               "id": "z_image_turbo_bf16",
+              "translations": {
+                "ko": {
+                  "label": "BF16"
+                }
+              },
               "label": "BF16",
               "filename": "z_image_turbo_bf16.safetensors",
               "repo": "Comfy-Org/z_image_turbo",
@@ -727,6 +1252,12 @@
             },
             {
               "id": "z_image_turbo_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot",
+                  "note": "Model Studio에서 이 파일을 직접 선택하세요. 현재 자동 프리셋은 기본 변형 파일을 사용합니다."
+                }
+              },
               "label": "INT8 ConvRot",
               "filename": "z_image_turbo_int8_convrot.safetensors",
               "repo": "Comfy-Org/z_image_turbo",
@@ -744,6 +1275,11 @@
         },
         {
           "id": "encoder",
+          "translations": {
+            "ko": {
+              "label": "Qwen 3 4B 텍스트 인코더"
+            }
+          },
           "label": "Qwen 3 4B text encoder",
           "role": "text_encoders",
           "required": true,
@@ -751,6 +1287,11 @@
           "variants": [
             {
               "id": "qwen_3_4b",
+              "translations": {
+                "ko": {
+                  "label": "기본"
+                }
+              },
               "label": "Default",
               "filename": "qwen_3_4b.safetensors",
               "repo": "Comfy-Org/z_image_turbo",
@@ -765,6 +1306,12 @@
             },
             {
               "id": "qwen_3_4b_fp8_mixed",
+              "translations": {
+                "ko": {
+                  "label": "FP8 mixed",
+                  "note": "Model Studio에서 이 파일을 직접 선택하세요. 현재 자동 프리셋은 기본 변형 파일을 사용합니다."
+                }
+              },
               "label": "FP8 mixed",
               "filename": "qwen_3_4b_fp8_mixed.safetensors",
               "repo": "Comfy-Org/z_image_turbo",
@@ -782,6 +1329,11 @@
         },
         {
           "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "AE"
+            }
+          },
           "label": "AE",
           "role": "vae",
           "required": true,
@@ -789,6 +1341,11 @@
           "variants": [
             {
               "id": "ae",
+              "translations": {
+                "ko": {
+                  "label": "기본"
+                }
+              },
               "label": "Default",
               "filename": "ae.safetensors",
               "repo": "Comfy-Org/z_image_turbo",
@@ -807,6 +1364,11 @@
     },
     {
       "id": "qwen-image",
+      "translations": {
+        "ko": {
+          "summary": "ComfyUI에서 사용할 수 있는 공식 Qwen Image 확산 모델, 인코더와 VAE 묶음입니다."
+        }
+      },
       "name": "Qwen Image",
       "family": "Qwen",
       "role": "generation",
@@ -829,6 +1391,11 @@
       "components": [
         {
           "id": "model",
+          "translations": {
+            "ko": {
+              "label": "확산 모델"
+            }
+          },
           "label": "Diffusion model",
           "role": "diffusion_models",
           "required": true,
@@ -836,6 +1403,11 @@
           "variants": [
             {
               "id": "qwen_image_fp8_e4m3fn",
+              "translations": {
+                "ko": {
+                  "label": "FP8"
+                }
+              },
               "label": "FP8",
               "filename": "qwen_image_fp8_e4m3fn.safetensors",
               "repo": "Comfy-Org/Qwen-Image_ComfyUI",
@@ -850,6 +1422,12 @@
             },
             {
               "id": "qwen_image_bf16",
+              "translations": {
+                "ko": {
+                  "label": "BF16",
+                  "note": "Model Studio에서 이 파일을 직접 선택하세요. 현재 자동 프리셋은 기본 변형 파일을 사용합니다."
+                }
+              },
               "label": "BF16",
               "filename": "qwen_image_bf16.safetensors",
               "repo": "Comfy-Org/Qwen-Image_ComfyUI",
@@ -867,6 +1445,11 @@
         },
         {
           "id": "encoder",
+          "translations": {
+            "ko": {
+              "label": "Qwen 2.5 VL 7B 텍스트 인코더"
+            }
+          },
           "label": "Qwen 2.5 VL 7B text encoder",
           "role": "text_encoders",
           "required": true,
@@ -874,6 +1457,11 @@
           "variants": [
             {
               "id": "qwen_2.5_vl_7b_fp8_scaled",
+              "translations": {
+                "ko": {
+                  "label": "FP8 scaled"
+                }
+              },
               "label": "FP8 scaled",
               "filename": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
               "repo": "Comfy-Org/Qwen-Image_ComfyUI",
@@ -888,6 +1476,12 @@
             },
             {
               "id": "qwen_2.5_vl_7b",
+              "translations": {
+                "ko": {
+                  "label": "기본",
+                  "note": "Model Studio에서 이 파일을 직접 선택하세요. 현재 자동 프리셋은 기본 변형 파일을 사용합니다."
+                }
+              },
               "label": "Default",
               "filename": "qwen_2.5_vl_7b.safetensors",
               "repo": "Comfy-Org/Qwen-Image_ComfyUI",
@@ -905,6 +1499,11 @@
         },
         {
           "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "Qwen Image VAE"
+            }
+          },
           "label": "Qwen Image VAE",
           "role": "vae",
           "required": true,
@@ -912,6 +1511,11 @@
           "variants": [
             {
               "id": "qwen_image_vae",
+              "translations": {
+                "ko": {
+                  "label": "기본"
+                }
+              },
               "label": "Default",
               "filename": "qwen_image_vae.safetensors",
               "repo": "Comfy-Org/Qwen-Image_ComfyUI",
@@ -930,6 +1534,11 @@
     },
     {
       "id": "ideogram4",
+      "translations": {
+        "ko": {
+          "summary": "무조건부 모델을 포함한 공식 Ideogram 4 파일 네 개의 묶음입니다."
+        }
+      },
       "name": "Ideogram 4",
       "family": "Ideogram",
       "role": "generation",
@@ -954,6 +1563,11 @@
       "components": [
         {
           "id": "model",
+          "translations": {
+            "ko": {
+              "label": "주 확산 모델"
+            }
+          },
           "label": "Primary diffusion model",
           "role": "diffusion_models",
           "required": true,
@@ -961,6 +1575,11 @@
           "variants": [
             {
               "id": "ideogram4_fp8_scaled",
+              "translations": {
+                "ko": {
+                  "label": "FP8 scaled"
+                }
+              },
               "label": "FP8 scaled",
               "filename": "ideogram4_fp8_scaled.safetensors",
               "repo": "Comfy-Org/Ideogram-4",
@@ -975,6 +1594,12 @@
             },
             {
               "id": "ideogram4_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot",
+                  "note": "Model Studio에서 이 파일을 직접 선택하세요. 현재 자동 프리셋은 기본 변형 파일을 사용합니다."
+                }
+              },
               "label": "INT8 ConvRot",
               "filename": "ideogram4_int8_convrot.safetensors",
               "repo": "Comfy-Org/Ideogram-4",
@@ -992,6 +1617,11 @@
         },
         {
           "id": "unconditional",
+          "translations": {
+            "ko": {
+              "label": "무조건부 확산 모델"
+            }
+          },
           "label": "Unconditional diffusion model",
           "role": "diffusion_models",
           "required": true,
@@ -999,6 +1629,11 @@
           "variants": [
             {
               "id": "ideogram4_unconditional_fp8_scaled",
+              "translations": {
+                "ko": {
+                  "label": "FP8 scaled"
+                }
+              },
               "label": "FP8 scaled",
               "filename": "ideogram4_unconditional_fp8_scaled.safetensors",
               "repo": "Comfy-Org/Ideogram-4",
@@ -1013,6 +1648,12 @@
             },
             {
               "id": "ideogram4_unconditional_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot",
+                  "note": "Model Studio에서 이 파일을 직접 선택하세요. 현재 자동 프리셋은 기본 변형 파일을 사용합니다."
+                }
+              },
               "label": "INT8 ConvRot",
               "filename": "ideogram4_unconditional_int8_convrot.safetensors",
               "repo": "Comfy-Org/Ideogram-4",
@@ -1030,6 +1671,11 @@
         },
         {
           "id": "encoder",
+          "translations": {
+            "ko": {
+              "label": "Qwen3-VL 8B 텍스트 인코더"
+            }
+          },
           "label": "Qwen3-VL 8B text encoder",
           "role": "text_encoders",
           "required": true,
@@ -1037,6 +1683,11 @@
           "variants": [
             {
               "id": "qwen3vl_8b_fp8_scaled",
+              "translations": {
+                "ko": {
+                  "label": "FP8 scaled"
+                }
+              },
               "label": "FP8 scaled",
               "filename": "qwen3vl_8b_fp8_scaled.safetensors",
               "repo": "Comfy-Org/Ideogram-4",
@@ -1053,6 +1704,11 @@
         },
         {
           "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "Flux.2 VAE"
+            }
+          },
           "label": "Flux.2 VAE",
           "role": "vae",
           "required": true,
@@ -1060,6 +1716,11 @@
           "variants": [
             {
               "id": "flux2-vae",
+              "translations": {
+                "ko": {
+                  "label": "기본"
+                }
+              },
               "label": "Default",
               "filename": "flux2-vae.safetensors",
               "repo": "Comfy-Org/Ideogram-4",
@@ -1078,6 +1739,11 @@
     },
     {
       "id": "seedvr2-core",
+      "translations": {
+        "ko": {
+          "summary": "Upscale Studio의 ComfyUI Core 엔진에서 사용하는 기본 SeedVR2 모델입니다."
+        }
+      },
       "name": "SeedVR2 · ComfyUI Core",
       "family": "SeedVR2",
       "role": "upscale",
@@ -1099,12 +1765,22 @@
       "dependencies": [
         {
           "label": "ComfyUI Core SeedVR2 support",
+          "translations": {
+            "ko": {
+              "label": "ComfyUI Core의 SeedVR2 지원"
+            }
+          },
           "route": "#comfy/updates"
         }
       ],
       "components": [
         {
           "id": "model",
+          "translations": {
+            "ko": {
+              "label": "SeedVR2 확산 모델"
+            }
+          },
           "label": "SeedVR2 diffusion model",
           "role": "diffusion_models",
           "required": true,
@@ -1112,6 +1788,11 @@
           "variants": [
             {
               "id": "seedvr2_7b_fp8_e4m3fn",
+              "translations": {
+                "ko": {
+                  "label": "7B · FP8"
+                }
+              },
               "label": "7B · FP8",
               "filename": "seedvr2_7b_fp8_e4m3fn.safetensors",
               "repo": "Comfy-Org/SeedVR2",
@@ -1126,6 +1807,11 @@
             },
             {
               "id": "seedvr2_7b_fp16",
+              "translations": {
+                "ko": {
+                  "label": "7B · FP16"
+                }
+              },
               "label": "7B · FP16",
               "filename": "seedvr2_7b_fp16.safetensors",
               "repo": "Comfy-Org/SeedVR2",
@@ -1140,6 +1826,11 @@
             },
             {
               "id": "seedvr2_3b_fp8_e4m3fn",
+              "translations": {
+                "ko": {
+                  "label": "3B · FP8"
+                }
+              },
               "label": "3B · FP8",
               "filename": "seedvr2_3b_fp8_e4m3fn.safetensors",
               "repo": "Comfy-Org/SeedVR2",
@@ -1154,6 +1845,11 @@
             },
             {
               "id": "seedvr2_3b_fp16",
+              "translations": {
+                "ko": {
+                  "label": "3B · FP16"
+                }
+              },
               "label": "3B · FP16",
               "filename": "seedvr2_3b_fp16.safetensors",
               "repo": "Comfy-Org/SeedVR2",
@@ -1170,6 +1866,11 @@
         },
         {
           "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "SeedVR2 VAE"
+            }
+          },
           "label": "SeedVR2 VAE",
           "role": "vae",
           "required": true,
@@ -1177,6 +1878,11 @@
           "variants": [
             {
               "id": "ema_vae_fp16",
+              "translations": {
+                "ko": {
+                  "label": "FP16"
+                }
+              },
               "label": "FP16",
               "filename": "ema_vae_fp16.safetensors",
               "repo": "Comfy-Org/SeedVR2",
@@ -1195,6 +1901,11 @@
     },
     {
       "id": "sd15",
+      "translations": {
+        "ko": {
+          "summary": "인코더와 VAE가 내장된 원본 통합 체크포인트입니다. 해당 AWIW 체크포인트 워크플로에서 선택하세요."
+        }
+      },
       "name": "Stable Diffusion 1.5",
       "family": "SD15",
       "role": "generation",
@@ -1209,6 +1920,11 @@
       "components": [
         {
           "id": "checkpoint",
+          "translations": {
+            "ko": {
+              "label": "통합 체크포인트"
+            }
+          },
           "label": "Complete checkpoint",
           "role": "checkpoints",
           "required": true,
@@ -1216,6 +1932,11 @@
           "variants": [
             {
               "id": "v1-5-pruned-emaonly-fp16",
+              "translations": {
+                "ko": {
+                  "label": "FP16"
+                }
+              },
               "label": "FP16",
               "filename": "v1-5-pruned-emaonly-fp16.safetensors",
               "repo": "Comfy-Org/stable-diffusion-v1-5-archive",
@@ -1234,6 +1955,11 @@
     },
     {
       "id": "sdxl",
+      "translations": {
+        "ko": {
+          "summary": "인코더와 VAE가 내장된 원본 통합 체크포인트입니다. 해당 AWIW 체크포인트 워크플로에서 선택하세요."
+        }
+      },
       "name": "Stable Diffusion XL 1.0",
       "family": "SDXL",
       "role": "generation",
@@ -1248,6 +1974,11 @@
       "components": [
         {
           "id": "checkpoint",
+          "translations": {
+            "ko": {
+              "label": "통합 체크포인트"
+            }
+          },
           "label": "Complete checkpoint",
           "role": "checkpoints",
           "required": true,
@@ -1255,6 +1986,11 @@
           "variants": [
             {
               "id": "sd_xl_base_1.0",
+              "translations": {
+                "ko": {
+                  "label": "원본"
+                }
+              },
               "label": "Original",
               "filename": "sd_xl_base_1.0.safetensors",
               "repo": "stabilityai/stable-diffusion-xl-base-1.0",
@@ -1273,82 +2009,610 @@
     },
     {
       "id": "minimax-h3",
+      "translations": {
+        "ko": {
+          "summary": "ComfyUI 기본 FL2VA 프로필용 선택 모델로, 텍스트 또는 첫·마지막 프레임 이미지에서 음성이 포함된 영상을 생성합니다. 가지치기된 기반 INT8 모델을 사용하며 Turbo와 참조 영상 모델은 별도 프로필입니다. 파일을 받기 전에 MiniMax H3 라이선스를 확인하세요."
+        }
+      },
       "name": "MiniMax H3 · Video and audio",
       "family": "h3",
       "role": "videoGeneration",
       "summary": "Optional native ComfyUI FL2VA profile for text-to-video and first/last-frame image-to-video, with generated audio. Uses the base pruned INT8 model; Turbo and reference-to-video weights are separate profiles. Review the MiniMax H3 license before obtaining the files.",
       "sources": [
-        {"id": "comfy", "label": "Comfy-Org · MiniMax H3 files", "url": "https://huggingface.co/Comfy-Org/MiniMax-H3", "kind": "comfy"},
-        {"id": "upstream", "label": "MiniMax · H3", "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3", "kind": "upstream"},
-        {"id": "license", "label": "MiniMax H3 Community License", "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE", "kind": "license"},
-        {"id": "license-application", "label": "MiniMax · Separate license application", "url": "https://platform.minimax.io/h3-license", "kind": "license"},
-        {"id": "workflow", "label": "ComfyUI · Native H3 FL2VA template", "url": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_minimax_h3_i2v.json", "kind": "comfy"}
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · MiniMax H3 files",
+          "url": "https://huggingface.co/Comfy-Org/MiniMax-H3",
+          "kind": "comfy"
+        },
+        {
+          "id": "upstream",
+          "label": "MiniMax · H3",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+          "kind": "upstream"
+        },
+        {
+          "id": "license",
+          "label": "MiniMax H3 Community License",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
+          "kind": "license"
+        },
+        {
+          "id": "license-application",
+          "label": "MiniMax · Separate license application",
+          "url": "https://platform.minimax.io/h3-license",
+          "kind": "license"
+        },
+        {
+          "id": "workflow",
+          "label": "ComfyUI · Native H3 FL2VA template",
+          "url": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_minimax_h3_i2v.json",
+          "kind": "comfy"
+        }
       ],
       "dependencies": [
-        {"label": "Requires native ComfyUI MiniMax H3 support. This profile uses the base model without a Turbo LoRA.", "url": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_minimax_h3_i2v.json"},
-        {"label": "The H3 community license excludes the Republic of Korea, the United States, the European Union and the United Kingdom. Users in these territories can apply for a separate license from MiniMax.", "url": "https://platform.minimax.io/h3-license"}
+        {
+          "label": "Requires native ComfyUI MiniMax H3 support. This profile uses the base model without a Turbo LoRA.",
+          "translations": {
+            "ko": {
+              "label": "MiniMax H3를 기본 지원하는 ComfyUI가 필요합니다. 이 프로필은 Turbo LoRA 없이 기반 모델을 사용합니다."
+            }
+          },
+          "url": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_minimax_h3_i2v.json"
+        },
+        {
+          "label": "The H3 community license excludes the Republic of Korea, the United States, the European Union and the United Kingdom. Users in these territories can apply for a separate license from MiniMax.",
+          "translations": {
+            "ko": {
+              "label": "H3 커뮤니티 라이선스는 대한민국, 미국, 유럽연합과 영국을 제외합니다. 해당 지역의 사용자는 MiniMax에 별도 라이선스를 신청할 수 있습니다."
+            }
+          },
+          "url": "https://platform.minimax.io/h3-license"
+        }
       ],
       "components": [
         {
-          "id": "primary", "label": "H3 FL2VA diffusion model", "role": "diffusion_models", "required": true,
+          "id": "primary",
+          "translations": {
+            "ko": {
+              "label": "H3 FL2VA 확산 모델"
+            }
+          },
+          "label": "H3 FL2VA diffusion model",
+          "role": "diffusion_models",
+          "required": true,
           "defaultVariantId": "minimax_h3_fl2va_pruned_int8_convrot",
-          "variants": [{
-            "id": "minimax_h3_fl2va_pruned_int8_convrot", "label": "Base pruned INT8 ConvRot",
-            "filename": "minimax_h3_fl2va_pruned_int8_convrot.safetensors", "repo": "Comfy-Org/MiniMax-H3",
-            "path": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
-            "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
-            "sha256": "e889202c41dafb67b10d67b97f0d8541508036a6090af23425a5c2615d03c47a", "sizeBytes": 20970379616,
-            "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
-            "gated": false, "license": "minimax-h3-community-license-agreement", "presetCompatible": true,
-            "note": "Optional base FL2VA weights for the native H3 profile. Install into ComfyUI/models/diffusion_models after obtaining the applicable license."
-          }]
+          "variants": [
+            {
+              "id": "minimax_h3_fl2va_pruned_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "가지치기된 기반 모델 · INT8 ConvRot",
+                  "note": "기본 H3 프로필에 사용할 수 있는 기반 FL2VA 모델입니다. 해당 라이선스를 받은 후 ComfyUI/models/diffusion_models에 설치하세요."
+                }
+              },
+              "label": "Base pruned INT8 ConvRot",
+              "filename": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+              "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+              "sha256": "e889202c41dafb67b10d67b97f0d8541508036a6090af23425a5c2615d03c47a",
+              "sizeBytes": 20970379616,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+              "gated": false,
+              "license": "minimax-h3-community-license-agreement",
+              "presetCompatible": true,
+              "note": "Optional base FL2VA weights for the native H3 profile. Install into ComfyUI/models/diffusion_models after obtaining the applicable license."
+            }
+          ]
         },
         {
-          "id": "textEncoder", "label": "H3 Qwen3-VL 32B text encoder", "role": "text_encoders", "required": true,
+          "id": "textEncoder",
+          "translations": {
+            "ko": {
+              "label": "H3 Qwen3-VL 32B 텍스트 인코더"
+            }
+          },
+          "label": "H3 Qwen3-VL 32B text encoder",
+          "role": "text_encoders",
+          "required": true,
           "defaultVariantId": "qwen3vl_32b_minimax_h3_nvfp4_awq",
-          "variants": [{
-            "id": "qwen3vl_32b_minimax_h3_nvfp4_awq", "label": "NVFP4 AWQ",
-            "filename": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "repo": "Comfy-Org/MiniMax-H3",
-            "path": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
-            "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
-            "sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6", "sizeBytes": 15687142551,
-            "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
-            "gated": false, "license": "apache-2.0", "presetCompatible": true,
-            "note": "Qwen3-VL encoder is identified as Apache-2.0 in the upstream H3 license. Install into ComfyUI/models/text_encoders; H3 model use remains subject to the H3 license."
-          }]
+          "variants": [
+            {
+              "id": "qwen3vl_32b_minimax_h3_nvfp4_awq",
+              "translations": {
+                "ko": {
+                  "label": "NVFP4 AWQ",
+                  "note": "원본 H3 라이선스에서 Qwen3-VL 인코더는 Apache-2.0으로 명시되어 있습니다. ComfyUI/models/text_encoders에 설치하세요. H3 모델 사용에는 H3 라이선스가 계속 적용됩니다."
+                }
+              },
+              "label": "NVFP4 AWQ",
+              "filename": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+              "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+              "sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6",
+              "sizeBytes": 15687142551,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true,
+              "note": "Qwen3-VL encoder is identified as Apache-2.0 in the upstream H3 license. Install into ComfyUI/models/text_encoders; H3 model use remains subject to the H3 license."
+            }
+          ]
         },
         {
-          "id": "vae", "label": "H3 video VAE", "role": "vae", "required": true,
+          "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "H3 영상 VAE"
+            }
+          },
+          "label": "H3 video VAE",
+          "role": "vae",
+          "required": true,
           "defaultVariantId": "minimax_h3_video_vae_int8_convrot",
-          "variants": [{
-            "id": "minimax_h3_video_vae_int8_convrot", "label": "INT8 ConvRot",
-            "filename": "minimax_h3_video_vae_int8_convrot.safetensors", "repo": "Comfy-Org/MiniMax-H3",
-            "path": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
-            "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
-            "sha256": "52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e", "sizeBytes": 2811065184,
-            "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/vae/minimax_h3_video_vae_int8_convrot.safetensors",
-            "gated": false, "license": "minimax-h3-community-license-agreement", "presetCompatible": true,
-            "note": "Matching H3 video VAE. Install into ComfyUI/models/vae after obtaining the applicable license."
-          }]
+          "variants": [
+            {
+              "id": "minimax_h3_video_vae_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot",
+                  "note": "H3 모델에 맞는 영상 VAE입니다. 해당 라이선스를 받은 후 ComfyUI/models/vae에 설치하세요."
+                }
+              },
+              "label": "INT8 ConvRot",
+              "filename": "minimax_h3_video_vae_int8_convrot.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+              "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+              "sha256": "52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e",
+              "sizeBytes": 2811065184,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/vae/minimax_h3_video_vae_int8_convrot.safetensors",
+              "gated": false,
+              "license": "minimax-h3-community-license-agreement",
+              "presetCompatible": true,
+              "note": "Matching H3 video VAE. Install into ComfyUI/models/vae after obtaining the applicable license."
+            }
+          ]
         },
         {
-          "id": "audioVae", "label": "H3 audio VAE", "role": "vae", "required": false,
+          "id": "videoDecoder",
+          "label": "Optional LightVAE · Fast video decoding",
+          "translations": {
+            "ko": {
+              "label": "선택 사항 · LightVAE 빠른 영상 복원"
+            }
+          },
+          "role": "vae",
+          "directory": "LightVAE",
+          "required": false,
+          "defaultVariantId": "lightvae_lite_h3_decoder_int8_convrot",
+          "variants": [
+            {
+              "id": "lightvae_lite_h3_decoder_int8_convrot",
+              "label": "LightVAE Lite H3 decoder · INT8 ConvRot",
+              "translations": {
+                "ko": {
+                  "label": "LightVAE Lite H3 디코더 · INT8 ConvRot",
+                  "note": "영상 컴포저에서 빠른 복원을 선택할 때만 사용하는 선택형 디코더입니다. ComfyUI 0.41.0 이상이 필요하며 영상 복원 부담을 줄이는 대신 세부 묘사나 움직임에 손실이 있을 수 있어요. 기본 영상 VAE와 오디오 VAE를 대체하지 않으며 이미지·참조 인코딩에는 기존 H3 영상 VAE를 계속 사용합니다."
+                }
+              },
+              "filename": "lightvae-lite-h3-decoder-int8-convrot.safetensors",
+              "repo": "lightx2v/LightVAE",
+              "path": "lightvae-lite-h3-decoder-int8-convrot.safetensors",
+              "revision": "4925ea978147b9de492d7a5fd4f9c6d1854ca1cc",
+              "sha256": "247de59ddd078d121ba9ba4bac1bcbf1285c2ce68304d9d78eaea3e5a947a7e8",
+              "sizeBytes": 833732248,
+              "sourceUrl": "https://huggingface.co/lightx2v/LightVAE/blob/4925ea978147b9de492d7a5fd4f9c6d1854ca1cc/lightvae-lite-h3-decoder-int8-convrot.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true,
+              "note": "Optional decoder used only when Fast decoding is selected in Video composer. Requires ComfyUI 0.41.0 or later. Reduces video decoding cost with possible detail or motion quality loss. Does not replace the default video VAE or audio VAE; image and reference encoding continue to use the original H3 video VAE."
+            }
+          ]
+        },
+        {
+          "id": "audioVae",
+          "translations": {
+            "ko": {
+              "label": "H3 오디오 VAE"
+            }
+          },
+          "label": "H3 audio VAE",
+          "role": "vae",
+          "required": false,
           "defaultVariantId": "minimax_h3_audio_vae_fp32",
-          "variants": [{
-            "id": "minimax_h3_audio_vae_fp32", "label": "FP32",
-            "filename": "minimax_h3_audio_vae_fp32.safetensors", "repo": "Comfy-Org/MiniMax-H3",
-            "path": "vae/minimax_h3_audio_vae_fp32.safetensors",
-            "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
-            "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48", "sizeBytes": 605254808,
-            "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/vae/minimax_h3_audio_vae_fp32.safetensors",
-            "gated": false, "license": "minimax-h3-community-license-agreement", "presetCompatible": true,
-            "note": "Required when generating audio. Install into ComfyUI/models/vae after obtaining the applicable license."
-          }]
+          "variants": [
+            {
+              "id": "minimax_h3_audio_vae_fp32",
+              "translations": {
+                "ko": {
+                  "label": "FP32",
+                  "note": "오디오를 생성할 때 필요합니다. 해당 라이선스를 받은 후 ComfyUI/models/vae에 설치하세요."
+                }
+              },
+              "label": "FP32",
+              "filename": "minimax_h3_audio_vae_fp32.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+              "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+              "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+              "sizeBytes": 605254808,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/vae/minimax_h3_audio_vae_fp32.safetensors",
+              "gated": false,
+              "license": "minimax-h3-community-license-agreement",
+              "presetCompatible": true,
+              "note": "Required when generating audio. Install into ComfyUI/models/vae after obtaining the applicable license."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "minimax-h3-fl2va-turbo",
+      "name": "MiniMax H3 · FL2VA Turbo v1.2",
+      "family": "h3",
+      "role": "dependency",
+      "summary": "FL2VA v1.2 acceleration adapter for text-to-video and first/last-frame single-video generation with the official H3 INT8 base. Uses 4 steps, Euler/simple and video/audio shifts 6/3. Replaces the former v1.0 offering. Ref2VA requires its own model and adapter.",
+      "translations": {
+        "ko": {
+          "summary": "공식 H3 INT8 기반 모델로 텍스트 또는 시작·끝 이미지에서 단일 영상을 생성하는 FL2VA v1.2 가속 어댑터입니다. 4스텝, Euler/simple, 영상·오디오 shift 6/3을 사용하며 기존 v1.0 제공 항목을 대체합니다. Ref2VA에는 전용 모델과 어댑터가 필요합니다."
+        }
+      },
+      "sources": [
+        {
+          "id": "upstream",
+          "label": "ModelTC · MiniMax H3 Turbo settings",
+          "url": "https://github.com/ModelTC/Minimax-H3-Turbo",
+          "kind": "upstream"
+        },
+        {
+          "id": "weights",
+          "label": "LightX2V · FL2VA Turbo v1.2",
+          "url": "https://huggingface.co/lightx2v/Minimax-h3-Turbo/commit/2f015e66b37c585cea9dc4ae6f1850ea8788e742",
+          "kind": "upstream"
+        },
+        {
+          "id": "release",
+          "label": "LightX2V · v1.2 audio improvements and settings",
+          "url": "https://huggingface.co/lightx2v/Minimax-h3-Turbo/discussions/52",
+          "kind": "upstream"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "Requires the official FL2VA base model, H3 text encoder and matching VAEs. The adapter does not replace the base model's license.",
+          "translations": {
+            "ko": {
+              "label": "공식 FL2VA 기반 모델, H3 텍스트 인코더와 전용 VAE가 필요합니다. 어댑터의 라이선스는 기반 모델 라이선스를 대체하지 않습니다."
+            }
+          },
+          "url": "https://docs.comfy.org/tutorials/video/minimax/minimax-h3-native"
+        }
+      ],
+      "components": [
+        {
+          "id": "samplingLora",
+          "label": "FL2VA v1.2 acceleration LoRA",
+          "translations": {
+            "ko": {
+              "label": "FL2VA v1.2 가속 LoRA"
+            }
+          },
+          "role": "loras",
+          "required": true,
+          "defaultVariantId": "minimax_h3_fl2v_turbo_4step_v1_2_768p",
+          "variants": [
+            {
+              "id": "minimax_h3_fl2v_turbo_4step_v1_2_768p",
+              "label": "v1.2 · 4 steps · up to 768p",
+              "translations": {
+                "ko": {
+                  "label": "v1.2 · 4스텝 · 최대 768p",
+                  "note": "영상 컴포저에서 LightX2V FL2VA v1.2 4스텝 설정을 선택하세요. model weight 1, text weight 0, Euler/simple, 영상·오디오 shift 6/3을 사용합니다. 최대 768p는 제작자 권장 범위이며 모든 사양에서 검증된 범위를 뜻하지 않습니다. Ref2VA에는 전용 어댑터를 사용하세요."
+                }
+              },
+              "filename": "minimax_h3_fl2v_turbo_4step_v1.2_768p_comfyui_bf16.safetensors",
+              "repo": "lightx2v/Minimax-h3-Turbo",
+              "path": "minimax_h3_fl2v_turbo_4step_v1.2_768p_comfyui_bf16.safetensors",
+              "revision": "2f015e66b37c585cea9dc4ae6f1850ea8788e742",
+              "sha256": "c8168ebc17bbacc4296103dda2fec1ba85b24392fa08cf2bfbcef0cff0dc3cc8",
+              "sizeBytes": 1956193000,
+              "sourceUrl": "https://huggingface.co/lightx2v/Minimax-h3-Turbo/blob/2f015e66b37c585cea9dc4ae6f1850ea8788e742/minimax_h3_fl2v_turbo_4step_v1.2_768p_comfyui_bf16.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true,
+              "note": "Select LightX2V FL2VA v1.2 4 steps in Video composer: model weight 1, text weight 0, Euler/simple, video/audio shifts 6/3. Up to 768p is producer guidance, not a verified range for every GPU. Ref2VA requires its dedicated adapter."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "minimax-h3-ref2va",
+      "translations": {
+        "ko": {
+          "summary": "영상 컴포저에서 인물·장소·스타일 참조 이미지로 하나의 영상을 생성하는 H3 Ref2VA 모델 묶음입니다. 선택 사항으로 전용 LightX2V 4스텝 어댑터를 제공합니다. FL2VA와 별도 기반 모델을 사용하며 H3 텍스트 인코더와 VAE는 공유합니다."
+        }
+      },
+      "name": "MiniMax H3 · Reference video",
+      "family": "h3",
+      "role": "videoGeneration",
+      "summary": "Generate a single video in Video composer from character, location and style reference images. Includes the dedicated Ref2VA base and optional LightX2V four-step adapter. Shares the H3 text encoder and VAEs; the first/last-frame FL2VA model is separate.",
+      "sources": [
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · MiniMax H3 files",
+          "url": "https://huggingface.co/Comfy-Org/MiniMax-H3",
+          "kind": "comfy"
+        },
+        {
+          "id": "upstream",
+          "label": "MiniMax · H3",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+          "kind": "upstream"
+        },
+        {
+          "id": "license",
+          "label": "MiniMax H3 Community License",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
+          "kind": "license"
+        },
+        {
+          "id": "license-application",
+          "label": "MiniMax · Separate license application",
+          "url": "https://platform.minimax.io/h3-license",
+          "kind": "license"
+        },
+        {
+          "id": "workflow",
+          "label": "LightX2V · Ref2VA workflow and specifications",
+          "url": "https://github.com/ModelTC/Minimax-H3-Turbo",
+          "kind": "upstream"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "Requires native MiniMaxH3ReferenceToVideo support. Turbo additionally requires MiniMaxH3SigmaShift and the exact Ref2VA adapter below.",
+          "translations": {
+            "ko": {
+              "label": "기본 MiniMaxH3ReferenceToVideo 지원이 필요합니다. Turbo에는 MiniMaxH3SigmaShift와 아래의 전용 Ref2VA 어댑터가 추가로 필요합니다."
+            }
+          },
+          "url": "https://github.com/ModelTC/Minimax-H3-Turbo"
+        },
+        {
+          "label": "The H3 community license excludes the Republic of Korea, the United States, the European Union and the United Kingdom. Users in these territories can apply for a separate license from MiniMax.",
+          "translations": {
+            "ko": {
+              "label": "H3 커뮤니티 라이선스는 대한민국, 미국, 유럽연합과 영국을 제외합니다. 해당 지역의 사용자는 MiniMax에 별도 라이선스를 신청할 수 있습니다."
+            }
+          },
+          "url": "https://platform.minimax.io/h3-license"
+        }
+      ],
+      "components": [
+        {
+          "id": "primary",
+          "translations": {
+            "ko": {
+              "label": "H3 Ref2VA 확산 모델"
+            }
+          },
+          "label": "H3 Ref2VA diffusion model",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "minimax_h3_ref2va_pruned_int8_convrot",
+          "variants": [
+            {
+              "id": "minimax_h3_ref2va_pruned_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "가지치기된 기반 모델 · INT8 ConvRot",
+                  "note": "참조 영상용 기반 모델입니다. 기존 H3 텍스트 인코더와 VAE를 함께 사용하며 FL2VA 모델을 대체하지 않습니다."
+                }
+              },
+              "label": "Base pruned INT8 ConvRot",
+              "filename": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+              "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+              "sha256": "9255f52b6677845ad238f20dfaafa94727053694127ab7f255c048f0f9365779",
+              "sizeBytes": 20970379616,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+              "gated": false,
+              "license": "minimax-h3-community-license-agreement",
+              "presetCompatible": true,
+              "note": "Reference-to-video base weights. Reuses the H3 text encoder and VAEs; does not replace FL2VA weights."
+            }
+          ]
+        },
+        {
+          "id": "textEncoder",
+          "translations": {
+            "ko": {
+              "label": "H3 Qwen3-VL 32B 텍스트 인코더"
+            }
+          },
+          "label": "H3 Qwen3-VL 32B text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "qwen3vl_32b_minimax_h3_nvfp4_awq",
+          "variants": [
+            {
+              "id": "qwen3vl_32b_minimax_h3_nvfp4_awq",
+              "translations": {
+                "ko": {
+                  "label": "NVFP4 AWQ",
+                  "note": "원본 H3 라이선스에서 Qwen3-VL 인코더는 Apache-2.0으로 명시되어 있습니다. ComfyUI/models/text_encoders에 설치하세요. H3 모델 사용에는 H3 라이선스가 계속 적용됩니다."
+                }
+              },
+              "label": "NVFP4 AWQ",
+              "filename": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+              "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+              "sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6",
+              "sizeBytes": 15687142551,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true,
+              "note": "Qwen3-VL encoder is identified as Apache-2.0 in the upstream H3 license. Install into ComfyUI/models/text_encoders; H3 model use remains subject to the H3 license."
+            }
+          ]
+        },
+        {
+          "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "H3 영상 VAE"
+            }
+          },
+          "label": "H3 video VAE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "minimax_h3_video_vae_int8_convrot",
+          "variants": [
+            {
+              "id": "minimax_h3_video_vae_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot",
+                  "note": "H3 모델에 맞는 영상 VAE입니다. 해당 라이선스를 받은 후 ComfyUI/models/vae에 설치하세요."
+                }
+              },
+              "label": "INT8 ConvRot",
+              "filename": "minimax_h3_video_vae_int8_convrot.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+              "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+              "sha256": "52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e",
+              "sizeBytes": 2811065184,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/vae/minimax_h3_video_vae_int8_convrot.safetensors",
+              "gated": false,
+              "license": "minimax-h3-community-license-agreement",
+              "presetCompatible": true,
+              "note": "Matching H3 video VAE. Install into ComfyUI/models/vae after obtaining the applicable license."
+            }
+          ]
+        },
+        {
+          "id": "videoDecoder",
+          "label": "Optional LightVAE · Fast video decoding",
+          "translations": {
+            "ko": {
+              "label": "선택 사항 · LightVAE 빠른 영상 복원"
+            }
+          },
+          "role": "vae",
+          "directory": "LightVAE",
+          "required": false,
+          "defaultVariantId": "lightvae_lite_h3_decoder_int8_convrot",
+          "variants": [
+            {
+              "id": "lightvae_lite_h3_decoder_int8_convrot",
+              "label": "LightVAE Lite H3 decoder · INT8 ConvRot",
+              "translations": {
+                "ko": {
+                  "label": "LightVAE Lite H3 디코더 · INT8 ConvRot",
+                  "note": "영상 컴포저에서 빠른 복원을 선택할 때만 사용하는 선택형 디코더입니다. ComfyUI 0.41.0 이상이 필요하며 영상 복원 부담을 줄이는 대신 세부 묘사나 움직임에 손실이 있을 수 있어요. 기본 영상 VAE와 오디오 VAE를 대체하지 않으며 이미지·참조 인코딩에는 기존 H3 영상 VAE를 계속 사용합니다."
+                }
+              },
+              "filename": "lightvae-lite-h3-decoder-int8-convrot.safetensors",
+              "repo": "lightx2v/LightVAE",
+              "path": "lightvae-lite-h3-decoder-int8-convrot.safetensors",
+              "revision": "4925ea978147b9de492d7a5fd4f9c6d1854ca1cc",
+              "sha256": "247de59ddd078d121ba9ba4bac1bcbf1285c2ce68304d9d78eaea3e5a947a7e8",
+              "sizeBytes": 833732248,
+              "sourceUrl": "https://huggingface.co/lightx2v/LightVAE/blob/4925ea978147b9de492d7a5fd4f9c6d1854ca1cc/lightvae-lite-h3-decoder-int8-convrot.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true,
+              "note": "Optional decoder used only when Fast decoding is selected in Video composer. Requires ComfyUI 0.41.0 or later. Reduces video decoding cost with possible detail or motion quality loss. Does not replace the default video VAE or audio VAE; image and reference encoding continue to use the original H3 video VAE."
+            }
+          ]
+        },
+        {
+          "id": "audioVae",
+          "translations": {
+            "ko": {
+              "label": "H3 오디오 VAE"
+            }
+          },
+          "label": "H3 audio VAE",
+          "role": "vae",
+          "required": false,
+          "defaultVariantId": "minimax_h3_audio_vae_fp32",
+          "variants": [
+            {
+              "id": "minimax_h3_audio_vae_fp32",
+              "translations": {
+                "ko": {
+                  "label": "FP32",
+                  "note": "오디오를 생성할 때 필요합니다. 해당 라이선스를 받은 후 ComfyUI/models/vae에 설치하세요."
+                }
+              },
+              "label": "FP32",
+              "filename": "minimax_h3_audio_vae_fp32.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+              "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+              "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+              "sizeBytes": 605254808,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/vae/minimax_h3_audio_vae_fp32.safetensors",
+              "gated": false,
+              "license": "minimax-h3-community-license-agreement",
+              "presetCompatible": true,
+              "note": "Required when generating audio. Install into ComfyUI/models/vae after obtaining the applicable license."
+            }
+          ]
+        },
+        {
+          "id": "turbo",
+          "label": "Optional LightX2V Ref2VA 4-step LoRA",
+          "translations": {
+            "ko": {
+              "label": "선택 사항 · LightX2V Ref2VA 4스텝 LoRA"
+            }
+          },
+          "role": "loras",
+          "required": false,
+          "defaultVariantId": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16",
+          "variants": [
+            {
+              "id": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16",
+              "label": "Ref2VA 4-step v0.1 · BF16",
+              "filename": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+              "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+              "sha256": "5b9ab5ade15d0775676d01a907268a69a1468dc6033b3b0d3ded5502f3ebb84c",
+              "sizeBytes": 1956193000,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true,
+              "note": "Select the LightX2V Ref2VA 4-step profile in Video composer for reference-image single-video generation. Uses Euler/simple, video/audio shifts 12/3 and matching reference size. FL2VA v1.2 adapters are not interchangeable. Training uses 544p mixed aspect ratios; higher output sizes need a quality comparison.",
+              "translations": {
+                "ko": {
+                  "label": "Ref2VA 4스텝 v0.1 · BF16",
+                  "note": "영상 컴포저에서 참조 이미지로 단일 영상을 생성할 때 LightX2V Ref2VA 4스텝 프로필을 선택하세요. Euler/simple, 영상·음성 shift 12/3과 match 참조 크기를 사용합니다. FL2VA v1.2 어댑터와 호환되지 않습니다. 544p 여러 비율로 학습되어 더 큰 출력은 품질 비교가 필요합니다."
+                }
+              }
+            }
+          ]
         }
       ]
     },
     {
       "id": "wan22-i2v",
+      "translations": {
+        "ko": {
+          "summary": "Wan 2.2 이미지 기반 영상 생성 프로필용 공식 Comfy-Org FP8 고노이즈·저노이즈 모델, UMT5 텍스트 인코더와 Wan 2.1 VAE 묶음입니다."
+        }
+      },
       "name": "Wan 2.2 · Image to video",
       "family": "Wan",
       "role": "videoGeneration",
@@ -1370,12 +2634,22 @@
       "dependencies": [
         {
           "label": "ComfyUI native Wan 2.2 image-to-video nodes",
+          "translations": {
+            "ko": {
+              "label": "ComfyUI 기본 Wan 2.2 이미지 기반 영상 생성 노드"
+            }
+          },
           "url": "https://docs.comfy.org/tutorials/video/wan/wan2_2"
         }
       ],
       "components": [
         {
           "id": "primary",
+          "translations": {
+            "ko": {
+              "label": "고노이즈 전문 모델"
+            }
+          },
           "label": "High-noise expert",
           "role": "diffusion_models",
           "required": true,
@@ -1383,6 +2657,11 @@
           "variants": [
             {
               "id": "wan22_i2v_high_fp8",
+              "translations": {
+                "ko": {
+                  "label": "FP8 scaled"
+                }
+              },
               "label": "FP8 scaled",
               "filename": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
               "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
@@ -1399,6 +2678,11 @@
         },
         {
           "id": "secondary",
+          "translations": {
+            "ko": {
+              "label": "저노이즈 전문 모델"
+            }
+          },
           "label": "Low-noise expert",
           "role": "diffusion_models",
           "required": true,
@@ -1406,6 +2690,11 @@
           "variants": [
             {
               "id": "wan22_i2v_low_fp8",
+              "translations": {
+                "ko": {
+                  "label": "FP8 scaled"
+                }
+              },
               "label": "FP8 scaled",
               "filename": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
               "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
@@ -1422,6 +2711,11 @@
         },
         {
           "id": "textEncoder",
+          "translations": {
+            "ko": {
+              "label": "UMT5 XXL 텍스트 인코더"
+            }
+          },
           "label": "UMT5 XXL text encoder",
           "role": "text_encoders",
           "required": true,
@@ -1429,6 +2723,11 @@
           "variants": [
             {
               "id": "umt5_xxl_fp8_e4m3fn_scaled",
+              "translations": {
+                "ko": {
+                  "label": "FP8 scaled"
+                }
+              },
               "label": "FP8 scaled",
               "filename": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
               "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
@@ -1445,6 +2744,11 @@
         },
         {
           "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "Wan 2.1 VAE"
+            }
+          },
           "label": "Wan 2.1 VAE",
           "role": "vae",
           "required": true,
@@ -1452,6 +2756,11 @@
           "variants": [
             {
               "id": "wan21_vae",
+              "translations": {
+                "ko": {
+                  "label": "BF16"
+                }
+              },
               "label": "BF16",
               "filename": "wan_2.1_vae.safetensors",
               "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
@@ -1470,6 +2779,11 @@
     },
     {
       "id": "ltx23",
+      "translations": {
+        "ko": {
+          "summary": "Lightricks의 개발용 FP8 모델과 Comfy-Org Gemma에 Kijai 커뮤니티가 변환한 텍스트 프로젝션, 영상 VAE와 오디오 VAE를 함께 제공합니다. 개별 기본 로더로 영상을 생성하고 필요하면 오디오도 생성합니다. Kijai 구성요소는 공식 배포 파일이 아닙니다."
+        }
+      },
       "name": "LTX 2.3 · Video (community split components)",
       "family": "LTX",
       "role": "videoGeneration",
@@ -1497,12 +2811,22 @@
       "dependencies": [
         {
           "label": "ComfyUI native LTX 2.3 video nodes",
+          "translations": {
+            "ko": {
+              "label": "ComfyUI 기본 LTX 2.3 영상 생성 노드"
+            }
+          },
           "url": "https://docs.comfy.org/tutorials/video/ltx/ltx-2-3"
         }
       ],
       "components": [
         {
           "id": "primary",
+          "translations": {
+            "ko": {
+              "label": "LTX 2.3 개발용 모델"
+            }
+          },
           "label": "LTX 2.3 development model",
           "role": "diffusion_models",
           "required": true,
@@ -1510,6 +2834,12 @@
           "variants": [
             {
               "id": "ltx23_dev_fp8",
+              "translations": {
+                "ko": {
+                  "label": "FP8",
+                  "note": "원본 체크포인트에는 확산 모델 외의 구성요소도 포함됩니다. 영상 컴포저는 diffusion_models에서 확산 모델을 불러오고 아래의 개별 인코더, 프로젝션과 VAE를 사용합니다."
+                }
+              },
               "label": "FP8",
               "filename": "ltx-2.3-22b-dev-fp8.safetensors",
               "repo": "Lightricks/LTX-2.3-fp8",
@@ -1527,6 +2857,11 @@
         },
         {
           "id": "textEncoder",
+          "translations": {
+            "ko": {
+              "label": "Gemma 3 12B 텍스트 인코더"
+            }
+          },
           "label": "Gemma 3 12B text encoder",
           "role": "text_encoders",
           "required": true,
@@ -1534,6 +2869,11 @@
           "variants": [
             {
               "id": "gemma3_12b_fp8_scaled",
+              "translations": {
+                "ko": {
+                  "label": "FP8 scaled"
+                }
+              },
               "label": "FP8 scaled",
               "filename": "gemma_3_12B_it_fp8_scaled.safetensors",
               "repo": "Comfy-Org/ltx-2",
@@ -1550,6 +2890,11 @@
         },
         {
           "id": "projection",
+          "translations": {
+            "ko": {
+              "label": "텍스트 프로젝션 · Kijai 커뮤니티 변환"
+            }
+          },
           "label": "Text projection · Kijai community conversion",
           "role": "text_encoders",
           "required": true,
@@ -1557,6 +2902,12 @@
           "variants": [
             {
               "id": "ltx23_text_projection_bf16",
+              "translations": {
+                "ko": {
+                  "label": "BF16 · 커뮤니티 변환",
+                  "note": "Kijai가 배포한 커뮤니티 변환 파일이며 Lightricks나 Comfy-Org의 공식 파일이 아닙니다. 현재 개별 로더용 영상 프로필에 필요합니다."
+                }
+              },
               "label": "BF16 · community conversion",
               "filename": "ltx-2.3_text_projection_bf16.safetensors",
               "repo": "Kijai/LTX2.3_comfy",
@@ -1574,6 +2925,11 @@
         },
         {
           "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "영상 VAE · Kijai 커뮤니티 변환"
+            }
+          },
           "label": "Video VAE · Kijai community conversion",
           "role": "vae",
           "required": true,
@@ -1581,6 +2937,12 @@
           "variants": [
             {
               "id": "ltx23_video_vae_bf16",
+              "translations": {
+                "ko": {
+                  "label": "BF16 · 커뮤니티 변환",
+                  "note": "Kijai가 배포한 커뮤니티 변환 파일이며 Lightricks나 Comfy-Org의 공식 파일이 아닙니다. 현재 개별 로더용 영상 프로필에 필요합니다."
+                }
+              },
               "label": "BF16 · community conversion",
               "filename": "LTX23_video_vae_bf16.safetensors",
               "repo": "Kijai/LTX2.3_comfy",
@@ -1598,6 +2960,11 @@
         },
         {
           "id": "audioVae",
+          "translations": {
+            "ko": {
+              "label": "오디오 VAE · 오디오 생성용 · Kijai 커뮤니티 변환"
+            }
+          },
           "label": "Audio VAE · for generated audio · Kijai community conversion",
           "role": "vae",
           "required": true,
@@ -1605,6 +2972,12 @@
           "variants": [
             {
               "id": "ltx23_audio_vae_bf16",
+              "translations": {
+                "ko": {
+                  "label": "BF16 · 커뮤니티 변환",
+                  "note": "Kijai가 배포한 커뮤니티 변환 파일이며 Lightricks나 Comfy-Org의 공식 파일이 아닙니다. 오디오 생성을 켜면 필요하며 무음 영상에는 불러오지 않습니다."
+                }
+              },
               "label": "BF16 · community conversion",
               "filename": "LTX23_audio_vae_bf16.safetensors",
               "repo": "Kijai/LTX2.3_comfy",
@@ -1624,6 +2997,11 @@
     },
     {
       "id": "ace-step-1.5",
+      "translations": {
+        "ko": {
+          "summary": "스타일과 가사로 음악을 생성하는 ComfyUI 기본 ACE-Step 1.5용 공식 Comfy-Org 통합 Turbo 체크포인트입니다. 공식 워크플로에서 사용하는 모델, 텍스트 인코더와 오디오 VAE가 하나의 체크포인트에 포함됩니다. Apache-2.0."
+        }
+      },
       "name": "ACE-Step1.5",
       "family": "ACE-Step1.5",
       "role": "musicGeneration",
@@ -1651,12 +3029,22 @@
       "dependencies": [
         {
           "label": "ComfyUI with native ACE-Step 1.5 nodes; no custom-node package required",
+          "translations": {
+            "ko": {
+              "label": "ACE-Step 1.5 기본 노드를 지원하는 ComfyUI · 커스텀 노드 패키지 불필요"
+            }
+          },
           "route": "#comfy/updates"
         }
       ],
       "components": [
         {
           "id": "checkpoint",
+          "translations": {
+            "ko": {
+              "label": "통합 음악 체크포인트"
+            }
+          },
           "label": "Complete music checkpoint",
           "role": "checkpoints",
           "required": true,
@@ -1664,6 +3052,12 @@
           "variants": [
             {
               "id": "ace_step_1.5_turbo_aio",
+              "translations": {
+                "ko": {
+                  "label": "Turbo · 통합",
+                  "note": "공식 ComfyUI AIO 워크플로에서 사용하는 통합 Turbo 체크포인트입니다. 이 프리셋에는 별도 확산 모델, 인코더나 VAE가 필요하지 않습니다. Apache-2.0."
+                }
+              },
               "label": "Turbo · all-in-one",
               "filename": "ace_step_1.5_turbo_aio.safetensors",
               "repo": "Comfy-Org/ace_step_1.5_ComfyUI_files",
@@ -1683,6 +3077,11 @@
     },
     {
       "id": "yue2",
+      "translations": {
+        "ko": {
+          "summary": "스타일과 가사로 음악을 생성하는 ComfyUI 기본 YuE2용 공식 Comfy-Org 체크포인트입니다. 모델, 인코더와 오디오 VAE가 하나의 체크포인트에 포함됩니다. CC BY-NC 4.0(비상업적 이용)."
+        }
+      },
       "name": "YuE2 · Text to Music",
       "family": "YuE2",
       "role": "musicGeneration",
@@ -1710,12 +3109,22 @@
       "dependencies": [
         {
           "label": "ComfyUI with native YuE2 nodes; no custom-node package required",
+          "translations": {
+            "ko": {
+              "label": "YuE2 기본 노드를 지원하는 ComfyUI · 커스텀 노드 패키지 불필요"
+            }
+          },
           "route": "#comfy/updates"
         }
       ],
       "components": [
         {
           "id": "checkpoint",
+          "translations": {
+            "ko": {
+              "label": "통합 음악 체크포인트"
+            }
+          },
           "label": "Complete music checkpoint",
           "role": "checkpoints",
           "required": true,
@@ -1723,6 +3132,12 @@
           "variants": [
             {
               "id": "yue2_3b_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot",
+                  "note": "공식 ComfyUI 텍스트 기반 음악 생성 워크플로의 기본 파일입니다. CC BY-NC 4.0(비상업적 이용)."
+                }
+              },
               "label": "INT8 ConvRot",
               "filename": "yue2_3b_int8_convrot.safetensors",
               "repo": "Comfy-Org/YuE2",
@@ -1738,6 +3153,12 @@
             },
             {
               "id": "yue2_3b_bf16",
+              "translations": {
+                "ko": {
+                  "label": "BF16",
+                  "note": "INT8 ConvRot보다 저장 공간과 메모리가 더 필요한 통합 체크포인트입니다. CC BY-NC 4.0(비상업적 이용)."
+                }
+              },
               "label": "BF16",
               "filename": "yue2_3b_bf16.safetensors",
               "repo": "Comfy-Org/YuE2",
@@ -1750,6 +3171,2145 @@
               "license": "cc-by-nc-4.0",
               "presetCompatible": true,
               "note": "Alternative complete checkpoint with higher storage and memory requirements than INT8 ConvRot. CC BY-NC 4.0 (non-commercial)."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sam3-selection",
+      "name": "SAM 3.1 · Image selection",
+      "family": "SAM3",
+      "role": "dependency",
+      "summary": "Official Comfy-Org SAM 3.1 multiplex checkpoint for native SAM3 selection. Uses ComfyUI checkpoints and the SAM license. Native SAM3 nodes are required separately.",
+      "translations": {
+        "ko": {
+          "summary": "ComfyUI 기본 SAM3 영역 선택에 쓰는 공식 Comfy-Org SAM 3.1 multiplex 체크포인트입니다. checkpoints 폴더에 저장하며 SAM 라이선스가 적용됩니다. SAM3 기본 노드가 별도로 필요합니다."
+        }
+      },
+      "sources": [
+        {
+          "id": "official",
+          "label": "Comfy-Org · SAM 3.1",
+          "url": "https://huggingface.co/Comfy-Org/sam3.1/tree/7bb8374780a725b4353ed31f3a9395c9742b5621"
+        },
+        {
+          "id": "license",
+          "label": "SAM license",
+          "url": "https://huggingface.co/Comfy-Org/sam3.1/blob/7bb8374780a725b4353ed31f3a9395c9742b5621/LICENSE"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "Update ComfyUI for the native SAM3_Detect node; model files do not install nodes.",
+          "translations": {
+            "ko": {
+              "label": "기본 SAM3_Detect 노드를 지원하는 ComfyUI가 필요합니다. 모델 파일 다운로드는 노드를 설치하지 않습니다."
+            }
+          }
+        }
+      ],
+      "components": [
+        {
+          "id": "checkpoint",
+          "label": "SAM 3.1 checkpoint",
+          "translations": {
+            "ko": {
+              "label": "SAM 3.1 체크포인트"
+            }
+          },
+          "role": "checkpoints",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "sam3.1_multiplex_fp16.safetensors",
+              "repo": "Comfy-Org/sam3.1",
+              "path": "checkpoints/sam3.1_multiplex_fp16.safetensors",
+              "revision": "7bb8374780a725b4353ed31f3a9395c9742b5621",
+              "sha256": "9ba99c92703c2e8b4f47de2d34a539bb8e18923049e238b780d70dbe6368eb03",
+              "sizeBytes": 1745546848,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/sam3.1/blob/7bb8374780a725b4353ed31f3a9395c9742b5621/checkpoints/sam3.1_multiplex_fp16.safetensors",
+              "gated": false,
+              "license": "sam-license",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qwen3-tts-custom-voice",
+      "name": "Qwen3-TTS · 1.7B CustomVoice",
+      "family": "Qwen3-TTS",
+      "role": "speechGeneration",
+      "summary": "Complete official Qwen3-TTS 1.7B CustomVoice snapshot, including the speech tokenizer. Voice composer uses an isolated local Python runtime; Radio also requires its optional Comfy speech nodes. Apache-2.0.",
+      "translations": {
+        "ko": {
+          "summary": "공식 Qwen3-TTS 1.7B CustomVoice 전체 묶음입니다. 음성 컴포저에서는 별도 로컬 Python 실행 환경을 사용하고, 라디오에서는 선택 음성 노드도 필요합니다. Apache-2.0."
+        }
+      },
+      "sources": [
+        {
+          "id": "official",
+          "label": "Qwen · Qwen3-TTS 1.7B CustomVoice",
+          "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/tree/0c0e3051f131929182e2c023b9537f8b1c68adfe"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "Prepare the isolated speech runtime in Voice composer. Models already installed in registered folders are reused.",
+          "translations": {
+            "ko": {
+              "label": "음성 컴포저에서 별도 음성 실행 환경을 준비하세요. 등록된 폴더의 기존 모델은 재사용합니다."
+            }
+          }
+        }
+      ],
+      "components": [
+        {
+          "id": "file-0",
+          "label": "config.json",
+          "translations": {
+            "ko": {
+              "label": "config.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "config.json",
+              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+              "path": "config.json",
+              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+              "sha256": "17a07f527a1c25ea30b4e023a184482a23d3e279d697b1dc81b1bde498d29cf9",
+              "sizeBytes": 4908,
+              "gitBlobSha1": "95d74b20b7485f5dfa09d05988d6c606ec226811",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-1",
+          "label": "generation_config.json",
+          "translations": {
+            "ko": {
+              "label": "generation_config.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "generation_config.json",
+              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+              "path": "generation_config.json",
+              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+              "sha256": "f1b90b4513f3b34c62851049e2492d7b4c5940daf1276f89c82b8ef04127f3aa",
+              "sizeBytes": 245,
+              "gitBlobSha1": "1872b16d4535564abf2db5d6debe6cddd82b7f2e",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/generation_config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-2",
+          "label": "merges.txt",
+          "translations": {
+            "ko": {
+              "label": "merges.txt"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "merges.txt",
+              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+              "path": "merges.txt",
+              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+              "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3",
+              "sizeBytes": 1671839,
+              "gitBlobSha1": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/merges.txt",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-3",
+          "label": "model.safetensors",
+          "translations": {
+            "ko": {
+              "label": "model.safetensors"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "model.safetensors",
+              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+              "path": "model.safetensors",
+              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+              "sha256": "38b1d5971bdbd982b561cccec982669a53b0537c3cf5e9bd4778ed07bb2f5137",
+              "sizeBytes": 3833402552,
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/model.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-4",
+          "label": "preprocessor_config.json",
+          "translations": {
+            "ko": {
+              "label": "preprocessor_config.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "preprocessor_config.json",
+              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+              "path": "preprocessor_config.json",
+              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+              "sha256": "efdde1022ea9d76928bf7a9cd53139138f5ba2e466e837f08f6105ab1af1c119",
+              "sizeBytes": 127,
+              "gitBlobSha1": "0525dd953bb9241912f7147666f0d535165d5d4f",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/preprocessor_config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-5",
+          "label": "tokenizer_config.json",
+          "translations": {
+            "ko": {
+              "label": "tokenizer_config.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "tokenizer_config.json",
+              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+              "path": "tokenizer_config.json",
+              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+              "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670",
+              "sizeBytes": 7344,
+              "gitBlobSha1": "6ff9fd60cc623bb54bbd603cbd418c97a11528d7",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/tokenizer_config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-6",
+          "label": "vocab.json",
+          "translations": {
+            "ko": {
+              "label": "vocab.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "vocab.json",
+              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+              "path": "vocab.json",
+              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+              "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+              "sizeBytes": 2776833,
+              "gitBlobSha1": "4783fe10ac3adce15ac8f358ef5462739852c569",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/vocab.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-7",
+          "label": "speech_tokenizer/config.json",
+          "translations": {
+            "ko": {
+              "label": "speech_tokenizer/config.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice/speech_tokenizer",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "config.json",
+              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+              "path": "speech_tokenizer/config.json",
+              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+              "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167",
+              "sizeBytes": 2336,
+              "gitBlobSha1": "06cc8dc4c5ec8a1929086b71b98c313020d9268b",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/speech_tokenizer/config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-8",
+          "label": "speech_tokenizer/configuration.json",
+          "translations": {
+            "ko": {
+              "label": "speech_tokenizer/configuration.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice/speech_tokenizer",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "configuration.json",
+              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+              "path": "speech_tokenizer/configuration.json",
+              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+              "sha256": "6bc26d64eb5024b4d1dab5a52371958b429256d6c9d59787f1f5294a54e0cebd",
+              "sizeBytes": 76,
+              "gitBlobSha1": "ab58e2eaf53cd14a1a2a7527d9261ceea93a24cd",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/speech_tokenizer/configuration.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-9",
+          "label": "speech_tokenizer/model.safetensors",
+          "translations": {
+            "ko": {
+              "label": "speech_tokenizer/model.safetensors"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice/speech_tokenizer",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "model.safetensors",
+              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+              "path": "speech_tokenizer/model.safetensors",
+              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+              "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258",
+              "sizeBytes": 682293092,
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/speech_tokenizer/model.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-10",
+          "label": "speech_tokenizer/preprocessor_config.json",
+          "translations": {
+            "ko": {
+              "label": "speech_tokenizer/preprocessor_config.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice/speech_tokenizer",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "preprocessor_config.json",
+              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+              "path": "speech_tokenizer/preprocessor_config.json",
+              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+              "sha256": "fcb3805e597e786d4067706e602f6688524640f8d3396790e2e09b5942fcbdfb",
+              "sizeBytes": 234,
+              "gitBlobSha1": "ba40914f4f49ab98a8ca545d4892ef7291a39592",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/speech_tokenizer/preprocessor_config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qwen3-tts-0.6b-custom-voice",
+      "name": "Qwen3-TTS · 0.6B CustomVoice",
+      "family": "Qwen3-TTS",
+      "role": "speechGeneration",
+      "summary": "Official 0.6B CustomVoice snapshot for lower memory use. Shares the Qwen Voice runtime and preset speakers with 1.7B. Natural-language delivery instructions are not supported. Apache-2.0.",
+      "translations": {
+        "ko": {
+          "summary": "메모리 부담을 줄이는 공식 0.6B CustomVoice 묶음입니다. 1.7B와 Qwen 음성 실행 환경·기본 목소리를 공유합니다. 자연어 말투 지시는 지원하지 않습니다. Apache-2.0."
+        }
+      },
+      "sources": [
+        {
+          "id": "official",
+          "label": "Qwen3-TTS · 0.6B CustomVoice",
+          "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/tree/85e237c12c027371202489a0ec509ded67b5e4b5"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "Prepare the shared Qwen speech runtime in Voice. Downloading these model files does not install the runtime.",
+          "translations": {
+            "ko": {
+              "label": "Voice에서 공통 Qwen 음성 실행 환경을 준비하세요. 모델 파일 다운로드와 실행 환경 설치는 별도입니다."
+            }
+          }
+        }
+      ],
+      "components": [
+        {
+          "id": "file-0",
+          "label": "config.json",
+          "translations": {
+            "ko": {
+              "label": "config.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "config.json",
+              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+              "path": "config.json",
+              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
+              "sha256": "81aca2b6fac304944d8acf345272d8a9a727d5fc2e2e66b222ab4729340c7455",
+              "sizeBytes": 4908,
+              "gitBlobSha1": "5e8d5fc100536984e3a89bd87ef08e59e322b29b",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-1",
+          "label": "generation_config.json",
+          "translations": {
+            "ko": {
+              "label": "generation_config.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "generation_config.json",
+              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+              "path": "generation_config.json",
+              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
+              "sha256": "f1b90b4513f3b34c62851049e2492d7b4c5940daf1276f89c82b8ef04127f3aa",
+              "sizeBytes": 245,
+              "gitBlobSha1": "1872b16d4535564abf2db5d6debe6cddd82b7f2e",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/generation_config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-2",
+          "label": "merges.txt",
+          "translations": {
+            "ko": {
+              "label": "merges.txt"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "merges.txt",
+              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+              "path": "merges.txt",
+              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
+              "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3",
+              "sizeBytes": 1671839,
+              "gitBlobSha1": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/merges.txt",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-3",
+          "label": "model.safetensors",
+          "translations": {
+            "ko": {
+              "label": "model.safetensors"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "model.safetensors",
+              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+              "path": "model.safetensors",
+              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
+              "sha256": "bc3c7e785eb961179c25450d1acff03f839e0002f2f3a5aeb67b5735c0fa2adb",
+              "sizeBytes": 1811626576,
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/model.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-4",
+          "label": "preprocessor_config.json",
+          "translations": {
+            "ko": {
+              "label": "preprocessor_config.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "preprocessor_config.json",
+              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+              "path": "preprocessor_config.json",
+              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
+              "sha256": "efdde1022ea9d76928bf7a9cd53139138f5ba2e466e837f08f6105ab1af1c119",
+              "sizeBytes": 127,
+              "gitBlobSha1": "0525dd953bb9241912f7147666f0d535165d5d4f",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/preprocessor_config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-5",
+          "label": "speech_tokenizer/config.json",
+          "translations": {
+            "ko": {
+              "label": "speech_tokenizer/config.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice/speech_tokenizer",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "config.json",
+              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+              "path": "speech_tokenizer/config.json",
+              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
+              "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167",
+              "sizeBytes": 2336,
+              "gitBlobSha1": "06cc8dc4c5ec8a1929086b71b98c313020d9268b",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/speech_tokenizer/config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-6",
+          "label": "speech_tokenizer/configuration.json",
+          "translations": {
+            "ko": {
+              "label": "speech_tokenizer/configuration.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice/speech_tokenizer",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "configuration.json",
+              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+              "path": "speech_tokenizer/configuration.json",
+              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
+              "sha256": "6bc26d64eb5024b4d1dab5a52371958b429256d6c9d59787f1f5294a54e0cebd",
+              "sizeBytes": 76,
+              "gitBlobSha1": "ab58e2eaf53cd14a1a2a7527d9261ceea93a24cd",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/speech_tokenizer/configuration.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-7",
+          "label": "speech_tokenizer/model.safetensors",
+          "translations": {
+            "ko": {
+              "label": "speech_tokenizer/model.safetensors"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice/speech_tokenizer",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "model.safetensors",
+              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+              "path": "speech_tokenizer/model.safetensors",
+              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
+              "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258",
+              "sizeBytes": 682293092,
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/speech_tokenizer/model.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-8",
+          "label": "speech_tokenizer/preprocessor_config.json",
+          "translations": {
+            "ko": {
+              "label": "speech_tokenizer/preprocessor_config.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice/speech_tokenizer",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "preprocessor_config.json",
+              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+              "path": "speech_tokenizer/preprocessor_config.json",
+              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
+              "sha256": "fcb3805e597e786d4067706e602f6688524640f8d3396790e2e09b5942fcbdfb",
+              "sizeBytes": 234,
+              "gitBlobSha1": "ba40914f4f49ab98a8ca545d4892ef7291a39592",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/speech_tokenizer/preprocessor_config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-9",
+          "label": "tokenizer_config.json",
+          "translations": {
+            "ko": {
+              "label": "tokenizer_config.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "tokenizer_config.json",
+              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+              "path": "tokenizer_config.json",
+              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
+              "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670",
+              "sizeBytes": 7344,
+              "gitBlobSha1": "6ff9fd60cc623bb54bbd603cbd418c97a11528d7",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/tokenizer_config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-10",
+          "label": "vocab.json",
+          "translations": {
+            "ko": {
+              "label": "vocab.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "vocab.json",
+              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+              "path": "vocab.json",
+              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
+              "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+              "sizeBytes": 2776833,
+              "gitBlobSha1": "4783fe10ac3adce15ac8f358ef5462739852c569",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/vocab.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cosyvoice3-0.5b",
+      "name": "CosyVoice3 · 0.5B Reference voice",
+      "family": "CosyVoice3",
+      "role": "speechGeneration",
+      "summary": "Official CosyVoice3 base inference files for reference-conditioned speech, including the text model, speaker encoder and speech tokenizer. Requires a short reference recording, its exact transcript, and the separate CosyVoice runtime. Optional RL, training and acceleration weights are excluded. Apache-2.0.",
+      "translations": {
+        "ko": {
+          "summary": "참조 음성으로 생성하는 공식 CosyVoice3 기본 추론 묶음입니다. 짧은 참조 녹음·정확한 녹음 대사와 별도 CosyVoice 실행 환경이 필요합니다. 문장 모델·화자 인코더·음성 토크나이저를 포함하며 선택 RL·학습·가속 가중치는 제외합니다. Apache-2.0."
+        }
+      },
+      "sources": [
+        {
+          "id": "official",
+          "label": "CosyVoice3 · 0.5B Reference voice",
+          "url": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/tree/29e01c4e8d000f4bcd70751be16fa94bf3d85a18"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "Prepare the separate CosyVoice runtime in Voice and provide a 3–30 second reference recording with its exact transcript. Downloading weights alone does not make the runtime ready.",
+          "translations": {
+            "ko": {
+              "label": "Voice에서 별도 CosyVoice 실행 환경을 준비하고 3~30초 참조 음성과 정확한 녹음 대사를 입력하세요. 가중치 다운로드만으로 실행 환경이 준비되지는 않습니다."
+            }
+          }
+        }
+      ],
+      "components": [
+        {
+          "id": "file-0",
+          "label": "CosyVoice-BlankEN/config.json",
+          "translations": {
+            "ko": {
+              "label": "CosyVoice-BlankEN/config.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Fun-CosyVoice3-0.5B-2512/CosyVoice-BlankEN",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "config.json",
+              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
+              "path": "CosyVoice-BlankEN/config.json",
+              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
+              "sha256": "168aa1bd401abc3bc262ba15ba4e499627a8b4e006e9d050b47c22de20660185",
+              "sizeBytes": 659,
+              "gitBlobSha1": "463b055262b6c66c4629a74a4b300bfe2ed31d3c",
+              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/CosyVoice-BlankEN/config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-1",
+          "label": "CosyVoice-BlankEN/generation_config.json",
+          "translations": {
+            "ko": {
+              "label": "CosyVoice-BlankEN/generation_config.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Fun-CosyVoice3-0.5B-2512/CosyVoice-BlankEN",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "generation_config.json",
+              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
+              "path": "CosyVoice-BlankEN/generation_config.json",
+              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
+              "sha256": "e558847a8b4402616f1273797b015104dc266fe4b520056fca88823ba8f8ebe6",
+              "sizeBytes": 242,
+              "gitBlobSha1": "dfc11073787daf1b0f9c0f1499487ab5f4c93738",
+              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/CosyVoice-BlankEN/generation_config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-2",
+          "label": "CosyVoice-BlankEN/merges.txt",
+          "translations": {
+            "ko": {
+              "label": "CosyVoice-BlankEN/merges.txt"
+            }
+          },
+          "role": "tts",
+          "directory": "Fun-CosyVoice3-0.5B-2512/CosyVoice-BlankEN",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "merges.txt",
+              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
+              "path": "CosyVoice-BlankEN/merges.txt",
+              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
+              "sha256": "ac8ff86a72bee70828fbc1119bc4398c6f3a9a6e490d7b0dbe917be025478bd0",
+              "sizeBytes": 1402109,
+              "gitBlobSha1": "90d3d82d027eadcc6a5e77c38eb82d43fc51b53b",
+              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/CosyVoice-BlankEN/merges.txt",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-3",
+          "label": "CosyVoice-BlankEN/model.safetensors",
+          "translations": {
+            "ko": {
+              "label": "CosyVoice-BlankEN/model.safetensors"
+            }
+          },
+          "role": "tts",
+          "directory": "Fun-CosyVoice3-0.5B-2512/CosyVoice-BlankEN",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "model.safetensors",
+              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
+              "path": "CosyVoice-BlankEN/model.safetensors",
+              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
+              "sha256": "130282af0dfa9fe5840737cc49a0d339d06075f83c5a315c3372c9a0740d0b96",
+              "sizeBytes": 988097824,
+              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/CosyVoice-BlankEN/model.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-4",
+          "label": "CosyVoice-BlankEN/tokenizer_config.json",
+          "translations": {
+            "ko": {
+              "label": "CosyVoice-BlankEN/tokenizer_config.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Fun-CosyVoice3-0.5B-2512/CosyVoice-BlankEN",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "tokenizer_config.json",
+              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
+              "path": "CosyVoice-BlankEN/tokenizer_config.json",
+              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
+              "sha256": "482bd979881423375ca5414e4e0d94cd7c5349dbb17fffd46b4d36d71e62a1bc",
+              "sizeBytes": 1287,
+              "gitBlobSha1": "ff55d7b9eb1384e5d4d7e75dc0f564c1a8833d6e",
+              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/CosyVoice-BlankEN/tokenizer_config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-5",
+          "label": "CosyVoice-BlankEN/vocab.json",
+          "translations": {
+            "ko": {
+              "label": "CosyVoice-BlankEN/vocab.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Fun-CosyVoice3-0.5B-2512/CosyVoice-BlankEN",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "vocab.json",
+              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
+              "path": "CosyVoice-BlankEN/vocab.json",
+              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
+              "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+              "sizeBytes": 2776833,
+              "gitBlobSha1": "4783fe10ac3adce15ac8f358ef5462739852c569",
+              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/CosyVoice-BlankEN/vocab.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-6",
+          "label": "campplus.onnx",
+          "translations": {
+            "ko": {
+              "label": "campplus.onnx"
+            }
+          },
+          "role": "tts",
+          "directory": "Fun-CosyVoice3-0.5B-2512",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "campplus.onnx",
+              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
+              "path": "campplus.onnx",
+              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
+              "sha256": "a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73",
+              "sizeBytes": 28303423,
+              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/campplus.onnx",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-7",
+          "label": "config.json",
+          "translations": {
+            "ko": {
+              "label": "config.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Fun-CosyVoice3-0.5B-2512",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "config.json",
+              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
+              "path": "config.json",
+              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
+              "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "sizeBytes": 2,
+              "gitBlobSha1": "9e26dfeeb6e641a33dae4961196235bdb965b21b",
+              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-8",
+          "label": "configuration.json",
+          "translations": {
+            "ko": {
+              "label": "configuration.json"
+            }
+          },
+          "role": "tts",
+          "directory": "Fun-CosyVoice3-0.5B-2512",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "configuration.json",
+              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
+              "path": "configuration.json",
+              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
+              "sha256": "c502b6328c67638b401df8dd05de89e9e8d1cff9cd0ada10dfbdbe13556c20de",
+              "sizeBytes": 47,
+              "gitBlobSha1": "5e812fae901c12933ac69ebf3eb79d0eb49bbab4",
+              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/configuration.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-9",
+          "label": "cosyvoice3.yaml",
+          "translations": {
+            "ko": {
+              "label": "cosyvoice3.yaml"
+            }
+          },
+          "role": "tts",
+          "directory": "Fun-CosyVoice3-0.5B-2512",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "cosyvoice3.yaml",
+              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
+              "path": "cosyvoice3.yaml",
+              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
+              "sha256": "f5a6b2c6f05139d0f18861a1fe506f751e787026b77c05f7e8fef9f8a4405965",
+              "sizeBytes": 6934,
+              "gitBlobSha1": "2eda7e5007d99f6b17fbe7bd751cf54e3cde29ea",
+              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/cosyvoice3.yaml",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-10",
+          "label": "flow.pt",
+          "translations": {
+            "ko": {
+              "label": "flow.pt"
+            }
+          },
+          "role": "tts",
+          "directory": "Fun-CosyVoice3-0.5B-2512",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "flow.pt",
+              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
+              "path": "flow.pt",
+              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
+              "sha256": "a6fab32a7825e5b0bc855ddd948f8db9370b0a786fbc249caa4595e95b608e4b",
+              "sizeBytes": 1329116148,
+              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/flow.pt",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-11",
+          "label": "hift.pt",
+          "translations": {
+            "ko": {
+              "label": "hift.pt"
+            }
+          },
+          "role": "tts",
+          "directory": "Fun-CosyVoice3-0.5B-2512",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "hift.pt",
+              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
+              "path": "hift.pt",
+              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
+              "sha256": "b279d7641eb97ae55b3b540cfba4f953c26492a2df758328a89a4d007ab87a65",
+              "sizeBytes": 83202622,
+              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/hift.pt",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-12",
+          "label": "llm.pt",
+          "translations": {
+            "ko": {
+              "label": "llm.pt"
+            }
+          },
+          "role": "tts",
+          "directory": "Fun-CosyVoice3-0.5B-2512",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "llm.pt",
+              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
+              "path": "llm.pt",
+              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
+              "sha256": "69f43bd545131c30e98947fb360ea8b4dc9916d8e83dded7757c7ea4f5a24970",
+              "sizeBytes": 2024669519,
+              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/llm.pt",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-13",
+          "label": "speech_tokenizer_v3.onnx",
+          "translations": {
+            "ko": {
+              "label": "speech_tokenizer_v3.onnx"
+            }
+          },
+          "role": "tts",
+          "directory": "Fun-CosyVoice3-0.5B-2512",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "speech_tokenizer_v3.onnx",
+              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
+              "path": "speech_tokenizer_v3.onnx",
+              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
+              "sha256": "23236a74175dbdda47afc66dbadd5bcb41303c467a57c261cb8539ad9db9208d",
+              "sizeBytes": 969451503,
+              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/speech_tokenizer_v3.onnx",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qwen3-asr-06b",
+      "name": "Qwen3-ASR · 0.6B",
+      "family": "Qwen3-ASR",
+      "role": "speechRecognition",
+      "summary": "Complete official 0.6B speech recognition snapshot for local transcription. Supports Korean and automatic language detection. Prepare the isolated runtime in Voice composer. Apache-2.0.",
+      "translations": {
+        "ko": {
+          "summary": "한국어와 언어 자동 감지를 지원하는 공식 0.6B 받아쓰기 모델 묶음입니다. 음성 컴포저에서 별도 실행 환경을 준비해 사용합니다. Apache-2.0."
+        }
+      },
+      "sources": [
+        {
+          "id": "official",
+          "label": "Qwen · Qwen3-ASR 0.6B",
+          "url": "https://huggingface.co/Qwen/Qwen3-ASR-0.6B/tree/5eb144179a02acc5e5ba31e748d22b0cf3e303b0"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "Voice composer uses an isolated Python runtime, without requiring ComfyUI to be running.",
+          "translations": {
+            "ko": {
+              "label": "음성 컴포저에서 별도의 Python 실행 환경을 사용합니다. ComfyUI 실행은 필요하지 않습니다."
+            }
+          }
+        }
+      ],
+      "components": [
+        {
+          "id": "file-0",
+          "label": "chat_template.json",
+          "translations": {
+            "ko": {
+              "label": "chat_template.json"
+            }
+          },
+          "role": "asr",
+          "directory": "Qwen3-ASR-0.6B",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "chat_template.json",
+              "repo": "Qwen/Qwen3-ASR-0.6B",
+              "path": "chat_template.json",
+              "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+              "sha256": "75a8cfca24f00de72d796fbfed6858fc9614ef3dabd8696684cc3bc03a9c58ff",
+              "sizeBytes": 1161,
+              "gitBlobSha1": "c44736493efd71ec96218cc626904698cdb13235",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-ASR-0.6B/blob/5eb144179a02acc5e5ba31e748d22b0cf3e303b0/chat_template.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-1",
+          "label": "config.json",
+          "translations": {
+            "ko": {
+              "label": "config.json"
+            }
+          },
+          "role": "asr",
+          "directory": "Qwen3-ASR-0.6B",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "config.json",
+              "repo": "Qwen/Qwen3-ASR-0.6B",
+              "path": "config.json",
+              "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+              "sha256": "76d3ae4601ce939830b2517f4a6cadb86cc51316c3900af6b020b051c21a478c",
+              "sizeBytes": 6193,
+              "gitBlobSha1": "8113d596dec2d1a2ef4552edfe005ee84d16d9ec",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-ASR-0.6B/blob/5eb144179a02acc5e5ba31e748d22b0cf3e303b0/config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-2",
+          "label": "generation_config.json",
+          "translations": {
+            "ko": {
+              "label": "generation_config.json"
+            }
+          },
+          "role": "asr",
+          "directory": "Qwen3-ASR-0.6B",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "generation_config.json",
+              "repo": "Qwen/Qwen3-ASR-0.6B",
+              "path": "generation_config.json",
+              "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+              "sha256": "1da527824d81e07118facff437e03f2e24a23311e3bdeb2368973fe77e5f275c",
+              "sizeBytes": 142,
+              "gitBlobSha1": "7382a4d347c0a865b76bb1b8277f66a5ac312854",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-ASR-0.6B/blob/5eb144179a02acc5e5ba31e748d22b0cf3e303b0/generation_config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-3",
+          "label": "merges.txt",
+          "translations": {
+            "ko": {
+              "label": "merges.txt"
+            }
+          },
+          "role": "asr",
+          "directory": "Qwen3-ASR-0.6B",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "merges.txt",
+              "repo": "Qwen/Qwen3-ASR-0.6B",
+              "path": "merges.txt",
+              "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+              "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+              "sizeBytes": 1671853,
+              "gitBlobSha1": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-ASR-0.6B/blob/5eb144179a02acc5e5ba31e748d22b0cf3e303b0/merges.txt",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-4",
+          "label": "model.safetensors",
+          "translations": {
+            "ko": {
+              "label": "model.safetensors"
+            }
+          },
+          "role": "asr",
+          "directory": "Qwen3-ASR-0.6B",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "model.safetensors",
+              "repo": "Qwen/Qwen3-ASR-0.6B",
+              "path": "model.safetensors",
+              "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+              "sha256": "79d6cbd4c98c7bbffe9db2edac07f56cd6637d0d5944b27f6c2b8353840323ea",
+              "sizeBytes": 1876091704,
+              "gitBlobSha1": "02eacfa01edf43c4bc94f412723f5b515762e326",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-ASR-0.6B/blob/5eb144179a02acc5e5ba31e748d22b0cf3e303b0/model.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-5",
+          "label": "preprocessor_config.json",
+          "translations": {
+            "ko": {
+              "label": "preprocessor_config.json"
+            }
+          },
+          "role": "asr",
+          "directory": "Qwen3-ASR-0.6B",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "preprocessor_config.json",
+              "repo": "Qwen/Qwen3-ASR-0.6B",
+              "path": "preprocessor_config.json",
+              "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+              "sha256": "45e120a4eda2c20c5d7f2ea9354e63536bf35e27aa573fb7cdf78017b378770d",
+              "sizeBytes": 330,
+              "gitBlobSha1": "8f7f07346466d5d494ec0d4969d1c3d0190eed72",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-ASR-0.6B/blob/5eb144179a02acc5e5ba31e748d22b0cf3e303b0/preprocessor_config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-6",
+          "label": "tokenizer_config.json",
+          "translations": {
+            "ko": {
+              "label": "tokenizer_config.json"
+            }
+          },
+          "role": "asr",
+          "directory": "Qwen3-ASR-0.6B",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "tokenizer_config.json",
+              "repo": "Qwen/Qwen3-ASR-0.6B",
+              "path": "tokenizer_config.json",
+              "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+              "sha256": "4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c",
+              "sizeBytes": 12487,
+              "gitBlobSha1": "b93109843922a40c6654c5449d3bf95372267c66",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-ASR-0.6B/blob/5eb144179a02acc5e5ba31e748d22b0cf3e303b0/tokenizer_config.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-7",
+          "label": "vocab.json",
+          "translations": {
+            "ko": {
+              "label": "vocab.json"
+            }
+          },
+          "role": "asr",
+          "directory": "Qwen3-ASR-0.6B",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "vocab.json",
+              "repo": "Qwen/Qwen3-ASR-0.6B",
+              "path": "vocab.json",
+              "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+              "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+              "sizeBytes": 2776833,
+              "gitBlobSha1": "4783fe10ac3adce15ac8f358ef5462739852c569",
+              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-ASR-0.6B/blob/5eb144179a02acc5e5ba31e748d22b0cf3e303b0/vocab.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "whisper-large-v3-turbo",
+      "name": "Whisper · large-v3-turbo",
+      "family": "Whisper",
+      "role": "speechRecognition",
+      "summary": "Official Whisper large-v3-turbo snapshot for local transcription. Optional alternative to Qwen3-ASR; uses the same isolated Voice ASR runtime. MIT.",
+      "translations": {
+        "ko": {
+          "summary": "로컬 받아쓰기를 위한 공식 Whisper large-v3-turbo 전체 묶음입니다. Qwen3-ASR의 선택 대안으로 같은 Voice 받아쓰기 실행 환경을 사용합니다. MIT."
+        }
+      },
+      "sources": [
+        {
+          "id": "official",
+          "label": "OpenAI · Whisper large-v3-turbo",
+          "url": "https://huggingface.co/openai/whisper-large-v3-turbo/tree/41f01f3fe87f28c78e2fbf8b568835947dd65ed9"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "Voice composer uses an isolated Python runtime, without requiring ComfyUI to be running.",
+          "translations": {
+            "ko": {
+              "label": "음성 컴포저에서 별도의 Python 실행 환경을 사용합니다. ComfyUI 실행은 필요하지 않습니다."
+            }
+          }
+        }
+      ],
+      "components": [
+        {
+          "id": "file-0",
+          "label": "added_tokens.json",
+          "translations": {
+            "ko": {
+              "label": "added_tokens.json"
+            }
+          },
+          "role": "asr",
+          "directory": "whisper-large-v3-turbo",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "added_tokens.json",
+              "repo": "openai/whisper-large-v3-turbo",
+              "path": "added_tokens.json",
+              "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+              "sha256": "3c51f66c4c21f9e126970078f11ae77a78c74aee8df606ee9daba86e467108e0",
+              "sizeBytes": 34648,
+              "gitBlobSha1": "1b33526d33aaa60d79f78ae8651dae50b730185a",
+              "sourceUrl": "https://huggingface.co/openai/whisper-large-v3-turbo/blob/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/added_tokens.json",
+              "gated": false,
+              "license": "mit",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-1",
+          "label": "config.json",
+          "translations": {
+            "ko": {
+              "label": "config.json"
+            }
+          },
+          "role": "asr",
+          "directory": "whisper-large-v3-turbo",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "config.json",
+              "repo": "openai/whisper-large-v3-turbo",
+              "path": "config.json",
+              "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+              "sha256": "c5b526b3e3cd64cd8940dabb45e8ba726629e22d8ed389c29b552f9140daf04a",
+              "sizeBytes": 1256,
+              "gitBlobSha1": "ad2f44ff1ed66e12765b2392dc041469db91a462",
+              "sourceUrl": "https://huggingface.co/openai/whisper-large-v3-turbo/blob/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/config.json",
+              "gated": false,
+              "license": "mit",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-2",
+          "label": "generation_config.json",
+          "translations": {
+            "ko": {
+              "label": "generation_config.json"
+            }
+          },
+          "role": "asr",
+          "directory": "whisper-large-v3-turbo",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "generation_config.json",
+              "repo": "openai/whisper-large-v3-turbo",
+              "path": "generation_config.json",
+              "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+              "sha256": "cce11bfe3aaa6ae9e072ea2637caaec8795e68d9b67e655a5af16ee509681a4c",
+              "sizeBytes": 3772,
+              "gitBlobSha1": "cbe752958dc3e4671b0e0220aa1c545423a6d5f5",
+              "sourceUrl": "https://huggingface.co/openai/whisper-large-v3-turbo/blob/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/generation_config.json",
+              "gated": false,
+              "license": "mit",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-3",
+          "label": "merges.txt",
+          "translations": {
+            "ko": {
+              "label": "merges.txt"
+            }
+          },
+          "role": "asr",
+          "directory": "whisper-large-v3-turbo",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "merges.txt",
+              "repo": "openai/whisper-large-v3-turbo",
+              "path": "merges.txt",
+              "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+              "sha256": "2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6",
+              "sizeBytes": 493869,
+              "gitBlobSha1": "6038932a2a1f09a66991b1c2adae0d14066fa29e",
+              "sourceUrl": "https://huggingface.co/openai/whisper-large-v3-turbo/blob/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/merges.txt",
+              "gated": false,
+              "license": "mit",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-4",
+          "label": "model.safetensors",
+          "translations": {
+            "ko": {
+              "label": "model.safetensors"
+            }
+          },
+          "role": "asr",
+          "directory": "whisper-large-v3-turbo",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "model.safetensors",
+              "repo": "openai/whisper-large-v3-turbo",
+              "path": "model.safetensors",
+              "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+              "sha256": "542566a422ae4f3fd23f1ba11add198fca01bbf82e66e6a2857b3f608b1eb9d1",
+              "sizeBytes": 1617824864,
+              "gitBlobSha1": "d31c58c2bcd43b726463567df91f9a2b0581dd8e",
+              "sourceUrl": "https://huggingface.co/openai/whisper-large-v3-turbo/blob/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/model.safetensors",
+              "gated": false,
+              "license": "mit",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-5",
+          "label": "normalizer.json",
+          "translations": {
+            "ko": {
+              "label": "normalizer.json"
+            }
+          },
+          "role": "asr",
+          "directory": "whisper-large-v3-turbo",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "normalizer.json",
+              "repo": "openai/whisper-large-v3-turbo",
+              "path": "normalizer.json",
+              "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+              "sha256": "bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd",
+              "sizeBytes": 52666,
+              "gitBlobSha1": "dd6ae819ad738ac1a546e9f9282ef325c33b9ea0",
+              "sourceUrl": "https://huggingface.co/openai/whisper-large-v3-turbo/blob/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/normalizer.json",
+              "gated": false,
+              "license": "mit",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-6",
+          "label": "preprocessor_config.json",
+          "translations": {
+            "ko": {
+              "label": "preprocessor_config.json"
+            }
+          },
+          "role": "asr",
+          "directory": "whisper-large-v3-turbo",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "preprocessor_config.json",
+              "repo": "openai/whisper-large-v3-turbo",
+              "path": "preprocessor_config.json",
+              "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+              "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+              "sizeBytes": 340,
+              "gitBlobSha1": "931c77a740890c46365c7ae0c9d350ba3cca908f",
+              "sourceUrl": "https://huggingface.co/openai/whisper-large-v3-turbo/blob/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/preprocessor_config.json",
+              "gated": false,
+              "license": "mit",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-7",
+          "label": "special_tokens_map.json",
+          "translations": {
+            "ko": {
+              "label": "special_tokens_map.json"
+            }
+          },
+          "role": "asr",
+          "directory": "whisper-large-v3-turbo",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "special_tokens_map.json",
+              "repo": "openai/whisper-large-v3-turbo",
+              "path": "special_tokens_map.json",
+              "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+              "sha256": "baea4ea09372eb4fca86b4e4346139fd73cb807d5087e9de0948e971739c3e74",
+              "sizeBytes": 2186,
+              "gitBlobSha1": "312bc106291bb51bf2cc1648df070bef963a0639",
+              "sourceUrl": "https://huggingface.co/openai/whisper-large-v3-turbo/blob/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/special_tokens_map.json",
+              "gated": false,
+              "license": "mit",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-8",
+          "label": "tokenizer.json",
+          "translations": {
+            "ko": {
+              "label": "tokenizer.json"
+            }
+          },
+          "role": "asr",
+          "directory": "whisper-large-v3-turbo",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "tokenizer.json",
+              "repo": "openai/whisper-large-v3-turbo",
+              "path": "tokenizer.json",
+              "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+              "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
+              "sizeBytes": 2710337,
+              "gitBlobSha1": "17456db595adc78a973f97d69d8cb50bc87c0b1c",
+              "sourceUrl": "https://huggingface.co/openai/whisper-large-v3-turbo/blob/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/tokenizer.json",
+              "gated": false,
+              "license": "mit",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-9",
+          "label": "tokenizer_config.json",
+          "translations": {
+            "ko": {
+              "label": "tokenizer_config.json"
+            }
+          },
+          "role": "asr",
+          "directory": "whisper-large-v3-turbo",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "tokenizer_config.json",
+              "repo": "openai/whisper-large-v3-turbo",
+              "path": "tokenizer_config.json",
+              "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+              "sha256": "844b642c73a91359722f47b35705f7174686df33d252695d8572cf9ac03a6389",
+              "sizeBytes": 282843,
+              "gitBlobSha1": "06ffdc8308eae6bb7bd1fdd81e94b0a881a539ab",
+              "sourceUrl": "https://huggingface.co/openai/whisper-large-v3-turbo/blob/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/tokenizer_config.json",
+              "gated": false,
+              "license": "mit",
+              "presetCompatible": true
+            }
+          ]
+        },
+        {
+          "id": "file-10",
+          "label": "vocab.json",
+          "translations": {
+            "ko": {
+              "label": "vocab.json"
+            }
+          },
+          "role": "asr",
+          "directory": "whisper-large-v3-turbo",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "vocab.json",
+              "repo": "openai/whisper-large-v3-turbo",
+              "path": "vocab.json",
+              "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+              "sha256": "e2aa043ef015641d363d8288e7c241c85e36a5c761fb303598e0710233344387",
+              "sizeBytes": 1036558,
+              "gitBlobSha1": "0f3456460629e21d559c6daa23ab6ce3644e8271",
+              "sourceUrl": "https://huggingface.co/openai/whisper-large-v3-turbo/blob/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/vocab.json",
+              "gated": false,
+              "license": "mit",
+              "presetCompatible": true
             }
           ]
         }

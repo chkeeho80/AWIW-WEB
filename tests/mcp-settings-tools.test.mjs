@@ -144,7 +144,7 @@ test('settings tools use exact existing summary routes, minimal bodies and the c
     ['settings_read', {}, { path: '/api/settings', query: { view: 'summary' } }],
     ['settings_downloads_read', {}, { path: '/api/settings/downloads', query: { view: 'summary' } }],
     ['settings_content_ratings_read', {}, { path: '/api/settings/content-ratings', query: { view: 'summary' } }],
-    ...[{ apiKey: 'fixture-key' }, { apiKey: '' }, { mediaEnabled: false }, { apiKey: 'fixture-key', mediaEnabled: true }]
+    ...[{ apiKey: 'fixture-key' }, { apiKey: '' }, { mediaEnabled: false }, { apiKey: 'fixture-key', mediaEnabled: true }, { preferredDomain: 'civitai.red' }, { preferredDomain: 'civitai.com' }]
       .map(body => ['settings_civitai_update', body, { method: 'POST', path: '/api/settings/civitai', query: { view: 'summary' }, body }]),
     ...[{ showDownloadLocationNotice: false }, { downloadRouting: routing }, { downloadRouting: {}, showDownloadLocationNotice: true }]
       .map(body => ['settings_downloads_update', body, { method: 'POST', path: '/api/settings/downloads', query: { view: 'summary' }, body }]),
@@ -196,7 +196,8 @@ test('strict settings schemas reject arbitrary routes, scopes, legacy fields and
   const civitai = find(tools, 'settings_civitai_update');
   for (const input of [{}, { apiKey: undefined }, { mediaEnabled: undefined }, { apiKey: null }, { apiKey: 1 },
     { apiKey: {} }, { apiKey: 'k'.repeat(4097) }, { apiKey: 'key\nheader' }, { apiKey: 'key\rheader' },
-    { mediaEnabled: 'true' }, { mediaEnabled: 1 }, { mediaEnabled: null }, { downloadRouting: {} }]) {
+    { mediaEnabled: 'true' }, { mediaEnabled: 1 }, { mediaEnabled: null }, { downloadRouting: {} },
+    { preferredDomain: 'https://civitai.red' }, { preferredDomain: 'other.invalid' }, { preferredDomain: null }]) {
     await assert.rejects(civitai.execute(input));
   }
   const downloads = find(tools, 'settings_downloads_update');
@@ -227,14 +228,14 @@ test('strict settings schemas reject arbitrary routes, scopes, legacy fields and
 test('existing settings summary retains its path-free contract while dedicated downloads return actual routing', async () => {
   let response;
   const tools = createAwiwTools({ async request() { return response; } }, { allowSettingsWrite: true });
-  const connection = { configured: true, source: 'local', mediaEnabled: false,
+  const connection = { configured: true, source: 'local', mediaEnabled: false, preferredDomain: 'civitai.red',
     lastCheck: { at: stamp, status: 'reachable', keyPresent: true, error: secret, note: secret }, apiKey: secret, token: secret };
   const downloads = { downloadRouting: routing, downloadDefaultPath: 'C:/fixture-downloads', downloadFallbackPath: 'C:/fixture-fallback',
     showDownloadLocationNotice: true, downloadSourceId: 'legacy-source', apiKey: secret, error: secret };
   response = { civitai: connection, downloads, assetNavigation: { scope: 'computer', visibility: 'auto', visible: true, activated: false, apiKey: secret },
     general: { theme: secret }, apiKey: secret };
   assert.deepEqual(await find(tools, 'settings_read').execute({}), {
-    scope: 'computer', civitai: { configured: true, source: 'local', mediaEnabled: false,
+    scope: 'computer', civitai: { configured: true, source: 'local', mediaEnabled: false, preferredDomain: 'civitai.red',
       lastCheck: { at: stamp, status: 'reachable', keyPresent: true } },
     downloads: { downloadSourceId: 'legacy-source', showDownloadLocationNotice: true,
       routing: { hasDefaultPath: true, kindRules: 2, categoryRules: 3 } },
@@ -258,11 +259,11 @@ test('existing settings summary retains its path-free contract while dedicated d
 test('settings mutation projections omit owner credentials, errors, unchecked fields and browser settings', async () => {
   let response;
   const tools = createAwiwTools({ async request() { return response; } }, { allowSettingsWrite: true });
-  response = { configured: true, source: 'local', mediaEnabled: true,
+  response = { configured: true, source: 'local', mediaEnabled: true, preferredDomain: 'civitai.red',
     lastCheck: { at: stamp, status: 'reachable', keyPresent: false, error: secret, note: secret, request: { Authorization: secret } },
     apiKey: secret, token: secret, downloads: routing, downloadRouting: routing, theme: secret, error: secret };
   assert.deepEqual(await find(tools, 'settings_civitai_update').execute({ apiKey: 'fixture-key' }),
-    { configured: true, source: 'local', mediaEnabled: true, lastCheck: { at: stamp, status: 'reachable', keyPresent: false } });
+    { configured: true, source: 'local', mediaEnabled: true, preferredDomain: 'civitai.red', lastCheck: { at: stamp, status: 'reachable', keyPresent: false } });
   response = { configured: true, levels: ['PG', 'PG13'], mask: 3, revision: 2, apiKey: secret, note: secret, error: secret, history: [secret] };
   for (const name of ['settings_content_ratings_read', 'settings_content_ratings_update']) {
     const result = await find(tools, name).execute(mutationInputs[name] ?? {});

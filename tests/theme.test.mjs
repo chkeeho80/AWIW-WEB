@@ -8,7 +8,7 @@ import { renderThemeSettings } from '../src/theme-settings.js';
 const initializer = new Script(await readFile(new URL('../src/theme-init.js', import.meta.url), 'utf8'), { filename: 'theme-init.js' });
 
 function setup(t, { saved, savedSidebar, systemDark = false, storageUnavailable = false } = {}) {
-  const dom = new JSDOM('<!doctype html><html><head><meta name="theme-color" content="#f6f7f5"></head><body></body></html>', {
+  const dom = new JSDOM('<!doctype html><html><head><meta name="theme-color" content="#f5f5f7"></head><body></body></html>', {
     url: 'http://127.0.0.1:4173/', runScripts: 'outside-only',
   });
   t.after(() => dom.window.close());
@@ -71,7 +71,7 @@ test('a remembered dark appearance reaches the document and browser chrome befor
 test('a new browser starts light even when the device is dark, and choosing dark survives the next load', t => {
   const f = setup(t, { systemDark: true });
   assert.equal(f.theme(), 'light');
-  assert.equal(f.chromeColor(), '#f6f7f5');
+  assert.equal(f.chromeColor(), '#f5f5f7');
   assert.equal(f.window.awiwTheme.set('dark'), true);
   const next = setup(t, { saved: f.storage.getItem('awiw.theme') });
   assert.equal(next.theme(), 'dark');
@@ -122,7 +122,7 @@ test('another tab can change or clear appearance without leaving the visible rad
   assert.equal(f.theme(), 'dark');
   f.storageChange('awiw.theme', null);
   assert.equal(f.theme(), 'light');
-  assert.equal(f.chromeColor(), '#f6f7f5');
+  assert.equal(f.chromeColor(), '#f5f5f7');
   assert.deepEqual(selectedControl(f.document), ['light']);
   f.storageChange('awiw.theme', 'dark');
   f.storageChange(null, null);

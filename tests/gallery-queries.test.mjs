@@ -42,6 +42,39 @@ function fixture(t) {
   return { db, queries, scanning, watching, add, drain };
 }
 
+for(const [mediaType,format] of [['image','png'],['video','mp4'],['audio','flac']])test(`${mediaType} file status filters the complete catalog before paging and combines with folder, search, favorites and collection`,t=>{
+  const f=fixture(t);
+  for(let index=0;index<70;index++)f.add('a-available-'+index.toString().padStart(2,'0'),{format,folder:'album',favorite:true});
+  for(let index=0;index<65;index++)f.add('z-missing-'+index.toString().padStart(2,'0'),{format,folder:index===64?path.join('album','nested'):'album',favorite:true,availability:'missing'});
+  f.add('other-source-missing',{format,sourceId:'second',availability:'missing'});
+  f.add('other-folder-missing',{format,folder:'other',availability:'missing'});
+  f.add('wrong-media-missing',{format:mediaType==='image'?'mp4':'png',folder:'album',availability:'missing'});
+  f.db.exec("INSERT INTO collections VALUES('picked','Picked files','2026-01-01'); INSERT INTO collection_images SELECT 'picked',id FROM images WHERE id LIKE 'z-missing-%'");
+  f.drain();const before=f.db.prepare('SELECT total_changes() AS n').get().n;
+  const query={mediaType,availability:'missing',sourceId:'first',folder:'album',q:'z-missing',favorite:'true',collectionId:'picked',format,sort:'name'};
+  const first=f.queries.listImages({...query,limit:60}),second=f.queries.listImages({...query,limit:60,offset:60});
+  assert.equal(first.total,65);assert.equal(first.items.length,60);assert.equal(second.total,65);assert.equal(second.items.length,5);
+  const items=[...first.items,...second.items];assert.equal(new Set(items.map(item=>item.id)).size,65);
+  assert.equal(items.every(item=>item.mediaType===mediaType&&item.availability==='missing'),true);
+  assert.equal(items.at(-1).folder,path.join('album','nested'));
+  assert.equal(f.queries.listImages({mediaType,availability:'available'}).total,70);
+  assert.equal(f.queries.listImages({mediaType,availability:'all'}).total,137);
+  assert.equal(f.queries.listImages({mediaType}).total,137);
+  assert.equal(f.db.prepare('SELECT total_changes() AS n').get().n,before,'Filtering only reads saved catalog state');
+});
+
+test('file status matches the shared visible availability and keeps unavailable folders in All rather than Missing or Available',t=>{
+  const f=fixture(t);f.add('ready');f.add('missing',{availability:'missing'});
+  f.add('unverified-present',{sourceId:'second'});f.add('unverified-missing',{sourceId:'second',availability:'missing'});f.drain();
+  f.db.exec("UPDATE sources SET status='error' WHERE id='second'");
+  const ids=query=>f.queries.listImages(query).items.map(item=>item.id).sort();
+  assert.deepEqual(ids({availability:'available'}),['ready']);assert.deepEqual(ids({availability:'missing'}),['missing']);
+  assert.equal(f.queries.listImages({availability:'all'}).items.filter(item=>item.availability==='unverified').length,2);
+  f.db.exec("UPDATE sources SET status='paused' WHERE id='second'");
+  assert.deepEqual(ids({availability:'available'}),['ready','unverified-present']);assert.deepEqual(ids({availability:'missing'}),['missing','unverified-missing']);
+  for(const availability of [null,'unknown','unverified','available OR 1=1',false,{},[]])assert.throws(()=>f.queries.listImages({availability}),{statusCode:400});
+});
+
 test('Gallery read port scopes sources, collections and saved-media pages without writes or filesystem access', t => {
   const f = fixture(t);
   const workflow = normalizeGeneration({ workflow: JSON.stringify({ nodes: [{ id: 1, type: 'SaveImage' }] }) });
@@ -153,7 +186,7 @@ test('Scoped and non-date Gallery sorts select a bounded covering page before ca
     captured.push(sql); return original.call(this, sql, ...args);
   });
   for (const query of [
-    { sourceId: 'first' }, { folder: 'album' }, { sort: 'name' }, { sort: 'largest' }, { workflow: 'present' },
+    { sourceId: 'first' }, { folder: 'album' }, { sort: 'name' }, { sort: 'largest' }, { workflow: 'present' }, { availability:'available' }, { availability:'available',sort:'largest' },
   ]) {
     const offset = captured.length;
     const result = f.queries.listImages({ ...query, limit: 5, offset: 3 });
@@ -164,10 +197,11 @@ test('Scoped and non-date Gallery sorts select a bounded covering page before ca
     const cte = page.slice(0, page.indexOf(') SELECT i.id') + 1);
     assert.match(cte, /INDEXED BY images_presence_catalog/);
     assert.doesNotMatch(cte, /i\.(?:metadata|summary)(?:\W|$)/);
-    const args = query.sourceId ? ['first'] : query.folder ? ['album', 'album' + path.sep + '%'] : [];
+    const args = query.sourceId ? ['first'] : query.folder ? ['album', 'album' + path.sep + '%'] : query.availability ? [query.availability] : [];
     const plan = original.call(f.db, 'EXPLAIN QUERY PLAN ' + page).all(...args, 5, 3).map(row => row.detail);
     assert.match(plan.join('\n'), /MATERIALIZE gallery_page/);
     assert.match(plan.join('\n'), /USING COVERING INDEX images_presence_catalog/);
+    if(query.availability)assert.match(plan.join('\n'),/USING COVERING INDEX images_progress_media_availability/,'File state lookup must avoid reading image metadata before LIMIT');
     const imageRead = plan.findIndex(detail => /SEARCH i USING INDEX sqlite_autoindex_images_1/.test(detail));
     assert.ok(imageRead > plan.findIndex(detail => /SCAN page/.test(detail)), 'The page stays before image payload lookups in the plan.');
     if (query.sort === 'largest') assert.deepEqual(result.items.map(item => item.size), [69, 68, 67, 66, 65]);

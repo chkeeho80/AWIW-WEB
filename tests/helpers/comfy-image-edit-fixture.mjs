@@ -2,7 +2,8 @@ const files = {
   sam: 'SAM3/sam3.1_multiplex_fp16.safetensors', model: 'QWEN/qwen_image_2.1_bf16.safetensors',
   clip: 'encoders/qwen3vl_8b_bf16.safetensors', vae: 'qwen_image_2.1_vae_bf16.safetensors',
 };
-function fixture({ legacyCombos = false, nativeInpaint = false, canny = true, depthGuide = false, poseGuide = false, poseModel = false,
+const flux3Files = { model: 'Flux3/flux3-image-klein-int8-convrot.safetensors', clip: 'Flux3/qwen3vl_4b_int8_convrot.safetensors', vae: 'Flux3/flux2-vae.safetensors' };
+function fixture({ legacyCombos = false, nativeInpaint = false, flux3 = false, qwen = true, canny = true, depthGuide = false, poseGuide = false, poseModel = false,
   dwposeGuide = false, auxGuides = false,
   patchModels = ['Qwen/Qwen-Image-2.1-Fun-Controlnet-Union.safetensors'] } = {}) {
   const combo = values => legacyCombos ? [values] : ['COMBO', { options: values }];
@@ -100,7 +101,28 @@ function fixture({ legacyCombos = false, nativeInpaint = false, canny = true, de
     suggested_settings: { source_kind: 'diffusion', diffusion_name: files.model, secondary_diffusion_name: '',
       clip_mode: 'single', clip_type: 'qwen_image', encoder_names: [files.clip], vae_mode: 'external', vae_name: files.vae },
   }] };
+  if (!qwen) { snapshot.profiles = []; delete schemas.TextEncodeQwenImage21; }
+  if (flux3) {
+    for (const [type, name, file] of [['UNETLoader', 'unet_name', flux3Files.model], ['CLIPLoader', 'clip_name', flux3Files.clip], ['VAELoader', 'vae_name', flux3Files.vae]]) {
+      const old = schemas[type].input.required[name];
+      schemas[type].input.required[name] = combo([...(qwen ? Array.isArray(old[0]) ? old[0] : old[1].options : []), file]);
+    }
+    schemas.CLIPLoader.input.required.type = combo(['stable_diffusion', 'qwen_image', 'flux3']);
+    schemas.CLIPTextEncode = node({ text: ['STRING'], clip: ['CLIP'] }, ['CONDITIONING']);
+    schemas.ConditioningZeroOut = node({ conditioning: ['CONDITIONING'] }, ['CONDITIONING']);
+    schemas.ReferenceMultiLatent = node({ positive: ['CONDITIONING'], resolution: ['COMFY_DYNAMICCOMBO_V3', { options: [
+      { key: 'keep resolution', inputs: { required: {} } },
+      { key: 'resize', inputs: { required: { megapixels: ['FLOAT', { default: 1, min: .01, max: 16, step: .01 }] } } },
+    ] }] }, ['CONDITIONING', 'CONDITIONING', 'LATENT'], { negative: ['CONDITIONING'], vae: ['VAE'],
+      images: ['COMFY_AUTOGROW_V3', { template: { input: { required: {}, optional: { image: ['IMAGE'] } }, prefix: 'image', min: 1, max: 100 } }],
+    });
+    snapshot.profiles.push({ id: 'builtin:flux3-image-klein', status: 'ready', runtime_supported: true,
+      components: { model: component(flux3Files.model), encoders: [component(flux3Files.clip)], vae: component(flux3Files.vae) },
+      suggested_settings: { source_kind: 'diffusion', diffusion_name: flux3Files.model, secondary_diffusion_name: '', clip_mode: 'single', clip_type: 'flux3',
+        encoder_names: [flux3Files.clip], vae_mode: 'external', vae_name: flux3Files.vae },
+    });
+  }
   return { schemas, snapshot };
 }
 
-export { fixture as imageEditFixture, files as imageEditFiles };
+export { fixture as imageEditFixture, files as imageEditFiles, flux3Files as flux3ImageEditFiles };

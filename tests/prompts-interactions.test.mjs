@@ -95,7 +95,7 @@ async function domFixture(t, seed = () => {}, options = {}) {
   await until(() => root.querySelector('[data-p-source="positive"]'), Boolean);
   return {
     client, root, dom, stored, sent, notices, call, current, cleanup: callback => cleanups.push(callback),
-    control: (action, value = '') => [...root.querySelectorAll(`[data-p-action="${action}"]`)].find(node => node.dataset.pValue === value),
+    control: (action, value = '') => [...root.querySelectorAll(`[data-p-action="${action}"]`)].find(node => (node.dataset.pValue??'') === value),
     async click(action, value = '') { const control = this.control(action, value); assert.ok(control, action); control.click(); await pause(0); },
     async input(selector, value) { const field = root.querySelector(selector); assert.ok(field, selector); field.value = value; field.dispatchEvent(new dom.window.Event('input', { bubbles: true })); await pause(0); },
     settled: () => until(() => JSON.parse(stored.get('awiw.prompts.recovery.v1')), value => !value.dirty),
@@ -107,6 +107,17 @@ test('saved prompt navigation moves real actions into its footer and collapse pr
     state.saved = [{ ...structuredClone(state.draft), id: 'favorite-a', favorite: true }, { ...createDraft({ title: 'Other prompt', positive: 'Another idea.' }), id: 'other-b' }];
   });
   await f.click('go', 'saved');
+  const assertGap = () => {
+    const navigation = f.root.querySelector('[data-asset-navigation-panel]'), gap = f.root.querySelector('[data-asset-navigation-gap]');
+    assert.equal(f.root.querySelectorAll('[data-asset-navigation-gap]').length, 1);
+    assert.equal(navigation.querySelector('[data-asset-navigation-resize]'), null, 'Saved prompts use the existing space between navigation and results for resizing');
+    assert.equal(navigation.nextElementSibling, gap);
+    assert.ok(gap.nextElementSibling.matches('.p-saved-results'));
+    const handle = gap.querySelector('[data-asset-navigation-resize]');
+    assert.equal(handle.getAttribute('aria-controls'), 'prompts-navigation');
+    return handle;
+  };
+  assertGap();
   const footer = f.root.querySelector('.asset-navigation-actions');
   for (const action of ['go', 'import', 'export']) assert.ok(footer.querySelector(`[data-p-action="${action}"]`), action);
   assert.equal(f.root.querySelector('.p-saved-scroll .results-meta'), null, 'Saved prompt counts stay outside the scrolling cards');
@@ -124,13 +135,38 @@ test('saved prompt navigation moves real actions into its footer and collapse pr
   assert.equal(search.selectionStart, 2); assert.equal(search.selectionEnd, 5);
   assert.equal(f.root.querySelector('[data-asset-navigation-body]').hidden, true);
   assert.equal(f.stored.get('awiw.asset-navigation.prompts.collapsed'), 'true');
+  assert.equal(assertGap().hidden, true);
   const format = f.root.querySelector('[data-p-field="format"]');
   format.focus(); format.value = 'natural'; format.dispatchEvent(new f.dom.window.Event('change', { bubbles: true })); await pause(0);
   assert.equal(f.root.querySelector('[data-asset-navigation-layout]').dataset.assetNavigationCollapsed, 'true');
+  assert.equal(assertGap().hidden, true, 'Format redraw retains one sibling gap and the collapsed named rail');
   assert.equal(f.root.querySelector('[data-p-field="query"]').value, 'Original');
   assert.equal(f.control('saved-scope', 'favorites').getAttribute('aria-pressed'), 'true');
   assert.equal(f.dom.window.document.activeElement.dataset.focus, 'saved-format');
   assert.equal(f.current().saved.length, 2, 'navigation changes do not alter saved prompts');
+});
+
+test('saved prompt reading exposes the exact channels without opening or changing the working draft', async t => {
+  const positive='  Final <scene> & moonlight.\n다시 쓸 아이디어.  ',negative='No <letters> & noise.';
+  const f=await domFixture(t,state=>{
+    const saved=createDraft({title:'A saved idea',positive:'Earlier source.',negative});
+    finalizeDraft(saved,{text:positive,authoring_format:'natural'});
+    saved.id='reader-saved';saved.savedView='final';saved.tags=['quiet <night>'];state.saved=[saved];
+  });
+  const working=structuredClone(f.current().draft);
+  await f.click('go','saved');
+  const reader=f.root.querySelector('.p-saved-reader');
+  assert.equal(reader.open,false);
+  assert.deepEqual([...reader.querySelectorAll('pre')].map(node=>node.textContent),[positive,negative]);
+  assert.equal(f.root.querySelector('.p-keywords span').textContent,'quiet <night>');
+  reader.open=true;
+  reader.dispatchEvent(new f.dom.window.Event('toggle'));
+  reader.querySelector('.p-saved-reader-content').scrollTop=73;
+  await f.click('favorite','saved:reader-saved');
+  assert.equal(f.root.querySelector('.p-saved-reader').open,true);
+  assert.equal(f.root.querySelector('.p-saved-reader-content').scrollTop,73);
+  assert.deepEqual(f.current().draft,working,'reading a saved prompt never replaces or opens the working draft');
+  assert.equal(f.current().retainedDrafts.length,0);
 });
 
 test('reopening a retained Saved prompt restores the complete unsaved working copy', async t => {
@@ -304,4 +340,153 @@ test('Prompt revision conflicts keep the backend detail and offer native merge a
   assert.ok(state.state.saved.some(item=>draftOutput(item).positive==='Local source kept during conflict.'),'merge keeps the local saved prompt');
   const recovered=state.state.saved.find(item=>draftOutput(item).positive==='Local source kept during conflict.');
   for(const key of ['sourceSnapshot','variants','materials','final'])assert.deepEqual(recovered[key],kept[key],'native recovery keeps complete '+key);
+});
+
+const namedPromptWork=state=>{state.workMetadata={currentId:'work-current',rows:[{type:'draft',id:'work-current',saveKind:'auto',updated_at:'2026-10-17T00:00:00.000Z',deleted_at:null,restored_at:null}]};};
+async function addRemotePromptWork(f,title='New work from another browser'){
+  const remote=await f.call('GET','state');
+  remote.state.retainedDrafts.push({id:remote.state.workMetadata.currentId,draft:structuredClone(remote.state.draft)});
+  remote.state.draft=createDraft({title,positive:'A separate remote draft.'});
+  remote.state.workMetadata.currentId='work-remote';
+  remote.state.workMetadata.rows.push({type:'draft',id:'work-remote',saveKind:'auto',updated_at:'2026-10-17T01:00:00.000Z',deleted_at:null,restored_at:null});
+  remote.state.saved.push({...createDraft({title:'Remote saved prompt',positive:'A remote asset.'}),id:'remote-saved'});
+  return f.call('PUT','state',remote);
+}
+
+test('Prompt Open refreshes other-browser additions while preserving dirty active work and opens the new work',async t=>{
+  const f=await domFixture(t,namedPromptWork);
+  await f.input('[data-p-source="positive"]','My unfinished local writing.');
+  await addRemotePromptWork(f);
+  await f.click('open-work');
+  await until(()=>f.root.querySelector('[data-p-work-list-loading]'),value=>!value);
+  assert.ok(f.control('activate-draft','work-remote'));
+  assert.ok(f.control('saved-open','remote-saved'));
+  assert.equal(f.root.querySelector('[data-p-work-list-conflict]'),null,'Independent work changes merge without Recover');
+  assert.equal(draftOutput(f.current().draft).positive,'My unfinished local writing.');
+  assert.equal(f.root.querySelector('[data-p-source="positive"]').value,'My unfinished local writing.');
+  assert.equal(f.root.querySelector('[data-p-action="activate-draft"][aria-selected="true"]').dataset.pValue,'work-current');
+  await f.click('activate-draft','work-remote');
+  assert.equal(f.current().draft.title,'New work from another browser');
+  assert.ok(f.current().retainedDrafts.some(row=>row.id==='work-current'&&draftOutput(row.draft).positive==='My unfinished local writing.'));
+  await f.settled();
+  const stored=await f.call('GET','state');
+  assert.ok(stored.state.saved.some(row=>row.id==='remote-saved'));
+  assert.ok(stored.state.retainedDrafts.some(row=>row.id==='work-current'&&draftOutput(row.draft).positive==='My unfinished local writing.'));
+});
+
+test('Prompt Open preserves both versions of the same changed work using its existing recovery action',async t=>{
+  const f=await domFixture(t,namedPromptWork),remote=await f.call('GET','state');
+  remote.state.draft=createDraft({title:'Remote version',positive:'Other browser changed this work.'});
+  await f.call('PUT','state',remote);
+  await f.input('[data-p-source="positive"]','Local version remains editable.');
+  await f.click('open-work');
+  await until(()=>f.root.querySelector('[data-p-work-list-conflict]'),Boolean);
+  assert.equal(draftOutput(f.current().draft).positive,'Local version remains editable.');
+  assert.equal(draftOutput((await f.call('GET','state')).state.draft).positive,'Other browser changed this work.');
+  assert.equal(f.root.querySelector('[data-p-dialog] [data-p-action="activate-draft"][data-p-value="work-current"]').disabled,true);
+  await f.click('merge-current');await f.settled();
+  const stored=await f.call('GET','state');
+  assert.equal(draftOutput(stored.state.draft).positive,'Other browser changed this work.');
+  assert.ok(stored.state.saved.some(row=>draftOutput(row).positive==='Local version remains editable.'));
+  assert.equal(f.root.querySelector('[data-p-work-list-conflict]'),null);
+});
+
+test('Prompt Open reconciles independent additions after the ordinary autosave already encountered a revision conflict',async t=>{
+  const f=await domFixture(t,namedPromptWork);await addRemotePromptWork(f);
+  await f.input('[data-p-source="positive"]','Local writing after another browser saved.');
+  await until(()=>f.control('save-details'),Boolean);
+  await f.click('open-work');
+  await until(()=>f.root.querySelector('[data-p-work-list-loading]'),value=>!value);
+  assert.equal(f.root.querySelector('[data-p-work-list-conflict]'),null);
+  assert.ok(f.control('activate-draft','work-remote'));
+  assert.equal(draftOutput(f.current().draft).positive,'Local writing after another browser saved.');
+  await f.settled();
+  assert.equal(f.control('save-details'),undefined);
+});
+
+test('Prompt Open merges edits typed while its fresh state request is pending',async t=>{
+  const f=await domFixture(t,namedPromptWork);await addRemotePromptWork(f);
+  const realFetch=globalThis.fetch;let release,started=false;
+  const gate=new Promise(resolve=>{release=resolve;});
+  globalThis.fetch=async(url,options={})=>{const response=await realFetch(url,options);if(String(url)==='/api/prompts/state'&&(options.method||'GET')==='GET'){started=true;await gate;}return response;};
+  f.cleanup(()=>{release();globalThis.fetch=realFetch;});
+  await f.click('open-work');await until(()=>started,Boolean);
+  await f.input('[data-p-source="positive"]','Typed after the list request began.');
+  release();globalThis.fetch=realFetch;
+  await until(()=>f.root.querySelector('[data-p-work-list-loading]'),value=>!value);
+  assert.ok(f.control('activate-draft','work-remote'));
+  assert.equal(f.root.querySelector('[data-p-work-list-conflict]'),null);
+  assert.equal(f.root.querySelector('[data-p-source="positive"]').value,'Typed after the list request began.');
+  await f.settled();
+  assert.equal(draftOutput((await f.call('GET','state')).state.draft).positive,'Typed after the list request began.');
+});
+
+test('Prompt Open waits for an autosave started during its GET instead of treating independent edits as a content conflict',async t=>{
+  const f=await domFixture(t,namedPromptWork);await addRemotePromptWork(f);
+  const realFetch=globalThis.fetch;let releaseRead,releaseWrite,reading=false,writing=false;
+  const readGate=new Promise(resolve=>{releaseRead=resolve;}),writeGate=new Promise(resolve=>{releaseWrite=resolve;});
+  globalThis.fetch=async(url,options={})=>{
+    if(String(url)==='/api/prompts/state'&&(options.method||'GET')==='GET'){const response=await realFetch(url,options);reading=true;await readGate;return response;}
+    if(String(url)==='/api/prompts/state'&&options.method==='PUT'){writing=true;await writeGate;}
+    return realFetch(url,options);
+  };
+  f.cleanup(()=>{releaseRead();releaseWrite();globalThis.fetch=realFetch;});
+  await f.click('open-work');await until(()=>reading,Boolean);
+  await f.input('[data-p-source="positive"]','Typing started an overlapping autosave.');
+  await until(()=>writing,Boolean);releaseRead();await pause(15);
+  assert.ok(f.root.querySelector('[data-p-work-list-loading]'),'The list waits while the in-flight write settles');
+  assert.equal(f.root.querySelector('[data-p-work-list-conflict]'),null);
+  releaseWrite();globalThis.fetch=realFetch;
+  await until(()=>f.root.querySelector('[data-p-work-list-loading]'),value=>!value);
+  assert.equal(f.root.querySelector('[data-p-work-list-conflict]'),null);
+  assert.ok(f.control('activate-draft','work-remote'));
+  assert.equal(draftOutput(f.current().draft).positive,'Typing started an overlapping autosave.');
+  assert.equal(f.root.querySelector('[data-p-action="activate-draft"][aria-selected="true"]').dataset.pValue,'work-current');
+  await f.settled();
+});
+
+test('a successful Prompt Open GET cannot clear an earlier failed disk save before a real successful write',async t=>{
+  const f=await domFixture(t,namedPromptWork),realFetch=globalThis.fetch;
+  globalThis.fetch=async(url,options={})=>String(url)==='/api/prompts/state'&&options.method==='PUT'?Response.json({error:{message:'Prompt disk is unavailable.'}},{status:507}):realFetch(url,options);
+  f.cleanup(()=>{globalThis.fetch=realFetch;});
+  await f.input('[data-p-source="positive"]','Keep the unsaved local source and warning.');
+  await until(()=>f.control('save-details'),Boolean);
+  await addRemotePromptWork(f);
+  await f.click('open-work');await until(()=>f.root.querySelector('[data-p-work-list-loading]'),value=>!value);
+  assert.ok(f.control('activate-draft','work-remote'),'Independent remote additions are visible despite the disk error');
+  assert.equal(f.root.querySelector('[data-p-work-list-conflict]'),null);
+  assert.match(f.control('save-details').dataset.composerTooltip,/Prompt disk is unavailable/);
+  assert.equal(JSON.parse(f.stored.get('awiw.prompts.recovery.v1')).dirty,true);
+  assert.equal(draftOutput(f.current().draft).positive,'Keep the unsaved local source and warning.');
+  assert.equal(draftOutput((await f.call('GET','state')).state.draft).positive,'A separate remote draft.','GET is not proof that local content was saved');
+  globalThis.fetch=realFetch;await f.click('cancel');await f.click('retry');await f.settled();
+  assert.equal(f.control('save-details'),undefined);
+});
+
+test('Prompt Open read failures retain current work and previous rows and support retry',async t=>{
+  const f=await domFixture(t,namedPromptWork),realFetch=globalThis.fetch;
+  globalThis.fetch=async(url,options={})=>String(url)==='/api/prompts/state'&&(options.method||'GET')==='GET'?Response.json({error:{message:'Saved list is temporarily offline.'}},{status:503}):realFetch(url,options);
+  f.cleanup(()=>{globalThis.fetch=realFetch;});
+  await f.input('[data-p-source="positive"]','Keep this through a list failure.');
+  await f.click('open-work');
+  const warning=await until(()=>f.root.querySelector('[data-p-work-list-error]'),Boolean);
+  assert.equal(warning.textContent,'Saved list is temporarily offline.');
+  assert.ok(f.control('activate-draft','work-current'));
+  assert.equal(draftOutput(f.current().draft).positive,'Keep this through a list failure.');
+  globalThis.fetch=realFetch;await f.click('open-work');
+  await until(()=>f.root.querySelector('[data-p-work-list-loading]'),value=>!value);
+  assert.equal(f.root.querySelector('[data-p-work-list-error]'),null);
+});
+
+test('Prompt Open ignores delayed list responses after cancellation or unmount',async t=>{
+  const f=await domFixture(t,namedPromptWork);await addRemotePromptWork(f);
+  const realFetch=globalThis.fetch;let release,started=false;
+  const gate=new Promise(resolve=>{release=resolve;});
+  globalThis.fetch=async(url,options={})=>{const response=await realFetch(url,options);if(String(url)==='/api/prompts/state'&&(options.method||'GET')==='GET'){started=true;await gate;}return response;};
+  f.cleanup(()=>{release();globalThis.fetch=realFetch;});
+  const before=structuredClone(f.current());
+  await f.click('open-work');await until(()=>started,Boolean);
+  await f.click('cancel');f.client.unmount();release();await pause(10);
+  assert.deepEqual(f.current(),before,'Unmounted reads cannot mutate the retained collection or its revision');
+  assert.equal(f.root.querySelector('[data-p-dialog]'),null);
 });

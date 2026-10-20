@@ -14,7 +14,7 @@
     const theme = preference === 'system' ? (system.matches ? 'dark' : 'light') : preference;
     root.dataset.theme = theme;
     root.dataset.themePreference = preference;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#101112' : '#f6f7f5');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#101112' : '#f5f5f7');
     document.querySelectorAll('input[name="appearance-theme"]').forEach(input => { input.checked = input.value === preference; });
     window.dispatchEvent(new CustomEvent('awiw:themechange', { detail: { theme, preference } }));
   }

@@ -4,6 +4,8 @@ import { JSDOM } from 'jsdom';
 import { setTimeout as pause } from 'node:timers/promises';
 import { createImageComposer, restoreImageDraft, imageJobPreview, imageJobBasePreview, imageComposerColumnLayout } from '../src/composer-image.js';
 import { installEditorCanvas } from './fixtures/image-editor-canvas.mjs';
+import { createFilerobotViewportFixture } from './fixtures/filerobot-viewport.mjs';
+import { installFilerobotLayout } from './fixtures/filerobot-layout.mjs';
 import { setLocale } from '../src/i18n.js';
 
 function remixFixtureApi() {
@@ -62,6 +64,8 @@ test('an active remix AI task blocks Image generation and work changes while all
   f.input('prompt','Generate later');const panel=f.root.querySelector('[data-im-panel]');panel.open=true;panel.dispatchEvent(new f.dom.window.Event('toggle'));await until(()=>f.root.querySelector('[data-im-model=analysis]').value==='remix-ai');
   f.root.querySelector('[data-ci-remix] [data-ies-action=assets]').click();await until(()=>f.root.querySelector('[data-ies-choose=remix-reference]'));f.root.querySelector('[data-ies-choose=remix-reference]').click();await until(()=>!f.root.querySelector('[data-im-action=analyze]').disabled);
   f.root.querySelector('[data-im-action=analyze]').click();await until(()=>run);assert.equal(f.root.querySelector('button[type=submit]').disabled,true);assert.equal(f.root.querySelector('[data-work-action=new]').disabled,true);
+  f.setEnvironments([{id:'env',defaultForNewWork:true,currentForNewWork:false,runtimeState:'offline'},{id:'running',defaultForNewWork:false,currentForNewWork:true,runtimeState:'ready'}]);f.click('refresh');await until(()=>!f.root.querySelector('[data-ci-action=refresh]').disabled);
+  assert.equal(JSON.parse(f.store.get('awiw.composer.image.v1')).environmentId,'env');assert.equal(JSON.parse(f.store.get('awiw.composer.image.v1')).remix.analysisRun.id,'busy-analysis');
   f.root.querySelector('form.ci-form').dispatchEvent(new f.dom.window.Event('submit',{bubbles:true,cancelable:true}));await pause(5);assert.equal(f.calls.some(call=>call.url.endsWith('/image/generate')),false);
   f.root.querySelector('[data-im-action=cancel]').click();await until(()=>!f.root.querySelector('button[type=submit]').disabled);assert.equal(f.root.querySelector('[data-work-action=new]').disabled,false);
 });
@@ -71,18 +75,33 @@ const recipe={id:'sdxl-checkpoint',name:'SDXL',available:true,modelSelection:tru
 async function fixture(t,{saved,workCache,workStore,empty=false,offline=false,fetchOverride,storageAvailable=true,folderPicker,catalogOptions={},openVideo,pollMs=100000,livePollMs=pollMs}={}){
   const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost:4173',pretendToBeVisual:true}),original={};
   const canvas=installEditorCanvas(dom.window);
+  installFilerobotLayout(dom.window);
   dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
   dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new dom.window.Event('close'));};
   for(const key of ['document','window','AbortController','DOMException','CustomEvent']){original[key]=Object.getOwnPropertyDescriptor(globalThis,key);Object.defineProperty(globalThis,key,{configurable:true,value:dom.window[key]});}
+  original.FilerobotImageEditor=Object.getOwnPropertyDescriptor(globalThis,'FilerobotImageEditor');
+  const basicVendors=[];
+  const BasicVendor=createFilerobotViewportFixture({window:dom.window,dataUrl:'data:image/png;base64,Zml4dHVyZS1waXhlbHM=',designState:{adjustments:{rotation:0}},onConstruct:instance=>basicVendors.push(instance)});
+  Object.defineProperty(globalThis,'FilerobotImageEditor',{configurable:true,value:class extends BasicVendor{
+    constructor(element,config){super(element,config);delete element.getBoundingClientRect;}
+  }});
   // Existing interaction cases start with a real saved model choice. Empty
   // workspace cases opt out and exercise the explicit start actions below.
   const singleton=saved??(empty||!storageAvailable?null:{environmentId:'env',draft:{modelName:'sdxl.safetensors'}});
   const store=new Map(singleton?[["awiw.composer.image.v1",JSON.stringify(singleton)]]:[]),calls=[],moves=[],workflows=[],toasts=[];let jobs=[],environments=[{id:'env',name:'Test Comfy',root:'C:/ComfyUI'}];
   if(workCache)store.set('awiw.composer.works.image.v1',JSON.stringify(workCache));
+  const basicSources=new Map();
   const fetcher=async(url,options={})=>{
     calls.push({url,body:options.body?JSON.parse(options.body):undefined,signal:options.signal});
     if(fetchOverride){const result=await fetchOverride(url,options);if(result)return result;}
     const json=(value,status=200)=>new Response(JSON.stringify(value),{status});
+    if(url==='/api/image-postprocessing/luts')return json({items:[]});
+    if(url.startsWith('/api/image-postprocessing/hdr-capabilities'))return json({available:false});
+    if(url==='/api/image-postprocessing/sources'){
+      const body=JSON.parse(options.body),name=body.name||(body.assetId||'local-file')+'.png',id='post_'+(body.assetId||name).replace(/[^\w-]/g,'_');
+      const source={id,url:`/api/image-postprocessing/sources/${id}/file`,width:80,height:40,name,originalAssetId:body.assetId||''};basicSources.set(id,source);return json({source});
+    }
+    if(/^\/api\/image-postprocessing\/sources\/[\w-]+$/.test(url))return json({source:basicSources.get(url.split('/').at(-1))});
     if(url.endsWith('/environments'))return json({items:environments});
     if(url.endsWith('/catalog'))return offline?json({error:{message:'ComfyUI is not running.'}},409):json({recipes:[recipe],options:{samplers:['euler'],schedulers:['normal'],loras:['paper.safetensors'],...catalogOptions}});
     if(url.endsWith('/jobs'))return json({items:jobs});
@@ -101,12 +120,182 @@ async function fixture(t,{saved,workCache,workStore,empty=false,offline=false,fe
   await until(()=>root.textContent.includes(offline?'ComfyUI is not running.':'SDXL'));
   if(!empty&&!root.querySelector('[data-ci-start]').hidden){await until(()=>!root.querySelector('[data-ci-action=start-create]').disabled);click('start-create');await until(()=>root.querySelector('[data-ci-start]').hidden&&!root.querySelector('[data-ci-action=refresh]').disabled);}
   await until(()=>!root.querySelector('[data-ci-action=refresh]').disabled);
-  return {get client(){return client;},root,dom,store,calls,moves,workflows,toasts,input,click,canvas,reload(){client.unmount();client=createImageComposer(composerOptions);client.mount(root);return client;},setJobs:value=>{jobs=value;},setEnvironments:value=>{environments=value;},get jobs(){return jobs;}};
+  return {get client(){return client;},root,dom,store,calls,moves,workflows,toasts,input,click,canvas,basicVendors,reload(){client.unmount();client=createImageComposer(composerOptions);client.mount(root);return client;},setJobs:value=>{jobs=value;},setEnvironments:value=>{environments=value;},get jobs(){return jobs;}};
 }
+
+test('Image setup opens the selected native recipe bundle without replacing the image draft',async t=>{
+  const f=await fixture(t,{saved:{environmentId:'env',draft:{recipeId:'sdxl-checkpoint',modelName:'sdxl.safetensors',prompt:'Keep my authored image idea.'}},fetchOverride:async url=>url.endsWith('/catalog')?new Response(JSON.stringify({recipes:[{...recipe,available:false,reason:'SDXL model missing',reasonCode:'missing_models'}],options:{samplers:['euler'],schedulers:['normal'],loras:[]}})):undefined});
+  f.click('hub');
+  assert.deepEqual(f.moves.at(-1),['comfy','model-hub?environmentId=env&bundle=sdxl&returnTo=composer%2Fimage']);
+  assert.equal(JSON.parse(f.store.get('awiw.composer.image.v1')).draft.prompt,'Keep my authored image idea.');
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+// These fixtures check catalog/settings transport, not official sampling defaults;
+// the shared native recipe's workflow tests own the actual FLUX3 node schedule.
+const flux3Recipe=()=>({...recipe,id:'flux3-image-klein',name:'FLUX 3 Image Klein',modelSelection:false,supportsNegativePrompt:false,
+  defaults:{...recipe.defaults,steps:16,cfg:1,scheduler:'simple'},modelFields:{
+    modelName:{kind:'diffusion_model',type:'diffusion',choices:['flux3-image-klein-int8-convrot.safetensors'],selected:'flux3-image-klein-int8-convrot.safetensors'},
+    clipName1:{kind:'text_encoder',type:'flux3',choices:['qwen3vl_4b_int8_convrot.safetensors'],selected:'qwen3vl_4b_int8_convrot.safetensors'},
+    vaeName:{kind:'vae',type:'external',choices:['flux2-vae.safetensors'],selected:'flux2-vae.safetensors'},
+  }});
+
+test('the dedicated FLUX3 image recipe preserves the authored caption and carries its catalog settings through generation and result reuse',async t=>{
+  const flux3=flux3Recipe(),caption='A medium-wide editorial photograph of a ceramic artist at a sunlit workbench. Her clay-covered hands shape a small bowl, with shelves of finished pottery behind her. Warm window light reveals the glaze textures and the quiet workshop.';
+  const f=await fixture(t,{fetchOverride:async url=>url.endsWith('/catalog')?Response.json({recipes:[recipe,flux3],options:{samplers:['euler'],schedulers:['normal','simple'],loras:[]}}):null});
+  f.input('prompt',caption);f.input('negativePrompt','Preserve the unrelated draft negative');f.input('recipeId',flux3.id);f.input('random',false);f.input('generation.seed',73);f.input('width',1280);f.input('height',768);f.input('output.subfolder','AWIW/FLUX3/Image');
+  assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,caption);assert.equal(f.root.querySelector('[data-ci-field="generation.steps"]').value,String(flux3.defaults.steps));assert.equal(f.root.querySelector('[data-ci-field="generation.cfg"]').value,String(flux3.defaults.cfg));
+  f.root.querySelector('button[type=submit]').click();await until(()=>f.calls.some(call=>call.url.endsWith('/image/generate')));
+  const submitted=f.calls.find(call=>call.url.endsWith('/image/generate')).body.settings;
+  assert.equal(submitted.recipeId,flux3.id);assert.equal(submitted.prompt,caption);assert.equal(submitted.negativePrompt,'');
+  for(const [key,field]of Object.entries(flux3.modelFields))assert.equal(submitted[key],field.selected);
+  assert.deepEqual(submitted.generation,{seed:73,steps:flux3.defaults.steps,cfg:flux3.defaults.cfg,sampler:flux3.defaults.sampler,scheduler:flux3.defaults.scheduler});assert.equal(submitted.width,1280);assert.equal(submitted.height,768);assert.equal(submitted.output.subfolder,'AWIW/FLUX3/Image');
+  f.jobs[0].status='complete';f.jobs[0].files=[{filename:'flux3.png',type:'output',url:'/api/comfy/environments/env/output?promptId=job1&index=0'}];f.click('refresh');await until(()=>f.root.querySelector('[data-ci-action=reuse]')&&!f.root.querySelector('[data-ci-action=refresh]').disabled);
+  f.input('recipeId',recipe.id);f.input('prompt','A later unrelated draft');f.click('reuse');
+  assert.equal(f.root.querySelector('[data-ci-field=recipeId]').value,flux3.id);assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,caption);assert.equal(f.root.querySelector('[data-ci-field=random]').checked,false);
+  assert.deepEqual(JSON.parse(f.store.get('awiw.composer.image.v1')).draft,restoreImageDraft(submitted));
+  assert.equal(f.calls.filter(call=>call.url.endsWith('/image/generate')).length,1);assert.equal(f.calls.some(call=>/\/image\/edit|\/image\/remix\/(analyze|ideas)/.test(call.url)),false);
+});
+
+test('missing FLUX3 image files open the exact Model Hub bundle while keeping the caption and draft intact',async t=>{
+  const flux3={...flux3Recipe(),available:false,reasonCode:'missing_files',reason:'FLUX3 model components are missing.'},caption='My complete authored scene caption stays here.';
+  const f=await fixture(t,{saved:{environmentId:'env',draft:{recipeId:flux3.id,prompt:caption,generation:{seed:812}}},fetchOverride:async url=>url.endsWith('/catalog')?Response.json({recipes:[recipe,flux3],options:{samplers:['euler'],schedulers:['normal','simple'],loras:[]}}):null});
+  assert.equal(f.root.querySelector('button[type=submit]').disabled,true);f.click('hub');
+  assert.deepEqual(f.moves.at(-1),['comfy','model-hub?environmentId=env&bundle=flux3-image-klein&returnTo=composer%2Fimage']);
+  const draft=JSON.parse(f.store.get('awiw.composer.image.v1')).draft;assert.equal(draft.recipeId,flux3.id);assert.equal(draft.prompt,caption);assert.equal(draft.generation.seed,812);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')||call.url.includes('/downloads')),false);
+});
+
+test('asset generation settings create a new Image work with the exact recipe and seed while retaining the existing draft',async t=>{
+  const flux3=flux3Recipe(),settings=restoreImageDraft({recipeId:flux3.id,prompt:'The complete recorded caption, without a rewrite.',negativePrompt:'',width:1280,height:768,
+    ...Object.fromEntries(Object.entries(flux3.modelFields).map(([key,field])=>[key,field.selected])),generation:{seed:73,steps:16,cfg:1,sampler:'euler',scheduler:'simple'},
+    output:{format:'png',quality:91,pngCompression:3,embedWorkflow:true,subfolder:'AWIW/Flux3Klein/2026-10-17'},loras:[{name:'paper.safetensors',strengthModel:.6,strengthClip:.2}],refiner:{mode:'polish',strength:.3},upscale:{target:'2k',tileSize:512,tileOverlap:64}});
+  const f=await fixture(t,{fetchOverride:async url=>url.endsWith('/catalog')?Response.json({recipes:[recipe,flux3],options:{samplers:['euler'],schedulers:['normal','simple'],loras:['paper.safetensors']}}):null});
+  const works=()=>JSON.parse(f.store.get('awiw.composer.works.image.v1')).state;
+  f.input('prompt','Keep my existing creation draft');f.input('negativePrompt','Keep my existing negative');const firstId=works().activeId,before=structuredClone(settings);
+  const entry={assetId:'image_flux3',name:'Flux3 result.png',generation:{version:1,kind:'image',settings}};
+  assert.equal(f.client.openSettings(entry),true);entry.generation.settings.prompt='Mutation after handoff';
+  await until(()=>works().activeId!==firstId&&!f.root.querySelector('[data-work-action=new]').disabled);
+  assert.equal(works().items.length,2);assert.equal(works().items.find(row=>row.id===firstId).snapshot.draft.prompt,'Keep my existing creation draft');
+  assert.equal(works().items.find(row=>row.id===firstId).snapshot.draft.negativePrompt,'Keep my existing negative');
+  assert.deepEqual(works().items.find(row=>row.id===works().activeId).snapshot.draft,before);assert.equal(f.root.querySelector('[data-ci-field=random]').checked,false);
+  assert.equal(f.root.querySelector('[data-ci-create]').hidden,false);assert.equal(f.root.querySelector('[data-ci-edit-pane]').hidden,true);assert.deepEqual(f.moves.at(-1),['composer','image']);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')||call.url.endsWith('/sources')),false);
+  f.reload();await until(()=>f.root.querySelector('[data-ci-field=prompt]')?.value===before.prompt&&!f.root.querySelector('[data-work-action=new]').disabled);
+  assert.deepEqual(JSON.parse(f.store.get('awiw.composer.image.v1')).draft,before);assert.equal(works().items.length,2);
+  f.root.querySelector('button[type=submit]').click();await until(()=>f.calls.some(call=>call.url.endsWith('/image/generate')));
+  assert.deepEqual(f.calls.find(call=>call.url.endsWith('/image/generate')).body.settings,before);
+});
+
+test('asset settings arriving from another route preserve a dirty Image edit and start a separate creation work',async t=>{
+  const f=await fixture(t,{fetchOverride:entryApi}),works=()=>JSON.parse(f.store.get('awiw.composer.works.image.v1')).state;
+  f.input('prompt','Keep the creation text too');f.client.openImage({sourceId:'my-edit-source'});
+  await until(()=>f.root.querySelector('[data-ie-source-name]')?.textContent.includes('my-edit-source')&&!f.root.querySelector('[data-work-action=new]').disabled);
+  const input=f.root.querySelector('[data-ie-field=replacementPrompt]');input.value='Keep my unfinished edit';input.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));
+  const oldId=works().activeId,before=structuredClone(works().items.find(row=>row.id===oldId).snapshot);f.client.unmount();
+  const settings=restoreImageDraft({recipeId:recipe.id,modelName:'sdxl.safetensors',prompt:'Caption from the asset',generation:{seed:123,steps:20,cfg:7,sampler:'euler',scheduler:'normal'}});
+  assert.equal(f.client.openSettings({name:'Another image.png',generation:{version:1,kind:'image',settings}}),true);f.client.mount(f.root);
+  await until(()=>works().activeId!==oldId&&!f.root.querySelector('[data-work-action=new]').disabled);
+  assert.deepEqual(works().items.find(row=>row.id===oldId).snapshot,before);assert.equal(works().items.length,2);assert.equal(f.root.querySelector('[data-ci-create]').hidden,false);
+  f.root.querySelector(`[data-work-action=activate][data-work-id="${oldId}"]`).click();
+  await until(()=>works().activeId===oldId&&!f.root.querySelector('[data-work-action=new]').disabled);
+  assert.equal(f.root.querySelector('[data-ie-field=replacementPrompt]').value,'Keep my unfinished edit');assert.match(f.root.querySelector('[data-ie-source-name]').textContent,/my-edit-source/);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('asset settings with missing files retain their exact model paths and open the normal recipe Model Hub target',async t=>{
+  const flux3={...flux3Recipe(),available:false,reasonCode:'missing_files',reason:'FLUX3 components are missing.'};
+  const f=await fixture(t,{fetchOverride:async url=>url.endsWith('/catalog')?Response.json({recipes:[recipe,flux3],options:{samplers:['euler'],schedulers:['normal','simple'],loras:[]}}):null});
+  const settings=restoreImageDraft({recipeId:flux3.id,prompt:'Retained asset caption',modelName:'old/flux3-model.safetensors',clipName1:'old/flux3-encoder.safetensors',vaeName:'verified/flux2-vae.safetensors',generation:{seed:456,steps:16,cfg:1,sampler:'euler',scheduler:'simple'}});
+  f.client.openSettings({generation:{version:1,kind:'image',settings}});await until(()=>f.root.querySelector('[data-ci-field=recipeId]')?.value===flux3.id&&!f.root.querySelector('[data-work-action=new]').disabled);
+  assert.equal(f.root.querySelector('button[type=submit]').disabled,true);assert.deepEqual(JSON.parse(f.store.get('awiw.composer.image.v1')).draft,settings);
+  f.click('hub');assert.deepEqual(f.moves.at(-1),['comfy','model-hub?environmentId=env&bundle=flux3-image-klein&returnTo=composer%2Fimage']);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')||call.url.endsWith('/sources')||call.url.includes('/downloads')),false);
+});
+
+test('malformed or unsupported asset generation records cannot create work, overwrite a draft or navigate',async t=>{
+  const f=await fixture(t),works=()=>JSON.parse(f.store.get('awiw.composer.works.image.v1')).state;f.input('prompt','Keep the existing work');
+  const before=structuredClone(works()),settings=restoreImageDraft({recipeId:recipe.id,prompt:'Recorded caption',modelName:'sdxl.safetensors'});
+  for(const generation of [null,{version:2,kind:'image',settings},{version:1,kind:'video',settings},{version:1,kind:'image',settings:{}},
+    {version:1,kind:'image',settings:{...settings,generation:{...settings.generation,cfg:NaN}}},{version:1,kind:'image',settings:{...settings,output:[]}},
+    {version:1,kind:'image',settings:{...settings,modelName:' '}},{version:1,kind:'image',settings:{...settings,includeUpscale:true,upscale:undefined}},
+    {version:1,kind:'image',settings:{...settings,includeUpscale:true,upscale:{target:'4k'}}},{version:1,kind:'image',settings:{...settings,includeRefiner:true,refiner:undefined}},
+    {version:1,kind:'image',settings:{...settings,includeRefiner:true,refiner:{mode:'polish'}}},{version:1,kind:'image',settings:{...settings,output:undefined}}]){
+    assert.equal(f.client.openSettings({generation}),false);
+  }
+  assert.deepEqual(works(),before);assert.deepEqual(f.moves,[]);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('asset reuse never fills an unrecorded required encoder or VAE from the current native recipe defaults',async t=>{
+  const flux3=flux3Recipe(),f=await fixture(t,{fetchOverride:async url=>url.endsWith('/catalog')?Response.json({recipes:[recipe,flux3],options:{samplers:['euler'],schedulers:['normal','simple'],loras:[]}}):null});
+  for(const missing of ['clipName1','vaeName']){
+    const settings=restoreImageDraft({recipeId:flux3.id,prompt:'The saved complete caption',...Object.fromEntries(Object.entries(flux3.modelFields).map(([key,field])=>[key,field.selected])),generation:{seed:73,steps:16,cfg:1,sampler:'euler',scheduler:'simple'},[missing]:''});
+    const oldId=JSON.parse(f.store.get('awiw.composer.works.image.v1')).state.activeId;
+    assert.equal(f.client.openSettings({generation:{version:1,kind:'image',settings}}),true);
+    await until(()=>JSON.parse(f.store.get('awiw.composer.works.image.v1')).state.activeId!==oldId&&!f.root.querySelector('[data-work-action=new]').disabled);
+    assert.equal(f.root.querySelector('button[type=submit]').disabled,true);assert.equal(JSON.parse(f.store.get('awiw.composer.image.v1')).draft[missing],'');
+    f.click('model-settings');assert.equal(f.root.querySelector(`[data-ci-field="${missing}"]`).value,'');f.click('close-model-settings');
+    f.click('refresh');await until(()=>!f.root.querySelector('[data-ci-action=refresh]').disabled);f.reload();await until(()=>!f.root.querySelector('[data-ci-action=refresh]').disabled);
+    assert.equal(JSON.parse(f.store.get('awiw.composer.image.v1')).draft[missing],'');assert.equal(f.root.querySelector('button[type=submit]').disabled,true);
+    f.click('hub');assert.deepEqual(f.moves.at(-1),['comfy','model-hub?environmentId=env&bundle=flux3-image-klein&returnTo=composer%2Fimage']);
+  }
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('a saved checkpoint recipe legitimately keeps empty external encoder and VAE slots during asset reuse',async t=>{
+  const f=await fixture(t),settings=restoreImageDraft({recipeId:recipe.id,modelName:'sdxl.safetensors',clipName1:'',clipName2:'',vaeName:'',prompt:'Use the checkpoint internal components',generation:{seed:3,steps:20,cfg:7,sampler:'euler',scheduler:'normal'}});
+  assert.equal(f.client.openSettings({generation:{version:1,kind:'image',settings}}),true);
+  await until(()=>f.root.querySelector('[data-ci-field=prompt]')?.value===settings.prompt&&!f.root.querySelector('[data-work-action=new]').disabled);
+  assert.deepEqual(JSON.parse(f.store.get('awiw.composer.image.v1')).draft,settings);assert.equal(f.root.querySelector('button[type=submit]').disabled,false);
+  f.root.querySelector('button[type=submit]').click();await until(()=>f.calls.some(call=>call.url.endsWith('/image/generate')));
+  assert.deepEqual(f.calls.find(call=>call.url.endsWith('/image/generate')).body.settings,settings);
+});
+
+test('asset reuse cannot substitute another installed model when the saved exact component is missing',async t=>{
+  const flux3=flux3Recipe(),f=await fixture(t,{fetchOverride:async url=>url.endsWith('/catalog')?Response.json({recipes:[recipe,flux3],options:{samplers:['euler'],schedulers:['normal','simple'],loras:[]}}):null});
+  const settings=restoreImageDraft({recipeId:flux3.id,prompt:'The original caption',modelName:'missing/flux3-image-klein-int8-convrot.safetensors',clipName1:flux3.modelFields.clipName1.selected,vaeName:flux3.modelFields.vaeName.selected,generation:{seed:23,steps:16,cfg:1,sampler:'euler',scheduler:'simple'}});
+  assert.equal(f.client.openSettings({generation:{version:1,kind:'image',settings}}),true);
+  await until(()=>f.root.querySelector('[data-ci-field=recipeId]')?.value===flux3.id&&!f.root.querySelector('[data-work-action=new]').disabled);
+  assert.equal(f.root.querySelector('button[type=submit]').disabled,true);assert.equal(JSON.parse(f.store.get('awiw.composer.image.v1')).draft.modelName,settings.modelName);
+  f.click('hub');assert.deepEqual(f.moves.at(-1),['comfy','model-hub?environmentId=env&bundle=flux3-image-klein&returnTo=composer%2Fimage']);
+  f.click('model-settings');assert.equal(f.root.querySelector('[data-ci-field=modelName]').value,settings.modelName);assert.equal(f.root.querySelector('[data-ci-field=modelName] option:checked').disabled,true);
+  f.input('modelName',flux3.modelFields.modelName.selected);f.click('close-model-settings');assert.equal(f.root.querySelector('button[type=submit]').disabled,false);
+  assert.equal(settings.modelName,'missing/flux3-image-klein-int8-convrot.safetensors');assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('unknown saved image recipes stay visibly selected and cannot fall back to the first installed recipe',async t=>{
+  const f=await fixture(t),settings=restoreImageDraft({recipeId:'future-image-recipe',prompt:'Keep this future recipe caption',modelName:'future-model.safetensors'});
+  assert.equal(f.client.openSettings({generation:{version:1,kind:'image',settings}}),true);
+  await until(()=>f.root.querySelector('[data-ci-field=recipeId]')?.value===settings.recipeId&&!f.root.querySelector('[data-work-action=new]').disabled);
+  const option=f.root.querySelector('[data-ci-field=recipeId] option:checked');assert.equal(option.disabled,true);assert.match(option.textContent,/future-image-recipe/);
+  assert.equal(f.root.querySelector('button[type=submit]').disabled,true);assert.deepEqual(JSON.parse(f.store.get('awiw.composer.image.v1')).draft,settings);
+  f.click('hub');assert.deepEqual(f.moves.at(-1),['comfy','model-hub?environmentId=env&bundle=future-image-recipe&returnTo=composer%2Fimage']);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('asset settings wait for current-work save recovery and then create one new work without replacing the recovered draft',async t=>{
+  let remote={revision:0,state:{items:[],openIds:[],activeId:''}},loads=0,release;
+  const gate=new Promise(resolve=>{release=resolve;}),workStore={load:async()=>{if(++loads===2)await gate;return structuredClone(remote);},save:async(kind,{revision,state})=>{if(revision!==remote.revision)throw Object.assign(new Error('Concurrent save'),{status:409});remote={revision:revision+1,state:structuredClone(state)};return structuredClone(remote);}};
+  const f=await fixture(t,{empty:true,workStore}),works=()=>JSON.parse(f.store.get('awiw.composer.works.image.v1')).state;t.after(release);
+  await until(()=>!f.root.querySelector('[data-ci-action=start-create]').disabled);f.click('start-create');await until(()=>!f.root.querySelector('[data-work-action=new]').disabled);
+  f.input('prompt','The existing server work');f.root.querySelector('[data-ci-create] [data-work-action=save]').click();await until(()=>remote.revision===1);
+  const oldId=works().activeId;f.input('prompt','Keep this later unfinished draft');remote.revision++;f.root.querySelector('[data-ci-create] [data-work-action=save]').click();await until(()=>loads===2);
+  const settings=restoreImageDraft({recipeId:recipe.id,modelName:'sdxl.safetensors',prompt:'The incoming asset caption',generation:{seed:47,steps:20,cfg:7,sampler:'euler',scheduler:'normal'}});
+  assert.equal(f.client.openSettings({generation:{version:1,kind:'image',settings}}),true);await pause(10);assert.equal(works().activeId,oldId);
+  release();await until(()=>works().activeId!==oldId&&!f.root.querySelector('[data-work-action=new]').disabled);
+  assert.equal(works().items.length,2);assert.equal(works().items.find(row=>row.id===oldId).snapshot.draft.prompt,'Keep this later unfinished draft');
+  assert.deepEqual(works().items.find(row=>row.id===works().activeId).snapshot.draft,settings);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('asset settings cannot switch away from a running Image generation or redirect its owner',async t=>{
+  const f=await fixture(t),works=()=>JSON.parse(f.store.get('awiw.composer.works.image.v1')).state;
+  f.input('prompt','My active image');f.input('modelName','sdxl.safetensors');f.root.querySelector('button[type=submit]').click();await until(()=>f.jobs[0]?.status==='queued'&&!f.root.querySelector('[data-ci-action=refresh]').disabled);
+  const before=structuredClone(works()),settings=restoreImageDraft({recipeId:recipe.id,modelName:'sdxl.safetensors',prompt:'The other asset caption'});
+  assert.equal(f.client.openSettings({generation:{version:1,kind:'image',settings}}),false);assert.deepEqual(works(),before);assert.deepEqual(f.moves,[]);
+  assert.match(f.toasts.at(-1),/Finish or stop/);assert.equal(f.calls.filter(call=>call.url.endsWith('/image/generate')).length,1);
+});
 
 test('Image automatically uses the selected live engine while preserved outputs and new admissions keep distinct owners',async t=>{
   const binding=(id,identity=id)=>({adapterId:'comfy',environmentId:id,registryId:'comfy:'+id,identity});
-  let rows=[{id:'env',name:'First',defaultForNewWork:true,executionBinding:binding('env')},{id:'current',name:'Current',defaultForNewWork:false,executionBinding:binding('current')}];
+  let rows=[{id:'env',name:'First',defaultForNewWork:true,currentForNewWork:true,runtimeState:'ready',executionBinding:binding('env')},{id:'current',name:'Current',defaultForNewWork:false,currentForNewWork:false,runtimeState:'offline',executionBinding:binding('current')}];
   const historical={promptId:'historical',status:'complete',name:'Earlier image',createdAt:'2026-10-05T00:00:00Z',graph:{nodes:[],links:[]},files:[{filename:'old.png',type:'output',url:'/api/comfy/environments/env/output?promptId=historical&index=0'}]};
   const f=await fixture(t,{pollMs:40,saved:{environmentId:'env',executionBinding:binding('env'),jobIds:['historical'],selectedId:'historical',draft:{recipeId:recipe.id,modelName:'sdxl.safetensors',prompt:'Keep this exact authoring',negativePrompt:'Keep this negative',generation:{seed:123,steps:12}}},fetchOverride:async url=>{
     if(url.endsWith('/environments'))return Response.json({items:rows});
@@ -115,7 +304,7 @@ test('Image automatically uses the selected live engine while preserved outputs 
     return null;
   }});
   await until(()=>f.root.querySelector('.ci-stage img'));
-  const output=f.root.querySelector('.ci-stage img');rows=rows.map(row=>({...row,defaultForNewWork:row.id==='current'}));
+  const output=f.root.querySelector('.ci-stage img');rows=rows.map(row=>({...row,currentForNewWork:row.id==='current',runtimeState:row.id==='current'?'ready':'offline'}));
   await until(()=>JSON.parse(f.store.get('awiw.composer.image.v1')).environmentId==='current');
   assert.equal(f.root.querySelector('.ci-stage img'),output);assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,'Keep this exact authoring');assert.equal(f.root.querySelector('[data-ci-field=negativePrompt]').value,'Keep this negative');
   f.click('workflow');assert.equal(f.workflows[0].environmentId,'env');
@@ -123,6 +312,7 @@ test('Image automatically uses the selected live engine while preserved outputs 
   f.root.querySelector('form').dispatchEvent(new f.dom.window.Event('submit',{bubbles:true,cancelable:true}));await until(()=>f.calls.some(call=>call.url.endsWith('/image/generate')));
   const call=f.calls.find(call=>call.url.endsWith('/image/generate'));assert.equal(call.url,'/api/comfy/environments/current/image/generate');assert.equal(call.body.executionBinding.identity,'reinstalled');assert.equal(call.body.settings.prompt,'Keep this exact authoring');assert.equal(call.body.settings.generation.steps,12);
   assert.equal(JSON.parse(f.store.get('awiw.composer.image.v1')).jobEnvironments.historical,'env');
+  assert.equal(rows[0].defaultForNewWork,true);assert.equal(rows[1].defaultForNewWork,false);
 });
 
 test('Image retries live availability after an external start without manual refresh or losing typing focus',async t=>{
@@ -132,6 +322,59 @@ test('Image retries live availability after an external start without manual ref
   const field=f.root.querySelector('[data-ci-field=prompt]');field.focus();field.setSelectionRange(5,11);const checks=f.calls.filter(call=>call.url.endsWith('/environments')).length;
   await until(()=>f.calls.filter(call=>call.url.endsWith('/environments')).length>checks);await pause(60);
   assert.equal(f.root.querySelector('[data-ci-field=prompt]'),field);assert.equal(document.activeElement,field);assert.equal(field.selectionStart,5);assert.equal(field.value,'Continue typing this scene');assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('offline Image checks preserve the selected work tab, close icon, prompt node and focus without pulsing disabled tabs',async t=>{
+  const f=await fixture(t,{offline:true,pollMs:40,fetchOverride:async url=>{if(!url.endsWith('/image/catalog'))return null;await pause(5);return Response.json({error:{message:'ComfyUI is not running.'}},{status:409});}});
+  f.input('prompt','An unfinished scene that has not been manually saved');
+  const tabs=f.root.querySelector('.composer-work-tabs'),tab=tabs.querySelector('[role=tab]'),close=tabs.querySelector('[data-work-action=close]'),icon=close.querySelector('img'),prompt=f.root.querySelector('[data-ci-field=prompt]');
+  const changes=[];const observer=new f.dom.window.MutationObserver(records=>changes.push(...records));observer.observe(tabs,{subtree:true,childList:true,attributes:true,attributeFilter:['disabled'],attributeOldValue:true});t.after(()=>observer.disconnect());
+  tab.focus();tabs.scrollLeft=33;let checks=f.calls.filter(call=>call.url.endsWith('/image/catalog')).length;
+  await until(()=>f.calls.filter(call=>call.url.endsWith('/image/catalog')).length>=checks+3);await pause(15);
+  assert.equal(f.root.querySelector('.composer-work-tabs [role=tab]'),tab);assert.equal(tab.getAttribute('aria-selected'),'true');assert.equal(document.activeElement,tab);assert.equal(tabs.scrollLeft,33);
+  assert.equal(f.root.querySelector('.composer-work-tabs [data-work-action=close]'),close);assert.equal(close.querySelector('img'),icon);
+  prompt.focus();prompt.setSelectionRange(3,18);prompt.scrollTop=27;checks=f.calls.filter(call=>call.url.endsWith('/image/catalog')).length;
+  await until(()=>f.calls.filter(call=>call.url.endsWith('/image/catalog')).length>=checks+3);await pause(15);
+  assert.equal(f.root.querySelector('[data-ci-field=prompt]'),prompt);assert.equal(document.activeElement,prompt);assert.equal(prompt.selectionStart,3);assert.equal(prompt.selectionEnd,18);assert.equal(prompt.scrollTop,27);
+  assert.equal(prompt.value,'An unfinished scene that has not been manually saved');assert.equal(changes.length,0,'Read-only availability retries neither replace tabs nor toggle their disabled attributes');
+  const works=JSON.parse(f.store.get('awiw.composer.works.image.v1')).state;assert.equal(works.activeId,tab.dataset.workId);assert.equal(works.items.find(item=>item.id===works.activeId).snapshot.draft.prompt,prompt.value);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('switching Image work during a background history read keeps late results out of the newly selected draft',async t=>{
+  let hold=false,entered=false,release;const gate=new Promise(resolve=>{release=resolve;});
+  t.after(()=>release());
+  const late={promptId:'previous-work-result',status:'complete',createdAt:'2026-10-07T00:00:00Z',name:'Earlier work result',files:[]};
+  const f=await fixture(t,{pollMs:40,saved:{environmentId:'env',draft:{recipeId:recipe.id,modelName:'sdxl.safetensors',prompt:'First unfinished draft'}},fetchOverride:async url=>{
+    if(hold&&url.endsWith('/image/jobs')){entered=true;await gate;return Response.json({items:[late]});}
+    if(url.endsWith('/image/jobs/'+late.promptId))return Response.json({job:late});return null;
+  }});
+  const first=f.root.querySelector('[role=tab][aria-selected=true]').dataset.workId;
+  f.root.querySelector('[data-work-action=duplicate]').click();await until(()=>f.root.querySelectorAll('.composer-work-tab').length===2&&!f.root.querySelector('[data-work-action=duplicate]').disabled);
+  const second=f.root.querySelector('[role=tab][aria-selected=true]').dataset.workId;f.input('prompt','Second unfinished draft');
+  f.root.querySelector(`[data-work-action=activate][data-work-id="${first}"]`).click();await until(()=>f.root.querySelector('[data-ci-field=prompt]').value==='First unfinished draft'&&!f.root.querySelector('[data-work-action=duplicate]').disabled);
+  hold=true;await until(()=>entered);
+  const target=f.root.querySelector(`[data-work-action=activate][data-work-id="${second}"]`);assert.equal(target.disabled,false,'A background read permits switching idle authoring work');target.click();
+  await until(()=>target.getAttribute('aria-selected')==='true');hold=false;release();
+  await until(()=>!f.root.querySelector('[data-ci-action=refresh]').disabled&&!f.root.querySelector('[data-work-action=duplicate]').disabled);await pause(60);
+  const saved=JSON.parse(f.store.get('awiw.composer.image.v1')),works=JSON.parse(f.store.get('awiw.composer.works.image.v1')).state;
+  assert.equal(works.activeId,second);assert.equal(saved.draft.prompt,'Second unfinished draft');assert.equal(saved.selectedId,'');assert.deepEqual(saved.jobIds,[]);assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,'Second unfinished draft');assert.equal(f.root.textContent.includes(late.name),false);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('a retained Image edit source does not reload its failed catalog on every offline check and recovers when its engine starts',async t=>{
+  let ready=false;
+  const source={id:'retained-source',environmentId:'env',width:80,height:40,name:'Retained.png',url:'/api/comfy/environments/env/image/edit/sources/retained-source/file'};
+  const f=await fixture(t,{offline:true,pollMs:40,saved:{environmentId:'env',draft:{recipeId:recipe.id,modelName:'sdxl.safetensors',prompt:'Keep this authoring'},editor:{environmentId:'env',source,replacementPrompt:'Keep this editing instruction'}},fetchOverride:async(url,options)=>{
+    if(url.endsWith('/image/edit/catalog'))return ready?entryApi(url,options):Response.json({error:{message:'ComfyUI is not running.'}},{status:409});
+    if(url.endsWith('/image/catalog'))return ready?Response.json({recipes:[recipe],options:{samplers:['euler'],schedulers:['normal'],loras:[]}}):Response.json({error:{message:'ComfyUI is not running.'}},{status:409});
+    return entryApi(url,options);
+  }});
+  await until(()=>!f.root.querySelector('[data-work-action=new]').disabled);
+  const editReads=()=>f.calls.filter(call=>call.url.endsWith('/image/edit/catalog')).length,reads=editReads(),tab=f.root.querySelector('[role=tab][aria-selected=true]'),canvas=f.root.querySelector('[data-ie-canvas]'),changes=[];
+  const observer=new f.dom.window.MutationObserver(records=>changes.push(...records));observer.observe(f.root.querySelector('.composer-work-tabs'),{subtree:true,attributes:true,attributeFilter:['disabled']});t.after(()=>observer.disconnect());
+  const checks=f.calls.filter(call=>call.url.endsWith('/image/catalog')).length;await until(()=>f.calls.filter(call=>call.url.endsWith('/image/catalog')).length>=checks+3);await pause(15);
+  assert.equal(editReads(),reads);assert.equal(changes.length,0,'A failed hidden editor catalog does not pulse work locks');assert.equal(f.root.querySelector('[role=tab][aria-selected=true]'),tab);
+  ready=true;await until(()=>!f.root.querySelector('button[type=submit]').disabled);await until(()=>editReads()===reads+1);
+  const recoveredReads=editReads();await pause(110);assert.equal(editReads(),recoveredReads);assert.equal(f.root.querySelector('[data-ie-canvas]'),canvas);assert.equal(f.root.querySelector('[data-ie-field=replacementPrompt]').value,'Keep this editing instruction');assert.equal(JSON.parse(f.store.get('awiw.composer.image.v1')).editor.ai.source.id,source.id);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')||call.url.endsWith('/transfer')),false);
 });
 
 test('Image keeps active job cancellation on its original engine when the global generation target changes',async t=>{
@@ -359,15 +602,16 @@ test('generated image editor uses the actual output index and preserves the gene
 
 test('Gallery handoff opens one immutable source without changing the creation draft',async t=>{
   const f=await fixture(t,{fetchOverride:async url=>{
+    if(url==='/api/image-postprocessing/sources')return Response.json({source:{id:'gallery-copy',url:'/api/image-postprocessing/sources/gallery-copy/file',width:80,height:40,name:'Gallery source.png'}});
     if(url.endsWith('/image/edit/catalog'))return new Response(JSON.stringify({selection:{available:false},editing:{available:false}}));
     if(url.endsWith('/image/edit/sources'))return new Response(JSON.stringify({id:'gallery-copy',url:'/api/comfy/environments/env/image/edit/sources/gallery-copy/file',width:80,height:40,name:'Gallery source.png'}));
     return null;
   }});
   f.input('prompt','Keep creation text');assert.equal(f.client.openImage({assetId:'image_asset'}),true);
-  await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('Gallery source'));
-  assert.deepEqual(f.moves.at(-1),['composer','image']);assert.deepEqual(f.calls.find(c=>c.url.endsWith('/image/edit/sources')).body,{assetId:'image_asset'});
-  assert.equal(f.calls.filter(c=>c.url.endsWith('/image/edit/sources')).length,1);
-  f.root.querySelector('[data-ie-action=back]').click();assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,'Keep creation text');
+  await until(()=>f.root.querySelector('[data-ipp-source]').textContent.includes('Gallery source'));
+  assert.deepEqual(f.moves.at(-1),['composer','image']);assert.deepEqual(f.calls.find(c=>c.url==='/api/image-postprocessing/sources').body,{assetId:'image_asset'});
+  assert.equal(f.calls.filter(c=>c.url==='/api/image-postprocessing/sources').length,1);assert.equal(f.calls.some(c=>c.url.endsWith('/image/edit/sources')),false);
+  f.root.querySelector('[data-ipp-action=back]').click();assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,'Keep creation text');
   assert.equal(f.calls.filter(c=>c.url.endsWith('/generate')).length,0);
 });
 
@@ -375,8 +619,9 @@ const entryJson=(value,status=200)=>new Response(JSON.stringify(value),{status})
 function entryApi(url,options={}){
   const body=options.body?JSON.parse(options.body):{};
   if(url.endsWith('/image/edit/catalog'))return entryJson({selection:{available:false},editing:{available:true,preferredEngine:'native-inpaint',nativeInpaint:{available:true}}});
-  if(url.endsWith('/image/edit/sources')){const id=body.assetId||'local-file';return entryJson({id,url:`/api/comfy/environments/env/image/edit/sources/${id}/file`,width:80,height:40,name:body.name||id+'.png'});}
+  if(url.endsWith('/image/edit/sources')){const id=body.assetId||body.sourceId||'local-file';return entryJson({id,url:`/api/comfy/environments/env/image/edit/sources/${id}/file`,width:80,height:40,name:body.name||id+'.png'});}
   if(url.endsWith('/prompt-assist/status'))return entryJson({available:true,manualAvailable:true});
+  if(url.endsWith('/prompt-assist/prepare'))return entryJson({preparedId:'fixture-prepared',preparedAt:new Date().toISOString(),engine:body.engine,operation:body.operation,original:{replacementPrompt:body.replacementPrompt||'',scenePrompt:body.scenePrompt||''},prepared:{replacementPrompt:body.operation==='remove'?'':body.replacementPrompt||'',scenePrompt:body.scenePrompt||''},method:'default'});
   return null;
 }
 const mode=(f,value)=>f.root.querySelector(`[data-ci-mode=${value}]`).click();
@@ -394,10 +639,12 @@ test('fixed Create and Edit tabs expose source choices without generation or imp
   assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,'Keep my draft');
 });
 
-test('asset chooser opens the shared editor once and tab switches preserve selection and instructions',async t=>{
+test('asset chooser opens basic editing before an explicit AI handoff and tab switches preserve selection and instructions',async t=>{
   const f=await fixture(t,{fetchOverride:async(url,options)=>url.startsWith('/api/gallery/images?')?entryJson({total:1,items:[{id:'asset1',file:'teapot.png',mediaType:'image',availability:'available',format:'png',width:80,height:40}]}):entryApi(url,options)});
   f.input('prompt','Creation draft');mode(f,'edit');f.root.querySelector('[data-ies-action=assets]').click();await until(()=>f.root.querySelector('[data-ies-choose]'));f.root.querySelector('[data-ies-choose]').click();
-  await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('asset1'));
+  await until(()=>f.root.querySelector('[data-ipp-source]').textContent.includes('asset1')&&!f.root.querySelector('[data-image-edit-kind=ai]').disabled);
+  assert.deepEqual(f.calls.find(c=>c.url==='/api/image-postprocessing/sources').body,{assetId:'asset1'});
+  f.root.querySelector('[data-image-edit-kind=ai]').click();await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('asset1'));
   assert.equal(f.root.querySelector('.ies-dialog'),null);
   const canvas=f.root.querySelector('[data-ie-canvas]');
   for(const type of ['pointerdown','pointerup']){const event=new f.dom.window.MouseEvent(type,{clientX:90,clientY:60,button:0,bubbles:true,cancelable:true});Object.defineProperty(event,'pointerId',{value:1});canvas.dispatchEvent(event);}
@@ -406,7 +653,7 @@ test('asset chooser opens the shared editor once and tab switches preserve selec
   mode(f,'create');assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,'Creation draft');mode(f,'edit');
   assert.equal(f.root.querySelector('[data-ie-canvas]'),canvas);assert.equal(f.root.querySelector('[data-ie-field=replacementPrompt]').value,'A blue teapot');
   assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false);
-  assert.deepEqual(f.calls.find(c=>c.url.endsWith('/image/edit/sources')).body,{assetId:'asset1'});
+  assert.deepEqual(f.calls.find(c=>c.url.endsWith('/image/edit/sources')).body,{imageDataUrl:'data:image/png;base64,Zml4dHVyZS1waXhlbHM=',name:'asset1.png'});
   assert.equal(f.calls.filter(c=>c.url.endsWith('/image/edit/sources')).length,1);assert.equal(f.calls.filter(c=>c.url.endsWith('/generate')).length,0);
 });
 
@@ -416,9 +663,9 @@ test('local file import completes in the background if Create is selected and ne
   f.dom.window.FileReader=class{readAsDataURL(){reader=this;}abort(){this.onabort?.();}};
   const input=f.root.querySelector('[data-ies-file]');Object.defineProperty(input,'files',{value:[new f.dom.window.File(['image bytes'],'outside.png',{type:'image/png'})],configurable:true});input.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));
   assert.ok(reader);mode(f,'create');reader.result='data:image/png;base64,'+Buffer.from('image bytes').toString('base64');reader.onload();
-  await until(()=>f.calls.some(c=>c.url.endsWith('/image/edit/sources')));await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('outside.png'));
+  await until(()=>f.calls.some(c=>c.url==='/api/image-postprocessing/sources'));await until(()=>f.root.querySelector('[data-ipp-source]').textContent.includes('outside.png'));
   assert.equal(f.root.querySelector('[data-ci-mode=create]').getAttribute('aria-selected'),'true');
-  assert.deepEqual(f.calls.find(c=>c.url.endsWith('/image/edit/sources')).body,{imageDataUrl:reader.result,name:'outside.png'});
+  assert.deepEqual(f.calls.find(c=>c.url==='/api/image-postprocessing/sources').body,{dataUrl:reader.result,name:'outside.png'});
   mode(f,'edit');assert.equal(f.root.querySelector('[data-ci-editor]').hidden,false);assert.equal(f.calls.some(c=>c.url.endsWith('/generate')),false);
 });
 
@@ -427,10 +674,10 @@ test('a new asset entry invalidates a slower file read so its late result cannot
   const f=await fixture(t,{fetchOverride:entryApi});mode(f,'edit');
   f.dom.window.FileReader=class{readAsDataURL(){reader=this;}abort(){}};
   const input=f.root.querySelector('[data-ies-file]');Object.defineProperty(input,'files',{value:[new f.dom.window.File(['slow'],'slow.png',{type:'image/png'})],configurable:true});input.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));
-  assert.ok(reader);mode(f,'create');f.client.openImage({assetId:'newer'});await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('newer'));
+  assert.ok(reader);mode(f,'create');f.client.openImage({assetId:'newer'});await until(()=>f.root.querySelector('[data-ipp-source]').textContent.includes('newer'));
   reader.result='data:image/png;base64,'+Buffer.from('slow').toString('base64');reader.onload();await pause(10);
-  assert.equal(f.root.querySelector('[data-ie-source-name]').textContent.includes('newer'),true);
-  assert.deepEqual(f.calls.filter(c=>c.url.endsWith('/image/edit/sources')).map(c=>c.body),[{assetId:'newer'}]);
+  assert.equal(f.root.querySelector('[data-ipp-source]').textContent.includes('newer'),true);
+  assert.deepEqual(f.calls.filter(c=>c.url==='/api/image-postprocessing/sources').map(c=>c.body),[{assetId:'newer'}]);
 });
 
 test('source replacement stays locked while an edit job is pending or running across tab switches',async t=>{
@@ -441,10 +688,11 @@ test('source replacement stays locked while an edit job is pending or running ac
     if(url.endsWith('/image/edit/jobs/edit1'))return entryJson({promptId:'edit1',status:'running'});
     return entryApi(url,options);
   }});
-  f.client.openImage({assetId:'active'});await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('active'));
+  f.client.openImage({sourceId:'active'});await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('active'));
   f.root.querySelector('[data-ie-action=operation][data-value=remove]').click();
   const canvas=f.root.querySelector('[data-ie-canvas]');
   for(const type of ['pointerdown','pointerup']){const event=new f.dom.window.MouseEvent(type,{clientX:90,clientY:60,button:0,bubbles:true,cancelable:true});Object.defineProperty(event,'pointerId',{value:1});canvas.dispatchEvent(event);}
+  assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false,f.root.querySelector('[data-ie-blocker]').textContent);
   f.root.querySelector('[data-ie-action=generate]').click();await until(()=>release);
   assert.equal(f.root.querySelector('[data-ci-action=change-image]').disabled,true);assert.equal(f.client.openImage({assetId:'blocked'}),false);
   mode(f,'create');mode(f,'edit');assert.equal(f.root.querySelector('[data-ie-canvas]'),canvas);
@@ -454,31 +702,33 @@ test('source replacement stays locked while an edit job is pending or running ac
 });
 
 test('changing a dirty edit requires confirmation and cancel keeps its canvas and instructions',async t=>{
-  const f=await fixture(t,{fetchOverride:entryApi});f.client.openImage({assetId:'first'});await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('first'));
+  const f=await fixture(t,{fetchOverride:entryApi});f.client.openImage({sourceId:'first'});await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('first'));
   const canvas=f.root.querySelector('[data-ie-canvas]'),field=f.root.querySelector('[data-ie-field=replacementPrompt]');field.value='Keep this request';field.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));
-  f.client.openImage({assetId:'second',name:'Second image'});await until(()=>f.root.querySelector('[data-ci-source-confirm]').open);f.click('cancel-source');await pause(5);
+  f.client.openImage({sourceId:'second',name:'Second image'});await until(()=>f.root.querySelector('[data-ci-source-confirm]').open);f.click('cancel-source');await pause(5);
   assert.equal(f.root.querySelector('[data-ie-canvas]'),canvas);assert.equal(f.root.querySelector('[data-ie-field=replacementPrompt]').value,'Keep this request');
   assert.equal(f.calls.filter(c=>c.url.endsWith('/image/edit/sources')).length,1);assert.equal(f.root.querySelector('[data-ci-editor]').hidden,false);
-  f.client.openImage({assetId:'second',name:'Second image'});await until(()=>f.root.querySelector('[data-ci-source-confirm]').open);f.click('confirm-source');await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('second'));
+  f.client.openImage({sourceId:'second',name:'Second image'});await until(()=>f.root.querySelector('[data-ci-source-confirm]').open);f.click('confirm-source');await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('second'));
   assert.equal(f.root.querySelector('[data-ie-field=replacementPrompt]').value,'');assert.equal(f.calls.filter(c=>c.url.endsWith('/image/edit/sources')).length,2);
 });
 
 test('an interrupted source import resumes after remount and ignores its stale response',async t=>{
   let release;
   const f=await fixture(t,{fetchOverride:async(url,options)=>url.endsWith('/image/edit/sources')&&!release?new Promise(resolve=>release=resolve):entryApi(url,options)});
-  f.client.openImage({assetId:'pending'});await until(()=>release);const first=f.calls.find(c=>c.url.endsWith('/image/edit/sources'));
+  f.client.openImage({sourceId:'pending'});await until(()=>release);const first=f.calls.find(c=>c.url.endsWith('/image/edit/sources'));
   f.client.unmount();f.client.mount(f.root);await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('pending'));
   assert.equal(first.signal.aborted,true);assert.equal(f.calls.filter(c=>c.url.endsWith('/image/edit/sources')).length,2);
   release(entryJson({id:'stale',url:'/api/comfy/environments/env/image/edit/sources/stale/file',width:80,height:40,name:'STALE.png'}));await pause(10);
   assert.equal(f.root.querySelector('[data-ie-source-name]').textContent.includes('STALE'),false);assert.equal(f.root.querySelector('[data-ci-action=change-image]').disabled,false);
 });
 
-test('an asset handoff without a registered environment waits for setup instead of importing to an empty ID',async t=>{
+test('an asset handoff uses basic editing without a registered environment and keeps AI generation unavailable',async t=>{
   const f=await fixture(t,{fetchOverride:entryApi});f.setEnvironments([]);f.click('refresh');await until(()=>JSON.parse(f.store.get('awiw.composer.image.v1')).environmentId===''&&!f.root.querySelector('[data-ci-action=refresh]').disabled);
-  assert.equal(f.client.openImage({assetId:'waiting'}),true);mode(f,'edit');await pause(5);
-  assert.equal(f.root.querySelector('[data-ies-action=file]').disabled,true);assert.equal(f.calls.some(c=>c.url.endsWith('/image/edit/sources')),false);
-  f.setEnvironments([{id:'env',name:'Test Comfy',root:'C:/ComfyUI'}]);f.click('refresh');await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('waiting'));
-  assert.deepEqual(f.calls.find(c=>c.url.endsWith('/image/edit/sources')).body,{assetId:'waiting'});assert.equal(f.calls.some(c=>c.url.includes('/environments//')),false);
+  assert.equal(f.client.openImage({assetId:'waiting'}),true);mode(f,'edit');await until(()=>f.root.querySelector('[data-ipp-source]').textContent.includes('waiting')&&!f.root.querySelector('[data-ci-action=change-image]').disabled);
+  assert.equal(f.calls.some(c=>c.url.endsWith('/image/edit/sources')),false);assert.equal(f.root.querySelector('[data-ci-action=change-image]').disabled,false);
+  f.root.querySelector('[data-image-edit-kind=ai]').click();await until(()=>!f.root.querySelector('[data-image-edit-kind-error]').hidden);assert.equal(f.root.querySelector('[data-image-basic]').hidden,false);
+  f.setEnvironments([{id:'env',name:'Test Comfy',root:'C:/ComfyUI'}]);f.click('refresh');await until(()=>!f.root.querySelector('[data-ci-action=refresh]').disabled);
+  f.root.querySelector('[data-image-edit-kind=ai]').click();await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('waiting'));
+  assert.deepEqual(f.calls.find(c=>c.url==='/api/image-postprocessing/sources').body,{assetId:'waiting'});assert.equal(f.calls.some(c=>c.url.includes('/environments//')),false);
 });
 
 test('progress polling preserves the visible output, action buttons and pointer target',async t=>{
@@ -514,6 +764,58 @@ test('offline Image keeps authoring available and offers one dock Launcher witho
   assert.equal(f.root.querySelector('button[type=submit]').disabled,true);assert.equal(pane.querySelectorAll('[data-ci-action=launcher]').length,1);assert.ok(dock.querySelector('[data-ci-action=launcher]'));
   f.input('prompt','Keep authoring while offline');assert.equal(JSON.parse(f.store.get('awiw.composer.image.v1')).draft.prompt,'Keep authoring while offline');
   f.click('launcher');assert.deepEqual(f.moves.at(-1),['comfy','launcher']);assert.equal(f.calls.some(c=>c.url.endsWith('/runtime/start')||c.url.endsWith('/generate')),false);
+});
+test('offline availability retries keep one settled status visible until ComfyUI actually reconnects',async t=>{
+  let ready=false,hold=false,release;
+  const failure=()=>Response.json({error:{message:'ComfyUI is not running.'}},{status:409});
+  const f=await fixture(t,{offline:true,pollMs:40,fetchOverride:async url=>{
+    if(!url.endsWith('/image/catalog'))return null;
+    if(hold)return new Promise(resolve=>{release=resolve;});
+    return ready?Response.json({recipes:[recipe],options:{samplers:['euler'],schedulers:['normal'],loras:[]}}):failure();
+  }});
+  const dock=f.root.querySelector('[data-ci-execution]'),copy=dock.querySelector('.composer-execution-copy'),launcher=dock.querySelector('[data-ci-action=launcher]');
+  assert.equal(dock.dataset.state,'disconnected');assert.equal(dock.dataset.active,'false');
+  assert.equal(copy.querySelector('[data-composer-detail]').textContent,'ComfyUI is not running.');
+  assert.ok(copy.querySelector('[data-ci-form-error]'));assert.equal(dock.querySelector('.composer-execution-actions [data-ci-form-error]'),null);
+  assert.equal(dock.querySelector('[data-ci-form-error]').textContent,'');
+  const changes=[];const observer=new f.dom.window.MutationObserver(records=>changes.push(...records));
+  for(const selector of ['[data-composer-title]','[data-composer-detail]','[data-ci-form-error]'])observer.observe(copy.querySelector(selector),{childList:true,characterData:true,subtree:true});
+  t.after(()=>observer.disconnect());
+  f.input('prompt','Keep writing while availability is checked');
+  let field=f.root.querySelector('[data-ci-field=prompt]');field.focus();field.setSelectionRange(5,12);
+  hold=true;await until(()=>release);
+  assert.equal(dock.dataset.state,'disconnected');assert.equal(dock.querySelector('[data-composer-detail]').textContent,'ComfyUI is not running.');
+  assert.equal(dock.querySelector('[data-ci-action=launcher]'),launcher);assert.equal(f.root.querySelector('button[type=submit]').disabled,true);
+  const attempts=f.calls.filter(call=>call.url.endsWith('/image/catalog')).length;
+  hold=false;release(failure());await until(()=>f.calls.filter(call=>call.url.endsWith('/image/catalog')).length>=attempts+2);await pause(10);
+  assert.equal(changes.length,0,'Repeated stopped-engine checks must not clear and reinsert visible status text.');
+  assert.equal(f.root.querySelector('[data-ci-execution]'),dock);assert.equal(dock.querySelector('[data-ci-action=launcher]'),launcher);
+  observer.disconnect();ready=true;await until(()=>!f.root.querySelector('button[type=submit]').disabled);
+  assert.equal(dock.dataset.state,'ready');assert.equal(dock.querySelector('[data-ci-action=launcher]'),null);
+  field=f.root.querySelector('[data-ci-field=prompt]');assert.equal(field.value,'Keep writing while availability is checked');
+  assert.equal(document.activeElement,field);assert.equal(field.selectionStart,5);assert.equal(field.selectionEnd,12);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/runtime/start')||call.url.endsWith('/generate')),false);
+});
+test('a background environment-list outage stays visible with the status and clears after the next successful check',async t=>{
+  let outage=false;
+  const f=await fixture(t,{pollMs:40,fetchOverride:async url=>outage&&url.endsWith('/environments')?Response.json({error:{message:'The local engine registry could not be reached.'}},{status:503}):null});
+  const dock=f.root.querySelector('[data-ci-execution]');outage=true;
+  await until(()=>dock.querySelector('[data-ci-form-error]').textContent.includes('registry could not be reached'));
+  assert.equal(dock.dataset.state,'failed');assert.ok(dock.querySelector('.composer-execution-copy [data-ci-form-error]'));
+  outage=false;await until(()=>dock.dataset.state==='ready');
+  assert.equal(dock.querySelector('[data-ci-form-error]').textContent,'');assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+test('unavailable catalog feedback remains visible beside a retained active generation and its cancel action',async t=>{
+  const job={promptId:'retained-running',status:'running',name:'Retained generation',createdAt:new Date().toISOString(),files:[]};
+  const f=await fixture(t,{offline:true,saved:{environmentId:'env',jobIds:[job.promptId],selectedId:job.promptId,draft:{recipeId:recipe.id,modelName:'sdxl.safetensors',prompt:'Next image'}},fetchOverride:async url=>{
+    if(url.endsWith('/image/jobs'))return Response.json({items:[job]});
+    if(url.endsWith('/image/jobs/'+job.promptId))return Response.json({job});
+    return null;
+  }});
+  const dock=f.root.querySelector('[data-ci-execution]');
+  assert.equal(dock.dataset.state,'running');assert.equal(dock.querySelector('.composer-execution-copy [data-ci-form-error]').textContent,'ComfyUI is not running.');
+  assert.equal(dock.querySelector('[data-ci-action=stop]').hidden,false);assert.equal(dock.querySelector('[data-ci-action=stop]').dataset.value,job.promptId);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')||call.url.endsWith('/cancel')),false);
 });
 test('Prompt handoff stores positive and negative without running and safely restores known fields',async t=>{
   const f=await fixture(t);f.client.openPrompt({text:'A new reference',negativePrompt:'blur'});const stored=JSON.parse(f.store.get('awiw.composer.image.v1')).draft;assert.equal(stored.prompt,'A new reference');assert.equal(stored.negativePrompt,'blur');assert.deepEqual(f.moves.at(-1),['composer','image']);assert.ok(!f.calls.some(c=>c.url.endsWith('/generate')));
@@ -971,17 +1273,20 @@ test('output folder browsing preserves canceled selections, supports the output 
   assert.match(f.root.querySelector('[data-ci-output-path]').textContent,/D:\/Output\/AWIW\/sdxl-checkpoint\/YYYY-MM-DD/);
 });
 
-test('Image keeps 0, 1, 4 and 24 LoRAs directly below the model in one authoring region',async t=>{
+test('Image studio keeps 0, 1, 4 and 24 LoRAs with model ingredients while direction retains the same native form',async t=>{
   for(const count of [0,1,4,24])await t.test(`${count} LoRAs`,async sub=>{
     const loras=Array.from({length:count},(_,index)=>({name:`lora-${index}.safetensors`,strengthModel:1,strengthClip:1}));
     const f=await fixture(sub,{saved:{environmentId:'env',draft:{recipeId:recipe.id,prompt:'A portrait with a clear subject',loras},loraOpened:true,collapsedColumns:{loras:true}},fetchOverride:async url=>url.startsWith('/api/models?')?Response.json({items:[],total:0}):null});
     assert.equal(f.root.querySelectorAll('[data-ci-column]').length,2);assert.equal(f.root.querySelector('.ci-columns').querySelectorAll('.composer-region-divider').length,1);assert.equal(f.root.querySelectorAll('[data-ci-resize]').length,1);assert.equal(f.root.querySelector('[data-ci-column=loras]'),null);
-    const authoring=f.root.querySelector('.ci-settings-authoring'),slot=f.root.querySelector('[data-ci-loras]');
-    assert.equal(authoring.children[0].classList.contains('ci-model'),true);assert.equal(authoring.children[1],slot);assert.equal(authoring.children[2].classList.contains('ci-prompts'),true);
+    const ingredients=f.root.querySelector('.studio-ingredients'),direction=f.root.querySelector('.studio-authoring'),slot=f.root.querySelector('[data-ci-loras]'),form=f.root.querySelector('.ci-form');
+    assert.equal(ingredients.querySelector('.ci-model').nextElementSibling,slot);assert.equal(slot.parentElement,ingredients);assert.equal(direction.querySelector('.ci-prompts').parentElement,direction);
+    assert.equal(ingredients.closest('fieldset'),direction.closest('fieldset'));assert.equal(f.root.querySelector('[data-ci-field=prompt]').form,form);assert.equal(f.root.querySelector('[data-ci-field=width]').form,form);
     assert.equal(slot.querySelectorAll('.ci-lora').length,count);assert.match(slot.querySelector('.ci-count').textContent,new RegExp(String(count)));assert.equal(slot.querySelector('.ci-loras').classList.contains('is-empty'),count===0);
     for(const input of slot.querySelectorAll('input'))assert.equal(input.form,f.root.querySelector('.ci-form'));
     const add=slot.querySelector('[data-ci-action=add-lora]');assert.equal(add.getAttribute('aria-label'),'Add LoRA');assert.equal(add.querySelector('img').getAttribute('src'),'/public/icons/plus.svg');assert.equal(add.classList.contains('composer-icon-button'),true);
     assert.equal(slot.querySelector('.composer-region-rail'),null);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+    const fieldset=ingredients.closest('fieldset');fieldset.disabled=true;
+    for(const control of form.querySelectorAll('input,select,textarea,button'))assert.equal(control.matches(':disabled'),true);
   });
 });
 
@@ -1076,22 +1381,22 @@ test('named Image work tabs migrate the legacy draft and recover independent cre
   for(const [action,glyph] of [['change-image','image'],['resume-edit','move-right']]){const control=f.root.querySelector(`[data-ci-action="${action}"]`);assert.equal(control.parentElement.className,'composer-workbar-tools');assert.ok(control.classList.contains('composer-control-bare'));assert.equal(control.querySelector('img').getAttribute('src'),`/public/icons/${glyph}.svg`);}
   assert.deepEqual(works().items[0].snapshot.draft,restoreImageDraft(original));
   await workAction('rename');const rename=f.root.querySelector('[data-work-rename]');rename.querySelector('input').value='Portrait study';rename.querySelector('form').dispatchEvent(new f.dom.window.Event('submit',{bubbles:true,cancelable:true}));await until(()=>works().items[0].title==='Portrait study');
-  f.client.openImage({assetId:'first-source'});await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('first-source'));editInput('A blue jacket');paint(35);
-  const firstSnapshot=JSON.parse(f.store.get('awiw.composer.image.v1')).editor,firstMask=f.canvas.snapshots.get(firstSnapshot.maskDataUrl).pixels;
+  f.client.openImage({sourceId:'first-source'});await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('first-source'));editInput('A blue jacket');paint(35);
+  const firstSnapshot=JSON.parse(f.store.get('awiw.composer.image.v1')).editor.ai,firstMask=f.canvas.snapshots.get(firstSnapshot.maskDataUrl).pixels;
   await workAction('new');await until(()=>works().activeId!==firstId&&!f.root.querySelector('[data-work-action=new]').disabled);
   const secondId=works().activeId;assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,'');mode(f,'edit');assert.equal(f.root.querySelector('[data-ci-edit-landing]').hidden,false);
   mode(f,'create');f.input('prompt','Second landscape');f.input('negativePrompt','fog');f.input('generation.steps',31);f.input('output.format','jpeg');f.input('output.quality',79);
-  f.client.openImage({assetId:'second-source'});await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('second-source'));editInput('A copper teapot');paint(145);
-  const secondSnapshot=JSON.parse(f.store.get('awiw.composer.image.v1')).editor,secondMask=f.canvas.snapshots.get(secondSnapshot.maskDataUrl).pixels;
+  f.client.openImage({sourceId:'second-source'});await until(()=>f.root.querySelector('[data-ie-source-name]').textContent.includes('second-source'));editInput('A copper teapot');paint(145);
+  const secondSnapshot=JSON.parse(f.store.get('awiw.composer.image.v1')).editor.ai,secondMask=f.canvas.snapshots.get(secondSnapshot.maskDataUrl).pixels;
   assert.notDeepEqual(secondMask,firstMask);
   await workAction('activate',firstId);await until(()=>works().activeId===firstId&&!f.root.querySelector('[data-work-action=new]').disabled);
   assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,'First portrait');assert.equal(f.root.querySelector('[data-ie-field=replacementPrompt]').value,'A blue jacket');assert.ok(f.root.querySelector('[data-ie-image]').src.includes('first-source'));
-  assert.deepEqual(JSON.parse(f.store.get('awiw.composer.image.v1')).draft,restoreImageDraft(original));assert.deepEqual(f.canvas.snapshots.get(JSON.parse(f.store.get('awiw.composer.image.v1')).editor.maskDataUrl).pixels,firstMask);
+  assert.deepEqual(JSON.parse(f.store.get('awiw.composer.image.v1')).draft,restoreImageDraft(original));assert.deepEqual(f.canvas.snapshots.get(JSON.parse(f.store.get('awiw.composer.image.v1')).editor.ai.maskDataUrl).pixels,firstMask);
   const imports=f.calls.filter(call=>call.url.endsWith('/sources')).length;
   f.reload();await until(()=>!f.root.querySelector('[data-work-action=new]').disabled&&f.root.querySelector('[data-ie-field=replacementPrompt]')?.value==='A blue jacket');
-  assert.equal(f.root.querySelector('.composer-work-tab.is-active').textContent,'Portrait study');assert.equal(f.root.querySelector('[data-ci-mode=edit]').getAttribute('aria-selected'),'true');assert.deepEqual(f.canvas.snapshots.get(JSON.parse(f.store.get('awiw.composer.image.v1')).editor.maskDataUrl).pixels,firstMask);
+  assert.equal(f.root.querySelector('.composer-work-tab.is-active').textContent,'Portrait study');assert.equal(f.root.querySelector('[data-ci-mode=edit]').getAttribute('aria-selected'),'true');assert.deepEqual(f.canvas.snapshots.get(JSON.parse(f.store.get('awiw.composer.image.v1')).editor.ai.maskDataUrl).pixels,firstMask);
   await workAction('activate',secondId);await until(()=>works().activeId===secondId&&!f.root.querySelector('[data-work-action=new]').disabled);
-  assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,'Second landscape');assert.equal(f.root.querySelector('[data-ci-field="generation.steps"]').valueAsNumber,31);assert.equal(f.root.querySelector('[data-ci-field="output.quality"]').valueAsNumber,79);assert.equal(f.root.querySelector('[data-ie-field=replacementPrompt]').value,'A copper teapot');assert.deepEqual(f.canvas.snapshots.get(JSON.parse(f.store.get('awiw.composer.image.v1')).editor.maskDataUrl).pixels,secondMask);
+  assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,'Second landscape');assert.equal(f.root.querySelector('[data-ci-field="generation.steps"]').valueAsNumber,31);assert.equal(f.root.querySelector('[data-ci-field="output.quality"]').valueAsNumber,79);assert.equal(f.root.querySelector('[data-ie-field=replacementPrompt]').value,'A copper teapot');assert.deepEqual(f.canvas.snapshots.get(JSON.parse(f.store.get('awiw.composer.image.v1')).editor.ai.maskDataUrl).pixels,secondMask);
   assert.equal(f.calls.filter(call=>call.url.endsWith('/sources')).length,imports);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')||call.url.endsWith('/segment')),false);
   assert.ok(f.root.querySelector('[data-ci-editor] [data-work-action=save]'));assert.equal(f.root.querySelector('[data-composer-workbar] [data-work-action=save]'),null);
 });
@@ -1101,7 +1406,7 @@ test('Image work switching stays blocked during source loading and Save reports 
   const f=await fixture(t,{fetchOverride:async(url,options)=>url.endsWith('/image/edit/sources')?new Promise(resolve=>release=resolve):entryApi(url,options)});
   await until(()=>!f.root.querySelector('[data-work-action=new]').disabled);
   f.input('prompt','Keep this in memory');const before=JSON.parse(f.store.get('awiw.composer.works.image.v1')).state.activeId;
-  f.client.openImage({assetId:'loading-source'});await until(()=>release);
+  f.client.openImage({sourceId:'loading-source'});await until(()=>release);
   assert.equal(f.root.querySelector('[data-work-action=new]').disabled,true);assert.equal(JSON.parse(f.store.get('awiw.composer.works.image.v1')).state.activeId,before);
   release(entryJson({id:'loaded-source',url:'/api/comfy/environments/env/image/edit/sources/loaded-source/file',width:80,height:40,name:'Loaded.png'}));await until(()=>!f.root.querySelector('[data-work-action=new]').disabled);
   assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,'Keep this in memory');assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
@@ -1156,7 +1461,7 @@ test('Image Create and Edit starts each create one work and closing the last tab
   const secondId=works().activeId;assert.notEqual(secondId,firstId);assert.equal(works().items.length,2);
   assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,'');assert.equal(f.root.querySelector('[data-ci-field=negativePrompt]').value,'');assert.equal(f.root.querySelector('[data-ci-edit-pane]').hidden,false);assert.equal(f.root.querySelector('[data-ci-edit-landing]').hidden,false);
   assert.equal(f.root.querySelector('[data-ies-action=assets]').disabled,false);assert.equal(f.root.querySelector('[data-ies-action=file]').disabled,false);
-  f.client.openImage({assetId:'closed-editor-source'});await until(()=>f.root.querySelector('[data-ie-source-name]')?.textContent.includes('closed-editor-source')&&!f.root.querySelector('[data-work-action=new]').disabled);
+  f.client.openImage({sourceId:'closed-editor-source'});await until(()=>f.root.querySelector('[data-ie-source-name]')?.textContent.includes('closed-editor-source')&&!f.root.querySelector('[data-work-action=new]').disabled);
   f.root.querySelector('[data-work-action=close]').click();await until(()=>!f.root.querySelector('[data-ci-action=start-create]').disabled);
   const sourceCalls=f.calls.filter(call=>call.url.endsWith('/sources')).length;f.reload();await until(()=>!f.root.querySelector('[data-ci-action=start-create]').disabled);
   assert.deepEqual(works().openIds,[]);assert.equal(works().items.length,2);assert.equal(f.root.querySelector('[data-ci-edit-pane]').hidden,true);assert.equal(f.calls.filter(call=>call.url.endsWith('/sources')).length,sourceCalls);
@@ -1180,9 +1485,54 @@ test('an Image asset arriving after every work closes creates one edit work and 
   const f=await fixture(t,{empty:true,fetchOverride:entryApi}),works=()=>JSON.parse(f.store.get('awiw.composer.works.image.v1')).state;
   await until(()=>!f.root.querySelector('[data-ci-action=start-edit]').disabled);
   assert.equal(f.client.openImage({assetId:'new-image-asset'}),true);
-  await until(()=>works().openIds.length===1&&f.root.querySelector('[data-ie-source-name]')?.textContent.includes('new-image-asset')&&!f.root.querySelector('[data-work-action=new]').disabled);
+  await until(()=>works().openIds.length===1&&f.root.querySelector('[data-ipp-source]')?.textContent.includes('new-image-asset')&&!f.root.querySelector('[data-work-action=new]').disabled);
   assert.equal(works().items.length,1);assert.equal(f.root.querySelector('[data-ci-edit-pane]').hidden,false);assert.equal(f.root.querySelector('[data-ci-start]').hidden,true);
-  assert.deepEqual(f.calls.filter(call=>call.url.endsWith('/image/edit/sources')).map(call=>call.body),[{assetId:'new-image-asset'}]);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+  assert.deepEqual(f.calls.filter(call=>call.url==='/api/image-postprocessing/sources').map(call=>call.body),[{assetId:'new-image-asset'}]);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+test('Open saved Image editing shows its canvas before restoring crop, color and LUT without waiting for connection polling',async t=>{
+  const f=await fixture(t,{empty:true,fetchOverride:async(url,options)=>url==='/api/image-postprocessing/luts'?Response.json({items:[{id:'restore-look',name:'Saved look.cube'}]}):entryApi(url,options)});
+  const works=()=>JSON.parse(f.store.get('awiw.composer.works.image.v1')).state;
+  await until(()=>!f.root.querySelector('[data-ci-action=start-edit]').disabled);
+  f.client.openImage({assetId:'saved-crop-original'});
+  await until(()=>f.root.querySelector('[data-ipp-source]')?.textContent.includes('saved-crop-original')&&!f.root.querySelector('[data-work-action=new]').disabled);
+  const firstId=works().activeId,crop={x:32,y:24,width:192,height:144,ratio:null};
+  f.basicVendors.at(-1).modify({adjustments:{crop},finetunes:['brightness','contrast'],finetunesProps:{brightness:.12,contrast:.08}});
+  const lut=f.root.querySelector('[data-ipp-lut]');lut.value='restore-look';lut.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));
+  const strength=f.root.querySelector('[data-ipp-strength]');strength.value='60';strength.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));
+  f.root.querySelector('[data-ci-editor] [data-work-action=save]').click();
+  await until(()=>works().items.find(item=>item.id===firstId).saveKind==='manual');
+  const before=structuredClone(works().items.find(item=>item.id===firstId).snapshot.editor.basic);
+  f.root.querySelector('[data-work-action=new]').click();
+  await until(()=>works().activeId!==firstId&&!f.root.querySelector('[data-work-action=new]').disabled);
+  assert.equal(f.root.querySelector('[data-ci-edit-pane]').hidden,true);
+  f.root.querySelector('[data-work-action=open]').click();
+  f.root.querySelector(`[data-work-action=choose][data-work-id="${firstId}"]`).click();
+  await until(()=>works().activeId===firstId&&!f.root.querySelector('[data-work-action=new]').disabled);
+  assert.equal(f.root.querySelector('[data-ci-edit-pane]').hidden,false);
+  assert.equal(f.root.querySelector('[data-ci-editor]').hidden,false);
+  assert.equal(f.root.querySelector('[data-ipp-action=save]').disabled,false);
+  const restored=f.basicVendors.at(-1).state;
+  assert.deepEqual(restored.adjustments.crop,crop);
+  assert.deepEqual(restored.finetunesProps,before.designState.finetunesProps);
+  assert.deepEqual(restored.finetunes,before.designState.finetunes);
+  assert.equal(f.root.querySelector('[data-ipp-lut]').value,'restore-look');
+  assert.equal(f.root.querySelector('[data-ipp-strength]').value,'60');
+  assert.equal(works().items.find(item=>item.id===firstId).snapshot.editor.basic.source.id,before.source.id);
+  assert.equal(f.calls.some(call=>call.url==='/api/image-postprocessing/save'),false,'Opening a saved work never bakes its edits into a new source.');
+});
+
+test('an Assets image handoff survives route mounting with an existing selected work and preserves its authoring',async t=>{
+  const f=await fixture(t,{fetchOverride:entryApi});
+  f.input('prompt','Keep the existing creation draft');
+  f.client.unmount();
+  assert.equal(f.client.openImage({assetId:'existing-work-gallery-image',name:'Selected image.png'}),true);
+  f.client.mount(f.root);
+  await until(()=>f.root.querySelector('[data-ipp-source]')?.textContent.includes('existing-work-gallery-image')&&!f.root.querySelector('[data-work-action=new]').disabled);
+  assert.equal(f.root.querySelector('[data-ci-edit-pane]').hidden,false);
+  assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,'Keep the existing creation draft');
+  assert.deepEqual(f.calls.filter(call=>call.url==='/api/image-postprocessing/sources').map(call=>call.body),[{assetId:'existing-work-gallery-image'}]);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
 });
 
 test('an Assets image handoff creates fresh editing after the last tab closes and the composer route unmounts',async t=>{
@@ -1194,11 +1544,11 @@ test('an Assets image handoff creates fresh editing after the last tab closes an
   assert.equal(f.client.openImage({assetId:'selected-gallery-image',name:'Selected.png'}),true);
   assert.deepEqual(f.moves.at(-1),['composer','image']);
   f.client.mount(f.root);
-  await until(()=>works().openIds.length===1&&f.root.querySelector('[data-ie-source-name]')?.textContent.includes('selected-gallery-image')&&!f.root.querySelector('[data-work-action=new]').disabled);
+  await until(()=>works().openIds.length===1&&f.root.querySelector('[data-ipp-source]')?.textContent.includes('selected-gallery-image')&&!f.root.querySelector('[data-work-action=new]').disabled);
   assert.notEqual(works().activeId,previousId);assert.equal(works().items.length,2);
   assert.equal(works().items.find(item=>item.id===previousId).snapshot.draft.prompt,'Keep the closed draft');
   assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,'');assert.equal(f.root.querySelector('[data-ci-edit-pane]').hidden,false);
-  assert.deepEqual(f.calls.filter(call=>call.url.endsWith('/image/edit/sources')).map(call=>call.body),[{assetId:'selected-gallery-image'}]);
+  assert.deepEqual(f.calls.filter(call=>call.url==='/api/image-postprocessing/sources').map(call=>call.body),[{assetId:'selected-gallery-image'}]);
   assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
 });
 
@@ -1250,4 +1600,27 @@ test('Image model settings use localized slot labels and missing manual selectio
   const bundle={...recipe,id:'localized-family',name:'SDXL localized fixture',modelSelection:false,modelFields:{modelName:{kind:'diffusion_model',type:'diffusion',label:'English diffusion label',choices:['preset-model.safetensors'],selected:'preset-model.safetensors'},clipName1:{kind:'text_encoder',type:'qwen_image',label:'English encoder label',choices:['preset-encoder.safetensors'],selected:'preset-encoder.safetensors'},vaeName:{kind:'vae',type:'external',choices:['preset-vae.safetensors'],selected:'preset-vae.safetensors'}}};
   const f=await fixture(t,{saved:{environmentId:'env',draft:{recipeId:bundle.id,prompt:'Preserved model',modelName:'removed-custom.safetensors',clipName1:'preset-encoder.safetensors',vaeName:'preset-vae.safetensors'}},fetchOverride:async url=>url.endsWith('/catalog')?Response.json({recipes:[bundle],options:{samplers:['euler'],schedulers:['normal']}}):null});await until(()=>!f.root.querySelector('[data-ci-action=refresh]').disabled);f.click('model-settings');
   assert.equal(f.root.querySelector('[data-ci-field=modelName]').value,'removed-custom.safetensors');assert.equal(f.root.querySelector('[data-ci-field=modelName] option:checked').disabled,true);assert.match(f.root.querySelector('[data-ci-model-settings]').textContent,/확산 모델/);assert.match(f.root.querySelector('[data-ci-model-settings]').textContent,/텍스트 인코더 1/);assert.doesNotMatch(f.root.querySelector('[data-ci-model-settings]').textContent,/English encoder label/);assert.equal(JSON.parse(f.store.get('awiw.composer.image.v1')).draft.modelName,'removed-custom.safetensors');assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+
+test('Image renders Korean recipe and processing blockers while preserving typed prompts', async t => {
+  let blocked=false;
+  const f=await fixture(t,{fetchOverride:async url=>url.endsWith('/image/catalog')&&blocked?Response.json({recipes:[{...recipe,available:false,reason:'Update ComfyUI to provide the required ModelSamplingAuraFlow node.',reasonCode:'missing_nodes',reasonTextCode:'imageNativeNodes',reasonValues:{nodes:['ModelSamplingAuraFlow']},processing:{refiner:{available:false,reason:'Install or update the AWIW Image Refiner nodes.',reasonCode:'imageRefiner'},upscale:{available:false,reason:'Install the native ComfyUI SeedVR2 nodes, model and VAE to use Upscale Studio.',reasonCode:'imageUpscale'}}}],options:{samplers:['euler'],schedulers:['normal'],loras:[]}}):null});
+  f.input('prompt','Keep exact input and LoRA trigger');blocked=true;setLocale('ko');t.after(()=>setLocale('en'));f.click('refresh');
+  await until(()=>!f.root.querySelector('[data-ci-action=refresh]').disabled&&f.root.textContent.includes('ModelSamplingAuraFlow'));
+  assert.match(f.root.querySelector('.ci-error').textContent,/ModelSamplingAuraFlow.*업데이트/);
+  assert.match(f.root.querySelector('.ci-refiner-section').textContent,/AWIW Image Refiner.*설치/);
+  assert.match(f.root.querySelector('.ci-upscale-section').textContent,/SeedVR2.*설치/);
+  assert.equal(f.root.querySelector('[data-ci-field=prompt]').value,'Keep exact input and LoRA trigger');
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+
+test('Image panel header controls preserve work, result media and visible rail focus in native and Studio views',async t=>{
+  const f=await fixture(t);f.input('prompt','Keep this authoring across panel controls');f.setJobs([{promptId:'header-result',status:'complete',createdAt:new Date().toISOString(),settings:{width:1024,height:1536,prompt:'A portrait'},files:[{filename:'header.png',type:'output',url:'/api/comfy/environments/env/output?promptId=header-result&index=0'}]}]);f.click('refresh');await until(()=>f.root.querySelector('.ci-image-open img')&&!f.root.querySelector('[data-ci-action=refresh]').disabled);
+  const columns=f.root.querySelector('.ci-columns'),result=f.root.querySelector('[data-ci-column=result]'),header=result.querySelector('.panel-header-toggle'),rail=result.querySelector('.composer-region-rail'),prompt=f.root.querySelector('[data-ci-field=prompt]'),image=f.root.querySelector('.ci-image-open img'),before=JSON.parse(f.store.get('awiw.composer.image.v1')).draft;
+  assert.ok(header.closest('.composer-panel-header'));assert.equal(columns.querySelector('.composer-region-divider button'),null);assert.ok(columns.querySelector('.composer-region-divider').classList.contains('panel-resize-gap'));
+  prompt.scrollTop=34;result.querySelector('.ci-column-body').scrollTop=70;header.focus();header.click();assert.equal(result.dataset.collapsed,'true');assert.equal(document.activeElement,rail);rail.click();assert.equal(document.activeElement,header);assert.equal(result.dataset.collapsed,'false');
+  document.documentElement.dataset.ui='studio';f.dom.window.dispatchEvent(new f.dom.window.Event('resize'));header.focus();header.click();assert.equal(result.dataset.collapsed,'true');assert.equal(columns.dataset.resultCollapsed,'true');assert.equal(document.activeElement,rail);assert.equal(f.root.querySelector('[data-ci-column=settings]').dataset.collapsed,'false');rail.click();assert.equal(result.dataset.collapsed,'false');assert.equal(document.activeElement,header);
+  assert.equal(f.root.querySelector('[data-ci-field=prompt]'),prompt);assert.equal(prompt.scrollTop,34);assert.equal(result.querySelector('.ci-column-body').scrollTop,70);assert.equal(f.root.querySelector('.ci-image-open img'),image);assert.deepEqual(JSON.parse(f.store.get('awiw.composer.image.v1')).draft,before);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
 });

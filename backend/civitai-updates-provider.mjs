@@ -1,5 +1,5 @@
 import { readBounded, fail } from './civitai-client.mjs';
-import { normalizeUpdate, stageUpdateMedia, updateProviderError } from './civitai-updates-library.mjs';
+import { normalizeUpdate, stageUpdateMedia, updateProviderError, UPDATE_ARTICLE_AUTHORS } from './civitai-updates-library.mjs';
 
 export function assertUpdatesActive(signal) {
   if (signal?.aborted) throw fail(499, 'The Updates operation was cancelled.');
@@ -56,11 +56,16 @@ export function createUpdatesProvider({ fetchImpl, signal }) {
   async function feed(id) {
     const staged = stageUpdateMedia(), normalize = raw => normalizeUpdate(raw, id, { mediaUrl: staged.register });
     if (id === 'articles') {
-      const page = await request('/api/v1/articles?' + new URLSearchParams({ limit: '30', username: 'JustMaier', sort: 'Newest' }));
-      if (!Array.isArray(page?.items) || page.items.length > 30) throw updateProviderError('invalid articles page.');
-      const items = page.items.map(normalize);
+      const pages = await Promise.all(UPDATE_ARTICLE_AUTHORS.map(async expectedAuthor => {
+        const page = await request('/api/v1/articles?' + new URLSearchParams({ limit: '30', username: expectedAuthor, sort: 'Newest' }));
+        if (!Array.isArray(page?.items) || page.items.length > 30) throw updateProviderError('invalid articles page.');
+        return page.items.map(raw => normalizeUpdate(raw, id, { mediaUrl: staged.register, expectedAuthor }));
+      }));
+      const items = pages.flat();
       if (new Set(items.map(item => item.id)).size !== items.length) throw updateProviderError('duplicate article identities.');
-      return { items, media: [...staged.media.values()], nextCursor: typeof page.metadata?.nextCursor === 'string' ? page.metadata.nextCursor.slice(0, 100) : null };
+      // Each account contributes its newest page. Provider cursors are not
+      // interchangeable, and the bounded archive does not auto-page articles.
+      return { items, media: [...staged.media.values()], nextCursor: null };
     }
     const items = []; let cursor = 0, nextCursor = null;
     for (let count = 0; count < 4; count++) {

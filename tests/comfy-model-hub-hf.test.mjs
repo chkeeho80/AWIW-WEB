@@ -12,6 +12,16 @@ test('metadata requests use the curated immutable revision and require full LFS 
 test('gated metadata may verify an already-owned file but never silently authorizes a download',async()=>{
   const fetchImpl=async()=>new Response(JSON.stringify({...info,gated:'auto'}));await assert.rejects(inspectHubSource(spec,{fetchImpl}),{code:'hf-gated'});assert.equal((await inspectHubSource(spec,{fetchImpl,allowGatedMetadata:true})).remoteStatus,'gated');
 });
+
+test('small snapshot configs require the catalog SHA256, exact Git blob, size and pinned revision',async()=>{
+ const config={...spec,path:'snapshot/config.json',filename:'config.json',gitBlobSha1:'3'.repeat(40)};
+ const metadata={...info,siblings:[{rfilename:config.path,size:config.sizeBytes,blobId:config.gitBlobSha1}]};
+ const checked=await inspectHubSource(config,{fetchImpl:async()=>Response.json(metadata)});
+ assert.equal(checked.sha256,config.sha256);assert.equal(checked.sizeBytes,config.sizeBytes);
+ for(const change of [{blobId:'4'.repeat(40)},{size:config.sizeBytes+1}])await assert.rejects(inspectHubSource(config,{fetchImpl:async()=>Response.json({...metadata,siblings:[{...metadata.siblings[0],...change}]})}),{code:'hf-unverified'});
+ await assert.rejects(inspectHubSource({...config,gitBlobSha1:undefined},{fetchImpl:async()=>Response.json(metadata)}),{code:'hf-unverified'});
+ await assert.rejects(inspectHubSource({...config,revision:undefined},{fetchImpl:async()=>Response.json(metadata)}),{code:'hf-unverified'});
+});
 test('HTTP access and deleted sources keep an official action URL and refuse invalid source strings',async()=>{
   for(const status of [401,403,404,429])await assert.rejects(inspectHubSource(spec,{fetchImpl:async()=>new Response('',{status})}),error=>error.sourceUrl.startsWith('https://huggingface.co/')&&error.statusCode>=400);
   for(const patch of [{repo:'https://evil.test/model'},{path:'../weights'},{path:'models\\weights'},{revision:'main?redirect=evil'}])assert.throws(()=>validateHubSource({...spec,...patch}));

@@ -4,6 +4,7 @@ import { setImmediate as tick } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
 import { createActivity } from '../src/activity.js';
 import { setLocale } from '../src/i18n.js';
+import { workspaceRoute } from '../src/activity-view.js';
 
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 async function until(predicate) { for (let i = 0; i < 100 && !predicate(); i++) await tick(); assert.ok(predicate(), 'Expected activity state should arrive'); }
@@ -13,6 +14,59 @@ const task = (id, override = {}) => ({
   progress: { completed: 12, total: 40, unit: 'images' }, route: '#assets/gallery', controls: [], ...override,
 });
 const result = (items, extra = {}) => ({ items, total: items.length, counts: { active: items.filter(item => item.status === 'running').length, attention: items.filter(item => item.status === 'failed').length, recent: items.filter(item => item.status === 'complete').length, history: items.length }, nextCursor: null, ...extra });
+
+test('Director planning activity opens its main workspace while other creative tasks retain their destinations', () => {
+  assert.equal(workspaceRoute({ domain: 'prompts', action: 'director-ai' }), '#director/film');
+  assert.equal(workspaceRoute({ domain: 'prompts', action: 'music-ai' }), '#composer/music');
+  assert.equal(workspaceRoute({ domain: 'prompts', action: 'prompt-saved' }), '#assets/prompts');
+});
+
+test('Tasks selection closes only selected ended records and keeps running work out of the request', async t => {
+  const f=setup(t,{items:[task('running'),task('warning',{status:'partial'}),task('failed',{status:'failed'})],onPost:(call,data)=>{
+    assert.equal(call.path,'/api/activity/dismiss-selected');
+    assert.deepEqual(call.body,{activityIds:['warning','failed']});
+    data.items=data.items.filter(item=>!call.body.activityIds.includes(item.id));
+    return {dismissed:2,selectedCount:2,groupedCount:0,dismissedIds:call.body.activityIds,historyRetained:true};
+  }});
+  await until(()=>f.root.querySelectorAll('[data-ac-item]').length===3);
+  f.click('[data-ac-action="toggle-selection"]');
+  assert.equal(f.root.querySelector('[data-ac-check="running"]'),null);
+  f.click('[data-ac-check="all"]');
+  assert.equal(f.root.querySelectorAll('.activity-row-check input:checked').length,2);
+  f.click('[data-ac-action="dismiss-selected"]');
+  await until(()=>f.root.querySelectorAll('[data-ac-item]').length===1&&f.root.querySelector('[data-ac-action="dismiss-selected"]')?.disabled);
+  assert.equal(f.root.querySelector('[data-ac-item]').dataset.acItem,'running');
+  assert.match(f.toasts.at(-1),/history is kept/);
+});
+
+test('scan warning summary explains grouped history and opens a source-filtered history view', async t => {
+  const f=setup(t,{items:[task('warning',{status:'partial',messageEn:'File indexing complete · 1 thumbnail failed',scanHistory:{sourceKind:'gallery',sourceId:'folder & one',earlierWarningCount:24}})]});
+  await until(()=>f.root.querySelector('.activity-stage-summary'));
+  assert.match(f.root.textContent,/1 thumbnail failed/);
+  assert.match(f.root.textContent,/24 earlier warning attempts/);
+  f.click('[data-ac-action="select"]');
+  f.click('[data-ac-action="scan-history"]');
+  const params=new URLSearchParams(f.navigation.at(-1).split('?')[1]);
+  assert.equal(params.get('sourceId'),'folder & one');assert.equal(params.get('sourceKind'),'gallery');
+});
+
+test('history preserves a folder deep link in list requests and exposes a clear-filter action', async t => {
+  const f=setup(t,{view:'history',params:'sourceKind=gallery&sourceId=folder-one'});
+  await until(()=>f.lists().length>0);
+  assert.equal(f.lists()[0].query.get('sourceId'),'folder-one');
+  assert.equal(f.lists()[0].query.get('sourceKind'),'gallery');
+  assert.match(f.root.querySelector('[data-ac-part="scope"]').textContent,/Scan history for this folder/);
+});
+
+test('choosing the current category also clears a folder-specific history deep link', async t => {
+  const f=setup(t,{view:'history',params:'domain=assets&sourceKind=gallery&sourceId=folder-one'});
+  await until(()=>f.lists().length>0);
+  f.click('[data-ac-action="category"][data-ac-id="assets"]');
+  await until(()=>f.lists().length>1);
+  assert.equal(f.lists().at(-1).query.get('domain'),'assets');
+  assert.equal(f.lists().at(-1).query.get('sourceId'),null);
+  assert.equal(f.lists().at(-1).query.get('sourceKind'),null);
+});
 
 test('Tasks shows sanitized download engines and resumes through the existing retry control in both languages', async t => {
   for (const language of ['en', 'ko']) await t.test(language, async t => {
@@ -28,7 +82,7 @@ test('Tasks shows sanitized download engines and resumes through the existing re
     assert.match(f.root.textContent, language === 'ko' ? /기본 다운로더/ : /Built-in downloader/);
     assert.match(f.root.textContent, language === 'ko' ? /이어받기 가능/ : /Resume available/);
     assert.match(f.root.textContent, language === 'ko' ? /저장된 부분 이어받는 중/ : /Resuming saved data/);
-    assert.equal(f.root.querySelector('img'), null); assert.doesNotMatch(f.root.textContent, /private-version|private-executable|private-provider-url|<img/);
+    assert.equal(f.root.querySelector('img:not(.icon),[onerror]'), null); assert.doesNotMatch(f.root.textContent, /private-version|private-executable|private-provider-url|<img/);
     f.click('[data-ac-action="select"][data-ac-id="restart"]'); await until(() => f.root.querySelector('.activity-facts'));
     const restart = f.root.querySelector('[data-ac-control="retry"]');
     assert.equal(restart.textContent, language === 'ko' ? '다시 시도' : 'Retry');
@@ -94,8 +148,8 @@ test('a single human-readable list expands details only on demand and opens the 
   assert.equal(toggle.isConnected, false, 'Row replacement is expected only for updated contents');
 });
 
-test('Composer activity opens Prompt, Music, Radio and saved destinations from its action', async t => {
-  const destinations = { ai: 'composer/prompt', 'music-ai': 'composer/music', 'radio-ai': 'composer/radio', 'prompt-saved': 'assets/prompts', 'prompt-updated': 'assets/prompts', 'prompt-removed': 'assets/prompts' };
+test('writing activity opens Composer or Experimental destinations from its action', async t => {
+  const destinations = { ai: 'composer/prompt', 'music-ai': 'composer/music', 'radio-ai': 'director/radio', 'prompt-saved': 'assets/prompts', 'prompt-updated': 'assets/prompts', 'prompt-removed': 'assets/prompts' };
   const items = Object.keys(destinations).map(action => task(action, {
     domain: 'prompts', action, status: 'complete', route: action.startsWith('prompt-') ? '#prompts/saved' : '#prompts/compose',
   }));
@@ -108,6 +162,12 @@ test('Composer activity opens Prompt, Music, Radio and saved destinations from i
     assert.equal(f.navigation.at(-1), destinations[item.action]);
     assert.equal(item.route, item.action.startsWith('prompt-') ? '#prompts/saved' : '#prompts/compose', 'Opening does not rewrite persisted activity records');
   }
+});
+
+test('saved Radio execution destinations open Experimental without rewriting old activity records', () => {
+  const item = {domain:'comfy',action:'execution',route:'#composer/radio?work=retained'};
+  assert.equal(workspaceRoute(item),'#director/radio?work=retained');
+  assert.equal(item.route,'#composer/radio?work=retained');
 });
 
 test('Music and Radio AI scoped history uses Composer filters and localized labels', async t => {
@@ -174,6 +234,61 @@ test('polling updates progress while preserving typed search, selection, details
   assert.equal(f.root.querySelector('[data-ac-log]').open, true);
   assert.equal(f.root.querySelector('[data-ac-action="select"]').getAttribute('aria-expanded'), 'true');
   assert.equal(f.lists().at(-1).query.get('q'), '', 'Unsubmitted search text must not change the active query');
+});
+
+test('background polling preserves footer controls and focus in Tasks and Activity', async t => {
+  for (const view of ['tasks', 'history']) await t.test(view, async t => {
+    const response = deferred(); let reads = 0;
+    const items = [task('warning', { status: 'failed', progress: null })];
+    const f = setup(t, { view, fakeClock: true, items, onList: () => ++reads === 2 ? response.promise : result(items) });
+    await until(() => f.root.querySelector('[data-ac-item]') && !f.root.querySelector('[data-ac-action="refresh"]').disabled);
+    if (view === 'tasks') { f.click('[data-ac-action="toggle-selection"]'); f.click('[data-ac-check="all"]'); }
+    const tools = f.root.querySelector('[data-ac-part="tools"]');
+    const refresh = tools.querySelector('[data-ac-action="refresh"]');
+    const focused = tools.querySelector('[data-ac-check="all"]') || refresh;
+    const rowCheck = f.root.querySelector('[data-ac-check="warning"]');
+    const markup = tools.innerHTML; focused.focus();
+    const assertStable = () => {
+      assert.equal(tools.innerHTML, markup);
+      assert.equal(tools.querySelector('[data-ac-action="refresh"]'), refresh);
+      assert.equal(refresh.textContent, 'Refresh'); assert.equal(refresh.disabled, false);
+      assert.equal(f.dom.window.document.activeElement, focused);
+      assert.equal(focused.isConnected, true);
+      if (rowCheck) {
+        assert.equal(tools.querySelector('[data-ac-check="all"]'), focused);
+        assert.equal(focused.checked, true);
+        assert.equal(f.root.querySelector('[data-ac-check="warning"]'), rowCheck);
+        assert.equal(rowCheck.checked, true);
+      }
+    };
+    t.mock.timers.tick(view === 'tasks' ? 2500 : 10000); await until(() => reads === 2);
+    assertStable();
+    response.resolve(result(items)); await tick(); await tick();
+    assertStable();
+  });
+});
+
+test('background polling keeps an empty result stable while manual Refresh still reports its request', async t => {
+  for (const view of ['tasks', 'history']) await t.test(view, async t => {
+    const poll = deferred(), manual = deferred(); let reads = 0;
+    const f = setup(t, { view, fakeClock: true, items: [], onList: () => ++reads === 2 ? poll.promise : reads === 3 ? manual.promise : result([]) });
+    await until(() => f.root.querySelector('.activity-empty') && !f.root.querySelector('[data-ac-action="refresh"]').disabled);
+    const empty = f.root.querySelector('.activity-empty'), message = empty.textContent;
+    const refresh = f.root.querySelector('[data-ac-action="refresh"]');
+    t.mock.timers.tick(view === 'tasks' ? 2500 : 10000); await until(() => reads === 2);
+    assert.equal(f.root.querySelector('.activity-empty'), empty);
+    assert.equal(empty.textContent, message);
+    assert.equal(f.root.querySelector('[data-ac-action="refresh"]'), refresh);
+    poll.resolve(result([])); await tick(); await tick();
+    assert.equal(f.root.querySelector('.activity-empty'), empty);
+    assert.equal(f.root.querySelector('[data-ac-action="refresh"]'), refresh);
+    f.click('[data-ac-action="refresh"]'); await until(() => reads === 3);
+    assert.equal(f.root.querySelector('[data-ac-action="refresh"]').textContent, 'Refreshing…');
+    assert.equal(f.root.querySelector('[data-ac-action="refresh"]').disabled, true);
+    manual.resolve(result([])); await until(() => !f.root.querySelector('[data-ac-action="refresh"]').disabled);
+    assert.equal(f.root.querySelector('[data-ac-action="refresh"]').textContent, 'Refresh');
+    assert.equal(f.root.querySelector('.activity-empty').textContent, message);
+  });
 });
 
 test('a newer search wins even when an older response resolves last', async t => {
@@ -311,10 +426,16 @@ test('list failures back off, retain known rows, and recover through explicit re
   let fail = false;
   const f = setup(t, { fakeClock: true, onList: () => { if (fail) throw new Error('History database busy'); return result([task('known')]); } });
   await until(() => f.root.querySelector('[data-ac-item]')); fail = true;
+  const refresh = f.root.querySelector('[data-ac-action="refresh"]');
   t.mock.timers.tick(2500); await until(() => f.root.textContent.includes('History database busy'));
   assert.ok(f.root.querySelector('[data-ac-item="known"]'));
+  assert.equal(f.root.querySelector('[data-ac-action="refresh"]'), refresh, 'A failed background read must not replace footer controls');
+  assert.equal(refresh.disabled, false); assert.equal(refresh.textContent, 'Refresh');
   t.mock.timers.tick(2500); await tick(); assert.equal(f.lists().length, 2, 'A failed read does not retry at the normal fast interval');
-  fail = false; f.click('[data-ac-action="refresh"]'); await until(() => !f.root.textContent.includes('History database busy') && !f.root.querySelector('[data-ac-action="refresh"]').disabled);
+  fail = false; f.click('[data-ac-action="refresh"]');
+  assert.equal(f.root.querySelector('[data-ac-action="refresh"]').textContent, 'Refreshing…');
+  assert.equal(f.root.querySelector('[data-ac-action="refresh"]').disabled, true);
+  await until(() => !f.root.textContent.includes('History database busy') && !f.root.querySelector('[data-ac-action="refresh"]').disabled);
   t.mock.timers.tick(2500); await until(() => f.lists().length === 4);
 });
 
@@ -468,14 +589,14 @@ test('category presentation survives polling and hiding the sidebar preserves re
   assert.equal(f.root.querySelector('.asset-navigation-content').scrollTop, 75);
   const row = f.root.querySelector('[data-ac-item]'), search = f.root.querySelector('[data-ac-field="q"]');
   const before = f.lists().length;
-  f.click('[data-asset-navigation-toggle]');
+  f.click('[data-asset-navigation-toggle]:not([hidden])');
   assert.equal(f.root.querySelector('[data-asset-navigation-body]').hidden, true);
   assert.equal(f.root.querySelector('[data-ac-item]'), row);
   assert.equal(f.root.querySelector('[data-ac-field="q"]'), search);
   assert.equal(f.lists().length, before);
   f.ui.unmount(); f.root.innerHTML = f.ui.render('history'); f.ui.mount(f.root, 'history');
   assert.equal(f.root.querySelector('[data-asset-navigation-body]').hidden, true, 'Tasks and Activity share sidebar presentation');
-  f.click('[data-asset-navigation-toggle]');
+  f.click('[data-asset-navigation-toggle]:not([hidden])');
   assert.equal(f.root.querySelector('[data-asset-navigation-body]').hidden, false, 'A remount leaves one toggle listener');
 });
 

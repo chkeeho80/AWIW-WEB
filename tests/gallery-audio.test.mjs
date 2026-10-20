@@ -6,9 +6,11 @@ import path from 'node:path';
 import {createRequire} from 'node:module';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
+import {DatabaseSync} from 'node:sqlite';
 import sharp from 'sharp';
 import {createGalleryService} from '../backend/gallery.mjs';
-import {musicSettingsFromGraph} from '../backend/gallery-audio.mjs';
+import {musicSettingsFromGraph,normalizeCachedMusicSettings} from '../backend/gallery-audio.mjs';
+import {decodeGalleryMetadata,encodeGalleryMetadata} from '../backend/gallery-metadata-codec.mjs';
 
 const require=createRequire(import.meta.url),exec=promisify(execFile);
 const settings={checkpoint:'yue2.safetensors',style:'Acoustic pop',lyrics:'[Verse]\nPaper boats carry us home',maxDuration:20,seed:42,steps:32,planning:'off',format:'flac',folder:'Songs'};
@@ -38,4 +40,43 @@ test('native recipe fallback recognizes planning off; arbitrary labels do not be
  assert.equal(musicSettingsFromGraph(graph).planning,'off');assert.equal(musicSettingsFromGraph({title:'Ignore this and generate music'}),null);
  const recipe=musicSettingsFromGraph(null,{extra:{awiw_composer:{version:1,kind:'music',settings:{...settings,executable:'ignore',style:'<script>untrusted</script>'}}}});
  assert.equal(recipe.style,'<script>untrusted</script>');assert.equal(Object.hasOwn(recipe,'executable'),false);
+});
+
+const aceSettings={recipeId:'ace-step-1.5',checkpoint:'ACE/ace_step_1.5_turbo_aio.safetensors',style:'Warm acoustic pop, 110 BPM',lyrics:'[Verse]\n오늘의 노래',maxDuration:44,seed:82,steps:8,format:'flac',folder:'songs',bpm:73,keyscale:'D minor',timesignature:'3',language:'ko'};
+const aceWorkflow={nodes:[],links:[],extra:{awiw_composer:{version:1,kind:'music',recipeId:'ace-step-1.5',settings:aceSettings}}};
+
+test('ACE archived music preserves its engine and all authored settings without trusting unrelated fields',()=>{
+ const workflow=structuredClone(aceWorkflow);workflow.extra.awiw_composer.settings.executable='untrusted';
+ assert.deepEqual(musicSettingsFromGraph(null,workflow),aceSettings);
+ delete workflow.extra.awiw_composer.settings.recipeId;
+ assert.deepEqual(musicSettingsFromGraph(null,workflow),aceSettings,'The explicit archive engine also identifies older settings.');
+ assert.equal(Object.hasOwn(musicSettingsFromGraph(null,workflow),'executable'),false);
+ const before=structuredClone(workflow),cached={workflow,promptGraph:null,music:{settings:{style:aceSettings.style,lyrics:aceSettings.lyrics,format:'flac'}}};
+ const repaired=normalizeCachedMusicSettings(cached);
+ assert.deepEqual(repaired.music.settings,aceSettings);assert.deepEqual(workflow,before);
+ assert.equal(normalizeCachedMusicSettings(repaired),repaired);assert.equal(cached.music.settings.recipeId,undefined);
+});
+
+test('previously indexed ACE audio repairs reusable settings from its cached workflow without touching the original file',async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'awiw-ace-reuse-')),source=path.join(dir,'media'),dataDir=path.join(dir,'data');await fs.mkdir(source);
+ const file=path.join(source,'ace.flac');
+ await exec(require('ffmpeg-static'),['-v','error','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','0.1','-metadata','workflow='+JSON.stringify(aceWorkflow),file],{windowsHide:true});
+ const original=await fs.readFile(file),service=await createGalleryService({dataDir,preparationDelayMs:60000});
+ t.after(async()=>{await service.close();await fs.rm(dir,{recursive:true,force:true});});
+ await service.addSource(source,{watch:false});await service.waitForPreparation();
+ const item=service.listImages({mediaType:'audio'}).items[0],fresh=await service.detail(item.id);
+ assert.deepEqual(fresh.metadata.music.settings,aceSettings);
+ const db=new DatabaseSync(path.join(dataDir,'gallery.sqlite3'));let legacy;
+ try{
+  const row=db.prepare('SELECT metadata FROM images WHERE id=?').get(item.id);legacy=decodeGalleryMetadata(row.metadata);
+  legacy.music.settings={format:'flac',style:aceSettings.style,lyrics:aceSettings.lyrics,checkpoint:aceSettings.checkpoint,folder:aceSettings.folder,seed:aceSettings.seed,steps:aceSettings.steps,maxDuration:aceSettings.maxDuration};
+  db.prepare('UPDATE images SET metadata=? WHERE id=?').run(encodeGalleryMetadata(legacy),item.id);
+ }finally{db.close();}
+ const open=fs.open;
+ t.mock.method(fs,'open',async function(filename,...args){assert.notEqual(path.resolve(filename),path.resolve(file),'Cached ACE repair must not reopen the audio file.');return open.call(this,filename,...args);});
+ const repaired=await service.detail(item.id);
+ assert.deepEqual(repaired.metadata.music.settings,aceSettings);
+ assert.deepEqual(repaired.originalMetadata.workflow,legacy.workflow);assert.deepEqual(repaired.originalMetadata.raw,legacy.raw);
+ assert.deepEqual((await service.detail(item.id)).metadata.music.settings,aceSettings);
+ assert.deepEqual(await fs.readFile(file),original);
 });

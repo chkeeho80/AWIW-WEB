@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createComposerWorksService, normalizeComposerWorks } from '../backend/composer-works.mjs';
@@ -12,6 +13,8 @@ const state=()=>({items:[{id:'one',title:'첫 번째 작업',snapshot:{draft:{pr
 async function fixture(t){const dataDir=await mkdtemp(join(tmpdir(),'awiw-composer-works-'));t.after(()=>rm(dataDir,{recursive:true,force:true}));const service=await createComposerWorksService({dataDir});t.after(()=>service.close());return {dataDir,service};}
 const put=(service,kind,revision,value)=>service.handle({method:'PUT',path:'/api/composer/works/'+kind,body:{revision,state:value}});
 const get=(service,kind)=>service.handle({method:'GET',path:'/api/composer/works/'+kind});
+const compact=value=>({items:value.items.filter(item=>!item.deletedAt),openIds:value.openIds,activeId:value.activeId,...(value.items.some(item=>item.deletedAt)?{tombstones:value.items.filter(item=>item.deletedAt).map(({id,deletedAt})=>({id,deletedAt}))}:{})});
+const archived=async(dataDir,kind,id)=>JSON.parse(await readFile(join(dataDir,'composer-work-archive',kind,createHash('sha256').update(id).digest('hex')+'.json'),'utf8')).work;
 
 test('named works survive service restart with independent domains and edit mask references',async t=>{
   const {dataDir,service}=await fixture(t),works=state();
@@ -60,7 +63,8 @@ test('save metadata and soft deletion persist across restart while legacy record
   await put(service,'image',0,works);
   const deleted=structuredClone(works);deleted.items[0].deletedAt='2026-10-05T04:00:00.000Z';deleted.openIds=[];deleted.activeId='';await put(service,'image',1,deleted);
   await service.close();const restarted=await createComposerWorksService({dataDir});t.after(()=>restarted.close());
-  assert.deepEqual((await get(restarted,'image')).data.state,deleted);
+  assert.deepEqual((await get(restarted,'image')).data.state,compact(deleted));
+  assert.deepEqual(await archived(dataDir,'image','one'),deleted.items[0]);
   assert.equal(normalizeComposerWorks(state()).items[0].saveKind,undefined,'Old unmarked works use the UI auto fallback without a read-time migration');
 });
 
@@ -68,8 +72,8 @@ test('old full-collection clients cannot erase or restore tombstones even with t
   const {service}=await fixture(t),original=state();await put(service,'image',0,original);
   const deleted=structuredClone(original);deleted.items[0].deletedAt='2026-10-05T04:00:00.000Z';deleted.openIds=[];deleted.activeId='';await put(service,'image',1,deleted);
   const stale=structuredClone(original);stale.items[0].snapshot.draft.prompt='An old client edits the deleted work';
-  assert.deepEqual((await put(service,'image',2,stale)).data.state,deleted);
-  assert.deepEqual((await put(service,'image',3,{items:[],openIds:[],activeId:''})).data.state,deleted);
+  assert.deepEqual((await put(service,'image',2,stale)).data.state,compact(deleted));
+  assert.deepEqual((await put(service,'image',3,{items:[],openIds:[],activeId:''})).data.state,compact(deleted));
   const restored=structuredClone(deleted);delete restored.items[0].deletedAt;restored.items[0].restoredAt='2026-10-05T04:00:00.001Z';
   assert.deepEqual((await put(service,'image',4,restored)).data.state,restored);
   assert.deepEqual((await put(service,'image',5,deleted)).data.state,restored,'An old deletion cannot undo an explicit later restore');
@@ -84,13 +88,13 @@ test('older clients retain successful manual-save metadata for UI changes but ne
 });
 
 test('repeat deletion writes preserve the original recoverable snapshot until explicit restoration succeeds',async t=>{
-  const {service}=await fixture(t),original=state();await put(service,'image',0,original);
+  const {service,dataDir}=await fixture(t),original=state();await put(service,'image',0,original);
   const deleted=structuredClone(original);deleted.items[0].deletedAt='2026-10-05T04:00:00.000Z';deleted.openIds=[];deleted.activeId='';await put(service,'image',1,deleted);
   const sameDelete=structuredClone(deleted);sameDelete.items[0].snapshot.draft.prompt='A stale client changes the tombstone';sameDelete.items[0].title='Stale deleted title';
-  assert.deepEqual((await put(service,'image',2,sameDelete)).data.state,deleted);
+  assert.deepEqual((await put(service,'image',2,sameDelete)).data.state,compact(deleted));
   const laterDelete=structuredClone(sameDelete);laterDelete.items[0].deletedAt='2026-10-05T05:00:00.000Z';
-  const retained=(await put(service,'image',3,laterDelete)).data.state.items[0];
-  assert.deepEqual(retained.snapshot,original.items[0].snapshot);assert.equal(retained.title,original.items[0].title);assert.equal(retained.deletedAt,laterDelete.items[0].deletedAt);
+  const later=(await put(service,'image',3,laterDelete)).data.state,retained=await archived(dataDir,'image','one');
+  assert.deepEqual(retained.snapshot,original.items[0].snapshot);assert.equal(retained.title,original.items[0].title);assert.equal(later.tombstones[0].deletedAt,laterDelete.items[0].deletedAt);
   const restored={items:[{...retained,restoredAt:'2026-10-05T05:00:00.001Z'}],openIds:[],activeId:''};delete restored.items[0].deletedAt;
   await put(service,'image',4,restored);restored.items[0].snapshot.draft.prompt='Authoring after the explicit restore';
   assert.deepEqual((await put(service,'image',5,restored)).data.state.items[0].snapshot,restored.items[0].snapshot);
@@ -104,10 +108,10 @@ test('a latest-revision collection omitting a restored work keeps its exact new 
   assert.deepEqual(kept.items,changed.state.items);assert.deepEqual(kept.openIds,[]);assert.equal(kept.activeId,'');
 });
 
-test('deleted works have a separate retention limit and cannot remain in open tabs',()=>{
+test('legacy deleted works do not consume the active-work limit and cannot remain in open tabs',()=>{
   const original=state().items[0],items=Array.from({length:512},(_,index)=>({...original,id:'work'+index,deletedAt:'2026-10-05T04:00:00.000Z'}));
   assert.equal(normalizeComposerWorks({items,openIds:[],activeId:''}).items.length,512);
-  assert.throws(()=>normalizeComposerWorks({items:[...items,{...items[0],id:'overflow'}],openIds:[],activeId:''}),{statusCode:400});
+  assert.equal(normalizeComposerWorks({items:[...items,{...items[0],id:'overflow'}],openIds:[],activeId:''}).items.length,513);
   assert.throws(()=>normalizeComposerWorks({items:items.map((item,index)=>index<129?{...item,deletedAt:undefined}:item),openIds:[],activeId:''}),{statusCode:400});
   assert.throws(()=>normalizeComposerWorks({items:[items[0]],openIds:['work0'],activeId:'work0'}),{statusCode:400});
   for(const key of ['deletedAt','restoredAt','savedAt'])assert.throws(()=>normalizeComposerWorks({...state(),items:[{...original,[key]:'not-a-date'}]}),{statusCode:400});

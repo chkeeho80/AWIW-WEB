@@ -22,7 +22,7 @@ WEB_CORE = (
     'header_icons', 'image_source_picker', 'live_graph', 'model_source_picker',
     'node_migration', 'prompt_handoff', 'subgraph_controls', 'upscale_migration', 'v3_execution',
     'v3_identity', 'v3_image_source', 'v3_panel', 'v3_seed', 'v3_theme',
-    'wireless_autolink', 'wireless_selection', 'workflow_timer',
+    'wireless_autolink', 'wireless_selection', 'workflow_wireless_restore', 'workflow_timer',
 )
 FORBIDDEN = {'apps', 'services', 'Launcher', 'AssetStudio', 'AssetStudioLauncher',
              'DownloadHub', 'ResourcePulse', 'UpdateHub', '.git', '__pycache__'}

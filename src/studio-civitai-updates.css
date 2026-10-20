@@ -1,0 +1,75 @@
+/* Saved news has a sources card, a timeline and a bounded reading surface. */
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-workspace {
+  background:transparent; gap:12px; --panel-divider-width:12px;
+}
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-layout { gap:12px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] :is(.cu-sources-panel,.cu-list) > .civitai-region-main,
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-reader {
+  background:var(--studio-card); border:1px solid var(--line); border-radius:12px; overflow:hidden;
+}
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-sources-panel .civitai-region-heading {
+  min-height:52px; padding:0 12px; border-bottom:1px solid var(--line); background:var(--studio-card-alt);
+}
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-heading > strong { font-size:13px; font-weight:650; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-sources-panel .civitai-region-content { padding:12px 14px 16px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-source-tabs { gap:5px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-source-tabs button { min-height:36px; padding:8px 10px; border-radius:5px; font-size:12px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-source-tabs button[aria-pressed=true] {
+  background:var(--studio-selection-fill); color:var(--studio-selection-ink); box-shadow:none;
+}
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-source-tabs button[aria-pressed=true] span { color:inherit; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-source-tabs span { font-size:10px; background:var(--surface-3); border-radius:4px; padding:2px 5px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-filters { gap:8px; margin:18px 0; }
+:root[data-ui=studio][data-studio-page=civitai-updates] #main .cu-filters > .button { background:var(--studio-button); color:var(--ink); border-color:var(--line); }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-status { padding:12px 0 0; line-height:1.65; font-size:11px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-status.has-warning { padding:10px; background:var(--warning-bg); border:0; border-radius:7px; color:var(--warning); }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-feed { padding:12px 0; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-feed.has-error { background:var(--warning-bg); border:0; border-radius:7px; padding:10px; margin:4px 0; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-list-heading { min-height:52px; height:auto; flex:0 0 52px; padding:0 16px; background:var(--studio-card-alt); gap:8px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-list-heading strong { font-size:13px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-list-scroll { padding:0 14px 14px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-date-heading { margin:18px 3px 8px; font-size:11px; font-weight:600; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-item { padding:14px 12px; border:0; border-radius:7px; margin:0 0 5px; gap:14px; background:var(--studio-card-alt); }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-item:hover { background:var(--studio-hover); }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-item.selected { background:var(--studio-selection-fill); color:var(--studio-selection-ink); }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-item > img { width:100px; height:74px; border-radius:6px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-layout.has-selection .cu-item > img { width:56px; height:68px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-item-copy { gap:8px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-item-copy > strong { font-size:15px; font-weight:630; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-layout.has-selection .cu-item-copy > strong { font-size:13px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] :is(.cu-source-badge,.cu-topic,.cu-new,.cu-new-count) { border:0; border-radius:4px; font-size:10px; padding:3px 6px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-source-badge { background:var(--library-blue-chip); color:var(--ink); }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-source-badge.is-changelog { background:var(--library-violet-chip); }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-source-badge.is-announcement { background:var(--library-amber-chip); }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-topic { background:var(--surface-3); color:var(--muted); }
+:root[data-ui=studio][data-studio-page=civitai-updates] :is(.cu-new,.cu-new-count) { background:var(--library-green-chip); color:var(--ink); }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-reader-toolbar { min-height:52px; height:auto; flex:0 0 auto; padding:10px 14px; gap:10px; border-bottom:1px solid var(--line); background:var(--studio-card-alt); }
+:root[data-ui=studio][data-studio-page=civitai-updates] #main .cu-reader-toolbar [data-cu-action=focus][aria-pressed=true],
+:root[data-ui=studio][data-studio-page=civitai-updates] #main .cu-reader-toolbar [data-cu-action=focus][aria-pressed=true]:hover:not(:disabled) { background:var(--studio-selection-fill); border:0; box-shadow:none; color:var(--studio-selection-ink); }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-reader-scroll { padding:22px 28px 28px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-reader-scroll > * { max-width:820px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-reader h2 { font-size:25px; line-height:1.4; font-weight:640; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-cover { max-height:340px; border-radius:8px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-prose { font-size:14px; line-height:1.9; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-prose :is(blockquote,pre) { background:var(--studio-input); border-radius:7px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-prose a,
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-reader footer a { color:var(--studio-blue); }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-tags button { padding:5px 8px; border-radius:5px; background:var(--studio-button); font-size:11px; }
+:root[data-ui=studio][data-studio-page=civitai-updates] .cu-tags button[aria-pressed=true] { background:var(--studio-selection-fill); color:var(--studio-selection-ink); border:0; box-shadow:none; }
+@media(max-width:1100px) {
+  :root[data-ui=studio][data-studio-page=civitai-updates] .cu-workspace:has(.cu-layout.has-selection) { grid-template-columns:minmax(0,1fr); }
+  :root[data-ui=studio][data-studio-page=civitai-updates] .cu-workspace:has(.cu-layout.has-selection) > .cu-sources-panel { display:none; }
+  :root[data-ui=studio][data-studio-page=civitai-updates] .cu-reader-scroll { padding:18px; }
+  :root[data-ui=studio][data-studio-page=civitai-updates] .cu-reader h2 { font-size:22px; }
+}
+@media(max-width:760px) {
+  :root[data-ui=studio][data-studio-page=civitai-updates] .cu-workspace,
+  :root[data-ui=studio][data-studio-page=civitai-updates] .cu-layout { gap:12px; }
+  :root[data-ui=studio][data-studio-page=civitai-updates] .cu-sources-panel .civitai-region-content { padding:10px 14px; gap:12px; }
+  :root[data-ui=studio][data-studio-page=civitai-updates] .cu-source-tabs { gap:4px; }
+  :root[data-ui=studio][data-studio-page=civitai-updates] .cu-source-tabs button { font-size:11px; padding:7px 8px; }
+  :root[data-ui=studio][data-studio-page=civitai-updates] .cu-filters { margin:10px 0; }
+  :root[data-ui=studio][data-studio-page=civitai-updates] .cu-list-heading { padding-inline:14px; }
+  :root[data-ui=studio][data-studio-page=civitai-updates] .cu-reader-scroll { padding:16px; }
+  :root[data-ui=studio][data-studio-page=civitai-updates] .cu-reader-toolbar { padding:8px 12px; }
+}

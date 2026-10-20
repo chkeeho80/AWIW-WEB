@@ -7,7 +7,9 @@ import { createImageComposer } from './composer-image.js';
 import { createComposerWorkStore } from './composer-work-store.js';
 import { createVideoComposer } from './composer-video.js';
 import { createMusicComposer } from './composer-music.js';
+import { createMusicVideoComposer } from './composer-music-video.js';
 import { createRadioComposer } from './composer-radio.js';
+import { createVoiceComposer } from './composer-voice.js';
 import { createCivitai } from './civitai.js';
 import { createCivitaiStudio } from './civitai-studio.js';
 import { createCivitaiUpdates } from './civitai-updates.js';
@@ -17,17 +19,22 @@ import { createComfy } from './comfy.js';
 import { createUtilities } from './utilities.js';
 import { t, getLocale, setLocale, translateDocument } from './i18n.js';
 import './locales/shell.js';
+import { categories, categoryName, leafName, navigationTitles, navigationGroups, canonicalWorkspaceRoute } from './shell-navigation.js';
 import { captureAssetOrigin } from './asset-detail.js';
 import { createAssetNavigation, readAssetRoute } from './asset-navigation.js';
 import { createAssetActivity } from './asset-activity.js';
+import { createGlobalTaskStatus } from './global-task-status.js';
 import { createSidebar } from './sidebar.js';
 import { createResourceMonitor } from './resource-monitor.js';
 import { createComfyStatus } from './comfy-status.js';
+import { createDirectorComposer } from './composer-director.js';
 import { initializeMotionPreference, setMotionReduced, isMotionReduced } from './motion.js';
 import { createBrowserPreferences } from './browser-preferences.js';
 import { createNotifications } from './notifications.js';
 import { mountShellPresentation } from './shell-presentation.js';
 import { mountComposerTooltips } from './composer-controls.js';
+import { mountMcpOperationApprovals } from './mcp-operation-approvals.js';
+import { mountCivitaiVisitLinks } from './civitai-visit-links.js';
 import { renderIcon as icon, renderNavigationIcon } from './icons.js';
 
 initializeMotionPreference();
@@ -35,6 +42,8 @@ const browserPreferences=createBrowserPreferences({readTheme:()=>window.awiwThem
 const shellPresentation = new AbortController();
 mountShellPresentation(document, shellPresentation.signal);
 mountComposerTooltips(document, shellPresentation.signal);
+mountCivitaiVisitLinks({ signal: shellPresentation.signal });
+const mcpOperationApprovals = mountMcpOperationApprovals();
 
 const $ = (selector) => document.querySelector(selector);
 const escapeHtml = (value = '') => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -44,19 +53,9 @@ const notifications = createNotifications({host:$('#toast'),getBottomOffset:()=>
   return bounds?.height && bounds.bottom >= window.innerHeight - 1 ? window.innerHeight - bounds.top + 12 : 16;
 }});
 const toast = notifications.show;
-const categories = [
-  {id:'assets',name:'Assets',label:'assetsLabel',leaves:[['models','Models','models'],['components','Components','components'],['images','Images','imageAssets'],['videos','Videos','videoAssets'],['music','Music','musicAssets'],['prompts','Prompts','savedPrompts']]},
-  {id:'composer',name:'Composer',label:'promptsLabel',leaves:[['prompt','Prompt','compose'],['image','Image','imageComposer'],['video','Video','videoComposer'],['music','Music','musicComposer'],['radio','Radio Drama','radioComposer']]},
-  {id:'comfy',name:'Comfy',label:'comfyLabel',leaves:[['launcher','Launcher','launcher'],['workspace','Workspace','workspace'],['model-hub','Model Hub','modelHub'],['updates','Updates','comfyUpdates'],['custom-nodes','Custom Nodes','nodes'],['console','Console','console']]},
-  {id:'civitai',name:'Civitai',label:'civitaiLabel',leaves:[['curate','Curate','curate'],['search','Search','search'],['studio','Studio','studio'],['updates','Updates','civitaiUpdates']]},
-  {id:'tasks',name:'Tasks',leaves:[['all','Tasks','tasks']]},
-  {id:'activity',name:'Activity',leaves:[['all','Activity','activity']]},
-  {id:'settings',name:'Settings',leaves:[['general','General','general'],['civitai','Civitai','civitaiSettings'],['downloads','Downloads','downloads']]},
-];
 const state = {category:'assets',leaf:'models',navOpen:false,lastLeaves:{}};
 const componentPreferences = createComponentPreferences({onChange:componentsPreferenceChanged});
 const visibleLeaves = category => category.id === 'assets' ? assetLeavesWithComponents(category.leaves, componentPreferences.get().visible) : category.leaves;
-const leafName = leaf => getLocale() === 'ko' ? ({components:'보조 모델',images:'이미지',videos:'비디오',prompts:'프롬프트',music:'음악',radio:'라디오 드라마'}[leaf[0]] || leaf[1]) : leaf[1];
 let mountedRoute='',mountedUtilityQuery='';
 const assetNavigation=createAssetNavigation({location,history,capture:captureAssetOrigin,apply:applyAssetRoute});
 const showModel=(id,options={})=>assetNavigation.show({type:'model',id},options);
@@ -74,21 +73,23 @@ async function showImage(id,options={}){
   if(sequence===mediaNavigationSequence&&location.hash===fromHash)assetNavigation.show({type,id},options);
 }
 function navigate(category, leaf) {
-  let route = leaf ? category + '/' + leaf : category;
-  if (route.startsWith('#')) route = route.slice(1);
+  const route = canonicalWorkspaceRoute(leaf ? category + '/' + leaf : category);
   if (location.hash === '#' + route) assetNavigation.sync({force:true}); else location.hash = route;
 }
 const composerWorkStore = createComposerWorkStore();
 const imageComposer = createImageComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,openWorkflow:data=>comfy.openWorkflow(data),openVideo:data=>videoComposer.openImage(data)});
 const videoComposer = createVideoComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data)});
-const musicComposer = createMusicComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,openWorkflow:data=>comfy.openWorkflow(data)});
+const musicVideoComposer = createMusicVideoComposer({icon,escapeHtml,toast,navigate});
+const directorComposer = createDirectorComposer({icon,escapeHtml,toast,navigate});
+const musicComposer = createMusicComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,openMusicVideo:data=>musicVideoComposer.openAsset(data),openWorkflow:data=>comfy.openWorkflow(data)});
 const radioComposer = createRadioComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,openWorkflow:data=>comfy.openWorkflow(data)});
+const voiceComposer = createVoiceComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore});
 const prompts = createPrompts({icon,escapeHtml,toast,navigate,openImagePrompt:data=>imageComposer.openPrompt(data),openComfyPrompt:data=>comfy.openPrompt(data),openSource:reference=>{
   if(reference?.type==='gallery')showImage(reference.id);
   else if(reference?.type==='model')showModel(reference.id);
   else if(reference?.type==='civitai'&&/^[1-9]\d*$/.test(String(reference.id)))civitai.openSearch('version:'+reference.id);
 }});
-const mediaOptions={icon,escapeHtml,toast,navigate,openMedia:showImage,openImage:data=>imageComposer.openImage(data),openVideo:data=>videoComposer.openImage(data),sendVideo:data=>videoComposer.receiveVideo(data),openMusic:data=>musicComposer.openAsset(data),openRadio:data=>radioComposer.openAsset(data),openPrompt: draft => prompts.openFromAsset(draft),openModel:showModel,onDetailChange:assetNavigation.changed,openSearch:query=>civitai.openSearch(query),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openStudio:data=>studio.open(data)};
+const mediaOptions={icon,escapeHtml,toast,navigate,openMusicVideo:data=>musicVideoComposer.openAsset(data),openMusicVideoWork:id=>musicVideoComposer.openWork(id),openMedia:showImage,openImage:data=>imageComposer.openImage(data),openImageSettings:data=>imageComposer.openSettings(data),openVideo:data=>videoComposer.openImage(data),sendVideo:data=>videoComposer.receiveVideo(data),openVideoSettings:data=>videoComposer.openSettings(data),openMusic:data=>musicComposer.openAsset(data),openRadio:data=>radioComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data),openPrompt: draft => prompts.openFromAsset(draft),openPromptReference:data=>prompts.openReferenceImage(data),openModel:showModel,onDetailChange:assetNavigation.changed,openSearch:query=>civitai.openSearch(query),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openStudio:data=>studio.open(data)};
 const assets = createGallery({...mediaOptions,mediaType:'image'});
 const videoAssets = createGallery({...mediaOptions,mediaType:'video'});
 const musicAssets = createGallery({...mediaOptions,mediaType:'audio'});
@@ -110,12 +111,12 @@ function applyAssetRoute(route,options={}){
   else if(workspace?.hasDetail())workspace.closeDetail({history:false});
 }
 function navLink(c) {
-  const name=['tasks','activity'].includes(c.id)?t('shell.'+c.id+'Title'):c.name;
+  const name=escapeHtml(categoryName(c));
   const leaves=visibleLeaves(c),last=leaves.find(leaf=>leaf[0]===state.lastLeaves[c.id])||leaves[0];
   return '<a class="nav-item" href="#'+c.id+'/'+last[0]+'" data-category="'+c.id+'" aria-label="'+name+'">'+renderNavigationIcon(c.id)+'<span class="nav-name">'+name+'</span></a>';
 }
 function sectionNavigation(category) {
-  return visibleLeaves(category).map(leaf=>'<a href="#'+category.id+'/'+leaf[0]+'" '+(leaf[0]===state.leaf?'aria-current="page"':'')+'>'+leafName(leaf)+'</a>').join('');
+  return visibleLeaves(category).map(leaf=>'<a href="#'+category.id+'/'+leaf[0]+'" '+(leaf[0]===state.leaf?'aria-current="page"':'')+'>'+escapeHtml(leafName(leaf))+'</a>').join('');
 }
 function componentsPreferenceChanged(next,previous) {
   if(!next.loaded||next.visible===previous.visible)return;
@@ -127,8 +128,9 @@ const sidebar = createSidebar({icon,translate:t});
 const resourceMonitor = createResourceMonitor({element:$('#resource-monitor')});
 const comfyStatus = createComfyStatus({element:$('#comfy-status')});
 function syncNav() {
-  $('#navigation').innerHTML = categories.slice(0,4).map(navLink).join('');
-  $('#utility-navigation').innerHTML = categories.slice(4).map(navLink).join('');
+  const { workspaces, utilities: utilityCategories } = navigationGroups();
+  $('#navigation').innerHTML = workspaces.map(navLink).join('');
+  $('#utility-navigation').innerHTML = utilityCategories.map(navLink).join('');
   document.querySelectorAll('[data-category]').forEach(a => {if(a.dataset.category === state.category)a.setAttribute('aria-current','page');});
   const modal = state.navOpen && innerWidth <= 720;
   $('#sidebar').classList.toggle('is-open',modal); $('#shell-main').inert = modal;
@@ -137,9 +139,12 @@ function syncNav() {
   sidebar.refresh();
 }
 function renderRoute() {
+  const canonicalHash = '#' + canonicalWorkspaceRoute(location.hash);
+  if (location.hash && location.hash !== canonicalHash) history.replaceState(history.state, '', canonicalHash);
   localModels.unmount();
   localComponents.unmount();
-  assets.unmount();videoAssets.unmount();musicAssets.unmount();prompts.unmount?.();imageComposer.unmount();videoComposer.unmount();musicComposer.unmount();radioComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curate.unmount();comfy.unmount();utilities.unmount();
+  directorComposer.unmount();
+  assets.unmount();videoAssets.unmount();musicAssets.unmount();prompts.unmount?.();imageComposer.unmount();videoComposer.unmount();musicComposer.unmount();musicVideoComposer.unmount();radioComposer.unmount();voiceComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curate.unmount();comfy.unmount();utilities.unmount();
   translateDocument();
   let [categoryId,leafId] = readAssetRoute(location.hash).base.split('/');
   const category = categories.find(c=>c.id === categoryId) || categories[0];
@@ -147,17 +152,19 @@ function renderRoute() {
   const changed = state.category !== category.id || state.leaf !== leaf[0];
   state.category=category.id; state.leaf=leaf[0]; state.lastLeaves[category.id]=leaf[0]; state.navOpen=false;
   mountedRoute=category.id+'/'+leaf[0];
+  document.documentElement.dataset.studioPage = ({'composer/prompt':'prompt-composer','composer/image':'image','composer/video':'video','director/film':'director','composer/music':'music','composer/voice':'voice','director/music-video':'music-video','director/radio':'radio','assets/models':'models','assets/components':'components','assets/images':'gallery','assets/videos':'video-library','assets/music':'music-library','assets/prompts':'prompts-library','comfy/launcher':'comfy-launcher','comfy/workspace':'comfy-workspace','comfy/model-hub':'comfy-model-hub','comfy/updates':'comfy-updates','comfy/custom-nodes':'comfy-nodes','comfy/console':'comfy-console','civitai/curate':'civitai-curate','civitai/search':'civitai-search','civitai/studio':'civitai-studio','civitai/updates':'civitai-updates','tasks/all':'tasks','activity/all':'activity','settings/general':'settings-general','settings/ai-connections':'settings-ai-connections','settings/civitai':'settings-civitai','settings/downloads':'settings-downloads'})[mountedRoute] || '';
   const utilityParams=new URLSearchParams(location.hash.split('?')[1]||'');
   mountedUtilityQuery=utilityParams.toString();
   syncNav();
   const activityPage=['tasks','activity'].includes(category.id);
-  const pageTitle=activityPage?t('shell.'+category.id+'Title'):leafName(leaf);
+  const {categoryTitle,pageTitle,documentTitle}=navigationTitles(category,leaf);
   document.body.classList.toggle('activity-page',activityPage);
   document.body.classList.toggle('settings-page',category.id==='settings');
-  document.body.classList.toggle('composer-page',category.id==='composer');
+  document.body.classList.toggle('composer-page',['composer','director'].includes(category.id));
+  document.body.classList.toggle('director-page',category.id==='director');
   document.body.dataset.workspace=category.id;
   document.body.dataset.workspaceLeaf=leaf[0];
-  $('#breadcrumb').innerHTML = '<strong>'+escapeHtml(activityPage?pageTitle:category.name)+'</strong>';
+  $('#breadcrumb').innerHTML = '<strong>'+escapeHtml(categoryTitle)+'</strong>';
   $('#section-navigation').innerHTML = sectionNavigation(category);
   $('#section-navigation').hidden=activityPage;
   contentRatings.attach($('#section-navigation'),{enabled:category.id==='civitai',prompt:leaf[0]!=='studio'});
@@ -172,8 +179,11 @@ function renderRoute() {
   else if(category.id==='assets') {const library=leaf[0]==='videos'?videoAssets:leaf[0]==='music'?musicAssets:assets;host.innerHTML='<div id="assets-content">'+library.render(leaf[0])+'</div>';library.mount($('#assets-content'),leaf[0]);}
   else if(category.id==='composer'&&leaf[0]==='image') {host.innerHTML='<div id="image-composer-content"></div>';imageComposer.mount($('#image-composer-content'));}
   else if(category.id==='composer'&&leaf[0]==='video') {host.innerHTML='<div id="video-composer-content"></div>';videoComposer.mount($('#video-composer-content'));}
+  else if(category.id==='director'&&leaf[0]==='film') {host.innerHTML='<div id="director-composer-content"></div>';directorComposer.mount($('#director-composer-content'));}
   else if(category.id==='composer'&&leaf[0]==='music') {host.innerHTML='<div id="music-composer-content"></div>';musicComposer.mount($('#music-composer-content'));}
-  else if(category.id==='composer'&&leaf[0]==='radio') {host.innerHTML='<div id="radio-composer-content"></div>';radioComposer.mount($('#radio-composer-content'));}
+  else if(category.id==='composer'&&leaf[0]==='voice') {host.innerHTML='<div id="voice-composer-content"></div>';voiceComposer.mount($('#voice-composer-content'));}
+  else if(category.id==='director'&&leaf[0]==='music-video') {host.innerHTML='<div id="music-video-composer-content"></div>';musicVideoComposer.mount($('#music-video-composer-content'));}
+  else if(category.id==='director'&&leaf[0]==='radio') {host.innerHTML='<div id="radio-composer-content"></div>';radioComposer.mount($('#radio-composer-content'));}
   else if(category.id==='composer') {host.innerHTML='<div id="prompt-content">'+prompts.render(leaf[0])+'</div>';prompts.mount($('#prompt-content'),leaf[0]);}
   else if(category.id==='comfy') {host.innerHTML='<div id="comfy-content">'+comfy.render(leaf[0])+'</div>';comfy.mount($('#comfy-content'),leaf[0]);}
   else if(category.id==='civitai'&&leaf[0]==='studio') {host.innerHTML='<div id="studio-content">'+studio.render()+'</div>';studio.mount($('#studio-content'));}
@@ -181,7 +191,7 @@ function renderRoute() {
   else if(category.id==='civitai'&&leaf[0]==='curate') {host.innerHTML='<div id="curate-content">'+curate.render()+'</div>';curate.mount($('#curate-content'));}
   else if(category.id==='civitai') {host.innerHTML='<div id="civitai-content">'+civitai.render(leaf[0])+'</div>';civitai.mount($('#civitai-content'),leaf[0]);}
   else {host.innerHTML='<div id="utilities-content">'+utilities.render(category.id,leaf[0],utilityParams)+'</div>';utilities.mount($('#utilities-content'),category.id,leaf[0],utilityParams);}
-  document.title=pageTitle+(activityPage?'':' · '+category.name)+' · AWIW';
+  document.title=documentTitle;
   if(changed) window.scrollTo(0,0);
 }
 $('.mobile-menu').innerHTML=icon('menu');
@@ -203,7 +213,7 @@ document.addEventListener('change',async e=>{
     if(!result.persisted)toast(t('shell.storageUnavailable'),{kind:'error'});
   }catch(error){toast(error.message,{kind:'error'});}
 });
-window.addEventListener('awiw:languagechange',()=>{ notifications.clear(); assetActivity.refresh();assetNavigation.sync({force:true}); });
+window.addEventListener('awiw:languagechange',()=>{ notifications.clear(); assetActivity.refresh();globalTaskStatus.refresh();assetNavigation.sync({force:true}); });
 window.addEventListener('pagehide',()=>notifications.clear());
 $('#overlay-backdrop').onclick=()=>{state.navOpen=false;syncNav();$('.mobile-menu').focus();};
 document.addEventListener('keydown',e=>{
@@ -222,8 +232,9 @@ document.querySelectorAll('body > dialog').forEach(dialog=>dialog.addEventListen
 window.addEventListener('resize',()=>{if(innerWidth>720&&state.navOpen){state.navOpen=false;syncNav();}});
 window.addEventListener('hashchange',()=>assetNavigation.sync());
 window.addEventListener('popstate',()=>assetNavigation.sync());
-const assetActivity=createAssetActivity({element:$('#asset-activity'),navigate});
-window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();assetActivity.dispose();componentPreferences.dispose();resourceMonitor.dispose();comfyStatus.dispose();}});
+const assetActivity=createAssetActivity({element:$('#asset-activity'),navigate,showIndicator:false});
+const globalTaskStatus=createGlobalTaskStatus({element:$('#global-task-status'),navigate});
+window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();assetActivity.dispose();globalTaskStatus.dispose();componentPreferences.dispose();resourceMonitor.dispose();comfyStatus.dispose();mcpOperationApprovals.dispose();}});
 window.addEventListener('focus',()=>void componentPreferences.refresh());
 assetNavigation.sync({force:true});
 void componentPreferences.refresh();

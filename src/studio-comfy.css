@@ -1,0 +1,209 @@
+/* Comfy management uses the same product surfaces while keeping its native tools. */
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-live {
+  width:100%; max-width:1800px; margin:0 auto; padding:0 24px 20px;
+  box-sizing:border-box; background:transparent;
+}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-studio-heading {
+  max-width:none; height:62px; min-height:62px; flex:0 0 62px; padding:0;
+}
+:root[data-ui=studio][data-studio-page^=comfy-] [data-comfy-component][hidden] { display:none!important; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-live[data-comfy-setup] { overflow:auto; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-live :is(input:not([type=checkbox],[type=radio]),select,textarea,.choice-picker-trigger) {
+  background:var(--studio-input); color:var(--ink); border:1px solid var(--line);
+  border-radius:7px; font-size:12px;
+}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-live :is(input:not([type=checkbox],[type=radio]),select,.choice-picker-trigger) {
+  min-height:34px;
+}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-live .button {
+  background:var(--studio-button); color:var(--ink); border:1px solid var(--line);
+  border-radius:7px; font-size:12px; min-height:32px; padding:6px 10px;
+}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-live .button:hover:not(:disabled) { background:var(--studio-hover); }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-live .button.primary {
+  background:var(--studio-primary-fill); color:var(--studio-primary-ink);
+  border-color:transparent; font-weight:650;
+}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-live .button.primary:hover:not(:disabled) { background:var(--studio-primary-hover); }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-live .status-pill {
+  border:0; border-radius:5px; background:var(--surface-3); color:var(--muted);
+  padding:4px 7px; font-size:10px; font-weight:600;
+}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-live .status-pill.success {
+  background:var(--success-bg); color:var(--success);
+}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup {
+  max-width:1100px; align-self:center; width:100%; background:transparent;
+}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup :is(.comfy-setup-step,.comfy-setup-recommendation,.comfy-managed-job,.comfy-managed-review) {
+  background:var(--studio-card); border:1px solid var(--line); border-radius:12px; padding:18px;
+}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup :is(h2,h3) { color:var(--ink); }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup h2 { font-size:19px; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup h3 { font-size:15px; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup .comfy-facts { font-size:12px; line-height:1.6; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup-navigation { width:100%; max-width:1100px; margin-inline:auto; padding:0 0 12px; }
+
+/* Launch settings and process output have separate, readable surfaces. */
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-launcher-runtime {
+  height:auto; flex:1 1 0; gap:18px;
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] :is(.cl-runtime,.cl-logs) {
+  border:1px solid var(--line); border-radius:12px; background:var(--studio-card);
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-runtime {
+  border:0; background:transparent;
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-runtime .comfy-region-main {
+  border:1px solid var(--line); border-radius:12px; background:var(--studio-card);
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-runtime .comfy-region-heading {
+  height:54px; min-height:54px; flex-basis:54px; padding:0 16px;
+  background:var(--studio-card-alt);
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-runtime h2 { font-size:14px; font-weight:650; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-runtime .status-pill:not(.success) {
+  background:var(--warning-bg); color:var(--warning);
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-controls-scroll {
+  padding:14px 14px 18px; scrollbar-gutter:auto;
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-launcher-environment {
+  margin:0 0 14px; padding:14px; border:1px solid var(--line); border-radius:10px;
+  background:var(--studio-input);
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-builtin-summary { padding:0 0 12px; margin:0 0 12px; border-bottom:1px solid var(--line); }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-environment-default { margin:10px 0; line-height:1.5; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-capability-panel { margin:8px 0; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-capability-toggle {
+  width:100%; padding:9px 10px; border:0; border-radius:5px; text-align:left;
+  background:var(--studio-button); color:var(--ink); font-size:12px;
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-capability-toggle[aria-expanded=true] { background:var(--studio-selection-fill); color:var(--studio-selection-ink); }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-registration > summary { padding:9px 0; line-height:1.5; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-registration-body { padding-top:8px; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-installation-row[aria-pressed=true] { background:var(--studio-selection-fill); color:var(--studio-selection-ink); }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-launch-card {
+  padding:14px; border:1px solid var(--line); border-radius:10px; background:var(--studio-card-alt);
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-launch-card > h3 { font-size:14px; font-weight:650; margin:0 0 14px; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-option-grid { gap:12px; margin-block:14px; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-launch-card .field { font-size:12px; gap:7px; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-options :is(p.small,.small) { font-size:11px; line-height:1.6; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-preset-save { margin-top:14px; padding-top:14px; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-review {
+  margin:14px 0 0; border:1px solid var(--line); border-radius:10px; background:var(--studio-input); padding:14px;
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-logs > .cl-runtime-heading {
+  height:auto; min-height:54px; padding:10px 16px; background:var(--studio-card-alt);
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-logs h2 { font-size:14px; font-weight:650; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-log-tools {
+  padding:12px 16px; gap:10px; background:var(--studio-card); align-items:end; border-bottom:1px solid var(--line);
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-log-content {
+  background:var(--studio-input); padding:14px 16px; scrollbar-gutter:auto;
+  font:12px/1.75 "Cascadia Code",Consolas,monospace;
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-log-stream {
+  font-size:10px; color:var(--subtle); padding:1px 5px; border-radius:4px; background:var(--surface-2);
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-level-warning .cl-log-stream { background:var(--warning-bg); color:var(--warning); }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-level-error .cl-log-stream { background:var(--danger-bg); color:var(--danger); }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-log-path { padding:9px 16px; background:var(--studio-card-alt); border-top:1px solid var(--line); }
+
+/* Setup, registration and advanced options keep the same hierarchy when open. */
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup-choice {
+  border:1px solid var(--line); border-radius:12px; background:var(--studio-card); color:var(--ink); padding:22px; gap:12px; grid-template-columns:36px minmax(0,1fr);
+}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup-choice:hover { background:var(--studio-hover); border-color:var(--border-strong); }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup-choice>.icon { color:var(--ink); background:var(--info-bg); padding:8px; border-radius:8px; width:36px; height:36px; box-sizing:border-box; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup-choice>strong { font-size:15px; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup-choice>span { font-size:12px; line-height:1.7; color:var(--muted); }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup :is(.comfy-setup-inspection,.comfy-managed-form) {
+  padding:20px; border:1px solid var(--line); border-radius:12px; background:var(--studio-card); min-width:0;
+}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup .comfy-managed-review { background:var(--studio-card-alt); }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup .comfy-facts { margin-block:0; gap:12px 20px; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup .comfy-facts>div { min-width:0; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup .comfy-facts dt { color:var(--muted); font-size:11px; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup .comfy-facts dd { margin:4px 0 0; line-height:1.7; overflow-wrap:anywhere; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup :is(.comfy-setup-disclosures,.comfy-managed-details) { display:grid; gap:10px; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup .comfy-setup-advanced { padding-top:0; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup :is(.comfy-setup-disclosures,.comfy-managed-details,.comfy-managed-review)>details {
+  margin:0; padding:12px 14px; border:1px solid var(--line); border-radius:8px; background:var(--studio-input); min-width:0; font-size:12px; line-height:1.65;
+}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup :is(.comfy-setup-disclosures,.comfy-managed-details,.comfy-managed-review)>details>summary { color:var(--ink); font-size:12px; cursor:pointer; overflow-wrap:anywhere; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup :is(.comfy-setup-disclosures,.comfy-managed-details,.comfy-managed-review)>details[open]>summary { margin-bottom:14px; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup :is(.comfy-setup-disclosures,.comfy-managed-details,.comfy-managed-review)>details>:last-child { margin-bottom:0; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup :is(.comfy-setup-disclosures,.comfy-managed-details) code { font:11px/1.75 "Cascadia Code",Consolas,monospace; overflow-wrap:anywhere; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup pre {
+  background:var(--studio-card-alt); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:12px; font:11px/1.75 "Cascadia Code",Consolas,monospace;
+}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup :is(.comfy-setup-register,.comfy-managed-actions) { gap:10px 14px; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup .comfy-setup-register { padding-top:16px; border-top:1px solid var(--line); }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup .comfy-managed-job progress { accent-color:var(--studio-blue); }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup .comfy-managed-steps li { padding:8px 10px; border-radius:6px; background:var(--studio-card-alt); color:var(--ink); gap:9px; line-height:1.6; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup .comfy-managed-steps li[data-status=running] { background:var(--info-bg); }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup .comfy-managed-steps li[data-status=complete] { background:var(--success-bg); }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup .comfy-managed-steps li[data-status=failed] { background:var(--danger-bg); }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup .comfy-managed-steps li>small { white-space:nowrap; font-size:10px; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup .comfy-managed-history-item { border:0; border-radius:7px; background:var(--studio-card-alt); color:var(--ink); padding:12px; }
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup .comfy-managed-history-item:hover { background:var(--studio-hover); }
+
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-launcher-environment .comfy-registration {
+  padding:0; border:1px solid var(--line); border-radius:8px; background:var(--studio-card);
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-launcher-environment .comfy-registration>summary { margin:0; padding:11px 12px; color:var(--ink); font-size:12px; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-registration[open]>summary { background:var(--studio-card-alt); border-radius:7px 7px 0 0; border-bottom:1px solid var(--line); }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-registration-body { padding:14px 12px; gap:14px; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-registration-heading { gap:10px; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-registration-facts { margin:0; display:grid; gap:10px; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-registration-facts>div { gap:6px 12px; line-height:1.65; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-registration-facts :is(dt,dd) { font-size:11px; min-width:0; overflow-wrap:anywhere; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-registration-actions { padding-top:12px; border-top:1px solid var(--line); gap:8px; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] [data-comfy-capabilities] { padding:14px 12px; background:var(--studio-card); border-radius:8px; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-capability-list>div { padding-block:8px; border-bottom:1px solid var(--line); }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-capability-list>div:last-child { border-bottom:0; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-installation-row { min-width:0; padding:9px 10px; border:0; border-radius:6px; background:var(--studio-input); }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-installation-row:hover:not([aria-pressed=true]) { background:var(--studio-hover); }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-migration-item { padding:10px; border:0; border-radius:6px; background:var(--studio-input); }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-migration-item:has(input:checked) { background:var(--studio-selection-fill); }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-migration-item select { flex-basis:118px; width:118px; border-radius:6px; font-size:11px; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-options details {
+  margin-top:12px; padding:12px; border:1px solid var(--line); border-radius:8px; background:var(--studio-input); min-width:0;
+}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-options details>summary { color:var(--ink); font-size:12px; line-height:1.65; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-options details[open]>summary { margin-bottom:12px; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-options details.cl-model-categories { padding:9px 11px; background:var(--studio-card-alt); }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-options :is(.cl-model-link,.cl-default-model-path,.cl-path-empty) { background:var(--studio-input); border-radius:8px; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-options :is(.cl-model-folder,.cl-default-model-path),
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-review pre { font:11px/1.75 "Cascadia Code",Consolas,monospace; overflow-wrap:anywhere; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-review pre { padding:12px; border:1px solid var(--line); border-radius:8px; background:var(--studio-card-alt); }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-path-badge { color:var(--ink); background:var(--info-bg); }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-log-line>time { font-size:10px; line-height:2.1; }
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-log-message { min-width:0; }
+
+/* Existing workspace popups have native scrolling; only their expanded content is themed. */
+:root[data-ui=studio][data-studio-page=comfy-workspace] :is(.comfy-template-dialog,.comfy-node-pack-dialog,.comfy-workflow-check-dialog) details {
+  padding:12px 14px; margin-block:12px; border:1px solid var(--line); border-radius:8px; background:var(--studio-input); color:var(--ink); font-size:12px; line-height:1.65; min-width:0;
+}
+:root[data-ui=studio][data-studio-page=comfy-workspace] :is(.comfy-template-dialog,.comfy-node-pack-dialog,.comfy-workflow-check-dialog) details>summary { cursor:pointer; color:var(--ink); font-size:12px; }
+:root[data-ui=studio][data-studio-page=comfy-workspace] :is(.comfy-template-dialog,.comfy-node-pack-dialog,.comfy-workflow-check-dialog) details[open]>summary { margin-bottom:12px; }
+@media(max-width:1100px) {
+  :root[data-ui=studio][data-studio-page=comfy-launcher] .cl-log-tools { flex-wrap:wrap; }
+  :root[data-ui=studio][data-studio-page=comfy-launcher] .cl-log-tools .field { flex-basis:100%; }
+  :root[data-ui=studio][data-studio-page=comfy-launcher] .cl-logs > .cl-runtime-heading { flex-wrap:wrap; }
+}
+@media(max-width:760px) {
+  :root[data-ui=studio][data-studio-page^=comfy-] .comfy-setup :is(.comfy-setup-inspection,.comfy-managed-form) { padding:16px; }
+  :root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-migration-item { flex-wrap:wrap; }
+  :root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-migration-item>select { margin-inline-start:24px; }
+  :root[data-ui=studio][data-studio-page^=comfy-] .comfy-live { padding-inline:16px; padding-bottom:16px; }
+  :root[data-ui=studio][data-studio-page^=comfy-] .comfy-studio-heading { flex-basis:58px; min-height:58px; height:58px; }
+  :root[data-ui=studio][data-studio-page^=comfy-] .comfy-studio-heading p { display:none; }
+  :root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-launcher-runtime { gap:14px; }
+  :root[data-ui=studio][data-studio-page=comfy-launcher] .cl-runtime { max-height:44dvh; }
+  :root[data-ui=studio][data-studio-page=comfy-launcher] .cl-log-tools { padding-inline:12px; }
+  :root[data-ui=studio][data-studio-page=comfy-launcher] .cl-log-content { padding-inline:12px; }
+}

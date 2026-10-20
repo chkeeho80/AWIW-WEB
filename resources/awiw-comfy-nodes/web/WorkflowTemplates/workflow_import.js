@@ -1,3 +1,6 @@
+import { patchWirelessInputs } from "../_awiw_core/wireless_autolink.js";
+import { restoreWorkflowWirelessSources, sameExecutionPrompt } from "../_awiw_core/workflow_wireless_restore.js";
+
 // Import the saved graph through ComfyUI's native loaders. This path deliberately
 // does not instantiate an AWIW recipe, arrange UI nodes, or substitute models.
 export const WORKFLOW_IMPORT_CHANNEL = "awiw-comfy-workflow-import";
@@ -117,6 +120,13 @@ export function createWorkflowImport({ app }) {
         return !!actual && (expectedId === null || actual.id === expectedId) && Array.isArray(actual.nodes)
             && actual.nodes.length === expectedIds.length && actual.nodes.every((node) => expectedIds.includes(String(node.id)));
     }
+    async function executionPrompt() {
+        // The native extension patches queuePrompt, not graphToPrompt. Apply
+        // that same pure compiler explicitly without submitting any execution.
+        const queue = await app.graphToPrompt();
+        patchWirelessInputs(queue);
+        return queue.output;
+    }
     async function apply(request, { isCurrent = () => true } = {}) {
         if (applying) throw error("transfer-busy", "Another workflow is opening.");
         const imported = validateWorkflowImport(request);
@@ -153,6 +163,60 @@ export function createWorkflowImport({ app }) {
             // Missing custom nodes remain valid native placeholders. Native
             // migrations may rename types/widgets, so verify identity and count.
             if (!same(store.activeWorkflow, created) || !verifies(imported.format === "comfy-ui" ? graphId : null, imported.ids)) throw error("load-failed", "ComfyUI could not preserve every imported node.");
+            if (imported.format === "comfy-api" && typeof app.graphToPrompt === "function") {
+                const ownsImported = () => isCurrent() && revision === startRevision && same(store.activeWorkflow, created);
+                const wired = clone(rootOf(app).serialize());
+                let originalMatches = false;
+                try { originalMatches = sameExecutionPrompt(await executionPrompt(), imported.workflow); }
+                catch { /* Missing native node implementations remain wired placeholders. */ }
+                if (!ownsImported()) throw error("stale-workflow", "The workflow changed while its connections were being restored.");
+                const restored = originalMatches ? restoreWorkflowWirelessSources(wired, imported.workflow) : null;
+                if (restored?.converted) {
+                    restored.workflow.id ??= id();
+                    operation.restoringId = restored.workflow.id;
+                    let proven = false;
+                    try {
+                        await app.loadGraphData(restored.workflow, true, true, created, { checkForRerouteMigration: false, skipAssetScans: true });
+                        if (!ownsImported()) throw error("stale-workflow", "The workflow changed while its connections were being restored.");
+                        proven = verifies(restored.workflow.id, imported.ids) && sameExecutionPrompt(await executionPrompt(), imported.workflow);
+                        if (!ownsImported()) throw error("stale-workflow", "The workflow changed while its connections were being checked.");
+                        if (proven) {
+                            // Native beforeLoadNewGraph persists the outgoing
+                            // tracker; afterLoadNewGraph resets the new baseline
+                            // but does not persist it. Enter once more with the
+                            // verified same owned graph so browser/tab recovery
+                            // receives the wireless state, not the old wires.
+                            const retained = clone(rootOf(app).serialize());
+                            operation.restoringId = retained.id;
+                            await app.loadGraphData(retained, true, true, created, { checkForRerouteMigration: false, skipAssetScans: true });
+                            if (!ownsImported()) throw error("stale-workflow", "The workflow changed while its restored connections were being retained.");
+                            proven = verifies(retained.id, imported.ids) && sameExecutionPrompt(await executionPrompt(), imported.workflow);
+                        }
+                    } catch (failure) {
+                        if (!ownsImported()) throw failure;
+                        proven = false;
+                        // A native extension may not preserve a widget/socket
+                        // during reload. Fall back to the original wired import.
+                    }
+                    if (!ownsImported()) throw error("stale-workflow", "The workflow changed while its connections were being checked.");
+                    if (!proven) {
+                        wired.id ??= id();
+                        operation.restoringId = wired.id;
+                        await app.loadGraphData(wired, true, true, created, { checkForRerouteMigration: false, skipAssetScans: true });
+                        if (!ownsImported() || !verifies(wired.id, imported.ids)) throw error("load-failed", "ComfyUI could not preserve the original wired workflow.");
+                        if (!sameExecutionPrompt(await executionPrompt(), imported.workflow)) throw error("load-failed", "ComfyUI could not preserve the original execution settings.");
+                        if (!ownsImported()) throw error("stale-workflow", "The workflow changed while the original connections were being restored.");
+                        // Persist the fallback too: the previous reload may
+                        // have cached an unverified intermediate wireless state.
+                        const retained = clone(rootOf(app).serialize());
+                        operation.restoringId = retained.id;
+                        await app.loadGraphData(retained, true, true, created, { checkForRerouteMigration: false, skipAssetScans: true });
+                        if (!ownsImported() || !verifies(retained.id, imported.ids)) throw error("load-failed", "ComfyUI could not retain the original wired workflow.");
+                        if (!sameExecutionPrompt(await executionPrompt(), imported.workflow)) throw error("load-failed", "ComfyUI could not retain the original execution settings.");
+                        if (!ownsImported()) throw error("stale-workflow", "The workflow changed while its original settings were being retained.");
+                    }
+                }
+            }
             completed = true;
             return { status: "opened", workflowName: created.name || imported.name.replace(/\.json$/i, ""), nodeCount: imported.total,
                 format: imported.format, workflowId: rootOf(app).serialize().id };

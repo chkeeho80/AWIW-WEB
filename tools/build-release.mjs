@@ -20,6 +20,9 @@ function forbidden(path) {
 export function isProductReleaseFile(path) {
   path = portable(path);
   if (path.startsWith('/') || path.split('/').some(part => !part || part === '..') || forbidden(path)) return false;
+  // Only the four redistributable Voice defaults are product audio. Never
+  // sweep arbitrary recordings or generated audio into a portable release.
+  if (extname(path).toLowerCase() === '.wav' && !/^resources\/voice-presets\/(?:ko|en)-(?:male|female)\.wav$/.test(path)) return false;
   if (releasePolicy.rootFiles.includes(path) || releasePolicy.runtimeScripts.includes(path)) return true;
   const parts = path.split('/'), allowed = releasePolicy.trees[parts[0]];
   return Boolean(allowed && !parts.slice(1, -1).some(part => releasePolicy.excludedDirectoryNames.includes(part.toLowerCase()))
@@ -46,16 +49,24 @@ async function manifestedProductFiles(root) {
     await assertUnlinkedPath(root, directory);
     directories.add(directory);
     const manifestPath = containedPath(directory, manifestName), manifestInfo = await exists(manifestPath);
-    if (!manifestInfo?.isFile() || manifestInfo.isSymbolicLink() || manifestInfo.size > 4 * 1024 * 1024) throw new Error('Invalid node-only product manifest.');
+    if (!manifestInfo?.isFile() || manifestInfo.isSymbolicLink() || manifestInfo.size > 4 * 1024 * 1024) throw new Error('Invalid product resource manifest.');
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-    if (manifest.profile !== 'node-only' || manifest.manifest_version !== 1 || !Array.isArray(manifest.files)
-      || !manifest.files.length || manifest.files.length > 10000
-      || !Array.isArray(manifest.preserved_user_prompt_files) || manifest.preserved_user_prompt_files.length) throw new Error('Product manifest cannot contain preserved private node files.');
+    const profile = releasePolicy.manifestProfiles?.[tree];
+    if (profile ? manifest.profile !== profile.profile || manifest[profile.versionField] !== profile.version
+      || manifest.preserved_user_prompt_files !== undefined
+      : manifest.profile !== 'node-only' || manifest.manifest_version !== 1
+        || !Array.isArray(manifest.preserved_user_prompt_files) || manifest.preserved_user_prompt_files.length)
+      throw new Error('Product manifest cannot contain preserved private node files or an unapproved resource profile.');
+    if (!Array.isArray(manifest.files) || !manifest.files.length || manifest.files.length > 10000) throw new Error('Invalid product resource manifest files.');
     const seen = new Set();
     for (const entry of manifest.files) {
       const path = entry.path, local = tree + '/' + path;
-      if (typeof path !== 'string' || seen.has(path) || !isProductReleaseFile(local)
-        || path.split('/').slice(0, -1).some(part => runtimeDirectories.has(part.toLowerCase()))
+      // A single pinned calibration tensor is product runtime data. The broad
+      // weight exclusion remains in force for every other .pt/model file.
+      const binary = profile?.binaryFiles?.[path], pinnedBinary = binary && binary.bytes === entry.bytes && binary.sha256 === entry.sha256;
+      if (typeof path !== 'string' || path.startsWith('/') || path.split('/').some(part => !part || part === '..' || part === '.' || part.includes('\\'))
+        || seen.has(path) || !(pinnedBinary || isProductReleaseFile(local))
+        || !pinnedBinary && path.split('/').slice(0, -1).some(part => runtimeDirectories.has(part.toLowerCase()))
         || !Number.isSafeInteger(entry.bytes) || entry.bytes < 0 || !/^[a-f0-9]{64}$/.test(entry.sha256 || '')) throw new Error('The node-only product manifest contains an unsafe or runtime data entry.');
       seen.add(path);
       const absolute = containedPath(directory, ...path.split('/')), file = await exists(absolute);
@@ -63,6 +74,7 @@ async function manifestedProductFiles(root) {
       if (!file?.isFile() || file.isSymbolicLink() || file.size !== entry.bytes || await fileDigest(absolute) !== entry.sha256) throw new Error(`Manifested product file failed verification: ${local}`);
       files.push({ local, path: absolute });
     }
+    for (const path of Object.keys(profile?.binaryFiles || {})) if (!seen.has(path)) throw new Error(`Required pinned runtime component is missing: ${tree}/${path}`);
     files.push({ local: tree + '/' + manifestName, path: manifestPath });
   }
   return { files, directories };
@@ -85,7 +97,9 @@ export async function collectProductFiles(root = workspaceRoot) {
   }
   const included = new Set(files.map(file => file.local));
   for (const path of releasePolicy.requiredFiles) if (!included.has(path)) throw new Error(`Required product file is missing: ${path}`);
-  return files;
+  // An explicitly listed runtime helper can also live under a product tree.
+  // Publish it once, rather than attempting a second exclusive copy.
+  return [...new Map(files.map(file => [file.local, file])).values()];
 }
 
 function compatible(entry) {

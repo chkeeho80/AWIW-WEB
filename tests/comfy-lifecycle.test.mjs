@@ -144,3 +144,17 @@ test('node-pack final guards ignore their own reservation while still observing 
   managementJobs = [{ environmentId: 'one', status: 'complete' }]; assert.equal(busy('one'), false);
   videoBusy = true; assert.equal(busy('one'), true);
 });
+
+test('removed video narration API is unavailable without starting a narration owner', async t => {
+  const f = await fixture(t);
+  const service = await f.open(); t.after(() => service.close());
+  assert.equal(Object.hasOwn(service, 'voiceVideos'), false);
+  for (const [method, path] of [
+    ['POST', '/api/comfy/environments/environment/video/narrations/probe'],
+    ['POST', '/api/comfy/environments/environment/video/narrations'],
+    ['GET', '/api/comfy/environments/environment/video/narrations'],
+    ['GET', '/api/comfy/environments/environment/video/narrations/run-one'],
+    ['POST', '/api/comfy/environments/environment/video/narrations/run-one/cancel'],
+    ['POST', '/api/comfy/environments/environment/video/narrations/run-one/save'],
+  ]) await assert.rejects(service.handle({ method, path, body: {} }), { statusCode: 404 });
+});

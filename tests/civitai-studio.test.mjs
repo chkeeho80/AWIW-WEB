@@ -16,6 +16,7 @@ async function setup(t,options={}){
  const client={request:async(route,request={})=>{calls.push({route,...request});if(options.intercept){const result=await options.intercept(route,request);if(result!==undefined)return result;}
   if(route==='/api/v1/image-upload')return{id:UUIDS[uploadIndex++],uploadURL:r2+'/civitai-prod/images/'+uploadIndex+'?X-Amz-Signature='+('a'.repeat(64))};
   if(route==='/api/trpc/post.createWithImages'){postCount++;imageCount=request.body.json.images.length;return trpc({id:41,imageIds:Array.from({length:imageCount},(_,i)=>100+i),publishedAt:null});}
+  if(route.startsWith('/api/trpc/post.getEdit?')){const body=calls.findLast(call=>call.route==='/api/trpc/post.createWithImages').body.json;return trpc({id:41,publishedAt:null,images:body.images.map((image,index)=>({id:100+index,index,type:'image',url:image.url,resourceHelper:[]}))});}
   if(route==='/api/trpc/post.updateImage')return trpc(null);
   if(route==='/api/trpc/post.addResourceToImage')return trpc([{id:1}]);
   if(route==='/api/trpc/article.upsert')return trpc({id:request.body.json.id||71,status:'Draft'});

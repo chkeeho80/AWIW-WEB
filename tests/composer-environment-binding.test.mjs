@@ -37,6 +37,24 @@ test('same-registration replacement refreshes the next execution binding while a
   assert.equal(retainComposerEnvironment(state),true);assert.equal(state.executionBinding.identity,'replacement');assert.equal(state.draft.prompt,'Keep this draft');
 });
 
+test('new execution prefers the observed running engine over a stopped saved default',()=>{
+  const rows=[row('saved',{defaultForNewWork:true,currentForNewWork:false,runtimeState:'offline',connection:'connected'}),row('running',{defaultForNewWork:false,currentForNewWork:true,runtimeState:'ready'})];
+  const state={environmentId:'saved',executionBinding:binding('saved'),environments:rows,draft:{prompt:'Keep my authoring'},jobEnvironments:{earlier:'saved'}};
+  assert.equal(retainComposerEnvironment(state),true);assert.equal(state.environmentId,'running');assert.deepEqual(state.executionBinding,binding('running'));
+  assert.deepEqual(state.draft,{prompt:'Keep my authoring'});assert.deepEqual(state.jobEnvironments,{earlier:'saved'});assert.equal(rows[0].defaultForNewWork,true);
+  const busy={...state,environmentId:'saved',executionBinding:binding('saved')};
+  assert.equal(retainComposerEnvironment(busy,{busy:true}),true);assert.equal(busy.environmentId,'saved');assert.deepEqual(busy.executionBinding,binding('saved'));
+});
+
+test('runtime availability is authoritative while older connected rows remain supported',()=>{
+  const rows=[row('saved',{defaultForNewWork:true,runtimeState:'offline',connection:'connected'}),row('running',{defaultForNewWork:false,runtimeState:'ready'})];
+  assert.equal(newComposerEnvironment(rows,'saved').environmentId,'running');
+  rows[1].runtimeState='offline';assert.equal(newComposerEnvironment(rows,'running').environmentId,'saved');
+  delete rows[1].runtimeState;rows[1].connection='connected';assert.equal(newComposerEnvironment(rows,'saved').environmentId,'running');
+  rows[0].runtimeState='ready';assert.equal(newComposerEnvironment(rows,'running').environmentId,'saved');
+  rows[1].currentForNewWork=true;assert.equal(newComposerEnvironment(rows,'saved').environmentId,'running');
+});
+
 test('submitted work freezes its original owner until it finishes even if the current default or installation changes',()=>{
   const original=binding('old','admitted-original'),state={environmentId:'old',executionBinding:structuredClone(original),environments:[row('old',{defaultForNewWork:false,executionBinding:binding('old','replacement')}),row('new',{defaultForNewWork:true})]};
   assert.equal(retainComposerEnvironment(state,{busy:true}),true);assert.equal(state.environmentId,'old');assert.deepEqual(state.executionBinding,original);

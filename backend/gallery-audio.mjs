@@ -10,11 +10,21 @@ export function musicSettingsFromGraph(graph,workflow){
   const archived=workflow?.extra?.awiw_composer;
   if(archived?.kind==='radio')return null;
   if(archived?.kind==='music'&&archived.version===1&&typeof archived.settings?.style==='string'&&typeof archived.settings?.lyrics==='string'){
-    const result={},source=archived.settings;
-    for(const [name,max]of [['style',10000],['lyrics',50000],['checkpoint',1024],['folder',180]])if(typeof source[name]==='string')result[name]=source[name].slice(0,max);
-    for(const name of ['seed','steps','maxDuration'])if(Number.isFinite(source[name]))result[name]=source[name];
+    const result={},source=archived.settings,recipeId=source.recipeId??archived.recipeId;
+    if(['yue2','ace-step-1.5'].includes(recipeId))result.recipeId=recipeId;
+    for(const [name,max]of [['style',10000],['lyrics',50000],['checkpoint',1400],['folder',180],['keyscale',80],['timesignature',8],['language',16]])if(typeof source[name]==='string')result[name]=source[name].slice(0,max);
+    for(const name of ['seed','steps','maxDuration','bpm'])if(Number.isFinite(source[name]))result[name]=source[name];
     if(['full','melody','off'].includes(source.planning))result.planning=source.planning;
     if(['flac','mp3','wav'].includes(source.format))result.format=source.format;
+    if(recipeId==='ace-step-1.5' && source.taskType==='repaint'
+      && typeof source.sourceAssetId==='string' && /^[A-Za-z0-9_-]{1,200}$/.test(source.sourceAssetId)
+      && typeof source.sourceRevision==='string' && /^[A-Za-z0-9_-]{1,200}$/.test(source.sourceRevision)
+      && Number.isFinite(source.repaintingStart) && Number.isFinite(source.repaintingEnd) && source.repaintingStart>=0
+      && source.repaintingEnd>source.repaintingStart && source.repaintingEnd<=source.maxDuration
+      && source.repaintingEnd-source.repaintingStart>=3 && source.repaintingEnd-source.repaintingStart<=90){
+      Object.assign(result,{taskType:'repaint',sourceAssetId:source.sourceAssetId,sourceRevision:source.sourceRevision,
+        repaintingStart:source.repaintingStart,repaintingEnd:source.repaintingEnd});
+    }else if(source.taskType==='text2music')result.taskType='text2music';
     return result;
   }
   if(!graph||typeof graph!=='object'||Array.isArray(graph))return null;
@@ -30,6 +40,18 @@ export function musicSettingsFromGraph(graph,workflow){
     ...(Number.isFinite(music.max_duration)?{maxDuration:music.max_duration}:{}),
     ...(Number.isFinite(sample?.steps)?{steps:sample.steps}:{}),
     ...(['full','melody','off'].includes(plan)?{planning:plan}:{})};
+}
+
+// Older audio caches retained the complete embedded workflow but extracted only
+// YuE fields. Repair reuse settings from that evidence without reopening media
+// or changing its original graph, generation history or library-wide revision.
+export function normalizeCachedMusicSettings(metadata){
+  if(!metadata||typeof metadata!=='object')return metadata;
+  const settings=musicSettingsFromGraph(metadata.promptGraph,metadata.workflow);
+  if(!settings)return metadata;
+  const previous=metadata.music?.settings||{},next={...(['flac','mp3','wav'].includes(previous.format)?{format:previous.format}:{}),...settings};
+  if(JSON.stringify(previous)===JSON.stringify(next))return metadata;
+  return {...metadata,music:{...metadata.music,settings:next}};
 }
 
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);

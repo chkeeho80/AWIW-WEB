@@ -6,8 +6,10 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { createComfyManagedSetup, managedInstallPath } from '../backend/comfy-managed-install.mjs';
 import { createAtomicStateStore } from '../backend/atomic-state-store.mjs';
 import { MANAGED_COMFY_PROFILE } from '../backend/comfy-managed-provision.mjs';
+import { MANAGED_SAGE_REVISION } from '../backend/comfy-managed-sage.mjs';
 
 const stages = ['tools', 'source', 'python', 'dependencies', 'nodes', 'verify', 'register', 'start'];
+const sageReady = () => ({ revision: MANAGED_SAGE_REVISION, status: 'ready', version: '2.2.0', checkedAt: '2026-10-07T00:00:00.000Z' });
 const receiptName = '.awiw-managed-install.json';
 const rejected = code => error => error.statusCode === code;
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
@@ -29,6 +31,9 @@ async function fixture(t, { hooks = {}, setup = {}, beforeCreate } = {}) {
     ready: async (job, control) => { calls.push('ready'); await control.guard(); if (hooks.ready) await hooks.ready(job, control); },
   };
   if (hooks.prepareFallback) provision.prepareFallback = hooks.prepareFallback;
+  if (hooks.accelerators) provision.accelerators = async (job, control) => {
+    calls.push('accelerators'); await control.guard(); return hooks.accelerators(job, control);
+  };
   for (const stage of stages.filter(value => !['register', 'start'].includes(value))) provision[stage] = async (job, control) => {
     calls.push(stage); await control.guard();
     if (stage === 'source') await put(join(job.root, 'main.py'), '# Never execute a real runtime in this fixture.');
@@ -42,7 +47,7 @@ async function fixture(t, { hooks = {}, setup = {}, beforeCreate } = {}) {
     } }),
     registerLocal: async input => { calls.push('register'); if (hooks.register) await hooks.register(input);
       const item = { id: 'fixture-environment', ...input, url: `http://127.0.0.1:${input.port}/` }; environments.push(item); return { item }; },
-    startRuntime: async (id, profile) => { calls.push('start'); if (hooks.start) await hooks.start(id, profile); }, ...setup,
+    startRuntime: async (id, profile, options) => { calls.push('start'); if (hooks.start) await hooks.start(id, profile, options); }, ...setup,
     stopRuntime: async id => { calls.push('stop'); if (hooks.stop) await hooks.stop(id); },
   });
   t.after(async () => {
@@ -95,6 +100,101 @@ test('built-in provisioning is passive until explicitly invoked and is idempoten
   assert.equal(f.environments[0].setup.outputDirectory, undefined);
   assert.equal(JSON.parse(await readFile(join(completed.target, receiptName), 'utf8')).outputDirectory, undefined);
   assert.equal(completed.nodeDataDir, resolve(f.dir, '..', 'node-data'));
+});
+
+test('new installations prepare Sage before verification and retain its GPU result in the ownership receipt', async t => {
+  const f = await fixture(t, { hooks: { accelerators: async () => sageReady() } });
+  const admitted = await f.service.prepareDefault(), job = await f.terminal(admitted.id);
+  assert.equal(job.status, 'complete');
+  assert.ok(f.calls.indexOf('nodes') < f.calls.indexOf('accelerators'));
+  assert.ok(f.calls.indexOf('accelerators') < f.calls.indexOf('verify'));
+  assert.equal(job.steps.find(step => step.id === 'accelerators').status, 'complete');
+  const receipt = JSON.parse(await readFile(join(job.target, receiptName), 'utf8'));
+  assert.equal(receipt.accelerators.status, 'ready');
+  assert.equal(receipt.accelerators.revision, MANAGED_SAGE_REVISION);
+  const before = f.calls.length; await f.service.prepareDefault(); assert.equal(f.calls.length, before);
+});
+
+test('an optional accelerator failure preserves core readiness and only an explicit retry reruns Sage', async t => {
+  let attempts = 0;
+  const f = await fixture(t, { hooks: { accelerators: async () => {
+    if (++attempts === 1) throw new Error('GPU validation failed');
+    return sageReady();
+  } } });
+  const admitted = await f.service.prepareDefault(), first = await f.terminal(admitted.id);
+  assert.equal(first.status, 'complete'); assert.equal(first.accelerators.status, 'failed');
+  assert.equal(first.steps.find(step => step.id === 'accelerators').status, 'failed');
+  await f.service.prepareDefault(); assert.equal(attempts, 1);
+  const before = f.calls.length;
+  await f.service.prepareDefault({ retryAccelerators: true });
+  await until(() => f.service.job(admitted.id), job => job.accelerators.status === 'ready');
+  assert.deepEqual(f.calls.slice(before), ['accelerators']);
+  assert.equal((await f.service.info()).builtin.status, 'complete');
+});
+
+async function existingBuiltinFixture(t, { hooks = {}, setup = {}, accelerators } = {}) {
+  return fixture(t, { hooks, setup, beforeCreate: async ({ base, dir, put, environments }) => {
+    const target = join(base, 'runtimes', 'native'), root = join(target, 'ComfyUI'), python = join(root, 'venv', 'Scripts', 'python.exe');
+    const job = { id: 'existing-builtin', ownerToken: 'owned-fixture', status: 'complete', stage: 'start',
+      target, root, python, profile: 'nvidia-cu130', name: 'Existing built-in', port: 48188,
+      environmentId: 'fixture-environment', output: '', steps: stages.map(id => ({ id, status: 'complete' })), accelerators };
+    await put(join(root, 'main.py'), '# Fixture'); await put(python, 'Fixture');
+    await put(join(target, receiptName), JSON.stringify({ schema: 1, ...job }));
+    await put(join(dir, 'managed-setup.json'), JSON.stringify({ jobs: [job] }));
+    environments.push({ id: job.environmentId, root, python, url: 'http://127.0.0.1:48188/' });
+  } });
+}
+
+test('a completed owned built-in receives only missing accelerator setup, with duplicate admissions joined', async t => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const f = await existingBuiltinFixture(t, { hooks: { accelerators: async () => { await gate; return sageReady(); } } });
+  t.after(release);
+  const admitted = await f.service.prepareDefault();
+  await until(() => f.calls.includes('accelerators'));
+  assert.equal(admitted.status, 'complete'); assert.equal(f.service.isAcceleratorBusy('fixture-environment'), true);
+  await f.service.prepareDefault(); assert.deepEqual(f.calls, ['accelerators']);
+  release(); await until(() => f.service.job(admitted.id), job => job.accelerators.status === 'ready');
+  assert.equal(f.service.isAcceleratorBusy('fixture-environment'), false);
+  assert.deepEqual(f.calls, ['accelerators']);
+});
+
+test('supplementary setup waits for idle and restores only the previously owned runtime', async t => {
+  let busy = true;
+  const f = await existingBuiltinFixture(t, { hooks: { accelerators: async () => sageReady() },
+    setup: { acceleratorRetryDelayMs: 10, prepareAccelerators: async () => busy ? { deferred: true } : { restoreRuntime: true } } });
+  const admitted = await f.service.prepareDefault();
+  await until(() => f.service.job(admitted.id), job => job.accelerators.status === 'deferred');
+  assert.deepEqual(f.calls, []); busy = false;
+  await until(() => f.service.job(admitted.id), job => job.accelerators.status === 'ready' && job.accelerators.restoreRuntime === false);
+  assert.deepEqual(f.calls, ['stop', 'accelerators', 'start']);
+  assert.equal((await f.service.info()).builtin.status, 'complete');
+});
+
+test('closing supplementary setup cancels the subprocess without corrupting the completed core record', async t => {
+  let started = false;
+  const f = await existingBuiltinFixture(t, { hooks: { accelerators: async (job, control) => {
+    control.signal.throwIfAborted(); started = true;
+    await new Promise(resolve => control.signal.addEventListener('abort', resolve, { once: true }));
+    control.signal.throwIfAborted();
+  } } });
+  const admitted = await f.service.prepareDefault(); await until(() => started);
+  await f.service.close();
+  const saved = JSON.parse(await readFile(join(f.dir, 'managed-setup.json'), 'utf8')).jobs[0];
+  assert.equal(saved.id, admitted.id); assert.equal(saved.status, 'complete'); assert.equal(saved.accelerators.status, 'interrupted');
+});
+
+test('a saved ready accelerator receipt still resumes pending owned runtime restoration after shutdown', async t => {
+  const restoreLaunch = { presetId: 'kept-user-preset', config: { memory: 'conserve_vram', attention: 'pytorch' } };
+  let restored;
+  const f = await existingBuiltinFixture(t, { accelerators: { ...sageReady(), restoreRuntime: true, restoreLaunch },
+    hooks: { accelerators: async () => sageReady(), start: async (_id, _profile, options) => { restored = options.restoreLaunch; } } });
+  const admitted = await f.service.prepareDefault();
+  await until(() => f.service.job(admitted.id), job => job.accelerators.status === 'ready' && job.accelerators.restoreRuntime === false);
+  assert.deepEqual(f.calls, ['accelerators', 'start']);
+  assert.deepEqual(restored, restoreLaunch);
+  assert.equal(f.service.job(admitted.id).accelerators.restoreLaunch, undefined);
+  assert.equal((await f.service.info()).builtin.status, 'complete');
 });
 
 test('a user-selected installation remains ordinary history and never changes the canonical built-in target', async t => {

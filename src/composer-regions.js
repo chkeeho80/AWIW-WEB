@@ -1,3 +1,5 @@
+import { subscribePanelSizeReset } from './panel-size-preferences.js';
+
 /** Keep width calculations aligned with the shared CSS panel tracks. */
 export function readPanelGeometry(host) {
   const view = host?.ownerDocument?.defaultView;
@@ -40,7 +42,12 @@ export function bindComposerSplitters(host, {key = '', splitters = [], onResize,
     const max = Math.max(0, Math.floor(Math.min(upperLimit, width * (record.options.maxRatio || .7))));
     return {min: Math.min(Math.ceil(requestedMin), max), max};
   };
-  const measured = record => record.panel.getBoundingClientRect().width;
+  const measured = record => {
+    const width = record.panel.getBoundingClientRect().width;
+    // An opt-in scrollbar extends into the existing gap, outside the saved panel track.
+    const outset = record.panel.classList?.contains('shell-balanced-scroll') ? parseFloat(record.panel.style.getPropertyValue('--shell-scroll-outset')) || 0 : 0;
+    return Math.max(0, width - outset);
+  };
   const save = record => {
     if (!record.storageKey) return;
     const value = record.options.preservePreferredWidth && record.preferred != null ? record.preferred : record.value;
@@ -99,11 +106,11 @@ export function bindComposerSplitters(host, {key = '', splitters = [], onResize,
     onResize?.(record.options, null);
     refresh();
   };
-  const finishDrag = event => {
+  const finishDrag = (event, persist = true) => {
     if (!dragging || (event?.pointerId != null && event.pointerId !== dragging.pointerId)) return;
     const {record, pointerId} = dragging;
     dragging = null;
-    if (record.value != null) save(record);
+    if (persist && record.value != null) save(record);
     try { record.handle.releasePointerCapture?.(pointerId); } catch {}
     host.classList.remove('composer-regions-resizing');
     host.ownerDocument?.body?.classList.remove('composer-is-resizing');
@@ -163,10 +170,23 @@ export function bindComposerSplitters(host, {key = '', splitters = [], onResize,
   listen(view, 'blur', () => finishDrag());
   const observer = view?.ResizeObserver ? new view.ResizeObserver(refresh) : null;
   observer?.observe(host);
+  const reset = () => {
+    if (disposed) return;
+    finishDrag(undefined, false);
+    // Clear every track before layout callbacks inspect the peer widths.
+    for (const record of records) {
+      record.value = null; record.preferred = null; record.pending = false;
+      host.style.removeProperty(record.options.variable);
+      try { if (record.storageKey) storage?.removeItem(record.storageKey); } catch {}
+    }
+    for (const record of records) onResize?.(record.options, null);
+    refresh();
+  };
+  removeListeners.push(subscribePanelSizeReset(view, reset));
   refresh();
   return {
     refresh,
-    reset() { records.forEach(resetRecord); },
+    reset,
     dispose() {
       finishDrag();
       disposed = true;

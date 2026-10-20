@@ -73,6 +73,7 @@ export async function createModelActionsService({ dataDir, library, io = fs, onA
   const watchers = new Map(), active = new Set(); let closed = false;
   function save(op) { op.updatedAt = now(); db.prepare('INSERT INTO model_operations VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,payload=excluded.payload').run(op.id,op.status,JSON.stringify(op)); onActivity({kind:'model-operation',data:exposed(op)}); }
   function load(id) { const row = db.prepare('SELECT payload FROM model_operations WHERE id=?').get(id); if (!row) throw fail(404,'Model operation was not found.'); return JSON.parse(row.payload); }
+  function readReview(id) { if(closed)throw fail(503,'Model actions are closing.');const op=load(id);if(op.status!=='review'||Date.parse(op.expiresAt)<Date.now())throw fail(409,'This model review expired or was already consumed. Prepare a new review only for a new file change.');return {review:exposed(op,true)}; }
   function exposed(op, review = false) {
     return { id:op.id,status:op.status,action:op.action,modelId:op.modelId,createdAt:op.createdAt,updatedAt:op.updatedAt,expiresAt:op.expiresAt,files:op.files.map(f=>({from:f.from,to:f.to,role:f.role,sizeBytes:f.sizeBytes,mode:f.mode||'move'})),preservedShared:op.preservedShared||[],warnings:op.warnings||[],error:op.error||'',restorationOf:op.restorationOf||null,canRestore:['committed','interrupted','recovery_required'].includes(op.status) && op.action!=='restore',...(review?{nonce:op.nonce}:{}) };
   }
@@ -348,9 +349,12 @@ export async function createModelActionsService({ dataDir, library, io = fs, onA
     if(event.type==='source-removed'){stopWatch(event.sourceId);db.prepare('DELETE FROM model_watches WHERE source_id=?').run(event.sourceId);}
   });
   return {
+    readReview,
     async handle({method,path:route,body}) {
       if(route!=='/api/model-actions'&&!route.startsWith('/api/model-actions/'))return null;
       if(closed)throw fail(503,'Model actions are closing.');
+      const selected=route.match(/^\/api\/model-actions\/reviews\/([A-Za-z0-9_-]{1,200})$/);
+      if(selected&&method==='GET')return {data:readReview(selected[1])};
       if(route==='/api/model-actions/review'&&method==='POST')return {data:await review(body)};
       if(route==='/api/model-actions/restore/review'&&method==='POST')return {data:await restoreReview(body)};
       if(route==='/api/model-actions/apply'&&method==='POST'){const task=apply(body);active.add(task);try{return {data:await task};}finally{active.delete(task);}}

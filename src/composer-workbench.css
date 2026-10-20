@@ -126,6 +126,13 @@ body.composer-page .composer-execution .button.composer-icon-button:is(:hover,:f
   content:""; position:absolute; top:calc(50% - 60px); left:calc(50% - 1px);
   width:2px; height:16px; border-radius:1px; background:var(--line); pointer-events:none;
 }
+.composer-region-divider.panel-resize-gap {
+  background:transparent; border:0;
+}
+.composer-region-divider.panel-resize-gap::before { content:none; }
+.composer-region-divider.panel-resize-gap .composer-region-resize {
+  background:transparent!important; box-shadow:none; border-radius:0;
+}
 .composer-region-resize {
   position:absolute; inset:0; cursor:col-resize; touch-action:none; outline:none;
 }
@@ -193,6 +200,7 @@ body.composer-page :is(.cm-duration,.cm-writing-ai,.cr-ai,.cr-result) { border:0
 }
 @media(max-width:999px) {
   .composer-region-divider { display:none; }
+  .composer-region-divider.panel-resize-gap { display:none!important; }
   body.composer-page .composer-region-rail { width:100%; height:40px; flex-direction:row; padding:0 12px; }
   body.composer-page .composer-region-rail span { writing-mode:horizontal-tb; }
   body.composer-page:has([data-p-compose]) .p-compose-grid[data-materials=closed] .p-materials-slot {

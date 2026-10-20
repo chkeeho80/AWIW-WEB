@@ -1,12 +1,18 @@
-import { randomUUID, randomInt } from 'node:crypto';
+import { randomUUID, randomInt, createHash } from 'node:crypto';
 import { mkdir, readdir, rename, writeFile, unlink, lstat, realpath, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { normalizeAudioTrack, isAudioSourceRevision } from './comfy-video-audio-track.mjs';
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
+import { directorSemanticVerificationFingerprint, directorShotVerificationFingerprint } from './director-verification-context.mjs';
+import { directorTakeDirectionRevisionCurrent, directorTakeReconstructedNativePrompt } from './director-take-direction-revision.mjs';
+import { h3RelayDeliveryReceipt } from './comfy-h3-relay-workflow.mjs';
+import { videoTakeDuration } from './comfy-video-take-duration.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const clone = value => structuredClone(value);
+const canonical = value => Array.isArray(value) ? value.map(canonical) : plain(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
+const digest = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const now = () => new Date().toISOString();
 const ACTIVE = new Set(['queued', 'running']);
 const RUNNING = new Set(['running', 'stopping']);
@@ -14,7 +20,9 @@ const TERMINAL = new Set(['complete', 'failed', 'canceled', 'interrupted']);
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const PROJECT_FILE = /^[a-f0-9-]{36}\.json$/;
 const MAX_SCENES = 96, MAX_CLIPS = 500, MAX_CLIP_NAMES = 1000, MAX_HIDDEN_JOBS = 2000, MAX_CANDIDATES = 40, MAX_PROJECTS = 300, MAX_BYTES = 32 * 1024 * 1024;
-const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'generateAudio', 'models', 'loras', 'sourceId', 'lastSourceId', 'output']);
+const SAVE_RENAME_DELAYS = [10, 20, 40, 80, 160];
+const SAVE_RENAME_BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']);
+const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'generateAudio', 'models', 'loras', 'sourceId', 'lastSourceId', 'guideSourceId', 'referenceSourceIds', 'refImageSize', 'samplingProfileId', 'decodingProfileId', 'output']);
 const FORMATS = new Set(['mp4', 'webm', 'avi', 'webp']);
 function autoRelease(value = true) {
   if (typeof value !== 'boolean') throw fail(400, 'Choose whether to release memory after generation.');
@@ -28,7 +36,7 @@ function saveKind(value = 'auto') {
 // an autosave. Changes to scene inputs or the assembled sequence do.
 function authoringFingerprint(project) {
   return JSON.stringify({
-    scenes: project.scenes.map(scene => ({ id: scene.id, settings: scene.settings, random: scene.random, continuation: scene.continuation })),
+    scenes: project.scenes.map(scene => ({ id: scene.id, settings: scene.settings, random: scene.random, continuation: scene.continuation, ...(scene.renderer ? { renderer: scene.renderer } : {}) })),
     clips: project.clips.map(clip => ({ id: clip.id, source: clip.source })),
     timeline: project.timeline.map(clip => ({ id: clip.id, source: clip.source, trimStart: clip.trimStart, trimEnd: clip.trimEnd })),
     audioTrack: project.audioTrack && Object.fromEntries(Object.entries(project.audioTrack).filter(([key]) => key !== 'sourceInfo')),
@@ -47,15 +55,20 @@ function label(value, fallback, limit = 160) {
 function settings(value = {}) {
   if (!plain(value) || Object.keys(value).some(key => !SETTINGS.has(key))) throw fail(400, 'Provide scene generation settings, without a graph or job.');
   if (JSON.stringify(value).length > 96000) throw fail(413, 'The scene settings are too large.');
-  for (const key of ['recipeId', 'mode', 'prompt', 'negativePrompt', 'memoryMode', 'sourceId', 'lastSourceId']) {
+  for (const key of ['recipeId', 'mode', 'prompt', 'negativePrompt', 'memoryMode', 'sourceId', 'lastSourceId', 'guideSourceId', 'samplingProfileId']) {
     if (value[key] !== undefined && (typeof value[key] !== 'string' || value[key].length > (['prompt', 'negativePrompt'].includes(key) ? 24000 : 256))) throw fail(400, `The scene ${key} is invalid.`);
   }
+  if (value.refImageSize !== undefined && !['match', 'max'].includes(value.refImageSize)) throw fail(400, 'Choose a supported reference image size.');
+  if (value.decodingProfileId !== undefined && !['standard', 'lightvae-lite-int8'].includes(value.decodingProfileId)) throw fail(400, 'Choose a supported video decoding profile.');
+  if (value.referenceSourceIds !== undefined && (!Array.isArray(value.referenceSourceIds) || value.referenceSourceIds.length > 9
+    || new Set(value.referenceSourceIds).size !== value.referenceSourceIds.length
+    || value.referenceSourceIds.some(id => typeof id !== 'string' || !ID.test(id)))) throw fail(400, 'Choose up to nine different saved reference images.');
   for (const key of ['width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg']) {
     if (value[key] !== undefined && (!Number.isFinite(value[key]) || value[key] < 0 || value[key] > Number.MAX_SAFE_INTEGER)) throw fail(400, `The scene ${key} is invalid.`);
   }
   for (const key of ['models', 'output']) if (value[key] !== undefined && !plain(value[key])) throw fail(400, `The scene ${key} must be an object.`);
   if (value.generateAudio !== undefined && typeof value.generateAudio !== 'boolean') throw fail(400, 'Choose whether to generate audio for this scene.');
-  if (value.models && Object.entries(value.models).some(([key, item]) => !['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae'].includes(key) || typeof item !== 'string' || item.length > 2048)) throw fail(400, 'The scene model choices are invalid.');
+  if (value.models && Object.entries(value.models).some(([key, item]) => !['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae', 'videoDecoder'].includes(key) || typeof item !== 'string' || item.length > 2048)) throw fail(400, 'The scene model choices are invalid.');
   if (value.output && Object.entries(value.output).some(([key, item]) => key === 'folder' ? typeof item !== 'string' || item.length > 2048 : key === 'embedWorkflow' ? typeof item !== 'boolean' : key === 'format' ? !FORMATS.has(item) : true)) throw fail(400, 'The scene output settings are invalid.');
   if (value.loras !== undefined && (!Array.isArray(value.loras) || value.loras.length > 16 || value.loras.some(row => !plain(row)
     || Object.keys(row).some(key => !['name', 'strengthModel', 'strengthClip', 'phase'].includes(key))
@@ -73,6 +86,149 @@ function candidateFor(scene) {
   const candidate = scene.candidates.find(item => item.promptId === scene.selectedCandidateId);
   if (!candidate || candidate.status !== 'complete') throw fail(409, `Generate or select a completed video for ${scene.name}.`);
   return candidate;
+}
+function takeApproved(project, candidate, trim) {
+  const required = project.directorVerification;
+  if (!required?.required) return true;
+  const review = candidate?.qualityReview;
+  const expected = required.project?.verificationMode === 'per-shot-v1'
+    ? directorShotVerificationFingerprint(required.project, review?.shotId || trim?.id) : required.contextFingerprint;
+  if (review?.status !== 'passed' || review.passed !== true || review.ownerId !== required.ownerId || !expected || review.contextFingerprint !== expected) return false;
+  if (trim) {
+    const end = trim.trimEnd ?? videoTakeDuration(candidate);
+    if (review.displayedTrim?.start !== (trim.trimStart || 0) || !Number.isFinite(end) || Math.abs(review.displayedTrim?.end - end) > 1e-6) return false;
+  }
+  return true;
+}
+const qualityFail = message => Object.assign(fail(409, message), { code: 'director_take_verification_required' });
+function inspectionFailureDiagnostics(error) {
+  const diagnostics = {};
+  for (const key of ['boundaryInspectionAttempts', 'takeInspectionAttempts']) {
+    if (!Array.isArray(error?.[key]) || !error[key].length) continue;
+    diagnostics[key] = error[key].slice(0, 2).filter(item => plain(item) && [1, 2].includes(item.attempt)).map(item => {
+      const row = { attempt: item.attempt };
+      if (item.raw !== undefined) {
+        let serialized;
+        try { serialized = JSON.stringify(item.raw); } catch {}
+        row.raw = typeof serialized === 'string' && serialized.length <= 16384 && !serialized.includes('data:image/') && !Object.hasOwn(item.raw || {}, 'messages')
+          ? JSON.parse(serialized) : { omitted: 'Unbounded output or image/message payload omitted from diagnostics.' };
+      }
+      if (plain(item.error)) row.error = { code: String(item.error.code || 'Error').slice(0, 128), message: String(item.error.message || '').slice(0, 500) };
+      return row;
+    });
+  }
+  return diagnostics;
+}
+function directorSceneAdmission(project) {
+  return digest(project.scenes.map(scene => ({ id: scene.id, settings: scene.settings, random: scene.random,
+    trimStart: scene.trimStart, trimEnd: scene.trimEnd,
+    ...(scene.renderer ? { renderer: scene.renderer } : {}),
+    continuation: scene.continuation ? Object.fromEntries(['sceneId', 'timelineId', 'target'].filter(key => scene.continuation[key] !== undefined).map(key => [key, scene.continuation[key]])) : null })));
+}
+function inspectionSceneFingerprint(scene) {
+  // Generated endpoint image IDs and random seeds belong to the immutable
+  // candidate. Compare the unchanged authored scene and exact prior endpoint
+  // separately, without reconstructing or normalizing an older admission.
+  return digest({ id: scene.id, settings: scene.settings, random: scene.random, ...trimRange(scene),
+    ...(scene.renderer ? { renderer: scene.renderer } : {}),
+    continuation: scene.continuation ? Object.fromEntries(['sceneId', 'timelineId', 'target'].filter(key => scene.continuation[key] !== undefined).map(key => [key, scene.continuation[key]])) : null });
+}
+function inspectionCandidateFingerprint(candidate) {
+  return digest({ promptId: candidate.promptId, environmentId: candidate.environmentId, origin: candidate.origin,
+    runId: candidate.runId, settings: candidate.settings, files: candidate.files, graph: candidate.graph,
+    executionBinding: candidate.executionBinding, continuation: candidate.continuation, ...(candidate.relay ? { relay: candidate.relay } : {}) });
+}
+function inspectionEndpoint(project, candidate, trim) {
+  if (!candidate || candidate.status !== 'complete' || !takeApproved(project, candidate, trim) || !/^[a-f0-9]{64}$/i.test(candidate.qualityReview?.sourceHashes?.takeRevision || '')) return undefined;
+  return { candidateFingerprint: inspectionCandidateFingerprint(candidate), sourceRevision: candidate.qualityReview.sourceHashes.takeRevision,
+    contextFingerprint: candidate.qualityReview.contextFingerprint, ...trimRange(trim, videoTakeDuration(candidate)) };
+}
+function inspectionPrerequisiteFingerprint(project, scene) {
+  const shots = project.directorVerification?.project?.plan?.shots || [], index = shots.findIndex(shot => shot.id === scene.id);
+  const preceding = index > 0 ? project.scenes.find(item => item.id === shots[index - 1].id) : null;
+  const previous = preceding?.candidates.find(item => item.promptId === preceding.selectedCandidateId);
+  const previousEndpoint = previous ? inspectionEndpoint(project, previous, preceding) : null;
+  if (previous && !previousEndpoint) return undefined;
+  let continuation = null;
+  if (scene.continuation?.timelineId) {
+    const clip = project.timeline.find(item => item.id === scene.continuation.timelineId);
+    const candidate = project.scenes.flatMap(item => item.candidates).find(item => item.promptId === clip?.source?.promptId);
+    const endpoint = clip && inspectionEndpoint(project, candidate, clip);
+    if (!endpoint || clip.source.kind !== 'job' || videoFile(candidate).fileIndex !== clip.source.fileIndex
+      || (clip.source.environmentId || project.environmentId) !== (candidate.environmentId || project.environmentId)
+      || clip.sourceInfo?.revision !== endpoint.sourceRevision) return undefined;
+    continuation = { timelineId: clip.id, source: clip.source, endpoint, target: scene.continuation.target };
+  } else if (scene.continuation) {
+    const source = project.scenes.find(item => item.id === scene.continuation.sceneId);
+    const candidate = source?.candidates.find(item => item.promptId === source.selectedCandidateId);
+    const endpoint = source && inspectionEndpoint(project, candidate, source);
+    if (!endpoint) return undefined;
+    continuation = { sceneId: source.id, endpoint, target: scene.continuation.target };
+  }
+  return digest({ previousEndpoint, continuation });
+}
+function relayPredecessor(project, scene) {
+  // Ordinary sequences bind history to recorded media, without issuing a
+  // visual verdict or borrowing the legacy Director inspector's authority.
+  const current = project.scenes.find(item => item.id === scene.id), continuation = current?.continuation;
+  if (!continuation || current.renderer?.mode !== 'continue') throw fail(409, 'Choose the current owned preceding take for Relay continuity.');
+  const clip = continuation.timelineId ? project.timeline.find(item => item.id === continuation.timelineId) : null;
+  const source = continuation.sceneId ? project.scenes.find(item => item.id === continuation.sceneId) : null;
+  const candidate = source ? candidateFor(source) : project.scenes.flatMap(item => item.candidates).find(item => item.promptId === clip?.source?.promptId);
+  if (!candidate || candidate.status !== 'complete' || candidate.outputsFinalized === false || (!source && (!clip || clip.source.kind !== 'job')))
+    throw fail(409, 'Relay continuity needs a completed recorded preceding take.');
+  const { fileIndex } = videoFile(candidate), owner = candidate.environmentId || project.environmentId;
+  if (clip && (clip.source.fileIndex !== fileIndex || (clip.source.environmentId || project.environmentId) !== owner))
+    throw fail(409, 'The Relay timeline source does not match its owned recorded take.');
+  return { owner, trim: trimRange(source || clip, videoTakeDuration(candidate)),
+    value: source ? { promptId: candidate.promptId, fileIndex } : { source: clone(clip.source), ...(clip.sourceInfo?.revision ? { sourceRevision: clip.sourceInfo.revision } : {}) },
+    fingerprint: digest({ scene: inspectionSceneFingerprint(current), candidate: inspectionCandidateFingerprint(candidate),
+      ...(source ? { selected: source.selectedCandidateId, trim: trimRange(source) }
+        : { clip: { id: clip.id, source: clip.source, sourceRevision: clip.sourceInfo?.revision, ...trimRange(clip) } }) }) };
+}
+function relayPrerequisiteFingerprint(project, scene) {
+  try { return relayPredecessor(project, scene).fingerprint; } catch { return undefined; }
+}
+function reusableInspectionCandidate(project, scene, executionEnvironmentId) {
+  const candidate = scene.candidates.at(-1), review = candidate?.qualityReview, admission = review?.inspectionAdmission;
+  const pending = review?.status === 'pending', unfinished = pending && admission?.candidateFingerprint === undefined;
+  // A completed job can arrive just before Stop, before the first pixel check
+  // has bound its finalized outputs. Only its exact owned terminal run can
+  // explain that missing fingerprint; the native result is checked below
+  // before recording it and invoking the real inspector.
+  const priorRun = pending && project.runs?.find(run => run.id === candidate?.runId);
+  if (pending && (!priorRun || !['canceled', 'interrupted'].includes(priorRun.status)
+    || priorRun.currentPromptId !== candidate.promptId || !priorRun.sceneIds?.includes(scene.id)
+    || (priorRun.executionEnvironmentId || project.environmentId) !== executionEnvironmentId
+    || priorRun.directorVerification?.ownerId !== project.directorVerification?.ownerId
+    || priorRun.directorVerification?.contextFingerprint !== project.directorVerification?.contextFingerprint
+    || digest({ binding: priorRun.executionBinding }) !== digest({ binding: candidate.executionBinding })
+    || unfinished && (priorRun.phase !== 'generating' || candidate.outputsFinalized !== true))) return null;
+  if (!project.directorVerification?.required || candidate?.status !== 'complete' || candidate.outputsFinalized === false || !['failed', 'pending'].includes(review?.status) || review.passed !== false
+    || review.ownerId !== project.directorVerification.ownerId || review.contextFingerprint !== directorShotVerificationFingerprint(project.directorVerification.project, scene.id)
+    || !Number.isInteger(review.attempt) || review.attempt < 1 || review.attempt > 3 || admission?.version !== 1
+    || admission.videoProjectId !== project.id || admission.executionEnvironmentId !== executionEnvironmentId || candidate.environmentId !== executionEnvironmentId
+    || admission.sceneFingerprint !== inspectionSceneFingerprint(scene) || !/^[a-f0-9]{64}$/.test(admission.prerequisiteFingerprint || '') || admission.prerequisiteFingerprint !== inspectionPrerequisiteFingerprint(project, scene)
+    || !unfinished && admission.candidateFingerprint !== inspectionCandidateFingerprint(candidate) || !plain(admission.baseSettings)
+    || admission.baseSettingsFingerprint !== digest(admission.baseSettings)
+    || !candidate.files?.some(file => /\.mp4$/i.test(file?.filename || '') && (!file.mimeType || file.mimeType === 'video/mp4'))) return null;
+  return clone(candidate);
+}
+function applyContinuationFrame(settings, continuation, sourceId) {
+  if (!continuation.target) { Object.assign(settings, { mode: 'image', sourceId }); return; }
+  if (settings.recipeId !== 'minimax-h3-ref2va' || settings.mode && settings.mode !== 'reference') throw fail(400, 'Frame-guided reference continuity needs the H3 reference profile.');
+  settings.mode = 'reference';
+  if (continuation.target === 'guide') {
+    settings.guideSourceId = sourceId;
+    // Ref2VA still requires a picture reference. With no explicit identity
+    // reference, use the actual displayed endpoint rather than an old opening.
+    if (Array.isArray(settings.referenceSourceIds) && !settings.referenceSourceIds.length) settings.referenceSourceIds.push(sourceId);
+  }
+  else {
+    if (!Array.isArray(settings.referenceSourceIds) || settings.referenceSourceIds.length >= 9) throw fail(400, 'Keep a reference slot available for the preceding displayed frame.');
+    settings.referenceSourceIds.push(sourceId);
+    settings.prompt += `\nDisplayed previous state: <Picture ${settings.referenceSourceIds.length}> is the preceding shot's last displayed frame. Preserve the observed actor identities, facing/travel, scene layout and existing prop state while using ${settings.guideSourceId ? 'the planned opening guide' : 'the requested new viewpoint'} for this intentional composition cut. Do not reset an ongoing action or create an absent prop.`;
+  }
 }
 function normalizeJob(job, environmentId) {
   const value = job?.job || job;
@@ -164,11 +320,11 @@ function appendTake(scene, candidate) {
 
 // Scene plans and generated takes are separate records: changing a plan never
 // rewrites the settings or input dependency of an existing generated result.
-export async function createComfyVideoProjects({ directory, getEnvironment, generate, getJob, listJobs, cancelJob, media, sources, releaseMemory, validateUpscale, validateExecutionBinding, onActivity, assertModelNoticeAcknowledged, pollMs = 1500 }) {
+export async function createComfyVideoProjects({ directory, getEnvironment, generate, getJob, listJobs, cancelJob, media, sources, releaseMemory, prepareTakeInspection, prepareRelayHistory, validateUpscale, validateExecutionBinding, onActivity, assertModelNoticeAcknowledged, pollMs = 1500, persistRename = rename }) {
   await mkdir(directory, { recursive: true });
   if ((await lstat(directory)).isSymbolicLink()) throw fail(403, 'Video project storage must be a private directory.');
   const root = await realpath(directory);
-  const projects = new Map(), locks = new Map(), workers = new Map(), pending = new Set();
+  const projects = new Map(), locks = new Map(), workers = new Map(), pending = new Set(), directorInspectors = new Map();
   let closed = false, closing;
   const runOperation = fn => {
     if (closed) return Promise.reject(fail(503, 'Video projects are shutting down.'));
@@ -184,10 +340,23 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
     const text = JSON.stringify(project);
     if (Buffer.byteLength(text) > MAX_BYTES) throw fail(413, 'This project contains too much recorded job data. Create another project.');
     const path = join(root, project.id + '.json'), temporary = path + '.' + randomUUID() + '.tmp';
-    try {
+    const checkTarget = async () => {
       try { if ((await lstat(path)).isSymbolicLink()) throw fail(403, 'A saved video project must not be a symbolic link.'); }
       catch (error) { if (error.code !== 'ENOENT') throw error; }
-      await writeFile(temporary, text, { flag: 'wx' }); await checkRoot(); await rename(temporary, path);
+    };
+    try {
+      await checkTarget(); await writeFile(temporary, text, { flag: 'wx' });
+      // Windows scanners can briefly hold an otherwise valid saved file. Keep
+      // its project lock and the same staged bytes until atomic replacement
+      // succeeds; never delete or write through the previous saved receipt.
+      for (let attempt = 0; ; attempt++) {
+        await checkRoot(); await checkTarget();
+        try { await persistRename(temporary, path); break; }
+        catch (error) {
+          if (!SAVE_RENAME_BUSY.has(error.code) || attempt >= SAVE_RENAME_DELAYS.length) throw error;
+          await new Promise(resolve => setTimeout(resolve, SAVE_RENAME_DELAYS[attempt]));
+        }
+      }
     }
     finally { await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
   }
@@ -205,6 +374,9 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
     } finally { await handle.close(); }
     if (![1, 2].includes(project?.schemaVersion) || project.id + '.json' !== filename || !Array.isArray(project.scenes) || !Array.isArray(project.exports) || !Number.isSafeInteger(project.revision)) throw fail(503, `The saved video project ${filename} is invalid. Its file has been preserved.`);
     project.runs ||= [];
+    if (project.directorVerification && (!plain(project.directorVerification) || project.directorVerification.version !== 1 || project.directorVerification.required !== true
+      || !ID.test(project.directorVerification.ownerId || '') || !/^[a-f0-9]{64}$/.test(project.directorVerification.contextFingerprint || '')
+      || project.directorVerification.project?.id !== project.directorVerification.ownerId || project.directorVerification.project?.environmentId !== project.environmentId)) throw fail(503, `The saved video project ${filename} has invalid Director verification metadata. Its file has been preserved.`);
     try {
       project.saveKind = saveKind(project.saveKind);
       if (project.savedAt === undefined) project.savedAt = project.updatedAt;
@@ -275,7 +447,21 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
     if (!plain(body) || !Number.isSafeInteger(body.revision) || body.revision < 1) throw fail(400, 'Include the current project revision.');
     return body.revision;
   }
-  function dto(project) {
+  async function exportDto(project, record) {
+    const result = clone(record);
+    if (record.status !== 'complete') return result;
+    delete result.storagePath; delete result.storageFolder; delete result.sizeBytes; delete result.fileAvailable;
+    if (typeof media.get !== 'function') return result;
+    try {
+      const current = await media.get(project.environmentId, record.id);
+      if (current.environmentId !== project.environmentId || current.projectId !== project.id) throw fail(404, 'Video export not found.');
+      for (const key of ['storagePath', 'storageFolder', 'sizeBytes', 'fileAvailable', 'filename', 'url', 'previewUrl', 'previewMimeType', 'mimeType', 'outputPath', 'saveFolder', 'assetId', 'saveStatus', 'saveError', 'outputAvailable', 'outputCopies', 'deletedAt', 'assemblyKey']) {
+        if (current[key] !== undefined) result[key] = current[key];
+      }
+    } catch { result.fileAvailable = false; }
+    return result;
+  }
+  async function dto(project) {
     const result = clone(project); delete result.schemaVersion;
     for (const scene of result.scenes) {
       numberTakes(scene); delete scene.nextTakeNumber;
@@ -286,6 +472,7 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
         ? dependency.source && sourceKey(dependency.source) !== sourceKey(source.source) || dependency.sourceRevision !== undefined && dependency.sourceRevision !== source.sourceInfo?.revision || dependency.trimStart !== undefined && dependency.trimStart !== source.trimStart || dependency.trimEnd !== undefined && dependency.trimEnd !== source.trimEnd
         : dependency.candidateId !== source.selectedCandidateId || dependency.trimEnd !== undefined && dependency.trimEnd !== source.trimEnd)));
     }
+    result.exports = await Promise.all(project.exports.map(record => exportDto(project, record)));
     return result;
   }
   function activityEvent(kind, project, record) {
@@ -296,9 +483,33 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
   function notify(kind, project, record) {
     try { Promise.resolve(onActivity?.(activityEvent(kind, project, record))).catch(() => {}); } catch {}
   }
-  async function list(environmentId, { includeDeleted = false } = {}) {
+  function workSummary(project) {
+    const settings=project.scenes[0]?.settings||{};
+    return { recipeId:typeof settings.recipeId==='string'?settings.recipeId.slice(0,120):'',
+      mode:typeof settings.mode==='string'?settings.mode.slice(0,32):'',
+      prompt:typeof settings.prompt==='string'?settings.prompt.slice(0,2000):'',
+      ...Object.fromEntries(['width','height','frames','fps'].filter(key=>Number.isFinite(settings[key])).map(key=>[key,settings[key]])),
+      ...(typeof settings.models?.primary==='string'?{models:{primary:settings.models.primary.slice(0,1024)}}:{}) };
+  }
+  async function listEntries(environmentId, { includeDeleted = false, shared = false } = {}) {
+    const registrations = new Map();
+    const registered = id => {
+      if (!registrations.has(id)) {
+        try { registrations.set(id, Boolean(getEnvironment(id))); }
+        catch (error) { if (error.statusCode !== 404) throw error; registrations.set(id, false); }
+      }
+      return registrations.get(id);
+    };
+    return { items: await Promise.all([...projects.values()].filter(project => project.workspace !== 'music-video' && (shared || project.environmentId === environmentId) && (includeDeleted || !project.deletedAt)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(async project => ({ id: project.id, environmentId: project.environmentId,
+      ...(shared ? { environmentRegistered: registered(project.environmentId) } : {}),
+      name: project.name, workSummary:workSummary(project), revision: project.revision, saveKind: project.saveKind || 'auto', savedAt: project.savedAt || project.updatedAt, deletedAt: project.deletedAt || null, createdAt: project.createdAt, updatedAt: project.updatedAt, sceneCount: project.scenes.length, clipCount: project.clips.length, timelineCount: project.timeline.length, run: clone(project.run), exports: await Promise.all(project.exports.map(record => exportDto(project, record))) }))) };
+  }
+  async function list(environmentId, options) {
     identifier(environmentId, 'project environment');
-    return { items: [...projects.values()].filter(project => project.environmentId === environmentId && (includeDeleted || !project.deletedAt)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(project => ({ id: project.id, environmentId, name: project.name, revision: project.revision, saveKind: project.saveKind || 'auto', savedAt: project.savedAt || project.updatedAt, deletedAt: project.deletedAt || null, createdAt: project.createdAt, updatedAt: project.updatedAt, sceneCount: project.scenes.length, clipCount: project.clips.length, timelineCount: project.timeline.length, run: clone(project.run), exports: clone(project.exports) })) };
+    return listEntries(environmentId, options);
+  }
+  async function listAll({ includeDeleted = false } = {}) {
+    return listEntries(null, { includeDeleted, shared: true });
   }
   async function normalizeTimeline(environmentId, rows, previous = [], maximum = MAX_SCENES, ownRows = previous) {
     if (!Array.isArray(rows) || rows.length > maximum) throw fail(400, `This clip collection can contain up to ${maximum} clips.`);
@@ -409,12 +620,27 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
       let continuation = null;
       if (row.continuation) {
         if (!plain(row.continuation)) throw fail(400, 'The continuation source is invalid.');
+        if (row.continuation.target !== undefined && !['guide', 'reference'].includes(row.continuation.target)) throw fail(400, 'Choose a supported continuation conditioning target.');
+        if (row.continuation.target && (row.settings?.recipeId ?? previous?.settings?.recipeId) !== 'minimax-h3-ref2va') throw fail(400, 'Guide and reference continuity require the H3 reference profile.');
         continuation = row.continuation.timelineId
           ? { timelineId: identifier(row.continuation.timelineId, 'continuation timeline clip') }
           : { sceneId: identifier(row.continuation.sceneId, 'continuation scene'), candidateId: row.continuation.candidateId ? identifier(row.continuation.candidateId, 'continuation result') : null };
+        if (row.continuation.target) continuation.target = row.continuation.target;
       }
       if (candidates.length > MAX_CANDIDATES) throw fail(409, 'This scene has too many takes. Start a new scene for more variations.');
-      output.push({ id, name: label(row.name, `Scene ${index + 1}`), settings: settings(row.settings ?? previous?.settings ?? {}), random: row.random !== false, continuation, selectedCandidateId, trimStart, trimEnd, candidates, nextTakeNumber: numbered.nextTakeNumber });
+      const sceneSettings = settings(row.settings ?? previous?.settings ?? {});
+      if (continuation?.target && sceneSettings.mode && sceneSettings.mode !== 'reference') throw fail(400, 'Guide and reference continuity require reference input mode.');
+      if (continuation?.target === 'reference' && (!Array.isArray(sceneSettings.referenceSourceIds) || sceneSettings.referenceSourceIds.length >= 9)) throw fail(400, 'Keep a reference slot available for the preceding displayed frame.');
+      let renderer;
+      if (row.renderer !== undefined) {
+        const value = row.renderer;
+        if (!plain(value) || Object.keys(value).some(key => !['engine', 'mode', 'deliveredFrames'].includes(key)) || value.engine !== 'h3-relay' || !['start', 'continue'].includes(value.mode)
+          || sceneSettings.recipeId !== 'minimax-h3-ref2va' || sceneSettings.samplingProfileId !== 'lightx2v-ref2va-4step' || sceneSettings.fps !== 24
+          || (sceneSettings.output?.format || 'mp4') !== 'mp4' || value.mode === 'continue' && continuation?.target !== 'guide') throw fail(400, 'Choose a supported Director Relay scene.');
+        h3RelayDeliveryReceipt(value.deliveredFrames, value.mode === 'continue');
+        renderer = clone(value);
+      }
+      output.push({ id, name: label(row.name, `Scene ${index + 1}`), settings: sceneSettings, random: row.random !== false, continuation, selectedCandidateId, trimStart, trimEnd, candidates, nextTakeNumber: numbered.nextTakeNumber, ...(renderer ? { renderer } : {}) });
     }
     for (const [index, scene] of output.entries()) if (scene.continuation && !scene.continuation.timelineId) {
       const source = output.slice(0, index).find(item => item.id === scene.continuation.sceneId);
@@ -423,7 +649,7 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
     }
     return output;
   }
-  async function create(environmentId, body = {}) {
+  async function create(environmentId, body = {}, internal) {
     getEnvironment(environmentId);
     if (!plain(body)) throw fail(400, 'Provide a project name and starting scene.');
     const executionBinding = body.executionBinding === undefined ? undefined
@@ -435,12 +661,25 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
       const clips = await normalizeClips(environmentId, body.clips || []);
       const project = { schemaVersion: 2, id, environmentId, name: label(body.name, 'Untitled video'), autoReleaseMemory: autoRelease(body.autoReleaseMemory), revision: 1, saveKind: saveKind(body.saveKind), savedAt: timestamp, deletedAt: null, createdAt: timestamp, updatedAt: timestamp, scenes: await normalizeScenes(environmentId, rows), clips, timeline: await normalizeTimeline(environmentId, body.timeline || [], clips, MAX_SCENES, []), audioTrack: await normalizeProjectAudioTrack(environmentId, body.audioTrack), clipNames: [], hiddenJobIds: [], run: null, runs: [], exports: [] };
       if (executionBinding) project.executionBinding = clone(executionBinding);
+      if (internal?.musicVideo) { project.workspace = 'music-video'; project.musicVideo = clone(internal.musicVideo); }
       project.clipNames = await normalizeClipNames(environmentId, body.clipNames === undefined ? [] : body.clipNames, project);
       project.hiddenJobIds = await normalizeHiddenJobs(environmentId, body.hiddenJobIds === undefined ? [] : body.hiddenJobIds, project);
       applyClipNames(project);
       checkTimelinePlans(project);
       await write(project); projects.set(id, project); return dto(project);
     });
+  }
+  async function createMusicVideo(environmentId, body, musicVideo) {
+    if (!plain(musicVideo) || !ID.test(musicVideo.workId || '') || JSON.stringify(musicVideo).length > 1024 * 1024) throw fail(400, 'Provide the owned music video work.');
+    return create(environmentId, body, { musicVideo });
+  }
+  async function setMusicVideoMetadata(environmentId, projectId, { revision, musicVideo }) {
+    return commit(environmentId, projectId, project => {
+      if (project.workspace !== 'music-video' || project.musicVideo?.workId !== musicVideo?.workId) throw fail(403, 'This project belongs to another music video work.');
+      if (active(project)) throw fail(409, 'Stop production before changing music video scenes.');
+      if (!plain(musicVideo) || JSON.stringify(musicVideo).length > 1024 * 1024) throw fail(400, 'Provide the owned music video work.');
+      project.musicVideo = clone(musicVideo);
+    }, { revision });
   }
   async function duplicate(environmentId, projectId, body = {}) {
     const revision=requireRevision(body);
@@ -478,8 +717,20 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
       let changed = false;
       for (const scene of project.scenes) for (const candidate of scene.candidates) {
         const value = fetched.get(JSON.stringify([candidate.environmentId || environmentId, candidate.promptId])); if (!value) continue;
-        const next = value.promptId ? { ...value, takeNumber: candidate.takeNumber, settings: candidate.settings || value.settings, continuation: candidate.continuation || null, ...(candidate.runId ? { runId: candidate.runId } : {}) } : { ...candidate, ...value };
+        const next = value.promptId ? { ...value, takeNumber: candidate.takeNumber, settings: candidate.settings || value.settings, continuation: candidate.continuation || null,
+          ...(candidate.relay ? { relay: clone(candidate.relay) } : {}),
+          ...(candidate.graph ? { graph: clone(candidate.graph) } : {}),
+          ...(candidate.qualityReview ? { qualityReview: clone(candidate.qualityReview) } : {}), ...(candidate.runId ? { runId: candidate.runId } : {}) } : { ...candidate, ...value };
         if (JSON.stringify(next) !== JSON.stringify(candidate)) { Object.keys(candidate).forEach(key => delete candidate[key]); Object.assign(candidate, next); changed = true; }
+        // A failed status request is not evidence that this acknowledged job
+        // stopped. Retain the owned run so Stop and duplicate-submit guards
+        // remain available until the same native job can be observed again.
+        if (RUNNING.has(project.run?.status) && project.run.currentPromptId === candidate.promptId && candidate.runId === project.run.id) {
+          const connectionError = candidate.connectionError || null;
+          if ((project.run.connectionError || null) !== connectionError) { project.run.connectionError = connectionError; changed = true; }
+          if (project.run.status === 'running' && connectionError && project.run.phase !== 'reconnecting') { project.run.phase = 'reconnecting'; changed = true; }
+          else if (!connectionError && project.run.phase === 'reconnecting') { project.run.phase = 'generating'; changed = true; }
+        }
       }
       return changed;
     }, { bump: false });
@@ -499,6 +750,10 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
       if (body.scenes !== undefined) project.scenes = await normalizeScenes(environmentId, body.scenes, project.scenes);
       if (body.clips !== undefined) project.clips = await normalizeClips(environmentId, body.clips, [...project.clips, ...project.timeline], project.clips);
       if (body.timeline !== undefined) project.timeline = await normalizeTimeline(environmentId, body.timeline, [...project.clips, ...project.timeline], MAX_SCENES, project.timeline);
+      if (project.directorVerification?.required) {
+        for (const scene of project.scenes) if (scene.selectedCandidateId && scene.selectedCandidateId !== trusted.scenes.find(item => item.id === scene.id)?.selectedCandidateId
+          && !takeApproved(project, scene.candidates.find(item => item.promptId === scene.selectedCandidateId), scene)) throw qualityFail('Only a visually passed take can be selected for this Director film.');
+      }
       if (body.clipNames !== undefined) project.clipNames = await normalizeClipNames(environmentId, body.clipNames, project, trusted);
       if (body.hiddenJobIds !== undefined) project.hiddenJobIds = await normalizeHiddenJobs(environmentId, body.hiddenJobIds, project);
       if (body.audioTrack !== undefined) project.audioTrack = await normalizeProjectAudioTrack(environmentId, body.audioTrack, project.audioTrack);
@@ -511,6 +766,24 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
         project.savedAt = now();
       }
     }, { revision });
+  }
+  // Trusted internal registration only. HTTP create/save/generate bodies cannot
+  // install a callback or clear this durable requirement after a restart.
+  async function configureDirectorVerification(environmentId, projectId, { revision, ownerId, project: context }, inspector, reviseTakeDirection = inspector?.reviseTakeDirection) {
+    if (!ID.test(ownerId || '') || context?.id !== ownerId || context?.environmentId !== environmentId || context.story?.status !== 'confirmed'
+      || !Array.isArray(context.plan?.shots) || JSON.stringify(context).length > 2 * 1024 * 1024 || typeof inspector?.preflight !== 'function' || typeof inspector?.inspect !== 'function') throw qualityFail('Provide the owned confirmed Director context and its internal visual inspector.');
+    if (reviseTakeDirection !== undefined && typeof reviseTakeDirection !== 'function') throw qualityFail('Register a typed internal Director take-direction revision port.');
+    const contextFingerprint = directorSemanticVerificationFingerprint(context);
+    const result = await commit(environmentId, projectId, project => {
+      if (project.directorVerification?.ownerId && project.directorVerification.ownerId !== ownerId) throw qualityFail('This video project belongs to another Director verification owner.');
+      if (active(project) && project.directorVerification?.contextFingerprint !== contextFingerprint) throw qualityFail('Stop this sequence before changing its visual verification context.');
+      if ((context.verificationMode === 'per-shot-v1' ? project.scenes.length > context.plan.shots.length : project.scenes.length !== context.plan.shots.length)
+        || project.scenes.some((scene, index) => scene.id !== context.plan.shots[index].id)) throw qualityFail('Register the exact ordered owned Director shot plan.');
+      project.directorVerification = { version: 1, required: true, ownerId, contextFingerprint, maxAttempts: 3, project: clone(context) };
+      project.directorVerification.admissionFingerprint = directorSceneAdmission(project);
+    }, { revision });
+    directorInspectors.set(projectId, { contextFingerprint, inspector, reviseTakeDirection });
+    return result;
   }
   async function setDeleted(environmentId, projectId, body, deleted) {
     const revision = requireRevision(body);
@@ -553,8 +826,13 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
       source.candidates = source.candidates.filter(item => item.promptId !== promptId);
       if (source.selectedCandidateId === promptId) {
         const remaining = [...source.candidates].reverse();
-        source.selectedCandidateId = (remaining.find(item => item.status === 'complete') || remaining.find(item => TERMINAL.has(item.status)))?.promptId || null;
+        source.selectedCandidateId = (remaining.find(item => item.status === 'complete' && takeApproved(project, item)) || (!project.directorVerification?.required && remaining.find(item => TERMINAL.has(item.status))))?.promptId || null;
         source.trimStart = 0; source.trimEnd = null;
+        const fallback = remaining.find(item => item.promptId === source.selectedCandidateId);
+        if (project.directorVerification?.required && fallback?.qualityReview?.displayedTrim) {
+          source.trimStart = fallback.qualityReview.displayedTrim.start;
+          source.trimEnd = fallback.qualityReview.displayedTrim.end;
+        }
       }
       // Remove clip-bin membership only. Jobs, exported sequences and actual
       // media keep their original provenance and remain available in history.
@@ -614,56 +892,210 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
         if (current.run.status === 'stopping') { await finishRun(environmentId, projectId, runId, 'canceled'); return; }
         if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
         const scene = clone(current.scenes.find(item => item.id === sceneId)), sceneSettings = clone(scene.settings);
-        let dependency = null;
+        const verification = current.directorVerification, registration = directorInspectors.get(projectId);
+        if (verification?.required && (registration?.contextFingerprint !== verification.contextFingerprint || run.directorVerification?.contextFingerprint !== verification.contextFingerprint)) throw qualityFail('Reopen this Director film before generating: its required visual inspector is not registered for the current context.');
+        const recovery = reusableInspectionCandidate(current, scene, executionEnvironmentId);
+        let dependency = null, relaySource, acceptedVideo, ordinaryRelay;
+        if (scene.renderer?.mode === 'continue' && !verification?.required) {
+          const predecessor = relayPredecessor(current, scene);
+          if (typeof media.probe !== 'function') throw fail(503, 'The preceding video file reader is unavailable.');
+          const info = await media.probe(predecessor.owner, { ...predecessor.value, signal });
+          if (!/^[a-f0-9]{64}$/i.test(info.revision || '') || !Number.isFinite(info.fps) || Math.abs(info.fps - 24) > 1e-6
+            || !Number.isFinite(info.duration) || info.duration <= 0
+            || predecessor.value.sourceRevision && predecessor.value.sourceRevision !== info.revision)
+            throw fail(409, 'The owned preceding Relay file changed or is not a recorded 24fps take.');
+          ordinaryRelay = { ...predecessor, value: { ...predecessor.value, sourceRevision: info.revision },
+            trim: trimRange(predecessor.trim, info.duration), duration: info.duration };
+          if (relayPrerequisiteFingerprint(owned(environmentId, projectId), scene) !== predecessor.fingerprint)
+            throw fail(409, 'The preceding take changed while its Relay file was being prepared.');
+        }
         await commit(environmentId, projectId, project => { project.run.currentSceneId = sceneId; project.run.currentPromptId = null; project.run.phase = 'preparing'; }, { bump: false });
+        if (!recovery) {
         if (scene.continuation?.timelineId) {
           const clip = current.timeline.find(item => item.id === scene.continuation.timelineId);
           if (!clip) throw fail(409, 'The continuation timeline clip is no longer available.');
+          const candidate = current.scenes.flatMap(item => item.candidates).find(item => item.promptId === clip.source.promptId);
+          if (verification?.required && (clip.source.kind !== 'job' || !candidate || !takeApproved(current, candidate, clip)
+            || videoFile(candidate).fileIndex !== clip.source.fileIndex || (clip.source.environmentId || environmentId) !== (candidate.environmentId || environmentId))) throw qualityFail('Check the owned preceding displayed take before using a timeline frame as Director continuity.');
           const fps = clip.sourceInfo?.fps || 24;
           const time = clip.trimEnd === null ? undefined : Math.max(clip.trimStart, clip.trimEnd - 1 / fps);
-          const frame = await media.frame(environmentId, { source: clone(clip.source), ...(clip.sourceInfo?.revision ? { sourceRevision: clip.sourceInfo.revision } : {}), ...(time !== undefined ? { time } : {}), signal });
+          const sourceRevision = ordinaryRelay?.value.sourceRevision || (verification?.required ? candidate.qualityReview.sourceHashes.takeRevision : clip.sourceInfo?.revision);
+          const frame = await media.frame(environmentId, { source: clone(clip.source), ...(sourceRevision ? { sourceRevision } : {}), ...(time !== undefined ? { time } : {}), signal });
+          if (signal.aborted || closed || owned(environmentId, projectId).run?.status === 'stopping') throw Object.assign(new Error('Continuation preparation canceled.'), { name: 'AbortError' });
+          if (sourceRevision && clip.sourceInfo?.revision !== sourceRevision) await commit(environmentId, projectId, project => {
+            const target = project.timeline.find(item => item.id === clip.id);
+            if (!target || sourceKey(target.source) !== sourceKey(clip.source) || target.sourceInfo?.revision !== clip.sourceInfo?.revision) throw fail(409, 'The continuation timeline source changed while its frame was being prepared.');
+            // The frame reader has verified this exact file revision. Reconcile
+            // the timeline metadata only after that check, retaining its other
+            // recorded properties and the unchanged stale-continuation gate.
+            target.sourceInfo = { ...target.sourceInfo, revision: sourceRevision };
+          }, { bump: false });
           if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
           const image = await sources.source(executionEnvironmentId, { dataUrl: frame.dataUrl, name: `Continue ${clip.name}.png` });
-          Object.assign(sceneSettings, { mode: 'image', sourceId: image.id });
-          dependency = { timelineId: clip.id, source: clone(clip.source), trimStart: clip.trimStart, trimEnd: clip.trimEnd, ...(clip.sourceInfo?.revision ? { sourceRevision: clip.sourceInfo.revision } : {}) };
+          applyContinuationFrame(sceneSettings, scene.continuation, image.id);
+          dependency = { timelineId: clip.id, source: clone(clip.source), trimStart: clip.trimStart, trimEnd: clip.trimEnd, ...(sourceRevision ? { sourceRevision } : {}) };
+          relaySource = { owner: clip.source.environmentId || environmentId, value: { source: clone(clip.source), sourceRevision }, trim: trimRange(clip, videoTakeDuration(candidate)) };
+          if (scene.continuation.target) Object.assign(dependency, { target: scene.continuation.target, boundarySourceId: image.id });
         } else if (scene.continuation) {
           const source = current.scenes.find(item => item.id === scene.continuation.sceneId), candidate = candidateFor(source), { fileIndex } = videoFile(candidate);
+          if (!takeApproved(current, candidate, source)) throw qualityFail('Check the preceding displayed take before using its frame as scene continuity.');
           const fps = candidate.settings?.fps || 24;
           const time = source.trimEnd === null ? undefined : Math.max(source.trimStart, source.trimEnd - 1 / fps);
-          const frame = await media.frame(candidate.environmentId || environmentId, { promptId: candidate.promptId, fileIndex, ...(time !== undefined ? { time } : {}), signal });
+          const sourceRevision = ordinaryRelay?.value.sourceRevision || (verification?.required ? candidate.qualityReview.sourceHashes.takeRevision : undefined);
+          const frame = await media.frame(candidate.environmentId || environmentId, { promptId: candidate.promptId, fileIndex,
+            ...(sourceRevision ? { sourceRevision } : {}), ...(time !== undefined ? { time } : {}), signal });
+          if (signal.aborted || closed || owned(environmentId, projectId).run?.status === 'stopping') throw Object.assign(new Error('Continuation preparation canceled.'), { name: 'AbortError' });
           if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
           const image = await sources.source(executionEnvironmentId, { dataUrl: frame.dataUrl, name: `Continue ${source.name}.png` });
-          Object.assign(sceneSettings, { mode: 'image', sourceId: image.id });
+          applyContinuationFrame(sceneSettings, scene.continuation, image.id);
           dependency = { sceneId: source.id, candidateId: candidate.promptId, trimEnd: source.trimEnd, fileIndex };
+          relaySource = { owner: candidate.environmentId || environmentId, value: { promptId: candidate.promptId, fileIndex, ...(sourceRevision ? { sourceRevision } : {}) }, trim: trimRange(source, videoTakeDuration(candidate)) };
+          if (scene.continuation.target) Object.assign(dependency, { target: scene.continuation.target, boundarySourceId: image.id });
         }
         if (executionEnvironmentId !== environmentId) {
           const mapped = new Map();
-          for (const field of ['sourceId', 'lastSourceId']) {
-            if (!sceneSettings[field] || field === 'sourceId' && dependency) continue;
+          for (const field of ['sourceId', 'lastSourceId', 'guideSourceId']) {
+            if (!sceneSettings[field] || dependency && (field === 'sourceId' && !dependency.target || field === 'guideSourceId' && dependency.target === 'guide')) continue;
             if (typeof sources.clone !== 'function') throw fail(503, 'Starting-image transfer is unavailable.');
             if (!mapped.has(sceneSettings[field])) mapped.set(sceneSettings[field], (await sources.clone(environmentId, sceneSettings[field], executionEnvironmentId)).id);
             sceneSettings[field] = mapped.get(sceneSettings[field]);
           }
+          if (sceneSettings.referenceSourceIds) {
+            if (typeof sources.clone !== 'function') throw fail(503, 'Reference-image transfer is unavailable.');
+            sceneSettings.referenceSourceIds = await Promise.all(sceneSettings.referenceSourceIds.map(async sourceId => {
+              if (sourceId === dependency?.boundarySourceId) return sourceId;
+              if (!mapped.has(sourceId)) mapped.set(sourceId, (await sources.clone(environmentId, sourceId, executionEnvironmentId)).id);
+              return mapped.get(sourceId);
+            }));
+          }
         }
         if (scene.random) sceneSettings.seed = randomInt(0, 2 ** 32);
+        }
+        // A saved scene may deliberately request a shorter visible clip than
+        // the model's native frame grid. Preserve that validated range so a
+        // following continuation samples the visible endpoint, not padding.
+        const nativeDuration = Number.isFinite(sceneSettings.frames) && Number.isFinite(sceneSettings.fps) && sceneSettings.fps > 0 ? sceneSettings.frames / sceneSettings.fps : undefined;
+        trimRange(scene, nativeDuration);
+        const originalSettings = clone(recovery ? recovery.qualityReview.inspectionAdmission.baseSettings : sceneSettings);
+        let repair = recovery?.qualityReview.appliedCorrection || '', directionRevision = recovery?.qualityReview.appliedDirectionRevision, revisionAdmissionCheck;
+        const firstAttempt = recovery ? recovery.qualityReview.attempt - 1 : 0;
+        for (let attempt = firstAttempt; attempt < (verification?.required ? 3 : 1); attempt++) {
+        Object.assign(sceneSettings, clone(originalSettings), attempt ? { prompt: directionRevision?.nativePrompt || originalSettings.prompt + '\nPOSITIVE TAKE DIRECTION: ' + repair,
+          seed: ((originalSettings.seed || 0) + attempt * 104729) % 2 ** 32 } : {});
         if (signal.aborted || closed) throw new Error('AWIW is shutting down.');
         if (owned(environmentId, projectId).run.status === 'stopping') { await finishRun(environmentId, projectId, runId, 'canceled'); return; }
+        let candidate, promptId, admittedDuration, plannedTrim;
+        if (recovery && attempt === firstAttempt) {
+          candidate = clone(recovery); promptId = candidate.promptId; dependency = clone(candidate.continuation);
+          admittedDuration = videoTakeDuration(candidate); plannedTrim = trimRange(scene, admittedDuration);
+          const job = normalizeJob(await getJob(executionEnvironmentId, promptId), executionEnvironmentId);
+          const unfinished = recovery.qualityReview.status === 'pending' && recovery.qualityReview.inspectionAdmission.candidateFingerprint === undefined;
+          if (job.promptId !== promptId || job.environmentId !== executionEnvironmentId || job.origin !== 'composer-video' || job.status !== 'complete' || job.outputsFinalized === false
+            || digest(job.files) !== digest(candidate.files) || job.settings && digest(job.settings) !== digest(candidate.settings)
+            || job.graph && digest(job.graph) !== digest(candidate.graph)
+            || unfinished && (!plain(job.settings) || !plain(job.graph) || job.outputsFinalized !== true
+              || ['settings', 'graph', 'relay', 'executionBinding', 'executionAdmissionId'].some(key => digest({ value: job[key] }) !== digest({ value: candidate[key] }))))
+            throw qualityFail('The saved video result changed before its unfinished inspection could be retried.');
+          const recoveredFingerprint = inspectionCandidateFingerprint(candidate);
+          await commit(environmentId, projectId, project => {
+            const target = project.scenes.find(item => item.id === sceneId), take = target.candidates.find(item => item.promptId === promptId);
+            if (project.run?.id !== runId || project.run.status === 'stopping' || signal.aborted || closed) throw Object.assign(new Error('Take inspection canceled.'), { name: 'AbortError' });
+            if (project.directorVerification.contextFingerprint !== verification.contextFingerprint || project.directorVerification.admissionFingerprint !== directorSceneAdmission(project)
+              || reusableInspectionCandidate(project, target, executionEnvironmentId)?.promptId !== promptId
+              || inspectionCandidateFingerprint(take) !== recoveredFingerprint) throw qualityFail('The saved take admission changed before its inspection could be retried.');
+            const prior = clone(take.qualityReview), history = prior.inspectionHistory || []; delete prior.inspectionHistory;
+            if (history.length >= MAX_CANDIDATES) throw qualityFail('This saved take has too many inspection attempts. Its complete diagnostic history has been preserved.');
+            const inspectionAdmission = clone(prior.inspectionAdmission);
+            if (unfinished) inspectionAdmission.candidateFingerprint = recoveredFingerprint;
+            take.qualityReview = { version: prior.version, required: true, status: 'pending', passed: false, ownerId: prior.ownerId,
+              ...(prior.shotId ? { shotId: prior.shotId } : {}), contextFingerprint: prior.contextFingerprint,
+              attempt: prior.attempt, maxAttempts: prior.maxAttempts, basePrompt: prior.basePrompt, baseSeed: prior.baseSeed,
+              appliedCorrection: prior.appliedCorrection, actualPrompt: prior.actualPrompt, createdAt: prior.createdAt,
+              ...(prior.appliedDirectionRevision ? { appliedDirectionRevision: clone(prior.appliedDirectionRevision) } : {}),
+              inspectionAdmission, inspectionHistory: [...clone(history), prior],
+              reinspectionRunId: runId, reinspectionStartedAt: now() };
+            project.run.currentPromptId = promptId; project.run.phase = 'checking-take';
+          });
+          candidate = clone(owned(environmentId, projectId).scenes.find(item => item.id === sceneId).candidates.find(item => item.promptId === promptId));
+        } else {
         await commit(environmentId, projectId, project => { project.run.phase = 'submitting'; }, { bump: false });
+        if (revisionAdmissionCheck) {
+          if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
+          revisionAdmissionCheck(owned(environmentId, projectId));
+        }
+        if (scene.renderer?.mode === 'continue') {
+          // Reinspection can recover an existing take without preparing any
+          // inputs. If it then needs a new sampled take, resolve its approved
+          // predecessor here too; never fall back to a fresh first-shot graph.
+          if (!relaySource) {
+            const latest = owned(environmentId, projectId);
+            if (scene.continuation?.timelineId) {
+              const clip = latest.timeline.find(item => item.id === scene.continuation.timelineId);
+              const prior = latest.scenes.flatMap(item => item.candidates).find(item => item.promptId === clip?.source?.promptId);
+              if (!clip || clip.source.kind !== 'job' || !prior || !takeApproved(latest, prior, clip)
+                || videoFile(prior).fileIndex !== clip.source.fileIndex || (clip.source.environmentId || environmentId) !== (prior.environmentId || environmentId)) throw qualityFail('Check the owned preceding displayed take before recovering Director continuity.');
+              dependency = { timelineId: clip.id, source: clone(clip.source), trimStart: clip.trimStart, trimEnd: clip.trimEnd,
+                sourceRevision: prior.qualityReview.sourceHashes.takeRevision };
+              relaySource = { owner: clip.source.environmentId || environmentId,
+                value: { source: clone(clip.source), sourceRevision: prior.qualityReview.sourceHashes.takeRevision }, trim: trimRange(clip, videoTakeDuration(prior)) };
+            } else {
+              const priorScene = latest.scenes.find(item => item.id === scene.continuation?.sceneId), prior = priorScene ? candidateFor(priorScene) : null;
+              if (!priorScene || !prior || !takeApproved(latest, prior, priorScene)) throw qualityFail('Check the preceding displayed take before recovering Director continuity.');
+              dependency = { sceneId: priorScene.id, candidateId: prior.promptId, trimEnd: priorScene.trimEnd, fileIndex: videoFile(prior).fileIndex };
+              relaySource = { owner: prior.environmentId || environmentId,
+                value: { promptId: prior.promptId, fileIndex: videoFile(prior).fileIndex, sourceRevision: prior.qualityReview.sourceHashes.takeRevision }, trim: trimRange(priorScene, videoTakeDuration(prior)) };
+            }
+            // The recovered admission already pins this retained guide input.
+            // Record the predecessor just resolved above for the new take;
+            // do not copy its dependency from an older candidate's receipt.
+            Object.assign(dependency, { target: scene.continuation.target, boundarySourceId: sceneSettings.guideSourceId });
+          }
+          if (typeof prepareRelayHistory !== 'function') throw fail(503, 'The accepted Director video history reader is unavailable.');
+          const prerequisiteFingerprint = verification?.required ? inspectionPrerequisiteFingerprint : relayPrerequisiteFingerprint;
+          const prerequisite = ordinaryRelay?.fingerprint || prerequisiteFingerprint(owned(environmentId, projectId), scene);
+          if (!prerequisite || prerequisiteFingerprint(owned(environmentId, projectId), scene) !== prerequisite)
+            throw fail(409, 'The preceding displayed take changed before its Relay history was prepared.');
+          if (ordinaryRelay) relaySource = ordinaryRelay;
+          const endSeconds = relaySource.trim.trimEnd ?? ordinaryRelay?.duration ?? (await media.probe(relaySource.owner, { ...relaySource.value, signal })).duration;
+          acceptedVideo = await prepareRelayHistory(executionEnvironmentId, relaySource.owner, relaySource.value,
+            { startSeconds: relaySource.trim.trimStart, endSeconds, signal });
+          if (signal.aborted || closed || owned(environmentId, projectId).run?.status === 'stopping') throw Object.assign(new Error('Relay history preparation canceled.'), { name: 'AbortError' });
+          if (ordinaryRelay) {
+            const currentFile = await media.probe(relaySource.owner, { ...relaySource.value, signal });
+            if (signal.aborted || closed || owned(environmentId, projectId).run?.status === 'stopping') throw Object.assign(new Error('Relay history preparation canceled.'), { name: 'AbortError' });
+            if (currentFile.revision !== relaySource.value.sourceRevision) throw fail(409, 'The preceding take changed while its history was being prepared.');
+          }
+          if (prerequisiteFingerprint(owned(environmentId, projectId), scene) !== prerequisite)
+            throw (verification?.required ? qualityFail : message => fail(409, message))('The accepted preceding take changed while its history was being prepared.');
+          revisionAdmissionCheck?.(owned(environmentId, projectId));
+        }
         const submitted = await generate(executionEnvironmentId, { settings: sceneSettings,
-          ...(run.executionBinding ? { executionBinding:clone(run.executionBinding) } : {}) });
-        const promptId = submitted.job?.promptId || submitted.prompt_id || submitted.promptId;
+          ...(run.executionBinding ? { executionBinding:clone(run.executionBinding) } : {}) }, { signal,
+          ...(scene.renderer ? { renderer: { engine: 'h3-relay', runName: 'awiw_' + randomUUID().replaceAll('-', ''), deliveredFrames: scene.renderer.deliveredFrames,
+            ...(acceptedVideo ? { acceptedVideo: clone(acceptedVideo) } : {}) } } : {}) });
+        promptId = submitted.job?.promptId || submitted.prompt_id || submitted.promptId;
         if (!promptId) throw fail(502, 'ComfyUI did not return a job ID. Check recent results before trying this scene again.');
-        let candidate = normalizeJob(submitted.job || { promptId, environmentId: executionEnvironmentId, status: 'queued', files: [] }, executionEnvironmentId);
+        candidate = normalizeJob(submitted.job || { promptId, environmentId: executionEnvironmentId, status: 'queued', files: [] }, executionEnvironmentId);
         candidate.environmentId = executionEnvironmentId;
         if (run.executionBinding) candidate.executionBinding = clone(run.executionBinding);
         candidate.settings = clone(submitted.settings || candidate.settings || sceneSettings);
+        admittedDuration = videoTakeDuration({ ...candidate, ...(submitted.relay ? { relay: submitted.relay } : {}) });
+        plannedTrim = trimRange(scene, admittedDuration);
         if (submitted.graph) candidate.graph = clone(submitted.graph);
+        if (submitted.relay) candidate.relay = clone(submitted.relay);
         candidate.continuation = dependency;
         candidate.runId = runId;
+        if (verification?.required) candidate.qualityReview = { version: 1, required: true, status: 'pending', passed: false, ownerId: verification.ownerId,
+          ...(verification.project?.verificationMode === 'per-shot-v1' ? { shotId: sceneId } : {}),
+          contextFingerprint: directorShotVerificationFingerprint(verification.project, sceneId), attempt: attempt + 1, maxAttempts: 3, basePrompt: originalSettings.prompt, baseSeed: originalSettings.seed,
+          appliedCorrection: repair, actualPrompt: candidate.settings.prompt, ...(directionRevision ? { appliedDirectionRevision: clone(directionRevision) } : {}), createdAt: now() };
         await commit(environmentId, projectId, project => {
           const target = project.scenes.find(item => item.id === sceneId);
-          appendTake(target, candidate); target.selectedCandidateId = promptId; target.trimStart = 0; target.trimEnd = null;
-          if (dependency) target.continuation = dependency.timelineId ? { timelineId: dependency.timelineId } : { sceneId: dependency.sceneId, candidateId: dependency.candidateId };
+          appendTake(target, candidate); if (!verification?.required) target.selectedCandidateId = promptId; Object.assign(target, plannedTrim);
+          if (dependency) target.continuation = { ...(dependency.timelineId ? { timelineId: dependency.timelineId } : { sceneId: dependency.sceneId, candidateId: dependency.candidateId }), ...(dependency.target ? { target: dependency.target } : {}) };
+          if (verification?.required) candidate.qualityReview.inspectionAdmission = { version: 1, videoProjectId: projectId, executionEnvironmentId,
+            sceneFingerprint: inspectionSceneFingerprint(target), prerequisiteFingerprint: inspectionPrerequisiteFingerprint(project, target),
+            baseSettings: clone(originalSettings), baseSettingsFingerprint: digest(originalSettings) };
           project.run.currentPromptId = promptId; project.run.phase = 'generating';
         });
         if (owned(environmentId, projectId).run.status === 'stopping') await cancelCurrent(environmentId, projectId, promptId);
@@ -672,7 +1104,7 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
           if (signal.aborted || closed) throw new Error('AWIW is shutting down.');
           await refresh(environmentId, projectId);
           candidate = owned(environmentId, projectId).scenes.find(item => item.id === sceneId).candidates.find(item => item.promptId === promptId);
-          if (candidate.connectionError) throw fail(503, `The scene job may still be running. ${candidate.connectionError}`);
+          if (candidate.connectionError) { await delay(signal); continue; }
           if (TERMINAL.has(candidate.status)) {
             if (candidate.status !== 'complete' || candidate.files?.length) break;
             if (++awaitingFiles >= 20) throw fail(409, 'The scene completed, but its output files are not available yet. Refresh its results before generating again.');
@@ -681,11 +1113,143 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
         }
         if (candidate.status !== 'complete') throw fail(409, candidate.error || `The scene ended with status ${candidate.status}.`);
         videoFile(candidate);
+        }
+        if (verification?.required) {
+          if (signal.aborted || closed || owned(environmentId, projectId).run.status === 'stopping') throw Object.assign(new Error('Take inspection canceled.'), { name: 'AbortError' });
+          await commit(environmentId, projectId, project => {
+            project.run.phase = 'checking-take';
+            const take = project.scenes.find(item => item.id === sceneId).candidates.find(item => item.promptId === promptId);
+            if (!(recovery && attempt === firstAttempt)) take.qualityReview.inspectionAdmission.candidateFingerprint = inspectionCandidateFingerprint(take);
+          }, { bump: false });
+          const context = clone(verification.project), shotIndex = context.plan.shots.findIndex(item => item.id === sceneId), shot = context.plan.shots[shotIndex];
+          const previousScene = shotIndex > 0 ? owned(environmentId, projectId).scenes.find(item => item.id === context.plan.shots[shotIndex - 1].id) : null;
+          const previous = previousScene?.candidates.find(item => item.promptId === previousScene.selectedCandidateId);
+          const previousTake = previous && takeApproved(current, previous, previousScene) ? { ...clone(previous), sourceRevision: previous.qualityReview.sourceHashes.takeRevision,
+            ...trimRange(previousScene, videoTakeDuration(previous)) } : undefined;
+          let review;
+          try {
+            if (prepareTakeInspection) {
+              const inspectionMemoryRelease = await prepareTakeInspection(executionEnvironmentId, { ownerEnvironmentId: environmentId, environmentId: executionEnvironmentId,
+                videoProjectId: projectId, runId, executionBinding: run.executionBinding, signal });
+              await commit(environmentId, projectId, project => { project.scenes.find(item => item.id === sceneId).candidates.find(item => item.promptId === promptId).qualityReview.inspectionMemoryRelease = clone(inspectionMemoryRelease); }, { bump: false });
+            }
+            const priorTakeRevision = recovery && attempt === firstAttempt ? recovery.qualityReview.sourceHashes?.takeRevision : null;
+            if (priorTakeRevision && !/^[a-f0-9]{64}$/i.test(priorTakeRevision)) throw qualityFail('The saved take inspection has an invalid media revision.');
+            // Failed structured output may precede any recorded byte hash. In
+            // that case the inspector verifies the current original job file
+            // before/after analysis; an existing hash remains a hard anchor.
+            review = await registration.inspector.inspect({ project: context, shot: clone(shot), take: { ...clone(candidate), ...plannedTrim,
+              ...(priorTakeRevision ? { sourceRevision: priorTakeRevision } : {}) }, previousTake, signal });
+            if (signal.aborted || closed || owned(environmentId, projectId).run.status === 'stopping') throw Object.assign(new Error('Take inspection canceled.'), { name: 'AbortError' });
+            if (!plain(review) || typeof review.passed !== 'boolean' || !Array.isArray(review.issues) || review.passed && review.issues.length || !review.passed && !review.issues.length
+              || review.scope !== 'sampled-video-pixels' || !/^[a-f0-9]{64}$/i.test(review.sourceHashes?.takeRevision || '')
+              || priorTakeRevision && review.sourceHashes.takeRevision !== priorTakeRevision
+              || !Number.isFinite(review.displayedTrim?.start) || !Number.isFinite(review.displayedTrim?.end)
+              || review.displayedTrim.start !== plannedTrim.trimStart || Math.abs(review.displayedTrim.end - (plannedTrim.trimEnd ?? admittedDuration)) > 1e-6) throw qualityFail('The take analyst returned an incomplete or inconsistent visual verdict.');
+          } catch (error) {
+            await commit(environmentId, projectId, project => { const take = project.scenes.find(item => item.id === sceneId).candidates.find(item => item.promptId === promptId);
+              Object.assign(take.qualityReview, { status: signal.aborted || closed || project.run.status === 'stopping' ? 'canceled' : 'failed', passed: false,
+                error: error.message, ...inspectionFailureDiagnostics(error), finishedAt: now() }); });
+            throw error;
+          }
+          await commit(environmentId, projectId, project => {
+            if (signal.aborted || closed || project.run?.id !== runId || project.run.status === 'stopping') throw Object.assign(new Error('Take inspection canceled.'), { name: 'AbortError' });
+            const target = project.scenes.find(item => item.id === sceneId), take = target.candidates.find(item => item.promptId === promptId);
+            const admission = take.qualityReview.inspectionAdmission;
+            if (project.directorVerification.contextFingerprint !== verification.contextFingerprint || project.directorVerification.admissionFingerprint !== directorSceneAdmission(project)
+              || admission.sceneFingerprint !== inspectionSceneFingerprint(target) || admission.prerequisiteFingerprint !== inspectionPrerequisiteFingerprint(project, target)
+              || admission.candidateFingerprint !== inspectionCandidateFingerprint(take)) throw qualityFail('The take admission changed during its pixel inspection.');
+            const recorded = take.qualityReview;
+            take.qualityReview = { ...recorded, ...clone(review), ownerId: recorded.ownerId, contextFingerprint: recorded.contextFingerprint,
+              attempt: recorded.attempt, maxAttempts: recorded.maxAttempts, basePrompt: recorded.basePrompt, baseSeed: recorded.baseSeed,
+              appliedCorrection: recorded.appliedCorrection, actualPrompt: recorded.actualPrompt, inspectionAdmission: clone(admission),
+              ...(recorded.appliedDirectionRevision ? { appliedDirectionRevision: clone(recorded.appliedDirectionRevision) } : {}),
+              ...(recorded.inspectionHistory ? { inspectionHistory: clone(recorded.inspectionHistory), reinspectionRunId: recorded.reinspectionRunId, reinspectionStartedAt: recorded.reinspectionStartedAt } : {}),
+              status: review.passed ? 'passed' : 'rejected', finishedAt: now() };
+            if (review.passed) target.selectedCandidateId = promptId;
+          });
+          if (!review.passed) {
+            const reason = review.issues.map(issue => issue.message).join(' ');
+            if (attempt === 2) throw Object.assign(fail(409, `This shot could not pass visual inspection after 3 takes: ${reason}`), { code: 'director_take_verification_failed' });
+            await commit(environmentId, projectId, project => { project.run.phase = 'repairing-take'; project.run.currentPromptId = null; }, { bump: false });
+            const rejected = clone(owned(environmentId, projectId).scenes.find(item => item.id === sceneId).candidates.find(item => item.promptId === promptId));
+            const revisionPreviousTake = previousTake ? { ...clone(previousTake), trimStart: previousTake.qualityReview.displayedTrim.start,
+              trimEnd: previousTake.qualityReview.displayedTrim.end } : undefined;
+            const revisionInput = { project: clone(context), shot: clone(shot),
+              take: { ...clone(rejected), trimStart: review.displayedTrim.start, trimEnd: review.displayedTrim.end, sourceRevision: review.sourceHashes.takeRevision },
+              inspection: clone(rejected.qualityReview), baseSettings: clone(originalSettings),
+              ...(revisionPreviousTake ? { previousTake: revisionPreviousTake } : {}), environmentId: executionEnvironmentId };
+            const qualityFingerprint = digest(rejected.qualityReview), contextFingerprint = directorShotVerificationFingerprint(context, sceneId);
+            let recordedRevision;
+            const revisionFailure = (message, code = 'director_take_direction_revision_stale', statusCode = 409) => Object.assign(fail(statusCode, message), { code });
+            const assertRevisionAdmission = project => {
+              if (signal.aborted || closed || project.run?.id !== runId || project.run.status === 'stopping')
+                throw Object.assign(new Error('Take direction revision canceled.'), { name: 'AbortError' });
+              const target = project.scenes.find(item => item.id === sceneId), take = target?.candidates.find(item => item.promptId === promptId), admission = take?.qualityReview?.inspectionAdmission;
+              const currentQuality = clone(take?.qualityReview);
+              if (recordedRevision && currentQuality) {
+                if (digest({ revision: currentQuality.directionRevision }) !== digest({ revision: recordedRevision })) throw revisionFailure('The recorded take direction revision changed before submission.');
+                delete currentQuality.directionRevision;
+              }
+              if (!target || !take || !admission || directorInspectors.get(projectId) !== registration || project.directorVerification?.contextFingerprint !== verification.contextFingerprint
+                || directorShotVerificationFingerprint(project.directorVerification.project, sceneId) !== contextFingerprint
+                || project.directorVerification.admissionFingerprint !== directorSceneAdmission(project)
+                || admission?.sceneFingerprint !== inspectionSceneFingerprint(target)
+                || admission.prerequisiteFingerprint !== inspectionPrerequisiteFingerprint(project, target)
+                || admission.candidateFingerprint !== inspectionCandidateFingerprint(take)
+                || admission.baseSettingsFingerprint !== digest(originalSettings) || digest(currentQuality) !== qualityFingerprint
+                || digest({ binding: project.run.executionBinding }) !== digest({ binding: run.executionBinding }))
+                throw revisionFailure('The current Director source, settings, selected writer, rejected take or preceding displayed endpoint changed during direction revision.');
+            };
+            const verifyRevisionMedia = async () => {
+              for (const take of [revisionInput.take, ...(previousTake ? [previousTake] : [])]) {
+                const probe = await media.probe(take.environmentId || environmentId, { source: { kind: 'job', promptId: take.promptId, fileIndex: videoFile(take).fileIndex },
+                  sourceRevision: take.sourceRevision, signal });
+                if (probe.revision !== take.sourceRevision) throw revisionFailure('The rejected take or preceding displayed media changed during direction revision.');
+              }
+            };
+            let revisionReceipt;
+            try {
+              assertRevisionAdmission(owned(environmentId, projectId));
+              if (typeof registration.reviseTakeDirection !== 'function') throw revisionFailure(
+                'Prepare the selected local Director take-direction writer before retrying this rejected take.', 'director_take_direction_revision_unavailable', 503);
+              if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
+              await verifyRevisionMedia(); assertRevisionAdmission(owned(environmentId, projectId));
+              revisionReceipt = await registration.reviseTakeDirection({ ...clone(revisionInput), signal });
+              if (!directorTakeDirectionRevisionCurrent(revisionInput, revisionReceipt)) throw revisionFailure('The completed take direction revision does not match the exact current source, selected writer and rejected evidence.');
+              if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
+              await verifyRevisionMedia(); assertRevisionAdmission(owned(environmentId, projectId));
+              const nativePrompt = directorTakeReconstructedNativePrompt(revisionReceipt.input, revisionReceipt.direction);
+              if (nativePrompt.length > 24000) throw revisionFailure('The complete original take prompt and positive revision exceed the native prompt limit. Nothing was truncated.', 'director_take_direction_prompt_too_large', 413);
+              recordedRevision = { receipt: clone(revisionReceipt), nativePrompt, nativePromptFingerprint: digest(nativePrompt) };
+              await commit(environmentId, projectId, project => {
+                // Validate against the unchanged pre-revision QA before adding
+                // its diagnostic receipt; it is never pixel approval.
+                const savedRevision = recordedRevision; recordedRevision = undefined;
+                try { assertRevisionAdmission(project); } finally { recordedRevision = savedRevision; }
+                project.scenes.find(item => item.id === sceneId).candidates.find(item => item.promptId === promptId).qualityReview.directionRevision = clone(recordedRevision);
+              }, { bump: false });
+              assertRevisionAdmission(owned(environmentId, projectId));
+              repair = revisionReceipt.direction; directionRevision = clone(recordedRevision); revisionAdmissionCheck = assertRevisionAdmission;
+            } catch (error) {
+              const receipt = error.takeDirectionRevision || revisionReceipt;
+              await commit(environmentId, projectId, project => {
+                const take = project.scenes.find(item => item.id === sceneId)?.candidates.find(item => item.promptId === promptId);
+                if (take?.qualityReview) take.qualityReview.directionRevisionFailure = { status: signal.aborted || closed || project.run?.status === 'stopping' ? 'canceled' : 'failed',
+                  error: { name: error.name, code: error.code || '', message: error.message }, ...(plain(receipt) ? { receipt: clone(receipt) } : {}), finishedAt: now() };
+              }, { bump: false });
+              throw error;
+            }
+            continue;
+          }
+        }
+        break;
+        }
       }
       await finishRun(environmentId, projectId, runId, 'complete');
     } catch (error) {
       const project = owned(environmentId, projectId);
-      const status = closed || signal.aborted ? 'interrupted' : project.run?.status === 'stopping' ? 'canceled' : 'failed';
+      const status = closed ? 'interrupted' : signal.aborted || project.run?.status === 'stopping' ? 'canceled' : 'failed';
       await finishRun(environmentId, projectId, runId, status, error.message).catch(() => {});
     }
   }
@@ -698,22 +1262,34 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
     if (!Array.isArray(body.sceneIds) || !body.sceneIds.length || body.sceneIds.length > MAX_SCENES || new Set(body.sceneIds).size !== body.sceneIds.length) throw fail(400, 'Choose one or more different scenes to generate.');
     const requireNotices = async project => {
       if (body.sceneIds.some(id => !project.scenes.some(scene => scene.id === id))) throw fail(400, 'A selected scene is not part of this project.');
-      if (assertModelNoticeAcknowledged && project.scenes.some(scene => body.sceneIds.includes(scene.id) && scene.settings.recipeId === 'minimax-h3')) await assertModelNoticeAcknowledged('minimax-h3');
+      if (assertModelNoticeAcknowledged && project.scenes.some(scene => body.sceneIds.includes(scene.id) && ['minimax-h3', 'minimax-h3-ref2va'].includes(scene.settings.recipeId))) await assertModelNoticeAcknowledged('minimax-h3');
     };
     // Admit the entire requested batch before polling or mutating its project;
     // otherwise a preceding Wan/LTX scene could submit before H3 is rejected.
     await requireNotices(owned(environmentId, projectId));
+    const verification = owned(environmentId, projectId).directorVerification, registration = directorInspectors.get(projectId);
+    if (verification?.required) {
+      if (registration?.contextFingerprint !== verification.contextFingerprint) throw qualityFail('This Director film requires its registered visual inspector before any generation.');
+      if (verification.admissionFingerprint !== directorSceneAdmission(owned(environmentId, projectId))) throw qualityFail('Reopen this film in Director to review its changed video settings and displayed trims before generating.');
+      // Keep the complete film authority, but admit only the actual ordered
+      // batch. Director already includes required continuation predecessors.
+      // Future unprepared shots must not block this current shot's generation.
+      const shotIds = owned(environmentId, projectId).scenes.filter(scene => body.sceneIds.includes(scene.id)).map(scene => scene.id);
+      await registration.inspector.preflight(clone(verification.project), executionEnvironmentId, { shotIds });
+    }
     await refresh(environmentId, projectId);
     const runId = randomUUID();
     const result = await commit(environmentId, projectId, async project => {
       if (active(project)) throw fail(409, 'This project already has an active sequence or export.');
+      if (verification?.required && (project.directorVerification.contextFingerprint !== verification.contextFingerprint || project.directorVerification.admissionFingerprint !== directorSceneAdmission(project))) throw qualityFail('The Director shot admission changed while generation was being prepared. Reopen the film in Director.');
       if (project.scenes.some(scene => scene.candidates.some(candidate => ACTIVE.has(candidate.status)))) throw fail(409, 'A recorded scene job is still queued or running. Check it before starting another sequence.');
       if (body.sceneIds.some(id => !project.scenes.some(scene => scene.id === id))) throw fail(400, 'A selected scene is not part of this project.');
       const selected = project.scenes.filter(scene => body.sceneIds.includes(scene.id));
-      if (selected.some(scene => scene.candidates.length >= MAX_CANDIDATES)) throw fail(409, 'A selected scene has too many takes. Start a new scene for more variations.');
+      if (selected.some(scene => scene.candidates.length + (verification?.required ? 3 : 1) > MAX_CANDIDATES)) throw fail(409, 'A selected scene has too many takes for this bounded generation. Start a new scene for more variations.');
       await requireNotices(project);
       if (executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, executionBinding);
       project.run = { id: runId, status: 'running', executionEnvironmentId, sceneIds: selected.map(scene => scene.id), currentSceneId: null, currentPromptId: null, phase: 'preparing', startedAt: now(), error: null };
+      if (verification?.required) project.run.directorVerification = { ownerId: verification.ownerId, contextFingerprint: verification.contextFingerprint };
       if (executionBinding) {
         project.executionBinding = clone(executionBinding);
         project.run.executionBinding = clone(executionBinding);
@@ -735,24 +1311,38 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
     if (!RUNNING.has(project.run?.status)) return dto(project);
     await commit(environmentId, projectId, next => { if (RUNNING.has(next.run?.status)) next.run.status = 'stopping'; });
     const current = owned(environmentId, projectId), promptId = current.run.currentPromptId;
-    if (promptId) await cancelCurrent(environmentId, projectId, promptId);
+    const currentTake = current.scenes.flatMap(scene => scene.candidates).find(candidate => candidate.promptId === promptId);
+    if (promptId && ACTIVE.has(currentTake?.status)) await cancelCurrent(environmentId, projectId, promptId);
+    // generate() still prepares/uploads sources during the submitting phase.
+    // Its final admission checks this signal before native dispatch. Once the
+    // native POST has dispatched, that request keeps its ACK and the owned job
+    // is canceled above or immediately after the runner records that ACK.
+    if (['preparing', 'submitting', 'checking-take', 'repairing-take'].includes(current.run.phase)) {
+      for (const worker of workers.values()) if (worker.projectId === projectId && worker.kind === 'generation') worker.controller.abort();
+    }
     return dto(owned(environmentId, projectId));
   }
   async function exportProject(environmentId, projectId, body) {
-    const revision = requireRevision(body), exportId = randomUUID(); let clips, audioTrack = null;
+    const revision = requireRevision(body), exportId = randomUUID(); let clips, audioTrack = null, assemblyKey, reused = false;
+    if (body.saveFilm !== undefined && typeof body.saveFilm !== 'boolean' || body.saveFolder !== undefined && (body.saveFilm !== true || typeof body.saveFolder !== 'string' || !body.saveFolder.trim())) throw fail(400, 'Choose a film save folder with Assemble and save.');
+    if (body.saveFilm && (typeof media.assemblyKey !== 'function' || typeof media.saveFilm !== 'function')) throw fail(503, 'Director film saving is unavailable.');
     owned(environmentId, projectId);
+    const executionEnvironmentId = body.executionEnvironmentId === undefined ? environmentId : identifier(body.executionEnvironmentId, 'execution environment');
     const format = body.format ?? 'mp4';
     if (!FORMATS.has(format)) throw fail(400, 'Choose MP4, WebM, AVI or animated WebP.');
     for (const key of ['width', 'height', 'fps']) if (body[key] !== undefined && (!Number.isFinite(body[key]) || body[key] <= 0)) throw fail(400, `Choose a positive export ${key}.`);
     const target = body.target ?? 'sequence';
     if (!['sequence', 'clip'].includes(target)) throw fail(400, 'Choose a sequence or clip export.');
-    let upscale;
+    let upscale, executionBinding;
     if (body.upscale !== undefined) {
+      getEnvironment(executionEnvironmentId);
       if (format !== 'mp4' || ['width', 'height', 'fps'].some(key => body[key] !== undefined)) throw fail(400, 'Native 2× upscaling preserves FPS and chooses its output size. Export it as MP4 without size or FPS overrides.');
       if (typeof validateUpscale !== 'function') throw fail(503, 'Native video upscaling is unavailable.');
-      upscale = await validateUpscale(environmentId, clone(body.upscale));
+      executionBinding = await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, body.executionBinding);
+      upscale = await validateUpscale(executionEnvironmentId, clone(body.upscale));
       if (!plain(upscale)) throw fail(503, 'The native video upscale settings could not be verified.');
       upscale = clone(upscale);
+      if (executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, executionBinding);
     }
     if (target === 'clip') {
       const source = timelineSource(body.source);
@@ -765,10 +1355,16 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
       const trim = trimRange(body, info.duration);
       clips = [{ source, ...trim, ...(info.revision ? { sourceRevision: info.revision } : {}) }];
     } else if (['source', 'sourceRevision', 'trimStart', 'trimEnd'].some(key => body[key] !== undefined)) throw fail(400, 'Explicit source and trims are only supported for a clip export.');
+    const pinVerifiedClips = (project, values) => values.map(clip => {
+      if (!project.directorVerification?.required) return clip;
+      const scene = project.scenes.find(item => item.candidates.some(take => take.promptId === clip.source?.promptId)), candidate = scene?.candidates.find(item => item.promptId === clip.source?.promptId);
+      if (clip.source?.kind !== 'job' || !candidate || !takeApproved(project, candidate, clip) || videoFile(candidate).fileIndex !== clip.source.fileIndex
+        || (clip.source.environmentId || environmentId) !== (candidate.environmentId || environmentId)) throw qualityFail('Assemble only the visually passed displayed takes of this Director film.');
+      return { ...clip, sourceRevision: candidate.qualityReview.sourceHashes?.takeRevision || clip.sourceRevision };
+    });
     const params = Object.fromEntries(['width', 'height', 'fps'].filter(key => body[key] !== undefined).map(key => [key, body[key]]));
     const result = await commit(environmentId, projectId, async project => {
       if (active(project)) throw fail(409, 'Wait for the current sequence or export to finish.');
-      if (project.exports.length >= 32) throw fail(409, 'This project already has 32 exports. Create another project for more exports.');
       if (target === 'sequence') {
         if (project.audioTrack && format === 'webp') throw fail(400, 'Animated WebP cannot contain audio. Choose MP4, WebM or AVI for a sequence with a soundtrack.');
         if (!project.timeline.length) throw fail(409, 'Insert at least one clip into the timeline before exporting.');
@@ -780,9 +1376,26 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
           audioTrack = { ...normalizeAudioTrack(project.audioTrack, { duration: current.duration }), sourceInfo: current };
         }
       }
-      project.exports.push({ id: exportId, status: 'exporting', projectId, format, target, params: clone(params), ...(audioTrack ? { audioTrack: clone(audioTrack) } : {}), ...(upscale ? { upscale: clone(upscale), progress: { stage: 'preparing', completedFrames: 0 } } : {}), createdAt: now(), projectRevision: project.revision, clips: clone(clips) });
+      clips = pinVerifiedClips(project, clips);
+      if (body.saveFilm) {
+        if (typeof media.validateFilmFolder === 'function') await media.validateFilmFolder(body.saveFolder, { musicVideo: project.workspace === 'music-video' });
+        assemblyKey = await media.assemblyKey(environmentId, { clips, format, ...params, ...(audioTrack ? { audioTrack } : {}), ...(upscale ? { upscale } : {}) });
+        const previous = project.exports.find(record => record.status === 'complete' && !record.deletedAt && record.assemblyKey === assemblyKey);
+        if (previous && typeof media.get === 'function') {
+          let current; try { current = await media.get(environmentId, previous.id); } catch { /* An unavailable assembly must be rebuilt. */ }
+          if (current?.projectId === projectId && current.environmentId === environmentId && current.fileAvailable) {
+            const saved = await media.saveFilm(environmentId, previous.id, { folder: body.saveFolder });
+            Object.assign(previous, saved); if (!saved.saveError) delete previous.saveError;
+            reused = true; return;
+          }
+        }
+      }
+      if (project.exports.filter(record => !record.deletedAt).length >= 32) throw fail(409, 'This project already has 32 exports. Delete an old film or create another project.');
+      if (executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, executionBinding);
+      project.exports.push({ id: exportId, status: 'exporting', projectId, format, target, params: clone(params), ...(body.saveFilm ? { saveFilm: true, ...(body.saveFolder ? { saveFolder: body.saveFolder } : {}), assemblyKey } : {}), ...(audioTrack ? { audioTrack: clone(audioTrack) } : {}), ...(upscale ? { executionEnvironmentId, ...(executionBinding ? { executionBinding: clone(executionBinding) } : {}), upscale: clone(upscale), progress: { stage: 'preparing', completedFrames: 0 } } : {}), createdAt: now(), projectRevision: project.revision, clips: clone(clips) });
       notify('video-project-export', project, project.exports.at(-1));
     }, { revision });
+    if (reused) return result;
     launch(projectId, 'export', async signal => {
       try {
         const onProgress = value => commit(environmentId, projectId, project => {
@@ -795,7 +1408,9 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
           if (plain(value.node) && Number.isFinite(value.node.value) && Number.isFinite(value.node.max)) progress.node = { value: value.node.value, max: value.node.max };
           record.progress = progress; notify('video-project-export', project, record);
         }, { bump: false });
-        const exported = await media.export(environmentId, { projectId, exportId, name: result.name, clips, format, ...params, ...(audioTrack ? { audioTrack: clone(audioTrack) } : {}), ...(upscale ? { upscale: clone(upscale), onProgress } : {}), signal });
+        if (executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, executionBinding);
+        let exported = await media.export(environmentId, { projectId, exportId, name: result.name, clips, format, ...params, ...(result.workspace === 'music-video' ? { musicVideo: { ...clone(result.musicVideo), scenes: result.scenes.map(scene => ({ id: scene.id, name: scene.name, settings: clone(scene.settings), selectedCandidateId: scene.selectedCandidateId, candidate: (() => { const take = scene.candidates.find(item => item.promptId === scene.selectedCandidateId); return take ? { promptId: take.promptId, environmentId: take.environmentId || result.environmentId, settings: clone(take.settings), ...(take.executionBinding ? { executionBinding: clone(take.executionBinding) } : {}) } : null; })() })) } } : {}), ...(assemblyKey ? { assemblyKey } : {}), ...(audioTrack ? { audioTrack: clone(audioTrack) } : {}), ...(upscale ? { executionEnvironmentId, ...(executionBinding ? { executionBinding: clone(executionBinding) } : {}), upscale: clone(upscale), onProgress } : {}), signal });
+        if (body.saveFilm) exported = await media.saveFilm(environmentId, exportId, { folder: body.saveFolder });
         const completed = await commit(environmentId, projectId, project => {
           const record = project.exports.find(item => item.id === exportId); Object.assign(record, exported, { id: exportId, createdAt: record.createdAt, status: 'complete', target, params: clone(params), clips: clone(clips), ...(audioTrack ? { audioTrack: clone(audioTrack) } : {}), ...(upscale ? { upscale: clone(upscale) } : {}), finishedAt: now() });
           notify('video-project-export', project, record);
@@ -804,7 +1419,10 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
         // export. Release cached weights only after that entire operation.
         if (upscale && !closed && completed.autoReleaseMemory && releaseMemory) {
           let released;
-          try { released = await releaseMemory(environmentId); }
+          try {
+            if (executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, executionBinding);
+            released = await releaseMemory(executionEnvironmentId);
+          }
           catch (failure) { released = { requested: false, reason: 'error', error: failure.message }; }
           await commit(environmentId, projectId, project => { const record = project.exports.find(item => item.id === exportId); if (record) record.memoryRelease = released; }, { bump: false }).catch(() => {});
         }
@@ -818,6 +1436,24 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
       }
     }, { exportId }); return result;
   }
+  async function filmOperation(environmentId, projectId, exportId, body, operation) {
+    const revision = requireRevision(body), id = identifier(exportId, 'saved film');
+    if (Object.keys(body).some(key => !['revision', ...(operation === 'saveFilm' ? ['saveFolder'] : [])].includes(key))) throw fail(400, 'Provide the current film revision and save folder.');
+    if (typeof media[operation] !== 'function') throw fail(503, 'Saved film management is unavailable.');
+    return commit(environmentId, projectId, async project => {
+      if (active(project)) throw fail(409, 'Wait for the current sequence or film to finish.');
+      const record = project.exports.find(item => item.id === id);
+      if (!record || record.status !== 'complete') throw fail(404, 'Choose a completed film in this project.');
+      if (operation === 'restoreExport' && record.deletedAt && project.exports.filter(item => !item.deletedAt).length >= 32) throw fail(409, 'Delete an old film before restoring another film to this project.');
+      if (typeof media.get !== 'function') throw fail(503, 'Saved film inspection is unavailable.');
+      const current = await media.get(environmentId, id);
+      if (current.projectId !== projectId || current.environmentId !== environmentId) throw fail(404, 'This film belongs to another project.');
+      const updated = await media[operation](environmentId, id, operation === 'saveFilm' ? { folder: body.saveFolder } : undefined);
+      if (updated.projectId !== projectId || updated.environmentId !== environmentId) throw fail(404, 'This film belongs to another project.');
+      Object.assign(record, updated);
+      if (!updated.saveError) delete record.saveError;
+    }, { revision });
+  }
   async function cancelExport(environmentId, projectId, exportId) {
     const project = owned(environmentId, projectId), id = identifier(exportId, 'video export'), record = project.exports.find(item => item.id === id);
     if (!record) throw fail(404, 'This video export does not belong to the selected project.');
@@ -828,6 +1464,18 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
     return dto(owned(environmentId, projectId));
   }
   async function handle({ method, path, query, body = {} }) {
+    if (path === '/api/comfy/video/projects') {
+      if (method !== 'GET') throw fail(405, 'The shared saved video work list requires GET.');
+      const values = query instanceof URLSearchParams ? Object.fromEntries(query) : query || {};
+      if (query instanceof URLSearchParams && [...query.keys()].length !== new Set(query.keys()).size
+        || Object.keys(values).some(key => key !== 'includeDeleted') || values.includeDeleted !== undefined && !['true', 'false'].includes(values.includeDeleted)) throw fail(400, 'Choose whether to include deleted saved works.');
+      return { data: await runOperation(() => listAll({ includeDeleted: values.includeDeleted === 'true' })) };
+    }
+    const film = path.match(/^\/api\/comfy\/environments\/([^/]+)\/video\/projects\/([^/]+)\/exports\/([^/]+)\/(save|delete|restore)$/);
+    if (film) {
+      if (method !== 'POST') throw fail(405, 'Saved film actions require POST.');
+      return { data: await runOperation(() => filmOperation(film[1], film[2], film[3], body, { save: 'saveFilm', delete: 'trashExport', restore: 'restoreExport' }[film[4]])) };
+    }
     const cancel = path.match(/^\/api\/comfy\/environments\/([^/]+)\/video\/projects\/([^/]+)\/exports\/([^/]+)\/cancel$/);
     if (cancel) {
       if (method !== 'POST') throw fail(405, 'Video export cancellation requires POST.');
@@ -848,14 +1496,25 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
     throw fail(405, 'This video project action does not support that method.');
   }
   return {
-    list: (env, options) => runOperation(() => list(env, options)), create: (env, body) => runOperation(() => create(env, body)), get: (env, id) => runOperation(() => get(env, id)),
+    list: (env, options) => runOperation(() => list(env, options)), listAll: options => runOperation(() => listAll(options)), create: (env, body) => runOperation(() => create(env, body)), get: (env, id) => runOperation(() => get(env, id)),
     save: (env, id, body) => runOperation(() => save(env, id, body)), generate: (env, id, body) => runOperation(() => generateProject(env, id, body)),
+    createMusicVideo: (env, body, metadata) => runOperation(() => createMusicVideo(env, body, metadata)),
+    setMusicVideoMetadata: (env, id, body) => runOperation(() => setMusicVideoMetadata(env, id, body)),
     duplicate: (env, id, body) => runOperation(() => duplicate(env, id, body)),
     delete: (env, id, body) => runOperation(() => setDeleted(env, id, body, true)), restore: (env, id, body) => runOperation(() => setDeleted(env, id, body, false)),
     removeTake: (env, id, body) => runOperation(() => removeTake(env, id, body)),
+    configureDirectorVerification: (env, id, context, inspector, reviseTakeDirection) => runOperation(() => configureDirectorVerification(env, id, context, inspector, reviseTakeDirection)),
+    saveExport: (env, id, exportId, body) => runOperation(() => filmOperation(env, id, exportId, body, 'saveFilm')),
+    deleteExport: (env, id, exportId, body) => runOperation(() => filmOperation(env, id, exportId, body, 'trashExport')),
+    restoreExport: (env, id, exportId, body) => runOperation(() => filmOperation(env, id, exportId, body, 'restoreExport')),
     stop: (env, id) => runOperation(() => stop(env, id)), exportProject: (env, id, body) => runOperation(() => exportProject(env, id, body)), cancelExport: (env, id, exportId) => runOperation(() => cancelExport(env, id, exportId)), handle,
-    busy: env => [...projects.values()].some(project => RUNNING.has(project.run?.status) && (!env || (project.run.executionEnvironmentId || project.environmentId) === env)
-      || project.exports.some(record => record.status === 'exporting') && (!env || project.environmentId === env)),
+    isDirectorInspectionOwner: input => { const project = projects.get(input.videoProjectId); return project?.environmentId === input.ownerEnvironmentId && project.run?.id === input.runId
+      && project.run.status === 'running' && project.run.phase === 'checking-take' && project.directorVerification?.required === true
+      && (project.run.executionEnvironmentId || project.environmentId) === input.environmentId; },
+    busy: (env, options = {}) => [...projects.values()].some(project => RUNNING.has(project.run?.status) && (!env || (project.run.executionEnvironmentId || project.environmentId) === env)
+      && !(options.exceptInspection?.videoProjectId === project.id && options.exceptInspection.runId === project.run.id && project.run.status === 'running'
+        && project.run.phase === 'checking-take' && project.directorVerification?.required === true)
+      || project.exports.some(record => record.status === 'exporting' && (!env || (record.executionEnvironmentId || project.environmentId) === env))),
     activityEvents: () => [...projects.values()].flatMap(project => [...(project.runs || []).filter(run => run.id !== project.run?.id), ...(project.run ? [project.run] : [])].map(run => activityEvent('video-project-run', project, run)).concat(project.exports.map(record => activityEvent('video-project-export', project, record)))),
     referencedPromptIds: env => new Set([...projects.values()].flatMap(project => {
       const recorded = (promptId, environmentId) => !env || (environmentId || project.environmentId) === env ? [promptId] : [];

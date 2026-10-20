@@ -10,6 +10,10 @@ test('video stage follows observed node types and does not invent a model-loadin
   }
   assert.equal(videoJobStage(job('CLIPTextEncode')).id, 'encoding');
   assert.equal(videoJobStage(job('MiniMaxH3ImageToVideo')).id, 'encoding');
+  assert.equal(videoJobStage(job('MiniMaxH3ReferenceToVideo')).id, 'encoding');
+  assert.equal(videoJobStage(job('MiniMaxH3AddGuide')).id, 'encoding');
+  assert.equal(videoJobStage(job('AWIWH3RelayAcceptedVideoContext')).id, 'encoding');
+  assert.equal(videoJobStage(job('H3RelayInternalChainContext')).id, 'encoding');
   assert.equal(videoJobStage(job('VAEDecodeTiled')).id, 'decoding');
   assert.equal(videoJobStage(job('LTXVAudioVAEDecode')).id, 'decoding');
   assert.equal(videoJobStage(job('VAEDecodeAudio')).id, 'decoding');
@@ -19,7 +23,7 @@ test('video stage follows observed node types and does not invent a model-loadin
 });
 
 test('sampler loading or initialization remains distinct until actual sampling progress', () => {
-  for (const type of ['KSamplerAdvanced', 'SamplerCustomAdvanced']) {
+  for (const type of ['KSamplerAdvanced', 'SamplerCustomAdvanced', 'H3RelayGenerateShot']) {
     assert.equal(videoJobStage(job(type)).id, 'preparing-sampling');
     assert.equal(videoJobStage(job(type, { value: 0, max: 20 })).id, 'preparing-sampling');
     assert.equal(videoJobStage(job(type, { value: 1, max: 20 })).id, 'sampling');

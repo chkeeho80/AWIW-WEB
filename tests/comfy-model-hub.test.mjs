@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdir,readFile,readdir,writeFile,rename,symlink} from 'node:fs/promises';
 import path from 'node:path';
-import {createHubFixture} from './fixtures/model-hub.mjs';
+import {createHubFixture,tinyHubCatalog} from './fixtures/model-hub.mjs';
 
 test('catalog inspection is local, reports filename presence separately from verified files and never contacts providers',async t=>{
   const f=await createHubFixture(t);let result=await f.call();assert.equal(result.bundles[0].components[0].variants[0].status,'missing');assert.equal(f.calls.length,0);
@@ -24,6 +24,12 @@ test('exact existing models in nested configured folders are hash-verified and s
 test('a different existing file, even with the same length, is preserved and blocks review',async t=>{
   const f=await createHubFixture(t),folder=path.join(f.root,'models/diffusion_models');await mkdir(folder);const original=Buffer.alloc(f.payloads.get('diffusion_models/fixture.safetensors').length,77);await writeFile(path.join(folder,'fixture.safetensors'),original);
   await assert.rejects(f.call('/review',f.request),{code:'destination-conflict'});assert.deepEqual(await readFile(path.join(folder,'fixture.safetensors')),original);
+});
+
+test('review accepts one explicitly selected required encoder without adding the other required weights',async t=>{
+ const f=await createHubFixture(t),review=await f.call('/review',{...f.request,files:f.request.files.filter(file=>file.componentId==='encoder')});
+ assert.deepEqual(review.files.map(file=>file.componentId),['encoder']);assert.equal(review.downloadSize,f.payloads.get('text_encoders/fixture-encoder.safetensors').length);
+ assert.deepEqual(await readdir(path.join(f.root,'models')),[]);assert.deepEqual((await f.call('/jobs')).jobs,[]);
 });
 test('a changed launch configuration invalidates review without creating a job or destination',async t=>{
   const f=await createHubFixture(t),review=await f.call('/review',f.request);f.context.launchConfig.modelsDirectory=path.join(f.root,'alternative-models');await assert.rejects(f.call('/downloads',{reviewId:review.reviewId}),{code:'review-stale'});assert.deepEqual((await f.call('/jobs')).jobs,[]);
@@ -58,4 +64,25 @@ test('destination ancestor replacement and junction paths never redirect a revie
 });
 test('server shutdown interrupts a running job and restart never resumes unverified bytes automatically',async t=>{
   const f=await createHubFixture(t,{fetchOptions:{download:()=>new Response(new ReadableStream({start(c){c.enqueue(new Uint8Array([1,2,3]));}}))}});const review=await f.call('/review',f.request);await f.call('/downloads',{reviewId:review.reviewId});await f.until(jobs=>jobs[0]?.completedBytes===3);await f.reopen();const jobs=(await f.call('/jobs')).jobs;assert.equal(jobs[0].status,'interrupted');assert.equal(jobs[0].retryMode,'restart-incomplete-files');assert.deepEqual(await readdir(path.join(f.root,'models/diffusion_models')),[]);
+});
+
+test('complete snapshots publish into exact nested directories and never mistake misplaced or renamed parts for installed files',async t=>{
+ const catalog=tinyHubCatalog().catalog;
+ for(const [index,component]of catalog.bundles[0].components.entries()){component.role='tts';component.directory=index?'Snapshot/speech_tokenizer':'Snapshot';component.variants[0].filename='model.safetensors';}
+ const f=await createHubFixture(t,{serviceOptions:{catalog}}),tts=path.join(f.root,'models/tts');
+ await mkdir(tts,{recursive:true});await writeFile(path.join(tts,'model.safetensors'),f.payloads.values().next().value);
+ const before=await f.call();assert.notEqual(before.bundles[0].components[0].variants[0].status,'verified');
+ const review=await f.call('/review',f.request);
+ assert.deepEqual(review.files.map(file=>file.destination),[path.join(tts,'Snapshot/model.safetensors'),path.join(tts,'Snapshot/speech_tokenizer/model.safetensors')]);
+ await f.call('/downloads',{reviewId:review.reviewId});await f.until(jobs=>jobs[0]?.status==='complete');
+ for(const [index,payload]of [...f.payloads.values()].entries())assert.deepEqual(await readFile(review.files[index].destination),payload);
+ const repeated=await f.call('/review',f.request);assert.ok(repeated.files.every(file=>file.status==='existing'));assert.equal(repeated.downloadSize,0);
+ assert.deepEqual(await readFile(path.join(tts,'model.safetensors')),f.payloads.values().next().value,'The unrelated file is not moved or overwritten.');
+});
+
+test('snapshot layout rejects traversal before creating a reviewed target directory',async t=>{
+ const catalog=tinyHubCatalog().catalog;catalog.bundles[0].components[0].directory='../outside';
+ const f=await createHubFixture(t,{serviceOptions:{catalog}});
+ await assert.rejects(f.call('/review',f.request),/catalog model directory/);
+ assert.deepEqual(await readdir(path.join(f.root,'models')),[]);
 });

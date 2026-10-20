@@ -35,11 +35,12 @@ export function createCivitaiDownloadReviews({loadVersion, requestForDestination
     for (const [key, value] of reviews) if (value.expiresAt <= clock()) reviews.delete(key);
     while (reviews.size >= 128) reviews.delete(reviews.keys().next().value);
     const reviewId = randomUUID(), expiresAt = clock() + 10 * 60 * 1000, destinationId = input.destinationId || 'automatic';
-    const record = {...identity, reviewId, destinationId, request, plan, directory, fingerprint, expiresAt}; reviews.set(reviewId, record);
-    return {reviewId, expiresAt: new Date(expiresAt).toISOString(), requiresReview: true, privatePaths: true,
+    const publicReview = {reviewId, expiresAt: new Date(expiresAt).toISOString(), requiresReview: true, privatePaths: true,
       modelId: identity.modelId, versionId: identity.versionId, fileId: identity.fileId, modelName: version.modelName.slice(0, 512), versionName: version.name.slice(0, 512),
       filename: identity.filename, sha256: identity.sha256, sizeBytes: identity.sizeBytes, destinationId, sourceId: plan.sourceId || null,
       rule: plan.rule, group: plan.group, family: plan.family, destination: plan.path, sourceUrl: `https://civitai.com/models/${identity.modelId}?modelVersionId=${identity.versionId}`};
+    const record = {...identity, reviewId, destinationId, request, plan, directory, fingerprint, expiresAt, publicReview}; reviews.set(reviewId, record);
+    return structuredClone(publicReview);
   }
   async function start(input, {signal}) {
     signal.throwIfAborted(); const accepted = findAccepted(input.reviewId); if (accepted) return accepted;
@@ -64,5 +65,9 @@ export function createCivitaiDownloadReviews({loadVersion, requestForDestination
     })();
     starts.set(input.reviewId, task); try {return await task;} finally {if (starts.get(input.reviewId) === task) starts.delete(input.reviewId);}
   }
-  return {review, start};
+  return {review, start, read({reviewId}) {
+    const value=reviews.get(reviewId);
+    if(!value||value.expiresAt<=clock())throw civitaiReviewError('This Civitai download review expired.');
+    return structuredClone(value.publicReview);
+  }};
 }

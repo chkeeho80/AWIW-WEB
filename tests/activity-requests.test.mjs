@@ -40,6 +40,17 @@ test('record removal is distinct from physical deletion and retains pre-removal 
   assert.doesNotMatch(JSON.stringify(value), /opaque/);
 });
 
+test('missing media record removal returns to its library without linking to the removed asset',()=>{
+ for(const [mediaType,route]of [['image','#assets/images'],['video','#assets/videos'],['audio','#assets/music']]){
+  const ctx={method:'DELETE',path:'/api/gallery/images/obsolete/record',target:{name:'Missing file',path:'X:/Media/missing',mediaType}};
+  const value=describe(ctx,{data:{removed:true,id:'obsolete'}});
+  assert.equal(value.data.action,'missing-record-removed');assert.equal(value.data.route,route);
+  assert.equal(value.data.target,'Missing file');assert.equal(value.data.detail.facts[0].value,'X:/Media/missing');
+  assert.equal(describe(ctx,{status:409,data:{error:{message:'File returned'}}}),null);
+  assert.equal(describe(ctx,{data:{removed:false}}),null);
+ }
+});
+
 test('batch media changes are summarized without expanding every file or copying metadata', () => {
   const value = describe({ method: 'POST', path: '/api/gallery/batch', body: { action: 'favorite', favorite: true, ids: Array(500).fill('image'), notes: 'secret notes' } }, { data: { updated: 500, ids: Array(500).fill('image') } });
   assert.equal(value.data.action, 'media-batch-favorite');

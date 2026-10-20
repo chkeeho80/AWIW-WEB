@@ -8,7 +8,9 @@ import { decodeUpdateText, updateRichText, updateMedia } from './civitai-updates
 import { mediaAllowed, normalizeMediaRating } from './civitai-content-ratings.mjs';
 
 export const UPDATES_ROOT = '/api/civitai/updates';
-export const UPDATE_SOURCES = ['changelog', 'announcement', 'justmaier'];
+export const UPDATE_SOURCES = ['changelog', 'announcement', 'justmaier', 'civitaiofficial'];
+export const UPDATE_ARTICLE_AUTHORS = ['JustMaier', 'CivitaiOfficial'];
+export const UPDATE_ARTICLE_REVISION = UPDATE_ARTICLE_AUTHORS.join(',');
 export const UPDATE_TTL = 300_000;
 export const updateBucket = source => source === 'changelog' ? 'changelog' : 'articles';
 export const updateTime = () => new Date().toISOString();
@@ -29,13 +31,14 @@ export function stageUpdateMedia() {
     media.set(id, { id, url: safe }); return UPDATES_ROOT + '/media/' + id;
   } };
 }
-export function normalizeUpdate(raw, source, { body = false, mediaUrl } = {}) {
+export function normalizeUpdate(raw, source, { body = false, mediaUrl, expectedAuthor } = {}) {
   if (!raw || typeof raw !== 'object' || !validUpdateId(raw.id) || !cleanUpdateText(raw.title)) throw updateProviderError('invalid item identity or title.');
   const articles = source !== 'changelog';
   if (!Array.isArray(raw.tags) || raw.tags.length > 100) throw updateProviderError('invalid tags.');
   if (raw.tags.some(tag => typeof (articles ? tag?.name : tag) !== 'string')) throw updateProviderError('invalid tag.');
   const tags = [...new Set(raw.tags.map(tag => cleanUpdateText(articles ? tag.name : tag, 128)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  if (articles && cleanUpdateText(raw.user?.username).toLowerCase() !== 'justmaier') throw updateProviderError('article author did not match JustMaier.');
+  const author = articles ? UPDATE_ARTICLE_AUTHORS.find(name => name.toLowerCase() === cleanUpdateText(raw.user?.username).toLowerCase()) : 'Civitai';
+  if (articles && (!author || expectedAuthor && author !== expectedAuthor)) throw updateProviderError('article author did not match the requested official account.');
   if (!articles && (raw.disabled !== false || typeof raw.sticky !== 'boolean')) throw updateProviderError('invalid changelog visibility.');
   const publishedAt = timestamp(articles ? raw.publishedAt : raw.effectiveAt), updatedAt = timestamp(raw.updatedAt);
   if (!publishedAt || !updatedAt) throw updateProviderError('invalid publication date.');
@@ -50,8 +53,8 @@ export function normalizeUpdate(raw, source, { body = false, mediaUrl } = {}) {
     else if (typeof cover.url === 'string' && /^[a-z\d-]{20,80}$/i.test(cover.url) && typeof cover.name === 'string')
       previewUrl = mediaUrl('https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/' + encodeURIComponent(cover.url) + '/width=640/' + encodeURIComponent(cover.name));
   }
-  return { id: raw.id, source: articles ? (tags.some(tag => ['announcement', 'civitai'].includes(tag.toLowerCase())) ? 'announcement' : 'justmaier') : 'changelog',
-    title: cleanUpdateText(raw.title), author: articles ? 'JustMaier' : 'Civitai', publishedAt, updatedAt,
+  return { id: raw.id, source: articles ? (author === 'CivitaiOfficial' ? 'civitaiofficial' : tags.some(tag => ['announcement', 'civitai'].includes(tag.toLowerCase())) ? 'announcement' : 'justmaier') : 'changelog',
+    title: cleanUpdateText(raw.title), author, publishedAt, updatedAt,
     type: articles ? 'article' : cleanUpdateText(raw.type, 64), tags, sticky: !articles && raw.sticky,
     previewUrl, previewRating: normalizeMediaRating(cover), pagePath: articles ? '/articles/' + raw.id : '/changelog?id=' + raw.id,
     body: rich.text, bodyHtml: rich.html, bodyTruncated: rich.truncated, bodyCached: hasBody,
@@ -97,7 +100,8 @@ export async function createUpdatesLibrary({ dataDir, getContentRatings }) {
       for (const item of retained.slice(120)) db.prepare('DELETE FROM items WHERE key=?').run(itemKey(item.source, item.id));
       const referenced = referencedMedia(allItems());
       saveMedia(result.media.filter(row => referenced.has(row.id)));
-      saveFeed({ ...feed, observedAt: updateTime(), attemptedAt: updateTime(), error: '', nextCursor: result.nextCursor });
+      saveFeed({ ...feed, observedAt: updateTime(), attemptedAt: updateTime(), error: '', nextCursor: result.nextCursor,
+        ...(feed.id === 'articles' ? { articleRevision: UPDATE_ARTICLE_REVISION } : {}) });
     });
   }
   function commitDetail(latest, result) {
@@ -137,7 +141,7 @@ export async function createUpdatesLibrary({ dataDir, getContentRatings }) {
     const sources = ['changelog', 'articles'].map(id => {
       const feed = readFeed(id), items = groups[id], count = items.length;
       return { ...feed, status: running?.has(id) ? 'refreshing' : feed.error ? count ? 'cached' : 'error' : feed.observedAt ? 'ready' : 'empty',
-        stale: !feed.observedAt || Date.now() - Date.parse(feed.observedAt) > UPDATE_TTL, count,
+        stale: !feed.observedAt || id === 'articles' && feed.articleRevision !== UPDATE_ARTICLE_REVISION || Date.now() - Date.parse(feed.observedAt) > UPDATE_TTL, count,
         ...(id === 'articles' ? { archivePending, archiveErrors, archived: items.filter(item => item.bodyCached && item.bodyUpdatedAt === item.updatedAt).length } : {}) };
     });
     const subset = all.filter(item => source === 'all' || source === item.source);

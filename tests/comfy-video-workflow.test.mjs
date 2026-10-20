@@ -160,6 +160,10 @@ test('recommendations report the connected machine and preserve unknown resource
   assert.equal(recommendation.memoryMode, 'conservative'); assert.equal(recommendation.gpuName, 'Remote GPU');
   assert.equal(recommendation.ramBytes, 64 * 1024 ** 3); assert.equal(recommendation.vramFreeBytes, 8 * 1024 ** 3);
   assert.equal(inspectVideoCatalog({ schemas }).recommendation.vramBytes, null);
+  connection.system.devices.push({name:'Unused larger GPU',vram_total:48*1024**3});
+  assert.equal(inspectVideoCatalog({schemas,connection}).recommendation.gpuName,'Remote GPU');
+  connection.system.devices[0]={name:'CPU',type:'cpu',vram_total:64*1024**3};
+  assert.equal(inspectVideoCatalog({schemas,connection}).recommendation.vramBytes,null);
 });
 
 test('runtime input limit changes and missing image conditioning are caught before submission', () => {
@@ -182,11 +186,28 @@ test('LTX catalog keeps text generation available when either image-only depende
 });
 
 test('video dimensions and frame count follow the model lattice and reject oversized requests', () => {
-  for (const settings of [{ width: 641 }, { height: 1300 }, { frames: 50 }, { frames: 249 }, { fps: 0 }, { steps: 1 }, { cfg: Infinity }, { seed: Number.MAX_SAFE_INTEGER + 1 }]) {
+  for (const settings of [{ width: 641 }, { height: 1300 }, { frames: 50 }, { frames: 16385 }, { fps: 0 }, { steps: 1 }, { cfg: Infinity }, { seed: Number.MAX_SAFE_INTEGER + 1 }]) {
     assert.throws(() => build(settings), /must be/);
   }
+  assert.doesNotThrow(() => build({ frames: 249 }));
   assert.doesNotThrow(() => build({ recipeId: 'wan22-i2v', width: 656, height: 368, frames: 13 }));
   assert.throws(() => build({ recipeId: 'ltx23', width: 656 }), /Width/);
+});
+
+test('a preserved sixty-second request compiles unchanged when native video bounds allow it', () => {
+  const settings = { ...videoFixtureSettings(), frames: 1441, fps: 24 };
+  const original = structuredClone(settings);
+  const result = compileVideoWorkflow({ settings, schemas: videoFixtureSchemas() });
+  assert.equal(result.settings.frames, 1441);
+  assert.equal(result.settings.fps, 24);
+  assert.equal(ofType(result, 'EmptyLTXVLatentVideo')[0][1].inputs.length, 1441);
+  assert.equal(result.durationSeconds, 1441 / 24);
+  assert.throws(() => compileVideoWorkflow({ settings: { ...settings, generateAudio: true }, schemas: videoFixtureSchemas() }), error => {
+    assert.equal(error.code, 'invalid_video_settings');
+    assert.match(error.message, /Frames must be 1–993/);
+    return true;
+  });
+  assert.deepEqual(settings, original);
 });
 
 test('source and output paths cannot escape Comfy roots', () => {

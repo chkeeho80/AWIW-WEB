@@ -61,6 +61,17 @@ test('H3 assistant shows both image names and forwards ending-frame provenance t
   f.context.lastSourceId='another-ending';f.assistant.sync();assert.equal(f.find('[data-cvi-results]').hidden,true);assert.deepEqual(f.applications,[]);
 });
 
+test('Ref2VA assistant labels ordered references and sends the reference context without calling it a text video',async t=>{
+  const f=fixture(t);Object.assign(f.context,{recipeId:'minimax-h3-ref2va',mode:'reference',sourceId:'',sourceReady:false,
+    referenceSourceIds:['character-ref','scene-ref'],referenceNames:['Character.png','Scene.png'],referenceReady:true});
+  f.assistant.sync();assert.equal(f.calls.length,0);
+  const label=f.find('[data-cvai-context]');assert.ok(label.textContent.startsWith('References · 2 images'));assert.ok(!label.textContent.includes('Text to video'));
+  assert.match(label.title,/<Picture 1> Character.png/);assert.match(label.title,/<Picture 2> Scene.png/);
+  await f.open();assert.equal(f.button('generate').disabled,false);f.button('generate').click();await until(()=>!f.assistant.busy());
+  const body=f.calls.find(call=>call.url.endsWith('/ideas/runs')).body;assert.equal(body.mode,'reference');assert.deepEqual(body.referenceSourceIds,['character-ref','scene-ref']);
+  assert.equal(body.includeAudio,true);assert.equal(f.calls.filter(call=>call.url.endsWith('/ideas/runs')).length,1);
+});
+
 test('remounting on a new scene stays closed and does not eagerly query either assistant', async t => {
   const f = fixture(t); await f.open(); const reads = f.calls.length;
   f.context.environmentId = 'second-env'; f.context.sceneId = 'second-scene'; f.context.sourceId = 'second-source'; f.assistant.mount(f.root); await pause(20);

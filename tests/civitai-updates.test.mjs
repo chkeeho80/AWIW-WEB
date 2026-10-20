@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
 import { createCivitaiUpdatesService } from '../backend/civitai-updates.mjs';
 import { updateRichText, updateLink, updateMedia } from '../backend/civitai-updates-text.mjs';
 
@@ -12,14 +13,14 @@ const change=(id,extra={})=>({id,title:'Release '+id,effectiveAt:publishedAt,upd
 const json=value=>new Response(JSON.stringify(value),{headers:{'Content-Type':'application/json'}});
 const page=(items,nextCursor)=>({result:{data:{json:{items,...(nextCursor===undefined?{}:{nextCursor})},meta:{values:{}}}}});
 async function setup(t,handler,options={}) {
-  const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),'awiw-updates-test-')),calls=[];
-  let service=await createCivitaiUpdatesService({...options,dataDir,fetchImpl:async(url,options)=>{calls.push({url,options});return handler(new URL(url),options);}});
+  const optionsFixture=options;const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),'awiw-updates-test-')),calls=[];
+  let service=await createCivitaiUpdatesService({...options,dataDir,fetchImpl:async(url,options)=>{calls.push({url,options});const parsed=new URL(url);return parsed.pathname==='/api/v1/articles'&&parsed.searchParams.get('username')==='CivitaiOfficial'?(optionsFixture.officialHandler||(()=>json({items:[]})))(parsed,options):handler(parsed,options);}});
   t.after(async()=>{await service.close();await fs.rm(dataDir,{recursive:true,force:true});});
-  return {dataDir,calls,call:async(route='',method='GET',body={},query={})=>(await service.handle({method,path:'/api/civitai/updates'+route,body,query:new URLSearchParams(query)}))?.data,raw:args=>service.handle(args),async restart(){await service.close();service=await createCivitaiUpdatesService({dataDir,fetchImpl:async(url,options)=>{calls.push({url,options});return handler(new URL(url),options);}});}};
+  return {dataDir,calls,call:async(route='',method='GET',body={},query={})=>(await service.handle({method,path:'/api/civitai/updates'+route,body,query:new URLSearchParams(query)}))?.data,raw:args=>service.handle(args),async restart(){await service.close();service=await createCivitaiUpdatesService({dataDir,fetchImpl:async(url,options)=>{calls.push({url,options});const parsed=new URL(url);return parsed.pathname==='/api/v1/articles'&&parsed.searchParams.get('username')==='CivitaiOfficial'?(optionsFixture.officialHandler||(()=>json({items:[]})))(parsed,options):handler(parsed,options);}});}};
 }
 async function archived(ctx){for(let n=0;n<200;n++){const snapshot=await ctx.call();if(!snapshot.sources.some(s=>s.archivePending))return snapshot;await new Promise(resolve=>setTimeout(resolve,5));}throw new Error('Archive did not settle.');}
 
-test('three feeds use two exact anonymous provider routes, archive full bodies and search across restart',async t=>{
+test('legacy sources retain anonymous provider routes, archived bodies and search across restart',async t=>{
   const ctx=await setup(t,(url,options)=>{
     assert.equal(options.headers.Authorization,undefined);assert.equal(options.redirect,'error');
     if(url.pathname==='/api/trpc/changelog.getInfinite'){assert.equal(options.headers.Referer,'https://civitai.com/changelog');assert.deepEqual(JSON.parse(url.searchParams.get('input')),{json:{limit:30,sortDir:'desc'}});return json(page([change(3)]));}
@@ -30,10 +31,49 @@ test('three feeds use two exact anonymous provider routes, archive full bodies a
   });
   assert.equal((await ctx.call()).items.length,0);assert.equal(ctx.calls.length,0);
   await ctx.call('/refresh','POST');const snapshot=await archived(ctx);
-  assert.deepEqual(snapshot.counts,{changelog:1,announcement:1,justmaier:1});assert.ok(snapshot.items.every(i=>!Object.hasOwn(i,'bodyHtml')));assert.equal(snapshot.sources.find(s=>s.id==='articles').archived,2);
+  assert.deepEqual(snapshot.counts,{changelog:1,announcement:1,justmaier:1,civitaiofficial:0});assert.ok(snapshot.items.every(i=>!Object.hasOwn(i,'bodyHtml')));assert.equal(snapshot.sources.find(s=>s.id==='articles').archived,2);
   const detail=await ctx.call('/announcement/1');assert.match(detail.item.bodyHtml,/<h2>Details<\/h2>/);assert.equal(detail.cached,true);
   const calls=ctx.calls.length;await ctx.call('/refresh','POST');assert.equal(ctx.calls.length,calls,'recent refresh uses five-minute cache');
   await ctx.restart();const results=await ctx.call('','GET',{}, {q:'reusable archive 2',source:'justmaier'});assert.deepEqual(results.items.map(i=>i.id),[2]);assert.equal(ctx.calls.length,calls,'restart GET never needs the provider');
+});
+
+test('CivitaiOfficial articles include tagged notices and untagged articles, archive sanitized bodies and remain readable offline',async t=>{
+  let offline=false,wrongAuthor=false;
+  const official=id=>article(id,{user:{username:wrongAuthor?'CivitaiOfficialLookalike':'CivitaiOfficial'},tags:id===21?[{name:'announcement'}]:[],content:'<p>Official source '+id+'</p><script>bad()</script>'});
+  const ctx=await setup(t,url=>{
+    if(url.pathname.includes('changelog'))return json(page([change(3)]));
+    if(url.pathname==='/api/v1/articles')return json({items:[article(1),article(2,{tags:[]})]});
+    const id=Number(url.pathname.split('/').at(-1));return offline?new Response('offline',{status:503}):json(id>=21?official(id):article(id,{tags:id===2?[]:[{name:'announcement'}]}));
+  },{officialHandler:url=>{assert.equal(url.searchParams.get('sort'),'Newest');return offline?new Response('offline',{status:503}):json({items:[official(21),official(22)]});}});
+  await ctx.call('/refresh','POST');const all=await archived(ctx);
+  assert.deepEqual(all.counts,{changelog:1,announcement:1,justmaier:1,civitaiofficial:2});
+  assert.equal(all.sources.find(feed=>feed.id==='articles').archived,4);
+  const officialList=await ctx.call('','GET',{}, {source:'civitaiofficial'});
+  assert.deepEqual(officialList.items.map(item=>item.id),[22,21]);assert.ok(officialList.items.every(item=>item.author==='CivitaiOfficial'));
+  assert.equal((await ctx.call('','GET',{}, {source:'civitaiofficial',tag:'announcement'})).items[0].id,21);
+  const body=await ctx.call('/civitaiofficial/21');assert.match(body.item.bodyHtml,/Official source 21/);assert.doesNotMatch(body.item.bodyHtml,/<script|bad\(\)/);
+  wrongAuthor=true;await ctx.call('/refresh','POST',{source:'civitaiofficial',force:true});
+  assert.match((await ctx.call()).sources.find(feed=>feed.id==='articles').error,/author/);assert.equal((await ctx.call()).items.length,5);
+  offline=true;const saved=await ctx.call('/civitaiofficial/21/refresh','POST');assert.equal(saved.cached,true);assert.ok(saved.warning);
+  await ctx.restart();assert.match((await ctx.call('/civitaiofficial/21')).item.body,/Official source 21/);
+  await assert.rejects(ctx.call('/announcement/21'),{statusCode:404});
+  assert.ok(ctx.calls.every(call=>call.options.headers.Authorization===undefined));
+});
+
+test('an older JustMaier-only feed is refreshed once even inside its TTL, without a catalog GET fetching remotely',async t=>{
+  const ctx=await setup(t,url=>url.pathname==='/api/v1/articles'?json({items:[]}):json(page([])));
+  const db=new DatabaseSync(path.join(ctx.dataDir,'civitai-updates.sqlite3'));
+  try{const current=new Date().toISOString();db.prepare('INSERT OR REPLACE INTO feeds VALUES(?,?)').run('articles',JSON.stringify({id:'articles',observedAt:current,attemptedAt:current,error:'',nextCursor:null}));}finally{db.close();}
+  assert.equal((await ctx.call()).sources.find(feed=>feed.id==='articles').stale,true);assert.equal(ctx.calls.length,0);
+  await ctx.call('/refresh','POST',{source:'articles'});assert.deepEqual(ctx.calls.map(call=>new URL(call.url).searchParams.get('username')).sort(),['CivitaiOfficial','JustMaier']);
+  const calls=ctx.calls.length;await ctx.call('/refresh','POST',{source:'articles'});assert.equal(ctx.calls.length,calls);
+  assert.equal((await ctx.call()).sources.find(feed=>feed.id==='articles').stale,false);
+});
+
+test('a provider page for CivitaiOfficial cannot silently return another allowed account',async t=>{
+  const ctx=await setup(t,url=>url.pathname==='/api/v1/articles'?json({items:[article(1)]}):json(page([])),{officialHandler:()=>json({items:[article(2)]})});
+  await ctx.call('/refresh','POST',{source:'articles'});const result=await ctx.call();
+  assert.equal(result.items.length,0);assert.match(result.sources.find(feed=>feed.id==='articles').error,/author/);
 });
 
 test('source failures are independent and cached bodies survive provider errors and invalid identities',async t=>{

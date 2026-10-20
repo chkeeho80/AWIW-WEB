@@ -35,8 +35,8 @@ async function setup(t, { batch, language = 'en', sourceOverride = {}, extraSour
     const parsed = new URL(url, 'http://localhost');
     const call = { path: parsed.pathname, query: parsed.searchParams, method: options.method || 'GET', body: options.body ? JSON.parse(options.body) : undefined };
     calls.push(call);
-    if (call.path === '/api/model-sources') return Response.json({ items: sources });
-    if (call.path === '/api/models') return Response.json({ items: models, total: models.length, facets: { groups: [], bases: [], statuses: [], familyGroups: [] } });
+    if (call.path === '/api/model-assets/sources') return Response.json({ items: sources });
+    if (call.path === '/api/model-assets') return Response.json({ items: models, total: models.length, facets: { groups: [], bases: [], statuses: [], familyGroups: [] } });
     if (call.path === '/api/model-actions/watch' && call.method === 'PUT') {
       assert.equal(options.headers['X-AWIW-Request'], '1');
       const source = sources.find(item => item.id === call.body.sourceId); assert.ok(source);

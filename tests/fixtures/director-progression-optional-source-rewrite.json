@@ -1,0 +1,1857 @@
+{
+  "provenance": {
+    "kind": "Frozen actual native progression-review boundary regression; authoring-authority projection keeps every input to this scope",
+    "aiId": "director_ai_1021e11e-d303-46bf-9713-5b46643ba89e",
+    "projectId": "director_b6b3c21a-2832-4169-9689-5817380a412d",
+    "revision": 1252,
+    "completedStages": 2
+  },
+  "project": {
+    "id": "director_b6b3c21a-2832-4169-9689-5817380a412d",
+    "targetSeconds": 60,
+    "idea": "",
+    "script": "",
+    "style": "",
+    "language": "English",
+    "spokenLanguage": "English",
+    "references": [],
+    "referenceAnalysis": [],
+    "comments": [],
+    "story": {
+      "id": "story_d201866c-a49d-42a5-ad2a-6e91e326d379",
+      "status": "confirmed",
+      "mode": "random",
+      "title": "The Last Light",
+      "synopsis": "A lonely man living in a remote cabin discovers an old lantern that brings back memories of his lost wife. As the light flickers, he is forced to confront the past and find closure.",
+      "bible": "The story follows Eli, a reclusive man who lives in a small cabin in the mountains. He is haunted by the memory of his wife, Clara, who died in a car accident years ago. The lantern, found in the attic, is a gift from Clara and holds sentimental value. The narrative explores themes of grief, memory, and healing.",
+      "script": "Eli sits alone in his cabin, surrounded by the silence of the mountains. He stares at the flickering fire in the hearth, lost in thought. As he rummages through the attic, he finds an old lantern with a faded inscription: 'For Clara.' Memories flood back of their last night together, the laughter, the promise of a future. The lantern's light grows brighter, illuminating the room with a warm glow. Eli walks to the window, looking at the stars, and whispers, 'I miss you, Clara.' The lantern suddenly extinguishes, leaving him in darkness. He closes his eyes, embracing the silence, and finds peace.",
+      "endingPrompt": "Eli finds peace in the darkness, having accepted the loss of his wife and found solace in the memories they shared.",
+      "characters": [
+        {
+          "id": "eli",
+          "name": "Eli",
+          "appearance": "A middle-aged man with a weathered face and tired eyes. He wears a faded flannel shirt and jeans.",
+          "imagePrompt": "A middle-aged man with a weathered face and tired eyes. He wears a faded flannel shirt and jeans.",
+          "referenceIds": []
+        },
+        {
+          "id": "clara",
+          "name": "Clara",
+          "appearance": "A young woman with long hair and a warm smile. She is remembered through flashbacks.",
+          "imagePrompt": "A young woman with long hair and a warm smile. She is remembered through flashbacks.",
+          "referenceIds": []
+        }
+      ],
+      "locations": [
+        {
+          "id": "cabin",
+          "name": "Cabin in the Mountains",
+          "description": "A small, rustic cabin surrounded by pine trees. It has a large fireplace and an attic with old belongings.",
+          "imagePrompt": "A small, rustic cabin surrounded by pine trees. It has a large fireplace and an attic with old belongings.",
+          "referenceIds": []
+        }
+      ],
+      "beats": [
+        {
+          "id": "event_001",
+          "title": "The Fire's Whisper",
+          "description": "Eli sits in the cabin, staring at the fire, lost in thought, his gaze distant and contemplative. The flickering flames cast shadows on the walls, and the silence of the cabin deepens as memories begin to surface. He reaches for an old photograph on the table, its edges worn and faded. The camera slowly zooms in on his face as he recalls Clara, his lost love, through a series of flashbacks intercut with his present solitude. The fire crackles, and the shadows dance, revealing fragments of their past—laughter, warmth, and sorrow. As the fire dies down, Eli’s eyes well up, and he lets out a quiet, unresolved sigh.",
+          "cause": "Eli is alone in the cabin, surrounded by silence and the flickering fire. The environment is calm, but his emotional state is restless, stirred by the memory of Clara, whose image,",
+          "result": "Eli is immersed in his solitude, his mind wandering through unspoken memories. The fire has become a mirror for his inner turmoil, and the cabin, once a place of refuge, now feels like a prison of longing.",
+          "characterIds": [
+            "eli"
+          ],
+          "locationId": "cabin",
+          "dialogue": [],
+          "weight": 1,
+          "groupId": "world_2764182d02bee1c5",
+          "referenceIds": []
+        },
+        {
+          "id": "event_002",
+          "title": "Echoes of the Lantern",
+          "description": "Eli moves to the attic, searching through old belongings, his hands brushing against forgotten objects. The flickering fire from below casts long shadows across the attic floor, and the silence is broken only by the creaking of the wooden beams. As he sifts through dusty boxes and old trunks, a faint glimmer catches his eye—a lantern, half-buried in a pile of yellowed letters and photographs. He kneels, brushing away the dust, revealing an inscription on the lantern’s base that seems to resonate with something buried deep within him.",
+          "cause": "Eli is immersed in his solitude, his mind wandering through unspoken memories. The fire has become a mirror for his inner turmoil, and the cabin, once a place of refuge, now feels像",
+          "result": "Eli discovers the lantern, its faded inscription catching his eye and stirring something deep within him.",
+          "characterIds": [
+            "eli"
+          ],
+          "locationId": "cabin",
+          "dialogue": [],
+          "weight": 1,
+          "groupId": "world_2764182d02bee1c5",
+          "referenceIds": []
+        },
+        {
+          "id": "event_003",
+          "title": "The Lantern's Whisper",
+          "description": "Eli holds the lantern, its light flickering as memories of Clara flood back, vivid and emotional. The warmth of the glow intensifies, enveloping him in a cascade of past moments, stirring deep feelings and unresolved emotions.",
+          "cause": "Eli discovers the lantern, its faded inscription catching his eye and stirring something deep within him.",
+          "result": "Eli is overwhelmed by the warmth of the lantern's glow and the flood of memories it brings.",
+          "characterIds": [
+            "eli"
+          ],
+          "locationId": "cabin",
+          "dialogue": [],
+          "weight": 1,
+          "groupId": "world_2764182d02bee1c5",
+          "referenceIds": []
+        },
+        {
+          "id": "event_004",
+          "title": "The Starlit Echo",
+          "description": "Eli walks to the window, gazing at the stars, his expression softening as he recalls their last night together. The lantern's glow fades slightly, casting long shadows across the cabin walls, and a hush falls over the room as the weight of memory presses on him.",
+          "cause": "Eli is overwhelmed by the warmth of the lantern's glow and the flood of memories it brings.",
+          "result": "Eli feels a mix of sorrow and nostalgia, the weight of memory pressing on him.",
+          "characterIds": [
+            "eli"
+          ],
+          "locationId": "cabin",
+          "dialogue": [],
+          "weight": 1,
+          "groupId": "world_2764182d02bee1c5",
+          "referenceIds": []
+        },
+        {
+          "id": "event_005",
+          "title": "The Whispered Light",
+          "description": "Eli, overwhelmed by the warmth of the lantern's glow and the flood of memories it brings, whispers to the lantern, speaking the words he has never said aloud: 'I miss you, Clara.' The lantern's light intensifies, illuminating the room with a warm, almost ethereal glow.",
+          "cause": "Eli is overwhelmed by the warmth of the lantern's glow and the flood of memories it brings.",
+          "result": "The lantern's light intensifies, illuminating the room with a warm, almost ethereal glow.",
+          "characterIds": [
+            "eli"
+          ],
+          "locationId": "cabin",
+          "dialogue": [
+            {
+              "characterId": "eli",
+              "text": "I miss you, Clara.",
+              "delivery": "Eli's voice is low, trembling slightly, as if the words themselves are heavy. His eyes are closed, and his hand reaches out toward the lantern, fingers brushing the glass. The tone is raw, emotional, and filled with a quiet longing that lingers in the air."
+            }
+          ],
+          "weight": 1,
+          "groupId": "world_2764182d02bee1c5",
+          "referenceIds": []
+        },
+        {
+          "id": "event_006",
+          "title": "The Embrace of Silence",
+          "description": "The lantern suddenly extinguishes, plunging the cabin into darkness, and Eli closes his eyes. Eli embraces the silence, finding peace in the absence of light and the presence of memory.",
+          "cause": "The lantern's light intensifies, illuminating the room with a warm, almost ethereal glow.",
+          "result": "Eli embraces the silence, finding peace in the absence of light and the presence of memory.",
+          "characterIds": [
+            "eli"
+          ],
+          "locationId": "cabin",
+          "dialogue": [],
+          "weight": 1,
+          "groupId": "world_2764182d02bee1c5",
+          "referenceIds": []
+        }
+      ],
+      "continuity": {
+        "version": 1,
+        "objective": "The Last Light",
+        "groups": [
+          {
+            "id": "world_2764182d02bee1c5",
+            "locationId": "cabin",
+            "layout": "A small, rustic cabin surrounded by pine trees. It has a large fireplace and an attic with old belongings.",
+            "axis": "cabin to attic",
+            "cameraSide": "left side of the fixed set axis",
+            "props": [
+              {
+                "id": "fire_001",
+                "description": "Flickering fire in the hearth, casting shadows and providing warmth. Its light intensifies and fades, reflecting Eli's emotional state.",
+                "initialState": {
+                  "exists": true,
+                  "location": "hearth",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "photo_001",
+                "description": "Worn and faded photograph on the table, its edges frayed. Represents Clara and triggers flashbacks.",
+                "initialState": {
+                  "exists": true,
+                  "location": "table",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "lantern_001",
+                "description": "Old lantern with a faded inscription 'For Clara,' half-buried in the attic. Its light flickers, intensifies, and extinguishes, triggering memories.",
+                "initialState": {
+                  "exists": false,
+                  "location": "attic (offscreen)",
+                  "ownerId": "",
+                  "visibility": "hidden"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "fingerprint": "3e4cd4af833f43980c750ab9caed1149927bdca495a9f89264c896b9441dce82",
+      "generatedSource": {
+        "version": 1,
+        "scriptDigest": "081b7d10c253a9b06c4df5b049583391b2f59313c1a9fa56ed07154dcc5b4162",
+        "inputAuthorityDigest": "a641a69b7cf37db83e709a96380341edea715a56e3cef27cfeadccbfa75d2bcb"
+      },
+      "createdAt": "2026-10-11T04:59:24.784Z",
+      "updatedAt": "2026-10-11T05:51:35.391Z",
+      "inputFingerprint": "f0a51298027d75b9e0a73ad635f982ea1291c655f340b19200b11e4ad1ebe91c",
+      "pipeline": "narrative-first-v1",
+      "worldPrepared": true,
+      "confirmedAt": "2026-10-11T13:02:38.054Z",
+      "productionScript": "Eli sits in the cabin, staring at the fire, lost in thought, his gaze distant and contemplative. The flickering flames cast shadows on the walls, and the silence of the cabin deepens as memories begin to surface. He reaches for an old photograph on the table, its edges worn and faded. The camera slowly zooms in on his face as he recalls Clara, his lost love, through a series of flashbacks intercut with his present solitude. The fire crackles, and the shadows dance, revealing fragments of their past—laughter, warmth, and sorrow. As the fire dies down, Eli’s eyes well up, and he lets out a quiet, unresolved sigh.\n\nEli moves to the attic, searching through old belongings, his hands brushing against forgotten objects. The flickering fire from below casts long shadows across the attic floor, and the silence is broken only by the creaking of the wooden beams. As he sifts through dusty boxes and old trunks, a faint glimmer catches his eye—a lantern, half-buried in a pile of yellowed letters and photographs. He kneels, brushing away the dust, revealing an inscription on the lantern’s base that seems to resonate with something buried deep within him.\n\nEli holds the lantern, its light flickering as memories of Clara flood back, vivid and emotional. The warmth of the glow intensifies, enveloping him in a cascade of past moments, stirring deep feelings and unresolved emotions.\n\nEli walks to the window, gazing at the stars, his expression softening as he recalls their last night together. The lantern's glow fades slightly, casting long shadows across the cabin walls, and a hush falls over the room as the weight of memory presses on him.\n\nEli, overwhelmed by the warmth of the lantern's glow and the flood of memories it brings, whispers to the lantern, speaking the words he has never said aloud: 'I miss you, Clara.' The lantern's light intensifies, illuminating the room with a warm, almost ethereal glow.\n\nEli\n(Eli's voice is low, trembling slightly, as if the words themselves are heavy. His eyes are closed, and his hand reaches out toward the lantern, fingers brushing the glass. The tone is raw, emotional, and filled with a quiet longing that lingers in the air.)\nI miss you, Clara.\n\nThe lantern suddenly extinguishes, plunging the cabin into darkness, and Eli closes his eyes. Eli embraces the silence, finding peace in the absence of light and the presence of memory.",
+      "storyboard": {
+        "version": 1,
+        "scope": "production-event-allocation",
+        "semanticApproval": false,
+        "allocationFingerprint": "74ee3b6ce840534bdbec838a7fb15f0c46a2f19dece1f90b189069f7969bf3b3",
+        "productionSource": {
+          "version": 1,
+          "source": "expanded-shot-plan",
+          "offsetUnit": "utf16-code-unit",
+          "storyScriptDigest": "081b7d10c253a9b06c4df5b049583391b2f59313c1a9fa56ed07154dcc5b4162",
+          "storyAuthorityDigest": "dbd2f053cea8488c14cc85ef53b5d5da165874c416ea6faa11ad3e8669564073",
+          "scriptDigest": "40bc7da98953510a2c08b3e9739a43fc88e51efc7eb7304757ffee2d3c3b9680",
+          "eventsDigest": "963ce1a5b3a58050349cc162fd8242adee03ae6212db1e657f805b77c91c0534",
+          "rangesDigest": "649d438654f79bffc4ad11f3d718512fd1dab1366c2d4fc0abb3081e578ec7aa",
+          "targetSeconds": 60,
+          "humanInputDigest": "583aaddcd3c8b1b6e6af59361952982f9954758ae2b9c4831128bdfa6066d304",
+          "provenanceDigest": "2c238e42924b5710a6d4e93e032c82c089c228e550133c3047d19fec2fd989b6"
+        },
+        "sourceRanges": [
+          {
+            "shotId": "shot_5b24ac0f-250a-4233-9cb2-10e92f64c70d",
+            "eventId": "event_001",
+            "mode": "temporal-source-coverage",
+            "source": "expanded-shot-plan",
+            "startSeconds": 0,
+            "endSeconds": 10,
+            "duration": 10,
+            "startFraction": 0,
+            "endFraction": 0.16666666666666666,
+            "startOffset": 0,
+            "endOffset": 620,
+            "sourceText": "Eli sits in the cabin, staring at the fire, lost in thought, his gaze distant and contemplative. The flickering flames cast shadows on the walls, and the silence of the cabin deepens as memories begin to surface. He reaches for an old photograph on the table, its edges worn and faded. The camera slowly zooms in on his face as he recalls Clara, his lost love, through a series of flashbacks intercut with his present solitude. The fire crackles, and the shadows dance, revealing fragments of their past—laughter, warmth, and sorrow. As the fire dies down, Eli’s eyes well up, and he lets out a quiet, unresolved sigh.\n\n"
+          },
+          {
+            "shotId": "shot_a37d144d-1946-43f6-aa6c-ca534cdb2405",
+            "eventId": "event_002",
+            "mode": "temporal-source-coverage",
+            "source": "expanded-shot-plan",
+            "startSeconds": 10,
+            "endSeconds": 20,
+            "duration": 10,
+            "startFraction": 0.16666666666666666,
+            "endFraction": 0.3333333333333333,
+            "startOffset": 620,
+            "endOffset": 1161,
+            "sourceText": "Eli moves to the attic, searching through old belongings, his hands brushing against forgotten objects. The flickering fire from below casts long shadows across the attic floor, and the silence is broken only by the creaking of the wooden beams. As he sifts through dusty boxes and old trunks, a faint glimmer catches his eye—a lantern, half-buried in a pile of yellowed letters and photographs. He kneels, brushing away the dust, revealing an inscription on the lantern’s base that seems to resonate with something buried deep within him.\n\n"
+          },
+          {
+            "shotId": "shot_23fd4b17-edc0-47ae-8429-410500e5959a",
+            "eventId": "event_003",
+            "mode": "temporal-source-coverage",
+            "source": "expanded-shot-plan",
+            "startSeconds": 20,
+            "endSeconds": 30,
+            "duration": 10,
+            "startFraction": 0.3333333333333333,
+            "endFraction": 0.5,
+            "startOffset": 1161,
+            "endOffset": 1389,
+            "sourceText": "Eli holds the lantern, its light flickering as memories of Clara flood back, vivid and emotional. The warmth of the glow intensifies, enveloping him in a cascade of past moments, stirring deep feelings and unresolved emotions.\n\n"
+          },
+          {
+            "shotId": "shot_9bb5cf4c-eee8-47cc-b5fe-2af88e8573aa",
+            "eventId": "event_004",
+            "mode": "temporal-source-coverage",
+            "source": "expanded-shot-plan",
+            "startSeconds": 30,
+            "endSeconds": 40,
+            "duration": 10,
+            "startFraction": 0.5,
+            "endFraction": 0.6666666666666666,
+            "startOffset": 1389,
+            "endOffset": 1653,
+            "sourceText": "Eli walks to the window, gazing at the stars, his expression softening as he recalls their last night together. The lantern's glow fades slightly, casting long shadows across the cabin walls, and a hush falls over the room as the weight of memory presses on him.\n\n"
+          },
+          {
+            "shotId": "shot_e9c5563b-1f52-4ab0-83f8-806257f88ae8",
+            "eventId": "event_005",
+            "mode": "temporal-source-coverage",
+            "source": "expanded-shot-plan",
+            "startSeconds": 40,
+            "endSeconds": 50,
+            "duration": 10,
+            "startFraction": 0.6666666666666666,
+            "endFraction": 0.8333333333333334,
+            "startOffset": 1653,
+            "endOffset": 2207,
+            "sourceText": "Eli, overwhelmed by the warmth of the lantern's glow and the flood of memories it brings, whispers to the lantern, speaking the words he has never said aloud: 'I miss you, Clara.' The lantern's light intensifies, illuminating the room with a warm, almost ethereal glow.\n\nEli\n(Eli's voice is low, trembling slightly, as if the words themselves are heavy. His eyes are closed, and his hand reaches out toward the lantern, fingers brushing the glass. The tone is raw, emotional, and filled with a quiet longing that lingers in the air.)\nI miss you, Clara.\n\n"
+          },
+          {
+            "shotId": "shot_1878ed41-88a9-4c4b-99a2-db7fedd33ade",
+            "eventId": "event_006",
+            "mode": "temporal-source-coverage",
+            "source": "expanded-shot-plan",
+            "startSeconds": 50,
+            "endSeconds": 60,
+            "duration": 10,
+            "startFraction": 0.8333333333333334,
+            "endFraction": 1,
+            "startOffset": 2207,
+            "endOffset": 2392,
+            "sourceText": "The lantern suddenly extinguishes, plunging the cabin into darkness, and Eli closes his eyes. Eli embraces the silence, finding peace in the absence of light and the presence of memory."
+          }
+        ],
+        "generatedEvents": [
+          {
+            "id": "event_001",
+            "title": "The Fire's Whisper",
+            "description": "Eli sits in the cabin, staring at the fire, lost in thought, his gaze distant and contemplative. The flickering flames cast shadows on the walls, and the silence of the cabin deepens as memories begin to surface. He reaches for an old photograph on the table, its edges worn and faded. The camera slowly zooms in on his face as he recalls Clara, his lost love, through a series of flashbacks intercut with his present solitude. The fire crackles, and the shadows dance, revealing fragments of their past—laughter, warmth, and sorrow. As the fire dies down, Eli’s eyes well up, and he lets out a quiet, unresolved sigh.",
+            "cause": "Eli is alone in the cabin, surrounded by silence and the flickering fire. The environment is calm, but his emotional state is restless, stirred by the memory of Clara, whose image,",
+            "result": "Eli is immersed in his solitude, his mind wandering through unspoken memories. The fire has become a mirror for his inner turmoil, and the cabin, once a place of refuge, now feels like a prison of longing.",
+            "characterIds": [
+              "eli"
+            ],
+            "locationId": "cabin",
+            "dialogue": [],
+            "weight": 1,
+            "groupId": "world_2764182d02bee1c5",
+            "referenceIds": []
+          },
+          {
+            "id": "event_002",
+            "title": "Echoes of the Lantern",
+            "description": "Eli moves to the attic, searching through old belongings, his hands brushing against forgotten objects. The flickering fire from below casts long shadows across the attic floor, and the silence is broken only by the creaking of the wooden beams. As he sifts through dusty boxes and old trunks, a faint glimmer catches his eye—a lantern, half-buried in a pile of yellowed letters and photographs. He kneels, brushing away the dust, revealing an inscription on the lantern’s base that seems to resonate with something buried deep within him.",
+            "cause": "Eli is immersed in his solitude, his mind wandering through unspoken memories. The fire has become a mirror for his inner turmoil, and the cabin, once a place of refuge, now feels像",
+            "result": "Eli discovers the lantern, its faded inscription catching his eye and stirring something deep within him.",
+            "characterIds": [
+              "eli"
+            ],
+            "locationId": "cabin",
+            "dialogue": [],
+            "weight": 1,
+            "groupId": "world_2764182d02bee1c5",
+            "referenceIds": []
+          },
+          {
+            "id": "event_003",
+            "title": "The Lantern's Whisper",
+            "description": "Eli holds the lantern, its light flickering as memories of Clara flood back, vivid and emotional. The warmth of the glow intensifies, enveloping him in a cascade of past moments, stirring deep feelings and unresolved emotions.",
+            "cause": "Eli discovers the lantern, its faded inscription catching his eye and stirring something deep within him.",
+            "result": "Eli is overwhelmed by the warmth of the lantern's glow and the flood of memories it brings.",
+            "characterIds": [
+              "eli"
+            ],
+            "locationId": "cabin",
+            "dialogue": [],
+            "weight": 1,
+            "groupId": "world_2764182d02bee1c5",
+            "referenceIds": []
+          },
+          {
+            "id": "event_004",
+            "title": "The Starlit Echo",
+            "description": "Eli walks to the window, gazing at the stars, his expression softening as he recalls their last night together. The lantern's glow fades slightly, casting long shadows across the cabin walls, and a hush falls over the room as the weight of memory presses on him.",
+            "cause": "Eli is overwhelmed by the warmth of the lantern's glow and the flood of memories it brings.",
+            "result": "Eli feels a mix of sorrow and nostalgia, the weight of memory pressing on him.",
+            "characterIds": [
+              "eli"
+            ],
+            "locationId": "cabin",
+            "dialogue": [],
+            "weight": 1,
+            "groupId": "world_2764182d02bee1c5",
+            "referenceIds": []
+          },
+          {
+            "id": "event_005",
+            "title": "The Whispered Light",
+            "description": "Eli, overwhelmed by the warmth of the lantern's glow and the flood of memories it brings, whispers to the lantern, speaking the words he has never said aloud: 'I miss you, Clara.' The lantern's light intensifies, illuminating the room with a warm, almost ethereal glow.",
+            "cause": "Eli is overwhelmed by the warmth of the lantern's glow and the flood of memories it brings.",
+            "result": "The lantern's light intensifies, illuminating the room with a warm, almost ethereal glow.",
+            "characterIds": [
+              "eli"
+            ],
+            "locationId": "cabin",
+            "dialogue": [
+              {
+                "characterId": "eli",
+                "text": "I miss you, Clara.",
+                "delivery": "Eli's voice is low, trembling slightly, as if the words themselves are heavy. His eyes are closed, and his hand reaches out toward the lantern, fingers brushing the glass. The tone is raw, emotional, and filled with a quiet longing that lingers in the air."
+              }
+            ],
+            "weight": 1,
+            "groupId": "world_2764182d02bee1c5",
+            "referenceIds": []
+          },
+          {
+            "id": "event_006",
+            "title": "The Embrace of Silence",
+            "description": "The lantern suddenly extinguishes, plunging the cabin into darkness, and Eli closes his eyes. Eli embraces the silence, finding peace in the absence of light and the presence of memory.",
+            "cause": "The lantern's light intensifies, illuminating the room with a warm, almost ethereal glow.",
+            "result": "Eli embraces the silence, finding peace in the absence of light and the presence of memory.",
+            "characterIds": [
+              "eli"
+            ],
+            "locationId": "cabin",
+            "dialogue": [],
+            "weight": 1,
+            "groupId": "world_2764182d02bee1c5",
+            "referenceIds": []
+          }
+        ],
+        "progressionPlan": {
+          "version": 2,
+          "scope": "film-progression-proposal",
+          "semanticApproval": false,
+          "pixelApproval": false,
+          "inputFingerprint": "899df50cc259c0533155cccb8f59edbfe9ebc644fbde034991287f73bfc2c936",
+          "complete": true,
+          "speechOwnership": {
+            "0": {
+              "usage": "context",
+              "eventId": null,
+              "characterId": null
+            },
+            "1": {
+              "usage": "spoken",
+              "eventId": "event_005",
+              "characterId": "eli"
+            }
+          },
+          "entries": [
+            {
+              "shotId": "shot_5b24ac0f-250a-4233-9cb2-10e92f64c70d",
+              "eventId": "event_001",
+              "duration": 10,
+              "startSeconds": 0,
+              "endSeconds": 10,
+              "incoming": "Eli is alone in the cabin, surrounded by silence and the flickering fire.",
+              "development": "Eli sits in the cabin, staring at the fire, lost in thought, his gaze distant and contemplative.",
+              "result": "Eli is immersed in his solitude, his mind wandering through unspoken memories.",
+              "characterIds": [
+                "eli"
+              ],
+              "locationId": "cabin",
+              "newDialogue": [],
+              "speechAssignments": [],
+              "dialogue": []
+            },
+            {
+              "shotId": "shot_a37d144d-1946-43f6-aa6c-ca534cdb2405",
+              "eventId": "event_002",
+              "duration": 10,
+              "startSeconds": 10,
+              "endSeconds": 20,
+              "incoming": "Eli is immersed in his solitude, his mind wandering through unspoken memories.",
+              "development": "Eli moves to the attic, searching through old belongings, his hands brushing against forgotten objects.",
+              "result": "Eli discovers the lantern, its faded inscription catching his eye and stirring something deep within him.",
+              "characterIds": [
+                "eli"
+              ],
+              "locationId": "cabin",
+              "newDialogue": [],
+              "speechAssignments": [],
+              "dialogue": []
+            },
+            {
+              "shotId": "shot_23fd4b17-edc0-47ae-8429-410500e5959a",
+              "eventId": "event_003",
+              "duration": 10,
+              "startSeconds": 20,
+              "endSeconds": 30,
+              "incoming": "Eli discovers the lantern, its faded inscription catching his eye and stirring something deep within him.",
+              "development": "The lantern's light flickers as Eli holds it, and memories of Clara flood back, vivid and emotional.",
+              "result": "Eli is overwhelmed by the warmth of the lantern's glow and the flood of memories it brings.",
+              "characterIds": [
+                "eli"
+              ],
+              "locationId": "cabin",
+              "newDialogue": [],
+              "speechAssignments": [],
+              "dialogue": []
+            },
+            {
+              "shotId": "shot_9bb5cf4c-eee8-47cc-b5fe-2af88e8573aa",
+              "eventId": "event_004",
+              "duration": 10,
+              "startSeconds": 30,
+              "endSeconds": 40,
+              "incoming": "Eli is overwhelmed by the warmth of the lantern's glow and the flood of memories it brings.",
+              "development": "Eli walks to the window, gazing at the stars, his expression softening as he recalls their last night together.",
+              "result": "Eli feels a mix of sorrow and nostalgia, the weight of memory pressing on him.",
+              "characterIds": [
+                "eli"
+              ],
+              "locationId": "cabin",
+              "newDialogue": [],
+              "speechAssignments": [],
+              "dialogue": []
+            },
+            {
+              "shotId": "shot_e9c5563b-1f52-4ab0-83f8-806257f88ae8",
+              "eventId": "event_005",
+              "duration": 10,
+              "startSeconds": 40,
+              "endSeconds": 50,
+              "incoming": "Eli feels a mix of sorrow and nostalgia, the weight of memory pressing on him.",
+              "development": "Eli whispers to the lantern, speaking the words he has never said aloud: 'I miss you, Clara.'",
+              "result": "The lantern's light intensifies, illuminating the room with a warm, almost ethereal glow.",
+              "characterIds": [
+                "eli"
+              ],
+              "locationId": "cabin",
+              "newDialogue": [],
+              "speechAssignments": [
+                {
+                  "sourceIndex": 1,
+                  "characterId": "eli"
+                }
+              ],
+              "dialogue": [
+                {
+                  "characterId": "eli",
+                  "text": "I miss you, Clara.",
+                  "delivery": ""
+                }
+              ]
+            },
+            {
+              "shotId": "shot_1878ed41-88a9-4c4b-99a2-db7fedd33ade",
+              "eventId": "event_006",
+              "duration": 10,
+              "startSeconds": 50,
+              "endSeconds": 60,
+              "incoming": "The lantern's light intensifies, illuminating the room with a warm, almost ethereal glow.",
+              "development": "The lantern suddenly extinguishes, plunging the cabin into darkness, and Eli closes his eyes.",
+              "result": "Eli embraces the silence, finding peace in the absence of light and the presence of memory.",
+              "characterIds": [
+                "eli"
+              ],
+              "locationId": "cabin",
+              "newDialogue": [],
+              "speechAssignments": [],
+              "dialogue": []
+            }
+          ],
+          "sourceSpeech": [
+            {
+              "sourceIndex": 0,
+              "source": "original-story",
+              "characterId": null,
+              "text": "For Clara.",
+              "delivery": "",
+              "startOffset": 222,
+              "endOffset": 234
+            },
+            {
+              "sourceIndex": 1,
+              "source": "original-story",
+              "characterId": null,
+              "text": "I miss you, Clara.",
+              "delivery": "",
+              "startOffset": 461,
+              "endOffset": 481
+            }
+          ]
+        },
+        "objectInventories": [
+          {
+            "props": [
+              {
+                "id": "fire_001",
+                "description": "Flickering fire in the hearth, casting shadows and providing warmth. Its light intensifies and fades, reflecting Eli's emotional state.",
+                "initialState": {
+                  "exists": true,
+                  "location": "hearth",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "photo_001",
+                "description": "Worn and faded photograph on the table, its edges frayed. Represents Clara and triggers flashbacks.",
+                "initialState": {
+                  "exists": true,
+                  "location": "table",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "lantern_001",
+                "description": "Old lantern with a faded inscription 'For Clara,' half-buried in the attic. Its light flickers, intensifies, and extinguishes, triggering memories.",
+                "initialState": {
+                  "exists": false,
+                  "location": "attic (offscreen)",
+                  "ownerId": "",
+                  "visibility": "hidden"
+                }
+              }
+            ],
+            "evidence": [
+              {
+                "propId": "fire_001",
+                "eventId": "event_001",
+                "quote": "Eli is alone in the cabin, surrounded by silence and the flickering fire. The environment is calm, but his emotional state is restless, stirred by the memory of Clara, whose image,"
+              },
+              {
+                "propId": "photo_001",
+                "eventId": "event_001",
+                "quote": "Eli sits in the cabin, staring at the fire, lost in thought, his gaze distant and contemplative. The flickering flames cast shadows on the walls, and the silence of the cabin deepens as memories begin to surface. He reaches for an old photograph on the table, its edges worn and faded. The camera slowly zooms in on his face as he recalls Clara, his lost love, through a series of flashbacks intercut with his present solitude. The fire crackles, and the shadows dance, revealing fragments of their past—laughter, warmth, and sorrow. As the fire dies down, Eli’s eyes well up, and he lets out a quiet, unresolved sigh."
+              },
+              {
+                "propId": "lantern_001",
+                "eventId": "event_002",
+                "quote": "Eli discovers the lantern, its faded inscription catching his eye and stirring something deep within him."
+              }
+            ],
+            "roles": [
+              {
+                "propId": "fire_001",
+                "kind": "movable-object",
+                "origin": "already-present-at-film-start"
+              },
+              {
+                "propId": "photo_001",
+                "kind": "worn-object",
+                "origin": "already-present-at-film-start"
+              },
+              {
+                "propId": "lantern_001",
+                "kind": "movable-object",
+                "origin": "physically-created-later-on-camera"
+              }
+            ],
+            "stateEvidence": [
+              {
+                "propId": "fire_001",
+                "custody": "unheld",
+                "eventId": "event_001",
+                "evidence": "Eli is alone in the cabin, surrounded by silence and the flickering fire. The environment is calm, but his emotional state is restless, stirred by the memory of Clara."
+              },
+              {
+                "propId": "photo_001",
+                "custody": "unheld",
+                "eventId": "event_001",
+                "evidence": "He reaches for an old photograph on the table, its edges worn and faded. The camera slowly zooms in on his face as he recalls Clara..."
+              },
+              {
+                "propId": "lantern_001",
+                "custody": "unheld",
+                "eventId": "event_002",
+                "evidence": "physically-created-later-on-camera; unheld and hidden before discovery in event_002"
+              }
+            ],
+            "locationId": "cabin",
+            "groupId": "world_2764182d02bee1c5",
+            "coverage": {
+              "version": 1,
+              "scope": "source-object-coverage",
+              "sourceFingerprint": "19ea6550d14bfa53035a0c18ef9bd3b5f14072aef68d456847c76ad67eaf98fa",
+              "registryFingerprint": "1c957e75eac56694f75de572656894fc6b3136bd834fad2ba951e238be8f2e68",
+              "eventUsage": {
+                "event_001": [
+                  "fire_001",
+                  "photo_001"
+                ],
+                "event_002": [
+                  "fire_001",
+                  "lantern_001"
+                ],
+                "event_003": [
+                  "fire_001",
+                  "lantern_001"
+                ],
+                "event_004": [
+                  "fire_001",
+                  "lantern_001"
+                ],
+                "event_005": [
+                  "fire_001",
+                  "lantern_001"
+                ],
+                "event_006": [
+                  "fire_001",
+                  "lantern_001"
+                ]
+              },
+              "originalReply": {
+                "causalProps": [
+                  {
+                    "id": "fire_001",
+                    "description": "Flickering fire in the hearth, casting shadows and providing warmth. Its light intensifies and fades, reflecting Eli's emotional state.",
+                    "kind": "movable-object",
+                    "origin": "already-present-at-film-start",
+                    "sourceEvidence": {
+                      "eventId": "event_001",
+                      "field": "cause"
+                    },
+                    "usedByEventIds": [
+                      "event_001",
+                      "event_002",
+                      "event_003",
+                      "event_004",
+                      "event_005",
+                      "event_006"
+                    ]
+                  },
+                  {
+                    "id": "photo_001",
+                    "description": "Worn and faded photograph on the table, its edges frayed. Represents Clara and triggers flashbacks.",
+                    "kind": "worn-object",
+                    "origin": "already-present-at-film-start",
+                    "sourceEvidence": {
+                      "eventId": "event_001",
+                      "field": "description"
+                    },
+                    "usedByEventIds": [
+                      "event_001"
+                    ]
+                  },
+                  {
+                    "id": "lantern_001",
+                    "description": "Old lantern with a faded inscription 'For Clara,' half-buried in the attic. Its light flickers, intensifies, and extinguishes, triggering memories.",
+                    "kind": "movable-object",
+                    "origin": "physically-created-later-on-camera",
+                    "sourceEvidence": {
+                      "eventId": "event_002",
+                      "field": "result"
+                    },
+                    "usedByEventIds": [
+                      "event_002",
+                      "event_003",
+                      "event_004",
+                      "event_005",
+                      "event_006"
+                    ]
+                  }
+                ]
+              },
+              "semanticApproval": false,
+              "pixelApproval": false
+            }
+          }
+        ],
+        "initialStaging": {
+          "version": 2,
+          "scriptDigest": "40bc7da98953510a2c08b3e9739a43fc88e51efc7eb7304757ffee2d3c3b9680",
+          "sets": [
+            {
+              "groupId": "world_2764182d02bee1c5",
+              "locationId": "cabin",
+              "openingSourceRange": {
+                "shotId": "shot_5b24ac0f-250a-4233-9cb2-10e92f64c70d",
+                "eventId": "event_001",
+                "mode": "temporal-source-coverage",
+                "source": "expanded-shot-plan",
+                "startSeconds": 0,
+                "endSeconds": 10,
+                "duration": 10,
+                "startFraction": 0,
+                "endFraction": 0.16666666666666666,
+                "startOffset": 0,
+                "endOffset": 620,
+                "sourceText": "Eli sits in the cabin, staring at the fire, lost in thought, his gaze distant and contemplative. The flickering flames cast shadows on the walls, and the silence of the cabin deepens as memories begin to surface. He reaches for an old photograph on the table, its edges worn and faded. The camera slowly zooms in on his face as he recalls Clara, his lost love, through a series of flashbacks intercut with his present solitude. The fire crackles, and the shadows dance, revealing fragments of their past—laughter, warmth, and sorrow. As the fire dies down, Eli’s eyes well up, and he lets out a quiet, unresolved sigh.\n\n"
+              },
+              "actors": {
+                "eli": {
+                  "presenceTiming": "opening",
+                  "presence": "in-scene",
+                  "position": "near the hearth",
+                  "facing": "toward the fire",
+                  "travel": "stationary",
+                  "pose": "seated, relaxed",
+                  "source": {
+                    "cueId": "source_0_97",
+                    "startOffset": 0,
+                    "endOffset": 97,
+                    "text": "Eli sits in the cabin, staring at the fire, lost in thought, his gaze distant and contemplative. "
+                  }
+                },
+                "clara": {
+                  "presenceTiming": "later-event",
+                  "presence": "not-yet-entered",
+                  "position": "",
+                  "facing": "",
+                  "travel": "",
+                  "pose": "",
+                  "source": {
+                    "cueId": "source_0_97",
+                    "startOffset": 0,
+                    "endOffset": 97,
+                    "text": "Eli sits in the cabin, staring at the fire, lost in thought, his gaze distant and contemplative. "
+                  }
+                }
+              },
+              "openingStill": {
+                "version": 1,
+                "text": "Eli sits in the cabin, his posture relaxed but his gaze distant and contemplative. The flickering fire casts warm, shifting shadows on the walls, and the atmosphere is thick with silence. He is seated near the hearth, wearing a faded flannel shirt and jeans, his hands resting on his knees. His eyes are fixed on the flames, which dance and flicker in rhythm with his internal turmoil. The light from the fire illuminates his face, highlighting the weariness in his expression. A faint breeze stirs the air, carrying the scent of pine and smoke. He is alone, with only the fire and his thoughts for company. An old photograph lies on the table nearby, its edges worn and faded, but it remains untouched. The camera slowly zooms in on his face, capturing the depth of his emotion as memories begin to surface."
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "allocation": {
+    "version": 1,
+    "targetSeconds": 60,
+    "shots": [
+      {
+        "id": "shot_d7d8d552-c426-4989-81ea-750489aaf45b",
+        "beatId": "event_001",
+        "duration": 10,
+        "startSeconds": 0,
+        "endSeconds": 10
+      },
+      {
+        "id": "shot_34fdb421-37c0-4d28-8505-78fe3ff9abeb",
+        "beatId": "event_002",
+        "duration": 10,
+        "startSeconds": 10,
+        "endSeconds": 20
+      },
+      {
+        "id": "shot_529ee847-dadc-4973-835e-846627c89f2a",
+        "beatId": "event_003",
+        "duration": 10,
+        "startSeconds": 20,
+        "endSeconds": 30
+      },
+      {
+        "id": "shot_22dadd8a-665c-4674-babf-2deb74cfe90f",
+        "beatId": "event_004",
+        "duration": 10,
+        "startSeconds": 30,
+        "endSeconds": 40
+      },
+      {
+        "id": "shot_a85eb606-50ed-4b45-9012-1cb15e910431",
+        "beatId": "event_005",
+        "duration": 10,
+        "startSeconds": 40,
+        "endSeconds": 50
+      },
+      {
+        "id": "shot_83cdb006-3443-4d48-8c0f-71af85a6de14",
+        "beatId": "event_006",
+        "duration": 10,
+        "startSeconds": 50,
+        "endSeconds": 60
+      }
+    ]
+  },
+  "map": {
+    "version": 2,
+    "scope": "film-progression-proposal",
+    "semanticApproval": false,
+    "pixelApproval": false,
+    "inputFingerprint": "ce81cc5bf32f247066aa38d423845a39549de34a11e07092d4aee95aa67feab3",
+    "complete": true,
+    "speechOwnership": {
+      "0": {
+        "usage": "context",
+        "eventId": null,
+        "characterId": null
+      },
+      "1": {
+        "usage": "spoken",
+        "eventId": "event_005",
+        "characterId": "eli"
+      }
+    },
+    "entries": [
+      {
+        "shotId": "shot_d7d8d552-c426-4989-81ea-750489aaf45b",
+        "eventId": "event_001",
+        "duration": 10,
+        "startSeconds": 0,
+        "endSeconds": 10,
+        "incoming": "Eli is alone in his cabin, surrounded by silence, staring at the fire, lost in thought.",
+        "development": "Eli rummages through the attic, discovering an old lantern with a faded inscription: 'For Clara.'",
+        "result": "The lantern is found, its presence awakening memories and emotional tension.",
+        "characterIds": [
+          "eli"
+        ],
+        "locationId": "cabin",
+        "newDialogue": [],
+        "speechAssignments": [],
+        "dialogue": []
+      },
+      {
+        "shotId": "shot_34fdb421-37c0-4d28-8505-78fe3ff9abeb",
+        "eventId": "event_002",
+        "duration": 10,
+        "startSeconds": 10,
+        "endSeconds": 20,
+        "incoming": "Eli finds the lantern, its inscription stirring his memories of Clara.",
+        "development": "Memories flood back of their last night together, the laughter, and the promise of a future.",
+        "result": "The past resurfaces, intensifying Eli's emotional state and deepening his connection to Clara.",
+        "characterIds": [
+          "eli"
+        ],
+        "locationId": "cabin",
+        "newDialogue": [],
+        "speechAssignments": [],
+        "dialogue": []
+      },
+      {
+        "shotId": "shot_529ee847-dadc-4973-835e-846627c89f2a",
+        "eventId": "event_003",
+        "duration": 10,
+        "startSeconds": 20,
+        "endSeconds": 30,
+        "incoming": "Eli is immersed in memories of Clara, the warmth of their shared moments.",
+        "development": "The lantern's light grows brighter, illuminating the room with a warm glow.",
+        "result": "The physical environment reflects Eli's emotional state, creating a bridge between past and present.",
+        "characterIds": [
+          "eli"
+        ],
+        "locationId": "cabin",
+        "newDialogue": [],
+        "speechAssignments": [],
+        "dialogue": []
+      },
+      {
+        "shotId": "shot_22dadd8a-665c-4674-babf-2deb74cfe90f",
+        "eventId": "event_004",
+        "duration": 10,
+        "startSeconds": 30,
+        "endSeconds": 40,
+        "incoming": "The lantern's light intensifies, casting a warm glow on the cabin.",
+        "development": "Eli walks to the window, looking at the stars, and whispers, 'I miss you, Clara.'",
+        "result": "Eli confronts his grief directly, expressing his longing for Clara in a moment of vulnerability.",
+        "characterIds": [
+          "eli"
+        ],
+        "locationId": "cabin",
+        "newDialogue": [],
+        "speechAssignments": [],
+        "dialogue": []
+      },
+      {
+        "shotId": "shot_a85eb606-50ed-4b45-9012-1cb15e910431",
+        "eventId": "event_005",
+        "duration": 10,
+        "startSeconds": 40,
+        "endSeconds": 50,
+        "incoming": "Eli whispers his longing to Clara, expressing his grief and sorrow.",
+        "development": "The lantern suddenly extinguishes, plunging the room into darkness.",
+        "result": "The sudden darkness forces Eli to face the absence of Clara, symbolizing the end of his connection to her.",
+        "characterIds": [
+          "eli"
+        ],
+        "locationId": "cabin",
+        "newDialogue": [
+          {
+            "characterId": "eli",
+            "text": "I miss you, Clara",
+            "delivery": ""
+          }
+        ],
+        "speechAssignments": [
+          {
+            "sourceIndex": 1,
+            "characterId": "eli"
+          }
+        ],
+        "dialogue": [
+          {
+            "characterId": "eli",
+            "text": "I miss you, Clara.",
+            "delivery": ""
+          },
+          {
+            "characterId": "eli",
+            "text": "I miss you, Clara",
+            "delivery": ""
+          }
+        ]
+      },
+      {
+        "shotId": "shot_83cdb006-3443-4d48-8c0f-71af85a6de14",
+        "eventId": "event_006",
+        "duration": 10,
+        "startSeconds": 50,
+        "endSeconds": 60,
+        "incoming": "The lantern's light fades, leaving Eli in darkness.",
+        "development": "Eli closes his eyes, embracing the silence, and finds peace.",
+        "result": "Eli accepts Clara's absence, finding solace in the memories they shared and achieving emotional closure.",
+        "characterIds": [
+          "eli"
+        ],
+        "locationId": "cabin",
+        "newDialogue": [],
+        "speechAssignments": [],
+        "dialogue": []
+      }
+    ],
+    "sourceSpeech": [
+      {
+        "sourceIndex": 0,
+        "source": "original-story",
+        "characterId": null,
+        "text": "For Clara.",
+        "delivery": "",
+        "startOffset": 222,
+        "endOffset": 234
+      },
+      {
+        "sourceIndex": 1,
+        "source": "original-story",
+        "characterId": null,
+        "text": "I miss you, Clara.",
+        "delivery": "",
+        "startOffset": 461,
+        "endOffset": 481
+      }
+    ]
+  },
+  "rawReview": {
+    "entries": [
+      {
+        "eventId": "event_001",
+        "trace": {
+          "opening": "Eli is alone in his cabin, surrounded by silence, staring at the fire, lost in thought.",
+          "change": "Eli rummages through the attic, discovering an old lantern with a faded inscription: 'For Clara.'",
+          "closing": "The lantern is found, its presence awakening memories and emotional tension.",
+          "nextOpening": "Eli finds the lantern, its inscription stirring his memories of Clara."
+        },
+        "progression": {
+          "reason": "The opening establishes Eli's isolation and introspection, matching the original story's setup. The development of discovering the lantern aligns with the script's 'finding an old lantern with a faded inscription.' The '",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "casting": {
+          "reason": "Eli is the sole character, matching the original story's 'Eli' character. No other participants are introduced in this event.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "participantIds": [
+          "eli"
+        ]
+      },
+      {
+        "eventId": "event_002",
+        "trace": {
+          "opening": "Eli finds the lantern, its inscription stirring his memories of Clara.",
+          "change": "Memories flood back of their last night together, the laughter, and the promise of a future.",
+          "closing": "The past resurfaces, intensifying Eli's emotional state and deepening his connection to Clara.",
+          "nextOpening": "Eli is immersed in memories of Clara, the warmth of their shared moments."
+        },
+        "progression": {
+          "reason": "The opening matches the script's 'Memories flood back of their last night together.' The development of resurfacing memories aligns with the original story's 'exploring themes of grief, memory, and healing.'",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "casting": {
+          "reason": "Eli remains the sole participant, consistent with the original story's focus on his internal state.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "participantIds": [
+          "eli"
+        ]
+      },
+      {
+        "eventId": "event_003",
+        "trace": {
+          "opening": "Eli is immersed in memories of Clara, the warmth of their shared moments.",
+          "change": "The lantern's light grows brighter, illuminating the room with a warm glow.",
+          "closing": "The physical environment reflects Eli's emotional state, creating a bridge between past and present.",
+          "nextOpening": "The lantern's light intensifies, casting a warm glow on the cabin."
+        },
+        "progression": {
+          "reason": "The development of the lantern's light intensifying matches the script's 'The lantern's light grows brighter, illuminating the room with a warm glow.' The result aligns with the original story's 'bridge between past and'",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "casting": {
+          "reason": "Eli remains the sole participant, consistent with the original story's focus on his internal state.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "participantIds": [
+          "eli"
+        ]
+      },
+      {
+        "eventId": "event_004",
+        "trace": {
+          "opening": "The lantern's light intensifies, casting a warm glow on the cabin.",
+          "change": "Eli walks to the window, looking at the stars, and whispers, 'I miss you, Clara.'",
+          "closing": "Eli confronts his grief directly, expressing his longing for Clara in a moment of vulnerability.",
+          "nextOpening": "Eli whispers his longing to Clara, expressing his grief and sorrow."
+        },
+        "progression": {
+          "reason": "The development of Eli whispering 'I miss you, Clara' matches the script's 'whispers, 'I miss you, Clara.' The result aligns with the original story's 'confronting grief directly.'",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "casting": {
+          "reason": "Eli remains the sole participant, consistent with the original story's focus on his internal state.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "participantIds": [
+          "eli"
+        ]
+      },
+      {
+        "eventId": "event_005",
+        "trace": {
+          "opening": "Eli whispers his longing to Clara, expressing his grief and sorrow.",
+          "change": "The lantern suddenly extinguishes, plunging the room into darkness.",
+          "closing": "The sudden darkness forces Eli to face the absence of Clara, symbolizing the end of his connection to her.",
+          "nextOpening": "The lantern's light fades, leaving Eli in darkness."
+        },
+        "progression": {
+          "reason": "The development of the lantern extinguishing matches the script's 'The lantern suddenly extinguishes, leaving him in darkness.' The result aligns with the original story's 'symbolizing the end of his connection to her.'",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "casting": {
+          "reason": "Eli remains the sole participant, consistent with the original story's focus on his internal state. The new dialogue 'I miss you, Clara' is attributed to Eli, matching the original script.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "participantIds": [
+          "eli"
+        ]
+      },
+      {
+        "eventId": "event_006",
+        "trace": {
+          "opening": "The lantern's light fades, leaving Eli in darkness.",
+          "change": "Eli closes his eyes, embracing the silence, and finds peace.",
+          "closing": "Eli accepts Clara's absence, finding solace in the memories they shared and achieving emotional closure.",
+          "nextOpening": "null"
+        },
+        "progression": {
+          "reason": "The development of Eli finding peace matches the script's 'He closes his eyes, embracing the silence, and finds peace.' The result aligns with the original story's 'ending prompt' of achieving emotional closure.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "casting": {
+          "reason": "Eli remains the sole participant, consistent with the original story's focus on his internal state.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "participantIds": [
+          "eli"
+        ]
+      }
+    ],
+    "speech": {
+      "0": {
+        "sourceIndex": 0,
+        "temporalEvidence": {
+          "sourceBeforeRef": "B0",
+          "sourceOccurrenceRef": "U0",
+          "sourceAfterRef": "A0",
+          "proposedBeforeEventIds": [
+            "event_001"
+          ],
+          "proposedAfterEventIds": [
+            "event_002"
+          ]
+        },
+        "temporalTrace": {
+          "sourceBefore": "He stares at the flickering fire in the hearth, lost in thought. As he rummages through the attic, he finds an old lantern with a faded inscription: ",
+          "sourceAfter": " Memories flood back of their last night together, the laughter, the promise of a future. ",
+          "proposedMoment": "unperformed",
+          "deliveryMeaning": "The lantern's inscription triggers memories, linking to the original story's 'faded inscription: 'For Clara.''",
+          "sourceRelation": "The lantern's inscription is discovered, initiating the memory sequence.",
+          "proposedRelation": "The lantern's inscription is discovered, initiating the memory sequence.",
+          "chronology": {
+            "reason": "The lantern's discovery in event_001 directly precedes the memory sequence in event_002, matching the original story's causal flow.",
+            "verdict": "coherent",
+            "revisionInstructions": ""
+          }
+        },
+        "usage": "context",
+        "speakerId": null,
+        "eventId": "event_001",
+        "comparison": {
+          "reason": "The lantern's inscription is a contextual element in event_001, triggering the memory sequence in event_002. No performed delivery is required for this context.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        }
+      },
+      "1": {
+        "sourceIndex": 1,
+        "temporalEvidence": {
+          "sourceBeforeRef": "B1",
+          "sourceOccurrenceRef": "U1",
+          "sourceAfterRef": "A1",
+          "proposedBeforeEventIds": [
+            "event_004"
+          ],
+          "proposedAfterEventIds": [
+            "event_006"
+          ]
+        },
+        "temporalTrace": {
+          "sourceBefore": "The lantern's light grows brighter, illuminating the room with a warm glow. Eli walks to the window, looking at the stars, and whispers, ",
+          "sourceAfter": " The lantern suddenly extinguishes, leaving him in darkness. ",
+          "proposedMoment": "D0",
+          "deliveryMeaning": "Eli's whispered line 'I miss you, Clara' in event_005 directly precedes the lantern's extinguishing in event_005, matching the original script's sequence.",
+          "sourceRelation": "The whispered line is an emotional expression of grief, preceding the lantern's extinguishing.",
+          "proposedRelation": "The whispered line is an emotional expression of grief, preceding the lantern's extinguishing.",
+          "chronology": {
+            "reason": "The whispered line in event_005 is directly followed by the lantern's extinguishing in event_005, matching the original script's sequence.",
+            "verdict": "coherent",
+            "revisionInstructions": ""
+          }
+        },
+        "usage": "spoken",
+        "speakerId": "eli",
+        "eventId": "event_005",
+        "comparison": {
+          "reason": "The whispered line 'I miss you, Clara' in event_005 matches the original script's line, with the same text and context. The delivery is attributed to Eli, consistent with the original story.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        }
+      }
+    },
+    "deliveries": [
+      {
+        "deliveryRef": "D0",
+        "evidence": "The whispered line 'I miss you, Clara' in event_005 matches the original script's line, with the same text and context. The delivery is attributed to Eli, consistent with the original story.",
+        "comparison": {
+          "reason": "The whispered line 'I miss you, Clara' in event_005 matches the original script's line, with the same text and context. The delivery is attributed to Eli, consistent with the original story.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "editPlan": {
+          "operation": "retain-source"
+        }
+      },
+      {
+        "deliveryRef": "D1",
+        "evidence": "The new dialogue 'I miss you, Clara' in event_005 is a duplicate of the original line with a minor typo (missing period).",
+        "comparison": {
+          "reason": "The new dialogue 'I miss you, Clara' in event_005 is a duplicate of the original line with a minor typo (missing period).",
+          "verdict": "needs-revision",
+          "revisionInstructions": "Correct the punctuation in the new dialogue to match the original line: 'I miss you, Clara.'"
+        },
+        "editPlan": {
+          "operation": "rewrite",
+          "line": {
+            "characterId": "eli",
+            "text": "I miss you, Clara. ",
+            "delivery": ""
+          }
+        }
+      }
+    ],
+    "sequenceTrace": {
+      "sourceProgression": "The original story's progression follows Eli's discovery of the lantern, memory resurfacing, emotional confrontation, and eventual closure. The proposed progression mirrors this sequence, with each event's development and result aligning with the original script.",
+      "proposedProgression": "The proposed progression matches the original story's sequence, with each event's development and result aligning with the script. The final event achieves the ending prompt of emotional closure.",
+      "endingComparison": "The final event's result 'Eli accepts Clara's absence, finding solace in the memories they shared and achieving emotional closure' matches the original story's ending prompt."
+    },
+    "sequence": {
+      "reason": "The proposed progression aligns with the original story's sequence, with each event's development and result matching the script. The final event achieves the ending prompt of emotional closure.",
+      "verdict": "coherent",
+      "revisionInstructions": ""
+    },
+    "summary": "The proposed progression aligns with the original story's sequence, with each event's development and result matching the script. The final event achieves the ending prompt of emotional closure. Minor revisions are needed for the new dialogue's punctuation."
+  },
+  "originalReview": {
+    "version": 13,
+    "scope": "film-progression-meaning-review",
+    "inputFingerprint": "ce81cc5bf32f247066aa38d423845a39549de34a11e07092d4aee95aa67feab3",
+    "mapFingerprint": "328851b8403c49e597bf801b17a8ef6c0891de460d33ef73656ce11dc49f6882",
+    "semanticApproval": false,
+    "pixelApproval": false,
+    "entries": [
+      {
+        "eventId": "event_001",
+        "trace": {
+          "opening": "Eli is alone in his cabin, surrounded by silence, staring at the fire, lost in thought.",
+          "change": "Eli rummages through the attic, discovering an old lantern with a faded inscription: 'For Clara.'",
+          "closing": "The lantern is found, its presence awakening memories and emotional tension.",
+          "nextOpening": "Eli finds the lantern, its inscription stirring his memories of Clara."
+        },
+        "progression": {
+          "reason": "The opening establishes Eli's isolation and introspection, matching the original story's setup. The development of discovering the lantern aligns with the script's 'finding an old lantern with a faded inscription.' The '",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "casting": {
+          "reason": "Eli is the sole character, matching the original story's 'Eli' character. No other participants are introduced in this event.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "participantIds": [
+          "eli"
+        ]
+      },
+      {
+        "eventId": "event_002",
+        "trace": {
+          "opening": "Eli finds the lantern, its inscription stirring his memories of Clara.",
+          "change": "Memories flood back of their last night together, the laughter, and the promise of a future.",
+          "closing": "The past resurfaces, intensifying Eli's emotional state and deepening his connection to Clara.",
+          "nextOpening": "Eli is immersed in memories of Clara, the warmth of their shared moments."
+        },
+        "progression": {
+          "reason": "The opening matches the script's 'Memories flood back of their last night together.' The development of resurfacing memories aligns with the original story's 'exploring themes of grief, memory, and healing.'",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "casting": {
+          "reason": "Eli remains the sole participant, consistent with the original story's focus on his internal state.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "participantIds": [
+          "eli"
+        ]
+      },
+      {
+        "eventId": "event_003",
+        "trace": {
+          "opening": "Eli is immersed in memories of Clara, the warmth of their shared moments.",
+          "change": "The lantern's light grows brighter, illuminating the room with a warm glow.",
+          "closing": "The physical environment reflects Eli's emotional state, creating a bridge between past and present.",
+          "nextOpening": "The lantern's light intensifies, casting a warm glow on the cabin."
+        },
+        "progression": {
+          "reason": "The development of the lantern's light intensifying matches the script's 'The lantern's light grows brighter, illuminating the room with a warm glow.' The result aligns with the original story's 'bridge between past and'",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "casting": {
+          "reason": "Eli remains the sole participant, consistent with the original story's focus on his internal state.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "participantIds": [
+          "eli"
+        ]
+      },
+      {
+        "eventId": "event_004",
+        "trace": {
+          "opening": "The lantern's light intensifies, casting a warm glow on the cabin.",
+          "change": "Eli walks to the window, looking at the stars, and whispers, 'I miss you, Clara.'",
+          "closing": "Eli confronts his grief directly, expressing his longing for Clara in a moment of vulnerability.",
+          "nextOpening": "Eli whispers his longing to Clara, expressing his grief and sorrow."
+        },
+        "progression": {
+          "reason": "The development of Eli whispering 'I miss you, Clara' matches the script's 'whispers, 'I miss you, Clara.' The result aligns with the original story's 'confronting grief directly.'",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "casting": {
+          "reason": "Eli remains the sole participant, consistent with the original story's focus on his internal state.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "participantIds": [
+          "eli"
+        ]
+      },
+      {
+        "eventId": "event_005",
+        "trace": {
+          "opening": "Eli whispers his longing to Clara, expressing his grief and sorrow.",
+          "change": "The lantern suddenly extinguishes, plunging the room into darkness.",
+          "closing": "The sudden darkness forces Eli to face the absence of Clara, symbolizing the end of his connection to her.",
+          "nextOpening": "The lantern's light fades, leaving Eli in darkness."
+        },
+        "progression": {
+          "reason": "The development of the lantern extinguishing matches the script's 'The lantern suddenly extinguishes, leaving him in darkness.' The result aligns with the original story's 'symbolizing the end of his connection to her.'",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "casting": {
+          "reason": "Eli remains the sole participant, consistent with the original story's focus on his internal state. The new dialogue 'I miss you, Clara' is attributed to Eli, matching the original script.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "participantIds": [
+          "eli"
+        ]
+      },
+      {
+        "eventId": "event_006",
+        "trace": {
+          "opening": "The lantern's light fades, leaving Eli in darkness.",
+          "change": "Eli closes his eyes, embracing the silence, and finds peace.",
+          "closing": "Eli accepts Clara's absence, finding solace in the memories they shared and achieving emotional closure.",
+          "nextOpening": "null"
+        },
+        "progression": {
+          "reason": "The development of Eli finding peace matches the script's 'He closes his eyes, embracing the silence, and finds peace.' The result aligns with the original story's 'ending prompt' of achieving emotional closure.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "casting": {
+          "reason": "Eli remains the sole participant, consistent with the original story's focus on his internal state.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "participantIds": [
+          "eli"
+        ]
+      }
+    ],
+    "speech": [
+      {
+        "sourceIndex": 0,
+        "temporalEvidence": {
+          "sourceBeforeRef": "B0",
+          "sourceOccurrenceRef": "U0",
+          "sourceAfterRef": "A0",
+          "proposedBeforeEventIds": [
+            "event_001"
+          ],
+          "proposedAfterEventIds": [
+            "event_002"
+          ]
+        },
+        "temporalTrace": {
+          "sourceBefore": "He stares at the flickering fire in the hearth, lost in thought. As he rummages through the attic, he finds an old lantern with a faded inscription: ",
+          "sourceAfter": " Memories flood back of their last night together, the laughter, the promise of a future. ",
+          "proposedMoment": "unperformed",
+          "deliveryMeaning": "The lantern's inscription triggers memories, linking to the original story's 'faded inscription: 'For Clara.''",
+          "sourceRelation": "The lantern's inscription is discovered, initiating the memory sequence.",
+          "proposedRelation": "The lantern's inscription is discovered, initiating the memory sequence.",
+          "chronology": {
+            "reason": "The lantern's discovery in event_001 directly precedes the memory sequence in event_002, matching the original story's causal flow.",
+            "verdict": "coherent",
+            "revisionInstructions": ""
+          }
+        },
+        "usage": "context",
+        "speakerId": null,
+        "eventId": "event_001",
+        "comparison": {
+          "reason": "The lantern's inscription is a contextual element in event_001, triggering the memory sequence in event_002. No performed delivery is required for this context.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "sourceEvidence": {
+          "text": "For Clara.",
+          "sourceContext": {
+            "before": {
+              "ref": "B0",
+              "role": "source-before",
+              "startOffset": 73,
+              "endOffset": 222,
+              "text": "He stares at the flickering fire in the hearth, lost in thought. As he rummages through the attic, he finds an old lantern with a faded inscription: "
+            },
+            "utterance": {
+              "ref": "U0",
+              "role": "source-occurrence",
+              "startOffset": 222,
+              "endOffset": 234,
+              "text": "'For Clara.'"
+            },
+            "after": {
+              "ref": "A0",
+              "role": "source-after",
+              "startOffset": 234,
+              "endOffset": 324,
+              "text": " Memories flood back of their last night together, the laughter, the promise of a future. "
+            }
+          },
+          "startOffset": 222,
+          "endOffset": 234
+        },
+        "temporalSourceEvidence": {
+          "sourceContext": {
+            "before": {
+              "ref": "B0",
+              "role": "source-before",
+              "startOffset": 73,
+              "endOffset": 222,
+              "text": "He stares at the flickering fire in the hearth, lost in thought. As he rummages through the attic, he finds an old lantern with a faded inscription: "
+            },
+            "utterance": {
+              "ref": "U0",
+              "role": "source-occurrence",
+              "startOffset": 222,
+              "endOffset": 234,
+              "text": "'For Clara.'"
+            },
+            "after": {
+              "ref": "A0",
+              "role": "source-after",
+              "startOffset": 234,
+              "endOffset": 324,
+              "text": " Memories flood back of their last night together, the laughter, the promise of a future. "
+            }
+          },
+          "proposedDeliveryContext": {
+            "momentRef": "unperformed",
+            "performedDelivery": null,
+            "precedingEvent": null,
+            "owningEvent": null,
+            "followingEvent": null
+          },
+          "proposedBefore": [
+            {
+              "eventIndex": 0,
+              "eventId": "event_001",
+              "shotId": "shot_d7d8d552-c426-4989-81ea-750489aaf45b",
+              "startSeconds": 0,
+              "endSeconds": 10,
+              "incoming": "Eli is alone in his cabin, surrounded by silence, staring at the fire, lost in thought.",
+              "development": "Eli rummages through the attic, discovering an old lantern with a faded inscription: 'For Clara.'",
+              "result": "The lantern is found, its presence awakening memories and emotional tension."
+            }
+          ],
+          "proposedAfter": [
+            {
+              "eventIndex": 1,
+              "eventId": "event_002",
+              "shotId": "shot_34fdb421-37c0-4d28-8505-78fe3ff9abeb",
+              "startSeconds": 10,
+              "endSeconds": 20,
+              "incoming": "Eli finds the lantern, its inscription stirring his memories of Clara.",
+              "development": "Memories flood back of their last night together, the laughter, and the promise of a future.",
+              "result": "The past resurfaces, intensifying Eli's emotional state and deepening his connection to Clara."
+            }
+          ]
+        },
+        "proposedAssignment": null
+      },
+      {
+        "sourceIndex": 1,
+        "temporalEvidence": {
+          "sourceBeforeRef": "B1",
+          "sourceOccurrenceRef": "U1",
+          "sourceAfterRef": "A1",
+          "proposedBeforeEventIds": [
+            "event_004"
+          ],
+          "proposedAfterEventIds": [
+            "event_006"
+          ]
+        },
+        "temporalTrace": {
+          "sourceBefore": "The lantern's light grows brighter, illuminating the room with a warm glow. Eli walks to the window, looking at the stars, and whispers, ",
+          "sourceAfter": " The lantern suddenly extinguishes, leaving him in darkness. ",
+          "proposedMoment": "D0",
+          "deliveryMeaning": "Eli's whispered line 'I miss you, Clara' in event_005 directly precedes the lantern's extinguishing in event_005, matching the original script's sequence.",
+          "sourceRelation": "The whispered line is an emotional expression of grief, preceding the lantern's extinguishing.",
+          "proposedRelation": "The whispered line is an emotional expression of grief, preceding the lantern's extinguishing.",
+          "chronology": {
+            "reason": "The whispered line in event_005 is directly followed by the lantern's extinguishing in event_005, matching the original script's sequence.",
+            "verdict": "coherent",
+            "revisionInstructions": ""
+          }
+        },
+        "usage": "spoken",
+        "speakerId": "eli",
+        "eventId": "event_005",
+        "comparison": {
+          "reason": "The whispered line 'I miss you, Clara' in event_005 matches the original script's line, with the same text and context. The delivery is attributed to Eli, consistent with the original story.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "sourceEvidence": {
+          "text": "I miss you, Clara.",
+          "sourceContext": {
+            "before": {
+              "ref": "B1",
+              "role": "source-before",
+              "startOffset": 324,
+              "endOffset": 461,
+              "text": "The lantern's light grows brighter, illuminating the room with a warm glow. Eli walks to the window, looking at the stars, and whispers, "
+            },
+            "utterance": {
+              "ref": "U1",
+              "role": "source-occurrence",
+              "startOffset": 461,
+              "endOffset": 481,
+              "text": "'I miss you, Clara.'"
+            },
+            "after": {
+              "ref": "A1",
+              "role": "source-after",
+              "startOffset": 481,
+              "endOffset": 542,
+              "text": " The lantern suddenly extinguishes, leaving him in darkness. "
+            }
+          },
+          "startOffset": 461,
+          "endOffset": 481
+        },
+        "temporalSourceEvidence": {
+          "sourceContext": {
+            "before": {
+              "ref": "B1",
+              "role": "source-before",
+              "startOffset": 324,
+              "endOffset": 461,
+              "text": "The lantern's light grows brighter, illuminating the room with a warm glow. Eli walks to the window, looking at the stars, and whispers, "
+            },
+            "utterance": {
+              "ref": "U1",
+              "role": "source-occurrence",
+              "startOffset": 461,
+              "endOffset": 481,
+              "text": "'I miss you, Clara.'"
+            },
+            "after": {
+              "ref": "A1",
+              "role": "source-after",
+              "startOffset": 481,
+              "endOffset": 542,
+              "text": " The lantern suddenly extinguishes, leaving him in darkness. "
+            }
+          },
+          "proposedDeliveryContext": {
+            "momentRef": "D0",
+            "performedDelivery": {
+              "deliveryRef": "D0",
+              "eventId": "event_005",
+              "eventIndex": 4,
+              "startSeconds": 40,
+              "endSeconds": 50,
+              "deliveryIndex": 0,
+              "origin": "source-occurrence",
+              "sourceIndex": 1,
+              "characterId": "eli",
+              "text": "I miss you, Clara.",
+              "delivery": ""
+            },
+            "precedingEvent": {
+              "eventIndex": 3,
+              "eventId": "event_004",
+              "shotId": "shot_22dadd8a-665c-4674-babf-2deb74cfe90f",
+              "startSeconds": 30,
+              "endSeconds": 40,
+              "incoming": "The lantern's light intensifies, casting a warm glow on the cabin.",
+              "development": "Eli walks to the window, looking at the stars, and whispers, 'I miss you, Clara.'",
+              "result": "Eli confronts his grief directly, expressing his longing for Clara in a moment of vulnerability."
+            },
+            "owningEvent": {
+              "eventIndex": 4,
+              "eventId": "event_005",
+              "shotId": "shot_a85eb606-50ed-4b45-9012-1cb15e910431",
+              "startSeconds": 40,
+              "endSeconds": 50,
+              "incoming": "Eli whispers his longing to Clara, expressing his grief and sorrow.",
+              "development": "The lantern suddenly extinguishes, plunging the room into darkness.",
+              "result": "The sudden darkness forces Eli to face the absence of Clara, symbolizing the end of his connection to her."
+            },
+            "followingEvent": {
+              "eventIndex": 5,
+              "eventId": "event_006",
+              "shotId": "shot_83cdb006-3443-4d48-8c0f-71af85a6de14",
+              "startSeconds": 50,
+              "endSeconds": 60,
+              "incoming": "The lantern's light fades, leaving Eli in darkness.",
+              "development": "Eli closes his eyes, embracing the silence, and finds peace.",
+              "result": "Eli accepts Clara's absence, finding solace in the memories they shared and achieving emotional closure."
+            }
+          },
+          "proposedBefore": [
+            {
+              "eventIndex": 3,
+              "eventId": "event_004",
+              "shotId": "shot_22dadd8a-665c-4674-babf-2deb74cfe90f",
+              "startSeconds": 30,
+              "endSeconds": 40,
+              "incoming": "The lantern's light intensifies, casting a warm glow on the cabin.",
+              "development": "Eli walks to the window, looking at the stars, and whispers, 'I miss you, Clara.'",
+              "result": "Eli confronts his grief directly, expressing his longing for Clara in a moment of vulnerability."
+            }
+          ],
+          "proposedAfter": [
+            {
+              "eventIndex": 5,
+              "eventId": "event_006",
+              "shotId": "shot_83cdb006-3443-4d48-8c0f-71af85a6de14",
+              "startSeconds": 50,
+              "endSeconds": 60,
+              "incoming": "The lantern's light fades, leaving Eli in darkness.",
+              "development": "Eli closes his eyes, embracing the silence, and finds peace.",
+              "result": "Eli accepts Clara's absence, finding solace in the memories they shared and achieving emotional closure."
+            }
+          ]
+        },
+        "proposedAssignment": {
+          "eventId": "event_005",
+          "characterId": "eli"
+        }
+      }
+    ],
+    "deliveries": [
+      {
+        "deliveryRef": "D0",
+        "evidence": "The whispered line 'I miss you, Clara' in event_005 matches the original script's line, with the same text and context. The delivery is attributed to Eli, consistent with the original story.",
+        "comparison": {
+          "reason": "The whispered line 'I miss you, Clara' in event_005 matches the original script's line, with the same text and context. The delivery is attributed to Eli, consistent with the original story.",
+          "verdict": "coherent",
+          "revisionInstructions": ""
+        },
+        "editPlan": {
+          "operation": "retain-source"
+        },
+        "performedDelivery": {
+          "deliveryRef": "D0",
+          "eventId": "event_005",
+          "eventIndex": 4,
+          "startSeconds": 40,
+          "endSeconds": 50,
+          "deliveryIndex": 0,
+          "origin": "source-occurrence",
+          "sourceIndex": 1,
+          "characterId": "eli",
+          "text": "I miss you, Clara.",
+          "delivery": ""
+        }
+      },
+      {
+        "deliveryRef": "D1",
+        "evidence": "The new dialogue 'I miss you, Clara' in event_005 is a duplicate of the original line with a minor typo (missing period).",
+        "comparison": {
+          "reason": "The new dialogue 'I miss you, Clara' in event_005 is a duplicate of the original line with a minor typo (missing period).",
+          "verdict": "needs-revision",
+          "revisionInstructions": "Correct the punctuation in the new dialogue to match the original line: 'I miss you, Clara.'"
+        },
+        "editPlan": {
+          "operation": "rewrite",
+          "line": {
+            "characterId": "eli",
+            "text": "I miss you, Clara. ",
+            "delivery": ""
+          }
+        },
+        "performedDelivery": {
+          "deliveryRef": "D1",
+          "eventId": "event_005",
+          "eventIndex": 4,
+          "startSeconds": 40,
+          "endSeconds": 50,
+          "deliveryIndex": 1,
+          "origin": "new-proposal",
+          "newDialogueIndex": 0,
+          "characterId": "eli",
+          "text": "I miss you, Clara",
+          "delivery": ""
+        }
+      }
+    ],
+    "sequenceTrace": {
+      "sourceProgression": "The original story's progression follows Eli's discovery of the lantern, memory resurfacing, emotional confrontation, and eventual closure. The proposed progression mirrors this sequence, with each event's development and result aligning with the original script.",
+      "proposedProgression": "The proposed progression matches the original story's sequence, with each event's development and result aligning with the script. The final event achieves the ending prompt of emotional closure.",
+      "endingComparison": "The final event's result 'Eli accepts Clara's absence, finding solace in the memories they shared and achieving emotional closure' matches the original story's ending prompt."
+    },
+    "sequence": {
+      "reason": "The proposed progression aligns with the original story's sequence, with each event's development and result matching the script. The final event achieves the ending prompt of emotional closure.",
+      "verdict": "coherent",
+      "revisionInstructions": ""
+    },
+    "summary": "The proposed progression aligns with the original story's sequence, with each event's development and result matching the script. The final event achieves the ending prompt of emotional closure. Minor revisions are needed for the new dialogue's punctuation.",
+    "derivedFindings": [],
+    "verdict": "needs-revision",
+    "revisionInstructions": "Correct the punctuation in the new dialogue to match the original line: 'I miss you, Clara.'"
+  },
+  "rejectedWriterOutputs": [
+    {
+      "phase": "storyboard",
+      "modelId": "qwen3-8b",
+      "attempt": 1,
+      "reason": "newDialogue[0] in eventId \"event_005\" copies original sourceIndex 1. Keep those occurrences only in speechOwnership, with their exact source words restored by the app. Return the complete requested proposal with only genuinely new lines in newDialogue; preserve every original occurrence and ownership.",
+      "output": {
+        "speechOwnership": {
+          "0": {
+            "usage": "context",
+            "eventId": null,
+            "characterId": null
+          },
+          "1": {
+            "usage": "spoken",
+            "eventId": "event_005",
+            "characterId": "eli"
+          }
+        },
+        "entries": {
+          "event_005": {
+            "optionalDialogueEdits": {
+              "N0": {
+                "operation": "rewrite",
+                "reason": "Correct the punctuation in the new dialogue to match the original line: 'I miss you, Clara.'",
+                "line": {
+                  "characterId": "eli",
+                  "text": "I miss you, Clara. ",
+                  "delivery": ""
+                }
+              }
+            },
+            "incoming": "Eli whispers his longing to Clara, expressing his grief and sorrow.",
+            "development": "The lantern suddenly extinguishes, plunging the room into darkness.",
+            "result": "The sudden darkness forces Eli to face the absence of Clara, symbolizing the end of his connection to her.",
+            "characterIds": [
+              "eli"
+            ],
+            "locationId": "cabin",
+            "additionalDialogue": []
+          }
+        }
+      },
+      "rejectedAt": "2026-10-11T20:12:31.478Z"
+    },
+    {
+      "phase": "repairing",
+      "modelId": "qwen3-8b",
+      "attempt": 2,
+      "reason": "newDialogue[0] in eventId \"event_005\" copies original sourceIndex 1. Keep those occurrences only in speechOwnership, with their exact source words restored by the app. Return the complete requested proposal with only genuinely new lines in newDialogue; preserve every original occurrence and ownership.",
+      "output": {
+        "speechOwnership": {
+          "0": {
+            "usage": "context",
+            "eventId": null,
+            "characterId": null
+          },
+          "1": {
+            "usage": "spoken",
+            "eventId": "event_005",
+            "characterId": "eli"
+          }
+        },
+        "entries": {
+          "event_005": {
+            "optionalDialogueEdits": {
+              "N0": {
+                "operation": "rewrite",
+                "reason": "Correct the punctuation in the new dialogue to match the original line: 'I miss you, Clara.'",
+                "line": {
+                  "characterId": "eli",
+                  "text": "I miss you, Clara. ",
+                  "delivery": ""
+                }
+              }
+            },
+            "incoming": "Eli whispers his longing to Clara, expressing his grief and sorrow.",
+            "development": "The lantern suddenly extinguishes, plunging the room into darkness.",
+            "result": "The sudden darkness forces Eli to face the absence of Clara, symbolizing the end of his connection to her.",
+            "characterIds": [
+              "eli"
+            ],
+            "locationId": "cabin",
+            "additionalDialogue": []
+          }
+        }
+      },
+      "rejectedAt": "2026-10-11T20:12:34.219Z"
+    }
+  ]
+}

@@ -7,6 +7,12 @@ import {getLocale,setLocale} from '../src/i18n.js';
 const decode=value=>String(value??'').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
 const deferred=()=>{let resolve;const promise=new Promise(done=>{resolve=done;});return{promise,resolve};};
 async function until(predicate){for(let n=0;n<200&&!predicate();n++)await tick();assert.ok(predicate(),'The search interaction did not finish.');}
+function assertOnlyTrustedDetailIcons(html){
+ const sides=[];
+ const withoutIcons=html.replace(/(<button\b(?=[^>]*\bclass="[^"]*\bpanel-header-toggle\b)[^>]*>)<img class="icon" src="\/public\/icons\/chevron-(left|right)\.svg" alt="">(<\/button>)/g,(match,start,side,end)=>{sides.push(side);return start+end;});
+ assert.deepEqual(sides,['left','right']);
+ assert.doesNotMatch(withoutIcons,/<img/,'Filtered samples must not render remote or untrusted images.');
+}
 class Surface{
  isConnected=true;html='';nodes=new Map();
  set innerHTML(value){
@@ -248,7 +254,7 @@ test('Search version refresh always applies the Civitai content scope', async t=
 test('Search explains filtered and unrated covers using server status without inventing ratings', async t=>{
  const f=await fixture(t,{handler:()=>({items:[model(1,[version(101,1,{previewStatus:'filtered'})]),model(2,[version(201,2,{previewStatus:'unrated'})])]})});
  await f.search('rating fixtures');assert.match(f.root.html,/Hidden by content ratings/);assert.match(f.root.html,/Content rating unavailable/);
- f.root.click('version',101);assert.match(f.root.html,/Hidden by content ratings/);assert.doesNotMatch(f.root.html,/<img/);
+ f.root.click('version',101);assert.match(f.root.html,/Hidden by content ratings/);assertOnlyTrustedDetailIcons(f.root.html);
  f.root.click('back');f.root.click('version',201);assert.match(f.root.html,/Content rating unavailable/);
 });
 

@@ -3,7 +3,7 @@ import { activityText } from './activity-store.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const ID = /^[a-f0-9]{32}$/;
-const FILTERS = ['view', 'limit', 'scope', 'domain', 'id', 'status', 'q', 'from', 'since', 'to', 'until', 'before'];
+const FILTERS = ['view', 'limit', 'scope', 'domain', 'id', 'status', 'q', 'from', 'since', 'to', 'until', 'before', 'sourceId', 'sourceKind'];
 const ACTIONS = new Set(['pause', 'resume', 'cancel', 'retry']);
 const ACTIVE = new Set(['queued', 'running', 'paused']);
 const digest = value => createHash('sha256').update(value).digest('hex').slice(0, 24);
@@ -91,7 +91,7 @@ function readLog(store, input) {
 
 // This boundary admits calls synchronously, copies their input before yielding,
 // and drains them before the owner closes SQLite. Stopping observers is separate.
-export function createActivityOperations({ store, getTaskController = () => null }) {
+export function createActivityOperations({ store, getTaskController = () => null, refreshActiveWork = () => ({}) }) {
   const pending = new Set();
   let stopped = false;
   async function invoke(input, options, validate, execute) {
@@ -107,8 +107,25 @@ export function createActivityOperations({ store, getTaskController = () => null
   const operations = Object.freeze({
     listActivity(input = {}, options = {}) { return invoke(input, options, filters, value => store.list(value)); },
     listTasks(input = {}, options = {}) { return invoke(input, options, value => filters(value, true), value => store.list(value)); },
+    listActiveWork(input = {}, options = {}) {
+      return invoke(input, options, value => {
+        const copied=inputData(value,['limit']);
+        if(copied.limit!==undefined&&(!['number','string'].includes(typeof copied.limit)||!Number.isSafeInteger(Number(copied.limit))||Number(copied.limit)<1||Number(copied.limit)>20))throw fail(400,'Choose an active work size between 1 and 20.');
+        return copied;
+      }, value => {
+        const observed=refreshActiveWork();
+        return {...store.listActiveWork(value),...observed};
+      });
+    },
     getActivity(input = {}, options = {}) { return invoke(input, options, value => inputData(value, ['activityId']), value => store.read(activityId(value))); },
     dismissTask(input = {}, options = {}) { return invoke(input, options, value => inputData(value, ['activityId']), value => store.dismiss(activityId(value))); },
+    dismissSelectedTasks(input = {}, options = {}) {
+      return invoke(input, options, value => {
+        const copied=inputData(value,['activityIds']);
+        if(!Array.isArray(copied.activityIds)||!copied.activityIds.length||copied.activityIds.length>100||copied.activityIds.some(id=>typeof id!=='string'||!ID.test(id))||new Set(copied.activityIds).size!==copied.activityIds.length)throw fail(400,'Choose one to one hundred distinct finished tasks.');
+        return copied;
+      }, value => store.dismissSelected(value.activityIds));
+    },
     dismissCompletedTasks(input = {}, options = {}) { return invoke(input, options, value => inputData(value, []), () => store.dismissCompleted()); },
     readActivityLog(input = {}, options = {}) { return invoke(input, options, value => inputData(value, ['activityId', 'after', 'limit']), value => readLog(store, value)); },
     controlTask(input = {}, options = {}) {

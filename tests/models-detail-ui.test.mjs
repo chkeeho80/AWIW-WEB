@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
 import {setImmediate as tick} from 'node:timers/promises';
 import {createModels} from '../src/models.js';
 import {setLocale} from '../src/i18n.js';
@@ -40,7 +41,7 @@ class Surface{
 async function setup(t,{holdSources=false,sourceOverride={},detailOverride={},itemOverride={},versionOverride={},relatedOverride={},onRelated,onHash,onRemove,onProvenance,getLibraryScope}={}){
  const keys=['fetch','document','window','navigator','setTimeout','clearTimeout'],originals=new Map(keys.map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
  const calls=[],details=[],galleries=[],prompts=[],loras=[],copies=[],navigations=[],timers=new Map(),pending=new Map(),holds=new Set(),dialogs=[];let nextTimer=0;
- const source={id:'source',name:'Fixtures',path:'X:/Models',status:'ready',modelCount:70,...sourceOverride};if(holdSources)holds.add('/api/model-sources');
+ const source={id:'source',name:'Fixtures',path:'X:/Models',status:'ready',modelCount:70,...sourceOverride};if(holdSources)holds.add('/api/model-assets/sources');
  const items=Array.from({length:70},(_,index)=>({id:'model_'+index,name:'Local model '+index,file:'local-'+index+'.safetensors',displayName:'Local model '+index,group:'loras',kind:'LoRA',family:'IL',base:'Illustrious',sourceId:'source',path:'X:/Models/local-'+index+'.safetensors',folder:'IL',availability:'available',hasPreview:true,sizeBytes:12345,modifiedAt:'2026-09-22T00:00:00Z',format:'safetensors',metadataSummary:{version:'v1',creator:'Local creator'}}));
  const version={id:34,modelId:12,modelName:'Cached remote model',name:'v2',type:'Checkpoint',baseModel:'Illustrious',creator:'Provider creator',description:'Actual cached description',triggerWords:['remote trigger'],tags:['style'],files:[{id:56,name:'remote.safetensors',format:'SafeTensor',precision:'fp16',sizeKB:4}],images:[{type:'image',previewUrl:'/api/civitai/media/example-1'},{type:'image',previewUrl:'/api/civitai/media/example-2'},{type:'video',previewUrl:'/api/civitai/media/video'}]};
  for(const item of items)Object.assign(item,itemOverride);Object.assign(version,versionOverride);
@@ -56,15 +57,15 @@ async function setup(t,{holdSources=false,sourceOverride={},detailOverride={},it
   if(method!=='GET')assert.equal(options.headers['X-AWIW-Request'],'1');
   if(holds.has(parsed.pathname))await new Promise(resolve=>pending.set(parsed.pathname,resolve));
   if(parsed.pathname.startsWith('/api/asset-provenance/'))return onProvenance?.({path:parsed.pathname,method,body})||Response.json({asset:{id:'model_0'},sources:[]});
-  if(parsed.pathname==='/api/model-sources')return Response.json({items:[source]});
+  if(parsed.pathname==='/api/model-assets/sources')return Response.json({items:[source]});
   if(/^\/api\/model-sources\/source\/(pause|resume)$/.test(parsed.pathname)){source.progress.status=parsed.pathname.endsWith('/pause')?'paused':'running';return Response.json(source);}
-  if(parsed.pathname==='/api/models'){const offset=Number(parsed.searchParams.get('offset')),limit=Number(parsed.searchParams.get('limit'));return Response.json({items:items.slice(offset,offset+limit),total:items.length,facets:{groups:[{id:'loras',count:items.length}],statuses:[...new Set(items.map(item=>item.availability))].map(id=>({id,count:items.filter(item=>item.availability===id).length})),familyGroups:[{group:'loras',family:'IL',count:items.length}]}});}
+  if(parsed.pathname==='/api/model-assets'){const offset=Number(parsed.searchParams.get('offset')),limit=Number(parsed.searchParams.get('limit'));return Response.json({items:items.slice(offset,offset+limit),total:items.length,facets:{groups:[{id:'loras',count:items.length}],statuses:[...new Set(items.map(item=>item.availability))].map(id=>({id,count:items.filter(item=>item.availability===id).length})),familyGroups:[{group:'loras',family:'IL',count:items.length}]}});}
   if(parsed.pathname==='/api/civitai/versions/34'){assert.equal(parsed.searchParams.get('cached'),'1');return Response.json({version});}
   const related=parsed.pathname.match(/^\/api\/models\/(model_\d+)\/related-images$/);
   if(related)return onRelated?.(related[1])||Response.json({items:[{id:'image_'+related[1],file:'linked.png',thumbnailUrl:'/api/gallery/images/linked/thumbnail',confidence:'candidate',basis:'filename'}],total:1,coverage:{indexedImages:17,metadataReadImages:5},...relatedOverride});
   const record=parsed.pathname.match(/^\/api\/models\/(model_\d+)\/record$/);
   if(record){assert.equal(method,'DELETE');assert.deepEqual(body,{});const response=await onRemove?.(record[1]);if(response instanceof Response&&!response.ok)return response;const index=items.findIndex(item=>item.id===record[1]);assert.notEqual(index,-1,'Only an existing fixture record can be removed');items.splice(index,1);source.modelCount=items.length;return response||Response.json({removed:true,id:record[1]});}
-  const model=parsed.pathname.match(/^\/api\/models\/(model_\d+)$/);if(model)return Response.json(full(model[1]));
+  const model=parsed.pathname.match(/^\/api\/model-assets\/(model_\d+)$/);if(model)return Response.json(full(model[1]));
   if(/^\/api\/models\/model_\d+\/hash$/.test(parsed.pathname)){onHash?.();return Response.json({status:'queued'});}
   if(parsed.pathname==='/api/civitai/sync')return Response.json({id:'job'});
   assert.fail('Unexpected Models request '+method+' '+url);
@@ -77,12 +78,12 @@ async function setup(t,{holdSources=false,sourceOverride={},detailOverride={},it
 
 test('Models scopes both files and folder counts while Components is shown, and restores all files when hidden',async t=>{
  let scope='models';const f=await setup(t,{getLibraryScope:()=>scope});
- assert.equal(f.calls.find(call=>call.path==='/api/models').query.get('scope'),'models');
- assert.equal(f.calls.find(call=>call.path==='/api/model-sources').query.get('scope'),'models');
+ assert.equal(f.calls.find(call=>call.path==='/api/model-assets').query.get('scope'),'models');
+ assert.equal(f.calls.find(call=>call.path==='/api/model-assets/sources').query.get('scope'),'models');
  f.root.click({mSelect:'model_0'});await until(()=>f.root.html.includes('local trigger'));
  scope='all';await f.ui.refreshLibraryScope();
- assert.equal(f.calls.filter(call=>call.path==='/api/models').at(-1).query.get('scope'),'all');
- assert.equal(f.calls.filter(call=>call.path==='/api/model-sources').at(-1).query.get('scope'),null);
+ assert.equal(f.calls.filter(call=>call.path==='/api/model-assets').at(-1).query.get('scope'),'all');
+ assert.equal(f.calls.filter(call=>call.path==='/api/model-assets/sources').at(-1).query.get('scope'),null);
  assert.equal(f.ui.hasDetail(),true,'Changing category visibility preserves an open model detail');
 });
 
@@ -111,7 +112,7 @@ test('Models restores independent list panes after leaving the workspace without
 });
 
 test('Models displays its cached list before folder checks finish and keeps saved previews during updates',async t=>{
- const f=await setup(t,{holdSources:true});assert.match(f.root.html,/Local model 59/);assert.doesNotMatch(f.root.html,/Checking model folders/);assert.ok(f.pending.has('/api/model-sources'));await f.release('/api/model-sources');
+ const f=await setup(t,{holdSources:true});assert.match(f.root.html,/Local model 59/);assert.doesNotMatch(f.root.html,/Checking model folders/);assert.ok(f.pending.has('/api/model-assets/sources'));await f.release('/api/model-assets/sources');
  f.source.progress={status:'running',phase:'preparing',discovered:70,indexed:70,total:70,metadata:{completed:35,total:70,failed:1},thumbnails:{completed:20,total:30,failed:0}};
  f.root.click({mAction:'refresh'});await until(()=>f.root.html.includes('36 / 70'));assert.match(f.root.html,/1 failed/);assert.match(f.root.html,/src="\/api\/models\/model_0\/preview"/);assert.match(f.root.html,/Local model 59/);assert.ok([...f.timers.values()].some(timer=>timer.ms===1000));
  f.root.click({mAction:'pause-source',value:'source'});await until(()=>f.root.html.includes('Library update paused'));assert.equal(f.source.progress.status,'paused');assert.match(f.root.html,/Local model 59/);
@@ -157,7 +158,7 @@ test('Models opens a workspace detail immediately, retains tabs/actions and retu
  f.root.emit('keydown',{dataset:{mAction:'detail-tab'}},{key:'End'});assert.match(f.root.html,/data-value="file" aria-selected="true"/);assert.match(f.root.html,/File hashes/);
  f.root.click({mAction:'copy-computed-hash',value:'0'});f.root.click({mAction:'file-actions'});await tick();assert.deepEqual(f.copies,['a'.repeat(64)]);assert.match(f.dialogs.at(-1).innerHTML,/Review change/);
  f.root.click({mAction:'hash',value:'model_60'});await until(()=>f.calls.some(call=>call.path.endsWith('/hash')));
- const before=f.calls.filter(call=>call.path==='/api/models').length;await f.ui.closeDetail();assert.equal(f.ui.hasDetail(),false);assert.doesNotMatch(f.root.html,/data-asset-detail="model"/);assert.match(f.root.html,/70 \/ 70 models loaded/);assert.match(f.root.html,/value="available" selected/);assert.equal(f.calls.filter(call=>call.path==='/api/models').length,before);assert.equal(f.win.scrollY,480);assert.equal(f.root.scope.scrollTop,176);assert.equal(f.root.results.scrollTop,924);assert.equal(f.details.at(-1).value,null);
+ const before=f.calls.filter(call=>call.path==='/api/model-assets').length;await f.ui.closeDetail();assert.equal(f.ui.hasDetail(),false);assert.doesNotMatch(f.root.html,/data-asset-detail="model"/);assert.match(f.root.html,/70 \/ 70 models loaded/);assert.match(f.root.html,/value="available" selected/);assert.equal(f.calls.filter(call=>call.path==='/api/model-assets').length,before);assert.equal(f.win.scrollY,480);assert.equal(f.root.scope.scrollTop,176);assert.equal(f.root.results.scrollTop,924);assert.equal(f.details.at(-1).value,null);
 });
 
 test('cached-only Civitai model details use the same workspace and do not expose local file operations',async t=>{
@@ -205,12 +206,29 @@ test('cached examples belong below the main cover, while the right panel contain
  assert.match(visual,/data-m-example-strip tabindex="0" role="group"/);
  assert.match(visual,/aria-label="Previous examples"/);assert.match(visual,/aria-label="Next examples"/);
  assert.match(related,/asset-related-list model-related-grid/);assert.match(related,/linked.png/);
+ const dom=new JSDOM(related);t.after(()=>dom.window.close());
+ const thumbnail=dom.window.document.querySelector('.model-related-gallery-image [data-m-action="related-image"]');
+ assert.equal(thumbnail.getAttribute('aria-label'),'linked.png');assert.match(thumbnail.title,/linked.png · Candidate/);
+ assert.equal(thumbnail.textContent.trim(),'');assert.equal(thumbnail.querySelector('.asset-related-caption'),null);
+ assert.equal(thumbnail.querySelector('img[data-related-preview]').getAttribute('src'),'/api/gallery/images/linked/thumbnail');
  assert.doesNotMatch(related,/Civitai examples|data-m-action="example-image"/);
  const baseline=f.calls.length;f.root.click({mAction:'example-image',value:'1'});
  assert.match(f.root.html,/src="\/api\/civitai\/media\/example-2"[^>]*data-m-example-preview/);
  assert.match(f.root.html,/model-example-thumbnail is-current" data-m-action="example-image" data-value="1" aria-pressed="true"/);
  f.root.click({mAction:'reset-preview'});const restored=f.root.html.slice(f.root.html.indexOf('<section class="asset-detail"'));assert.doesNotMatch(restored,/data-m-example-preview|aria-pressed="true"/);
  assert.equal(f.calls.length,baseline,'Selecting cached previews never fetches model metadata or related images again');
+});
+
+test('thumbnail-only related Gallery images escape their accessible filenames and reject outside preview URLs',async t=>{
+ const name='bad"><img src=x onerror="alert(1)">.png';
+ const f=await setup(t,{relatedOverride:{items:[{id:'image_safe',file:name,thumbnailUrl:'https://outside.example/unsafe.png',confidence:'candidate'}]}});
+ await f.ui.open('model_0',{history:false,navigate:false});
+ const dom=new JSDOM(f.root.html);t.after(()=>dom.window.close());
+ const card=dom.window.document.querySelector('.model-related-gallery-image'),button=card.querySelector('[data-m-action="related-image"]');
+ assert.equal(button.getAttribute('aria-label'),name);assert.ok(button.title.startsWith(name));
+ assert.equal(card.querySelector('img:not(.icon)'),null);assert.equal(card.querySelector('[onerror]'),null);
+ assert.equal(card.querySelector('.asset-related-placeholder').hidden,false);assert.equal(button.textContent.trim(),'');
+ f.root.click({mAction:'related-image',value:'image_safe'});assert.equal(f.galleries.at(-1).id,'image_safe');
 });
 
 test('example-strip paging stays within the strip and survives selection and background refresh, then resets for another model',async t=>{
@@ -229,11 +247,25 @@ test('example-strip paging stays within the strip and survives selection and bac
  await f.ui.open('model_1',{history:false,navigate:false});assert.equal(f.root.exampleStrip.scrollLeft,0,'Another model starts with its own first examples');
 });
 
+test('Civitai preview has one examples heading and keeps the model-preview restore action',async t=>{
+ const f=await setup(t,{itemOverride:{hasPreview:false,remotePreview:'/api/civitai/media/example-1'}});
+ await f.ui.open('model_0',{history:false,navigate:false});
+ const visual=()=>{const detail=f.root.html.slice(f.root.html.indexOf('<section class="asset-detail"'));return detail.slice(detail.indexOf('data-asset-hero'),detail.indexOf('class="asset-detail-content"'));};
+ assert.match(visual(),/<h3>Civitai examples <small>2<\/small><\/h3>/);
+ assert.doesNotMatch(visual(),/class="model-hero-caption"|<span>Civitai example<\/span>/);
+ const baseline=f.calls.length;f.root.click({mAction:'example-image',value:'1'});
+ assert.match(visual(),/data-m-action="reset-preview"/);
+ assert.doesNotMatch(visual(),/<span>Civitai example<\/span>/);
+ f.root.click({mAction:'reset-preview'});
+ assert.doesNotMatch(visual(),/data-m-action="reset-preview"/);
+ assert.equal(f.calls.length,baseline,'Preview switching uses the cached examples');
+});
+
 test('Sources opens on demand and applying a primary source refreshes the current model without resetting its tab',async t=>{
  let writes=0;const fullHash='a'.repeat(64);const f=await setup(t,{onProvenance:({method,body})=>{if(method==='POST'){assert.deepEqual(body,{sourceId:'hf'});f.items[0].displayName='Official source title';writes++;}return Response.json({asset:{id:'model_0',primarySourceId:writes?'hf':null},sources:[{id:'hf',provider:'huggingface',sha256:fullHash,verified:true,primaryEligible:true,status:'available',metadata:{name:'Official source title'}}]});}});
  f.root.click({mSelect:'model_0'});await until(()=>f.root.html.includes('local trigger'));assert.equal(f.calls.filter(call=>call.path.includes('/asset-provenance/')).length,0);
  f.root.click({mAction:'detail-tab',value:'sources'});await until(()=>f.root.html.includes('SHA-256 match'));assert.equal(f.calls.filter(call=>call.path.includes('/asset-provenance/')).length,1);
- const before=f.calls.filter(call=>call.path==='/api/models/model_0').length;f.root.click({provenanceAction:'primary',sourceId:'hf'});await until(()=>f.calls.filter(call=>call.path==='/api/models/model_0').length>before&&f.root.html.includes('Official source title'));
+ const before=f.calls.filter(call=>call.path==='/api/model-assets/model_0').length;f.root.click({provenanceAction:'primary',sourceId:'hf'});await until(()=>f.calls.filter(call=>call.path==='/api/model-assets/model_0').length>before&&f.root.html.includes('Official source title'));
  assert.equal(writes,1);assert.match(f.root.html,/aria-labelledby="model-detail-tab-sources"/);assert.match(f.root.html,/class="model-provenance-card is-primary"/);
 });
 
@@ -245,6 +277,36 @@ test('Overview attributes archive descriptions and example images to the shared 
 
 test('Overview does not label current Civitai descriptions as archived listing metadata',async t=>{
  const f=await setup(t,{detailOverride:{provenancePrimary:{provider:'civitai',verified:true},metadataSummary:{description:'Current source description'}}});await f.ui.open('model_0',{history:false,navigate:false});assert.match(f.root.html,/Current source description/);assert.doesNotMatch(f.root.html,/Shared model\/version listing/);
+});
+
+test('model identity shows purpose, role and the amount of internal structure evidence',async t=>{
+ const structure={version:1,source:'metadata+tensor',architecture:'video-latent-upsampler',purposes:['video'],role:'upscale',configuration:{dims:3},evidence:Array.from({length:4},(_,index)=>({key:'layer.'+index+'.weight',shape:[128,128,3,3,3]}))};
+ const f=await setup(t,{detailOverride:{modelStructure:structure,modelUsage:'upscale',purposeEvidence:[{source:'model-structure',architecture:structure.architecture}]}});
+ await f.ui.open('model_0',{history:false,navigate:false});
+ const dom=new JSDOM(f.root.html);t.after(()=>dom.window.close());
+ const identity=[...dom.window.document.querySelectorAll('.model-info-section')].find(section=>section.querySelector('h3')?.textContent==='Model identity');
+ const rows=Object.fromEntries([...identity.querySelectorAll('.model-compact-facts > div')].map(row=>[row.querySelector('dt').textContent,row.querySelector('dd').textContent]));
+ assert.equal(rows.Purpose,'Video');assert.equal(rows['Model role'],'Upscale');
+ assert.equal(rows['Structure evidence'],'video-latent-upsampler · configuration + 4 tensors');
+});
+
+test('internal structure labels remain plain text even when model evidence contains HTML',async t=>{
+ const payload='bad"><img src=x onerror="alert(1)">';
+ const structure={version:1,source:'tensor',architecture:payload,purposes:[payload],role:'image-processing',evidence:[{key:payload,shape:[320,4,3,3]}]};
+ const f=await setup(t,{detailOverride:{modelStructure:structure,modelUsage:'image-processing'}});
+ await f.ui.open('model_0',{history:false,navigate:false});
+ const dom=new JSDOM(f.root.html);t.after(()=>dom.window.close());
+ const identity=[...dom.window.document.querySelectorAll('.model-info-section')].find(section=>section.querySelector('h3')?.textContent==='Model identity');
+ assert.ok(identity.textContent.includes(payload+' · 1 tensor'));assert.ok(identity.textContent.includes('Image processing'));
+ assert.equal(identity.querySelector('img,script,[onerror]'),null);
+});
+
+test('an incomplete structure does not imply a verified purpose or role',async t=>{
+ const f=await setup(t,{detailOverride:{modelStructure:{architecture:'lotus-task-unet',source:'tensor',role:'image-processing',purposes:['image'],evidence:[{key:'conv_in.weight'}]},modelUsage:'image-processing',purposeEvidence:[{source:'model-structure',architecture:'lotus-task-unet'}]}});
+ await f.ui.open('model_0',{history:false,navigate:false});
+ const dom=new JSDOM(f.root.html);t.after(()=>dom.window.close());
+ const identity=[...dom.window.document.querySelectorAll('.model-info-section')].find(section=>section.querySelector('h3')?.textContent==='Model identity');
+ assert.doesNotMatch(identity.textContent,/Structure evidence|Model role|lotus-task-unet|\[object Object\]/);
 });
 
 test('example-strip scrolling follows AWIW motion changes even when the operating system prefers reduced motion',async t=>{
@@ -290,12 +352,12 @@ test('an existing local cover remains primary even when Civitai starts with a vi
 });
 
 test('late detail and related responses cannot replace another selected model or reopen a closed detail',async t=>{
- const f=await setup(t);for(const path of ['/api/models/model_0','/api/models/model_0/related-images'])f.holds.add(path);
+ const f=await setup(t);for(const path of ['/api/model-assets/model_0','/api/models/model_0/related-images'])f.holds.add(path);
  const first=f.ui.open('model_0',{history:false,navigate:false});await until(()=>f.pending.size===2);
  await f.ui.open('model_1',{history:false,navigate:false});assert.match(f.root.html,/data-asset-id="model_1"/);
- await f.release('/api/models/model_0');await f.release('/api/models/model_0/related-images');await first;assert.match(f.root.html,/data-asset-id="model_1"/);assert.match(f.root.html,/image_model_1/);assert.doesNotMatch(f.root.html,/image_model_0/);
- for(const path of ['/api/models/model_2','/api/models/model_2/related-images'])f.holds.add(path);
- const pending=f.ui.open('model_2',{history:false,navigate:false});await until(()=>f.pending.size===2);await f.ui.closeDetail({history:false});await f.release('/api/models/model_2');await f.release('/api/models/model_2/related-images');await pending;assert.equal(f.ui.hasDetail(),false);assert.doesNotMatch(f.root.html,/data-asset-detail="model"/);
+ await f.release('/api/model-assets/model_0');await f.release('/api/models/model_0/related-images');await first;assert.match(f.root.html,/data-asset-id="model_1"/);assert.match(f.root.html,/image_model_1/);assert.doesNotMatch(f.root.html,/image_model_0/);
+ for(const path of ['/api/model-assets/model_2','/api/models/model_2/related-images'])f.holds.add(path);
+ const pending=f.ui.open('model_2',{history:false,navigate:false});await until(()=>f.pending.size===2);await f.ui.closeDetail({history:false});await f.release('/api/model-assets/model_2');await f.release('/api/models/model_2/related-images');await pending;assert.equal(f.ui.hasDetail(),false);assert.doesNotMatch(f.root.html,/data-asset-detail="model"/);
 });
 
 test('unmount clears detail identity for route hydration while preserving list filters and pending external opens',async t=>{
@@ -314,16 +376,16 @@ test('restoring a detail through history retains its original filtered-list scro
 test('a cross-workspace return restores list scroll after route reset and delayed model reload',async t=>{
  const f=await setup(t);f.root.emit('change',{dataset:{mFilter:'sort'},value:'name'});await tick();f.root.click({mAction:'load-more'});await until(()=>f.root.html.includes('Local model 69'));
  f.win.scrollY=520;await f.ui.open('model_60',{history:false,navigate:false});f.ui.unmount();
- f.holds.add('/api/models');f.root.innerHTML=f.ui.render();f.ui.mount(f.root);f.win.scrollTo({left:0,top:0});
- await until(()=>f.pending.has('/api/models'));assert.equal(f.win.scrollY,520,'Mount restores after the app synchronously resets the page position');
- f.win.scrollY=150;await f.release('/api/models');await until(()=>!f.root.html.includes('aria-busy="true"'));await tick();
+ f.holds.add('/api/model-assets');f.root.innerHTML=f.ui.render();f.ui.mount(f.root);f.win.scrollTo({left:0,top:0});
+ await until(()=>f.pending.has('/api/model-assets'));assert.equal(f.win.scrollY,520,'Mount restores after the app synchronously resets the page position');
+ f.win.scrollY=150;await f.release('/api/model-assets');await until(()=>!f.root.html.includes('aria-busy="true"'));await tick();
  assert.equal(f.win.scrollY,520,'A delayed listing render restores the saved position again');assert.equal(f.ui.hasDetail(),false);assert.match(f.root.html,/70 \/ 70 models loaded/);assert.match(f.root.html,/value="name" selected/);
 });
 
 test('a user scroll during delayed reload takes precedence over a pending list restoration',async t=>{
- const f=await setup(t);f.win.scrollY=420;await f.ui.open('model_0',{history:false,navigate:false});f.ui.unmount();f.holds.add('/api/models');
- f.root.innerHTML=f.ui.render();f.ui.mount(f.root);f.win.scrollTo({left:0,top:0});await until(()=>f.pending.has('/api/models'));assert.equal(f.win.scrollY,420);
- f.win.dispatchEvent(new Event('wheel'));f.win.scrollY=260;await f.release('/api/models');await until(()=>!f.root.html.includes('aria-busy="true"'));await tick();assert.equal(f.win.scrollY,260);
+ const f=await setup(t);f.win.scrollY=420;await f.ui.open('model_0',{history:false,navigate:false});f.ui.unmount();f.holds.add('/api/model-assets');
+ f.root.innerHTML=f.ui.render();f.ui.mount(f.root);f.win.scrollTo({left:0,top:0});await until(()=>f.pending.has('/api/model-assets'));assert.equal(f.win.scrollY,420);
+ f.win.dispatchEvent(new Event('wheel'));f.win.scrollY=260;await f.release('/api/model-assets');await until(()=>!f.root.html.includes('aria-busy="true"'));await tick();assert.equal(f.win.scrollY,260);
 });
 
 test('an incoming image supplies the remote model hero before cached metadata arrives',async t=>{
@@ -344,7 +406,7 @@ test('File details distinguish SHA-only readiness and quietly refresh the remain
  assert.match(f.root.html,/SHA-256 is ready/);assert.match(f.root.html,/after scanning and synchronization finish/);assert.match(f.root.html,/Compute remaining hashes/);assert.doesNotMatch(f.root.html,/Recheck hashes|Computing…/);
  assert.equal((f.root.html.match(/class="model-hash-row"/g)||[]).length,1);
  const before=f.calls.length;detailOverride.hashEnrichment={status:'running'};await f.timer(3000);
- assert.deepEqual(f.calls.slice(before).map(call=>call.path),['/api/models/model_0']);
+ assert.deepEqual(f.calls.slice(before).map(call=>call.path),['/api/model-assets/model_0']);
  assert.match(f.root.html,/Additional hashes are being computed in the background/);assert.match(f.root.html,RegExp('a'.repeat(64)));assert.doesNotMatch(f.root.html,/asset-progress-banner/);
  detailOverride.hashProfileVersion=2;detailOverride.hashEnrichment={status:'complete'};detailOverride.hashes=[{algorithm:'SHA256',digest:'a'.repeat(64),status:'ready'},{algorithm:'MD5',digest:'b'.repeat(32),status:'ready'}];
  await f.timer(3000);assert.match(f.root.html,/MD5/);assert.match(f.root.html,/Recheck hashes/);assert.doesNotMatch(f.root.html,/data-m-hash-enrichment|Compute remaining hashes/);assert.equal(f.timers.size,0);
@@ -399,8 +461,8 @@ test('removing one missing record refreshes list and folder counts while retaini
  const before=f.calls.length;f.root.click({mAction:'confirm-remove-record',value:'model_0'});
  await until(()=>!f.ui.hasDetail()&&f.root.html.includes('Local model 60'));
  const after=f.calls.slice(before),deletions=after.filter(call=>call.method==='DELETE');assert.deepEqual(deletions.map(({path,body})=>({path,body})),[{path:'/api/models/model_0/record',body:{}}]);
- assert.ok(after.some(call=>call.path==='/api/model-sources'),'Folder counts are refreshed after removal');
- const listing=after.findLast(call=>call.path==='/api/models');assert.ok(listing);assert.equal(listing.query.get('sort'),'name');assert.equal(listing.query.get('metadata'),'synced');
+ assert.ok(after.some(call=>call.path==='/api/model-assets/sources'),'Folder counts are refreshed after removal');
+ const listing=after.findLast(call=>call.path==='/api/model-assets');assert.ok(listing);assert.equal(listing.query.get('sort'),'name');assert.equal(listing.query.get('metadata'),'synced');
  assert.equal(f.source.modelCount,69);assert.doesNotMatch(f.root.html,/data-m-select="model_0"/);assert.match(f.root.html,/value="name" selected/);assert.match(f.root.html,/value="synced" selected/);assert.match(f.root.html,/60 \/ 69 models loaded/);
  assert.equal(f.details.at(-1).value,null);assert.equal(f.details.at(-1).options.replace,true,'The removed asset must not remain the current history entry');
 });
@@ -423,15 +485,15 @@ test('record removal is unavailable for readable, unverified, remote-only, and n
  const detailOverride={availability:'available'},f=await setup(t,{detailOverride});await f.ui.open('model_0',{history:false,navigate:false});assert.doesNotMatch(f.root.html,/data-m-action="request-remove-record"/);
  detailOverride.availability='unverified';await f.ui.open('model_1',{history:false,navigate:false});assert.doesNotMatch(f.root.html,/data-m-action="request-remove-record"/);
  await f.ui.openRemote(34,{history:false,navigate:false});assert.doesNotMatch(f.root.html,/data-m-action="request-remove-record"/);
- detailOverride.availability='missing';f.items[2].availability='missing';const path='/api/models/model_2';f.holds.add(path);const opening=f.ui.open('model_2',{history:false,navigate:false});await until(()=>f.pending.has(path));assert.doesNotMatch(f.root.html,/data-m-action="request-remove-record"/,'A cached list status alone does not permit record deletion');
+ detailOverride.availability='missing';f.items[2].availability='missing';const path='/api/model-assets/model_2';f.holds.add(path);const opening=f.ui.open('model_2',{history:false,navigate:false});await until(()=>f.pending.has(path));assert.doesNotMatch(f.root.html,/data-m-action="request-remove-record"/,'A cached list status alone does not permit record deletion');
  await f.release(path);await opening;assert.match(f.root.html,/data-m-action="request-remove-record" data-value="model_2"/);assert.ok(f.calls.every(call=>call.method==='GET'));
 });
 
 test('finishing an older deletion cannot close a different model opened while the deletion was pending',async t=>{
  const f=await setup(t,{itemOverride:{availability:'missing'}}),path='/api/models/model_0/record';await f.ui.open('model_0',{history:false,navigate:false});f.holds.add(path);
  f.root.click({mAction:'request-remove-record',value:'model_0'});f.root.click({mAction:'confirm-remove-record',value:'model_0'});await until(()=>f.pending.has(path));
- await f.ui.open('model_1',{history:false,navigate:false});assert.match(f.root.html,/data-asset-id="model_1"/);const before=f.calls.filter(call=>call.path==='/api/models').length;
- await f.release(path);await until(()=>f.items.length===69&&f.calls.filter(call=>call.path==='/api/models').length>before);await tick();await tick();
+ await f.ui.open('model_1',{history:false,navigate:false});assert.match(f.root.html,/data-asset-id="model_1"/);const before=f.calls.filter(call=>call.path==='/api/model-assets').length;
+ await f.release(path);await until(()=>f.items.length===69&&f.calls.filter(call=>call.path==='/api/model-assets').length>before);await tick();await tick();
  assert.equal(f.ui.hasDetail(),true);assert.match(f.root.html,/data-asset-id="model_1"/);assert.match(f.root.html,/image_model_1/);assert.doesNotMatch(f.root.html,/data-m-action="confirm-remove-record"/);assert.ok(f.details.every(entry=>entry.value!==null),'Completion cannot clear the newer detail route');
 });
 

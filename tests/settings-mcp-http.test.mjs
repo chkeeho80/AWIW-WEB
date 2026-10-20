@@ -53,7 +53,10 @@ test('summary sections share existing stores, preserve browser reads and never c
 
   const secret = 'fixture-private-api-key';
   const saved = (await f.http('civitai', { method: 'POST', body: { apiKey: secret, mediaEnabled: false } })).data;
-  assert.deepEqual(saved, { configured: true, source: 'local', mediaEnabled: false, lastCheck: null });
+  assert.deepEqual(saved, { configured: true, source: 'local', mediaEnabled: false, preferredDomain: 'civitai.com', lastCheck: null });
+  const preferred = (await f.http('civitai', { method: 'POST', body: { preferredDomain: 'civitai.red' } })).data;
+  assert.deepEqual(preferred, { ...saved, preferredDomain: 'civitai.red' });
+  assert.equal((await f.http()).data.civitai.preferredDomain, 'civitai.red');
   assert.equal(f.civitai.tokenProvider(), secret);
   const encrypted = f.db.prepare("SELECT value FROM settings WHERE key='apiKey'").get().value;
   assert.doesNotMatch(encrypted, /fixture-private-api-key/);

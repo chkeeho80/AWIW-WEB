@@ -445,7 +445,7 @@ function summary(run) {
     status: run.status, phase: run.phase || run.status, modelId: run.input.modelId,
     createdAt: run.createdAt, updatedAt: run.updatedAt, finishedAt: run.finishedAt,
     completedStages: run.completedStages, totalStages: run.totalStages,
-    candidateCount: run.candidates.length, error: run.error, route: '#composer/radio',
+    candidateCount: run.candidates.length, error: run.error, route: '#director/radio',
   };
 }
 

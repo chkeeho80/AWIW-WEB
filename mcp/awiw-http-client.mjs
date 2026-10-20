@@ -1,4 +1,10 @@
+import { normalizeCivitaiVisitDomain } from '../src/civitai-visit-links.js';
 const internalErrors = new WeakSet();
+// Public validation guidance is authored here, never copied from provider text.
+export const composerValidationHint = code => code === 'invalid_video_prompt' ? {
+  code,
+  message: 'Use a non-empty video prompt of at most 16,000 characters. Check the selected recipe supportsNegativePrompt: when false, omit negativePrompt or leave it empty. Read the current video catalog before correcting the request.',
+} : undefined;
 const fail = (statusCode, message) => { const error = Object.assign(new Error(message), { statusCode }); internalErrors.add(error); return error; };
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value)
   && !types.isProxy(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -73,7 +79,7 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
   if (base.port === '0' || typeof fetchImpl !== 'function' || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000
     || !Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1 || maxResponseBytes > 32_000_000) throw fail(400, 'Use supported HTTP client limits.');
   const controllers = new Set(), pending = new Set();
-  let closed = false, closePromise;
+  let closed = false, closePromise, civitaiVisitDomain = 'civitai.com';
   const run = async (request, options) => {
     if (closed) throw fail(503, 'The AWIW client is closed.');
     const requestFields = fields(request), optionFields = fields(options);
@@ -116,7 +122,30 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
       }).then(value => { if (controller.signal.aborted) discard(value?.body); return value; });
       response = await race(fetching);
       if (response.redirected || response.status >= 300 && response.status < 400) throw fail(502, 'AWIW redirects are not supported.');
-      if (!response.ok) throw fail(Number.isInteger(response.status) && response.status >= 400 && response.status <= 599 ? response.status : 502, 'The AWIW API request failed.');
+      if (!response.ok) {
+        const error = fail(Number.isInteger(response.status) && response.status >= 400 && response.status <= 599 ? response.status : 502, 'The AWIW API request failed.');
+        // A bounded, local Composer validation code can guide correction. Other
+        // endpoints/statuses and all raw messages remain opaque, as before.
+        if (response.status === 400 && method === 'POST' && path === '/api/mcp-composers/video/generate'
+          && /^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')
+          && response.body?.getReader && Number(response.headers.get('content-length') ?? 0) <= 8192) {
+          try {
+            reader = response.body.getReader();
+            const chunks = []; let bytes = 0;
+            for (;;) {
+              const item = await race(reader.read()); if (item.done) break;
+              if (!(item.value instanceof Uint8Array) || (bytes += item.value.byteLength) > 8192) break;
+              chunks.push(item.value);
+            }
+            if (bytes <= 8192) {
+              const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, bytes)));
+              const hint = composerValidationHint(value?.error?.code);
+              if (hint) error.validation = hint;
+            }
+          } catch { /* Malformed or untrusted errors keep the generic status. */ }
+        }
+        throw error;
+      }
       if (!/^application\/(?:[a-z\d.+-]+\+)?json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')) throw fail(502, 'The AWIW API did not return JSON.');
       const length = response.headers.get('content-length');
       if (length !== null && (!/^\d+$/.test(length) || Number(length) > maxResponseBytes)) throw fail(502, 'The AWIW JSON response exceeds the byte limit.');
@@ -128,7 +157,13 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
         if (!(item.value instanceof Uint8Array) || (bytes += item.value.byteLength) > maxResponseBytes) throw fail(502, 'The AWIW JSON response exceeds the byte limit.');
         chunks.push(item.value);
       }
-      try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, bytes))); }
+      try {
+        const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, bytes)));
+        // Keep response bodies canonical until each tool has validated and
+        // projected them. The safe header is a final presentation preference.
+        civitaiVisitDomain = normalizeCivitaiVisitDomain(response.headers.get('x-awiw-civitai-visit-domain'));
+        return value;
+      }
       catch { throw fail(502, 'The AWIW API returned invalid JSON.'); }
     } catch (error) {
       if (controller.signal.aborted) throw controller.signal.reason;
@@ -142,6 +177,7 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
     }
   };
   return Object.freeze({
+    getCivitaiVisitDomain: () => civitaiVisitDomain,
     request(request, options = {}) {
       const call = run(request, options); pending.add(call);
       call.finally(() => pending.delete(call)).catch(() => {}); return call;

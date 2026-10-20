@@ -16,7 +16,7 @@ const nonemptyPatch = shape => z.strictObject(shape).refine(value => Object.valu
 const scalar = value => value === null || ['string', 'boolean'].includes(typeof value) || typeof value === 'number' && Number.isFinite(value);
 const pick = (value, keys, limit = 100) => Object.fromEntries(keys.filter(key => scalar(value?.[key]))
   .map(key => [key, typeof value[key] === 'string' ? value[key].slice(0, limit) : value[key]]));
-const connection = value => ({ ...pick(value, ['configured', 'source', 'mediaEnabled']),
+const connection = value => ({ ...pick(value, ['configured', 'source', 'mediaEnabled', 'preferredDomain']),
   lastCheck: value?.lastCheck ? pick(value.lastCheck, ['at', 'status', 'keyPresent']) : null });
 const selectedRules = (value, keys) => Object.fromEntries(keys.filter(key => typeof value?.[key] === 'string')
   .map(key => [key, value[key].slice(0, 4096)]));
@@ -49,8 +49,8 @@ export function createSettingsTools(http, { allowSettingsWrite = false } = {}) {
   ];
   if (allowSettingsWrite === true) tools.push(
     tool('settings_civitai_update', 'Update Civitai connection settings',
-      'Save supplied computer-wide Civitai preferences using the existing encrypted credential store. Omitted fields stay unchanged. apiKey is write-only: empty text removes only the locally saved key; an environment key still takes precedence. Input credentials can be visible in the MCP client conversation, so use the app Settings screen when they should stay outside that context. Does not test connectivity. Reads and receipts never return the key. After a lost reply or saved-but-refresh-failed response, read settings_read before repeating.',
-      nonemptyPatch({ apiKey: z.string().max(4096).refine(value => !/[\r\n]/.test(value), 'Use a single-line API key.').optional(), mediaEnabled: z.boolean().optional() }),
+      'Save supplied computer-wide Civitai preferences using the existing encrypted credential store. preferredDomain selects civitai.com or civitai.red for user-facing website links, including chat results; it does not change API, media or download routes. Omitted fields stay unchanged. apiKey is write-only: empty text removes only the locally saved key; an environment key still takes precedence. Input credentials can be visible in the MCP client conversation, so use the app Settings screen when they should stay outside that context. Does not test connectivity. Reads and receipts never return the key. After a lost reply or saved-but-refresh-failed response, read settings_read before repeating.',
+      nonemptyPatch({ apiKey: z.string().max(4096).refine(value => !/[\r\n]/.test(value), 'Use a single-line API key.').optional(), mediaEnabled: z.boolean().optional(), preferredDomain: z.enum(['civitai.com', 'civitai.red']).optional() }),
       'civitai', connection, { ...saveHints, destructiveHint: true, idempotentHint: false }),
     tool('settings_downloads_update', 'Update download settings',
       'Save supplied computer-wide download preferences. Omission preserves that section; supplied downloadRouting REPLACES the routing map and supplied downloadTransfer REPLACES the transfer policy with omitted inner fields reset to defaults (auto, 2048 MiB, blank aria2Path, 4 connections). Read settings_downloads_read and preserve wanted rules first. engine supports auto, builtin or aria2; explicit aria2 fails at download time if unavailable. aria2Path is blank for automatic executable discovery or an absolute executable path. An empty defaultPath uses the app fallback. Folder paths use owner validation including absolute paths and junction/traversal checks. Does not create folders, install software, move files, register sources or begin downloads. Legacy downloadSourceId is not accepted because explicit routing supersedes it. After an uncertain response read settings_downloads_read before repeating.',

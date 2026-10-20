@@ -1,0 +1,261 @@
+{
+  "source": "Actual failed Qwen8B native story; tests below are contract controls, not a regenerated film or successful native critique.",
+  "project": {
+    "idea": "",
+    "script": "",
+    "style": "",
+    "targetSeconds": 12,
+    "language": "English",
+    "references": [
+      {
+        "id": "e4857dc5-8c19-4aa7-ba9c-87325216a48a",
+        "sourceId": "edit_065a301f-f00e-4484-9d6a-5a7837bcbf1a",
+        "label": "2026-07-27-175922_civitai_paraonly.jpg",
+        "role": "auto",
+        "description": ""
+      }
+    ],
+    "referenceAnalysis": [
+      {
+        "referenceId": "e4857dc5-8c19-4aa7-ba9c-87325216a48a",
+        "sourceId": "edit_065a301f-f00e-4484-9d6a-5a7837bcbf1a",
+        "sha256": "4769af8d3d2acf87350277560385211c2c2d27ad9c59d58483f9265b8902cca0",
+        "width": 2730,
+        "height": 4096,
+        "description": "A full-body portrait of a young man standing indoors. He has short, styled brown hair and is wearing a dark navy or black suit, consisting of a tailored jacket and matching trousers, paired with a light tan or cream-colored vest and a white collared shirt. He is standing upright, facing the viewer directly, with his hands positioned at his sides. The environment is richly decorated, featuring deep blue curtains on the left, a detailed wooden side table holding a gold object on the left, and a light yellow or gold patterned wall in the background. On the right side of the image, there is a small, round white-clothed table with a blue and white patterned base. The lighting appears warm, highlighting the subject. The overall visual style is polished and formal.",
+        "subjects": [
+          "A young man with short, styled brown hair, wearing a dark navy or black suit with a light tan or cream vest and a white shirt."
+        ],
+        "setting": "An opulent, interior room with blue drapery, patterned walls in shades of yellow/gold, a dark wooden furniture piece on the left, and a small white-clothed table on the right.",
+        "style": "Formal portraiture, high detail, rich color palette.",
+        "uncertainties": [
+          "The exact material of the suit and the background wall pattern."
+        ],
+        "model": {
+          "id": "gemma4-e4b",
+          "name": "Gemma 4 E4B · Q4_0",
+          "provider": "managed"
+        },
+        "analyzedAt": "2026-10-08T08:16:19.658Z"
+      }
+    ]
+  },
+  "draft": {
+    "id": "story_5b95625e-369f-4bf8-9f55-a303eaaf250f",
+    "status": "draft",
+    "mode": "references",
+    "title": "The Gold Object's Place",
+    "synopsis": "A young man repositions a gold object from a dark wooden table to a patterned white-clothed table in an opulent room.",
+    "bible": "The story centers on a single physical task: moving a gold object between two tables in a formal setting. The young man's action completes the task, aligning the object with the blue-and-white pattern on the right table.",
+    "script": "The young man walks to the left side table, picks up the gold object, then places it on the right table's blue-and-white base. He steps back, confirming the object's new position.",
+    "endingPrompt": "The gold object rests on the white-clothed table, aligned with the blue-and-white pattern.",
+    "characters": [
+      {
+        "id": "e4857dc5-8c19-4aa7-ba9c-87325216a48a",
+        "name": "Young Man",
+        "appearance": "Short, styled brown hair; dark navy/black suit with light tan/cream vest and white shirt",
+        "imagePrompt": "Full-body portrait of a young man in a dark suit, formal posture, warm lighting",
+        "referenceIds": [
+          "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+        ]
+      }
+    ],
+    "locations": [
+      {
+        "id": "left_table",
+        "name": "Left Side Table",
+        "description": "Dark wooden furniture with a gold object on it",
+        "imagePrompt": "Dark wooden side table stands left, center height, its surface bearing a gold object. A white-clothed table occupies the right side, center height, covering a blue-and-white base. The blue-and-white base is positioned lower, patterned beneath the white cloth.",
+        "referenceIds": []
+      }
+    ],
+    "beats": [
+      {
+        "id": "beat1",
+        "title": "Approach the Left Table",
+        "description": "The young man walks toward the dark wooden table where the gold object rests.",
+        "cause": "The gold object is on the left side table",
+        "result": "The young man is positioned near the left side table",
+        "weight": 3,
+        "characterIds": [
+          "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+        ],
+        "locationId": "left_table",
+        "referenceIds": [],
+        "groupId": "world_ce9535e6029a4d58"
+      },
+      {
+        "id": "beat2",
+        "title": "Pick Up the Gold Object",
+        "description": "He extends his hand to grasp the gold object on the table.",
+        "cause": "The gold object is on the left side table",
+        "result": "The young man holds the gold object in his hand",
+        "weight": 3,
+        "characterIds": [
+          "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+        ],
+        "locationId": "left_table",
+        "referenceIds": [],
+        "groupId": "world_ce9535e6029a4d58"
+      },
+      {
+        "id": "beat3",
+        "title": "Place the Gold Object on the Right Table",
+        "description": "He walks to the white-clothed table and sets the gold object on its blue-and-white base.",
+        "cause": "The gold object needs to be on the white-clothed table",
+        "result": "The gold object is on the white-clothed table",
+        "weight": 3,
+        "characterIds": [
+          "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+        ],
+        "locationId": "left_table",
+        "referenceIds": [],
+        "groupId": "world_ce9535e6029a4d58"
+      }
+    ],
+    "continuity": {
+      "version": 1,
+      "objective": "Reposition the gold object on the side table to the white-clothed table",
+      "groups": [
+        {
+          "id": "world_ce9535e6029a4d58",
+          "locationId": "left_table",
+          "layout": "Dark wooden side table: left side, center height. Dark wood with gold object resting on it White clothed table: right side, center height. White cloth covering blue-and-white base Blue-and-white base: right side, lower height. Patterned base beneath white cloth",
+          "axis": "Dark wooden side table to White clothed table.",
+          "cameraSide": "far side of dark_wooden_table-to-white_clothed_table axis.",
+          "props": [
+            {
+              "id": "gold_object",
+              "description": "gold object",
+              "initialState": {
+                "exists": true,
+                "location": "left_table",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            },
+            {
+              "id": "dark_wooden_table",
+              "description": "dark wooden table",
+              "initialState": {
+                "exists": true,
+                "location": "left_table",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            },
+            {
+              "id": "white_clothed_table",
+              "description": "white-clothed table",
+              "initialState": {
+                "exists": true,
+                "location": "left_table",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            },
+            {
+              "id": "blue_and_white_base",
+              "description": "blue-and-white base",
+              "initialState": {
+                "exists": true,
+                "location": "left_table",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "fingerprint": "7eb309dcaaedec4ad4bbae1019acfdb7dc44ae6281d40f826be2cf4c23207e47",
+    "createdAt": "2026-10-08T08:59:23.626Z",
+    "updatedAt": "2026-10-08T08:59:38.892Z",
+    "inputFingerprint": "8edf6dfa4e426403a5bdf6c91d783784f40aae0dd241944506c05c7353edce2c"
+  },
+  "checks": [
+    {
+      "criterion": "ending_agreement",
+      "passed": true,
+      "evidence": "beat3.locationId: white-clothed table; beat3.result: gold object on white-clothed table aligned with blue-and-white pattern",
+      "correction": ""
+    },
+    {
+      "criterion": "visible_causality",
+      "passed": false,
+      "evidence": "beat3 locationId incorrectly remains 'left_table' after gold object is placed on white-clothed table",
+      "correction": "Update beat3 locationId to 'right_table' and verify result aligns with blue-and-white pattern"
+    },
+    {
+      "criterion": "spatial_geometry",
+      "passed": false,
+      "evidence": "gold_object location conflicts with blue_and_white_base location",
+      "correction": "Move blue_and_white_base to right_table to align with white_clothed_table description"
+    },
+    {
+      "criterion": "prop_coverage",
+      "passed": false,
+      "evidence": "gold_object ownerId is empty after pickup but beat3 shows locationId left_table",
+      "correction": "Set gold_object ownerId to Young Man's ID in beat2 after pickup"
+    },
+    {
+      "criterion": "cast_prop_separation",
+      "passed": false,
+      "evidence": "gold_object.id matches Young Man's ID e4857dc5-8c19-4aa7-ba9c-87325216a48a",
+      "correction": "Assign gold_object to a distinct non-cast ID or rename it to an inanimate descriptor like 'gold ornament'"
+    },
+    {
+      "criterion": "reference_grounding",
+      "passed": true,
+      "evidence": "characters.e4857dc5-8c19-4aa7-ba9c-87325216a48a: Young Man's appearance matches observed description with correct referenceId",
+      "correction": ""
+    },
+    {
+      "criterion": "material_feasibility",
+      "passed": true,
+      "evidence": "target.entity.appearance specifies dark navy/black suit with light tan/cream vest; feasible for formal portrait",
+      "correction": ""
+    },
+    {
+      "criterion": "reference_grounding",
+      "passed": true,
+      "evidence": "appearance.darkSuit e4857dc5-8c19-4aa7-ba9c-87325216a48a matches observed dark navy/black suit with light tan/cream vest",
+      "correction": ""
+    },
+    {
+      "criterion": "material_feasibility",
+      "passed": true,
+      "evidence": "target.entity.description mentions dark wooden furniture with gold object; material is feasible for a table.",
+      "correction": ""
+    },
+    {
+      "criterion": "reference_grounding",
+      "passed": false,
+      "evidence": "left_table.referenceIds missing required links to source observations or imagePrompt entities",
+      "correction": "Populate left_table.referenceIds with valid IDs from supplied source observations matching the dark wooden table description and imagePrompt"
+    },
+    {
+      "criterion": "material_feasibility",
+      "passed": true,
+      "evidence": "white_clothed_table: visible blue-and-white base accessible under white cloth for gold object placement",
+      "correction": ""
+    }
+  ],
+  "spatialReview": {
+    "attempt": 1,
+    "storyFingerprint": "62195de1cc20a7ed7dbba6f2d27fd15e4a6af46165e1b63df49afb6502b89e72",
+    "modelId": "qwen3-8b",
+    "deferredReferenceIds": [],
+    "passed": true,
+    "roles": [
+      {
+        "locationId": "left_table",
+        "role": "physical-set",
+        "physicalSetId": "left_table",
+        "evidence": "The left_table is explicitly declared as a physical set in the locations array. The young man interacts with the gold object on this table (beat1, beat2), and the narrative describes it as a distinct interior space with specific furniture (",
+        "correction": ""
+      }
+    ],
+    "issues": []
+  }
+}

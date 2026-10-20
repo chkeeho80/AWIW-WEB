@@ -9,6 +9,7 @@ const timestamp='2026-10-01T12:00:00.000Z';
 const article={id:1,source:'announcement',title:'Saved official update',author:'Civitai',publishedAt:timestamp,updatedAt:timestamp,tags:['news'],type:'article',bodyFetchedAt:timestamp,bodyUpdatedAt:timestamp,bodyCached:true,bodyStale:false,pagePath:'/articles/1'};
 async function fixture(t,{positiveGeometry=false,savedTimelineWidth}={}){
   const dom=new JSDOM('<main id="host"></main>',{url:'http://127.0.0.1:4173/#civitai/updates',pretendToBeVisual:true});
+  Object.defineProperty(dom.window,'innerWidth',{configurable:true,writable:true,value:1800});
   const keys=['document','window','localStorage','AbortController','CustomEvent','fetch'];
   const previous=new Map(keys.map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
   for(const key of keys.slice(0,5))Object.defineProperty(globalThis,key,{configurable:true,value:dom.window[key]});
@@ -79,8 +80,26 @@ test('collapse, focus reading and back retain saved body nodes and scroll positi
   assert.equal(timeline.toggle.getAttribute('aria-expanded'),'false','Leaving reading focus retains collapsed timeline state.');
   f.host.querySelector('[data-cu-action=close-detail]').click();
   assert.equal(f.host.querySelector('.cu-reader').hidden,true);
-  assert.equal(timeline.toggle.getAttribute('aria-expanded'),'true','Returning to the timeline reveals the saved list.');
+  assert.equal(timeline.panel.querySelector('.civitai-region-main').hidden,false,'Returning to the timeline reveals the saved list.');
+  assert.equal(timeline.panel.querySelector('.civitai-region-rail [data-civitai-region-toggle]').getAttribute('aria-expanded'),'true');
+  assert.equal(timeline.panel.querySelector('.panel-header-toggle'),null,'The full-width timeline has no collapse control because its restore rail is hidden.');
   assert.equal(f.calls.length,before);
+});
+
+test('timeline custom header collapse and focus survive article refresh while the full-width timeline remains visible',async t=>{
+  const f=await fixture(t);
+  const panel=f.host.querySelector('[data-civitai-region-key="updates-list"]');
+  assert.equal(panel.querySelector('.panel-header-toggle'),null); assert.equal(panel.querySelector('.civitai-region-heading'),null);
+  f.host.querySelector('[data-cu-action=select]').click();await settle();
+  const header=panel.querySelector('.cu-list-heading .panel-header-toggle'),list=panel.querySelector('[data-cu-scroll=list]'),reader=f.host.querySelector('[data-cu-scroll=reader]');
+  assert.equal(panel.querySelectorAll('.panel-header-toggle').length,1); assert.equal(panel.querySelectorAll('[role=separator]').length,1);
+  list.scrollTop=143;reader.scrollTop=219;header.focus();setLocale('ko');
+  f.host.querySelector('[data-cu-action=refresh-detail]').click();await settle();
+  const nextHeader=panel.querySelector('.panel-header-toggle');
+  assert.notEqual(nextHeader,header,'The changed heading was repainted.');assert.equal(document.activeElement,nextHeader);assert.equal(panel.querySelector('[data-cu-scroll=list]').scrollTop,143);assert.equal(f.host.querySelector('[data-cu-scroll=reader]').scrollTop,219);
+  nextHeader.click(); const restore=panel.querySelector('.civitai-region-rail [data-civitai-region-toggle]');
+  assert.equal(document.activeElement,restore);assert.equal(restore.hidden,false);assert.equal(panel.querySelector('[role=separator]').hidden,true);
+  restore.click();assert.equal(document.activeElement,nextHeader);assert.equal(panel.querySelector('[data-cu-scroll=list]').scrollTop,143);
 });
 
 test('feed details stay inside sources and mounting elsewhere detaches old region controls',async t=>{
@@ -95,6 +114,27 @@ test('feed details stay inside sources and mounting elsewhere detaches old regio
   assert.equal(sources.layout.style.getPropertyValue('--civitai-region-size'),'');
   f.ui.unmount();
   assert.equal(document.body.classList.contains('civitai-workbench-page'),false);
+});
+
+test('compact article reading does not replace the source width or reader position',async t=>{
+  const f=await fixture(t),sources=f.geometry('updates-sources',224),search=f.host.querySelector('.cu-filters input');
+  f.host.querySelector('[data-cu-action=select]').click();await settle();
+  const reader=f.host.querySelector('[data-cu-scroll=reader]');reader.scrollTop=223;
+  sources.resize.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+  const stored=localStorage.getItem('awiw.civitai-region.updates-sources.--civitai-region-size');
+  assert.equal(stored,'240');
+  f.dom.window.innerWidth=900;sources.panel.getBoundingClientRect=()=>({width:0});
+  f.dom.window.dispatchEvent(new f.dom.window.Event('resize'));
+  sources.resize.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+  assert.equal(sources.resize.getAttribute('aria-disabled'),'true');
+  assert.equal(sources.layout.style.getPropertyValue('--civitai-region-size'),'240px');
+  assert.equal(localStorage.getItem('awiw.civitai-region.updates-sources.--civitai-region-size'),stored);
+  f.dom.window.innerWidth=1800;sources.panel.getBoundingClientRect=()=>({width:240});
+  f.dom.window.dispatchEvent(new f.dom.window.Event('resize'));
+  assert.equal(sources.resize.getAttribute('aria-disabled'),'false');
+  assert.equal(sources.layout.style.getPropertyValue('--civitai-region-size'),'240px');
+  assert.equal(f.host.querySelector('.cu-filters input'),search);
+  assert.equal(f.host.querySelector('[data-cu-scroll=reader]'),reader);assert.equal(reader.scrollTop,223);
 });
 
 for(const savedTimelineWidth of [undefined,352])test(`full-width timeline retains ${savedTimelineWidth?'saved':'default'} reader pane width across close and reopen`,async t=>{

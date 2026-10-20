@@ -17,7 +17,7 @@ class Element {
       const log=new Element();log.dataset.cmLog=key;this.logs.push(log);
     }
     if(value.includes('<dialog'))this.parts.set('dialog',new Element());
-    for(const attr of ['data-cm-operation','data-cm-readiness','data-cm-install-destination','data-cm-install-name'])if(value.includes(attr))this.parts.set('['+attr+']',new Element());
+    for(const attr of ['data-cm-operation','data-cm-readiness','data-cm-review-jobs','data-cm-install-destination','data-cm-install-name'])if(value.includes(attr))this.parts.set('['+attr+']',new Element());
     if(value.includes('cm-jobs-host'))this.parts.set('.cm-jobs-host',new Element());
     for(const match of value.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)){
       if(match[1].includes('data-cm-install-submit')){const button=new Element();button.disabled=/\sdisabled(?:\s|$)/.test(match[1]);this.parts.set('[data-cm-install-submit]',button);}
@@ -41,6 +41,7 @@ class Element {
 }
 const running=()=>({runtime:{state:'running',owned:true,pid:10},blocker:{kind:'runtime',code:'runtime_running',message:'Stop ComfyUI before applying.'},canReview:true,canApply:false});
 const stopped=()=>({runtime:{state:'stopped',owned:false,pid:null},blocker:null,canReview:true,canApply:true});
+const stoppable=()=>({...running(),canStopForUpdate:true});
 const node=(id,extra={})=>({id,name:id,path:'/fixture/'+id,head:'a'.repeat(40),git:true,disabled:false,sourceKind:'git',dependencies:[],capabilities:{canUpdate:true,canDisable:true,canRemove:true},...extra});
 const row=(id,availability='available',extra={})=>({id,name:id,installed:'abc123',latest:'def456',availability,state:availability,canReview:availability==='available',reasonCode:availability==='available'?'update_available':'up_to_date',...extra});
 const inventory=()=>({root:'/fixture',core:{version:'0.1.0',head:'a'.repeat(40)},nodes:[node('Node A'),node('Node B'),node('Current node'),node('Local node')],jobs:[],check:{checkedAt:'2026-09-24T00:00:00Z',rows:[row('core','available',{installed:'0.1.0',latest:'0.2.0',state:'excluded',canReview:false,reasonCode:'local_changes',trackedChanges:[' M main.py'],untrackedChanges:['?? personal.bat']}),row('Current node','current'),row('Node B'),row('Local node','unknown',{state:'excluded',canReview:false,reasonCode:'not_git'}),row('Node A')]}});
@@ -83,6 +84,40 @@ test('Updates groups actionable nodes first, explains an excluded core update, a
   assert.match(html,/<details class="cm-update-group"[^>]*><summary>Up to date or newer \(1\)/);
   assert.match(html,/<details class="cm-update-advanced"[^>]*><summary>Advanced update options/);
   assert.equal(f.host.querySelectorAll('[data-cm-target]').length,2);
+});
+
+test('available Core updates explain distinct Git failures in both locales without enabling an unsafe review', async t => {
+  const f = fixture(t); await settle();
+  for (const [reasonCode, en, ko] of [
+    ['git_metadata_invalid', 'Git checkout metadata is incomplete', 'Git 체크아웃 정보가 불완전'],
+    ['git_unavailable', 'Git could not be found', 'Git 실행 파일을 찾지 못했어요'],
+    ['git_inspection_failed', 'could not inspect this Git checkout', 'Git 체크아웃을 확인하지 못했어요'],
+  ]) {
+    f.data.check.rows = [row('core', 'available', { state: 'excluded', canReview: false, reasonCode,
+      gitInspection: { state: 'failed', operation: 'metadata', detail: 'The Git refs directory is missing. <unsafe>' } })];
+    setLocale('en'); f.host.click('refresh'); await settle();
+    assert.match(f.host.innerHTML, new RegExp(en)); assert.match(f.host.innerHTML, /refs directory is missing\. &lt;unsafe&gt;/);
+    assert.equal(f.host.querySelector('[data-cm="core-update"]').disabled, true);
+    setLocale('ko'); f.host.click('refresh'); await settle(); assert.match(f.host.innerHTML, new RegExp(ko));
+    assert.equal(f.host.querySelector('[data-cm="core-update"]').disabled, true);
+  }
+  assert.ok(!f.calls.some(call => call.path.endsWith('/review') || call.path.endsWith('/apply')));
+});
+
+test('local blockers display a separate remote check failure without confusing the review state', async t => {
+  const f = fixture(t); await settle();
+  f.data.check.rows = [row('core', 'unknown', { state: 'excluded', canReview: false, reasonCode: 'git_metadata_invalid',
+    gitInspection: { state: 'invalid', operation: 'metadata', detail: 'The refs directory is missing.' },
+    remoteCheck: { status: 'failed', reasonCode: 'check_failed', message: 'Remote lookup denied. <unsafe>' } })];
+  f.host.click('refresh'); await settle();
+  assert.match(f.host.innerHTML, /metadata is incomplete/); assert.match(f.host.innerHTML, /remote update check also failed/);
+  assert.match(f.host.innerHTML, /Remote lookup denied\. &lt;unsafe&gt;/); assert.equal(f.host.querySelector('[data-cm="core-update"]').disabled, true);
+  setLocale('ko'); f.host.click('refresh'); await settle(); assert.match(f.host.innerHTML, /원격 업데이트 확인도 실패했어요/);
+  f.data.check.rows[0] = { ...f.data.check.rows[0], state: 'failed', reasonCode: 'check_failed',
+    gitInspection: { state: 'verified' }, message: 'Remote lookup denied.' };
+  f.host.click('refresh'); await settle();
+  assert.match(f.host.innerHTML, /업데이트 확인을 완료하지 못했어요/); assert.match(f.host.innerHTML, /Remote lookup denied/);
+  assert.doesNotMatch(f.host.innerHTML, /Git 체크아웃 정보가 불완전/);
 });
 
 test('node update and review labels show real versions with secondary short revisions, including same-version changes',async t=>{
@@ -165,6 +200,46 @@ test('stopped Comfy with only additional local files can review and apply withou
   assert.doesNotMatch(f.host.innerHTML,/comfyManager\./);
 });
 
+test('an idle owned Comfy session offers one server-guarded stop-and-update action and clearly stays stopped afterwards',async t=>{
+  const f=fixture(t);await settle();f.operation=stoppable();f.host.click('refresh');await settle();f.host.click('select-updates');f.host.click('batch-update');await settle();
+  const apply=f.host.querySelector('[data-cm="apply"]');assert.equal(apply.disabled,false);assert.equal(apply.textContent,'Stop ComfyUI & update');
+  assert.match(f.host.innerHTML,/ComfyUI stays stopped afterwards/);assert.match(f.host.innerHTML,/start it in Launcher when needed/);
+  f.applyJob={id:'stop-update',kind:'nodes-update',name:'Selected updates',status:'running',stage:'stopping-runtime',startedAt:new Date().toISOString(),output:'Stopping the owned ComfyUI session'};
+  f.host.click('apply');await settle();
+  assert.deepEqual(f.calls.find(call=>call.path.endsWith('/apply')).body,{planId:'plan-1',stopRuntime:true});
+  assert.equal(f.calls.filter(call=>call.path.endsWith('/apply')).length,1);assert.equal(f.calls.some(call=>/\/runtime\/(stop|start|restart)/.test(call.path)),false,'the UI delegates the atomic guarded operation, never stops or restarts ComfyUI itself');
+  assert.match(f.host.innerHTML,/Stopping ComfyUI before the update/);assert.match(f.host.innerHTML,/<progress/);
+});
+
+test('fresh readiness changes the same review action between stop-and-update, generation blocked and normal Apply',async t=>{
+  const f=fixture(t);await settle();f.host.click('select-updates');f.host.click('batch-update');await settle();const dialog=f.host.querySelector('dialog');
+  assert.equal(f.host.querySelector('[data-cm="apply"]').disabled,true);
+  f.operation=stoppable();await f.timers[0]();assert.equal(f.host.querySelector('dialog'),dialog);assert.equal(f.host.querySelector('[data-cm="apply"]').textContent,'Stop ComfyUI & update');assert.equal(f.host.querySelector('[data-cm="apply"]').disabled,false);
+  setLocale('ko');f.operation={...running(),canStopForUpdate:false,blocker:{kind:'runtime',code:'generation_busy',message:'Generation is busy.'}};await f.timers[0]();
+  assert.equal(f.host.querySelector('dialog'),dialog);assert.equal(f.host.querySelector('[data-cm="apply"]').disabled,true);assert.match(f.host.querySelector('[data-cm-readiness]').innerHTML,/생성이 진행·대기 중이거나 준비 중/);
+  f.host.click('apply',{force:true});await settle();assert.equal(f.calls.some(call=>call.path.endsWith('/apply')),false);
+  f.operation=stoppable();await f.timers[0]();assert.equal(f.host.querySelector('[data-cm="apply"]').textContent,'ComfyUI 중지 후 업데이트');assert.equal(f.host.querySelector('[data-cm="apply"]').disabled,false);
+  f.operation=stopped();await f.timers[0]();assert.equal(f.host.querySelector('[data-cm="apply"]').textContent,'검토한 변경 적용');assert.equal(f.host.querySelector('[data-cm="apply"]').disabled,false);assert.match(f.host.querySelector('[data-cm-readiness]').innerHTML,/검토한 변경을 적용할 수 있는 상태/);
+});
+
+test('an externally running Comfy never receives a stop-and-update control',async t=>{
+  const f=fixture(t);await settle();f.operation={...running(),runtime:{state:'running',owned:false,pid:null},canStopForUpdate:false};f.host.click('refresh');await settle();f.host.click('select-updates');f.host.click('batch-update');await settle();
+  assert.equal(f.host.querySelector('[data-cm="apply"]').disabled,true);assert.equal(f.host.querySelector('[data-cm="apply"]').textContent,'Apply reviewed changes');assert.match(f.host.innerHTML,/ComfyUI is running outside AWIW/);
+  f.host.click('apply',{force:true});await settle();assert.equal(f.calls.some(call=>call.path.endsWith('/apply')||/\/runtime\/(stop|start|restart)/.test(call.path)),false);
+});
+
+test('stop-for-update admission never enables an unrelated package action',async t=>{
+  const f=fixture(t,{leaf:'custom-nodes'});await settle();f.operation=stoppable();f.host.click('refresh');await settle();f.host.click('disable');await settle();
+  assert.equal(f.calls.find(call=>call.path.endsWith('/review')).body.kind,'node-disable');assert.equal(f.host.querySelector('[data-cm="apply"]').disabled,true);assert.equal(f.host.querySelector('[data-cm="apply"]').textContent,'Apply reviewed changes');
+  f.host.click('apply',{force:true});await settle();assert.equal(f.calls.some(call=>call.path.endsWith('/apply')),false);
+});
+
+test('a server refusal after stop-and-update leaves the reviewed plan visible without any client-side stop or retry',async t=>{
+  const f=fixture(t);await settle();f.operation=stoppable();f.host.click('refresh');await settle();f.host.click('select-updates');f.host.click('batch-update');await settle();
+  f.respond.apply=async()=>{throw new Error('A generation started before the update could be admitted.');};f.host.click('apply');await settle();
+  assert.ok(f.host.querySelector('dialog'));assert.match(f.host.innerHTML,/A generation started before the update could be admitted/);assert.equal(f.calls.filter(call=>call.path.endsWith('/apply')).length,1);assert.equal(f.calls.some(call=>/\/runtime\/(stop|start|restart)/.test(call.path)),false);
+});
+
 test('selection updates preserve checkbox focus and never include blocked or current nodes',async t=>{
   const f=fixture(t);await settle();const checkbox=f.host.checkboxes[0],writes=f.host.writes;document.activeElement=checkbox;
   checkbox.checked=true;f.host.fire('change',checkbox);
@@ -201,6 +276,72 @@ test('inventory and status polling request compact completed records without cha
   assert.ok(f.calls.some(call=>call.path==='/environments/fixture/jobs?includeCompletedOutput=0'));
   f.host.click('select-updates');f.host.click('batch-update');await settle();
   assert.ok(f.calls.some(call=>call.path==='/environments/fixture/review'));
+});
+
+test('Apply exposes its admitted job immediately and defers inventory until the live update finishes',async t=>{
+  const f=fixture(t);await settle();f.operation=stopped();f.host.click('refresh');await settle();
+  f.host.click('select-updates');f.host.click('batch-update');await settle();
+  f.applyJob={id:'live-update',kind:'nodes-update',name:'Selected node updates',status:'running',stage:'backing-up-environment',startedAt:new Date(Date.now()-65400).toISOString(),output:'Copying recovery files'};
+  f.operation={...stopped(),canApply:false,canReview:false,blocker:{kind:'management'}};
+  const inventories=()=>f.calls.filter(call=>call.path.includes('/management?')).length,before=inventories();
+  f.host.click('apply');await settle();
+  assert.equal(inventories(),before,'job admission must not start a slow full inventory');
+  assert.match(f.host.innerHTML,/Creating a Python recovery copy/);assert.match(f.host.innerHTML,/Elapsed 1:0[56]/);
+  assert.match(f.host.innerHTML,/<progress aria-label="Update in progress"><\/progress>/);assert.doesNotMatch(f.host.innerHTML,/<progress[^>]*\bvalue=/);
+  assert.ok(f.host.innerHTML.indexOf('cm-current-operation')<f.host.innerHTML.indexOf('cm-updates-content'),'live progress precedes the inventory');
+  assert.match(f.host.innerHTML,/<details class="cm-job-log"[^>]* open>/);assert.match(f.host.innerHTML,/Copying recovery files/);
+  f.data.jobs[0].stage='updating-2-of-4';f.data.jobs[0].output+='\npip install selected dependencies';await f.timers[0]();
+  assert.equal(inventories(),before);assert.match(f.host.querySelector('.cm-jobs-host').cmJobsMarkup,/Updating package 2 of 4/);assert.match(f.host.querySelector('.cm-jobs-host').cmJobsMarkup,/pip install selected dependencies/);
+  f.data.jobs[0].status='complete';f.operation=stopped();await f.timers[0]();await settle();
+  assert.equal(inventories(),before+1);assert.match(f.host.innerHTML,/Operation result/);assert.doesNotMatch(f.host.innerHTML,/<progress|cm-job-log/);
+  assert.equal(f.calls.filter(call=>call.path.endsWith('/apply')).length,1);
+});
+
+test('a pending Apply keeps the review dialog while live jobs and command output continue polling inside it',async t=>{
+  const f=fixture(t);await settle();f.operation=stopped();f.host.click('refresh');await settle();f.host.click('select-updates');f.host.click('batch-update');await settle();
+  const pending=deferred();f.respond.apply=()=>pending.promise;f.host.click('apply');await settle();
+  const dialog=f.host.querySelector('dialog');assert.equal(dialog.open,true);assert.match(f.host.innerHTML,/Starting the reviewed operation/);
+  f.data.jobs=[{id:'pending-admission',kind:'nodes-update',name:'Review update',status:'running',stage:'checking-dependencies-before',startedAt:new Date(Date.now()-2000).toISOString(),output:'pip check <package>'}];
+  f.operation={...stopped(),canApply:false,canReview:false,blocker:{kind:'management'}};
+  const before=f.calls.filter(call=>call.path.includes('/jobs?')).length;await f.timers[0]();await settle();
+  assert.equal(f.calls.filter(call=>call.path.includes('/jobs?')).length,before+1);assert.equal(f.host.querySelector('dialog'),dialog);
+  const progress=f.host.querySelector('[data-cm-review-jobs]').cmJobsMarkup;
+  assert.match(progress,/Checking dependencies before changes/);assert.match(progress,/pip check &lt;package&gt;/);assert.match(progress,/<progress/);assert.match(progress,/<details class="cm-job-log"[^>]* open>/);
+  pending.resolve(structuredClone(f.data.jobs[0]));await settle();
+  assert.equal(f.host.querySelector('dialog'),null);assert.match(f.host.innerHTML,/Review update/);assert.equal(f.calls.filter(call=>call.path.endsWith('/apply')).length,1);
+});
+
+test('reopening Updates restores active server progress before any slow installation inventory',async t=>{
+  const f=fixture(t);await settle();
+  f.data.jobs=[{id:'resume-live',kind:'core-update',name:'Existing core update',status:'running',stage:'checking-dependencies-after',startedAt:new Date(Date.now()-125400).toISOString(),output:'Verifying installed packages'}];
+  f.operation={...stopped(),canApply:false,canReview:false,blocker:{kind:'management'}};
+  const before=f.calls.length;f.ui.mount(f.host,{environmentId:'fixture',leaf:'updates'});await settle();
+  assert.match(f.host.innerHTML,/Existing core update/);assert.match(f.host.innerHTML,/Comparing dependencies after changes/);assert.match(f.host.innerHTML,/Elapsed 2:0[56]/);assert.match(f.host.innerHTML,/Verifying installed packages/);
+  assert.equal(f.calls.slice(before).filter(call=>call.path.includes('/management?')).length,0);assert.equal(f.calls.slice(before).some(call=>call.body),false);
+  setLocale('ko');f.data.jobs[0].stage='updating-1-of-2';await f.timers.at(-1)();
+  assert.match(f.host.querySelector('.cm-jobs-host').cmJobsMarkup,/패키지 업데이트 중 · 1\/2/);assert.match(f.host.querySelector('.cm-jobs-host').cmJobsMarkup,/경과 2:/);assert.doesNotMatch(f.host.querySelector('.cm-jobs-host').cmJobsMarkup,/comfyManager\./);
+});
+
+test('a failed live progress read retains the last stage and log, then clears its reconnect notice on recovery',async t=>{
+  const f=fixture(t);await settle();
+  await showJobs(f,[{id:'connection-live',kind:'core-update',name:'Current update',status:'running',stage:'updating-1-of-1',output:'Last confirmed command output'}]);
+  f.respond.jobs=async()=>{throw new Error('Connection temporarily unavailable');};await f.timers[0]();
+  let progress=f.host.querySelector('.cm-jobs-host').cmJobsMarkup;
+  assert.match(progress,/Could not refresh update progress/);assert.match(progress,/Updating package 1 of 1/);assert.match(progress,/Last confirmed command output/);assert.match(progress,/<progress/);
+  assert.equal(f.toasts.length,0,'background reconnection does not produce repeated toast errors');
+  setLocale('ko');await f.timers[0]();progress=f.host.querySelector('.cm-jobs-host').cmJobsMarkup;assert.match(progress,/진행 상태를 가져오지 못해 다시 연결 중/);
+  delete f.respond.jobs;f.data.jobs[0].stage='checking-dependencies-after';f.data.jobs[0].output+='\nFresh confirmed output';await f.timers[0]();
+  progress=f.host.querySelector('.cm-jobs-host').cmJobsMarkup;assert.doesNotMatch(progress,/cm-job-connection|다시 연결 중/);assert.match(progress,/변경 후 의존성 비교 중/);assert.match(progress,/Fresh confirmed output/);
+});
+
+test('a late failed progress read from the previous environment cannot mark the newly opened update as disconnected',async t=>{
+  const f=fixture(t);await settle();await showJobs(f,[{id:'old-live',kind:'nodes-update',name:'Old environment update',status:'running',stage:'updating-1-of-2',output:'Old output'}]);
+  const pending=deferred();f.respond.jobs=()=>pending.promise;const oldPoll=f.timers[0]();
+  delete f.respond.jobs;f.data.jobs=[{id:'new-live',kind:'core-update',name:'New environment update',status:'running',stage:'checking-dependencies-before',output:'New environment output'}];
+  f.ui.mount(f.host,{environmentId:'new-environment',leaf:'updates'});await settle();
+  pending.reject(new Error('Old environment disconnected'));await oldPoll;await settle();
+  assert.match(f.host.innerHTML,/New environment update/);assert.match(f.host.innerHTML,/New environment output/);assert.doesNotMatch(f.host.innerHTML,/cm-job-connection|Reconnecting|Old environment update/);
+  assert.doesNotMatch(f.host.querySelector('.cm-jobs-host').cmJobsMarkup,/cm-job-connection|Reconnecting/);
 });
 
 test('an older status poll cannot replace newer Refresh and Review readiness',async t=>{
@@ -515,7 +656,7 @@ test('failed Registry search cannot retain a previous install target and a succe
   assert.doesNotMatch(f.host.innerHTML,/Example Deck|data-cm="registry-install"/);
   f.registryApi=async()=>({nodes:[{...publishedNode,publisher:{name:'Publisher <script>',id:'author'},repository:'https://github.com/author/UniqueRepository'}]});
   setLocale('ko');f.submit('search',{query:'UniqueRepository'});await settle();
-  assert.match(f.host.innerHTML,/Registry 검색 결과 1개/);assert.match(f.host.innerHTML,/Publisher &lt;script&gt; \(author\)/);
+  assert.match(f.host.innerHTML,/레지스트리 검색 결과 1개/);assert.match(f.host.innerHTML,/Publisher &lt;script&gt; \(author\)/);
   assert.match(f.host.innerHTML,/github.com\/author\/UniqueRepository/);assert.doesNotMatch(f.host.innerHTML,/Registry unavailable|<script>|comfyManager\./);
 });
 

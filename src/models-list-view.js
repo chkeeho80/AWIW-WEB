@@ -3,15 +3,16 @@ import { isSourceRunning, renderAssetProgress } from './asset-progress.js';
 import { renderAssetViewSwitch } from './asset-library-controls.js';
 import { renderAssetNavigationActions } from './asset-navigation-panel.js';
 import { buildModelsFolderTree, modelFolderContext, modelFolderTreeKey } from './models-folder-tree.js';
+import { isModelPackage, canManageModelFile, canSelectModelFile } from './model-package-view.js';
 
 // Loading, paging, selection changes and DOM patching remain in models.js.
 export function createModelsListView({
-  state, presentation, icon, selectionAvailable, failureButton, localSummary, syncSummary, navigation, folderSort,
+  state, presentation, icon, selectionAvailable, selectionMissing=()=>false, failureButton, localSummary, syncSummary, navigation, folderSort,
 }) {
   const {
     esc, tr, text, locale, ct, button, option, alert, formatBytes, formatDate,
     itemStatus, remotePreviewLabel, coverMedia, preview, modelTitle,
-    familyLabel, familyName, cardSubtitle, itemWarning, groupLabel,
+    familyLabel, familyName, cardSubtitle, itemWarning, groupLabel, purposeLabel,
   } = presentation;
 
   function selectionBar() {
@@ -23,6 +24,7 @@ export function createModelsListView({
       <span class="model-selection-spacer"></span>
       ${button(ct('Move…', '이동…'), 'batch-move', '', '', !selectionAvailable())}
       ${button(ct('Delete…', '삭제…'), 'batch-delete', '', 'asset-delete-danger', !selectionAvailable())}
+      ${selectionMissing()?button(ct('Remove missing records…','없는 파일의 기록 삭제…'),'batch-remove-records','','asset-delete-danger'):''}
     </div>`;
   }
 
@@ -53,9 +55,12 @@ export function createModelsListView({
       ? state.facets.familyGroups : state.facets.groups.filter(group => group.id !== 'all');
     const allCount = Number.isInteger(state.facets.total)
       ? state.facets.total : facetGroups.reduce((count, group) => count + Number(group.count || 0), 0);
+    const purposes = state.facets.purposes || [];
+    const purposeRows = purposes.filter(purpose => purpose.id !== 'all').map(purpose => `<button type="button" data-asset-navigation-item data-m-purpose="${esc(purpose.id)}" aria-pressed="${state.purpose === purpose.id}"><strong>${esc(purposeLabel(purpose.id, purpose.label))}</strong><span>${Number(purpose.count || 0)}</span></button>`).join('');
+    const typeRows = `<section class="model-type-classification" aria-label="${ct('Model type', '모델 종류')}"><h3 class="rail-section-title">${ct('Model type', '모델 종류')}</h3><button type="button" data-asset-navigation-item data-m-group="all" aria-pressed="${state.group === 'all' && state.base === 'all'}"><strong>${ct('All types', '모든 종류')}</strong><span>${allCount}</span></button>${state.facets.groups.filter(group => group.id !== 'all').map(classificationGroup).join('')}</section>`;
+    const libraryCount = Number.isInteger(state.facets.libraryTotal) ? state.facets.libraryTotal : allCount;
     const rows = state.scope === 'classification'
-      ? `<button type="button" class="model-all-scope" data-asset-navigation-item data-m-group="all" aria-pressed="${state.group === 'all' && state.base === 'all'}"><strong>${text('allModels')}</strong><span>${allCount}</span></button>
-        ${state.facets.groups.filter(group => group.id !== 'all').map(classificationGroup).join('')}`
+      ? `<button type="button" class="model-all-scope" data-asset-navigation-item data-m-purpose="all" aria-pressed="${(!state.purpose || state.purpose === 'all') && state.group === 'all' && state.base === 'all'}"><strong>${text('allModels')}</strong><span>${libraryCount}</span></button>${purposeRows}${typeRows}`
       : folderNavigation();
     return `<div class="segmented">
       <button type="button" data-m-scope="classification" aria-pressed="${state.scope === 'classification'}">${text('classification')}</button>
@@ -67,8 +72,10 @@ export function createModelsListView({
   function folderBranch(node, depth = 0) {
     const key = modelFolderTreeKey(node.sourceId, node.path), expanded = state.expandedModelFolders.has(key), hasChildren = node.children.length > 0;
     const selected = state.sourceId === node.sourceId && state.folder === node.path;
+    const source = state.sources.find(item => item.id === node.sourceId);
+    const moveTarget = source?.readOnly || source?.managed ? '' : `data-asset-move-source="${esc(node.sourceId)}" data-asset-move-path="${esc(node.path)}"`;
     const childrenId = 'model-folder-children-' + encodeURIComponent(key);
-    return `<li data-model-folder-node="${esc(key)}"><div class="model-folder-line" style="--folder-depth:${depth}">${hasChildren ? `<button type="button" class="model-folder-toggle model-scope-disclosure" data-m-action="toggle-model-folder" data-value="${esc(key)}" aria-expanded="${expanded}" aria-controls="${childrenId}" aria-label="${text(expanded ? 'collapseFolder' : 'expandFolder', { path: node.fullPath })}">${icon(expanded ? 'chevron-down' : 'chevron-right')}</button>` : '<span class="model-folder-toggle-spacer" aria-hidden="true"></span>'}<button type="button" class="model-folder-select" data-asset-navigation-item ${depth ? `data-m-folder-select="${esc(key)}"` : `data-m-source="${esc(node.sourceId)}"`} data-asset-move-source="${esc(node.sourceId)}" data-asset-move-path="${esc(node.path)}" aria-pressed="${selected}" title="${esc(node.fullPath)}">${icon('folder')}<span class="model-folder-name">${esc(node.name)}</span><small>${node.count.toLocaleString(locale())}</small></button></div>${hasChildren ? `<ul id="${childrenId}"${expanded ? '' : ' hidden'}>${expanded ? node.children.map(child => folderBranch(child, depth + 1)).join('') : ''}</ul>` : ''}</li>`;
+    return `<li data-model-folder-node="${esc(key)}"><div class="model-folder-line" style="--folder-depth:${depth}">${hasChildren ? `<button type="button" class="model-folder-toggle model-scope-disclosure" data-m-action="toggle-model-folder" data-value="${esc(key)}" aria-expanded="${expanded}" aria-controls="${childrenId}" aria-label="${text(expanded ? 'collapseFolder' : 'expandFolder', { path: node.fullPath })}">${icon(expanded ? 'chevron-down' : 'chevron-right')}</button>` : '<span class="model-folder-toggle-spacer" aria-hidden="true"></span>'}<button type="button" class="model-folder-select" data-asset-navigation-item ${depth ? `data-m-folder-select="${esc(key)}"` : `data-m-source="${esc(node.sourceId)}"`} ${moveTarget} aria-pressed="${selected}" title="${esc(node.fullPath)}">${icon('folder')}<span class="model-folder-name">${esc(node.name)}</span><small>${node.count.toLocaleString(locale())}</small></button></div>${hasChildren ? `<ul id="${childrenId}"${expanded ? '' : ' hidden'}>${expanded ? node.children.map(child => folderBranch(child, depth + 1)).join('') : ''}</ul>` : ''}</li>`;
   }
 
   function folderNavigation() {
@@ -81,6 +88,11 @@ export function createModelsListView({
   }
 
   function badges(item) {
+    if (isModelPackage(item)) {
+      const pkg = item.package || {};
+      const status = !pkg.modelReady ? ct('Model files needed', '모델 파일 필요') : !pkg.runtimeReady ? ct('Runtime needed', '실행 환경 필요') : ct('Ready to use', '사용 준비됨');
+      return `<div class="model-overlay-top"><span class="model-badge model-kind-badge">${ct('PACKAGE', '패키지')}</span><span class="model-badge model-base-badge">${esc((item.purposes || []).map(value => purposeLabel(value)).join(' · '))}</span></div><div class="model-overlay-bottom"><span class="model-badge ${pkg.modelReady && pkg.runtimeReady ? '' : 'model-warning-badge'}">${esc(status)}</span></div>`;
+    }
     const warning = itemWarning(item) ? `<div class="model-overlay-bottom">
       <span class="model-badge model-warning-badge">${esc(itemStatus(item))}</span></div>` : '';
     const provider = item.remotePreview && !item.hasPreview
@@ -92,9 +104,9 @@ export function createModelsListView({
   }
 
   function card(item) {
-    const title = modelTitle(item), subtitle = cardSubtitle(item);
+    const title = modelTitle(item), subtitle = isModelPackage(item) ? ct('Model package', '모델 패키지') + ' · ' + formatBytes(item.sizeBytes) : cardSubtitle(item);
     const selected = state.selectedIds.has(item.id);
-    const selection = state.selectionMode ? `<label class="model-select-box">
+    const selection = state.selectionMode && canSelectModelFile(item) ? `<label class="model-select-box">
       <input type="checkbox" data-m-select-item="${esc(item.id)}" aria-label="${ct('Select', '선택')} ${esc(title)}" ${selected ? 'checked' : ''}>
     </label>` : '';
     const listWarning = state.view === 'list' && itemWarning(item)
@@ -104,14 +116,14 @@ export function createModelsListView({
       <div class="model-list-size">${formatBytes(item.sizeBytes)}</div>
       <div class="model-list-date">${esc(formatDate(item.modifiedAt))}</div>` : '';
     return `<article class="asset-card model-library-card ${selected ? 'batch-selected' : ''}"
-      draggable="${item.availability === 'available'}" data-model-card="${esc(item.id)}">
+      draggable="${canManageModelFile(item) && item.availability === 'available'}" data-model-card="${esc(item.id)}" data-studio-kind="${esc(String(item.kind || 'other').trim().toLowerCase())}"${isModelPackage(item) ? ' data-model-package' : ''}>
       ${selection}<button type="button" class="asset-cover" data-video-hover data-m-select="${esc(item.id)}"
         aria-label="${text('detailsLabel', { name: title })}${coverMedia(item) ? ' · ' + text('videoHoverHint') : ''}">
         ${preview(item)}${badges(item)}<span class="selection-indicator">${icon('check')}</span></button>
       <div class="asset-card-details">
         <button type="button" class="asset-name" data-m-select="${esc(item.id)}" title="${esc(title)}">${esc(title)}</button>
         <div class="model-card-subtitle" title="${esc(subtitle)}">${esc(subtitle)}</div>
-        <div class="model-list-classification" title="${esc(item.file)}">${esc(item.kind)} · ${esc(familyLabel(item))} · ${esc(item.file)}</div>
+        <div class="model-list-classification" title="${esc(item.file || item.path)}">${isModelPackage(item) ? esc((item.purposes || []).map(value => purposeLabel(value)).join(' · ')) : `${esc(item.kind)} · ${esc(familyLabel(item))} · ${esc(item.file)}`}</div>
         ${listWarning}
       </div>${listFacts}</article>`;
   }
@@ -222,7 +234,8 @@ export function createModelsListView({
       contents = cards();
     }
     const source = state.sources.find(item => item.id === state.sourceId);
-    const scope = source ? modelFolderContext(source, state.folder) : state.group !== 'all' ? groupLabel(state.group) : tr('allRegistered');
+    const purpose = state.facets.purposes?.find(item => item.id === state.purpose);
+    const scope = source ? modelFolderContext(source, state.folder) : state.purpose && state.purpose !== 'all' ? purposeLabel(state.purpose, purpose?.label) : state.group !== 'all' ? groupLabel(state.group) : tr('allRegistered');
     const results = `<section class="asset-results" data-asset-list-region="models" aria-label="${text('modelsList')}" aria-busy="${state.listLoading}">
           <div class="asset-browse-controls">${listToolbar()}${filters()}</div>${selectionBar()}
           <div class="model-list-error">${state.items.length ? alert(state.listError) : ''}</div>
@@ -232,7 +245,7 @@ export function createModelsListView({
           <footer class="asset-list-footer"><div class="results-meta" title="${esc(scope)}${state.base !== 'all' ? ' / ' + esc(state.base) : ''}"><span>${esc(scope)}${state.base !== 'all' ? ' / ' + esc(state.base) : ''}</span></div>${pagination()}</footer>
         </section>`;
     return `<div class="model-browser-view" ${hidden}>${sourceStatus()}
-      <div class="asset-browser" ${hidden} ${navigation.layoutAttributes()}>${scopeNavigation()}${results}</div>
+      <div class="asset-browser" ${hidden} ${navigation.layoutAttributes()}>${scopeNavigation()}${navigation.renderResizeGap({id:'models-navigation'})}${results}</div>
     </div>`;
   }
 

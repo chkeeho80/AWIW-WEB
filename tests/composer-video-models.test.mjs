@@ -2,11 +2,59 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { inspectVideoCatalog } from '../backend/comfy-video-workflow.mjs';
 import { videoFixtureSchemas } from './helpers/comfy-video-fixture.mjs';
-import { selectVideoModelChoice, videoModelChoices, videoModelFields } from '../src/composer-video-models.js';
+import { h3FixtureChoices, h3FixtureModels } from './helpers/comfy-video-h3-fixture.mjs';
+import { h3RefFixtureSchemas } from './helpers/comfy-video-h3-ref-fixture.mjs';
+import { selectVideoModelChoice, videoModelChoices, videoModelFields, videoComposerCatalog, videoComposerModelRecipes, videoComposerInputModes, videoComposerRecipeForMode } from '../src/composer-video-models.js';
 
 const recipes = () => inspectVideoCatalog({ schemas: videoFixtureSchemas() }).recipes;
 const recipe = family => recipes().find(item => item.family === family);
 const settings = item => ({ models: { ...item.defaults.models }, generateAudio: item.defaults.generateAudio });
+
+test('missing H3 audio weights cannot advertise a ready audio preset or current selection', () => {
+  const schemas = h3RefFixtureSchemas();
+  h3FixtureChoices(schemas, 'VAELoader', 'vae_name', [h3FixtureModels.vae]);
+  for (const item of inspectVideoCatalog({ schemas }).recipes.filter(item => item.family === 'h3')) {
+    const draft = { ...settings(item), models: { ...item.defaults.models, audioVae: h3FixtureModels.audioVae } };
+    const result = videoModelChoices(item, draft);
+    assert.equal(result.current.ready, false);
+    assert.equal(result.current.status, 'unavailable');
+    assert.ok(result.current.missingFields.includes('audioVae'));
+    assert.equal(result.choices[0].ready, false);
+    assert.equal(selectVideoModelChoice(item, draft, 'catalog-default'), null);
+    assert.equal(videoModelChoices(item, { ...draft, generateAudio: false }).current.ready, true);
+  }
+});
+
+test('single Video Composer retains native Ref2VA while one H3 model option exposes text, image and reference inputs', () => {
+  const catalog = { recipes: recipes(), options: { loras: ['scene.safetensors'] } };
+  const snapshot = structuredClone(catalog), result = videoComposerCatalog(catalog);
+  assert.deepEqual(result.recipes.map(item => item.id), catalog.recipes.map(item => item.id));
+  assert.notEqual(result.recipes, catalog.recipes);
+  const modelOptions = videoComposerModelRecipes(result), fl = result.recipes.find(item => item.id === 'minimax-h3'), ref = result.recipes.find(item => item.id === 'minimax-h3-ref2va');
+  assert.ok(modelOptions.includes(fl)); assert.ok(!modelOptions.includes(ref));
+  assert.equal(modelOptions.filter(item => item.family === 'h3').length, 1);
+  for (const selected of [fl, ref]) {
+    assert.deepEqual(videoComposerInputModes(selected, result), ['text', 'image', 'reference']);
+    for (const mode of ['text', 'image']) assert.equal(videoComposerRecipeForMode(selected, mode, result), fl);
+    assert.equal(videoComposerRecipeForMode(selected, 'reference', result), ref);
+    assert.equal(videoComposerRecipeForMode(selected, 'unsupported', result), undefined);
+  }
+  assert.equal(result.options, catalog.options); assert.deepEqual(catalog, snapshot, 'Reading input/model choices must not modify the shared catalog.');
+});
+
+test('input modes and model options do not invent a missing H3 recipe or alter other model families', () => {
+  const catalog = { recipes: recipes() }, fl = catalog.recipes.find(item => item.id === 'minimax-h3'), ref = catalog.recipes.find(item => item.id === 'minimax-h3-ref2va');
+  const onlyFl = { recipes: [fl] }, onlyRef = { recipes: [ref] };
+  assert.deepEqual(videoComposerInputModes(fl, onlyFl), ['text', 'image']);
+  assert.equal(videoComposerRecipeForMode(fl, 'reference', onlyFl), undefined);
+  assert.deepEqual(videoComposerModelRecipes(onlyRef), [ref]);
+  assert.deepEqual(videoComposerInputModes(ref, onlyRef), ['reference']);
+  assert.equal(videoComposerRecipeForMode(ref, 'image', onlyRef), undefined);
+  for (const item of catalog.recipes.filter(item => item.family !== 'h3')) {
+    assert.deepEqual(videoComposerInputModes(item, catalog), item.modes);
+    for (const mode of item.modes) assert.equal(videoComposerRecipeForMode(item, mode, catalog), item);
+  }
+});
 
 for (const family of ['wan22', 'ltx23']) test(`${family}: installed catalog defaults form one easy preset`, () => {
   const item = recipe(family), draft = settings(item), snapshot = structuredClone(item);
@@ -129,4 +177,13 @@ test('H3 Base uses its native three model roles and adds audio VAE only for soun
   assert.equal(videoModelChoices(item,audio).current.ready,false);
   assert.equal(videoModelChoices(item,silent).current.ready,true);
   delete item.family;assert.deepEqual(videoModelFields(item,silent),['primary','textEncoder','vae']);
+});
+
+test('known Ref2VA catalogs without family retain H3 model roles when restored', () => {
+  const item = recipes().find(recipe => recipe.id === 'minimax-h3-ref2va');
+  delete item.family;
+  assert.deepEqual(videoModelFields(item, { generateAudio: false }), ['primary', 'textEncoder', 'vae']);
+  assert.deepEqual(videoModelFields(item, { generateAudio: true }), ['primary', 'textEncoder', 'vae', 'audioVae']);
+  item.family = 'future';
+  assert.deepEqual(videoModelFields(item, { generateAudio: true }), [], 'An explicitly unknown family must not be overridden by the fallback.');
 });

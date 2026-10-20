@@ -43,6 +43,41 @@ test('initial connection read failure keeps writes disabled until retry establis
   assert.deepEqual(f.notifications, [], 'Initial loading and read retries use their inline state');
 });
 
+test('visit domain uses the shared setting, saves only that preference and preserves an entered replacement key', async t => {
+  const wait = deferred();
+  const f = setup(t, call => call.method === 'GET'
+    ? Response.json({ configured: true, source: 'local', mediaEnabled: false, preferredDomain: 'civitai.com' }) : wait.promise);
+  await until(() => !f.root.querySelector('#u-civitai-domain').disabled);
+  f.key('unsaved-replacement');
+  const events = [];
+  document.addEventListener('awiw:civitai-settings-changed', event => events.push(event.detail));
+  const select = f.root.querySelector('#u-civitai-domain'); select.value = 'civitai.red';
+  select.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.deepEqual(f.posts().map(call => call.body), [{ preferredDomain: 'civitai.red' }]);
+  assert.equal(f.root.querySelector('#u-civitai-domain').disabled, true);
+  wait.resolve(Response.json({ configured: true, source: 'local', mediaEnabled: false, preferredDomain: 'civitai.red' }));
+  await until(() => !f.root.querySelector('#u-civitai-domain').disabled);
+  assert.equal(f.root.querySelector('#u-civitai-domain').value, 'civitai.red');
+  assert.equal(f.root.querySelector('#u-media').checked, false);
+  assert.equal(f.root.querySelector('#u-api-key').value, 'unsaved-replacement');
+  assert.deepEqual(events, [{ preferredDomain: 'civitai.red' }]);
+  assert.equal(f.notifications.at(-1).message, 'Civitai website preference saved.');
+});
+
+test('a rejected domain change restores the saved domain without notifying link consumers', async t => {
+  const f = setup(t, call => call.method === 'GET'
+    ? Response.json({ configured: false, preferredDomain: 'civitai.red' })
+    : Response.json({ error: { message: 'Preference store is unavailable' } }, { status: 503 }));
+  await until(() => !f.root.querySelector('#u-civitai-domain').disabled);
+  const events = [];
+  document.addEventListener('awiw:civitai-settings-changed', event => events.push(event.detail));
+  const select = f.root.querySelector('#u-civitai-domain'); select.value = 'civitai.com';
+  select.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await until(() => f.root.textContent.includes('Preference store is unavailable'));
+  assert.equal(f.root.querySelector('#u-civitai-domain').value, 'civitai.red');
+  assert.deepEqual(events, []);
+});
+
 test('an old connection read is aborted and cannot overwrite another mount or General settings', async t => {
   const old = deferred(); let reads = 0;
   const f = setup(t, () => ++reads === 1 ? old.promise : Response.json({ configured: true, mediaEnabled: false }));

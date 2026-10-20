@@ -9,8 +9,82 @@ import {createHubFixture} from './fixtures/model-hub.mjs';
 import path from 'node:path';
 import {appendFile,readdir} from 'node:fs/promises';
 test('model catalog has exact immutable files, mandatory roles and compatible default variants',()=>{
-  const bundles=MODEL_HUB_CATALOG.bundles;assert.equal(bundles.length,18);assert.equal(new Set(bundles.map(b=>b.id)).size,bundles.length);
-  for(const b of bundles){assert.ok(b.components.length>0);for(const c of b.components){assert.ok(c.variants.some(v=>v.id===c.defaultVariantId));assert.ok(['checkpoints','diffusion_models','text_encoders','vae','model_patches','vae_approx'].includes(c.role));for(const v of c.variants){validateHubSource(v);assert.match(v.sha256,/^[a-f0-9]{64}$/);assert.match(v.revision,/^[a-f0-9]{40}$/);assert.ok(v.sizeBytes>0);assert.equal(v.filename,v.path.split('/').at(-1));if(v.presetCompatible===false)assert.ok(v.note);}}}
+  const bundles=MODEL_HUB_CATALOG.bundles;assert.equal(bundles.length,27);assert.equal(new Set(bundles.map(b=>b.id)).size,bundles.length);
+  for(const b of bundles){assert.ok(b.components.length>0);for(const c of b.components){assert.ok(c.variants.some(v=>v.id===c.defaultVariantId));assert.ok(['checkpoints','diffusion_models','text_encoders','vae','model_patches','vae_approx','loras','tts','asr'].includes(c.role));for(const v of c.variants){validateHubSource(v);assert.match(v.sha256,/^[a-f0-9]{64}$/);assert.match(v.revision,/^[a-f0-9]{40}$/);assert.ok(v.sizeBytes>0);assert.equal(v.filename,v.path.split('/').at(-1));if(v.presetCompatible===false)assert.ok(v.note);}}}
+});
+
+test('FLUX.3 Klein offers distilled INT8 and BF16 with explicit source access and full-caption requirements',()=>{
+  const bundle=MODEL_HUB_CATALOG.bundles.find(item=>item.id==='flux3-image-klein');
+  assert.equal(bundle.role,'generation');assert.equal(bundle.family,'Flux.3');
+  assert.deepEqual(bundle.components.map(component=>component.id),['model','textEncoder','vae']);
+  const [model,encoder,vae]=bundle.components;
+  assert.deepEqual(model.variants.map(file=>file.filename),['flux3-image-klein-int8-convrot.safetensors','flux3-image-klein-bf16.safetensors']);
+  assert.equal(model.defaultVariantId,'flux3-image-klein-int8-convrot');
+  assert.equal(encoder.defaultVariantId,'qwen3vl_4b_int8_convrot');
+  assert.ok(model.variants.every(file=>file.gated===true&&file.license==='flux-kommunity-license'&&file.presetCompatible===true));
+  assert.ok(model.variants.every(file=>!file.filename.includes('-base-')&&!file.filename.includes('nvfp4')));
+  const bflFiles=bundle.components.flatMap(component=>component.variants).filter(file=>file.repo==='black-forest-labs/flux-3-image-klein-comfy');
+  assert.ok(bflFiles.every(file=>file.revision==='feef60b0aaf63a4773ace96636ebbcf43b881312'&&file.gated===true));
+  assert.equal(encoder.variants[0].license,'apache-2.0');
+  assert.equal(bundle.components.reduce((total,component)=>total+component.variants.find(file=>file.id===component.defaultVariantId).sizeBytes,0),11022645311);
+  assert.match(JSON.stringify(bundle.dependencies),/16-step Euler sampling and CFG 1/);
+  assert.match(JSON.stringify(bundle.dependencies),/full scene caption/);
+  assert.match(JSON.stringify(bundle.dependencies),/another LLM/);
+  assert.ok(!bundle.components.some(component=>component.id==='promptUpsampler'),'Already-expanded captions do not require downloading a separate 9B LLM');
+  assert.match(model.variants[1].note,/higher memory use/i);
+  assert.equal(vae.variants[0].filename,'flux2-vae.safetensors');
+});
+
+test('FLUX.3 shared files retain their original identities instead of relabeling similar local files',()=>{
+  const bundle=MODEL_HUB_CATALOG.bundles.find(item=>item.id==='flux3-image-klein');
+  const encoder=bundle.components.find(component=>component.id==='textEncoder'),shared=encoder.variants.find(file=>file.id==='qwen3vl_4b_bf16_krea_shared');
+  const krea=MODEL_HUB_CATALOG.bundles.find(item=>item.id==='krea2').components.find(component=>component.id==='encoder').variants.find(file=>file.id==='qwen3vl_4b_bf16');
+  for(const key of ['filename','repo','path','revision','sha256','sizeBytes','sourceUrl','gated','license'])assert.equal(shared[key],krea[key],key);
+  const bfl=encoder.variants.find(file=>file.id==='qwen3vl_4b_bf16');
+  assert.equal(shared.filename,bfl.filename);assert.notEqual(shared.sha256,bfl.sha256);assert.notEqual(shared.sizeBytes,bfl.sizeBytes);
+  assert.match(shared.note,/not treated as identical/);assert.match(shared.note,/compatibility still needs verification/);
+  const vae=bundle.components.find(component=>component.id==='vae').variants[0];
+  const oldVae=MODEL_HUB_CATALOG.bundles.find(item=>item.id==='ideogram4').components.find(component=>component.id==='vae').variants[0];
+  assert.equal(vae.sha256,oldVae.sha256);assert.equal(vae.sizeBytes,oldVae.sizeBytes);
+});
+
+test('FLUX.3 review fails safely on gated access and never starts an unauthenticated transfer',async t=>{
+  const bundle=MODEL_HUB_CATALOG.bundles.find(item=>item.id==='flux3-image-klein'),model=bundle.components.find(component=>component.id==='model'),variant=model.variants[0],requests=[];
+  const fixture=await createHubFixture(t,{serviceOptions:{catalog:{bundles:[bundle]},fetchImpl:async url=>{
+    requests.push(String(url));assert.equal(String(url),`https://huggingface.co/api/models/${variant.repo}/revision/${variant.revision}?blobs=true`);
+    return Response.json({id:variant.repo,sha:variant.revision,gated:'auto',siblings:[{rfilename:variant.path,lfs:{sha256:variant.sha256,size:variant.sizeBytes}}]});
+  }}});
+  const shown=(await fixture.call()).bundles[0];assert.equal(shown.id,bundle.id);assert.equal(requests.length,0,'Opening Model Hub does not start remote checks or accept source conditions');
+  await assert.rejects(fixture.call('/review',{environmentId:'fixture',bundleId:bundle.id,files:[{componentId:model.id,variantId:variant.id}]}),error=>error.code==='hf-gated'&&error.sourceUrl===variant.sourceUrl);
+  assert.equal(requests.length,1);assert.deepEqual((await fixture.call('/jobs')).jobs,[]);
+  assert.deepEqual(await readdir(path.join(fixture.root,'models')),[]);
+});
+
+test('Radio TTS review preserves the complete pinned snapshot tree without installing a runtime or downloading weights',async t=>{
+  const bundle=MODEL_HUB_CATALOG.bundles.find(item=>item.id==='qwen3-tts-custom-voice');
+  assert.equal(bundle.components.length,11);assert.ok(bundle.components.every(component=>component.required&&component.role==='tts'));
+  assert.equal(bundle.components.reduce((total,component)=>total+component.variants[0].sizeBytes,0),4520159586);
+  assert.match(JSON.stringify(bundle.dependencies),/runtime/i);
+  const specs=bundle.components.map(component=>component.variants[0]);
+  const fixture=await createHubFixture(t,{serviceOptions:{catalog:{bundles:[bundle]},fetchImpl:async url=>{
+    assert.equal(String(url),`https://huggingface.co/api/models/${specs[0].repo}/revision/${specs[0].revision}?blobs=true`);
+    return Response.json({id:specs[0].repo,sha:specs[0].revision,gated:false,siblings:specs.map(spec=>({rfilename:spec.path,size:spec.sizeBytes,...(spec.gitBlobSha1?{blobId:spec.gitBlobSha1}:{lfs:{sha256:spec.sha256,size:spec.sizeBytes}})}))});
+  }}});
+  const review=await fixture.call('/review',{environmentId:'fixture',bundleId:bundle.id,files:bundle.components.map(component=>({componentId:component.id,variantId:component.defaultVariantId}))});
+  assert.equal(review.files.length,11);assert.equal(review.downloadSize,4520159586);
+  for(const file of review.files){const component=bundle.components.find(item=>item.id===file.componentId);assert.equal(file.destination,path.join(fixture.root,'models/tts',component.directory,file.filename));}
+  assert.deepEqual(await readdir(path.join(fixture.root,'models')),[]);assert.deepEqual((await fixture.call('/jobs')).jobs,[]);
+});
+
+test('SAM3 selection review uses the native checkpoint folder and never claims that downloading installs nodes',async t=>{
+  const bundle=MODEL_HUB_CATALOG.bundles.find(item=>item.id==='sam3-selection'),component=bundle.components[0],spec=component.variants[0];
+  assert.equal(component.role,'checkpoints');assert.equal(spec.sizeBytes,1745546848);assert.equal(spec.license,'sam-license');
+  assert.match(JSON.stringify(bundle.dependencies),/node/i);
+  const fixture=await createHubFixture(t,{serviceOptions:{catalog:{bundles:[bundle]},fetchImpl:async()=>Response.json({id:spec.repo,sha:spec.revision,gated:false,siblings:[{rfilename:spec.path,lfs:{sha256:spec.sha256,size:spec.sizeBytes}}]})}});
+  await appendFile(path.join(fixture.root,'folder_paths.py'),'folder_names_and_paths["checkpoints"] = ([os.path.join(models_dir, "checkpoints")], supported_pt_extensions)\n');
+  const review=await fixture.call('/review',{environmentId:'fixture',bundleId:bundle.id,files:[{componentId:component.id,variantId:spec.id}]});
+  assert.equal(review.files[0].destination,path.join(fixture.root,'models/checkpoints',spec.filename));assert.equal(review.downloadSize,spec.sizeBytes);
+  assert.deepEqual(await readdir(path.join(fixture.root,'models')),[]);assert.deepEqual((await fixture.call('/jobs')).jobs,[]);
 });
 
 test('ACE-Step 1.5 review offers one Apache-2.0 native music checkpoint without split model dependencies',async t=>{

@@ -141,6 +141,23 @@ test('preset projections retain only bounded safe settings, availability and con
   assert.ok(Buffer.byteLength(JSON.stringify(await find(tools, 'get').execute(inputs.get))) < 8192);
 });
 
+test('managed Sage capability projections distinguish supported flags from verified dependencies without leaking installation paths', async () => {
+  const caps = capabilities();
+  caps.dependencyCheck = 'sage-managed-receipt';
+  caps.attention = caps.attention.map(row => row.id === 'sage' ? { ...row, available: false, flagSupported: true, dependencyReady: false } : row);
+  caps.accelerators = { sage: { status: 'failed', revision: 'sage-test-v1', version: null, kernel: null, checkedAt: null,
+    validation: null, reason: secret, path: secret } };
+  let response = poisoned(detail({ capabilities: caps }));
+  const tools = createLauncherPresetTools({ async request() { return response; } });
+  const value = await find(tools, 'get').execute(inputs.get);
+  assertPublic(value);
+  assert.equal(value.capabilities.dependencyCheck, 'sage-managed-receipt');
+  assert.deepEqual(value.capabilities.attention.find(row => row.id === 'sage'),
+    { id: 'sage', available: false, missingCount: 0, flagSupported: true, dependencyReady: false });
+  response.capabilities.attention.find(row => row.id === 'sage').available = true;
+  await assert.rejects(find(tools, 'get').execute(inputs.get), unsupported);
+});
+
 test('inconsistent or poisoned preset receipts cannot silently broaden operation identity', async () => {
   let response; const tools = createLauncherPresetTools({ async request() { return response; } }, { allowLauncherPresets: true });
   const patches = [

@@ -1,13 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { createCivitaiCurate } from '../src/civitai-curate.js';
 import { getLocale, setLocale } from '../src/i18n.js';
 
 const settle = async () => { for (let n = 0; n < 12; n++) await new Promise(resolve => setImmediate(resolve)); };
 const rules = { creators: [], resources: [], baseModels: [], includeTerms: [], excludeTerms: [], sort: 'Newest', period: 'Week' };
+function applyStudioStyles(dom) {
+  const doc = dom.window.document;
+  doc.documentElement.dataset.ui = 'studio'; doc.documentElement.dataset.studioPage = 'civitai-curate';
+  const style = doc.createElement('style'); style.textContent = readFileSync(new URL('../src/studio-civitai-curate.css', import.meta.url), 'utf8');
+  doc.head.append(style);
+}
 async function fixture(t) {
-  const dom = new JSDOM('<main id="host"></main>', { url: 'http://127.0.0.1:4173/#civitai/curate', pretendToBeVisual: true });
+  const dom = new JSDOM('<main id="main"><div id="host"></div></main>', { url: 'http://127.0.0.1:4173/#civitai/curate', pretendToBeVisual: true });
+  dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  dom.window.HTMLDialogElement.prototype.close = function () { this.open = false; };
   const keys = ['document', 'window', 'localStorage', 'AbortController', 'FormData', 'CustomEvent', 'navigator', 'fetch', 'matchMedia'];
   const previous = new Map(keys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)])), locale = getLocale(), calls = [], notifications = [];
   for (const key of keys.slice(0, 7)) Object.defineProperty(globalThis, key, { configurable: true, value: dom.window[key] });
@@ -17,9 +26,11 @@ async function fixture(t) {
     calls.push({ path, body, method: options.method || 'GET' });
     if (path === 'catalog') return Response.json({ baseModels: [], sorts: ['Newest'], periods: ['Week'] });
     if (path === 'feeds') return Response.json({ items: [{ id: 'feed', name: 'Saved feed', revision: 1, rules }], selectedId: 'feed' });
-    if (path === 'collections') return Response.json({ items: [{ id: 21, name: 'Saved collection' }] });
+    if (path === 'collections') return Response.json({ items: [{ id: 21, name: 'Saved collection', type: 'Image' }] });
     if (path.endsWith('/cache')) return Response.json({ result: null });
     if (path === 'query') return Response.json({ items: [{ id: 1, username: 'fixture', prompt: 'Kept image prompt', resources: [] }, { id: 2, username: 'fixture-two', prompt: 'Second image prompt', resources: [] }], nextCursor: null, streamCount: 1, scannedCount: 2 });
+    if (path === 'collections/21/query') return Response.json({ items: [{ id: 3, username: 'collection-creator', prompt: 'Collection image prompt', resources: [] }], nextCursor: null });
+    if (path === 'selection') return Response.json({ selectedId: body.id });
     if (path === 'resources') return Response.json({ references: [], items: [] });
     throw new Error(`Unexpected fixture request ${path}`);
   };
@@ -109,6 +120,63 @@ test('Library and Filters tabs preserve an unsaved draft and do not requery or s
   assert.equal(f.host.querySelectorAll('.curate-results-toolbar').length, 1);
   assert.equal(f.host.querySelector('.curate-topbar'), null);
   assert.ok(f.host.querySelector('.curate-library-section [data-curate="add-collection"][aria-label="Add collection"]'));
+});
+
+test('Feed and collection keep both header cells, disable collection filters and retain the saved sidebar width', async t => {
+  const f = await fixture(t), g = f.geometry();
+  applyStudioStyles(f.dom);
+  g.resize.dispatchEvent(new f.dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  const header = () => f.host.querySelector('.curate-region-tabs');
+  const labels = () => [...header().querySelectorAll('button')].map(button => button.firstChild.textContent);
+  assert.deepEqual(labels(), ['Library', 'Filters']); assert.equal(header().getAttribute('role'), 'group');
+  const headerColumns = f.dom.window.getComputedStyle(header()).gridTemplateColumns;
+  assert.equal(f.dom.window.getComputedStyle(header()).display, 'grid'); assert.equal(headerColumns, 'repeat(2,minmax(0,1fr))');
+  assert.equal(f.host.querySelector('[data-curate="editor"]').disabled, false);
+  f.click('select-collection'); await settle();
+  assert.deepEqual(labels(), ['Library', 'Filters']);
+  assert.equal(f.dom.window.getComputedStyle(header()).gridTemplateColumns, headerColumns);
+  const filters = f.host.querySelector('[data-curate="editor"]');
+  assert.equal(filters.disabled, true); assert.equal(filters.getAttribute('aria-pressed'), 'false');
+  assert.match(filters.title, /Filters apply to feeds/); assert.equal(filters.querySelector('[data-curate-filter-count]').hidden, true);
+  assert.equal(f.host.querySelector('[data-curate="library"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(f.host.querySelector('#curate-filters'), null);
+  assert.equal(f.geometry().layout.style.getPropertyValue('--civitai-region-size'), '286px');
+  const count = f.calls.length; filters.click();
+  // Delegated or synthetic events must not enable feed-only filters either.
+  filters.dispatchEvent(new f.dom.window.MouseEvent('click', { bubbles: true }));
+  assert.equal(f.host.querySelector('#curate-filters'), null); assert.equal(f.calls.length, count);
+  f.host.querySelector('[data-curate="select-feed"][data-value="feed"]').click(); await settle();
+  assert.deepEqual(labels(), ['Library', 'Filters']);
+  assert.equal(f.host.querySelector('[data-curate="editor"]').disabled, false);
+  assert.equal(f.host.querySelector('[data-curate-filter-count]').hidden, false);
+  assert.equal(f.geometry().layout.style.getPropertyValue('--civitai-region-size'), '286px');
+  f.click('editor'); assert.ok(f.host.querySelector('#curate-filters'));
+  assert.equal(f.calls.filter(call => call.method === 'POST').some(call => !['query', 'selection', 'collections/21/query'].includes(call.path)), false);
+});
+
+test('Collection and creator picker dialogs keep named headings, native forms and readable close controls without saving', async t => {
+  const f = await fixture(t), count = f.calls.length;
+  applyStudioStyles(f.dom);
+  f.click('add-collection');
+  const collection = f.host.querySelector('.curate-collection-dialog');
+  assert.ok(collection.open);
+  const collectionTitle = collection.querySelector('#' + collection.getAttribute('aria-labelledby'));
+  assert.equal(collectionTitle.textContent, 'Add image collection');
+  assert.ok(collection.querySelector('form[data-curate-form="collection-register"] input[required]'));
+  f.click('close-collection-dialog'); assert.equal(f.host.querySelector('.curate-collection-dialog'), null);
+  assert.equal(f.calls.length, count);
+  f.click('image'); await settle(); f.click('creator-feed'); await settle();
+  const picker = f.dom.window.document.querySelector('body>.creator-feed-dialog');
+  assert.ok(picker.open); assert.equal(picker.querySelector('#' + picker.getAttribute('aria-labelledby')).textContent, 'Add creator to feed');
+  assert.equal(picker.querySelector('[data-feed-close]').textContent, 'Close');
+  assert.equal(f.dom.window.getComputedStyle(picker.querySelector('[data-feed-close]')).minHeight, '34px');
+  assert.equal(f.dom.window.getComputedStyle(picker.querySelector('[data-feed-close]')).borderRadius, '7px');
+  picker.querySelector('[data-feed-new]').click();
+  assert.equal(picker.querySelector('input[name="name"]').value, '@fixture');
+  assert.equal(f.dom.window.document.activeElement, picker.querySelector('input[name="name"]'));
+  assert.ok(picker.querySelector('form[data-feed-create] .button.primary'));
+  picker.querySelector('[data-feed-close]').click(); assert.equal(f.dom.window.document.querySelector('.creator-feed-dialog'), null);
+  assert.ok(f.calls.every(call => call.method === 'GET' || ['query', 'resources'].includes(call.path)), 'Opening and closing the pickers must not save a feed or register a collection');
 });
 
 test('Curate saved width and collapse restore across repaint and remount without changing the selected result', async t => {

@@ -73,7 +73,7 @@ export function updateSummary(item) {
 function feedSummary(feed, counts) {
   if (!feed || !['changelog', 'articles'].includes(feed.id) || !statuses.has(feed.status) || typeof feed.error !== 'string') unsupported();
   const count = boundedCount(feed.count, 120);
-  if (count !== (feed.id === 'changelog' ? counts.changelog : counts.announcement + counts.justmaier)) unsupported();
+  if (count !== (feed.id === 'changelog' ? counts.changelog : counts.announcement + counts.justmaier + counts.civitaiofficial)) unsupported();
   const result = { id: feed.id, status: feed.status, observedAt: date(feed.observedAt), attemptedAt: date(feed.attemptedAt),
     stale: boolean(feed.stale), count, hasError: Boolean(feed.error) };
   if (feed.id === 'articles') {
@@ -89,8 +89,8 @@ export function updatePage(value, { source = 'all', offset = 0, limit = 30 } = {
     || value.items.length > 240 || !Array.isArray(value.sources) || value.sources.length !== 2
     || value.sources[0]?.id !== 'changelog' || value.sources[1]?.id !== 'articles') unsupported();
   const counts = Object.fromEntries(UPDATE_SOURCES.map(id => [id, boundedCount(value.counts?.[id], 120)]));
-  if (counts.announcement + counts.justmaier > 120 || value.items.length > (source === 'all'
-    ? counts.changelog + counts.announcement + counts.justmaier : counts[source])) unsupported();
+  if (counts.announcement + counts.justmaier + counts.civitaiofficial > 120 || value.items.length > (source === 'all'
+    ? counts.changelog + counts.announcement + counts.justmaier + counts.civitaiofficial : counts[source])) unsupported();
   const identities = new Set();
   for (const item of value.items) {
     if (!item || !UPDATE_SOURCES.includes(item.source) || !validUpdateId(item.id)

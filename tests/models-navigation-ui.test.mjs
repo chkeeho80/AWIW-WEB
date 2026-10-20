@@ -23,8 +23,8 @@ function fixture(t, { extraSources = [], folderFacets = [], modelItems } = {}) {
   const calls = [];
   globalThis.fetch = async url => {
     const parsed = new URL(url, 'http://localhost'); calls.push(parsed);
-    if (parsed.pathname === '/api/model-sources') return Response.json({ items: [source, ...extraSources] });
-    assert.equal(parsed.pathname, '/api/models');
+    if (parsed.pathname === '/api/model-assets/sources') return Response.json({ items: [source, ...extraSources] });
+    assert.equal(parsed.pathname, '/api/model-assets');
     const selected = items.filter(item => {
       const query = parsed.searchParams, selectedSource = query.get('sourceId'), folder = query.get('folder');
       return (!query.get('q') || item.name.includes(query.get('q')))
@@ -66,7 +66,7 @@ test('Models navigation collapse and background refresh retain filters, selectio
   assert.equal(f.host.querySelector('[data-m-group="loras"]').getAttribute('aria-pressed'), 'true');
   assert.equal(f.host.querySelector('[data-m-select-item="model_0"]').checked, true);
   assert.ok(f.host.querySelector('.model-view-list'));
-  const query = f.calls.filter(url => url.pathname === '/api/models').at(-1).searchParams;
+  const query = f.calls.filter(url => url.pathname === '/api/model-assets').at(-1).searchParams;
   assert.equal(query.get('q'), 'Alpha'); assert.equal(query.get('group'), 'loras'); assert.equal(query.get('metadata'), 'synced'); assert.equal(query.get('sort'), 'name');
 });
 
@@ -93,12 +93,19 @@ test('Models keeps management in navigation and orders search, selection, view a
 
 test('Models polling keeps navigation controls attached and restores focused browse filters', async t => {
   const f = fixture(t); await flush();
-  const toggle=f.host.querySelector('[data-asset-navigation-toggle]'),handles=[...f.host.querySelectorAll('[data-asset-navigation-resize]')];
+  const navigation=f.host.querySelector('[data-asset-navigation-panel]'),gap=f.host.querySelector('[data-asset-navigation-gap]');
+  const toggle=navigation.querySelector('[data-asset-navigation-toggle]'),handle=gap.querySelector('[data-asset-navigation-resize]');
+  assert.equal(navigation.querySelector('[data-asset-navigation-resize]'),null,'The resize hit area belongs to the existing gap outside the sidebar card');
+  assert.equal(navigation.nextElementSibling,gap);
+  assert.ok(gap.nextElementSibling.matches('.asset-results'));
+  assert.equal(handle.getAttribute('aria-controls'),'models-navigation');
   const grow=()=>f.items.push({...f.items[0],id:'model_'+f.items.length,name:'New model '+f.items.length});
-  for(const control of [toggle,...handles]){
+  for(const control of [toggle,handle]){
     control.focus();grow();await f.timer(3000);
     assert.equal(control.isConnected,true,'Polling cannot interrupt a focused navigation control by detaching its rail');
     assert.equal(document.activeElement,control);
+    assert.equal(f.host.querySelectorAll('[data-asset-navigation-gap]').length,1,'Refreshing navigation counts cannot duplicate its sibling resize gap');
+    assert.equal(f.host.querySelector('[data-asset-navigation-gap] [data-asset-navigation-resize]'),handle);
   }
   f.change('[data-m-filter="status"]','available');await flush();
   const status=f.host.querySelector('[data-m-filter="status"]');status.focus();grow();await f.timer(3000);
@@ -162,7 +169,7 @@ function folderControl(f, action, folder, sourceId = 'models') {
     .find(node => (action === 'select' ? node.dataset.mFolderSelect : node.dataset.value) === key);
   assert.ok(node, `Expected ${action} control for ${key}`); return node;
 }
-const lastModelsQuery = f => f.calls.filter(url => url.pathname === '/api/models').at(-1).searchParams;
+const lastModelsQuery = f => f.calls.filter(url => url.pathname === '/api/model-assets').at(-1).searchParams;
 
 test('Models folder mode groups drives and filters exact selected subfolders with descendants and complete context', async t => {
   const f = nestedFixture(t); await flush(); f.click('[data-m-scope="folders"]'); await flush();

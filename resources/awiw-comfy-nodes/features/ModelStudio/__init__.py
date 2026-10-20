@@ -76,6 +76,7 @@ SINGLE_CLIP_TYPES = (
     "qwen_image",
     "hunyuan_image",
     "flux2",
+    "flux3",
     "ovis",
     "longcat_image",
     "cogvideox",
@@ -259,6 +260,47 @@ BUILTIN_PROFILE_SPECS: tuple[dict[str, Any], ...] = (
             "patterns": ["*flux2-vae.safetensors"],
         },
         "description": "Flux.2 Klein 9B with its Qwen 3 8B encoder and Flux.2 VAE.",
+    },
+    {
+        "id": "builtin:flux3-image-klein",
+        "name": "FLUX.3 Image Klein",
+        "family_hint": "Flux.3",
+        "runtime_module": "comfy.ldm.flux3.model",
+        "source_kind": "diffusion",
+        "model": {
+            "asset": "diffusion_models",
+            # Exact distilled filenames only: base checkpoints need a different
+            # sampling baseline. Prefer the broadly compatible INT8 variant.
+            "patterns": _exact_filename_patterns(
+                "flux3-image-klein-int8-convrot.safetensors",
+                "flux3-image-klein-bf16.safetensors",
+                "flux3-image-klein-nvfp4.safetensors",
+            ),
+            "pattern_groups": [
+                _exact_filename_patterns("flux3-image-klein-int8-convrot.safetensors"),
+                _exact_filename_patterns("flux3-image-klein-bf16.safetensors"),
+                _exact_filename_patterns("flux3-image-klein-nvfp4.safetensors"),
+            ],
+        },
+        "clip": {
+            "mode": "single",
+            "type": "flux3",
+            "encoders": [{
+                "patterns": _exact_filename_patterns(
+                    "qwen3vl_4b_int8_convrot.safetensors",
+                    "qwen3vl_4b_bf16.safetensors",
+                ),
+                "pattern_groups": [
+                    _exact_filename_patterns("qwen3vl_4b_int8_convrot.safetensors"),
+                    _exact_filename_patterns("qwen3vl_4b_bf16.safetensors"),
+                ],
+            }],
+        },
+        "vae": {
+            "mode": "external",
+            "patterns": _exact_filename_patterns("flux2-vae.safetensors"),
+        },
+        "description": "Official FLUX.3 Image Klein distilled bundle with Qwen3-VL 4B and Flux.2 VAE. NVFP4 requires a Blackwell GPU; use INT8 for broader GPU support.",
     },
     {
         "id": "builtin:anima-base-v1",
@@ -1367,6 +1409,8 @@ def _family_hint(settings: dict[str, Any], preset_id: str, preset_name: str) -> 
         return "Chroma", preset_id or "builtin:chroma"
     if "flux2" in probe or "flux.2" in probe:
         return "Flux.2", preset_id or "builtin:flux2-klein-9b"
+    if "flux3" in probe or "flux.3" in probe:
+        return "Flux.3", preset_id or "builtin:flux3-image-klein"
     if "flux" in probe:
         return "Flux.1", preset_id or "builtin:flux1-dev"
     return ("Checkpoint" if settings["source_kind"] == "checkpoint" else "Diffusion"), preset_id

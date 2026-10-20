@@ -1,0 +1,888 @@
+{
+  "evidence": "Actual Qwen3-8B 12-second references-only story direction failure on 2026-10-08. This preserves all three complete rejected drafts, checks and reconstructed causal registries; it is not a successful film.",
+  "project": {
+    "idea": "",
+    "script": "",
+    "style": "",
+    "targetSeconds": 12,
+    "language": "English",
+    "references": [
+      {
+        "id": "e4857dc5-8c19-4aa7-ba9c-87325216a48a",
+        "sourceId": "edit_065a301f-f00e-4484-9d6a-5a7837bcbf1a",
+        "label": "2026-07-27-175922_civitai_paraonly.jpg",
+        "role": "auto",
+        "description": ""
+      }
+    ],
+    "referenceAnalysis": [
+      {
+        "referenceId": "e4857dc5-8c19-4aa7-ba9c-87325216a48a",
+        "sourceId": "edit_065a301f-f00e-4484-9d6a-5a7837bcbf1a",
+        "sha256": "4769af8d3d2acf87350277560385211c2c2d27ad9c59d58483f9265b8902cca0",
+        "width": 2730,
+        "height": 4096,
+        "description": "A full-body portrait of a young man standing indoors. He has short, styled brown hair and is wearing a dark navy or black suit, consisting of a tailored jacket and matching trousers, paired with a light tan or cream-colored vest and a white collared shirt. He is standing upright, facing the viewer directly, with his hands positioned at his sides. The environment is richly decorated, featuring deep blue curtains on the left, a detailed wooden side table holding a gold object on the left, and a light yellow or gold patterned wall in the background. On the right side of the image, there is a small, round white-clothed table with a blue and white patterned base. The lighting appears warm, highlighting the subject. The overall visual style is polished and formal.",
+        "subjects": [
+          "A young man with short, styled brown hair, wearing a dark navy or black suit with a light tan or cream vest and a white shirt."
+        ],
+        "setting": "An opulent, interior room with blue drapery, patterned walls in shades of yellow/gold, a dark wooden furniture piece on the left, and a small white-clothed table on the right.",
+        "style": "Formal portraiture, high detail, rich color palette.",
+        "uncertainties": [
+          "The exact material of the suit and the background wall pattern."
+        ],
+        "model": {
+          "id": "gemma4-e4b",
+          "name": "Gemma 4 E4B · Q4_0",
+          "provider": "managed"
+        },
+        "analyzedAt": "2026-10-08T08:16:19.658Z"
+      }
+    ]
+  },
+  "creativeOutline": {
+    "title": "Adjusting the Table's Ornament",
+    "objective": "Reposition a misplaced gold ornament on the side table to its original place.",
+    "script": "He notices the gold object slightly askew on the wooden table, gently picks it up, and places it back into its designated position.",
+    "ending": "The gold ornament sits upright on the table, reflecting the warm light as he steps away."
+  },
+  "directionAttempts": [
+    {
+      "attempt": 1,
+      "draft": {
+        "id": "story_a3ab622f-c128-482c-b935-f9717c062ff2",
+        "status": "draft",
+        "mode": "references",
+        "title": "Adjusting the Table's Ornament",
+        "synopsis": "A young man notices a misplaced gold ornament on a side table, gently repositions it, and restores its original place.",
+        "bible": "The story centers on a formal setting with rich details. The protagonist, a young man in a navy suit, interacts with a gold ornament on a wooden table, completing a simple task with precision.",
+        "script": "He notices the gold object slightly askew on the wooden table, gently picks it up, and places it back into its designated position.",
+        "endingPrompt": "The gold ornament sits upright on the table, reflecting the warm light as he steps away.",
+        "characters": [
+          {
+            "id": "e4857dc5-8c19-4aa7-ba9c-87325216a48a",
+            "name": "Young Man",
+            "appearance": "Short, styled brown hair; dark navy/black suit with light tan/cream vest and white shirt",
+            "imagePrompt": "Full-body portrait of a young man in formal attire, standing in an opulent interior room with blue drapery and patterned walls",
+            "referenceIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ]
+          }
+        ],
+        "locations": [
+          {
+            "id": "opulent_room",
+            "name": "Opulent Room",
+            "description": "An interior space with deep blue curtains, a dark wooden side table holding a gold object, and a white-clothed table with a blue/white base",
+            "imagePrompt": "A grand opulent room features deep blue drapery framing the left wall, a dark wooden side table with a gold object at left-center, and a white-clothed round table with a blue/white base at right-center. The camera captures the far side of the axis between the dark wooden table and white-clothed table, preserving clear space around all elements.",
+            "referenceIds": []
+          }
+        ],
+        "beats": [
+          {
+            "id": "beat_1",
+            "title": "Noticing the Misplacement",
+            "description": "The young man observes the gold object slightly askew on the wooden table.",
+            "cause": "Warm lighting highlights the ornament's off-center position.",
+            "result": "He notices the gold object is not in its designated place.",
+            "weight": 3,
+            "characterIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ],
+            "locationId": "opulent_room",
+            "referenceIds": [],
+            "groupId": "world_7e46a53e6e9b2408"
+          },
+          {
+            "id": "beat_2",
+            "title": "Repositioning the Ornament",
+            "description": "He gently picks up the gold object and places it back into its designated position.",
+            "cause": "The ornament's misalignment catches his attention.",
+            "result": "The gold ornament is upright on the table, reflecting warm light.",
+            "weight": 5,
+            "characterIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ],
+            "locationId": "opulent_room",
+            "referenceIds": [],
+            "groupId": "world_7e46a53e6e9b2408"
+          },
+          {
+            "id": "beat_3",
+            "title": "Final Adjustment",
+            "description": "He steps away, confirming the ornament's corrected position.",
+            "cause": "The ornament now sits upright, matching the room's formal aesthetic.",
+            "result": "The gold ornament sits upright on the table, reflecting the warm light as he steps away.",
+            "weight": 4,
+            "characterIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ],
+            "locationId": "opulent_room",
+            "referenceIds": [],
+            "groupId": "world_7e46a53e6e9b2408"
+          }
+        ],
+        "continuity": {
+          "version": 1,
+          "objective": "Reposition a misplaced gold ornament on the side table to its original place.",
+          "groups": [
+            {
+              "id": "world_7e46a53e6e9b2408",
+              "locationId": "opulent_room",
+              "layout": "Dark wooden side table: left-center. Solid dark wood with gold object holder White-clothed round table: right-center. White fabric base with blue/white pattern Deep blue drapery: left-wall. Heavy blue fabric framing left window",
+              "axis": "Dark wooden side table to White-clothed round table.",
+              "cameraSide": "far side of wooden_table_002-to-white_table_003 axis.",
+              "props": [
+                {
+                  "id": "gold_ornament_001",
+                  "description": "gold object",
+                  "initialState": {
+                    "exists": true,
+                    "location": "opulent_room",
+                    "ownerId": "",
+                    "visibility": "hidden"
+                  }
+                },
+                {
+                  "id": "wooden_table_002",
+                  "description": "wooden table",
+                  "initialState": {
+                    "exists": true,
+                    "location": "opulent_room",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "fingerprint": "60eb24c68d4d63bf9529ac7028bf44ceed0f06f286523c25b8a802e878a66095",
+        "createdAt": "2026-10-08T08:27:53.9Z",
+        "updatedAt": "2026-10-08T08:28:07.975Z",
+        "inputFingerprint": "8edf6dfa4e426403a5bdf6c91d783784f40aae0dd241944506c05c7353edce2c"
+      },
+      "status": "rejected",
+      "reviewerModelId": "qwen3-8b",
+      "checks": [
+        {
+          "criterion": "ending_agreement",
+          "passed": true,
+          "evidence": "beat_3.result: gold ornament sits upright on table reflecting warm light as he steps away matches endingPrompt field: gold ornament sits upright on the table, reflecting the warm light as he steps away",
+          "correction": ""
+        },
+        {
+          "criterion": "visible_causality",
+          "passed": true,
+          "evidence": "beat_2 gold object placement directly causes upright ornament in beat_2 result",
+          "correction": ""
+        },
+        {
+          "criterion": "spatial_geometry",
+          "passed": false,
+          "evidence": "wooden_table_002 location in layout contradicts prop's initial visibility as visible",
+          "correction": "Update wooden_table_002's location in layout to match its initial visibility state as visible"
+        },
+        {
+          "criterion": "prop_coverage",
+          "passed": false,
+          "evidence": "gold_ornament_001 initialState ownerId is empty but beat_2 shows Young Man picks it up without prior transfer",
+          "correction": "Add pickup action from gold_ornament_001 to Young Man in beat_1 to establish custody"
+        },
+        {
+          "criterion": "cast_prop_separation",
+          "passed": false,
+          "evidence": "prop gold_ornament_001 description 'gold object' matches cast member Young Man's name in beat_1",
+          "correction": "Rename prop gold_ornament_001 to 'gold ornament' and ensure no cast member names appear in prop descriptions"
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": false,
+          "evidence": "characters.e4857dc5-8c19-4aa7-ba9c-87325216a48a: missing referenceId for Young Man's imagePrompt",
+          "correction": "Add e4857dc5-8c19-4aa7-ba9c-87325216a48a to characters.e4857dc5-8c19-4aa7-ba9c-87325216a48a.referenceIds"
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": true,
+          "evidence": "target.entity.appearance mentions dark navy/black suit with light tan/cream vest and white shirt",
+          "correction": ""
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": true,
+          "evidence": "referenceIds:e4857dc5-8c19-4aa7-ba9c-87325216a48a matches observed subject's image ID",
+          "correction": ""
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": false,
+          "evidence": "target.entity.description lacks visible gold object in initial state; gold_ornament_001 is hidden",
+          "correction": "Add visible gold object to description and set visibility to 'visible' in props.initialState"
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": false,
+          "evidence": "opulent_room.referenceIds lacks required source observation links",
+          "correction": "Assign valid referenceIds from supplied observations matching deep blue drapery, dark wooden table with gold object, and white-clothed table with blue/white base"
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": false,
+          "evidence": "gold_ornament_001 visibility is hidden but required for observation in beat_1",
+          "correction": "Set gold_ornament_001 visibility to visible in initial state"
+        }
+      ],
+      "correction": "Repair every automatic story-direction defect together:\nspatial_geometry: wooden_table_002 location in layout contradicts prop's initial visibility as visible Required correction: Update wooden_table_002's location in layout to match its initial visibility state as visible\nprop_coverage: gold_ornament_001 initialState ownerId is empty but beat_2 shows Young Man picks it up without prior transfer Required correction: Add pickup action from gold_ornament_001 to Young Man in beat_1 to establish custody\ncast_prop_separation: prop gold_ornament_001 description 'gold object' matches cast member Young Man's name in beat_1 Required correction: Rename prop gold_ornament_001 to 'gold ornament' and ensure no cast member names appear in prop descriptions\nreference_grounding: characters.e4857dc5-8c19-4aa7-ba9c-87325216a48a: missing referenceId for Young Man's imagePrompt Required correction: Add e4857dc5-8c19-4aa7-ba9c-87325216a48a to characters.e4857dc5-8c19-4aa7-ba9c-87325216a48a.referenceIds\nmaterial_feasibility: target.entity.description lacks visible gold object in initial state; gold_ornament_001 is hidden Required correction: Add visible gold object to description and set visibility to 'visible' in props.initialState\nreference_grounding: opulent_room.referenceIds lacks required source observation links Required correction: Assign valid referenceIds from supplied observations matching deep blue drapery, dark wooden table with gold object, and white-clothed table with blue/white base\nmaterial_feasibility: gold_ornament_001 visibility is hidden but required for observation in beat_1 Required correction: Set gold_ornament_001 visibility to visible in initial state",
+      "referenceGroundingCoverage": {
+        "passed": true,
+        "storyFingerprint": "60eb24c68d4d63bf9529ac7028bf44ceed0f06f286523c25b8a802e878a66095",
+        "inputFingerprint": "8edf6dfa4e426403a5bdf6c91d783784f40aae0dd241944506c05c7353edce2c",
+        "deferredReferenceIds": [],
+        "references": []
+      }
+    },
+    {
+      "attempt": 2,
+      "draft": {
+        "id": "story_a3ab622f-c128-482c-b935-f9717c062ff2",
+        "status": "draft",
+        "mode": "references",
+        "title": "Adjusting the Table's Ornament",
+        "synopsis": "A young man notices a misplaced gold ornament on a side table, gently repositions it, and restores its original place.",
+        "bible": "The story centers on a formal setting with rich details. The protagonist, a young man in a navy suit, interacts with a gold ornament on a wooden table, completing a simple task with precision.",
+        "script": "He notices the gold ornament slightly askew on the wooden table, gently picks it up, and places it back into its designated position.",
+        "endingPrompt": "The gold ornament sits upright on the table, reflecting the warm light as he steps away.",
+        "characters": [
+          {
+            "id": "e4857dc5-8c19-4aa7-ba9c-87325216a48a",
+            "name": "Young Man",
+            "appearance": "Short, styled brown hair; dark navy/black suit with light tan/cream vest and white shirt",
+            "imagePrompt": "Full-body portrait of a young man in formal attire, standing in an opulent interior room with blue drapery and patterned walls",
+            "referenceIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ]
+          }
+        ],
+        "locations": [
+          {
+            "id": "opulent_room",
+            "name": "Opulent Room",
+            "description": "An interior space with deep blue curtains, a dark wooden side table holding a gold ornament, and a white-clothed table with a blue/white base",
+            "imagePrompt": "A grand interior space features deep blue drapery adorning the left wall, stretching vertically. A dark wooden side table with a gold ornament sits center-left, while a white-clothed table with a blue/white base occupies the right. The background reveals a warm-toned, textured wall in gold/yellow patterns. The composition emphasizes the axis from the blue drapery to the patterned wall, with the camera positioned on the far side of this axis.",
+            "referenceIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ]
+          }
+        ],
+        "beats": [
+          {
+            "id": "beat_1",
+            "title": "Noticing the Misplacement",
+            "description": "The young man observes the gold ornament slightly askew on the wooden table.",
+            "cause": "Warm lighting highlights the ornament's off-center position.",
+            "result": "He notices the gold ornament is not in its designated place.",
+            "weight": 3,
+            "characterIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ],
+            "locationId": "opulent_room",
+            "referenceIds": [],
+            "groupId": "world_7e46a53e6e9b2408"
+          },
+          {
+            "id": "beat_2",
+            "title": "Repositioning the Ornament",
+            "description": "He gently picks up the gold ornament and places it back into its designated position.",
+            "cause": "The ornament's misalignment catches his attention.",
+            "result": "The gold ornament is upright on the table, reflecting warm light.",
+            "weight": 5,
+            "characterIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ],
+            "locationId": "opulent_room",
+            "referenceIds": [],
+            "groupId": "world_7e46a53e6e9b2408"
+          },
+          {
+            "id": "beat_3",
+            "title": "Final Adjustment",
+            "description": "He steps away, confirming the ornament's corrected position.",
+            "cause": "The ornament now sits upright, matching the room's formal aesthetic.",
+            "result": "The gold ornament sits upright on the table, reflecting the warm light as he steps away.",
+            "weight": 4,
+            "characterIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ],
+            "locationId": "opulent_room",
+            "referenceIds": [],
+            "groupId": "world_7e46a53e6e9b2408"
+          }
+        ],
+        "continuity": {
+          "version": 1,
+          "objective": "Reposition a misplaced gold ornament on the side table to its original place.",
+          "groups": [
+            {
+              "id": "world_7e46a53e6e9b2408",
+              "locationId": "opulent_room",
+              "layout": "Deep blue drapery on left wall: left wall, vertical strip. Rich blue fabric covering left wall edge Dark wooden side table: center-left. Sturdy dark wood table with gold ornament Gold/yellow patterned wall: background. Warm-toned textured wall behind subject",
+              "axis": "Deep blue drapery on left wall to Gold/yellow patterned wall.",
+              "cameraSide": "far side of blue_curtains_001-to-patterned_wall_001 axis.",
+              "props": [
+                {
+                  "id": "gold_orb_001",
+                  "description": "gold ornament",
+                  "initialState": {
+                    "exists": true,
+                    "location": "opulent_room",
+                    "ownerId": "",
+                    "visibility": "offscreen"
+                  }
+                },
+                {
+                  "id": "wooden_table_001",
+                  "description": "wooden table",
+                  "initialState": {
+                    "exists": true,
+                    "location": "opulent_room",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "fingerprint": "b8b87abf56b9b99d8c6fbae134fabb3cc6f11241a0df50838300f5a7cda65b4d",
+        "createdAt": "2026-10-08T08:27:53.9Z",
+        "updatedAt": "2026-10-08T08:28:44.359Z",
+        "inputFingerprint": "8edf6dfa4e426403a5bdf6c91d783784f40aae0dd241944506c05c7353edce2c"
+      },
+      "status": "rejected",
+      "reviewerModelId": "qwen3-8b",
+      "checks": [
+        {
+          "criterion": "ending_agreement",
+          "passed": true,
+          "evidence": "beat_3.result: gold ornament sits upright on table reflecting warm light as he steps away; matches endingPrompt's gold ornament upright on table reflecting warm light",
+          "correction": ""
+        },
+        {
+          "criterion": "visible_causality",
+          "passed": true,
+          "evidence": "beat_2 result: ornament upright after placement, matching cause's misalignment correction",
+          "correction": ""
+        },
+        {
+          "criterion": "spatial_geometry",
+          "passed": false,
+          "evidence": "gold_orb_001 initial location opulent_room conflicts with wooden_table_001's fixed position in layout",
+          "correction": "Update gold_orb_001's initial location to match the wooden_table_001's described center-left position in the layout."
+        },
+        {
+          "criterion": "prop_coverage",
+          "passed": false,
+          "evidence": "gold_orb_001 ownerId is empty but beat_2 describes Young Man picking it up without prior release",
+          "correction": "Set gold_orb_001 ownerId to Young Man at beat_1 or add explicit release action before pickup"
+        },
+        {
+          "criterion": "cast_prop_separation",
+          "passed": true,
+          "evidence": "prop gold_orb_001 description 'gold ornament' does not duplicate cast member Young Man ID e4857dc5-8c19-4aa7-ba9c-87325216a48a",
+          "correction": ""
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": true,
+          "evidence": "characters.e4857dc5-8c19-4aa7-ba9c-87325216a48a: imagePrompt matches observed description of young man in formal attire",
+          "correction": ""
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": false,
+          "evidence": "target.entity.appearance specifies dark navy/black suit with light tan/cream vest; no fabric type specified",
+          "correction": "Define suit fabric (e.g., wool, silk) for feasibility"
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": true,
+          "evidence": "referenceIds.e4857dc5-8c19-4aa7-ba9c-87325216a48a matches observed young man's formal attire and opulent interior room description",
+          "correction": ""
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": false,
+          "evidence": "target.entity.description lacks specific fabric type for blue curtains",
+          "correction": "Add textile details like 'silk' or 'velvet' to blue curtains in description and imagePrompt"
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": true,
+          "evidence": "referenceIds e4857dc5-8c19-4aa7-ba9c-87325216a48a matches opulent_room's blue drapery, gold ornament, and white-clothed table with blue/white base",
+          "correction": ""
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": true,
+          "evidence": "gold_orb_001: ornament exists in opulent_room but initial visibility is offscreen",
+          "correction": ""
+        }
+      ],
+      "correction": "Repair every automatic story-direction defect together:\nspatial_geometry: gold_orb_001 initial location opulent_room conflicts with wooden_table_001's fixed position in layout Required correction: Update gold_orb_001's initial location to match the wooden_table_001's described center-left position in the layout.\nprop_coverage: gold_orb_001 ownerId is empty but beat_2 describes Young Man picking it up without prior release Required correction: Set gold_orb_001 ownerId to Young Man at beat_1 or add explicit release action before pickup\nmaterial_feasibility: target.entity.appearance specifies dark navy/black suit with light tan/cream vest; no fabric type specified Required correction: Define suit fabric (e.g., wool, silk) for feasibility\nmaterial_feasibility: target.entity.description lacks specific fabric type for blue curtains Required correction: Add textile details like 'silk' or 'velvet' to blue curtains in description and imagePrompt",
+      "referenceGroundingCoverage": {
+        "passed": true,
+        "storyFingerprint": "b8b87abf56b9b99d8c6fbae134fabb3cc6f11241a0df50838300f5a7cda65b4d",
+        "inputFingerprint": "8edf6dfa4e426403a5bdf6c91d783784f40aae0dd241944506c05c7353edce2c",
+        "deferredReferenceIds": [],
+        "references": []
+      }
+    },
+    {
+      "attempt": 3,
+      "draft": {
+        "id": "story_a3ab622f-c128-482c-b935-f9717c062ff2",
+        "status": "draft",
+        "mode": "references",
+        "title": "Adjusting the Table's Ornament",
+        "synopsis": "A young man in a formal suit notices a gold ornament slightly askew on a wooden table, carefully repositions it, and restores its original place.",
+        "bible": "The story centers on a formal setting with rich details. The protagonist, a young man in a navy suit, interacts with a gold ornament on a wooden table, completing a simple task with precision.",
+        "script": "He notices the gold ornament slightly askew on the wooden table, gently picks it up, and places it back into its designated position.",
+        "endingPrompt": "The gold ornament sits upright on the table, reflecting the warm light as he steps away.",
+        "characters": [
+          {
+            "id": "e4857dc5-8c19-4aa7-ba9c-87325216a48a",
+            "name": "Young Man",
+            "appearance": "Short, styled brown hair; dark navy/black suit with light tan/cream vest and white shirt",
+            "imagePrompt": "Full-body portrait of a young man in formal attire, standing in an opulent interior room with blue drapery and patterned walls",
+            "referenceIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ]
+          }
+        ],
+        "locations": [
+          {
+            "id": "opulent_room",
+            "name": "Opulent Room",
+            "description": "An interior space with deep blue curtains, a dark wooden side table holding a gold ornament, and a white-clothed table with a blue/white base",
+            "imagePrompt": "A grand, opulent room featuring dark wooden furniture positioned left-center, flanked by deep blue drapery on the left wall. A white-clothed round table with a blue/white base sits right-center, creating a balanced axis. The space is illuminated with warm light, emphasizing rich textures and formal decor.",
+            "referenceIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ]
+          }
+        ],
+        "beats": [
+          {
+            "id": "beat_1",
+            "title": "Noticing the Misplacement",
+            "description": "The young man observes the gold ornament slightly askew on the wooden table.",
+            "cause": "Warm lighting highlights the ornament's off-center position.",
+            "result": "He notices the gold ornament is not in its designated place.",
+            "weight": 3,
+            "characterIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ],
+            "locationId": "opulent_room",
+            "referenceIds": [],
+            "groupId": "world_7e46a53e6e9b2408"
+          },
+          {
+            "id": "beat_2",
+            "title": "Repositioning the Ornament",
+            "description": "He gently picks up the gold ornament and places it back into its designated position.",
+            "cause": "The ornament's misalignment catches his attention.",
+            "result": "The gold ornament is upright on the table, reflecting warm light.",
+            "weight": 5,
+            "characterIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ],
+            "locationId": "opulent_room",
+            "referenceIds": [],
+            "groupId": "world_7e46a53e6e9b2408"
+          },
+          {
+            "id": "beat_3",
+            "title": "Final Adjustment",
+            "description": "He steps away, confirming the ornament's corrected position.",
+            "cause": "The ornament now sits upright, matching the room's formal aesthetic.",
+            "result": "The gold ornament sits upright on the table, reflecting the warm light as he steps away.",
+            "weight": 4,
+            "characterIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ],
+            "locationId": "opulent_room",
+            "referenceIds": [],
+            "groupId": "world_7e46a53e6e9b2408"
+          }
+        ],
+        "continuity": {
+          "version": 1,
+          "objective": "Reposition a misplaced gold ornament on the side table to its original place.",
+          "groups": [
+            {
+              "id": "world_7e46a53e6e9b2408",
+              "locationId": "opulent_room",
+              "layout": "Dark wooden side table: left-center. Solid dark wood with gold ornament White-clothed round table: right-center. White cloth with blue/white base Deep blue drapery panel: left-wall. Heavy blue fabric on left wall",
+              "axis": "Dark wooden side table to White-clothed round table.",
+              "cameraSide": "far side of wooden_table_001-to-white_table_002 axis.",
+              "props": [
+                {
+                  "id": "gold_orament_001",
+                  "description": "gold ornament",
+                  "initialState": {
+                    "exists": true,
+                    "location": "opulent_room",
+                    "ownerId": "",
+                    "visibility": "offscreen"
+                  }
+                },
+                {
+                  "id": "wooden_table_001",
+                  "description": "wooden table",
+                  "initialState": {
+                    "exists": true,
+                    "location": "opulent_room",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "fingerprint": "df870a8a4ca66dc9fb0c3deb3b7064e7805a38cbec52489224bffb5e70a53442",
+        "createdAt": "2026-10-08T08:27:53.9Z",
+        "updatedAt": "2026-10-08T08:29:21.057Z",
+        "inputFingerprint": "8edf6dfa4e426403a5bdf6c91d783784f40aae0dd241944506c05c7353edce2c"
+      },
+      "status": "rejected",
+      "reviewerModelId": "qwen3-8b",
+      "checks": [
+        {
+          "criterion": "ending_agreement",
+          "passed": true,
+          "evidence": "beat_3.result gold ornament sits upright on table reflecting warm light as he steps away matches endingPrompt",
+          "correction": ""
+        },
+        {
+          "criterion": "visible_causality",
+          "passed": true,
+          "evidence": "beat_2: gold ornament placed back, result shows upright position",
+          "correction": ""
+        },
+        {
+          "criterion": "spatial_geometry",
+          "passed": false,
+          "evidence": "wooden_table_001 location in layout conflicts with beat_1's 'wooden table' as offscreen",
+          "correction": "Move wooden_table_001 to visible state in layout or adjust beat_1's visibility description"
+        },
+        {
+          "criterion": "prop_coverage",
+          "passed": false,
+          "evidence": "gold_orament_001 initialState visibility:offscreen but beat_2 pickup without prior visible action",
+          "correction": "Add explicit moment when gold_orament_001 becomes visible before pickup in beat_2"
+        },
+        {
+          "criterion": "cast_prop_separation",
+          "passed": false,
+          "evidence": "prop gold_orament_001 description matches Young Man's name in castRegistry",
+          "correction": "Rename prop gold_orament_001 to avoid duplicate identity with cast member e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": true,
+          "evidence": "characters.e4857dc5-8c19-4aa7-ba9c-87325216a48a: Young Man's suit description matches observed navy/black suit with tan/cream vest",
+          "correction": ""
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": false,
+          "evidence": "target.entity.appearance describes dark navy/black suit with light tan/cream vest; material feasibility fails due to unspecified fabric type for suit and vest.",
+          "correction": "Specify suit fabric (e.g., wool, silk) and vest material in target.entity.appearance."
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": true,
+          "evidence": "referenceIds:e4857dc5-8c19-4aa7-ba9c-87325216a48a matches observed subject description of young man in formal attire",
+          "correction": ""
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": true,
+          "evidence": "target.entity.description lacks specified fabric type for blue drapery",
+          "correction": ""
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": true,
+          "evidence": "referenceIds e4857dc5-8c19-4aa7-ba9c-87325216a48a depicts dark wooden side table with gold ornament matching opulent_room's description",
+          "correction": ""
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": false,
+          "evidence": "gold_orament_001 visibility:offscreen",
+          "correction": "Move gold_orament_001 to visible state to stage its repositioning action."
+        }
+      ],
+      "correction": "Repair every automatic story-direction defect together:\nspatial_geometry: wooden_table_001 location in layout conflicts with beat_1's 'wooden table' as offscreen Required correction: Move wooden_table_001 to visible state in layout or adjust beat_1's visibility description\nprop_coverage: gold_orament_001 initialState visibility:offscreen but beat_2 pickup without prior visible action Required correction: Add explicit moment when gold_orament_001 becomes visible before pickup in beat_2\ncast_prop_separation: prop gold_orament_001 description matches Young Man's name in castRegistry Required correction: Rename prop gold_orament_001 to avoid duplicate identity with cast member e4857dc5-8c19-4aa7-ba9c-87325216a48a\nmaterial_feasibility: target.entity.appearance describes dark navy/black suit with light tan/cream vest; material feasibility fails due to unspecified fabric type for suit and vest. Required correction: Specify suit fabric (e.g., wool, silk) and vest material in target.entity.appearance.\nmaterial_feasibility: gold_orament_001 visibility:offscreen Required correction: Move gold_orament_001 to visible state to stage its repositioning action.",
+      "referenceGroundingCoverage": {
+        "passed": true,
+        "storyFingerprint": "df870a8a4ca66dc9fb0c3deb3b7064e7805a38cbec52489224bffb5e70a53442",
+        "inputFingerprint": "8edf6dfa4e426403a5bdf6c91d783784f40aae0dd241944506c05c7353edce2c",
+        "deferredReferenceIds": [],
+        "references": []
+      }
+    }
+  ],
+  "causalPropRegistries": [
+    {
+      "attempt": 1,
+      "locationId": "opulent_room",
+      "props": [
+        {
+          "id": "gold_ornament_001",
+          "description": "gold object",
+          "initialState": {
+            "exists": true,
+            "location": "opulent_room",
+            "ownerId": "",
+            "visibility": "hidden"
+          }
+        },
+        {
+          "id": "wooden_table_002",
+          "description": "wooden table",
+          "initialState": {
+            "exists": true,
+            "location": "opulent_room",
+            "ownerId": "",
+            "visibility": "visible"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "propId": "gold_ornament_001",
+          "eventId": "beat_1",
+          "quote": "The young man observes the gold object slightly askew on the wooden table."
+        },
+        {
+          "propId": "wooden_table_002",
+          "eventId": "beat_1",
+          "quote": "The young man observes the gold object slightly askew on the wooden table."
+        }
+      ],
+      "roles": [
+        {
+          "propId": "gold_ornament_001",
+          "kind": "movable-object",
+          "origin": "already-present-at-film-start"
+        },
+        {
+          "propId": "wooden_table_002",
+          "kind": "articulated-fixture",
+          "origin": "already-present-at-film-start"
+        }
+      ],
+      "stateEvidence": [
+        {
+          "propId": "gold_ornament_001",
+          "custody": "unheld",
+          "eventId": "beat_1",
+          "evidence": "Beat 1: Observes askew position; beat 2: Picks up and repositions; beat 3: Confirms upright. Physical custody remains unheld until explicit transfer."
+        },
+        {
+          "propId": "wooden_table_002",
+          "custody": "unheld",
+          "eventId": "beat_1",
+          "evidence": "Fixed fixture in opulent_room throughout; no removal or movement."
+        }
+      ],
+      "registryReview": {
+        "passed": true,
+        "checks": [
+          {
+            "propId": "gold_ornament_001",
+            "verdict": "independent",
+            "relatedPropIds": [],
+            "evidence": "Beat 1: Gold object askew; beat 2: Moved to upright position.",
+            "correction": ""
+          },
+          {
+            "propId": "wooden_table_002",
+            "verdict": "independent",
+            "relatedPropIds": [],
+            "evidence": "Fixed fixture in beat 1-3; no movement or removal.",
+            "correction": ""
+          }
+        ]
+      }
+    },
+    {
+      "attempt": 2,
+      "locationId": "opulent_room",
+      "props": [
+        {
+          "id": "gold_orb_001",
+          "description": "gold ornament",
+          "initialState": {
+            "exists": true,
+            "location": "opulent_room",
+            "ownerId": "",
+            "visibility": "offscreen"
+          }
+        },
+        {
+          "id": "wooden_table_001",
+          "description": "wooden table",
+          "initialState": {
+            "exists": true,
+            "location": "opulent_room",
+            "ownerId": "",
+            "visibility": "visible"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "propId": "gold_orb_001",
+          "eventId": "beat_1",
+          "quote": "The young man observes the gold ornament slightly askew on the wooden table."
+        },
+        {
+          "propId": "wooden_table_001",
+          "eventId": "beat_1",
+          "quote": "The young man observes the gold ornament slightly askew on the wooden table."
+        }
+      ],
+      "roles": [
+        {
+          "propId": "gold_orb_001",
+          "kind": "movable-object",
+          "origin": "already-present-at-film-start"
+        },
+        {
+          "propId": "wooden_table_001",
+          "kind": "articulated-fixture",
+          "origin": "already-present-at-film-start"
+        }
+      ],
+      "stateEvidence": [
+        {
+          "propId": "gold_orb_001",
+          "custody": "unheld",
+          "eventId": "beat_1",
+          "evidence": "beat_1: 'observes the gold ornament slightly askew on the wooden table' implies unheld state before manipulation"
+        },
+        {
+          "propId": "wooden_table_001",
+          "custody": "unheld",
+          "eventId": "beat_1",
+          "evidence": "beat_1: 'wooden table' as fixed location with unheld objects"
+        }
+      ],
+      "registryReview": {
+        "passed": true,
+        "checks": [
+          {
+            "propId": "gold_orb_001",
+            "verdict": "independent",
+            "relatedPropIds": [],
+            "evidence": "beat_1: 'gold ornament slightly askew on the wooden table' establishes unique physical state; beat_2 confirms movement without overlap",
+            "correction": ""
+          },
+          {
+            "propId": "wooden_table_001",
+            "verdict": "independent",
+            "relatedPropIds": [],
+            "evidence": "beat_1: 'wooden table' as fixed fixture; no component registration required per guidelines",
+            "correction": ""
+          }
+        ]
+      }
+    },
+    {
+      "attempt": 3,
+      "locationId": "opulent_room",
+      "props": [
+        {
+          "id": "gold_orament_001",
+          "description": "gold ornament",
+          "initialState": {
+            "exists": true,
+            "location": "opulent_room",
+            "ownerId": "",
+            "visibility": "offscreen"
+          }
+        },
+        {
+          "id": "wooden_table_001",
+          "description": "wooden table",
+          "initialState": {
+            "exists": true,
+            "location": "opulent_room",
+            "ownerId": "",
+            "visibility": "visible"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "propId": "gold_orament_001",
+          "eventId": "beat_1",
+          "quote": "The young man observes the gold ornament slightly askew on the wooden table."
+        },
+        {
+          "propId": "wooden_table_001",
+          "eventId": "beat_1",
+          "quote": "The young man observes the gold ornament slightly askew on the wooden table."
+        }
+      ],
+      "roles": [
+        {
+          "propId": "gold_orament_001",
+          "kind": "movable-object",
+          "origin": "already-present-at-film-start"
+        },
+        {
+          "propId": "wooden_table_001",
+          "kind": "articulated-fixture",
+          "origin": "already-present-at-film-start"
+        }
+      ],
+      "stateEvidence": [
+        {
+          "propId": "gold_orament_001",
+          "custody": "unheld",
+          "eventId": "beat_1",
+          "evidence": "beat_1: 'gold ornament slightly askew on the wooden table' places it on the table, not carried by anyone. No custody transfer occurs until beat_2."
+        },
+        {
+          "propId": "wooden_table_001",
+          "custody": "unheld",
+          "eventId": "beat_1",
+          "evidence": "beat_1: 'wooden table' is explicitly described as the location. No movement or custody changes in events."
+        }
+      ],
+      "registryReview": {
+        "passed": true,
+        "checks": [
+          {
+            "propId": "gold_orament_001",
+            "verdict": "independent",
+            "relatedPropIds": [],
+            "evidence": "beat_1: 'gold ornament slightly askew on the wooden table' establishes its initial position; beat_2 confirms it's moved to upright. No other",
+            "correction": ""
+          },
+          {
+            "propId": "wooden_table_001",
+            "verdict": "independent",
+            "relatedPropIds": [],
+            "evidence": "beat_1: 'wooden table' is the fixed location for the ornament. No other props or actions suggest it's an ensemble with separate components.",
+            "correction": ""
+          }
+        ]
+      }
+    }
+  ]
+}

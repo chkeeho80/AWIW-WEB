@@ -1,0 +1,968 @@
+{
+  "evidence": "Actual Gemma4 E4B 12-second reference-only story failed in 2026-10-08 after independently reconstructed initial custody changed from correct unheld to the pickup result held. These are rejected attempts, not film success.",
+  "project": {
+    "idea": "",
+    "script": "",
+    "style": "",
+    "targetSeconds": 12,
+    "language": "English",
+    "references": [
+      {
+        "id": "e4857dc5-8c19-4aa7-ba9c-87325216a48a",
+        "sourceId": "edit_065a301f-f00e-4484-9d6a-5a7837bcbf1a",
+        "label": "2026-07-27-175922_civitai_paraonly.jpg",
+        "role": "auto",
+        "description": ""
+      }
+    ],
+    "referenceAnalysis": [
+      {
+        "referenceId": "e4857dc5-8c19-4aa7-ba9c-87325216a48a",
+        "sourceId": "edit_065a301f-f00e-4484-9d6a-5a7837bcbf1a",
+        "sha256": "4769af8d3d2acf87350277560385211c2c2d27ad9c59d58483f9265b8902cca0",
+        "width": 2730,
+        "height": 4096,
+        "description": "A full-body portrait of a young man standing indoors. He has short, styled brown hair and is wearing a dark navy or black suit, consisting of a tailored jacket and matching trousers, paired with a light tan or cream-colored vest and a white collared shirt. He is standing upright, facing the viewer directly, with his hands positioned at his sides. The environment is richly decorated, featuring deep blue curtains on the left, a detailed wooden side table holding a gold object on the left, and a light yellow or gold patterned wall in the background. On the right side of the image, there is a small, round white-clothed table with a blue and white patterned base. The lighting appears warm, highlighting the subject. The overall visual style is polished and formal.",
+        "subjects": [
+          "A young man with short, styled brown hair, wearing a dark navy or black suit with a light tan or cream vest and a white shirt."
+        ],
+        "setting": "An opulent, interior room with blue drapery, patterned walls in shades of yellow/gold, a dark wooden furniture piece on the left, and a small white-clothed table on the right.",
+        "style": "Formal portraiture, high detail, rich color palette.",
+        "uncertainties": [
+          "The exact material of the suit and the background wall pattern."
+        ],
+        "model": {
+          "id": "gemma4-e4b",
+          "name": "Gemma 4 E4B · Q4_0",
+          "provider": "managed"
+        },
+        "analyzedAt": "2026-10-08T08:16:19.658Z"
+      }
+    ]
+  },
+  "directionAttempts": [
+    {
+      "attempt": 1,
+      "draft": {
+        "id": "story_0e78ede4-7d17-4f85-8d0b-c897c53a1b78",
+        "status": "draft",
+        "mode": "references",
+        "title": "The Formal Adjustment",
+        "synopsis": "A formally dressed young man retrieves a gold object from a wooden side table and places it on a nearby small white-clothed table.",
+        "bible": "A young man in a dark suit and cream vest stands in an opulent interior room. He is the only character present.",
+        "script": "The young man reaches out and picks up the gold object from the detailed wooden side table. He walks to the small round white-clothed table and places the gold object down. The young man stands beside the white-clothed table with the gold object resting on its surface.",
+        "endingPrompt": "A young man in a dark suit and cream vest stands next to a small round white-clothed table in an opulent interior room, with a gold object resting upon the table.",
+        "characters": [
+          {
+            "id": "character_1",
+            "name": "Young Man",
+            "appearance": "A young man with short, styled brown hair, wearing a dark navy or black suit with a light tan or cream vest and a white shirt.",
+            "imagePrompt": "A young man with short, styled brown hair, wearing a dark navy or black suit with a light tan or cream vest and a white shirt, formal portraiture, high detail, rich color palette.",
+            "referenceIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ]
+          }
+        ],
+        "locations": [
+          {
+            "id": "location_1",
+            "name": "Opulent Interior Room",
+            "description": "A richly decorated interior room with blue drapery, patterned yellow walls, a wooden side table, and a small white-clothed table.",
+            "imagePrompt": "An opulent interior room features a deep blue curtain on the left wall, bordered by a dark wooden side table holding a round gold object, and a small round white-clothed table with a blue and white patterned base positioned on the right.",
+            "referenceIds": []
+          }
+        ],
+        "beats": [
+          {
+            "id": "beat_1",
+            "title": "Retrieving the Gold Object",
+            "description": "The young man reaches down and picks up the gold object from the detailed wooden side table.",
+            "cause": "The young man decides to move the gold object.",
+            "result": "The young man holds the gold object in his hand.",
+            "weight": 2,
+            "characterIds": [
+              "character_1"
+            ],
+            "locationId": "location_1",
+            "referenceIds": [],
+            "groupId": "world_56a93a8f8eb8328f"
+          },
+          {
+            "id": "beat_2",
+            "title": "Placing the Object on the Table",
+            "description": "The young man walks toward the small white-clothed table and sets the gold object down on its surface.",
+            "cause": "The young man completes the retrieval task and moves the object to its destination.",
+            "result": "The gold object rests on the small white-clothed table.",
+            "weight": 3,
+            "characterIds": [
+              "character_1"
+            ],
+            "locationId": "location_1",
+            "referenceIds": [],
+            "groupId": "world_56a93a8f8eb8328f"
+          },
+          {
+            "id": "beat_3",
+            "title": "Final Stance",
+            "description": "The young man stands beside the small white-clothed table, holding his position while the gold object rests on the table.",
+            "cause": "The task of moving the object is complete.",
+            "result": "The young man stands by the white-clothed table with the gold object on top.",
+            "weight": 1,
+            "characterIds": [
+              "character_1"
+            ],
+            "locationId": "location_1",
+            "referenceIds": [],
+            "groupId": "world_56a93a8f8eb8328f"
+          }
+        ],
+        "continuity": {
+          "version": 1,
+          "objective": "The young man successfully retrieves the gold object and places it on the small white-clothed table.",
+          "groups": [
+            {
+              "id": "world_56a93a8f8eb8328f",
+              "locationId": "location_1",
+              "layout": "Deep blue curtain on left wall: left. Rich blue draped curtain covering a section of the wall. Dark wooden side table on left: left. Detailed dark wood table standing near the left side. Small round white-clothed table on right: right. Small round table with a blue and white patterned base.",
+              "axis": "Dark wooden side table on left to Small round white-clothed table on right.",
+              "cameraSide": "far side of l_wooden_side_table-to-l_white_clothed_table axis.",
+              "props": [
+                {
+                  "id": "obj_1",
+                  "description": "round gold object",
+                  "initialState": {
+                    "exists": true,
+                    "location": "detailed wooden side table",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  }
+                },
+                {
+                  "id": "obj_2",
+                  "description": "small round white-clothed table",
+                  "initialState": {
+                    "exists": true,
+                    "location": "location_1",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "fingerprint": "346f57f7011148a7d08cf14ca521ef7b9a214c5ed2d7fb364fadb6fe594c7ebe",
+        "createdAt": "2026-10-08T08:32:08.996Z",
+        "updatedAt": "2026-10-08T08:32:21.879Z",
+        "inputFingerprint": "8edf6dfa4e426403a5bdf6c91d783784f40aae0dd241944506c05c7353edce2c"
+      },
+      "status": "rejected",
+      "reviewerModelId": "gemma4-e4b",
+      "checks": [
+        {
+          "criterion": "ending_agreement",
+          "passed": true,
+          "evidence": "The young man stands by the white-clothed table with the gold object on top",
+          "correction": ""
+        },
+        {
+          "criterion": "visible_causality",
+          "passed": true,
+          "evidence": "The young man holds the gold object in his hand after picking it up from the table.",
+          "correction": ""
+        },
+        {
+          "criterion": "spatial_geometry",
+          "passed": true,
+          "evidence": "world_56a93a8f8eb8328f layout and axis successfully define fixed geometry independent of prop movement.",
+          "correction": ""
+        },
+        {
+          "criterion": "prop_coverage",
+          "passed": true,
+          "evidence": "obj_1 starts on the wooden side table and moves to the small white-clothed table as described in the beats.",
+          "correction": ""
+        },
+        {
+          "criterion": "cast_prop_separation",
+          "passed": true,
+          "evidence": "The object obj_1 is described as a round gold object and does not identify a living cast member, the Young Man.",
+          "correction": ""
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": true,
+          "evidence": "character_1 matches reference e4857dc5-8c19-4aa7-ba9c-87325216a48a as he is a young man with short styled brown hair in a navy suit and cream vest.",
+          "correction": ""
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": true,
+          "evidence": "target.entity.imagePrompt describes the character's appearance and clothing material as a young man in a dark navy or black suit with a light tan or cream vest and a white shirt.",
+          "correction": ""
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": true,
+          "evidence": "The target character description matches the subject observed in e4857dc5-8c19-4aa7-ba9c-87325216a48a.",
+          "correction": ""
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": false,
+          "evidence": "target.entity.imagePrompt omits the patterned yellow walls and the gold object found in the description and supporting context.",
+          "correction": "Add patterned yellow walls and the gold object to the imagePrompt."
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": false,
+          "evidence": "location_1 has no assigned source reference IDs but requires grounding in available source material.",
+          "correction": "Assign relevant source IDs to location_1 that depict an opulent interior room with blue drapery, patterned yellow walls, a wooden side table, and a small white-clothed table."
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": true,
+          "evidence": "world_56a93a8f8eb8328f: The dark wooden side table and round gold object are present for the initial pick up.",
+          "correction": ""
+        }
+      ],
+      "correction": "Repair every automatic story-direction defect together:\nmaterial_feasibility: target.entity.imagePrompt omits the patterned yellow walls and the gold object found in the description and supporting context. Required correction: Add patterned yellow walls and the gold object to the imagePrompt.\nreference_grounding: location_1 has no assigned source reference IDs but requires grounding in available source material. Required correction: Assign relevant source IDs to location_1 that depict an opulent interior room with blue drapery, patterned yellow walls, a wooden side table, and a small white-clothed table.",
+      "referenceGroundingCoverage": {
+        "passed": true,
+        "storyFingerprint": "346f57f7011148a7d08cf14ca521ef7b9a214c5ed2d7fb364fadb6fe594c7ebe",
+        "inputFingerprint": "8edf6dfa4e426403a5bdf6c91d783784f40aae0dd241944506c05c7353edce2c",
+        "deferredReferenceIds": [],
+        "references": []
+      }
+    },
+    {
+      "attempt": 2,
+      "draft": {
+        "id": "story_0e78ede4-7d17-4f85-8d0b-c897c53a1b78",
+        "status": "draft",
+        "mode": "references",
+        "title": "The Formal Adjustment",
+        "synopsis": "A formally dressed young man retrieves a gold object from a detailed wooden side table in an opulent interior room and carefully places it onto a small white-clothed table.",
+        "bible": "A young man in a dark suit and cream vest stands in an opulent interior room with patterned yellow walls and blue drapery.",
+        "script": "The young man reaches out and picks up the gold object from the detailed wooden side table. He walks to the small white-clothed table and places the gold object down. The young man stands beside the white-clothed table with the gold object resting upon it.",
+        "endingPrompt": "A young man in a dark suit and cream vest stands next to a small round white-clothed table in an opulent interior room, with a gold object resting upon the table.",
+        "characters": [
+          {
+            "id": "character_1",
+            "name": "Young Man",
+            "appearance": "A young man with short, styled brown hair, wearing a dark navy or black suit with a light tan or cream vest and a white shirt.",
+            "imagePrompt": "A young man with short, styled brown hair, wearing a dark navy or black suit with a light tan or cream vest and a white shirt, formal portraiture, high detail, rich color palette.",
+            "referenceIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ]
+          }
+        ],
+        "locations": [
+          {
+            "id": "location_1",
+            "name": "Opulent Interior Room",
+            "description": "A richly decorated interior room with blue drapery, patterned yellow walls, a dark wooden side table, and a small white-clothed table.",
+            "imagePrompt": "A richly decorated opulent interior room features a patterned yellow background wall and heavy deep blue drapery covering the left wall. A dark wooden side table is positioned on the left, next to a small white-clothed table in the center-right of the room.",
+            "referenceIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ]
+          }
+        ],
+        "beats": [
+          {
+            "id": "beat_1",
+            "title": "Retrieving the Gold Object",
+            "description": "The young man reaches down and picks up the gold object from the detailed wooden side table.",
+            "cause": "The young man decides to move the gold object.",
+            "result": "The young man holds the gold object in his hand.",
+            "weight": 2,
+            "characterIds": [
+              "character_1"
+            ],
+            "locationId": "location_1",
+            "referenceIds": [],
+            "groupId": "world_56a93a8f8eb8328f"
+          },
+          {
+            "id": "beat_2",
+            "title": "Placing the Object on the Table",
+            "description": "The young man walks toward the small white-clothed table and sets the gold object down on its surface.",
+            "cause": "The young man completes the retrieval task and moves the object to its destination.",
+            "result": "The gold object rests on the small white-clothed table.",
+            "weight": 3,
+            "characterIds": [
+              "character_1"
+            ],
+            "locationId": "location_1",
+            "referenceIds": [],
+            "groupId": "world_56a93a8f8eb8328f"
+          },
+          {
+            "id": "beat_3",
+            "title": "Final Stance",
+            "description": "The young man stands beside the small white-clothed table with the gold object on top.",
+            "cause": "The task of moving the object is complete.",
+            "result": "The young man stands by the white-clothed table with the gold object on top.",
+            "weight": 1,
+            "characterIds": [
+              "character_1"
+            ],
+            "locationId": "location_1",
+            "referenceIds": [],
+            "groupId": "world_56a93a8f8eb8328f"
+          }
+        ],
+        "continuity": {
+          "version": 1,
+          "objective": "The young man successfully retrieves the gold object and places it on the small white-clothed table.",
+          "groups": [
+            {
+              "id": "world_56a93a8f8eb8328f",
+              "locationId": "location_1",
+              "layout": "Patterned yellow wall in opulent interior room.: center_back. The primary background wall features a rich gold and yellow pattern. Deep blue drapery covering the left wall.: left. Heavy, deep blue curtains hang along the left side of the room.",
+              "axis": "Deep blue drapery covering the left wall. to Patterned yellow wall in opulent interior room..",
+              "cameraSide": "far side of fixed_curtain_left_1-to-fixed_wall_background_1 axis.",
+              "props": [
+                {
+                  "id": "gold_object_1",
+                  "description": "gold object",
+                  "initialState": {
+                    "exists": true,
+                    "location": "in hand",
+                    "ownerId": "character_1",
+                    "visibility": "visible"
+                  }
+                },
+                {
+                  "id": "wooden_side_table_1",
+                  "description": "detailed wooden side table",
+                  "initialState": {
+                    "exists": true,
+                    "location": "in location_1",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  }
+                },
+                {
+                  "id": "white_clothed_table_1",
+                  "description": "small white-clothed table",
+                  "initialState": {
+                    "exists": true,
+                    "location": "in location_1",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "fingerprint": "ff2bf2803ee4ac4446ebe32266e13518def22242d8fda795273addc18254dbdf",
+        "createdAt": "2026-10-08T08:32:08.996Z",
+        "updatedAt": "2026-10-08T08:33:03.133Z",
+        "inputFingerprint": "8edf6dfa4e426403a5bdf6c91d783784f40aae0dd241944506c05c7353edce2c"
+      },
+      "status": "rejected",
+      "reviewerModelId": "gemma4-e4b",
+      "checks": [
+        {
+          "criterion": "ending_agreement",
+          "passed": true,
+          "evidence": "The young man stands beside the white-clothed table with the gold object on top.",
+          "correction": ""
+        },
+        {
+          "criterion": "visible_causality",
+          "passed": true,
+          "evidence": "Beat_1: The young man holds the gold object in his hand after picking it up from the side table.",
+          "correction": ""
+        },
+        {
+          "criterion": "spatial_geometry",
+          "passed": true,
+          "evidence": "The layout and axis describe fixed environment elements without incorrectly fixing prop locations.",
+          "correction": ""
+        },
+        {
+          "criterion": "prop_coverage",
+          "passed": false,
+          "evidence": "The gold object's initial state places it in character_1's hand, but the script requires it to be picked up from the wooden side table.",
+          "correction": "Change the gold_object_1 initial state location to in location_1 and ownerId to empty so it can be picked up from the wooden_side_table_1."
+        },
+        {
+          "criterion": "cast_prop_separation",
+          "passed": true,
+          "evidence": "The gold object gold_object_1 is correctly identified as an interaction prop and not a living cast duplicate.",
+          "correction": ""
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": true,
+          "evidence": "character_1: A young man with short styled brown hair wearing a dark navy or black suit with light tan or cream vest and white shirt.",
+          "correction": ""
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": true,
+          "evidence": "target.entity.imagePrompt correctly depicts the character's identity and required attire.",
+          "correction": ""
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": true,
+          "evidence": "The character Young Man's appearance matches the source observation describing a young man with short styled brown hair in a dark suit with a light tan vest.",
+          "correction": ""
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": true,
+          "evidence": "The opulent interior room description matches the provided visual reference and supporting context layout.",
+          "correction": ""
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": true,
+          "evidence": "location_1 description accurately reflects a richly decorated interior with blue drapery and patterned yellow walls observed in the reference image.",
+          "correction": ""
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": true,
+          "evidence": "The young man can retrieve the gold object from the wooden side table and place it on the white-clothed table as all necessary props and locations exist.",
+          "correction": ""
+        }
+      ],
+      "correction": "Repair every automatic story-direction defect together:\nprop_coverage: The gold object's initial state places it in character_1's hand, but the script requires it to be picked up from the wooden side table. Required correction: Change the gold_object_1 initial state location to in location_1 and ownerId to empty so it can be picked up from the wooden_side_table_1.",
+      "referenceGroundingCoverage": {
+        "passed": true,
+        "storyFingerprint": "ff2bf2803ee4ac4446ebe32266e13518def22242d8fda795273addc18254dbdf",
+        "inputFingerprint": "8edf6dfa4e426403a5bdf6c91d783784f40aae0dd241944506c05c7353edce2c",
+        "deferredReferenceIds": [],
+        "references": []
+      }
+    },
+    {
+      "attempt": 3,
+      "draft": {
+        "id": "story_0e78ede4-7d17-4f85-8d0b-c897c53a1b78",
+        "status": "draft",
+        "mode": "references",
+        "title": "The Formal Adjustment",
+        "synopsis": "A young man in a formal suit retrieves a gold object from a side table and places it on a small white-clothed table in an opulent room.",
+        "bible": "A young man in a dark suit and cream vest stands in an opulent interior room with patterned yellow walls and blue drapery.",
+        "script": "The young man reaches out and picks up the gold object from the detailed wooden side table. He walks toward the small white-clothed table and sets the gold object down on its surface. The young man stands beside the white-clothed table with the gold object resting upon it.",
+        "endingPrompt": "A young man in a dark suit and cream vest stands next to a small round white-clothed table in an opulent interior room, with a gold object resting upon the table.",
+        "characters": [
+          {
+            "id": "character_1",
+            "name": "Young Man",
+            "appearance": "A young man with short, styled brown hair, wearing a dark navy or black suit with a light tan or cream vest and a white shirt.",
+            "imagePrompt": "A young man with short, styled brown hair, wearing a dark navy or black suit with a light tan or cream vest and a white shirt, formal portraiture, high detail, rich color palette.",
+            "referenceIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ]
+          }
+        ],
+        "locations": [
+          {
+            "id": "location_1",
+            "name": "Opulent Interior Room",
+            "description": "A richly decorated interior room with blue drapery, patterned yellow walls, a dark wooden side table, and a small white-clothed table.",
+            "imagePrompt": "A richly decorated interior room with deep blue velvet drapery on the left side, a patterned wall in light yellow and gold tones in the center background, and a detailed wooden side table situated on the left. A small, round white-clothed table with a patterned base is positioned on the right side.",
+            "referenceIds": [
+              "e4857dc5-8c19-4aa7-ba9c-87325216a48a"
+            ]
+          }
+        ],
+        "beats": [
+          {
+            "id": "beat_1",
+            "title": "Retrieving the Gold Object",
+            "description": "The young man reaches out and picks up the gold object from the detailed wooden side table.",
+            "cause": "The young man decides to move the gold object.",
+            "result": "The young man holds the gold object in his hand.",
+            "weight": 2,
+            "characterIds": [
+              "character_1"
+            ],
+            "locationId": "location_1",
+            "referenceIds": [],
+            "groupId": "world_56a93a8f8eb8328f"
+          },
+          {
+            "id": "beat_2",
+            "title": "Placing the Object on the Table",
+            "description": "The young man walks toward the small white-clothed table and sets the gold object down on its surface.",
+            "cause": "The young man completes the retrieval task and moves the object to its destination.",
+            "result": "The gold object rests on the small white-clothed table.",
+            "weight": 3,
+            "characterIds": [
+              "character_1"
+            ],
+            "locationId": "location_1",
+            "referenceIds": [],
+            "groupId": "world_56a93a8f8eb8328f"
+          },
+          {
+            "id": "beat_3",
+            "title": "Final Stance",
+            "description": "The young man stands beside the small white-clothed table with the gold object resting upon it.",
+            "cause": "The task of moving the object is complete.",
+            "result": "The young man stands by the white-clothed table with the gold object on top.",
+            "weight": 1,
+            "characterIds": [
+              "character_1"
+            ],
+            "locationId": "location_1",
+            "referenceIds": [],
+            "groupId": "world_56a93a8f8eb8328f"
+          }
+        ],
+        "continuity": {
+          "version": 1,
+          "objective": "The young man successfully retrieves the gold object from the side table and places it on the small white-clothed table.",
+          "groups": [
+            {
+              "id": "world_56a93a8f8eb8328f",
+              "locationId": "location_1",
+              "layout": "Rich deep blue velvet drapery on the left side: left. A section of ornate deep blue curtains. Patterned wall in light yellow and gold tones: center_back. The main interior wall featuring a gold pattern. Small round white table with patterned base: right. The small, round side table with a patterned base.",
+              "axis": "Rich deep blue velvet drapery on the left side to Patterned wall in light yellow and gold tones.",
+              "cameraSide": "far side of l_curtain_left-to-l_wall_background axis.",
+              "props": [
+                {
+                  "id": "prop_gold_object",
+                  "description": "A gold object",
+                  "initialState": {
+                    "exists": true,
+                    "location": "in the young man's hand",
+                    "ownerId": "character_1",
+                    "visibility": "visible"
+                  }
+                },
+                {
+                  "id": "prop_wooden_side_table",
+                  "description": "A detailed wooden side table",
+                  "initialState": {
+                    "exists": true,
+                    "location": "in the opulent interior room",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  }
+                },
+                {
+                  "id": "prop_white_clothed_table",
+                  "description": "A small round white-clothed table",
+                  "initialState": {
+                    "exists": true,
+                    "location": "in the opulent interior room",
+                    "ownerId": "",
+                    "visibility": "visible"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "fingerprint": "50b45b1b78949c7bf6ecb03632e656a4cc8a91bcc0de4f3089422e91886fdd61",
+        "createdAt": "2026-10-08T08:32:08.996Z",
+        "updatedAt": "2026-10-08T08:33:44.116Z",
+        "inputFingerprint": "8edf6dfa4e426403a5bdf6c91d783784f40aae0dd241944506c05c7353edce2c"
+      },
+      "status": "rejected",
+      "reviewerModelId": "gemma4-e4b",
+      "checks": [
+        {
+          "criterion": "ending_agreement",
+          "passed": true,
+          "evidence": "The Young Man stands by the white-clothed table with the gold object on top.",
+          "correction": ""
+        },
+        {
+          "criterion": "visible_causality",
+          "passed": true,
+          "evidence": "Beat 2 result shows the gold object rests on the white-clothed table, which is the necessary state for Beat 3 to show the man standing by it with the object on top.",
+          "correction": ""
+        },
+        {
+          "criterion": "spatial_geometry",
+          "passed": true,
+          "evidence": "The world layout, axis, and camera side accurately describe the fixed elements and positioning relative to the events.",
+          "correction": ""
+        },
+        {
+          "criterion": "prop_coverage",
+          "passed": false,
+          "evidence": "prop_gold_object initial state shows it is already held by character_1, but the script implies it is picked up from the wooden side table.",
+          "correction": "Change prop_gold_object initialState to location: 'in the opulent interior room' and ownerId: '' to reflect it starts on the side table."
+        },
+        {
+          "criterion": "cast_prop_separation",
+          "passed": true,
+          "evidence": "The gold object prop is correctly identified as a non-living item and is not assigned to any living cast member.",
+          "correction": ""
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": true,
+          "evidence": "character_1 is grounded in reference e4857dc5-8c19-4aa7-ba9c-87325216a48a depicting a young man in a navy suit and tan vest.",
+          "correction": ""
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": true,
+          "evidence": "target.entity.imagePrompt accurately describes the character's appearance shown in the reference image.",
+          "correction": ""
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": true,
+          "evidence": "The Young Man entity matches the source observation description and subjects with a dark navy or black suit and a light tan or cream vest.",
+          "correction": ""
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": true,
+          "evidence": "target.entity.description contains sufficient details describing the room's furnishings and decor.",
+          "correction": ""
+        },
+        {
+          "criterion": "reference_grounding",
+          "passed": true,
+          "evidence": "Source e4857dc5-8c19-4aa7-ba9c-87325216a48a depicts a room with blue curtains, yellow/gold patterned walls, a wooden table, and a small white-clothed table.",
+          "correction": ""
+        },
+        {
+          "criterion": "material_feasibility",
+          "passed": true,
+          "evidence": "The gold object exists and the young man can physically move it from the side table to the white-clothed table.",
+          "correction": ""
+        }
+      ],
+      "correction": "Repair every automatic story-direction defect together:\nprop_coverage: prop_gold_object initial state shows it is already held by character_1, but the script implies it is picked up from the wooden side table. Required correction: Change prop_gold_object initialState to location: 'in the opulent interior room' and ownerId: '' to reflect it starts on the side table.",
+      "referenceGroundingCoverage": {
+        "passed": true,
+        "storyFingerprint": "50b45b1b78949c7bf6ecb03632e656a4cc8a91bcc0de4f3089422e91886fdd61",
+        "inputFingerprint": "8edf6dfa4e426403a5bdf6c91d783784f40aae0dd241944506c05c7353edce2c",
+        "deferredReferenceIds": [],
+        "references": []
+      }
+    }
+  ],
+  "causalPropRegistries": [
+    {
+      "attempt": 1,
+      "locationId": "location_1",
+      "props": [
+        {
+          "id": "obj_1",
+          "description": "round gold object",
+          "initialState": {
+            "exists": true,
+            "location": "detailed wooden side table",
+            "ownerId": "",
+            "visibility": "visible"
+          }
+        },
+        {
+          "id": "obj_2",
+          "description": "small round white-clothed table",
+          "initialState": {
+            "exists": true,
+            "location": "location_1",
+            "ownerId": "",
+            "visibility": "visible"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "propId": "obj_1",
+          "eventId": "beat_1",
+          "quote": "The young man reaches down and picks up the gold object from the detailed wooden side table."
+        },
+        {
+          "propId": "obj_2",
+          "eventId": "beat_2",
+          "quote": "The young man walks toward the small white-clothed table and sets the gold object down on its surface."
+        }
+      ],
+      "roles": [
+        {
+          "propId": "obj_1",
+          "kind": "movable-object",
+          "origin": "already-present-at-film-start"
+        },
+        {
+          "propId": "obj_2",
+          "kind": "movable-object",
+          "origin": "already-present-at-film-start"
+        }
+      ],
+      "stateEvidence": [
+        {
+          "propId": "obj_1",
+          "custody": "unheld",
+          "eventId": "beat_1",
+          "evidence": "The young man reaches down and picks up the gold object from the detailed wooden side table."
+        },
+        {
+          "propId": "obj_2",
+          "custody": "unheld",
+          "eventId": "beat_1",
+          "evidence": "The table is present in the scene and is the destination for the object in beat_2, implying its starting position."
+        }
+      ],
+      "registryReview": {
+        "passed": true,
+        "checks": [
+          {
+            "propId": "obj_1",
+            "verdict": "independent",
+            "relatedPropIds": [],
+            "evidence": "The gold object is described as being picked up from a 'detailed wooden side table' in beat_1, implying it was resting there at the start.",
+            "correction": ""
+          },
+          {
+            "propId": "obj_2",
+            "verdict": "independent",
+            "relatedPropIds": [],
+            "evidence": "The small round white-clothed table is a distinct piece of furniture and is not described as being part of another object or ensemble.",
+            "correction": ""
+          }
+        ]
+      }
+    },
+    {
+      "attempt": 2,
+      "locationId": "location_1",
+      "props": [
+        {
+          "id": "gold_object_1",
+          "description": "gold object",
+          "initialState": {
+            "exists": true,
+            "location": "in hand",
+            "ownerId": "character_1",
+            "visibility": "visible"
+          }
+        },
+        {
+          "id": "wooden_side_table_1",
+          "description": "detailed wooden side table",
+          "initialState": {
+            "exists": true,
+            "location": "in location_1",
+            "ownerId": "",
+            "visibility": "visible"
+          }
+        },
+        {
+          "id": "white_clothed_table_1",
+          "description": "small white-clothed table",
+          "initialState": {
+            "exists": true,
+            "location": "in location_1",
+            "ownerId": "",
+            "visibility": "visible"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "propId": "gold_object_1",
+          "eventId": "beat_1",
+          "quote": "The young man reaches down and picks up the gold object from the detailed wooden side table."
+        },
+        {
+          "propId": "wooden_side_table_1",
+          "eventId": "beat_1",
+          "quote": "The young man reaches down and picks up the gold object from the detailed wooden side table."
+        },
+        {
+          "propId": "white_clothed_table_1",
+          "eventId": "beat_2",
+          "quote": "The young man walks toward the small white-clothed table and sets the gold object down on its surface."
+        }
+      ],
+      "roles": [
+        {
+          "propId": "gold_object_1",
+          "kind": "movable-object",
+          "origin": "already-present-at-film-start"
+        },
+        {
+          "propId": "wooden_side_table_1",
+          "kind": "articulated-fixture",
+          "origin": "already-present-at-film-start"
+        },
+        {
+          "propId": "white_clothed_table_1",
+          "kind": "movable-object",
+          "origin": "already-present-at-film-start"
+        }
+      ],
+      "stateEvidence": [
+        {
+          "propId": "gold_object_1",
+          "custody": "held",
+          "eventId": "beat_1",
+          "evidence": "The young man reaches down and picks up the gold object from the detailed wooden side table."
+        },
+        {
+          "propId": "wooden_side_table_1",
+          "custody": "unheld",
+          "eventId": "beat_1",
+          "evidence": "The young man reaches down and picks up the gold object from the detailed wooden side table."
+        },
+        {
+          "propId": "white_clothed_table_1",
+          "custody": "unheld",
+          "eventId": "beat_1",
+          "evidence": "The gold object rests on the small white-clothed table in beat_2."
+        }
+      ],
+      "registryReview": {
+        "passed": true,
+        "checks": [
+          {
+            "propId": "gold_object_1",
+            "verdict": "independent",
+            "relatedPropIds": [],
+            "evidence": "The gold object is picked up from the wooden side table in beat_1.",
+            "correction": ""
+          },
+          {
+            "propId": "wooden_side_table_1",
+            "verdict": "independent",
+            "relatedPropIds": [],
+            "evidence": "The gold object is picked up from the wooden side table in beat_1.",
+            "correction": ""
+          },
+          {
+            "propId": "white_clothed_table_1",
+            "verdict": "independent",
+            "relatedPropIds": [],
+            "evidence": "The young man sets the gold object down on the small white-clothed table in beat_2.",
+            "correction": ""
+          }
+        ]
+      }
+    },
+    {
+      "attempt": 3,
+      "locationId": "location_1",
+      "props": [
+        {
+          "id": "prop_gold_object",
+          "description": "A gold object",
+          "initialState": {
+            "exists": true,
+            "location": "in the young man's hand",
+            "ownerId": "character_1",
+            "visibility": "visible"
+          }
+        },
+        {
+          "id": "prop_wooden_side_table",
+          "description": "A detailed wooden side table",
+          "initialState": {
+            "exists": true,
+            "location": "in the opulent interior room",
+            "ownerId": "",
+            "visibility": "visible"
+          }
+        },
+        {
+          "id": "prop_white_clothed_table",
+          "description": "A small round white-clothed table",
+          "initialState": {
+            "exists": true,
+            "location": "in the opulent interior room",
+            "ownerId": "",
+            "visibility": "visible"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "propId": "prop_gold_object",
+          "eventId": "beat_1",
+          "quote": "The young man reaches out and picks up the gold object from the detailed wooden side table."
+        },
+        {
+          "propId": "prop_wooden_side_table",
+          "eventId": "beat_1",
+          "quote": "The young man reaches out and picks up the gold object from the detailed wooden side table."
+        },
+        {
+          "propId": "prop_white_clothed_table",
+          "eventId": "beat_2",
+          "quote": "The young man walks toward the small white-clothed table and sets the gold object down on its surface."
+        }
+      ],
+      "roles": [
+        {
+          "propId": "prop_gold_object",
+          "kind": "movable-object",
+          "origin": "already-present-at-film-start"
+        },
+        {
+          "propId": "prop_wooden_side_table",
+          "kind": "movable-object",
+          "origin": "already-present-at-film-start"
+        },
+        {
+          "propId": "prop_white_clothed_table",
+          "kind": "movable-object",
+          "origin": "already-present-at-film-start"
+        }
+      ],
+      "stateEvidence": [
+        {
+          "propId": "prop_gold_object",
+          "custody": "held",
+          "eventId": "beat_1",
+          "evidence": "The young man reaches out and picks up the gold object from the detailed wooden side table."
+        },
+        {
+          "propId": "prop_wooden_side_table",
+          "custody": "unheld",
+          "eventId": "beat_1",
+          "evidence": "The young man reaches out and picks up the gold object from the detailed wooden side table."
+        },
+        {
+          "propId": "prop_white_clothed_table",
+          "custody": "unheld",
+          "eventId": "beat_2",
+          "evidence": "The young man walks toward the small white-clothed table and sets the gold object down on its surface."
+        }
+      ],
+      "registryReview": {
+        "passed": true,
+        "checks": [
+          {
+            "propId": "prop_gold_object",
+            "verdict": "independent",
+            "relatedPropIds": [],
+            "evidence": "The young man reaches out and picks up the gold object from the detailed wooden side table.",
+            "correction": ""
+          },
+          {
+            "propId": "prop_wooden_side_table",
+            "verdict": "independent",
+            "relatedPropIds": [],
+            "evidence": "The young man reaches out and picks up the gold object from the detailed wooden side table.",
+            "correction": ""
+          },
+          {
+            "propId": "prop_white_clothed_table",
+            "verdict": "independent",
+            "relatedPropIds": [],
+            "evidence": "The young man walks toward the small white-clothed table and sets the gold object down on its surface.",
+            "correction": ""
+          }
+        ]
+      }
+    }
+  ]
+}

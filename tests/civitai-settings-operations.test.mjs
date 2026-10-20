@@ -51,6 +51,25 @@ test('a check started for an earlier key cannot verify the changed settings', as
   }
 });
 
+test('the Civitai visit domain persists without changing credentials, media or provider request routes', async t => {
+  const f = await fixture(t), ops = f.service.operations;
+  assert.equal((await ops.readSettings()).preferredDomain, 'civitai.com');
+  await ops.saveSettings({ apiKey: 'preserved-fixture-key', mediaEnabled: false });
+  const before = await ops.readSettings();
+  const saved = await f.http('POST', 'settings', { preferredDomain: 'civitai.red' });
+  assert.deepEqual(saved.data, { ...before, preferredDomain: 'civitai.red' });
+  assert.equal(f.service.tokenProvider(), 'preserved-fixture-key');
+  await f.reopen();
+  assert.equal((await f.service.operations.readSettings()).preferredDomain, 'civitai.red');
+  await f.service.operations.checkConnection({});
+  assert.equal(new URL(f.state.calls[0].url).hostname, 'civitai.com', 'Visit preference does not rewrite authenticated API traffic');
+  for (const preferredDomain of ['https://civitai.red', 'civitai.red/path', 'other.invalid', '', null, 1]) {
+    await assert.rejects(f.service.operations.saveSettings({ preferredDomain }), { statusCode: 400 });
+    assert.equal((await f.service.operations.readSettings()).preferredDomain, 'civitai.red');
+  }
+  assert.equal((await f.service.operations.saveSettings({ preferredDomain: 'civitai.com' })).preferredDomain, 'civitai.com');
+});
+
 test('an older connection check cannot replace the result of a newer check', async t => {
   const f = await fixture(t), first = gate(); f.state.block = first; f.state.effectHold = first;
   const checking = f.service.operations.checkConnection({});

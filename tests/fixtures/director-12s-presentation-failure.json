@@ -1,0 +1,146 @@
+{
+  "evidence": "Actual Qwen3-8B 12-second reference-only story failure on 2026-10-08: grooming plot and invented task-objective copied into human permission.",
+  "project": {
+    "idea": "",
+    "script": "",
+    "style": "",
+    "targetSeconds": 12,
+    "language": "English",
+    "references": [
+      {
+        "id": "e4857dc5-8c19-4aa7-ba9c-87325216a48a",
+        "sourceId": "edit_065a301f-f00e-4484-9d6a-5a7837bcbf1a",
+        "label": "2026-07-27-175922_civitai_paraonly.jpg",
+        "role": "auto",
+        "description": ""
+      }
+    ],
+    "referenceAnalysis": [
+      {
+        "referenceId": "e4857dc5-8c19-4aa7-ba9c-87325216a48a",
+        "sourceId": "edit_065a301f-f00e-4484-9d6a-5a7837bcbf1a",
+        "sha256": "4769af8d3d2acf87350277560385211c2c2d27ad9c59d58483f9265b8902cca0",
+        "width": 2730,
+        "height": 4096,
+        "description": "A full-body portrait of a young man standing indoors. He has short, styled brown hair and is wearing a dark navy or black suit, consisting of a tailored jacket and matching trousers, paired with a light tan or cream-colored vest and a white collared shirt. He is standing upright, facing the viewer directly, with his hands positioned at his sides. The environment is richly decorated, featuring deep blue curtains on the left, a detailed wooden side table holding a gold object on the left, and a light yellow or gold patterned wall in the background. On the right side of the image, there is a small, round white-clothed table with a blue and white patterned base. The lighting appears warm, highlighting the subject. The overall visual style is polished and formal.",
+        "subjects": [
+          "A young man with short, styled brown hair, wearing a dark navy or black suit with a light tan or cream vest and a white shirt."
+        ],
+        "setting": "An opulent, interior room with blue drapery, patterned walls in shades of yellow/gold, a dark wooden furniture piece on the left, and a small white-clothed table on the right.",
+        "style": "Formal portraiture, high detail, rich color palette.",
+        "uncertainties": [
+          "The exact material of the suit and the background wall pattern."
+        ],
+        "model": {
+          "id": "gemma4-e4b",
+          "name": "Gemma 4 E4B · Q4_0",
+          "provider": "managed"
+        },
+        "analyzedAt": "2026-10-08T08:16:19.658Z"
+      }
+    ]
+  },
+  "outlines": [
+    {
+      "premise": {
+        "title": "The Final Adjustment",
+        "objective": "Straighten the tie before sitting.",
+        "script": "He reaches toward his neck, gently adjusting the tie's knot. His fingers trace the fabric as he pulls it tight. He straightens, facing the door.",
+        "ending": "The tie is perfectly knotted, and he steps forward, disappearing into the hallway."
+      },
+      "review": {
+        "criterion": "causality",
+        "verdict": "needs-repair",
+        "passed": false,
+        "evidence": "The premise lacks an explicit human request quote for the tie adjustment task.",
+        "correction": "Add an exact excerpt from the suppliedScript or references describing the human's explicit request for the tie adjustment.",
+        "goalKind": "task",
+        "resultQuote": "The tie is perfectly knotted, and he steps forward, disappearing into the hallway.",
+        "humanRequestQuote": ""
+      }
+    },
+    {
+      "premise": {
+        "title": "The Proper Pose",
+        "objective": "Align the cuff before sitting.",
+        "script": "He lifts his sleeve, smoothing the fabric over his wrist. His fingers trace the edge of the cuff as he adjusts its position. He lowers his arm, settling into the chair.",
+        "ending": "The cuff rests neatly at his wrist, and he leans back, arms crossed comfortably."
+      },
+      "review": {
+        "criterion": "causality",
+        "verdict": "needs-repair",
+        "passed": false,
+        "evidence": "Objective 'Align the cuff' lacks a resolved changed physical state; the script only describes adjusting the cuff without confirming its final aligned position in the ending.",
+        "correction": "Specify the cuff's final aligned position in the ending to confirm the achieved physical state.",
+        "goalKind": "task",
+        "resultQuote": "The cuff rests neatly at his wrist",
+        "humanRequestQuote": ""
+      }
+    },
+    {
+      "premise": {
+        "title": "The Neat Cuff",
+        "objective": "Position the cuff precisely before sitting.",
+        "script": "He lifts his sleeve, aligning the cuff's edge with his wrist. His fingers press the fabric into place as he straightens the fold. He lowers his arm, settling into the chair.",
+        "ending": "The cuff is perfectly aligned at his wrist, and he leans back, arms crossed neatly."
+      },
+      "review": {
+        "criterion": "causality",
+        "verdict": "needs-repair",
+        "passed": false,
+        "evidence": "The premise lacks a humanRequestQuote explicitly requesting the presentation task.",
+        "correction": "Add an exact excerpt from the suppliedScript or references describing the requested presentation (e.g., \"position the cuff precisely\").",
+        "goalKind": "presentation",
+        "resultQuote": "The cuff is perfectly aligned at his wrist, and he leans back, arms crossed neatly.",
+        "humanRequestQuote": ""
+      }
+    }
+  ],
+  "outputRepairs": [
+    {
+      "phase": "checking-outline",
+      "modelId": "qwen3-8b",
+      "attempt": 1,
+      "reason": "The presentation request quote must occur exactly in actual human direction, never in an invented premise or image observation.",
+      "output": {
+        "verdict": "needs-repair",
+        "evidence": "The tie's adjustment is described but not explicitly confirmed as a changed physical state; the ending states 'perfectly knotted' without detailing the action sequence's causal link to that result.",
+        "correction": "Add a specific action in the script, e.g., 'He tightens the tie until it is snug, then steps back to admire his work.'",
+        "goalKind": "task",
+        "resultQuote": "The tie is perfectly knotted",
+        "humanRequestQuote": "Straighten the tie before sitting."
+      },
+      "rejectedAt": "2026-10-08T08:16:29.192Z"
+    },
+    {
+      "phase": "checking-outline",
+      "modelId": "qwen3-8b",
+      "attempt": 1,
+      "reason": "The presentation request quote must occur exactly in actual human direction, never in an invented premise or image observation.",
+      "output": {
+        "verdict": "needs-repair",
+        "evidence": "The script describes adjusting the cuff but lacks a completed transfer or placement action required by the ending.",
+        "correction": "Add a specific action, e.g., 'He secures the cuff in place' to explicitly show the changed state.",
+        "goalKind": "task",
+        "resultQuote": "The cuff rests neatly at his wrist",
+        "humanRequestQuote": "Align the cuff before sitting."
+      },
+      "rejectedAt": "2026-10-08T08:16:36.28Z"
+    },
+    {
+      "phase": "checking-outline",
+      "modelId": "qwen3-8b",
+      "attempt": 1,
+      "reason": "The presentation request quote must occur exactly in actual human direction, never in an invented premise or image observation.",
+      "output": {
+        "verdict": "passed",
+        "evidence": "Cuff alignment achieved through pressing and folding actions leading to final settled position.",
+        "correction": "",
+        "goalKind": "task",
+        "resultQuote": "The cuff is perfectly aligned at his wrist, and he leans back, arms crossed neatly.",
+        "humanRequestQuote": "Position the cuff precisely before sitting."
+      },
+      "rejectedAt": "2026-10-08T08:16:43.565Z"
+    }
+  ]
+}

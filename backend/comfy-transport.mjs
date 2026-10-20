@@ -4,14 +4,15 @@ import { EDIT_MAX_BYTES } from './comfy-image-edit-assets.mjs';
 const fail = (statusCode, message, details) => Object.assign(new Error(message), { statusCode, details });
 const loopback = host => host === 'localhost' || host === '::1' || /^127\./.test(host);
 const forbidden = host => /^(169\.254\.|0\.|224\.|ff|fe[89ab]|::ffff:)/i.test(host) || ['169.254.169.254', 'metadata.google.internal', '0.0.0.0', '::'].includes(host);
+const RELAY_VIDEO_MAX_BYTES = 512 * 1024 ** 2;
 
-export async function validateComfyUrl(value, { resolveDns = true } = {}) {
+export async function validateComfyUrl(value, { resolveDns = true, lookupImpl = lookup } = {}) {
   let url; try { url = new URL(value); } catch { throw fail(400, 'Enter a valid ComfyUI HTTP or HTTPS address.'); }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw fail(400, 'Use an HTTP(S) address without embedded credentials, a query, or a fragment.');
   const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   if (forbidden(host)) throw fail(400, 'This network address cannot be used for a ComfyUI connection.');
   if (resolveDns && !loopback(host)) {
-    const addresses = await lookup(host, { all: true }).catch(() => { throw fail(400, 'The ComfyUI host could not be resolved.'); });
+    const addresses = await lookupImpl(host, { all: true }).catch(() => { throw fail(400, 'The ComfyUI host could not be resolved.'); });
     if (addresses.some(({ address }) => forbidden(address))) throw fail(400, 'This network address cannot be used for a ComfyUI connection.');
   }
   url.pathname = url.pathname.replace(/\/+$/, '') + '/'; return url;
@@ -20,25 +21,50 @@ export async function validateComfyUrl(value, { resolveDns = true } = {}) {
 // The owning service supplies its lifecycle guard and environment-scoped log.
 // Timeout overrides are only dependency seams; production keeps the old limits.
 export function createComfyTransport({ isClosing = () => false, log = () => {}, fetchImpl = (...args) => fetch(...args),
-  requestTimeoutMs = 15_000, transferTimeoutMs = 60_000 } = {}) {
+  lookupImpl = lookup, requestTimeoutMs = 15_000, transferTimeoutMs = 60_000 } = {}) {
   const controllers = new Set();
   let closed = false;
   const closing = () => closed || isClosing();
 
-  async function request(item, path, { method = 'GET', body, binary = false, formData, maxBytes, reportErrors = true } = {}) {
+  async function request(item, path, { method = 'GET', body, binary = false, formData, maxBytes, reportErrors = true, uploadKind, signal } = {}) {
     if (closing()) throw fail(503, 'ComfyUI services are shutting down.');
+    if (signal !== undefined && !(signal instanceof AbortSignal)) throw fail(400, 'Provide a valid ComfyUI request cancellation signal.');
+    signal?.throwIfAborted();
+    if (uploadKind !== undefined && (uploadKind !== 'relay-video' || !formData)) throw fail(400, 'Choose the supported internal ComfyUI upload kind.');
     if (formData) {
       if (!(formData instanceof FormData) || path !== 'upload/image' || method !== 'POST' || body) throw fail(400, 'Only editing image uploads can use multipart requests.');
       let bytes = 0;
       for (const [key, value] of formData) { if (!['image', 'type', 'subfolder', 'overwrite'].includes(key)) throw fail(400, 'Unexpected editing upload field.'); bytes += typeof value === 'string' ? Buffer.byteLength(value) : value.size; }
-      if (bytes > EDIT_MAX_BYTES + 1024 || !(formData.get('image') instanceof Blob)) throw fail(413, 'The editing image is too large to upload.');
+      if (uploadKind === 'relay-video') {
+        const video = formData.get('image');
+        const overwrite = formData.get('overwrite');
+        if (['image', 'type', 'subfolder', 'overwrite'].some(key => formData.getAll(key).length !== 1)
+          || formData.get('subfolder') !== 'awiw_relay_history' || formData.get('type') !== 'input'
+          || !['false', 'true'].includes(overwrite)
+          || !(video instanceof Blob) || !['video/mp4', 'video/webm', 'video/quicktime'].includes(video.type)
+          || !/^[a-zA-Z0-9_-]{1,128}\.(mp4|webm|mov)$/i.test(video.name || '')
+          || overwrite === 'true' && !/^accepted_[a-f0-9]{64}\.(mp4|webm|mov)$/.test(video.name || '')) throw fail(400, 'Upload one accepted video into the internal Relay history folder.');
+        if (video.size < 1 || video.size > RELAY_VIDEO_MAX_BYTES || bytes > RELAY_VIDEO_MAX_BYTES + 1024) throw fail(413, 'The Relay history video is too large to upload.');
+      } else if (bytes > EDIT_MAX_BYTES + 1024 || !(formData.get('image') instanceof Blob)) throw fail(413, 'The editing image is too large to upload.');
     }
-    const base = await validateComfyUrl(item.url);
-    if (closing()) throw fail(503, 'ComfyUI services are shutting down.');
-    const url = new URL(path.replace(/^\//, ''), base);
     const controller = new AbortController(); controllers.add(controller);
     const timer = setTimeout(() => controller.abort(), binary || formData ? transferTimeoutMs : requestTimeoutMs);
+    let onValidationAbort;
+    const validationAborted = new Promise((_, reject) => {
+      onValidationAbort = () => reject(signal?.aborted ? signal.reason : closing() ? fail(503, 'ComfyUI services are shutting down.') : new DOMException('ComfyUI URL validation timed out.', 'AbortError'));
+      controller.signal.addEventListener('abort', onValidationAbort, { once: true });
+    });
+    const onCallerAbort = () => controller.abort(signal.reason);
+    signal?.addEventListener('abort', onCallerAbort, { once: true });
+    // A caller can stop between the early check and registering this listener.
+    if (signal?.aborted) onCallerAbort();
     try {
+      // DNS is part of a health request's short deadline. A stalled remote
+      // registration must not prevent discovery of another live local server.
+      const base = await Promise.race([validateComfyUrl(item.url, { lookupImpl }), validationAborted]);
+      if (closing()) throw fail(503, 'ComfyUI services are shutting down.');
+      controller.signal.throwIfAborted();
+      const url = new URL(path.replace(/^\//, ''), base);
       const response = await fetchImpl(url, { method, redirect: 'manual', signal: controller.signal,
         headers: { ...(item.token ? { Authorization: `Bearer ${item.token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}), 'Comfy-Usage-Source': 'AWIW-WEB' },
         ...(formData ? { body: formData } : body ? { body: JSON.stringify(body) } : {}) });
@@ -57,8 +83,8 @@ export function createComfyTransport({ isClosing = () => false, log = () => {}, 
         throw error;
       }
       return binary ? { buffer, type: response.headers.get('content-type') } : payload;
-    } catch (error) { if (error.statusCode) throw error; throw fail(502, error.name === 'AbortError' ? 'The ComfyUI request timed out.' : 'ComfyUI could not be reached at its configured address.'); }
-    finally { clearTimeout(timer); controllers.delete(controller); }
+    } catch (error) { if (signal?.aborted) throw signal.reason; if (error.statusCode) throw error; throw fail(502, error.name === 'AbortError' ? 'The ComfyUI request timed out.' : 'ComfyUI could not be reached at its configured address.'); }
+    finally { clearTimeout(timer); signal?.removeEventListener('abort', onCallerAbort); controller.signal.removeEventListener('abort', onValidationAbort); controllers.delete(controller); }
   }
 
   function close() {

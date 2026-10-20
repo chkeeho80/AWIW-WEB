@@ -40,9 +40,23 @@ test('unknown and unsafe icon names cannot impersonate Civitai or produce arbitr
 
 test('category identities are unique and distinct from edit, connection and filter controls', () => {
   const identities = Object.values(navigationIcons);
-  assert.equal(new Set(identities).size,7);
+  assert.equal(new Set(identities).size,8);
   for (const name of ['brush','pencil','workflow','plug-zap','sliders-horizontal','history','layers','refresh-cw','copy-check']) assert.ok(!identities.includes(name));
   for (const [category,name] of Object.entries(navigationIcons)) assert.ok(renderNavigationIcon(category).includes(iconPath(name)));
+});
+
+test('Director has a distinct local 24px storyboard clapper matching the shared stroke system', async () => {
+  assert.equal(navigationIcons.director, 'director-board');
+  assert.notEqual(navigationIcons.director, navigationIcons.composer);
+  assert.notEqual(navigationIcons.director, 'video');
+  const svg = await readFile(new URL('../public/icons/director-board.svg', import.meta.url), 'utf8');
+  const dom = new JSDOM(svg, { contentType: 'image/svg+xml' });
+  const root = dom.window.document.documentElement;
+  assert.equal(root.getAttribute('viewBox'), '0 0 24 24');
+  assert.equal(root.getAttribute('stroke'), 'currentColor');
+  assert.equal(root.getAttribute('stroke-width'), '2');
+  assert.equal(root.getAttribute('fill'), 'none');
+  dom.window.close();
 });
 
 test('semantic actions keep identical emitted assets across shell and compact controls', () => {

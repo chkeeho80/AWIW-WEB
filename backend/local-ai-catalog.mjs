@@ -27,7 +27,9 @@ export const LOCAL_AI_CATALOG = {
       generation: { temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0, presence_penalty: 1.0, reasoning_effort: 'none', chat_template_kwargs: { enable_thinking: false } },
     },
     {
-      id: 'qwen3-8b', family: 'Qwen3', name: 'Qwen3 8B · Q4_K_M', filename: 'Qwen3-8B-Q4_K_M.gguf', context: 8192,
+      // The pinned GGUF declares 40960 context tokens. Use the shared runtime's
+      // bounded 16K window so a complete minute-long storyboard fits intact.
+      id: 'qwen3-8b', family: 'Qwen3', name: 'Qwen3 8B · Q4_K_M', filename: 'Qwen3-8B-Q4_K_M.gguf', context: 16384,
       url: 'https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf',
       sha256: 'd98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785', bytes: 5027783488,
       license: 'Apache-2.0', licenseUrl: 'https://huggingface.co/Qwen/Qwen3-8B-GGUF/blob/7c41481f57cb95916b40956ab2f0b139b296d974/LICENSE',
@@ -35,7 +37,9 @@ export const LOCAL_AI_CATALOG = {
       generation: { temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0, presence_penalty: 1.0, reasoning_effort: 'none', chat_template_kwargs: { enable_thinking: false } },
     },
     {
-      id: 'gemma4-e4b', family: 'Gemma4', name: 'Gemma 4 E4B · Q4_0', filename: 'gemma-4-E4B-it-Q4_0.gguf', context: 8192,
+      // The pinned GGUF declares 131072 context tokens. Keep the analyst in
+      // the shared 16K window so multi-character film checks retain all facts.
+      id: 'gemma4-e4b', family: 'Gemma4', name: 'Gemma 4 E4B · Q4_0', filename: 'gemma-4-E4B-it-Q4_0.gguf', context: 16384,
       url: 'https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/b8093469224f83f5c38f691eb906c380e9e63114/gemma-4-E4B-it-Q4_0.gguf',
       sha256: 'a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2', bytes: 4590807392,
       license: 'Apache-2.0', licenseUrl: 'https://www.apache.org/licenses/LICENSE-2.0',

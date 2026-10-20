@@ -52,7 +52,7 @@ async function fixture(t, { extraImages = 0, realClient = false } = {}) {
     if (route === '/api/v1/image-upload') { state.uploadIndex++; return { id: randomUUID(), uploadURL: storage + '/civitai-prod/images/' + state.uploadIndex + '?X-Amz-Signature=' + 'a'.repeat(64) }; }
     if (route === '/api/trpc/post.createWithImages' || route === '/api/trpc/article.upsert') {
       const body = request.body.json, article = route.endsWith('article.upsert'), id = body.id ?? (article ? 71 : 41);
-      const remote = article ? { ...body, id, userId: state.accountId, status: 'Draft', publishedAt: null } : { ...body, id, user: { id: state.accountId }, modelVersionId: body.modelVersionId ?? null, published: false, publishedAt: null, images: body.images.map((image, i) => ({ id: 100 + i, index: i, url: image.url })) };
+      const remote = article ? { ...body, id, userId: state.accountId, status: 'Draft', publishedAt: null } : { ...body, id, user: { id: state.accountId }, modelVersionId: body.modelVersionId ?? null, published: false, publishedAt: null, images: body.images.map((image, i) => ({ id: 100 + i, index: i, type: 'image', url: image.url, resourceHelper: [] })) };
       state.remote.set(id, remote); if (state.holdCreate) { state.holdCreate.entered.resolve(request); await state.holdCreate.release.promise; }
       if (state.createError) { state.createError = false; throw new Error('Unconfirmed create ' + secret); }
       return trpc(article ? { id, status: 'Draft', publishedAt: null } : { id, imageIds: remote.images.map(image => image.id), publishedAt: null });

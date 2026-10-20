@@ -12,22 +12,29 @@ function plain(value, fields) {
     throw fail(400, 'Use supported Launcher preset fields.');
 }
 
-function patch(value) {
-  plain(value, [...Object.keys(launchPresetModes), 'disableSmartMemory']);
+function patch(value, full = false) {
+  plain(value, [...Object.keys(launchPresetModes), 'disableSmartMemory', ...(full ? ['outputDirectory', 'modelsDirectory', 'extraModelPathsConfigs', 'advancedArguments'] : [])]);
   for (const [field, modes] of Object.entries(launchPresetModes))
     if (Object.hasOwn(value, field) && !modes.includes(value[field])) throw fail(400, 'Choose a supported named Launcher setting.');
   if (Object.hasOwn(value, 'disableSmartMemory') && typeof value.disableSmartMemory !== 'boolean')
     throw fail(400, 'Choose an explicit smart-memory boolean.');
+  if (full) {
+    for (const field of ['outputDirectory', 'modelsDirectory', 'advancedArguments']) if (Object.hasOwn(value, field)
+      && (typeof value[field] !== 'string' || !value[field].isWellFormed() || value[field].length > (field === 'advancedArguments' ? 8192 : 32768) || /[\0\r\n]/.test(value[field]))) throw fail(400, 'Choose explicit valid Launcher paths or arguments.');
+    if (Object.hasOwn(value, 'extraModelPathsConfigs') && (!Array.isArray(value.extraModelPathsConfigs) || value.extraModelPathsConfigs.length > 24
+      || value.extraModelPathsConfigs.some(path => typeof path !== 'string' || !path.isWellFormed() || path.length > 32768 || /[\0\r\n]/.test(path)))) throw fail(400, 'Choose up to 24 explicit model configuration paths.');
+  }
   return value;
 }
 
 function request(action, body) {
-  const common = ['environmentId', 'presetId', 'expectedRevision'];
-  const fields = action === 'read' ? ['environmentId', 'presetId'] : action === 'preview' ? [...common, 'settings']
+  const common = ['environmentId', 'presetId', 'expectedRevision', 'fullConfiguration'];
+  const fields = action === 'read' ? ['environmentId', 'presetId', 'fullConfiguration'] : action === 'preview' ? [...common, 'settings']
     : action === 'save' ? body.mode === 'create'
-      ? ['environmentId', 'mode', 'basePresetId', 'expectedRevision', 'requestId', 'name', 'settings']
+      ? ['environmentId', 'mode', 'basePresetId', 'expectedRevision', 'requestId', 'name', 'settings', 'fullConfiguration']
       : [...common, 'mode', 'name', 'settings'] : common;
   plain(body, fields);
+  if (body.fullConfiguration !== undefined && typeof body.fullConfiguration !== 'boolean') throw fail(400, 'Choose an explicit Launcher configuration view.');
   if (!identifier(body.environmentId)) throw fail(400, 'Choose a valid ComfyUI environment.');
   if (action !== 'save' || body.mode === 'update') {
     if (!identifier(body.presetId)) throw fail(400, 'Choose an exact saved Launcher preset.');
@@ -40,7 +47,7 @@ function request(action, body) {
     if (typeof body.name !== 'string' || !body.name.isWellFormed() || !body.name.trim() || body.name.length > 100 || /[\p{Cc}\p{Cf}]/u.test(body.name))
       throw fail(400, 'Name the preset using up to 100 characters without control characters.');
   }
-  if (action === 'save' || action === 'preview') patch(body.settings);
+  if (action === 'save' || action === 'preview') patch(body.settings, body.fullConfiguration === true);
 }
 
 // These actions are admitted by Runtime's original operation wrapper and run
@@ -64,13 +71,13 @@ export function createComfyLauncherPresetActions({ preferences, presets, inspect
     return { prefs, preset: structuredClone(item), guard };
   }
 
-  async function detail(environment, prefs, preset, guard) {
+  async function detail(environment, prefs, preset, guard, full = false) {
     const capabilities = await inspectCapabilities(environment);
     guard?.();
-    return launchPresetDetail(environment, prefs, preset, capabilities);
+    return launchPresetDetail(environment, prefs, preset, capabilities, { fullConfiguration: full });
   }
 
-  function currentDetail(environment, id) {
+  function currentDetail(environment, id, full = false) {
     const prefs = structuredClone(preferences(environment.id)), item = presets(environment.id).find(preset => preset.id === id);
     if (!item) throw fail(404, 'The saved Launcher preset was not found.');
     const revision = launchPresetRevision(environment, prefs);
@@ -80,12 +87,12 @@ export function createComfyLauncherPresetActions({ preferences, presets, inspect
       if (!current || launchPresetRevision(current, preferences(environment.id)) !== revision)
         throw fail(409, 'The Launcher environment or settings changed. Read the preset again.');
     };
-    return detail(environment, prefs, structuredClone(item), guard);
+    return detail(environment, prefs, structuredClone(item), guard, full);
   }
 
   const readLaunchPreset = async (environment, body) => {
     const current = state(environment, body, 'read');
-    return detail(environment, current.prefs, current.preset, current.guard);
+    return detail(environment, current.prefs, current.preset, current.guard, body.fullConfiguration === true);
   };
   const previewLaunchPreset = locked(async (environment, body) => {
     const current = state(environment, body, 'preview');
@@ -93,7 +100,7 @@ export function createComfyLauncherPresetActions({ preferences, presets, inspect
     current.guard();
     if (plan.warnings.some(warning => !launchPresetWarnings.includes(warning)))
       throw fail(502, 'Launcher preview returned unsupported warning data.');
-    return { ...launchPresetDetail(environment, current.prefs, { ...current.preset, config: plan.config }, plan.capabilities),
+    return { ...launchPresetDetail(environment, current.prefs, { ...current.preset, config: plan.config }, plan.capabilities, { fullConfiguration: body.fullConfiguration === true }),
       valid: true, warnings: [...plan.warnings], warningsTruncated: false };
   });
   const saveLaunchPreset = locked(async (environment, body) => {
@@ -103,7 +110,7 @@ export function createComfyLauncherPresetActions({ preferences, presets, inspect
     await updatePreset(environment, { action: 'save', ...(body.mode === 'update' ? { id: body.presetId } : {}),
       name: body.name.trim(), config: { ...current.preset.config, ...body.settings } },
     { createId: body.mode === 'create' ? body.requestId : undefined, bounded: true, guard: current.guard });
-    return currentDetail(environment, body.mode === 'create' ? body.requestId : body.presetId);
+    return currentDetail(environment, body.mode === 'create' ? body.requestId : body.presetId, body.fullConfiguration === true);
   });
   function choice(action) {
     return locked(async (environment, body) => {

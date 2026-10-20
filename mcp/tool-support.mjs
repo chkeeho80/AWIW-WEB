@@ -10,9 +10,9 @@ export const selectedFields = (input, keys) => Object.fromEntries(keys.filter(ke
 export const readonlyHints = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
 // Callers select named operations; they cannot supply a route, method or scope.
-export function createHttpTool(http, { name, title, description, inputSchema, request, project = value => value, annotations = readonlyHints }) {
+export function createHttpTool(http, { name, title, description, inputSchema, request, project = value => value, annotations = readonlyHints, appEffect, prepareApproval }) {
   return {
-    name: `awiw_${name}`, title, description, inputSchema, annotations: { ...annotations },
+    name: `awiw_${name}`, title, description, inputSchema, annotations: { ...annotations }, ...(appEffect ? { appEffect } : {}), ...(prepareApproval ? { prepareApproval } : {}),
     async execute(input, { signal } = {}) {
       const parsed = inputSchema.parse(input);
       return project(await http.request(request(parsed), { signal }), parsed);

@@ -157,14 +157,14 @@ export function openImportedDraft(state, input) {
   if (draftHasContent(state.draft)) next.retainedDrafts.push({ id: uid(), draft: structuredClone(state.draft) });
   return next;
 }
-export function openReferenceDraft(state, reference) {
+export function openReferenceDraft(state, reference, {sourceReference=null}={}) {
   const normalized = normalizePromptReference(reference);
   const positive = referenceSourcePrompt(normalized);
   if (!positive.trim()) throw new Error('Analyze an image or enter a source prompt first.');
   const source = ('Image analysis · ' + normalized.sources.map(item => item.name).join(', ')).slice(0,1000);
   return openImportedDraft(state, {positive, negative:'', authoring_format:'natural',
     title: (normalized.sources[0]?.name || 'Image reference').slice(0,160), source,
-    reference: combineReferenceSources(normalized.sources,positive)});
+    reference: combineReferenceSources(normalized.sources,positive),sourceReference});
 }
 export function detachDraftReference(draft) {
   if (draft.reference && draft.reference.mode !== 'source') {

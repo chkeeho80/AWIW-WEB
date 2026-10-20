@@ -9,7 +9,7 @@ import sharp from 'sharp';
 import { crc32 } from 'node:zlib';
 import { createComfyService } from '../backend/comfy.mjs';
 import { createImageEditAssets, decodeEditMaskData } from '../backend/comfy-image-edit-assets.mjs';
-import { imageEditFixture } from './helpers/comfy-image-edit-fixture.mjs';
+import { imageEditFixture, flux3ImageEditFiles } from './helpers/comfy-image-edit-fixture.mjs';
 
 async function png(width = 160, height = 120, background = { r: 40, g: 90, b: 150, alpha: .5 }) {
   return sharp({ create: { width, height, channels: 4, background } }).png().toBuffer();
@@ -311,6 +311,54 @@ test('editing uploads original/crop/mask and returns an immutable full-size alph
   await f.restart(); assert.equal((await f.call('/image/edit/jobs/' + created.promptId)).data.result.id, job.result.id);
   const saved = JSON.parse(await readFile(join(f.directory, 'comfy', 'state.json'), 'utf8')).jobs[0];
   assert.deepEqual(saved.edit.crop, { x: 33, y: 13, width: 74, height: 74 }); assert.equal(saved.edit.sourceId, source.id);
+});
+
+test('FLUX.3-only editing persists exact engine, source, optional reference and official settings through save, reopen and regeneration', async t => {
+  const f = await fixture(t, { flux3: true, qwen: false });
+  const catalog = (await f.call('/image/edit/catalog')).data;
+  assert.equal(catalog.editing.available, true); assert.equal(catalog.editing.referenceEdit.available, false);
+  assert.equal(catalog.editing.nativeInpaint.available, false); assert.equal(catalog.editing.flux3ReferenceEdit.available, true);
+  assert.equal(catalog.editing.preferredEngine, 'flux3-reference-edit');
+  const source = (await f.call('/image/edit/sources', { assetId: 'gallery-image' })).data;
+  const reference = (await f.call('/image/edit/sources', { imageDataUrl: dataUrl(await png(48, 64)), name: 'Vase appearance.png' })).data;
+  const body = { sourceId: source.id, referenceSourceId: reference.id, maskDataUrl: dataUrl(f.mask), engine: 'flux3-reference-edit',
+    operation: 'modify', replacementPrompt: 'A turquoise ceramic vase stands on the wooden table in a bright pottery studio.', seed: 31 };
+  const created = (await f.call('/image/edit/generate', body)).data;
+  assert.equal(created.job.recipeId, 'flux3-reference-edit'); assert.equal(created.settings.engine, body.engine);
+  assert.equal(created.settings.steps, 16); assert.equal(created.settings.seed, 31);
+  assert.equal(created.settings.sourceId, source.id); assert.match(created.settings.sourceDigest, /^[a-f0-9]{64}$/);
+  assert.equal(created.settings.referenceSourceId, reference.id); assert.match(created.settings.referenceDigest, /^[a-f0-9]{64}$/);
+  assert.equal(created.settings.modelName, flux3ImageEditFiles.model); assert.equal(created.settings.clipName, flux3ImageEditFiles.clip); assert.equal(created.settings.vaeName, flux3ImageEditFiles.vae);
+  assert.deepEqual(created.settings.sampling, { cfg: 1, sampler: 'euler', scheduler: 'simple', denoise: 1, resolution: 'resize', megapixels: 1 });
+  const workflow = f.posted[0].extra_data.extra_pnginfo.workflow;
+  assert.deepEqual(workflow.extra.awiw_composer.settings, created.settings);
+  assert.equal(workflow.extra.awiw_composer.kind, 'image-edit');
+  assert.equal(f.uploads.length, 4);
+  assert.equal(Object.values(f.posted[0].prompt).some(node => node.class_type === 'TextEncodeQwenImage21'), false);
+  f.finish(created.promptId, 'edit', pngText(f.final, { workflow: JSON.stringify(workflow), prompt: JSON.stringify(f.posted[0].prompt) }));
+  const completed = (await f.call('/image/edit/jobs/' + created.promptId)).data;
+  assert.equal(completed.status, 'complete');
+  assert.deepEqual(await sharp(await f.open(completed.result.url)).extractChannel('alpha').raw().toBuffer(), await sharp(f.original).extractChannel('alpha').raw().toBuffer());
+  assert.ok((await f.open(completed.result.downloadUrl)).includes(Buffer.from('flux3-reference-edit')), 'the saved edited PNG preserves generation provenance');
+  await f.restart();
+  const restored = (await f.call('/image/edit/jobs/' + created.promptId)).data;
+  assert.deepEqual(restored.settings, created.settings); assert.equal(restored.edit.sourceId, source.id);
+  assert.equal(restored.result.id, completed.result.id);
+  assert.equal((await f.call('/image/edit/sources', { sourceId: source.id })).data.id, source.id, 'the original edit source remains available');
+  const repeated = (await f.call('/image/edit/generate', { ...body, maskDataUrl: undefined, maskId: restored.settings.maskId, steps: restored.settings.steps })).data;
+  for (const field of ['engine', 'seed', 'steps', 'sourceId', 'sourceDigest', 'referenceSourceId', 'referenceDigest', 'modelName', 'clipName', 'vaeName', 'replacementPrompt'])
+    assert.deepEqual(repeated.settings[field], restored.settings[field], `${field} is retained for the next submission`);
+  assert.equal(repeated.job.recipeId, restored.recipeId);
+});
+
+test('FLUX.3 availability cannot route an unavailable Qwen or malformed FLUX.3 graph into generation', async t => {
+  const f = await fixture(t, { flux3: true, qwen: false });
+  const source = (await f.call('/image/edit/sources', { assetId: 'gallery-image' })).data;
+  const body = { sourceId: source.id, maskDataUrl: dataUrl(f.mask), operation: 'modify', replacementPrompt: 'A bright pottery studio.' };
+  await assert.rejects(f.call('/image/edit/generate', body), { statusCode: 409, code: 'editing_unavailable' });
+  delete f.schemas.ReferenceMultiLatent.input.optional.vae;
+  await assert.rejects(f.call('/image/edit/generate', { ...body, engine: 'flux3-reference-edit' }), { statusCode: 409 });
+  assert.equal(f.uploads.length, 0); assert.equal(f.posted.length, 0);
 });
 
 test('editing validates points, masks and generation settings before upload; omitted seed gets a stored default', async t => {

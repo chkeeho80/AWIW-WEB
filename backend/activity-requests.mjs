@@ -26,6 +26,9 @@ export function describeActivityRequest(ctx = {}, result = {}) {
   if (/^\/api\/models\/[^/]+\/record$/.test(path) && method === 'DELETE' && data.removed === true) {
     return event('missing-record-removed', 'Missing model record removed', '누락된 모델 기록 삭제', models, target.path ? [fact('Recorded file', '기록된 파일', target.path)] : []);
   }
+  if (/^\/api\/gallery\/images\/[^/]+\/record$/.test(path) && method === 'DELETE' && data.removed === true) {
+    return event('missing-record-removed', 'Missing media record removed', '없는 파일의 자산 기록 삭제', gallery, target.path ? [fact('Recorded file', '기록된 파일', target.path)] : []);
+  }
   if ((match = path.match(/^\/api\/gallery\/images\/([^/]+)\/(favorite|collections)$/)) && method === 'POST') {
     if (match[2] === 'favorite') {
       if (previous?.favorite === Boolean(data.favorite)) return null;

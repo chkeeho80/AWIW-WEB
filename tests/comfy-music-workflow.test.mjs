@@ -23,6 +23,21 @@ test('Music catalog offers only installed YuE2 checkpoints and native audio form
   assert.equal(inspectMusicCatalog({ schemas: musicFixtureSchemas(), connection: { connection: 'offline' } }).ready, false);
 });
 
+test('YuE2 accepts complete supported AIO basenames rather than folder names or split components', () => {
+  const schemas = musicFixtureSchemas();
+  const supported = ['YuE2/yue2_3b_int8_convrot.safetensors', 'Music\\yue2_3b_bf16.safetensors'];
+  const misleading = ['YuE2/image-model.safetensors', 'YuE2/encoder.pt', 'YuE2/vae.ckpt',
+    'not_yue2_3b_int8_convrot.safetensors', 'yue2_3b_bf16.safetensors.backup'];
+  schemas.CheckpointLoaderSimple.input.required.ckpt_name[0] = [...supported, ...misleading];
+  assert.deepEqual(inspectMusicCatalog({ schemas }).models, supported);
+  for (const checkpoint of misleading) {
+    assert.throws(() => compile({ ...musicFixtureSettings(), checkpoint }, schemas), { code: 'music_model_required' });
+  }
+  schemas.CheckpointLoaderSimple.input.required.ckpt_name[0] = misleading;
+  assert.equal(inspectMusicCatalog({ schemas }).ready, false);
+  assert.deepEqual(inspectMusicCatalog({ schemas }).models, []);
+});
+
 test('native full and melody workflows use generated duration and official synthesis settings', () => {
   for (const planning of ['full', 'melody']) {
     const result = compile({ ...musicFixtureSettings(), planning });

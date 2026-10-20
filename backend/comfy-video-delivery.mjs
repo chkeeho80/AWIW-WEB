@@ -184,5 +184,7 @@ export async function createComfyVideoDelivery({ directory, media, getJob, getOu
     for (const item of active.values()) item.controller.abort();
     closing = Promise.allSettled([...active.values()].map(item => item.promise)).then(() => undefined); return closing;
   }
-  return { apply, close };
+  // Asset registration reads completed delivery records without starting a
+  // missing conversion or resuming an interrupted copy.
+  return { apply, view: job => deliveryView(job, records.get(keyFor(job.environmentId, job.promptId))), close };
 }

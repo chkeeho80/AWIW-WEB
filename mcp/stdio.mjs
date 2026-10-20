@@ -3,21 +3,31 @@ import { createAwiwHttpClient } from './awiw-http-client.mjs';
 import { createAwiwMcpServer } from './server.mjs';
 import { MCP_HELP, parseMcpArgs } from './cli.mjs';
 import { splitMcpOptions } from './scopes.mjs';
+import { createMcpDiscoveryReporter, observeMcpDiscovery } from './discovery-diagnostics.mjs';
 
 try {
-  const options = parseMcpArgs(process.argv.slice(2));
+  const { profile, capabilities, ...options } = parseMcpArgs(process.argv.slice(2));
   if (options.help) process.stderr.write(MCP_HELP);
   else {
     const { scopes, connection } = splitMcpOptions(options);
     const http = createAwiwHttpClient({ ...connection, maxResponseBytes: 4_000_000 });
     // No application bootstrap/import here: the web server owns stores and
     // Comfy processes. Protocol probes can safely start a sibling MCP process.
-    const transport = new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: 4_000_000 });
-    const handle = serveStdio(() => createAwiwMcpServer({ http, ...scopes }), {
+    const discoveryPath = process.env.AWIW_MCP_DISCOVERY_FILE;
+    const toolPresentation = process.env.AWIW_MCP_TOOL_PRESENTATION ?? 'direct';
+    const executionConfirmation = process.env.AWIW_MCP_EXECUTION_CONFIRMATION ?? 'local';
+    delete process.env.AWIW_MCP_DISCOVERY_FILE;
+    delete process.env.AWIW_MCP_TOOL_PRESENTATION;
+    delete process.env.AWIW_MCP_EXECUTION_CONFIRMATION;
+    if (!['local', 'client'].includes(executionConfirmation) || executionConfirmation === 'client'
+      && !(profile === 'partner' && capabilities?.includes('app-use'))) throw new TypeError('Invalid execution confirmation mode.');
+    const reporter = await createMcpDiscoveryReporter(discoveryPath).catch(() => null);
+    const transport = observeMcpDiscovery(new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: 4_000_000 }), reporter);
+    const handle = serveStdio(() => createAwiwMcpServer({ http, profile, capabilities, toolPresentation, executionConfirmation, ...scopes }), {
       transport, legacy: 'serve', onerror: () => process.stderr.write('AWIW MCP transport error.\n'),
     });
     let closing;
-    const close = () => closing ??= Promise.allSettled([http.close(), handle.close()]).then(() => undefined);
+    const close = () => closing ??= Promise.allSettled([http.close(), handle.close()]).then(() => reporter?.close());
     process.stdin.once('end', close);
     process.stdin.once('error', close);
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {

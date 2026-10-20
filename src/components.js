@@ -2,6 +2,7 @@ import { t, getLocale } from './i18n.js';
 import { serverMessage } from './api-messages.js';
 import { createFolderPicker } from './folder-picker.js';
 import { createModelFileActions } from './model-actions.js';
+import { createAssetRecordRemoval } from './asset-record-remove.js';
 import { enhanceChoicePickers } from './choice-picker.js';
 import { createComponentBrowserView } from './components-browser.js';
 import { createAssetNavigationPanel, renderAssetNavigationActions } from './asset-navigation-panel.js';
@@ -18,6 +19,7 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
   const state = {
     items: [], sources: [], total: 0, facets: {}, job: null, loaded: false, loading: false, error: '',
     query: '', kind: 'all', sourceId: 'all', status: 'all', sort: 'name', selectedId: '', offset: 0, limit: 60,
+    selectionMode: false, selectedIds: new Set(),
     manager: false, environments: [], environmentId: '', environmentsLoaded: false, environmentLoading: false,
     discovery: null, discoveryLoading: false, discoveryError: '', manual: [], selected: new Set(),
     busy: false, picking: false, actionError: '',
@@ -31,7 +33,24 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
   try { inspectorCollapsed = globalThis.localStorage?.getItem(inspectorStorageKey) === 'true'; } catch {}
   const picker = createFolderPicker({ esc, icon });
   const fileActions = createModelFileActions({ escapeHtml: esc, toast, onApplied: () => reload() });
+  const recordRemoval = createAssetRecordRemoval({
+    escapeHtml: esc, toast,
+    recordPath: id => '/api/models/' + encodeURIComponent(id) + '/record',
+    request: (path, method, body) => api(path, { method, body }),
+    onApplied: async removed => {
+      if (!root) return;
+      ++listSequence; listRequest?.abort(); listRequest = null;
+      const ids = new Set(removed.map(item => item.id));
+      state.items = state.items.filter(item => !ids.has(item.id));
+      for (const id of ids) state.selectedIds.delete(id);
+      if (ids.has(state.selectedId)) state.selectedId = '';
+      await reload();
+    },
+  });
   const current = token => root && token === epoch;
+  const selectedAssets = () => state.items.filter(item => state.selectedIds.has(item.id));
+  const selectionMissing = () => !state.loading && !searchTimer && !composing && state.selectedIds.size > 0 && selectedAssets().length === state.selectedIds.size && selectedAssets().every(item => item.availability === 'missing' && !item.remoteOnly);
+  function toggleSelected(id) { if (!state.items.some(item => item.id === id)) return; if (state.selectedIds.has(id)) state.selectedIds.delete(id); else state.selectedIds.add(id); paint(); }
   const text = (key, values) => esc(tr(key, values));
   const number = value => Math.max(0, Number(value) || 0).toLocaleString(getLocale() === 'ko' ? 'ko-KR' : 'en-US');
   const typeLabel = kind => kinds.includes(kind) ? tr('kind.' + kind) : kind || '—';
@@ -63,8 +82,8 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
     if (['error', 'failed'].includes(item.hashStatus)) return 'hashError';
     return 'hashPending';
   }
-  const navigation = createAssetNavigationPanel({ key: 'components' });
-  const browserView = createComponentBrowserView({ state, kinds, esc, text, tr, number, typeLabel, button, option, bytes, hashState, icon, navigation });
+  const navigation = createAssetNavigationPanel({ key: 'components', externalResize: true });
+  const browserView = createComponentBrowserView({ state, kinds, esc, text, tr, number, typeLabel, button, option, bytes, hashState, icon, navigation, selectionMissing });
   function progress() {
     const scanningNow = scanning();
     // A completed preparation record must not mask a later file-watcher scan.
@@ -109,7 +128,7 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
       primary: button('manage', tr('folders'), { iconName: 'folder' }),
       tools: `${button('refresh', tr('refresh'), { disabled: state.loading })}${canHash ? button('start-hashes', tr('startHashes'), { disabled: state.busy }) : ''}`,
     });
-    return `<div class="components-workspace">${browserView.renderBrowser({ actions, status: `${!state.manager ? warning(state.actionError) : ''}${progress()}`, inspectorCollapsed })}${manager()}</div>`;
+    return `<div class="components-workspace"><header class="studio-assets-heading studio-components-heading"><div><span class="studio-kicker">${text('studioKicker')}</span><h1>${text('studioTitle')}</h1></div><p>${text('studioDescription')}</p></header>${browserView.renderBrowser({ actions, status: `${!state.manager ? warning(state.actionError) : ''}${progress()}`, inspectorCollapsed })}${manager()}</div>`;
   }
   function bindInspector() {
     const layout = root?.querySelector('.components-browser-content');
@@ -128,17 +147,22 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
     try { globalThis.localStorage?.setItem(inspectorStorageKey, String(inspectorCollapsed)); } catch {}
     const layout = root?.querySelector('.components-browser-content');
     const panel = layout?.querySelector('[data-c-inspector]');
+    const resize = layout?.querySelector('[data-c-resize-inspector]');
     const content = panel?.querySelector('.components-inspector-content');
-    const toggle = panel?.querySelector('[data-c-action="toggle-inspector"]');
-    if (!panel || !toggle || !content) return;
-    if (inspectorCollapsed && content.contains(document.activeElement)) toggle.focus({ preventScroll: true });
+    const toggles = [...panel?.querySelectorAll('[data-c-action="toggle-inspector"]') || []];
+    if (!panel || !toggles.length || !content) return;
+    const moveFocus = inspectorCollapsed ? content.contains(document.activeElement) || resize === document.activeElement : toggles.some(toggle => toggle.dataset.cInspectorToggle === 'rail' && toggle === document.activeElement);
     layout.dataset.cInspectorCollapsed = panel.dataset.collapsed = String(inspectorCollapsed);
     content.hidden = inspectorCollapsed;
+    if (resize) resize.hidden = inspectorCollapsed;
     panel.querySelector('[data-c-inspector-label]').hidden = !inspectorCollapsed;
-    panel.querySelector('[data-c-inspector-chevron]').textContent = inspectorCollapsed ? '‹' : '›';
     const label = tr(inspectorCollapsed ? 'showInspector' : 'hideInspector');
-    toggle.setAttribute('aria-expanded', String(!inspectorCollapsed));
-    toggle.setAttribute('aria-label', label); toggle.title = label;
+    for (const toggle of toggles) {
+      toggle.hidden = inspectorCollapsed === (toggle.dataset.cInspectorToggle === 'header');
+      toggle.setAttribute('aria-expanded', String(!inspectorCollapsed));
+      toggle.setAttribute('aria-label', label); toggle.title = label;
+    }
+    if (moveFocus) toggles.find(toggle => !toggle.hidden)?.focus({ preventScroll: true });
     inspectorSplitters?.refresh();
   }
   function paint() {
@@ -148,6 +172,7 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
     const field = control?.dataset.cField;
     const folderKey = control?.dataset.cFolder;
     const manualKind = control?.dataset.cManualKind;
+    const selectedItem = control?.dataset.cSelectItem;
     const action = control?.dataset.cAction, actionValue = control?.dataset.value;
     const navigationFocused = focused?.hasAttribute('data-asset-navigation-toggle');
     const inspectorResizeFocused = focused?.hasAttribute('data-c-resize-inspector');
@@ -179,8 +204,9 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
       if (selection && input?.setSelectionRange) { try { input.setSelectionRange(...selection); } catch { /* A search input can reject selection in older browsers. */ } }
     } else if (folderKey !== undefined) [...root.querySelectorAll('[data-c-folder]')].find(input => input.dataset.cFolder === folderKey)?.focus({ preventScroll: true });
     else if (manualKind !== undefined) restoreFocus([...root.querySelectorAll('[data-c-manual-kind]')].find(input => input.dataset.cManualKind === manualKind));
-    else if (action !== undefined) [...root.querySelectorAll('[data-c-action]')].find(control => control.dataset.cAction === action && control.dataset.value === actionValue && !control.disabled)?.focus({ preventScroll: true });
-    else if (navigationFocused) root.querySelector('[data-asset-navigation-toggle]')?.focus({ preventScroll: true });
+    else if (selectedItem !== undefined) [...root.querySelectorAll('[data-c-select-item]')].find(input => input.dataset.cSelectItem === selectedItem)?.focus({ preventScroll: true });
+    else if (action !== undefined) [...root.querySelectorAll('[data-c-action]')].find(control => control.dataset.cAction === action && control.dataset.value === actionValue && !control.disabled && !control.hidden)?.focus({ preventScroll: true });
+    else if (navigationFocused) root.querySelector('[data-asset-navigation-toggle]:not([hidden])')?.focus({ preventScroll: true });
     else if (inspectorResizeFocused) root.querySelector('[data-c-resize-inspector]')?.focus({ preventScroll: true });
     else if (scrollFocused) [...root.querySelectorAll('[data-c-scroll]')].find(element => element.dataset.cScroll === scrollFocused)?.focus({ preventScroll: true });
     for (const element of root.querySelectorAll('[data-c-scroll]')) {
@@ -194,10 +220,10 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
     root?.querySelector('[data-c-action="manage"]')?.focus({ preventScroll: true });
   }
   const editing = () => composing || searchTimer || state.picking || root?.querySelector('.choice-picker-trigger[aria-expanded="true"]');
-  async function api(path, { body, controller = new AbortController() } = {}) {
+  async function api(path, { body, method = body === undefined ? 'GET' : 'POST', controller = new AbortController() } = {}) {
     requests.add(controller);
     try {
-      const response = await fetch(path, { signal: controller.signal, cache: 'no-store', ...(body === undefined ? { headers: { Accept: 'application/json' } } : { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) }) });
+      const response = await fetch(path, { signal: controller.signal, cache: 'no-store', method, ...(body === undefined ? { headers: { Accept: 'application/json' } } : { headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) }) });
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(serverMessage(data?.error?.message || data?.message) || tr('requestFailed', { status: response.status }));
       if (!data || typeof data !== 'object') throw new Error(tr('invalidResponse'));
@@ -222,6 +248,8 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
       if (!current(token) || sequence !== listSequence) return;
       if (!Array.isArray(data.items) || !Array.isArray(data.sources) || !Number.isFinite(data.total)) throw new Error(tr('invalidResponse'));
       state.items = data.items; state.sources = data.sources; state.total = Math.max(0, data.total); state.facets = data.facets || {}; state.job = data.job || null; state.loaded = true; state.error = '';
+      const loadedIds = new Set(state.items.map(item => item.id));
+      for (const id of state.selectedIds) if (!loadedIds.has(id)) state.selectedIds.delete(id);
       if (!state.items.some(item => item.id === state.selectedId)) state.selectedId = state.items[0]?.id || '';
       if (data.settings) onVisibilityChanged(data.settings);
       if (state.offset && state.offset >= state.total) { state.offset = Math.max(0, Math.ceil(state.total / state.limit) - 1) * state.limit; return await reload(); }
@@ -295,7 +323,7 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
     if (list) { list.scrollTop = 0; list.scrollLeft = 0; }
   }
   function queryChanged() {
-    clearTimeout(searchTimer); searchTimer = null; state.offset = 0;
+    clearTimeout(searchTimer); searchTimer = null; state.offset = 0; state.selectedIds.clear();
     resetListPosition();
     if (!composing) searchTimer = setTimeout(() => { searchTimer = null; void reload(); }, 250);
   }
@@ -304,14 +332,19 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
     navigation.mount(root, { signal });
     root.addEventListener('click', event => {
       const control = event.target.closest('[data-c-action]');
-      if (!control) { const row = event.target.closest('[data-c-row]'); if (row && root.contains(row) && !event.target.closest('button, a, input, select')) { state.selectedId = row.dataset.cRow; paint(); } return; }
+      if (!control) { const row = event.target.closest('[data-c-row]'); if (row && root.contains(row) && !event.target.closest('button, a, input, select, label')) { if (state.selectionMode) toggleSelected(row.dataset.cRow); else { state.selectedId = row.dataset.cRow; paint(); } } return; }
       if (!root.contains(control) || control.disabled) return;
       const kind = control.dataset.cAction, value = control.dataset.value;
-      if (kind === 'select') { state.selectedId = value; paint(); }
+      if (kind === 'select') { if (state.selectionMode) toggleSelected(value); else { state.selectedId = value; paint(); } }
+      else if (kind === 'selection-mode') { state.selectionMode = !state.selectionMode; state.selectedIds.clear(); paint(); }
+      else if (kind === 'select-loaded' && state.selectionMode && !state.loading && !searchTimer) { for (const item of state.items) state.selectedIds.add(item.id); paint(); }
+      else if (kind === 'clear-selection') { state.selectedIds.clear(); paint(); }
+      else if (kind === 'batch-remove-records' && state.selectionMode && selectionMissing()) recordRemoval.open(selectedAssets());
       else if (kind === 'toggle-inspector') toggleInspector();
-      else if (kind === 'kind' && kinds.concat('all').includes(value)) { state.kind = value; state.offset = 0; resetListPosition(); void reload(); }
+      else if (kind === 'kind' && kinds.concat('all').includes(value)) { state.kind = value; state.offset = 0; state.selectedIds.clear(); resetListPosition(); void reload(); }
       else if (kind === 'open') openModel(value);
       else if (kind === 'files') { const item = state.items.find(item => item.id === value); if (item?.availability === 'available') fileActions.open(item, state.sources); }
+      else if (kind === 'remove-record') { const item = state.items.find(item => item.id === value); if (item?.availability === 'missing' && state.selectedId === value) recordRemoval.open(item); }
       else if (kind === 'manage') void manage();
       else if (kind === 'close-manager') closeManager();
       else if (kind === 'refresh') void reload();
@@ -321,8 +354,8 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
       else if (kind === 'select-all-folders' && !state.busy) { for (const folder of folders().filter(selectableFolder)) state.selected.add(pathKey(folder.path)); updateFolderSelection(); }
       else if (kind === 'clear-folders' && !state.busy) { state.selected.clear(); updateFolderSelection(); }
       else if (kind === 'remove-folder' && !state.busy) { state.manual = state.manual.filter(folder => pathKey(folder.path) !== value); state.selected.delete(value); paint(); }
-      else if (kind === 'reset') { state.query = ''; state.kind = 'all'; state.sourceId = 'all'; state.status = 'all'; state.sort = 'name'; state.offset = 0; resetListPosition(); void reload(); }
-      else if (kind === 'previous' || kind === 'next') { state.offset = Math.max(0, state.offset + (kind === 'previous' ? -state.limit : state.limit)); resetListPosition(); void reload(); }
+      else if (kind === 'reset') { state.query = ''; state.kind = 'all'; state.sourceId = 'all'; state.status = 'all'; state.sort = 'name'; state.offset = 0; state.selectedIds.clear(); resetListPosition(); void reload(); }
+      else if (kind === 'previous' || kind === 'next') { state.offset = Math.max(0, state.offset + (kind === 'previous' ? -state.limit : state.limit)); state.selectedIds.clear(); resetListPosition(); void reload(); }
       else if (['register', 'pause', 'resume', 'start-hashes'].includes(kind)) void action(kind);
     }, { signal });
     root.addEventListener('input', event => { if (event.target.dataset.cField === 'query') { state.query = event.target.value; if (!event.isComposing) queryChanged(); } }, { signal });
@@ -330,8 +363,9 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
     root.addEventListener('compositionend', event => { if (event.target.dataset.cField === 'query') { composing = false; state.query = event.target.value; queryChanged(); } }, { signal });
     root.addEventListener('change', event => {
       const target = event.target, field = target.dataset.cField;
-      if (field === 'environment' && !state.busy) { state.environmentId = target.value; void discover(); }
-      else if (['sourceId', 'status', 'sort'].includes(field)) { state[field] = target.value; state.offset = 0; resetListPosition(); void reload(); }
+      if (target.dataset.cSelectItem !== undefined && state.selectionMode) { toggleSelected(target.dataset.cSelectItem); }
+      else if (field === 'environment' && !state.busy) { state.environmentId = target.value; void discover(); }
+      else if (['sourceId', 'status', 'sort'].includes(field)) { state[field] = target.value; state.offset = 0; state.selectedIds.clear(); resetListPosition(); void reload(); }
       else if (target.dataset.cFolder !== undefined && !state.busy && !target.disabled) {
         const key = target.dataset.cFolder, folder = folders().find(folder => pathKey(folder.path) === key);
         if (!folder || !selectableFolder(folder)) return;
@@ -352,7 +386,7 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
     choicePickers?.destroy(); choicePickers = null;
     inspectorSplitters?.dispose(); inspectorSplitters = null;
     root?.querySelector('.components-manager-dialog[open]')?.close(); state.manager = false;
-    picker.cancel(); fileActions.close(); root = null; composing = false;
+    picker.cancel(); fileActions.close(); recordRemoval.close(); root = null; composing = false; state.selectionMode = false; state.selectedIds.clear();
     state.loading = false; state.discoveryLoading = false; state.environmentLoading = false; state.busy = false; state.picking = false;
   }
   return { render, mount, unmount, reload, refresh: reload };

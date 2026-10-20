@@ -26,7 +26,7 @@ async function fixture(t) {
       if (state.feedGate) { const waiting = state.feedGate; waiting.entered.resolve(options.signal); await waiting.release.promise; }
       return Response.json({ result: { data: { json: { items: state.changes, nextCursor: null } } } });
     }
-    if (url.pathname === '/api/v1/articles') return Response.json({ items: state.articles, metadata: { nextCursor: 'private-provider-cursor-' + secret } });
+    if (url.pathname === '/api/v1/articles') return Response.json({ items: state.articles.filter(item=>item.user.username.toLowerCase()===url.searchParams.get('username').toLowerCase()), metadata: { nextCursor: 'private-provider-cursor-' + secret } });
     const id = Number(url.pathname.match(/^\/api\/v1\/articles\/(\d+)$/)?.[1]);
     if (id) {
       if (state.detailGate) { const waiting = state.detailGate; waiting.entered.resolve(options.signal); await waiting.release.promise; }
@@ -107,13 +107,22 @@ test('Updates summary reads are cache-only, detached and leave feed/item/media t
 
 test('Updates list paging preserves compound identities, body searches and full counts across the two buckets', async t => {
   const f = await fixture(t); f.store(change(7), 'changelog'); f.store(article(7), 'announcement'); f.store(article(9, { tags: [{ name: 'other' }], content: 'Find the rare cached phrase' }), 'justmaier');
-  const first = await success(f.request('?view=summary&limit=1')); assert.equal(first.total, 3); assert.equal(first.items.length, 1); assert.equal(first.hasMore, true); assert.deepEqual(first.counts, { changelog: 1, announcement: 1, justmaier: 1 });
+  const first = await success(f.request('?view=summary&limit=1')); assert.equal(first.total, 3); assert.equal(first.items.length, 1); assert.equal(first.hasMore, true); assert.deepEqual(first.counts, { changelog: 1, announcement: 1, justmaier: 1, civitaiofficial: 0 });
   const tail = await success(f.request('?view=summary&offset=1&limit=100')); assert.equal(tail.items.length, 2); assert.equal(tail.hasMore, false);
   assert.equal(new Set([...first.items, ...tail.items].map(item => item.source + ':' + item.id)).size, 3);
   assert.equal(first.sources[0].count, 1); assert.equal(first.sources[1].count, 2); assert.equal(first.sources[1].archived, 2);
   const query = await success(f.request('?view=summary&source=justmaier&q=rare%20cached')); assert.equal(query.total, 1); assert.equal(query.items[0].id, 9); assert.equal(query.items[0].pageUrl, 'https://civitai.com/articles/9');
   const release = await success(f.request('?view=summary&type=feature&tag=news')); assert.equal(release.items[0].pageUrl, 'https://civitai.com/changelog?id=7');
   assert.equal((await success(f.request('?view=summary&offset=999'))).items.length, 0); assert.equal(f.state.calls.length, 0); publicMetadata(first); publicMetadata(tail);
+});
+
+test('CivitaiOfficial summaries, saved text and raw UI detail share the same exact cached identity',async t=>{
+  const f=await fixture(t);f.store(article(31,{user:{username:'CivitaiOfficial'},tags:[{name:'announcement'}],content:'<p>Official cached body.</p>'}),'civitaiofficial');
+  const list=await success(f.request('?view=summary&source=civitaiofficial'));assert.equal(list.total,1);assert.equal(list.counts.civitaiofficial,1);assert.equal(list.sources[1].count,1);assert.equal(list.items[0].author,'CivitaiOfficial');publicMetadata(list);
+  const metadata=await success(f.request('/civitaiofficial/31?view=summary'));assert.equal(metadata.item.source,'civitaiofficial');publicMetadata(metadata);
+  assert.equal((await success(f.request('/civitaiofficial/31/text?view=summary'))).text,'Official cached body.');
+  assert.match((await success(f.request('/civitaiofficial/31'))).item.bodyHtml,/<p>Official cached body/);
+  await error(f.request('/announcement/31?view=summary'),404);assert.equal(f.state.calls.length,0);
 });
 
 test('Updates text pages preserve pairs and original lone UTF16 units with digest pins and null EOF continuation', async t => {
@@ -215,7 +224,7 @@ test('summary article refresh exposes active archival separately and cache-only 
   const refreshed = await success(f.request('/refresh?view=summary', 'POST', { source: 'articles' })); await waiting.entered.promise;
   assert.equal(refreshed.sources[1].count, 1); assert.equal(refreshed.sources[1].archived, 0); assert.equal(refreshed.sources[1].archivePending, 1);
   const metadata = await success(f.request('/announcement/5?view=summary')); assert.equal(metadata.item.bodyCached, false); await error(f.request('/announcement/5/text?view=summary'), 409);
-  assert.equal(f.state.calls.length, 2, 'Pure cache reads never subscribe to detail/provider work');
+  assert.equal(f.state.calls.length, 3, 'Two account pages and one archived body; pure cache reads never subscribe to provider work');
   waiting.release.resolve(); f.state.detailGate = null; await archived(f); const finished = await success(f.request()); assert.equal(finished.sources[1].archived, 1); assert.equal(finished.sources[1].archivePending, 0);
   assert.equal((await success(f.request('/announcement/5/text?view=summary'))).text, 'Saved article body.');
 });

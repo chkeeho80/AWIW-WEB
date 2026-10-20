@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { compileEditWorkflow, compileSelectionWorkflow, compileStructureGuideWorkflow, inspectEditCapabilities } from '../backend/comfy-image-edit-workflow.mjs';
-import { validatePrompt } from '../backend/comfy-workflows.mjs';
+import { validatePrompt, normalizeWorkflow } from '../backend/comfy-workflows.mjs';
+import { markDirectorOpeningCompositionRequest, isDirectorOpeningCompositionRequest } from '../backend/comfy-image-edit-prompts.mjs';
 
-import { imageEditFixture as fixture, imageEditFiles as files } from './helpers/comfy-image-edit-fixture.mjs';
+import { imageEditFixture as fixture, imageEditFiles as files, flux3ImageEditFiles } from './helpers/comfy-image-edit-fixture.mjs';
 
 const selectionArgs = () => ({ ...fixture(), model: files.sam, sourceFile: 'awiw-edits/source.png',
   points: [{ x: 351, y: 603, label: 1 }, { x: 400, y: 601, label: 0 }] });
@@ -13,6 +14,103 @@ const editArgs = () => ({ ...fixture(), sourceFile: 'awiw-edits/source.png', cro
 const find = (result, type) => Object.entries(result.prompt).find(([, node]) => node.class_type === type);
 const get = (result, type) => find(result, type)[1].inputs;
 const from = (result, link) => result.prompt[link[0]];
+
+for (const legacyCombos of [true, false]) test(`FLUX.3-only reference editing uses the official distilled graph with ${legacyCombos ? 'legacy' : 'V3'} model menus`, () => {
+  const inventory = fixture({ flux3: true, qwen: false, legacyCombos });
+  const capability = inspectEditCapabilities(inventory).editing;
+  assert.equal(capability.available, true); assert.equal(capability.referenceEdit.available, false); assert.equal(capability.nativeInpaint.available, false);
+  assert.equal(capability.flux3ReferenceEdit.available, true); assert.equal(capability.preferredEngine, 'flux3-reference-edit');
+  assert.equal(capability.flux3ReferenceEdit.modelBundleId, 'flux3-image-klein');
+  const args = { ...editArgs(), ...inventory, engine: 'flux3-reference-edit', operation: 'modify', steps: undefined,
+    replacementPrompt: 'The same ceramic studio with a turquoise vase on the table.', scenePrompt: 'Warm daylight enters the studio.' };
+  const result = compileEditWorkflow(args), encoded = get(result, 'CLIPTextEncode'), refs = get(result, 'ReferenceMultiLatent'), sampler = get(result, 'KSampler');
+  assert.equal(result.recipeId, 'flux3-reference-edit'); assert.equal(result.settings.steps, 16); assert.equal(result.settings.engine, 'flux3-reference-edit');
+  assert.equal(result.settings.modelName, flux3ImageEditFiles.model); assert.equal(result.settings.clipName, flux3ImageEditFiles.clip); assert.equal(result.settings.vaeName, flux3ImageEditFiles.vae);
+  assert.equal(encoded.text, args.scenePrompt + '\n' + args.replacementPrompt);
+  assert.equal(get(result, 'CLIPLoader').type, 'flux3');
+  assert.equal(from(result, refs.positive).class_type, 'CLIPTextEncode'); assert.equal(from(result, refs.negative).class_type, 'ConditioningZeroOut');
+  assert.equal(from(result, refs.vae).inputs.vae_name, flux3ImageEditFiles.vae);
+  assert.equal(refs.resolution, 'resize'); assert.equal(refs['resolution.megapixels'], 1);
+  assert.equal(from(result, refs['images.image0']).inputs.image, args.cropFile);
+  assert.equal(refs['images.image1'], undefined);
+  assert.deepEqual([sampler.positive, sampler.negative, sampler.latent_image].map(link => [from(result, link).class_type, link[1]]),
+    [['ReferenceMultiLatent', 0], ['ReferenceMultiLatent', 1], ['ReferenceMultiLatent', 2]]);
+  assert.deepEqual([sampler.steps, sampler.cfg, sampler.sampler_name, sampler.scheduler, sampler.denoise], [16, 1, 'euler', 'simple', 1]);
+  assert.equal(find(result, 'TextEncodeQwenImage21'), undefined); assert.equal(find(result, 'MaskToImage'), undefined);
+  assertGraphLinks(result);
+  assert.deepEqual(normalizeWorkflow(result.graph, inventory.schemas).prompt, result.prompt, 'DynamicCombo and zero-based autogrow survive the saved UI workflow');
+  assert.deepEqual(result.graph.extra.awiw_composer.settings, result.settings);
+});
+
+test('FLUX.3 reference edit keeps original and desired appearance references separate from the compositing mask', () => {
+  const args = { ...editArgs(), ...fixture({ flux3: true }), engine: 'flux3-reference-edit', operation: 'add', referenceFile: 'awiw-edits/desired-vase.png' };
+  const result = compileEditWorkflow(args), refs = get(result, 'ReferenceMultiLatent');
+  assert.equal(from(result, refs['images.image0']).inputs.image, args.cropFile);
+  assert.equal(from(result, refs['images.image1']).inputs.image, args.referenceFile);
+  assert.equal(from(result, get(result, 'ImageCompositeMasked').mask).class_type, 'LoadImageMask');
+  assert.equal(from(result, get(result, 'JoinImageWithAlpha').alpha).inputs.image, args.sourceFile);
+  assert.equal(result.settings.referenceFile, args.referenceFile); assertGraphLinks(result);
+});
+
+test('FLUX.3 availability does not authorize Qwen editing and no selected engine silently falls back', () => {
+  const args = { ...editArgs(), ...fixture({ flux3: true, qwen: false }) };
+  assert.throws(() => compileEditWorkflow(args), { code: 'editing_unavailable' });
+  assert.throws(() => compileEditWorkflow({ ...editArgs(), engine: 'flux3-reference-edit' }), { code: 'editing_unavailable' });
+  const all = fixture({ flux3: true, nativeInpaint: true });
+  assert.equal(inspectEditCapabilities(all).editing.preferredEngine, 'native-inpaint', 'existing Qwen preference is unchanged');
+});
+
+test('FLUX.3 requires native resize and reference conditioning contracts before compiling', () => {
+  for (const mutate of [s => { delete s.ReferenceMultiLatent; }, s => { delete s.ReferenceMultiLatent.input.optional.vae; },
+    s => { s.ReferenceMultiLatent.output[2] = 'IMAGE'; }, s => { s.ReferenceMultiLatent.input.required.resolution[1].options = []; },
+    s => { s.ReferenceMultiLatent.input.optional.images[1].template.prefix = 'ref'; }]) {
+    const inventory = fixture({ flux3: true }); mutate(inventory.schemas);
+    assert.equal(inspectEditCapabilities(inventory).editing.flux3ReferenceEdit.available, false);
+    assert.throws(() => compileEditWorkflow({ ...editArgs(), ...inventory, engine: 'flux3-reference-edit' }), { code: 'editing_unavailable' });
+  }
+  const inventory = fixture({ flux3: true });
+  inventory.schemas.ReferenceMultiLatent.input.required.resolution[1].options[1].inputs.required.megapixels[1].min = 2;
+  assert.throws(() => compileEditWorkflow({ ...editArgs(), ...inventory, engine: 'flux3-reference-edit' }), { code: 'incompatible_node' });
+});
+
+test('FLUX.3 removal encodes the supplied completed scene and never invents a Qwen mask instruction', () => {
+  const args = { ...editArgs(), ...fixture({ flux3: true }), engine: 'flux3-reference-edit', operation: 'remove', replacementPrompt: '', scenePrompt: 'An empty oak table in the same bright ceramic studio.' };
+  assert.equal(get(compileEditWorkflow(args), 'CLIPTextEncode').text, args.scenePrompt);
+  assert.throws(() => compileEditWorkflow({ ...args, scenePrompt: '' }), { code: 'invalid_prompt' });
+});
+
+test('full-scene compilation changes only the owned instruction and provenance while ordinary edits and JSON markers stay exact', () => {
+  const body = markDirectorOpeningCompositionRequest({ engine: 'reference-edit', operation: 'modify' });
+  const args = { ...editArgs(), operation: 'modify', referenceFile: 'awiw-edits/identity.png', crop: { x: 0, y: 0, width: 128, height: 96 },
+    selectionBounds: { x: 0, y: 0, width: 128, height: 96 }, replacementPrompt: 'Render one complete scene with its exact requested camera and posture.' };
+  const ordinary = compileEditWorkflow(args), owned = compileEditWorkflow({ ...args, directorOpeningCompositionRequest: body });
+  const original = get(ordinary, 'TextEncodeQwenImage21').prompt, full = get(owned, 'TextEncodeQwenImage21').prompt;
+  assert.match(original, /Preserve the original scene elsewhere/); assert.doesNotMatch(full, /Preserve the original scene elsewhere|middle central area/);
+  assert.ok(full.includes(args.replacementPrompt)); assertGraphLinks(owned);
+  const equivalent = structuredClone(owned);
+  get(equivalent, 'TextEncodeQwenImage21').prompt = original;
+  equivalent.graph.nodes.find(n => n.type === 'TextEncodeQwenImage21').widgets_values[0] = original;
+  delete equivalent.settings.sceneComposition; delete equivalent.graph.extra.awiw_composer.settings.sceneComposition;
+  assert.deepEqual(equivalent, ordinary, 'Models, image bindings, latent, sampler, mask, output and every existing setting remain identical.');
+  for (const copied of [JSON.parse(JSON.stringify(body)), { engine: 'reference-edit', operation: 'modify', directorOpeningComposition: true }]) {
+    assert.equal(isDirectorOpeningCompositionRequest(copied), false);
+    assert.deepEqual(compileEditWorkflow({ ...args, directorOpeningCompositionRequest: copied }), ordinary);
+  }
+});
+
+test('an actorless full-scene opening keeps the native mask slot explicitly separate from its one location reference', () => {
+  const body = markDirectorOpeningCompositionRequest({ engine: 'reference-edit', operation: 'modify' });
+  const args = { ...editArgs(), operation: 'modify', crop: { x: 0, y: 0, width: 128, height: 96 },
+    replacementPrompt: 'One empty scene in the current viewpoint and light.', directorOpeningCompositionRequest: body };
+  const result = compileEditWorkflow(args), encoded = get(result, 'TextEncodeQwenImage21');
+  assert.equal(from(result, encoded['images.image_1']).inputs.image, args.cropFile);
+  assert.equal(from(result, encoded['images.image_2']).class_type, 'MaskToImage');
+  assert.equal(encoded['images.image_3'], undefined);
+  assert.match(encoded.prompt, /<image2> is the whole-frame white selection mask/);
+  assert.match(encoded.prompt, /not a scene or appearance reference/);
+  assert.ok(encoded.prompt.includes(args.replacementPrompt)); assert.doesNotMatch(encoded.prompt, /Preserve the original scene elsewhere/);
+  assert.equal(get(result, 'KSampler').denoise, 1); assertGraphLinks(result);
+});
 
 function assertGraphLinks(result) {
   assert.equal(validatePrompt(result.prompt), result.prompt);

@@ -159,6 +159,14 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
     const { coverImageUrl, ...visible } = copy(item), allowed = prefs?.configured === true && mediaAllowed({ contentRating: item.coverRating }, prefs.mask);
     visible.previewUrl = allowed ? item.previewUrl : null;
     visible.previewStatus = !prefs?.configured || !item.previewUrl ? 'unavailable' : allowed ? 'available' : !item.coverRating?.known ? 'unrated' : 'filtered';
+    // Some real collections have no provider cover. Reuse an image already
+    // read under this exact policy instead of fetching an arbitrary replacement
+    // or treating the collection's aggregate rating as a cover-image rating.
+    if (!item.previewUrl && prefs?.configured) {
+      const page = state.cache[cacheKey(item.id, requiresExpandedCatalog(prefs.mask), prefs)]?.result;
+      const image = page?.items?.find(image => image.previewUrl && mediaAllowed(image, prefs.mask));
+      if (image) { visible.previewUrl = image.previewUrl; visible.previewStatus = 'available'; }
+    }
     if (item.registeredAt) visible.revision = itemRevision(item);
     return visible;
   }
@@ -292,11 +300,15 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
     get: operation(input => {const item = getItem(collectionId(input)); return projectCollection({...item, revision: itemRevision(item)});}),
     register: operation(register),
     search: operation(search),
-    query: operation((input, options) => queryCollection(collectionId(input), input, options)),
+    query: operation(async (input, options) => {
+      const id = collectionId(input), result = await queryCollection(id, input, options);
+      return { ...result, collection: projectCollection(getItem(id)) };
+    }),
     readCache: operation(input => {
-      const id = collectionId(input); getItem(id);
+      const id = collectionId(input), item = getItem(id);
       if (input.mature !== undefined && typeof input.mature !== 'boolean') throw fail(400, 'Mature selection must be a boolean.');
-      return { result: cachedPage(id, input.mature === true, ratings()) };
+      const prefs = ratings(), result = cachedPage(id, input.mature === true, prefs);
+      return { result: result ? { ...result, collection: projectCollection(item, prefs) } : null };
     }),
     unregister: operation(unregister),
   });

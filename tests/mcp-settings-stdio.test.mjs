@@ -140,12 +140,14 @@ for (const [era, mode] of [['legacy', 'legacy'], ['modern', { pin: '2026-07-28' 
     assert.deepEqual(f.requests, []); assert.deepEqual(f.providerCalls, []);
     const initial = await data('settings_read');
     assert.equal(initial.civitai.configured, false); assert.equal(initial.civitai.source, 'none');
+    assert.equal(initial.civitai.preferredDomain, 'civitai.com');
     assert.deepEqual(initial.general, { scope: 'browser', serverReadable: false, fields: ['theme', 'locale', 'reducedMotion'] });
     const defaults = await data('settings_downloads_read');
     assert.equal(defaults.downloadDefaultPath, join(f.dataDir, 'downloads')); assert.equal(defaults.downloadFallbackPath, join(f.dataDir, 'downloads'));
     assert.deepEqual(await data('settings_content_ratings_read'), { configured: false, levels: [], mask: 0, revision: 0 });
-    const connection = await data('settings_civitai_update', { apiKey: privateValue, mediaEnabled: false });
+    const connection = await data('settings_civitai_update', { apiKey: privateValue, mediaEnabled: false, preferredDomain: 'civitai.red' });
     assert.equal(connection.configured, true); assert.equal(connection.source, 'local'); assert.equal(connection.mediaEnabled, false);
+    assert.equal(connection.preferredDomain, 'civitai.red');
     assert.equal(f.civitai.tokenProvider(), privateValue); assert.doesNotMatch(JSON.stringify(connection), /fixture-settings-secret|apiKey/);
     const encrypted = f.db.prepare("SELECT value FROM settings WHERE key='apiKey'").get().value;
     assert.doesNotMatch(encrypted, /fixture-settings-secret/); assert.ok(JSON.parse(encrypted).data);
@@ -161,6 +163,7 @@ for (const [era, mode] of [['legacy', 'legacy'], ['modern', { pin: '2026-07-28' 
     assert.equal(savedDownloads.showDownloadLocationNotice, false); assert.deepEqual(await data('settings_downloads_read'), savedDownloads);
     await assert.rejects(stat(routing.defaultPath), { code: 'ENOENT' });
     const summary = await data('settings_read');
+    assert.equal(summary.civitai.preferredDomain, 'civitai.red');
     assert.deepEqual(summary.downloads.routing, { hasDefaultPath: true, kindRules: 1, categoryRules: 2 });
     assert.equal(JSON.stringify(summary).includes(f.dataDir), false, 'the aggregate read remains a path-free summary');
     const ratings = await data('settings_content_ratings_update', { levels: ['PG13', 'PG', 'PG'] });
@@ -177,6 +180,7 @@ for (const [era, mode] of [['legacy', 'legacy'], ['modern', { pin: '2026-07-28' 
     assert.deepEqual((await data('settings_read')).civitai.lastCheck, checked);
     await f.reopen();
     assert.equal(f.civitai.tokenProvider(), privateValue); assert.deepEqual(await data('settings_downloads_read'), savedDownloads);
+    assert.equal((await data('settings_read')).civitai.preferredDomain, 'civitai.red');
     assert.deepEqual(await data('settings_content_ratings_read'), ratings); assert.equal((await data('settings_read')).assetNavigation.visible, true);
     const cleared = await data('settings_civitai_update', { apiKey: '' });
     assert.equal(cleared.configured, false); assert.equal(cleared.source, 'none'); assert.equal(cleared.lastCheck, null);
@@ -184,7 +188,7 @@ for (const [era, mode] of [['legacy', 'legacy'], ['modern', { pin: '2026-07-28' 
     const mutations = f.requests.filter(request => request.method === 'POST');
     assert.deepEqual(mutations.map(request => request.path), ['/api/settings/civitai', '/api/settings/downloads',
       '/api/settings/content-ratings', '/api/settings/content-ratings', '/api/settings/asset-navigation', '/api/settings/civitai/check', '/api/settings/civitai']);
-    assert.deepEqual(mutations[0].body, { apiKey: privateValue, mediaEnabled: false }); assert.deepEqual(mutations[1].body, { downloadRouting: routing, showDownloadLocationNotice: false });
+    assert.deepEqual(mutations[0].body, { apiKey: privateValue, mediaEnabled: false, preferredDomain: 'civitai.red' }); assert.deepEqual(mutations[1].body, { downloadRouting: routing, showDownloadLocationNotice: false });
     assert.ok(f.requests.every(request => request.marker === '1' && request.query.view === 'summary'));
     assert.ok(mutations.every(request => request.contentType === 'application/json'));
     assert.deepEqual(f.work, { scans: 0, hashes: 0, registered: 0 }); assert.deepEqual(errors, []); assert.equal(stderr(), '');

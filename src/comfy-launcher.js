@@ -11,7 +11,7 @@ const quote = args => args.map(value => /\s|"/.test(value) ? JSON.stringify(valu
 export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toast = () => {}, onChange = () => {}, getEnvironment = () => null, renderEnvironment = () => '', confirm = message => globalThis.confirm(message), clipboard = value => navigator.clipboard.writeText(value), chooseFolder, folderPicker } = {}) {
   const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
   const state = { loaded:false,busy:false,error:'',options:null,draft:defaults(),snapshot:null,pathsOpen:false,advancedOpen:false,yamlOpen:false,overrideOpen:false,presetName:'',preview:null,scriptPath:'',modelRoot:'',notice:'',logRunId:'',stream:'all',filter:'',follow:true,picking:false };
-  let host, controller, timer, epoch=0, refreshTask=null, runtimeMutation=null, logRevision=0, envId='', logSignature='', layoutObserver;
+  let host, controller, timer, epoch=0, refreshTask=null, runtimeMutation=null, logRevision=0, envId='', logSignature='', layoutObserver, capabilityRefreshRequested=false;
   const picker=folderPicker||createFolderPicker({esc,icon});
   const optionsRegion=createComfyRegionPanel({key:'launcher-options',label:()=>tr('options'),defaultWidth:480,min:340,max:720,maxRatio:.55});
   const pickFolder=chooseFolder||((options)=>picker.choose(options));
@@ -33,16 +33,30 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
     return `${r.state==='starting-slow'?`<p class="cl-notice">${tr('slowHelp')}</p>`:''}${r.error?`<p class="cl-error" role="status">${esc(r.error)}</p>`:''}${r.logError?`<p class="cl-error">${tr('logError')}: ${esc(r.logError)}</p>`:''}`;
   }
   function optionSelect(field) {
+    return `<label class="field"><span>${tr(field)}</span><select data-cl-field="${field}">${optionRows(field)}</select></label>`;
+  }
+  function optionRows(field) {
     const fallback={memory:['automatic','normal_vram','high_vram','conserve_vram','no_vram','cpu','gpu_only'],manager:['disabled','enabled','background','legacy'],attention:['automatic','sage','flash','pytorch','split','quad','ck'],previewMethod:['default','none','auto','latent2rgb','taesd']};
     const entries=state.options?.capabilities?.[field] || fallback[field].map(id=>({id,available:id==='automatic'||id==='disabled'||id==='default'}));
-    return `<label class="field"><span>${tr(field)}</span><select data-cl-field="${field}">${entries.map(item=>`<option value="${item.id}" ${state.draft[field]===item.id?'selected':''} ${item.available?'':'disabled'}>${esc(tr(field==='previewMethod'?'preview_'+item.id:item.id))}${item.available?'':' · '+esc(tr('unsupported'))}</option>`).join('')}</select></label>`;
+    return entries.map(item=>{
+      const managedSage=field==='attention'&&item.id==='sage'&&state.options?.capabilities?.dependencyCheck==='sage-managed-receipt';
+      const unavailable=managedSage&&item.flagSupported===true&&item.dependencyReady===false?'sageSetupRequired':'unsupported';
+      return `<option value="${item.id}" ${state.draft[field]===item.id?'selected':''} ${item.available?'':'disabled'}>${esc(tr(managedSage?'sage2':field==='previewMethod'?'preview_'+item.id:item.id))}${item.available?'':' · '+esc(tr(unavailable))}</option>`;
+    }).join('');
   }
   function optionHelp() {
     const flags=state.options?.capabilities?.flags||[],advanced=String(state.draft.advancedArguments||'');
     const dynamicDisabled=state.draft.memory==='conserve_vram'||/(?:^|\s)--disable-dynamic-vram(?:\s|=|$)/.test(advanced);
     const memoryKey=state.draft.memory==='cpu'?'memoryCpuHelp':dynamicDisabled?'memoryConserveHelp':state.draft.memory==='automatic'&&flags.includes('--vram-headroom')?'memoryAutomaticHelp':state.draft.memory==='high_vram'||state.draft.memory==='gpu_only'?'memoryResidentHelp':'';
     const previewKey=/(?:^|\s)--preview-method(?:\s|=|$)/.test(advanced)?'previewAdvancedHelp':state.draft.previewMethod==='taesd'?'previewTinyHelp':state.draft.previewMethod==='default'?'previewDefaultHelp':'previewHelp';
-    return `${memoryKey?`<p class="muted small">${tr(memoryKey)}</p>`:''}<p class="muted small">${tr(previewKey)}</p>`;
+    const capabilities=state.options?.capabilities,sageMode=capabilities?.attention?.find(item=>item.id==='sage'),sage=capabilities?.accelerators?.sage;
+    let sageHelp='';
+    if(capabilities?.dependencyCheck==='sage-managed-receipt'&&sageMode?.flagSupported===true){
+      const ready=sageMode.dependencyReady===true&&sage?.status==='ready';
+      const key=ready?'sageReadyHelp':['queued','running'].includes(sage?.status)?'sagePreparingHelp':sage?.status==='failed'?'sageFailedHelp':sage?.status==='unsupported'?'sageUnsupportedHelp':'sageSetupHelp';
+      sageHelp=`<p class="muted small" data-cl-sage-status>${esc(tr(key,{version:sage?.version||'2'}))}</p>`;
+    }
+    return `${memoryKey?`<p class="muted small">${tr(memoryKey)}</p>`:''}<p class="muted small">${tr(previewKey)}</p>${sageHelp}`;
   }
   const pathKey = value => {
     const path=String(value||'').trim().replaceAll('\\','/').replace(/\/+$/,'');
@@ -76,8 +90,8 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
     const environment=`<div data-cl-environment>${renderEnvironment()}</div>`;
     if(!state.loaded)return environment+`<p class="muted">${tr('loading')}</p>`;
     const opts=state.options,preset=selected();
-    return environment+`<div class="cl-preset-bar"><label class="field"><span>${tr('preset')}</span><select data-cl-preset>${opts.presets.map(item=>`<option value="${esc(item.id)}" ${item.id===opts.selectedPresetId?'selected':''}>${esc(item.builtin?tr('defaults'):item.name)}${item.id===opts.defaultPresetId?' · '+tr('default'):''}</option>`).join('')}</select></label><span class="cl-dirty muted small" data-cl-dirty>${dirty()?tr('unsaved'):''}</span></div>
-      <div class="cl-options"><p class="muted small">${tr(state.options.capabilities.known?'capabilityHelp':'unknownCatalog')}</p>
+    return environment+`<section class="cl-launch-card"><h3>${esc(tr('configurationTitle'))}</h3><div class="cl-preset-bar"><label class="field"><span>${tr('preset')}</span><select data-cl-preset>${opts.presets.map(item=>`<option value="${esc(item.id)}" ${item.id===opts.selectedPresetId?'selected':''}>${esc(item.builtin?tr('defaults'):item.name)}${item.id===opts.defaultPresetId?' · '+tr('default'):''}</option>`).join('')}</select></label><span class="cl-dirty muted small" data-cl-dirty>${dirty()?tr('unsaved'):''}</span></div>
+      <div class="cl-options"><p class="muted small">${tr(!state.options.capabilities.known?'unknownCatalog':state.options.capabilities.dependencyCheck==='sage-managed-receipt'?'managedCapabilityHelp':'capabilityHelp')}</p>
         <div class="cl-option-grid">${optionSelect('memory')}${optionSelect('manager')}${optionSelect('attention')}${optionSelect('previewMethod')}</div>
         <div data-cl-option-help>${optionHelp()}</div>
         <label class="cl-checkbox"><input type="checkbox" data-cl-field="disableSmartMemory" ${state.draft.disableSmartMemory?'checked':''} ${opts.capabilities.flags.includes('--disable-smart-memory')?'':'disabled'}>${tr('smartMemory')}</label>${pathsView()}
@@ -88,7 +102,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
         </details>
         <div class="cl-preset-save">${textField(tr('presetName'),'presetName',state.presetName)}<div class="cl-actions">${button(tr('saveAs'),'save-as')}${button(tr('update'),'update',{disabled:preset?.builtin})}${button(tr('setDefault'),'set-default',{disabled:preset?.id===opts.defaultPresetId})}${button(tr('delete'),'delete',{disabled:preset?.builtin})}</div></div>
         <p class="muted small">${tr(preset?.builtin?'builtinHint':'defaultHint')}</p><div class="cl-actions">${button(tr('preview'),'preview')}${runtime().owned?button(tr('applyRestart'),'restart',{primary:true,disabled:runtime().state==='stopping'}):button(tr('startOnce'),'start',{primary:true})}</div>
-      </div>`;
+      </div></section>`;
   }
   function previewView() {
     if(!state.preview)return '';
@@ -140,8 +154,15 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
     const link=host.querySelector('[data-cl-download]');const logId=state.snapshot?.logs?.runId;if(link&&logId){link.href='/api/comfy'+route('runtime/log-file')+'?runId='+encodeURIComponent(logId);link.download='comfy-'+logId+'.log';link.classList?.remove('cl-disabled');link.removeAttribute?.('aria-disabled');}
     const copyButton=host.querySelector('[data-cl-action="copy"]');if(copyButton)copyButton.disabled=!logId;
   }
-  function refresh({initial=false}={}) {
+  function paintSageCapabilities() {
+    const attention=host?.querySelector('[data-cl-field="attention"]');
+    if(attention){attention.innerHTML=optionRows('attention');attention.value=state.draft.attention;}
+    const help=host?.querySelector('[data-cl-option-help]');if(help)help.innerHTML=optionHelp();
+  }
+  function refresh({initial=false,checkCapabilities=false}={}) {
     const generation=epoch,id=envId;if(!id)return Promise.resolve();
+    const current=()=>generation===epoch&&id===envId&&getEnvironment()?.id===id;
+    if(checkCapabilities)capabilityRefreshRequested=true;
     initial=initial||!state.loaded;
     if(refreshTask)return refreshTask;
     const task=(async()=>{
@@ -149,25 +170,34 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
         let options=null;
         for(;;){
           if(runtimeMutation)await runtimeMutation.catch(()=>{});
-          if(generation!==epoch)return;
+          if(!current())return;
           const revision=logRevision,runId=state.logRunId;
           let snapshot;
           try{snapshot=await api(`/environments/${encodeURIComponent(id)}/runtime`+(runId?'?runId='+encodeURIComponent(runId):''));}
-          catch(error){if(generation!==epoch)return;if(revision!==logRevision)continue;throw error;}
-          if(generation!==epoch)return;
-          if(initial&&!options)options=await api(`/environments/${encodeURIComponent(id)}/launch-options`);
-          if(generation!==epoch)return;
+          catch(error){if(!current())return;if(revision!==logRevision)continue;throw error;}
+          if(!current())return;
+          const capabilities=state.options?.capabilities;
+          const preparing=capabilities?.dependencyCheck==='sage-managed-receipt'&&['queued','running','unverified'].includes(capabilities.accelerators?.sage?.status);
+          if(!options&&(initial||capabilityRefreshRequested||preparing))options=await api(`/environments/${encodeURIComponent(id)}/launch-options`);
+          if(!current())return;
           // A history choice can change while this poll is in flight. Read the
           // latest choice next, without showing the earlier run's response.
           if(revision!==logRevision)continue;
           const previousState=state.snapshot?.runtime?.state;
           state.snapshot=snapshot;
-          if(options){state.options=options;state.draft={...defaults(),...structuredClone(options.config)};state.presetName=selected()?.builtin?'':selected()?.name||'';state.loaded=true;}
+          if(options){
+            if(initial){state.options=options;state.draft={...defaults(),...structuredClone(options.config)};state.presetName=selected()?.builtin?'':selected()?.name||'';state.loaded=true;}
+            else if(options.capabilities&&!equal(state.options.capabilities,options.capabilities)){
+              state.options={...state.options,capabilities:structuredClone(options.capabilities)};paintSageCapabilities();
+            }
+            if(initial||capabilityRefreshRequested){state.error='';const panel=host?.querySelector('[data-cl-error]');if(panel)panel.innerHTML='';}
+            capabilityRefreshRequested=false;
+          }
           if(initial)paint();else paintLive();
           if(previousState!==snapshot.runtime?.state)onChange({kind:'runtime',runtime:runtime()});
           return;
         }
-      } catch(error){if(generation===epoch&&error.name!=='AbortError'){state.error=error.message;const panel=host?.querySelector('[data-cl-error]');if(panel)panel.innerHTML=`<p class="cl-error" role="alert">${esc(error.message)}</p>`;}}
+      } catch(error){if(current()&&error.name!=='AbortError'){state.error=error.message;const panel=host?.querySelector('[data-cl-error]');if(panel)panel.innerHTML=`<p class="cl-error" role="alert">${esc(error.message)}</p>`;}}
     })().finally(()=>{if(generation===epoch&&refreshTask===task)refreshTask=null;});
     refreshTask=task;
     return task;
@@ -237,12 +267,12 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   async function click(event) {
     const target=event.target.closest?.('[data-cl-action]');if(!target||target.disabled)return;const action=target.dataset.clAction,value=target.dataset.value;
     if(action==='cancel-preview'){state.preview=null;paint();return;}
+    if(action==='refresh'){await refresh({checkCapabilities:true});return;}
     if(action==='browse'){await selectFolder(value);return;}
     if(action==='add-model-folder'){await selectFolder('modelRoot');return;}
     if(action==='delete'&&!confirm(tr('deleteQuestion')))return;
     await act(async()=>{
-      if(action==='refresh')await refresh({initial:!state.loaded});
-      else if(action==='start'||action==='restart')await launch(action);
+      if(action==='start'||action==='restart')await launch(action);
       else if(action==='preview'){const generation=epoch,config=structuredClone(state.draft),result=await api(route('launch-options/preview'),{config});if(generation===epoch&&equal(config,state.draft))state.preview=result;}
       else if(action==='stop')await changeRuntime('stop',{});
       else if(['save-as','update','set-default','delete'].includes(action)){const generation=epoch,result=await api(route('launch-options/presets'),{action:action==='set-default'?'default':action==='delete'?'delete':'save',...(action!=='save-as'?{id:state.options.selectedPresetId}:{}),name:state.presetName,config:state.draft});if(generation!==epoch)return;await setOptions(result);if(generation!==epoch)return;const message=action==='delete'?(getLocale()==='ko'?'프리셋을 제거했습니다.':'Preset removed.'):action==='set-default'?(getLocale()==='ko'?'기본 프리셋을 설정했습니다.':'Default preset set.'):tr('saved');toast(message,{kind:'success'});}
@@ -262,7 +292,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
     else if(Object.hasOwn(target.dataset||{},'clFollow')){state.follow=target.checked;scrollLogs();}
     else {input(event);if(target.dataset?.clField==='extraModelPathsConfigs')paint();}
   }
-  function unmount(){epoch++;controller?.abort();optionsRegion.dispose();picker.cancel();layoutObserver?.disconnect();layoutObserver=null;clearInterval(timer);timer=null;host=null;refreshTask=null;runtimeMutation=null;}
+  function unmount(){epoch++;controller?.abort();optionsRegion.dispose();picker.cancel();layoutObserver?.disconnect();layoutObserver=null;clearInterval(timer);timer=null;host=null;refreshTask=null;runtimeMutation=null;capabilityRefreshRequested=false;}
   function mount(nextHost){unmount();host=nextHost;envId=getEnvironment()?.id||'';Object.assign(state,{loaded:false,busy:false,error:'',options:null,draft:defaults(),snapshot:null,preview:null,logRunId:'',notice:'',picking:false,modelRoot:'',overrideOpen:false,yamlOpen:false});controller=new AbortController();const signal=controller.signal;host.addEventListener('click',click,{signal});host.addEventListener('input',input,{signal});host.addEventListener('change',change,{signal});host.addEventListener('toggle',event=>{const kind=event.target.dataset?.clDetails;if(kind==='paths')state.pathsOpen=event.target.open;if(kind==='advanced')state.advancedOpen=event.target.open;if(kind==='yaml')state.yamlOpen=event.target.open;if(kind==='override')state.overrideOpen=event.target.open;},{signal,capture:true});paint();optionsRegion.mount(host,{signal});if(globalThis.ResizeObserver){layoutObserver=new ResizeObserver(fitLayout);layoutObserver.observe(host);}globalThis.addEventListener?.('resize',fitLayout,{signal});void refresh({initial:true});timer=setInterval(()=>{if(host?.isConnected&&!state.busy&&!globalThis.document?.hidden)void refresh();},1200);timer.unref?.();return()=>unmount();}
   function refreshEnvironment(){
     const slot=host?.querySelector('[data-cl-environment]');if(!slot)return;

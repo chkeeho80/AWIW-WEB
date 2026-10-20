@@ -5,7 +5,9 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { createComfyVideoProjectMedia } from '../backend/comfy-video-project-media.mjs';
+import { createDirectorFilmSave } from '../backend/director-film-save.mjs';
 import { audioMixPlan } from '../backend/comfy-video-audio-filter.mjs';
 
 const require = createRequire(import.meta.url), ffmpeg = require('ffmpeg-static'), ffprobe = require('@ffprobe-installer/ffprobe').path;
@@ -46,6 +48,37 @@ function amplitude(bytes, start, frequency, duration = .1) {
   }
   return 2 * Math.hypot(sine, cosine) / count;
 }
+
+test('soundtrack assembly identity resolves pinned files without spawning and the film saves with its mixed audio', async t => {
+  const folder = await temporary(t), input = path.join(folder, 'input.mp4'), music = path.join(folder, 'music.wav');
+  await video(input, { audio: true }); await soundtrack(music);
+  const source = { kind: 'upload', uploadId: 'director_score' }, commands = [], indexed = [];
+  let revision = 'a'.repeat(64);
+  const filmSave = await createDirectorFilmSave({ directory: path.join(folder, 'private', 'saves'), appRoot: path.join(folder, 'app'),
+    gallery: { async indexSavedFilm(file) { indexed.push(file); return { assetId: 'film_asset' }; } } });
+  const service = await createComfyVideoProjectMedia({ directory: path.join(folder, 'private', 'media'), filmSave,
+    resolveJobFile: async () => ({ path: input }), resolveAudioFile: async () => ({ path: music, filename: 'music.wav', mimeType: 'audio/wav', revision }),
+    spawnProcess(binary, args, options) { commands.push(args); return spawn(binary, args, options); } });
+  t.after(() => service.close());
+  const clips = [{ source: { kind: 'job', promptId: 'director_take', fileIndex: 0 }, trimStart: 0, trimEnd: 1 }];
+  const audioTrack = { source, sourceInfo: { revision }, trimStart: .5, trimEnd: 1.5, volumeDb: -18, originalVolumeDb: 0, fadeIn: .1, fadeOut: .2 };
+  const assemblyKey = await service.assemblyKey('env', { clips, format: 'mp4', audioTrack });
+  assert.match(assemblyKey, /^[a-f0-9]{64}$/);
+  assert.equal(await service.assemblyKey('env', { clips, format: 'mp4', audioTrack }), assemblyKey);
+  assert.notEqual(await service.assemblyKey('env', { clips, format: 'mp4', audioTrack: { ...audioTrack, volumeDb: -12 } }), assemblyKey);
+  revision = 'b'.repeat(64);
+  await assert.rejects(service.assemblyKey('env', { clips, format: 'mp4', audioTrack }), status(409));
+  assert.notEqual(await service.assemblyKey('env', { clips, format: 'mp4', audioTrack: { ...audioTrack, sourceInfo: { revision } } }), assemblyKey);
+  assert.equal(commands.length, 0, 'Hashing verifies file identity without starting FFprobe outside its queue.');
+  revision = audioTrack.sourceInfo.revision;
+  const exported = await service.export('env', { projectId: 'director_film', name: 'Director film', clips, format: 'mp4', audioTrack, assemblyKey });
+  const saved = await service.saveFilm('env', exported.id);
+  assert.equal(saved.saveStatus, 'saved'); assert.equal(saved.assetId, 'film_asset'); assert.equal(saved.hasAudio, true);
+  assert.equal(saved.assemblyKey, assemblyKey); assert.equal(saved.audioTrack.sourceInfo.revision, revision);
+  assert.equal(saved.audioTrack.sourceInfo.duration, 2.5); assert.deepEqual(indexed, [saved.outputPath]);
+  assert.equal((await metadata(saved.outputPath)).streams.find(stream => stream.codec_type === 'audio').codec_name, 'aac');
+  assert.deepEqual(await fs.readFile(saved.outputPath), await fs.readFile(saved.storagePath));
+});
 
 test('trimmed soundtrack aligns, fades and mixes original audio without implicit normalization in all audio export formats', async t => {
   const folder = await temporary(t), original = path.join(folder, 'original.mp4'), silent = path.join(folder, 'silent.mp4'), music = path.join(folder, 'music.wav');
@@ -90,9 +123,9 @@ test('trimmed soundtrack aligns, fades and mixes original audio without implicit
   await service.close();
   const restored = await createComfyVideoProjectMedia({ directory, resolveJobFile: async () => ({ path: original }) }); t.after(() => restored.close());
   for (const record of records) {
-    const copy = restored.get('env', record.id); assert.deepEqual(copy.audioTrack, record.audioTrack);
+    const copy = await restored.get('env', record.id); assert.deepEqual(copy.audioTrack, record.audioTrack);
     copy.audioTrack.source.uploadId = 'caller-change'; copy.audioTrack.sourceInfo.filename = 'caller-change';
-    assert.equal(restored.get('env', record.id).audioTrack.source.uploadId, 'upload_music'); assert.equal(restored.get('env', record.id).audioTrack.sourceInfo.filename, 'music.wav');
+    assert.equal((await restored.get('env', record.id)).audioTrack.source.uploadId, 'upload_music'); assert.equal((await restored.get('env', record.id)).audioTrack.sourceInfo.filename, 'music.wav');
   }
   assert.ok((await fs.readdir(directory)).every(name => !name.startsWith('work-')));
 });
@@ -176,6 +209,31 @@ test('audio filter rejects empty overlap and proportionally clamps both fades wi
   const before = structuredClone(track), plan = audioMixPlan(track, { audioDuration: 5, videoDuration: 2 });
   assert.equal(plan.audibleDuration, 1); assert.equal(plan.fadeIn, .5); assert.equal(plan.fadeOut, .5); assert.equal(plan.trimEnd, 1);
   assert.deepEqual(track, before); assert.throws(() => audioMixPlan(track, { audioDuration: 5, videoDuration: 1 }), status(400));
+});
+
+test('muted originals are absent from the existing soundtrack audio graph',()=>{
+  const track={source:{kind:'asset',assetId:'voice'},volumeDb:0,originalVolumeDb:0,originalMuted:true};
+  const muted=audioMixPlan(track,{audioDuration:2,videoDuration:3,originalHasAudio:true});
+  assert.ok(!muted.filter.includes('[0:a:0]'));assert.ok(!muted.filter.includes('amix'));assert.ok(!muted.filter.includes('alimiter'));
+  const audible=audioMixPlan({...track,originalMuted:false},{audioDuration:2,videoDuration:3,originalHasAudio:true});
+  assert.ok(audible.filter.includes('[0:a:0]'));assert.ok(audible.filter.includes('amix'));
+});
+
+test('removed voice-over export settings are rejected before source resolution or processing', async t => {
+  const folder=await temporary(t);let resolutions=0,processes=0;
+  const service=await createComfyVideoProjectMedia({directory:path.join(folder,'media'),resolveJobFile:async()=>{resolutions++;throw Error('Not called');},spawnProcess(){processes++;throw Error('Not called');}});t.after(()=>service.close());
+  await assert.rejects(service.export('env',{projectId:'old-voice-over',clips:[],voiceVideo:{version:1}}),status(400));
+  assert.equal(resolutions,0);assert.equal(processes,0);
+});
+
+test('old voice-over export receipts stay readable and cannot be saved as Director films', async t => {
+  const folder=await temporary(t),directory=path.join(folder,'media'),id=randomUUID();await fs.mkdir(directory);
+  const record={version:1,id,projectId:'historical-voice-over',environmentId:'env',format:'mp4',status:'complete',clips:[],
+    voiceVideo:{version:1,videoAssetId:'image_video',audioAssetId:'image_voice',videoRevision:'a'.repeat(64),audioRevision:'b'.repeat(64),settings:{offset:0,volumeDb:0,originalVolumeDb:-12,originalMuted:false}}};
+  await fs.writeFile(path.join(directory,id+'.json'),JSON.stringify(record));await fs.writeFile(path.join(directory,id+'.mp4'),'previously rendered video');
+  const service=await createComfyVideoProjectMedia({directory,resolveJobFile:async()=>{throw Error('Not called');},filmSave:{view(){assert.fail('A historical voice video must not become a Director film');}}});t.after(()=>service.close());
+  const detail=await service.get('env',id);assert.deepEqual(detail.voiceVideo,record.voiceVideo);assert.equal(detail.fileAvailable,true);
+  await assert.rejects(service.saveFilm('env',id),status(503));
 });
 
 test('malformed audio revisions fail before source resolution or external processing', async t => {

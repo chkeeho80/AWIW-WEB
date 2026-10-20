@@ -44,6 +44,115 @@ async function fixture(t,{selection=true,editing=true,override,loadBitmap,pollMs
   return {client,root,dom,calls,moves,states,jobs,click,point,canvas,input,upload,get back(){return back;}};
 }
 
+const flux3Catalog=({qwen=true,flux=true,aggregate=true,defaultSteps=16}={})=>({selection:{available:false},editing:{available:aggregate,preferredEngine:qwen?'native-inpaint':'flux3-reference-edit',
+  referenceEdit:{available:qwen},nativeInpaint:{available:qwen},nativeGuidedGeneration:{available:qwen},
+  flux3ReferenceEdit:{available:flux,reason:flux?'':'The FLUX.3 image model is missing.',recipeId:'flux3-reference-edit',modelBundleId:'flux3-image-klein',defaultSteps}}});
+
+test('FLUX.3 edit drafts preserve their explicit engine, custom steps, source and selection without changing legacy defaults',()=>{
+  const saved=restoreImageEditorDraft({environmentId:'env',source:source(),engine:'flux3-reference-edit',maskedEngine:'flux3-reference-edit',steps:18,hasMask:true,maskDataUrl:'data:image/png;base64,YQ=='});
+  assert.equal(saved.engine,'flux3-reference-edit');assert.equal(saved.maskedEngine,'flux3-reference-edit');assert.equal(saved.steps,18);assert.equal(saved.source.id,'source1');assert.equal(saved.maskDataUrl,'data:image/png;base64,YQ==');
+  assert.equal(restoreImageEditorDraft({}).engine,'reference-edit');assert.equal(restoreImageEditorDraft({engine:'unknown'}).engine,'reference-edit');
+});
+
+test('a FLUX.3-only installation can edit using its own capability and 16-step defaults without Qwen or Union',async t=>{
+  const f=await fixture(t,{selection:false,operation:null,override:async url=>url.endsWith('/catalog')?json(flux3Catalog({qwen:false,aggregate:false})):null});
+  assert.equal(f.client.exportState().engine,'flux3-reference-edit');
+  assert.equal(f.root.querySelectorAll('[data-ie-action=engine]').length,3);
+  assert.equal(f.root.querySelector('[data-ie-action=engine][data-value=reference-edit]').disabled,true);
+  assert.equal(f.root.querySelector('[data-ie-field=steps]').value,'16');
+  assert.equal(f.root.querySelector('[data-ie-generation-mode=guided]'),null);assert.equal(f.root.querySelector('[data-ie-action=generation-mode]'),null);assert.equal(f.root.querySelector('[data-ie-guidance]'),null);
+  assert.equal(f.root.querySelector('[data-ie-field=guideEnabled]'),null);assert.equal(f.root.querySelector('[data-ie-field=controlStrength]'),null);
+  assert.match(f.root.querySelector('[data-ie-flux3-caption-help]').textContent,/do not need to write a complete scene caption/);
+  assert.match(f.root.querySelector('[data-ie-field=replacementPrompt]').placeholder,/change the jacket/i);
+  assert.match(f.root.querySelector('[data-ie-memory-guide]').textContent,/FLUX\.3 reference editing loads/);
+  const caption='A full-body portrait in the same sunlit room. The subject wears a blue coat, with the original pose, face, framing and window light retained.';
+  f.click('select-all');f.input('replacementPrompt',caption);assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false);
+  f.click('generate');await until(()=>f.root.querySelector('[data-ie-action=apply]'));
+  const body=f.calls.find(call=>call.url.endsWith('/generate')).body;
+  assert.equal(body.engine,'flux3-reference-edit');assert.equal(body.steps,16);assert.equal(body.sourceId,'source1');assert.equal(body.replacementPrompt,caption);assert.equal(body.structureGuide,null);assert.equal(body.controlStrength,1);
+  assert.ok(f.canvas.snapshots.get(body.maskDataUrl).pixels.every((value,index)=>index%4!==0||value===255));
+  assert.deepEqual(f.calls.filter(call=>call.url.endsWith('/resources')).map(call=>call.body),[{engine:'flux3-reference-edit'}]);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/prompt-assist/prepare')||call.url.endsWith('/guide')),false);
+  f.click('apply');assert.equal(f.client.exportState().source.id,'result1');assert.equal(f.client.exportState().accepted[0].id,'source1');assert.equal(f.client.exportState().engine,'flux3-reference-edit');
+});
+
+test('choosing FLUX.3 preserves authored text, painted selection and explicit sampling while excluding remembered Union controls',async t=>{
+  const f=await fixture(t,{selection:false,operation:null,override:async url=>url.endsWith('/catalog')?json(flux3Catalog()):null});
+  assert.equal(f.client.exportState().engine,'native-inpaint');
+  f.input('replacementPrompt','A blue coat in the same room and light');f.point(35,40);f.input('steps','12');
+  const saved=f.client.exportState();saved.guideEnabled=true;saved.controlStrength=.4;await f.client.restoreState(saved);
+  f.click('engine','flux3-reference-edit');const next=f.client.exportState();
+  assert.deepEqual(f.canvas.snapshots.get(next.maskDataUrl).pixels,f.canvas.snapshots.get(saved.maskDataUrl).pixels);assert.equal(next.replacementPrompt,saved.replacementPrompt);assert.equal(next.steps,12);assert.equal(next.guideEnabled,true);assert.equal(next.controlStrength,.4);
+  assert.equal(f.root.querySelector('[data-ie-field=guideEnabled]'),null);assert.equal(f.root.querySelector('[data-ie-action=generation-mode]'),null);
+  f.click('generate');await until(()=>f.root.querySelector('[data-ie-action=apply]'));
+  const body=f.calls.find(call=>call.url.endsWith('/generate')).body;assert.equal(body.engine,'flux3-reference-edit');assert.equal(body.steps,12);assert.equal(body.structureGuide,null);assert.equal(body.controlStrength,1);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/guide')),false);
+});
+
+test('a missing FLUX.3 selection remains explicit through refresh and links only to its own model bundle',async t=>{
+  const f=await fixture(t,{selection:false,operation:null,override:async url=>url.endsWith('/catalog')?json(flux3Catalog({flux:false})):null});
+  f.point();f.input('replacementPrompt','The original room with a blue coat');f.click('engine','flux3-reference-edit');
+  assert.equal(f.client.exportState().engine,'flux3-reference-edit');assert.match(f.root.querySelector('[data-ie-flux3-status]').textContent,/FLUX\.3 image model is missing/);
+  assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,true);f.root.querySelector('[data-ie-flux3-status]').nextElementSibling.querySelector('[data-ie-action=hub]').click();
+  assert.deepEqual(f.moves,[['comfy','model-hub?environmentId=env&bundle=flux3-image-klein&returnTo=composer%2Fimage']]);
+  f.click('refresh');await until(()=>f.calls.filter(call=>call.url.endsWith('/catalog')).length===2);await pause(15);
+  assert.equal(f.client.exportState().engine,'flux3-reference-edit');assert.equal(f.root.querySelector('[data-ie-action=engine][data-value=flux3-reference-edit]').getAttribute('aria-pressed'),'true');
+  f.click('generate');assert.equal(f.calls.some(call=>call.url.endsWith('/generate')||call.url.endsWith('/resources')),false);
+});
+
+test('restoring a FLUX.3 work keeps its source, mask and steps even when Qwen is the new-source preference',async t=>{
+  const f=await fixture(t,{selection:false,operation:null,override:async url=>url.endsWith('/catalog')?json(flux3Catalog()):null});
+  f.point(35,40);f.input('replacementPrompt','A complete scene with a blue coat');const saved=f.client.exportState();saved.engine='flux3-reference-edit';saved.maskedEngine='flux3-reference-edit';saved.steps=18;
+  const sourceCalls=f.calls.filter(call=>call.url.endsWith('/sources')).length;await f.client.restoreState(saved);
+  const restored=f.client.exportState();assert.equal(restored.engine,'flux3-reference-edit');assert.equal(restored.steps,18);assert.deepEqual(f.canvas.snapshots.get(restored.maskDataUrl).pixels,f.canvas.snapshots.get(saved.maskDataUrl).pixels);assert.equal(restored.source.id,saved.source.id);assert.equal(restored.replacementPrompt,saved.replacementPrompt);
+  assert.equal(f.root.querySelector('[data-ie-field=steps]').value,'18');assert.equal(f.calls.filter(call=>call.url.endsWith('/sources')).length,sourceCalls);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+  await f.client.open({environmentId:'env',request:{assetId:'new-source'}});assert.equal(f.client.exportState().engine,'native-inpaint');
+});
+
+test('FLUX.3 follows the selected capability sampling default and keeps an explicit custom step count on refresh',async t=>{
+  const f=await fixture(t,{selection:false,operation:null,override:async url=>url.endsWith('/catalog')?json(flux3Catalog({qwen:false,defaultSteps:17})):null});
+  assert.equal(f.root.querySelector('[data-ie-field=steps]').value,'17');f.input('steps','19');
+  f.click('refresh');await until(()=>f.calls.filter(call=>call.url.endsWith('/catalog')).length===2);await pause(15);assert.equal(f.root.querySelector('[data-ie-field=steps]').value,'19');
+  f.click('reset-steps');assert.equal(f.root.querySelector('[data-ie-field=steps]').value,'17');
+});
+
+test('FLUX.3 removal accepts a short request without requiring a finished scene caption',async t=>{
+  const f=await fixture(t,{selection:false,override:async url=>url.endsWith('/catalog')?json(flux3Catalog({qwen:false})):null});
+  f.point();assert.ok(f.root.querySelector('[data-ie-field=replacementPrompt]'));assert.equal(f.root.querySelector('[data-ie-field=scenePrompt]'),null);assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false);
+  f.input('replacementPrompt','Remove the selected cup while keeping the wooden tabletop and window light.');f.click('generate');await until(()=>f.root.querySelector('[data-ie-action=apply]'));
+  const body=f.calls.find(call=>call.url.endsWith('/generate')).body;assert.equal(body.engine,'flux3-reference-edit');assert.equal(body.operation,'remove');assert.match(body.replacementPrompt,/Remove the selected cup/);assert.equal(body.scenePrompt,undefined);assert.equal(body.steps,16);
+});
+
+test('FLUX.3 short Korean Create edit prepares once and submits the original plus its preparation ID',async t=>{
+  const f=await fixture(t,{selection:false,operation:null,override:async url=>url.endsWith('/catalog')?json(flux3Catalog({qwen:false})):null});
+  f.point();f.input('replacementPrompt','재킷을 파란색으로 바꿔줘');assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false);
+  f.click('generate');await until(()=>f.root.querySelector('[data-ie-action=apply]'));
+  const prepare=f.calls.find(call=>call.url.endsWith('/prompt-assist/prepare')).body;assert.equal(prepare.engine,'flux3-reference-edit');assert.equal(prepare.operation,'modify');assert.equal(prepare.sourceId,'source1');assert.ok(prepare.maskDataUrl);
+  const body=f.calls.find(call=>call.url.endsWith('/generate')).body;assert.equal(body.engine,'flux3-reference-edit');assert.equal(body.preparedId,'prepared1');assert.equal(body.replacementPrompt,'재킷을 파란색으로 바꿔줘');
+  assert.equal(f.calls.filter(call=>call.url.endsWith('/prompt-assist/prepare')).length,1);
+});
+
+test('restored FLUX.3 authoring ignores catalog memory advice for a different Qwen engine and checks its own resources',async t=>{
+  const catalog={...flux3Catalog(),resourceAssessment:resourceReading({engine:'native-inpaint',canGenerate:false,status:'blocked',issues:[{code:'union_offload_disabled',severity:'error',message:'Qwen Union requires offload.'}]})};
+  const f=await fixture(t,{selection:false,operation:null,override:async url=>url.endsWith('/catalog')?json(catalog):null});
+  f.point();f.input('replacementPrompt','The original room, with a blue coat in warm light');const saved=f.client.exportState();saved.engine='flux3-reference-edit';saved.maskedEngine='flux3-reference-edit';
+  await f.client.restoreState(saved);assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false);assert.doesNotMatch(f.root.querySelector('[data-ie-memory-guide]').textContent,/Qwen Union requires offload/);
+  f.click('generate');await until(()=>f.root.querySelector('[data-ie-action=apply]'));
+  assert.deepEqual(f.calls.find(call=>call.url.endsWith('/resources')).body,{engine:'flux3-reference-edit'});
+});
+
+test('Korean FLUX.3 labels allow a short change request without a mandatory scene caption',async t=>{
+  const f=await fixture(t,{selection:false,operation:null,override:async url=>url.endsWith('/catalog')?json(flux3Catalog({qwen:false})):null});
+  const {setLocale}=await import('../src/i18n.js'),previous=Object.getOwnPropertyDescriptor(globalThis,'CustomEvent');
+  Object.defineProperty(globalThis,'CustomEvent',{configurable:true,value:f.dom.window.CustomEvent});
+  try{
+    setLocale('ko');f.click('refresh');await until(()=>f.calls.filter(call=>call.url.endsWith('/catalog')).length===2);await pause(15);
+    assert.match(f.root.querySelector('[data-ie-action=engine][data-value=flux3-reference-edit]').textContent,/FLUX\.3 참조 편집/);
+    assert.match(f.root.querySelector('[data-ie-flux3-caption-help]').textContent,/전체 장면/);assert.match(f.root.querySelector('[data-ie-flux3-caption-help]').textContent,/직접 쓸 필요는 없/);
+    assert.doesNotMatch(f.root.textContent,/imageEditor\.flux3/);
+  }finally{setLocale('en');if(previous)Object.defineProperty(globalThis,'CustomEvent',previous);else delete globalThis.CustomEvent;}
+});
+
 test('an idle edit draft adopts the latest installation binding while keeping its source and painted selection',async t=>{
   const f=await fixture(t,{selection:false,operation:null});f.input('replacementPrompt','A green coat');f.point(35,40);
   const before=f.client.exportState(),binding={environmentId:'env',executionIdentity:'replacement',registryId:'new-registry'};
@@ -228,7 +337,7 @@ test('Korean typing reveals required instruction assistance without disturbing t
   assert.equal(f.root.querySelector('details[data-ie-disclosure="language-help"]'),null);assert.ok(f.root.querySelector('section.ie-language-assist'));
   assert.equal(f.dom.window.document.activeElement,field);assert.equal(f.root.querySelector('[data-ie-field=replacementPrompt]'),field);assert.equal(f.root.querySelector('[data-ie-canvas]'),canvas);assert.equal(controls.scrollTop,92);
   assert.match(f.root.querySelector('.ie-action-footer [data-ie-blocker]').textContent,/Select or paint/);
-  f.point();assert.match(f.root.querySelector('.ie-action-footer [data-ie-blocker]').textContent,/Prepare and review/);
+  f.point();assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false);assert.equal(f.root.querySelector('.ie-action-footer [data-ie-blocker]').textContent,'');
 });
 
 test('a memory blocker keeps its warning visible and reopens safety details even after the user had collapsed them',async t=>{
@@ -278,22 +387,13 @@ test('a completed candidate replaces footer creation with review actions without
   f.click('discard');assert.equal(footer.querySelector('[data-ie-action=generate]').parentElement.hidden,false);assert.equal(footer.querySelector('[data-ie-action=generate]').disabled,false);
 });
 
-test('Korean editing prepares English for review, retains the original and sends the accepted preparation ID',async t=>{
+test('Korean Create edit prepares once, preserves the authored request and continues without a confirmation click',async t=>{
   const f=await fixture(t,{selection:false,operation:null});f.point();f.input('replacementPrompt','주전자를 청록색으로 바꿔 주세요');
-  assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,true);assert.match(f.root.querySelector('[data-ie-blocker]').textContent,/Prepare and review/);
-  f.click('generate');assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,0);
-  f.click('prepare-english');await until(()=>f.root.querySelector('[data-ie-prepared-preview]'));
+  assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false);f.click('generate');await until(()=>f.root.querySelector('[data-ie-action=apply]'));
   assert.equal(f.root.querySelector('[data-ie-field=replacementPrompt]').value,'주전자를 청록색으로 바꿔 주세요');
-  assert.equal(f.root.querySelector('[data-ie-prepared=replacementPrompt]').value,'A glossy turquoise teapot');
-  assert.equal(f.root.querySelector('[data-ie-prepared=replacementPrompt]').readOnly,true);
-  assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,true);
-  assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')||call.url.endsWith('/resources')).length,0,'preparation only prepares text');
-  f.click('use-prepared');assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false);
-  f.click('generate');await until(()=>f.root.querySelector('[data-ie-action=apply]'));
-  const body=f.calls.find(call=>call.url.endsWith('/generate')).body;
-  assert.equal(body.replacementPrompt,'주전자를 청록색으로 바꿔 주세요');assert.equal(body.preparedId,'prepared1');
-  const prepare=f.calls.find(call=>call.url.endsWith('/prompt-assist/prepare')).body;
-  assert.equal(prepare.engine,'reference-edit');assert.equal(prepare.mode,'auto');assert.equal(prepare.scenePrompt,'');
+  assert.equal(f.root.querySelector('[data-ie-prepared=replacementPrompt]').readOnly,false);
+  const body=f.calls.find(call=>call.url.endsWith('/generate')).body;assert.equal(body.replacementPrompt,'주전자를 청록색으로 바꿔 주세요');assert.equal(body.preparedId,'prepared1');
+  const prepares=f.calls.filter(call=>call.url.endsWith('/prompt-assist/prepare'));assert.equal(prepares.length,1);assert.equal(prepares[0].body.sourceId,'source1');assert.ok(prepares[0].body.maskDataUrl);assert.equal(prepares[0].body.engine,'reference-edit');
 });
 
 test('English instructions keep exact quoted Korean lettering without forcing translation while Korean commands still need it',async t=>{
@@ -305,7 +405,7 @@ test('English instructions keep exact quoted Korean lettering without forcing tr
   assert.equal(f.calls.find(call=>call.url.endsWith('/generate')).body.replacementPrompt,instruction);assert.equal(f.calls.find(call=>call.url.endsWith('/generate')).body.preparedId,undefined);
   assert.equal(f.calls.filter(call=>call.url.endsWith('/prompt-assist/prepare')).length,0);
   f.click('discard');f.input('replacementPrompt','"안녕하세요"라는 문구가 적힌 작은 표지판을 추가해 주세요');
-  assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,true);assert.match(f.root.querySelector('[data-ie-blocker]').textContent,/Prepare and review/);
+  assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false);assert.equal(f.root.querySelector('[data-ie-blocker]').textContent,'');
   assert.equal(f.root.querySelector('[data-ie-field=manualReplacementPrompt]').maxLength,8000);
 });
 
@@ -313,20 +413,20 @@ test('editing original text or changing the operation invalidates reviewed Engli
   const f=await fixture(t,{selection:false,operation:null});f.point();f.input('replacementPrompt','주전자를 청록색으로');
   const canvas=f.root.querySelector('[data-ie-canvas]');f.click('prepare-english');await until(()=>f.root.querySelector('[data-ie-prepared-preview]'));f.click('use-prepared');
   const field=f.root.querySelector('[data-ie-field=replacementPrompt]');field.focus();f.input('replacementPrompt','주전자를 붉은색으로');
-  assert.equal(f.root.querySelector('[data-ie-prepared-preview]'),null);assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,true);
+  assert.equal(f.root.querySelector('[data-ie-prepared-preview]'),null);assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false);
   assert.equal(f.dom.window.document.activeElement,field);assert.equal(f.root.querySelector('[data-ie-canvas]'),canvas);
   f.click('prepare-english');await until(()=>f.root.querySelector('[data-ie-prepared-preview]'));f.click('use-prepared');f.click('operation','add');
-  assert.equal(f.root.querySelector('[data-ie-prepared-preview]'),null);assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,true);
+  assert.equal(f.root.querySelector('[data-ie-prepared-preview]'),null);assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false);
   assert.equal(f.root.querySelector('[data-ie-field=replacementPrompt]').value,'주전자를 붉은색으로');
 });
 
 test('Fun Union removal prepares the Korean empty-background description and a method switch invalidates it',async t=>{
   const f=await fixture(t,{selection:false,override:async url=>url.endsWith('/catalog')?json(nativeCatalog):null});
-  f.point();f.input('scenePrompt','햇빛이 드는 빈 나무 테이블');assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,true);
+  f.point();f.input('scenePrompt','햇빛이 드는 빈 나무 테이블');assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false);
   f.click('prepare-english');await until(()=>f.root.querySelector('[data-ie-prepared=scenePrompt]'));f.click('use-prepared');
   assert.equal(f.root.querySelector('[data-ie-field=scenePrompt]').value,'햇빛이 드는 빈 나무 테이블');
   assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false);
-  f.click('engine','reference-edit');assert.equal(f.root.querySelector('[data-ie-prepared-preview]'),null);assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,true);
+  f.click('engine','reference-edit');assert.equal(f.root.querySelector('[data-ie-prepared-preview]'),null);assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false);
   f.click('engine','native-inpaint');f.click('prepare-english');await until(()=>f.root.querySelector('[data-ie-prepared=scenePrompt]'));f.click('use-prepared');f.click('generate');
   await until(()=>f.root.querySelector('[data-ie-action=apply]'));const body=f.calls.find(call=>call.url.endsWith('/generate')).body;
   assert.equal(body.operation,'remove');assert.equal(body.replacementPrompt,'');assert.equal(body.scenePrompt,'햇빛이 드는 빈 나무 테이블');assert.equal(body.preparedId,'prepared1');
@@ -339,7 +439,7 @@ test('unavailable local AI permits reviewed manual English while keeping the Kor
   f.input('manualReplacementPrompt','A glossy turquoise ceramic teapot');f.click('prepare-manual');await until(()=>f.root.querySelector('[data-ie-prepared-preview]'));
   assert.equal(f.root.querySelector('[data-ie-prepared=replacementPrompt]').value,'A glossy turquoise ceramic teapot');
   f.click('use-prepared');f.input('manualReplacementPrompt','A matte turquoise teapot');
-  assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,true,'changing manual English requires reviewing a new preview');
+  assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false,'Create edit can register the changed manual English without another AI call');
   f.click('prepare-manual');await until(()=>f.root.querySelector('[data-ie-prepared-preview]'));f.click('use-prepared');f.click('generate');await until(()=>f.root.querySelector('[data-ie-action=apply]'));
   assert.equal(f.calls.find(call=>call.url.endsWith('/generate')).body.replacementPrompt,'주전자를 청록색으로');
   assert.ok(f.calls.filter(call=>call.url.endsWith('/prompt-assist/prepare')).every(call=>call.body.mode==='manual'));
@@ -348,7 +448,7 @@ test('unavailable local AI permits reviewed manual English while keeping the Kor
 test('failed English preparation never falls back to submitting Korean or retries on its own',async t=>{
   const f=await fixture(t,{selection:false,operation:null,override:async url=>url.endsWith('/prompt-assist/prepare')?json({error:{message:'Local translation failed'}},503):null});
   f.point();f.input('replacementPrompt','주전자를 청록색으로');f.click('prepare-english');await until(()=>f.root.textContent.includes('Local translation failed'));
-  assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,true);assert.equal(f.root.querySelector('[data-ie-prepared-preview]'),null);
+  assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false);assert.equal(f.root.querySelector('[data-ie-prepared-preview]'),null);
   await pause(25);assert.equal(f.calls.filter(call=>call.url.endsWith('/prompt-assist/prepare')).length,1);assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,0);
 });
 
@@ -449,7 +549,7 @@ test('Modify, Add and Remove share manual text and keep selected points and mask
   const f=await fixture(t,{operation:null});f.point();await until(()=>f.root.querySelectorAll('.ie-point').length===1);
   const canvas=f.root.querySelector('[data-ie-canvas]');f.input('replacementPrompt','A blue porcelain vase');
   f.click('operation','add');assert.match(f.root.textContent,/new content should appear/);
-  f.click('operation','remove');assert.equal(f.root.querySelector('[data-ie-field=replacementPrompt]'),null);
+  f.click('operation','remove');assert.equal(f.root.querySelector('[data-ie-field=replacementPrompt]').value,'A blue porcelain vase');
   f.click('operation','modify');assert.equal(f.root.querySelector('[data-ie-field=replacementPrompt]').value,'A blue porcelain vase');
   f.click('operation','add');assert.equal(f.root.querySelector('[data-ie-canvas]'),canvas);assert.equal(f.root.querySelectorAll('.ie-point').length,1);
   f.click('generate');await until(()=>f.root.querySelector('[data-ie-action=apply]'));
@@ -602,7 +702,11 @@ test('overlapping brush strokes finish with uniform translucent selection instea
 
 test('missing edit engine explains setup while area drawing stays available',async t=>{
   const f=await fixture(t,{selection:false,editing:false});f.point();assert.match(f.root.textContent,/Qwen 2.1 is missing/);assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,true);
-  f.click('hub');assert.deepEqual(f.moves.at(-1),['comfy','model-hub']);assert.equal(f.calls.filter(c=>c.url.endsWith('/generate')).length,0);
+  f.root.querySelector('[data-ie-action=hub][data-value=selection]').click();
+  assert.deepEqual(f.moves.at(-1),['comfy','model-hub?environmentId=env&bundle=sam3-selection&returnTo=composer%2Fimage']);
+  f.root.querySelector('[data-ie-action=hub]:not([data-value])').click();
+  assert.deepEqual(f.moves.at(-1),['comfy','model-hub?environmentId=env&bundle=qwen-image-2.1&returnTo=composer%2Fimage']);
+  assert.equal(f.calls.filter(c=>c.url.endsWith('/generate')).length,0);
 });
 
 test('an available preferred Union is chosen for a new source and the selected method is submitted',async t=>{
@@ -820,8 +924,8 @@ test('serialized edit work restores the exact source, painted mask, reference an
   f.input('replacementPrompt','이 재킷을 초록색으로');f.input('scenePrompt','부드러운 방');
   f.click('tool','paint');f.point(35,40);f.input('brushSize','12');
   f.input('manualReplacementPrompt','A green jacket');f.input('manualScenePrompt','A softly lit room');
-  f.click('prepare-manual');await until(()=>f.root.querySelector('[data-ie-action=use-prepared]'));f.click('use-prepared');
   f.upload(new f.dom.window.File(['reference'],'reference.png',{type:'image/png'}));await until(()=>f.root.querySelector('[data-ie-reference-conflict]'));
+  f.click('prepare-manual');await until(()=>f.root.querySelector('[data-ie-action=use-prepared]'));f.click('use-prepared');
   const saved=JSON.parse(JSON.stringify(f.client.exportState())),pixels=f.canvas.snapshots.get(saved.maskDataUrl).pixels;
   assert.equal(saved.source.id,'source1');assert.equal(saved.reference.id,'reference1');assert.equal(saved.preparedAccepted,true);assert.equal(saved.engine,'native-inpaint');
   assert.ok(saved.maskDataUrl.startsWith('data:image/png;base64,'));assert.equal(saved.source.imageDataUrl,undefined);assert.equal(saved.history,undefined);
@@ -1034,4 +1138,94 @@ test('Canny inputs and extraction use live native threshold bounds rather than t
   f.input('lowThreshold','.01');f.input('highThreshold','1');assert.equal(f.root.querySelector('[data-ie-action=extract-guide]').disabled,true);assert.equal(f.calls.filter(c=>c.url.endsWith('/guide')).length,0);
   f.input('highThreshold','.99');assert.equal(f.root.querySelector('[data-ie-action=extract-guide]').disabled,false);f.click('extract-guide');await until(()=>f.root.querySelector('[data-ie-guide-preview]'));
   assert.deepEqual(f.calls.find(c=>c.url.endsWith('/guide')).body,{sourceId:'source1',lowThreshold:.01,highThreshold:.99});assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,false);
+});
+
+
+test('Image Edit panel headers collapse to visible rails while the canvas, mask and instructions remain intact',async t=>{
+  const f=await fixture(t,{selection:false,operation:null});f.input('replacementPrompt','Keep the exact edit');f.point();
+  const layout=f.root.querySelector('.ie-layout'),canvas=f.root.querySelector('[data-ie-canvas]'),instruction=f.root.querySelector('[data-ie-field=replacementPrompt]'),before=f.client.getSessionState(),gap=layout.querySelector('.panel-resize-gap');assert.equal(gap.querySelectorAll('button').length,0);assert.equal(gap.querySelector('[role=separator]').getAttribute('aria-controls'),'ie-settings-content');
+  for(const name of ['canvas','settings']){const panel=layout.querySelector(`[data-ie-region="${name}"]`),header=panel.querySelector('.panel-header-toggle'),rail=panel.querySelector('.composer-region-rail');assert.ok(header.closest('.composer-panel-header'));header.focus();header.click();assert.equal(panel.dataset.collapsed,'true');assert.equal(document.activeElement,rail);rail.click();assert.equal(panel.dataset.collapsed,'false');assert.equal(document.activeElement,header);}
+  assert.equal(f.root.querySelector('[data-ie-canvas]'),canvas);assert.equal(f.root.querySelector('[data-ie-field=replacementPrompt]'),instruction);assert.deepEqual(f.client.getSessionState(),before);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+
+test('image-aware preparation is one source-bound pass and editing the prepared instruction uses manual registration only',async t=>{
+  let sequence=0;
+  const f=await fixture(t,{selection:false,operation:null,override:async(url,options,{body})=>{
+    if(url.endsWith('/prompt-assist/status'))return json({available:true,execution:'cpu',vision:{available:true}});
+    if(url.endsWith('/prompt-assist/prepare'))return json({preparedId:'bound'+(++sequence),engine:body.engine,operation:body.operation,context:{sourceId:body.sourceId,sourceDigest:'a'.repeat(64),maskDigest:'b'.repeat(64)},original:{replacementPrompt:body.replacementPrompt,scenePrompt:body.scenePrompt},prepared:{replacementPrompt:body.mode==='manual'?body.preparedReplacementPrompt:'Make the teapot turquoise, preserving the handle and tabletop contact shadow.',scenePrompt:body.mode==='manual'?body.preparedScenePrompt:''},method:body.mode==='manual'?'manual':'local-ai-vision',preparedAt:new Date().toISOString()});
+  }});
+  f.point();f.input('replacementPrompt','주전자를 청록색으로');f.click('prepare-english');await until(()=>f.root.querySelector('[data-ie-prepared-preview]'));
+  assert.match(f.root.querySelector('[data-ie-prepared-preview]').textContent,/Prepared from the current image and selection/);
+  f.input('preparedReplacementPrompt','Make the teapot turquoise. Keep its handle and the complete contact shadow.');
+  const authored=f.client.exportState();assert.equal(authored.preparedEdited,true);assert.equal(authored.preparedAccepted,false);assert.equal(authored.prepared.context.sourceId,'source1');
+  await f.client.restoreState(authored);assert.equal(f.client.exportState().preparedEdited,true);assert.equal(f.root.querySelector('[data-ie-prepared=replacementPrompt]').value,authored.prepared.prepared.replacementPrompt);
+  f.click('generate');await until(()=>f.root.querySelector('[data-ie-action=apply]'));
+  const prepares=f.calls.filter(call=>call.url.endsWith('/prompt-assist/prepare'));assert.deepEqual(prepares.map(call=>call.body.mode),['auto','manual']);
+  assert.equal(prepares[1].body.preparedReplacementPrompt,authored.prepared.prepared.replacementPrompt);assert.equal(prepares[1].body.sourceId,'source1');assert.ok(prepares[1].body.maskDataUrl);
+  assert.equal(f.calls.find(call=>call.url.endsWith('/generate')).body.preparedId,'bound2');
+});
+
+test('changing painted selection or region controls invalidates prepared content and Create edit prepares the current region once',async t=>{
+  const f=await fixture(t,{selection:false,operation:null});f.point(35,40);f.input('replacementPrompt','주전자를 청록색으로');f.click('prepare-english');await until(()=>f.root.querySelector('[data-ie-prepared-preview]'));
+  f.point(120,55);assert.equal(f.client.exportState().prepared,null);
+  f.click('prepare-english');await until(()=>f.root.querySelector('[data-ie-prepared-preview]'));f.input('feather','2');assert.equal(f.client.exportState().prepared,null);
+  f.click('generate');await until(()=>f.root.querySelector('[data-ie-action=apply]'));
+  const prepares=f.calls.filter(call=>call.url.endsWith('/prompt-assist/prepare'));assert.equal(prepares.length,3);assert.equal(prepares.at(-1).body.feather,2);
+  assert.deepEqual(f.canvas.snapshots.get(prepares.at(-1).body.maskDataUrl).pixels,f.canvas.snapshots.get(f.calls.find(call=>call.url.endsWith('/generate')).body.maskDataUrl).pixels);
+});
+
+test('empty removal uses an installed vision model once, with no mandatory caption or second confirmation',async t=>{
+  const f=await fixture(t,{selection:false,override:async(url,options,{body})=>{
+    if(url.endsWith('/prompt-assist/status'))return json({available:true,execution:'cpu',vision:{available:true}});
+    if(url.endsWith('/prompt-assist/prepare'))return json({preparedId:'remove1',prepared:{replacementPrompt:'Remove the selected cup and reconstruct the visible tabletop.',scenePrompt:''},method:'local-ai-vision',preparedAt:new Date().toISOString()});
+  }});
+  f.point();assert.equal(f.root.querySelector('[data-ie-field=replacementPrompt]').value,'');f.click('generate');await until(()=>f.root.querySelector('[data-ie-action=apply]'));
+  const prepares=f.calls.filter(call=>call.url.endsWith('/prompt-assist/prepare'));assert.equal(prepares.length,1);assert.equal(prepares[0].body.operation,'remove');assert.equal(prepares[0].body.replacementPrompt,'');assert.equal(prepares[0].body.sourceId,'source1');
+  assert.equal(f.calls.find(call=>call.url.endsWith('/generate')).body.preparedId,'remove1');
+});
+
+test('automatic preparation failure never submits Korean or silently retries, and navigation aborts its stale source response',async t=>{
+  let release;
+  const f=await fixture(t,{selection:false,operation:null,override:async url=>url.endsWith('/prompt-assist/prepare')?new Promise(resolve=>release=resolve):null});
+  f.point();f.input('replacementPrompt','주전자를 청록색으로');f.click('generate');await until(()=>release);
+  f.click('generate');assert.equal(f.calls.filter(call=>call.url.endsWith('/prompt-assist/prepare')).length,1);assert.equal(f.root.querySelector('[data-ie-action=generate]').disabled,true);
+  const pending=f.calls.find(call=>call.url.endsWith('/prompt-assist/prepare'));await f.client.open({environmentId:'env',request:{assetId:'new-source'}});release(json({preparedId:'late',prepared:{replacementPrompt:'Late instruction',scenePrompt:''}}));await pause(15);
+  assert.equal(pending.signal.aborted,true);assert.equal(f.client.exportState().source.id,'new-source');assert.equal(f.client.exportState().prepared,null);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+  f.point();f.input('replacementPrompt','새 이미지를 청록색으로');f.click('generate');await until(()=>f.calls.filter(call=>call.url.endsWith('/prompt-assist/prepare')).length===2);release(json({error:{message:'Vision unavailable'}},503));await until(()=>f.root.textContent.includes('Vision unavailable'));await pause(15);
+  assert.equal(f.calls.filter(call=>call.url.endsWith('/prompt-assist/prepare')).length,2);assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+
+test('blank FLUX removal works with no local AI model and honestly labels its standard instruction',async t=>{
+  const f=await fixture(t,{selection:false,override:async(url,options,{body})=>{
+    if(url.endsWith('/catalog'))return json(flux3Catalog({qwen:false}));
+    if(url.endsWith('/prompt-assist/status'))return json({available:false,code:'prompt_assist_unavailable',vision:{available:false},manualAvailable:true});
+    if(url.endsWith('/prompt-assist/prepare'))return json({preparedId:'default-removal',engine:body.engine,operation:'remove',original:{replacementPrompt:'',scenePrompt:''},prepared:{replacementPrompt:'Remove the selected content and reconstruct the surrounding background, preserving the rest of the image.',scenePrompt:''},method:'passthrough',preparedAt:new Date().toISOString()});
+  }});
+  f.point();f.click('generate');await until(()=>f.root.querySelector('[data-ie-action=apply]'));
+  assert.equal(f.calls.filter(call=>call.url.endsWith('/prompt-assist/prepare')).length,1);assert.equal(f.client.exportState().prepared.method,'passthrough');
+  assert.match(f.root.querySelector('[data-ie-prepared-preview]').textContent,/No AI image analysis or translation was run/);
+  assert.equal(f.calls.find(call=>call.url.endsWith('/generate')).body.preparedId,'default-removal');
+});
+
+test('expired reviewed manual English is preserved and registered again without automatic AI preparation',async t=>{
+  const f=await fixture(t,{selection:false,operation:null});f.point();f.input('replacementPrompt','재킷을 초록색으로');f.input('manualReplacementPrompt','A green jacket, retaining the original seams and shadows.');
+  f.click('prepare-manual');await until(()=>f.client.exportState().prepared);f.click('use-prepared');
+  const saved=f.client.exportState();saved.prepared.preparedAt=new Date(Date.now()-31*60*1000).toISOString();await f.client.restoreState(saved);
+  const before=f.calls.length;f.click('generate');await until(()=>f.root.querySelector('[data-ie-action=apply]'));
+  const calls=f.calls.slice(before).filter(call=>call.url.endsWith('/prompt-assist/prepare'));assert.equal(calls.length,1);assert.equal(calls[0].body.mode,'manual');assert.equal(calls[0].body.preparedReplacementPrompt,'A green jacket, retaining the original seams and shadows.');assert.equal(calls[0].body.sourceId,'source1');assert.ok(calls[0].body.maskDataUrl);
+  assert.equal(f.client.exportState().prepared.method,'manual');assert.equal(f.client.exportState().replacementPrompt,'재킷을 초록색으로');
+});
+
+test('restored prepared English receives a fresh server ID through manual registration while preserving source, mask and wording',async t=>{
+  let sequence=0;
+  const f=await fixture(t,{selection:false,operation:null,override:async(url,options,{body})=>{
+    if(url.endsWith('/prompt-assist/prepare'))return json({preparedId:'session-'+(++sequence),engine:body.engine,operation:body.operation,context:{sourceId:body.sourceId,sourceDigest:'a'.repeat(64),maskDigest:'b'.repeat(64)},original:{replacementPrompt:body.replacementPrompt,scenePrompt:body.scenePrompt},prepared:{replacementPrompt:body.mode==='manual'?body.preparedReplacementPrompt:'Make the teapot turquoise, preserving the visible handle and table shadow.',scenePrompt:body.mode==='manual'?body.preparedScenePrompt:''},method:body.mode==='manual'?'manual':'local-ai-vision',preparedAt:new Date().toISOString()});
+  }});
+  f.point(35,40);f.input('replacementPrompt','주전자를 청록색으로');f.click('prepare-english');await until(()=>f.client.exportState().prepared);f.click('use-prepared');const saved=f.client.exportState(),maskPixels=f.canvas.snapshots.get(saved.maskDataUrl).pixels;
+  await f.client.restoreState(saved);assert.equal(f.client.exportState().prepared.preparedId,'session-1');const before=f.calls.length;
+  f.click('generate');await until(()=>f.root.querySelector('[data-ie-action=apply]'));
+  const calls=f.calls.slice(before),register=calls.find(call=>call.url.endsWith('/prompt-assist/prepare'));assert.equal(register.body.mode,'manual');assert.equal(register.body.preparedReplacementPrompt,saved.prepared.prepared.replacementPrompt);assert.equal(register.body.sourceId,saved.source.id);assert.deepEqual(f.canvas.snapshots.get(register.body.maskDataUrl).pixels,maskPixels);
+  assert.equal(calls.find(call=>call.url.endsWith('/generate')).body.preparedId,'session-2');assert.equal(f.client.exportState().prepared.method,'manual');assert.equal(calls.filter(call=>call.url.endsWith('/prompt-assist/prepare')).length,1);
 });

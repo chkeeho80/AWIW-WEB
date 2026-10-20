@@ -57,6 +57,18 @@ test('Utilities forwards feature history links and clears their scope on a gener
  assert.doesNotMatch(f.root.textContent,/Comfy update history/);
 });
 
+test('Tasks keeps an admitted MCP task selected when its saved link resolves to the native execution identity',async t=>{
+ const alias='b'.repeat(32),f=utilitiesSetup(t,url=>{
+  if(url.startsWith('/api/activity?'))return Response.json({items:[activityItem],total:1,counts:{active:1},nextCursor:null,resolvedActivityId:activityItem.id});
+  if(url==='/api/activity/'+activityItem.id)return Response.json({...activityItem,detail:{facts:[],errors:[]}});
+  assert.fail('Unexpected activity identity read '+url);
+ });
+ f.mount('tasks','all',new URLSearchParams('id='+alias));
+ await until(()=>f.root.querySelector('[data-ac-detail="'+activityItem.id+'"]')&&!f.root.textContent.includes('Loading details'));
+ assert.ok(f.paths.some(({url})=>url==='/api/activity/'+activityItem.id));
+ assert.equal(f.root.querySelector('[data-ac-action="select"]').getAttribute('aria-expanded'),'true');
+});
+
 test('leaving Tasks aborts its request and a late response cannot contaminate Settings or a later Activity visit',async t=>{
  const late=deferred();let first=true;
  const f=utilitiesSetup(t,url=>{
@@ -92,6 +104,14 @@ test('initial or repeated complete checkpoints are quiet and a disposed shell ig
  reads[0].resolve(Response.json({items:[progress('complete','same')]}));await until(()=>f.timers.size===1);assert.equal(f.events.length,0);
  let poll=f.startTimer(5000);reads[1].resolve(Response.json({items:[progress('complete','same')]}));await poll;assert.equal(f.events.length,0);
  poll=f.startTimer(5000);ui.dispose();reads[2].resolve(Response.json({items:[progress('complete','late')]}));await poll;assert.equal(f.events.length,0);assert.equal(f.timers.size,0);
+});
+
+test('shared work indicator can own the header while the source watcher still reports gallery preparation',async t=>{
+ const f=globals(t),reads=[];globalThis.fetch=async()=>{const wait=deferred();reads.push(wait);return wait.promise;};
+ const element={dataset:{},setAttribute(){},hidden:false},ui=createAssetActivity({element,navigate(){},showIndicator:false});t.after(()=>ui.dispose());
+ reads[0].resolve(Response.json({items:[progress('running')]}));await until(()=>f.timers.size===1);assert.equal(element.hidden,true);
+ const pending=f.startTimer(1500);reads[1].resolve(Response.json({items:[progress('complete','done')]}));await pending;
+ assert.equal(element.hidden,true);assert.equal(f.events.filter(event=>event.type==='awiw:gallery-prepared').length,1);
 });
 
 test('shell tracks relation preparation and announces its completion when other scan fields stay unchanged',async t=>{

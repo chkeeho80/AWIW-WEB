@@ -1,6 +1,6 @@
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, readFile, writeFile, appendFile, realpath, stat, open, rename } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, appendFile, realpath, stat, open, rename, readdir } from 'node:fs/promises';
 import { join, resolve, dirname, relative, isAbsolute, sep, extname, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createConnection } from 'node:net';
@@ -15,6 +15,7 @@ import { createMigratedComfyModelPathConfig } from './comfy-migration-model-path
 import { launchPresetRevision } from './comfy-launcher-preset-projections.mjs';
 import { ensureRecoveryDirectory } from './comfy-recovery-storage.mjs';
 import { managedComfyOutputDirectory } from './comfy-managed-paths.mjs';
+import { MANAGED_SAGE_REVISION, MANAGED_SAGE_WHEELS } from './comfy-managed-sage.mjs';
 
 const exec = promisify(execFile);
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -54,6 +55,66 @@ async function installation(env) {
   return { root, python: env.python, host: url.hostname === '[::1]' ? '::1' : '127.0.0.1', port: Number(url.port || 80), url };
 }
 
+const samePath = (left, right) => typeof left === 'string' && typeof right === 'string' && isAbsolute(left) && isAbsolute(right)
+  && (process.platform === 'win32' ? resolve(left).toLowerCase() === resolve(right).toLowerCase() : resolve(left) === resolve(right));
+const distributionName = value => String(value).toLowerCase().replace(/[-_.]+/g, '-');
+async function installedDistribution(sitePackages, entries, name) {
+  const candidates = entries.filter(entry => entry.isDirectory() && entry.name.endsWith('.dist-info')
+    && distributionName(entry.name.slice(0, entry.name.lastIndexOf('-'))).startsWith(distributionName(name) + '-'));
+  if (candidates.length !== 1) throw new Error('The installed ' + name + ' package metadata is missing or ambiguous.');
+  const text = await boundedText(join(sitePackages, candidates[0].name, 'METADATA'), 128 * 1024);
+  const packageName = text.match(/^Name: ([^\r\n]+)$/m)?.[1], version = text.match(/^Version: ([^\r\n]+)$/m)?.[1];
+  if (distributionName(packageName) !== distributionName(name) || !version) throw new Error('The installed ' + name + ' package metadata is invalid.');
+  return version;
+}
+
+// Read the installer proof and package metadata only. Launcher polling must not
+// import Python/GPU modules or run another kernel validation process.
+async function inspectManagedSage(env) {
+  const unverified = reason => ({ status: 'unverified', revision: MANAGED_SAGE_REVISION, version: null, kernel: null, checkedAt: null, reason, validation: null });
+  let receipt;
+  try { receipt = JSON.parse(await boundedText(join(dirname(env.root || ''), '.awiw-managed-install.json'), 256 * 1024)); }
+  catch { return unverified('SageAttention has not been verified for this built-in environment.'); }
+  if (!env.setup?.installationId || receipt.id !== env.setup.installationId || !samePath(receipt.root, env.root)
+    || !samePath(receipt.python, env.python) || !samePath(receipt.target, dirname(env.root))
+    || !samePath(env.python, join(env.root, 'venv', 'Scripts', 'python.exe')))
+    return unverified('The SageAttention installation ownership record does not match this environment.');
+  const sage = receipt.accelerators;
+  if (!sage || sage.revision !== MANAGED_SAGE_REVISION) return unverified('SageAttention setup or verification is required for this built-in environment.');
+  const compact = { status: ['ready', 'failed', 'unsupported', 'queued', 'running'].includes(sage.status) ? sage.status : 'unverified',
+    revision: MANAGED_SAGE_REVISION, version: typeof sage.version === 'string' ? sage.version.slice(0, 100) : null,
+    kernel: ['sageattention2', 'sageattention2++'].includes(sage.kernel) ? sage.kernel : null,
+    checkedAt: typeof sage.checkedAt === 'string' && Number.isFinite(Date.parse(sage.checkedAt)) ? sage.checkedAt : null,
+    reason: String(sage.reason || (sage.status === 'failed' ? 'SageAttention GPU verification failed. ComfyUI can use standard attention.' : 'SageAttention setup is not ready.')).slice(0, 500), validation: null };
+  if (sage.status !== 'ready') return compact;
+  try {
+    const validation = sage.validation, wheel = MANAGED_SAGE_WHEELS[{ '12.8': 'cu128', '13.0': 'cu130' }[sage.cuda]];
+    if (!wheel || !Array.isArray(sage.python) || sage.python.length !== 3 || sage.python[0] !== 3 || sage.python[1] !== 13 || !Number.isSafeInteger(sage.python[2])
+      || sage.version !== wheel.version || sage.torch !== '2.11.0+' + (sage.cuda === '13.0' ? 'cu130' : 'cu128')
+      || !['80', '86', '89', '90', '120'].includes(sage.gpu?.capability?.join?.(''))
+      || !Array.isArray(sage.packages) || sage.packages.length !== 2
+      || [wheel, MANAGED_SAGE_WHEELS.triton].some(asset => !sage.packages.some(item => item.name === asset.name && item.version === asset.version && item.url === asset.url && item.sha256 === asset.sha256))
+      || !compact.checkedAt || !compact.kernel || validation?.scope !== 'gpu-kernel-and-sdpa-reference' || validation.cases !== 8
+      || validation.generationValidated !== false || !Number.isFinite(validation.maxRelativeRmse) || validation.maxRelativeRmse > .06
+      || !Number.isFinite(validation.minCosine) || validation.minCosine < .995 || !Number.isFinite(validation.maxAbsoluteError) || validation.maxAbsoluteError > .15)
+      throw new Error('The SageAttention GPU verification record does not match the supported runtime.');
+    const venv = dirname(dirname(env.python)), sitePackages = join(venv, 'Lib', 'site-packages');
+    if (!samePath(await realpath(env.root), env.root) || !samePath(await realpath(env.python), env.python) || !samePath(await realpath(sitePackages), sitePackages))
+      throw new Error('The verified SageAttention environment has been redirected.');
+    const config = await boundedText(join(venv, 'pyvenv.cfg'), 16 * 1024);
+    if (config.match(/^version\s*=\s*([\d.]+)\s*$/m)?.[1] !== sage.python.join('.')) throw new Error('The Python version changed after SageAttention verification.');
+    const entries = await readdir(sitePackages, { withFileTypes: true });
+    const versions = await Promise.all([installedDistribution(sitePackages, entries, 'sageattention'), installedDistribution(sitePackages, entries, 'triton-windows'), installedDistribution(sitePackages, entries, 'torch')]);
+    if (versions[0] !== wheel.version || versions[1] !== MANAGED_SAGE_WHEELS.triton.version || versions[2] !== sage.torch)
+      throw new Error('Installed SageAttention, Triton or PyTorch changed after GPU verification.');
+    const torchVersion = await boundedText(join(sitePackages, 'torch', 'version.py'), 16 * 1024);
+    if (torchVersion.match(/^cuda(?:\s*:[^=\r\n]+)?\s*=\s*['"]([^'"]+)['"]/m)?.[1] !== sage.cuda)
+      throw new Error('The CUDA runtime changed after SageAttention verification.');
+    compact.reason = ''; compact.validation = { scope: validation.scope, cases: validation.cases, generationValidated: false };
+    return compact;
+  } catch (error) { return { ...compact, status: 'unverified', reason: error.code ? 'Installed SageAttention verification files are missing or unreadable.' : error.message, validation: null }; }
+}
+
 export async function inspectComfyCapabilities(env) {
   const file = join(env.root || '', 'comfy', 'cli_args.py'); let text = '', error = '';
   try { text = await boundedText(file); } catch (failure) { error = failure.code === 'ENOENT' ? 'The installed ComfyUI option catalog was not found.' : failure.message; }
@@ -61,7 +122,14 @@ export async function inspectComfyCapabilities(env) {
   const flags = new Set();
   for (const match of text.matchAll(/\.add_argument\s*\(\s*((?:["'][^"'\r\n]+["']\s*,?\s*)+)/g)) for (const quoted of match[1].matchAll(/["'](--[a-zA-Z0-9][a-zA-Z0-9-]*)["']/g)) flags.add(quoted[1]);
   const supported = mapping => Object.entries(mapping).map(([id, args]) => { const options = args.filter(arg => arg.startsWith('--')); return { id, flags: options, available: options.every(flag => flags.has(flag)), missing: options.filter(flag => !flags.has(flag)) }; });
-  return { known: flags.size > 0, source: file, flags: [...flags].sort(), memory: supported(memoryArgs), manager: supported(managerArgs), attention: supported(attentionArgs), previewMethod: supported(previewArgs), error, dependencyCheck: 'not-performed' };
+  const result = { known: flags.size > 0, source: file, flags: [...flags].sort(), memory: supported(memoryArgs), manager: supported(managerArgs), attention: supported(attentionArgs), previewMethod: supported(previewArgs), error, dependencyCheck: 'not-performed' };
+  if (env.setup?.managed === true && env.setup.origin === 'awiw') {
+    const sage = await inspectManagedSage(env), mode = result.attention.find(item => item.id === 'sage');
+    Object.assign(mode, { flagSupported: mode.available, dependencyReady: sage.status === 'ready', reason: sage.reason });
+    mode.available = mode.flagSupported && mode.dependencyReady;
+    result.dependencyCheck = 'sage-managed-receipt'; result.accelerators = { sage };
+  }
+  return result;
 }
 
 export async function validateComfyLaunchOptions(env, value = {}) {
@@ -69,6 +137,9 @@ export async function validateComfyLaunchOptions(env, value = {}) {
   const config = { ...defaultComfyLaunchOptions(), ...value }, installed = await installation(env), capabilities = await inspectComfyCapabilities(env);
   for (const [field, mapping] of [['memory', memoryArgs], ['manager', managerArgs], ['attention', attentionArgs], ['previewMethod', previewArgs]]) if (!Object.hasOwn(mapping, config[field])) throw fail(400, 'Unknown ' + field + ' option.');
   if (config.memory === 'cpu' && ['sage', 'flash', 'ck'].includes(config.attention)) throw fail(400, 'This attention backend cannot be used with CPU mode.');
+  if (config.attention === 'sage' && capabilities.dependencyCheck === 'sage-managed-receipt'
+    && !capabilities.attention.find(item => item.id === 'sage')?.dependencyReady)
+    throw fail(409, capabilities.accelerators.sage.reason || 'SageAttention is not ready in this built-in environment. Choose standard attention or wait for setup.');
   const args = [...memoryArgs[config.memory], ...managerArgs[config.manager], ...attentionArgs[config.attention], ...previewArgs[config.previewMethod]];
   config.disableSmartMemory = Boolean(config.disableSmartMemory); if (config.disableSmartMemory) args.push('--disable-smart-memory');
   for (const [field, flag] of [['outputDirectory', '--output-directory'], ['modelsDirectory', '--models-directory']]) {

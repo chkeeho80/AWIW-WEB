@@ -39,9 +39,99 @@ async function fixture(t, { saved, status = {}, fetchOverride, runStatus = 'comp
   return { assistant, root, dom, context, calls, applications, busyChanges, jobs, store, button, click, idea, confirm, open, setupOpened: () => setupOpened };
 }
 
+const singleResult = 'The subject takes a step toward the window and opens its curtain as the camera gently follows.';
+test('an empty reference scene asks for reference images without blaming its existing project context', async t => {
+  const f = await fixture(t), locale = getLocale(); t.after(() => setLocale(locale));
+  Object.assign(f.context, { recipeId: 'minimax-h3-ref2va', mode: 'reference', sourceId: '', referenceSourceIds: [], referenceReady: false });
+  f.assistant.sync(); f.assistant.setVisible(true);
+  const readiness = () => f.root.querySelector('[data-cvi-readiness]').textContent;
+  setLocale('en'); f.assistant.sync(); assert.match(readiness(), /^Add at least one reference image/); assert.doesNotMatch(readiness(), /Choose an environment/);
+  assert.equal(f.button('write').disabled, true); assert.equal(f.button('generate').disabled, true); assert.deepEqual(f.calls, []);
+  setLocale('ko'); f.assistant.sync(); assert.match(readiness(), /참조 이미지를 먼저 추가/);
+  assert.deepEqual(f.applications, []);
+});
+function singleResponse(call, { json, jobs }, status = 'complete') {
+  if (!call.url.endsWith('/prompts')) return;
+  const run = { id: 'single-prompt', kind: 'prompt', status: 'running', input: { ...call.body, operation: 'prompt' }, totalStages: 1, completedStages: 0 };
+  jobs.set(run.id, { ...run, status, prompt: singleResult }); return json({ run }, 202);
+}
+
+test('single-prompt path accepts empty text input, previews before apply, and keeps legacy plans', async t => {
+  const f = await fixture(t, { fetchOverride: singleResponse });
+  Object.assign(f.context, { mode: 'text', sourceId: '', prompt: '' }); f.assistant.sync(); await f.open();
+  assert.equal(f.button('write').disabled, false); assert.equal(f.button('generate').disabled, true);
+  f.click('write'); await until(() => !f.assistant.busy() && !f.root.querySelector('[data-cvi-single]').hidden);
+  assert.equal(f.calls.filter(call => call.url.endsWith('/prompts')).length, 1); assert.equal(f.context.prompt, ''); assert.deepEqual(f.applications, []);
+  assert.equal(f.root.querySelector('[data-cvi-single-prompt]').textContent, singleResult);
+  f.click('apply-prompt'); assert.equal(f.context.prompt, singleResult); f.click('undo'); assert.equal(f.context.prompt, '');
+  f.idea('Keep a small action'); f.click('generate'); await until(() => !f.assistant.busy() && f.root.querySelectorAll('[data-cvi-card]').length === 3);
+  assert.equal(f.root.querySelector('[data-cvi-single]').hidden, false);
+  const saved = restoreVideoIdeas(JSON.parse(f.store.get(storageKey))), row = saved.records[identity(f.context)];
+  assert.equal(row.single.prompt, singleResult); assert.equal(row.candidates.length, 3);
+  f.assistant.mount(f.root); await f.open(); assert.equal(f.root.querySelector('[data-cvi-single-prompt]').textContent, singleResult); assert.equal(f.root.querySelectorAll('[data-cvi-card]').length, 3);
+});
+
+test('single prompt always refines the authored draft and requires confirmation after concurrent manual edits', async t => {
+  let release;
+  const f = await fixture(t, { fetchOverride: (call, state) => {
+    if (call.url.endsWith('/prompts')) return singleResponse(call, state);
+    if (call.url.endsWith('/runs/single-prompt')) return new Promise(resolve => { release = () => resolve(state.json({ run: state.jobs.get('single-prompt') })); });
+  } });
+  Object.assign(f.context, { recipeId: 'minimax-h3', lastSourceId: 'ending', lastSourceReady: true, includeAudio: true }); f.assistant.sync(); await f.open();
+  assert.equal(f.root.querySelector('[data-cvi-guidance]').checked, false); f.click('write'); await until(() => release);
+  const sent = f.calls.find(call => call.url.endsWith('/prompts')).body;
+  assert.equal(sent.prompt, 'My scene prompt'); assert.equal(sent.lastSourceId, 'ending'); assert.equal(sent.includeAudio, true);
+  f.context.prompt = 'My new manual direction'; f.assistant.sync(); release(); await until(() => !f.assistant.busy());
+  assert.equal(f.button('apply-prompt').disabled, true); assert.equal(f.context.prompt, 'My new manual direction'); assert.deepEqual(f.applications, []);
+  f.confirm(); assert.equal(f.button('apply-prompt').disabled, false); f.click('apply-prompt'); assert.equal(f.context.prompt, singleResult);
+  f.click('undo'); assert.equal(f.context.prompt, 'My new manual direction');
+});
+
+test('single prompt forwards ordered references and cancellation leaves the manual draft and prior results alone', async t => {
+  const f = await fixture(t, { fetchOverride: (call, state) => singleResponse(call, state, 'running') });
+  Object.assign(f.context, { recipeId: 'minimax-h3-ref2va', mode: 'reference', sourceId: '', referenceSourceIds: ['ref-B', 'ref-A'], referenceReady: true });
+  f.assistant.sync(); await f.open(); f.click('write'); await until(() => f.jobs.has('single-prompt') && !f.button('cancel').hidden);
+  const sent = f.calls.find(call => call.url.endsWith('/prompts')).body;
+  assert.deepEqual(sent.referenceSourceIds, ['ref-B', 'ref-A']); assert.equal(sent.prompt, 'My scene prompt'); assert.equal(f.button('generate').disabled, true);
+  f.click('cancel'); await until(() => !f.assistant.busy());
+  assert.equal(f.context.prompt, 'My scene prompt'); assert.equal(f.root.querySelector('[data-cvi-single]').hidden, true); assert.deepEqual(f.applications, []);
+});
+
 test('closed panel does no requests and explicit opening only checks metadata', async t => {
   const f = await fixture(t); assert.equal(f.calls.length, 0); assert.equal(f.root.querySelector('[data-cvi-panel]').open, false); await f.open();
   assert.deepEqual(f.calls.map(call => call.url), ['/api/video/ideas/status?environmentId=env']); assert.equal(f.button('generate').disabled, false); assert.equal(f.applications.length, 0);
+});
+
+test('ordered Ref2VA references reach ideas and revisions and keep separate cached drafts when reordered',async t=>{
+  const f=await fixture(t);Object.assign(f.context,{recipeId:'minimax-h3-ref2va',mode:'reference',sourceId:'',referenceSourceIds:['ref-A','ref-B'],referenceReady:true});
+  f.assistant.sync();await f.open();assert.equal(f.button('generate').disabled,false);
+  assert.equal(f.root.querySelector('[data-cvi-guidance-label]').hidden,false);
+  assert.match(f.root.querySelector('[data-cvi-reference-note]').textContent,/up to 6/);
+  f.click('generate');await until(()=>!f.assistant.busy()&&f.root.querySelector('[data-cvi-action=apply]'));
+  const body=f.calls.find(call=>call.url.endsWith('/runs')).body;
+  assert.equal(body.mode,'reference');assert.deepEqual(body.referenceSourceIds,['ref-A','ref-B']);assert.equal(body.sourceId,'');assert.equal(body.prompt,'');
+  assert.equal(body.referenceReady,undefined);assert.equal(body.referenceCount,undefined);
+  selectPlan(f,'plan-0');revisionInput(f,'Keep these identities and move toward the window.');f.click('revise');await until(()=>!f.assistant.busy());
+  assert.deepEqual(f.calls.find(call=>call.url.endsWith('/revisions')).body.referenceSourceIds,['ref-A','ref-B']);
+  f.context.referenceSourceIds=['ref-B','ref-A'];f.assistant.sync();await until(()=>!f.button('refresh').disabled);
+  assert.equal(f.root.querySelector('[data-cvi-results]').hidden,true);assert.equal(f.root.querySelector('[data-cvi-revision]').hidden,true);
+  f.context.referenceSourceIds=['ref-A','ref-B'];f.assistant.sync();assert.equal(f.root.querySelector('[data-cvi-results]').hidden,false);
+  const key=JSON.stringify(['env','project','scene','minimax-h3-ref2va','reference','',false,['ref-A','ref-B']]);
+  const restored=restoreVideoIdeas(JSON.parse(f.store.get(storageKey)));assert.equal(restored.records[key].candidates.length,3);
+  f.context.referenceReady=false;f.assistant.sync();assert.equal(f.button('generate').disabled,true);assert.match(f.root.querySelector('[data-cvi-readiness]').textContent,/reference images/);
+});
+
+test('the reference AI analysis limit does not reduce the video reference list or fall back to a text model',async t=>{
+  const native={id:'comfy-te-ref',name:'Native reference encoder',provider:'comfy',environmentId:'env',installed:true,available:true,compatibility:'unverified',supportsEndingFrame:true};
+  const f=await fixture(t,{status:{runtime:{ready:true,models:[...localModels(),native]}}});
+  const references=Array.from({length:7},(_,i)=>'ref-'+i);
+  Object.assign(f.context,{recipeId:'minimax-h3-ref2va',mode:'reference',sourceId:'',referenceSourceIds:references,referenceReady:true});
+  f.assistant.sync();await f.open();assert.equal(f.button('generate').disabled,true);
+  assert.match(f.root.querySelector('[data-cvi-readiness]').textContent,/up to 6/);assert.deepEqual(f.context.referenceSourceIds,references);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/runs')),false);chooseModel(f,native.id);
+  assert.equal(f.button('generate').disabled,false);assert.match(f.root.querySelector('[data-cvi-reference-note]').textContent,/<Picture n>/);
+  f.click('generate');await until(()=>!f.assistant.busy());
+  const body=f.calls.find(call=>call.url.endsWith('/runs')).body;assert.equal(body.modelId,native.id);assert.deepEqual(body.referenceSourceIds,references);
 });
 
 test('ending frame identity forwards to plans and revision while changes hide previous candidates and undo',async t=>{
@@ -193,7 +283,7 @@ test('three distinct plans preserve manual input focus and require an explicit a
 
 test('each compact candidate keeps its title, summary, and apply action outside a closed details disclosure', async t => {
   const f = await fixture(t); await f.open(); f.click('generate'); await until(() => !f.assistant.busy());
-  const cards = [...f.root.querySelectorAll('.cv-ideas-card')]; assert.equal(cards.length, 3);
+  const cards = [...f.root.querySelectorAll('.cv-ideas-card[data-cvi-card]')]; assert.equal(cards.length, 3);
   assert.deepEqual(cards.map(card => card.querySelector('.cv-ideas-approach').textContent), ['Plan 1', 'Plan 2', 'Plan 3']);
   assert.deepEqual([...cards[0].querySelectorAll('.cv-ideas-beats strong')].map(label => label.textContent), ['Start', 'Action', 'End state']);
   for (const card of cards) {
@@ -244,7 +334,7 @@ test('an unmounted late submission is retained and recovered after mounting agai
 test('missing image, idea, and AI setup explain how to continue without locking the prompt', async t => {
   const f = await fixture(t, { status: { runtime: { ready: false, models: localModels() }, textReady: false, imageReady: false } }); await f.open(); assert.equal(f.button('generate').disabled, true); assert.equal(f.button('setup').hidden, false); f.click('setup'); assert.equal(f.setupOpened(), 1);
   assert.ok(f.root.querySelector('[data-cvi-readiness]').textContent.includes('writing AI')); f.context.sourceReady = false; f.assistant.sync(); assert.ok(f.root.querySelector('[data-cvi-readiness]').textContent.includes('starting image'));
-  f.context.mode = 'text'; f.context.sourceId = ''; f.context.prompt = ''; f.assistant.sync(); assert.ok(f.root.querySelector('[data-cvi-readiness]').textContent.includes('Describe an idea')); f.idea('A small journey'); await until(() => !f.button('refresh').disabled); assert.equal(f.button('generate').disabled, true);
+  f.context.mode = 'text'; f.context.sourceId = ''; f.context.prompt = ''; f.assistant.sync(); assert.equal(f.button('write').disabled, true); assert.ok(f.root.querySelector('[data-cvi-readiness]').textContent.includes('writing AI')); f.idea('A small journey'); await until(() => !f.button('refresh').disabled); assert.equal(f.button('generate').disabled, true);
   const prompt = f.root.querySelector('[data-cv-field=prompt]'); assert.equal(prompt.disabled, false); assert.equal(prompt.readOnly, false); assert.ok(!f.calls.some(call => call.url.endsWith('/runs')));
 });
 
@@ -339,7 +429,7 @@ test('installed unverified T5 and custom Qwen encoders remain visible and select
     assert.equal(option.textContent, model.name); assert.equal(option.disabled, false); chooseModel(f, model.id);
     assert.equal(select.value, model.id); assert.equal(f.button('generate').disabled, false); assert.equal(note.hidden, false);
     assert.equal(note.textContent, 'Text and image compatibility is checked when this encoder runs.');
-    assert.equal(f.root.querySelector('[data-cvi-readiness]').textContent, 'Ready to try · 3 video plans');
+    assert.equal(f.root.querySelector('[data-cvi-readiness]').textContent, 'Ready to write a video prompt');
   }
   f.click('generate'); await until(() => !f.assistant.busy());
   const request = f.calls.find(call => call.url === '/api/video/ideas/runs').body;
@@ -456,6 +546,21 @@ test('changing Comfy environments rechecks the new environment and never offers 
   assert.equal(select.querySelector('optgroup option[value=comfy-te-a1b2c3]'), null); assert.equal(select.querySelector('option[value=comfy-te-other]').disabled, false);
   assert.equal(select.value, 'comfy-te-a1b2c3'); assert.equal(select.selectedOptions[0].disabled, true); assert.equal(f.button('generate').disabled, true);
   chooseModel(f, 'comfy-te-other'); assert.equal(f.button('generate').disabled, false); assert.deepEqual(f.applications, []);
+});
+
+test('a running Comfy encoder plans and revises an old project without changing its source identity or cached plans',async t=>{
+  const binding={adapterId:'comfy',environmentId:'running',registryId:'comfy:running',identity:'current-installation'},native=comfyModel({id:'comfy-te-running',environmentId:'running',supportsEndingFrame:true});
+  const f=await fixture(t,{status:{runtime:{ready:false,models:[native]},textReady:false,imageReady:false,imageModelId:native.id,textModelId:native.id}});
+  Object.assign(f.context,{executionEnvironmentId:'running',executionBinding:binding,executionRuntimeState:'ready',lastSourceId:'ending',lastSourceReady:true});f.assistant.sync();await f.open();
+  assert.equal(f.calls[0].url,'/api/video/ideas/status?environmentId=running');assert.equal(f.button('generate').disabled,false);
+  f.idea('Keep the old starting and ending image.');f.click('generate');await until(()=>!f.assistant.busy()&&f.root.querySelector('[data-cvi-action=apply]'));
+  const request=f.calls.find(call=>call.url==='/api/video/ideas/runs').body;assert.equal(request.environmentId,'env');assert.equal(request.sourceId,'source');assert.equal(request.lastSourceId,'ending');assert.equal(request.executionEnvironmentId,'running');assert.deepEqual(request.executionBinding,binding);
+  const originalKey=identity(f.context);assert.ok(restoreVideoIdeas(JSON.parse(f.store.get(storageKey))).records[originalKey].candidates.length===3);
+  selectPlan(f);revisionInput(f,'Keep the same first and last image.');f.click('revise');await until(()=>!f.assistant.busy());
+  const revised=f.calls.find(call=>call.url.endsWith('/revisions')).body;assert.equal(revised.environmentId,'env');assert.equal(revised.sourceId,'source');assert.equal(revised.executionEnvironmentId,'running');assert.deepEqual(revised.executionBinding,binding);
+  const idea=f.root.querySelector('[data-cvi-idea]'),cards=f.root.querySelector('[data-cvi-candidates]'),reads=f.calls.filter(call=>isStatus(call.url)).length;
+  f.context.executionRuntimeState='offline';f.assistant.sync();await until(()=>f.calls.filter(call=>isStatus(call.url)).length===reads+1&&!f.button('refresh').disabled);
+  assert.equal(f.root.querySelector('[data-cvi-idea]'),idea);assert.equal(idea.value,'Keep the old starting and ending image.');assert.equal(f.root.querySelector('[data-cvi-candidates]'),cards);assert.equal(identity(f.context),originalKey);assert.equal(f.context.prompt,'My scene prompt');assert.deepEqual(f.applications,[]);
 });
 
 test('local AI chooser shows the resolved default and disables unprepared or image-incompatible models', async t => {
@@ -676,8 +781,8 @@ test('saved approach identities render as numbered complete plans while selectio
   assert.equal(f.root.querySelector('[data-cvi-selected-title]').textContent, previousPlans[0].title); assert.equal(f.root.querySelector('[data-cvi-revision-instruction]').value, instruction);
   setLocale('ko'); f.assistant.sync(); assert.deepEqual(labels(), ['구상 1', '구상 2', '구상 3']);
   assert.deepEqual([...f.root.querySelectorAll('[data-cvi-candidates] article:first-child .cv-ideas-beats strong')].map(label => label.textContent), ['시작', '행동', '끝 상태']);
-  assert.ok(f.root.querySelector('.cv-ideas-body > p').textContent.includes('의미 있는 행동과 끝 상태')); assert.equal(f.root.querySelector('[data-cvi-revision-instruction]').value, instruction);
-  setLocale('en'); f.assistant.sync(); await f.open(); assert.ok(f.root.querySelector('[data-cvi-readiness]').textContent.includes('distinct, complete video plans'));
+  assert.ok(f.root.querySelector('.cv-ideas-body > p').textContent.includes('프롬프트 하나를 작성')); assert.equal(f.root.querySelector('[data-cvi-revision-instruction]').value, instruction);
+  setLocale('en'); f.assistant.sync(); await f.open(); assert.ok(f.root.querySelector('[data-cvi-readiness]').textContent.includes('Ready to write a video prompt'));
   f.click('undo'); assert.equal(f.context.prompt, captured.prompt);
   f.click('apply'); assert.equal(f.context.prompt, savedPlans[0].prompt); f.click('undo'); assert.equal(f.context.prompt, captured.prompt);
   selectPlan(f, previousPlans[0].id); assert.equal(f.root.querySelector('[data-cvi-revision-instruction]').value, instruction);

@@ -1,0 +1,798 @@
+{
+  "evidence": "Actual 2026-10-08 five-shot plan: text states carried, but the automatic story presented gestures instead of a cumulative task.",
+  "project": {
+    "idea": "",
+    "script": "",
+    "style": "",
+    "targetSeconds": 60,
+    "language": "English",
+    "references": [
+      {
+        "id": "b44820a1-3cc4-427c-bd71-d18feb7d573d",
+        "sourceId": "edit_911e1675-bbbb-4354-b7e7-093bb18d7d86",
+        "label": "2026-07-27-175922_civitai_paraonly.jpg",
+        "role": "auto",
+        "description": ""
+      }
+    ],
+    "referenceAnalysis": [
+      {
+        "referenceId": "b44820a1-3cc4-427c-bd71-d18feb7d573d",
+        "sourceId": "edit_911e1675-bbbb-4354-b7e7-093bb18d7d86",
+        "sha256": "4769af8d3d2acf87350277560385211c2c2d27ad9c59d58483f9265b8902cca0",
+        "width": 2730,
+        "height": 4096,
+        "description": "A young man with styled brown hair is standing centrally in the frame, wearing a dark navy three-piece suit consisting of a jacket, vest, and trousers. He has a light-colored, possibly cream or beige, dress shirt underneath, buttoned up. He is posing with both hands in his suit pockets and looking directly at the viewer with a serious expression. The setting appears to be an opulent, richly decorated interior with blue and gold accents. To the left, there is a dark wooden piece of furniture, possibly a side table, topped with a gold object. Behind him, there are draped blue curtains. The background walls are painted in muted yellow and light blue tones, featuring ornate molding and a framed picture on the right. To the right of the man, there is a small round table covered with a white cloth, upon which a small bouquet of flowers sits. The lighting is warm and dramatic, highlighting the subject.",
+        "subjects": [
+          "A young man with brown hair, dressed in a dark navy three-piece suit, standing centrally in a richly decorated room, looking at the viewer."
+        ],
+        "setting": "An ornate, richly decorated interior room with blue and yellow/gold accents. Features include draped blue curtains, dark wooden furniture, and patterned floor tiling.",
+        "style": "Fashion photography or portraiture, with a dramatic and sophisticated aesthetic.",
+        "uncertainties": [
+          "The exact material of the suit or the nature of the gold object on the side table are not clearly discernible."
+        ],
+        "model": {
+          "id": "gemma4-e4b",
+          "name": "Gemma 4 E4B · Q4_0",
+          "provider": "managed"
+        },
+        "analyzedAt": "2026-10-08T03:23:03.55Z"
+      }
+    ],
+    "story": {
+      "title": "The Adjustment",
+      "synopsis": "A young man in a dark navy three-piece suit decides to break his posed formality within an opulent interior setting. He transitions from a static, centered portrait pose to a more relaxed, natural stance, finishing by looking toward the room's ornate blue curtains.",
+      "bible": "A young man with brown hair, dressed in a dark navy three-piece suit, is present in an ornate, richly decorated interior room with blue and yellow/gold accents. The room features draped blue curtains, dark wooden furniture, and patterned floor tiling. The young man initially stands centrally, hands in his pockets, looking at the camera. He has a light-colored dress shirt underneath his suit. There is a small round table with a white cloth and a small bouquet of flowers on it to his right.",
+      "script": "The young man, dressed in the dark navy three-piece suit, shifts his weight slightly, breaking the centered pose. He slowly removes his hands from his suit pockets, letting them hang naturally at his sides. He reaches out and gently adjusts the small bouquet of flowers resting on the white-clothed round table. Finally, he turns his gaze away from the viewer, looking toward the ornate blue curtains. The young man now stands relaxed, facing the draped blue curtains, the bouquet slightly repositioned on the table.",
+      "endingPrompt": "Cinematic portrait of a young man in a dark navy three-piece suit standing relaxed, facing ornate blue curtains in a richly decorated interior. The bouquet of flowers on a white-clothed table is slightly repositioned. Warm, dramatic lighting highlights the sophisticated aesthetic.",
+      "characters": [
+        {
+          "id": "char_0",
+          "name": "The Young Man",
+          "appearance": "A young man with styled brown hair, dressed in a dark navy three-piece suit with a light-colored dress shirt.",
+          "imagePrompt": "A young man with styled brown hair, wearing a dark navy three-piece suit, standing in a richly decorated interior room, looking serious.",
+          "referenceIds": [
+            "b44820a1-3cc4-427c-bd71-d18feb7d573d"
+          ]
+        }
+      ],
+      "locations": [
+        {
+          "id": "loc_0",
+          "name": "Ornate Interior Room",
+          "description": "A richly decorated interior room with blue and yellow/gold accents, featuring draped blue curtains, dark wooden furniture, and patterned floor tiling.",
+          "imagePrompt": "A richly decorated interior room features draped ornate blue curtains on the center background wall, contrasted by intricate yellow wall molding on the right background. A dark wooden side table with an ornate gold accent sits in the left midground, next to a white-clothed round table positioned in the midground. The floor has detailed patterned tiling.",
+          "referenceIds": [
+            "b44820a1-3cc4-427c-bd71-d18feb7d573d"
+          ]
+        }
+      ],
+      "beats": [
+        {
+          "id": "beat_0",
+          "title": "Initial Pose",
+          "description": "The young man stands centrally in the ornate interior room, his hands in his suit pockets and looking directly at the viewer.",
+          "cause": "The young man begins in a static, posed state.",
+          "result": "The young man maintains his centered position, looking forward with his hands in his suit pockets.",
+          "weight": 1,
+          "characterIds": [
+            "char_0"
+          ],
+          "locationId": "loc_0",
+          "referenceIds": [],
+          "groupId": "world_6f807c4257ddedba"
+        },
+        {
+          "id": "beat_1",
+          "title": "Breaking the Center",
+          "description": "The young man shifts his weight slightly, moving away from the perfect center of the ornate interior room.",
+          "cause": "He decides to break his static, posed state.",
+          "result": "The young man stands slightly off-center, his weight shifting naturally.",
+          "weight": 2,
+          "characterIds": [
+            "char_0"
+          ],
+          "locationId": "loc_0",
+          "referenceIds": [],
+          "groupId": "world_6f807c4257ddedba"
+        },
+        {
+          "id": "beat_2",
+          "title": "Hands Free",
+          "description": "The young man slowly removes his hands from his suit pockets and lets them hang naturally at his sides.",
+          "cause": "He begins to relax his posture.",
+          "result": "The young man stands with both hands hanging naturally at his sides.",
+          "weight": 3,
+          "characterIds": [
+            "char_0"
+          ],
+          "locationId": "loc_0",
+          "referenceIds": [],
+          "groupId": "world_6f807c4257ddedba"
+        },
+        {
+          "id": "beat_3",
+          "title": "Adjusting the Bouquet",
+          "description": "The young man reaches out and gently adjusts the small bouquet of flowers on the white-clothed round table.",
+          "cause": "He interacts with the elements in his immediate environment.",
+          "result": "The young man's hand is near the bouquet, which is slightly repositioned on the table.",
+          "weight": 4,
+          "characterIds": [
+            "char_0"
+          ],
+          "locationId": "loc_0",
+          "referenceIds": [],
+          "groupId": "world_6f807c4257ddedba"
+        },
+        {
+          "id": "beat_4",
+          "title": "Turning Away",
+          "description": "The young man turns his gaze away from the viewer and looks toward the ornate blue curtains.",
+          "cause": "He completes his transition from a posed look to a relaxed contemplation.",
+          "result": "The young man faces the ornate blue curtains, looking off into the room.",
+          "weight": 5,
+          "characterIds": [
+            "char_0"
+          ],
+          "locationId": "loc_0",
+          "referenceIds": [],
+          "groupId": "world_6f807c4257ddedba"
+        }
+      ],
+      "continuity": {
+        "version": 1,
+        "objective": "Transition from a posed, static portrait to a more relaxed, functional moment within the opulent interior.",
+        "groups": [
+          {
+            "id": "world_6f807c4257ddedba",
+            "locationId": "loc_0",
+            "layout": "Ornate blue curtains: center background. Large, draped ornate blue curtains covering a back wall. Ornate yellow wall molding: right background. Detailed yellow wall molding with intricate carvings. Dark wooden side furniture: left midground. Dark wooden side table with ornate gold accent.",
+            "axis": "Ornate blue curtains to Ornate yellow wall molding.",
+            "cameraSide": "near side of lm_0-to-lm_1 axis.",
+            "props": [
+              {
+                "id": "prop_suit",
+                "description": "dark navy three-piece suit",
+                "initialState": {
+                  "exists": true,
+                  "location": "worn by char_0",
+                  "ownerId": "char_0",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "prop_bouquet",
+                "description": "small bouquet of flowers",
+                "initialState": {
+                  "exists": true,
+                  "location": "on prop_table",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "prop_table",
+                "description": "white-clothed round table",
+                "initialState": {
+                  "exists": true,
+                  "location": "in loc_0",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              },
+              {
+                "id": "prop_curtains",
+                "description": "ornate blue curtains",
+                "initialState": {
+                  "exists": true,
+                  "location": "in loc_0",
+                  "ownerId": "",
+                  "visibility": "visible"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "plan": {
+    "shots": [
+      {
+        "id": "shot_3c24d421-1bf8-4e8f-b85e-f8e7be1c65b1",
+        "beatId": "beat_0",
+        "duration": 7,
+        "connection": "cut",
+        "characterIds": [
+          "char_0"
+        ],
+        "locationId": "loc_0",
+        "startState": "Actor char_0: position centered; facing viewer; travel none; pose static, hands in pockets.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.",
+        "action": "The young man maintains a static, centered pose in the opulent interior, looking directly at the camera with both hands in his suit pockets. The white-clothed table remains in its position within the ornate room.",
+        "endState": "Actor char_0: position centered; facing viewer; travel none; pose static, hands in pockets.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.",
+        "camera": {
+          "shotSize": "medium",
+          "angle": "eye-level",
+          "movement": "static",
+          "focusEntityId": "char_0"
+        },
+        "dialogue": [],
+        "sound": {
+          "ambience": "Subtle, sophisticated orchestral score begins",
+          "effects": "None",
+          "music": "Warm, dramatic, sophisticated aesthetic"
+        },
+        "prompt": "Visible character identities: char_0. Use their shared film references.\nCurrent location identity: loc_0. Use its shared film reference.\nShared scene layout: Ornate blue curtains: center background. Large, draped ornate blue curtains covering a back wall. Ornate yellow wall molding: right background. Detailed yellow wall molding with intricate carvings. Dark wooden side furniture: left midground. Dark wooden side table with ornate gold accent.\nStable action axis: Ornate blue curtains to Ornate yellow wall molding.\nCamera remains on: near side of lm_0-to-lm_1 axis.\nProp prop_suit identity/appearance: dark navy three-piece suit. Its actual location and physical holding are specified by the exact state below.\nProp prop_bouquet identity/appearance: small bouquet of flowers. Its actual location and physical holding are specified by the exact state below.\nProp prop_table identity/appearance: white-clothed round table. Its actual location and physical holding are specified by the exact state below.\nProp prop_curtains identity/appearance: ornate blue curtains. Its actual location and physical holding are specified by the exact state below.\nExact world state at this opening:\nActor char_0: position centered; facing viewer; travel none; pose static, hands in pockets.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.\nRequired resulting world state:\nActor char_0: position centered; facing viewer; travel none; pose static, hands in pockets.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.\nIntentional visual transition: Start of the sequence, establishing the initial posed static state of the young man in the ornate room.\nOnly main action: The young man maintains a static, centered pose in the opulent interior, looking directly at the camera with both hands in his suit pockets. The white-clothed table remains in its position within the ornate room.\nCamera: medium, eye-level, static, framed on identity char_0.\nPerform only this opening-to-ending state transition. Do not perform a future shot's action or restart a completed event.\nAmbient sound: Subtle, sophisticated orchestral score begins\nSound effects: None\nMusic direction: Warm, dramatic, sophisticated aesthetic",
+        "promptProvenance": {
+          "version": 1,
+          "source": "structured-ai",
+          "rawPrompt": "Cinematic medium shot, eye-level, static camera. A young man with styled brown hair, wearing a dark navy three-piece suit and a light-colored dress shirt, stands centered in an ornate interior room with blue and yellow accents. He has both hands in his suit pockets and looks directly at the viewer. The white-clothed, <",
+          "promptDigest": "2f3a07b7f60cb53faec1f64083ef58a459d1e0acd1a5e25bfff9dc18d4f6c463"
+        },
+        "continuity": {
+          "groupId": "world_6f807c4257ddedba",
+          "cameraSide": "near side of lm_0-to-lm_1 axis.",
+          "start": {
+            "actors": [
+              {
+                "id": "char_0",
+                "position": "centered",
+                "facing": "viewer",
+                "travel": "none",
+                "pose": "static, hands in pockets"
+              }
+            ],
+            "props": [
+              {
+                "id": "prop_suit",
+                "exists": true,
+                "location": "worn by char_0",
+                "ownerId": "char_0",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_bouquet",
+                "exists": true,
+                "location": "on prop_table",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_table",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_curtains",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            ]
+          },
+          "end": {
+            "actors": [
+              {
+                "id": "char_0",
+                "position": "centered",
+                "facing": "viewer",
+                "travel": "none",
+                "pose": "static, hands in pockets"
+              }
+            ],
+            "props": [
+              {
+                "id": "prop_suit",
+                "exists": true,
+                "location": "worn by char_0",
+                "ownerId": "char_0",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_bouquet",
+                "exists": true,
+                "location": "on prop_table",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_table",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_curtains",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            ]
+          },
+          "transitionReason": "Start of the sequence, establishing the initial posed static state of the young man in the ornate room."
+        }
+      },
+      {
+        "id": "shot_d35271a5-c36d-43ee-abae-237c01426663",
+        "beatId": "beat_1",
+        "duration": 10,
+        "connection": "continue",
+        "characterIds": [
+          "char_0"
+        ],
+        "locationId": "loc_0",
+        "startState": "Actor char_0: position centered; facing viewer; travel none; pose static, hands in pockets.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.",
+        "action": "The young man shifts his weight from the center of the room to his left, subtly moving his body away from the camera's central focus while maintaining his relaxed posture.",
+        "endState": "Actor char_0: position slightly off-center to the left; facing viewer; travel slight shift left; pose relaxed, hands in pockets.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.",
+        "camera": {
+          "shotSize": "medium",
+          "angle": "eye-level",
+          "movement": "static",
+          "focusEntityId": "char_0"
+        },
+        "dialogue": [],
+        "sound": {
+          "ambience": "Subtle, sophisticated orchestral score continues",
+          "effects": "None",
+          "music": "Warm, dramatic, sophisticated aesthetic"
+        },
+        "prompt": "Visible character identities: char_0. Use their shared film references.\nCurrent location identity: loc_0. Use its shared film reference.\nShared scene layout: Ornate blue curtains: center background. Large, draped ornate blue curtains covering a back wall. Ornate yellow wall molding: right background. Detailed yellow wall molding with intricate carvings. Dark wooden side furniture: left midground. Dark wooden side table with ornate gold accent.\nStable action axis: Ornate blue curtains to Ornate yellow wall molding.\nCamera remains on: near side of lm_0-to-lm_1 axis.\nProp prop_suit identity/appearance: dark navy three-piece suit. Its actual location and physical holding are specified by the exact state below.\nProp prop_bouquet identity/appearance: small bouquet of flowers. Its actual location and physical holding are specified by the exact state below.\nProp prop_table identity/appearance: white-clothed round table. Its actual location and physical holding are specified by the exact state below.\nProp prop_curtains identity/appearance: ornate blue curtains. Its actual location and physical holding are specified by the exact state below.\nExact world state at this opening:\nActor char_0: position centered; facing viewer; travel none; pose static, hands in pockets.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.\nRequired resulting world state:\nActor char_0: position slightly off-center to the left; facing viewer; travel slight shift left; pose relaxed, hands in pockets.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.\nIntentional visual transition: The young man breaks his static, centered pose, shifting his weight slightly to stand more naturally off-center.\nOnly main action: The young man shifts his weight from the center of the room to his left, subtly moving his body away from the camera's central focus while maintaining his relaxed posture.\nCamera: medium, eye-level, static, framed on identity char_0.\nPerform only this opening-to-ending state transition. Do not perform a future shot's action or restart a completed event.\nAmbient sound: Subtle, sophisticated orchestral score continues\nSound effects: None\nMusic direction: Warm, dramatic, sophisticated aesthetic",
+        "promptProvenance": {
+          "version": 1,
+          "source": "structured-ai",
+          "rawPrompt": "Medium shot, eye-level, static camera. A young man with styled brown hair, wearing a dark navy three-piece suit and a light-colored dress shirt, stands slightly off-center in an ornate interior room with blue and yellow accents. He shifts his weight subtly, breaking from a centered pose while maintaining a relaxed, non",
+          "promptDigest": "80e437189844ff9da1a3e47e0d76265470b39ffb07263dc7a92da63e1e1b1f1a"
+        },
+        "continuity": {
+          "groupId": "world_6f807c4257ddedba",
+          "cameraSide": "near side of lm_0-to-lm_1 axis.",
+          "start": {
+            "actors": [
+              {
+                "id": "char_0",
+                "position": "centered",
+                "facing": "viewer",
+                "travel": "none",
+                "pose": "static, hands in pockets"
+              }
+            ],
+            "props": [
+              {
+                "id": "prop_suit",
+                "exists": true,
+                "location": "worn by char_0",
+                "ownerId": "char_0",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_bouquet",
+                "exists": true,
+                "location": "on prop_table",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_table",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_curtains",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            ]
+          },
+          "end": {
+            "actors": [
+              {
+                "id": "char_0",
+                "position": "slightly off-center to the left",
+                "facing": "viewer",
+                "travel": "slight shift left",
+                "pose": "relaxed, hands in pockets"
+              }
+            ],
+            "props": [
+              {
+                "id": "prop_suit",
+                "exists": true,
+                "location": "worn by char_0",
+                "ownerId": "char_0",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_bouquet",
+                "exists": true,
+                "location": "on prop_table",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_table",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_curtains",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            ]
+          },
+          "transitionReason": "The young man breaks his static, centered pose, shifting his weight slightly to stand more naturally off-center."
+        }
+      },
+      {
+        "id": "shot_a25e9af0-9e8d-45ed-a2a0-93d041ff7420",
+        "beatId": "beat_2",
+        "duration": 13,
+        "connection": "continue",
+        "characterIds": [
+          "char_0"
+        ],
+        "locationId": "loc_0",
+        "startState": "Actor char_0: position slightly off-center to the left; facing viewer; travel slight shift left; pose relaxed, hands in pockets.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.",
+        "action": "The young man slowly removes his hands from his suit pockets, letting them hang naturally at his sides, and maintains his relaxed, slightly off-center stance.",
+        "endState": "Actor char_0: position slightly off-center to the left; facing viewer; travel none; pose relaxed, hands hanging naturally at sides.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.",
+        "camera": {
+          "shotSize": "medium",
+          "angle": "eye-level",
+          "movement": "static",
+          "focusEntityId": ""
+        },
+        "dialogue": [],
+        "sound": {
+          "ambience": "Subtle, sophisticated orchestral score continues",
+          "effects": "None",
+          "music": "Warm, dramatic, sophisticated aesthetic"
+        },
+        "prompt": "Visible character identities: char_0. Use their shared film references.\nCurrent location identity: loc_0. Use its shared film reference.\nShared scene layout: Ornate blue curtains: center background. Large, draped ornate blue curtains covering a back wall. Ornate yellow wall molding: right background. Detailed yellow wall molding with intricate carvings. Dark wooden side furniture: left midground. Dark wooden side table with ornate gold accent.\nStable action axis: Ornate blue curtains to Ornate yellow wall molding.\nCamera remains on: near side of lm_0-to-lm_1 axis.\nProp prop_suit identity/appearance: dark navy three-piece suit. Its actual location and physical holding are specified by the exact state below.\nProp prop_bouquet identity/appearance: small bouquet of flowers. Its actual location and physical holding are specified by the exact state below.\nProp prop_table identity/appearance: white-clothed round table. Its actual location and physical holding are specified by the exact state below.\nProp prop_curtains identity/appearance: ornate blue curtains. Its actual location and physical holding are specified by the exact state below.\nExact world state at this opening:\nActor char_0: position slightly off-center to the left; facing viewer; travel slight shift left; pose relaxed, hands in pockets.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.\nRequired resulting world state:\nActor char_0: position slightly off-center to the left; facing viewer; travel none; pose relaxed, hands hanging naturally at sides.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.\nIntentional visual transition: The young man relaxes his posture by removing his hands from his suit pockets, allowing them to hang naturally at his sides.\nOnly main action: The young man slowly removes his hands from his suit pockets, letting them hang naturally at his sides, and maintains his relaxed, slightly off-center stance.\nCamera: medium, eye-level, static.\nPerform only this opening-to-ending state transition. Do not perform a future shot's action or restart a completed event.\nAmbient sound: Subtle, sophisticated orchestral score continues\nSound effects: None\nMusic direction: Warm, dramatic, sophisticated aesthetic",
+        "promptProvenance": {
+          "version": 1,
+          "source": "structured-ai",
+          "rawPrompt": "Cinematic medium shot, eye-level, static. A young man with styled brown hair, dressed in a dark navy three-piece suit, slowly removes both hands from his suit pockets. His hands hang naturally at his sides. He stands slightly off-center to the left in an ornate, richly decorated interior with blue and yellow/gold tones",
+          "promptDigest": "fa1f5e1ca239e50c7dfc97e0e6e8d257dfcb9f3f1225aa8cba292893fe2b8bf1"
+        },
+        "continuity": {
+          "groupId": "world_6f807c4257ddedba",
+          "cameraSide": "near side of lm_0-to-lm_1 axis.",
+          "start": {
+            "actors": [
+              {
+                "id": "char_0",
+                "position": "slightly off-center to the left",
+                "facing": "viewer",
+                "travel": "slight shift left",
+                "pose": "relaxed, hands in pockets"
+              }
+            ],
+            "props": [
+              {
+                "id": "prop_suit",
+                "exists": true,
+                "location": "worn by char_0",
+                "ownerId": "char_0",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_bouquet",
+                "exists": true,
+                "location": "on prop_table",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_table",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_curtains",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            ]
+          },
+          "end": {
+            "actors": [
+              {
+                "id": "char_0",
+                "position": "slightly off-center to the left",
+                "facing": "viewer",
+                "travel": "none",
+                "pose": "relaxed, hands hanging naturally at sides"
+              }
+            ],
+            "props": [
+              {
+                "id": "prop_suit",
+                "exists": true,
+                "location": "worn by char_0",
+                "ownerId": "char_0",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_bouquet",
+                "exists": true,
+                "location": "on prop_table",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_table",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_curtains",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            ]
+          },
+          "transitionReason": "The young man relaxes his posture by removing his hands from his suit pockets, allowing them to hang naturally at his sides."
+        }
+      },
+      {
+        "id": "shot_7e770de9-b6a8-41d5-9c1d-8a7d84f8cc8b",
+        "beatId": "beat_3",
+        "duration": 15,
+        "connection": "continue",
+        "characterIds": [
+          "char_0"
+        ],
+        "locationId": "loc_0",
+        "startState": "Actor char_0: position slightly off-center to the left; facing viewer; travel none; pose relaxed, hands hanging naturally at sides.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.",
+        "action": "The young man extends his hand toward the white-clothed round table and gently adjusts the small bouquet of flowers, slightly repositioning it, while maintaining his relaxed posture.",
+        "endState": "Actor char_0: position slightly off-center to the left; facing viewer; travel none; pose relaxed, hand near bouquet, bouquet slightly repositioned.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.",
+        "camera": {
+          "shotSize": "medium",
+          "angle": "eye-level",
+          "movement": "static",
+          "focusEntityId": "char_0"
+        },
+        "dialogue": [],
+        "sound": {
+          "ambience": "Subtle, sophisticated orchestral score continues",
+          "effects": "Soft rustle of fabric as the man reaches out",
+          "music": "Warm, dramatic, sophisticated aesthetic"
+        },
+        "prompt": "Visible character identities: char_0. Use their shared film references.\nCurrent location identity: loc_0. Use its shared film reference.\nShared scene layout: Ornate blue curtains: center background. Large, draped ornate blue curtains covering a back wall. Ornate yellow wall molding: right background. Detailed yellow wall molding with intricate carvings. Dark wooden side furniture: left midground. Dark wooden side table with ornate gold accent.\nStable action axis: Ornate blue curtains to Ornate yellow wall molding.\nCamera remains on: near side of lm_0-to-lm_1 axis.\nProp prop_suit identity/appearance: dark navy three-piece suit. Its actual location and physical holding are specified by the exact state below.\nProp prop_bouquet identity/appearance: small bouquet of flowers. Its actual location and physical holding are specified by the exact state below.\nProp prop_table identity/appearance: white-clothed round table. Its actual location and physical holding are specified by the exact state below.\nProp prop_curtains identity/appearance: ornate blue curtains. Its actual location and physical holding are specified by the exact state below.\nExact world state at this opening:\nActor char_0: position slightly off-center to the left; facing viewer; travel none; pose relaxed, hands hanging naturally at sides.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.\nRequired resulting world state:\nActor char_0: position slightly off-center to the left; facing viewer; travel none; pose relaxed, hand near bouquet, bouquet slightly repositioned.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.\nIntentional visual transition: The young man reaches out and gently adjusts the small bouquet of flowers resting on the white-clothed round table, repositioning it slightly.\nOnly main action: The young man extends his hand toward the white-clothed round table and gently adjusts the small bouquet of flowers, slightly repositioning it, while maintaining his relaxed posture.\nCamera: medium, eye-level, static, framed on identity char_0.\nPerform only this opening-to-ending state transition. Do not perform a future shot's action or restart a completed event.\nAmbient sound: Subtle, sophisticated orchestral score continues\nSound effects: Soft rustle of fabric as the man reaches out\nMusic direction: Warm, dramatic, sophisticated aesthetic",
+        "promptProvenance": {
+          "version": 1,
+          "source": "structured-ai",
+          "rawPrompt": "Medium shot, eye-level, static camera. A young man with styled brown hair, wearing a dark navy three-piece suit, stands slightly off-center in an opulent, richly decorated interior with blue and gold accents. He reaches out and gently adjusts the small bouquet of flowers on a white-clothed round table. Warm, dramatic, ",
+          "promptDigest": "dea28a0e2be1a07a15685e063461150d23a853b3ab068eadc145dd6551f1c3bf"
+        },
+        "continuity": {
+          "groupId": "world_6f807c4257ddedba",
+          "cameraSide": "near side of lm_0-to-lm_1 axis.",
+          "start": {
+            "actors": [
+              {
+                "id": "char_0",
+                "position": "slightly off-center to the left",
+                "facing": "viewer",
+                "travel": "none",
+                "pose": "relaxed, hands hanging naturally at sides"
+              }
+            ],
+            "props": [
+              {
+                "id": "prop_suit",
+                "exists": true,
+                "location": "worn by char_0",
+                "ownerId": "char_0",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_bouquet",
+                "exists": true,
+                "location": "on prop_table",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_table",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_curtains",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            ]
+          },
+          "end": {
+            "actors": [
+              {
+                "id": "char_0",
+                "position": "slightly off-center to the left",
+                "facing": "viewer",
+                "travel": "none",
+                "pose": "relaxed, hand near bouquet, bouquet slightly repositioned"
+              }
+            ],
+            "props": [
+              {
+                "id": "prop_suit",
+                "exists": true,
+                "location": "worn by char_0",
+                "ownerId": "char_0",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_bouquet",
+                "exists": true,
+                "location": "on prop_table",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_table",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_curtains",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            ]
+          },
+          "transitionReason": "The young man reaches out and gently adjusts the small bouquet of flowers resting on the white-clothed round table, repositioning it slightly."
+        }
+      },
+      {
+        "id": "shot_63be8e6f-4812-4857-8a73-46d605dec33e",
+        "beatId": "beat_4",
+        "duration": 15,
+        "connection": "continue",
+        "characterIds": [
+          "char_0"
+        ],
+        "locationId": "loc_0",
+        "startState": "Actor char_0: position slightly off-center to the left; facing viewer; travel none; pose relaxed, hand near bouquet, bouquet slightly repositioned.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.",
+        "action": "The young man slowly turns his head and body away from the camera, shifting his focus to look at the ornate blue curtains on the wall.",
+        "endState": "Actor char_0: position slightly off-center; facing ornate blue curtains; travel none; pose relaxed, gazing into distance.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.",
+        "camera": {
+          "shotSize": "medium",
+          "angle": "eye-level",
+          "movement": "static",
+          "focusEntityId": ""
+        },
+        "dialogue": [],
+        "sound": {
+          "ambience": "Subtle, sophisticated orchestral score swells",
+          "effects": "Soft ambient room sounds",
+          "music": "Warm, dramatic, sophisticated aesthetic"
+        },
+        "prompt": "Visible character identities: char_0. Use their shared film references.\nCurrent location identity: loc_0. Use its shared film reference.\nShared scene layout: Ornate blue curtains: center background. Large, draped ornate blue curtains covering a back wall. Ornate yellow wall molding: right background. Detailed yellow wall molding with intricate carvings. Dark wooden side furniture: left midground. Dark wooden side table with ornate gold accent.\nStable action axis: Ornate blue curtains to Ornate yellow wall molding.\nCamera remains on: near side of lm_0-to-lm_1 axis.\nProp prop_suit identity/appearance: dark navy three-piece suit. Its actual location and physical holding are specified by the exact state below.\nProp prop_bouquet identity/appearance: small bouquet of flowers. Its actual location and physical holding are specified by the exact state below.\nProp prop_table identity/appearance: white-clothed round table. Its actual location and physical holding are specified by the exact state below.\nProp prop_curtains identity/appearance: ornate blue curtains. Its actual location and physical holding are specified by the exact state below.\nExact world state at this opening:\nActor char_0: position slightly off-center to the left; facing viewer; travel none; pose relaxed, hand near bouquet, bouquet slightly repositioned.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.\nRequired resulting world state:\nActor char_0: position slightly off-center; facing ornate blue curtains; travel none; pose relaxed, gazing into distance.\nProp prop_suit: exists; location worn by char_0; physically held/carried/worn by char_0; visible.\nProp prop_bouquet: exists; location on prop_table; not held or worn by any actor; visible.\nProp prop_table: exists; location in loc_0; not held or worn by any actor; visible.\nProp prop_curtains: exists; location in loc_0; not held or worn by any actor; visible.\nIntentional visual transition: The young man completes his transition, turning his gaze away from the viewer to look toward the ornate blue curtains.\nOnly main action: The young man slowly turns his head and body away from the camera, shifting his focus to look at the ornate blue curtains on the wall.\nCamera: medium, eye-level, static.\nFinal outcome: Cinematic portrait of a young man in a dark navy three-piece suit standing relaxed, facing ornate blue curtains in a richly decorated interior. The bouquet of flowers on a white-clothed table is slightly repositioned. Warm, dramatic lighting highlights the sophisticated aesthetic.\nPerform only this opening-to-ending state transition. Do not perform a future shot's action or restart a completed event.\nAmbient sound: Subtle, sophisticated orchestral score swells\nSound effects: Soft ambient room sounds\nMusic direction: Warm, dramatic, sophisticated aesthetic",
+        "promptProvenance": {
+          "version": 1,
+          "source": "structured-ai",
+          "rawPrompt": "Cinematic shot of a young man with styled brown hair, wearing a dark navy three-piece suit and light-colored dress shirt, standing in an ornate richly decorated interior room with blue and gold accents. He is looking toward the draped blue curtains on the back wall. The small round table with a white cloth and bouquet,",
+          "promptDigest": "42c247c20717aab773467ca53a2c2d7cf6fdf4d39d551b83cc6d7a1fdd93ccc0"
+        },
+        "continuity": {
+          "groupId": "world_6f807c4257ddedba",
+          "cameraSide": "near side of lm_0-to-lm_1 axis.",
+          "start": {
+            "actors": [
+              {
+                "id": "char_0",
+                "position": "slightly off-center to the left",
+                "facing": "viewer",
+                "travel": "none",
+                "pose": "relaxed, hand near bouquet, bouquet slightly repositioned"
+              }
+            ],
+            "props": [
+              {
+                "id": "prop_suit",
+                "exists": true,
+                "location": "worn by char_0",
+                "ownerId": "char_0",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_bouquet",
+                "exists": true,
+                "location": "on prop_table",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_table",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_curtains",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            ]
+          },
+          "end": {
+            "actors": [
+              {
+                "id": "char_0",
+                "position": "slightly off-center",
+                "facing": "ornate blue curtains",
+                "travel": "none",
+                "pose": "relaxed, gazing into distance"
+              }
+            ],
+            "props": [
+              {
+                "id": "prop_suit",
+                "exists": true,
+                "location": "worn by char_0",
+                "ownerId": "char_0",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_bouquet",
+                "exists": true,
+                "location": "on prop_table",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_table",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              },
+              {
+                "id": "prop_curtains",
+                "exists": true,
+                "location": "in loc_0",
+                "ownerId": "",
+                "visibility": "visible"
+              }
+            ]
+          },
+          "transitionReason": "The young man completes his transition, turning his gaze away from the viewer to look toward the ornate blue curtains."
+        }
+      }
+    ]
+  }
+}

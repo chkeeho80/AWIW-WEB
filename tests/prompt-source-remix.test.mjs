@@ -19,6 +19,12 @@ const reference = (sources = [imageSource(1)], combined) => combineReferenceSour
 const material = (sourceType, text, patch = {}) => ({ sourceType, sourceId: `${sourceType}-one`, name: `${sourceType} choice`, text, enabled: true, authoring_format: 'natural', ...patch });
 const legacyReference = () => ({ sources: [{ id: imageSource(1).id, name: 'legacy.png', fields: { subject: 'A fox beside a quiet river.', style: 'Graphite drawing.', mood: 'Excluded frightening mood.' } }], fields: { subject: 'A fox beside a quiet river.', style: 'Graphite drawing.', mood: 'Excluded frightening mood.' }, enabled: { mood: false } });
 
+test('registered image analysis opens a separate draft with its source link and preserves the complete authored work',()=>{
+ const draft=createDraft({title:'My work',positive:'My exact scene.',negative:'My exclusions.'});addDraftMaterial(draft,material('lighting','My selected material.'));finalizeDraft(draft,{text:'My independent Final.'});const before=structuredClone(draft),state={draft,retainedDrafts:[]},analysis=reference();
+ const next=openReferenceDraft(state,analysis,{sourceReference:{type:'gallery',id:'image_original'}});
+ assert.deepEqual(next.retainedDrafts[0].draft,before);assert.deepEqual(state.draft,before);assert.deepEqual(next.draft.sourceSnapshot.reference,{type:'gallery',id:'image_original'});assert.equal(next.draft.sourceSnapshot.positive,analysis.prompt);assert.deepEqual(next.draft.materials,[]);assert.equal(next.draft.final,null);
+});
+
 test('detaching a legacy reference-only draft materializes enabled source text without loss or duplication', () => {
   const draft = createDraft({ positive: '', negative: 'Keep this negative.', reference: legacyReference() });
   const expected = referenceSourcePrompt(draft.reference);

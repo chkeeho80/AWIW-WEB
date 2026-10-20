@@ -35,6 +35,8 @@ async function fixture(t, { onCreate, onActivity, onRequest } = {}) {
       }
       if (route === '/api/trpc/post.updateImage') return trpc(null);
       if (route === '/api/trpc/post.addResourceToImage') return trpc([{ id: 1 }]);
+      if (route.startsWith('/api/trpc/post.getEdit?')) return trpc({ id: 41, publishedAt: null,
+        images: [{ id: 100, index: 0, type: 'image', url: uploadUuid, resourceHelper: [] }] });
       throw new Error('Unexpected fixture provider request: ' + route);
     } },
     fetchImpl: async (url, request) => { puts.push({ url, request }); return new Response(null, { headers: { etag: '"one"' } }); },

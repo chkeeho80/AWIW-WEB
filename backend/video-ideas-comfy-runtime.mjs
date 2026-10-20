@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { graphFor } from './comfy-composer-graph.mjs';
+import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { validateLocalAiOutput } from './local-ai-runtime.mjs';
 
 export const VIDEO_IDEAS_COMFY_RECIPE_ID = 'video-ai-text-encoder';
@@ -24,6 +26,12 @@ const acceptedInputs = { PrimitiveStringMultiline: ['value'], CLIPLoader: ['clip
 // infer generative or vision compatibility from an architecture or filename.
 const loaderFilename = value => typeof value === 'string' && value.length > 0 && value.length <= 1024
   && !/[\x00-\x1f:]|(?:^|[\\/])\.{1,2}(?:[\\/]|$)/.test(value) && !/^[\\/]|[\\/]$/.test(value);
+// This specific native checkpoint carries model_type=Gemma3_12B_it and its
+// loader selects lt.Gemma3_12BTokenizer. This changes chat formatting only;
+// it does not claim generative or image compatibility for other named files.
+const gemma3UserTemplate = model => model.loader === 'CLIPLoader'
+  && model.filename.split(/[\\/]/).at(-1).toLowerCase() === 'gemma_3_12b_it_fp8_scaled.safetensors';
+const gemma3PromptTemplateId = 'gemma3-12b-user-v1';
 
 function compatible(type, node) {
   const input = fields(node);
@@ -113,17 +121,37 @@ function planningText(messages, schema, hasSource, label) {
 
 // The public recipe keeps TextGenerate=3 and PreviewAny=4 even when image inputs
 // need extra nodes. Build in dependency order, then restore those stable IDs.
-function compile(schemas, model, text, maxTokens, images, outputNodeId) {
+function compile(schemas, model, text, maxTokens, images, outputNodeId, samplingMode = 'on') {
+  const input = fields(schemas.TextGenerate), sampling = input.sampling_mode?.[1]?.options?.find(option => option.key === samplingMode);
+  if (samplingMode === 'off' && (!sampling || Object.keys(sampling.inputs?.required || {}).length))
+    throw fail('comfy-ai-sampling-unavailable', 'The selected ComfyUI does not provide native sampling off without additional required inputs.', 409);
   const entries = [['0', { class_type: 'PrimitiveStringMultiline', inputs: { value: text.system } }],
     ['1', { class_type: model.loader, inputs: { clip_name: model.filename, type: 'ltxv', ...(fields(schemas[model.loader]).device ? { device: 'default' } : {}) } }]];
-  if (images[0]) entries.push(['2', { class_type: 'LoadImage', inputs: { image: images[0] } }]);
-  if (images[1]) entries.push(['5', { class_type: 'LoadImage', inputs: { image: images[1] } }], ['6', { class_type: 'ImageBatch', inputs: { image1: ['2', 0], image2: ['5', 0] } }]);
-  const generator = { clip: ['1', 0], prompt: text.prompt, system_prompt: ['0', 0], use_default_template: true, max_length: maxTokens,
-    sampling_mode: 'on', 'sampling_mode.temperature': .7, 'sampling_mode.top_k': 64, 'sampling_mode.top_p': .95,
-    'sampling_mode.min_p': .05, 'sampling_mode.repetition_penalty': 1.05, 'sampling_mode.seed': 0,
-    ...(images[0] ? { image: [images[1] ? '6' : '2', 0] } : {}) };
-  const input = fields(schemas.TextGenerate), sampling = input.sampling_mode[1].options.find(option => option.key === 'on');
-  if (sampling.inputs?.optional?.presence_penalty) generator['sampling_mode.presence_penalty'] = 0;
+  let imageNode;
+  for (const [index, image] of images.entries()) {
+    const loadId = index === 0 ? '2' : String(index * 2 + 3);
+    entries.push([loadId, { class_type: 'LoadImage', inputs: { image } }]);
+    if (index === 0) imageNode = loadId;
+    else {
+      const batchId = String(index * 2 + 4);
+      entries.push([batchId, { class_type: 'ImageBatch', inputs: { image1: [imageNode, 0], image2: [loadId, 0] } }]);
+      imageNode = batchId;
+    }
+  }
+  // Gemma 3 has user/model turns, not a system turn. Keep the complete system
+  // instructions and output schema in the first user turn. Raw tokenization
+  // still runs Gemma3_12BTokenizer's native image embedding substitution; its
+  // one <image_soft_token> represents the same IMAGE batch as the default.
+  // https://ai.google.dev/gemma/docs/core/prompt-structure
+  const rawGemma3 = gemma3UserTemplate(model);
+  const generationPrompt = rawGemma3
+    ? `<start_of_turn>user\n${text.system}\n\n${images.length ? '<image_soft_token>' : ''}${text.prompt}<end_of_turn>\n<start_of_turn>model\n`
+    : text.prompt;
+  const generator = { clip: ['1', 0], prompt: generationPrompt, system_prompt: ['0', 0], use_default_template: !rawGemma3, max_length: maxTokens,
+    sampling_mode: samplingMode, ...(samplingMode === 'on' ? { 'sampling_mode.temperature': .7, 'sampling_mode.top_k': 64, 'sampling_mode.top_p': .95,
+      'sampling_mode.min_p': .05, 'sampling_mode.repetition_penalty': 1.05, 'sampling_mode.seed': 0 } : {}),
+    ...(imageNode ? { image: [imageNode, 0] } : {}) };
+  if (samplingMode === 'on' && sampling.inputs?.optional?.presence_penalty) generator['sampling_mode.presence_penalty'] = 0;
   for (const [name, value] of Object.entries({ thinking: false, mtp: 'off' })) if (input[name]) generator[name] = value;
   entries.push(['3', { class_type: 'TextGenerate', inputs: generator }], [outputNodeId, { class_type: 'PreviewAny', inputs: { source: ['3', 0] } }]);
   const forward = new Map(entries.map(([id], index) => [id, String(index)])), backward = new Map([...forward].map(([id, temporary]) => [temporary, id]));
@@ -142,15 +170,70 @@ function compile(schemas, model, text, maxTokens, images, outputNodeId) {
   return { prompt: Object.fromEntries(Object.entries(prompt).map(([id, entry]) => [backward.get(id), { ...entry, inputs: remap(entry.inputs, backward) }])), graph };
 }
 
+function schemaEchoAnswer(text, schema) {
+  // Consume whole top-level records, never search inside prose or nested JSON.
+  let cursor = 0; const records = [];
+  const whitespace = () => { while (cursor < text.length && /\s/.test(text[cursor])) cursor++; };
+  while (true) {
+    whitespace(); if (cursor === text.length) break;
+    if (records.length === 2) return null;
+    const fence = /^```(?:json)?\s*/i.exec(text.slice(cursor));
+    if (fence) cursor += fence[0].length;
+    if (text[cursor] !== '{') return null;
+    const start = cursor, stack = []; let quoted = false, escaped = false;
+    for (; cursor < text.length; cursor++) {
+      const char = text[cursor];
+      if (quoted) {
+        if (escaped) escaped = false;
+        else if (char === '\\') escaped = true;
+        else if (char === '"') quoted = false;
+        continue;
+      }
+      if (char === '"') quoted = true;
+      else if (char === '{' || char === '[') stack.push(char);
+      else if (char === '}' || char === ']') {
+        if (stack.pop() !== (char === '}' ? '{' : '[')) return null;
+        if (!stack.length) { cursor++; break; }
+      }
+    }
+    if (quoted || stack.length) return null;
+    let value; try { value = JSON.parse(text.slice(start, cursor)); } catch { return null; }
+    if (!object(value)) return null;
+    records.push(value); whitespace();
+    if (fence) {
+      if (text.slice(cursor, cursor + 3) !== '```') return null;
+      cursor += 3;
+    }
+  }
+  if (records.length !== 2 || !isDeepStrictEqual(records[0], schema) || isDeepStrictEqual(records[1], schema)) return null;
+  return records[1];
+}
+
 function parseOutput(text, schema) {
   if (typeof text !== 'string' || text.length > 131072 || text.includes('\0')) throw fail('invalid-ai-output', 'The Comfy text encoder did not return valid structured output.', 422);
   let content = text.trim(); const fenced = /^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i.exec(content); if (fenced) content = fenced[1];
-  let value; try { value = JSON.parse(content); } catch { throw fail('invalid-ai-output', 'The Comfy text encoder returned invalid JSON.', 422); }
+  let value;
+  try { value = JSON.parse(content); } catch (error) {
+    value = schemaEchoAnswer(text, schema);
+    if (value) {
+      try { return validateLocalAiOutput(value, schema); } catch (validationError) {
+        throw Object.assign(validationError, { rejectedOutput: text });
+      }
+    }
+    // Keep the complete rejected response as bounded diagnostic evidence. A
+    // caller may request a fresh answer; malformed text is never repaired here.
+    const syntaxDetail = error.message.replace(/[\r\n\t]+/g, ' ').slice(0, 300);
+    throw Object.assign(fail('invalid-ai-output', `The Comfy text encoder returned invalid JSON. JSON.parse: ${syntaxDetail} Return one complete, valid JSON object.`, 422), {
+      syntaxDetail, rejectedOutput: text,
+    });
+  }
   if (!object(value)) throw fail('invalid-ai-output', 'The Comfy text encoder must return one JSON object.', 422);
-  return validateLocalAiOutput(value, schema);
+  try { return validateLocalAiOutput(value, schema); } catch (validationError) {
+    throw Object.assign(validationError, { rejectedOutput: text });
+  }
 }
 
-export function createVideoIdeasComfyRuntime({ getEnvironment, request, check, submit, getJob, cancelJob, sources, purpose = 'video-ideas', pollMs = 1000, timeoutMs = 600000 }) {
+export function createVideoIdeasComfyRuntime({ getEnvironment, request, check, submit, getJob, cancelJob, sources, validateExecutionBinding, purpose = 'video-ideas', pollMs = 1000, timeoutMs = 600000 }) {
   if (![getEnvironment, request, check, submit, getJob, cancelJob].every(value => typeof value === 'function')
     || !Number.isFinite(pollMs) || pollMs < 0 || !Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new TypeError('Provide the owned Comfy execution callbacks and valid polling limits.');
   if (!Object.hasOwn(purposes, purpose)) throw new TypeError('Choose a supported native text generation purpose.');
@@ -164,26 +247,38 @@ export function createVideoIdeasComfyRuntime({ getEnvironment, request, check, s
     const value = getEnvironment(id); if (!value || value.id !== id) throw fail('environment-not-found', 'This ComfyUI environment was not found.', 404);
     return value;
   }
-  async function inspect(id, signal) {
+  async function captureExecutionBinding(id, provided) {
+    if (closed) throw fail('runtime-closed', `Comfy ${label} is shutting down.`, 503);
+    environment(id);
+    return captureComfyExecutionBinding(validateExecutionBinding, id, provided);
+  }
+  // Draining an admitted cancellation remains valid after close starts.
+  const assertBinding = (id, record) => captureComfyExecutionBinding(validateExecutionBinding, id, record.executionBinding);
+  async function inspect(id, signal, record) {
+    await assertBinding(id, record); assertActive(signal);
     const selected = environment(id), connection = await check(selected); assertActive(signal);
+    await assertBinding(id, record); assertActive(signal);
     if (connection?.connection !== 'connected') return { environment: selected, catalog: { ready: false, reason: 'Start the selected ComfyUI environment before using its text encoders.', models: [] } };
     const raw = await request(selected, 'object_info', { signal }); assertActive(signal);
+    await assertBinding(id, record); assertActive(signal);
     if (!object(raw)) throw fail('invalid-comfy-catalog', 'ComfyUI returned an invalid node catalog.', 502);
     const schemas = structuredClone(Object.fromEntries(Object.keys(nativeModules).filter(type => raw[type]).map(type => [type, raw[type]])));
     return { environment: selected, schemas, catalog: catalog(id, schemas) };
   }
-  function run(id, externalSignal, generating, action) {
+  function run(id, externalSignal, generating, action, providedBinding) {
     if (closed) return Promise.reject(fail('runtime-closed', `Comfy ${label} is shutting down.`, 503));
     if (externalSignal !== undefined && !(externalSignal instanceof AbortSignal)) return Promise.reject(fail('invalid-signal', 'Provide a valid cancellation signal.'));
     const controller = new AbortController(), signal = externalSignal ? AbortSignal.any([controller.signal, externalSignal]) : controller.signal;
     const record = { id, generating, controller, promptId: null, terminal: false, cancellation: null, promise: null };
     const cancel = () => {
-      if (record.promptId && !record.terminal && !record.cancellation) record.cancellation = Promise.resolve().then(() => cancelJob(id, record.promptId));
+      if (record.promptId && !record.terminal && !record.cancellation)
+        record.cancellation = Promise.resolve().then(() => assertBinding(id, record)).then(() => cancelJob(id, record.promptId));
       record.cancellation?.catch(() => {}); return record.cancellation;
     };
     const onAbort = () => { cancel(); }; signal.addEventListener('abort', onAbort, { once: true });
     const timer = setTimeout(() => controller.abort(fail('generation-timeout', `Comfy ${label} timed out.`, 504)), timeoutMs);
     record.promise = Promise.resolve().then(async () => {
+      assertActive(signal); record.executionBinding = await captureExecutionBinding(id, providedBinding);
       assertActive(signal); const result = await action(signal, record); assertActive(signal); return structuredClone(result);
     }).catch(error => { cancel(); if (signal.aborted) throw cancelled(signal); throw error; }).finally(async () => {
       clearTimeout(timer); signal.removeEventListener('abort', onAbort);
@@ -191,7 +286,7 @@ export function createVideoIdeasComfyRuntime({ getEnvironment, request, check, s
     });
     active.add(record); return record.promise;
   }
-  function status(id) { return run(id, undefined, false, async signal => (await inspect(id, signal)).catalog); }
+  function status(id, { executionBinding } = {}) { return run(id, undefined, false, async (signal, record) => (await inspect(id, signal, record)).catalog, executionBinding); }
   function generate(value) {
     let input, signal;
     try {
@@ -199,38 +294,52 @@ export function createVideoIdeasComfyRuntime({ getEnvironment, request, check, s
       ({ signal } = value); input = structuredClone(Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'signal')));
     } catch { return Promise.reject(fail('invalid-generation', `Provide ${label} settings.`)); }
     return run(input.environmentId, signal, true, async (signal, record) => {
-      const allowed = ['environmentId', 'modelId', 'sourceId', 'messages', 'schema', 'maxTokens', ...(purpose === 'video-ideas' ? ['lastSourceId'] : [])];
+      const allowed = ['environmentId', 'executionBinding', 'modelId', 'sourceId', 'messages', 'schema', 'maxTokens', 'samplingMode', ...(purpose === 'video-ideas' ? ['lastSourceId', 'referenceSourceIds'] : [])];
       if (Object.keys(input).some(key => !allowed.includes(key))) throw fail('invalid-generation', `Use registered model and image IDs for ${label}.`);
+      const samplingMode = input.samplingMode === undefined ? 'on' : input.samplingMode;
+      if (!['on', 'off'].includes(samplingMode)) throw fail('invalid-sampling-mode', 'Use native sampling on or off.');
       if (['sourceId', 'lastSourceId'].some(key => input[key] !== undefined && typeof input[key] !== 'string')) throw fail('invalid-source', 'Choose registered starting and ending image IDs.');
       const schemaText = validateSchema(input.schema), sourceId = input.sourceId || '', lastSourceId = input.lastSourceId || '';
       if (sourceId && !identifier(sourceId) || lastSourceId && (!sourceId || !identifier(lastSourceId))) throw fail('invalid-source', 'Choose registered starting and ending images.');
-      const text = planningText(input.messages, schemaText, Boolean(sourceId), label);
-      const inspected = await inspect(input.environmentId, signal), selected = inspected.catalog.models.find(model => model.id === input.modelId);
+      const references = input.referenceSourceIds;
+      if (references !== undefined && (!Array.isArray(references) || !references.length || references.length > 9 || references.some(id => !identifier(id))
+        || new Set(references).size !== references.length || sourceId || lastSourceId)) throw fail('invalid-source', 'Choose one to nine different registered references, separate from starting and ending frames.');
+      const sourceIds = references || [sourceId, lastSourceId].filter(Boolean);
+      const text = planningText(input.messages, schemaText, sourceIds.length > 0, label);
+      const inspected = await inspect(input.environmentId, signal, record), selected = inspected.catalog.models.find(model => model.id === input.modelId);
       if (!inspected.catalog.ready) throw fail('comfy-ai-unavailable', inspected.catalog.reason, 409);
       if (!selected) throw fail('comfy-ai-model-unavailable', 'Choose a text encoder registered in this ComfyUI environment.', 409);
       if (!selected.available) throw fail('comfy-ai-unavailable', `The loader for "${selected.filename}" is unavailable in this ComfyUI environment.`, 409);
-      if (sourceId && !selected.vision.available || lastSourceId && !selected.supportsEndingFrame) throw fail('comfy-ai-vision-unavailable', 'The selected ComfyUI does not provide the native nodes for these reference images.', 409);
+      if (sourceIds.length && !selected.vision.available || sourceIds.length > 1 && !selected.supportsEndingFrame) throw fail('comfy-ai-vision-unavailable', 'The selected ComfyUI does not provide the native nodes for these reference images.', 409);
       const maxTokens = input.maxTokens ?? 4096, limits = fields(inspected.schemas.TextGenerate).max_length[1] || {};
       if (!Number.isSafeInteger(maxTokens) || maxTokens < Math.max(1, limits.min ?? 1) || maxTokens > Math.min(32768, limits.max ?? 32768)) throw fail('invalid-max-tokens', 'Choose an output token limit supported by the native text encoder.');
-      const sourceIds = [sourceId, lastSourceId].filter(Boolean);
       if (sourceIds.length && (typeof sources?.get !== 'function' || typeof sources?.upload !== 'function')) throw fail('comfy-ai-source-unavailable', 'Registered image access is unavailable.', 409);
       for (const id of sourceIds) { await sources.get(input.environmentId, id); assertActive(signal); }
       // Compile first to reject incompatible optional widgets before any upload.
-      compile(inspected.schemas, selected, text, maxTokens, sourceIds.map((_, index) => `awiw_video_inputs/verified-${index}.png`), outputNodeId);
+      compile(inspected.schemas, selected, text, maxTokens, sourceIds.map((_, index) => `awiw_video_inputs/verified-${index}.png`), outputNodeId, samplingMode);
       const images = [];
+      const beforeMutation = async () => { await assertBinding(input.environmentId, record); assertActive(signal); };
       for (const id of sourceIds) {
-        const uploaded = await sources.upload(input.environmentId, id); assertActive(signal);
+        await beforeMutation();
+        const uploaded = await sources.upload(input.environmentId, id, { beforeMutation }); assertActive(signal);
         if (typeof uploaded !== 'string' || !/^awiw_video_inputs\/[A-Za-z0-9_-]+\.png$/.test(uploaded)) throw fail('invalid-source-upload', 'ComfyUI did not confirm an owned image upload.', 502);
         images.push(uploaded);
       }
-      const prepared = compile(inspected.schemas, selected, text, maxTokens, images, outputNodeId); assertActive(signal);
-      const result = await submit(inspected.environment, { ...prepared, name, [metadata]: {
-        settings: { modelId: selected.id, model: selected.filename, sourceId, ...(purpose === 'video-ideas' ? { lastSourceId } : {}) }, recipeId, outputNodeId } });
+      const prepared = compile(inspected.schemas, selected, text, maxTokens, images, outputNodeId, samplingMode); assertActive(signal);
+      await beforeMutation();
+      const result = await submit(inspected.environment, { ...prepared, name,
+        ...(record.executionBinding ? { executionBinding: record.executionBinding } : {}), [metadata]: {
+        settings: { modelId: selected.id, model: selected.filename, sourceId, ...(purpose === 'video-ideas' ? { lastSourceId } : {}),
+          ...(references ? { referenceSourceIds: [...references] } : {}),
+          ...(gemma3UserTemplate(selected) ? { promptTemplate: gemma3PromptTemplateId } : {}),
+          ...(input.samplingMode !== undefined ? { samplingMode } : {}) }, recipeId, outputNodeId } });
       const ids = [result?.prompt_id, result?.promptId, result?.job?.promptId].filter(id => id !== undefined);
       if (!ids.length || ids.some(id => !identifier(id) || id !== ids[0])) throw fail('invalid-comfy-receipt', 'ComfyUI did not confirm an owned prompt ID.', 502);
       record.promptId = ids[0]; assertActive(signal);
       while (true) {
+        await assertBinding(input.environmentId, record); assertActive(signal);
         const job = await getJob(input.environmentId, record.promptId); assertActive(signal);
+        await assertBinding(input.environmentId, record); assertActive(signal);
         if (!job || job.promptId && job.promptId !== record.promptId || job.environmentId && job.environmentId !== input.environmentId) throw fail('invalid-comfy-job', `The ${label} job did not match this request.`, 502);
         if (['complete', 'failed', 'canceled', 'cancelled', 'interrupted'].includes(job.status)) record.terminal = true;
         if (job.status === 'complete') return parseOutput(job.text, input.schema);
@@ -241,8 +350,8 @@ export function createVideoIdeasComfyRuntime({ getEnvironment, request, check, s
         if (!['queued', 'running'].includes(job.status)) throw fail('invalid-comfy-job', `ComfyUI returned an unknown ${label} state.`, 502);
         await pause(pollMs, undefined, { signal }); assertActive(signal);
       }
-    });
+    }, input.executionBinding);
   }
-  return Object.freeze({ status, generate, isPreparing: id => [...active].some(record => record.generating && (id == null || record.id === id)),
+  return Object.freeze({ status, generate, captureExecutionBinding, isPreparing: id => [...active].some(record => record.generating && (id == null || record.id === id)),
     close() { if (!closing) { closed = true; for (const record of active) record.controller.abort(); closing = Promise.allSettled([...active].map(record => record.promise)).then(() => {}); } return closing; } });
 }

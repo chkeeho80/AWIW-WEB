@@ -11,7 +11,7 @@ const kinds = new Set(['launch', 'install', 'node-enable', 'node-disable', 'node
   'nodes-update', 'node-registry-install', 'diagnostic', 'console']);
 const updateStates = new Set(['available', 'current', 'ahead', 'diverged', 'unknown', 'excluded', 'failed']);
 const availabilityStates = new Set(['available', 'current', 'ahead', 'diverged', 'unknown']);
-const reasons = new Set(['local_changes', 'not_git', 'linked_directory', 'detached_head', 'non_official_core',
+const reasons = new Set(['local_changes', 'not_git', 'git_metadata_invalid', 'git_unavailable', 'git_inspection_failed', 'linked_directory', 'detached_head', 'non_official_core',
   'not_tracking_origin', 'local_ahead', 'diverged', 'version_unknown', 'update_available', 'up_to_date', 'check_failed']);
 
 function object(value) {
@@ -91,8 +91,16 @@ export function comfyManagementOperationSummary(value) {
   let blocker = null;
   if (source.blocker) {
     const item = object(source.blocker), codes = { management: 'management_busy', console: 'console_busy', runtime: 'runtime_running' };
-    if (codes[item.kind] !== item.code) invalid();
-    blocker = { kind: item.kind, code: item.code };
+    // Browser update readiness distinguishes safe managed stopping from work
+    // that must finish first. Preserve the bounded MCP contract: these exact
+    // stop-update reasons are still an unavailable running-runtime prerequisite.
+    // Unknown kinds/codes remain invalid instead of silently widening the API.
+    const runtimeUpdateReasons = new Set(['runtime_unowned', 'runtime_transition', 'runtime_changed', 'update_readiness_unavailable']);
+    const normalized = item.kind === 'runtime' && runtimeUpdateReasons.has(item.code)
+      || item.kind === 'generation' && item.code === 'generation_busy'
+      ? { kind: 'runtime', code: 'runtime_running' } : { kind: item.kind, code: item.code };
+    if (codes[normalized.kind] !== normalized.code) invalid();
+    blocker = normalized;
   }
   return { runtime: { state: runtime.state, owned: runtime.owned === true }, blocker,
     canReview: source.canReview === true, canApply: source.canApply === true };

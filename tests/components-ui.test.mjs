@@ -55,7 +55,7 @@ function fixture(t, { data = listing(), discoveryData = discovery(), handler, la
   host.innerHTML = ui.render(); ui.mount(host);
   t.after(() => { ui.unmount(); setLocale('en'); dom.window.close(); for (const [name, descriptor] of originals) if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name]; });
   return { host, ui, dom, data, calls, timers, opened, toasts, visibility,
-    click(action, value) { const control = [...host.querySelectorAll(`[data-c-action="${action}"]`)].find(button => value === undefined || button.dataset.value === value); assert.ok(control, action); control.click(); },
+    click(action, value) { const control = [...host.querySelectorAll(`[data-c-action="${action}"]`)].find(button => !button.hidden && (value === undefined || button.dataset.value === value)); assert.ok(control, action); control.click(); },
     change(selector, value) { const target = host.querySelector(selector); assert.ok(target, selector); if (target.type === 'checkbox') target.checked = value; else target.value = value; target.dispatchEvent(new dom.window.Event('change', { bubbles: true })); },
     async timer(ms) { const entry = [...timers].find(([, timer]) => timer.ms === ms); assert.ok(entry, `Expected timer ${ms}`); timers.delete(entry[0]); entry[1].fn(); await flush(); },
   };
@@ -64,7 +64,7 @@ function fixture(t, { data = listing(), discoveryData = discovery(), handler, la
 test('opening Components loads only the library and puts details and file actions on the selected component', async t => {
   const f = fixture(t, { data: listing({ items: [model('vae', { hash: sha, hashStatus: 'ready' }), model('t5', { componentKind: 'text-encoder' })], total: 2 }) });
   await flush(); assert.deepEqual(f.calls.map(call => call.path), ['/api/components']);
-  assert.equal(f.host.querySelectorAll('tbody tr').length, 2); assert.equal(f.host.querySelector('img'), null);
+  assert.equal(f.host.querySelectorAll('tbody tr').length, 2); assert.equal(f.host.querySelector('img:not(.icon),[onerror]'), null);
   assert.equal(f.host.querySelectorAll('thead th').length, 4);
   assert.match(f.host.querySelector('.components-inspector').textContent, /Fingerprint ready/);
   assert.equal(f.host.querySelectorAll('a[href="#comfy/model-hub"]').length, 1, 'Identity comparison is shown once for the selected file');
@@ -374,7 +374,7 @@ test('empty, filtered-empty, error and retry flows remain usable and local data 
   f.click('kind', 'adapter'); await flush(); assert.match(f.host.textContent, /No matching components/);
   fail = true; f.click('refresh'); await flush(); assert.match(f.host.textContent, /Cannot read <unsafe>/); assert.equal(f.host.querySelector('unsafe'), null);
   fail = false; f.data.items = [model('<img src=x onerror=bad()>', { path: 'E:/<script>bad</script>', hash: sha, hashStatus: 'error' })]; f.data.total = 1;
-  f.click('refresh'); await flush(); assert.equal(f.host.querySelector('img'), null); assert.equal(f.host.querySelector('script'), null);
+  f.click('refresh'); await flush(); assert.equal(f.host.querySelector('img:not(.icon),[onerror]'), null); assert.equal(f.host.querySelector('script'), null);
   assert.match(f.host.textContent, /Hash needs attention/); assert.equal(f.host.querySelector('[data-hash-state="fingerprint"]'), null);
   setLocale('ko'); assert.match(f.host.textContent, /모델 허브에서 일치 여부 확인/); assert.match(f.host.textContent, /텍스트 인코더/);
 });
@@ -523,6 +523,17 @@ test('unmount aborts pending list and picker requests and ignores their late res
 test('component navigation owns library actions and collapse retains filters, focus and list nodes', async t => {
   const f = fixture(t); await flush();
   const navigation = f.host.querySelector('[data-asset-navigation-panel]');
+  const assertGap = () => {
+    const panel = f.host.querySelector('[data-asset-navigation-panel]'), gap = f.host.querySelector('[data-asset-navigation-gap]');
+    assert.equal(f.host.querySelectorAll('[data-asset-navigation-gap]').length, 1);
+    assert.equal(panel.querySelector('[data-asset-navigation-resize]'), null, 'The sidebar card does not reserve an internal resize column');
+    assert.equal(panel.nextElementSibling, gap);
+    assert.ok(gap.nextElementSibling.matches('.components-browser-content'));
+    const handle = gap.querySelector('[data-asset-navigation-resize]');
+    assert.equal(handle.getAttribute('aria-controls'), 'components-navigation');
+    return handle;
+  };
+  assertGap();
   const footer = navigation.querySelector('.asset-navigation-actions');
   for (const action of ['manage', 'refresh', 'start-hashes']) assert.ok(footer.querySelector(`[data-c-action="${action}"]`), action);
   assert.equal(f.host.querySelector('.components-heading,.components-footnote'), null);
@@ -540,7 +551,9 @@ test('component navigation owns library actions and collapse retains filters, fo
   assert.equal(f.calls.length, count, 'collapse does not reload the library');
   assert.equal(f.host.querySelector('[data-asset-navigation-body]').hidden, true);
   assert.equal(f.dom.window.localStorage.getItem('awiw.asset-navigation.components.collapsed'), 'true');
+  assert.equal(assertGap().hidden, true);
   await f.ui.reload();
+  assert.equal(assertGap().hidden, true, 'Reload keeps one external gap with a disabled handle for the collapsed sidebar');
   assert.equal(f.host.querySelector('[data-asset-navigation-layout]').dataset.assetNavigationCollapsed, 'true');
   assert.equal(f.host.querySelector('[data-c-field="query"]').value, 'vae');
   assert.equal(f.host.querySelector('[data-c-field="status"]').value, 'available');
@@ -579,6 +592,43 @@ test('file details collapse keeps both scroll positions, search and selection th
   assert.equal(f.host.querySelector('[data-c-action="toggle-inspector"]').getAttribute('aria-label'), '파일 정보 접기');
 });
 
+test('file details header and named restore rail keep focus visible through polling and reopening', async t => {
+  const f = fixture(t); await flush();
+  const panel = f.host.querySelector('[data-c-inspector]');
+  const body = panel.querySelector('.components-inspector-body');body.scrollTop = 91;
+  const header = panel.querySelector('.components-region-heading [data-c-inspector-toggle]');
+  const rail = panel.querySelector('.components-inspector-rail [data-c-inspector-toggle]');
+  assert.equal(header.hidden, false); assert.equal(rail.hidden, true);
+  assert.ok(header.classList.contains('panel-header-toggle'));
+  assert.match(header.querySelector('.icon').src, /chevron-right\.svg$/);
+  const gap = f.host.querySelector('[data-c-inspector-gap]');
+  const resize = gap.querySelector('[data-c-resize-inspector]');
+  assert.equal(panel.querySelector('[data-c-resize-inspector]'), null, 'Details do not reserve an internal resize column');
+  assert.equal(gap.nextElementSibling, panel);
+  assert.ok(gap.previousElementSibling.matches('.components-library'));
+  assert.equal(resize.hidden, false);
+  const requests = f.calls.length;
+  header.focus();header.click();
+  assert.equal(header.hidden, true);assert.equal(rail.hidden, false);
+  assert.equal(f.dom.window.document.activeElement, rail);
+  assert.equal(resize.hidden, true);
+  assert.equal(resize.tabIndex, -1);
+  assert.equal(f.host.querySelector('.components-inspector-body'), body);assert.equal(body.scrollTop, 91);
+  assert.equal(f.calls.length, requests, 'Header collapse is presentation only');
+  await f.ui.reload();
+  const restoredRail = f.host.querySelector('[data-c-inspector-toggle="rail"]');
+  assert.equal(f.dom.window.document.activeElement, restoredRail);
+  assert.equal(restoredRail.hidden, false);
+  assert.equal(f.host.querySelectorAll('[data-c-inspector-gap]').length, 1);
+  assert.equal(f.host.querySelector('[data-c-resize-inspector]').hidden, true);
+  restoredRail.click();
+  const restoredHeader = f.host.querySelector('[data-c-inspector-toggle="header"]');
+  assert.equal(restoredHeader.hidden, false);assert.equal(restoredRail.hidden, true);
+  assert.equal(f.dom.window.document.activeElement, restoredHeader);
+  assert.equal(f.host.querySelector('[data-c-resize-inspector]').hidden, false);
+  assert.equal(f.host.querySelector('.components-inspector-body').scrollTop, 91);
+});
+
 test('file details resizing survives repaint and disposes obsolete boundaries without replacing inputs', async t => {
   const f = fixture(t); await flush();
   const prototype = f.dom.window.HTMLElement.prototype;
@@ -589,16 +639,22 @@ test('file details resizing survives repaint and disposes obsolete boundaries wi
     return rect.call(this);
   };
   f.dom.window.dispatchEvent(new f.dom.window.Event('resize'));
+  const sizeKey = 'awiw.asset-regions.components.--components-inspector-size';
+  f.dom.window.localStorage.setItem(sizeKey, '300');
+  await f.ui.reload();
   const handles = f.host.querySelectorAll('[data-c-resize-inspector]');
-  assert.equal(handles.length, 2);
+  assert.equal(handles.length, 1);
   assert.equal(handles[0].getAttribute('aria-disabled'), 'false');
+  assert.equal(handles[0].getAttribute('aria-valuenow'), '300');
+  assert.equal(f.host.querySelector('.components-browser-content').style.getPropertyValue('--components-inspector-size'), '300px', 'The saved width still measures only the details content after moving its resize gap');
+  assert.ok(handles[0].parentElement.matches('.components-inspector-gap'));
+  assert.equal(f.host.querySelector('.components-inspector').contains(handles[0]), false);
   const files = f.host.querySelector('[data-components-list]'), search = f.host.querySelector('[data-c-field="query"]');
   handles[0].focus();
   const press = (handle, key) => handle.dispatchEvent(new f.dom.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
   press(handles[0], 'ArrowLeft');
-  const sizeKey = 'awiw.asset-regions.components.--components-inspector-size';
   assert.equal(f.dom.window.localStorage.getItem(sizeKey), '316');
-  assert.equal(handles[1].getAttribute('aria-valuenow'), '316');
+  assert.equal(handles[0].getAttribute('aria-valuenow'), '316');
   assert.equal(f.host.querySelector('[data-components-list]'), files);
   assert.equal(f.host.querySelector('[data-c-field="query"]'), search);
   await f.ui.reload();
@@ -608,9 +664,25 @@ test('file details resizing survives repaint and disposes obsolete boundaries wi
   press(handles[0], 'End');
   assert.equal(f.dom.window.localStorage.getItem(sizeKey), '316', 'Replaced boundaries must lose their listeners');
   f.click('toggle-inspector');
-  for (const handle of f.host.querySelectorAll('[data-c-resize-inspector]')) assert.equal(handle.getAttribute('aria-disabled'), 'true');
+  for (const handle of f.host.querySelectorAll('[data-c-resize-inspector]')) {
+    assert.equal(handle.getAttribute('aria-disabled'), 'true');
+    assert.equal(handle.hidden, true);
+    assert.equal(handle.tabIndex, -1);
+  }
+  assert.equal(f.dom.window.document.activeElement, f.host.querySelector('[data-c-inspector-toggle="rail"]'), 'Collapsing while the external resize handle is focused transfers focus to the named restore rail');
   f.click('toggle-inspector');
   const currentHandle = f.host.querySelector('[data-c-resize-inspector]');
+  assert.equal(currentHandle.hidden, false);
+  assert.equal(layout.style.getPropertyValue('--components-inspector-size'), '316px');
+  f.dom.window.innerWidth = 750;f.dom.window.dispatchEvent(new f.dom.window.Event('resize'));
+  assert.equal(currentHandle.getAttribute('aria-disabled'), 'true');
+  assert.equal(currentHandle.tabIndex, -1);
+  press(currentHandle, 'End');
+  assert.equal(f.dom.window.localStorage.getItem(sizeKey), '316', 'Narrow screens cannot resize or overwrite the saved details width');
+  f.dom.window.innerWidth = 1920;f.dom.window.dispatchEvent(new f.dom.window.Event('resize'));
+  assert.equal(currentHandle.getAttribute('aria-disabled'), 'false');
+  assert.equal(currentHandle.tabIndex, 0);
+  assert.equal(currentHandle.getAttribute('aria-valuenow'), '316');
   f.ui.unmount();
   press(currentHandle, 'End');
   f.dom.window.dispatchEvent(new f.dom.window.Event('resize'));

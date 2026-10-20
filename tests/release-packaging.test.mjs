@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { buildRelease, collectProductFiles, isProductReleaseFile, productionDependencies, releasePolicy, verifyRelease } from '../tools/build-release.mjs';
@@ -17,6 +17,11 @@ async function fixture(t) {
     await writeFile(join(root, path), path.endsWith('.json') ? '{}' : 'fixture product');
   }
   for (const [tree, name] of Object.entries(releasePolicy.manifestTrees || {})) {
+    if (releasePolicy.manifestProfiles?.[tree]) {
+      const manifest = JSON.parse(await readFile(join(workspaceRoot, tree, name), 'utf8'));
+      for (const entry of manifest.files) { await mkdir(join(root, tree, entry.path, '..'), { recursive: true }); await copyFile(join(workspaceRoot, tree, entry.path), join(root, tree, entry.path)); }
+      await copyFile(join(workspaceRoot, tree, name), join(root, tree, name)); continue;
+    }
     const files = [];
     for (const path of releasePolicy.requiredFiles.filter(path => path.startsWith(tree + '/') && path !== tree + '/' + name)) {
       const bytes = await readFile(join(root, path));
@@ -40,8 +45,24 @@ async function fixture(t) {
 }
 
 test('release allowlist excludes developer artifacts, user data, model weights and credentials', () => {
-  for (const path of ['backend/library.mjs', 'src/app.js', 'public/icons/LICENSE-0.468.0', 'resources/awiw-comfy-nodes/__init__.py']) assert.equal(isProductReleaseFile(path), true, path);
-  for (const path of ['.development/releases/proof.json', '.awiw-data/library.sqlite3', 'runtimes/ComfyUI/main.py', 'output/comfy/generated.png', 'tests/proof.mjs', 'tools/build-release.mjs', 'docs/notes.md', 'scripts/benchmark-assets.mjs', 'resources/model.safetensors', 'backend/.env', 'backend/secrets.json', 'backend/private.key', '../server.mjs']) assert.equal(isProductReleaseFile(path), false, path);
+  for (const path of ['backend/mcp-tunnel-dpapi.ps1', 'backend/mcp-tunnel-expand.ps1', 'tools/install-ace-edit-nodes.mjs']) {
+    assert.equal(isProductReleaseFile(path), true, path);
+    assert.ok(releasePolicy.requiredFiles.includes(path), path);
+  }
+  for (const path of ['backend/library.mjs', 'src/app.js', 'public/icons/LICENSE-0.468.0', 'resources/awiw-comfy-nodes/__init__.py', 'resources/voice-presets/ko-male.wav', 'resources/voice-presets/en-female.wav']) assert.equal(isProductReleaseFile(path), true, path);
+  for (const path of ['.development/releases/proof.json', '.awiw-data/library.sqlite3', 'runtimes/ComfyUI/main.py', 'output/comfy/generated.png', 'tests/proof.mjs', 'tools/build-release.mjs', 'docs/notes.md', 'scripts/benchmark-assets.mjs', 'resources/model.safetensors', 'backend/.env', 'backend/secrets.json', 'backend/private.key', '../server.mjs', 'resources/private.wav', 'resources/voice-presets/test-recording.wav']) assert.equal(isProductReleaseFile(path), false, path);
+});
+
+test('only the reviewed ACE calibration hash may cross the model-weight exclusion through its exact resource manifest', async t => {
+  const root = await fixture(t), tree = 'resources/awiw-ace-edit-nodes', name = 'pack-manifest.json';
+  const file = tree + '/data/silence_latent.pt';
+  assert.equal(isProductReleaseFile(file), false, 'arbitrary model scanning still excludes .pt');
+  assert.ok((await collectProductFiles(root)).some(entry => entry.local === file));
+  const path = join(root, tree, name), manifest = JSON.parse(await readFile(path, 'utf8'));
+  const changed = Buffer.from('unreviewed tensor'); await writeFile(join(root, file), changed);
+  const row = manifest.files.find(entry => entry.path === 'data/silence_latent.pt'); row.bytes = changed.length; row.sha256 = createHash('sha256').update(changed).digest('hex');
+  await writeFile(path, JSON.stringify(manifest));
+  await assert.rejects(collectProductFiles(root), /unsafe or runtime data entry/);
 });
 
 test('release disclosure records declared package licenses and actual included notices without claiming legal review', async t => {

@@ -1,6 +1,8 @@
 import { lstat, open, realpath } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { inspectVideoUpscaleCatalog, compileVideoUpscaleWorkflow } from './comfy-video-upscale-workflow.mjs';
+import { withComposerHint } from './comfy-composer-hints.mjs';
+import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const fingerprint = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
@@ -9,15 +11,16 @@ const MAX_UPLOAD = 64 * 1024 * 1024;
 
 // Native Comfy execution is shared with the other composers. Only this service's
 // recorded window job can be canceled; an unrelated running prompt is never interrupted.
-export function createComfyVideoUpscaleService({ getEnvironment, request, check, submit, getJob, resolveOutput, cancelJob, pollMs = 1000, timeoutMs = 1200000 } = {}) {
+export function createComfyVideoUpscaleService({ getEnvironment, request, check, submit, getJob, resolveOutput, cancelJob, validateExecutionBinding, pollMs = 1000, timeoutMs = 1200000 } = {}) {
   const pending = new Set(), sessions = new Map(); let closed = false, closing;
   function guard(signal) {
     if (closed) throw fail(503, 'Video upscaling is shutting down.');
     if (signal?.aborted) throw fail(499, 'Video upscaling was canceled.');
   }
+  const assertSessionBinding = (id, session) => captureComfyExecutionBinding(validateExecutionBinding, id, session.executionBinding);
   async function inspect(id) {
     guard(); const environment = getEnvironment(id), connection = await check(environment);
-    if (connection.connection !== 'connected') throw fail(409, 'Start the selected ComfyUI environment before AI upscaling.');
+    if (connection.connection !== 'connected') throw withComposerHint(fail(409, 'Start the selected ComfyUI environment before AI upscaling.'), { reasonCode: 'videoUpscaleEnvironment' });
     return { environment, schemas: await request(environment, 'object_info') };
   }
   async function catalog(id) { return inspectVideoUpscaleCatalog(await inspect(id)); }
@@ -26,8 +29,8 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
     if (!plain(value) || Object.keys(value).some(key => !['engine', 'model', 'vae', 'scale'].includes(key)) || value.engine !== 'seedvr2' || value.scale !== 2) throw fail(400, 'Choose SeedVR2 with 2× upscaling.');
     const { schemas } = await inspect(id), info = inspectVideoUpscaleCatalog({ schemas });
     const engine = info.engines?.find(item => item.id === value.engine);
-    if (!engine?.ready) throw fail(409, 'SeedVR2 native nodes and compatible model files must be installed before upscaling.');
-    if (!engine.models.includes(value.model) || !engine.vaes.includes(value.vae)) throw fail(400, 'Choose installed SeedVR2 model and VAE files.');
+    if (!engine?.ready) throw withComposerHint(fail(409, 'SeedVR2 native nodes and compatible model files must be installed before upscaling.'), engine);
+    if (!engine.models.includes(value.model) || !engine.vaes.includes(value.vae)) throw withComposerHint(fail(400, 'Choose installed SeedVR2 model and VAE files.'), { reasonCode: 'videoUpscaleSelectFiles' });
     return structuredClone(value);
   }
   async function idle(environment) {
@@ -63,10 +66,13 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
     const formData = new FormData();
     formData.set('image', new Blob([bytes], { type: 'video/x-matroska' }), inputName);
     formData.set('type', 'input'); formData.set('subfolder', 'awiw_video_upscale_inputs'); formData.set('overwrite', 'true');
+    await assertSessionBinding(id, session); guard(signal);
     const uploaded = await request(environment, 'upload/image', { method: 'POST', formData });
     if (uploaded?.name !== inputName || uploaded.subfolder !== 'awiw_video_upscale_inputs' || uploaded.type !== 'input') throw fail(502, 'ComfyUI did not confirm the video window upload.');
     guard(signal);
+    await assertSessionBinding(id, session); guard(signal);
     const accepted = await submit(environment, { prompt: prepared.prompt, graph: prepared.graph, name: prepared.name,
+      ...(session.executionBinding ? { executionBinding: session.executionBinding } : {}),
       videoUpscale: { recipeId: 'seedvr2-video-upscale', settings: prepared.settings, outputNodeId: prepared.outputNodeId } });
     session.promptId = accepted.prompt_id;
     const started = Date.now(); let job;
@@ -74,6 +80,7 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
       for (;;) {
         guard(signal);
         if (Date.now() - started > timeoutMs) throw fail(408, 'This video upscale window exceeded its time limit.');
+        await assertSessionBinding(id, session); guard(signal);
         job = await getJob(id, session.promptId);
         if (job.status === 'complete' && job.outputsFinalized !== false) break;
         if (['failed', 'canceled', 'interrupted'].includes(job.status)) throw fail(422, typeof job.error === 'string' ? job.error : job.error?.message || 'The native video upscale window failed.');
@@ -81,16 +88,17 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
       }
       const index = (job.files || []).findIndex(file => String(file.nodeId) === String(prepared.outputNodeId) && file.type === 'temp' && /^ComfyUI_temp_video_[A-Za-z0-9_]+\.mp4$/i.test(file.filename || ''));
       if (index < 0) throw fail(502, 'ComfyUI did not return the processed video window.');
+      await assertSessionBinding(id, session); guard(signal);
       return await resolveOutput(id, session.promptId, index);
     } catch (error) {
       // Do not let the next window overwrite a file still being read by a native job.
       if (session.promptId && !['complete', 'failed', 'canceled'].includes(job?.status)) {
-        await cancelJob(id, session.promptId).catch(() => {});
+        await assertSessionBinding(id, session).then(() => cancelJob(id, session.promptId)).catch(() => {});
       }
       throw error;
     } finally { session.promptId = null; }
   }
-  async function run(id, operation, signal) {
+  async function run(id, operation, signal, { executionBinding } = {}) {
     guard(signal); if (sessions.has(id)) throw fail(409, 'Another AI video upscale is already active in this environment.');
     // Reserve before the first asynchronous inspection, including across projects.
     const controller = new AbortController(), abort = () => controller.abort();
@@ -98,7 +106,10 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
     const session = { id: randomUUID(), promptId: null, controller }; sessions.set(id, session);
     const promise = (async () => {
       try {
+        session.executionBinding = await captureComfyExecutionBinding(validateExecutionBinding, id, executionBinding);
+        guard(controller.signal);
         Object.assign(session, await inspect(id), { inputName: session.id + '.mkv' });
+        await assertSessionBinding(id, session); guard(controller.signal);
         await idle(session.environment); guard(controller.signal);
         return await operation(controller.signal);
       } finally { signal?.removeEventListener('abort', abort); sessions.delete(id); }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {setImmediate as tick} from 'node:timers/promises';
-import {createPromptReferences} from '../src/prompt-reference.js';
+import {createPromptReferences,prepareReferenceAsset} from '../src/prompt-reference.js';
 import {combineReferenceSources,REFERENCE_FIELDS,REFERENCE_PROMPT_LIMIT} from '../src/prompt-reference-core.js';
 import {setLocale} from '../src/i18n.js';
 const source=n=>({id:`reference_00000000-0000-4000-8000-00000000000${n}`,name:`image${n}.jpg`,prompt:`Complete image ${n} description, with its subject, setting and composition.`});
@@ -101,4 +101,29 @@ test('at most six images are submitted and terminal analysis is shown without wa
   const f=await setup(t,{prepareFile:async file=>({name:file.name,data:'data:image/jpeg;base64,AA=='}),apiOverride:async(route)=>route==='analyze'?latest:{ready:true,runtime:{},latest:null}});
   f.files(Array.from({length:7},(_,i)=>({name:i+'.jpg'})));await settle();assert.match(document.querySelector('[role="alert"]').textContent,/at most six/);assert.equal(document.querySelector('[data-ref-action="analyze"]').disabled,true);
   f.files([{name:'one.jpg'},{name:'two.jpg'}]);await settle();await f.click('analyze');assert.equal(f.calls.find(c=>c.route==='analyze').body.images.length,2);assert.equal(document.querySelector('[data-ref-prompt]').value,latest.prompt);
+});
+
+test('registered image loader reads the original file endpoint and preserves name and actual bytes for normal preparation',async()=>{
+ const calls=[],prepared=[],controller=new AbortController();
+ const result=await prepareReferenceAsset({assetId:'image_123',name:'한글 원본.png',previewUrl:'https://untrusted/preview.jpg'},{signal:controller.signal,fetcher:async(url,options)=>{calls.push({url,options});return new Response(new Uint8Array([1,2,3]),{headers:{'Content-Type':'image/png'}});},prepareFile:async file=>{prepared.push(file);return{name:file.name,data:'prepared original pixels'};}});
+ assert.equal(calls[0].url,'/api/gallery/images/image_123/file');assert.equal(calls[0].options.signal,controller.signal);assert.equal(prepared[0].type,'image/png');assert.equal(prepared[0].name,'한글 원본.png');assert.deepEqual([...new Uint8Array(await prepared[0].arrayBuffer())],[1,2,3]);assert.equal(result.data,'prepared original pixels');
+ await assert.rejects(prepareReferenceAsset({assetId:'gone'},{fetcher:async()=>Response.json({error:{message:'The original image was moved.'}},{status:404})}),/original image was moved/);
+ await assert.rejects(prepareReferenceAsset({assetId:'large'},{fetcher:async()=>new Response('',{headers:{'Content-Length':String(41*1024*1024)}})}),/40 MiB/);
+});
+
+test('asset handoff prepares one original without auto inference or changing the current source, and carries its origin only on explicit apply',async t=>{
+ const f=await setup(t,{saved:combineReferenceSources([source(2)]),status:{latest:null}}),loads=[],contexts=[];f.component.close();
+ const c=createPromptReferences({getReference:()=>combineReferenceSources([source(2)]),prepareAsset:async(asset)=>{loads.push(asset);return{name:asset.name,data:'data:image/jpeg;base64,AA=='};},api:async(route,body)=>{f.calls.push({route,body});return route==='analyze'?{...latest,total:1,completed:1,prompt:source(1).prompt,sources:[source(1)]}:{ready:true,runtime:{},latest:null};},applyReference:(value,context)=>{f.applied.push(value);contexts.push(context);}});t.after(()=>c.close());
+ await c.open({asset:{assetId:'image_original',name:'original.png'}});
+ assert.deepEqual(loads,[{assetId:'image_original',name:'original.png'}]);assert.match(document.querySelector('.prompt-reference-thumbs').textContent,/original.png/);assert.equal(document.querySelector('[data-ref-prompt]'),null);assert.equal(f.applied.length,0);assert.equal(f.calls.some(call=>call.route==='analyze'),false);
+ await f.click('analyze');assert.equal(f.applied.length,0);assert.equal(document.querySelector('[data-ref-prompt]').value,source(1).prompt);assert.equal(f.calls.at(-1).body.images[0].data,'data:image/jpeg;base64,AA==');assert.equal(document.querySelector('[data-ref-action="clear"]'),null,'Incoming analysis cannot detach the existing authoring work');
+ await f.click('apply');assert.deepEqual(contexts,[{sourceReference:{type:'gallery',id:'image_original'}}]);assert.equal(f.applied[0].prompt,source(1).prompt);
+});
+
+test('late or failed original loading cannot replace a reopened modal and another active analysis never becomes the selected image result',async t=>{
+ const f=await setup(t);f.component.close();let resolveOld,abortSignal;
+ const pending=new Promise(resolve=>resolveOld=resolve),c=createPromptReferences({prepareAsset:async(asset,{signal})=>{abortSignal=signal;return pending;},api:async()=>({ready:true,runtime:{},latest:null}),applyReference:()=>assert.fail('No implicit apply')});t.after(()=>c.close());
+ const first=c.open({asset:{assetId:'old',name:'old.png'}});c.close();assert.equal(abortSignal.aborted,true);await c.open();resolveOld({name:'old.png',data:'data:image/jpeg;base64,AA=='});await first;assert.equal(document.querySelectorAll('.prompt-reference-thumbs figure').length,0);
+ c.close();const other={...latest,id:'analysis-other',status:'running'},d=createPromptReferences({prepareAsset:async asset=>({name:asset.name,data:'data:image/jpeg;base64,AA=='}),api:async()=>({ready:true,runtime:{},active:other,latest}),applyReference:()=>assert.fail('No implicit apply')});t.after(()=>d.close());await d.open({asset:{assetId:'own',name:'own.png'}});
+ assert.equal(document.querySelector('[data-ref-action="analyze"]').disabled,true);assert.match(document.querySelector('dialog').textContent,/Another image analysis/);assert.equal(document.querySelector('[data-ref-prompt]'),null);assert.match(document.querySelector('.prompt-reference-thumbs').textContent,/own.png/);
 });

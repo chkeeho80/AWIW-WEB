@@ -5,6 +5,17 @@ import { createAppRuntime } from '../backend/app-runtime.mjs';
 
 const jobs = items => ({ activityJobs: () => items });
 
+test('Director planning prevents server restart until its asynchronous owner has finished', async () => {
+  let status = 'running';
+  const sources = createAppRuntimeSources({ comfy: fakeComfy(), director: { activityJobs: () => [{ id: 'plan-one', status }] } });
+  const runtime = createAppRuntime({ managed: true, requestAction() {}, ...sources });
+  const snapshot = await runtime.snapshot();
+  assert.equal(snapshot.activeTasks[0].action, 'director-ai');
+  await assert.rejects(runtime.handle({ method: 'POST', path: '/api/app/runtime/restart', body: {} }), error => error.code === 'runtime_busy');
+  status = 'complete';
+  assert.equal((await runtime.snapshot()).activeTaskCount, 0);
+});
+
 test('editing image guidance counts as an active task during both inference and preflight reservations', async () => {
   const comfy = fakeComfy({ environments: [{ id: 'edit-env', connection: 'unchecked' }] });
   const service = { activityJobs: () => [], busy: id => id === 'edit-env' };
@@ -173,3 +184,4 @@ test('runtime sources allow applications with no Comfy environments or optional 
   assert.deepEqual(await sources.getActiveTasks(), []);
   assert.deepEqual(await sources.getComfyImpact(), { ownedComfy: [], externalComfyCount: 0 });
 });
+

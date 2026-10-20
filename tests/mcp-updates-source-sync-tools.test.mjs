@@ -24,7 +24,7 @@ const feed = (id, patch) => ({ id, status: 'ready', stale: false, count: id === 
   observedAt: stamp, attemptedAt: stamp, hasError: false,
   ...(id === 'articles' ? { archivePending: 0, archiveErrors: 0, archived: 1 } : {}), ...patch });
 const updates = patch => ({ source: 'all', items: [header()], total: 1, offset: 0, limit: 30, hasMore: false,
-  counts: { changelog: 0, announcement: 1, justmaier: 0 }, sources: [feed('changelog'), feed('articles')],
+  counts: { changelog: 0, announcement: 1, justmaier: 0, civitaiofficial: 0 }, sources: [feed('changelog'), feed('articles')],
   facets: { types: ['article'], typeCount: 1, typesTruncated: false, tags: ['news'], tagCount: 1, tagsTruncated: false },
   observedAt: stamp, ...patch });
 const detail = patch => ({ item: header(), cached: true, hasWarning: false, ...patch });
@@ -107,6 +107,23 @@ test('Updates and source requests use fixed summary routes and exact owner bodie
   assert.ok(calls.every(call => call.signal === signal && !Object.hasOwn(call.request, 'headers')));
 });
 
+test('CivitaiOfficial is supported by list, detail, text and explicit refresh MCP contracts',async()=>{
+  const calls=[],officialHeader=header({source:'civitaiofficial',author:'CivitaiOfficial'});
+  const tools=createAwiwTools({async request(request){calls.push(request);
+    if(request.path.endsWith('/text'))return textPage({source:'civitaiofficial'});
+    if(request.path==='/api/civitai/updates'||request.path.endsWith('/updates/refresh'))return updates({source:request.query.source||'all',items:[officialHeader],counts:{changelog:0,announcement:0,justmaier:0,civitaiofficial:1}});
+    return detail({item:officialHeader});
+  }},{allowUpdatesRefresh:true});
+  for(const [name,input] of [
+    ['civitai_updates_list',{source:'civitaiofficial'}],
+    ['civitai_update_get',{source:'civitaiofficial',updateId:17}],
+    ['civitai_update_text_read',{source:'civitaiofficial',updateId:17}],
+    ['civitai_updates_refresh',{source:'civitaiofficial',force:true}],
+    ['civitai_update_refresh',{source:'civitaiofficial',updateId:17}],
+  ])await find(tools,name).execute(input,{});
+  assert.equal(calls.length,5);assert.equal(calls[0].query.source,'civitaiofficial');assert.equal(calls[1].path,'/api/civitai/updates/civitaiofficial/17');assert.equal(calls[3].body.source,'civitaiofficial');
+});
+
 test('strict inputs reject hidden routes, refresh shortcuts, malformed text, unpinned pages and duplicate folder consent before HTTP', async () => {
   let calls = 0; const tools = createAwiwTools({ async request() { calls++; return {}; } }, options);
   for (const name of [...reads, ...writes]) for (const extra of [{ url: secret }, { path: '../private' }, { cursor: 'guessed' },
@@ -153,7 +170,7 @@ test('maximum complete Unicode metadata pages and escaped text fit the protocol 
   const hostile = maximumLabel(1200);
   response = updates({ items: Array.from({ length: 100 }, (_, i) => header({ id: i + 1, pageUrl: `https://civitai.com/articles/${i + 1}`,
     title: hostile, author: maximumLabel(192), type: maximumLabel(192), tags: Array(12).fill(maximumLabel(128)), tagCount: 12,
-    textTruncated: true })), total: 100, limit: 100, counts: { changelog: 0, announcement: 100, justmaier: 0 },
+    textTruncated: true })), total: 100, limit: 100, counts: { changelog: 0, announcement: 100, justmaier: 0, civitaiofficial: 0 },
     sources: [feed('changelog'), feed('articles', { count: 100, archived: 100 })] });
   const page = await find(tools, 'civitai_updates_list').execute({ limit: 100 });
   assert.equal(page.items.length, 100); assert.deepEqual(page.items.map(item => item.id), Array.from({ length: 100 }, (_, i) => i + 1));

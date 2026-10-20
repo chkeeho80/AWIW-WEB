@@ -1,18 +1,32 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
+import { applyAuthoringStatePatches } from './authoring-state-patch.mjs';
 
-const kinds=['image','music','radio'];
+const kinds=['image','music','radio','voice'];
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const object=value=>value && typeof value==='object' && !Array.isArray(value);
 const MAX_BYTES=32*1024*1024;
 const timestamp=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value)&&Number.isFinite(Date.parse(value));
+const identifier=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(value);
+const stamp=value=>Date.parse(value)||0;
+function deletionMarkers(value){
+  if(value===undefined)return [];
+  if(!Array.isArray(value))throw fail(400,'Invalid deleted work markers.');
+  const markers=new Map();
+  for(const row of value){
+    if(!object(row)||!identifier(row.id)||!timestamp(row.deletedAt))throw fail(400,'Invalid deleted work marker.');
+    const prior=markers.get(row.id);if(!prior||stamp(row.deletedAt)>stamp(prior.deletedAt))markers.set(row.id,{id:row.id,deletedAt:row.deletedAt});
+  }
+  return [...markers.values()];
+}
 export function normalizeComposerWorks(value) {
-  if(!object(value)||!Array.isArray(value.items)||value.items.length>512||!Array.isArray(value.openIds)||value.openIds.length>16)throw fail(400,'Invalid composer work collection.');
+  if(!object(value)||!Array.isArray(value.items)||!Array.isArray(value.openIds)||value.openIds.length>16)throw fail(400,'Invalid composer work collection.');
   const identifiers=new Set();
   const items=value.items.map(item=>{
-    if(!object(item)||typeof item.id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(item.id)||identifiers.has(item.id))throw fail(400,'Invalid or duplicate work identifier.');
+    if(!object(item)||!identifier(item.id)||identifiers.has(item.id))throw fail(400,'Invalid or duplicate work identifier.');
     identifiers.add(item.id);
     if(typeof item.title!=='string'||!item.title.trim()||item.title.length>160||/[\u0000-\u001f]/.test(item.title))throw fail(400,'Invalid work name.');
     if(!object(item.snapshot))throw fail(400,'Invalid work snapshot.');
@@ -26,31 +40,39 @@ export function normalizeComposerWorks(value) {
   if(items.filter(item=>!item.deletedAt).length>128)throw fail(400,'Too many active composer works.');
   const openIds=[...new Set(value.openIds)];
   if(openIds.length!==value.openIds.length||openIds.some(id=>!identifiers.has(id)||items.find(item=>item.id===id).deletedAt)||typeof value.activeId!=='string'||(value.activeId&&!openIds.includes(value.activeId))||(!value.activeId&&openIds.length))throw fail(400,'Invalid open work tabs.');
-  const result={items,openIds,activeId:value.activeId};
+  const markers=deletionMarkers(value.tombstones),result={items,openIds,activeId:value.activeId,...(markers.length?{tombstones:markers}:{})};
   if(Buffer.byteLength(JSON.stringify(result))>MAX_BYTES)throw fail(413,'Composer work collection exceeds 32 MiB.');
   return result;
+}
+
+// Deleted authoring belongs in the server archive, not the live catalog sent to
+// every browser. Compact identity markers remain indefinitely: omission by an
+// older client is never permission to resurrect the work or discard its archive.
+function compactWorks(value){
+  const markers=new Map(deletionMarkers(value.tombstones).map(row=>[row.id,row]));
+  for(const item of value.items)if(item.deletedAt){const prior=markers.get(item.id);if(!prior||stamp(item.deletedAt)>stamp(prior.deletedAt))markers.set(item.id,{id:item.id,deletedAt:item.deletedAt});}
+  const items=value.items.filter(item=>!item.deletedAt).filter(item=>{
+    const marker=markers.get(item.id);if(!marker)return true;
+    if(stamp(item.restoredAt)>stamp(marker.deletedAt)){markers.delete(item.id);return true;}
+    return false;
+  });
+  const ids=new Set(items.map(item=>item.id)),openIds=value.openIds.filter(id=>ids.has(id)),activeId=openIds.includes(value.activeId)?value.activeId:openIds[0]||'';
+  return normalizeComposerWorks({items,openIds,activeId,...(markers.size?{tombstones:[...markers.values()]}:{})});
 }
 
 // Full-collection writes from an older client must not erase a tombstone or
 // mistake an omitted deletion field for an explicit restore.
 function preserveWorkLifecycle(incoming,previous){
   const candidates=new Map(incoming.items.map(item=>[item.id,item]));
+  const markers=new Map(deletionMarkers(previous.tombstones).map(row=>[row.id,row]));
+  for(const marker of deletionMarkers(incoming.tombstones)){const prior=markers.get(marker.id);if(!prior||stamp(marker.deletedAt)>stamp(prior.deletedAt))markers.set(marker.id,marker);}
   for(const prior of previous.items){
     const next=candidates.get(prior.id);
-    if(prior.deletedAt){
-      const restored=next&&!next.deletedAt&&next.restoredAt&&Date.parse(next.restoredAt)>Date.parse(prior.deletedAt);
-      if(!restored){
-        const retained=structuredClone(prior);
-        // A repeated deletion may advance its lifecycle marker, but changing
-        // a tombstoned snapshot requires an explicit restoration first.
-        if(next?.deletedAt&&Date.parse(next.deletedAt)>Date.parse(prior.deletedAt)){retained.deletedAt=next.deletedAt;retained.updatedAt=next.deletedAt;}
-        candidates.set(prior.id,retained);
-      }
-    }else if(prior.restoredAt){
+    if(prior.restoredAt){
       if(!next)candidates.set(prior.id,structuredClone(prior));
       else if(next.deletedAt&&Date.parse(next.deletedAt)<=Date.parse(prior.restoredAt))candidates.set(prior.id,structuredClone(prior));
       else if(!next.deletedAt&&(!next.restoredAt||Date.parse(next.restoredAt)<Date.parse(prior.restoredAt)))next.restoredAt=prior.restoredAt;
-    }
+    }else if(!next&&!markers.has(prior.id))candidates.set(prior.id,structuredClone(prior));
     const retained=candidates.get(prior.id);
     if(retained&&retained.saveKind===undefined&&isDeepStrictEqual(retained.snapshot,prior.snapshot)){
       if(prior.saveKind)retained.saveKind=prior.saveKind;
@@ -59,42 +81,116 @@ function preserveWorkLifecycle(incoming,previous){
   }
   const items=[...candidates.values()],openIds=incoming.openIds.filter(id=>!candidates.get(id)?.deletedAt);
   const activeId=openIds.includes(incoming.activeId)?incoming.activeId:openIds[0]||'';
-  return normalizeComposerWorks({items,openIds,activeId});
+  return compactWorks(normalizeComposerWorks({items,openIds,activeId,...(markers.size?{tombstones:[...markers.values()]}:{})}));
 }
 
 export async function createComposerWorksService({dataDir}) {
   await mkdir(dataDir,{recursive:true});
   const file=path.join(dataDir,'composer-works.json');
-  let collections={};
+  let collections={};const pendingArchives=new Map();
   try {
     const stored=JSON.parse(await readFile(file,'utf8'));
-    if(stored.schemaVersion!==1)throw new Error('Unsupported composer work storage version.');
+    if(![1,2].includes(stored.schemaVersion))throw new Error('Unsupported composer work storage version.');
     for(const kind of kinds)if(stored.collections?.[kind]){
       const row=stored.collections[kind];
       if(!Number.isSafeInteger(row.revision)||row.revision<0)throw new Error('Invalid composer work storage revision.');
-      collections[kind]={revision:row.revision,state:normalizeComposerWorks(row.state)};
+      const legacy=normalizeComposerWorks(row.state);
+      for(const item of legacy.items)if(item.deletedAt)pendingArchives.set(kind+':'+item.id,{kind,item});
+      collections[kind]={revision:row.revision,state:compactWorks(legacy)};
     }
   }catch(error){if(error.code!=='ENOENT')throw error;}
-  const store=createAtomicStateStore({path:file,initialState:{schemaVersion:1,collections}});
+  const store=createAtomicStateStore({path:file,initialState:{schemaVersion:2,collections}});
   let mutations=Promise.resolve();
   const get=kind=>structuredClone(collections[kind]||{revision:0,state:{items:[],openIds:[],activeId:''}});
-  function save(kind,body) {
-    const state=normalizeComposerWorks(body?.state), revision=body?.revision;
-    if(!Number.isSafeInteger(revision)||revision<0)throw fail(400,'Invalid work revision.');
-    const result=mutations.then(async()=>{
+  async function commit(kind,state,revision) {
       if(get(kind).revision!==revision)throw fail(409,'This work collection was changed in another window. Your local changes have been preserved.');
       const safeState=preserveWorkLifecycle(state,get(kind).state);
+      const previous=get(kind).state,deletedMarkers=new Map((safeState.tombstones||[]).map(row=>[row.id,row])),alreadyDeleted=new Set((previous.tombstones||[]).map(row=>row.id));
+      for(const item of state.items)if(deletedMarkers.has(item.id)&&!alreadyDeleted.has(item.id))pendingArchives.set(kind+':'+item.id,{kind,item:{...structuredClone(item),deletedAt:deletedMarkers.get(item.id).deletedAt}});
+      for(const item of previous.items)if(deletedMarkers.has(item.id)&&!alreadyDeleted.has(item.id)&&!pendingArchives.has(kind+':'+item.id))pendingArchives.set(kind+':'+item.id,{kind,item:{...structuredClone(item),deletedAt:deletedMarkers.get(item.id).deletedAt}});
+      // Archive first, publish the deletion marker second. If either write fails,
+      // the previous live catalog remains authoritative and can safely retry.
+      for(const {kind:archiveKind,item} of pendingArchives.values()){
+        const directory=path.join(dataDir,'composer-work-archive',archiveKind);await mkdir(directory,{recursive:true});
+        const archive=createAtomicStateStore({path:path.join(directory,createHash('sha256').update(item.id).digest('hex')+'.json'),initialState:null});
+        const prior=archiveKind===kind?previous.items.find(row=>row.id===item.id):null;
+        await archive.save({schemaVersion:1,kind:archiveKind,work:item,...(prior&&!isDeepStrictEqual(prior.snapshot,item.snapshot)?{previousWork:prior}:{})});await archive.flush();
+      }
       const next={...collections,[kind]:{revision:revision+1,state:safeState}};
-      await store.save({schemaVersion:1,collections:next});
+      await store.save({schemaVersion:2,collections:next});pendingArchives.clear();
       collections=next;
       return get(kind);
-    });
+  }
+  function enqueue(operation) {
+    const result=mutations.then(operation);
     mutations=result.catch(()=>{});
     return result;
   }
+  function save(kind,body) {
+    const state=normalizeComposerWorks(body?.state), revision=body?.revision;
+    if(!Number.isSafeInteger(revision)||revision<0)throw fail(400,'Invalid work revision.');
+    return enqueue(()=>commit(kind,state,revision));
+  }
+  // A completed transcription adds one closed, manually saved Voice work.
+  // Admission and publication share the normal collection mutation queue, so
+  // other browser edits, active tabs and deletion markers cannot be replaced.
+  function saveVoiceTranscriptWork(item,runId) {
+    if(!identifier(runId)||!object(item)||item.id!=='voice-transcript-'+runId)throw fail(400,'Choose one exact completed Voice transcription.');
+    return enqueue(async()=>{
+      const current=get('voice');
+      if(current.state.tombstones?.some(row=>row.id===item.id))throw fail(409,'This saved Voice work was deleted. It was not restored.');
+      const existing=current.state.items.find(row=>row.id===item.id);
+      if(existing){
+        if(!existing.snapshot.jobIds?.includes(runId))throw fail(409,'This work identity belongs to different Voice content.');
+        return {workId:existing.id,type:'voice-work',route:'#composer/voice'};
+      }
+      const next=normalizeComposerWorks({...current.state,items:[...current.state.items,item]});
+      await commit('voice',next,current.revision);
+      return {workId:item.id,type:'voice-work',route:'#composer/voice'};
+    });
+  }
   return {
-    async handle({method,path:route,body}) {
-      const match=route.match(/^\/api\/composer\/works\/(image|music|radio)$/);
+    saveVoiceTranscriptWork,
+    async handle({method,path:route,body,query}) {
+      if (route === '/api/composer/works/music/mcp/work') {
+        const values = query instanceof URLSearchParams ? Object.fromEntries(query) : query || {};
+        if (method === 'GET') {
+          if (Object.keys(values).some(key => key !== 'workId') || !identifier(values.workId)) throw fail(400, 'Choose one exact Music work.');
+          const current = get('music'), item = current.state.items.find(item => item.id === values.workId && !item.deletedAt);
+          if (!item || current.state.tombstones?.some(row => row.id === values.workId)) throw fail(404, 'The active Music work was not found.');
+          const snapshot = item.snapshot, draft = snapshot.draft;
+          if (!object(draft)) throw fail(409, 'This Music work has no native generation draft.');
+          const text = (value, maximum) => typeof value === 'string' ? value.slice(0, maximum) : '';
+          const materials = Object.fromEntries(['theme','keyphrase','mood','viewpoint','progression','repetition','language','themeIdea'].filter(key => typeof snapshot.materials?.[key] === 'string').map(key => [key, text(snapshot.materials[key], 2000)]));
+          if (snapshot.materials?.locks) materials.locks = Object.fromEntries(['theme','keyphrase','mood','viewpoint','progression','repetition','language'].filter(key => Object.hasOwn(snapshot.materials.locks, key)).map(key => [key, snapshot.materials.locks[key] === true]));
+          const sound = Object.fromEntries(['preset','vocalist','vocals','instruments','tempo'].filter(key => typeof snapshot.sound?.[key] === 'string').map(key => [key, text(snapshot.sound[key], 100)]));
+          if (Number.isFinite(snapshot.sound?.version)) sound.version = snapshot.sound.version;
+          if (snapshot.sound?.locks) sound.locks = Object.fromEntries(['preset','vocalist','vocals','instruments','tempo','customStyle'].filter(key => Object.hasOwn(snapshot.sound.locks, key)).map(key => [key, snapshot.sound.locks[key] === true]));
+          // This is a writing context, not a shortened replacement snapshot.
+          // The exact original style can remain private/large: a digest supports
+          // equality while the patch touches only explicitly changed fields.
+          return { data: { revision: current.revision, item: { ...Object.fromEntries(['id','title','updatedAt','savedAt','saveKind'].filter(key => item[key] !== undefined).map(key => [key,item[key]])),
+            snapshot: { draft: {}, styleLocked: snapshot.styleLocked === true, ...(object(snapshot.materials) ? { materials } : {}), ...(object(snapshot.sound) ? { sound } : {}) } },
+            styleDigest: createHash('sha256').update(JSON.stringify(draft.style ?? '')).digest('hex'),
+            contextOnly: true, omittedFieldsPreserved: true } };
+        }
+        if (method === 'PATCH') {
+          if (!object(body) || Object.keys(body).some(key => !['revision','workId','patches'].includes(key)) || !identifier(body.workId) || !Number.isSafeInteger(body.revision) || body.revision < 0) throw fail(400, 'Choose one exact Music work revision and writing change set.');
+          const current = get('music');
+          if (current.revision !== body.revision) throw fail(409, 'Music works changed. Read the current revision.');
+          const index = current.state.items.findIndex(item => item.id === body.workId && !item.deletedAt);
+          if (index < 0 || current.state.tombstones?.some(row => row.id === body.workId)) throw fail(404, 'The active Music work was not found.');
+          const validPath = address => Array.isArray(address) && (['title','updatedAt','savedAt','saveKind'].includes(address[0]) && address.length === 1
+            || address[0] === 'snapshot' && (address[1] === 'draft' && address.length === 3 && ['style','lyrics'].includes(address[2])
+              || ['materials','sound'].includes(address[1]) && address.length >= 2));
+          if (!Array.isArray(body.patches) || body.patches.some(patch => !['add','replace','remove'].includes(patch?.op) || !validPath(patch.path) || patch.from && !validPath(patch.from))) throw fail(400, 'Music writing patches cannot change engine selection, work identity, tabs or lifecycle.');
+          current.state.items[index] = applyAuthoringStatePatches(current.state.items[index], body.patches, { roots: ['title','snapshot','updatedAt','savedAt','saveKind'] });
+          const saved = await save('music', { revision: current.revision, state: current.state });
+          return { data: { revision: saved.revision, workId: body.workId, committed: true, otherWorkAndSettingsPreserved: true } };
+        }
+        throw fail(405, 'Use the exact Music writing context read or patch method.');
+      }
+      const match=route.match(/^\/api\/composer\/works\/(image|music|radio|voice)$/);
       if(!match)return null;
       if(method==='GET')return {status:200,data:get(match[1])};
       if(method==='PUT')return {status:200,data:await save(match[1],body)};

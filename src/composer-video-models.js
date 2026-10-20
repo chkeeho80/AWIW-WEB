@@ -1,20 +1,50 @@
+import { composerHint } from './composer-hints.js';
+import { videoDecodingSelection } from './composer-video-decoding.js';
+
 // Catalog defaults are named presets, not proof that a custom file has the
 // expected architecture. Filename suggestions never participate in selection.
 const MODEL_LISTS = Object.freeze({
   primary: 'primary', secondary: 'secondary', textEncoder: 'textEncoders',
-  projection: 'projections', vae: 'vaes', audioVae: 'audioVaes',
+  projection: 'projections', vae: 'vaes', audioVae: 'audioVaes', videoDecoder: 'videoDecoders',
 });
-const modelCopy = value => Object.fromEntries(Object.keys(MODEL_LISTS)
+const modelCopy = value => Object.fromEntries(Object.keys(MODEL_LISTS).filter(key => key !== 'videoDecoder' || Object.hasOwn(value || {}, key))
   .map(key => [key, typeof value?.[key] === 'string' ? value[key] : '']));
 const files = (recipe, key) => Array.isArray(recipe?.models?.[MODEL_LISTS[key]])
   ? recipe.models[MODEL_LISTS[key]].filter(value => typeof value === 'string') : [];
-const profileFamily = recipe => recipe?.family ?? ({ wan22: 'wan22', ltx23: 'ltx23', 'minimax-h3': 'h3' }[recipe?.id] || '');
+const profileFamily = recipe => recipe?.family ?? ({ wan22: 'wan22', ltx23: 'ltx23', 'minimax-h3': 'h3', 'minimax-h3-ref2va': 'h3' }[recipe?.id] || '');
 
-export function videoModelFields(recipe, { generateAudio = false } = {}) {
+// Every recipe here renders one video. Reference conditioning changes the
+// ingredients of that video, independently of Director sequencing.
+export function videoComposerCatalog(catalog) {
+  return { ...catalog, recipes: [...(catalog?.recipes ?? [])] };
+}
+
+export function videoComposerModelRecipes(catalog) {
+  const recipes = catalog?.recipes ?? [];
+  return recipes.filter(recipe => recipe.id !== 'minimax-h3-ref2va' || !recipes.some(item => item.id === 'minimax-h3'));
+}
+
+export function videoComposerInputModes(recipe, catalog) {
+  const modes = [...(recipe?.modes ?? ['text'])];
+  if (['minimax-h3', 'minimax-h3-ref2va'].includes(recipe?.id)) {
+    return ['text', 'image', 'reference'].filter(mode => (catalog?.recipes ?? []).some(item =>
+      item.id === (mode === 'reference' ? 'minimax-h3-ref2va' : 'minimax-h3') && item.modes?.includes(mode)));
+  }
+  return modes;
+}
+
+export function videoComposerRecipeForMode(recipe, mode, catalog) {
+  const id = ['minimax-h3', 'minimax-h3-ref2va'].includes(recipe?.id)
+    ? mode === 'reference' ? 'minimax-h3-ref2va' : 'minimax-h3' : recipe?.id;
+  return catalog?.recipes?.find(item => item.id === id && item.modes?.includes(mode));
+}
+
+export function videoModelFields(recipe, { generateAudio = false, decodingProfileId = 'standard' } = {}) {
   const family = profileFamily(recipe);
   const fields = family === 'wan22' ? ['primary', 'secondary', 'textEncoder', 'vae']
     : family === 'ltx23' ? ['primary', 'textEncoder', 'projection', 'vae']
     : family === 'h3' ? ['primary', 'textEncoder', 'vae'] : [];
+  if (family === 'h3' && decodingProfileId !== 'standard') fields.push('videoDecoder');
   return generateAudio && ['ltx23', 'h3'].includes(family) ? [...fields, 'audioVae'] : fields;
 }
 
@@ -26,13 +56,13 @@ function inspectSelection(recipe, models, settings) {
     ? ['primary', 'secondary'] : [];
   const audioUnavailable = settings.generateAudio === true &&
     (!['ltx23', 'h3'].includes(family) || recipe?.audioSupport?.available !== true);
-  const unavailable = !fields.length || recipe?.available !== true || audioUnavailable;
+  const unavailable = !fields.length || recipe?.available !== true || audioUnavailable || !videoDecodingSelection(recipe, settings).supported;
   return {
     ready: !unavailable && !missingFields.length && !conflictingFields.length,
     status: unavailable ? 'unavailable' : missingFields.length || conflictingFields.length ? 'missing' : 'ready',
     missingFields, conflictingFields,
-    reason: audioUnavailable ? recipe?.audioSupport?.reason || 'Audio generation is unavailable.'
-      : unavailable ? recipe?.reason || 'This video profile is unavailable.' : '',
+    reason: audioUnavailable ? composerHint(recipe?.audioSupport) || composerHint({ reasonCode: 'audioUnavailable' })
+      : unavailable ? composerHint(recipe) || composerHint({ reasonCode: 'videoUnavailable' }) : '',
   };
 }
 

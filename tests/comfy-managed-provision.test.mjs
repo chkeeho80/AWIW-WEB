@@ -5,7 +5,8 @@ import { createServer } from 'node:net';
 import { mkdtemp, mkdir, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
-import { createComfyManagedProvision, downloadManagedArchive, MANAGED_AWIW_NODES, MANAGED_COMFY_PROFILE } from '../backend/comfy-managed-provision.mjs';
+import { createComfyManagedProvision, downloadManagedArchive, MANAGED_AWIW_NODES, MANAGED_ACE_EDIT_NODES, MANAGED_COMFY_PROFILE } from '../backend/comfy-managed-provision.mjs';
+import { ACE_EDIT_PROFILE } from '../tools/install-ace-edit-nodes.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const rejected = code => error => error.statusCode === code;
@@ -188,19 +189,32 @@ test('a clean source at the pinned official commit records its exact revision', 
 });
 
 test('bundled node installation runs ownership callbacks and constrains its dependencies to the same Torch triplet', async t => {
-  const f = await fixture(t), targetPath = join(f.job.root, 'custom_nodes', 'Anythingwhatiwant');
+  const f = await fixture(t), targetPath = join(f.job.root, 'custom_nodes', 'Anythingwhatiwant'), acePath = join(f.job.root, 'custom_nodes', 'AWIWACEStep15Edit');
   await f.put(join(targetPath, 'requirements.txt'), 'fixture-dependency\n');
   let guardCalls = 0;
   const control = { ...f.control, guard: async () => { guardCalls++; await f.control.guard(); } };
   const service = createComfyManagedProvision({ pack: { install: async (root, options) => {
     assert.equal(root, f.job.root); await options.beforeCommit(); options.beforePublish(); return { targetPath, bundleVersion: 'verified-fixture' };
-  } }, run: async (job, passedControl, file, args) => { f.calls.push({ file, args }); return ''; } });
+  } }, installAceEdit: async ({ comfyRoot, beforeCommit }) => { assert.equal(comfyRoot, f.job.root); await beforeCommit(); return { profile: ACE_EDIT_PROFILE, destination: acePath }; },
+  run: async (job, passedControl, file, args) => { f.calls.push({ file, args }); return ''; } });
   const result = await service.nodes(f.job, control);
-  assert.deepEqual(result, { version: 'verified-fixture', path: targetPath }); assert.ok(guardCalls >= 2);
+  assert.deepEqual(result, { version: 'verified-fixture', path: targetPath, aceEdit: { profile: ACE_EDIT_PROFILE, path: acePath } }); assert.ok(guardCalls >= 3);
   assert.equal(f.calls[0].file, f.job.python);
   assert.ok(f.calls[0].args.includes(join(targetPath, 'requirements.txt')));
   assert.ok(f.calls[0].args.includes(join(f.base, 'torch-constraints.txt')));
-  assert.ok(f.calls[0].args.includes('--isolated')); assert.ok(f.calls[1].args.includes('check'));
+  assert.ok(f.calls[0].args.includes('--isolated'));
+  assert.ok(f.calls[1].args.includes(join(acePath, 'requirements.txt'))); assert.ok(f.calls[1].args.includes(join(f.base, 'torch-constraints.txt')));
+  assert.ok(f.calls[2].args.includes('check'));
+});
+
+test('managed Repaint verification refuses missing calibration/dependency readiness even when the core API is ready', async t => {
+  const f = await fixture(t), schemas = Object.fromEntries([...MANAGED_AWIW_NODES, ...MANAGED_ACE_EDIT_NODES].map(name => [name, { input: {}, output: [], description: ACE_EDIT_PROFILE }]));
+  f.job.installedNodes = { aceEdit: { profile: ACE_EDIT_PROFILE } };
+  const service = createComfyManagedProvision({ fetchImpl: async url => Response.json(url.endsWith('/system_stats') ? { system: {}, devices: [] } : schemas), readinessTimeout: 50 });
+  schemas.AWIWACEStep15EditBridge.description = 'Calibration or dependencies missing.';
+  await assert.rejects(service.ready(f.job, f.control), error => error.statusCode === 422 && /Music Repaint/.test(error.message));
+  schemas.AWIWACEStep15EditBridge.description = ACE_EDIT_PROFILE;
+  await service.ready(f.job, f.control); assert.equal(f.job.compatibility.status, 'ready');
 });
 
 test('ready requires the Comfy API and every bundled AWIW node instead of accepting a listening port alone', async t => {

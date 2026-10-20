@@ -71,6 +71,29 @@ test('a transient environment list error stays neutral and retries discovery ins
   f.advance(15000); await flush(); assert.equal(f.control.getEnvironment(), 'first'); assert.equal(f.element.dataset.state, 'online');
 });
 
+test('shell follows the live runtime on every poll instead of pinning a stopped saved default', async t => {
+  const observed = '2026-10-07T04:00:00Z';
+  const f = fixture(t, { environmentId: '', fetchImpl: async (_url, _options, state) => { await tick(); return response({items:state.items}); } });
+  f.state.items = [
+    {id:'old',name:'Stopped built-in',defaultForNewWork:true,runtimeState:'offline',runtimeCheckedAt:observed,currentForNewWork:false},
+    {id:'live',name:'Running external',defaultForNewWork:false,runtimeState:'ready',runtimeCheckedAt:observed,currentForNewWork:true},
+  ];
+  await flush(); assert.equal(f.control.getEnvironment(),'live'); assert.equal(f.element.dataset.state,'online'); assert.match(f.element.querySelector('a').title,/Running external/);
+  f.state.items[0] = {...f.state.items[0],runtimeState:'ready',currentForNewWork:true};
+  f.state.items[1] = {...f.state.items[1],runtimeState:'offline',currentForNewWork:false,connection:'connected'};
+  f.advance(5000); await flush(); assert.equal(f.control.getEnvironment(),'old'); assert.equal(f.element.dataset.state,'online');
+  f.state.items[0] = {...f.state.items[0],runtimeState:'offline',currentForNewWork:false,connection:'connected'};
+  f.advance(5000); await flush(); assert.equal(f.element.dataset.state,'offline','a stale websocket connection cannot override a fresh offline observation');
+  assert.ok(f.calls.every(call=>call.url==='/api/comfy/environments'),'uses the common runtime observation without a second independent endpoint probe');
+});
+
+test('a failed runtime refresh clears the shell online signal and later recovers its current target', async t => {
+  let fail = false;
+  const f = fixture(t, {environmentId:'',fetchImpl:()=>{if(fail)throw new Error('API unavailable');return response({items:[{id:'live',name:'Live',currentForNewWork:true,runtimeState:'ready',runtimeCheckedAt:'2026-10-07T04:00:00Z'}]});}});
+  await flush(); assert.equal(f.element.dataset.state,'online'); fail=true; await f.control.refresh(); assert.equal(f.element.dataset.state,'unknown');
+  fail=false; await f.control.refresh(); assert.equal(f.element.dataset.state,'online');
+});
+
 test('one in-flight health request is shared by explicit refreshes and polling starts only after it finishes', async t => {
   let finish;
   const f = fixture(t, { fetchImpl: () => new Promise(resolve => { finish = resolve; }) });

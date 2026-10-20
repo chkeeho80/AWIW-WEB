@@ -17,7 +17,7 @@ function fixture(t, options = {}) {
     getEnvironment(id) { if (id !== state.environment.id) throw Object.assign(new Error('Unknown environment'), { statusCode: 404 }); return state.environment; },
     async check() { return { connection: state.connected ? 'connected' : 'disconnected' }; },
     async request(env, path, options) { state.requests.push({ env, path, options }); if (state.catalogHold) { state.catalogHold.enter(); await state.catalogHold.wait; } return state.schemas; },
-    sources: { async get(env, id) { state.sources.push({ env, id }); if (!['start', 'end'].includes(id)) throw Object.assign(new Error('Unknown owned image'), { statusCode: 404 }); return { id, width: 100, height: 100 }; },
+    sources: { async get(env, id) { state.sources.push({ env, id }); if (!(state.ownedSourceIds || ['start', 'end']).includes(id)) throw Object.assign(new Error('Unknown owned image'), { statusCode: 404 }); return { id, width: 100, height: 100 }; },
       async upload(env, id) { state.uploads.push({ env, id }); if (state.uploadHold) { state.uploadHold.enter(); await state.uploadHold.wait; } return `awiw_video_inputs/${id}.png`; } },
     async submit(env, body) { state.submits.push({ env, body }); if (state.hold) { state.hold.enter(); await state.hold.wait; } return state.receipt || { prompt_id: 'owned-prompt', job: { promptId: 'owned-prompt' } }; },
     async getJob(env, id) { state.polls.push({ env, id }); if (state.pollHold) { state.pollHold.enter(); await state.pollHold.wait; } if (state.pollError) throw state.pollError; return state.job; },
@@ -26,6 +26,10 @@ function fixture(t, options = {}) {
   });
   t.after(async () => { for (const key of ['hold', 'catalogHold', 'uploadHold', 'pollHold', 'cancelHold']) state[key]?.release(); await runtime.close(); });
   return { state, runtime, async input(overrides = {}) { return { environmentId: 'env-one', modelId: (await runtime.status('env-one')).models[0].id, messages: structuredClone(messages), schema: structuredClone(schema), maxTokens: 2048, ...overrides }; } };
+}
+async function defaultTemplateInput(f, overrides = {}) {
+  const selected = (await f.runtime.status('env-one')).models.find(model => model.filename === 'gemma4_e4b_it_fp8_scaled.safetensors');
+  assert.ok(selected); return f.input({ modelId: selected.id, ...overrides });
 }
 
 test('catalog exposes every registered loader file without architecture or extension filtering', async t => {
@@ -67,7 +71,7 @@ test('GGUF loader choices extend the complete inventory while duplicate filename
 });
 
 test('text planning preserves system/user text and schema, uses neutral native TextGenerate, and returns validated JSON', async t => {
-  const f = fixture(t), input = await f.input(), generating = f.runtime.generate(input);
+  const f = fixture(t), input = await defaultTemplateInput(f), generating = f.runtime.generate(input);
   input.messages[0].content = 'Caller mutation'; input.schema.required.push('evil');
   assert.equal(f.runtime.isPreparing('env-one'), true);
   assert.deepEqual(await generating, { plan: 'Authored result' }); assert.equal(f.runtime.isPreparing(), false);
@@ -81,6 +85,138 @@ test('text planning preserves system/user text and schema, uses neutral native T
   assert.equal(body.prompt['2'], undefined); assert.equal(body.prompt['3'].inputs.image, undefined); assert.equal(f.state.uploads.length, 0);
   assert.equal(body.prompt['1'].inputs.clip_name, body.videoIdeas.settings.model); assert.equal(body.prompt['1'].inputs.type, 'ltxv');
   assert.ok(!JSON.stringify(body).includes('TextGenerateLTX2Prompt'));
+});
+
+test('the exact native Gemma3 checkpoint puts complete system authority and schema in its user/model template without losing conversation text', async t => {
+  const f = fixture(t), input = await f.input();
+  input.messages.push({ role: 'assistant', content: 'Earlier provisional answer, not source authority.' },
+    { role: 'system', content: 'Preserve the final instruction and exact dialogue: "잘 가요."' },
+    { role: 'user', content: 'Current request with full tail: FINAL AUTHORED END.' });
+  const before = structuredClone(input);
+  assert.deepEqual(await f.runtime.generate(input), { plan: 'Authored result' });
+  const { body } = f.state.submits[0], system = body.prompt['0'].inputs.value;
+  const conversation = input.messages.filter(message => message.role !== 'system').map(message => `[${message.role}]\n${message.content}`).join('\n\n');
+  assert.equal(body.videoIdeas.settings.model, 'gemma_3_12B_it_fp8_scaled.safetensors');
+  assert.equal(body.videoIdeas.settings.promptTemplate, 'gemma3-12b-user-v1');
+  assert.equal(body.prompt['3'].inputs.use_default_template, false);
+  assert.deepEqual(body.prompt['3'].inputs.system_prompt, ['0', 0]);
+  assert.equal(system, input.messages.filter(message => message.role === 'system').map(message => message.content).join('\n\n')
+    + '\n\nReturn exactly one JSON object matching this JSON Schema, without commentary:\n' + JSON.stringify(schema));
+  assert.equal(body.prompt['3'].inputs.prompt, `<start_of_turn>user\n${system}\n\n${conversation}<end_of_turn>\n<start_of_turn>model\n`);
+  assert.doesNotMatch(body.prompt['3'].inputs.prompt, /<start_of_turn>system|<image_soft_token>/);
+  assert.equal((await f.runtime.status('env-one')).models.find(model => model.id === input.modelId).compatibility, 'unverified');
+  assert.deepEqual(input, before);
+});
+
+test('Gemma3 template selection is restricted to the exact native checkpoint and never applies to similarly named files or GGUF-loader inventory', async t => {
+  const f = fixture(t);
+  for (const filename of ['gemma_3_12B_it.safetensors', 'gemma4_e4b_it_fp8_scaled.safetensors', 'qwen3_8b.safetensors']) {
+    const selected = (await f.runtime.status('env-one')).models.find(model => model.filename === filename);
+    await f.runtime.generate(await f.input({ modelId: selected.id }));
+    const body = f.state.submits.at(-1).body;
+    assert.equal(body.prompt['3'].inputs.prompt, messages[1].content);
+    assert.equal(body.prompt['3'].inputs.use_default_template, true);
+    assert.equal(body.videoIdeas.settings.promptTemplate, undefined);
+    assert.equal(selected.compatibility, 'unverified');
+  }
+  f.state.schemas.ClipLoaderGGUF = structuredClone(f.state.schemas.CLIPLoader);
+  f.state.schemas.ClipLoaderGGUF.python_module = 'custom_nodes.gguf';
+  f.state.schemas.ClipLoaderGGUF.input.required.clip_name[0] = ['gemma_3_12B_it_fp8_scaled.safetensors'];
+  f.state.schemas.CLIPLoader.input.required.clip_name[0] = ['gemma4_e4b_it_fp8_scaled.safetensors'];
+  const alternate = (await f.runtime.status('env-one')).models.find(model => model.loader === 'ClipLoaderGGUF');
+  await f.runtime.generate(await f.input({ modelId: alternate.id }));
+  const body = f.state.submits.at(-1).body;
+  assert.equal(body.prompt['1'].class_type, 'ClipLoaderGGUF');
+  assert.equal(body.prompt['3'].inputs.prompt, messages[1].content);
+  assert.equal(body.prompt['3'].inputs.use_default_template, true);
+  assert.equal(body.videoIdeas.settings.promptTemplate, undefined);
+});
+
+test('Gemma3 raw prompts use one native image token for the ordered owned image batch and preserve generation graph provenance', async t => {
+  const f = fixture(t);
+  for (const overrides of [{ sourceId: 'start' }, { sourceId: 'start', lastSourceId: 'end', samplingMode: 'off' }]) {
+    const input = await f.input(overrides); await f.runtime.generate(input);
+    const { body } = f.state.submits.at(-1), raw = body.prompt['3'].inputs;
+    assert.equal(raw.prompt, `<start_of_turn>user\n${body.prompt['0'].inputs.value}\n\n<image_soft_token>${messages[1].content}<end_of_turn>\n<start_of_turn>model\n`);
+    assert.equal(raw.prompt.match(/<image_soft_token>/g).length, 1);
+    assert.equal(raw.use_default_template, false);
+    assert.deepEqual(raw.image, [overrides.lastSourceId ? '6' : '2', 0]);
+    assert.equal(body.videoIdeas.settings.promptTemplate, 'gemma3-12b-user-v1');
+    assert.equal(body.videoIdeas.settings.sourceId, 'start'); assert.equal(body.videoIdeas.settings.lastSourceId, overrides.lastSourceId || '');
+    if (overrides.lastSourceId) {
+      assert.deepEqual(body.prompt['6'].inputs, { image1: ['2', 0], image2: ['5', 0] });
+      assert.equal(raw.sampling_mode, 'off'); assert.deepEqual(Object.keys(raw).filter(key => key.startsWith('sampling_mode.')), []);
+    } else assert.equal(body.prompt['6'], undefined);
+    const generatorNode = body.graph.nodes.find(node => node.id === 3);
+    assert.equal(generatorNode.widgets_values_named.prompt, raw.prompt);
+    assert.equal(generatorNode.widgets_values_named.use_default_template, false);
+    const nodes = new Map(body.graph.nodes.map(node => [node.id, node]));
+    for (const link of body.graph.links) assert.equal(nodes.get(link[3]).inputs[link[4]].link, link[0]);
+  }
+  assert.deepEqual(f.state.uploads.map(upload => upload.id), ['start', 'start', 'end']);
+});
+
+test('Gemma3 sampling off still rejects malformed JSON with complete bounded diagnostics instead of repairing or treating it as an approved answer', async t => {
+  const f = fixture(t), input = await f.input({ samplingMode: 'off' });
+  const rejectedOutput = '  ```json\n{""plan":"A complete narrative with an invalid property delimiter."}\n```  ';
+  f.state.job.text = rejectedOutput;
+  await assert.rejects(f.runtime.generate(input), error => {
+    assert.equal(error.code, 'invalid-ai-output'); assert.equal(error.rejectedOutput, rejectedOutput);
+    assert.ok(error.syntaxDetail.length > 0 && error.syntaxDetail.length <= 300); return true;
+  });
+  assert.equal(f.state.submits.length, 1); assert.equal(f.state.submits[0].body.prompt['3'].inputs.sampling_mode, 'off');
+  assert.equal(f.state.submits[0].body.videoIdeas.settings.promptTemplate, 'gemma3-12b-user-v1');
+  f.state.job.text = '{"plan":"Fresh valid answer, independently requested."}';
+  assert.deepEqual(await f.runtime.generate(input), { plan: 'Fresh valid answer, independently requested.' });
+  assert.equal(f.state.submits.length, 2); assert.equal(f.state.cancels.length, 0);
+});
+
+test('sampling defaults to the unchanged on graph and explicit off uses only the supported native off branch', async t => {
+  const f = fixture(t), input = await defaultTemplateInput(f);
+  await f.runtime.generate(input); await f.runtime.generate({ ...input, samplingMode: 'on' });
+  assert.deepEqual(f.state.submits[0].body.prompt, f.state.submits[1].body.prompt);
+  assert.deepEqual(f.state.submits[0].body.graph, f.state.submits[1].body.graph);
+  const on = f.state.submits[0].body.prompt['3'].inputs;
+  assert.equal(on.sampling_mode, 'on'); assert.equal(on['sampling_mode.temperature'], .7);
+  assert.equal(on['sampling_mode.top_k'], 64); assert.equal(on['sampling_mode.top_p'], .95);
+  assert.equal(on['sampling_mode.min_p'], .05); assert.equal(on['sampling_mode.repetition_penalty'], 1.05);
+  assert.equal(on['sampling_mode.seed'], 0); assert.equal(on['sampling_mode.presence_penalty'], 0);
+  assert.equal(f.state.submits[0].body.videoIdeas.settings.samplingMode, undefined);
+  assert.deepEqual(await f.runtime.generate({ ...input, samplingMode: 'off', sourceId: 'start' }), { plan: 'Authored result' });
+  const body = f.state.submits[2].body, off = body.prompt['3'].inputs;
+  assert.equal(off.sampling_mode, 'off'); assert.equal(body.videoIdeas.settings.samplingMode, 'off');
+  assert.deepEqual(Object.keys(off).filter(name => name.startsWith('sampling_mode.')), []);
+  assert.equal(off.prompt, messages[1].content); assert.deepEqual(off.image, ['2', 0]);
+  assert.equal(off.max_length, on.max_length); assert.equal(body.prompt['0'].inputs.value, f.state.submits[0].body.prompt['0'].inputs.value);
+  assert.equal(body.graph.nodes.find(node => node.id === 3).widgets_values.includes('off'), true);
+});
+
+test('invalid sampling modes and unsupported native off branches fail before image upload or submission', async t => {
+  const f = fixture(t), input = await f.input({ sourceId: 'start' });
+  for (const samplingMode of ['auto', 'OFF', '', null, false, 0, {}, ['off']])
+    await assert.rejects(f.runtime.generate({ ...input, samplingMode }), { code: 'invalid-sampling-mode', statusCode: 400 });
+  assert.deepEqual(f.state.sources, []); assert.deepEqual(f.state.uploads, []); assert.deepEqual(f.state.submits, []);
+  const options = f.state.schemas.TextGenerate.input.required.sampling_mode[1].options;
+  options.splice(options.findIndex(option => option.key === 'off'), 1);
+  await assert.rejects(f.runtime.generate({ ...input, samplingMode: 'off' }), { code: 'comfy-ai-sampling-unavailable', statusCode: 409 });
+  options.push({ key: 'off', inputs: { required: { temperature: ['FLOAT'] } } });
+  await assert.rejects(f.runtime.generate({ ...input, samplingMode: 'off' }), { code: 'comfy-ai-sampling-unavailable', statusCode: 409 });
+  assert.deepEqual(f.state.uploads, []); assert.deepEqual(f.state.submits, []);
+  await f.runtime.generate({ ...input, samplingMode: 'on' }); assert.equal(f.state.submits.length, 1);
+});
+
+test('sampling off preserves captured installation ownership and rejects replacement before submission', async t => {
+  let identity = 'original';
+  const f = fixture(t, { runtime: { validateExecutionBinding: async (id, provided) => {
+    if (provided && provided.identity !== identity) throw Object.assign(new Error('Installation changed.'), { code: 'execution_binding_changed', statusCode: 409 });
+    return { adapterId: 'comfy', environmentId: id, identity };
+  } } });
+  const binding = await f.runtime.captureExecutionBinding('env-one'), input = await f.input({ executionBinding: binding, samplingMode: 'off', sourceId: 'start' });
+  await f.runtime.generate(input); assert.deepEqual(f.state.submits[0].body.executionBinding, binding);
+  assert.equal(f.state.submits[0].body.prompt['3'].inputs.sampling_mode, 'off');
+  f.state.uploadHold = gate(); const pending = f.runtime.generate(input), rejected = assert.rejects(pending, { code: 'execution_binding_changed' });
+  await f.state.uploadHold.started; identity = 'replacement'; f.state.uploadHold.release(); await rejected;
+  assert.equal(f.state.submits.length, 1); assert.equal(f.state.cancels.length, 0);
 });
 
 test('image purpose shares the registered native model inventory and records its own recipe and task name', async t => {
@@ -112,7 +248,7 @@ test('unknown native generation purposes are rejected instead of changing job at
 });
 
 test('starting and ending frames use owned current sources and ordered ImageBatch with valid graph links', async t => {
-  const f = fixture(t), input = await f.input({ sourceId: 'start', lastSourceId: 'end' });
+  const f = fixture(t), input = await defaultTemplateInput(f, { sourceId: 'start', lastSourceId: 'end' });
   input.messages[1].content = [{ type: 'text', text: 'Start text.' }, { type: 'image_url', image_url: { url: 'https://never-fetch.invalid/private-image' } }, { type: 'text', text: 'End text.' }];
   await f.runtime.generate(input);
   assert.deepEqual(f.state.sources.map(value => value.id), ['start', 'end']); assert.deepEqual(f.state.uploads.map(value => value.id), ['start', 'end']);
@@ -135,6 +271,32 @@ test('one image requires no batch node and excludes unrelated or stale caller mo
   f.state.schemas.CLIPLoader.input.required.clip_name[0] = ['gemma4_e4b_it_fp8_scaled.safetensors'];
   await assert.rejects(f.runtime.generate(input), { code: 'comfy-ai-model-unavailable' });
   assert.equal(f.state.submits.length, 1); assert.equal(f.state.uploads.length, 1);
+});
+
+test('native reference planning uploads nine ordered owned images into one ImageBatch chain and one text request',async t=>{
+  const ids=Array.from({length:9},(_,i)=>'ref-'+(i+1)),f=fixture(t,{ownedSourceIds:ids});
+  const input=await defaultTemplateInput(f,{referenceSourceIds:ids});await f.runtime.generate(input);
+  assert.equal(f.state.submits.length,1);assert.deepEqual(f.state.sources.map(source=>source.id),ids);assert.deepEqual(f.state.uploads.map(source=>source.id),ids);
+  const {prompt,graph,videoIdeas}=f.state.submits[0].body;
+  const ordered=id=>prompt[id].class_type==='LoadImage'?[prompt[id].inputs.image]:[...ordered(prompt[id].inputs.image1[0]),...ordered(prompt[id].inputs.image2[0])];
+  assert.deepEqual(ordered(prompt['3'].inputs.image[0]),ids.map(id=>'awiw_video_inputs/'+id+'.png'));
+  assert.equal(Object.values(prompt).filter(node=>node.class_type==='TextGenerate').length,1);
+  assert.equal(Object.values(prompt).filter(node=>node.class_type==='ImageBatch').length,8);
+  assert.deepEqual(videoIdeas.settings.referenceSourceIds,ids);assert.equal(videoIdeas.settings.sourceId,'');
+  const nodes=new Map(graph.nodes.map(node=>[node.id,node]));
+  for(const link of graph.links){assert.ok(nodes.get(link[1]).order<nodes.get(link[3]).order);assert.equal(nodes.get(link[3]).inputs[link[4]].link,link[0]);}
+});
+
+test('invalid, mixed, foreign or unsupported reference batches fail without upload or text generation',async t=>{
+  const f=fixture(t),input=await f.input();
+  for(const patch of [{referenceSourceIds:[]},{referenceSourceIds:['start','start']},{referenceSourceIds:null},{referenceSourceIds:Array.from({length:10},(_,i)=>'ref-'+i)},
+    {referenceSourceIds:['https://other/image.png']},{referenceSourceIds:['start'],sourceId:'start'},{referenceSourceIds:['start'],lastSourceId:'end'}]){
+    await assert.rejects(f.runtime.generate({...input,...patch}),{code:'invalid-source'});
+  }
+  await assert.rejects(f.runtime.generate({...input,referenceSourceIds:['start','foreign']}),{statusCode:404});
+  delete f.state.schemas.ImageBatch;
+  await assert.rejects(f.runtime.generate({...input,referenceSourceIds:['start','end']}),{code:'comfy-ai-vision-unavailable'});
+  assert.equal(f.state.uploads.length,0);assert.equal(f.state.submits.length,0);
 });
 
 test('environment, source, message and schema validation happen before uploads or submission', async t => {
@@ -170,6 +332,91 @@ test('structured output accepts one optional JSON fence and rejects malformed, t
   }
   f.state.job = { status: 'complete', suggestion: '{"plan":"Untrusted other slot"}' };
   await assert.rejects(f.runtime.generate(input), { code: 'invalid-ai-output' }); assert.equal(f.state.cancels.length, 0);
+});
+
+test('the observed Gemma schema echo and separately fenced answer retain exact schema validation', async t => {
+  const echoedSchema = { type: 'object', additionalProperties: false, properties: {
+    verdict: { type: 'string', enum: ['passed', 'needs-repair', 'uncertain'] },
+    evidence: { type: 'string', minLength: 1, maxLength: 320 }, correction: { type: 'string', maxLength: 320 },
+  }, required: ['verdict', 'evidence', 'correction'] };
+  const f = fixture(t), input = await f.input({ schema: echoedSchema });
+  const answer = { verdict: 'passed', evidence: 'The premise depicts the man interacting with the dark wooden side table and the gold object, both of which are clearly observed in the source image.', correction: '' };
+  f.state.job.text = `\`\`\`json\n${JSON.stringify(echoedSchema)}\n\`\`\`\n\n\`\`\`json\n${JSON.stringify(answer, null, 2)}\n\`\`\``;
+  assert.deepEqual(await f.runtime.generate(input), answer);
+  for (const invalid of [{ ...answer, verdict: 'approved' }, { ...answer, correction: 'x'.repeat(321) }, { ...answer, extra: true }, { verdict: 'passed', correction: '' }]) {
+    const rejectedOutput = `\`\`\`json\n${JSON.stringify(echoedSchema)}\n\`\`\`\n\`\`\`json\n${JSON.stringify(invalid)}\n\`\`\``;
+    f.state.job.text = rejectedOutput;
+    await assert.rejects(f.runtime.generate(input), error => error.code === 'invalid-ai-output' && error.rejectedOutput === rejectedOutput);
+  }
+});
+
+test('schema echo parsing honors full nested JSON and escaped string contents without requiring property order', async t => {
+  const f = fixture(t), input = await f.input();
+  const reordered = { additionalProperties: false, required: ['plan'], properties: { plan: { minLength: 1, type: 'string' } }, type: 'object' };
+  const answer = { plan: 'Literal } { [ ] ```json and escaped "quotes" with \\ paths. 한글도 그대로.' };
+  const echo = JSON.stringify(reordered), result = JSON.stringify(answer);
+  for (const output of [` \n${echo}\n${result}\t`, `\`\`\`JSON\n${echo}\n\`\`\`\n${result}`, `${echo}\n\`\`\`\n${result}\n\`\`\``, `\`\`\`json\n${echo}\n\`\`\`\n\n\`\`\`json\n${result}\n\`\`\``]) {
+    f.state.job.text = output; assert.deepEqual(await f.runtime.generate(input), answer);
+  }
+  assert.deepEqual(input.schema, schema);
+});
+
+test('schema echo parsing rejects damaged, ambiguous, nested or prose-bearing records without extraction or repair', async t => {
+  const f = fixture(t), input = await f.input(), echo = JSON.stringify(schema), answer = '{"plan":"valid"}';
+  const wrongSchema = JSON.stringify({ ...schema, required: [] });
+  for (const rejectedOutput of [
+    `${answer}\n${answer}`, `${echo}\n${answer}\n${answer}`, `${echo}\n${echo}`, `${wrongSchema}\n${answer}`,
+    `${answer}\n${echo}`, `SCHEMA\n${echo}\nANSWER\n${answer}`, `${echo}\nExplanation:\n${answer}`, `${echo}\n${answer}\nDone.`,
+    JSON.stringify({ schema, answer: { plan: 'valid' } }), `[${echo},${answer}]`, `${echo}\n{"wrapper":${answer}}`,
+    `${echo}\n{""plan":"valid"}`, `${echo}\n{"plan":"unfinished`, `${echo}\n{"plan":"valid",}`, `${echo}\n{"plan": ["bad"}}`,
+    `\`\`\`json\n${echo}\n\`\`\`\n\`\`\`json\n${answer}`, `\`\`\`json\n${echo}\n\`\`\`\n\`\`\`json\n${answer}\nextra\n\`\`\``,
+  ]) {
+    f.state.job.text = rejectedOutput;
+    await assert.rejects(f.runtime.generate(input), error => {
+      assert.equal(error.code, 'invalid-ai-output'); assert.equal(error.statusCode, 422);
+      if (error.rejectedOutput !== undefined) assert.equal(error.rejectedOutput, rejectedOutput);
+      return true;
+    });
+  }
+  assert.equal(f.state.cancels.length, 0);
+});
+
+test('invalid native JSON preserves the complete rejected response and genuine parse detail without correcting it', async t => {
+  const f = fixture(t), input = await f.input({
+    schema: { type: 'object', properties: { title: { type: 'string' }, objective: { type: 'string' }, script: { type: 'string' }, ending: { type: 'string' } },
+      required: ['title', 'objective', 'script', 'ending'], additionalProperties: false },
+  });
+  const nativeContent = '{"title":"The Inheritance",""objective":"Retrieve the envelope.","script":"그는 캐비닛을 열고 봉투를 꺼낸다.","ending":"He holds the envelope."}';
+  const nativeResponse = `  \n\`\`\`json\n${nativeContent}\n\`\`\`\n `;
+  let actualSyntax; try { JSON.parse(nativeContent); } catch (error) { actualSyntax = error.message.replace(/[\r\n\t]+/g, ' ').slice(0, 300); }
+  f.state.job.text = nativeResponse;
+  await assert.rejects(f.runtime.generate(input), error => {
+    assert.equal(error.code, 'invalid-ai-output'); assert.equal(error.statusCode, 422);
+    assert.equal(error.syntaxDetail, actualSyntax); assert.ok(error.message.includes(actualSyntax));
+    assert.equal(error.rejectedOutput, nativeResponse); assert.match(error.message, /Return one complete, valid JSON object/);
+    return true;
+  });
+  assert.equal(f.state.submits.length, 1); assert.equal(f.state.cancels.length, 0);
+  f.state.job.text = JSON.stringify({ title: 'The Inheritance', objective: 'Retrieve the envelope.', script: '그는 캐비닛을 열고 봉투를 꺼낸다.', ending: 'He holds the envelope.' });
+  assert.deepEqual(await f.runtime.generate(input), JSON.parse(f.state.job.text));
+});
+
+test('truncated and maximum-size malformed responses remain failures with bounded unmodified diagnostics', async t => {
+  const f = fixture(t), input = await f.input();
+  for (const rejectedOutput of ['{"plan":"unfinished', '{"plan":"a",}', '{"plan":"one"}{"plan":"two"}', 'x'.repeat(131072)]) {
+    f.state.job.text = rejectedOutput;
+    await assert.rejects(f.runtime.generate(input), error => {
+      assert.equal(error.code, 'invalid-ai-output'); assert.equal(error.rejectedOutput, rejectedOutput);
+      assert.ok(error.syntaxDetail.length > 0 && error.syntaxDetail.length <= 300); assert.ok(!/[\r\n\t]/.test(error.syntaxDetail));
+      return true;
+    });
+  }
+  f.state.job.text = 'x'.repeat(131073);
+  await assert.rejects(f.runtime.generate(input), error => {
+    assert.equal(error.code, 'invalid-ai-output'); assert.equal(error.rejectedOutput, undefined); assert.equal(error.syntaxDetail, undefined);
+    return true;
+  });
+  assert.equal(f.state.cancels.length, 0);
 });
 
 test('pre-cancelled generation and cancellation during upload never submit or cancel unrelated jobs', async t => {

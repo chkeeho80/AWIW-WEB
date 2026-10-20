@@ -95,7 +95,7 @@ test('Corrupt or non-Radio archives reject unsafe paths and cannot fall back to 
 
 test('Normal Music archive and native fallback stay unchanged and Radio is not misclassified as Music', () => {
   const music = compileMusicWorkflow({ settings: musicFixtureSettings(), schemas: musicFixtureSchemas() });
-  assert.deepEqual(musicSettingsFromGraph(music.prompt, music.graph), music.settings);
+  assert.deepEqual(musicSettingsFromGraph(music.prompt, music.graph), { recipeId: 'yue2', ...music.settings });
   assert.equal(radioSettingsFromGraph(music.prompt, music.graph), null); assert.equal(radioSettingsFromGraph(music.prompt), null);
   assert.equal(musicSettingsFromGraph(music.prompt).lyrics, music.settings.lyrics);
   const mixed = { ...music.prompt, radio_node: Object.values(compiled().prompt).find(node => node.class_type === 'AWIWRadioSpeech') };

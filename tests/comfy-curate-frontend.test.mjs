@@ -459,17 +459,45 @@ test('Curate ignores a late collection response after selecting another source a
     if (path === '/query') return result('A image');
     if (path === '/selection') return {};
     if (path === '/collections/21/query') return late.promise;
-    if (path === '/collections/22/query') return collectionPage(60, 1, null);
+    if (path === '/collections/22/query') return { ...collectionPage(60, 1, null), collection: { ...collections[1], previewUrl: '/collection-cover/22', previewStatus: 'available' } };
     if (path === '/resources') return { items: [], references: [] };
     throw new Error(path);
   });
   const ui = createCivitaiCurate(), host = new Host(); t.after(() => ui.unmount()); ui.mount(host); await settle();
   host.click('curate', 'select-collection', '21'); await settle(); host.click('curate', 'select-collection', '22'); await settle();
-  late.resolve(collectionPage(0, 1, null)); await settle();
+  late.resolve({ ...collectionPage(0, 1, null), collection: { ...collections[0], previewUrl: '/collection-cover/21', previewStatus: 'available' } }); await settle();
   assert.match(ui.render(), /Collection image 60/); assert.doesNotMatch(ui.render(), /Collection image 0/);
+  assert.match(ui.render(), /src="\/collection-cover\/22"/); assert.doesNotMatch(ui.render(), /src="\/collection-cover\/21"/);
   assert.equal(browser.calls.find(call => call.path === '/collections/21/query').signal.aborted, true);
   host.click('curate', 'image', '160'); await settle();
   assert.match(ui.render(), /Back to collection/); assert.match(ui.render(), /id="curate-library"/); assert.match(ui.render(), /collection prompt/);
+});
+
+test('Curate updates registered thumbnails from cached and fresh collection pages and keeps them while switching sources', async t => {
+  const late = deferred();
+  const projected = previewUrl => ({ ...collections[0], previewUrl, previewStatus: 'available' });
+  const browser = mockBrowser(t, async ({ path }) => {
+    if (path === '/feeds') return { items: feeds, selectedId: 'feed-a' };
+    if (path === '/catalog') return catalog;
+    if (path === '/collections') return { items: [{ ...collections[0], previewUrl: null, previewStatus: 'unavailable' }, collections[1]] };
+    if (path === '/selection') return {};
+    if (path === '/feeds/feed-a/cache') return { result: null };
+    if (path === '/query') return result('A image');
+    if (path === '/collections/21/cache') return { result: { ...collectionPage(0, 1, null), collection: projected('/collection-cover/cached') } };
+    if (path === '/collections/21/query') return late.promise;
+    throw new Error(path);
+  });
+  const ui = createCivitaiCurate(), host = new Host(); t.after(() => ui.unmount()); ui.mount(host); await settle();
+  assert.doesNotMatch(ui.render(), /src="\/collection-cover\//);
+  host.click('curate', 'select-collection', '21'); await settle();
+  assert.match(ui.render(), /data-value="21"[^>]*><img src="\/collection-cover\/cached"/);
+  late.resolve({ ...collectionPage(1, 1, null), collection: projected('/collection-cover/fresh') }); await settle();
+  assert.match(ui.render(), /data-value="21"[^>]*><img src="\/collection-cover\/fresh"/);
+  assert.doesNotMatch(ui.render(), /src="\/collection-cover\/cached"/);
+  host.click('curate', 'select-feed', 'feed-a'); await settle();
+  host.click('curate', 'select-collection', '21'); await settle();
+  assert.match(ui.render(), /data-value="21"[^>]*><img src="\/collection-cover\/fresh"/);
+  assert.equal(browser.calls.filter(call => call.path === '/collections/21/query').length, 1, 'Returning to a loaded collection keeps its authoritative thumbnail without another request.');
 });
 
 test('Curate uses common content ratings for collections and clears old snapshots immediately', async t => {
@@ -479,14 +507,15 @@ test('Curate uses common content ratings for collections and clears old snapshot
     if (path === '/catalog') return catalog;
     if (path === '/collections') return { items: collections };
     if (path.endsWith('/cache')) return { result: null };
-    if (path === '/collections/21/query') { assert.equal(body.mature, undefined); return mask === 1 ? collectionPage(0, 1, 'old-cursor') : pending.promise; }
+    if (path === '/collections/21/query') { assert.equal(body.mature, undefined); return mask === 1 ? { ...collectionPage(0, 1, 'old-cursor'), collection: { ...collections[0], previewUrl: '/collection-cover/old-ratings', previewStatus: 'available' } } : pending.promise; }
     throw new Error(path);
   });
   const ui = createCivitaiCurate(), host = new Host(); t.after(() => ui.unmount()); ui.mount(host); await settle();
-  host.click('curate', 'select-collection', '21'); await settle(); assert.match(host.innerHTML, /Collection image 0/);
+  host.click('curate', 'select-collection', '21'); await settle(); assert.match(host.innerHTML, /Collection image 0/); assert.match(host.innerHTML, /src="\/collection-cover\/old-ratings"/);
   mask = 31; const updated = ui.setContentRatings({ configured: true, levels: ['PG', 'X'], mask, revision: 2 });
-  assert.doesNotMatch(host.innerHTML, /Collection image 0|data-curate="more"|Include mature images|data-curate-collection-mature/);
-  pending.resolve(collectionPage(80, 1, null)); await updated; await settle(); assert.match(host.innerHTML, /Collection image 80/);
+  assert.doesNotMatch(host.innerHTML, /Collection image 0|data-curate="more"|Include mature images|data-curate-collection-mature|src="\/collection-cover\/old-ratings"/);
+  pending.resolve({ ...collectionPage(80, 1, null), collection: { ...collections[0], previewUrl: '/collection-cover/new-ratings', previewStatus: 'available' } }); await updated; await settle(); assert.match(host.innerHTML, /Collection image 80/);
+  assert.match(host.innerHTML, /src="\/collection-cover\/new-ratings"/); assert.doesNotMatch(host.innerHTML, /src="\/collection-cover\/old-ratings"/);
   assert.equal(browser.calls.filter(call => call.path === '/collections/21/query').length, 2);
   assert.ok(browser.calls.every(call => !call.path.includes('?mature=')));
 });

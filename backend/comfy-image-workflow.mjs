@@ -1,6 +1,7 @@
 import { buildRecipe, listRecipes, validateRecipeInputs } from '../resources/awiw-comfy-nodes/web/WorkflowTemplates/workflow_recipes.js';
-import { patchWirelessInputs } from '../resources/awiw-comfy-nodes/web/_awiw_core/wireless_autolink.js';
+import { patchWirelessInputs, WIRELESS_SELECTION_PROPERTY } from '../resources/awiw-comfy-nodes/web/_awiw_core/wireless_autolink.js';
 import { validatePrompt } from './comfy-workflows.mjs';
+import { withComposerHint } from './comfy-composer-hints.mjs';
 
 const PREFIX = 'Anythingwhatiwant_';
 const scalarTypes = new Set(['STRING', 'INT', 'FLOAT', 'BOOLEAN', 'COMBO']);
@@ -48,6 +49,32 @@ function schemaChoices(schemas, type, name) {
   return Array.isArray(values) ? [...new Set(values.filter(value => typeof value === 'string' && value && !value.startsWith('__')))] : [];
 }
 
+// Only generation slots belong to this purpose gate. Native checkpoint/UNET
+// menus also supply selection, controls and upscaling and must stay intact.
+export function filterImageModelInputs({ schemas, snapshot }, allowed = {}) {
+  let nextSchemas = schemas, nextSnapshot = snapshot;
+  for (const [role, field] of [['checkpoints', 'checkpoint_name'], ['diffusion_models', 'diffusion_name']]) {
+    if (!Array.isArray(allowed[role])) continue;
+    const names = new Set(allowed[role]);
+    if (Array.isArray(snapshot?.assets?.[role])) {
+      nextSnapshot = { ...nextSnapshot, assets: { ...nextSnapshot.assets, [role]: snapshot.assets[role].filter(name => names.has(name)) } };
+    }
+    const schema = nextSchemas?.[`${PREFIX}ModelStudio`];
+    if (!schema) continue;
+    const updated = structuredClone(schema);
+    for (const group of ['required', 'optional']) {
+      const spec = updated.input?.[group]?.[field];
+      const values = choicesOf(spec);
+      if (!Array.isArray(values)) continue;
+      const filtered = values.filter(name => names.has(name));
+      if (Array.isArray(spec[0])) spec[0] = filtered;
+      else spec[1].options = filtered;
+    }
+    nextSchemas = { ...nextSchemas, [`${PREFIX}ModelStudio`]: updated };
+  }
+  return { schemas: nextSchemas, snapshot: nextSnapshot };
+}
+
 export function imageWorkflowSnapshot(snapshot, schemas) {
   return { ...snapshot, workflowOptions: {
     loras: schemaChoices(schemas, 'LoRAStudio', 'lora_name'),
@@ -79,15 +106,30 @@ function processingAvailability(schemas, tileSize) {
   const vaeModes = Object.fromEntries([['auto', ['VAEEncode', 'VAEDecode']], ['manual', ['VAEEncodeTiled', 'VAEDecodeTiled']]]
     .map(([mode, dependencies]) => {
       const available = coreReady && dependencies.every(type => schemas[type]?.input);
-      return [mode, { available, reason: available ? '' : coreReady
+      return [mode, { available,
+        reasonCode: available ? '' : coreReady ? mode === 'auto' ? 'imageVaeAuto' : 'imageVaeManual' : 'imageUpscale',
+        reasonValues: coreReady ? { nodes: dependencies.filter(type => !schemas[type]?.input) } : {},
+        reason: available ? '' : coreReady
         ? `Update ComfyUI to provide ${dependencies.filter(type => !schemas[type]?.input).join(', ')} for ${mode === 'auto' ? 'automatic' : 'manual tiled'} VAE processing.`
         : 'Install the native ComfyUI SeedVR2 nodes, model and VAE to use Upscale Studio.' }];
     }));
   const selectedMode = vaeModes[selectedTileSize === 0 ? 'auto' : 'manual'];
   return {
-    refiner: { available: refinerReady, reason: refinerReady ? '' : 'Install or update the AWIW Image Refiner nodes.' },
+    refiner: { available: refinerReady, reason: refinerReady ? '' : 'Install or update the AWIW Image Refiner nodes.', reasonCode: refinerReady ? '' : 'imageRefiner', reasonValues: {} },
     upscale: { ...selectedMode, backend: selectedMode.available ? 'core' : '', vaeModes },
   };
+}
+
+function imageRecipeHint(recipe) {
+  if (!recipe.reason) return { reasonTextCode: '', reasonValues: {} };
+  if (recipe.modelSelection) return { reasonTextCode: 'imageCheckpoint', reasonValues: {} };
+  if (recipe.id === 'krea2-turbo') {
+    const fields = (recipe.components || []).filter(item => item.status === (recipe.reasonCode === 'ambiguous_files' ? 'ambiguous' : 'missing'))
+      .map(item => ({ model: 'primary', clip: 'encoder', clip2: 'encoder2', vae: 'vae' })[item.kind] || item.label);
+    return { reasonTextCode: { catalog_unavailable: 'imageKreaCatalog', missing_files: 'imageKreaMissing', ambiguous_files: 'imageDuplicate', incompatible_profile: 'imageKreaProfile' }[recipe.reasonCode] || '', reasonValues: { fields } };
+  }
+  if (recipe.id === 'qwen-image-2.1') return { reasonTextCode: recipe.reasonCode === 'unsupported_runtime' ? 'imageQwenRuntime' : 'imageQwenFiles', reasonValues: {} };
+  return { reasonTextCode: recipe.reasonCode === 'unsupported_runtime' ? 'imageModelRuntime' : 'imageModelBundle', reasonValues: { model: recipe.name } };
 }
 
 export function listImageRecipes(snapshot, schemas = {}) {
@@ -102,6 +144,12 @@ export function listImageRecipes(snapshot, schemas = {}) {
       missingNodes, manualReady: recipe.manualReady && !missingNodes.length,
       available: modelReady && !missingNodes.length,
       reasonCode: missingNodes.length ? 'missing_nodes' : unsupportedLoader ? 'unsupported_runtime' : recipe.reasonCode,
+      // Keep the existing machine-readable failure codes. The more specific
+      // presentation code is additive so native/API consumers remain compatible.
+      ...(missingNodes.length ? { reasonTextCode: missingNodes.some(type => !type.startsWith(PREFIX)) ? 'imageNativeNodes' : 'imageAwiwNodes',
+        reasonValues: { nodes: missingNodes.filter(type => !type.startsWith(PREFIX)) } }
+        : unsupportedLoader ? { reasonTextCode: 'imageLoader', reasonValues: {} } : imageRecipeHint(recipe)),
+      setupReasonTextCode: recipe.setupReason ? 'imageManualBundle' : '', setupReasonValues: {},
       reason: missingNodes.length ? missingNodes.some(type => !type.startsWith(PREFIX))
         ? `Update ComfyUI to provide the required ${missingNodes.filter(type => !type.startsWith(PREFIX)).join(', ')} node.`
         : 'Install or update the AWIW nodes in this ComfyUI environment.' : unsupportedLoader
@@ -157,13 +205,8 @@ function checkValue(type, name, spec, value) {
   }
 }
 
-function materializeLinks(graph, prompt, schemas) {
+function validateExecutionGraph(graph, prompt, schemas) {
   const nodes = new Map(graph.nodes.map(node => [String(node.id), node]));
-  graph.links = [];
-  for (const node of graph.nodes) {
-    for (const input of node.inputs ?? []) input.link = null;
-    for (const output of node.outputs ?? []) output.links = [];
-  }
   for (const [id, entry] of Object.entries(prompt)) {
     const target = nodes.get(id), schema = schemas[entry.class_type], definitions = definitionsOf(schema);
     for (const name of Object.keys(schema.input.required ?? {})) {
@@ -176,14 +219,10 @@ function materializeLinks(graph, prompt, schemas) {
       const [sourceId, sourceSlot] = value, source = nodes.get(sourceId), output = source?.outputs?.[sourceSlot];
       const inputSlot = target.inputs.findIndex(input => input.name === name), input = target.inputs[inputSlot];
       if (!output || !input || input.type !== output.type) throw fail('incompatible_node', `${entry.class_type}: ${name} has an incompatible connection.`);
-      const linkId = graph.links.length + 1;
-      input.link = linkId;
-      output.links.push(linkId);
-      graph.links.push([linkId, source.id, sourceSlot, target.id, inputSlot, output.type]);
     }
   }
-  graph.last_link_id = graph.links.length;
-  // Executable links and editable graph must describe the same DAG.
+  // All executable edges, including invisible wireless inputs, participate in
+  // cycle/type/order checks. Keep the recipe's actual UI wires unchanged.
   const visiting = new Set(), visited = new Set();
   function visit(id) {
     if (visiting.has(id)) throw fail('invalid_graph', 'The generated workflow contains a cycle.');
@@ -196,16 +235,31 @@ function materializeLinks(graph, prompt, schemas) {
   for (const id of Object.keys(prompt)) visit(id);
 }
 
+function rememberWirelessSources(graph, patched) {
+  const nodes = new Map(graph.nodes.map(node => [String(node.id), node]));
+  for (const link of patched.links) {
+    const source = nodes.get(link.source), target = nodes.get(link.target);
+    if (!source?.type.startsWith(PREFIX) || !target?.type.startsWith(PREFIX)) continue;
+    const input = target.inputs.find(input => input.name === link.input);
+    if (!input || input.link != null) continue;
+    target.properties[WIRELESS_SELECTION_PROPERTY] ??= {};
+    target.properties[WIRELESS_SELECTION_PROPERTY][link.input] = {
+      source_id: String(source.id), source_locator: String(source.id), source_type: source.type,
+      source_output_index: link.output, source_output_name: source.outputs[link.output].name,
+    };
+  }
+}
+
 /** Compile an immutable executable recipe without a browser or active canvas. */
 export function compileImageWorkflow({ settings, schemas, snapshot } = {}) {
   if (!plain(settings) || Object.keys(settings).some(key => !settingKeys.has(key))) throw fail('invalid_settings', 'Use the supported Image generation settings.');
-  if (!plain(schemas)) throw fail('catalog_unavailable', 'Refresh the connected ComfyUI node catalog.');
+  if (!plain(schemas)) throw withComposerHint(fail('catalog_unavailable', 'Refresh the connected ComfyUI node catalog.'), { reasonCode: 'refreshCatalog' });
   const source = imageWorkflowSnapshot(snapshot, schemas);
   const recipe = listImageRecipes(source, schemas).find(recipe => recipe.id === settings.recipeId);
   if (!recipe) throw fail('unknown_recipe', 'Choose an available Image recipe.');
-  if (!recipe.available) throw fail(recipe.reasonCode || 'recipe_unavailable', recipe.reason);
+  if (!recipe.available) throw withComposerHint(fail(recipe.reasonCode || 'recipe_unavailable', recipe.reason), recipe);
   if (recipe.setupRequired && Object.entries(recipe.modelFields).some(([key, field]) => !settings[key] || !field.choices.includes(settings[key]))) {
-    throw fail(recipe.reasonCode || 'invalid_model', recipe.setupReason);
+    throw withComposerHint(fail(recipe.reasonCode || 'invalid_model', recipe.setupReason), recipe, 'setupReason');
   }
   try { validateRecipeInputs(settings); }
   catch (error) { error.statusCode ??= 400; throw error; }
@@ -218,7 +272,7 @@ export function compileImageWorkflow({ settings, schemas, snapshot } = {}) {
   catch (error) { error.statusCode ??= 400; throw error; }
   const processing = processingAvailability(schemas, selectedUpscale?.tileSize);
   for (const [flag, name] of [['includeRefiner', 'refiner'], ['includeUpscale', 'upscale']]) {
-    if (settings[flag] === true && !processing[name].available) throw fail('processing_unavailable', processing[name].reason);
+    if (settings[flag] === true && !processing[name].available) throw withComposerHint(fail('processing_unavailable', processing[name].reason), processing[name]);
   }
   const prepared = {
     recipeId: settings.recipeId, prompt: '', negativePrompt: '', width: recipe.defaults.width, height: recipe.defaults.height,
@@ -243,9 +297,10 @@ export function compileImageWorkflow({ settings, schemas, snapshot } = {}) {
       const node = graph.nodes.find(node => node.id === target);
       prompt[String(target)].inputs[node.inputs[inputIndex].name] = [String(source), slot];
     }
-    patchWirelessInputs({ output: prompt, workflow: graph });
+    const patched = patchWirelessInputs({ output: prompt, workflow: graph });
     validatePrompt(prompt);
-    materializeLinks(graph, prompt, schemas);
+    validateExecutionGraph(graph, prompt, schemas);
+    rememberWirelessSources(graph, patched);
     const normalized = { ...prepared, modelName: built.settings.modelName, clipName1: built.settings.clipName1,
       clipName2: built.settings.clipName2, vaeName: built.settings.vaeName, output: built.settings.output,
       refiner: built.settings.refiner ?? undefined,

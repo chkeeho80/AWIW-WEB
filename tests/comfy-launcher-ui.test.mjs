@@ -23,6 +23,69 @@ function fixture(t){setLocale('en');const f={host:new Host(),env:{id:'env'},call
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return{promise,resolve,reject};};
 const logSnapshot=(runId,text,state='stopped')=>({runtime:{state,owned:state!=='stopped'},history:['run-a','run-b'].map(id=>({id,startedAt:'2026-09-24T00:00:00Z',state:'stopped'})),logs:{runId,path:'C:/awiw/'+runId+'.log',entries:[{seq:1,at:'2026-09-24T00:00:00Z',stream:'stdout',text}]}});
 
+function managedSage(f, status='unverified') {
+ const capabilities=f.options.capabilities;
+ capabilities.dependencyCheck='sage-managed-receipt';capabilities.flags.push('--use-sage-attention');
+ Object.assign(capabilities.attention.find(item=>item.id==='sage'),{available:status==='ready',flagSupported:true,dependencyReady:status==='ready'});
+ capabilities.accelerators={sage:{status,version:status==='ready'?'2.2.0+cu130torch2.11':null,validation:status==='ready'?{scope:'gpu-kernel-and-sdpa-reference',cases:8,generationValidated:false}:null}};
+ f.ui.unmount();f.ui.mount(f.host);
+}
+
+test('built-in Sage distinguishes package/GPU setup from an unsupported CLI option in English and Korean',async t=>{
+ const f=fixture(t);managedSage(f);await settle();
+ let html=f.ui.render(),option=html.match(/<option value="sage"[^>]*>[\s\S]*?<\/option>/)?.[0];
+ assert.match(option,/disabled/);assert.match(option,/SageAttention 2 · Installation \/ GPU check required/);
+ assert.doesNotMatch(option,/Not declared/);assert.match(html,/data-cl-sage-status>SageAttention 2 needs installation and GPU verification/);
+ assert.match(html,/SageAttention is checked against its installed packages and GPU verification/);
+ setLocale('ko');html=f.ui.render();option=html.match(/<option value="sage"[^>]*>[\s\S]*?<\/option>/)?.[0];
+ assert.match(option,/설치 \/ GPU 확인 필요/);assert.doesNotMatch(option,/이 설치 버전에서 지원되지 않음/);
+ assert.match(html,/이 내장 환경에서 SageAttention 2 설치와 GPU 동작 확인이 필요해요/);
+});
+
+test('verified Sage shows its actual version and GPU check without claiming a model generation test',async t=>{
+ const f=fixture(t);managedSage(f,'ready');await settle();
+ let html=f.ui.render(),option=html.match(/<option value="sage"[^>]*>[\s\S]*?<\/option>/)?.[0];
+ assert.doesNotMatch(option,/disabled|check required/);assert.match(html,/SageAttention 2\.2\.0\+cu130torch2\.11 · GPU kernel check passed/);
+ setLocale('ko');html=f.ui.render();assert.match(html,/SageAttention 2\.2\.0\+cu130torch2\.11 · GPU 커널 검증 완료/);
+ assert.doesNotMatch(html.match(/data-cl-sage-status>([^<]*)<\/p>/)?.[1]||'',/generation.*passed|생성.*검증 완료/);
+});
+
+test('Sage setup progress and failure remain distinct while explaining that standard attention can run',async t=>{
+ for(const [status,english,korean] of [
+  ['running',/being installed and checked on your GPU/,/설치하고 GPU 동작을 확인하고 있어요/],
+  ['failed',/installation or GPU verification did not pass/,/설치 또는 GPU 검증이 완료되지 않았어요/],
+  ['unsupported',/unavailable for this runtime or GPU/,/이 실행 환경 또는 GPU에서는/],
+ ])await t.test(status,async t=>{
+  const f=fixture(t);managedSage(f,status);await settle();assert.match(f.ui.render(),english);assert.match(f.ui.render(),status==='running'?/Standard attention will be available when setup finishes/:/standard attention remains available/i);
+  setLocale('ko');assert.match(f.ui.render(),korean);assert.match(f.ui.render(),status==='running'?/설치가 끝나면 기본 어텐션으로 실행할 수 있어요/:/기본 어텐션으로 실행할 수 있어요/);
+ });
+});
+
+test('external Sage missing flags retain the existing unsupported-option description',async t=>{
+ const f=fixture(t);await settle();
+ assert.match(f.ui.render(),/<option value="sage"[^>]*disabled>Sage Attention · Not declared by this installation<\/option>/);
+ assert.doesNotMatch(f.ui.render(),/data-cl-sage-status|Installation \/ GPU check required/);
+});
+
+test('a late Sage capability read cannot affect a remounted or newly selected environment',async t=>{
+ const f=fixture(t);managedSage(f);await settle();const stale=deferred();
+ f.handler=path=>path==='/environments/env/launch-options'?stale.promise:undefined;
+ const pending=f.ui.refresh();await settle();f.ui.unmount();f.env={id:'other'};f.options=options();f.ui.mount(f.host);await settle();
+ const before=f.ui.render();const old=structuredClone(options());old.capabilities={...old.capabilities,dependencyCheck:'sage-managed-receipt',accelerators:{sage:{status:'ready',version:'STALE_SAGE_VERSION'}},attention:[{id:'automatic',available:true},{id:'sage',available:true,flagSupported:true,dependencyReady:true}]};
+ stale.resolve(old);await pending;await settle();assert.equal(f.ui.render(),before);assert.doesNotMatch(f.ui.render(),/STALE_SAGE_VERSION|GPU kernel check passed/);
+ assert.equal(f.calls.filter(call=>call.path==='/environments/other/launch-options').length,1);
+});
+
+test('manual capability refresh joining a poll still rereads options without discarding draft fields',async t=>{
+ const f=fixture(t);await settle();const old=deferred();let held=false;
+ f.host.input('presetName','My unsaved preset');f.host.input('advancedArguments','--reserve-vram 2');
+ f.handler=path=>{if(path.endsWith('/runtime')&&!held){held=true;return old.promise;}};
+ const before=f.calls.filter(call=>call.path.endsWith('/launch-options')).length,pending=f.ui.refresh();await settle();f.host.click('refresh');await settle();
+ old.resolve(snapshot());await pending;await settle();
+ assert.equal(f.calls.filter(call=>call.path.endsWith('/launch-options')).length,before+1);
+ assert.match(f.ui.render(),/value="My unsaved preset"/);assert.match(f.ui.render(),/value="--reserve-vram 2"/);
+});
+
 test('launcher preset save confirms only after persistence and keeps rejected changes editable',async t=>{
  const f=fixture(t);await settle();f.host.input('presetName','Kept preset');f.host.change({clField:'memory'},'cpu');
  const pending=deferred();f.handler=path=>path.endsWith('/launch-options/presets')?pending.promise:undefined;

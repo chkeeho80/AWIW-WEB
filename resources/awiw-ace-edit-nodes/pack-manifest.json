@@ -1,0 +1,91 @@
+{
+  "profile": "ryan-52daf666-official-splice-ca1e85fe-v1",
+  "version": 1,
+  "files": [
+    {
+      "path": "__init__.py",
+      "bytes": 666,
+      "sha256": "fdd7590caf3651740aff7806112266716e18797afabcd70f403ffd03f5df2705"
+    },
+    {
+      "path": "bridge.py",
+      "bytes": 10984,
+      "sha256": "6f31bb21faff2169bee265a98916da46c669270b92e2afc16ab29bb287462013"
+    },
+    {
+      "path": "data/silence_latent.pt",
+      "bytes": 3841215,
+      "sha256": "a778e9dd942f5e8b2c09c55370782d318834432b03dabbcdf70e6ed49ad6358b"
+    },
+    {
+      "path": "provenance.json",
+      "bytes": 5151,
+      "sha256": "ac6b2c1e771f6e024d26f80f2e67ab509d09b5bce690dbc3318e2ad9486d09f4"
+    },
+    {
+      "path": "README.md",
+      "bytes": 3887,
+      "sha256": "a9717f13042f15bfb9db41c80a32e2d19fb765515b373b2a3ea503de1368a683"
+    },
+    {
+      "path": "requirements.txt",
+      "bytes": 102,
+      "sha256": "418178d538200f99a8e676371236dc35d55f89c2dfe6596ce16b34939a8c0ce0"
+    },
+    {
+      "path": "vendor/__init__.py",
+      "bytes": 68,
+      "sha256": "e02323dc1faddd2043b517844a12272129a987ecf54d686ff54861b31b34247e"
+    },
+    {
+      "path": "vendor/official/__init__.py",
+      "bytes": 76,
+      "sha256": "bb419cb93a3c6c50126a654ab7f15cdb8124e3a71320dcba8c8ff9cd8d894818"
+    },
+    {
+      "path": "vendor/official/LICENSE",
+      "bytes": 1064,
+      "sha256": "05a6bce42a62636d2cfb24139cc008b6b899754e244175814bb5dd2f4a485357"
+    },
+    {
+      "path": "vendor/official/repaint_waveform_splice.py",
+      "bytes": 3898,
+      "sha256": "b6143c4ae796f77d1b43a9c9e3ceb6c49ede73c5d474be9e4b78c9122a21141a"
+    },
+    {
+      "path": "vendor/ryan/__init__.py",
+      "bytes": 857,
+      "sha256": "0399231a75cc01974fee3100493d245ed1dbacdffa3fe7ee7882ad58eb6574e4"
+    },
+    {
+      "path": "vendor/ryan/ace_step_guiders_common.py",
+      "bytes": 8128,
+      "sha256": "0a2e6ff4f5fd72bad32a4b113e53a9359bab236abc1be66deb8095d93c63512c"
+    },
+    {
+      "path": "vendor/ryan/ace_step_guiders_v15.py",
+      "bytes": 22324,
+      "sha256": "e80ccd32b867a944d61c71377bd12288c2a3faab98526c276c948a35c1cbb7e0"
+    },
+    {
+      "path": "vendor/ryan/ace_step_utils.py",
+      "bytes": 23353,
+      "sha256": "fd0f69e86dddebb0c6bd39d70d98b6f8430d0664ffe1c2794e5949f93d809182"
+    },
+    {
+      "path": "vendor/ryan/LICENSE",
+      "bytes": 1072,
+      "sha256": "b903543cc6565d17e588d530a023d4009ffd0526aa801176f06574eed6842a07"
+    },
+    {
+      "path": "vendor/ryan/patches.py",
+      "bytes": 20413,
+      "sha256": "ac6e1342609a79f6e3105d420cd9cf1395696b7970e31b4f415a39f7510d7781"
+    },
+    {
+      "path": "vendor/ryan/UPSTREAM-README.md",
+      "bytes": 10206,
+      "sha256": "23835940dd0d3451dfb7e32cc9c19c03b256f28c4155b43e59c2d3ffe7cf4631"
+    }
+  ]
+}

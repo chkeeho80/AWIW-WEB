@@ -45,7 +45,7 @@ async function fixture(t) {
     assert.equal(url.hostname, 'civitai.com'); assert.equal(request.headers.Authorization, undefined);
     if (state.providerFailure) return Response.json({ error: secret }, { status: 503 });
     if (url.pathname === '/api/trpc/changelog.getInfinite') return Response.json({ result: { data: { json: { items: [change(1), change(2), change(3)] } } } });
-    if (url.pathname === '/api/v1/articles') return Response.json({ items: [article()], metadata: {} });
+    if (url.pathname === '/api/v1/articles') return Response.json({ items: url.searchParams.get('username')==='CivitaiOfficial'?[]:[article()], metadata: {} });
     if (url.pathname === '/api/v1/articles/17') return state.articleContent === null ? Response.json({ error: secret }, { status: 503 }) : Response.json(article(state.articleContent));
     throw Error('Unexpected media or provider request ' + secret);
   };

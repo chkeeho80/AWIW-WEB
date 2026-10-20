@@ -53,7 +53,9 @@ async function fixture(t, { generate = () => plans(), textEncoderRuntime } = {})
   });
   app = await createApp({ dataDir, promptAiOptions: { runtime },
     civitaiOptions: { fetchImpl: async url => { external.push(String(url)); throw new Error('No external requests allowed.'); } },
-    serviceFactories: { videoIdeas: options => createVideoIdeasService({ ...options, ...(textEncoderRuntime ? { textEncoderRuntime } : {}),
+    serviceFactories: { videoIdeas: options => createVideoIdeasService({ ...options, ...(textEncoderRuntime ? { textEncoderRuntime,
+      validateExecutionBinding: async environmentId => ({ adapterId: 'comfy', environmentId, identity: 'mock-native-' + environmentId }),
+    } : {}),
       readSourceImage: async (...args) => { sourceReads.push(args); return options.readSourceImage(...args); },
     }) },
   });
@@ -370,4 +372,26 @@ test('Image planning delegates verified source reads to Comfy and rejects a sour
   assert.equal(JSON.parse(f.calls[0].messages[1].content.find(part => part.type === 'text').text).includeAudio, true);
   assert.match(attachedImage.image_url.url, /^data:image\/jpeg;base64,/);
   assert.deepEqual(f.app.comfy.activityJobs(), [], 'Image analysis does not queue native video work');
+});
+
+test('Ref2VA HTTP ideas and revisions retain ordered owned sources and attach every actual image to vision',async t=>{
+  const f=await fixture(t,{generate:args=>({candidates:plans().candidates.filter(candidate=>args.schema.properties.candidates.items.properties.approachId.enum.includes(({action:'plan1',camera:'plan2',atmosphere:'plan3'})[candidate.approachId]))})});
+  const {item:environment}=await f.app.comfy.environments.save({name:'Reference owner',url:'http://127.0.0.1:8193/'});
+  const refs=[];
+  for(const [index,color] of ['#cc1100','#0011cc'].entries()){
+    const image=await sharp({create:{width:8,height:8,channels:3,background:color}}).png().toBuffer();
+    const saved=await f.request('/api/comfy/environments/'+environment.id+'/video/sources',{method:'POST',body:{dataUrl:'data:image/png;base64,'+image.toString('base64'),name:'Reference '+(index+1)+'.png'}});
+    assert.equal(saved.status,201);refs.push(saved.data.id);
+  }
+  const body={...input,environmentId:environment.id,recipeId:'minimax-h3-ref2va',mode:'reference',sourceId:'',referenceSourceIds:refs,idea:'',prompt:''};
+  const response=await f.request(prefix+'/runs',{method:'POST',body});assert.equal(response.status,202);
+  const run=await f.finished(response.data.run.id);assert.equal(run.status,'complete');assert.deepEqual(run.input.referenceSourceIds,refs);
+  assert.equal(f.calls[0].modelId,'vision');assert.equal(f.calls[0].messages.filter(message=>Array.isArray(message.content)).length,2);
+  assert.deepEqual(f.sourceReads,refs.map(id=>[environment.id,id]));
+  const revision=reviseBody(run,undefined,{referenceSourceIds:[...refs]});
+  assert.equal((await f.request(prefix+'/revisions',{method:'POST',body:{...revision,referenceSourceIds:[...refs].reverse()}})).status,409);
+  const revised=await f.request(prefix+'/revisions',{method:'POST',body:revision});assert.equal(revised.status,202);
+  assert.equal((await f.finished(revised.data.run.id)).status,'complete');assert.equal(f.calls.length,2);
+  assert.deepEqual((await f.request(prefix+'/runs/'+run.id)).data.run.input.referenceSourceIds,refs);
+  assert.deepEqual(f.app.comfy.activityJobs(),[],'Prompt assistance never starts video generation.');
 });

@@ -2,7 +2,7 @@ import {getLocale} from './i18n.js';
 
 // The shell shows live activity, not a permanent warning about saved results.
 // Paused/finished outcomes remain available in source controls and Tasks.
-export function createAssetActivity({element,navigate,interval=1500}){
+export function createAssetActivity({element,navigate,interval=1500,showIndicator=true}){
   let timer=null,controller=null,disposed=false,items=[],unavailable=false;
   const tr=(en,ko)=>getLocale()==='ko'?ko:en;
   const remoteStatus=item=>item.civitaiSync?.enabled?item.civitaiSync.status:'';
@@ -11,6 +11,8 @@ export function createAssetActivity({element,navigate,interval=1500}){
   const localRunning=item=>item.status==='running'||Number(item.relations?.pending)>0&&!['paused','error'].includes(item.status);
   const active=item=>localRunning(item)||remoteRunning(item);
   function render(){
+    // Keep gallery-prepared events while the shared shell indicator owns the UI.
+    if(!showIndicator){element.hidden=true;return;}
     // One source may be preparing locally and syncing remotely at the same
     // time. Count the source once rather than summing the two worker counts.
     const running=items.filter(active),retrying=running.filter(remoteRetry);

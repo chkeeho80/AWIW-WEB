@@ -10,6 +10,7 @@ import { classifyModelFamily, effectiveModelFamily } from '../src/model-families
 import { classifyComponent, COMPONENT_KINDS } from './component-kinds.mjs';
 import { initializeLibrarySchema } from './library-schema.mjs';
 import { createLibraryQueries } from './library-queries.mjs';
+import { classifyVoiceModelFile, VOICE_MODEL_DEFINITIONS } from './voice-model-catalog.mjs';
 
 const PREVIEWS = [['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp']];
 const keyPath = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
@@ -66,6 +67,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     fileRevision: createHash('sha256').update([row.id, row.source_path, row.relative_path, row.signature].join('|')).digest('hex'),
     path: path.join(row.source_path, row.relative_path), folder: row.folder, extension: row.extension,
     sizeBytes: row.size_bytes, modifiedAt: row.modified_at, group: row.group_id, kind: row.kind, componentKind:row.component_kind||'', base: row.base,
+    domain: row.domain || 'visual', ...(row.voice_model_id ? {voicePackage:{modelId:row.voice_model_id,bundleId:row.voice_bundle_id,path:row.voice_package_path,relativePath:row.voice_relative_path,role:row.voice_file_role}} : {}),
     format: row.format, metadata: safeJson(row.metadata, {}), triggerWords: safeJson(row.trigger_words, []),
     metadataError: row.metadata_error, availability: ['ready','scanning','paused'].includes(row.source_status) ? row.availability : 'unverified',
     refreshState: row.source_status === 'scanning' ? 'refreshing' : row.source_status === 'ready' ? 'current' : 'stale',
@@ -87,7 +89,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
   }
   const {
     attachCivitaiMetadata, attachProvenanceMetadata, rawModel, getModel,
-    listModels, listResourceModels, findModelsBySha256, findModelIdentityCandidates,
+    listModels, listResourceModels, findModelsBySha256, findModelIdentityCandidates, findModelPurposeCandidates,
   } = queries;
 
   async function validateRoot(source) {
@@ -165,15 +167,48 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     promise.catch(() => {});
     return promise;
   }
-  function listSources({scope='all'}={}) {
+  function listSources({scope='all',domain='all'}={}) {
     ensureOpen();if(!['all','models','components'].includes(scope))throw error(400,'Unknown source scope.');
+    if(!['all','visual','voice'].includes(domain))throw error(400,'Unknown model domain.');
     const componentOnly=new Set(db.prepare('SELECT path_key FROM component_roots').all().map(row=>row.path_key));
-    const modifiedScope=scope==='models'?" AND component_kind=''":scope==='components'?" AND component_kind<>''":'';
+    const domainScope=domain==='all'?'':` AND domain='${domain}'`;
+    const modifiedScope=(scope==='models'?" AND component_kind=''":scope==='components'?" AND component_kind<>''":'')+domainScope;
     const modified=db.prepare(`SELECT MAX(NULLIF(modified_at,'')) AS latestModified, MIN(NULLIF(modified_at,'')) AS oldestModified FROM models WHERE source_id=?${modifiedScope}`);
     return db.prepare('SELECT * FROM sources ORDER BY name, path').all().map(sourceDto).map(source=>{
-      const componentCount=db.prepare("SELECT COUNT(*) AS count FROM models WHERE source_id=? AND component_kind<>''").get(source.id).count,totalCount=source.modelCount;
-      return{...source,...modified.get(source.id),componentCount,totalCount,modelCount:scope==='models'?totalCount-componentCount:scope==='components'?componentCount:totalCount};
-    }).filter(source=>scope==='all'||(scope==='models'?source.modelCount>0||source.totalCount===0&&!componentOnly.has(keyPath(source.path)):source.componentCount>0));
+      const componentCount=db.prepare(`SELECT COUNT(*) AS count FROM models WHERE source_id=? AND component_kind<>''${domainScope}`).get(source.id).count;
+      const totalCount=domain==='all'?source.modelCount:db.prepare(`SELECT COUNT(*) AS count FROM models WHERE source_id=?${domainScope}`).get(source.id).count;
+      return{...source,...modified.get(source.id),componentCount,totalCount,sourceTotalCount:source.modelCount,modelCount:scope==='models'?totalCount-componentCount:scope==='components'?componentCount:totalCount};
+    }).filter(source=>(domain==='all'||source.totalCount>0||domain==='visual'&&source.sourceTotalCount===0)&&(scope==='all'||(scope==='models'?source.modelCount>0||source.totalCount===0&&!componentOnly.has(keyPath(source.path)):source.componentCount>0)));
+  }
+  function cacheModelDomain(id, filename, componentKind) {
+    const packageRoots=db.prepare('SELECT path AS packagePath,model_id AS modelId FROM voice_package_roots ORDER BY length(path) DESC').all();
+    const voice=classifyVoiceModelFile(filename,{packageRoots});
+    db.prepare('UPDATE models SET domain=?,voice_model_id=?,voice_bundle_id=?,voice_package_path=?,voice_relative_path=?,voice_file_role=?,component_kind=? WHERE id=?').run(
+      voice?'voice':'visual',voice?.modelId||'',voice?.bundleId||'',voice?.packagePath||'',voice?.relativePath||'',voice?.role||'',voice?'':componentKind,id);
+  }
+  // The caller is the local runtime inventory owner, after structural model
+  // compatibility verification. No public file operation or Ready claim is
+  // implied by this cached membership, and no filesystem bytes are changed.
+  function classifyVoicePackage({modelId,packagePath}={}) {
+    ensureOpen();
+    if(!VOICE_MODEL_DEFINITIONS.some(item=>item.modelId===modelId)||typeof packagePath!=='string'||!path.isAbsolute(packagePath)||packagePath.includes('\0'))throw error(400,'Choose a known Voice model and an absolute package path.');
+    const normalized=path.resolve(packagePath),sources=db.prepare('SELECT * FROM sources').all().filter(source=>inside(source.path,normalized)||inside(normalized,source.path));
+    let updated=0;
+    db.exec('BEGIN');
+    try{
+      for(const source of sources){
+        const existing=db.prepare('SELECT model_id FROM voice_package_roots WHERE source_id=? AND path_key=?').get(source.id,keyPath(normalized));
+        if(existing?.model_id===modelId)continue;
+        db.prepare('INSERT INTO voice_package_roots(source_id,path,path_key,model_id) VALUES(?,?,?,?) ON CONFLICT(source_id,path_key) DO UPDATE SET model_id=excluded.model_id').run(source.id,normalized,keyPath(normalized),modelId);
+        for(const row of db.prepare('SELECT id,relative_path,component_kind FROM models WHERE source_id=?').all(source.id)){
+          const filename=path.join(source.path,row.relative_path);
+          if(!inside(normalized,filename))continue;
+          cacheModelDomain(row.id,filename,row.component_kind);updated++;
+        }
+      }
+      db.exec('COMMIT');
+    }catch(cause){db.exec('ROLLBACK');throw cause;}
+    return{updated};
   }
   function setSourceAutoSync(id, enabled) {
     ensureOpen(); requireSource(id);
@@ -280,7 +315,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
           try {
             const before=await checkedPath(source,full),deps=await dependencies(source,full);
             const old=db.prepare('SELECT * FROM models WHERE source_id=? AND relative_key=?').get(id,relativeKey);
-            const sameFile=old?.signature===signature(before),reusable=sameFile&&old.dependency_signature===deps.signature&&old.metadata_revision===1;
+            const sameFile=old?.signature===signature(before),reusable=sameFile&&old.dependency_signature===deps.signature&&old.metadata_revision===2;
             let previewCache=old?.preview_cache||'';
             if(deps.preview) {
               thumbnailCandidates++;
@@ -294,17 +329,17 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
               const detail=await inspectModel(full,{relativePath:`${source.name}/${relative.replaceAll(path.sep,'/')}`,expectedSignature:signature(before),sourceRoot:source.path});
               const after=await checkedPath(source,full),afterDeps=await dependencies(source,full);
               if(signature(before)!==signature(after)||deps.signature!==afterDeps.signature)throw error(409,'The file or metadata changed while being indexed.');
-              const {baseSource,baseConfidence,baseEvidence,metadataSummary,metadataSources,declaredHashes}=detail;
+              const {baseSource,baseConfidence,baseEvidence,metadataSummary,metadataSources,declaredHashes,modelStructure}=detail;
               const {family,familySource,familyEvidence}=classifyModelFamily({...detail,path:full,sourceRoot:source.path});
-              const detailJson=JSON.stringify({baseSource,baseConfidence,baseEvidence,metadataSummary,metadataSources,declaredHashes,familySource,familyEvidence});
+              const detailJson=JSON.stringify({baseSource,baseConfidence,baseEvidence,metadataSummary,metadataSources,declaredHashes,familySource,familyEvidence,...(modelStructure?{modelStructure}:{})});
               db.prepare(`INSERT INTO models(id,source_id,relative_path,relative_key,name,file,folder,extension,size_bytes,modified_at,signature,group_id,kind,base,format,metadata,trigger_words,metadata_error,availability,hash,hash_status,hash_error,preview_relative,preview_mime,seen_token,metadata_details,hashes,hash_profile_version,family,dependency_signature,metadata_revision,preview_cache)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'available',?,?,?,?,?,?,?,?,?,?,?,1,?)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'available',?,?,?,?,?,?,?,?,?,?,?,2,?)
                 ON CONFLICT(source_id,relative_key) DO UPDATE SET relative_path=excluded.relative_path,name=excluded.name,file=excluded.file,folder=excluded.folder,extension=excluded.extension,size_bytes=excluded.size_bytes,modified_at=excluded.modified_at,signature=excluded.signature,group_id=excluded.group_id,kind=excluded.kind,base=excluded.base,format=excluded.format,metadata=excluded.metadata,trigger_words=excluded.trigger_words,metadata_error=excluded.metadata_error,availability='available',hash=excluded.hash,hash_status=excluded.hash_status,hash_error=excluded.hash_error,preview_relative=excluded.preview_relative,preview_mime=excluded.preview_mime,seen_token=excluded.seen_token,metadata_details=excluded.metadata_details,hashes=excluded.hashes,hash_profile_version=excluded.hash_profile_version,family=excluded.family,dependency_signature=excluded.dependency_signature,metadata_revision=excluded.metadata_revision,preview_cache=excluded.preview_cache`).run(
                 old?.id||`model_${randomUUID()}`,id,relative,relativeKey,path.basename(full).slice(0,-extension.length),path.basename(full),path.dirname(relative)==='.'?'':path.dirname(relative),extension,Number(after.size),new Date(Number(after.mtimeMs)).toISOString(),signature(after),detail.group||'other',detail.kind||'Model',detail.base||'Unknown',detail.format||extension.slice(1),JSON.stringify(detail.metadata||{}),JSON.stringify(detail.triggerWords||[]),detail.metadataError||'',sameFile?old.hash:'',sameFile?old.hash_status:'idle',sameFile?old.hash_error:'',deps.preview?.relative||null,deps.preview?.mime||null,token,detailJson,sameFile?old.hashes:'[]',sameFile?old.hash_profile_version:0,family,deps.signature,previewCache);
               if(old)progress.updated++;else progress.added++;
             }
             const indexed=db.prepare('SELECT id,kind,group_id FROM models WHERE source_id=? AND relative_key=?').get(id,relativeKey);
-            if(indexed){const root=db.prepare('SELECT path,kind FROM component_roots WHERE source_id=? ORDER BY length(path) DESC').all(id).find(root=>inside(root.path,full));db.prepare('UPDATE models SET component_kind=? WHERE id=?').run(root?.kind||classifyComponent({kind:indexed.kind,group:indexed.group_id,path:full}),indexed.id);}
+            if(indexed){const root=db.prepare('SELECT path,kind FROM component_roots WHERE source_id=? ORDER BY length(path) DESC').all(id).find(root=>inside(root.path,full));cacheModelDomain(indexed.id,full,root?.kind||classifyComponent({kind:indexed.kind,group:indexed.group_id,path:full}));}
             progress.indexed++;progress.metadata.completed++;
           }catch(cause){progress.metadata.failed++;fail(relative,cause);}
           await tick();
@@ -424,7 +459,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     const roots=db.prepare('SELECT path,kind FROM component_roots WHERE source_id=? ORDER BY length(path) DESC').all(sourceId);
     for(const row of db.prepare('SELECT id,relative_path FROM models WHERE source_id=?').all(sourceId)){
       const full=path.join(source.path,row.relative_path);
-      if(inside(normalized,full))db.prepare('UPDATE models SET component_kind=? WHERE id=?').run(roots.find(root=>inside(root.path,full)).kind,row.id);
+      if(inside(normalized,full))cacheModelDomain(row.id,full,roots.find(root=>inside(root.path,full)).kind);
     }
   }
   async function acceptVerifiedHash(proof){
@@ -534,6 +569,8 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     const deps=await dependencies(source,nextPath),preview=deps.preview,extension=path.extname(nextPath).toLowerCase();
     db.exec('BEGIN IMMEDIATE');try{
       db.prepare(`UPDATE models SET source_id=?,relative_path=?,relative_key=?,name=?,file=?,folder=?,extension=?,size_bytes=?,modified_at=?,signature=?,availability='available',hash=?,hashes=?,hash_status=?,hash_profile_version=?,hash_error='',preview_relative=?,preview_mime=?,family=?,metadata_details=? WHERE id=?`).run(sourceId,relative,relativeKey,path.basename(nextPath,extension),path.basename(nextPath),path.dirname(relative)==='.'?'':path.dirname(relative),extension,Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),signature(info),snapshot.hash,snapshot.hashes,snapshot.hash_status,snapshot.hash_profile_version,preview?.relative||null,preview?.mime||null,classification.family,JSON.stringify({...details,...classification}),modelId);
+      const componentRoot=db.prepare('SELECT path,kind FROM component_roots WHERE source_id=? ORDER BY length(path) DESC').all(sourceId).find(root=>inside(root.path,nextPath));
+      cacheModelDomain(modelId,nextPath,componentRoot?.kind||classifyComponent({kind:snapshot.kind,group:snapshot.group_id,path:nextPath}));
       db.prepare('UPDATE models SET dependency_signature=? WHERE id=?').run(deps.signature,modelId);db.prepare('INSERT INTO model_action_commits VALUES(?,?,?)').run(operationId,modelId,action);if(action==='restore')db.prepare('DELETE FROM model_action_snapshots WHERE model_id=?').run(modelId);db.exec('COMMIT');
     }catch(e){db.exec('ROLLBACK');throw e;}return getModel(modelId);
   }
@@ -629,5 +666,5 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     await Promise.allSettled([...tasks.values()]);
     if (!closed) { subscribers.clear(); db.close(); closed = true; }
   }
-  return { activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:JSON.parse(s.progress||'null'),sourceKind:'models'})), listSources, addSource, setSourceAutoSync, subscribe, scanSource, pauseScan, cancelScan:pauseScan, resumeScan, reconcileSources, setSourceWatchState:(id,value)=>sourceWatches.set(id,typeof value==='object'&&value!==null?{enabled:Boolean(value.enabled),watching:Boolean(value.watching),status:value.status||'off',error:value.error||''}:{enabled:Boolean(value),watching:Boolean(value),status:value?'watching':'off',error:''}), removeSource, removeModelRecord, getDeletionAsset, acquireDeletionLease, acquireAssetLease, assertMoveDestination, commitDeletion, getDeletionReceipt, listModels, listResourceModels, listComponentRoots, setComponentRoot, acceptVerifiedHash, waitForScan, findModelsBySha256, findModelIdentityCandidates, attachCivitaiMetadata, attachProvenanceMetadata, getModel, hashModel, waitForHash, yieldBackgroundHashes, isForegroundBusy, canStartBackgroundHash, previewFile, isSourceBusy, acquireSourceLease, getFileActionModel, getFileActionReceipt, invalidateFileActionModel, commitFileAction, close };
+  return { activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:JSON.parse(s.progress||'null'),sourceKind:'models'})), listSources, addSource, setSourceAutoSync, subscribe, scanSource, pauseScan, cancelScan:pauseScan, resumeScan, reconcileSources, setSourceWatchState:(id,value)=>sourceWatches.set(id,typeof value==='object'&&value!==null?{enabled:Boolean(value.enabled),watching:Boolean(value.watching),status:value.status||'off',error:value.error||''}:{enabled:Boolean(value),watching:Boolean(value),status:value?'watching':'off',error:''}), removeSource, removeModelRecord, getDeletionAsset, acquireDeletionLease, acquireAssetLease, assertMoveDestination, commitDeletion, getDeletionReceipt, listModels, listResourceModels, classifyVoicePackage, listComponentRoots, setComponentRoot, acceptVerifiedHash, waitForScan, findModelsBySha256, findModelIdentityCandidates, findModelPurposeCandidates, attachCivitaiMetadata, attachProvenanceMetadata, getModel, hashModel, waitForHash, yieldBackgroundHashes, isForegroundBusy, canStartBackgroundHash, previewFile, isSourceBusy, acquireSourceLease, getFileActionModel, getFileActionReceipt, invalidateFileActionModel, commitFileAction, close };
 }

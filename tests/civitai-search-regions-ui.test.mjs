@@ -12,6 +12,7 @@ const version = id => ({
 });
 async function fixture(t) {
   const dom = new JSDOM('<main id="host"></main>', { url: 'http://127.0.0.1:4173/#civitai/search', pretendToBeVisual: true });
+  Object.defineProperty(dom.window, 'innerWidth', { configurable: true, value: 1800, writable: true });
   const keys = ['document', 'window', 'localStorage', 'AbortController', 'CustomEvent', 'fetch'], locale = getLocale();
   const previous = new Map(keys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)])), calls = [];
   for (const key of keys.slice(0, 5)) Object.defineProperty(globalThis, key, { configurable: true, value: dom.window[key] });
@@ -111,4 +112,38 @@ test('independent Search region preferences survive repaint/remount without leak
   assert.equal(f.host.querySelector('#c-query').value, 'model:1');
   assert.equal(f.calls.filter(call => call.path === '/api/civitai/search').length, searches);
   assert.ok(f.calls.every(call => call.method === 'GET'));
+});
+
+test('stacked Files disables horizontal resizing, keeps its preferred width and restores wide sizing without replacing sample media', async t => {
+  const f = await fixture(t); await f.search();
+  const g = f.geometry('search-files', 344), video = f.host.querySelector('video'), destination = f.host.querySelector('#c-destination');
+  const filesScroll = f.host.querySelector('[data-c-scroll="files"]'), key = 'awiw.civitai-region.search-files.--civitai-region-size';
+  video.currentTime = 4.5; filesScroll.scrollTop = 99;
+  g.resize.dispatchEvent(new f.dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+  assert.equal(g.layout.style.getPropertyValue('--civitai-region-size'), '328px');
+  assert.equal(f.dom.window.localStorage.getItem(key), '328');
+  const requests = f.calls.length;
+  f.dom.window.innerWidth = 900;
+  g.layout.getBoundingClientRect = () => ({ width: 834 });
+  g.panel.getBoundingClientRect = () => ({ width: 834 });
+  f.dom.window.dispatchEvent(new f.dom.window.Event('resize'));
+  assert.equal(g.resize.getAttribute('aria-disabled'), 'true'); assert.equal(g.resize.tabIndex, -1);
+  g.resize.dispatchEvent(new f.dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+  assert.equal(g.layout.style.getPropertyValue('--civitai-region-size'), '328px');
+  assert.equal(f.dom.window.localStorage.getItem(key), '328');
+  destination.focus(); g.toggle.click();
+  const rail = g.panel.querySelector('.civitai-region-rail [data-civitai-region-toggle]');
+  assert.equal(f.dom.window.document.activeElement, rail);
+  g.toggle.click();
+  assert.equal(f.host.querySelector('video'), video); assert.equal(video.currentTime, 4.5);
+  assert.equal(f.host.querySelector('#c-destination'), destination);
+  assert.equal(f.host.querySelector('[data-c-scroll="files"]'), filesScroll); assert.equal(filesScroll.scrollTop, 99);
+  f.dom.window.innerWidth = 1800;
+  g.layout.getBoundingClientRect = () => ({ width: 1800 });
+  g.panel.getBoundingClientRect = () => ({ width: parseFloat(g.layout.style.getPropertyValue('--civitai-region-size')) || 344 });
+  f.dom.window.dispatchEvent(new f.dom.window.Event('resize'));
+  assert.equal(g.resize.getAttribute('aria-disabled'), 'false'); assert.equal(g.resize.tabIndex, 0);
+  assert.equal(g.layout.style.getPropertyValue('--civitai-region-size'), '328px');
+  assert.equal(f.dom.window.localStorage.getItem(key), '328');
+  assert.equal(f.host.querySelector('video'), video); assert.equal(f.calls.length, requests);
 });

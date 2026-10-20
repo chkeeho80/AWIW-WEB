@@ -54,12 +54,15 @@ test('restart waits for cleanup acknowledgment and process exit before a replace
   assert.equal(supervisor.state, 'restarting');
   assert.deepEqual(first.sent, [{ type: 'awiw:shutdown', action: 'restart', instanceId: inputs[0].instanceId }]);
   assert.equal(workers.length, 1);
-  first.message({ type: 'awiw:closed', action: 'restart', restore: [{ environmentId: 'owned-comfy', presetId: 'saved-preset' }] });
+  const restore = [{ environmentId: 'owned-comfy', presetId: 'saved-preset', config: { memory: 'automatic', advancedArguments: '--vram-headroom 2' } }];
+  first.message({ type: 'awiw:closed', action: 'restart', restore });
   assert.equal(workers.length, 1, 'cleanup alone must not start the replacement');
   first.emit('exit', 0, null);
   assert.equal(workers.length, 2);
   assert.notEqual(inputs[0].instanceId, inputs[1].instanceId);
-  assert.deepEqual(inputs[1].restore, [{ environmentId: 'owned-comfy', presetId: 'saved-preset' }]);
+  assert.deepEqual(inputs[1].restore, restore);
+  restore[0].config.advancedArguments = '';
+  assert.equal(inputs[1].restore[0].config.advancedArguments, '--vram-headroom 2', 'The private restart receipt owns an independent snapshot.');
   workers[1].ready();
   supervisor.stop();
   workers[1].message({ type: 'awiw:closed', action: 'stop' }); workers[1].emit('exit', 0, null);
@@ -173,9 +176,12 @@ test('stale owner reclamation rechecks identity, while a live reused PID is neve
   await next.release();
 });
 
-test('restart carries only owned live Comfy sessions with saved presets and excludes history, paths and external sessions', async () => {
+test('restart privately preserves owned live launch options without carrying process secrets, history or external sessions', async () => {
+  const config = { memory: 'automatic', manager: 'enabled', attention: 'sage', previewMethod: 'auto', disableSmartMemory: false,
+    outputDirectory: 'C:\\AWIW\\output', modelsDirectory: '', extraModelPathsConfigs: ['C:\\AWIW\\models.yaml'], advancedArguments: '--vram-headroom 2' };
+  const expectedConfig = structuredClone(config);
   const states = [
-    { id: 'owned', owned: true, state: 'running', presetId: 'preset-one', config: { secret: 'never-copy' } },
+    { id: 'owned', owned: true, state: 'running', presetId: 'preset-one', config, pid: 1234, command: ['secret-command'], error: 'private-error' },
     { id: 'external', owned: false, state: 'running', presetId: 'preset-two' },
     { id: 'stopped', owned: true, state: 'stopped', presetId: 'preset-three' },
     { id: 'unsaved', owned: true, state: 'running', presetId: '' },
@@ -184,13 +190,18 @@ test('restart carries only owned live Comfy sessions with saved presets and excl
   const reads = [];
   const items = await captureOwnedRuntimeRestarts({
     listEnvironments: () => states.map(({ id }) => ({ id })),
-    runtime: { readRuntime: async input => { reads.push(input); return { runtime: states.find(item => item.id === input.environmentId), history: [{ presetId: 'old' }] }; } },
+    runtime: { readRuntime: async input => { reads.push(input); return { runtime: states.find(item => item.id === input.environmentId), history: [{ presetId: 'old', secret: 'history-secret' }], logs: { secret: 'log-secret' } }; } },
   });
-  assert.deepEqual(items, [{ environmentId: 'owned', presetId: 'preset-one' }, { environmentId: 'starting', presetId: 'preset-four' }]);
-  assert.ok(reads.every(input => Object.keys(input).join(',') === 'environmentId,view'));
+  assert.deepEqual(items, [{ environmentId: 'owned', presetId: 'preset-one', config: expectedConfig }, { environmentId: 'starting', presetId: 'preset-four' }]);
+  assert.ok(reads.every(input => Object.keys(input).join(',') === 'environmentId'));
+  assert.doesNotMatch(JSON.stringify(items), /secret|private-error|1234/);
+  config.advancedArguments = '';
+  config.extraModelPathsConfigs.push('C:\\other.yaml');
+  assert.deepEqual(items[0].config, expectedConfig);
   const starts = [], failures = [];
   await restoreOwnedRuntimeRestarts({ runtime: { async startRuntime(input) { starts.push(input); if (input.environmentId === 'owned') throw new Error('Preset removed.'); } } }, items, detail => failures.push(detail));
   assert.equal(starts.length, 2);
+  assert.deepEqual(starts[0], { environmentId: 'owned', presetId: 'preset-one', config: expectedConfig });
   assert.deepEqual(starts[1], { environmentId: 'starting', presetId: 'preset-four', view: 'summary' });
   assert.equal(failures[0].environmentId, 'owned');
   assert.deepEqual(compactRuntimeRestarts([...items, items[0], { environmentId: '../unsafe', presetId: 'valid' }]), items);

@@ -1,0 +1,100 @@
+{
+  "profile": "ryan-52daf666-official-splice-ca1e85fe-v1",
+  "ryanRevision": "52daf666925e5c17b21704418ce30a0de3a462a2",
+  "officialRevision": "ca1e85fe9430179831e6bc6be790c332190a3866",
+  "retrievedAt": "2026-10-20T06:09:21.962Z",
+  "files": [
+    {
+      "upstream": "https://raw.githubusercontent.com/ryanontheinside/ComfyUI_RyanOnTheInside/52daf666925e5c17b21704418ce30a0de3a462a2/nodes/acestep/__init__.py",
+      "path": "vendor/ryan/__init__.py",
+      "bytes": 857,
+      "sha256": "0399231a75cc01974fee3100493d245ed1dbacdffa3fe7ee7882ad58eb6574e4"
+    },
+    {
+      "upstream": "https://raw.githubusercontent.com/ryanontheinside/ComfyUI_RyanOnTheInside/52daf666925e5c17b21704418ce30a0de3a462a2/nodes/acestep/patches.py",
+      "path": "vendor/ryan/patches.py",
+      "bytes": 20413,
+      "sha256": "ac6e1342609a79f6e3105d420cd9cf1395696b7970e31b4f415a39f7510d7781"
+    },
+    {
+      "upstream": "https://raw.githubusercontent.com/ryanontheinside/ComfyUI_RyanOnTheInside/52daf666925e5c17b21704418ce30a0de3a462a2/nodes/acestep/ace_step_guiders_common.py",
+      "path": "vendor/ryan/ace_step_guiders_common.py",
+      "bytes": 8128,
+      "sha256": "0a2e6ff4f5fd72bad32a4b113e53a9359bab236abc1be66deb8095d93c63512c"
+    },
+    {
+      "upstream": "https://raw.githubusercontent.com/ryanontheinside/ComfyUI_RyanOnTheInside/52daf666925e5c17b21704418ce30a0de3a462a2/nodes/acestep/ace_step_guiders_v15.py",
+      "path": "vendor/ryan/ace_step_guiders_v15.py",
+      "bytes": 22324,
+      "sha256": "e80ccd32b867a944d61c71377bd12288c2a3faab98526c276c948a35c1cbb7e0"
+    },
+    {
+      "upstream": "https://raw.githubusercontent.com/ryanontheinside/ComfyUI_RyanOnTheInside/52daf666925e5c17b21704418ce30a0de3a462a2/nodes/acestep/ace_step_utils.py",
+      "path": "vendor/ryan/ace_step_utils.py",
+      "bytes": 23353,
+      "sha256": "fd0f69e86dddebb0c6bd39d70d98b6f8430d0664ffe1c2794e5949f93d809182"
+    },
+    {
+      "upstream": "https://raw.githubusercontent.com/ryanontheinside/ComfyUI_RyanOnTheInside/52daf666925e5c17b21704418ce30a0de3a462a2/LICENSE",
+      "path": "vendor/ryan/LICENSE",
+      "bytes": 1072,
+      "sha256": "b903543cc6565d17e588d530a023d4009ffd0526aa801176f06574eed6842a07"
+    },
+    {
+      "upstream": "https://raw.githubusercontent.com/ryanontheinside/ComfyUI_RyanOnTheInside/52daf666925e5c17b21704418ce30a0de3a462a2/nodes/acestep/README.md",
+      "path": "vendor/ryan/UPSTREAM-README.md",
+      "bytes": 10206,
+      "sha256": "23835940dd0d3451dfb7e32cc9c19c03b256f28c4155b43e59c2d3ffe7cf4631"
+    },
+    {
+      "upstream": "https://raw.githubusercontent.com/ace-step/ACE-Step-1.5/ca1e85fe9430179831e6bc6be790c332190a3866/acestep/core/generation/handler/repaint_waveform_splice.py",
+      "path": "vendor/official/repaint_waveform_splice.py",
+      "bytes": 3898,
+      "sha256": "b6143c4ae796f77d1b43a9c9e3ceb6c49ede73c5d474be9e4b78c9122a21141a"
+    },
+    {
+      "upstream": "https://raw.githubusercontent.com/ace-step/ACE-Step-1.5/ca1e85fe9430179831e6bc6be790c332190a3866/LICENSE",
+      "path": "vendor/official/LICENSE",
+      "bytes": 1064,
+      "sha256": "05a6bce42a62636d2cfb24139cc008b6b899754e244175814bb5dd2f4a485357"
+    }
+  ],
+  "calibration": {
+    "name": "silence_latent.pt",
+    "url": "https://huggingface.co/ACE-Step/Ace-Step1.5/resolve/19671f406d603126926c1b7e2adc169acbcade22/acestep-v15-turbo/silence_latent.pt",
+    "bytes": 3841215,
+    "sha256": "a778e9dd942f5e8b2c09c55370782d318834432b03dabbcdf70e6ed49ad6358b",
+    "role": "Permanent internal feature calibration; preserve; not a library model asset"
+  },
+  "pythonDependencies": [
+    {
+      "name": "loguru",
+      "version": "0.7.3",
+      "filename": "loguru-0.7.3-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/0c/29/0348de65b8cc732daa3e33e67806420b2ae89bdce2b04af740289c5c6c8c/loguru-0.7.3-py3-none-any.whl",
+      "bytes": 61595,
+      "sha256": "31a33c10c8e1e10422bfd431aeb5d351c7cf7fa671e3c4df004162264b28220c"
+    },
+    {
+      "name": "colorama",
+      "version": "0.4.6",
+      "filename": "colorama-0.4.6-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl",
+      "bytes": 25335,
+      "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"
+    },
+    {
+      "name": "win32-setctime",
+      "version": "1.2.0",
+      "filename": "win32_setctime-1.2.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/e1/07/c6fe3ad3e685340704d314d765b7912993bcb8dc198f0e7a89382d37974b/win32_setctime-1.2.0-py3-none-any.whl",
+      "bytes": 4083,
+      "sha256": "95d644c4e708aba81dc3704a116d8cbc974d70b3bdb8be1d150e36be6e9d1390"
+    }
+  ],
+  "limitations": [
+    "Pinned community edit guider uses torch.randn_like for working noise; identical requested seed reproducibility is not established.",
+    "This is the existing community native Comfy bridge plus the exact official waveform splice, not an official single-package ACE runtime.",
+    "No inference or perceptual song-quality guarantee follows from CPU contract checks."
+  ]
+}
