@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "skipLibCheck": false,
+    "forceConsistentCasingInFileNames": true
+  },
+  "files": [
+    "backend/atomic-file-replace.mjs",
+    "backend/comfy-video-project-records.mjs"
+  ]
+}

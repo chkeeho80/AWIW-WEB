@@ -60,6 +60,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install --disable-pip-version-check -r tools/requirements-python-contracts.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check shared JavaScript module lint and types
+        run: |
+          npm run check:quality 2>&1 | Tee-Object -FilePath .development/runs/ci/javascript-quality.txt
+          exit $LASTEXITCODE
       - name: Check Python inventory and execute every CPU contract
         run: |
           npm run test:python:inventory
@@ -91,6 +95,7 @@ jobs:
           path: |
             .development/runs/ci/*.json
             .development/runs/ci/*.tap
+            .development/runs/ci/*.txt
           if-no-files-found: warn
           include-hidden-files: true
           retention-days: 14

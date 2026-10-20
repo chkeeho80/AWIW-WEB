@@ -53,6 +53,7 @@
 
 - [제품 배포 구성](release-packaging.md): 제품 파일 선택 기준, 개발 자료 제외, 배포본 생성과 별도 기동 검증 방법을 설명합니다.
 - [현재 자동 검사와 CI](verification.md): JavaScript 기본 검사, Python 전체 목록·CPU·별도 실행 환경 검사, 실제 실행·실패·건너뜀 구분과 Windows CI를 설명합니다.
+- [공유 JavaScript 모듈의 정적 검사](javascript-checks.md): 새로 분리한 다섯 파일의 최소 린트와 독립된 두 파일의 strict 타입 검사 범위·명령을 설명합니다.
 - [Director 검사 정리와 영상 공유 경계](director-stabilization-2026-10-20.md): 보류 상태를 유지하며 실패 118개를 분류한 근거, 문맥 용량 제약과 공통 영상 모듈 분리의 검증 범위입니다.
 - [실행환경·폴더 정리의 검증 결과](runtime-ownership-and-rollout.md): 자료 보존, 실제 설치·연결, 자동 검사와 배포 기동 검증을 구분해 기록합니다.
 
