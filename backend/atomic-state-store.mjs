@@ -1,4 +1,5 @@
 import { writeFile, rename } from 'node:fs/promises';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 // Callers keep their domain state and file format. This queue only publishes
 // immutable snapshots, replacing superseded writes that have not started yet.
@@ -19,7 +20,7 @@ export function createAtomicStateStore({ path, initialState, records = () => [],
       pending = null;
       try {
         await fs.writeFile(path + '.tmp', batch.serialized, { mode: 0o600 });
-        await fs.rename(path + '.tmp', path);
+        await replaceAtomicFile(path + '.tmp', path, { rename: (from, to) => fs.rename(from, to) });
       } catch (error) {
         settled(batch.revision, error);
         for (const waiter of batch.waiters) waiter.reject(error);

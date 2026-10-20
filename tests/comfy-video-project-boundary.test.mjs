@@ -118,6 +118,30 @@ test('invalid or rejected adapter load preserves ordinary work and cannot regist
   });
 });
 
+test('first adapter load keeps concurrent edits behind the registered authority project lock', { timeout: 5000 }, async t => {
+  const directory = await privateDirectory(t), entered = deferred(), release = deferred();
+  t.after(() => release.resolve());
+  const service = await open(t, directory, { async loadDirectorVerification() {
+    entered.resolve(); await release.promise; return adapter();
+  } });
+  const project = await create(service), file = join(directory, project.id + '.json');
+  const before = await readFile(file, 'utf8');
+  const registration = service.configureDirectorVerification('env', project.id,
+    { revision: project.revision, ownerId: 'director-owner', project: authority() }, inspector());
+  const staleEdit = service.save('env', project.id, { revision: project.revision, name: 'An overlapping stale edit' });
+  const outcomes = Promise.allSettled([registration, staleEdit]);
+  await entered.promise;
+  assert.equal(await readFile(file, 'utf8'), before);
+  release.resolve();
+  const [registered, saved] = await outcomes;
+  assert.equal(registered.status, 'fulfilled', registered.reason?.message);
+  assert.equal(saved.status, 'rejected'); assert.equal(saved.reason.statusCode, 409);
+  const reopened = await service.get('env', project.id);
+  assert.equal(reopened.revision, project.revision + 1);
+  assert.equal(reopened.name, project.name);
+  assert.deepEqual(reopened.directorVerification, registered.value.directorVerification);
+});
+
 test('closing while the trusted adapter loads prevents a late authority commit', { timeout: 5000 }, async t => {
   const directory = await privateDirectory(t), entered = deferred(), release = deferred();
   t.after(() => release.resolve());

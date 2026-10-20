@@ -3,6 +3,7 @@ import { mkdir, readdir, rename, writeFile, unlink, lstat, realpath, open } from
 import { join } from 'node:path';
 import { normalizeAudioTrack, isAudioSourceRevision } from './comfy-video-audio-track.mjs';
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import {
   videoRecordDigest as digest, videoProjectAuthoringFingerprint as authoringFingerprint,
   savedVideoFile as videoFile, videoTrimRange as trimRange,
@@ -23,8 +24,6 @@ const TERMINAL = new Set(['complete', 'failed', 'canceled', 'interrupted']);
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const PROJECT_FILE = /^[a-f0-9-]{36}\.json$/;
 const MAX_SCENES = 96, MAX_CLIPS = 500, MAX_CLIP_NAMES = 1000, MAX_HIDDEN_JOBS = 2000, MAX_CANDIDATES = 40, MAX_PROJECTS = 300, MAX_BYTES = 32 * 1024 * 1024;
-const SAVE_RENAME_DELAYS = [10, 20, 40, 80, 160];
-const SAVE_RENAME_BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']);
 const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'generateAudio', 'models', 'loras', 'sourceId', 'lastSourceId', 'guideSourceId', 'referenceSourceIds', 'refImageSize', 'samplingProfileId', 'decodingProfileId', 'output']);
 const FORMATS = new Set(['mp4', 'webm', 'avi', 'webp']);
 function autoRelease(value = true) {
@@ -338,14 +337,8 @@ export async function createComfyVideoProjects({
       // Windows scanners can briefly hold an otherwise valid saved file. Keep
       // its project lock and the same staged bytes until atomic replacement
       // succeeds; never delete or write through the previous saved receipt.
-      for (let attempt = 0; ; attempt++) {
-        await checkRoot(); await checkTarget();
-        try { await persistRename(temporary, path); break; }
-        catch (error) {
-          if (!SAVE_RENAME_BUSY.has(error.code) || attempt >= SAVE_RENAME_DELAYS.length) throw error;
-          await new Promise(resolve => setTimeout(resolve, SAVE_RENAME_DELAYS[attempt]));
-        }
-      }
+      await replaceAtomicFile(temporary, path, { rename: persistRename,
+        beforeAttempt: async () => { await checkRoot(); await checkTarget(); } });
     }
     finally { await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
   }
@@ -764,10 +757,11 @@ export async function createComfyVideoProjects({
       || !Array.isArray(context.plan?.shots) || JSON.stringify(context).length > 2 * 1024 * 1024 || typeof inspector?.preflight !== 'function' || typeof inspector?.inspect !== 'function') throw qualityFail('Provide the owned confirmed Director context and its internal visual inspector.');
     if (reviseTakeDirection !== undefined && typeof reviseTakeDirection !== 'function') throw qualityFail('Register a typed internal Director take-direction revision port.');
     context = clone(context);
-    await ensureDirectorVerification();
-    if (closed) throw fail(503, 'Video projects are shutting down.');
-    const contextFingerprint = directorSemanticVerificationFingerprint(context);
-    const result = await commit(environmentId, projectId, project => {
+    let contextFingerprint;
+    const result = await commit(environmentId, projectId, async project => {
+      await ensureDirectorVerification();
+      if (closed) throw fail(503, 'Video projects are shutting down.');
+      contextFingerprint = directorSemanticVerificationFingerprint(context);
       if (project.directorVerification?.ownerId && project.directorVerification.ownerId !== ownerId) throw qualityFail('This video project belongs to another Director verification owner.');
       if (active(project) && project.directorVerification?.contextFingerprint !== contextFingerprint) throw qualityFail('Stop this sequence before changing its visual verification context.');
       if ((context.verificationMode === 'per-shot-v1' ? project.scenes.length > context.plan.shots.length : project.scenes.length !== context.plan.shots.length)

@@ -42,6 +42,15 @@ test('burst saves publish one latest immutable snapshot and acknowledge it only 
   assert.deepEqual(f.events, [], 'changing environments does not replay unchanged jobs');
 });
 
+test('replacement keeps the injected filesystem method receiver', async t => {
+  const adapter = { calls: 0, writeFile,
+    async rename(from, to) { assert.equal(this, adapter); this.calls++; await rename(from, to); } };
+  const f = await fixture(t, { fs: adapter });
+  f.state.jobs[0].status = 'running';
+  await f.store.save(f.state); await f.store.flush();
+  assert.equal(adapter.calls, 1); assert.equal((await f.read()).jobs[0].status, 'running');
+});
+
 test('a running write remains ordered while later queued writes coalesce and retain their acknowledgments', async t => {
   const entered = deferred(), finish = deferred(), secondEntered = deferred(), secondFinish = deferred();
   const writes = [];
@@ -73,19 +82,58 @@ test('a running write remains ordered while later queued writes coalesce and ret
   assert.equal((await f.read()).version, 3);
 });
 
+test('a transient locked rename keeps one staged snapshot, pending acknowledgments and queued saves ordered', async t => {
+  const retryEntered = deferred(), releaseRename = deferred();
+  t.after(() => releaseRename.resolve());
+  const writes = [], renameCalls = [];
+  const f = await fixture(t, { fs: {
+    async writeFile(path, bytes, options) { writes.push(bytes); await writeFile(path, bytes, options); },
+    async rename(from, to) {
+      renameCalls.push([from, to]);
+      if (renameCalls.length === 1) throw Object.assign(new Error('Temporary scanner lock'), { code: 'EPERM' });
+      if (renameCalls.length === 2) { retryEntered.resolve(); await releaseRename.promise; }
+      await rename(from, to);
+    },
+  } });
+  f.state.jobs[0].status = 'running';
+  let firstSettled = false, laterSettled = false, flushed = false;
+  const first = f.store.save(f.state).then(() => { firstSettled = true; });
+  await Promise.race([retryEntered.promise, first]);
+  f.state.jobs[0].status = 'canceled';
+  const second = f.store.save(f.state).then(() => { laterSettled = true; });
+  f.state.jobs[0].status = 'queued';
+  const third = f.store.save(f.state);
+  const flushing = f.store.flush().then(() => { flushed = true; });
+  await Promise.resolve();
+  assert.equal(firstSettled, false); assert.equal(laterSettled, false); assert.equal(flushed, false);
+  assert.equal(writes.length, 1, 'Retrying a rename never rewrites the staged bytes or starts a later queued snapshot.');
+  assert.deepEqual(renameCalls, [[f.path + '.tmp', f.path], [f.path + '.tmp', f.path]]);
+  assert.equal(await readFile(f.path + '.tmp', 'utf8'), writes[0]);
+  assert.equal((await f.read()).jobs[0].status, 'complete'); assert.deepEqual(f.events, []);
+  releaseRename.resolve();
+  await Promise.all([first, second, third, flushing]);
+  assert.deepEqual(writes.map(bytes => JSON.parse(bytes).jobs[0].status), ['running', 'queued']);
+  assert.equal((await f.read()).jobs[0].status, 'queued');
+  assert.deepEqual(f.events.map(event => event.status), ['running', 'queued']);
+  assert.equal(firstSettled, true); assert.equal(laterSettled, true); assert.equal(flushed, true);
+});
+
 test('rename failure retains the old file, rejects a coalesced batch, and the same store can retry', async t => {
-  let failRename = true;
+  let failRename = true, attempts = 0;
+  const error = Object.assign(new Error('Rename refused'), { code: 'EACCES' });
   const f = await fixture(t, { fs: { writeFile, async rename(from, to) {
-    if (failRename) throw Object.assign(new Error('Rename refused'), { code: 'EACCES' });
+    attempts++;
+    if (failRename) throw error;
     await rename(from, to);
   } } });
   f.state.jobs[0].status = 'running';
   const first = f.store.save(f.state), second = f.store.save(f.state);
   for (const result of await Promise.allSettled([first, second])) {
     assert.equal(result.status, 'rejected');
-    assert.equal(result.reason.code, 'EACCES');
+    assert.equal(result.reason, error, 'Exhaustion preserves the original storage error object for every waiter.');
   }
-  await assert.rejects(f.store.flush(), /Rename refused/);
+  assert.equal(attempts, 6, 'The existing five bounded delays permit at most six rename attempts.');
+  await assert.rejects(f.store.flush(), cause => cause === error);
   assert.equal((await f.read()).jobs[0].status, 'complete');
   assert.deepEqual(f.events, []);
   failRename = false;
@@ -93,6 +141,26 @@ test('rename failure retains the old file, rejects a coalesced batch, and the sa
   await f.store.flush();
   assert.equal((await f.read()).jobs[0].status, 'running');
   assert.deepEqual(f.events, [{ id: 'existing', status: 'running' }]);
+});
+
+test('a non-lock storage error is returned immediately and a later save restores the same queue', async t => {
+  let failing = true, writes = 0, attempts = 0;
+  const error = Object.assign(new Error('No disk space'), { code: 'ENOSPC' });
+  const f = await fixture(t, { fs: {
+    async writeFile(path, bytes, options) { writes++; await writeFile(path, bytes, options); },
+    async rename(from, to) { attempts++; if (failing) throw error; await rename(from, to); },
+  } });
+  f.state.jobs[0].status = 'running';
+  await assert.rejects(f.store.save(f.state), cause => cause === error);
+  await assert.rejects(f.store.flush(), cause => cause === error);
+  assert.equal(writes, 1); assert.equal(attempts, 1);
+  assert.equal((await f.read()).jobs[0].status, 'complete'); assert.deepEqual(f.events, []);
+  failing = false;
+  f.state.jobs[0].status = 'canceled';
+  await f.store.save(f.state); await f.store.flush();
+  assert.equal(writes, 2); assert.equal(attempts, 2);
+  assert.equal((await f.read()).jobs[0].status, 'canceled');
+  assert.deepEqual(f.events, [{ id: 'existing', status: 'canceled' }]);
 });
 
 test('an in-flight failure does not reject or block a newer pending save', async t => {

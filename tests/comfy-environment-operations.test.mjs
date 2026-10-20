@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { createComfyCatalog } from '../backend/comfy-catalog.mjs';
 import { createComfyStateCommit } from '../backend/comfy-state-commit.mjs';
+import { createAtomicStateStore } from '../backend/atomic-state-store.mjs';
 import { inspectComfyInstallation } from '../backend/comfy-inspection.mjs';
 import { createComfyEnvironmentMcpHttpHandler } from '../backend/comfy-environment-mcp-http.mjs';
 
@@ -23,15 +24,19 @@ async function fixture(t, { seeded = true } = {}) {
     root, python, url: 'http://127.0.0.1:8188/', createdAt: '2026-10-01T00:00:00.000Z', kind: 'retained-kind' };
   const state = { environments: seeded ? [original] : [], workflows: [{ id: 'keep-workflow', prompt: { '1': { class_type: 'Fixture', inputs: {} } } }],
     jobs: [{ id: 'keep-history', environmentId: original.id, status: 'complete' }] };
-  const statePath = join(base, 'state.json'); await writeFile(statePath, JSON.stringify(state));
+  const statePath = join(base, 'state.json'); await writeFile(statePath, JSON.stringify(state, null, 2));
   const live = new Map(), observers = [], owners = [];
   let failure = false, beforeWrite = null, inspector = inspectComfyInstallation, clock = fixedTime, externalBusy = false, writes = 0, inspections = 0;
   let checker = async item => { live.set(item.id, { connection: 'disconnected', checkedAt: new Date(clock).toISOString(), error: 'PRIVATE_CONNECTION_ERROR', websocket: false }); };
-  const bridge = createComfyStateCommit({ getState: () => state, initialCommitted: structuredClone(state), saveSnapshot: async candidate => {
-    writes++; if (beforeWrite) await beforeWrite(candidate);
-    if (failure) throw Object.assign(new Error('PRIVATE_DISK_ERROR'), { code: 'ENOSPC' });
-    await writeFile(statePath + '.tmp', JSON.stringify(candidate)); await rename(statePath + '.tmp', statePath);
+  const store = createAtomicStateStore({ path: statePath, initialState: state, fs: {
+    async writeFile(path, bytes, options) {
+      writes++; if (beforeWrite) await beforeWrite(JSON.parse(bytes));
+      if (failure) throw Object.assign(new Error('PRIVATE_DISK_ERROR'), { code: 'ENOSPC' });
+      await writeFile(path, bytes, options);
+    }, rename,
   } });
+  const bridge = createComfyStateCommit({ getState: () => state, initialCommitted: structuredClone(state),
+    saveSnapshot: candidate => store.save(candidate) });
   function owner() {
     const catalog = createComfyCatalog({ getState: () => state, save: bridge.save, commitEnvironments: bridge.commitEnvironments,
       getEnvironment: id => state.environments.find(row => row.id === id),
@@ -48,7 +53,7 @@ async function fixture(t, { seeded = true } = {}) {
   }
   const catalog = owner(), operations = catalog.environments;
   t.after(async () => {
-    await Promise.all(owners.map(item => item.close())); await bridge.flush();
+    await Promise.all(owners.map(item => item.close())); await bridge.flush(); await store.flush();
     assert.ok(resolve(base).startsWith(resolve(tmpdir()) + sep)); assert.ok(base.includes('awiw-environment-owner-'));
     await rm(base, { recursive: true, force: true });
   });
