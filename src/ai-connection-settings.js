@@ -20,7 +20,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
   const current = token => Boolean(root && token === epoch);
   const find = selector => root?.querySelector(selector);
   const state = () => snapshot?.openai?.runtime?.state || 'stopped';
-  const active = () => ACTIVE.has(state());
+  const active = () => ACTIVE.has(state()) || Number(snapshot?.openai?.runtime?.pid) > 0;
   const configured = () => snapshot?.openai?.configuration || {};
   const client = () => snapshot?.openai?.client || {};
   const storageUpdatesSupported = () => snapshot?.openai?.capabilities?.credentialStorageUpdate === true;
@@ -58,8 +58,46 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
   function statusLabel() {
     if (!loaded) return loading ? tr('Loading…', '불러오는 중…') : tr('Status unavailable', '상태 확인 필요');
     const runtime = snapshot.openai.runtime;
-    if (runtime.state === 'ready' && runtime.ready === true) return tr('Tunnel ready', '터널 준비됨');
+    if (runtime.controlPlane && !['stopped', 'stopping'].includes(runtime.state)) {
+      if (runtime.controlPlane.state === 'rejected') return runtime.controlPlane.code === 'mcp_access_denied'
+        ? tr('Tunnel access denied', '터널 접근 거부됨') : tr('Runtime key rejected', '런타임 키 거부됨');
+      if (runtime.controlPlane.state === 'unavailable') return tr('Relay verification unavailable', '중계 접속 확인 불가');
+      if (verifiedReady(runtime)) return tr('Local server + relay polling verified', '로컬 서버·중계 접속 확인됨');
+      if (runtime.controlPlane.state === 'checking' || runtime.localReady === true) return tr('Checking relay connection…', '중계 접속 확인 중…');
+    }
+    if (verifiedReady(runtime)) return tr('Tunnel ready', '터널 준비됨');
     return ({ stopped: tr('Stopped', '중지됨'), starting: tr('Starting…', '시작 중…'), running: tr('Running · connecting', '실행 중 · 접속 확인 중'), ready: tr('Running · connecting', '실행 중 · 접속 확인 중'), stopping: tr('Stopping…', '중지 중…'), error: tr('Connection error', '연결 오류') })[runtime.state];
+  }
+  function verifiedReady(runtime) {
+    return runtime.state === 'ready' && runtime.ready === true && (!runtime.controlPlane || runtime.localReady === true && runtime.controlPlane.state === 'accepted');
+  }
+  function verifiedMessage() {
+    return tr('Local server and relay polling verified. Test an actual MCP call in ChatGPT to confirm the connection.', '로컬 서버와 중계 접속을 확인했습니다. ChatGPT에서 실제 MCP 호출로 연결을 확인하세요.');
+  }
+  function authenticationMessage(code) {
+    if (code === 'mcp_key_rejected') return tr('OpenAI rejected the runtime key (401). It may have expired or been revoked. Stop the tunnel, replace the key and save. Keep the tunnel ID and plugin registration.', 'OpenAI가 런타임 키를 거부했습니다(401). 만료되거나 폐기된 키일 수 있습니다. 터널을 중지하고 키를 교체·저장하세요. 터널 ID와 플러그인 등록은 유지하세요.');
+    if (code === 'mcp_access_denied') return tr('OpenAI denied tunnel access (403). Check the key’s Tunnels Read/Use permissions and organization access. Keep the tunnel ID and plugin registration.', 'OpenAI가 터널 접근을 거부했습니다(403). 키의 Tunnels Read·Use 권한과 조직 접근 권한을 확인하세요. 터널 ID와 플러그인 등록은 유지하세요.');
+    if (['mcp_control_plane_unavailable', 'mcp_control_plane_timeout'].includes(code)) return tr('The official tunnel client has not confirmed relay polling. Check the network and run Check again. A running local server does not confirm the ChatGPT connection.', '공식 터널 클라이언트의 중계 접속을 확인하지 못했습니다. 네트워크를 확인하고 연결 검사를 다시 실행하세요. 로컬 서버 실행만으로 ChatGPT 연결을 확인할 수는 없습니다.');
+    return '';
+  }
+  function runtimeMessage(runtime) {
+    const code = runtime.controlPlane?.code || runtime.lastError?.code;
+    const message = authenticationMessage(code);
+    if (message) return message;
+    if (!runtime.controlPlane) return runtime.lastError?.message || '';
+    return runtime.lastError ? tr('The tunnel could not complete this operation. Check its status and saved settings before retrying.', '터널 작업을 완료하지 못했습니다. 실행 상태와 저장한 설정을 확인한 뒤 다시 시도하세요.') : '';
+  }
+  function remoteLabel(runtime) {
+    if (!runtime.controlPlane) return verifiedReady(runtime) ? tr('Connection confirmed', '연결 확인됨') : active() ? tr('Waiting for connection confirmation', '연결 확인 대기 중') : tr('Not connected', '연결되지 않음');
+    if (runtime.state === 'stopped') return tr('Not connected', '연결되지 않음');
+    if (runtime.state === 'stopping') return tr('Stopping…', '중지 중…');
+    const local = runtime.localReady === true ? tr('Local server ready · ', '로컬 서버 준비됨 · ') : '';
+    if (runtime.controlPlane.state === 'rejected') return local + (runtime.controlPlane.code === 'mcp_access_denied'
+      ? tr('Access denied (403)', '접근 거부(403)') : tr('Runtime key rejected (401)', '런타임 키 거부(401)'));
+    if (runtime.controlPlane.state === 'unavailable') return local + tr('Relay polling check unavailable', '중계 접속 확인 불가');
+    if (verifiedReady(runtime)) return tr('Local server + relay polling verified; test a ChatGPT call', '로컬 서버·중계 접속 확인됨 · ChatGPT에서 실제 호출 확인 필요');
+    if (runtime.controlPlane.state === 'accepted') return tr('Relay polling verified · waiting for local server', '중계 접속 확인됨 · 로컬 서버 준비 대기 중');
+    return local + tr('Checking relay connection…', '중계 접속 확인 중…');
   }
   function credentialLabel() {
     const credential = configured().credential;
@@ -167,8 +205,8 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
   function patch() {
     if (!root?.isConnected) return;
     const supported = loaded && snapshot.openai.supported === true, isBusy = Boolean(busy), runtime = snapshot?.openai?.runtime || {};
-    if (feedbackAction === 'start' && runtime.state === 'ready' && runtime.ready === true)
-      feedback = tr('The tunnel is ready. You can use it from your ChatGPT plugin.', '터널이 준비됐습니다. ChatGPT 플러그인에서 사용할 수 있습니다.');
+    if (feedbackAction === 'start' && verifiedReady(runtime))
+      feedback = runtime.controlPlane ? verifiedMessage() : tr('The tunnel is ready. You can use it from your ChatGPT plugin.', '터널이 준비됐습니다. ChatGPT 플러그인에서 사용할 수 있습니다.');
     else if (feedbackAction === 'start' && ['stopped', 'error'].includes(runtime.state)) feedback = '';
     if (feedbackAction === 'stop' && runtime.state === 'stopped') feedback = tr('Tunnel stopped.', '터널을 중지했습니다.');
     find('.settings-workspace')?.setAttribute('aria-busy', String(loading || isBusy));
@@ -182,7 +220,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
       ? tr('Full app profile: existing and future AWIW tools use the same app permission. Delete, install, settings changes and external transfers wait for your confirmation in AWIW. This does not register or change any existing external connection.', '전체 앱 프로필: 현재와 앞으로 추가되는 AWIW 도구를 같은 앱 권한으로 사용합니다. 삭제·설치·설정 변경·외부 전송은 AWIW에서 확인한 뒤 실행합니다. 기존 외부 연결을 등록하거나 변경하지 않습니다.')
       : tr('Planning profile: 7 read-only tools for environments, runtime status, model readiness and node information. Image generation, downloads and asset changes are not included.', '기획용 프로필: 환경·실행 상태·모델 준비 상태·노드 정보를 조회하는 도구 7개를 제공합니다. 이미지 생성·다운로드·자산 변경 도구는 포함하지 않습니다.'));
     const status = find('[data-ai-tunnel-status]');
-    if (status) { setText('[data-ai-tunnel-status]', statusLabel()); status.classList.toggle('is-ready', loaded && runtime.state === 'ready' && runtime.ready === true); status.classList.toggle('is-error', loaded && runtime.state === 'error'); }
+    if (status) { setText('[data-ai-tunnel-status]', statusLabel()); status.classList.toggle('is-ready', loaded && verifiedReady(runtime)); status.classList.toggle('is-error', loaded && (runtime.state === 'error' || runtime.controlPlane?.state === 'rejected')); }
     setNote('[data-ai-error]', error); setNote('[data-ai-feedback]', feedback);
     const unsupported = find('[data-ai-unsupported]'); if (unsupported) unsupported.hidden = !loaded || supported;
     const bytes = client().downloadBytes, size = Number.isFinite(bytes) ? (bytes / 1024 / 1024).toFixed(1) : '27';
@@ -215,14 +253,17 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
       : tr('Save the connection key on this PC first, then enable this option and Save connection. AWIW will reconnect with the saved settings when it starts. Turning off key saving or removing the key also disables automatic connection.', '먼저 이 PC에 연결 키 저장을 선택한 뒤 이 옵션을 켜고 연결 설정 저장을 누르세요. AWIW를 시작하면 저장된 설정으로 다시 연결합니다. 키 저장을 끄거나 키를 제거하면 자동 연결도 꺼집니다.'));
     setText('[data-ai-storage-help]', loaded && !storageUpdatesSupported()
       ? tr('This server version needs the key to be entered again to change storage, with the tunnel stopped. Restart AWIW after the update to change storage without re-entering the key or stopping the tunnel.', '현재 서버 버전에서는 터널을 중지하고 키를 다시 입력해야 보관 방식을 바꿀 수 있습니다. 업데이트 후 AWIW 서버를 재시작하면 키 재입력·터널 중지 없이 변경할 수 있습니다.')
-      : tr('Choose this option, then Save connection. Windows encrypts the saved key for your account and reuses it after restarting AWIW or your PC. Turn it off and save to keep the key only until AWIW exits. No key re-entry or tunnel stop is needed.', '이 옵션을 선택한 뒤 연결 설정 저장을 누르세요. Windows 계정에 암호화해 저장하여 AWIW·PC 재시작 후에도 사용합니다. 끄고 저장하면 AWIW 종료 전까지만 보관합니다. 키를 다시 입력하거나 터널을 중지할 필요는 없습니다.'));
+      : tr('Choose this option, then Save connection. Windows encrypts the saved key for your account and reuses it after restarting AWIW or your PC. Saving does not extend the key’s expiry set in OpenAI Platform. Turn it off and save to keep the key only until AWIW exits. No key re-entry or tunnel stop is needed.', '이 옵션을 선택한 뒤 연결 설정 저장을 누르세요. Windows 계정에 암호화해 저장하여 AWIW·PC 재시작 후에도 사용합니다. 저장해도 OpenAI Platform에서 지정한 키 만료일은 연장되지 않습니다. 끄고 저장하면 AWIW 종료 전까지만 보관합니다. 키를 다시 입력하거나 터널을 중지할 필요는 없습니다.'));
     setText('[data-ai-key-state]', loaded ? credentialLabel() : '');
     setText('[data-ai-dirty]', loaded && changed() ? tr('Unsaved changes', '저장하지 않은 변경 사항') : '');
     setText('[data-ai-process]', !loaded ? '—' : runtime.pid ? tr(`Running · PID ${runtime.pid}`, `실행 중 · PID ${runtime.pid}`) : tr('Not running', '실행 중 아님'));
-    setText('[data-ai-remote]', !loaded ? '—' : runtime.ready === true && runtime.state === 'ready' ? tr('Connection confirmed', '연결 확인됨') : active() ? tr('Waiting for connection confirmation', '연결 확인 대기 중') : tr('Not connected', '연결되지 않음'));
+    setText('[data-ai-remote]', !loaded ? '—' : remoteLabel(runtime));
     setText('[data-ai-checked]', loaded ? formatTime(runtime.checkedAt) : '—');
-    setNote('[data-ai-runtime-error]', runtime.lastError?.message || '');
-    setNote('[data-ai-diagnostic]', snapshot?.diagnostic?.message || '');
+    setNote('[data-ai-runtime-error]', runtimeMessage(runtime));
+    setNote('[data-ai-diagnostic]', snapshot?.diagnostic ? runtime.controlPlane
+      ? snapshot.diagnostic.ok === true && runtime.controlPlane.state === 'accepted' ? verifiedMessage()
+        : authenticationMessage(runtime.controlPlane.code || runtime.lastError?.code) || tr('The local tunnel is not ready. Check its status and retry.', '로컬 터널이 아직 준비되지 않았습니다. 상태를 확인하고 다시 시도하세요.')
+      : snapshot.diagnostic.message || '' : '');
     setText('[data-ai-operation]', busy ? ({ install: tr('Installing…', '설치 중…'), save: tr('Saving…', '저장 중…'), check: tr('Checking…', '확인 중…'), start: tr('Starting…', '시작 중…'), stop: tr('Stopping…', '중지 중…'), 'remove-key': tr('Removing key…', '키 제거 중…') })[busy] : '');
     setDisabled('copy', !loaded); setDisabled('refresh', loading || isBusy);
     setDisabled('install', !supported || isBusy || client().installed || client().installing || active());
@@ -289,7 +330,8 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
       if (result) accept(result);
       feedbackAction = action;
       if (action === 'check') {
-        feedback = result.diagnostic?.ok === true ? tr('Connection check passed.', '연결 검사를 통과했습니다.') : '';
+        feedback = result.diagnostic?.ok === true && (!result.openai.runtime.controlPlane || result.openai.runtime.controlPlane.state === 'accepted')
+          ? result.openai.runtime.controlPlane ? verifiedMessage() : tr('Connection check passed.', '연결 검사를 통과했습니다.') : '';
       } else feedback = ({ save: tr('Connection settings saved.', '연결 설정을 저장했습니다.'), install: tr('Client installation requested. You can follow its progress here.', '클라이언트 설치를 요청했습니다. 이 화면에서 진행 상태를 확인할 수 있습니다.'), start: tr('Tunnel start requested. Waiting for connection confirmation.', '터널 시작을 요청했습니다. 연결 상태를 확인하고 있습니다.'), stop: tr('Waiting for tunnel stop confirmation.', '터널 중지 완료를 확인하고 있습니다.'), 'remove-key': tr('Runtime key removed from AWIW.', 'AWIW에서 런타임 키를 제거했습니다.') })[action];
     } catch (reason) {
       if (!current(token)) return;
