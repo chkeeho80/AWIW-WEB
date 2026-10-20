@@ -1,18 +1,21 @@
-import { randomUUID, randomInt, createHash } from 'node:crypto';
+import { randomUUID, randomInt } from 'node:crypto';
 import { mkdir, readdir, rename, writeFile, unlink, lstat, realpath, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { normalizeAudioTrack, isAudioSourceRevision } from './comfy-video-audio-track.mjs';
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
-import { directorSemanticVerificationFingerprint, directorShotVerificationFingerprint } from './director-verification-context.mjs';
-import { directorTakeDirectionRevisionCurrent, directorTakeReconstructedNativePrompt } from './director-take-direction-revision.mjs';
+import {
+  videoRecordDigest as digest, videoProjectAuthoringFingerprint as authoringFingerprint,
+  savedVideoFile as videoFile, videoTrimRange as trimRange,
+  videoSceneAdmissionFingerprint as directorSceneAdmission,
+  videoSceneInspectionFingerprint as inspectionSceneFingerprint,
+  videoCandidateInspectionFingerprint as inspectionCandidateFingerprint,
+} from './comfy-video-project-records.mjs';
 import { h3RelayDeliveryReceipt } from './comfy-h3-relay-workflow.mjs';
 import { videoTakeDuration } from './comfy-video-take-duration.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const clone = value => structuredClone(value);
-const canonical = value => Array.isArray(value) ? value.map(canonical) : plain(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
-const digest = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const now = () => new Date().toISOString();
 const ACTIVE = new Set(['queued', 'running']);
 const RUNNING = new Set(['running', 'stopping']);
@@ -32,17 +35,6 @@ function saveKind(value = 'auto') {
   if (!['auto', 'manual'].includes(value)) throw fail(400, 'Choose automatic or manual work saving.');
   return value;
 }
-// Selection and display metadata do not turn a deliberately saved work into
-// an autosave. Changes to scene inputs or the assembled sequence do.
-function authoringFingerprint(project) {
-  return JSON.stringify({
-    scenes: project.scenes.map(scene => ({ id: scene.id, settings: scene.settings, random: scene.random, continuation: scene.continuation, ...(scene.renderer ? { renderer: scene.renderer } : {}) })),
-    clips: project.clips.map(clip => ({ id: clip.id, source: clip.source })),
-    timeline: project.timeline.map(clip => ({ id: clip.id, source: clip.source, trimStart: clip.trimStart, trimEnd: clip.trimEnd })),
-    audioTrack: project.audioTrack && Object.fromEntries(Object.entries(project.audioTrack).filter(([key]) => key !== 'sourceInfo')),
-  });
-}
-
 function identifier(value, label) {
   if (typeof value !== 'string' || !ID.test(value)) throw fail(400, `Choose a valid ${label}.`);
   return value;
@@ -77,28 +69,10 @@ function settings(value = {}) {
     || row.phase !== undefined && !['both', 'high', 'low'].includes(row.phase)))) throw fail(400, 'The scene LoRA settings are invalid.');
   return clone(value);
 }
-function videoFile(candidate) {
-  const index = candidate?.files?.findIndex(file => /\.(mp4|webm|mov)$/i.test(file?.filename || '') && (!file.mimeType || file.mimeType.startsWith('video/'))) ?? -1;
-  if (index < 0) throw fail(409, 'A selected scene has no recorded video result.');
-  return { fileIndex: index, file: candidate.files[index] };
-}
 function candidateFor(scene) {
   const candidate = scene.candidates.find(item => item.promptId === scene.selectedCandidateId);
   if (!candidate || candidate.status !== 'complete') throw fail(409, `Generate or select a completed video for ${scene.name}.`);
   return candidate;
-}
-function takeApproved(project, candidate, trim) {
-  const required = project.directorVerification;
-  if (!required?.required) return true;
-  const review = candidate?.qualityReview;
-  const expected = required.project?.verificationMode === 'per-shot-v1'
-    ? directorShotVerificationFingerprint(required.project, review?.shotId || trim?.id) : required.contextFingerprint;
-  if (review?.status !== 'passed' || review.passed !== true || review.ownerId !== required.ownerId || !expected || review.contextFingerprint !== expected) return false;
-  if (trim) {
-    const end = trim.trimEnd ?? videoTakeDuration(candidate);
-    if (review.displayedTrim?.start !== (trim.trimStart || 0) || !Number.isFinite(end) || Math.abs(review.displayedTrim?.end - end) > 1e-6) return false;
-  }
-  return true;
 }
 const qualityFail = message => Object.assign(fail(409, message), { code: 'director_take_verification_required' });
 function inspectionFailureDiagnostics(error) {
@@ -118,54 +92,6 @@ function inspectionFailureDiagnostics(error) {
     });
   }
   return diagnostics;
-}
-function directorSceneAdmission(project) {
-  return digest(project.scenes.map(scene => ({ id: scene.id, settings: scene.settings, random: scene.random,
-    trimStart: scene.trimStart, trimEnd: scene.trimEnd,
-    ...(scene.renderer ? { renderer: scene.renderer } : {}),
-    continuation: scene.continuation ? Object.fromEntries(['sceneId', 'timelineId', 'target'].filter(key => scene.continuation[key] !== undefined).map(key => [key, scene.continuation[key]])) : null })));
-}
-function inspectionSceneFingerprint(scene) {
-  // Generated endpoint image IDs and random seeds belong to the immutable
-  // candidate. Compare the unchanged authored scene and exact prior endpoint
-  // separately, without reconstructing or normalizing an older admission.
-  return digest({ id: scene.id, settings: scene.settings, random: scene.random, ...trimRange(scene),
-    ...(scene.renderer ? { renderer: scene.renderer } : {}),
-    continuation: scene.continuation ? Object.fromEntries(['sceneId', 'timelineId', 'target'].filter(key => scene.continuation[key] !== undefined).map(key => [key, scene.continuation[key]])) : null });
-}
-function inspectionCandidateFingerprint(candidate) {
-  return digest({ promptId: candidate.promptId, environmentId: candidate.environmentId, origin: candidate.origin,
-    runId: candidate.runId, settings: candidate.settings, files: candidate.files, graph: candidate.graph,
-    executionBinding: candidate.executionBinding, continuation: candidate.continuation, ...(candidate.relay ? { relay: candidate.relay } : {}) });
-}
-function inspectionEndpoint(project, candidate, trim) {
-  if (!candidate || candidate.status !== 'complete' || !takeApproved(project, candidate, trim) || !/^[a-f0-9]{64}$/i.test(candidate.qualityReview?.sourceHashes?.takeRevision || '')) return undefined;
-  return { candidateFingerprint: inspectionCandidateFingerprint(candidate), sourceRevision: candidate.qualityReview.sourceHashes.takeRevision,
-    contextFingerprint: candidate.qualityReview.contextFingerprint, ...trimRange(trim, videoTakeDuration(candidate)) };
-}
-function inspectionPrerequisiteFingerprint(project, scene) {
-  const shots = project.directorVerification?.project?.plan?.shots || [], index = shots.findIndex(shot => shot.id === scene.id);
-  const preceding = index > 0 ? project.scenes.find(item => item.id === shots[index - 1].id) : null;
-  const previous = preceding?.candidates.find(item => item.promptId === preceding.selectedCandidateId);
-  const previousEndpoint = previous ? inspectionEndpoint(project, previous, preceding) : null;
-  if (previous && !previousEndpoint) return undefined;
-  let continuation = null;
-  if (scene.continuation?.timelineId) {
-    const clip = project.timeline.find(item => item.id === scene.continuation.timelineId);
-    const candidate = project.scenes.flatMap(item => item.candidates).find(item => item.promptId === clip?.source?.promptId);
-    const endpoint = clip && inspectionEndpoint(project, candidate, clip);
-    if (!endpoint || clip.source.kind !== 'job' || videoFile(candidate).fileIndex !== clip.source.fileIndex
-      || (clip.source.environmentId || project.environmentId) !== (candidate.environmentId || project.environmentId)
-      || clip.sourceInfo?.revision !== endpoint.sourceRevision) return undefined;
-    continuation = { timelineId: clip.id, source: clip.source, endpoint, target: scene.continuation.target };
-  } else if (scene.continuation) {
-    const source = project.scenes.find(item => item.id === scene.continuation.sceneId);
-    const candidate = source?.candidates.find(item => item.promptId === source.selectedCandidateId);
-    const endpoint = source && inspectionEndpoint(project, candidate, source);
-    if (!endpoint) return undefined;
-    continuation = { sceneId: source.id, endpoint, target: scene.continuation.target };
-  }
-  return digest({ previousEndpoint, continuation });
 }
 function relayPredecessor(project, scene) {
   // Ordinary sequences bind history to recorded media, without issuing a
@@ -188,31 +114,6 @@ function relayPredecessor(project, scene) {
 }
 function relayPrerequisiteFingerprint(project, scene) {
   try { return relayPredecessor(project, scene).fingerprint; } catch { return undefined; }
-}
-function reusableInspectionCandidate(project, scene, executionEnvironmentId) {
-  const candidate = scene.candidates.at(-1), review = candidate?.qualityReview, admission = review?.inspectionAdmission;
-  const pending = review?.status === 'pending', unfinished = pending && admission?.candidateFingerprint === undefined;
-  // A completed job can arrive just before Stop, before the first pixel check
-  // has bound its finalized outputs. Only its exact owned terminal run can
-  // explain that missing fingerprint; the native result is checked below
-  // before recording it and invoking the real inspector.
-  const priorRun = pending && project.runs?.find(run => run.id === candidate?.runId);
-  if (pending && (!priorRun || !['canceled', 'interrupted'].includes(priorRun.status)
-    || priorRun.currentPromptId !== candidate.promptId || !priorRun.sceneIds?.includes(scene.id)
-    || (priorRun.executionEnvironmentId || project.environmentId) !== executionEnvironmentId
-    || priorRun.directorVerification?.ownerId !== project.directorVerification?.ownerId
-    || priorRun.directorVerification?.contextFingerprint !== project.directorVerification?.contextFingerprint
-    || digest({ binding: priorRun.executionBinding }) !== digest({ binding: candidate.executionBinding })
-    || unfinished && (priorRun.phase !== 'generating' || candidate.outputsFinalized !== true))) return null;
-  if (!project.directorVerification?.required || candidate?.status !== 'complete' || candidate.outputsFinalized === false || !['failed', 'pending'].includes(review?.status) || review.passed !== false
-    || review.ownerId !== project.directorVerification.ownerId || review.contextFingerprint !== directorShotVerificationFingerprint(project.directorVerification.project, scene.id)
-    || !Number.isInteger(review.attempt) || review.attempt < 1 || review.attempt > 3 || admission?.version !== 1
-    || admission.videoProjectId !== project.id || admission.executionEnvironmentId !== executionEnvironmentId || candidate.environmentId !== executionEnvironmentId
-    || admission.sceneFingerprint !== inspectionSceneFingerprint(scene) || !/^[a-f0-9]{64}$/.test(admission.prerequisiteFingerprint || '') || admission.prerequisiteFingerprint !== inspectionPrerequisiteFingerprint(project, scene)
-    || !unfinished && admission.candidateFingerprint !== inspectionCandidateFingerprint(candidate) || !plain(admission.baseSettings)
-    || admission.baseSettingsFingerprint !== digest(admission.baseSettings)
-    || !candidate.files?.some(file => /\.mp4$/i.test(file?.filename || '') && (!file.mimeType || file.mimeType === 'video/mp4'))) return null;
-  return clone(candidate);
 }
 function applyContinuationFrame(settings, continuation, sourceId) {
   if (!continuation.target) { Object.assign(settings, { mode: 'image', sourceId }); return; }
@@ -274,12 +175,6 @@ function hiddenJobIds(value) {
     seen.add(id); return id;
   });
 }
-function trimRange(row, duration) {
-  const trimStart = row.trimStart ?? 0, trimEnd = row.trimEnd ?? null;
-  if (!Number.isFinite(trimStart) || trimStart < 0 || trimStart > 86400 || (trimEnd !== null && (!Number.isFinite(trimEnd) || trimEnd <= trimStart || trimEnd > 86400))) throw fail(400, 'Choose a trim end after the trim start.');
-  if (Number.isFinite(duration) && duration > 0 && (trimStart >= duration || trimEnd !== null && trimEnd > duration + .001)) throw fail(400, 'The trim range exceeds the source video duration.');
-  return { trimStart, trimEnd };
-}
 function sourceInfo(value = {}) {
   return Object.fromEntries(['duration', 'width', 'height', 'fps', 'hasAudio', 'filename', 'mimeType', 'url', 'revision'].filter(key => value[key] !== undefined).map(key => [key, clone(value[key])]));
 }
@@ -320,12 +215,106 @@ function appendTake(scene, candidate) {
 
 // Scene plans and generated takes are separate records: changing a plan never
 // rewrites the settings or input dependency of an existing generated result.
-export async function createComfyVideoProjects({ directory, getEnvironment, generate, getJob, listJobs, cancelJob, media, sources, releaseMemory, prepareTakeInspection, prepareRelayHistory, validateUpscale, validateExecutionBinding, onActivity, assertModelNoticeAcknowledged, pollMs = 1500, persistRename = rename }) {
+export async function createComfyVideoProjects({
+  directory, getEnvironment, generate, getJob, listJobs, cancelJob, media, sources,
+  releaseMemory, prepareTakeInspection, prepareRelayHistory, validateUpscale,
+  validateExecutionBinding, onActivity, assertModelNoticeAcknowledged,
+  pollMs = 1500, persistRename = rename,
+  loadDirectorVerification = () => import('./comfy-video-director-verification.mjs'),
+}) {
   await mkdir(directory, { recursive: true });
   if ((await lstat(directory)).isSymbolicLink()) throw fail(403, 'Video project storage must be a private directory.');
   const root = await realpath(directory);
   const projects = new Map(), locks = new Map(), workers = new Map(), pending = new Set(), directorInspectors = new Map();
   let closed = false, closing;
+  let directorVerificationAdapter, directorVerificationLoading;
+  if (typeof loadDirectorVerification !== 'function') throw new TypeError('Use an internal Director verification loader.');
+  async function ensureDirectorVerification() {
+    if (!directorVerificationLoading) directorVerificationLoading = Promise.resolve().then(loadDirectorVerification).then(adapter => {
+      const names = ['directorSemanticVerificationFingerprint', 'directorShotVerificationFingerprint',
+        'directorTakeDirectionRevisionCurrent', 'directorTakeReconstructedNativePrompt'];
+      if (names.some(name => typeof adapter?.[name] !== 'function')) throw fail(503, 'Director verification is unavailable. Saved video requirements have been preserved.');
+      directorVerificationAdapter = Object.freeze(Object.fromEntries(names.map(name => [name, adapter[name]])));
+      return directorVerificationAdapter;
+    });
+    return directorVerificationLoading;
+  }
+  function requiredDirectorVerification() {
+    if (!directorVerificationAdapter) throw fail(503, 'Director verification is unavailable. Saved video requirements have been preserved.');
+    return directorVerificationAdapter;
+  }
+  const directorSemanticVerificationFingerprint = (...args) => requiredDirectorVerification().directorSemanticVerificationFingerprint(...args);
+  const directorShotVerificationFingerprint = (...args) => requiredDirectorVerification().directorShotVerificationFingerprint(...args);
+  const directorTakeDirectionRevisionCurrent = (...args) => requiredDirectorVerification().directorTakeDirectionRevisionCurrent(...args);
+  const directorTakeReconstructedNativePrompt = (...args) => requiredDirectorVerification().directorTakeReconstructedNativePrompt(...args);
+  function takeApproved(project, candidate, trim) {
+    const required = project.directorVerification;
+    if (!required?.required) return true;
+    const review = candidate?.qualityReview;
+    const expected = required.project?.verificationMode === 'per-shot-v1'
+      ? directorShotVerificationFingerprint(required.project, review?.shotId || trim?.id) : required.contextFingerprint;
+    if (review?.status !== 'passed' || review.passed !== true || review.ownerId !== required.ownerId || !expected || review.contextFingerprint !== expected) return false;
+    if (trim) {
+      const end = trim.trimEnd ?? videoTakeDuration(candidate);
+      if (review.displayedTrim?.start !== (trim.trimStart || 0) || !Number.isFinite(end) || Math.abs(review.displayedTrim?.end - end) > 1e-6) return false;
+    }
+    return true;
+  }
+  function inspectionEndpoint(project, candidate, trim) {
+    if (!candidate || candidate.status !== 'complete' || !takeApproved(project, candidate, trim) || !/^[a-f0-9]{64}$/i.test(candidate.qualityReview?.sourceHashes?.takeRevision || '')) return undefined;
+    return { candidateFingerprint: inspectionCandidateFingerprint(candidate), sourceRevision: candidate.qualityReview.sourceHashes.takeRevision,
+      contextFingerprint: candidate.qualityReview.contextFingerprint, ...trimRange(trim, videoTakeDuration(candidate)) };
+  }
+  function inspectionPrerequisiteFingerprint(project, scene) {
+    const shots = project.directorVerification?.project?.plan?.shots || [], index = shots.findIndex(shot => shot.id === scene.id);
+    const preceding = index > 0 ? project.scenes.find(item => item.id === shots[index - 1].id) : null;
+    const previous = preceding?.candidates.find(item => item.promptId === preceding.selectedCandidateId);
+    const previousEndpoint = previous ? inspectionEndpoint(project, previous, preceding) : null;
+    if (previous && !previousEndpoint) return undefined;
+    let continuation = null;
+    if (scene.continuation?.timelineId) {
+      const clip = project.timeline.find(item => item.id === scene.continuation.timelineId);
+      const candidate = project.scenes.flatMap(item => item.candidates).find(item => item.promptId === clip?.source?.promptId);
+      const endpoint = clip && inspectionEndpoint(project, candidate, clip);
+      if (!endpoint || clip.source.kind !== 'job' || videoFile(candidate).fileIndex !== clip.source.fileIndex
+        || (clip.source.environmentId || project.environmentId) !== (candidate.environmentId || project.environmentId)
+        || clip.sourceInfo?.revision !== endpoint.sourceRevision) return undefined;
+      continuation = { timelineId: clip.id, source: clip.source, endpoint, target: scene.continuation.target };
+    } else if (scene.continuation) {
+      const source = project.scenes.find(item => item.id === scene.continuation.sceneId);
+      const candidate = source?.candidates.find(item => item.promptId === source.selectedCandidateId);
+      const endpoint = source && inspectionEndpoint(project, candidate, source);
+      if (!endpoint) return undefined;
+      continuation = { sceneId: source.id, endpoint, target: scene.continuation.target };
+    }
+    return digest({ previousEndpoint, continuation });
+  }
+  function reusableInspectionCandidate(project, scene, executionEnvironmentId) {
+    const candidate = scene.candidates.at(-1), review = candidate?.qualityReview, admission = review?.inspectionAdmission;
+    const pending = review?.status === 'pending', unfinished = pending && admission?.candidateFingerprint === undefined;
+    // A completed job can arrive just before Stop, before the first pixel check
+    // has bound its finalized outputs. Only its exact owned terminal run can
+    // explain that missing fingerprint; the native result is checked below
+    // before recording it and invoking the real inspector.
+    const priorRun = pending && project.runs?.find(run => run.id === candidate?.runId);
+    if (pending && (!priorRun || !['canceled', 'interrupted'].includes(priorRun.status)
+      || priorRun.currentPromptId !== candidate.promptId || !priorRun.sceneIds?.includes(scene.id)
+      || (priorRun.executionEnvironmentId || project.environmentId) !== executionEnvironmentId
+      || priorRun.directorVerification?.ownerId !== project.directorVerification?.ownerId
+      || priorRun.directorVerification?.contextFingerprint !== project.directorVerification?.contextFingerprint
+      || digest({ binding: priorRun.executionBinding }) !== digest({ binding: candidate.executionBinding })
+      || unfinished && (priorRun.phase !== 'generating' || candidate.outputsFinalized !== true))) return null;
+    if (!project.directorVerification?.required || candidate?.status !== 'complete' || candidate.outputsFinalized === false || !['failed', 'pending'].includes(review?.status) || review.passed !== false
+      || review.ownerId !== project.directorVerification.ownerId || review.contextFingerprint !== directorShotVerificationFingerprint(project.directorVerification.project, scene.id)
+      || !Number.isInteger(review.attempt) || review.attempt < 1 || review.attempt > 3 || admission?.version !== 1
+      || admission.videoProjectId !== project.id || admission.executionEnvironmentId !== executionEnvironmentId || candidate.environmentId !== executionEnvironmentId
+      || admission.sceneFingerprint !== inspectionSceneFingerprint(scene) || !/^[a-f0-9]{64}$/.test(admission.prerequisiteFingerprint || '') || admission.prerequisiteFingerprint !== inspectionPrerequisiteFingerprint(project, scene)
+      || !unfinished && admission.candidateFingerprint !== inspectionCandidateFingerprint(candidate) || !plain(admission.baseSettings)
+      || admission.baseSettingsFingerprint !== digest(admission.baseSettings)
+      || !candidate.files?.some(file => /\.mp4$/i.test(file?.filename || '') && (!file.mimeType || file.mimeType === 'video/mp4'))) return null;
+    return clone(candidate);
+  }
+
   const runOperation = fn => {
     if (closed) return Promise.reject(fail(503, 'Video projects are shutting down.'));
     const result = Promise.resolve().then(fn); pending.add(result);
@@ -377,6 +366,7 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
     if (project.directorVerification && (!plain(project.directorVerification) || project.directorVerification.version !== 1 || project.directorVerification.required !== true
       || !ID.test(project.directorVerification.ownerId || '') || !/^[a-f0-9]{64}$/.test(project.directorVerification.contextFingerprint || '')
       || project.directorVerification.project?.id !== project.directorVerification.ownerId || project.directorVerification.project?.environmentId !== project.environmentId)) throw fail(503, `The saved video project ${filename} has invalid Director verification metadata. Its file has been preserved.`);
+    if (project.directorVerification) await ensureDirectorVerification();
     try {
       project.saveKind = saveKind(project.saveKind);
       if (project.savedAt === undefined) project.savedAt = project.updatedAt;
@@ -773,6 +763,9 @@ export async function createComfyVideoProjects({ directory, getEnvironment, gene
     if (!ID.test(ownerId || '') || context?.id !== ownerId || context?.environmentId !== environmentId || context.story?.status !== 'confirmed'
       || !Array.isArray(context.plan?.shots) || JSON.stringify(context).length > 2 * 1024 * 1024 || typeof inspector?.preflight !== 'function' || typeof inspector?.inspect !== 'function') throw qualityFail('Provide the owned confirmed Director context and its internal visual inspector.');
     if (reviseTakeDirection !== undefined && typeof reviseTakeDirection !== 'function') throw qualityFail('Register a typed internal Director take-direction revision port.');
+    context = clone(context);
+    await ensureDirectorVerification();
+    if (closed) throw fail(503, 'Video projects are shutting down.');
     const contextFingerprint = directorSemanticVerificationFingerprint(context);
     const result = await commit(environmentId, projectId, project => {
       if (project.directorVerification?.ownerId && project.directorVerification.ownerId !== ownerId) throw qualityFail('This video project belongs to another Director verification owner.');
