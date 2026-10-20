@@ -294,24 +294,33 @@ function productionProgress(project, record, video, shots, status) {
   };
 }
 
-// Planning can use native recipe constraints before a ComfyUI environment is
-// running. Installed files and execution readiness are checked separately.
-export function directorRecipeDurationLimits({ recipeId, fps } = {}) {
+// Offline planning uses an authoring policy, not a guessed native node limit.
+// An explicitly supplied catalog can narrow that policy to observed frame
+// bounds. Generation still validates the connected recipe in preflight.
+export function directorRecipeDurationLimits({ recipeId, fps, catalog } = {}) {
   if (!recipeId) return { minSeconds: 4, maxSeconds: 15, maxShots: 96 };
   const recipe = DURATION_RECIPES.find(item => item.id === recipeId);
   if (!recipe) throw fail(400, 'Choose a supported video profile.');
   const rate = fps ?? recipe.defaults.fps, fpsLimits = recipe.limits.fps;
   if (!Number.isSafeInteger(rate) || rate < fpsLimits.min || rate > fpsLimits.max) throw fail(400, `Choose a frame rate between ${fpsLimits.min} and ${fpsLimits.max} for ${recipe.name}.`);
-  const grid = recipe.limits.frames, offset = grid.offset || 0;
+  const observed = catalog?.recipes?.find(item => item.id === recipeId)?.limits?.frames;
+  const grid = observed ?? recipe.durationLimits?.policyFrames;
+  const common = { recipeId, fps: rate, minSeconds: 4, maxSeconds: 15, maxShots: 96,
+    nativeLimitsKnown: Boolean(observed), limitsSource: observed ? 'native-node' : grid ? 'training-policy' : 'authoring-policy',
+    supportsReferenceImages: recipe.supportsReferenceImages === true,
+    connectionModes: ['cut', 'continue'] };
+  if (!grid) return common;
+  if (![grid.min, grid.max, grid.step, grid.offset ?? 0].every(Number.isSafeInteger)
+    || grid.min < 1 || grid.max < grid.min || grid.step < 1) throw fail(400, 'Choose a video profile with valid frame limits.');
+  const offset = grid.offset ?? 0;
   const minFrames = offset + Math.ceil((grid.min - offset) / grid.step) * grid.step;
   const maxFrames = offset + Math.floor((grid.max - offset) / grid.step) * grid.step;
   // Visible clip length is independent of the model's minimum sampling grid.
   // Short clips are generated with enough native frames, then trimmed for both
   // export and the next clip's continuation frame.
-  return { recipeId, fps: rate, minFrames, maxFrames, minSeconds: 4, nativeMinSeconds: minFrames / rate,
-    maxSeconds: Math.min(15, Math.floor(maxFrames / rate * 100) / 100), maxShots: 96,
-    supportsReferenceImages: recipe.supportsReferenceImages === true,
-    connectionModes: ['cut', 'continue'] };
+  if (minFrames > maxFrames) throw fail(400, 'Choose a video profile with a supported frame length.');
+  return { ...common, minFrames, maxFrames, ...(observed ? { nativeMinSeconds: minFrames / rate } : {}),
+    maxSeconds: Math.min(15, Math.floor(maxFrames / rate * 100) / 100) };
 }
 
 // Director owns an ordinary video project. Generation, continuation frames,
