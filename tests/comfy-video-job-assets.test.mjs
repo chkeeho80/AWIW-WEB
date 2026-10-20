@@ -197,7 +197,7 @@ test('read-only delivery view never starts a missing format conversion',async t=
 });
 
 test('Comfy HTTP dispatch connects only the persisted environment-owned job and never submits generation or downloads media',async t=>{
-  const f=await fixture(t),calls=[];
+  const f=await fixture(t),calls=[];let committedRegistration;
   f.job.recipeId='minimax-h3-ref2va';
   f.job.settings={...f.job.settings,recipeId:'minimax-h3-ref2va',mode:'reference',samplingProfileId:'lightx2v-ref2va-4step',
     referenceSourceIds:['saved-reference-a','saved-reference-b'],refImageSize:'match',guideSourceId:'saved-guide'};
@@ -206,10 +206,13 @@ test('Comfy HTTP dispatch connects only the persisted environment-owned job and 
   let service; f.cleanup(async()=>{await service?.close();server.closeAllConnections();await new Promise(done=>server.close(done));});
   await listenForFetch(server);const dataDir=path.join(f.folder,'app-data');await fs.mkdir(path.join(dataDir,'comfy'),{recursive:true});
   await fs.writeFile(path.join(dataDir,'comfy','state.json'),JSON.stringify({environments:[{id:'env',name:'Fixture',url:`http://127.0.0.1:${server.address().port}/`,clientId:'fixture-client'}],workflows:[],jobs:[f.job]}));
-  service=await createComfyService({dataDir,indexVideoAsset:(...args)=>f.gallery.indexSavedFilm(...args),resourceMonitor:{snapshot:async()=>({}),close:async()=>{}}});
+  service=await createComfyService({dataDir,indexVideoAsset:(...args)=>f.gallery.indexSavedFilm(...args),resourceMonitor:{snapshot:async()=>({}),close:async()=>{}},
+    onActivity:event=>{const registration=event.data?.assetRegistrations?.[0];if(event.kind==='comfy-job'&&event.data.environmentId==='env'&&event.data.promptId==='job-1'&&registration?.status==='complete')committedRegistration=structuredClone(registration);}});
   const listed=await eventually(async()=>{const value=await service.handle({method:'GET',path:'/api/comfy/environments/env/video/jobs'});return value.data.items[0].assetRegistrations?.[0]?.status==='complete'?value:null;});
   assert.equal(listed.data.items[0].status,'complete');assert.equal(listed.data.items[0].assetRegistrations[0].status,'complete');
   assert.equal(f.gallery.listImages({mediaType:'video'}).total,1);
+  // The jobs snapshot is live; the existing post-commit event marks its durable receipt.
+  await eventually(()=>committedRegistration?.assetId===listed.data.items[0].assetRegistrations[0].assetId);
   const persisted=JSON.parse(await fs.readFile(path.join(dataDir,'comfy','state.json'),'utf8'));
   assert.equal(persisted.jobs[0].assetRegistrations[0].assetId,listed.data.items[0].assetRegistrations[0].assetId);
   const response=await service.handle({method:'POST',path:'/api/comfy/environments/env/video/jobs/job-1/asset',body:{fileIndex:0}});

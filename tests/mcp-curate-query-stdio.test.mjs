@@ -55,13 +55,14 @@ async function fixture(t) {
     let raw = ''; for await (const chunk of req) raw += chunk;
     const url = new URL(req.url, 'http://127.0.0.1'), body = raw ? JSON.parse(raw) : {};
     state.requests.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body, marker: req.headers['x-awiw-request'] });
-    const controller = new AbortController(); res.once('close', () => { if (!res.writableEnded) controller.abort(); });
+    const startReply = req.method === 'POST' && url.pathname.endsWith('/queries') ? state.holdStartReply : null;
+    const controller = new AbortController(); res.once('close', () => { if (!res.writableEnded) { controller.abort(); startReply?.aborted.resolve(); } });
     const send = (data, status = 200) => { if (res.destroyed) return; res.writeHead(status, { 'Content-Type': 'application/json', ...(status >= 400 ? { Connection: 'close' } : {}) }); res.end(JSON.stringify(data)); };
     try {
       const result = await service.handle({ method: req.method, path: url.pathname, query: url.searchParams, body, signal: controller.signal });
       if (!result) return send({ error: secret }, 404);
       if (req.method === 'POST' && url.pathname.endsWith('/queries')) {
-        state.holdStartReply?.entered.resolve(); if (state.holdStartReply) await state.holdStartReply.release.promise;
+        startReply?.entered.resolve(); if (startReply) await startReply.release.promise;
         if (state.failStartReply) { state.failStartReply = false; return send({ error: secret }, 502); }
       }
       const output = state.badResponse ? state.badResponse(result.data) : result.data;
@@ -216,7 +217,10 @@ test('foreground abort reaches provider while detached caller abort and cancella
   await wait.entered.promise; foregroundController.abort('stop waiting'); await rejection; await wait.aborted.promise; wait.release.resolve(); f.state.hold = null;
   const requestId = randomUUID(); wait = gate(); f.state.hold = wait; const replyWait = gate(); f.state.holdStartReply = replyWait;
   const detachedController = new AbortController(), detached = call('query_start', { requestId, rules: {}, refresh: true }, { signal: detachedController.signal }); const stopped = assert.rejects(detached, /abort|cancel|stop waiting/i);
-  await replyWait.entered.promise; await wait.entered.promise; detachedController.abort('stop waiting'); await stopped; replyWait.release.resolve(); f.state.holdStartReply = null;
+  await replyWait.entered.promise; await wait.entered.promise; detachedController.abort('stop waiting'); await stopped;
+  // Local SDK rejection precedes delivery of the cancellation notification.
+  // Observe the aborted HTTP wait before allowing its held response to finish.
+  await replyWait.aborted.promise; replyWait.release.resolve(); f.state.holdStartReply = null;
   const retained = await data('query_get', { jobId: 'query_' + requestId }); assert.equal(retained.status, 'running'); assert.equal(retained.cancelRequested, false);
   assert.equal(f.state.provider.at(-1).signal.aborted, false);
   const canceled = await data('query_cancel', { jobId: retained.jobId }); assert.equal(canceled.cancelRequested, true); assert.equal(canceled.issueCode, 'cancelled'); assert.equal(canceled.canCancel, false); assert.equal(canceled.result, null);
