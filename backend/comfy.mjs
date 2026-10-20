@@ -56,7 +56,7 @@ import { createComfyVideoOutputCache } from './comfy-video-output-cache.mjs';
 import { createComfyVideoDelivery } from './comfy-video-delivery.mjs';
 import { createComfyVideoJobAssets } from './comfy-video-job-assets.mjs';
 import { createComfyVideoMemory } from './comfy-video-memory.mjs';
-import { createDirectorInspectionMemory } from './director-inspection-memory.mjs';
+import { createComfyInspectionMemory } from './comfy-inspection-memory.mjs';
 import { createComfyVideoUpscaleService } from './comfy-video-upscale-service.mjs';
 import { createVideoUpscaleMedia } from './comfy-video-upscale-media.mjs';
 import { createVideoStorageInspector } from './comfy-video-storage.mjs';
@@ -847,7 +847,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   lifecycle.register('video-delivery', () => deliveryClosing || videoDelivery.close());
   const videoMemory = createComfyVideoMemory({ getEnvironment: env, request,
     isBusy: id => Boolean(videoProjects?.busy(id) || videoUpscale?.busy(id) || videoService.isPreparing?.(id) || videoPromptService.isPreparing?.(id) || videoIdeasRuntime.isPreparing?.(id) || imageRemixRuntime.isPreparing?.(id) || musicService.isPreparing?.(id) || radioService.isPreparing?.(id) || pendingSubmissions.get(id)?.count) });
-  const prepareDirectorInspection = createDirectorInspectionMemory({ getEnvironment: env, request, validateExecutionBinding,
+  const prepareDirectorInspection = createComfyInspectionMemory({ getEnvironment: env, request, validateExecutionBinding,
     isTakeInspectionOwner: input => videoProjects?.isDirectorInspectionOwner(input) === true,
     isBusy: (id, input) => Boolean(videoProjects?.busy(id, { exceptInspection: input }) || videoUpscale?.busy(id) || videoService.isPreparing?.(id)
       || videoPromptService.isPreparing?.(id) || videoIdeasRuntime.isPreparing?.(id) || imageRemixRuntime.isPreparing?.(id)
