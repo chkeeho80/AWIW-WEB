@@ -603,6 +603,97 @@ test('startup feedback follows confirmed readiness without replacing the page, a
   assert.equal(feedback.textContent, 'Tunnel stopped.');
 });
 
+test('a locally healthy tunnel with a rejected key keeps polling and can be stopped without claiming ChatGPT readiness', async t => {
+  for (const locale of ['en', 'ko']) await t.test(locale, async t => {
+    let started = false, stopped = false;
+    const current = () => baseline({ runtime: started && !stopped
+      ? { state: 'error', pid: 9001, ready: false, health: true, localReady: true,
+        controlPlane: { state: 'rejected', checkedAt: '2026-10-20T01:02:03Z', code: 'mcp_key_rejected', httpStatus: 401 },
+        lastError: { code: 'mcp_key_rejected', message: 'PRIVATE-AUTH-DETAILS must not appear' } }
+      : { state: 'stopped', pid: null, ready: false, health: false, localReady: false, controlPlane: { state: 'unknown', checkedAt: null } } });
+    const f = fixture(t, call => {
+      if (call.url.endsWith('/start')) started = true;
+      if (call.url.endsWith('/stop')) stopped = true;
+      return Response.json(current());
+    }, { locale, pollIntervalMs: 5 });
+    await until(() => !f.get('[data-ai-action="start"]').disabled);
+    f.click('start');
+    await until(() => f.get('[data-ai-tunnel-status]').textContent === (locale === 'ko' ? '런타임 키 거부됨' : 'Runtime key rejected'));
+    assert.equal(f.get('[data-ai-tunnel-status]').classList.contains('is-ready'), false);
+    assert.equal(f.get('[data-ai-tunnel-status]').classList.contains('is-error'), true);
+    assert.match(f.get('[data-ai-process]').textContent, /9001/);
+    assert.match(f.get('[data-ai-remote]').textContent, locale === 'ko' ? /로컬 서버 준비됨.*401/ : /Local server ready.*401/);
+    assert.match(f.get('[data-ai-runtime-error]').textContent, locale === 'ko' ? /만료되거나 폐기된 키일 수/ : /may have expired or been revoked/);
+    assert.doesNotMatch(f.root.textContent, /PRIVATE-AUTH-DETAILS/);
+    assert.equal(f.get('[data-ai-action="start"]').disabled, true);
+    assert.equal(f.get('[data-ai-action="save"]').disabled, true);
+    assert.equal(f.get('#ai-runtime-key').disabled, true);
+    assert.equal(f.get('#ai-tunnel-id').disabled, true);
+    assert.equal(f.get('[data-ai-action="stop"]').disabled, false);
+    assert.equal(f.get('[data-ai-feedback]').textContent, '');
+    const reads = f.calls.filter(call => call.method === 'GET').length;
+    await delay(20);
+    assert.ok(f.calls.filter(call => call.method === 'GET').length > reads, 'Owned process remains polled after authentication fails');
+    f.click('stop');
+    await until(() => f.get('[data-ai-tunnel-status]').textContent === (locale === 'ko' ? '중지됨' : 'Stopped') && !f.get('[data-ai-action="start"]').disabled);
+    assert.equal(f.get('[data-ai-action="stop"]').disabled, true);
+    assert.equal(f.get('[data-ai-action="start"]').disabled, false);
+    assert.equal(f.get('#ai-runtime-key').disabled, false);
+    assert.deepEqual(f.posts().map(call => call.url), ['/api/ai-connections/openai/start', '/api/ai-connections/openai/stop']);
+  });
+});
+
+test('explicit key rejection overrides stale ready flags, and access denial is distinct from unavailable verification', async t => {
+  for (const locale of ['en', 'ko']) await t.test(locale, async t => {
+    let controlPlane = { state: 'rejected', code: 'mcp_key_rejected', httpStatus: 401 };
+    const f = fixture(t, () => Response.json(baseline({ runtime: { state: 'ready', pid: 9001, ready: true,
+      health: true, localReady: true, controlPlane, lastError: { code: controlPlane.code, message: 'PRIVATE-AUTH-DETAILS' } } })), { locale });
+    await until(() => f.get('[data-ai-tunnel-status]').classList.contains('is-error'));
+    assert.equal(f.get('[data-ai-tunnel-status]').classList.contains('is-ready'), false);
+    controlPlane = { state: 'rejected', code: 'mcp_access_denied', httpStatus: 403 };
+    await f.ui.refresh();
+    assert.match(f.get('[data-ai-tunnel-status]').textContent, locale === 'ko' ? /터널 접근 거부됨/ : /Tunnel access denied/);
+    assert.match(f.get('[data-ai-runtime-error]').textContent, locale === 'ko' ? /403.*Tunnels Read·Use.*조직/ : /403.*Tunnels Read\/Use.*organization/);
+    assert.doesNotMatch(f.get('[data-ai-runtime-error]').textContent, /expired|만료/);
+    for (const code of ['mcp_control_plane_timeout', 'mcp_control_plane_unavailable']) {
+      controlPlane = { state: 'unavailable', code };
+      await f.ui.refresh();
+      assert.match(f.get('[data-ai-tunnel-status]').textContent, locale === 'ko' ? /중계 접속 확인 불가/ : /Relay verification unavailable/);
+      assert.match(f.get('[data-ai-remote]').textContent, locale === 'ko' ? /로컬 서버 준비됨.*확인 불가/ : /Local server ready.*unavailable/);
+      assert.match(f.get('[data-ai-runtime-error]').textContent, locale === 'ko' ? /네트워크.*로컬 서버 실행만으로/ : /network.*running local server does not confirm/);
+      assert.equal(f.get('[data-ai-tunnel-status]').classList.contains('is-ready'), false);
+      assert.equal(f.get('[data-ai-action="stop"]').disabled, false);
+    }
+    controlPlane = { state: 'unavailable', code: 'unrecognized_failure' };
+    await f.ui.refresh();
+    assert.match(f.get('[data-ai-runtime-error]').textContent, locale === 'ko' ? /저장한 설정을 확인/ : /saved settings before retrying/);
+    assert.doesNotMatch(f.root.textContent, /PRIVATE-AUTH-DETAILS/);
+  });
+});
+
+test('accepted control-plane status limits the readiness claim to local server and relay polling and explains saved-key expiry', async t => {
+  for (const locale of ['en', 'ko']) await t.test(locale, async t => {
+    let localReady = false;
+    const f = fixture(t, call => Response.json({ ...baseline({ runtime: { state: 'ready', pid: 9001, ready: true,
+      health: true, localReady, controlPlane: { state: 'accepted', checkedAt: '2026-10-20T01:02:03Z' }, lastError: null } }),
+      ...(call.method === 'POST' ? { diagnostic: { ok: true, message: 'Connection completely verified everywhere' } } : {}) }), { locale });
+    await until(() => f.get('[data-ai-action="stop"]').disabled === false);
+    assert.equal(f.get('[data-ai-tunnel-status]').classList.contains('is-ready'), false, 'Relay polling alone does not prove local readiness');
+    assert.match(f.get('[data-ai-remote]').textContent, locale === 'ko' ? /로컬 서버 준비 대기/ : /waiting for local server/);
+    localReady = true; await f.ui.refresh();
+    assert.equal(f.get('[data-ai-tunnel-status]').textContent, locale === 'ko' ? '로컬 서버·중계 접속 확인됨' : 'Local server + relay polling verified');
+    assert.equal(f.get('[data-ai-tunnel-status]').classList.contains('is-ready'), true);
+    assert.match(f.get('[data-ai-remote]').textContent, locale === 'ko' ? /ChatGPT에서 실제 호출 확인 필요/ : /test a ChatGPT call/);
+    assert.match(f.get('[data-ai-storage-help]').textContent, locale === 'ko' ? /저장해도.*키 만료일은 연장되지/ : /Saving does not extend the key’s expiry/);
+    f.click('check');
+    await until(() => !f.get('[data-ai-diagnostic]').hidden);
+    for (const selector of ['[data-ai-feedback]', '[data-ai-diagnostic]'])
+      assert.match(f.get(selector).textContent, locale === 'ko' ? /ChatGPT에서 실제 MCP 호출로 연결을 확인/ : /Test an actual MCP call in ChatGPT/);
+    assert.doesNotMatch(f.root.textContent, /Connection completely verified everywhere|Connection confirmed|연결 확인됨/);
+    assert.deepEqual(f.posts().map(call => call.url), ['/api/ai-connections/openai/check']);
+  });
+});
+
 test('connection diagnostics use the returned result and escape external messages without claiming a plugin is installed', async t => {
   const f = fixture(t, call => Response.json(call.method === 'GET' ? baseline() : { ...baseline(), diagnostic: { ok: false, checkedAt: '2026-10-19T01:02:03Z', message: '<img src=x onerror=alert(1)> Missing Tunnels Use permission' } }));
   await until(() => !f.get('[data-ai-action="check"]').disabled);

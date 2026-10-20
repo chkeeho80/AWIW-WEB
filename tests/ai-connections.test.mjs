@@ -39,7 +39,8 @@ async function fixture(t, options = {}) {
   const serviceOptions = { dataDir, appRoot: resolve('.'), getBaseUrl: () => 'http://127.0.0.1:4173', platform: 'win32', arch: 'x64',
     clientFactory: () => client, credentialsFactory: async () => credentials,
     listClients: async () => [], acquireRuntimeLease: async () => async () => {}, spawnImpl, stopChild: async child => { stops.push(child); child.exitCode = 0; child.emit('close', 0); },
-    fetchImpl: async () => new Response('ready'), pollMs: 100_000, stopTimeoutMs: 25, ...overrides };
+    fetchImpl: async () => new Response('ready'), authChecker: async () => ({ ok: true }), authCheckIntervalMs: 120000,
+    pollMs: 100_000, stopTimeoutMs: 25, ...overrides };
   const service = await createAiConnections(serviceOptions), services = [service];
   const reopen = async () => { const next = await createAiConnections(serviceOptions); services.push(next); return next; };
   t.after(async () => { for (const item of services.toReversed()) await item.close(); assert.ok(resolve(dataDir).startsWith(resolve(parent) + sep)); await rm(dataDir, { recursive: true, force: true }); });
@@ -104,6 +105,80 @@ test('process presence, liveness and readiness are distinct; stop only targets t
   await assert.rejects(post('config', { tunnelId: id }), { statusCode: 409 });
   await post('check'); assert.equal((await service.snapshot()).diagnostic.ok, true);
   await post('stop'); assert.deepEqual(stops, [calls[0].child]); assert.equal((await service.snapshot()).openai.runtime.state, 'stopped');
+});
+
+test('local health cannot override a rejected runtime key; running Check revalidates the same saved connection', async t => {
+  let authentication = { ok: false, code: 'mcp_key_rejected', httpStatus: 401 }, attempts = 0;
+  const f = await fixture(t, { authChecker: async () => { attempts++; return authentication; } });
+  await f.post('config', { tunnelId: id, apiKey: 'synthetic-private-key-123456', rememberKey: true });
+  const saved = await readFile(join(f.dataDir, 'ai-connections/openai/settings.json'), 'utf8');
+  await f.post('start');
+  await until(async () => (await f.service.snapshot()).openai.runtime.controlPlane.state === 'rejected');
+  let current = (await f.service.snapshot()).openai;
+  assert.equal(current.runtime.localReady, true); assert.equal(current.runtime.health, true);
+  assert.equal(current.runtime.ready, false); assert.equal(current.runtime.state, 'error');
+  assert.equal(current.runtime.controlPlane.httpStatus, 401);
+  assert.equal(current.runtime.lastError.code, 'mcp_key_rejected');
+  assert.equal(current.configuration.credential.storage, 'windows-dpapi');
+  await f.service.refresh(); assert.equal(attempts, 1, 'Regular refresh uses the bounded auth cache');
+  authentication = { ok: true };
+  const checked = await f.post('check');
+  assert.equal(attempts, 2, 'Check probes remote authentication even while the same process is running');
+  assert.equal(checked.data.diagnostic.ok, true);
+  current = (await f.service.snapshot()).openai;
+  assert.equal(current.runtime.ready, true); assert.equal(current.runtime.lastError, null);
+  assert.equal(current.runtime.controlPlane.state, 'accepted');
+  assert.equal(f.calls.length, 1, 'No daemon restart, new plugin or OAuth approval');
+  assert.equal(await readFile(join(f.dataDir, 'ai-connections/openai/settings.json'), 'utf8'), saved);
+});
+
+test('a key that stops working during the same process lifetime loses Ready after the bounded auth interval', async t => {
+  let clock = 1000, attempts = 0, authentication = { ok: true };
+  const f = await fixture(t, { nowImpl: () => clock, authCheckIntervalMs: 120000,
+    authChecker: async () => { attempts++; return authentication; } });
+  await f.post('config', { tunnelId: id, apiKey: 'synthetic-key-123456' }); await f.post('start');
+  await until(async () => (await f.service.snapshot()).openai.runtime.ready);
+  authentication = { ok: false, code: 'mcp_access_denied', httpStatus: 403 };
+  clock = 120999; await f.service.refresh(); assert.equal(attempts, 1);
+  clock = 121000; await f.service.refresh();
+  const runtime = (await f.service.snapshot()).openai.runtime;
+  assert.equal(attempts, 2); assert.equal(runtime.ready, false);
+  assert.equal(runtime.controlPlane.code, 'mcp_access_denied'); assert.equal(runtime.controlPlane.httpStatus, 403);
+  assert.equal(f.calls.length, 1);
+});
+
+test('stopped doctor validates configuration without claiming runtime authentication or polling succeeded', async t => {
+  let pollChecks = 0;
+  const f = await fixture(t, { authChecker: async () => { pollChecks++; return { ok: true }; } });
+  await f.post('config', { tunnelId: id, apiKey: 'synthetic-key-123456' });
+  const checked = await f.post('check');
+  assert.equal(checked.data.diagnostic.ok, true);
+  assert.equal(checked.data.openai.runtime.controlPlane.state, 'unknown');
+  assert.equal(checked.data.openai.runtime.ready, false);
+  assert.equal(checked.data.openai.runtime.pid, null); assert.equal(f.calls.length, 1);
+  assert.equal(pollChecks, 0); assert.match(checked.data.diagnostic.message, /configuration check/);
+});
+
+test('stopping during remote authentication aborts the check and a late success cannot resurrect Ready', async t => {
+  let arrived, finish;
+  const waiting = new Promise(resolve => { arrived = resolve; });
+  const f = await fixture(t, { authChecker: ({ signal }) => new Promise(resolve => {
+    finish = resolve; arrived(); signal.addEventListener('abort', () => resolve({ ok: false, code: 'mcp_control_plane_unavailable' }), { once: true });
+  }) });
+  await f.post('config', { tunnelId: id, apiKey: 'synthetic-key-123456' }); await f.post('start');
+  await waiting; await f.post('stop'); finish({ ok: true });
+  const runtime = (await f.service.snapshot()).openai.runtime;
+  assert.equal(runtime.ready, false); assert.equal(runtime.pid, null); assert.equal(runtime.state, 'stopped');
+});
+
+test('remote diagnostic exceptions are unavailable, never a locally healthy Ready or a raw error leak', async t => {
+  const secret = 'private-upstream-error';
+  const f = await fixture(t, { authChecker: async () => { throw new Error(secret); } });
+  await f.post('config', { tunnelId: id, apiKey: 'synthetic-key-123456' }); await f.post('start');
+  await until(async () => (await f.service.snapshot()).openai.runtime.controlPlane.state === 'unavailable');
+  const current = await f.service.snapshot();
+  assert.equal(current.openai.runtime.localReady, true); assert.equal(current.openai.runtime.ready, false);
+  assert.equal(current.openai.runtime.state, 'running'); assert.equal(JSON.stringify(current).includes(secret), false);
 });
 
 test('missing client/key and external process conflicts never spawn or terminate another process', async t => {

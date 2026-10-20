@@ -8,6 +8,7 @@ import { createMcpTunnelClient } from './mcp-tunnel-client.mjs';
 import { createTunnelCredentials } from './mcp-tunnel-credentials.mjs';
 import { ensureTunnelDirectory, inspectTunnelPath } from './mcp-tunnel-storage.mjs';
 import { readTunnelHealth } from './mcp-tunnel-health.mjs';
+import { createTunnelAuthChecker } from './mcp-tunnel-auth.mjs';
 import { readMcpDiscovery } from '../mcp/discovery-diagnostics.mjs';
 import { PLANNING_READONLY_PROFILE, PLANNING_READONLY_TOOLS, IMAGE_CREATE_PROFILE, IMAGE_CREATE_TOOLS } from '../mcp/profiles.mjs';
 
@@ -83,7 +84,10 @@ export async function acquireWindowsTunnelLease(tunnelId) {
 export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platform = process.platform, arch = process.arch,
   spawnImpl = spawn, fetchImpl = readTunnelHealth, listClients = listWindowsTunnelClients, stopChild = terminateOwned,
   acquireRuntimeLease = acquireWindowsTunnelLease,
-  clientFactory = createMcpTunnelClient, credentialsFactory = createTunnelCredentials, pollMs = 2000, stopTimeoutMs = 10_000 } = {}) {
+  clientFactory = createMcpTunnelClient, credentialsFactory = createTunnelCredentials, pollMs = 2000, stopTimeoutMs = 10_000,
+  authChecker = createTunnelAuthChecker(), authCheckIntervalMs = 2000, nowImpl = Date.now } = {}) {
+  if (typeof authChecker !== 'function' || !Number.isSafeInteger(authCheckIntervalMs) || authCheckIntervalMs < 1
+    || authCheckIntervalMs > 600_000) throw new TypeError('Use a bounded tunnel authentication checker.');
   const directory = resolve(dataDir, 'ai-connections', 'openai');
   let initializationError = null;
   try { await ensureTunnelDirectory(directory); }
@@ -101,7 +105,8 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
   const selectedCapabilities = () => toolCapabilities ?? (allowImageGeneration ? ['image-create'] : []);
   let tunnelId = '', autoStart = false, allowImageGeneration = false, closed = false, installing = null, installProgress = null, diagnostic = null;
   let owned = null, preparing = null, stopping = null, checking = null, saving = false, storageChange = null, startupChange = null, imagePermissionChange = null, timer = null, probe = null;
-  const runtime = { state: 'stopped', pid: null, health: false, ready: false, lastError: initializationError, lastExit: null, checkedAt: null };
+  const runtime = { state: 'stopped', pid: null, health: false, localReady: false, ready: false,
+    controlPlane: { state: 'unknown', checkedAt: null }, lastError: initializationError, lastExit: null, checkedAt: null };
   try {
     await inspectTunnelPath(settingsPath, { allowMissing: true });
     const raw = await readFile(settingsPath, 'utf8');
@@ -187,8 +192,10 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
       if (body.apiKey !== undefined && body.rememberKey !== true) await disableStartup();
       if (body.apiKey !== undefined) await credentials.set(body.apiKey, { remember: body.rememberKey === true });
       const next = body.tunnelId.trim();
+      const resetConnectionEvidence = body.apiKey !== undefined || next !== tunnelId;
       await persistSettings(next, autoStart);
       runtime.lastError = null; diagnostic = null;
+      if (resetConnectionEvidence) runtime.controlPlane = { state: 'unknown', checkedAt: null };
     } catch (error) {
       if (error.statusCode) throw error;
       throw fail(503, 'mcp_save_failed', 'Connection settings could not be saved.');
@@ -291,7 +298,28 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
     void refresh().catch(() => {});
   }
 
-  async function refresh() {
+  const authFailure = code => ({
+    code,
+    message: code === 'mcp_key_rejected'
+      ? 'OpenAI rejected the saved runtime key (401). It may have expired or been revoked. Stop the tunnel, enter a valid Tunnels Read/Use key and save. Keep the existing tunnel ID and plugin registration.'
+      : code === 'mcp_access_denied'
+      ? 'OpenAI denied access to this tunnel (403). Check the saved key’s Tunnels Read/Use permission and organization access. Keep the existing tunnel ID and plugin registration.'
+      : 'OpenAI tunnel authentication could not be confirmed. Check network access and run Check again. Local process readiness alone does not confirm the relay connection.',
+  });
+  function retainAuthResult(result) {
+    const allowedCodes = new Set(['mcp_key_rejected', 'mcp_access_denied', 'mcp_control_plane_unavailable', 'mcp_control_plane_timeout']);
+    const code = allowedCodes.has(result?.code) ? result.code : 'mcp_control_plane_unavailable';
+    runtime.controlPlane = { state: result?.ok === true ? 'accepted' : ['mcp_key_rejected', 'mcp_access_denied'].includes(code) ? 'rejected' : 'unavailable',
+      checkedAt: new Date(nowImpl()).toISOString(), ...(result?.ok === true ? {} : { code }),
+      ...(result?.ok === true && typeof result.lastSuccessAt === 'string' && result.lastSuccessAt.length <= 32
+        && Number.isFinite(Date.parse(result.lastSuccessAt)) ? { lastSuccessAt: new Date(result.lastSuccessAt).toISOString() } : {}),
+      ...([401, 403, 404, 408, 429, 500, 502, 503, 504].includes(result?.httpStatus) ? { httpStatus: result.httpStatus } : {}) };
+    if (result?.ok === true) {
+      if (runtime.lastError?.code?.startsWith('mcp_control_plane_') || ['mcp_key_rejected', 'mcp_access_denied'].includes(runtime.lastError?.code)) runtime.lastError = null;
+    } else runtime.lastError = authFailure(code);
+  }
+  async function refresh({ forceAuth = false } = {}) {
+    if (probe) { if (!forceAuth) return probe; await probe; }
     if (probe) return probe;
     const target = owned;
     if (!target || runtime.state === 'stopping') return;
@@ -308,11 +336,27 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
           const ok = response.ok; await response.body?.cancel(); return ok;
         }));
         if (owned !== target || runtime.state === 'stopping') return;
-        runtime.health = statuses[0]; runtime.ready = statuses[0] && statuses[1];
-        runtime.state = runtime.ready ? 'ready' : runtime.health ? 'running' : 'starting';
+        runtime.health = statuses[0]; runtime.localReady = statuses[0] && statuses[1];
+        if (runtime.health && (forceAuth || target.authCheckedMs === null || nowImpl() - target.authCheckedMs >= authCheckIntervalMs)) {
+          runtime.ready = false;
+          runtime.controlPlane = { ...runtime.controlPlane, state: 'checking' };
+          let result;
+          try {
+            target.authController.signal.throwIfAborted();
+            result = await authChecker({ healthUrl: target.healthUrl, signal: target.authController.signal });
+          } catch { result = { ok: false, code: 'mcp_control_plane_unavailable' }; }
+          if (owned !== target || runtime.state === 'stopping' || target.authController.signal.aborted) return;
+          target.authCheckedMs = nowImpl();
+          retainAuthResult(result);
+        }
+        runtime.ready = runtime.localReady && runtime.controlPlane.state === 'accepted';
+        runtime.state = runtime.controlPlane.state === 'rejected' ? 'error' : runtime.ready ? 'ready' : runtime.health ? 'running' : 'starting';
         runtime.checkedAt = new Date().toISOString();
       } catch {
-        if (owned === target && runtime.state !== 'stopping') { runtime.health = false; runtime.ready = false; runtime.checkedAt = new Date().toISOString(); }
+        if (owned === target && runtime.state !== 'stopping') {
+          runtime.health = false; runtime.localReady = false; runtime.ready = false;
+          runtime.state = runtime.controlPlane.state === 'rejected' ? 'error' : 'starting'; runtime.checkedAt = new Date().toISOString();
+        }
       }
     })().finally(() => { probe = null; });
     return probe;
@@ -340,6 +384,7 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
 
   async function start() {
     assertOpen(); assertIdle(); assertSupported(); runtime.lastError = null;
+    runtime.localReady = false; runtime.ready = false; runtime.controlPlane = { state: 'unknown', checkedAt: null };
     const operation = { cancelled: false, promise: null }; preparing = operation; runtime.state = 'starting';
     operation.promise = (async () => {
       let releaseLease = null;
@@ -350,14 +395,16 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
         if (closed || operation.cancelled) return;
         const child = spawnImpl(client.executablePath, ['run', '--profile-file', prepared.profilePath, '--health.url-file', prepared.healthFile,
           '--log.http-raw-unsafe=false', '--allow-remote-ui=false'], { cwd: resolve(appRoot), env: prepared.env, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-        const target = { child, healthFile: prepared.healthFile, discoveryFile: prepared.discoveryFile, healthUrl: null, closePromise: null };
+        const target = { child, healthFile: prepared.healthFile, discoveryFile: prepared.discoveryFile, healthUrl: null, closePromise: null,
+          authController: new AbortController(), authCheckedMs: null };
         owned = target;
         target.closePromise = new Promise(resolveClose => {
           child.once('close', code => {
+            target.authController.abort();
             void releaseLease().catch(() => {}).finally(() => {
               if (owned === target) {
               clearInterval(timer); timer = null; owned = null;
-              runtime.lastExit = { code, at: new Date().toISOString() }; runtime.pid = null; runtime.health = false; runtime.ready = false;
+              runtime.lastExit = { code, at: new Date().toISOString() }; runtime.pid = null; runtime.health = false; runtime.localReady = false; runtime.ready = false;
               const expected = runtime.state === 'stopping' || closed;
               runtime.state = expected || code === 0 ? 'stopped' : 'error';
               if (!expected && code !== 0) runtime.lastError = { code: 'mcp_client_exited', message: 'The tunnel stopped. Check the tunnel ID, runtime key permissions and expiry, then run Check.' };
@@ -386,7 +433,7 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
   async function stop() {
     if (stopping) return stopping;
     if (preparing) preparing.cancelled = true;
-    if (checking) checking.cancelled = true;
+    if (checking) { checking.cancelled = true; checking.authController?.abort(); }
     runtime.state = 'stopping'; clearInterval(timer); timer = null;
     stopping = (async () => {
       if (preparing) await preparing.promise;
@@ -400,10 +447,12 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
       }
       const target = owned;
       if (target) {
+        target.authController.abort();
+        if (probe) await probe;
         await stopChild(target.child, platform);
         await waitForExit(target.closePromise);
       }
-      if (!owned) { runtime.state = 'stopped'; runtime.pid = null; runtime.health = false; runtime.ready = false; }
+      if (!owned) { runtime.state = 'stopped'; runtime.pid = null; runtime.health = false; runtime.localReady = false; runtime.ready = false; }
     })().catch(error => { runtime.lastError = { code: error.code || 'mcp_stop_failed', message: error.message }; throw error; }).finally(() => { stopping = null; });
     return stopping;
   }
@@ -416,7 +465,13 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
 
   async function check() {
     assertOpen(); assertSupported();
-    if (owned) { await refresh(); diagnostic = { ok: runtime.ready, checkedAt: new Date().toISOString(), message: runtime.ready ? 'The owned tunnel is ready. Verify a tool call in ChatGPT to complete setup.' : 'The process is running but readiness is not confirmed yet.' }; return; }
+    if (owned) {
+      await refresh({ forceAuth: true });
+      diagnostic = { ok: runtime.ready, checkedAt: new Date().toISOString(), message: runtime.ready
+        ? 'Local MCP readiness and recent OpenAI relay polling passed. Verify an actual tool call in ChatGPT to complete setup.'
+        : runtime.lastError?.message || 'The process is running but readiness is not confirmed yet.' };
+      return;
+    }
     assertIdle();
     const operation = { promise: null, child: null, finished: false, cancelled: false, closePromise: null, releaseLease: null }; checking = operation;
     operation.promise = (async () => {
@@ -438,7 +493,7 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
         child.once('close', code => resolveCode(code));
         deadline = setTimeout(() => { void stopChild(child, platform).catch(() => {}); reject(fail(504, 'mcp_check_timeout', 'The official connection check timed out. Check network access and try again.')); }, 30_000);
       }).finally(() => clearTimeout(deadline));
-      diagnostic = { ok: code === 0, checkedAt: new Date().toISOString(), message: code === 0 ? 'The official connection check passed. Start the tunnel, then select it in your ChatGPT plugin.' : 'The official connection check failed. Check the tunnel ID, workspace association, and runtime key Read/Use permissions and expiry.' };
+      diagnostic = { ok: code === 0, checkedAt: new Date().toISOString(), message: code === 0 ? 'The official configuration check passed. Start the tunnel to verify recent OpenAI relay polling, then test a tool call in ChatGPT.' : 'The official configuration check failed. Check the tunnel ID, workspace association, and runtime key Read/Use permissions and expiry.' };
     })().finally(async () => {
       if (!operation.child && operation.releaseLease) await operation.releaseLease();
       if (operation.finished) await operation.closePromise;
