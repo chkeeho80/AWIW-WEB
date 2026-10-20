@@ -139,7 +139,9 @@ test('interrupting a blocked Windows builtin keeps the shell, cwd and variables 
   await f.run(id, 'cd /d "child folder"');
   await f.run(id, 'set AWIW_TERMINAL_TEST=retained-after-builtin');
   await f.call({ action: 'command', sessionId: id, command: 'set /p AWIW_REPLY=BUILTIN_WAITING' });
-  await f.until(result => result.session.output.includes('BUILTIN_WAITING'));
+  // The echoed command already contains this marker before set /p can read.
+  // Its separate output line confirms the builtin is actually awaiting input.
+  await f.until(result => result.session.status === 'running' && result.session.output.split(/\r?\n/).includes('BUILTIN_WAITING'));
   let result = await f.call({ action: 'interrupt', sessionId: id });
   assert.equal(result.session.status, 'ready');
   assert.equal(result.session.restartCount, 0);

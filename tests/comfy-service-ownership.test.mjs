@@ -26,13 +26,20 @@ async function fixture(t, { serviceFactories = {} } = {}) {
   `);
   await writeFile(join(root, 'comfy/cli_args.py'), 'parser.add_argument("--listen")\nparser.add_argument("--port")');
   await writeFile(join(root, 'custom_nodes/fixture-node/__init__.py'), '# synthetic package, never imported');
-  const listener = createServer(); await listenForFetch(listener);
+  // Keep this released environment address separate from the other fixtures'
+  // high listener range and Windows' standard outbound dynamic port range.
+  // This is internal test isolation; the product's real port guards stay intact.
+  const listener = createServer(); await listenForFetch(listener, { portRange: [20000, 40000] });
   const port = listener.address().port; await new Promise(done => listener.close(done));
   const service = await createComfyService({ dataDir: join(base, 'data'), serviceFactories });
-  const request = async (path, body, method = body ? 'POST' : 'GET') => (await service.handle({ path: '/api/comfy' + path, body, method })).data;
-  const environment = await request('/environments', { name: 'Ownership fixture', root, python: process.execPath, url: `http://127.0.0.1:${port}/` });
+  const url = `http://127.0.0.1:${port}/`;
+  const request = async (path, body, method = body ? 'POST' : 'GET') => {
+    try { return (await service.handle({ path: '/api/comfy' + path, body, method })).data; }
+    catch (error) { error.message += ` [synthetic ownership endpoint: ${url}]`; throw error; }
+  };
+  const environment = await request('/environments', { name: 'Ownership fixture', root, python: process.execPath, url });
   const call = (suffix, body, method) => request(`/environments/${environment.id}${suffix ? '/' + suffix : ''}`, body, method);
-  const until = async (suffix, predicate) => { for (let attempt = 0; attempt < 250; attempt++) { const value = await call(suffix); if (predicate(value)) return value; await sleep(20); } throw new Error(`Fixture ${suffix} did not finish.`); };
+  const until = async (suffix, predicate) => { let value; for (let attempt = 0; attempt < 250; attempt++) { value = await call(suffix); if (predicate(value)) return value; await sleep(20); } throw new Error(`Fixture ${suffix} did not finish at ${url}: ${JSON.stringify(value)}`); };
   const command = async (name, code) => { const file = join(root, name + '.cjs'); await writeFile(file, code); return `${quote(process.execPath)} ${quote(file)}`; };
   t.after(async () => { await service.close(); assert.ok(resolve(base).startsWith(resolve(tmpdir()) + sep)); await rm(base, { recursive: true, force: true }); });
   return { base, root, port, service, request, environment, call, until, command };
@@ -58,13 +65,16 @@ test('running terminal commands block Launcher startup and both review/apply of 
   const f = await fixture(t);
   const plan = await f.call('review', { kind: 'node-disable', name: 'fixture-node' });
   const id = (await f.call('terminal', { action: 'create' })).session.id;
-  const command = await f.command('terminal-wait', 'console.log("TERMINAL_BUSY");setTimeout(()=>{},800);');
-  await f.call('terminal', { action: 'command', sessionId: id, command });
-  await f.until('terminal', result => result.session.output.includes('TERMINAL_BUSY'));
-  await assert.rejects(f.call('runtime/start', {}), conflict);
-  await assert.rejects(f.call('review', { kind: 'node-disable', name: 'fixture-node' }), conflict);
-  await assert.rejects(f.call('apply', { planId: plan.id }), conflict);
-  assert.equal((await stat(join(f.root, 'custom_nodes/fixture-node'))).isDirectory(), true);
+  const releaseFile = join(f.root, 'terminal-release');
+  const command = await f.command('terminal-wait', `const fs=require('node:fs');console.log("TERMINAL_BUSY");const waiting=setInterval(()=>{if(fs.existsSync(${JSON.stringify(releaseFile)}))clearInterval(waiting);},20);`);
+  try {
+    await f.call('terminal', { action: 'command', sessionId: id, command });
+    await f.until('terminal', result => result.session.output.includes('TERMINAL_BUSY'));
+    await assert.rejects(f.call('runtime/start', {}), conflict);
+    await assert.rejects(f.call('review', { kind: 'node-disable', name: 'fixture-node' }), conflict);
+    await assert.rejects(f.call('apply', { planId: plan.id }), conflict);
+    assert.equal((await stat(join(f.root, 'custom_nodes/fixture-node'))).isDirectory(), true);
+  } finally { await writeFile(releaseFile, 'release'); }
   await f.until('terminal', result => result.session.status === 'ready');
   const job = await f.call('apply', { planId: plan.id });
   await f.until('jobs', result => result.jobs.some(item => item.id === job.id && item.status === 'complete'));

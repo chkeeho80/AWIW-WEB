@@ -16,9 +16,9 @@ function fakeServer(outcomes, { synchronous = false } = {}) {
     queueMicrotask(() => error ? server.emit('error', error) : server.emit('listening'));
     return server;
   };
-  return { server, calls, seenErrors, seenListening, assertReleased() {
+  return { server, calls, seenErrors, seenListening, assertReleased([minPort, maxPort] = [49152, 65535]) {
     for (const call of calls) {
-      assert.ok(Number.isInteger(call.port) && call.port >= 49152 && call.port < 65535);
+      assert.ok(Number.isInteger(call.port) && call.port >= minPort && call.port < maxPort);
       assert.equal(call.host, '127.0.0.1');
       assert.equal(call.errors, 2, 'Every attempt has only the caller and current bind error listeners.');
       assert.equal(call.listening, 2, 'Every attempt has only the caller and current bind success listeners.');
@@ -33,6 +33,13 @@ test('fetch listener succeeds on the first bind and preserves caller listeners',
   await listenForFetch(f.server);
   assert.equal(f.calls.length, 1); assert.equal(f.seenListening.length, 1); assert.deepEqual(f.seenErrors, []);
   f.assertReleased();
+});
+
+test('fetch listener accepts a separate fetch-safe fixture range without changing its default', async () => {
+  const f = fakeServer([]);
+  await listenForFetch(f.server, { portRange: [20000, 40000] });
+  assert.equal(f.calls.length, 1); assert.equal(f.seenListening.length, 1);
+  f.assertReleased([20000, 40000]);
 });
 
 test('fetch listener retries an address collision before accepting the next bind', async () => {
