@@ -306,12 +306,23 @@ test('tunnel, HTTPS and overall preparation have distinct finite deadlines', asy
   assert.equal(httpsState.preparation.httpsReason, 'unavailable');
   const elapsed = httpsState.preparation.elapsedMs; await pause(15);
   assert.equal((await https.service.snapshot()).runtime.preparation.elapsedMs, elapsed);
-  const overall = await fixture(t, { startTimeoutMs: 35, lookupImpl: async () => { throw Object.assign(new Error('Synthetic pending DNS'), { code: 'EAI_AGAIN' }); } });
+  let overallClock = Date.parse('2026-10-20T00:00:00Z'), overallLookups = 0;
+  const overall = await fixture(t, { startTimeoutMs: 35, nowImpl: () => overallClock, spawnImpl: () => {
+    const child = new EventEmitter(); child.pid = 45682; child.stdout = new PassThrough(); child.stderr = new PassThrough();
+    child.kill = () => { setImmediate(() => child.emit('close', 0)); return true; };
+    // Enter DNS before the real deadline timer can race the fixture banner.
+    queueMicrotask(() => child.stderr.write('https://synthetic-test-relay.trycloudflare.com\nRegistered tunnel connection\n'));
+    return child;
+  }, lookupImpl: async () => {
+    overallLookups++; overallClock += 36;
+    throw Object.assign(new Error('Synthetic pending DNS'), { code: 'EAI_AGAIN' });
+  } });
   await overall.post('start', { allowPublicAccess: true });
   await until(async () => (await overall.service.snapshot()).runtime.state === 'error');
   const overallState = (await overall.service.snapshot()).runtime;
   assert.equal(overallState.lastError.code, 'remote_preparation_timeout'); assert.equal(overallState.preparation.failedStage, 'dns');
   assert.equal(overallState.preparation.dnsReason, 'temporary');
+  assert.equal(overallLookups, 1); assert.equal(overallState.preparation.elapsedMs, 36);
 });
 
 test('a DNS error during HTTPS returns to DNS waiting and only then retries authenticated HTTPS', async t => {
