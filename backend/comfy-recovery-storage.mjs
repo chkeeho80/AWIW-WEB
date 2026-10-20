@@ -62,7 +62,12 @@ export async function moveRecoveryTree({ sourceRoot, source, destinationRoot, de
   const identity = await lstat(stage);
   try {
     const expected = await treeDigest(original);
-    await cp(original, stage, { recursive: true, dereference: false, preserveTimestamps: true, force: false, errorOnExist: true });
+    // The stage is already exclusively reserved. Node 24 rejects copying the
+    // source directory onto that existing root with errorOnExist, so copy its
+    // entries to absent children while keeping collisions as hard errors.
+    for (const name of await readdir(original)) {
+      await cp(join(original, name), join(stage, name), { recursive: true, dereference: false, preserveTimestamps: true, force: false, errorOnExist: true });
+    }
     if (await treeDigest(stage) !== expected || await treeDigest(original) !== expected) throw fail('The recovery source changed during its copy. Both copies were preserved.');
     await guard(); await contained(sourceRoot, original); await contained(destinationRoot, stage);
     if (await lstat(target).catch(error => { if (error.code === 'ENOENT') return null; throw error; })) throw fail('The recovery destination appeared during its copy.');
