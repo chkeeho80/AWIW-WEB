@@ -32,7 +32,9 @@ test('video storage resolves exact filenames through Launcher extras and replace
   const yaml = path.join(f.base, 'extra-video.yaml');
   await writeFile(yaml, `video:\n  base_path: ${JSON.stringify(extra.replaceAll('\\', '/'))}\n  diffusion_models: diffusion_models\n`);
   f.context.launchConfig = { modelsDirectory: replacement, extraModelPathsConfigs: [yaml] };
-  const disks = inventory(); disks.partitions[1].AccessPaths.push(extra + path.sep);
+  // The fixture's replacement models are on its SSD mount even when the
+  // temporary workspace lives on another drive (for example D: on CI).
+  const disks = inventory(); disks.partitions[0].AccessPaths.push(replacement + path.sep); disks.partitions[1].AccessPaths.push(extra + path.sep);
   let queries = 0;
   const inspector = createVideoStorageInspector({ getContext: () => f.context, queryInventory: async () => { queries++; return disks; } }); t.after(() => inspector.close());
   const request = [{ role: 'diffusion_models', name: 'Video/custom.safetensors' }, { role: 'vae', name: 'video_vae.safetensors' }, { role: 'diffusion_models', name: 'custom.safetensors' }];

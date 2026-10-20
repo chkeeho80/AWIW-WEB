@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, mkdir, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { ensureRecoveryDirectory, moveRecoveryTree } from '../backend/comfy-recovery-storage.mjs';
@@ -30,6 +30,15 @@ test('a source edit during cross-volume publication preserves both copies instea
   } }), /changed before source removal/);
   assert.equal(await readFile(join(f.source, '__init__.py'), 'utf8'), 'edited during copy');
   assert.equal(await readFile(join(f.destination, '__init__.py'), 'utf8'), 'original node');
+});
+
+test('cross-volume recovery also publishes an empty directory without overwriting its reserved stage', async t => {
+  const f = await fixture(t), source = join(f.sourceRoot, 'empty'), destination = join(f.destinationRoot, 'backup', 'empty');
+  await mkdir(source);
+  const result = await moveRecoveryTree({ ...f, source, destination, renameImpl: exdev });
+  assert.equal(result.mode, 'verified-copy'); assert.equal((await lstat(destination)).isDirectory(), true);
+  await assert.rejects(lstat(source), { code: 'ENOENT' });
+  assert.equal(await readFile(join(f.source, '__init__.py'), 'utf8'), 'original node');
 });
 test('an occupied recovery destination is never adopted or overwritten', async t => {
   const f = await fixture(t); await mkdir(f.destination, { recursive: true }); await writeFile(join(f.destination, 'keep.txt'), 'existing');

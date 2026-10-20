@@ -753,13 +753,17 @@ test('scoped AI revisions retain unaffected shots and image IDs, marking only se
   assert.ok(project.plan.shots[1].prompt.includes('turns toward the owner'));
   for (const index of [0, 2, 3, 4, 5]) assert.deepEqual(project.plan.shots[index], before.plan.shots[index]);
 });
-test('oversized complete plans fail without replacement while bounded plans retain full context through global revisions', async t => {
-  const runtime = runtimeFixture(args => {
+function globalRevisionRuntimeFixture() {
+  return runtimeFixture(args => {
     const output = outputFor(args), request = JSON.parse(args.messages.at(-1).content);
     if (request.currentStory) { output.bible = 'Mara wears a blue coat throughout. The same cat and village remain consistent.'; output.script = 'Mara in a blue coat follows the cat to its owner and returns to the station.'; output.characters[0].appearance = 'A woman in a blue coat.'; }
     if (request.currentShots) output.shots.forEach(shot => { shot.prompt = 'Mara in a blue coat follows the cat to its owner.'; });
     return output;
   });
+}
+
+test('oversized complete plans fail without replacement or truncating saved authority', async t => {
+  const runtime = globalRevisionRuntimeFixture();
   const f = await fixture(t, runtime);
   let project = await f.service.create({ ...opening(), targetSeconds: 240 });
   const confirmed = await seedConfirmedFixture(f, project.id), previous = structuredClone({ story: confirmed.story, plan: confirmed.plan });
@@ -771,8 +775,15 @@ test('oversized complete plans fail without replacement while bounded plans reta
   assert.equal(runtime.calls.filter(isPhysicalStagingRequest).length, 24);
   assert.equal(runtime.calls.filter(isPictureDirectionRequest).length, 24);
   assert.ok(runtime.calls.filter(isProgressionRequest).every(call => readRequest(call).originalStory.script === confirmed.story.script));
+  assert.ok(runtime.calls.filter(isStagingRequest).every(call => readRequest(call).CURRENT.duration === 10));
+  assert.equal(runtime.calls.filter(call => call.schema.properties?.issues && !call.schema.properties?.checks && !isSemanticReviewRequest(call)).length, 0);
+});
 
-  const earlierCalls=runtime.calls.length;project=await f.service.create({...opening(),targetSeconds:120});await planConfirmedFixture(f,project.id,{revision:project.revision});project=await until(()=>f.service.read(project.id));
+// These independent projects each retain the normal 120s per-test CI bound.
+// A slower hosted runner must not add their complete lifecycle times together.
+test('bounded plans retain full context through global revisions and replanning', async t => {
+  const runtime = globalRevisionRuntimeFixture(), f = await fixture(t, runtime);
+  const earlierCalls=runtime.calls.length;let project=await f.service.create({...opening(),targetSeconds:120});await planConfirmedFixture(f,project.id,{revision:project.revision});project=await until(()=>f.service.read(project.id));
   assert.equal(project.ai.status, 'complete', project.ai.error); assert.equal(project.plan.shots.length, 12);
   const currentPlanCalls = runtime.calls.slice(earlierCalls), progressionPages = currentPlanCalls.filter(isProgressionRequest),
     progressionReviews = currentPlanCalls.filter(isProgressionReviewRequest);

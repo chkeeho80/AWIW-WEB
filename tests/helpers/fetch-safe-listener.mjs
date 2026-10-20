@@ -1,8 +1,9 @@
 import { randomInt } from 'node:crypto';
 
 // Windows can configure its ephemeral range to include WHATWG forbidden ports.
-// Choose a fetch-safe port explicitly; retry only a competing listener's bind.
-export async function listenForFetch(server) {
+// Choose a fetch-safe port explicitly; retry collisions and Windows port reservations.
+// The platform override is an internal test seam, not application configuration.
+export async function listenForFetch(server, { platform = process.platform } = {}) {
   for (let attempt = 0; attempt < 32; attempt++) {
     try {
       await new Promise((resolve, reject) => {
@@ -14,7 +15,8 @@ export async function listenForFetch(server) {
       });
       return;
     } catch (error) {
-      if (error.code !== 'EADDRINUSE' || attempt === 31) throw error;
+      const retryable = error.code === 'EADDRINUSE' || (platform === 'win32' && error.code === 'EACCES');
+      if (!retryable || attempt === 31) throw error;
     }
   }
 }
