@@ -100,7 +100,8 @@ const semanticReview = value => select(value,
 export function directorClientProjectSummary(value) {
   return select(value,
     ['id', 'revision', 'name', 'saveKind', 'savedAt', 'deletedAt', 'createdAt', 'updatedAt'],
-    { ai: value => select(value, ['status']), production: value => select(value, ['status']),
+    { authoring: value => select(value, ['mode', 'genre', 'state']),
+      ai: value => select(value, ['status']), production: value => select(value, ['status']),
       execution: value => select(value, ['ownerId', 'status'],
         { run: value => select(value, ['status']), exports: rows(value => select(value, ['status'])) }) });
 }
@@ -111,7 +112,8 @@ export function directorClientProjectSummary(value) {
 export function directorClientProject(value) {
   const result = select(value,
     ['id', 'revision', 'name', 'idea', 'script', 'style', 'targetSeconds', 'language', 'spokenLanguage', 'modelId', 'analysisModelId', 'environmentId', 'recipeId', 'videoSettings', 'references', 'referenceAnalysis', 'story', 'plan', 'comments', 'saveKind', 'savedAt', 'deletedAt', 'materialState', ...dates],
-    { ai, production, execution, planSemanticReview: semanticReview,
+    { authoring: value => select(value, ['mode', 'genre', 'inputMode', 'originalRequest', 'requirements', 'state', 'planStale']),
+      ai, production, execution, planSemanticReview: semanticReview,
       music: audio => select(audio, ['id', 'url', 'filename', 'duration', 'environmentId', 'promptId', 'sourceId', 'status', ...dates], { error }),
       materials: materials => select(materials, ['version', 'storyId', 'sequential', 'stylePrompt', 'styleFingerprint', 'imageSettings', 'verificationRequired'], { artifacts: rows(artifact) }) });
   // Presentation reflects the same current receipt required by execution.

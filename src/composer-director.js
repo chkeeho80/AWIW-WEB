@@ -11,6 +11,7 @@ import { samplingLoraMatches, samplingProfileLoras } from './composer-video-samp
 import { renderComposerWorkbar, paintComposerWorkbar, renderWorkDialogs, renderSavedWorkRow, renderSavedWorkControls, workText } from './composer-workbar.js';
 import { renderComposerIconButton } from './composer-controls.js';
 import { createFolderPicker } from './folder-picker.js';
+import { isExternalDirectorWork, renderExternalDirectorWork } from './composer-director-authoring.js';
 
 const tr = (key, values) => t('composerDirector.' + key, values);
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -24,6 +25,7 @@ const activeRun = project => ['running', 'queued', 'stopping', 'exporting'].incl
 // Keep the detailed open project out of the list cache as well as the list API.
 const projectListEntry = project => ({
   ...Object.fromEntries(['id','revision','name','createdAt','updatedAt','savedAt','saveKind','deletedAt'].filter(key => project[key] !== undefined).map(key => [key,project[key]])),
+  ...(isExternalDirectorWork(project) ? {authoring:{mode:project.authoring.mode,genre:project.authoring.genre,state:project.authoring.state}} : {}),
   ai:project.ai ? {status:project.ai.status} : null,
   production:project.production ? {status:project.production.status} : null,
   execution:project.execution ? {status:project.execution.status,run:project.execution.run ? {status:project.execution.run.status} : null,exports:(project.execution.exports || []).map(item => ({status:item.status}))} : null
@@ -71,7 +73,7 @@ export function directorNewVideoDefaults(catalog) {
   return {recipeId:recipe?.id || 'minimax-h3',videoSettings:clone(recipe?.defaults || {})};
 }
 export function directorDeferredVideoDefaults(catalog, project) {
-  if (!catalog?.recipes?.length || !project || Object.keys(project.videoSettings || {}).length
+  if (!catalog?.recipes?.length || !project || isExternalDirectorWork(project) || Object.keys(project.videoSettings || {}).length
     || project.recipeId && project.recipeId !== 'minimax-h3' || project.plan || project.production || project.execution
     || activeAI(project)) return null;
   const defaults = directorNewVideoDefaults(catalog);
@@ -292,7 +294,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
   }
   function workbarView() {
     const disabled = switchingBlocked(), tabs = state.openIds.map(id => state.projects.find(item => item.id === id && !item.deletedAt)).filter(Boolean).map(item => ({id:item.id,title:item.id === state.project?.id ? state.project.name : item.name}));
-    const tools = `<span class="cd-save-status" data-cd-save-status role="status"></span>${state.project ? renderComposerIconButton({icon:'pencil',label:workText('rename'),className:'composer-control-bare',disabled:disabled || working(),attributes:'data-cd-action="rename" aria-haspopup="dialog"'})+button('save',tr('save'),disabled) : ''}${renderComposerIconButton({icon:'refresh-cw',label:tr('refresh'),className:'composer-control-bare',disabled:state.loading || Boolean(state.action),attributes:'data-cd-action="refresh"'})}`;
+    const tools = `<span class="cd-save-status" data-cd-save-status role="status"></span>${state.project && !isExternalDirectorWork(state.project) ? renderComposerIconButton({icon:'pencil',label:workText('rename'),className:'composer-control-bare',disabled:disabled || working(),attributes:'data-cd-action="rename" aria-haspopup="dialog"'})+button('save',tr('save'),disabled) : ''}${renderComposerIconButton({icon:'refresh-cw',label:tr('refresh'),className:'composer-control-bare',disabled:state.loading || Boolean(state.action),attributes:'data-cd-action="refresh"'})}`;
     return renderComposerWorkbar({kind:'director',tabs,activeId:state.project?.id || '',disabled,titleLabel:workText('works'),newAttributes:'data-cd-action="new"',openAttributes:'data-cd-action="open-work" aria-haspopup="dialog"',tabAttributes:id => `data-cd-action="open-project" data-cd-project-id="${esc(id)}"`,closeAttributes:id => `data-cd-action="close-project" data-cd-project-id="${esc(id)}"`,toolsHtml:tools});
   }
   function paintWorkbar() { paintComposerWorkbar(host?.querySelector('[data-cd-workbar]'),workbarView()); }
@@ -300,7 +302,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
     const dialog = host?.querySelector('[data-work-picker]'); if (!dialog?.open) return;
     const query = dialog.querySelector('[data-work-query]').value.toLocaleLowerCase(), items = state.projects.filter(item => !item.deletedAt && (item.name || '').toLocaleLowerCase().includes(query)), disabled = switchingBlocked();
     const controls = renderSavedWorkControls(), controlHost = dialog.querySelector('[data-work-list-controls]'); if (controlHost.innerHTML !== controls) controlHost.innerHTML = controls;
-    const rows = items.map(item => renderSavedWorkRow({id:item.id,title:item.id === state.project?.id ? state.project.name : item.name,saveKind:item.saveKind,date:item.savedAt || item.updatedAt ? new Date(item.savedAt || item.updatedAt).toLocaleString(getLocale()) : '',disabled,openAttributes:`data-cd-action="open-project" data-cd-project-id="${esc(item.id)}"`,deleteAttributes:`data-cd-action="delete-project" data-cd-project-id="${esc(item.id)}"${activeAI(item) || activeRun(item) || activeProduction(item) ? ' disabled' : ''}`})).join('') || `<p class="composer-saved-work-empty">${esc(workText(query ? 'noMatches' : 'empty'))}</p>`;
+    const rows = items.map(item => renderSavedWorkRow({id:item.id,title:item.id === state.project?.id ? state.project.name : item.name,saveKind:item.saveKind,detail:isExternalDirectorWork(item) ? tr('externalAuthoring') : '',date:item.savedAt || item.updatedAt ? new Date(item.savedAt || item.updatedAt).toLocaleString(getLocale()) : '',disabled,openAttributes:`data-cd-action="open-project" data-cd-project-id="${esc(item.id)}"`,deleteAttributes:`data-cd-action="delete-project" data-cd-project-id="${esc(item.id)}"${activeAI(item) || activeRun(item) || activeProduction(item) ? ' disabled' : ''}`})).join('') || `<p class="composer-saved-work-empty">${esc(workText(query ? 'noMatches' : 'empty'))}</p>`;
     const list = dialog.querySelector('[data-work-list]'); if (list.dataset.markup !== rows) { const focused = host.ownerDocument.activeElement, selected = focused?.closest('[data-saved-work]')?.dataset.savedWork, action = focused?.dataset.cdAction, scroll = list.scrollTop; list.innerHTML = rows; list.dataset.markup = rows; list.scrollTop = scroll; if (selected && action) [...list.querySelectorAll('[data-cd-action]')].find(element => element.dataset.cdAction === action && element.closest('[data-saved-work]')?.dataset.savedWork === selected)?.focus({preventScroll:true}); }
   }
 
@@ -339,12 +341,13 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
       const explicit = rows.find(row => row.id === state.runtimePreference);
       state.generationEnvironmentId = ready(explicit) ? explicit.id : newComposerEnvironment(rows, state.project?.environmentId).environmentId || '';
     }
-    if (state.project && !state.project.environmentId && !state.project.execution && state.generationEnvironmentId) { state.project.environmentId = state.generationEnvironmentId; changed('environmentId'); }
+    if (state.project && !isExternalDirectorWork(state.project) && !state.project.environmentId && !state.project.execution && state.generationEnvironmentId) { state.project.environmentId = state.generationEnvironmentId; changed('environmentId'); }
     const row = rows.find(item => item.id === state.generationEnvironmentId);
     const signature = JSON.stringify([state.generationEnvironmentId, row?.runtimeState, row?.connection, row?.executionBinding]);
     const targetChanged = runtimeFingerprint !== signature; runtimeFingerprint = signature; if (targetChanged) { state.productionCatalog = null; state.productionLoading = false; state.productionError = ''; } return targetChanged;
   }
   async function syncRuntime({ reload = false, skipUnchangedPaint = false } = {}) {
+    if (isExternalDirectorWork(state.project)) return;
     const own = generation, projectId = state.project?.id, serial = ++runtimeRead;
     try {
       const data = await api('/api/comfy/environments');
@@ -360,6 +363,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
     }
   }
   function changed(keys = 'plan') {
+    if (isExternalDirectorWork(state.project)) return;
     const changedKeys = Array.isArray(keys) ? keys : [keys];
     if (changedKeys.some(key => ['idea','script','style','targetSeconds','language','spokenLanguage','references','story','plan','modelId','analysisModelId','comments'].includes(key))) dismissAiFailure();
     for (const key of changedKeys) dirtyFields.add(key);
@@ -371,6 +375,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
   // own snapshot, then save against the revision returned by the preceding write.
   function flushSave({manual = false} = {}) {
     clearTimeout(saveTimer); saveTimer = undefined;
+    if (isExternalDirectorWork(state.project)) return Promise.resolve();
     const own = generation;
     const work = async () => {
       let manualPending = manual;
@@ -835,6 +840,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
   }
   function paintActions() {
     if (!host) return;
+    if (isExternalDirectorWork(state.project)) { paintExternalAuthoring(); return; }
     paintWorkbar(); paintSavedWork();
     const pending = state.project?.comments?.some(item => item.status === 'pending'), done = shots().filter(item => result(item)?.status === 'complete' && !result(item)?.stale).length;
     const available = state.status?.ready !== false && Boolean(currentModel()), confirmedStory = state.project?.story?.status === 'confirmed', changedPlan = state.dirty && [...dirtyFields].some(key => ['plan','references','recipeId','environmentId','videoSettings'].includes(key));
@@ -889,6 +895,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
   }
   function paintExecution() {
     if (!host) return;
+    if (isExternalDirectorWork(state.project)) { paintExternalAuthoring(); return; }
     const project = state.project, execution = project?.execution, ai = project?.ai;
     const needsImage = shots().some(missingShotImage), needsPrompt = shots().some(item => !item.prompt?.trim());
 
@@ -952,9 +959,32 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
     }
     paintComposerExecution(host,{...view,title,detail,elapsedLabel:tr('elapsed'),progressLabel:tr('generationProgress')});
   }
-  function paint() { if (!host) return; paintFields(); paintReferences(); paintBoard(); paintInspector(); paintReview(); paintNotes(); paintActions(); picker.setBusy(locked()); }
+  function paintExternalAuthoring() {
+    paintWorkbar(); paintSavedWork();
+    for (const element of host.querySelectorAll('.cd-workflow,.cd-engine,.cd-stage-workspace,.cd-execution-dock,[data-cd-start],[data-cd-progress-message]')) element.hidden = true;
+    let panel = host.querySelector('[data-cd-external-authoring]');
+    if (!panel || panel.hidden) {
+      // A hidden legacy player must not keep sounding behind this draft.
+      for (const player of host.querySelectorAll('video,audio')) { player.pause(); player.remove(); }
+      previewKey = ''; filmPreviewKey = '';
+    }
+    if (!panel) { panel = host.ownerDocument.createElement('article'); panel.className = 'cd-external-authoring'; panel.dataset.cdExternalAuthoring = ''; host.querySelector('.cd-studio-heading').after(panel); }
+    panel.hidden = false;
+    const markup = renderExternalDirectorWork(state.project, {tr,escape:esc});
+    if (panel.dataset.markup !== markup) { panel.innerHTML = markup; panel.dataset.markup = markup; }
+    const error = host.querySelector('[data-cd-error]'); error.hidden = !state.error; error.textContent = state.error;
+    host.querySelector('[data-cd-save-status]').textContent = tr('saved');
+    picker.setBusy(true);
+  }
+  function paint() {
+    if (!host) return;
+    if (isExternalDirectorWork(state.project)) { paintExternalAuthoring(); return; }
+    const external = host.querySelector('[data-cd-external-authoring]'); if (external) external.hidden = true;
+    paintFields(); paintReferences(); paintBoard(); paintInspector(); paintReview(); paintNotes(); paintActions(); picker.setBusy(locked());
+  }
 
   async function loadCatalog() {
+    if (isExternalDirectorWork(state.project)) return;
     const own = generation, environmentId = state.generationEnvironmentId, serial = ++catalogRead; state.catalog = null; state.catalogError = '';
     if (!environmentId) { paint(); return; }
     try { const data = await api('/api/comfy/environments/' + encodeURIComponent(environmentId) + '/video/catalog'); if (host && own === generation && serial === catalogRead && state.generationEnvironmentId === environmentId) state.catalog = data; }
@@ -969,6 +999,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
     changed(['recipeId','videoSettings']);
   }
   async function loadStatus() {
+    if (isExternalDirectorWork(state.project)) return;
     const own = generation, serial = ++statusRead, environmentId = state.generationEnvironmentId || '';
     try { const status = await api('/api/director/status' + (environmentId ? '?environmentId=' + encodeURIComponent(environmentId) : '')); if (!host || own !== generation || serial !== statusRead || environmentId !== (state.generationEnvironmentId || '')) return; state.status = status; state.models = status.models || []; state.statusError = ''; }
     catch(error) { if (host && own === generation && serial === statusRead && error.name !== 'AbortError') { state.statusError = error.message || tr('aiOffline'); state.status = {ready:false}; } }
@@ -990,7 +1021,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
     try {
       if (state.project && state.dirty) await flushSave();
       if (!host || own !== generation) return;
-      const results = await Promise.allSettled([api('/api/director/projects?includeDeleted=true'),api('/api/comfy/environments'),loadStatus()]);
+      const results = await Promise.allSettled([api('/api/director/projects?includeDeleted=true'),api('/api/comfy/environments')]);
       if (!host || own !== generation) return;
       if (results[0].status === 'fulfilled') state.projects = results[0].value.items || []; else showError(results[0].reason);
       if (results[1].status === 'fulfilled') { state.environments = results[1].value.items || []; selectRuntime(); }
@@ -1001,6 +1032,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
       const restoreId = state.openIds.includes(wantedProjectId) ? wantedProjectId : state.openIds[0];
       if (listed && !state.project && restoreId) await loadProject(restoreId);
       else if (state.project) { const projectId = state.project.id, serial = ++readSerial; try { visibilityRefresh = false; const latest = await api(route()); if (host && own === generation && serial === readSerial && state.project?.id === projectId) { accept(latest,{preserve:state.dirty}); lastFullRead = {id:latest.id,at:Date.now()}; } } catch(error) { showError(error); } await Promise.allSettled([loadCatalog(),loadStatus()]); }
+      else await loadStatus();
       if (host && own === generation && listed) persistWorkspace();
     } finally {
       if (host && own === generation) { state.loading = false; paint(); }
@@ -1129,15 +1161,17 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
     if (action === 'plan') void loadProductionCatalog();
   }
   function showSection(section) {
+    if (isExternalDirectorWork(state.project)) return;
     state.activeSection = section; paintWorkflow(); paintExecution();
     if (section === 'plan' && !state.productionCatalog) void loadProductionCatalog();
     const page = host.querySelector(`[data-cd-stage-page=${section}]`); page?.querySelector('input:not(:disabled),textarea:not(:disabled),button:not(:disabled)')?.focus({preventScroll:true});
   }
   function renameProject() {
-    if (!state.project || switchingBlocked() || working()) return;
+    if (!state.project || isExternalDirectorWork(state.project) || switchingBlocked() || working()) return;
     const dialog = host.querySelector('[data-work-rename]'), field = dialog.querySelector('[data-work-name]'); field.value = state.project.name; dialog.showModal(); field.focus(); field.select();
   }
   async function act(action, projectId) {
+    if (isExternalDirectorWork(state.project) && !['new','refresh','open-work','open-project','close-project','delete-project'].includes(action)) return;
     if (action === 'copy-film-path') { const film = selectedExport(), path = filmPath(film); if (!exportUrl(film) || !path) return; await host.ownerDocument.defaultView.navigator.clipboard.writeText(path); toast(tr('filmPathCopied')); return; }
     if (action === 'retry-film-preview') { filmPreviewKey = ''; paintExports(); return; }
     if (action === 'retry-clip-preview') { if (previewPlaybackErrorKey !== previewKey) return; previewKey = ''; paintReview(); return; }
@@ -1217,7 +1251,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
     await importSource({dataUrl,name:file.name},target);
   }
   function edit(event) {
-    const element = event.target, project = state.project; if (!project || element.disabled || event.isComposing) return;
+    const element = event.target, project = state.project; if (!project || isExternalDirectorWork(project) || element.disabled || event.isComposing) return;
     if (element.matches('[data-cd-field]')) {
       const key = element.dataset.cdField; if (key === 'targetSeconds' && !element.checkValidity()) return;
       if (key === 'environmentId') { state.runtimePreference = element.value; state.generationEnvironmentId = element.value; if (!project.environmentId && !project.execution) { project.environmentId = element.value; changed(key); } state.catalog = null; state.productionCatalog = null; state.productionLoading = false; void Promise.allSettled([loadCatalog(),loadStatus()]); paintActions(); return; }
@@ -1273,7 +1307,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
       const control = event.target.closest('[data-cd-action]'); if (control && !control.disabled) void act(control.dataset.cdAction,control.dataset.cdProjectId).catch(showError);
     },{signal:events.signal});
     host.addEventListener('input',event => { if (event.target.matches('[data-work-query]')) { paintSavedWork(); return; } if (!['SELECT','checkbox'].includes(event.target.tagName === 'SELECT' ? 'SELECT' : event.target.type)) edit(event); },{signal:events.signal});
-    host.addEventListener('submit',event => { const dialog = event.target.closest('[data-work-rename]'); if (!dialog) return; event.preventDefault(); if (!state.project || locked()) return; const name = dialog.querySelector('[data-work-name]').value.trim(); if (!name) return; state.project.name = name; changed('name'); dialog.close(); paintFields(); focusProjectTab(state.project.id); },{signal:events.signal});
+    host.addEventListener('submit',event => { const dialog = event.target.closest('[data-work-rename]'); if (!dialog) return; event.preventDefault(); if (!state.project || isExternalDirectorWork(state.project) || locked()) return; const name = dialog.querySelector('[data-work-name]').value.trim(); if (!name) return; state.project.name = name; changed('name'); dialog.close(); paintFields(); focusProjectTab(state.project.id); },{signal:events.signal});
     host.addEventListener('dblclick',event => { const tab = event.target.closest('[role=tab][data-cd-project-id]'); if (tab?.dataset.cdProjectId === state.project?.id) renameProject(); },{signal:events.signal});
     host.addEventListener('keydown',event => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && !event.altKey && state.project) { event.preventDefault(); if (!switchingBlocked()) void act('save').catch(showError); return; }
