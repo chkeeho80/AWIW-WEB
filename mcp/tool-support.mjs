@@ -8,6 +8,9 @@ export const environmentFields = { environmentId: identifier };
 export const environmentRoute = input => `/api/comfy/environments/${encodeURIComponent(input.environmentId)}`;
 export const selectedFields = (input, keys) => Object.fromEntries(keys.filter(key => input[key] !== undefined).map(key => [key, input[key]]));
 export const readonlyHints = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+export const IMAGE_CONTENT_GUIDANCE = ' If your host uses programmatic tool orchestration, forward returned native type:image blocks directly to its available image-output helper (for example, image(block)) before inspecting them. '
+  + 'Printing only JSON or structured metadata is not pixel inspection. Forward the original blocks as-is; do not copy or reconstruct base64 or guess image contents from metadata. '
+  + 'If no supported image-forwarding helper is available, report the image as not evaluated. Hosts that already provide native images directly need no extra helper. ';
 
 // Callers select named operations; they cannot supply a route, method or scope.
 export function createHttpTool(http, { name, title, description, inputSchema, request, project = value => value, annotations = readonlyHints, appEffect, prepareApproval }) {
