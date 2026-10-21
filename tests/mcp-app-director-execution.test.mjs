@@ -71,3 +71,23 @@ test('the unchanged App gateway discovers scoped execution and keeps generation 
   const recovered = await invoke('awiw_app_read', 'operation_get', { operationId });
   assert.notEqual(recovered.isError, true); assert.equal(f.calls.length, 2);
 });
+
+for (const toolPresentation of ['direct', 'gateway']) test(`${toolPresentation} operations list retains native scope and the Film completion authority reference`, async t => {
+  const summary = { available: true, scope: 'native-shot-generation', completionAuthority: 'film-state',
+    filmStateReadReference: { projectId, path: `${prefix}/projects/${projectId}/film`, toolName: 'awiw_app_director_film_get' },
+    generation: 'scoped', supportedConnections: ['cut'], operations: [{ id: operationId, reviewStatus: 'not-evaluated' }],
+    todos: [{ ...todo, completionVerified: false }], policy: { version: 1, maxNewCandidates: null, spent: 1, reserved: 0 } };
+  const calls = [], http = { async request(request) { calls.push(request); return structuredClone(summary); } };
+  const tool = createAppDirectorTools(http).find(value => value.name === 'awiw_app_director_operations_list');
+  assert.match(tool.description, /native-shot-generation.*does not report Film editing\/review\/delivery availability or Film completion/);
+  assert.match(tool.description, /filmStateReadReference or film_get/);
+  const server = createAwiwMcpServer({ http, profile: 'partner', capabilities: ['app-use'], toolPresentation });
+  const client = new Client({ name: 'native-scope-fixture', version: '1' }), [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(b); await client.connect(a);
+  t.after(async () => { await client.close(); await server.close(); });
+  const result = await client.callTool(toolPresentation === 'direct' ? { name: tool.name, arguments: { projectId } }
+    : { name: 'awiw_app_read', arguments: { toolName: tool.name, argumentsJson: JSON.stringify({ projectId }) } });
+  assert.notEqual(result.isError, true); assert.deepEqual(result.structuredContent.data, summary);
+  assert.deepEqual(calls, [{ path: `${prefix}/projects/${projectId}/operations`, query: { offset: 0, limit: 30 } }]);
+  for (const key of ['reviewSave', 'selection', 'assembly', 'delivery', 'completed']) assert.equal(Object.hasOwn(result.structuredContent.data, key), false);
+});

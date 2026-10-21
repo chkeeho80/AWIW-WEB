@@ -273,6 +273,46 @@ test('actual shared FFmpeg media and Film saver preserve cuts audio originals an
   for (const file of originals.values()) assert.ok((await readFile(file)).length > 0);
 });
 
+test('actual 95-frame fractional output supports bounded whole and boundary evidence and its exact last displayed reference', { timeout: 30000 }, async t => {
+  const owned = [], dir = await directory(t, async () => { for (const owner of owned.reverse()) await owner.close(); });
+  const require = createRequire(import.meta.url), ffmpeg = require('ffmpeg-static'), original = path.join(dir, '95-frames.mp4');
+  await promisify(execFile)(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=128x96:r=24', '-frames:v', '95',
+    '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-y', original], { windowsHide: true });
+  const before = await readFile(original), source = { kind: 'asset', assetId: 'image_fractional' };
+  const media = await createComfyVideoProjectMedia({ directory: path.join(dir, 'media'), resolveJobFile: async () => assert.fail('No job or generation is needed.'),
+    resolveAssetFile: async id => { assert.equal(id, source.assetId); return { path: original, mimeType: 'video/mp4' }; } }); owned.push(media);
+  const sources = await createComfyVideoSources({ directory: path.join(dir, 'source-cache'), getEnvironment: id => ({ id }),
+    request: async () => assert.fail('Reference extraction never uploads or generates.') }); owned.push(sources);
+  const adapter = createDirectorMcpFilmMedia({ media, sources }); owned.push(adapter);
+  const measured = await adapter.probeCandidate('env', { source }), request = { environmentId: 'env', source, sourceRevision: measured.revision, kind: 'temporal' };
+  assert.equal(measured.duration, 3.958333); assert.equal(measured.fps, 24);
+  const evidence = createDirectorMcpEvidence({ media: adapter });
+  for (const [startFrame, endFrame] of [[0, 95], [0, 64], [32, 95]]) {
+    const range = Object.freeze({ start: startFrame / 24, end: endFrame / 24 }), manifest = await evidence.prepare({ ...request, range });
+    assert.equal(manifest.range.end, Math.min(range.end, measured.duration));
+    assert.deepEqual(manifest.parts.flatMap(p => p.frameIndices), Array.from({ length: endFrame - startFrame }, (_, i) => i + startFrame));
+    assert.equal(manifest.fullFrameCoverage, true); assert.equal(range.end, endFrame / 24);
+    if (endFrame === 95) assert.deepEqual(manifest.requestedRange, range);
+    for (let i = 0; i < manifest.parts.length; i++) {
+      const issued = await evidence.read(manifest, i); assert.equal(issued.content[0].type, 'image');
+      assert.equal(issued.content[0].mimeType, 'image/jpeg'); assert.equal(issued.sourceRevision, measured.revision);
+    }
+  }
+  await assert.rejects(evidence.prepare({ ...request, range: { start: 0, end: measured.duration + .000002 } }), { statusCode: 400 });
+  const derivedRequest = Object.freeze({ source, sourceRevision: measured.revision, sourceIn: 0, sourceOut: 95 / 24, edge: 'end' });
+  const reference = await adapter.deriveFrameSource('env', derivedRequest);
+  assert.equal(reference.frameIndex, 94); assert.equal(reference.time, 94 / 24);
+  assert.equal(derivedRequest.sourceOut, 95 / 24); assert.equal(reference.requestedRange.end, 95 / 24);
+  assert.equal(reference.displayedRange.end, measured.duration);
+  const cached = await sources.read('env', reference.sourceId);
+  const direct = (await promisify(execFile)(ffmpeg, ['-v', 'error', '-i', original, '-vf', 'select=eq(n\\,94)',
+    '-fps_mode', 'passthrough', '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', 'pipe:1'], { windowsHide: true, encoding: 'buffer', maxBuffer: 1024 * 1024 })).stdout;
+  const sharp = (await import('sharp')).default;
+  assert.deepEqual(await sharp(cached.buffer).raw().toBuffer(), await sharp(direct).raw().toBuffer(), 'The derived image is actual frame94, never a duplicated or invented frame95.');
+  await assert.rejects(adapter.deriveFrameSource('env', { ...derivedRequest, sourceOut: measured.duration + .000002 }), { statusCode: 400 });
+  assert.deepEqual(await readFile(original), before, 'Evidence and cached reference extraction leave the original output bytes unchanged.');
+});
+
 test('terminal B2 child retains native source beyond 2000 jobs after unpin and after full Comfy restart', { timeout: 30000 }, async t => {
   const dir = await directory(t), require = createRequire(import.meta.url), ffmpeg = require('ffmpeg-static'), clip = path.join(dir, 'fixture-original.mp4');
   await promisify(execFile)(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=green:s=128x96:r=24:d=0.5', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-y', clip], { windowsHide: true });

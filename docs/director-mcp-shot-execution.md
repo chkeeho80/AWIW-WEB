@@ -29,4 +29,6 @@
 
 후보 생성 결과의 `reviewStatus:'not-evaluated'`, `filmStatus:'awaiting-ai'`, `completed:false`는 유지된다. 후속 편집·합본·판정·전달은 B-3의 별도 요청과 완료 게이트로 수행하며 자동 선택하지 않는다. 2026-10-22 ChatGPT·Claude의 순서·라벨이 있는 전체 프레임 native-image blind 판독 확인과 아직 미확인인 native 연속 영상·음성·시청각 소비를 구분한다. 이 확인은 판정 정확성 보증이나 전체 Film 실기 완료가 아니다. Music Video·Radio는 여전히 이 경로에 포함하지 않는다.
 
+`operations_list`와 응답·재개의 `execution` 요약은 `scope:'native-shot-generation'`인 생성 기록·예정 작업·한도 목록이다. 이 요약은 편집·검수·합본·전달의 지원 여부나 Film 전체 완료 여부를 판정하지 않는다. `completionAuthority:'film-state'`와 `filmStateReadReference`가 가리키는 `awiw_app_director_film_get`으로 현재 Film 상태를 읽고, 연결된 기능은 `capabilities`에서 확인한다. Film이 완료되어도 개별 후보의 생성 영수증을 검수·완료 영수증으로 바꾸지 않으며, 재개 응답의 `film.completed:true`와 후보의 `completed:false`는 서로 다른 대상을 뜻한다.
+
 앱의 Film 화면에서는 저장 계획을 읽을 수 있고 Tasks에는 별도 샷 실행 활동이 표시된다. 상세 실행·결과는 MCP의 정확한 operation 조회로 확인한다. 내부 Video child는 일반 영상 목록의 새 편집 작업으로 노출하지 않으며 공개 편집·복제·삭제·내보내기로 변경할 수 없다. 기존 사용자 작품·자산·원본과 일반 Video·기존 MV/Director 공유 미디어 경로는 보존한다.

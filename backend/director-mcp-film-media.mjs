@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
+import { DIRECTOR_EVIDENCE_TIME_PRECISION, normalizeDirectorEvidenceRange } from './director-mcp-evidence.mjs';
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
@@ -265,13 +266,15 @@ export function createDirectorMcpFilmMedia({ media, sources }) {
       throw fail(400, 'Derive an exact reviewed source range and displayed edge.');
     if (typeof sources?.source !== 'function' || typeof sources?.read !== 'function') throw fail(503, 'The existing Video image-source cache is unavailable.');
     const measured = await probeCandidate(environmentId, { source: value.source, sourceRevision: value.sourceRevision, signal });
-    if (value.sourceOut > measured.duration) throw fail(400, 'The derived frame range exceeds the actual source video.');
+    if (value.sourceOut > measured.duration + DIRECTOR_EVIDENCE_TIME_PRECISION || value.sourceIn >= Math.min(value.sourceOut, measured.duration))
+      throw fail(400, 'The derived frame range exceeds the actual source video.');
+    const displayedRange = normalizeDirectorEvidenceRange({ start: value.sourceIn, end: value.sourceOut }, measured.duration);
     const index = await evidenceMethod('temporalIndex', environmentId, { source: measured.source, sourceRevision: measured.revision, signal });
     if (index.fullFrameCoverage !== true || !Array.isArray(index.frames) || !index.frames.length
       || index.frames.some((frame, position) => frame.index !== position || !finite(frame.time) || frame.time < 0 || !finite(frame.pts)
         || position && frame.time <= index.frames[position - 1].time)) throw fail(422, 'The exact displayed source frame cannot be established from this decoded index.');
-    const displayed = index.frames.filter((frame, position) => frame.time < value.sourceOut
-      && (index.frames[position + 1]?.time ?? measured.duration) > value.sourceIn);
+    const displayed = index.frames.filter((frame, position) => frame.time < displayedRange.end
+      && (index.frames[position + 1]?.time ?? measured.duration) > displayedRange.start);
     const selected = value.edge === 'start' ? displayed[0] : displayed.at(-1);
     if (!selected) throw fail(422, 'No decoded source frame intersects this displayed range.');
     const key = 'director-film-frame-' + digest({ environmentId, source: measured.source, sourceRevision: measured.revision,
@@ -293,7 +296,10 @@ export function createDirectorMcpFilmMedia({ media, sources }) {
           || !hash(image.digest) || createHash('sha256').update(image.buffer).digest('hex') !== image.digest || image.width !== sheet.width || image.height !== sheet.height)
           throw fail(409, 'The cached derived source bytes do not match their exact frame receipt.', 'director_film_source_changed');
         return { id: image.id, sourceId: image.id, environmentId, revision: image.digest, width: image.width, height: image.height,
-          frameIndex: selected.index, pts: selected.pts, time: selected.time, originalRevision: measured.revision, edge: value.edge, artifactKey: key };
+          frameIndex: selected.index, pts: selected.pts, time: selected.time, originalRevision: measured.revision, edge: value.edge, artifactKey: key,
+          ...(displayedRange.end !== value.sourceOut ? { requestedRange: { start: value.sourceIn, end: value.sourceOut }, displayedRange,
+            rangeNormalization: { method: 'ffprobe-microsecond-duration-clamp', toleranceSeconds: DIRECTOR_EVIDENCE_TIME_PRECISION,
+              clampedSeconds: value.sourceOut - displayedRange.end } } : {}) };
       })();
       deriving.set(key, operation); operation.catch(() => { if (deriving.get(key) === operation) deriving.delete(key); });
     }

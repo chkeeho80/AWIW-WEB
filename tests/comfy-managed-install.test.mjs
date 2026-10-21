@@ -32,7 +32,7 @@ async function until(read, predicate = value => Boolean(value)) {
 }
 async function fixture(t, { hooks = {}, setup = {}, beforeCreate } = {}) {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'awiw-managed-install-test-')));
-  const dir = join(base, 'state'), target = join(base, 'runtime'), calls = [], environments = [], releases = [], committed = new Map(), terminalWaiters = new Map();
+  const dir = join(base, 'state'), target = join(base, 'runtime'), calls = [], environments = [], releases = [], committed = new Map(), commitWaiters = new Map();
   await mkdir(dir);
   const put = async (file, value) => { await mkdir(dirname(file), { recursive: true }); await writeFile(file, value); };
   const gate = () => { const item = deferred(); releases.push(item.resolve); return item; };
@@ -54,9 +54,13 @@ async function fixture(t, { hooks = {}, setup = {}, beforeCreate } = {}) {
   };
   const service = await createComfyManagedSetup({ dir, appRoot: base, platform: 'win32', arch: 'x64', provision,
     systemInspector: async () => ({ gpus: [] }), getEnvironments: () => environments, now: () => clock,
-    createStateStore: options => createAtomicStateStore({ ...options, onRecordCommitted: job => {
+    createStateStore: options => createAtomicStateStore({ ...options,
+      fs: { writeFile: async (...args) => { if (hooks.beforeStateWrite) await hooks.beforeStateWrite(...args); return writeFile(...args); }, rename },
+      onRecordCommitted: job => {
       committed.set(job.id, job);
-      if (!['queued', 'running'].includes(job.status)) { terminalWaiters.get(job.id)?.resolve(); terminalWaiters.delete(job.id); }
+      const waiters = commitWaiters.get(job.id);
+      for (const waiter of waiters || []) if (waiter.predicate(job)) { waiters.delete(waiter); waiter.resolve(structuredClone(job)); }
+      if (!waiters?.size) commitWaiters.delete(job.id);
       options.onRecordCommitted(job);
     } }),
     registerLocal: async input => { calls.push('register'); if (hooks.register) await hooks.register(input);
@@ -76,16 +80,16 @@ async function fixture(t, { hooks = {}, setup = {}, beforeCreate } = {}) {
     const job = committed.get(id);
     return job && !['queued', 'running'].includes(job.status) ? service.job(id) : null;
   });
-  // The caller's test timeout bounds this exact post-commit event, not filesystem throughput.
-  const committedTerminal = async id => {
+  // The caller's test timeout bounds this exact post-commit event, not filesystem
+  // throughput. A completed core job can still have a queued/running accelerator.
+  const committedWhere = (id, predicate) => {
     const job = committed.get(id);
-    if (!job || ['queued', 'running'].includes(job.status)) {
-      if (!terminalWaiters.has(id)) terminalWaiters.set(id, deferred());
-      await terminalWaiters.get(id).promise;
-    }
-    return service.job(id);
+    if (job && predicate(job)) return Promise.resolve(structuredClone(job));
+    const waiter = { ...deferred(), predicate }, waiters = commitWaiters.get(id) || new Set();
+    waiters.add(waiter); commitWaiters.set(id, waiters); return waiter.promise;
   };
-  return { base, dir, target, calls, environments, service, review, terminal, committedTerminal, put, gate, hooks, setClock: value => { clock = value; } };
+  const committedTerminal = id => committedWhere(id, job => !['queued', 'running'].includes(job.status));
+  return { base, dir, target, calls, environments, service, review, terminal, committedWhere, committedTerminal, put, gate, hooks, setClock: value => { clock = value; } };
 }
 
 async function registrationCrashFixture(t, { jobFields = {}, receiptFields = {}, environmentFields = {}, duplicate = false } = {}) {
@@ -138,21 +142,48 @@ test('new installations prepare Sage before verification and retain its GPU resu
   const before = f.calls.length; await f.service.prepareDefault(); assert.equal(f.calls.length, before);
 });
 
-test('an optional accelerator failure preserves core readiness and only an explicit retry reruns Sage', async t => {
+test('an optional accelerator failure preserves core readiness and only an explicit retry reruns Sage', { timeout: 120000 }, async t => {
   let attempts = 0;
   const f = await fixture(t, { hooks: { accelerators: async () => {
     if (++attempts === 1) throw new Error('GPU validation failed');
     return sageReady();
   } } });
-  const admitted = await f.service.prepareDefault(), first = await f.terminal(admitted.id);
+  const admitted = await f.service.prepareDefault(), first = await f.committedTerminal(admitted.id);
   assert.equal(first.status, 'complete'); assert.equal(first.accelerators.status, 'failed');
   assert.equal(first.steps.find(step => step.id === 'accelerators').status, 'failed');
   await f.service.prepareDefault(); assert.equal(attempts, 1);
   const before = f.calls.length;
   await f.service.prepareDefault({ retryAccelerators: true });
-  await until(() => f.service.job(admitted.id), job => job.accelerators.status === 'ready');
+  await f.committedWhere(admitted.id, job => job.status === 'complete' && job.accelerators?.status === 'ready');
   assert.deepEqual(f.calls.slice(before), ['accelerators']);
   assert.equal((await f.service.info()).builtin.status, 'complete');
+});
+
+test('the accelerator fixture gate ignores another job and waits for the exact ready commit rather than uncommitted memory', { timeout: 120000 }, async t => {
+  let attempts = 0;
+  const f = await fixture(t, { hooks: { accelerators: async () => ++attempts === 1
+    ? { revision: MANAGED_SAGE_REVISION, status: 'failed' } : sageReady() } });
+  const admitted = await f.service.prepareDefault(); await f.committedTerminal(admitted.id);
+  let settled = false;
+  const ready = f.committedWhere(admitted.id, job => job.status === 'complete' && job.accelerators?.status === 'ready')
+    .then(job => { settled = true; return job; });
+  f.hooks.tools = async () => { throw new Error('An unrelated fixture job fails before optional acceleration.'); };
+  const other = await f.service.start({ reviewId: (await f.review()).reviewId });
+  assert.notEqual(other.id, admitted.id); assert.equal((await f.committedTerminal(other.id)).status, 'failed');
+  assert.equal(settled, false, 'A different job commit cannot resolve the original job predicate.');
+  delete f.hooks.tools;
+  const writingReady = deferred(), releaseWrite = f.gate();
+  f.hooks.beforeStateWrite = async (_file, serialized) => {
+    const job = JSON.parse(serialized).jobs.find(value => value.id === admitted.id);
+    if (job?.accelerators?.status === 'ready') { writingReady.resolve(); await releaseWrite.promise; }
+  };
+  await f.service.prepareDefault({ retryAccelerators: true }); await writingReady.promise;
+  assert.equal(f.service.job(admitted.id).accelerators.status, 'ready', 'The product memory is ready while the fixture commit is deliberately held.');
+  assert.equal(settled, false, 'Neither the earlier complete+failed receipt nor queued/running retry commits can satisfy ready.');
+  releaseWrite.resolve(); const saved = await ready;
+  assert.equal(saved.id, admitted.id); assert.equal(saved.status, 'complete'); assert.equal(saved.accelerators.status, 'ready');
+  assert.equal(JSON.parse(await readFile(join(f.dir, 'managed-setup.json'), 'utf8')).jobs.find(job => job.id === admitted.id).accelerators.status, 'ready');
+  assert.equal(attempts, 2);
 });
 
 async function existingBuiltinFixture(t, { hooks = {}, setup = {}, accelerators } = {}) {

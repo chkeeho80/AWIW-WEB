@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { createDirectorMcpEvidence } from '../backend/director-mcp-evidence.mjs';
+import { directorMcpExecutionDigest as digest } from '../backend/director-mcp-fingerprint.mjs';
 
 const revision = 'a'.repeat(64), source = { kind: 'job', promptId: 'native-fixture', fileIndex: 0 };
 const input = { environmentId: 'env', source, sourceRevision: revision };
@@ -48,6 +49,31 @@ test('temporal evidence preserves every decoded frame and actual PTS, not fps ti
   const { data, info } = await sharp(bytes).raw().toBuffer({ resolveWithObject: true });
   const center = (160 + 100 * info.width) * info.channels;
   assert.ok(data[center + 1] > 220 && data[center] < 30, 'The first tile is the exact frame at native index 1.');
+});
+
+test('sub-microsecond duration rounding clamps a copied evidence range and fingerprints its exact requested provenance', async () => {
+  const f = await fixture(); f.times.push(1.0000001);
+  const range = Object.freeze({ start: 0, end: 1 + 1 / 3_000_000 });
+  const manifest = await f.service.prepare({ ...input, kind: 'temporal', range });
+  assert.equal(range.end, 1 + 1 / 3_000_000, 'Preparing evidence cannot mutate the caller input or request intent.');
+  assert.deepEqual(manifest.range, { start: 0, end: 1 }); assert.deepEqual(manifest.requestedRange, range);
+  assert.equal(manifest.rangeNormalization.toleranceSeconds, 1e-6);
+  assert.equal(manifest.rangeNormalization.clampedSeconds, range.end - 1);
+  assert.deepEqual(manifest.parts.flatMap(part => part.frameIndices), [0, 1, 2, 3, 4], 'Normalization never invents a frame or admits a frame starting past the measured endpoint.');
+  assert.equal(manifest.fullFrameCoverage, true); await f.service.read(manifest, 0);
+  await assert.rejects(f.service.read({ ...manifest, requestedRange: { ...range, end: 2 } }, 0), { statusCode: 409 });
+  await assert.rejects(f.service.read({ ...manifest, rangeNormalization: { ...manifest.rangeNormalization, toleranceSeconds: 1 } }, 0), { statusCode: 409 });
+  for (const range of [{ start: 0, end: 1.000002 }, { start: 1, end: 1.0000003 }, { start: 1.0000001, end: 1.0000003 }])
+    await assert.rejects(f.service.prepare({ ...input, kind: 'temporal', range }), { statusCode: 400 });
+});
+
+test('unchanged legacy evidence manifests keep the exact prior fingerprint and remain readable', async () => {
+  const f = await fixture(), manifest = await f.service.prepare({ ...input, kind: 'temporal' });
+  const legacy = Object.fromEntries(['schemaVersion', 'methodVersion', 'environmentId', 'source', 'sourceRevision',
+    'kind', 'range', 'measurement', 'fullFrameCoverage', 'limitations', 'parts'].map(key => [key, manifest[key]]));
+  assert.equal(manifest.requestedRange, undefined); assert.equal(manifest.rangeNormalization, undefined);
+  assert.equal(manifest.manifestFingerprint, digest(legacy));
+  assert.equal((await f.service.read({ ...legacy, manifestFingerprint: digest(legacy) }, 0)).content[0].type, 'image');
 });
 
 test('evidence issuance refuses altered manifests, changed sources, missing native identities and ambiguous timestamps', async () => {

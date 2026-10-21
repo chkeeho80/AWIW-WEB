@@ -67,7 +67,7 @@ export function createAppDirectorTools(http) {
       directorMcpGenerateShotSchema.safeExtend({ projectId: identifier }), input => ({ method: 'POST', path: projectPath(input) + '/generate-shot',
         body: parseDirectorMcp(directorMcpGenerateShotSchema, selectedFields(input, ['requestId', 'expectedRevision', 'shotId', 'candidateId', 'purpose', 'todoId', 'expectedPolicyVersion', 'executionInput'])) }), true),
     add('operations_list', 'Read Film operation and todo pages',
-      'Read paginated execution operations, separately authored todos, cumulative policy and active-operation identities. Follow operationPage/todoPage totals independently. A declared done todo or succeeded native file still has no verified media review. No automatic retry or dispatch occurs.',
+      'Read paginated native-shot-generation operations, separately authored todos, cumulative policy and active-operation identities. This scope does not report Film editing/review/delivery availability or Film completion. Follow filmStateReadReference or film_get for the current Film state, and capabilities for connected features. Follow operationPage/todoPage totals independently. A declared done todo or succeeded native file still has no verified media review. No automatic retry or dispatch occurs.',
       project.safeExtend({ offset: revision.default(0), limit: z.number().int().min(1).max(100).default(30) }),
       input => ({ path: projectPath(input) + '/operations', query: selectedFields(input, ['offset', 'limit']) })),
     add('operation_get', 'Inspect one exact Film operation',

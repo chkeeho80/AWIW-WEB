@@ -12,6 +12,7 @@ import { directorMcpExecutionDigest as digest } from '../backend/director-mcp-fi
 import { ensureDevelopmentDirectory } from '../tools/development-paths.mjs';
 import { directorDerivedReferenceDependencies } from '../backend/director-mcp-derived-references.mjs';
 import { directorFilmBasis } from '../backend/director-mcp-film-policy.mjs';
+import { createDirectorMcpAuthoring } from '../backend/director-mcp-authoring.mjs';
 
 const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
 const story = () => ({ title: '빛', synopsis: '빛이 방에 들어온다.', bible: '빈 방.', script: '창문으로 빛이 들어온다.', endingPrompt: 'A room is filled with warm light.',
@@ -19,6 +20,11 @@ const story = () => ({ title: '빛', synopsis: '빛이 방에 들어온다.', bi
   beats: [{ id: 'light', title: '빛', description: '빛이 들어온다.', cause: '아침.', result: '방이 밝다.', weight: 1, characterIds: [], locationId: 'room' }] });
 const shot = id => ({ id, title: id, description: 'Sunlight enters a room.', prompt: 'Sunlight slowly enters an empty room.', duration: 5, connection: 'cut',
   beatId: 'light', characterIds: [], locationId: 'room', startState: 'Dark room.', action: 'Sunlight enters.', endState: 'A bright room.', dialogue: [], sound: { ambience: '', effects: '', music: '' } });
+function assertGenerationSummary(summary, projectId) {
+  assert.equal(summary.scope, 'native-shot-generation'); assert.equal(summary.completionAuthority, 'film-state');
+  assert.deepEqual(summary.filmStateReadReference, { projectId, path: '/api/director/mcp/projects/' + projectId + '/film', toolName: 'awiw_app_director_film_get' });
+  for (const key of ['reviewSave', 'selection', 'assembly', 'delivery', 'completed']) assert.equal(Object.hasOwn(summary, key), false, key + ' is not a generation summary authority.');
+}
 function snapshot(project, input) {
   const selected = project.plan.shots.find(item => item.id === input.shotId);
   const value = { schemaVersion: 1, compilerVersion: 'fixture-v1', projectId: project.id, authoringRevision: project.revision,
@@ -97,6 +103,7 @@ test('one exact shot is durably admitted, duplicate native callbacks charge once
   const f = await fixture(t), id = await f.setup(), input = f.input(id), original = f.authoring.get(id).project;
   const accepted = await f.owner.generate(id, input), opId = accepted.operation.id;
   assert.equal(accepted.operation.status, 'queued'); assert.equal(accepted.project.revision, 4);
+  assertGenerationSummary(accepted.execution, id);
   assert.deepEqual(accepted.execution.policy, { version: 1, maxNewCandidates: null, spent: 0, reserved: 1,
     countingBasis: 'durably prepared native submission attempts, not completed files or measured GPU time', gpuSeconds: null });
   await f.wait(opId, 'running');
@@ -223,8 +230,29 @@ test('three authored todos and one admission resume independently, and caller co
   assert.equal(resumed.execution.todos.length, 3); assert.equal(resumed.operations.length, 1);
   assert.equal(resumed.execution.todos.filter(item => item.operationId).length, 1);
   const declared = resumed.execution.todos.find(item => item.id === 'todo_two'); assert.equal(declared.state, 'done'); assert.equal(declared.completionVerified, false);
-  assert.equal(resumed.execution.completed, false); assert.equal(resumed.operations[0].reviewStatus, 'not-evaluated');
+  assertGenerationSummary(resumed.execution, id); assert.equal(resumed.operations[0].reviewStatus, 'not-evaluated');
   assert.throws(() => f.owner.todosSave(id, { requestId: randomUUID(), expectedRevision: 5, items: [{ id: 'todo_one', shotId: 'two', purpose: '후보 2', state: 'planned', nextAction: '' }] }), error => error.code === 'director_external_todo_conflict');
+});
+
+test('resume preserves an independently completed Film state beside native-only generation summaries and original candidate receipts', async t => {
+  const f = await fixture(t), id = await f.setup(), request = f.input(id), accepted = await f.owner.generate(id, request);
+  await f.wait(accepted.operation.id, 'running'); f.succeed(accepted.operation.id); await f.wait(accepted.operation.id, 'succeeded');
+  const originalCandidate = f.owner.operationGet(accepted.operation.id).operation, revision = f.authoring.get(id).project.revision;
+  const ownerFilmState = { available: true, completed: true, editVersion: 2, currentRenderOperationId: randomUUID(), currentDeliveryId: randomUUID() };
+  const forbidden = () => assert.fail('This read-only composition must not mutate or execute a work.');
+  const authoring = createDirectorMcpAuthoring({ db: f.openDatabase(), newProject: forbidden, persist: forbidden,
+    stored: projectId => f.authoring.get(projectId).project, listStored: () => [], assertOpen() {},
+    executionAvailable: () => true, executionState: (projectId, options) => f.owner.summary(projectId, options),
+    filmAvailable: () => true, filmState: () => structuredClone(ownerFilmState) });
+  for (const restored of [authoring.resume(id, revision), await authoring.handle({ method: 'GET', path: '/api/director/mcp/projects/' + id + '/resume', query: new URLSearchParams({ lastSeenRevision: String(revision) }) }).then(result => result.data)]) {
+    assert.deepEqual(restored.film, ownerFilmState); assert.equal(restored.project.externalFilm.completed, true);
+    assertGenerationSummary(restored.execution, id); assertGenerationSummary(restored.project.externalExecution, id);
+    assert.equal(restored.operations[0].reviewStatus, 'not-evaluated');
+  }
+  assert.equal(f.authoring.get(id).project.revision, revision);
+  assert.deepEqual(f.owner.operationGet(accepted.operation.id).operation, originalCandidate);
+  assert.equal(originalCandidate.completed, false); assert.equal(originalCandidate.reviewStatus, 'not-evaluated');
+  assertGenerationSummary(f.owner.summary(id, { includeItems: false }), id);
 });
 
 test('shutdown does not wait for a native result and restart reconciles that same owned operation', async t => {
@@ -300,6 +328,7 @@ test('execution HTTP routes preserve exact operation ownership and reject undecl
   assert.equal(read.data.operation.id, operationId);
   const resumed = await f.service.handle({ method: 'GET', path: '/api/director/mcp/projects/' + id + '/operations', query: new URLSearchParams({ offset: '0', limit: '1' }) });
   assert.equal(resumed.data.operationPage.total, 1); assert.equal(resumed.data.todos.length, 1);
+  assertGenerationSummary(resumed.data, id);
   await assert.rejects(f.service.handle({ method: 'GET', path: '/api/director/mcp/projects/' + id + '/operations', query: new URLSearchParams({ execute: 'true' }) }), error => error.statusCode === 400);
   await assert.rejects(f.service.handle({ method: 'GET', path: '/api/director/mcp/operations/' + operationId, query: new URLSearchParams({ execute: 'true' }) }), error => error.statusCode === 400);
   await assert.rejects(f.service.handle({ method: 'POST', path: '/api/director/mcp/projects/' + id + '/execution-settings', query: new URLSearchParams({ execute: 'true' }), body: { requestId: randomUUID(), expectedRevision: 4, maxNewCandidates: null } }), error => error.statusCode === 400);

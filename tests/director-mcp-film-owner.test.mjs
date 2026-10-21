@@ -11,6 +11,7 @@ import { directorFilmEdit } from '../backend/director-mcp-film-policy.mjs';
 import { ensureDevelopmentDirectory } from '../tools/development-paths.mjs';
 import { managedChatGptActor } from '../mcp/actor.mjs';
 import { createDirectorService } from '../backend/director.mjs';
+import { createDirectorMcpEvidence } from '../backend/director-mcp-evidence.mjs';
 
 const actor = managedChatGptActor();
 const clone = value => structuredClone(value);
@@ -215,6 +216,29 @@ test('same request replays after later revision and across restart, and another 
 test('SQL journal failure rolls back the exact edit and preserves original source records', async t => {
   const f = await fixture(t); f.db.exec("CREATE TRIGGER fixture_reject BEFORE INSERT ON director_authoring_requests BEGIN SELECT RAISE(ABORT,'fixture-journal'); END;");
   await assert.rejects(f.edit(), /fixture-journal/); assert.deepEqual(f.project, f.initial); assert.equal(f.candidates.size, 2); assert.equal(f.calls.includes('start'), false);
+});
+
+test('Film owner retains exact requested range and accepts only its bounded microsecond-normalized evidence', async t => {
+  const f = await fixture(t); await f.edit(); const op = await f.rendered(), source = { kind: 'asset', assetId: op.result.assetId };
+  const evidence = createDirectorMcpEvidence({ media: {
+    async probeCandidate() { return { width: 64, height: 64, fps: 4, duration: 8, hasAudio: false, revision: digest(source) }; },
+    async temporalIndex() { return { sourceRevision: digest(source), fullFrameCoverage: true,
+      frames: Array.from({ length: 32 }, (_, index) => ({ index, time: index / 4, pts: index })) }; },
+    async frameSheet() { assert.fail('The owner acceptance check does not claim actual pixel consumption.'); },
+  } });
+  f.evidence.prepare = evidence.prepare;
+  for (const target of [{ kind: 'render', operationId: op.id }, { kind: 'boundary', renderOperationId: op.id, leftPlacementId: 'p0', rightPlacementId: 'p1' }]) {
+    const body = f.input({ target, kind: 'temporal', range: { start: 0, end: 8 + 1 / 3_000_000 } }), original = clone(body);
+    const accepted = await f.owner.evidencePrepare(f.id, body, actor);
+    assert.deepEqual(body, original); const record = f.owner.evidenceGet(f.id, accepted.evidence.id);
+    assert.equal(record.manifest.range.end, 8); assert.deepEqual(record.manifest.requestedRange, body.range);
+    assert.equal(record.manifest.fullFrameCoverage, true);
+    assert.deepEqual(JSON.parse(f.db.prepare('SELECT input_json FROM director_authoring_requests WHERE request_id=?').get(body.requestId).input_json), body);
+  }
+  const before = f.project;
+  f.evidence.prepare = async value => { const manifest = await evidence.prepare(value); return { ...manifest, range: { ...manifest.range, end: 7.99 } }; };
+  await assert.rejects(f.owner.evidencePrepare(f.id, f.input({ target: { kind: 'render', operationId: op.id }, kind: 'temporal' }), actor), { statusCode: 502 });
+  assert.deepEqual(f.project, before); assert.equal(f.owner.state(f.id).completed, false);
 });
 
 test('uncertain render submission remains unknown after restart and never starts a second render', async t => {
