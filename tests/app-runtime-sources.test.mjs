@@ -16,6 +16,46 @@ test('Director planning prevents server restart until its asynchronous owner has
   assert.equal((await runtime.snapshot()).activeTaskCount, 0);
 });
 
+test('external Director admissions protect restart before a shared native job or Video activity record exists', async () => {
+  let status = 'queued';
+  const calls = [], director = { activityJobs: () => [], mcpExecution: { activityJobs: () => [{ id: 'operation-one', status,
+    phase: 'accepted', projectId: 'work-one', shotId: 'shot-one', title: 'private prompt and path', operationId: 'operation-one' }] } };
+  const sources = createAppRuntimeSources({ comfy: fakeComfy(), director });
+  const runtime = createAppRuntime({ managed: true, requestAction: action => calls.push(action), ...sources });
+  for (status of ['queued', 'running', 'canceling']) {
+    const snapshot = await runtime.snapshot();
+    assert.equal(snapshot.activeTaskCount, 1); assert.equal(snapshot.activeTasks[0].id, 'director-operation:operation-one');
+    assert.equal(snapshot.activeTasks[0].action, 'director-operation'); assert.match(snapshot.activeTasks[0].titleEn, /shot generation/);
+    assert.equal(JSON.stringify(snapshot.activeTasks).includes('private'), false);
+    for (const action of ['restart', 'stop']) await assert.rejects(runtime.handle({ method: 'POST', path: '/api/app/runtime/' + action, body: {} }), error => error.code === 'runtime_busy');
+  }
+  status = 'succeeded'; assert.equal((await runtime.snapshot()).activeTaskCount, 0); assert.deepEqual(calls, []);
+});
+
+test('unknown external Director ownership is preserved without claiming a GPU job and native queue guards remain authoritative', async () => {
+  const queue = [], operation = { id: 'unknown-operation', status: 'unknown', phase: 'native-ack-unknown' };
+  const comfy = fakeComfy({ environments: [{ id: 'env', connection: 'connected' }], runtimes: { env: { owned: true, state: 'running' } }, queues: { env: queue } });
+  const director = { activityJobs: () => [], mcpExecution: { activityJobs: () => [operation] } };
+  const sources = createAppRuntimeSources({ comfy, director });
+  assert.deepEqual(await sources.getActiveTasks(), []); assert.equal(operation.status, 'unknown');
+  queue.push({ promptId: 'exact-unresolved-native', status: 'running' });
+  let active = await sources.getActiveTasks(); assert.equal(active.length, 1); assert.equal(active[0].action, 'execution');
+  comfy.execution.queue = async () => { throw Error('Cannot verify native queue'); };
+  active = await sources.getActiveTasks(); assert.equal(active.length, 1); assert.equal(active[0].action, 'queue-check');
+  assert.equal(operation.status, 'unknown', 'Runtime inspection never adopts, cancels or resolves retained external ownership.');
+});
+
+test('Director planning and external shot activity keep separate owners without legacy cancel controls', async () => {
+  const sources = createAppRuntimeSources({ comfy: fakeComfy(), director: {
+    activityJobs: () => [{ id: 'same-id', status: 'running' }],
+    mcpExecution: { activityJobs: () => [{ id: 'same-id', status: 'queued' }] },
+  } });
+  const active = await sources.getActiveTasks();
+  assert.deepEqual(active.map(item => item.action), ['director-ai', 'director-operation']);
+  assert.equal(new Set(active.map(item => item.id)).size, 2);
+  assert.equal(active.some(item => Object.hasOwn(item, 'controls')), false);
+});
+
 test('editing image guidance counts as an active task during both inference and preflight reservations', async () => {
   const comfy = fakeComfy({ environments: [{ id: 'edit-env', connection: 'unchecked' }] });
   const service = { activityJobs: () => [], busy: id => id === 'edit-env' };

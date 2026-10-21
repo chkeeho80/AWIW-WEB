@@ -65,3 +65,15 @@ test('removed video narration controls cannot dispatch to an obsolete owner',asy
   }
   assert.deepEqual(f.calls,[]);
 });
+
+test('external Director operations cannot route through legacy planning or arbitrary stored task controls', async () => {
+  const f = fixture();
+  for (const url of ['/api/director/mcp/projects/work-one/operations/operation-one/cancel',
+    '/api/director/mcp/projects/work-one/generate-shot', '/api/director/projects/work-one/operations/operation-one/cancel'])
+    await assert.rejects(f.run('cancel', url, { operationId: 'operation-one', expectedRevision: 1 }), { statusCode: 409 });
+  assert.deepEqual(f.calls, []);
+  await f.run('cancel', '/api/director/projects/work-one/cancel-ai', { operationId: 'discard', requestId: 'discard' });
+  assert.equal(f.calls.length, 1); assert.equal(f.calls[0].name, 'director');
+  assert.deepEqual(f.calls[0].args[0].body, {});
+  assert.equal(f.calls[0].args[0].path, '/api/director/projects/work-one/cancel-ai');
+});

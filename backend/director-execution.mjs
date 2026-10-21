@@ -10,6 +10,7 @@ import { directorApprovedOpeningEvidence, directorCompiledOpeningStill } from '.
 import { directorH3NativeShotPrompt, DIRECTOR_H3_NATIVE_PROMPT_VERSION } from './director-h3-native-prompt.mjs';
 import { directorShotExecutionProjectionScope, directorShotExecutionProjectionCurrent } from './director-shot-execution-projection.mjs';
 import { directorWithProductionReadSnapshot, directorProductionSnapshotRead } from './director-production-source.mjs';
+import { directorVideoSettings, compileDirectorReferencePrompt as compileReferencePrompt } from './director-video-settings.mjs';
 
 const clone = value => structuredClone(value);
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -142,21 +143,6 @@ function recoverTakePlan(admission, take, scene, record, shotId) {
   if (original.continuation && original.continuation.sceneId !== take.continuation?.sceneId) return;
   admission.generationPlan = original;
   admission.comparisonSource = 'recorded-settings';
-}
-function compileReferencePrompt(prompt, references, selected, enabled, replacements = null) {
-  return prompt.replace(/<Reference\s+([^<>]+)>|<Picture\s+(\d+)>/gi, (span, id, ordinal) => {
-    if (id) {
-      const reference = references.find(reference => reference.id === id);
-      if (!reference) throw fail(400, 'The prompt names a reference that is no longer in this project.');
-      const resolvedId = replacements?.get(id) || id;
-      if (!enabled) return references.find(item => item.id === resolvedId)?.label || reference.label;
-      const index = selected.indexOf(resolvedId);
-      if (index < 0) throw fail(400, `Select ${reference.label} for this shot before using its reference token.`, 'director_reference_not_selected');
-      return `<Picture ${index + 1}>`;
-    }
-    if (!enabled || Number(ordinal) < 1 || Number(ordinal) > selected.length) throw fail(400, 'Each <Picture n> prompt token must correspond to a selected reference image.', 'director_reference_not_selected');
-    return `<Picture ${Number(ordinal)}>`;
-  });
 }
 function shotMaterials(project, shot, currentMaterials, { requireOpening = true } = {}) {
   const references = directorShotMaterialReferences(project, shot, { currentMaterials });
@@ -516,16 +502,7 @@ export function createDirectorExecution({ videoProjects, videoCatalog, prepare, 
     sourceExecutionProjections = project.execution?.sourceExecutionProjections || projectionReceipts.get(project.id) || {} } = {}) {
     const throughIndex = throughShotId === undefined ? project.plan.shots.length - 1 : project.plan.shots.findIndex(shot => shot.id === throughShotId);
     if (throughIndex < 0) throw fail(400, 'Choose a current shot for sequential admission.', 'director_execution_scope_invalid');
-    if (project.videoSettings.recipeId && project.videoSettings.recipeId !== project.recipeId) throw fail(400, 'The selected profile and saved video settings disagree.');
-    const base = { ...clone(recipe.defaults), ...clone(project.videoSettings), recipeId: project.recipeId,
-      models: { ...clone(recipe.defaults?.models || {}), ...clone(project.videoSettings.models || {}) },
-      output: { ...clone(recipe.defaults?.output || {}), ...clone(project.videoSettings.output || {}) } };
-    const random = base.random === true;
-    delete base.random; delete base.autoRelease;
-    // Profile defaults may fill a sparse authoring form. The resulting plan
-    // must still carry a complete admitted settings snapshot before any job.
-    for (const field of ['width', 'height', 'steps', 'cfg', 'seed']) if (!Number.isFinite(base[field]) || base[field] < (field === 'seed' ? 0 : 1)) throw fail(400, `Choose a valid video ${field} before generating the production.`, 'director_settings_incomplete');
-    if (!plain(base.models) || !base.models.primary) throw fail(400, 'Choose the video model files before generating the production.', 'director_settings_incomplete');
+    const { base, random, samplingDefinition, fps, grid, offset, lowest, highest } = directorVideoSettings(project, recipe);
     const references = normalizeDirectorReferences(project.references || []), referenceMode = recipe.supportsReferenceImages === true;
     const managedStory = Boolean(project.story && project.plan.storyId === project.story.id);
     const currentMaterials = managedStory ? directorCurrentMaterials(project) : null;
@@ -533,25 +510,6 @@ export function createDirectorExecution({ videoProjects, videoCatalog, prepare, 
       base.refImageSize ??= 'match';
       if (!['match', 'max'].includes(base.refImageSize)) throw fail(400, 'Choose match or max reference image sizing.');
     } else { delete base.refImageSize; delete base.referenceSourceIds; delete base.guideSourceId; }
-    let samplingDefinition = null;
-    if (recipe.samplingProfiles?.length) {
-      base.samplingProfileId ||= 'base';
-      const sampling = recipe.samplingProfiles.find(profile => profile.id === base.samplingProfileId);
-      if (!sampling) throw fail(400, 'Choose a sampling profile supported by this video model.', 'director_sampling_profile_invalid');
-      if (sampling.available === false) throw fail(409, sampling.reason || 'Install the files and nodes required by the chosen sampling profile.', 'director_sampling_profile_unavailable');
-      if (sampling.fixedSteps) base.steps = sampling.steps;
-      const matched = sampling.loraRequired ? (base.loras || []).find(lora => new RegExp(sampling.loraPattern, 'i').test(lora.name)) : null;
-      samplingDefinition = Object.fromEntries(['id', 'sampler', 'scheduler', 'videoShift', 'audioShift'].filter(key => sampling[key] !== undefined).map(key => [key, clone(sampling[key])]));
-      if (sampling.loraRequired) samplingDefinition.requiredLora = matched?.name || sampling.matchingLoras?.[0] || null;
-    } else delete base.samplingProfileId;
-    const fps = base.fps;
-    if (!Number.isFinite(fps) || fps <= 0) throw fail(400, 'Choose a positive frame rate.');
-    const grid = recipe.limits?.frames;
-    if (!grid || !Number.isFinite(grid.min) || !Number.isFinite(grid.max) || !Number.isSafeInteger(grid.step) || grid.step < 1) throw fail(503, 'The video profile does not provide a supported frame grid.');
-    const offset = grid.offset || 0;
-    const lowest = offset + Math.ceil((grid.min - offset) / grid.step) * grid.step;
-    const highest = offset + Math.floor((grid.max - offset) / grid.step) * grid.step;
-    if (lowest > highest) throw fail(503, 'The video profile has no supported frame lengths.');
     const ids = new Set(), scenes = [], shotDurations = {}, shotFingerprints = {}, shotReferences = {}, shotPlans = {}, projectionContexts = {};
     for (const [index, shot] of project.plan.shots.entries()) {
       if (index > throughIndex) break;

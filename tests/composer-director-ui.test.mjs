@@ -70,7 +70,9 @@ test('external Film work opens read-only without local model setup, deferred def
   const panel = f.root.querySelector('[data-cd-external-authoring]');
   assert.ok(panel && !panel.hidden);
   assert.ok(panel.textContent.includes(originalRequest));
-  assert.match(panel.textContent,/생성·미디어 검수·완성본 저장은 아직 연결되지/);
+  assert.match(panel.textContent,/MCP에서 독립된 컷 한 개의 후보 생성과 작업 복구를 지원/);
+  assert.match(panel.textContent,/미디어 검수·후보 선택·조립·완성본 저장은 아직 지원하지/);
+  assert.match(panel.textContent,/로컬 작가를 실행하거나 작품을 수정하지/);
   assert.match(panel.textContent,/계획을 저장한 뒤 이야기가 변경/);
   assert.equal(panel.querySelector('script'),null);
   assert.equal(f.root.querySelector('[data-cd-action=save]'),null);

@@ -77,7 +77,7 @@ npm start
 
 **Director / 실험실의 Film·Music Video·Radio Drama는 자동 제작 개발을 보류한 실험 기능**이며 저장된 작업과 미디어는 보존합니다. 라디오의 수동 편집·생성·목소리 미리듣기는 유지하며, 선택한 Comfy에 별도 선택 음성 노드와 TTS 모델을 준비해야 합니다. 본체 내장 자동 설치에 포함된 기능이 아닙니다. 안정적인 딸깍 장편·곡 전체 뮤직비디오·긴 라디오 드라마 생성으로 소개하지 않습니다. 기존 `#composer/radio` 링크는 `#director/radio`로 연결됩니다. HDR 이미지를 일반 편집으로 다시 열면 SDR 기준으로 편집·저장됩니다.
 
-외부 AI용 Director의 첫 연결은 [MCP로 Film의 요청·이야기·샷 계획을 작성하고 저장·복구](docs/director-mcp-authoring.md)하는 범위입니다. Film에서 읽기 전용으로 다시 열 수 있으며 로컬 작가를 실행하지 않습니다. 영상 생성·검수·조립·완성본 저장과 Music Video·Radio 연결은 아직 포함하지 않습니다.
+실험용 외부 AI Director는 [MCP로 Film의 요청·이야기·샷 계획을 작성하고 저장·복구](docs/director-mcp-authoring.md)하고, [명시한 독립 컷 한 개의 후보를 생성·추적](docs/director-mcp-shot-execution.md)할 수 있습니다. 앱에서는 계획을 읽기 전용으로 다시 열며 로컬 작가를 실행하지 않습니다. 미디어 검수·후보 선택·조립·완성본 저장과 Music Video·Radio 연결은 아직 포함하지 않습니다.
 
 <details>
 <summary>생성 전에 알아둘 점</summary>

@@ -49,15 +49,15 @@ for (const [name, input, method, route, query, body] of mappings) test(`${name} 
   assert.equal(result.capabilities.completed, false);
 });
 
-test('only explicit complete-App access discovers the seven ordinary/read authoring tools', () => {
+test('only explicit complete-App access discovers the scoped external Film tools', () => {
   const http = lookup(), definitions = createAppDirectorTools(http), names = definitions.map(tool => tool.name);
-  assert.equal(names.length, 7); assert.equal(new Set(names).size, 7);
+  assert.equal(names.length, 13); assert.equal(new Set(names).size, 13);
   assert.ok(names.every(name => /^awiw_app_director_/.test(name)));
   for (const definition of definitions) {
     assert.equal(definition.appEffect.domain, 'director');
     assert.equal(definition.appEffect.confirmation, 'none');
     assert.equal(definition.annotations.destructiveHint, false);
-    assert.equal(definition.annotations.readOnlyHint, !['awiw_app_director_film_create', 'awiw_app_director_plan_save'].includes(definition.name));
+    assert.equal(definition.annotations.readOnlyHint, !['film_create','plan_save','execution_settings_save','todos_save','shot_generate','operation_cancel'].some(name=>definition.name==='awiw_app_director_'+name));
   }
   const complete = createAwiwTools(http, { profile: 'partner', capabilities: ['app-use'] });
   assert.ok(names.every(name => complete.some(tool => tool.name === name)));
@@ -111,7 +111,7 @@ test('the unchanged gateway discovers authoring and dispatches its original sche
   const top = (await client.listTools()).tools.map(tool => tool.name);
   assert.equal(top.length, 7); assert.ok(!top.some(name => name.startsWith('awiw_app_director_')));
   const found = await client.callTool({ name: 'awiw_app_discover', arguments: { domain: 'director' } });
-  assert.equal(found.structuredContent.data.items.length, 7);
+  assert.equal(found.structuredContent.data.items.length, 13);
   assert.equal(http.calls.length, 0);
   const output = await client.callTool({ name: 'awiw_app_action', arguments: { toolName: 'awiw_app_director_film_create', argumentsJson: JSON.stringify(create) } });
   assert.notEqual(output.isError, true);

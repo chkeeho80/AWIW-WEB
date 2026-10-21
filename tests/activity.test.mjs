@@ -21,6 +21,24 @@ async function fixture(t, service = false) {
 }
 const record = (id, status = 'complete', extra = {}) => ({ id, domain: 'assets', action: 'scan', status, titleEn: 'Gallery scan', titleKo: '갤러리 스캔', target: 'Pictures', createdAt: '2026-09-25T11:59:00Z', updatedAt: '2026-09-25T11:59:00Z', detail: { facts: [], errors: [] }, ...extra });
 
+test('external Director operations distinguish unknown/native success and expose no legacy planning cancel', async t => {
+  const f = await fixture(t, true), service = f.value;
+  const data = { id: 'external-op', operationId: 'external-op', projectId: 'external-work', shotId: 'shot-one', title: 'A window',
+    status: 'running', phase: 'native-dispatch-prepared', createdAt: '2026-09-25T11:59:00Z' };
+  const captured = service.capture({ kind: 'director-operation', data });
+  for (const [native, expected] of [['running', 'running'], ['canceling', 'running'], ['unknown', 'interrupted'], ['succeeded', 'complete']]) {
+    service.capture({ kind: 'director-operation', data: { ...data, status: native, phase: native } });
+    const item = service.store.read(captured.id);
+    assert.equal(item.status, expected); assert.equal(item.route, '#director/film');
+    assert.equal(item.titleEn, 'Director shot generation'); assert.deepEqual(item.controls, []);
+    assert.equal(item.detail.operationId, data.operationId); assert.equal(item.progress, null);
+    if (native === 'unknown') assert.match(item.detail.message, /without resubmitting/);
+  }
+  const reopened = await f.reopen();
+  assert.equal(reopened.store.read(captured.id).status, 'complete');
+  assert.deepEqual(reopened.store.read(captured.id).controls, []);
+});
+
 test('Director planning records progress and its own cancel target without affecting video generation', async t => {
   const { value: service } = await fixture(t, true);
   const data = { id: 'director-ai-one', projectId: 'director-one', operation: 'plan', title: 'A short story', status: 'running', phase: 'shots', completedStages: 1, totalStages: 4, createdAt: '2026-10-07T01:00:00Z' };

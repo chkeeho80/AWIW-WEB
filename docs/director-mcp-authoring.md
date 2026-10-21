@@ -1,6 +1,6 @@
 # Director MCP — 외부 Film 초안 저장
 
-2026-10-21의 단계 B-1 구현 범위다. [단계 A 조사](director-mcp-stage-a.md)에서 확인한 기존 Director 저장 소유자와 앱 MCP registry를 재사용한다. **외부 AI의 이야기·장면 계획을 보관하고 다시 읽는 기능이며, Film 제작 완결 경로는 아직 아니다.**
+2026-10-21의 단계 B-1 작성·저장 계약이다. [단계 A 조사](director-mcp-stage-a.md)에서 확인한 기존 Director 저장 소유자와 앱 MCP registry를 재사용한다. 후속 [B-2 독립 샷 실행](director-mcp-shot-execution.md)은 별도 계약이며, **Film 제작 완결 경로는 아직 아니다.**
 
 ## 사용할 수 있는 범위
 
@@ -40,7 +40,7 @@
 
 이야기의 `endingPrompt`는 기존 생성 형식에 따라 영어로 작성한다. 이야기 제목·시나리오·대사나 원문 요청을 영어로 번역하라는 뜻은 아니다. 인물이 없는 작품은 `characters: []`로 저장할 수 있다. 선택 사항인 카메라 문서는 실제 schema의 `shotSize`, `angle`, `movement`, `focusEntityId` 등을 사용하며 자유로운 `framing` 필드로 대체하지 않는다. 현재 capability와 도구 schema에서 정확한 선택 값을 읽는다.
 
-샷 실행·미디어 검수 자료·외부 판정 저장·수정 의존성·조립·완성본 저장은 아직 연결되지 않았다. Music Video와 Radio도 이 경로에서 지원되지 않는다. `generation`, `reviewSave`, `assembly`, `delivery`, `completed`는 false로 반환한다. 초안 저장, 파일 출력 또는 정지 프레임 관찰을 작품 완성으로 기록하지 않는다. 기존 사용자 작품·미디어·공유 영상 기반은 보존하며 일반 Video Composer는 단일 영상으로 유지한다.
+B-1 당시에는 생성도 미지원이었다. 후속 B-2의 독립 컷 후보 실행은 [별도 계약](director-mcp-shot-execution.md)으로 `generation:'scoped'`를 반환한다. 미디어 검수 자료·외부 판정 저장·수정 의존성·후보 선택·조립·완성본 저장 및 Music Video·Radio는 아직 연결되지 않았다. `reviewSave`, `assembly`, `delivery`, `completed`는 false다. 초안 저장, 파일 출력 또는 정지 프레임 관찰을 작품 완성으로 기록하지 않는다. 기존 사용자 작품·미디어·공유 영상 기반은 보존하며 일반 Video Composer는 단일 영상으로 유지한다.
 
 ## 검증 기록
 
