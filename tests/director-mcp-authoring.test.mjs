@@ -210,6 +210,14 @@ test('a changed external story preserves the old plan as stale until an explicit
 test('the public owner route is strict and its read or resume requests never mutate the saved authoring revision', async t => {
   const f = await fixture(t), request = (method, path, body, query) => f.service.handle({ method, path, body, query });
   const caps = await request('GET', '/api/director/mcp/capabilities'); assert.deepEqual(caps.data, directorMcpCapabilities());
+  const preparation = caps.data.referencePreparation;
+  assert.equal(preparation.tool, 'awiw_app_video_source_prepare');
+  assert.deepEqual(Object.keys(preparation.registeredImageInput), ['environmentId', 'assetId']);
+  assert.equal(preparation.resultIdPayloadField, 'id'); assert.equal(preparation.useAs, 'references[].sourceId');
+  assert.equal(preparation.automaticPreparation, false); assert.equal(preparation.creationIdempotent, false);
+  assert.match(preparation.uncertainOutcome, /sourceId instead of assetId/);
+  assert.match(preparation.pinReceipt, /not a revision receipt/);
+  assert.equal(caps.data.generation, false); assert.equal(caps.data.requiresLocalWriter, false); assert.deepEqual(f.calls, []);
   const created = await request('POST', '/api/director/mcp/projects', blank()); assert.equal(created.status, 201);
   const id = created.data.project.id, route = '/api/director/mcp/projects/' + id;
   for (let index = 0; index < 3; index++) {
