@@ -3,6 +3,9 @@ import { createHash } from 'node:crypto';
 import { normalizeDirectorStoryDraft, directorStoryFingerprint } from './director-story.mjs';
 import { normalizeDirectorPlan, normalizeDirectorShotStructure } from './director-plan.mjs';
 import { directorCameraChoices, normalizeDirectorCamera } from './director-shot-contract.mjs';
+import { directorMcpRequirementSchema, directorMcpRequestInterpretationSchema, validateDirectorRequestInterpretation, directorRequestTrace } from './director-mcp-requirements.mjs';
+export { directorMcpRequirementSchema, directorMcpRequestInterpretationSchema } from './director-mcp-requirements.mjs';
+import { directorMcpAppliedGuidanceSchema, directorMcpRepairDecisionSchema, assertDirectorMcpAppliedGuidance } from './director-mcp-guidance.mjs';
 
 const fail = (statusCode, message, code = 'director_mcp_input_invalid') => Object.assign(new Error(message), { statusCode, code });
 const identity = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
@@ -22,12 +25,13 @@ export const directorMcpVideoSettingsSchema = z.strictObject({
   output: z.strictObject({ folder: text(2048).optional(), embedWorkflow: z.boolean().optional(), format: z.enum(['mp4', 'webm', 'avi', 'webp']).optional() }).optional(),
 });
 const reference = z.strictObject({ id: identity, sourceId: identity, label: text(180).trim().min(1), role: z.enum(['auto', 'character', 'location', 'style', 'prop']), description: text(4000).optional() });
-const requirement = z.strictObject({ id: identity, text: text(4000).min(1), kind: z.enum(['required', 'reference', 'creative', 'uncertain']), sourceIds: refIds.optional() });
+const requirement = directorMcpRequirementSchema;
 export const directorMcpCreateSchema = z.strictObject({
   requestId, genre: z.literal('film'), inputMode: z.enum(['blank', 'reference']), originalRequest: text(8000),
   name: text(180).optional(), targetSeconds: z.number().finite().min(4).max(1440).optional(),
   language: language.optional(), spokenLanguage: language.optional(), environmentId: identity.optional(), recipeId: identity.optional(),
   videoSettings: directorMcpVideoSettingsSchema.optional(), references: z.array(reference).max(9).optional(), requirements: z.array(requirement).max(64).optional(),
+  requestInterpretation: directorMcpRequestInterpretationSchema.optional(),
 }).superRefine((value, context) => {
   if (value.inputMode === 'reference' && !value.references?.length || value.inputMode === 'blank' && value.references?.length)
     context.addIssue({ code: 'custom', path: ['inputMode'], message: 'Reference mode needs verified cached images; blank mode has no image references.' });
@@ -77,12 +81,15 @@ export const directorMcpPlanSchema = z.strictObject({
 });
 export const directorMcpPlanSaveSchema = z.strictObject({ requestId, expectedRevision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   story: directorMcpStorySchema.optional(), plan: directorMcpPlanSchema.optional(),
-}).refine(value => value.story !== undefined || value.plan !== undefined, 'Supply an authored story, a plan, or both.');
+  requestInterpretation: directorMcpRequestInterpretationSchema.optional(),
+  appliedGuidance: directorMcpAppliedGuidanceSchema.optional(), repairDecisions: z.array(directorMcpRepairDecisionSchema).min(1).max(64).optional(),
+}).refine(value => value.story !== undefined || value.plan !== undefined || value.requestInterpretation !== undefined || value.appliedGuidance !== undefined || value.repairDecisions !== undefined, 'Supply authored story, plan, interpretation or guidance decisions.');
 export const directorMcpRequirementsSaveSchema = z.strictObject({ requestId,
   expectedRevision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   userInstruction: text(12000).min(1).refine(value => value.trim().length > 0, 'Keep the exact nonempty subsequent user instruction.'),
   reason: text(4000).min(1).refine(value => value.trim().length > 0, 'Explain this explicit full replacement.'),
   requirements: z.array(requirement).max(64),
+  requestInterpretation: directorMcpRequestInterpretationSchema.optional(),
 }).refine(value => new Set(value.requirements.map(row => row.id)).size === value.requirements.length
   && value.requirements.every(row => new Set(row.sourceIds || []).size === (row.sourceIds || []).length),
   'Keep distinct requirement identities and distinct source reference IDs.');
@@ -138,6 +145,13 @@ export function directorMcpCapabilities({ executionAvailable = false, filmAvaila
         ackRecovery: 'partial; unknown outcomes are retained without automatic resubmission', reviewStatus: 'not-evaluated' } } : {}),
     limits: { maxReferences: 9, maxRequirements: 64, maxShots: 96, maxStoryBeats: 32,
       authoredShotSeconds: { minExclusive: 0, max: 1440, basis: 'external-editorial-plan-not-live-recipe-admission' } },
+    requirementReview: { modalities: ['pixels', 'temporal', 'audio', 'audiovisual', 'execution-history'],
+      unclassifiedRequired: 'Cannot pass. Explicitly classify the condition; ordered frames cannot establish an audible sound.',
+      executionChecks: ['audio-stream-absence', 'max-native-submissions', 'preserve-candidate', 'preserve-reference', 'budget'],
+      authority: 'Exact retained execution accounting and original candidate revisions are verified by their owners. Budget units without an authoritative meter remain unknown and cannot pass.' },
+    requestInterpretation: { textBasis: 'Exact client-supplied originalRequest and subsequent userInstruction; offsets are UTF-16 string positions.',
+      emptyRequirements: 'Valid for free creation; this alone never requires user confirmation. An AI may classify supplied creative text with creative mappings.',
+      limitation: 'The server preserves supplied text and checks explicit coverage and requirement links. It cannot verify the original chat transcript authenticity or semantic completeness of the client interpretation.' },
     knownFormat: {
       storyEndingPrompt: 'A concrete visible final outcome in English, including for Korean stories; at least three consecutive Latin letters, no Hangul or CJK characters.',
       storyWithoutCast: 'characters=[] is valid for a story with no living participants.',
@@ -173,11 +187,12 @@ const digest = value => createHash('sha256').update(JSON.stringify(canonical(val
 const copy = value => structuredClone(value);
 function authoringProjectView(project, capabilities = directorMcpCapabilities()) {
   return { ...Object.fromEntries(['id', 'revision', 'name', 'idea', 'script', 'style', 'targetSeconds', 'language', 'spokenLanguage', 'environmentId', 'recipeId', 'videoSettings',
-    'references', 'story', 'plan', 'saveKind', 'savedAt', 'deletedAt', 'createdAt', 'updatedAt', 'authoring'].map(key => [key, copy(project[key])])),
+    'references', 'story', 'plan', 'saveKind', 'savedAt', 'deletedAt', 'createdAt', 'updatedAt', 'authoring'].map(key => [key, copy(project[key])])), requestTrace: directorRequestTrace(project),
     capabilities };
 }
 
 export function createDirectorMcpAuthoring({ db, newProject, persist, stored, listStored, readSourceImage, assertOpen,
+  readGuidanceRecipe = async () => undefined,
   executionAvailable = () => false, executionState = () => undefined, filmAvailable = () => false, filmState = () => undefined, changesSince = () => undefined, requestOperation = () => undefined }) {
   db.exec('CREATE TABLE IF NOT EXISTS director_authoring_requests (request_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, kind TEXT NOT NULL, intent_digest TEXT NOT NULL, applied_revision INTEGER NOT NULL, created_at TEXT NOT NULL, input_json TEXT NOT NULL);');
   const find = db.prepare('SELECT * FROM director_authoring_requests WHERE request_id=?');
@@ -192,6 +207,11 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
   function external(id, { includeDeleted = false } = {}) {
     assertOpen(); const project = stored(id, { includeDeleted });
     if (!isExternalDirector(project) || project.authoring.genre !== 'film') throw fail(409, 'This is an existing local Director work. It is preserved and is not converted by the external authoring tools.', 'director_external_owner_required');
+    if (!project.authoring.requestSources) {
+      const sources = db.prepare("SELECT request_id,kind,input_json FROM director_authoring_requests WHERE project_id=? AND kind IN ('create','requirements-save') ORDER BY applied_revision").all(id)
+        .map(row => ({ requestId: row.request_id, kind: row.kind, text: JSON.parse(row.input_json)[row.kind === 'create' ? 'originalRequest' : 'userInstruction'] }));
+      project.authoring.requestSources = sources.length ? sources : [{ requestId: null, kind: 'legacy-original-request', text: project.authoring.originalRequest || '' }];
+    }
     return project;
   }
   function replay(id, intent) {
@@ -227,12 +247,14 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
   async function create(body) {
     assertOpen(); const input = parseDirectorMcp(directorMcpCreateSchema, body), authoredInput = JSON.stringify(body), intent = digest({ kind: 'create', input: JSON.parse(authoredInput) });
     const reused = replay(input.requestId, intent); if (reused) return reused;
-    const { requestId: _requestId, originalRequest, inputMode, genre, requirements = [], ...settings } = input;
+    const { requestId: _requestId, originalRequest, inputMode, genre, requirements = [], requestInterpretation, ...settings } = input;
     const project = newProject({ ...settings, idea: originalRequest });
     const referenceReceipts = await sources(project); assertOpen();
     const concurrent = replay(input.requestId, intent); if (concurrent) return concurrent;
     if (listStored().length >= 300) throw fail(409, 'The Director project limit has been reached.');
     project.authoring = { schemaVersion: 1, mode: 'external-mcp', genre, inputMode, originalRequest, requirements: copy(requirements), requirementsVersion: 0, referenceReceipts, state: 'awaiting-ai' };
+    project.authoring.requestSources = [{ requestId: input.requestId, kind: 'create', text: originalRequest }];
+    if (requestInterpretation) project.authoring.requestInterpretation = validateDirectorRequestInterpretation(project, requestInterpretation);
     return commit(project, input, 'create', intent, authoredInput);
   }
   async function save(id, body) {
@@ -264,6 +286,12 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
       throw error;
     }
     if (input.plan) project.authoring.planStale = false;
+    if (input.appliedGuidance) project.authoring.appliedGuidance = assertDirectorMcpAppliedGuidance(input.appliedGuidance,
+      { recipe: input.appliedGuidance.recipeRules ? await readGuidanceRecipe(project) : undefined });
+    if (input.repairDecisions) project.authoring.repairDecisions = [...(project.authoring.repairDecisions || []),
+      { requestId: input.requestId, decisions: copy(input.repairDecisions), authority: 'client-declared-options-and-choice' }];
+    if (input.requestInterpretation) project.authoring.requestInterpretation = validateDirectorRequestInterpretation(project, input.requestInterpretation);
+    if (input.plan || input.requestInterpretation) project.authoring.planRequestTrace = { requestId: input.requestId, fingerprint: directorRequestTrace(project).fingerprint };
     const observed = await sources(project); assertOpen();
     const concurrent = replay(input.requestId, intent); if (concurrent) return concurrent;
     const latest = external(id);
@@ -286,6 +314,8 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     const criteriaChanged = digest(project.authoring.requirements || []) !== digest(input.requirements);
     project.authoring.requirements = copy(input.requirements);
     project.authoring.requirementsVersion = version + 1;
+    project.authoring.requestSources.push({ requestId: input.requestId, kind: 'requirements-save', text: input.userInstruction });
+    if (input.requestInterpretation) project.authoring.requestInterpretation = validateDirectorRequestInterpretation(project, input.requestInterpretation);
     project.authoring.requirementsChange = { requestId: input.requestId, authority: 'client-reported-user-instruction',
       humanAttestationVerifiedByServer: false, inputReadReference: { requestId: input.requestId, includeInput: true } };
     project.authoring.state = 'awaiting-ai';

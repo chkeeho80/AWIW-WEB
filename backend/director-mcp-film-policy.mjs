@@ -1,9 +1,10 @@
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
+import { directorRequestTrace } from './director-mcp-requirements.mjs';
 
-export const DIRECTOR_FILM_REVIEW_PROFILE = 'external-film-review-v1';
+export const DIRECTOR_FILM_REVIEW_PROFILE = 'external-film-review-v2';
 const copy = value => structuredClone(value);
 export const directorFilmEdit = project => copy(project.authoring?.film || { schemaVersion: 1, editVersion: 0, placements: [], currentRenderOperationId: null, currentDeliveryId: null, nextActions: [] });
-export const directorFilmCriteria = project => ({ story: project.story, plan: project.plan, requirements: project.authoring.requirements || [] });
+export const directorFilmCriteria = project => ({ story: project.story, plan: project.plan, requirements: project.authoring.requirements || [], requestTraceFingerprint: directorRequestTrace(project).fingerprint });
 export const directorFilmRenderFingerprint = project => digest({ criteria: directorFilmCriteria(project), placements: directorFilmEdit(project).placements });
 export const directorFilmActorKey = actor => digest(actor ? { kind: actor.kind, provider: actor.provider, clientId: actor.clientId || null, grantId: actor.grantId || null } : { kind: 'local-owner-unverified' });
 export const directorFilmRangeCovers = (outer, inner) => Number.isFinite(outer?.start) && Number.isFinite(outer?.end)
@@ -11,7 +12,7 @@ export const directorFilmRangeCovers = (outer, inner) => Number.isFinite(outer?.
 export const directorFilmSoundRequired = shots => shots.some(shot => (shot.dialogue || []).length > 0
   || Object.values(shot.sound || {}).some(value => typeof value === 'string' && value.trim()));
 
-export function directorFilmReviewProfile({ project, target, shot, range, measurement }) {
+export function directorFilmReviewProfile({ project, target, shot, range, measurement, executionHistory }) {
   const row = (id, modality) => ({ id, required: true, blocker: true, modality, range: copy(range) });
   const shots = shot ? [shot] : (project.plan?.shots || []).filter(value => directorFilmEdit(project).placements.some(item => item.shotId === value.id));
   let items;
@@ -27,16 +28,24 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
   } else {
     items = [row('story-and-edit', 'temporal'), row('ending', 'temporal')];
     if (measurement.hasAudio || directorFilmSoundRequired(shots)) items.push(row('audio-overall', 'audio'));
-    for (const requirement of project.authoring.requirements || []) if (requirement.kind === 'required')
-      items.push({ ...row('requirement:' + requirement.id, 'temporal'), requirementId: requirement.id, requirementText: requirement.text });
+    const trace = directorRequestTrace(project);
+    items.push({ ...row('request-interpretation', 'request-mapping'), serverCheck: { result: trace.complete
+      && (project.authoring.planRequestTrace?.fingerprint === trace.fingerprint || !trace.sources.some(item => item.text.trim()) && !(project.authoring.requirements || []).length) ? 'pass' : 'unknown' } });
+    for (const requirement of project.authoring.requirements || []) if (requirement.kind === 'required') {
+      const modalities = requirement.evidence?.modalities || [];
+      items.push({ ...row('requirement:' + requirement.id, modalities.length === 1 ? modalities[0] : modalities.length ? 'multiple' : 'unclassified'),
+        modalities: copy(modalities), requirementId: requirement.id, requirementText: requirement.text,
+        ...(modalities.includes('execution-history') ? { serverCheck: executionHistory?.requirements?.find(item => item.requirementId === requirement.id) || { result: 'unknown' } } : {}) });
+    }
   }
   return { id: DIRECTOR_FILM_REVIEW_PROFILE, items, perceptionClaim: 'Client-declared consumption and judgment; the server validates references, issued parts, coverage and known client capability, not actual perception.' };
 }
 
 export function directorFilmBasis(project, resolved) {
-  const { target, source, sourceRevision, range, shot } = resolved;
+  const { target, source, sourceRevision, range, shot, executionHistory } = resolved;
   return digest({ profile: DIRECTOR_FILM_REVIEW_PROFILE, target, source, sourceRevision, range,
-    criteria: shot ? { story: project.story, shot, requirements: project.authoring.requirements || [] } : directorFilmCriteria(project),
+    criteria: shot ? { story: project.story, shot, requirements: project.authoring.requirements || [], requestTraceFingerprint: directorRequestTrace(project).fingerprint } : directorFilmCriteria(project),
+    ...(executionHistory ? { executionHistoryFingerprint: digest(executionHistory) } : {}),
     ...(['render', 'boundary'].includes(target.kind) ? { renderPlanFingerprint: directorFilmRenderFingerprint(project) } : {}) });
 }
 

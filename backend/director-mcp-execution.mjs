@@ -5,6 +5,7 @@ import { directorPlanFingerprint } from './director-review.mjs';
 import { directorMcpVideoSettingsSchema, isExternalDirector, parseDirectorMcp } from './director-mcp-authoring.mjs';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 import { directorDerivedReferenceSnapshotCurrent, assertDirectorDerivedReferenceSnapshotCurrent, directorDerivedReferenceReviewsCurrent } from './director-mcp-derived-references.mjs';
+import { assertDirectorMcpGenerationGuidance } from './director-mcp-guidance.mjs';
 
 const identity = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
 const requestId = z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/);
@@ -194,6 +195,10 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
   }
   const requirementsCurrent = (project, snapshot) => snapshot.requirementsFingerprint
     ? snapshot.requirementsFingerprint === digest(project.authoring.requirements || []) : !(project.authoring.requirementsVersion > 0);
+  const guidanceCurrent = (project, snapshot) => snapshot.appliedGuidanceFingerprint !== undefined
+    ? snapshot.appliedGuidanceFingerprint === digest(snapshot.appliedGuidance ?? null)
+      && snapshot.appliedGuidanceFingerprint === digest(project.authoring.appliedGuidance ?? null)
+    : snapshot.appliedGuidance == null && !project.authoring.appliedGuidance;
   const derivedReviewsCurrent = (project, snapshot) => directorDerivedReferenceReviewsCurrent(project, snapshot, ({ projectId, placementId, basisFingerprint }) => {
     const row = db.prepare("SELECT payload FROM director_external_reviews WHERE project_id=? AND json_extract(payload,'$.basisFingerprint')=? AND json_extract(payload,'$.target')=? ORDER BY rowid DESC LIMIT 1")
       .get(projectId, basisFingerprint, JSON.stringify({ kind: 'placement', placementId }));
@@ -205,6 +210,7 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
       || !directorDerivedReferenceSnapshotCurrent(project, op.snapshot)
       || !derivedReviewsCurrent(project, op.snapshot)
       || !requirementsCurrent(project, op.snapshot)
+      || !guidanceCurrent(project, op.snapshot)
       || (op.snapshot.workSettingsFingerprint ? digest({ recipeId: project.recipeId, videoSettings: project.videoSettings || {} }) !== op.snapshot.workSettingsFingerprint
         : project.recipeId !== op.snapshot.recipeId)
       || directorStoryFingerprint(project.story) !== op.snapshot.storyFingerprint
@@ -319,6 +325,7 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     return shot;
   }
   function checkSnapshot(project, input, snapshot) {
+    assertDirectorMcpGenerationGuidance(snapshot?.appliedGuidance, { recipe: snapshot?.recipe });
     const shot = project.plan.shots.find(item => item.id === input.shotId), { snapshotFingerprint, ...content } = snapshot || {};
     if (!/^[a-f0-9]{64}$/.test(snapshotFingerprint || '') || digest(content) !== snapshotFingerprint
       || snapshot.projectId !== project.id || snapshot.authoringRevision !== project.revision || snapshot.shotId !== input.shotId
@@ -326,6 +333,8 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
       || snapshot.environmentId !== project.environmentId || snapshot.recipeId !== project.recipeId
       || snapshot.workSettingsFingerprint !== digest({ recipeId: project.recipeId, videoSettings: project.videoSettings || {} })
       || !requirementsCurrent(project, snapshot)
+      || !guidanceCurrent(project, snapshot)
+      || digest(snapshot.recipeRules ?? null) !== digest(snapshot.appliedGuidance.recipeRules)
       || !derivedReviewsCurrent(project, snapshot)
       || snapshot.storyFingerprint !== directorStoryFingerprint(project.story) || snapshot.planFingerprint !== directorPlanFingerprint(project.plan)
       || snapshot.shotFingerprint !== digest(shot)) throw failure(409, 'The compiled snapshot does not match this exact authored shot.', 'director_external_snapshot_invalid');
@@ -399,6 +408,8 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
             onPrepared: async () => { assertAvailable(); return update(id, next => {
               const currentProject = external(next.projectId);
               if (!requirementsCurrent(currentProject, next.snapshot)) throw failure(409, 'The saved requirements changed before native dispatch. Preserve this exact operation and snapshot.', 'director_external_snapshot_changed');
+              if (!guidanceCurrent(currentProject, next.snapshot)) throw failure(409, 'The applied guidance changed before native dispatch. Preserve this exact operation and snapshot.', 'director_external_snapshot_changed');
+              assertDirectorMcpGenerationGuidance(next.snapshot.appliedGuidance, { recipe: next.snapshot.recipe });
               assertDirectorDerivedReferenceSnapshotCurrent(currentProject, next.snapshot);
               if (!derivedReviewsCurrent(currentProject, next.snapshot)) throw failure(409, 'A used source no longer has current required visual pass judgments. Preserve its cache and prior judgments.', 'director_external_derived_reference_stale');
               if (TERMINAL.has(next.status) || next.cancelRequested) throw failure(409, 'This exact operation was canceled before dispatch.', 'director_external_operation_canceled');

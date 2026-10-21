@@ -4,6 +4,7 @@ import { createDirectorMcpAuthoring, assertDirectorLocalAuthoring, isExternalDir
 import { createDirectorMcpExecution } from './director-mcp-execution.mjs';
 import { createDirectorMcpFilm } from './director-mcp-film.mjs';
 import { createDirectorMcpChangeHistory } from './director-mcp-change-history.mjs';
+import { createDirectorMcpGuidance } from './director-mcp-guidance.mjs';
 import { directorClientProject, directorClientProjectSummary } from './director-client-project.mjs';
 import { simplePlanSchema, simplePlanMessages, normalizeSimplePlan, simplePlanCurrent, simplePlanOutputBudget, combineSimplePlans } from './director-simple-plan.mjs';
 import { simpleScenesSchema, simpleScenesMessages, normalizeSimpleScenes, simpleScenesOutputBudget } from './director-simple-scenes.mjs';
@@ -515,7 +516,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     timer.unref?.(); timers.set(id, timer);
   }
   async function read(id) { assertOpen(); const project = await refresh(id); if (project.deletedAt) throw deletedProject(); if (executionActive(project.execution)) schedulePoll(id);
-    if (isExternalDirector(project) && mcpFilm.available) project.externalFilm = mcpFilm.state(id, { compact: true }); return project; }
+    if (isExternalDirector(project) && mcpFilm.available) project.externalFilm = await mcpFilm.currentState(id, { compact: true }); return project; }
   function list({ includeDeleted = false } = {}) {
     assertOpen(); if (typeof includeDeleted !== 'boolean') throw fail(400, 'Choose whether to include deleted saved works.');
     return { items: clone(listStored({ includeDeleted })) };
@@ -1818,11 +1819,15 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
   // own job recovery and is re-observed without adopting unrelated projects.
   const mcpAuthoring = createDirectorMcpAuthoring({ db, newProject, persist, stored,
     listStored: options => listSelected(SUMMARY_FIELDS, options), readSourceImage, assertOpen,
+    readGuidanceRecipe: project => externalExecution?.readGuidanceRecipe?.(project),
     executionAvailable: () => mcpExecution.available, executionState: (id, options) => mcpExecution.summary(id, options), filmAvailable: () => mcpFilm.available,
     filmState: (id, options) => mcpFilm.state(id, options), changesSince: (id, revision, options) => mcpChanges.since(id, revision, options),
     requestOperation: id => mcpFilm.requestOperation(id) || mcpExecution.requestOperation(id) });
   const mcpExecution = createDirectorMcpExecution({ db, persist, stored, assertOpen, driver: externalExecution, getEnvironment, onActivity, pollMs });
-  const mcpFilm = createDirectorMcpFilm({ db, persist, stored, assertOpen, execution: mcpExecution, media: externalFilm?.media, evidence: externalFilm?.evidence, onActivity, pollMs });
+  const mcpFilm = createDirectorMcpFilm({ db, persist, stored, assertOpen, execution: mcpExecution, media: externalFilm?.media, evidence: externalFilm?.evidence, readSourceImage, onActivity, pollMs,
+    readGuidanceRecipe: project => externalExecution?.readGuidanceRecipe?.(project) });
+  const mcpGuidance = createDirectorMcpGuidance({ getProject: id => stored(id),
+    ...(typeof externalExecution?.readGuidanceRecipe === 'function' ? { readRecipe: project => externalExecution.readGuidanceRecipe(project) } : {}) });
   for (const summary of listSelected(SUMMARY_FIELDS)) {
     if (AI_ACTIVE.has(summary.ai?.status) || AI_ACTIVE.has(summary.production?.status)) {
       const project = stored(summary.id);
@@ -1832,7 +1837,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     if (executionActive(summary.execution)) schedulePoll(summary.id);
   }
   return {
-    mcpAuthoring, mcpExecution, mcpFilm,
+    mcpAuthoring, mcpExecution, mcpFilm, mcpGuidance,
     status, create, save, read, readState, list, delete: (id, body) => setDeleted(id, body, true), restore: (id, body) => setDeleted(id, body, false),
     story: (id, body) => startAi(id, body, 'story'), confirmStory, review: (id, body) => startAi(id, body, 'review'),
     productionCatalog, production: startProduction, cancelProduction,
@@ -1844,6 +1849,8 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     async handle({ method, path: route, query, body = {}, actor }) { return mcpChanges.run(actor, async () => {
       if (route !== PREFIX && !route.startsWith(PREFIX + '/')) return null;
       assertOpen();
+      const guidanceResult = await mcpGuidance.handle({ method, path: route, query });
+      if (guidanceResult) return guidanceResult;
       const changes = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/changes$/.exec(route);
       if (changes && method === 'GET') {
         const values = query?.entries ? Object.fromEntries(query.entries()) : query || {};

@@ -31,16 +31,23 @@ export const DIRECTOR_EVIDENCE_VERIFIED = Object.freeze({
   // Both paths read every native sheet in the 2026-10-22 blind frame-order
   // fixture. This is ordered-pixel consumption, not native video or audio.
   chatgpt: Object.freeze({ pixels: 'verified', temporal: 'verified', audio: 'unverified' }),
-  claude: Object.freeze({ pixels: 'verified', temporal: 'verified', audio: 'unverified' }),
+  // Existing claude.ai remote connector explicitly rejected an issued WAV
+  // block on 2026-10-22. This is not a claim about all Claude APIs/models.
+  claude: Object.freeze({ pixels: 'verified', temporal: 'verified', audio: 'unsupported' }),
 });
 
 /** Produces revision-pinned review material through the existing media owner. */
 export function createDirectorMcpEvidence({ media, verified = DIRECTOR_EVIDENCE_VERIFIED } = {}) {
-  const capabilities = actor => ({ pixels: 'unverified', temporal: 'unverified', audio: 'unverified',
+  const capabilities = actor => ({ pixels: 'unverified', temporal: 'unverified', audio: 'unverified', audiovisual: 'unverified',
     ...(actor?.provider && verified[actor.provider] ? verified[actor.provider] : {}),
     methodVersion: DIRECTOR_EVIDENCE_METHOD,
     limits: { temporalFramesPerPart: 16, temporalColumns: 4, temporalCellWidth: 320, audioSecondsPerPart: 30 },
-    notes: 'Perception is client-declared. Sample frames are pixels only. Temporal material retains every decoded frame and PTS in the requested range; it is not native video playback. Audio consumption requires separate evidence.' });
+    notes: 'Perception is client-declared. Sample frames are pixels only. Temporal material retains every decoded frame and PTS in the requested range; it is not native video playback. Audio consumption requires separate evidence.',
+    audioTransportObservation: actor?.provider === 'claude'
+      ? { testedAt: '2026-10-22', scope: 'existing-claude.ai-remote-connector', serverNativeWavIssued: true,
+        hostConsumption: 'explicit-audio-content-unsupported', listeningVerified: false }
+      : actor?.provider === 'chatgpt' ? { testedAt: '2026-10-22', scope: 'existing-chatgpt-web-plugin', serverNativeWavIssued: true,
+        hostConsumption: 'no-native-audio-block-observed', listeningVerified: false } : null });
 
   async function probe(environmentId, source, expectedRevision) {
     if (!media || typeof media.probeCandidate !== 'function') throw fail(503, 'The owned Film media adapter is unavailable.');

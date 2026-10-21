@@ -8,6 +8,15 @@ function group(codes, message, recoveryAction, recovery, retryable = false) {
 group(['director_revision_conflict', 'director_external_policy_conflict'],
   'The saved Director revision or execution policy changed.', 'read-current-work',
   'Read the current project, changes and execution policy before writing again. Preserve manual changes and the original request identity.');
+group(['director_mcp_request_mapping_invalid'],
+  'The supplied Director request interpretation does not match exact retained text or requirement identities.', 'correct-request-mapping',
+  'Read the original supplied request and subsequent instruction sources. Save exact text spans and requirement mappings; retain unclassified or unresolved conditions rather than marking them passed. Empty conditions alone do not require user confirmation.');
+group(['director_film_guidance_required'],
+  'Current Film review guidance or a required defect repair decision is missing.', 'read-director-guidance',
+  'Read the Film review and repair-choice guidance topics. Submit or inherit their current appliedGuidance receipts and record at least two relevant considered alternatives, the chosen action and reason for each failed or uncertain current profile item. Stop and request-evidence are valid choices; no generation is automatically authorized.');
+group(['director_external_guidance_required'],
+  'Current planning guidance and exact selected recipe rules are required for this native Film generation.', 'read-director-guidance',
+  'Read the planning and recipe-rules guidance for the same work. Save the current topic receipts and exact recipeRules in appliedGuidance before admitting a new candidate. Preserve old operation snapshots and recover their exact owner rather than changing request identities.');
 group(['director_external_request_conflict', 'director_external_request_replayed', 'director_film_replayed', 'director_external_receipt_conflict'],
   'This request or retained receipt already belongs to an exact Director intent.', 'recover-original-request',
   'Read request_get with the original requestId and its operation before continuing. Never change IDs to repeat an uncertain write.');

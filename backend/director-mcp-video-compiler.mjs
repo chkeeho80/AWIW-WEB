@@ -4,12 +4,12 @@ import { directorPlanFingerprint } from './director-review.mjs';
 import { directorVideoSettings, compileDirectorReferencePrompt } from './director-video-settings.mjs';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 import { directorDerivedReferenceDependencies, assertDirectorDerivedReferenceSnapshotIntegrity } from './director-mcp-derived-references.mjs';
+import { DIRECTOR_MCP_RECIPE_RULE_FIELDS, assertDirectorMcpGenerationGuidance, directorMcpRecipeRules } from './director-mcp-guidance.mjs';
 
 const copy = value => structuredClone(value);
 const fail = (statusCode, message, code = 'director_external_execution_invalid') => Object.assign(new Error(message), { statusCode, code });
 const unsupported = (message, capabilityReason) => Object.assign(fail(409, message, 'director_external_unsupported_capability'), { capabilityReason });
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
-const recipeFields = ['id', 'name', 'version', 'modes', 'supportsReferenceImages', 'supportsLastFrame', 'supportsGuideImage', 'maxReferenceImages', 'limits', 'samplingProfiles'];
 
 export async function verifyDirectorExternalSources(snapshot, readSourceImage) {
   assertDirectorDerivedReferenceSnapshotIntegrity(snapshot);
@@ -41,6 +41,8 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
     await getEnvironment(project.environmentId);
     const recipe = (await videoCatalog(project.environmentId)).recipes?.find(row => row.id === project.recipeId);
     if (!recipe?.available) throw fail(409, recipe?.reason || 'Prepare the selected live video profile.', 'director_video_setup_required');
+    const appliedGuidance = assertDirectorMcpGenerationGuidance(project.authoring.appliedGuidance, { recipe });
+    const recipeRules = directorMcpRecipeRules(recipe);
     const overrides = executionInput.settings || {};
     if (overrides.recipeId && overrides.recipeId !== project.recipeId) throw fail(409, 'Save a work with the intended recipe before executing it.');
     const configured = { ...project, videoSettings: { ...copy(project.videoSettings || {}), ...copy(overrides),
@@ -62,8 +64,10 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
     if (random) settings.seed = randomInt(0, 2147483647);
     const explicitSource = overrides.sourceId || shot.sourceId || base.sourceId;
     const endingSource = overrides.lastSourceId || shot.lastSourceId || base.lastSourceId;
-    const requestedMode = overrides.mode;
-    const mode = requestedMode || (recipe.supportsReferenceImages ? 'reference' : explicitSource || selected.length === 1 ? 'image' : 'text');
+    // A saved work mode is an authored choice even when this execution only
+    // supplies a prompt. Infer a mode only when neither level selected one.
+    const mode = overrides.mode ?? project.videoSettings?.mode
+      ?? (recipe.supportsReferenceImages ? 'reference' : explicitSource || selected.length === 1 ? 'image' : 'text');
     if (!recipe.modes?.includes(mode)) throw unsupported('The selected recipe does not support this explicit input mode.', 'unsupported-mode');
     settings.mode = mode;
     if (mode === 'reference') {
@@ -117,8 +121,9 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
       shotId, originalShotIndex: index, storyFingerprint: directorStoryFingerprint(project.story), planFingerprint: directorPlanFingerprint(project.plan),
       workSettingsFingerprint: digest({ recipeId: project.recipeId, videoSettings: project.videoSettings || {} }),
       requirementsFingerprint: digest(project.authoring.requirements || []),
+      appliedGuidance, appliedGuidanceFingerprint: digest(appliedGuidance), recipeRules,
       shotFingerprint: digest(shot), environmentId: project.environmentId, recipeId: recipe.id, recipeVersion: recipe.version ?? null,
-      recipe: Object.fromEntries(recipeFields.filter(key => recipe[key] !== undefined).map(key => [key, copy(recipe[key])])),
+      recipe: Object.fromEntries(DIRECTOR_MCP_RECIPE_RULE_FIELDS.filter(key => recipe[key] !== undefined).map(key => [key, copy(recipe[key])])),
       executionBinding: admitted.executionBinding ?? null,
       scene: { id: shot.id, name: String(shot.title || shot.id).slice(0, 160), settings: copy(native), random: false,
         trimStart: 0, trimEnd: generatedDuration > shot.duration + 1e-6 ? shot.duration : null, continuation: null },
