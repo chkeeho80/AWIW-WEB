@@ -1,25 +1,17 @@
 import { t } from './i18n.js';
 import './locales/composer-video-audio.js';
+import { videoAudioSourceKey as sourceKey, videoAudioTrackFields as fields } from './composer-video-audio-record.js';
+export { videoAudioTrackPayload } from './composer-video-audio-record.js';
 
 const tr = (key, values) => t('videoAudio.' + key, values);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const finite = value => typeof value === 'number' && Number.isFinite(value);
-const sourceKey = source => source?.kind === 'asset' && typeof source.assetId === 'string' && source.assetId ? 'asset:' + source.assetId : source?.kind === 'upload' && typeof source.uploadId === 'string' && source.uploadId ? 'upload:' + source.uploadId : '';
 const contextKey = context => [context.environmentId || '', context.projectId || ''].join('|');
-const fields = ['trimStart', 'trimEnd', 'offset', 'volumeDb', 'fadeIn', 'fadeOut', 'originalVolumeDb'];
 const extensions = /\.(wav|mp3|flac|ogg|oga|opus|m4a|aac)$/i;
 const maxUpload = 32 * 1024 * 1024;
 
 export function safeVideoAudioUrl(value) {
   return typeof value === 'string' && /^\/api\/(?:comfy|gallery)\//.test(value) && !/[\\\u0000-\u001f]/.test(value) ? value : '';
-}
-
-// Save references and a pinned revision. File paths and playback URLs are server-owned.
-export function videoAudioTrackPayload(track) {
-  if (!track || !sourceKey(track.source)) return null;
-  const source = track.source.kind === 'asset' ? { kind: 'asset', assetId: track.source.assetId } : { kind: 'upload', uploadId: track.source.uploadId };
-  return { source, ...Object.fromEntries(fields.map(key => [key, track[key] ?? (key === 'trimEnd' ? null : key === 'volumeDb' ? -12 : 0)])),
-    ...(track.sourceInfo?.revision ? { sourceInfo: { revision: track.sourceInfo.revision } } : {}) };
 }
 
 // The fades end with the audible portion of the soundtrack, including a shorter video.

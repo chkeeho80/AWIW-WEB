@@ -7,8 +7,7 @@ import { createImageComposer } from './composer-image.js';
 import { createComposerWorkStore } from './composer-work-store.js';
 import { createVideoComposer } from './composer-video.js';
 import { createMusicComposer } from './composer-music.js';
-import { createMusicVideoComposer } from './composer-music-video.js';
-import { createRadioComposer } from './composer-radio.js';
+import { createLazyWorkspace } from './lazy-workspace.js';
 import { createVoiceComposer } from './composer-voice.js';
 import { createCivitai } from './civitai.js';
 import { createCivitaiStudio } from './civitai-studio.js';
@@ -27,7 +26,6 @@ import { createGlobalTaskStatus } from './global-task-status.js';
 import { createSidebar } from './sidebar.js';
 import { createResourceMonitor } from './resource-monitor.js';
 import { createComfyStatus } from './comfy-status.js';
-import { createDirectorComposer } from './composer-director.js';
 import { initializeMotionPreference, setMotionReduced, isMotionReduced } from './motion.js';
 import { createBrowserPreferences } from './browser-preferences.js';
 import { createNotifications } from './notifications.js';
@@ -79,10 +77,17 @@ function navigate(category, leaf) {
 const composerWorkStore = createComposerWorkStore();
 const imageComposer = createImageComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,openWorkflow:data=>comfy.openWorkflow(data),openVideo:data=>videoComposer.openImage(data)});
 const videoComposer = createVideoComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data)});
-const musicVideoComposer = createMusicVideoComposer({icon,escapeHtml,toast,navigate});
-const directorComposer = createDirectorComposer({icon,escapeHtml,toast,navigate});
+const lazyWorkspaceOptions = {text:key=>t('shell.'+key),onError:message=>toast(message,{kind:'error'})};
+const musicVideoComposer = createLazyWorkspace({...lazyWorkspaceOptions,
+  load:()=>import('./composer-music-video.js'),create:module=>module.createMusicVideoComposer({icon,escapeHtml,toast,navigate}),
+  styles:['/src/composer-music-video.css']});
+const directorComposer = createLazyWorkspace({...lazyWorkspaceOptions,
+  load:()=>import('./composer-director.js'),create:module=>module.createDirectorComposer({icon,escapeHtml,toast,navigate}),
+  styles:['/src/composer-director.css']});
 const musicComposer = createMusicComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,openMusicVideo:data=>musicVideoComposer.openAsset(data),openWorkflow:data=>comfy.openWorkflow(data)});
-const radioComposer = createRadioComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,openWorkflow:data=>comfy.openWorkflow(data)});
+const radioComposer = createLazyWorkspace({...lazyWorkspaceOptions,
+  load:()=>import('./composer-radio.js'),create:module=>module.createRadioComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,openWorkflow:data=>comfy.openWorkflow(data)}),
+  styles:['/src/composer-radio.css','/src/studio-radio.css']});
 const voiceComposer = createVoiceComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore});
 const prompts = createPrompts({icon,escapeHtml,toast,navigate,openImagePrompt:data=>imageComposer.openPrompt(data),openComfyPrompt:data=>comfy.openPrompt(data),openSource:reference=>{
   if(reference?.type==='gallery')showImage(reference.id);

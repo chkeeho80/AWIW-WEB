@@ -1,0 +1,142 @@
+// Keep route-only CSS in its original cascade position, even when routes open
+// in a different order. Loaded styles stay available for later visits.
+/** @type {WeakMap<Document, Map<string, Promise<void>>>} */
+const stylesByDocument = new WeakMap();
+
+/**
+ * @param {Document} document
+ * @param {readonly string[]} paths
+ * @returns {Promise<void[]>}
+ */
+export function loadWorkspaceStyles(document, paths) {
+  let styles = stylesByDocument.get(document);
+  if (!styles) { styles = new Map(); stylesByDocument.set(document, styles); }
+  return Promise.all(paths.map(path => {
+    if (styles.has(path)) return styles.get(path);
+    const marker = [...document.querySelectorAll('[data-workspace-style]')]
+      .find(node => /** @type {HTMLElement} */ (node).dataset.workspaceStyle === path);
+    if (!marker) return Promise.reject(new Error('Workspace stylesheet position is missing: ' + path));
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = path;
+    /** @type {Promise<void>} */
+    const ready = new Promise((resolve, reject) => {
+      link.onload = () => { link.onload = null; link.onerror = null; resolve(); };
+      link.onerror = () => {
+        link.onload = null; link.onerror = null; link.remove(); styles.delete(path);
+        reject(new Error('Workspace stylesheet could not be loaded: ' + path));
+      };
+    });
+    styles.set(path, ready);
+    marker.before(link);
+    return ready;
+  }));
+}
+
+/**
+ * @typedef {object} Workspace
+ * @property {(target: HTMLElement) => unknown} mount
+ * @property {() => unknown} unmount
+ * @property {((value: unknown) => unknown)} [openAsset]
+ * @property {((value: unknown) => unknown)} [openWork]
+ */
+
+/**
+ * @template TModule
+ * @typedef {object} LazyWorkspaceOptions
+ * @property {() => TModule | PromiseLike<TModule>} load
+ * @property {(module: TModule) => Workspace} create
+ * @property {readonly string[]} [styles]
+ * @property {Document} [document]
+ * @property {(document: Document, paths: readonly string[]) => PromiseLike<unknown>} [styleLoader]
+ * @property {(key: 'workspaceLoading' | 'workspaceLoadError' | 'retry') => string} text
+ * @property {(message: string) => void} [onError]
+ */
+
+// Creating this proxy does not import the workspace, read its drafts, or start
+// its polling. Both route visits and existing asset handoffs can load it.
+/**
+ * @template TModule
+ * @param {LazyWorkspaceOptions<TModule>} options
+ */
+export function createLazyWorkspace({ load, create, styles = [], document = globalThis.document,
+  styleLoader = loadWorkspaceStyles, text, onError = () => {} }) {
+  let /** @type {Promise<TModule> | null | undefined} */ modulePromise,
+    /** @type {Workspace | undefined} */ instance,
+    /** @type {HTMLElement | null} */ host = null, generation = 0, mounted = false;
+  const prepare = () => {
+    if (!modulePromise) {
+      modulePromise = Promise.all([load(), styleLoader(document, styles)])
+        .then(([module]) => module)
+        .catch(error => { modulePromise = null; throw error; });
+    }
+    return modulePromise;
+  };
+  /** @param {TModule} module */
+  const workspace = module => instance || (instance = create(module));
+
+  function unmount() {
+    generation++;
+    host = null;
+    if (mounted) { mounted = false; /** @type {Workspace} */ (instance).unmount(); }
+  }
+
+  /** @param {HTMLElement} target */
+  function message(target, failed = false) {
+    const box = document.createElement('div');
+    box.className = 'empty-state';
+    box.setAttribute('role', failed ? 'alert' : 'status');
+    const label = document.createElement('p');
+    label.textContent = text(failed ? 'workspaceLoadError' : 'workspaceLoading');
+    box.append(label);
+    if (failed) {
+      const retry = document.createElement('button');
+      retry.type = 'button'; retry.className = 'button'; retry.textContent = text('retry');
+      retry.onclick = () => { void mount(target); };
+      box.append(retry);
+    }
+    target.replaceChildren(box);
+  }
+
+  /** @param {HTMLElement} target */
+  async function mount(target) {
+    unmount(); host = target;
+    const own = generation;
+    if (!instance) message(target);
+    try {
+      const module = await prepare();
+      if (generation !== own || host !== target) return;
+      const ui = workspace(module);
+      mounted = true;
+      await ui.mount(target);
+    } catch {
+      if (generation !== own || host !== target) return;
+      if (mounted) { mounted = false; /** @type {Workspace} */ (instance).unmount(); }
+      message(target, true);
+    }
+  }
+
+  /**
+   * @param {'openAsset' | 'openWork'} method
+   * @param {unknown} value
+   */
+  async function invoke(method, value) {
+    // A handoff from Gallery/Music may precede the first route visit. If the
+    // user navigates elsewhere while loading, it must not pull them back later.
+    const own = generation;
+    try {
+      const module = await prepare();
+      if (generation !== own) return false;
+      // Film has no asset handoffs. Calling an absent optional handler follows
+      // the same caught failure path as a handler error.
+      return /** @type {(value: unknown) => unknown} */ (workspace(module)[method])(value);
+    } catch {
+      if (generation === own) onError(text('workspaceLoadError'));
+      return false;
+    }
+  }
+
+  return { mount, unmount,
+    openAsset: /** @param {unknown} value */ value => invoke('openAsset', value),
+    openWork: /** @param {unknown} value */ value => invoke('openWork', value) };
+}
