@@ -48,6 +48,7 @@ export function createDirectorMcpFilmActions({ db, schema, parsed, current, proj
       const decision = { id: randomUUID(), requestId: input.requestId, projectId: id, actionId: item.id, feedbackId: existing.feedbackId || null,
         fromState: existing.state, state: item.state, reason: item.reason, renderOperationId: item.renderOperationId || null, reviewIds: item.reviewIds || [],
         actor: sanitizeMcpActor(actor) || null, kind: 'client-declared-resolution', humanAttestationVerifiedByServer: false, createdAt: new Date().toISOString() };
+      if (input.repairDecisions) decision.repairDecisions = copy(input.repairDecisions);
       decisions.push(decision); Object.assign(existing, { state: item.state, resolutionId: decision.id });
     }
     const latest = project(id); latest.authoring.film = { ...directorFilmEdit(latest), nextActions: edit.nextActions };
@@ -73,10 +74,10 @@ export function createDirectorMcpFilmActions({ db, schema, parsed, current, proj
         const decision = read('decisions', item.resolutionId, value.id), op = read('operations', decision.renderOperationId, value.id);
         if (decision.actionId !== item.id || decision.state !== 'done' || edit.currentRenderOperationId !== op.id || op.status !== 'succeeded'
           || op.result?.saveStatus !== 'saved' || op.snapshot.renderPlanFingerprint !== directorFilmRenderFingerprint(value)) return false;
-        const target = { kind: 'render', operationId: op.id }, fingerprint = directorFilmBasis(value, { target,
-          source: op.result.source || { kind: 'asset', assetId: op.result.assetId }, sourceRevision: op.result.sourceRevision,
-          range: { start: 0, end: op.result.measurement.duration } });
+        const target = { kind: 'render', operationId: op.id };
         return decision.reviewIds.some(id => { const review = read('reviews', id, value.id);
+          const fingerprint = directorFilmBasis(value, { target, source: op.result.source || { kind: 'asset', assetId: op.result.assetId }, sourceRevision: op.result.sourceRevision,
+            range: { start: 0, end: op.result.measurement.duration }, ...(review.executionHistory ? { executionHistory: review.executionHistory } : {}) });
           return review.target.kind === 'render' && review.target.operationId === op.id && directorFilmReviewCurrent(review, fingerprint)
             && (!item.feedbackId || requestRevision(review.requestId) > requestRevision(read('feedback', item.feedbackId, value.id).requestId)); });
       });

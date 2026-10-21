@@ -7,6 +7,17 @@ import { directorMcpExecutionDigest as digest } from '../backend/director-mcp-fi
 
 const revision = 'a'.repeat(64), source = { kind: 'job', promptId: 'native-fixture', fileIndex: 0 };
 const input = { environmentId: 'env', source, sourceRevision: revision };
+test('native WAV issuance is distinct from the tested host listening capability', () => {
+  const service = createDirectorMcpEvidence();
+  const claude = service.capabilities({ provider: 'claude' }), chatgpt = service.capabilities({ provider: 'chatgpt' });
+  assert.equal(claude.audio, 'unsupported'); assert.equal(chatgpt.audio, 'unverified');
+  for (const value of [claude, chatgpt]) {
+    assert.equal(value.audioTransportObservation.serverNativeWavIssued, true);
+    assert.equal(value.audioTransportObservation.listeningVerified, false);
+    assert.equal(value.audiovisual, 'unverified');
+  }
+  assert.equal(service.capabilities({ provider: 'unknown' }).audio, 'unverified');
+});
 async function fixture() {
   const calls = [], measurement = { width: 640, height: 384, duration: 1, fps: 7, hasAudio: true };
   const times = [0, .1, .2, .45, .8]; let changed = false;

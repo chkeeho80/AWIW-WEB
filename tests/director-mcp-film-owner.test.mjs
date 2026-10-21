@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join, relative, isAbsolute } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -12,19 +12,27 @@ import { ensureDevelopmentDirectory } from '../tools/development-paths.mjs';
 import { managedChatGptActor } from '../mcp/actor.mjs';
 import { createDirectorService } from '../backend/director.mjs';
 import { createDirectorMcpEvidence } from '../backend/director-mcp-evidence.mjs';
+import { directorRequestTrace } from '../backend/director-mcp-requirements.mjs';
+import { createDirectorMcpGuidance } from '../backend/director-mcp-guidance.mjs';
 
 const actor = managedChatGptActor();
 const clone = value => structuredClone(value);
 const failure = (statusCode, message = 'Fixture owner rejection') => Object.assign(Error(message), { statusCode });
 async function fixture(t, options = {}) {
-  const parent = await ensureDevelopmentDirectory(undefined, 'runs', 'director-mcp-stage-b3-2026-10-22', 'owner-tests'), directory = await mkdtemp(join(parent, 'data-'));
+  const parent = await ensureDevelopmentDirectory(undefined, 'runs', 'director-mcp-b-audit-2026-10-22', 'owner-tests'), directory = await mkdtemp(join(parent, 'data-'));
   const db = new DatabaseSync(join(directory, 'director.sqlite3'));
   db.exec(`CREATE TABLE director_projects(id TEXT PRIMARY KEY,payload TEXT NOT NULL);
     CREATE TABLE director_authoring_requests(request_id TEXT PRIMARY KEY,project_id TEXT NOT NULL,kind TEXT NOT NULL,intent_digest TEXT NOT NULL,applied_revision INTEGER NOT NULL,created_at TEXT NOT NULL,input_json TEXT NOT NULL,operation_id TEXT);
     CREATE TABLE director_external_operations(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,candidate_id TEXT NOT NULL,payload TEXT);`);
   const id = 'director_' + randomUUID(), shots = ['one', 'two'].map(shotId => ({ id: shotId, action: 'A light crosses the empty room.', characterIds: [], dialogue: [], sound: { ambience: '', effects: '', music: '' } }));
   const initial = { id, revision: 1, name: 'Fixture film', environmentId: 'env_one', story: { title: 'Light', endingPrompt: 'The empty room is bright.' }, plan: { shots }, deletedAt: null,
-    references: [], authoring: { mode: 'external-mcp', genre: 'film', originalRequest: '사용자 원문 그대로', referenceReceipts: [], requirements: [{ id: 'ending', kind: 'required', text: '방이 밝아짐' }] } };
+    references: [], authoring: { mode: 'external-mcp', genre: 'film', originalRequest: '사용자 원문 그대로', referenceReceipts: [], requirements: [{ id: 'ending', kind: 'required', text: '방이 밝아짐', evidence: { modalities: ['temporal'] } }] } };
+  const sourceRequestId = randomUUID();
+  initial.authoring.requestSources = [{ requestId: sourceRequestId, kind: 'create', text: initial.authoring.originalRequest }];
+  initial.authoring.requestInterpretation = { mappings: [{ sourceRequestId, start: 0, end: initial.authoring.originalRequest.length, kind: 'required', requirementIds: ['ending'] }] };
+  initial.authoring.planRequestTrace = { fingerprint: directorRequestTrace(initial).fingerprint };
+  const guidance = await createDirectorMcpGuidance().read({ topic: 'film-review' });
+  initial.authoring.appliedGuidance = { ...guidance.appliedGuidance, topics: guidance.topics.filter(item => ['film-review', 'repair-choice'].includes(item.topic)).map(({ topic, contentDigest }) => ({ topic, contentDigest })) };
   db.prepare('INSERT INTO director_projects VALUES(?,?)').run(id, JSON.stringify(initial));
   const stored = projectId => { const row = db.prepare('SELECT payload FROM director_projects WHERE id=?').get(projectId); if (!row) throw failure(404); return JSON.parse(row.payload); };
   const persist = (value, { beforeWrite, afterWrite } = {}) => { db.exec('BEGIN IMMEDIATE'); try { beforeWrite?.(); value.revision = stored(value.id).revision + 1;
@@ -58,11 +66,12 @@ async function fixture(t, options = {}) {
     async read(manifest, index) { return { sourceRevision: manifest.sourceRevision, part: { ...manifest.parts[index], mediaDigest: digest({ manifest, index }) }, content: [{ type: manifest.kind === 'audio' ? 'audio' : 'image', mimeType: manifest.kind === 'audio' ? 'audio/wav' : 'image/png', data: Buffer.from('mock-media-only').toString('base64') }] }; },
     ...options.evidence,
   };
-  const serviceOptions = { db, persist, stored, assertOpen() {}, execution: { operationGet(opId) { if (!candidates.has(opId)) throw failure(404); return { operation: clone(candidates.get(opId)) }; } }, media, evidence, pollMs: 50 };
+  const execution = { operationGet(opId) { if (!candidates.has(opId)) throw failure(404); return { operation: clone(candidates.get(opId)) }; } };
+  const serviceOptions = { db, persist, stored, assertOpen() {}, execution, media, evidence, readSourceImage: options.readSourceImage, pollMs: 50 };
   let owner = createDirectorMcpFilm(serviceOptions);
   t.after(async () => { await owner.close(); db.close(); const child = relative(parent, directory); assert.ok(child && !child.startsWith('..') && !isAbsolute(child)); await rm(directory, { recursive: true, force: true }); });
   const input = extra => ({ requestId: randomUUID(), expectedRevision: stored(id).revision, ...extra });
-  return { id, db, directory, initial, caps, calls, media, evidence, changed, candidates, get owner() { return owner; }, get project() { return stored(id); }, input,
+  return { id, db, directory, initial, caps, calls, media, evidence, execution, changed, candidates, get owner() { return owner; }, get project() { return stored(id); }, input,
     async restart() { await owner.close(); owner = createDirectorMcpFilm(serviceOptions); },
     async edit() { return owner.editSave(id, input({ reason: '두 컷을 사용한다.', placements: [...candidates.values()].map((op, index) => ({ id: 'p' + index, shotId: op.shotId, operationId: op.id,
       sourceRevision: measure({ kind: 'job', environmentId: 'env_one', promptId: op.result.promptId, fileIndex: 0 }).revision, sourceIn: 0, sourceOut: 4 })) }), actor); },
@@ -73,6 +82,7 @@ async function fixture(t, options = {}) {
     async judge(target, result = 'pass', settings = {}) { const proof = await this.evidenceFor(target, settings.kind || 'temporal', settings.readParts !== false), profile = proof.evidence.profile;
       return owner.reviewSave(id, input({ target, basisFingerprint: proof.evidence.basisFingerprint, profileVersion: profile.id, evidenceIds: [proof.evidence.id],
         consumption: { method: settings.method || 'ordered-frames', parts: [{ evidenceId: proof.evidence.id, partIndices: [0, 1] }] },
+        ...(['fail', 'uncertain'].includes(result) ? { repairDecisions: profile.items.map(item => ({ defectId: item.id, options: [{ action: 'request-evidence', assessment: 'Obtain better exact evidence before a repair.' }, { action: 'stop', assessment: 'Retain the defect if sufficient evidence cannot be obtained.' }], chosenAction: 'request-evidence', reason: 'Inspect additional evidence before spending any generation.' })) } : {}),
         items: profile.items.map(item => ({ id: item.id, result, observed: '실제 fixture 자료에 대한 선언이며 지각 실기가 아니다.' })) }), actor); },
   };
 }
@@ -96,6 +106,244 @@ test('explicit placements render and save but complete only after every used ran
   assert.equal(f.owner.page(f.id, 'feedback').total, 1); assert.equal(f.owner.state(f.id).completed, false);
   await f.restart(); assert.equal(f.owner.locate(f.id, delivery.delivery.id, 5).operationId, [...f.candidates.values()][1].id);
   assert.equal(f.project.authoring.originalRequest, f.initial.authoring.originalRequest);
+});
+
+test('bell counterexample cannot pass silent frame evidence through legacy unclassified or explicitly audio required conditions', async t => {
+  for (const classification of [undefined, { modalities: ['audio'] }]) {
+    const f = await fixture(t);
+    const value = f.project;
+    value.authoring.requirements = [{ id: 'ending', kind: 'required', text: 'A bell must be audible.', ...(classification ? { evidence: classification } : {}) }];
+    value.plan.shots.forEach(shot => { shot.sound = {}; shot.dialogue = []; });
+    value.authoring.planRequestTrace = { fingerprint: directorRequestTrace(value).fingerprint };
+    f.db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(value), f.id);
+    await f.edit(); const op = await f.rendered();
+    for (const placement of directorFilmEdit(f.project).placements) await f.judge({ kind: 'placement', placementId: placement.id });
+    await f.judge({ kind: 'boundary', renderOperationId: op.id, leftPlacementId: 'p0', rightPlacementId: 'p1' });
+    await assert.rejects(f.judge({ kind: 'render', operationId: op.id }), error => error.code === 'director_film_review_evidence_missing' && error.missingItems.includes('requirement:ending'));
+    await assert.rejects(f.owner.deliver(f.id, f.input({ renderOperationId: op.id }), actor), error => error.code === 'director_film_delivery_review_required');
+    assert.equal(f.owner.state(f.id).completed, false);
+  }
+});
+
+test('audio classification still requires verified client audio consumption even when an audio stream exists', async t => {
+  const f = await fixture(t, { hasAudio: true }), value = f.project;
+  value.authoring.requirements[0].evidence = { modalities: ['audio'] };
+  value.authoring.planRequestTrace = { fingerprint: directorRequestTrace(value).fingerprint };
+  f.db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(value), f.id);
+  await f.edit(); const op = await f.rendered();
+  const target = { kind: 'render', operationId: op.id }, temporal = await f.evidenceFor(target), audio = await f.evidenceFor(target, 'audio');
+  await assert.rejects(f.owner.reviewSave(f.id, f.input({ target, basisFingerprint: audio.evidence.basisFingerprint, profileVersion: audio.evidence.profile.id,
+    evidenceIds: [temporal.evidence.id, audio.evidence.id], consumption: { method: 'mixed', parts: [temporal, audio].map(item => ({ evidenceId: item.evidence.id, partIndices: [0, 1] })) },
+    items: audio.evidence.profile.items.map(item => ({ id: item.id, result: 'pass', observed: 'Client assertion is insufficient.' })) }), actor),
+  error => error.code === 'director_film_review_evidence_missing' && error.missingItems.includes('requirement:ending'));
+});
+
+test('immutable completed delivery remains historical when its exact current output is deleted changed or inaccessible', async t => {
+  const f = await fixture(t); await f.edit(); const op = await f.rendered();
+  for (const placement of directorFilmEdit(f.project).placements) await f.judge({ kind: 'placement', placementId: placement.id });
+  await f.judge({ kind: 'boundary', renderOperationId: op.id, leftPlacementId: 'p0', rightPlacementId: 'p1' });
+  await f.judge({ kind: 'render', operationId: op.id });
+  const delivered = await f.owner.deliver(f.id, f.input({ renderOperationId: op.id }), actor), deliveryId = delivered.delivery.id;
+  const readOriginal = f.media.readRendered, original = f.db.prepare('SELECT payload FROM director_external_deliveries WHERE id=?').get(deliveryId).payload;
+  const get = async () => (await f.owner.handle({ method: 'GET', path: '/api/director/mcp/projects/' + f.id + '/film', actor })).data;
+  const valid = await get(); assert.equal(valid.completed, true); assert.equal(valid.currentOutput.valid, true); assert.equal(valid.currentOutput.revisionMatches, true);
+  for (const [status, expected] of [[404, 'unavailable'], [409, 'changed-or-unavailable'], [403, 'inspection-failed']]) {
+    f.media.readRendered = async () => { throw failure(status); };
+    const state = await get(); assert.equal(state.recordedCompleted, true); assert.equal(state.completed, false); assert.equal(state.currentOutput.status, expected); assert.equal(state.currentOutput.valid, false);
+    assert.equal(f.db.prepare('SELECT payload FROM director_external_deliveries WHERE id=?').get(deliveryId).payload, original);
+  }
+  f.media.readRendered = async ownerOp => ({ ...await readOriginal(ownerOp), sourceRevision: digest('replaced-output') });
+  const changed = await get(); assert.equal(changed.currentOutput.status, 'revision-mismatch'); assert.equal(changed.currentOutput.accessible, true); assert.equal(changed.currentOutput.revisionMatches, false); assert.equal(changed.completed, false);
+  f.media.readRendered = readOriginal; assert.equal((await get()).completed, true);
+  await f.judge({ kind: 'render', operationId: op.id }, 'fail');
+  const failed = await get(); assert.equal(failed.recordedCompleted, true); assert.equal(failed.completed, false);
+  assert.equal(f.db.prepare('SELECT payload FROM director_external_deliveries WHERE id=?').get(deliveryId).payload, original);
+});
+
+test('historical completion survives current plan and profile invalidation while current completion is false', async t => {
+  for (const change of ['plan', 'legacy-profile']) {
+    const f = await fixture(t); await f.edit(); const op = await f.rendered();
+    for (const placement of directorFilmEdit(f.project).placements) await f.judge({ kind: 'placement', placementId: placement.id });
+    await f.judge({ kind: 'boundary', renderOperationId: op.id, leftPlacementId: 'p0', rightPlacementId: 'p1' });
+    await f.judge({ kind: 'render', operationId: op.id });
+    const delivered = await f.owner.deliver(f.id, f.input({ renderOperationId: op.id }), actor);
+    if (change === 'plan') {
+      const value = f.project; value.plan.shots[0].action = 'A different required action.'; value.revision++;
+      f.db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(value), f.id);
+    } else {
+      const legacy = { ...delivered.delivery, profileVersion: 'external-film-review-v1' };
+      f.db.prepare('UPDATE director_external_deliveries SET payload=? WHERE id=?').run(JSON.stringify(legacy), legacy.id);
+    }
+    const before = f.db.prepare('SELECT payload FROM director_external_deliveries WHERE id=?').get(delivered.delivery.id).payload;
+    const result = await f.owner.currentState(f.id); assert.equal(result.recordedCompleted, true); assert.equal(result.completed, false);
+    assert.equal(f.db.prepare('SELECT payload FROM director_external_deliveries WHERE id=?').get(delivered.delivery.id).payload, before);
+  }
+});
+
+test('an actual changed edit clears the current delivery while retained completion history stays visible and immutable', async t => {
+  const f = await fixture(t); await f.edit(); const op = await f.rendered();
+  for (const placement of directorFilmEdit(f.project).placements) await f.judge({ kind: 'placement', placementId: placement.id });
+  await f.judge({ kind: 'boundary', renderOperationId: op.id, leftPlacementId: 'p0', rightPlacementId: 'p1' });
+  await f.judge({ kind: 'render', operationId: op.id });
+  const delivered = await f.owner.deliver(f.id, f.input({ renderOperationId: op.id }), actor);
+  const original = f.db.prepare('SELECT payload FROM director_external_deliveries WHERE id=?').get(delivered.delivery.id).payload;
+  await f.owner.editSave(f.id, f.input({ reason: 'Shorten the first used range while preserving the delivered version.',
+    placements: directorFilmEdit(f.project).placements.map((item, index) => ({ id: item.id, shotId: item.shotId, operationId: item.operationId,
+      sourceRevision: item.sourceRevision, sourceIn: item.sourceIn, sourceOut: index === 0 ? item.sourceOut - .25 : item.sourceOut })) }), actor);
+  assert.equal(directorFilmEdit(f.project).currentDeliveryId, null);
+  const state = await f.owner.currentState(f.id);
+  assert.equal(state.recordedCompleted, true); assert.equal(state.recordedCompletionScope, 'any-retained-delivery');
+  assert.equal(state.hasCompletedDeliveryHistory, true); assert.equal(state.retainedCompletedDeliveryCount, 1);
+  assert.equal(state.completed, false); assert.equal(state.currentOutput.status, 'no-current-delivery'); assert.ok(state.currentOutput.checkedAt);
+  assert.equal(f.db.prepare('SELECT payload FROM director_external_deliveries WHERE id=?').get(delivered.delivery.id).payload, original);
+});
+
+test('execution requirement pass uses exact owner accounting and current candidate bytes while an unavailable budget meter blocks AI assertions', async t => {
+  const f = await fixture(t), candidate = [...f.candidates.values()][0];
+  const source = { kind: 'job', environmentId: 'env_one', promptId: candidate.result.promptId, fileIndex: 0 };
+  candidate.result.measurement = { revision: digest(source) };
+  candidate.accounting = 'spent'; candidate.dispatchPrepared = true;
+  f.db.prepare('INSERT INTO director_external_operations VALUES(?,?,?,?)').run(candidate.id, f.id, candidate.candidateId, JSON.stringify(candidate));
+  let spent = 1;
+  f.execution.summary = () => ({ policy: { spent, reserved: 0 } });
+  const value = f.project;
+  value.authoring.requirements[0].evidence = { modalities: ['execution-history'], executionChecks: [
+    { kind: 'max-native-submissions', maximum: 1 }, { kind: 'preserve-candidate', operationId: candidate.id, sourceRevision: digest(source) },
+  ] };
+  value.authoring.planRequestTrace = { fingerprint: directorRequestTrace(value).fingerprint };
+  f.db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(value), f.id);
+  await f.edit(); const op = await f.rendered(), target = { kind: 'render', operationId: op.id };
+  const accepted = await f.judge(target);
+  const review = JSON.parse(f.db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(accepted.judgment.id).payload);
+  assert.equal(review.executionHistory.requirements[0].result, 'pass');
+  assert.equal(review.executionHistory.requirements[0].checks[0].actualSpent, 1);
+  assert.deepEqual(review.executionHistory.requirements[0].checks[0].operationIds, [candidate.id]);
+  assert.equal(review.executionHistory.requirements[0].checks[1].actualSourceRevision, digest(source));
+  spent = 0;
+  await assert.rejects(f.judge(target), error => error.code === 'director_film_review_evidence_missing' && error.missingItems.includes('requirement:ending'));
+  spent = 1; f.changed.set(digest(source), digest('candidate bytes replaced'));
+  await assert.rejects(f.judge(target), error => error.code === 'director_film_review_evidence_missing' && error.missingItems.includes('requirement:ending'));
+  const claimedReplacement = f.project;
+  claimedReplacement.authoring.requirements[0].evidence.executionChecks[1].sourceRevision = digest('candidate bytes replaced');
+  claimedReplacement.authoring.planRequestTrace = { fingerprint: directorRequestTrace(claimedReplacement).fingerprint };
+  f.db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(claimedReplacement), f.id);
+  await assert.rejects(f.judge(target), error => error.code === 'director_film_review_evidence_missing' && error.missingItems.includes('requirement:ending'));
+  const beforeBudget = f.project; beforeBudget.authoring.requirements[0].evidence.executionChecks = [{ kind: 'budget', maximum: 10, unit: 'GPU-seconds' }];
+  beforeBudget.authoring.planRequestTrace = { fingerprint: directorRequestTrace(beforeBudget).fingerprint };
+  f.db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(beforeBudget), f.id);
+  await assert.rejects(f.judge(target), error => error.code === 'director_film_review_evidence_missing' && error.missingItems.includes('requirement:ending'));
+  assert.equal(f.owner.page(f.id, 'reviews').total, 1, 'Unsupported budget assertions and changed owner facts never create a passing review.');
+});
+
+test('a new native submission after review invalidates current execution requirement evidence without rewriting old judgment', async t => {
+  const f = await fixture(t), value = f.project; let spent = 0;
+  f.execution.summary = () => ({ policy: { spent, reserved: 0 } });
+  value.authoring.requirements[0].evidence = { modalities: ['execution-history'], executionChecks: [{ kind: 'max-native-submissions', maximum: 0 }] };
+  value.authoring.planRequestTrace = { fingerprint: directorRequestTrace(value).fingerprint };
+  f.db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(value), f.id);
+  await f.edit(); const op = await f.rendered();
+  for (const placement of directorFilmEdit(f.project).placements) await f.judge({ kind: 'placement', placementId: placement.id });
+  await f.judge({ kind: 'boundary', renderOperationId: op.id, leftPlacementId: 'p0', rightPlacementId: 'p1' });
+  const whole = await f.judge({ kind: 'render', operationId: op.id });
+  const delivered = await f.owner.deliver(f.id, f.input({ renderOperationId: op.id }), actor);
+  assert.equal((await f.owner.currentState(f.id)).completed, true);
+  const candidate = { ...[...f.candidates.values()][0], id: randomUUID(), candidateId: 'later', accounting: 'spent', dispatchPrepared: true };
+  f.db.prepare('INSERT INTO director_external_operations VALUES(?,?,?,?)').run(candidate.id, f.id, candidate.candidateId, JSON.stringify(candidate)); spent = 1;
+  const state = await f.owner.currentState(f.id); assert.equal(state.recordedCompleted, true); assert.equal(state.completed, false); assert.equal(state.currentOutput.status, 'current-review-basis-changed');
+  await assert.rejects(f.owner.deliver(f.id, f.input({ renderOperationId: op.id }), actor), error => error.code === 'director_film_delivery_review_required');
+  assert.ok(JSON.parse(f.db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(whole.judgment.id).payload).items.every(item => item.result === 'pass'));
+  assert.equal(JSON.parse(f.db.prepare('SELECT payload FROM director_external_deliveries WHERE id=?').get(delivered.delivery.id).payload).completed, true);
+});
+
+test('technical audio stream absence uses current render measurement without claiming listening or treating an audio stream as silence', async t => {
+  for (const hasAudio of [false, true]) {
+    const f = await fixture(t, { hasAudio }), value = f.project;
+    value.authoring.requirements[0].evidence = { modalities: ['execution-history'], executionChecks: [{ kind: 'audio-stream-absence' }] };
+    value.authoring.planRequestTrace = { fingerprint: directorRequestTrace(value).fingerprint };
+    f.db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(value), f.id);
+    await f.edit(); const op = await f.rendered(), target = { kind: 'render', operationId: op.id };
+    const proof = await f.evidenceFor(target), item = proof.evidence.profile.items.find(item => item.id === 'requirement:ending');
+    assert.equal(item.serverCheck.checks[0].actualHasAudio, hasAudio);
+    assert.equal(item.serverCheck.result, hasAudio ? 'fail' : 'pass');
+    assert.equal(f.caps.audio, 'unverified');
+    if (hasAudio) await assert.rejects(f.judge(target), error => error.code === 'director_film_review_evidence_missing' && error.missingItems.includes('requirement:ending'));
+    else {
+      const judged = await f.judge(target), retained = JSON.parse(f.db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(judged.judgment.id).payload);
+      assert.equal(retained.executionHistory.requirements[0].result, 'pass');
+      assert.equal(retained.perceptionVerifiedByServer, false);
+    }
+  }
+});
+
+test('reference preservation verifies original same-work pinned image bytes and cannot relabel a changed current image as the original', async t => {
+  const original = Buffer.from('original owned image A'), replaced = Buffer.from('replaced image B'), sha = bytes => createHash('sha256').update(bytes).digest('hex');
+  let bytes = original, inaccessible = false;
+  const f = await fixture(t, { readSourceImage: async (environmentId, sourceId) => {
+    assert.equal(environmentId, 'env_one'); assert.equal(sourceId, 'original_source');
+    if (inaccessible) throw failure(403);
+    return { id: sourceId, kind: 'source', width: 64, height: 64, size: bytes.length, digest: sha(bytes), buffer: bytes };
+  } }), value = f.project;
+  value.references = [{ id: 'original_reference', sourceId: 'original_source' }];
+  value.authoring.referenceReceipts = [{ referenceId: 'original_reference', sourceId: 'original_source', environmentId: 'env_one', revision: sha(original), width: 64, height: 64 }];
+  value.authoring.requirements[0].evidence = { modalities: ['execution-history'], executionChecks: [{ kind: 'preserve-reference', referenceId: 'original_reference', sourceRevision: sha(original) }] };
+  value.authoring.planRequestTrace = { fingerprint: directorRequestTrace(value).fingerprint };
+  f.db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(value), f.id);
+  await f.edit(); const op = await f.rendered(), target = { kind: 'render', operationId: op.id }, accepted = await f.judge(target);
+  const retained = f.db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(accepted.judgment.id).payload;
+  assert.equal(JSON.parse(retained).executionHistory.requirements[0].checks[0].actualSourceRevision, sha(original));
+  bytes = replaced;
+  await assert.rejects(f.judge(target), error => error.code === 'director_film_review_evidence_missing' && error.missingItems.includes('requirement:ending'));
+  const changed = f.project; changed.authoring.requirements[0].evidence.executionChecks[0].sourceRevision = sha(replaced);
+  changed.authoring.planRequestTrace = { fingerprint: directorRequestTrace(changed).fingerprint };
+  f.db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(changed), f.id);
+  await assert.rejects(f.judge(target), error => error.code === 'director_film_review_evidence_missing' && error.missingItems.includes('requirement:ending'));
+  changed.authoring.requirements[0].evidence.executionChecks[0] = { kind: 'preserve-reference', referenceId: 'foreign_reference', sourceRevision: sha(original) };
+  f.db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(changed), f.id);
+  await assert.rejects(f.judge(target), error => error.code === 'director_film_review_evidence_missing' && error.missingItems.includes('requirement:ending'));
+  changed.authoring.requirements[0].evidence.executionChecks[0].referenceId = 'original_reference'; bytes = original; inaccessible = true;
+  f.db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(changed), f.id);
+  await assert.rejects(f.judge(target), error => error.code === 'director_film_review_evidence_missing' && error.missingItems.includes('requirement:ending'));
+  assert.equal(f.db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(accepted.judgment.id).payload, retained);
+});
+
+test('new Film judgments require current review guidance and each failed or uncertain item needs linked compared repair alternatives', async t => {
+  const f = await fixture(t), value = f.project, guidance = clone(value.authoring.appliedGuidance);
+  delete value.authoring.appliedGuidance;
+  f.db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(value), f.id);
+  const target = { kind: 'candidate', operationId: [...f.candidates.keys()][0] }, proof = await f.evidenceFor(target);
+  const base = { target, basisFingerprint: proof.evidence.basisFingerprint, profileVersion: proof.evidence.profile.id, evidenceIds: [proof.evidence.id],
+    consumption: { method: 'ordered-frames', parts: [{ evidenceId: proof.evidence.id, partIndices: [0, 1] }] },
+    items: proof.evidence.profile.items.map(item => ({ id: item.id, result: 'pass', observed: 'Exact mock observation; not real service perception.' })) };
+  await assert.rejects(f.owner.reviewSave(f.id, f.input(base), actor), error => error.code === 'director_film_guidance_required');
+  const passing = await f.owner.reviewSave(f.id, f.input({ ...base, appliedGuidance: guidance }), actor);
+  const items = base.items.map(item => ({ ...item, result: item.id === 'intended-action' ? 'uncertain' : item.result }));
+  const decision = { defectId: 'intended-action', options: [{ action: 'request-evidence', assessment: 'Get an additional measure to distinguish a measurement defect.' }, { action: 'stop', assessment: 'Keep the original when sufficient evidence is unavailable.' }], chosenAction: 'stop', reason: 'Retain the uncertain result and stop further work.' };
+  const reviewOnly = { ...guidance, topics: guidance.topics.filter(item => item.topic === 'film-review') };
+  for (const extra of [{}, { appliedGuidance: reviewOnly, repairDecisions: [decision] },
+    { repairDecisions: [{ ...decision, defectId: 'non-profile-defect' }] }, { repairDecisions: [{ ...decision, options: [decision.options[1]] }] }])
+    await assert.rejects(f.owner.reviewSave(f.id, f.input({ ...base, items, appliedGuidance: guidance, ...extra }), actor), error => error.code === 'director_film_guidance_required');
+  const saved = await f.owner.reviewSave(f.id, f.input({ ...base, items, appliedGuidance: guidance, repairDecisions: [decision] }), actor);
+  const retained = JSON.parse(f.db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(saved.judgment.id).payload);
+  assert.deepEqual(retained.repairDecisions, [decision]); assert.equal(retained.items.find(item => item.id === 'intended-action').result, 'uncertain');
+  assert.ok(JSON.parse(f.db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(passing.judgment.id).payload).items.every(item => item.result === 'pass'));
+  assert.equal(f.calls.filter(item => item === 'start').length, 0, 'A stop decision records the result without starting generation or render.');
+});
+
+test('accepted legacy profile review requests replay unchanged while new legacy-profile judgments cannot pass', async t => {
+  const f = await fixture(t), target = { kind: 'candidate', operationId: [...f.candidates.keys()][0] }, saved = await f.judge(target);
+  const record = JSON.parse(f.db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(saved.judgment.id).payload);
+  const journal = f.db.prepare('SELECT input_json FROM director_authoring_requests WHERE request_id=?').get(record.requestId);
+  const legacyInput = { ...JSON.parse(journal.input_json), profileVersion: 'external-film-review-v1' };
+  const legacyReview = { ...record, profileVersion: 'external-film-review-v1', profile: { ...record.profile, id: 'external-film-review-v1' } };
+  f.db.prepare('UPDATE director_external_reviews SET payload=? WHERE id=?').run(JSON.stringify(legacyReview), record.id);
+  f.db.prepare('UPDATE director_authoring_requests SET intent_digest=?,input_json=? WHERE request_id=?')
+    .run(digest({ kind: 'film-review', projectId: f.id, input: legacyInput }), JSON.stringify(legacyInput), record.requestId);
+  const before = f.db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(record.id).payload, revision = f.project.revision;
+  await f.restart();
+  const replay = await f.owner.reviewSave(f.id, legacyInput, actor); assert.equal(replay.reused, true); assert.equal(f.project.revision, revision);
+  assert.equal(f.db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(record.id).payload, before);
+  await assert.rejects(f.owner.reviewSave(f.id, { ...legacyInput, requestId: randomUUID(), expectedRevision: revision }, actor), error => error.code === 'director_film_evidence_stale');
+  assert.equal(f.owner.page(f.id, 'reviews').total, 1);
 });
 
 async function deliveredFixture(t) {

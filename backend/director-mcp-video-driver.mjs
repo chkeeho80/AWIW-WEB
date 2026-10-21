@@ -1,6 +1,7 @@
 import { createDirectorExternalCompiler, verifyDirectorExternalSources } from './director-mcp-video-compiler.mjs';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
+import { assertDirectorMcpGenerationGuidance, directorMcpRecipeRules } from './director-mcp-guidance.mjs';
 
 const copy = value => structuredClone(value);
 const fail = (statusCode, message, code = 'director_external_execution_invalid') => Object.assign(new Error(message), { statusCode, code });
@@ -9,6 +10,7 @@ const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 export function createDirectorExternalVideoDriver({ videoProjects, nativeAdmission, videoCatalog, videoPreflight, getEnvironment,
   readSourceImage, validateExecutionBinding, probeTake }) {
   const compile = createDirectorExternalCompiler({ videoCatalog, videoPreflight, getEnvironment, readSourceImage });
+  const readGuidanceRecipe = async project => (await videoCatalog(project.environmentId)).recipes?.find(recipe => recipe.id === project.recipeId);
   const starting = new Set();
   function key(operation) {
     const snapshot = operation.snapshot;
@@ -34,8 +36,10 @@ export function createDirectorExternalVideoDriver({ videoProjects, nativeAdmissi
     await captureComfyExecutionBinding(validateExecutionBinding, snapshot.environmentId, snapshot.executionBinding ?? undefined);
     await verifyDirectorExternalSources(snapshot, readSourceImage);
     const current = (await videoCatalog(snapshot.environmentId)).recipes?.find(row => row.id === snapshot.recipeId);
-    if (!current?.available || digest(Object.fromEntries(Object.keys(snapshot.recipe).map(field => [field, current[field]]))) !== digest(snapshot.recipe))
+    if (!current?.available || digest(Object.fromEntries(Object.keys(snapshot.recipe).map(field => [field, current[field]]))) !== digest(snapshot.recipe)
+      || snapshot.recipeRules && digest(snapshot.recipeRules) !== digest(directorMcpRecipeRules(current)))
       throw fail(409, 'The admitted live recipe changed. Preserve the operation and re-read its state.', 'director_external_recipe_changed');
+    assertDirectorMcpGenerationGuidance(snapshot.appliedGuidance, { recipe: current });
   }
   function receipt(operation, value) {
     const project = value.project, run = value.run || project?.run;
@@ -147,5 +151,5 @@ export function createDirectorExternalVideoDriver({ videoProjects, nativeAdmissi
     await nativeAdmission.unpinDirector({ kind: 'video', environmentId: operation.snapshot.environmentId, requestId: operation.id, ...owner,
       ...(provenNotSubmitted ? { provenNotSubmitted: true, outcome: operation.status } : {}) });
   }
-  return { compile, start, inspect: operation => observation(operation), cancel: operation => observation(operation, { cancel: true }), settle };
+  return { compile, readGuidanceRecipe, start, inspect: operation => observation(operation), cancel: operation => observation(operation, { cancel: true }), settle };
 }

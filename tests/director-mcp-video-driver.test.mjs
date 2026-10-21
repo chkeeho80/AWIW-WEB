@@ -1,14 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { createDirectorExternalCompiler } from '../backend/director-mcp-video-compiler.mjs';
 import { createDirectorExternalVideoDriver } from '../backend/director-mcp-video-driver.mjs';
+import { createDirectorMcpExecution } from '../backend/director-mcp-execution.mjs';
 import { directorMcpExecutionDigest as digest } from '../backend/director-mcp-fingerprint.mjs';
 import { directorStoryFingerprint } from '../backend/director-story.mjs';
 import { createExternalDirectorNativePins } from '../backend/comfy-video-director-external.mjs';
+import { createDirectorMcpGuidance, directorMcpRecipeRules } from '../backend/director-mcp-guidance.mjs';
 
 const copy = value => structuredClone(value);
 const sha = value => createHash('sha256').update(value).digest('hex');
+const generationTopics = (await Promise.all(['planning', 'recipe-rules'].map(topic => createDirectorMcpGuidance().read({ topic })))).map(value => value.appliedGuidance.topics[0]);
+const generationGuidance = selected => ({ guidanceVersion: 'director-film-guidance-v1', topics: copy(generationTopics), recipeRules: directorMcpRecipeRules(selected) });
 const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
 const binding = { adapterId: 'comfy', installationId: 'installation-one', profileId: 'profile-one' };
 const image = (id = 'source-one', buffer = Buffer.from('exact owned source image')) => ({
@@ -21,7 +26,7 @@ function project() {
   const shot = (id, duration) => ({ id, title: id, prompt: 'Saved planning prompt for ' + id, connection: 'cut', duration,
     referenceIds: [], startState: 'A closed window.', action: 'Light moves.', endState: 'The room is brighter.', dialogue: [], sound: {} });
   return { id: 'director-one', revision: 7, name: 'A window', environmentId: 'env-one', recipeId: 'test-video',
-    videoSettings: {}, references: [], authoring: { mode: 'external-mcp', genre: 'film', originalRequest: 'Preserve this request.', requirements: [], referenceReceipts: [] },
+    videoSettings: {}, references: [], authoring: { mode: 'external-mcp', genre: 'film', originalRequest: 'Preserve this request.', requirements: [], referenceReceipts: [], appliedGuidance: generationGuidance(recipe()) },
     story, plan: { title: 'A window', storyId: story.id, storyFingerprint: directorStoryFingerprint(story),
       shots: [shot('first', 4), shot('middle', 5), shot('last', 6)] } };
 }
@@ -69,6 +74,8 @@ test('compile admits exactly the selected original-position cut and preserves al
   assert.deepEqual(snapshot.visibleRange, { start: 0, end: 5 }); assert.equal(snapshot.scene.trimEnd, 5);
   assert.equal(snapshot.scene.random, false); assert.equal(snapshot.mediaReview, 'not-evaluated');
   assert.equal(snapshot.requirementsFingerprint, digest(work.authoring.requirements || []));
+  assert.deepEqual(snapshot.appliedGuidance, work.authoring.appliedGuidance); assert.equal(snapshot.appliedGuidanceFingerprint, digest(work.authoring.appliedGuidance));
+  assert.deepEqual(snapshot.recipeRules, directorMcpRecipeRules(f.state.recipe));
   assert.equal(f.state.calls.filter(row => row[0] === 'preflight').length, 1);
   assert.deepEqual(f.state.calls.map(row => row[0]), ['environment', 'catalog', 'preflight']);
   const { snapshotFingerprint, ...body } = snapshot;
@@ -78,6 +85,7 @@ test('compile admits exactly the selected original-position cut and preserves al
 test('compile uses current sampling/frame constraints rather than authoring duration bounds or native randomization', async () => {
   const f = compilerFixture(), work = project();
   f.state.recipe.samplingProfiles = [{ id: 'fast', available: true, fixedSteps: true, steps: 4, sampler: 'euler', scheduler: 'simple' }];
+  work.authoring.appliedGuidance = generationGuidance(f.state.recipe);
   const snapshot = await f.compile(work, input('middle', { random: true, samplingProfileId: 'fast', steps: 12 }));
   assert.equal(snapshot.scene.settings.steps, 4); assert.equal(snapshot.scene.settings.samplingProfileId, 'fast');
   assert.equal(snapshot.samplingDefinition.id, 'fast'); assert.equal(snapshot.seedPolicy.requestedRandom, true);
@@ -86,6 +94,102 @@ test('compile uses current sampling/frame constraints rather than authoring dura
   work.plan.shots[1].duration = 11;
   await assert.rejects(f.compile(work, input('middle', { samplingProfileId: 'fast' })), error => error.code === 'director_duration_requires_split');
   assert.equal(f.state.calls.filter(row => row[0] === 'preflight').length, 1);
+});
+
+test('explicit execution mode precedes saved work mode and only omitted modes use input inference', async t => {
+  const cases = [
+    { name: 'saved image mode needs its source even when execution mode is omitted', workMode: 'image', rejects: true },
+    { name: 'saved text mode keeps text on a reference-capable recipe', workMode: 'text', referenceRecipe: true, expected: 'text' },
+    { name: 'saved image mode keeps the starting image on a reference-capable recipe', workMode: 'image', referenceRecipe: true, source: true, expected: 'image' },
+    { name: 'saved reference mode keeps ordered references', workMode: 'reference', referenceRecipe: true, source: true, expected: 'reference' },
+    { name: 'explicit execution text overrides saved image mode', workMode: 'image', executionMode: 'text', expected: 'text' },
+    { name: 'explicit execution image overrides saved text mode', workMode: 'text', executionMode: 'image', source: true, expected: 'image' },
+    { name: 'explicit execution reference overrides saved image mode', workMode: 'image', executionMode: 'reference', referenceRecipe: true, source: true, expected: 'reference' },
+    { name: 'omitted modes infer text without images', expected: 'text' },
+    { name: 'omitted modes infer image from a selected reference', source: true, expected: 'image' },
+    { name: 'omitted modes infer the native reference profile', referenceRecipe: true, source: true, expected: 'reference' },
+    { name: 'recipe default mode is not an explicit work choice', defaultMode: 'image', expected: 'text' },
+    { name: 'invalid saved mode cannot fall back', workMode: '', rejects: true },
+    { name: 'invalid execution mode cannot fall back to saved mode', workMode: 'text', executionMode: '', rejects: true },
+  ];
+  for (const row of cases) await t.test(row.name, async () => {
+    const f = compilerFixture(), work = project();
+    if (row.workMode !== undefined) work.videoSettings.mode = row.workMode;
+    if (row.defaultMode !== undefined) f.state.recipe.defaults.mode = row.defaultMode;
+    if (row.referenceRecipe) { f.state.recipe.modes = ['text', 'image', 'reference']; f.state.recipe.supportsReferenceImages = true; }
+    if (row.source) addReference(work, f.state.image);
+    work.authoring.appliedGuidance = generationGuidance(f.state.recipe);
+    const before = copy(work), request = input('middle', row.executionMode === undefined ? undefined : { mode: row.executionMode });
+    if (row.rejects) {
+      await assert.rejects(f.compile(work, request), error => error.statusCode === 409);
+      assert.equal(f.state.calls.some(call => ['preflight', 'read-source'].includes(call[0])), false);
+    } else {
+      const snapshot = await f.compile(work, request);
+      assert.equal(snapshot.scene.settings.mode, row.expected);
+      if (row.expected === 'image') assert.equal(snapshot.scene.settings.sourceId, 'source-one');
+      if (row.expected === 'reference') assert.deepEqual(snapshot.scene.settings.referenceSourceIds, ['source-one']);
+      assert.equal(f.state.calls.filter(call => call[0] === 'preflight').length, 1);
+    }
+    assert.deepEqual(work, before);
+  });
+});
+
+test('a short editorial image shot uses the native minimum generation length and retains its exact visible range', async () => {
+  const f = compilerFixture(), work = addReference(project(), f.state.image);
+  work.videoSettings.mode = 'image'; work.plan.shots[1].duration = 1.5;
+  f.state.recipe.limits.frames.min = 121;
+  work.authoring.appliedGuidance = generationGuidance(f.state.recipe);
+  const before = copy(work), snapshot = await f.compile(work, input());
+  assert.equal(snapshot.scene.settings.mode, 'image'); assert.equal(snapshot.scene.settings.sourceId, 'source-one');
+  assert.equal(snapshot.scene.settings.frames, 121); assert.equal(snapshot.generatedDuration, 121 / 24);
+  assert.equal(snapshot.requestedDuration, 1.5); assert.deepEqual(snapshot.visibleRange, { start: 0, end: 1.5 });
+  assert.equal(snapshot.scene.trimStart, 0); assert.equal(snapshot.scene.trimEnd, 1.5);
+  assert.deepEqual(work, before);
+});
+
+test('generation pins the exact applied guidance and actual recipe rules without inventing a missing recipe version', async () => {
+  const f = compilerFixture(), work = project(); delete f.state.recipe.version;
+  const guidance = createDirectorMcpGuidance({ getProject: async () => work, readRecipe: async () => f.state.recipe });
+  const response = await guidance.read({ topic: 'duration', projectId: work.id });
+  response.appliedGuidance.topics.push(...copy(generationTopics));
+  work.authoring.appliedGuidance = copy(response.appliedGuidance);
+  const before = copy(work), snapshot = await f.compile(work, input());
+  assert.deepEqual(work, before); assert.deepEqual(snapshot.appliedGuidance, response.appliedGuidance);
+  assert.equal(snapshot.appliedGuidanceFingerprint, digest(response.appliedGuidance));
+  assert.deepEqual(snapshot.recipeRules, directorMcpRecipeRules(f.state.recipe));
+  assert.equal(snapshot.recipeRules.recipeVersion, null); assert.equal(snapshot.recipeVersion, null);
+  assert.equal(snapshot.recipeRules.rulesDigest, digest(snapshot.recipe));
+  assert.deepEqual(snapshot.recipe.defaults, f.state.recipe.defaults);
+  work.authoring.appliedGuidance.topics[0].contentDigest = 'b'.repeat(64); f.state.recipe.defaults.width = 768;
+  assert.deepEqual(snapshot.appliedGuidance, response.appliedGuidance);
+  assert.equal(snapshot.recipe.defaults.width, 640);
+  const { snapshotFingerprint, ...body } = snapshot; assert.equal(snapshotFingerprint, digest(body));
+});
+
+test('stale applied guidance or recipe rules reject compilation before source access or native preflight', async t => {
+  for (const variant of ['topic', 'recipe']) await t.test(variant, async () => {
+    const f = compilerFixture(), work = project();
+    work.authoring.appliedGuidance = generationGuidance(f.state.recipe);
+    if (variant === 'topic') work.authoring.appliedGuidance.topics[0].contentDigest = 'b'.repeat(64);
+    else f.state.recipe.defaults.width = 768;
+    const before = copy(work);
+    await assert.rejects(f.compile(work, input()), error => error.statusCode === 409);
+    assert.deepEqual(work, before);
+    assert.equal(f.state.calls.some(call => ['preflight', 'read-source'].includes(call[0])), false);
+  });
+});
+
+test('new native generation requires planning and recipe-rule receipts tied to the exact live recipe', async t => {
+  for (const variant of ['absent', 'missing-planning', 'missing-recipe-topic', 'missing-recipe-rules']) await t.test(variant, async () => {
+    const f = compilerFixture(), work = project();
+    if (variant === 'absent') delete work.authoring.appliedGuidance;
+    else if (variant === 'missing-recipe-rules') delete work.authoring.appliedGuidance.recipeRules;
+    else work.authoring.appliedGuidance.topics = work.authoring.appliedGuidance.topics.filter(row => row.topic !== (variant === 'missing-planning' ? 'planning' : 'recipe-rules'));
+    const before = copy(work);
+    await assert.rejects(f.compile(work, input()), error => error.statusCode === 409 && error.code === 'director_external_guidance_required');
+    assert.deepEqual(work, before);
+    assert.equal(f.state.calls.some(call => ['preflight', 'read-source'].includes(call[0])), false);
+  });
 });
 
 test('compile rejects stale story, continuation and unavailable recipes before admitting native work', async t => {
@@ -201,6 +305,7 @@ test('a source reader cannot preserve a receipt by claiming an old digest for di
 test('reference tokens follow the exact selected native input order and keep only owned inputs', async () => {
   const f = compilerFixture(), work = addReference(project(), f.state.image);
   f.state.recipe.modes = ['reference']; f.state.recipe.supportsReferenceImages = true; f.state.recipe.maxReferenceImages = 9;
+  work.authoring.appliedGuidance = generationGuidance(f.state.recipe);
   const request = input(); request.executionInput.prompt = 'The subject in <Reference ref-one> turns slowly.';
   const snapshot = await f.compile(work, request);
   assert.equal(snapshot.scene.settings.mode, 'reference');
@@ -291,6 +396,63 @@ function driverFixture() {
   const make = () => createDirectorExternalVideoDriver(options);
   return { state, compiled, rows, bridge, child, options, make, driver: make() };
 }
+
+test('guidance reads the selected live recipe without preflight, source access or a native reservation', async () => {
+  const f = driverFixture(), work = project();
+  assert.deepEqual(await f.driver.readGuidanceRecipe(work), f.compiled.state.recipe);
+  assert.deepEqual(f.compiled.state.calls, [['catalog', work.environmentId]]);
+  assert.deepEqual(f.state.calls, []); assert.equal(f.rows.size, 0);
+  work.recipeId = 'missing-recipe';
+  assert.equal(await f.driver.readGuidanceRecipe(work), undefined);
+  assert.deepEqual(f.state.calls, []); assert.equal(f.rows.size, 0);
+});
+
+test('missing or conflicting inputs for an explicit work mode reject real admission without a request, quota reservation or native dispatch', async t => {
+  const cases = [
+    ['image mode without a starting image', work => { work.videoSettings.mode = 'image'; }],
+    ['image mode with only an ending image', work => { work.videoSettings.mode = 'image'; work.plan.shots[1].lastSourceId = 'source-one'; }],
+    ['text mode with a selected image', (work, f) => { work.videoSettings.mode = 'text'; addReference(work, f.compiled.state.image); }],
+    ['image mode with a conflicting selected image', (work, f) => {
+      addReference(work, f.compiled.state.image); work.videoSettings = { mode: 'image', sourceId: 'another-source' };
+    }],
+    ['image mode with an explicit reference list', work => { work.videoSettings = { mode: 'image', referenceSourceIds: ['source-one'] }; }],
+    ['reference mode without required references', (work, f) => {
+      work.videoSettings.mode = 'reference'; f.compiled.state.recipe.modes.push('reference'); f.compiled.state.recipe.supportsReferenceImages = true;
+    }],
+    ['reference mode with an incompatible starting image', (work, f) => {
+      addReference(work, f.compiled.state.image); work.videoSettings = { mode: 'reference', sourceId: 'source-one' };
+      f.compiled.state.recipe.modes.push('reference'); f.compiled.state.recipe.supportsReferenceImages = true;
+    }],
+  ];
+  for (const [name, configure] of cases) await t.test(name, async t => {
+    const f = driverFixture(), work = project(); configure(work, f);
+    work.authoring.appliedGuidance = generationGuidance(f.compiled.state.recipe);
+    const before = copy(work), db = new DatabaseSync(':memory:');
+    db.exec(`CREATE TABLE director_authoring_requests (request_id TEXT PRIMARY KEY, project_id TEXT NOT NULL,
+      kind TEXT NOT NULL, intent_digest TEXT NOT NULL, applied_revision INTEGER NOT NULL, created_at TEXT NOT NULL, input_json TEXT NOT NULL);`);
+    const owner = createDirectorMcpExecution({ db, driver: f.driver, assertOpen: () => {},
+      stored: id => { assert.equal(id, work.id); return copy(work); },
+      persist: () => { assert.fail('A rejected mode must not mutate the work or create a request receipt.'); } });
+    t.after(async () => { await owner.close(); db.close(); });
+    const todo = { id: 'todo-middle', shotId: 'middle', purpose: 'Exact image candidate', nextAction: 'Inspect the candidate.', state: 'planned' };
+    db.prepare('INSERT INTO director_external_todos(project_id,id,shot_id,payload) VALUES(?,?,?,?)')
+      .run(work.id, todo.id, todo.shotId, JSON.stringify(todo));
+    const request = { requestId: randomUUID(), expectedRevision: work.revision, shotId: 'middle', candidateId: 'candidate-middle',
+      purpose: todo.purpose, todoId: todo.id, expectedPolicyVersion: 1, executionInput: input().executionInput };
+    await assert.rejects(owner.generate(work.id, request), error => error.statusCode === 409);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(work, before);
+    assert.equal(owner.summary(work.id).operationPage.total, 0);
+    assert.deepEqual(owner.summary(work.id).activeOperationIds, []);
+    assert.equal(owner.summary(work.id).policy.spent, 0); assert.equal(owner.summary(work.id).policy.reserved, 0);
+    for (const table of ['director_authoring_requests', 'director_external_operations', 'director_external_active_targets', 'director_external_policies'])
+      assert.equal(db.prepare(`SELECT count(*) AS count FROM ${table}`).get().count, 0, table);
+    assert.deepEqual(JSON.parse(db.prepare('SELECT payload FROM director_external_todos WHERE project_id=? AND id=?').get(work.id, todo.id).payload), todo);
+    assert.equal(f.rows.size, 0); assert.deepEqual(f.state.calls, []);
+    assert.equal(f.compiled.state.calls.some(call => ['preflight', 'read-source'].includes(call[0])), false);
+  });
+});
+
 async function operation(f, work = project()) {
   const snapshot = await f.driver.compile(work, input());
   return { id: randomUUID(), projectId: work.id, shotId: 'middle', requestId: randomUUID(), candidateId: 'authored-candidate-one',
@@ -336,12 +498,28 @@ test('a changed snapshot, changed source or live recipe is rejected without nati
     await assert.rejects(start(f, op), error => error.code === 'director_external_recipe_changed' && error.definitelyNotSubmitted === true);
     assert.equal(f.rows.size, 0); assert.equal(f.state.calls.some(row => row[0] === 'start'), false);
   });
+  await t.test('new recipe rule field', async () => {
+    const f = driverFixture(), op = await operation(f); f.compiled.state.recipe.durationNote = 'The live recipe gained an additional duration constraint.';
+    await assert.rejects(start(f, op), error => error.code === 'director_external_recipe_changed' && error.definitelyNotSubmitted === true);
+    assert.equal(f.rows.size, 0); assert.equal(f.state.calls.some(row => row[0] === 'start'), false);
+  });
   await t.test('source drift', async () => {
     const f = driverFixture(), op = await operation(f, addReference(project(), f.compiled.state.image));
     f.compiled.state.image = image('source-one', Buffer.from('changed after admission'));
     await assert.rejects(start(f, op), error => error.code === 'director_external_reference_changed' && error.definitelyNotSubmitted === true);
     assert.equal(f.rows.size, 0); assert.equal(f.state.calls.some(row => row[0] === 'start'), false);
   });
+});
+
+test('a retained older snapshot without applied generation guidance stays inspectable but cannot reserve or submit new native work', async () => {
+  const f = driverFixture(), op = await operation(f);
+  delete op.snapshot.appliedGuidance; delete op.snapshot.appliedGuidanceFingerprint;
+  delete op.snapshot.snapshotFingerprint; op.snapshot.snapshotFingerprint = digest(op.snapshot); op.snapshotFingerprint = op.snapshot.snapshotFingerprint;
+  const before = copy(op);
+  await assert.rejects(start(f, op), error => error.code === 'director_external_guidance_required' && error.definitelyNotSubmitted === true);
+  assert.equal(f.rows.size, 0); assert.equal(f.state.calls.some(row => ['reserve', 'ensure', 'start'].includes(row[0])), false);
+  assert.equal((await f.driver.inspect(op)).status, 'unknown');
+  assert.deepEqual(op, before); assert.equal(f.rows.size, 0);
 });
 
 test('an uncertain native ACK remains unknown after driver reconstruction and inspect never reserves or submits again', async () => {

@@ -14,13 +14,15 @@ import { createDirectorExternalCompiler } from '../backend/director-mcp-video-co
 import { directorStoryFingerprint } from '../backend/director-story.mjs';
 import { ensureDevelopmentDirectory } from '../tools/development-paths.mjs';
 import { listenForFetch } from './helpers/fetch-safe-listener.mjs';
+import { DIRECTOR_FILM_REVIEW_PROFILE } from '../backend/director-mcp-film-policy.mjs';
+import { createDirectorMcpGuidance, directorMcpRecipeRules } from '../backend/director-mcp-guidance.mjs';
 
 const projectId = 'director_error_fixture', operationId = 'a1111111-0000-4000-8000-000000000001';
 const requestId = 'a1111111-0000-4000-8000-000000000002', route = `/api/director/mcp/projects/${projectId}/judgments`;
 const secret = 'PRIVATE_TOKEN C:\\Users\\private-owner\\key.txt https://private.invalid/secret <script>execute</script>';
 const privatePattern = /PRIVATE_TOKEN|private-owner|private\.invalid|<script>|execute<\/script>/;
 const body = { projectId, requestId, expectedRevision: 1, target: { kind: 'render', operationId }, basisFingerprint: 'a'.repeat(64),
-  profileVersion: 'external-film-review-v1', evidenceIds: [], consumption: { method: 'ordered-frames', parts: [] },
+  profileVersion: DIRECTOR_FILM_REVIEW_PROFILE, evidenceIds: [], consumption: { method: 'ordered-frames', parts: [] },
   items: [{ id: 'ending', result: 'pass', observed: 'A declared observation, not server-proven perception.' }] };
 const capabilityActions = {
   'shot-identity': 'correct-shot-identity', 'noncut-connection': 'review-shot-connection', 'output-format': 'choose-video-output-format',
@@ -48,10 +50,14 @@ async function compilerUnsupportedError(reason) {
     shot.referenceIds = reason === 'multiple-start-references' ? ['ref-one', 'ref-two'] : ['ref-one'];
     settings.mode = reason === 'multiple-start-references' ? 'image' : 'text';
   }
-  const compiler = createDirectorExternalCompiler({ getEnvironment: async id => ({ id }),
-    videoCatalog: async () => ({ recipes: [{ id: work.recipeId, available: true, modes: ['text', 'image'],
+  const recipe = { id: work.recipeId, available: true, modes: ['text', 'image'],
       defaults: { width: 640, height: 384, fps: 24, frames: 49, steps: 4, cfg: 1, seed: 1, models: { primary: 'fixture-only' }, output: { format: 'mp4' } },
-      limits: { frames: { min: 1, max: 241, step: 8, offset: 1 } } }] }),
+      limits: { frames: { min: 1, max: 241, step: 8, offset: 1 } } };
+  const guidance = await createDirectorMcpGuidance().read();
+  work.authoring.appliedGuidance = { guidanceVersion: guidance.appliedGuidance.guidanceVersion,
+    topics: guidance.topics.filter(item => ['planning', 'recipe-rules'].includes(item.topic)).map(({ topic, contentDigest }) => ({ topic, contentDigest })), recipeRules: directorMcpRecipeRules(recipe) };
+  const compiler = createDirectorExternalCompiler({ getEnvironment: async id => ({ id }),
+    videoCatalog: async () => ({ recipes: [recipe] }),
     videoPreflight() { assert.fail('Unsupported inputs must not reach native preparation.'); },
     readSourceImage() { assert.fail('Unsupported inputs must not consume source bytes.'); } });
   try { await compiler(work, { shotId: shot.id, executionInput: { prompt: 'A quiet room.', settings } }); }
@@ -208,7 +214,7 @@ test('only an exact native evidence GET raises the default wire budget and forwa
 });
 
 test('the real HTTP catch preserves revision conflicts and missing work-reference recovery through direct and gateway MCP', async t => {
-  const parent = await ensureDevelopmentDirectory(undefined, 'runs', 'director-mcp-stage-b3-2026-10-22', 'error-tests');
+  const parent = await ensureDevelopmentDirectory(undefined, 'runs', 'director-mcp-b-audit-2026-10-22', 'error-tests');
   const directory = await fs.mkdtemp(path.join(parent, 'fixture-'));
   let receiptMissingPath; let rejectedGenerations = 0;
   const app = await createApp({ dataDir: directory, appRoot: path.join(directory, 'product'),
@@ -256,7 +262,7 @@ test('the real HTTP catch preserves revision conflicts and missing work-referenc
 });
 
 test('actual compiler capability rejection survives the real HTTP catch and direct/gateway MCP with precise safe recovery', async t => {
-  const parent = await ensureDevelopmentDirectory(undefined, 'runs', 'director-mcp-stage-b3-2026-10-22', 'error-tests');
+  const parent = await ensureDevelopmentDirectory(undefined, 'runs', 'director-mcp-b-audit-2026-10-22', 'error-tests');
   const directory = await fs.mkdtemp(path.join(parent, 'capability-fixture-'));
   let reason, rejected = 0;
   const app = await createApp({ dataDir: directory, appRoot: path.join(directory, 'product'),

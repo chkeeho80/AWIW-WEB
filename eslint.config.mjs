@@ -24,6 +24,8 @@ export default [{
     'backend/director-mcp-change-history.mjs',
     'backend/director-mcp-derived-references.mjs',
     'backend/director-mcp-errors.mjs',
+    'backend/director-mcp-guidance.mjs',
+    'backend/director-mcp-requirements.mjs',
     'backend/director-mcp-evidence.mjs',
     'backend/director-mcp-film-media.mjs',
     'backend/director-mcp-film-impact.mjs',

@@ -11,8 +11,18 @@ export function renderExternalDirectorWork(project, { tr, escape }) {
   const assetId = film?.delivery?.assetId;
   const assetLink = typeof assetId === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(assetId)
     ? `<a href="#assets/videos?asset=${encodeURIComponent(assetId)}">${escape(tr('externalOpenResult'))}</a>` : '';
-  const progress = film ? `<section class="cd-summary" data-cd-external-film-state><strong>${escape(tr('externalFilmProgress'))} · ${escape(tr(film.completed === true ? 'externalFilmCompleted' : 'externalFilmAwaiting'))}</strong>
-    <p class="cd-muted">${escape(tr('externalFilmCounts', { edit: count(film.editVersion), placements: count(film.placementCount), renders: count(film.counts?.operations), reviews: count(film.counts?.reviews) }))}</p>${assetLink}</section>` : '';
+  const currentVerified = film?.completed === true && film?.currentOutput?.valid === true;
+  const historical = film?.recordedCompleted === true || (film?.completed === true && !currentVerified);
+  const outputStatus = film?.currentOutput?.status || 'not-checked';
+  const outputKey = outputStatus === 'verified' && film?.currentOutput?.valid === true ? 'externalOutputVerified'
+    : outputStatus === 'no-current-delivery' ? 'externalOutputNone'
+      : outputStatus === 'not-checked' ? 'externalOutputUnchecked' : 'externalOutputInvalid';
+  const checkLabel = value => tr(value === true ? 'externalCheckYes' : value === false ? 'externalCheckNo' : 'externalCheckUnknown');
+  const progress = film ? `<section class="cd-summary" data-cd-external-film-state><strong>${escape(tr('externalFilmProgress'))} · ${escape(tr(currentVerified ? 'externalFilmCompleted' : 'externalFilmAwaiting'))}</strong>
+    <p class="cd-muted">${escape(tr('externalFilmCounts', { edit: count(film.editVersion), placements: count(film.placementCount), renders: count(film.counts?.operations), reviews: count(film.counts?.reviews) }))}</p>
+    ${historical ? `<p data-cd-historical-delivery>${escape(tr('externalHistoricalDelivery'))}</p>` : ''}
+    <p data-cd-current-output>${escape(tr(outputKey))}</p>
+    <p class="cd-muted" data-cd-current-output-checks>${escape(tr('externalFileAccessible'))}: ${escape(checkLabel(film.currentOutput?.accessible))} · ${escape(tr('externalRevisionMatches'))}: ${escape(checkLabel(film.currentOutput?.revisionMatches))} · ${escape(tr('externalReviewsMatch'))}: ${escape(checkLabel(film.currentOutput?.reviewsMatch))}</p>${assetLink}</section>` : '';
   return `<header class="cd-storybar"><div><h2>${escape(project.name)}</h2><p class="cd-muted">${escape(tr('externalRevision', { revision: project.revision }))}</p></div><span class="cd-state">${escape(tr('externalAuthoring'))}</span></header>
     <p class="cd-message" role="status">${escape(tr('externalAuthoringHelp'))}</p>
     ${progress}

@@ -1,6 +1,6 @@
 # Director MCP — 외부 Film 초안 저장
 
-2026-10-21의 단계 B-1 작성·저장 계약이다. [단계 A 조사](director-mcp-stage-a.md)에서 확인한 기존 Director 저장 소유자와 앱 MCP registry를 재사용한다. 후속 [B-2 독립 샷 실행](director-mcp-shot-execution.md)과 [B-3 편집·검수·전달](director-mcp-film.md)은 별도 계약이다. 아래 B-1 실기 기록을 후속 Film 완성 검증으로 확대하지 않는다.
+2026-10-21의 단계 B-1 작성·저장 경로와 2026-10-22 B 감사 보완의 현재 계약이다. [단계 A 조사](director-mcp-stage-a.md)에서 확인한 기존 Director 저장 소유자와 앱 MCP registry를 재사용한다. 후속 [B-2 독립 샷 실행](director-mcp-shot-execution.md)과 [B-3 편집·검수·전달](director-mcp-film.md)은 별도 계약이다. 아래 B-1 실기 기록은 당시 결과이며 새 요청 해석·지침 기록의 서비스 재시험이나 Film 완성 검증으로 확대하지 않는다.
 
 ## 사용할 수 있는 범위
 
@@ -17,10 +17,11 @@
 | 도구 | 역할 |
 | --- | --- |
 | `awiw_app_director_capabilities` | 현재 지원 범위와 미구현 이유 |
+| `awiw_app_director_guidance_get` | 필요한 주제의 Film 판단 지침과 정확한 지침·레시피 규칙 영수증 읽기 |
 | `awiw_app_director_projects_list` | 외부 Film 초안의 제한된 목록 |
 | `awiw_app_director_film_create` | 처음 요청과 조건·참고 이미지로 새 작품 저장 |
 | `awiw_app_director_project_get` | 현재 이야기·계획·revision 읽기 |
-| `awiw_app_director_plan_save` | 현재 revision에 이야기, 계획 또는 둘을 원자적으로 저장 |
+| `awiw_app_director_plan_save` | 현재 revision에 이야기·계획·요청 해석·적용 지침·수정 선택을 명시 저장. 해석·지침·선택만 저장할 수도 있음 |
 | `awiw_app_director_requirements_save` | 후속 사용자 지시 원문·이유를 기록하고 현재 조건 목록을 명시적으로 전체 교체 |
 | `awiw_app_director_references_add` | 같은 작품에 새로 준비한 이미지 참조를 검증해 추가하고 기존 참조·최초 입력 모드·원문·계획은 보존 |
 | `awiw_app_director_request_get` | 원래 requestId로 저장 영수증과 선택한 원본 작성 입력 회수 |
@@ -34,6 +35,18 @@
 
 실제 조건 내용이 바뀌면 현재 검수 기준·render/delivery가 이전 조건의 통과로 유지되지 않는다. 생성 snapshot도 조건 fingerprint로 대조하며, 구형 snapshot은 조건 변경 이력이 생겼으면 보수적으로 stale로 본다. 원본 후보·실패 판정·과거 전달은 삭제하지 않고 새 기준으로 명시 재사용할 수 있다. 조건만 저장해도 생성·렌더가 시작되지는 않는다.
 
+## 요청 원문과 해석 연결
+
+`originalRequest`와 후속 `userInstruction`은 소유자가 받은 문자열을 그대로 저장하고, `authoring.requestSources`는 원문과 해당 `requestId`를 보존한다. 외부 AI는 `requestInterpretation.mappings[{sourceRequestId,start,end,kind,requirementIds}]`로 각 원문 구간을 필수·참고·창작·미확인 중 하나로 분류한다. `start`는 포함하고 `end`는 제외하는 JavaScript 문자열 인덱스다. 필수 구간은 현재 `required` 조건 ID에 연결하며 `sourceIds`의 이미지 참조 연결과 혼동하지 않는다.
+
+`requestTrace`는 미연결 원문 구간·필수조건 ID·잘못된 참조·미확인 분류를 공개한다. 현재 원문과 조건의 해석을 `plan_save`로 계획에 연결해야 전체 검수의 `request-interpretation`을 통과할 수 있다. 미완성 초안은 저장할 수 있지만 빈 조건 목록만으로 원문 조건을 모두 처리했다고 간주하지 않는다. 반대로 실제 원문과 필수조건이 없는 자유 창작은 빈 목록이라는 이유만으로 사용자 확인을 요구하지 않는다.
+
+이 연결은 **클라이언트가 제출한 원문의 명시적 해석**이다. 서버는 전달받은 텍스트 보존·구간·ID와 현재 계획 연결을 검사한다. 첫 채팅을 직접 받았다고 인증하거나 의미상 모든 조건을 올바르게 분류했다고 보증하지 않는다. `originalChatAuthenticityVerifiedByServer:false`, `semanticCompletenessVerifiedByServer:false`를 유지한다. 최초 채팅을 요약해 전송한 과거 시험은 새 해석 필드가 생겼다는 이유로 진본 원문 검증 통과가 되지 않는다.
+
+필수조건은 `evidence.modalities`에 `pixels`, `temporal`, `audio`, `audiovisual`, `execution-history` 중 필요한 근거 종류를 기록한다. 분류를 생략한 조건도 초안에 보존하지만 전체 검수에서는 미분류 상태로 pass를 거절한다. 실제 서버 근거가 필요한 실행 횟수·원본 보존·예산의 범위와 제한은 [Film 검수 계약](director-mcp-film.md#검수와-완료의-제한)을 따른다.
+
+적용한 지침은 `appliedGuidance`, 결함별 대안과 선택 이유는 `repairDecisions`로 계획에 기록할 수 있다. 초안 저장의 선택 사항과 새 실행·판정의 필수 조건은 구분한다. 새 native 후보에는 `planning`·`recipe-rules`와 정확한 레시피 영수증이, 새 판정에는 `film-review`가 필요하다. fail·uncertain 판정에는 `repair-choice`와 각 항목의 대안 비교도 필요하다. 현재 지침은 `director-film-guidance-v1`이며 주제별 본문 해시와 실제 카탈로그의 레시피 버전·규칙 해시를 사용한다. 레시피가 버전을 제공하지 않으면 `null`을 보존한다. 기록은 지침 소비나 창작 판단의 정확성을 인증하지 않는다. [주제별 조회와 수정 선택 계약](director-mcp-film.md#판단-지침과-수정-선택-기록)에서 필요한 주제와 영수증 필드를 확인한다.
+
 ## 참고 자료와 한계
 
 참고 모드는 현재 선택한 환경이 소유한 캐시 이미지 원본만 사용하며 실제 bytes의 SHA-256을 기록한다. 임의 파일 경로·URL·base64·채팅 첨부 토큰을 이 도구에 넣는 방식은 지원하지 않는다. 참고 자료의 존재 검사는 외부 AI가 이미지를 실제 보고 분석했다는 증거가 아니다.
@@ -44,7 +57,7 @@
 
 새 캐시 준비는 멱등 작업이 아니다. 응답이 유실돼 ID를 확보하지 못했다면 같은 요청을 무조건 반복하지 않는다. 이미 확보한 캐시 ID가 있을 때만 같은 준비 도구의 `{environmentId, sourceId}`로 원본을 검증할 수 있다. 현재 capability의 `referencePreparation`에서 이 절차와 복구 한계를 읽는다.
 
-외부 Film 편집 계획의 샷 길이는 양수이며 최대 1440초이고, 기존 짧은 영상을 사용하는 2초 컷 같은 편집 길이를 그대로 보존한다. 이는 native 생성 가능 범위가 아니다. 실제 후보 접수는 선택한 recipe의 현재 frame·길이 제약을 별도로 검사한다. 기존 로컬 Director의 정규화 범위는 이 외부 편집 옵션으로 바꾸지 않는다.
+외부 Film 편집 계획의 샷 길이는 양수이며 최대 1440초이고, 기존 짧은 영상을 사용하는 2초 컷 같은 편집 길이를 그대로 보존한다. 이는 native 생성 가능 범위가 아니다. 실제 후보 접수는 선택한 recipe의 현재 frame·길이 제약을 별도로 검사한다. 모델의 최소 생성 길이가 편집 길이보다 길면 더 긴 원본을 생성하고 필요한 사용 구간을 트림할 수 있다. 실제 행동·필수 대사가 그 구간에 남는지는 별도로 검수하며 이 가능성을 모델별 실기 통과로 주장하지 않는다. 기존 로컬 Director의 정규화 범위는 이 외부 편집 옵션으로 바꾸지 않는다.
 
 의도적으로 무성인 새 작품이고 실제 source에도 오디오가 없다면 샷은 `sound:{}` 또는 각 sound 값 `''`, `dialogue:[]`로 쓰고 생성 설정은 `generateAudio:false`로 저장한다. `sound`에 `없음(무성)`, `none`, `silence` 같은 설명을 넣으면 **비어 있지 않은 음향 의도**로 보존되므로 audio 검수가 필요하다. 자연어의 부정을 파싱하거나 기존 값을 자동 변환하지 않는다. 실제 source에 오디오가 있으면 빈 sound 설정이어도 해당 검수가 필요하다. 이 표현 안내는 이미 의도한 무음을 정확히 적는 방법이며, 기존 B2 작품 등 사용자의 소리·대사 조건을 지우라는 뜻이 아니다.
 
@@ -53,6 +66,8 @@
 B-1 당시에는 생성도 미지원이었다. 현재는 B-2의 `generation:'scoped'`와 [B-3의 선택·사용 구간·기존 자산 후보·파생 참조·합본/저장·외부 판정·완료 게이트](director-mcp-film.md)가 live capability에 따라 연결된다. `reviewSave`·`assembly`·`delivery`의 구현 여부와 개별 작품의 실제 완료는 별개다. 2026-10-22 ChatGPT·Claude의 순서·라벨이 있는 전체 프레임 native-image 경로는 blind 판독을 확인했다. native 연속 영상·음성·시청각 소비는 미확인이고 판정 정확성 보증이나 전체 Film 실기 완료는 아니다. 초안·파일·렌더 성공이나 표본 정지 프레임 관찰을 작품 완성으로 기록하지 않는다. 기존 사용자 작품·원본·실패 이력과 일반 Video의 단일 영상 경계를 보존한다. Music Video·Radio와 위 첨부·장기 자동 재개 한계는 유지한다.
 
 ## 검증 기록
+
+이 절은 초기 B-1의 과거 서비스 결과다. 현재 B 감사 보완의 구현·로컬 계약 검사와 실제 외부 서비스 확인은 구분한다. 실제 MCP 오디오·시청각 소비는 미확인이고 Music Video·Radio의 후속 개발은 이 보완으로 시작하지 않는다.
 
 2026-10-21 실제 ChatGPT·Claude의 기존 연결에서 각각 새 외부 Film 초안을 만들고, 원문·필수 조건·이야기·5초씩 두 샷을 저장한 뒤 다시 읽었다. 첫 호출에서 드러난 영문 결말·카메라 필드 명세 누락을 보완한 다음, 같은 두 작품에서 저장 성공을 확인했다. 실패했던 초안을 새 작품으로 대체하지 않았다.
 

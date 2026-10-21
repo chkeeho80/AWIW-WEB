@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { directorDerivedReferenceDependencies, directorDerivedReferenceSnapshotCurrent,
   assertDirectorDerivedReferenceSnapshotCurrent, assertDirectorDerivedReferenceSnapshotIntegrity, directorDerivedReferenceReviewsCurrent } from '../backend/director-mcp-derived-references.mjs';
 import { directorMcpExecutionDigest as digest } from '../backend/director-mcp-fingerprint.mjs';
-import { directorFilmBasis } from '../backend/director-mcp-film-policy.mjs';
+import { directorFilmBasis, DIRECTOR_FILM_REVIEW_PROFILE } from '../backend/director-mcp-film-policy.mjs';
 
 const sha = n => n.toString(16).padStart(64, '0');
 function fixture() {
@@ -63,7 +63,7 @@ test('snapshot and source-receipt dependency substitution is rejected and old un
 
 test('a later exact-basis visual failure invalidates the old pass dependency without erasing its cache or judgment', () => {
   const { project, snapshot } = fixture(), before = structuredClone(project), dependency = snapshot.derivedReferenceDependencies[0];
-  let latest = { profileVersion: 'external-film-review-v1', basisFingerprint: dependency.basisFingerprint,
+  let latest = { profileVersion: DIRECTOR_FILM_REVIEW_PROFILE, basisFingerprint: dependency.basisFingerprint,
     items: [{ id: 'visual-integrity', result: 'pass' }, { id: 'intended-action', result: 'pass' }, { id: 'audio-intent', result: 'fail' }] };
   const read = query => { assert.equal(query.placementId, dependency.placementId); assert.equal(query.basisFingerprint, dependency.basisFingerprint); return latest; };
   assert.equal(directorDerivedReferenceReviewsCurrent(project, snapshot, read), true, 'An image-only reference does not require unrelated audio pass.');

@@ -75,7 +75,8 @@ test('native Film evidence reaches the model through the unchanged gateway with 
   const bytes = Buffer.from('fixture-native-picture'), mediaDigest = createHash('sha256').update(bytes).digest('hex');
   const value = { evidenceId, basisFingerprint: hash, part: { index: 0, mediaDigest, bytes: bytes.length, mimeType: 'image/jpeg' },
     issued: { mediaDigest, status: 'issued-not-perception' }, content: [{ type: 'image', mimeType: 'image/jpeg', data: bytes.toString('base64') }] };
-  const server = createAwiwMcpServer({ http: { async request() { return value; } }, profile: 'partner', capabilities: ['app-use'], toolPresentation: 'gateway' });
+  let served = value;
+  const server = createAwiwMcpServer({ http: { async request() { return served; } }, profile: 'partner', capabilities: ['app-use'], toolPresentation: 'gateway' });
   const client = new Client({ name: 'film-evidence-fixture', version: '1' });
   const [a, b] = InMemoryTransport.createLinkedPair(); await server.connect(b); await client.connect(a);
   t.after(async () => { await client.close(); await server.close(); });
@@ -87,4 +88,11 @@ test('native Film evidence reaches the model through the unchanged gateway with 
   assert.throws(() => directorEvidenceResult({ ...value, content: [{ ...value.content[0], data: Buffer.from('changed').toString('base64') }] }), { statusCode: 502 });
   const wav = { ...value, part: { ...value.part, mimeType: 'audio/wav' }, content: [{ ...value.content[0], type: 'audio', mimeType: 'audio/wav' }] };
   assert.equal(directorEvidenceResult(wav).content[1].type, 'audio');
+  served = wav;
+  const audioResult = await client.callTool({ name: 'awiw_app_read', arguments: { toolName: 'awiw_app_director_evidence_part_get',
+    argumentsJson: JSON.stringify({ projectId, evidenceId, partIndex: 0 }) } });
+  assert.notEqual(audioResult.isError, true, JSON.stringify(audioResult));
+  assert.deepEqual(audioResult.content[1], wav.content[0]);
+  assert.equal(audioResult.structuredContent.data.evidenceId, evidenceId);
+  assert.ok(!JSON.stringify(audioResult.structuredContent).includes(bytes.toString('base64')));
 });

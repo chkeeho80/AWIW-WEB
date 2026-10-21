@@ -113,7 +113,8 @@ export function directorClientProject(value) {
   const result = select(value,
     ['id', 'revision', 'name', 'idea', 'script', 'style', 'targetSeconds', 'language', 'spokenLanguage', 'modelId', 'analysisModelId', 'environmentId', 'recipeId', 'videoSettings', 'references', 'referenceAnalysis', 'story', 'plan', 'comments', 'saveKind', 'savedAt', 'deletedAt', 'materialState', ...dates],
     { authoring: value => select(value, ['mode', 'genre', 'inputMode', 'originalRequest', 'requirements', 'state', 'planStale']),
-      externalFilm: film => select(film, ['available', 'editVersion', 'placementCount', 'currentRenderOperationId', 'currentDeliveryId', 'nextActionCount', 'completed'], {
+      externalFilm: film => select(film, ['available', 'editVersion', 'placementCount', 'currentRenderOperationId', 'currentDeliveryId', 'nextActionCount', 'completed', 'recordedCompleted', 'recordedCompletionScope', 'retainedCompletedDeliveryCount', 'hasCompletedDeliveryHistory', 'completionScope'], {
+        currentOutput: output => select(output, ['status', 'accessible', 'revisionMatches', 'reviewsMatch', 'valid', 'checkedAt']),
         counts: counts => select(counts, ['evidence', 'reviews', 'operations', 'deliveries', 'feedback', 'candidates']),
         delivery: delivery => select(delivery, ['id', 'assetId', 'sourceRevision', 'duration']),
       }),

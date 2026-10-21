@@ -11,10 +11,14 @@ import { directorPlanFingerprint } from '../backend/director-review.mjs';
 import { directorMcpExecutionDigest as digest } from '../backend/director-mcp-fingerprint.mjs';
 import { ensureDevelopmentDirectory } from '../tools/development-paths.mjs';
 import { directorDerivedReferenceDependencies } from '../backend/director-mcp-derived-references.mjs';
-import { directorFilmBasis } from '../backend/director-mcp-film-policy.mjs';
+import { directorFilmBasis, DIRECTOR_FILM_REVIEW_PROFILE } from '../backend/director-mcp-film-policy.mjs';
 import { createDirectorMcpAuthoring } from '../backend/director-mcp-authoring.mjs';
+import { createDirectorMcpGuidance, directorMcpRecipeRules } from '../backend/director-mcp-guidance.mjs';
 
 const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
+const generationTopics = (await Promise.all(['planning', 'recipe-rules'].map(topic => createDirectorMcpGuidance().read({ topic })))).map(value => value.appliedGuidance.topics[0]);
+const executionRecipe = value => ({ id: value.recipeId, version: 1 });
+const generationGuidance = selected => ({ guidanceVersion: 'director-film-guidance-v1', topics: structuredClone(generationTopics), recipeRules: directorMcpRecipeRules(selected) });
 const story = () => ({ title: '빛', synopsis: '빛이 방에 들어온다.', bible: '빈 방.', script: '창문으로 빛이 들어온다.', endingPrompt: 'A room is filled with warm light.',
   characters: [], locations: [{ id: 'room', name: '방', description: '빈 방.' }],
   beats: [{ id: 'light', title: '빛', description: '빛이 들어온다.', cause: '아침.', result: '방이 밝다.', weight: 1, characterIds: [], locationId: 'room' }] });
@@ -32,10 +36,18 @@ function snapshot(project, input) {
     storyFingerprint: directorStoryFingerprint(project.story), planFingerprint: directorPlanFingerprint(project.plan), shotFingerprint: digest(selected),
     workSettingsFingerprint: digest({ recipeId: project.recipeId, videoSettings: project.videoSettings || {} }),
     requirementsFingerprint: digest(project.authoring.requirements || []),
+    appliedGuidance: structuredClone(project.authoring.appliedGuidance), appliedGuidanceFingerprint: digest(project.authoring.appliedGuidance),
+    recipe: executionRecipe(project), recipeRules: directorMcpRecipeRules(executionRecipe(project)),
     executionBinding: { environmentId: project.environmentId, installationId: 'fixture-installation' }, sourceReceipts: [],
     scene: { id: selected.id, name: selected.title, settings: { prompt: input.executionInput.prompt, frames: 121, fps: 24, ...(input.executionInput.settings || {}) }, random: false, trimStart: 0, trimEnd: 5, continuation: null },
     requestedDuration: 5, generatedDuration: 121 / 24, visibleRange: { start: 0, end: 5 } };
   return { ...value, snapshotFingerprint: digest(value) };
+}
+function guidanceSnapshot(project, input) {
+  const content = snapshot(project, input); delete content.snapshotFingerprint;
+  content.appliedGuidance = structuredClone(project.authoring.appliedGuidance ?? null);
+  content.appliedGuidanceFingerprint = digest(content.appliedGuidance);
+  return { ...content, snapshotFingerprint: digest(content) };
 }
 
 async function fixture(t, overrides = {}) {
@@ -44,6 +56,7 @@ async function fixture(t, overrides = {}) {
   const observations = new Map(), calls = [], events = [], waiters = new Set(), handles = [];
   let service;
   const driver = {
+    readGuidanceRecipe: async project => executionRecipe(project),
     compile: async (project, input) => { calls.push({ kind: 'compile', project: structuredClone(project), input: structuredClone(input) }); return snapshot(project, input); },
     start: async (op, callbacks) => {
       calls.push({ kind: 'start', op: structuredClone(op) });
@@ -77,7 +90,8 @@ async function fixture(t, overrides = {}) {
     async setup() {
       const created = await service.mcpAuthoring.create({ requestId: randomUUID(), genre: 'film', inputMode: 'blank', originalRequest: '원문을 보존한다.', environmentId: 'env_one', recipeId: 'fixture-video', targetSeconds: 15 });
       const id = created.project.id;
-      await service.mcpAuthoring.save(id, { requestId: randomUUID(), expectedRevision: 1, story: story(), plan: { title: '빛', shots: ['one', 'two', 'three'].map(shot) } });
+      await service.mcpAuthoring.save(id, { requestId: randomUUID(), expectedRevision: 1, story: story(), plan: { title: '빛', shots: ['one', 'two', 'three'].map(shot) },
+        appliedGuidance: generationGuidance({ id: 'fixture-video', version: 1 }) });
       service.mcpExecution.todosSave(id, { requestId: randomUUID(), expectedRevision: 2,
         items: ['one', 'two', 'three'].map((shotId, index) => ({ id: 'todo_' + shotId, shotId, purpose: '후보 ' + (index + 1), state: 'planned', nextAction: '원본 결과를 확인한다.' })) });
       return id;
@@ -513,7 +527,7 @@ test('a newer visual failure makes an existing cached-reference candidate stale 
     operationId: placement.operationId, sourceRevision: placement.sourceRevision, sourceIn: 0, sourceOut: 5, edge: 'end', revision: 'b'.repeat(64), frameIndex: 119, time: 4.9,
     reviewIds: [passId], basisFingerprint: fingerprint, dependencyPurpose: 'generation-visual-reference' }];
   db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(value), id);
-  const review = result => ({ id: randomUUID(), projectId: id, profileVersion: 'external-film-review-v1', basisFingerprint: fingerprint,
+  const review = result => ({ id: randomUUID(), projectId: id, profileVersion: DIRECTOR_FILM_REVIEW_PROFILE, basisFingerprint: fingerprint,
     target: { kind: 'placement', placementId: placement.id }, items: [{ id: 'visual-integrity', result }, { id: 'intended-action', result }] });
   const original = { ...review('pass'), id: passId };
   const insert = item => db.prepare('INSERT INTO director_external_reviews VALUES(?,?,?)').run(item.id, id, JSON.stringify(item)); insert(original);
@@ -534,4 +548,72 @@ test('a newer visual failure makes an existing cached-reference candidate stale 
   assert.equal(db.prepare('SELECT count(*) AS count FROM director_external_reviews WHERE project_id=?').get(id).count, 2);
   assert.equal(db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(passId).payload, JSON.stringify(original));
   assert.deepEqual(f.authoring.get(id).project.authoring.referenceReceipts, value.authoring.referenceReceipts);
+});
+
+test('admission requires the guidance snapshot to contain the exact saved receipt and its own matching fingerprint', async t => {
+  const appliedGuidance = generationGuidance({ id: 'fixture-video', version: 1 });
+  for (const variant of ['changed-content', 'missing-pin']) await t.test(variant, async t => {
+    const f = await fixture(t), id = await f.setup();
+    await f.authoring.save(id, { requestId: randomUUID(), expectedRevision: 3, appliedGuidance });
+    const before = f.authoring.get(id).project, db = f.openDatabase();
+    const retainedRequests = db.prepare('SELECT count(*) AS count FROM director_authoring_requests').get().count;
+    f.driver.compile = async (project, input) => {
+      const value = guidanceSnapshot(project, input); delete value.snapshotFingerprint;
+      if (variant === 'changed-content') value.appliedGuidance.topics = [];
+      else { delete value.appliedGuidance; delete value.appliedGuidanceFingerprint; }
+      return { ...value, snapshotFingerprint: digest(value) };
+    };
+    await assert.rejects(f.owner.generate(id, f.input(id)), error => ['director_external_snapshot_invalid', 'director_external_guidance_required'].includes(error.code));
+    assert.deepEqual(f.authoring.get(id).project, before);
+    assert.equal(db.prepare('SELECT count(*) AS count FROM director_authoring_requests').get().count, retainedRequests);
+    assert.equal(f.owner.summary(id).operationPage.total, 0);
+    assert.equal(f.owner.summary(id).policy.spent, 0); assert.equal(f.owner.summary(id).policy.reserved, 0);
+    assert.equal(f.calls.some(call => call.kind === 'start'), false);
+  });
+});
+
+test('changing applied guidance preserves an admitted snapshot and marks its result stale', async t => {
+  const guidance = createDirectorMcpGuidance(), original = generationGuidance({ id: 'fixture-video', version: 1 });
+  const replacement = { ...structuredClone(original), topics: [...original.topics, ...(await guidance.read({ topic: 'repair-choice' })).appliedGuidance.topics] };
+  const f = await fixture(t, { compile: async (project, input) => guidanceSnapshot(project, input) }), id = await f.setup();
+  await f.authoring.save(id, { requestId: randomUUID(), expectedRevision: 3, appliedGuidance: original });
+  const accepted = await f.owner.generate(id, f.input(id)); await f.wait(accepted.operation.id, 'running');
+  const retained = f.owner.operationGet(accepted.operation.id).operation.snapshot;
+  assert.deepEqual(retained.appliedGuidance, original); assert.equal(f.owner.operationGet(accepted.operation.id).operation.stale, false);
+  await f.authoring.save(id, { requestId: randomUUID(), expectedRevision: 5, appliedGuidance: replacement });
+  const current = f.owner.operationGet(accepted.operation.id).operation;
+  assert.equal(current.stale, true); assert.deepEqual(current.snapshot, retained);
+  assert.deepEqual(current.snapshot.appliedGuidance, original); assert.deepEqual(f.authoring.get(id).project.authoring.appliedGuidance, replacement);
+  assert.equal(f.owner.summary(id).policy.spent, 1); assert.equal(f.owner.summary(id).policy.reserved, 0);
+});
+
+test('older snapshots without applied generation guidance remain readable but cannot dispatch or spend quota', async t => {
+  for (const pinned of [true, false]) await t.test(pinned ? 'pinned null receipt' : 'older absent receipt', async t => {
+    const entered = deferred(), resume = deferred(); let submitted = 0;
+    const f = await fixture(t, {
+      compile: async (project, input) => guidanceSnapshot(project, input),
+      start: async (_operation, callbacks) => {
+        entered.resolve(); await resume.promise;
+        try { await callbacks.onPrepared(); }
+        catch (error) { error.definitelyNotSubmitted = true; throw error; }
+        submitted++; assert.fail('A changed guidance receipt must not reach native submission.');
+      },
+    });
+    const id = await f.setup(), accepted = await f.owner.generate(id, f.input(id)); await entered.promise;
+    const db = f.openDatabase(), value = f.authoring.get(id).project; delete value.authoring.appliedGuidance;
+    db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(value), id);
+    const old = JSON.parse(db.prepare('SELECT payload FROM director_external_operations WHERE id=?').get(accepted.operation.id).payload);
+    if (pinned) { old.snapshot.appliedGuidance = null; old.snapshot.appliedGuidanceFingerprint = digest(null); }
+    else { delete old.snapshot.appliedGuidance; delete old.snapshot.appliedGuidanceFingerprint; }
+    delete old.snapshot.snapshotFingerprint; old.snapshot.snapshotFingerprint = digest(old.snapshot); old.snapshotFingerprint = old.snapshot.snapshotFingerprint;
+    db.prepare('UPDATE director_external_operations SET payload=? WHERE id=?').run(JSON.stringify(old), old.id);
+    const retained = f.owner.operationGet(accepted.operation.id).operation.snapshot;
+    assert.equal(f.owner.operationGet(accepted.operation.id).operation.stale, false);
+    resume.resolve(); await f.wait(accepted.operation.id, 'failed');
+    const finished = f.owner.operationGet(accepted.operation.id).operation;
+    assert.equal(finished.error.code, 'director_external_guidance_required'); assert.equal(finished.dispatchPrepared, false);
+    assert.equal(submitted, 0); assert.deepEqual(finished.snapshot, retained);
+    assert.equal(f.owner.summary(id).policy.spent, 0); assert.equal(f.owner.summary(id).policy.reserved, 0);
+    assert.equal(f.authoring.get(id).project.authoring.appliedGuidance, undefined);
+  });
 });

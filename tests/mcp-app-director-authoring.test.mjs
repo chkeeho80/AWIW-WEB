@@ -55,7 +55,7 @@ for (const [name, input, method, route, query, body] of mappings) test(`${name} 
 
 test('only explicit complete-App access discovers the scoped external Film tools', () => {
   const http = lookup(), definitions = createAppDirectorTools(http), names = definitions.map(tool => tool.name);
-  assert.equal(names.length, 36); assert.equal(new Set(names).size, 36);
+  assert.equal(names.length, 37); assert.equal(new Set(names).size, 37);
   assert.ok(names.every(name => /^awiw_app_director_/.test(name)));
   for (const definition of definitions) {
     assert.equal(definition.appEffect.domain, 'director');
@@ -120,7 +120,7 @@ test('the unchanged gateway discovers authoring and dispatches its original sche
   const top = (await client.listTools()).tools.map(tool => tool.name);
   assert.equal(top.length, 7); assert.ok(!top.some(name => name.startsWith('awiw_app_director_')));
   const found = await client.callTool({ name: 'awiw_app_discover', arguments: { domain: 'director', limit: 50 } });
-  assert.equal(found.structuredContent.data.items.length, 36);
+  assert.equal(found.structuredContent.data.items.length, 37);
   assert.equal(http.calls.length, 0);
   const output = await client.callTool({ name: 'awiw_app_action', arguments: { toolName: 'awiw_app_director_film_create', argumentsJson: JSON.stringify(create) } });
   assert.notEqual(output.isError, true);

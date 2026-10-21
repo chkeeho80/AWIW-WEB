@@ -1,8 +1,16 @@
 # Director MCP — 외부 Film 편집·검수·전달
 
-확인 기준: 2026-10-22. 단계 B-3의 **구현 계약**이며, ChatGPT·Claude의 순서·라벨이 있는 전체 프레임 native-image 경로는 실제 blind 판독을 확인했다. ChatGPT에서는 별도 무성 4초 기술 작품의 여러 배치 합본·검수·완료와 프레임 단위 피드백 수정·V2 전달까지 확인했다. 별도로 시도한 12초 창작 작품은 두 번째 컷의 보완 결과도 품질 검수에 실패해 미완료로 보존했다. native 연속 영상·음성·시청각 동기 소비는 미확인이다. 아래 기능이나 기술 시험의 성공을 모든 창작 요구의 완성 또는 판정 정확성 보증으로 읽지 않는다. Director는 실험 기능이고 Music Video·Radio Drama와 기존 로컬 자동 제작 재개는 포함하지 않는다.
+확인 기준: 2026-10-22. 단계 B-3와 후속 B 감사 보완의 **구현 계약**이다. 아래 실제 서비스 기록은 초기 B-3 당시의 시험 범위다. 당시 ChatGPT·Claude의 순서·라벨이 있는 전체 프레임 native-image 경로는 blind 판독을 확인했고, ChatGPT에서는 별도 무성 4초 기술 작품의 합본·검수·전달과 프레임 단위 피드백 수정을 확인했다. 별도 12초 창작 작품은 보완 결과도 품질 검수에 실패해 미완료로 보존했다. 이 과거 기록은 새 검수 프로필이나 현재 출력 재확인의 서비스 재시험 성공을 뜻하지 않는다. native 연속 영상·음성·시청각 동기 소비는 미확인이다. Director는 실험 기능이고 Music Video·Radio Drama와 기존 로컬 자동 제작 재개는 포함하지 않는다.
 
 기존 전체 앱 MCP 연결에서 `awiw_app_director_capabilities`를 먼저 읽는다. `stage:'B-3-film-review-delivery'`, `reviewSave`, `assembly`, `delivery`, `completionRecording`은 해당 소유자가 연결된 경우의 구현 범위다. `completion:'gated'`와 capability의 `completed:false`는 접속·렌더 성공만으로 작품을 완료 처리하지 않는다는 뜻이다. 작품의 현재 완료 여부는 `film_get`으로 확인한다. 기존 연결·승인은 유지하며 조회·창작 전용 권한을 전체 앱 권한으로 자동 확대하지 않는다.
+
+## 현재 출력과 과거 완료 기록
+
+`film_get`의 `recordedCompleted`는 보존된 전달 기록의 당시 완료 여부다. 현재 `completed`는 현재 검수·행동·편집 기준뿐 아니라 실제 저장 결과의 접근 가능 여부, 자산·원본 revision 일치, 사용 후보와 검수 대상의 현재 기준까지 확인한 결과다. 파일이 사라졌거나 달라졌거나 검사가 실패하면 과거 전달을 지우지 않고 현재 완료를 거절한다. `currentOutput`의 `status`, `accessible`, `revisionMatches`, `reviewsMatch`, `valid`, `checkedAt` 등 실제 반환 필드를 함께 읽는다. 검사 실패를 파일 삭제로 단정하거나 새 파일 생성으로 자동 수리하지 않는다.
+
+`resume`, 작성 응답과 과거 요청 영수증에 포함된 간단한 Film 상태는 `completionScope:'retained-delivery-and-review-records'`, `currentOutput.status:'not-checked'`일 수 있다. 이는 현재 파일 접근을 확인한 결과가 아니다. 현재 결과는 `film_get`의 `completionScope:'current-output-and-retained-current-reviews'`로 재조회한다. 과거 delivery·검수·자산 참조와 당시 성공은 이력으로 계속 읽을 수 있다.
+
+현재 검수 프로필은 `external-film-review-v2`다. 이전 프로필의 판정과 전달을 새 프로필 통과로 바꾸지 않으며, 현재 기준에 다시 필요한 검수는 `reviewReconfirmationRequired` 등으로 구분한다. 과거 기술 작품의 전달 성공과 현재 완료 배지는 같은 주장으로 취급하지 않는다.
 
 ## 연결된 흐름
 
@@ -10,6 +18,7 @@
 
 | 단계 | 도구 | 현재 동작과 경계 |
 | --- | --- | --- |
+| 주제별 판단 지침 | `guidance_get` | 필요한 Film 주제 한 개와 선택적 작품 ID로 지침 본문·버전·해시를 읽고, 작품의 실제 레시피 규칙 영수증을 조회한다. 생성·검수·편집을 실행하지 않는다. |
 | 후속 조건 변경 | `requirements_save` | 후속 사용자 지시 원문과 이유를 남기고 전체 조건 목록을 명시 교체한다. 최초 요청·이전 입력·판정·원본은 보존하며 지시의 출처는 클라이언트 신고이지 서버의 사람 인증이 아니다. |
 | 후속 이미지 참조 | `references_add` | 같은 작품의 환경에서 준비한 새 이미지 source를 실제 바이트로 검증해 총 9개까지 추가한다. 기존 ID·source·영수증이나 최초 입력 모드·원문·계획을 교체하지 않으며, 새 참조의 사용은 계획/생성 설정에서 별도로 선택한다. |
 | 기존 영상 후보 | `candidate_source_get`, `candidate_adopt`, `candidate_get` | 먼저 작품·자산 ID로 Film 미디어 소유자의 현재 `sourceRevision`을 읽어 그대로 후보 등록에 쓴다. 새 생성이나 품질 통과가 아니며 원본을 복제·삭제하지 않는다. 생성 후보와 등록 자산 후보의 출처를 구분한다. |
@@ -28,11 +37,23 @@
 
 조건 변경은 `requestId`, `expectedRevision`, 수정하지 않은 후속 `userInstruction`, `reason`, 전체 `requirements`를 받는다. 생략한 조건을 자동 병합하지 않으며 빈 목록은 전체 해제다. 실제 조건 내용이 바뀌면 이전 검수/전달 기준과 생성 snapshot의 현재 여부를 다시 판단한다. 최초 요청을 수정하거나 사용자가 바꾸지 않은 필수조건을 AI가 임의로 없애는 수단이 아니다. 정확한 과거 입력은 `request_get(includeInput:true)`로 회수한다.
 
+## 판단 지침과 수정 선택 기록
+
+실행 이력 근거의 명시적 검사는 `max-native-submissions`, `preserve-candidate`, `preserve-reference`, `audio-stream-absence`, `budget`이다. 생성 횟수는 실제 작업 회계와 대조하고, 두 보존 검사는 같은 작품의 최초 영수증·revision과 현재 소유자 바이트를 확인한다. `audio-stream-absence`는 현재 렌더에 오디오 스트림이 없다는 측정만 확인하며 청취·음량·연기를 판단하지 않는다. 오디오 스트림이 있는데 작거나 무음처럼 들린다는 이유로 통과시키지 않는다. 지원 계량기가 없는 예산이나 구체 검사가 없는 실행 조건은 unknown으로 남는다. 조건 분류와 검사는 명시적으로 기록하며 서버가 문장을 해석해 자동으로 바꾸지 않는다.
+
+`awiw_app_director_guidance_get`의 `topic`은 `start`, `planning`, `film-review`, `repair-choice`, `duration`, `stop-resume`, `recipe-rules` 중 하나다. 한 번에 필요한 주제만 읽으며 지침 버전은 `director-film-guidance-v1`, 각 본문의 식별자는 `contentDigest`다. 선택적 `projectId`는 해당 외부 작품의 환경·레시피에만 연결된다. `recipe-rules`는 실제 카탈로그의 `recipeVersion`과 정확한 규칙의 `rulesDigest`를 반환한다. 카탈로그에 버전이 없으면 `recipeVersion:null`을 유지한다. `recipeRulesAvailability`가 미확보를 표시하면 레시피가 검증됐다고 해석하지 않는다. 규칙 해시는 모델 파일 바이트나 GPU 적합성을 보증하지 않는다.
+
+필요한 주제 영수증을 `appliedGuidance`로 계획 또는 판정에 기록한다. 초안 저장은 불완전한 기록을 허용하지만 새 native 후보 접수에는 현재 `planning`·`recipe-rules` 영수증과 정확한 레시피 규칙 영수증이 필요하다. 새 판정은 제출하거나 작품에 저장한 유효한 `film-review` 영수증이 필요하고, fail·uncertain 항목이 있으면 `repair-choice`도 필요하다. 서버는 버전·주제 해시와 제공한 레시피 영수증의 실제 일치를 검사하며 생성 시점의 지침과 레시피 규칙을 불변 snapshot에 고정한다. 과거 기록을 읽는 것은 새 실행 접수와 구분한다. 지침을 기록했다는 사실과 AI가 읽고 올바르게 판단했다는 사실은 다르다.
+
+`repairDecisions`는 문제 ID별로 검토한 대안의 평가, 선택한 행동과 이유를 기록한다. 새 판정의 fail·uncertain 항목마다 정확한 profile 항목 ID를 `defectId`로 연결하고 두 개 이상의 관련 대안을 비교해야 한다. 재사용·트림/다른 사용 구간·다른 후보·시드 변경·참조/지시 변경·모델 변경·허용된 계획 변경 중 실제 결함과 조건에 맞게 고른다. 고정된 비용 순위·생성 시도 횟수·수정 순서는 없다. 자료 추가나 중단도 선택할 수 있다. 좋은 원본과 이전 fail을 보존하고 새 기준의 검수를 별도로 남긴다. 서버의 구조·참조 검사는 선택의 창작적 타당성을 보증하지 않는다.
+
+잔여 생성 한도는 계속 제작하라는 허락이 아니다. 명시적 STOP과 “한 번 보완하고 또 실패하면 중지” 같은 조건을 지킨다. 해당 실패 뒤 한도가 남아 있어도 새 후보를 만들지 않는다. 지침·결정을 저장하는 요청이 생성이나 자동 재시도를 시작하지는 않는다.
+
 ## 검수와 완료의 제한
 
-2026-10-22 ChatGPT·Claude 양쪽에서 **모든 디코딩 프레임을 순서·라벨이 있는 native-image 페이지로 전달하는 경로**의 blind 판독을 확인해 기본 `pixels`·`temporal`을 `verified`로 표시한다. 짧은 합성 시험에서 확인한 이 전달·소비 경로의 범위이며, native 연속 영상 재생·음성 청취·시청각 동기 소비는 미확인으로 `audio`·`audiovisual`은 `unverified`다. 서비스 전체의 영구적인 능력이나 모든 작품의 판정 정확성을 보증하지 않는다. 실제 호출자의 `film_get.mediaCapabilities`와 manifest의 한계를 먼저 읽으며, 사용자용 UI 재생이나 AI의 자기 선언만으로 다른 능력을 검증된 것으로 바꾸지 않는다.
+2026-10-22 ChatGPT·Claude 양쪽에서 **모든 디코딩 프레임을 순서·라벨이 있는 native-image 페이지로 전달하는 경로**의 blind 판독을 확인해 기본 `pixels`·`temporal`을 `verified`로 표시한다. 짧은 합성 시험에서 확인한 이 전달·소비 경로이며 native 연속 영상 재생을 뜻하지 않는다. 같은 날 기존 연결로 3초 WAV를 실제 발급한 시험에서 claude.ai 원격 커넥터는 `Audio content (audio/wav) is not currently supported.`를 반환했고, `audio:unsupported`로 기록한다. ChatGPT 웹 플러그인에서는 성공한 part의 실제 audio 블록/`content_items`를 관찰하지 못했으므로 `audio:unverified`를 유지한다. 두 연결의 `audiovisual`도 `unverified`다. 이 결과를 모든 서비스 모델·API의 영구적인 능력으로 일반화하지 않는다. 실제 호출자의 `film_get.mediaCapabilities`와 manifest의 한계를 먼저 읽으며, 사용자 UI 재생이나 AI 자기 선언만으로 검증된 능력으로 바꾸지 않는다.
 
-호스트가 MCP 결과를 정규화하면 원래 `content`의 native image/audio 블록이 `content_items` 배열로 전달되고 `content` 자체는 문자열일 수 있다. 관리형 ChatGPT의 읽기 진입점은 이 native 경로를 보존하도록 선택적 `outputSchema`를 생략하지만, 반환 형식은 호스트마다 다를 수 있다. 원본 MCP `content` 또는 호스트의 `content_items`에서 실제 native 블록을 찾아 원형 그대로 지원되는 시각·청각 입력으로 소비해야 한다. JSON 영수증·파일명·해시·base64 텍스트를 읽거나 `content` 문자열만 보고 블록이 없다고 판단하는 것은 판독이 아니다. native 블록 발급 자체가 지각이나 검수 성공을 증명하지 않으며, 소비 경로가 없거나 해당 능력이 미검증이면 불확실·미평가 상태를 유지한다.
+호스트가 지원하는 MCP 미디어를 정규화하면 native 블록이 `content_items` 배열로 전달되고 `content` 자체는 문자열일 수 있다. 관리형 ChatGPT의 읽기 진입점은 native 경로를 보존하도록 선택적 `outputSchema`를 생략하지만, 이것만으로 오디오 수용을 보장하지 않는다. 원본 MCP `content`와 호스트의 `content_items`를 모두 확인하고 실제 native 블록을 지원되는 시각·청각 입력으로 소비해야 한다. JSON 영수증·파일명·해시·base64 텍스트는 판독이 아니다. native 블록 발급 자체가 지각이나 검수 성공을 증명하지 않으며, 소비 경로가 없거나 해당 능력이 미검증이면 불확실·미평가 상태를 유지한다. [MCP 규격의 AudioContent 지원](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)과 개별 호스트의 실제 소비는 별개다.
 
 의도적인 무성 작품은 실제 source에도 소리가 없는지 확인하고 `sound:{}` 또는 빈 문자열 값, `dialogue:[]`, 생성 설정 `generateAudio:false`로 표현한다. `없음(무성)`·`none` 같은 비어 있지 않은 sound 문장은 음향 의도로 취급해 검수를 요구한다. 부정 문구를 파싱하거나 원래 데이터를 바꾸지 않으며, 실제 audio stream이 있으면 빈 sound여도 검수한다. 기존 작품의 사운드 필수조건을 낮추는 우회가 아니다.
 
@@ -45,7 +66,11 @@
 
 완료 게이트는 모든 사용 배치, 실제 인접 경계, 정확한 전체 저장 결과와 필수 사용자 조건의 **현재 통과 판정**을 요구한다. 파일 생성·렌더·저장 성공이나 검수 기록의 존재만으로 완료하지 않는다. 이후 기준·편집 변경, 미완료 다음 행동 또는 현재 판정의 변경은 이전 전달을 보존하면서 현재 완료 상태를 무효화할 수 있다. 음성·시청각 동기 등 필요한 소비 능력이 미검증이면 해당 검수를 통과했다고 소개하지 않는다.
 
-현재 whole profile은 필수조건을 모두 `temporal` 항목으로 제공하며 조건의 의미를 자동 분류하거나 검증하지 않는다. 원본 보존·예산·중복 금지·실행 순서 같은 제어/이력 조건은 영상에서 관찰한 사실로 소개하지 않고 정확한 작품·요청·operation·이력 기록을 따로 대조해야 한다. 프레임 자료의 소비와 판정 저장 성공은 그 비시각 조건을 서버가 입증했다는 뜻이 아니다. 후속 지시로 바뀐 조건은 적용 시점과 대체 관계도 구분한다.
+현재 whole profile은 각 필수조건의 `evidence.modalities`를 사용한다. `pixels`, `temporal`, `audio`, `audiovisual`, `execution-history`를 구분하며 여러 종류를 지정하면 모두 필요하다. 분류가 없는 조건은 `unclassified`로 남아 pass를 거절한다. 영상 프레임으로 소리·예산·원본 보존 조건까지 통과시키지 않는다. 미지원·미확인 자료를 가진 조건은 fail·uncertain·not-evaluated로 기록할 수 있으나 완료 조건에서는 빠지지 않는다.
+
+`execution-history`의 `max-native-submissions`는 해당 작품의 실제 접수 시도·예약과 소유자 누적 사용량을 대조하고, `preserve-candidate`는 같은 작품 후보의 정확한 원본이 여전히 접근 가능한지 확인한다. `budget`은 현재 권위 있는 단위별 비용 계측기가 없어 unknown이며 AI의 비용 주장만으로 pass가 되지 않는다. 실행 근거가 없거나 불일치하면 통과를 거절한다. 후속 지시로 바뀐 조건은 적용 시점과 대체 관계도 구분한다.
+
+전체 검수에는 `request-interpretation`도 포함한다. [작성 계약의 요청 출처 연결](director-mcp-authoring.md#요청-원문과-해석-연결)이 미완성·미확인 상태이거나 계획이 현재 해석에 연결되지 않았다면 pass를 거절한다. 이는 보관된 입력의 명시적 분류 검사이며 실제 첫 채팅의 진본성이나 모든 의미 조건의 올바른 해석을 서버가 인증하는 것은 아니다.
 
 미해결 피드백은 같은 결과를 다시 전달하거나 편집을 저장했다고 사라지지 않는다. `next_actions_save`는 현재 `requestId`·`expectedRevision`과 `items[{id,state,reason,reviewIds?,renderOperationId?}]`로 이미 존재하는 사용자 행동만 갱신하고 결정·원래 요청·변경 주체를 보존한다. ID 삭제·신규 행동 생성이나 `review-current-edit` 같은 자동 검수 항목의 수동 해제 도구가 아니다. 피드백 행동을 `done`으로 하려면 그 피드백 이후에 현재 전체 render를 통과한 검수와 동일한 현재 render 참조가 필요하며, 이전 검수를 그대로 연결해 처리 완료로 만들지 않는다. 미완료 행동이 남으면 `deliver`는 완료를 거절한다. 실제 ChatGPT 시험에서는 미해결 피드백과 새 버전의 누락 경계 검수를 각각 차단했고, 현재 자료를 다시 판독·저장한 뒤에만 V2 전달이 성공했다.
 
@@ -60,6 +85,8 @@
 원본 후보·자산·실패 검수·과거 전달·피드백을 보존한다. 보관된 revision 이전의 이력 누락이나 빈 페이지를 변경 없음의 증거로 삼지 않는다. 앱에서는 저장된 외부 계획과 관련 상태를 읽고 외부 편집·검수는 MCP로 수행한다. 일반 Video Composer는 단일 영상 제작에 집중한다.
 
 ## 구현 검사와 실제 서비스 확인
+
+아래 서비스 기록은 초기 B-3의 과거 검증이다. 후속 B 감사 보완의 현재 파일 검사·새 조건 분류·요청 해석·지침 영수증은 각 구현 계약으로 읽으며, 이 문서에서 새 실제 서비스 통과나 CI 결과를 선언하지 않는다. 실제 MCP audio 청취와 `audio`·`audiovisual`의 소비 검증은 계속 미완료다. 로컬 WAV 포장·HTTP 전달·플레이어 재생을 외부 AI 청취 PASS로 합산하지 않는다.
 
 로컬 자동 검사와 실제 CPU FFmpeg 합본·저장·재열기 검사는 [미디어 검사](../tests/director-mcp-film-media.test.mjs), [소유자·완료 게이트 검사](../tests/director-mcp-film-owner.test.mjs), [자료 포장 검사](../tests/director-mcp-evidence.test.mjs), [파생 참조 검사](../tests/director-mcp-derived-references.test.mjs), [MCP 계약 검사](../tests/mcp-app-director-film.test.mjs)에 있다. 로컬 모의 클라이언트와 자동 정답 검사는 실제 서비스의 소비를 대신하지 않는다. 2026-10-22 두 서비스의 native-image blind 판독과 ChatGPT의 무성 기술 작품 전달·수정은 별도 실제 시험이다. V1의 96프레임 중 마지막 한 프레임만 제외한 V2 95프레임을 저장·검수·전달했고, 앞 두 배치·V1 전달·그 버전 3.98초 피드백·원본 파일을 보존했다. 이 수정에는 새 영상 생성이 없었다.
 

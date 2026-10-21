@@ -10,6 +10,8 @@ import { directorMcpCapabilities, directorMcpStorySchema, directorMcpCameraSchem
 import { normalizeDirectorStoryDraft } from '../backend/director-story.mjs';
 import { normalizeDirectorPlan } from '../backend/director-plan.mjs';
 import { directorFilmReviewProfile, directorFilmSoundRequired } from '../backend/director-mcp-film-policy.mjs';
+import { directorRequestTrace } from '../backend/director-mcp-requirements.mjs';
+import { createDirectorMcpGuidance } from '../backend/director-mcp-guidance.mjs';
 import { assertUnlinkedPath, ensureDevelopmentDirectory, workspaceRoot } from '../tools/development-paths.mjs';
 
 const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
@@ -62,7 +64,7 @@ test('editorial duration and beat allowance is an explicit external owner option
 });
 
 async function fixture(t, options = {}) {
-  const root = await ensureDevelopmentDirectory(workspaceRoot, 'runs', 'director-mcp-stage-b3-2026-10-22', 'authoring-tests');
+  const root = await ensureDevelopmentDirectory(workspaceRoot, 'runs', 'director-mcp-b-audit-2026-10-22', 'authoring-tests');
   const directory = await mkdtemp(join(root, 'awiw-director-external-'));
   const calls = [], unavailable = kind => () => { calls.push(kind); throw new Error('The external authoring slice must never call local inference or execution.'); };
   let service; const databaseHandles = [];
@@ -76,6 +78,67 @@ async function fixture(t, options = {}) {
     openDatabase() { const handle = new DatabaseSync(join(directory, 'director', 'director.sqlite3')); databaseHandles.push(handle); return handle; },
     async restart() { await service.close(); await open(); } };
 }
+
+test('supplied verbatim request and explicit condition mappings remain linked through plan requirements review criteria and restart', async t => {
+  const f = await fixture(t), initial = { ...blank(), originalRequest: '  종소리가 들려야 한다.\r\n나머지는 자유롭게 만들어 줘. Ω  ',
+    requirements: [{ id: 'bell', kind: 'required', text: 'A bell must be audible.', evidence: { modalities: ['audio'] } }] };
+  const created = await f.authoring.create(initial), id = created.project.id;
+  assert.equal(created.project.authoring.originalRequest, initial.originalRequest);
+  assert.equal(created.project.requestTrace.complete, false); assert.deepEqual(created.project.requestTrace.unmappedRequiredIds, ['bell']);
+  const boundary = initial.originalRequest.indexOf('\r\n');
+  const interpretation = { mappings: [
+    { sourceRequestId: initial.requestId, start: 0, end: boundary, kind: 'required', requirementIds: ['bell'] },
+    { sourceRequestId: initial.requestId, start: boundary, end: initial.originalRequest.length, kind: 'creative', requirementIds: [] },
+  ] };
+  const input = { requestId: randomUUID(), expectedRevision: 1, story: story(), plan: plan(), requestInterpretation: interpretation };
+  const saved = await f.authoring.save(id, input);
+  assert.equal(saved.project.requestTrace.complete, true); assert.equal(saved.project.requestTrace.sources[0].text, initial.originalRequest);
+  assert.equal(saved.project.authoring.planRequestTrace.fingerprint, saved.project.requestTrace.fingerprint);
+  assert.equal(saved.project.requestTrace.originalChatAuthenticityVerifiedByServer, false); assert.equal(saved.project.requestTrace.semanticCompletenessVerifiedByServer, false);
+  await f.restart(); assert.deepEqual(f.authoring.get(id).project, saved.project);
+  assert.deepEqual(f.authoring.request(initial.requestId, { includeInput: true }).authoredInput, initial);
+  assert.deepEqual(f.authoring.request(input.requestId, { includeInput: true }).authoredInput, input);
+  const next = { requestId: randomUUID(), expectedRevision: 2, userInstruction: '종소리는 그대로 두고 방은 밤으로 해줘.', reason: '명시 후속 지시 보존', requirements: initial.requirements };
+  const changed = await f.authoring.requirementsSave(id, next); assert.equal(changed.project.requestTrace.complete, false);
+  assert.equal(changed.project.requestTrace.sources[1].text, next.userInstruction);
+  assert.notEqual(changed.project.requestTrace.fingerprint, saved.project.requestTrace.fingerprint);
+});
+
+test('empty requirement lists are valid free creation and an AI can classify supplied creative text without user confirmation', async t => {
+  const f = await fixture(t), empty = { ...blank(), originalRequest: '', requirements: [] }, first = await f.authoring.create(empty);
+  assert.equal(first.project.requestTrace.complete, true); assert.deepEqual(first.project.requestTrace.unmappedRequiredIds, []);
+  const request = { ...blank(), originalRequest: '자유롭게 짧은 영화를 만들어 줘.', requirements: [] }, created = await f.authoring.create(request);
+  assert.equal(created.project.requestTrace.complete, false, 'A nonempty supplied request is visibly unclassified, not rejected or automatically sent for user confirmation.');
+  const interpreted = await f.authoring.save(created.project.id, { requestId: randomUUID(), expectedRevision: 1,
+    requestInterpretation: { mappings: [{ sourceRequestId: request.requestId, start: 0, end: request.originalRequest.length, kind: 'creative', requirementIds: [] }] } });
+  assert.equal(interpreted.project.requestTrace.complete, true); assert.equal(interpreted.project.revision, 2); assert.deepEqual(f.calls, []);
+  const unresolved = structuredClone(interpreted.project); unresolved.authoring.requirements = [{ id: 'unresolved-condition', kind: 'uncertain', text: 'An unresolved requested condition.' }];
+  assert.equal(directorRequestTrace(unresolved).complete, false); assert.deepEqual(directorRequestTrace(unresolved).uncertainRequirementIds, ['unresolved-condition']);
+});
+
+test('request mapping rejects foreign sources invalid spans and invalid required links while exposing partial omissions', async t => {
+  const f = await fixture(t), request = { ...blank(), originalRequest: '빛과 소리', requirements: [{ id: 'light', kind: 'required', text: 'Visible light.', evidence: { modalities: ['pixels'] } }] }, created = await f.authoring.create(request);
+  const source = { sourceRequestId: request.requestId, start: 0, end: 2, kind: 'required', requirementIds: ['light'] };
+  for (const mapping of [{ ...source, sourceRequestId: randomUUID() }, { ...source, end: 999 }, { ...source, start: 2, end: 2 },
+    { ...source, requirementIds: ['unknown'] }, { ...source, requirementIds: [] }]) {
+    await assert.rejects(f.authoring.save(created.project.id, { requestId: randomUUID(), expectedRevision: 1, requestInterpretation: { mappings: [mapping] } }), error => error.code === 'director_mcp_request_mapping_invalid');
+  }
+  const partial = await f.authoring.save(created.project.id, { requestId: randomUUID(), expectedRevision: 1, requestInterpretation: { mappings: [source] } });
+  assert.equal(partial.project.requestTrace.complete, false); assert.ok(partial.project.requestTrace.uncovered.length);
+  assert.equal(directorRequestTrace(partial.project).complete, false);
+});
+
+test('guidance application and defect repair alternatives are saved with exact authored receipt and retained after restart', async t => {
+  const f = await fixture(t), created = await f.authoring.create({ ...blank(), originalRequest: '' });
+  const guidance = await createDirectorMcpGuidance().read({ topic: 'planning' });
+  const appliedGuidance = guidance.appliedGuidance;
+  const repairDecisions = [{ defectId: 'prop-shape', options: [{ action: 'another-candidate', assessment: 'Existing candidate preserves the prop.' }, { action: 'change-model', assessment: 'No new model is needed for this defect.' }], chosenAction: 'another-candidate', reason: 'Reuse the candidate with intact shape.' }];
+  const input = { requestId: randomUUID(), expectedRevision: 1, appliedGuidance, repairDecisions };
+  const saved = await f.authoring.save(created.project.id, input);
+  assert.deepEqual(saved.project.authoring.appliedGuidance, appliedGuidance); assert.deepEqual(saved.project.authoring.repairDecisions[0].decisions, repairDecisions);
+  await f.restart(); assert.deepEqual(f.authoring.get(created.project.id).project, saved.project);
+  await assert.rejects(f.authoring.save(created.project.id, { ...input, requestId: randomUUID(), expectedRevision: 2, appliedGuidance: { ...appliedGuidance, topics: [{ topic: 'planning', contentDigest: '0'.repeat(64) }] } }), error => error.statusCode === 409);
+});
 
 test('subsequent requirement replacement preserves original instructions history and authored media criteria across restart', async t => {
   const f = await fixture(t, { readSourceImage: async () => sourceImage() }), initial = referenced(), created = await f.authoring.create(initial), id = created.project.id;
