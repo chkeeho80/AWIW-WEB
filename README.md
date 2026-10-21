@@ -38,7 +38,7 @@ Find a reference, revisit a result, or gather a collection of favorites. Assets 
 
 - **Write a prompt worth keeping.** Combine natural language, tags, and creative ingredients. Local AI can help analyze references and suggest alternatives before you send a prompt to the composer.
 - **Explore three new directions.** AI Remix proposes new image prompts based on what you want to keep or change. Choose the subject, setting, style, or mood to carry into your next render.
-- **Give an image movement.** Compare three video concepts with different actions and developments, refine one, and generate. Arrange and trim clips on a timeline for export.
+- **Give an image movement.** Compare three video concepts with different actions and developments, refine one, and generate a single video. Save the result, reuse its settings, and export it. Earlier multi-clip works remain available for viewing, playback and export.
 - **Refine pictures and add sound.** Edit masked areas or generate from Union guides. Make music with style and lyric ideas. Radio drama remains available in the Experimental category.
 - **Discover and bring it home.** Browse Civitai models and curated feeds, review downloads, and prepare image posts or articles as unpublished drafts.
 - **See the work taking shape.** Follow generation progress and available live previews, reuse settings, and check task history and resource usage.

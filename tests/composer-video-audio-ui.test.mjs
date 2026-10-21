@@ -65,7 +65,7 @@ test('audio-only Music and Radio chooser probes on selection, preserves original
   f.root.querySelector('[data-cva-asset=radio-one]').click(); await until(() => f.context.track && !f.helper.busy());
   assert.deepEqual(f.calls.find(call => call.method === 'POST').body, { source: { kind: 'asset', assetId: 'radio-one' } }); assert.equal(f.calls[1].headers['X-AWIW-Request'], '1');
   assert.equal(f.context.track.volumeDb, -12); assert.equal(f.context.track.sourceInfo.filename, 'radio-one.wav'); assert.equal(f.root.querySelector('.cv-audio-picker'), null); assert.equal(f.dom.window.document.activeElement.dataset.cvaAction, 'library');
-  f.root.querySelector('[data-cva-action=remove]').focus(); f.click('remove'); assert.equal(f.context.track, null); assert.equal(f.root.querySelector('[data-cva-field]'), null); assert.equal(f.calls.some(call => call.method === 'DELETE'), false); assert.match(f.root.querySelector('[data-cva-track]').textContent, /Music and dialogue/);
+  f.root.querySelector('[data-cva-action=remove]').focus(); f.click('remove'); assert.equal(f.context.track, null); assert.equal(f.root.querySelector('[data-cva-field]'), null); assert.equal(f.calls.some(call => call.method === 'DELETE'), false); assert.match(f.root.querySelector('[data-cva-track]').textContent, /Add music or dialogue/);
   f.root.querySelector('[data-cva-action=library]').focus(); f.click('library'); await until(() => f.root.querySelector('.cv-audio-picker'));
   f.root.querySelector('.cv-audio-picker').dispatchEvent(new f.dom.window.Event('cancel', { cancelable: true })); assert.equal(f.root.querySelector('.cv-audio-picker'), null); assert.equal(f.dom.window.document.activeElement.dataset.cvaAction, 'library');
 });
@@ -130,9 +130,11 @@ const models = { primary: 'ltx.safetensors', secondary: '', textEncoder: 'text.s
 const defaults = { mode: 'text', negativePrompt: '', width: 640, height: 384, frames: 49, fps: 24, seed: 0, steps: 20, cfg: 3, memoryMode: 'balanced', generateAudio: false, models, loras: [], sourceId: '', lastSourceId: '', output: { format: 'mp4', folder: '', embedWorkflow: true } };
 const recipe = { id: 'ltx23', name: 'LTX', available: true, modes: ['text', 'image'], defaults, models: { primary: [models.primary], secondary: [], textEncoders: [models.textEncoder], projections: [models.projection], vaes: [models.vae] }, limits: { width: { min: 256, max: 1280, step: 32 }, height: { min: 256, max: 1280, step: 32 }, frames: { min: 9, max: 241, step: 8, offset: 1 }, fps: { min: 8, max: 60 }, steps: { min: 2, max: 60 }, cfg: { min: 1, max: 10 } } };
 
-async function composerFixture(t, { audioTrack = null, saved, offline = false, fetchOverride, projectChanges = {}, sceneSettings } = {}) {
+const retainedClip = index => ({ id: 'clip-' + index, name: 'Video ' + index, source: { kind: 'asset', assetId: 'video-' + index }, sourceInfo: { duration: 4, width: 640, height: 384, fps: 24, hasAudio: index === 0, filename: 'clip.mp4', url: '/api/comfy/environments/env/video/project-sources/asset/video-' + index + '/file?revision=v1', revision: 'v1' }, trimStart: 0, trimEnd: null });
+
+async function composerFixture(t, { audioTrack = null, saved, offline = false, fetchOverride, projectChanges = {}, sceneSettings, multiClip = false } = {}) {
   const f = domFixture(t, '<div id="root"></div>'), calls = [], store = new Map(saved ? [['awiw.composer.video.v1', JSON.stringify(saved)]] : []), toasts = [];
-  const project = { id: 'project-one', environmentId: 'env', name: 'Soundtrack project', revision: 1, scenes: [{ id: 'setup-one', name: 'Generation 1', settings: { ...defaults, recipeId: 'ltx23', prompt: 'A tree in the wind.' }, random: true, candidates: [] }], clips: [], timeline: [0, 1].map(index => ({ id: 'clip-' + index, name: 'Video ' + index, source: { kind: 'asset', assetId: 'video-' + index }, sourceInfo: { duration: 4, width: 640, height: 384, fps: 24, hasAudio: index === 0, filename: 'clip.mp4', url: '/api/comfy/environments/env/video/project-sources/asset/video-' + index + '/file?revision=v1', revision: 'v1' }, trimStart: 0, trimEnd: null })), audioTrack, clipNames: [], hiddenJobIds: [], run: null, exports: [] };
+  const project = { id: 'project-one', environmentId: 'env', name: 'Soundtrack project', revision: 1, scenes: [{ id: 'setup-one', name: 'Generation 1', settings: { ...defaults, recipeId: 'ltx23', prompt: 'A tree in the wind.' }, random: true, candidates: [] }], clips: [], timeline: (multiClip ? [0, 1] : [0]).map(retainedClip), audioTrack, clipNames: [], hiddenJobIds: [], run: null, exports: [] };
   Object.assign(project, structuredClone(projectChanges));
   if (sceneSettings) project.scenes[0].settings = structuredClone(sceneSettings);
   const fetcher = async (url, options = {}) => {
@@ -151,11 +153,11 @@ async function composerFixture(t, { audioTrack = null, saved, offline = false, f
   };
   const client = createVideoComposer({ fetcher, pollMs: 100000, storage: { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) }, toast: value => toasts.push(value) }); client.mount(f.root); t.after(() => client.unmount());
   const click = (action, value) => { const button = [...f.root.querySelectorAll(`[data-cv-action="${action}"]`)].find(item => value === undefined || item.dataset.value === value); assert.ok(button, action); button.click(); };
-  await until(() => !f.root.querySelector('[data-cv-action=refresh]').disabled); return { ...f, client, project, store, calls, click, toasts };
+  await until(() => multiClip ? f.root.querySelector('[data-cv-action=new-project]')?.disabled === false : !f.root.querySelector('[data-cv-action=refresh]').disabled); return { ...f, client, project, store, calls, click, toasts };
 }
 
-test('offline composer imports audio, autosaves an opaque reference and exports with a clear WebP warning', async t => {
-  const f = await composerFixture(t, { offline: true }); assert.match(f.root.querySelector('[data-cv-execution-detail]').textContent, /2 clips/); assert.equal(f.root.querySelector('.creation-dock [data-cv-action=launcher]').hidden, false); assert.equal(f.root.querySelector('.creation-dock [data-cv-action=export]').disabled, false);
+test('offline single-video composer imports audio, autosaves an opaque reference and exports with a clear WebP warning', async t => {
+  const f = await composerFixture(t, { offline: true }); assert.equal(f.root.querySelector('.cv-workspace').dataset.videoReadonly, 'false'); assert.equal(f.project.timeline.length, 1); assert.equal(f.root.querySelector('.creation-dock [data-cv-action=launcher]').hidden, false); assert.equal(f.root.querySelector('.creation-dock [data-cv-action=export]').disabled, false);
   await pause(750); assert.equal(f.calls.some(call => call.url.endsWith('/save')), false, 'Opening a saved project alone must not create an unrelated autosave');
   const previousRevision = f.project.revision; f.root.querySelector('[data-cva-action=library]').click(); await until(() => f.root.querySelector('[data-cva-asset=music-one]'));
   f.root.querySelector('[data-cva-asset=music-one]').click(); await until(() => f.project.audioTrack?.source.assetId === 'music-one' && f.root.querySelector('[data-cv-storage]').dataset.state === 'saved');
@@ -165,7 +167,7 @@ test('offline composer imports audio, autosaves an opaque reference and exports 
   format.value = 'mp4'; format.dispatchEvent(new f.dom.window.Event('change', { bubbles: true })); f.click('confirm-export'); await until(() => f.calls.some(call => call.url.endsWith('/export'))); assert.equal(f.calls.find(call => call.url.endsWith('/export')).body.revision, save.body.revision + 1); assert.ok(f.project.audioTrack); assert.deepEqual(f.toasts, []);
 });
 
-test('opening and refreshing a legacy manual work leaves stored settings intact until an author edits', async t => {
+test('opening and refreshing an older single-video manual work leaves stored settings intact until an author edits', async t => {
   let clipSupported = false;
   const settings = { ...defaults, recipeId: 'ltx23', prompt: 'Keep this saved scene.', loras: [{ name: 'legacy-lora.safetensors', strengthModel: .7 }] };
   const f = await composerFixture(t, {
@@ -187,9 +189,8 @@ test('opening and refreshing a legacy manual work leaves stored settings intact 
   clipSupported = true;
   f.click('refresh');
   await until(() => !f.root.querySelector('[data-cv-action=refresh]').disabled);
-  f.click('view-generate');
   await pause(750);
-  assert.equal(f.calls.filter(call => call.url.endsWith('/save')).length, 0, 'Catalog hydration, refresh and a view change are reads');
+  assert.equal(f.calls.filter(call => call.url.endsWith('/save')).length, 0, 'Catalog hydration and refresh are reads');
   assert.deepEqual(f.project.scenes[0].settings, settings);
   assert.equal(f.project.savedAt, '2026-10-01T00:00:00.000Z');
 
@@ -209,25 +210,58 @@ test('soundtrack edits survive quiet refresh and recovery records retain only a 
   const f = await composerFixture(t, { audioTrack: track() }); const field = f.root.querySelector('[data-cva-field=volumeDb]'); field.focus(); field.value = '-18'; field.dispatchEvent(new f.dom.window.Event('input', { bubbles: true }));
   const saved = JSON.parse(f.store.get('awiw.composer.video.v1')), recovery = saved.recovery['env:project-one']; assert.equal(recovery.audioTrack.volumeDb, -18); assert.deepEqual(recovery.audioTrack.sourceInfo, { revision: 'audio-v1' });
   f.click('refresh'); await until(() => !f.root.querySelector('[data-cv-action=refresh]').disabled); assert.equal(f.root.querySelector('[data-cva-field=volumeDb]').value, '-18'); assert.equal(f.root.querySelector('[data-cva-field=volumeDb]'), field);
-  f.client.unmount(); f.client.mount(f.root); await until(() => !f.root.querySelector('[data-cv-action=refresh]').disabled); assert.equal(f.root.querySelector('[data-cva-field=volumeDb]').value, '-18'); assert.match(f.root.querySelector('[data-cva-track]').textContent, /music-one.wav/);
+  f.client.unmount(); f.client.mount(f.root); await until(() => !f.root.querySelector('[data-cv-action=refresh]').disabled); assert.equal(f.root.querySelector('[data-cva-field=volumeDb]').value, '-18'); assert.match(f.root.querySelector('[data-cva-card]').textContent, /music-one.wav/); assert.equal(f.root.querySelector('[data-cva-track]'), null);
 });
 
-test('invalid soundtrack overlap blocks sequence export and upscale, while isolated clip upscale remains usable', async t => {
+test('invalid single-video soundtrack overlap blocks mixed export, while isolated video upscale remains usable', async t => {
   const f = await composerFixture(t, { audioTrack: track({ offset: 12 }) }); f.click('export'); await pause(20); assert.equal(f.root.querySelector('.cv-export-dialog').open, false); assert.equal(f.calls.some(call => call.url.endsWith('/export')), false);
-  f.click('upscale-sequence'); await pause(20); assert.equal(f.root.querySelector('.cv-upscale-dialog'), null);
-  f.click('timeline-clip', 'clip-0'); f.click('upscale-clip'); await until(() => f.root.querySelector('[data-vu-action=submit]') && !f.root.querySelector('[data-vu-action=submit]').disabled); f.root.querySelector('[data-vu-action=submit]').click(); await until(() => f.calls.some(call => call.url.endsWith('/export')));
+  assert.equal(f.root.querySelector('[data-cv-action=upscale-sequence]'), null);
+  f.click('upscale-clip'); await until(() => f.root.querySelector('[data-vu-action=submit]') && !f.root.querySelector('[data-vu-action=submit]').disabled); f.root.querySelector('[data-vu-action=submit]').click(); await until(() => f.calls.some(call => call.url.endsWith('/export')));
   const output = f.calls.find(call => call.url.endsWith('/export')).body; assert.equal(output.target, 'clip'); assert.deepEqual(output.source, { kind: 'asset', assetId: 'video-0' }); assert.equal(output.audioTrack, undefined); assert.equal(f.project.audioTrack.offset, 12);
 });
 
-test('composer synchronizes soundtrack after timeline clip advance and restores ordinary preview sound', async t => {
-  const f = await composerFixture(t, { audioTrack: track({ originalVolumeDb: -12 }) }); f.click('play-sequence'); await until(() => f.root.querySelector('.cv-stage video') && !f.root.querySelector('.cv-stage video').paused);
+test('archived playback synchronizes the retained soundtrack after each saved clip without enabling audio edits or saving', async t => {
+  const f = await composerFixture(t, { audioTrack: track({ originalVolumeDb: -12 }), multiClip: true }), retained = structuredClone(f.project); f.click('archive-play'); await until(() => f.root.querySelector('.cv-stage video') && !f.root.querySelector('.cv-stage video').paused);
   const first = f.root.querySelector('.cv-stage video'), audio = f.root.querySelector('[data-cva-player]'); Object.defineProperty(first, 'duration', { value: 4 }); first.currentTime = 2; first.dispatchEvent(new f.dom.window.Event('timeupdate')); assert.equal(audio.currentTime, 2); assert.ok(first.volume < .3);
-  first.currentTime = 4; first.dispatchEvent(new f.dom.window.Event('timeupdate')); await until(() => f.root.querySelector('.cv-clip.is-selected')?.dataset.clipId === 'clip-1'); const second = f.root.querySelector('.cv-stage video'); second.currentTime = 1; second.dispatchEvent(new f.dom.window.Event('timeupdate')); assert.equal(audio.currentTime, 5); assert.equal(first.volume, 1);
-  f.click('play-sequence'); assert.equal(audio.paused, true); f.click('view-generate'); assert.equal(second.volume, 1);
+  first.currentTime = 4; first.dispatchEvent(new f.dom.window.Event('timeupdate')); await until(() => f.root.querySelector('[data-cv-action=archive-clip][aria-pressed=true]')?.dataset.value === 'clip-1'); const second = f.root.querySelector('.cv-stage video'); second.currentTime = 1; second.dispatchEvent(new f.dom.window.Event('timeupdate')); assert.equal(audio.currentTime, 5); assert.equal(first.volume, 1);
+  f.click('archive-play'); assert.equal(audio.paused, true); assert.equal(f.root.querySelector('[data-cv-single-tools]').hidden, true); assert.ok([...f.root.querySelectorAll('[data-cva-card] button,[data-cva-card] input')].every(control => control.disabled)); assert.equal(f.calls.some(call => call.url.endsWith('/save')), false); assert.deepEqual(f.project, retained);
 });
 
-test('preview sound labels distinguish the project mix from the unchanged clip download', async t => {
-  const f = await composerFixture(t, { audioTrack: track() }); f.click('timeline-clip', 'clip-0'); assert.equal(f.root.querySelector('.cv-result-audio').textContent, 'Video sound + soundtrack'); assert.match(f.root.querySelector('[data-cva-export-note]').textContent, /Clip download keeps its original sound/);
-  f.click('timeline-clip', 'clip-1'); assert.equal(f.root.querySelector('.cv-result-audio').textContent, 'Video sound: silent · Soundtrack added'); f.click('view-generate'); assert.equal(f.root.querySelector('.cv-result-audio').textContent, 'Silent video'); f.click('view-assemble'); assert.equal(f.root.querySelector('.cv-result-audio').textContent, 'Video sound: silent · Soundtrack added');
-  f.root.querySelector('[data-cva-action=remove]').click(); assert.equal(f.root.querySelector('.cv-result-audio').textContent, 'Silent video'); assert.equal(f.root.querySelector('[data-cva-export-note]'), null);
+test('individual archived clip playback honors its saved trim without advancing or changing the retained work', async t => {
+  const timeline = [{...retainedClip(0),trimStart:1,trimEnd:3},{...retainedClip(1),trimStart:.5,trimEnd:2.5}];
+  const f = await composerFixture(t,{multiClip:true,projectChanges:{timeline}}), retained = structuredClone(f.project);
+  f.click('archive-clip','clip-1');
+  const video = f.root.querySelector('.cv-stage video');assert.ok(video);
+  Object.defineProperty(video,'duration',{value:4});video.currentTime=0;
+  await video.play();assert.equal(video.currentTime,.5);
+  video.currentTime=2.5;video.dispatchEvent(new f.dom.window.Event('timeupdate'));
+  assert.equal(video.paused,true);
+  assert.equal(f.root.querySelector('[data-cv-action=archive-clip][aria-pressed=true]').dataset.value,'clip-1');
+  assert.equal(f.calls.some(call=>call.url.endsWith('/save')),false);assert.deepEqual(f.project,retained);
+});
+
+test('repeated-source archived placements retain the selected placement name after export and return refresh', async t => {
+  const original = retainedClip(0), timeline = [
+    {...structuredClone(original),id:'opening',name:'Opening placement',trimStart:.5,trimEnd:2},
+    {...structuredClone(original),id:'ending',name:'Ending placement',trimStart:2,trimEnd:4},
+  ];
+  const f = await composerFixture(t,{multiClip:true,projectChanges:{timeline}});
+  f.click('archive-clip','ending');
+  const assertSelected = () => {
+    assert.equal(f.root.querySelector('[data-cv-action=archive-clip][aria-pressed=true]').dataset.value,'ending');
+    assert.equal(f.root.querySelector('[data-cv-preview-name]').textContent,'Ending placement');
+  };
+  assertSelected();
+  f.click('export');await until(()=>f.root.querySelector('.cv-export-dialog').open);
+  f.click('confirm-export');await until(()=>f.calls.some(call=>call.url.endsWith('/export'))&&!f.root.querySelector('.cv-export-dialog').open);
+  assertSelected();assert.equal(f.calls.find(call=>call.url.endsWith('/export')).body.target,'sequence');
+  f.client.unmount();f.client.mount(f.root);
+  await until(()=>f.root.querySelector('[data-cv-action=new-project]')?.disabled===false);
+  assertSelected();assert.deepEqual(f.project.timeline,timeline);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/save')),false);
+});
+
+test('single-video sound labels distinguish its mixed preview from the unchanged download', async t => {
+  const f = await composerFixture(t, { audioTrack: track() }); assert.equal(f.root.querySelector('.cv-result-audio').textContent, 'Video sound + soundtrack'); assert.match(f.root.querySelector('[data-cva-export-note]').textContent, /Video download keeps its original sound/);
+  f.root.querySelector('[data-cva-action=remove]').click(); assert.equal(f.root.querySelector('.cv-result-audio').textContent, 'Includes audio'); assert.equal(f.root.querySelector('[data-cva-export-note]'), null);
 });

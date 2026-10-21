@@ -20,7 +20,7 @@ async function until(check) {
   assert.fail('Returning Video Composer did not reach the expected state.');
 }
 
-async function fixture(t, { running = false, assemble = false, holdInitialCatalog = false } = {}) {
+async function fixture(t, { running = false, archived = false, holdInitialCatalog = false, secondOutput = false, pollMs = 100000 } = {}) {
   const dom = new JSDOM('<main id="root"></main>', { url: 'http://localhost:4173' });
   const original = {};
   for (const key of ['document', 'window', 'AbortController', 'DOMException', 'FileReader']) {
@@ -34,13 +34,18 @@ async function fixture(t, { running = false, assemble = false, holdInitialCatalo
     ...(running ? {} : { finishedAt: '2026-10-06T00:00:04.000Z' }),
     files: running ? [] : [{ filename: 'boat.mp4', url: '/api/comfy/environments/origin/files/take-1/boat.mp4', mimeType: 'video/mp4', width: 640, height: 384 }],
   };
+  if (secondOutput) job.files.push({ filename:'boat-alternate.mp4',url:'/api/comfy/environments/origin/files/take-1/boat-alternate.mp4',mimeType:'video/mp4',width:384,height:640 });
   let project = {
     id: 'project-1', environmentId: 'origin', name: 'Paper boat work', revision: 3, autoReleaseMemory: true,
     scenes: [{ id: 'scene-1', name: 'Scene 1', settings: draft, random: true, continuation: null, selectedCandidateId: job.promptId, trimStart: 0, trimEnd: null, candidates: [job] }],
     clips: [], timeline: [], clipNames: [], hiddenJobIds: [], audioTrack: null, exports: [],
     run: running ? { id: 'run-1', status: 'running', sceneIds: ['scene-1'], currentSceneId: 'scene-1', executionEnvironmentId: 'origin', executionBinding: binding('origin', 'installation-one') } : null,
   };
-  if (assemble) project.timeline = [{ id: 'clip-1', name: 'Boat sequence clip', source: { kind: 'job', promptId: job.promptId, fileIndex: 0 }, sourceInfo: { ...job.files[0], duration: 4, fps: 24 }, trimStart: 0, trimEnd: null }];
+  if (archived) project.timeline = [
+    { id: 'clip-1', name: 'Boat opening', source: { kind: 'job', promptId: job.promptId, fileIndex: 0 }, sourceInfo: { ...job.files[0], duration: 4, fps: 24, revision: 'first-revision' }, trimStart: .5, trimEnd: 2 },
+    { id: 'clip-2', name: 'Boat ending', source: { kind: 'job', promptId: job.promptId, fileIndex: secondOutput ? 1 : 0 }, sourceInfo: { ...job.files[secondOutput ? 1 : 0], ...(secondOutput ? {url:'/api/comfy/environments/origin/files/take-1/boat-alternate-pinned.mp4?revision=first'} : {}), duration: 4, fps: 24, revision: 'first-revision' }, trimStart: 2, trimEnd: 4 },
+  ];
+  const initialProject = structuredClone(project);
   let environments = [{ id: 'origin', name: 'Original engine', connection: 'connected', defaultForNewWork: true, executionBinding: binding('origin', 'installation-one') }];
   const store = new Map([[storageKey, JSON.stringify({ environmentId: 'origin', generationEnvironmentId: 'origin', executionBinding: binding('origin', 'installation-one'), draft, projectRefs: { origin: { id: project.id, sceneId: 'scene-1' } }, openedProjectIds: { origin: [project.id] } })]]);
   const calls = [], holds = [], gates = [];
@@ -66,7 +71,7 @@ async function fixture(t, { running = false, assemble = false, holdInitialCatalo
     if (url.endsWith('/video/storage')) return json({ models: [], issues: [] });
     throw new Error('Unexpected returning Video Composer request: ' + url);
   };
-  const client = createVideoComposer({ fetcher, storage: { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) }, pollMs: 100000 });
+  const client = createVideoComposer({ fetcher, storage: { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) }, pollMs });
   const root = dom.window.document.querySelector('#root');
   t.after(() => {
     client.unmount(); gates.forEach(gate => gate.resolve()); dom.window.close();
@@ -74,9 +79,11 @@ async function fixture(t, { running = false, assemble = false, holdInitialCatalo
   });
   client.mount(root);
   if (holdInitialCatalog) await until(() => gates.some(gate => gate.call.url.endsWith('/video/catalog')));
-  else await until(() => root.querySelector('[data-cv-field=prompt]')?.value === draft.prompt && root.querySelector('[data-cv-source-role=first] img') && !root.querySelector('[data-cv-action=refresh]').disabled);
+  else await until(() => archived
+    ? root.querySelectorAll('[data-cv-archive-items] [data-cv-action=archive-clip]').length === 2 && root.querySelector('[data-cv-action=new-project]')?.disabled === false
+    : root.querySelector('[data-cv-field=prompt]')?.value === draft.prompt && root.querySelector('[data-cv-source-role=first] img') && !root.querySelector('[data-cv-action=refresh]').disabled);
   return {
-    client, root, dom, calls, store, gates,
+    client, root, dom, calls, store, gates, project: () => project, initialProject,
     hold: match => holds.push({ match }), clearHolds: () => { holds.length = 0; },
     release: gate => gate.resolve(),
     setOverride: value => { override = value; }, setEnvironments: value => { environments = value; },
@@ -108,21 +115,47 @@ test('opening a saved video work restores its project, form, source and result w
   assert.equal(JSON.parse(f.store.get(storageKey)).draft.prompt, prompt);
 });
 
-test('returning to Arrange clips restores the media bin and timeline synchronously before environment revalidation', async t => {
-  const f = await fixture(t, { assemble: true });
-  assert.equal(f.root.querySelector('.cv-workspace').dataset.view, 'assemble');
-  assert.equal(f.root.querySelector('[data-cv-bin] [data-bin-job=take-1]')?.dataset.binJob, 'take-1');
-  assert.equal(f.root.querySelector('[data-cv-timeline] [data-clip-id=clip-1] strong')?.textContent, 'Boat sequence clip');
+test('returning to archived multi-clip work restores its read-only media before environment revalidation without rewriting the work', async t => {
+  const f = await fixture(t, { archived: true });
+  const names = () => [...f.root.querySelectorAll('[data-cv-archive-items] [data-cv-action=archive-clip]')].map(button => button.textContent.trim());
+  assert.equal(f.root.querySelector('.cv-workspace').dataset.view, 'single');
+  assert.equal(f.root.querySelector('.cv-workspace').dataset.videoReadonly, 'true');
+  assert.deepEqual(names(), ['Boat opening', 'Boat ending']);
   f.hold(call => call.url === '/api/comfy/environments');
   f.remount();
-  assert.equal(f.root.querySelector('.cv-workspace').dataset.view, 'assemble');
-  assert.equal(f.root.querySelector('.cv-media-bin').hidden, false);
-  assert.equal(f.root.querySelector('.cv-timeline').hidden, false);
-  assert.equal(f.root.querySelector('[data-cv-bin] [data-bin-job=take-1]')?.dataset.binJob, 'take-1', 'Cached takes must paint without waiting for a live environment response.');
-  assert.equal(f.root.querySelector('[data-cv-timeline] [data-clip-id=clip-1] strong')?.textContent, 'Boat sequence clip', 'The retained timeline must paint with the retained work.');
+  assert.equal(f.root.querySelector('.cv-workspace').dataset.view, 'single');
+  assert.equal(f.root.querySelector('.cv-workspace').dataset.videoReadonly, 'true');
+  assert.equal(f.root.querySelector('[data-cv-archive]').hidden, false);
+  assert.equal(f.root.querySelector('.cv-form').hidden, true);
+  assert.deepEqual(names(), ['Boat opening', 'Boat ending'], 'Saved media order must paint without waiting for a live environment response.');
+  assert.equal(f.root.querySelector('[data-cv-action=archive-play]').hidden, false);
+  assert.equal(f.root.querySelector('[data-cv-action=duplicate-clip]'), null);
+  assert.equal(f.root.querySelector('[data-cv-timeline]'), null);
   assert.equal(f.calls.some(call => call.url.endsWith('/generate')), false);
   f.clearHolds(); f.gates.forEach(gate => f.release(gate));
-  await until(() => !f.root.querySelector('[data-cv-action=refresh]').disabled);
+  await until(() => f.root.querySelector('[data-cv-action=new-project]')?.disabled === false);
+  assert.deepEqual(f.project(), f.initialProject);
+  assert.equal(f.calls.some(call => call.url.endsWith('/save')), false);
+});
+
+test('archived multi-output selection keeps its file index, pinned media and trim when updated job details arrive', async t => {
+  const f = await fixture(t,{archived:true,secondOutput:true,pollMs:25});
+  const pinned = f.project().timeline[1], retained = structuredClone(f.project());
+  f.root.querySelector('[data-cv-action=archive-clip][data-value=clip-2]').click();
+  assert.equal(f.root.querySelector('.cv-stage video').getAttribute('src'),pinned.sourceInfo.url);
+  const latest = structuredClone(f.project().scenes[0].candidates[0]);
+  latest.delivery={status:'complete',downloadFormat:'webm'};
+  latest.files=latest.files.map((file,index)=>({...file,url:'/api/comfy/environments/origin/files/take-1/current-'+index+'.mp4'}));
+  const before = f.calls.filter(call=>call.url.endsWith('/video/jobs/take-1')).length;
+  f.setOverride(call=>call.url.endsWith('/video/jobs') ? Response.json({items:[latest]}) : call.url.endsWith('/video/jobs/take-1') ? Response.json(latest) : undefined);
+  Object.defineProperty(f.dom.window.document,'hidden',{configurable:true,value:false});
+  await until(()=>f.calls.filter(call=>call.url.endsWith('/video/jobs/take-1')).length>before);
+  await pause(30);
+  assert.equal(f.root.querySelector('[data-cv-action=archive-clip][aria-pressed=true]').dataset.value,'clip-2');
+  assert.equal(f.root.querySelector('.cv-stage video').getAttribute('src'),pinned.sourceInfo.url);
+  assert.equal(f.root.querySelector('[data-cv-preview-name]').textContent,'Boat ending');
+  assert.deepEqual(f.project(),retained);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/save')),false);
 });
 
 function assertCachedWork(f, prompt) {
@@ -131,8 +164,10 @@ function assertCachedWork(f, prompt) {
   assert.equal(f.root.querySelector('.cv-stage video')?.getAttribute('src'), '/api/comfy/environments/origin/files/take-1/boat.mp4');
   assert.equal(f.root.querySelector('.composer-work-tab-button[aria-selected=true]')?.textContent.trim(), 'Paper boat work');
   assert.equal(f.root.querySelector('.cv-editing-grid').hidden, false);
-  assert.equal(f.root.querySelector('.cv-media-bin').hidden, true);
-  assert.equal(f.root.querySelector('.cv-timeline').hidden, true);
+  assert.equal(f.root.querySelector('.cv-media-bin'), null);
+  assert.equal(f.root.querySelector('.cv-timeline'), null);
+  assert.equal(f.root.querySelector('.cv-workspace').dataset.view, 'single');
+  assert.equal(f.root.querySelector('.cv-workspace').dataset.videoReadonly, 'false');
   assert.equal(f.root.querySelector('[data-cv-empty-workspace]').hidden, true);
 }
 

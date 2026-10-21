@@ -45,6 +45,40 @@ test('upscale opens a review for the full timeline by default and submits only t
   assert.equal(f.dom.window.document.activeElement, f.opener);
 });
 
+test('single-video upscale explains source-only and saved mixed output while retaining the existing export targets', async t => {
+  const f = fixture(t,{context:context({singleVideo:true})});
+  await until(()=>!f.root.querySelector('[data-vu-action=submit]').disabled);
+  assert.equal(f.root.querySelector('[data-vu-sequence-label]').textContent,'Video with trim and soundtrack');
+  assert.equal(f.root.querySelector('[data-vu-clip-label]').textContent,'Selected video');
+  assert.match(f.root.querySelector('[data-vu-sequence-help]').textContent,/saved video range and soundtrack/);
+  assert.match(f.root.querySelector('[data-vu-clip-help]').textContent,/trim and original audio/);
+  assert.doesNotMatch(f.root.querySelector('.cv-upscale-targets').textContent,/timeline|clips, in order/i);
+  f.click('submit');await until(()=>f.submissions.length===1);
+  assert.deepEqual(f.submissions,[{target:'sequence',upscale:{engine:'seedvr2',model:'seedvr2.safetensors',vae:'seedvr2_vae.safetensors',scale:2},format:'mp4'}]);
+});
+
+test('single-video upscale disables mixed output without a saved video range and keeps source-only export available', async t => {
+  const f = fixture(t,{context:context({singleVideo:true,timeline:[]})});
+  await until(()=>!f.root.querySelector('[data-vu-action=submit]').disabled);
+  assert.equal(f.root.querySelector('[data-vu-target=sequence]').disabled,true);
+  assert.equal(f.root.querySelector('[data-vu-target=clip]').checked,true);
+  assert.match(f.root.querySelector('[data-vu-sequence-help]').textContent,/No saved video range/);
+  f.click('submit');await until(()=>f.submissions.length===1);
+  assert.equal(f.submissions[0].target,'clip');assert.equal(f.submissions[0].source,undefined);
+});
+
+test('single-video target wording follows context updates and Korean labels without changing the shared sequence mode', async t => {
+  setLocale('ko');const f = fixture(t,{context:context({singleVideo:true})});
+  await until(()=>!f.root.querySelector('[data-vu-action=submit]').disabled);
+  assert.equal(f.root.querySelector('[data-vu-sequence-label]').textContent,'자르기·오디오를 적용한 영상');
+  assert.equal(f.root.querySelector('[data-vu-clip-label]').textContent,'선택한 영상');
+  assert.doesNotMatch(f.root.querySelector('.cv-upscale-targets').textContent,/타임라인|클립/);
+  f.dialog.setContext(context());
+  assert.equal(f.root.querySelector('[data-vu-sequence-label]').textContent,'타임라인 전체');
+  assert.equal(f.root.querySelector('[data-vu-clip-label]').textContent,'미리보기 클립');
+  assert.equal(f.submissions.length,0);
+});
+
 test('upscale catalog follows the running engine separately from the project owner and closes a stale review',async t=>{
   const f=fixture(t,{context:context({executionEnvironmentId:'running'})});await until(()=>!f.root.querySelector('[data-vu-action=submit]').disabled);
   assert.equal(f.calls[0].url,'/api/comfy/environments/running/video/upscale/catalog');assert.equal(f.submissions.length,0);

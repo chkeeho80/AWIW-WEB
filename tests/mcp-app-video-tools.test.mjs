@@ -130,11 +130,11 @@ const reference=value=>({environmentId:value.environmentId,projectId:value.id,re
 async function settled(f,id){for(let n=0;n<300;n++){const value=await f.native(id);if(!['running','stopping'].includes(value.run?.status)&&!value.exports.some(item=>item.status==='exporting'))return value;await new Promise(resolve=>setTimeout(resolve,5));}throw Error('Video owner did not settle');}
 
 test('real Video owner saves/reopens native settings across restart, preserves UI edits and rejects stale revision',async t=>{
-  const f=await fixture(t),input={environmentId:'env',name:'한국어 수동 작업',scenes:[scene('one'),scene('two')],saveKind:'manual'};
+  const f=await fixture(t),input={environmentId:'env',name:'한국어 수동 작업',scenes:[scene('one')],saveKind:'manual'};
   const created=await call(f.tools,'project_create',input);assert.equal(created.revision,1);input.scenes[0].settings.prompt='caller mutation';
   const opened=await call(f.tools,'project_get',{environmentId:'env',projectId:created.id});assert.equal(opened.scenes.items[0].settings.prompt,draft.prompt);
   const saved=await call(f.tools,'project_save',{...reference(created),name:'Saved title',saveKind:'manual'});assert.equal(saved.revision,2);
-  assert.deepEqual((await f.native(created.id)).scenes.map(row=>row.settings),[draft,draft],'omitted arrays preserve every current scene');
+  assert.deepEqual((await f.native(created.id)).scenes.map(row=>row.settings),[draft],'omitted arrays preserve the current single scene');
   await assert.rejects(call(f.tools,'project_save',{...reference(created),name:'stale'}),{statusCode:409});assert.equal((await f.native(created.id)).name,'Saved title');
   await f.restart();const reopened=await call(f.tools,'project_get',{environmentId:'env',projectId:created.id});assert.equal(reopened.name,'Saved title');assert.deepEqual(reopened.scenes.items[0].settings,draft);
   const ui=await f.service.save('env',created.id,{revision:reopened.revision,name:'UI edit stays',saveKind:'manual'});
@@ -225,6 +225,27 @@ test('project/scene pages report omitted data and neither expose graphs nor sile
   const tools=toolsFor({async request(){return structuredClone(value);}});
   const page=await call(tools,'project_get',{environmentId:'env',projectId,sceneOffset:12,sceneLimit:4,clipOffset:20,clipLimit:10});assert.equal(page.scenes.total,40);assert.equal(page.scenes.items.length,4);assert.equal(page.scenes.items[0].id,'scene-12');assert.equal(page.clips.total,100);
   const detail=await call(tools,'scene_get',{environmentId:'env',projectId,sceneId:'scene-1',offset:3,limit:2});assert.equal(detail.candidateCount,12);assert.deepEqual(detail.candidates.map(row=>row.promptId),['native-3','native-4']);assert.equal(detail.candidates[0].graph,undefined);assert.equal(detail.candidates[0].files[0].storagePath,undefined);
+});
+
+test('MCP rejects new Arrange authoring and keeps existing multi-clip work readable and exportable without conversion',async t=>{
+  const f=await fixture(t);f.assets.set('video-one',true);f.assets.set('video-two',true);
+  const clips=[{id:'a',source:{kind:'asset',assetId:'video-one'},trimStart:1,trimEnd:3},{id:'b',source:{kind:'asset',assetId:'video-two'},trimStart:0,trimEnd:2}];
+  // The shared owner is still the trusted multi-scene substrate. This record
+  // represents an already saved Arrange work, not a new public authoring path.
+  const legacy=await f.service.create('env',{name:'Existing sequence',scenes:[scene('one'),scene('two')],timeline:clips});
+  const before=await f.native(legacy.id),posts=()=>f.requests.filter(row=>row.method==='POST').length;
+  const opened=await call(f.tools,'project_get',{environmentId:'env',projectId:legacy.id});assert.equal(opened.scenes.total,2);assert.equal(opened.timeline.total,2);
+  const count=posts();
+  for(const [name,args] of [['project_save',{...reference(legacy),name:'Changed'}],['project_duplicate',reference(legacy)],['project_generate',{...reference(legacy),sceneIds:['one']}],['take_remove',{...reference(legacy),sceneId:'one',promptId:'unused'}]]){
+    await assert.rejects(call(f.tools,name,args),{statusCode:409});
+  }
+  assert.equal(posts(),count,'rejected legacy edits never reach the mutation owner');
+  for(const args of [{environmentId:'env',scenes:[scene('one'),scene('two')]},{environmentId:'env',timeline:clips},{environmentId:'env',clips:[{id:'bin',source:{kind:'asset',assetId:'video-one'}}]},{environmentId:'env',scenes:[scene('one',{continuation:{timelineId:'a'}})]}])await assert.rejects(call(f.tools,'project_create',args));
+  assert.equal(posts(),count,'no new Arrange record is submitted');
+  await call(f.tools,'project_export',{...reference(legacy),target:'sequence',format:'mp4'});const exported=await settled(f,legacy.id);
+  assert.deepEqual(exported.scenes,before.scenes);assert.deepEqual(exported.timeline,before.timeline);assert.deepEqual(f.mediaCalls.find(row=>row[0]==='export')[2].clips.map(row=>row.source),before.timeline.map(row=>row.source));
+  const receipt=exported.exports[0];await call(f.tools,'export_save_default',{...reference(exported),exportId:receipt.id});
+  await f.restart();assert.deepEqual((await f.native(legacy.id)).timeline,before.timeline);
 });
 
 test('native motion assistant compiles actual schemas, preserves settings and never exposes raw execution graphs',async t=>{

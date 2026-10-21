@@ -1,5 +1,7 @@
 # Video workbench design prototype
 
+> Historical design record. The current Video Composer focuses on a single video. Arrange Clips editing and its mode switch were removed on 2026-10-21; earlier multi-clip works retain read-only viewing, playback and export. See [the current workflow](video-single-workflow.md).
+
 The first design prototype applies to **Composer → Video → Create video**. It establishes common presentation rules that other composers can adopt after user review. Assets, Composer, Comfy and Civitai remain independently usable; this prototype introduces no mandatory cross-category journey.
 
 ## Presentation rules

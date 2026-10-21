@@ -12,7 +12,7 @@ export function videoExecutionDock({ tr, button }) {
     label:tr('execution'), className:'cv-execution', attributes:'data-cv-execution', titleAttributes:'data-cv-execution-title',
     detailAttributes:'data-cv-execution-detail', markerAttributes:'data-cv-execution-icon',
     elapsedAttributes:'data-cv-elapsed', progressAttributes:'data-cv-progress',
-    actions:`${button('launcher',tr('launcher')).replace('<button ','<button hidden ')}${button('stop-project',tr('stopSequence'))}<button type="button" class="button" data-cv-action="stop" hidden>${tr('stop')}</button><div class="cv-actions" data-cv-sequence-actions hidden><button type="button" class="button" data-cv-action="export" data-project-mutation>${tr('exportSequence')}</button>${button('upscale-sequence',tr('aiUpscale'))}</div><div class="cv-submit"><button type="submit" form="cv-form" class="button primary" aria-describedby="cv-generation-reason" disabled>${tr('generateScene')}</button><small id="cv-generation-reason" class="sr-only" data-cv-generation-reason role="status" hidden></small></div>`
+    actions:`${button('launcher',tr('launcher')).replace('<button ','<button hidden ')}${button('stop-project',tr('stopSequence'))}<button type="button" class="button" data-cv-action="stop" hidden>${tr('stop')}</button><div class="cv-actions" data-cv-video-actions>${button('export',tr('exportVideo'))}</div><div class="cv-submit"><button type="submit" form="cv-form" class="button primary" aria-describedby="cv-generation-reason" disabled>${tr('generateScene')}</button><small id="cv-generation-reason" class="sr-only" data-cv-generation-reason role="status" hidden></small></div>`
   });
 }
 const text = (host, selector, value) => { const node = host.querySelector(selector); if (node && node.textContent !== value) node.textContent = value; };
@@ -25,14 +25,14 @@ export function paintVideoSettingsSummary(host, draft, tr) {
   text(host, '[data-cv-summary=output]', draft.output.format.toUpperCase());
 }
 
-export function paintVideoExecutionDock(host, {execution:view,external=false,draft,tr,canceling=false,reason='',workspaceView='generate',timelineCount=0,timelineSummary=''}) {
+export function paintVideoExecutionDock(host, {execution:view,external=false,draft,tr,canceling=false,reason='',readOnly=false}) {
   const dock=host.querySelector('[data-cv-execution]'); if(!dock)return;
   const title=external ? tr('environmentActivity')+' · '+tr(view.state==='canceling'?'execution_canceling':'stage_'+view.stage) : ['running','queued'].includes(view.state)?tr('stage_'+view.stage):tr('execution_'+view.state);
   const specification=`${draft.width} × ${draft.height} · ${Number((draft.frames/draft.fps).toFixed(2))} ${tr('secondsShort')} · ${draft.fps} fps`;
   const detail=view.active&&view.stage==='preparing-sampling' ? [view.detail,tr('samplingPreparingHelp')].filter(Boolean).join(' · ') : (!view.active&&reason)||view.detail||(view.active?tr('background'):specification);
-  const assembling=workspaceView==='assemble'&&!external&&!view.active&&['ready','blocked','complete','canceled'].includes(view.state);
-  const blockedSetup=workspaceView==='generate'&&!external&&!view.active&&view.state!=='disconnected'&&Boolean(reason);
-  const idle=assembling ? {state:timelineCount?'ready':'blocked',title:tr('arrangeVideo'),detail:[timelineSummary || tr('sceneCount',{count:timelineCount}),tr(timelineCount?'exportHelp':'emptyTimelineHelp')].join(' · '),elapsedMs:null}
+  const archived=readOnly&&!external&&!view.active;
+  const blockedSetup=!readOnly&&!external&&!view.active&&view.state!=='disconnected'&&Boolean(reason);
+  const idle=archived ? {state:'ready',title:tr('legacyReadOnlyTitle'),detail:tr('legacyReadOnlyHelp'),elapsedMs:null}
     : blockedSetup ? {state:'blocked',title:tr('execution_blocked'),detail:reason,elapsedMs:null} : {};
   paintComposerExecution(dock,{...view,title,detail,...idle,progressLabel:tr('progress'),elapsedLabel:tr('elapsed')});
   const stop=dock.querySelector('[data-cv-action=stop]');

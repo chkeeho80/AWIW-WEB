@@ -27,7 +27,7 @@ test('inline LoRA stays in the material stack and disabled form with per-item co
 });
 
 function generationFixture(t,options={}) {
-  const dom=new JSDOM(`<html data-ui="studio" data-studio-page="video"><main class="creation-workbench cv-workspace video-studio"><form class="cv-form">${markup(options)}</form></main></html>`,{url:'http://localhost'}),original={};
+  const dom=new JSDOM(`<html data-ui="studio" data-studio-page="video"><main class="creation-workbench cv-workspace video-studio" data-view="single"><form class="cv-form">${markup(options)}</form></main></html>`,{url:'http://localhost'}),original={};
   for(const key of ['document','AbortController']){original[key]=Object.getOwnPropertyDescriptor(globalThis,key);Object.defineProperty(globalThis,key,{configurable:true,value:dom.window[key]});}
   for(const file of ['composer-video.css','video-ideas.css','composer-video-prompt.css','composer-video-ai.css','composer-video-workbench.css','studio-video.css']) {
     const style=dom.window.document.createElement('style');
@@ -64,15 +64,15 @@ test('the stacked video inspector can grow with its form instead of spilling ove
 
 test('video grid defines its tracks where splitter widths are applied, including collapsed rails',()=>{
   const css=readFileSync(new URL('../src/composer-video-workbench.css',import.meta.url),'utf8');
-  const dom=new JSDOM('<main class="creation-workbench cv-workspace" data-view="generate"><div class="cv-editing-grid"></div></main>');
+  const dom=new JSDOM('<main class="creation-workbench cv-workspace" data-view="single"><div class="cv-editing-grid"></div></main>');
   try {
     const {document}=dom.window,workspace=document.querySelector('main'),grid=document.querySelector('.cv-editing-grid'),style=document.createElement('style');
     // Only the initial layout rules are needed; JSDOM cannot lay out pixel tracks.
     style.textContent=css.slice(0,css.indexOf('.creation-workbench .cv-projects-panel'));
     document.head.append(style);
     const tracks=()=>Object.fromEntries(['projects','input'].map(name=>[name,dom.window.getComputedStyle(grid).getPropertyValue(`--cv-${name}-track`).trim()]));
-    for(const view of ['generate','assemble']) {
-      workspace.dataset.view=view;
+    for(const readOnly of ['false','true']) {
+      workspace.dataset.videoReadonly=readOnly;
       grid.style.setProperty('--cv-projects-width','264px');grid.style.setProperty('--cv-input-width','752px');
       const current=tracks();
       assert.match(current.projects,/var\(--cv-projects-width\b/);assert.match(current.input,/var\(--cv-input-width\b/);
@@ -86,6 +86,28 @@ test('video grid defines its tracks where splitter widths are applied, including
       assert.deepEqual(tracks(),current);
     }
   } finally { dom.window.close(); }
+});
+
+test('single-video orientation remains usable while archived work hides editable inputs and result tools',()=>{
+  const dom=new JSDOM('<html data-ui="studio" data-studio-page="video"><main class="creation-workbench cv-workspace video-studio" data-view="single" data-video-readonly="false"><div class="cv-editing-grid"><aside class="cv-inspector"><div class="cv-orientation"><button class="button" aria-pressed="true">Landscape</button><button class="button">Portrait</button></div></aside><div class="cv-input-divider"></div><section class="cv-results"><section data-cv-single-tools><div class="cv-trim"></div></section><section data-cv-archive><ol data-cv-archive-items><li><button aria-pressed="true"><strong>Saved source</strong><small>2 seconds</small></button></li></ol></section></section></div></main></html>');
+  try {
+    const {document}=dom.window;
+    for(const file of ['composer-video.css','composer-video-workbench.css','studio-video.css']) {
+      const style=document.createElement('style');
+      // Use concrete theme colors because JSDOM does not resolve var() colors.
+      style.textContent=readFileSync(new URL('../src/'+file,import.meta.url),'utf8').replace(/^@import[^;]+;/gm,'').replace(/@container[^\{]+\{[^\{]*\{[^}]*\}\s*\}/g,'').replaceAll('var(--line)','#64748b').replaceAll('var(--studio-selection-fill)','#176b5b');
+      document.head.append(style);
+    }
+    const style=selector=>dom.window.getComputedStyle(document.querySelector(selector)),workspace=document.querySelector('main');
+    assert.equal(style('.cv-orientation').display,'flex');assert.equal(style('.cv-orientation > button').whiteSpace,'nowrap');
+    assert.equal(style('[data-cv-single-tools]').display,'grid');assert.notEqual(style('.cv-inspector').display,'none');
+    assert.equal(style('[data-cv-archive-items]').overflow,'auto');
+    workspace.dataset.videoReadonly='true';
+    assert.equal(style('.cv-inspector').display,'none');assert.equal(style('.cv-input-divider').display,'none');assert.equal(style('[data-cv-single-tools]').display,'none');
+    assert.equal(style('.cv-editing-grid').gridTemplateColumns,'minmax(0,1fr)');assert.equal(style('.cv-editing-grid').maxWidth,'1100px');
+    assert.equal(style('[data-cv-archive-items] > li > button').textAlign,'left');
+    assert.equal(style('[data-cv-archive-items] > li > button').backgroundColor,'rgb(23, 107, 91)');
+  } finally {dom.window.close();}
 });
 
 test('scene assistance has one disclosure and one full-width planning surface below the prompt',async t=>{

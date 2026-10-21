@@ -24,7 +24,8 @@ export default [{
     'src/composer-video-project-state.js',
     'src/composer-video-audio-record.js',
     'src/composer-video-settings.js',
-    'src/composer-video-timeline.js',
+    'src/composer-video-single.js',
+    'src/composer-video-archive.js',
     'src/composer-video-shell.js',
   ],
   languageOptions: {

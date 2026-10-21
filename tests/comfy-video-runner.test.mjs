@@ -162,16 +162,30 @@ test('H3 raw prompts, wrappers, graphs, saved workflows and reruns are gated bef
   assert.equal(f.requests.length, requestCount); assert.equal(f.posted.length, 2); assert.equal(await readFile(statePath, 'utf8'), persisted);
 });
 
-test('installed project admission rejects a mixed H3 batch before project mutations or preceding LTX submission', async t => {
+test('public Video project creation rejects a mixed H3 batch before saving any project or contacting native Comfy', async t => {
   const f = await fixture(t), scenes = [
     { id: 'ltx', settings: videoFixtureSettings() },
     { id: 'h3', settings: h3FixtureSettings({ mode: 'text', generateAudio: false }) },
   ];
-  const created = (await f.call('/video/projects', { scenes })).data, requestCount = f.requests.length;
-  const before = (await f.call('/video/projects/' + created.id)).data;
-  await assert.rejects(f.call(`/video/projects/${created.id}/generate`, { revision: created.revision, sceneIds: ['ltx', 'h3'] }), { statusCode: 409, code: 'model_notice_required' });
+  const before = await f.service.videos.projects.list('environment'), requestCount = f.requests.length;
+  await assert.rejects(f.call('/video/projects', { scenes }), { statusCode: 409, code: 'video_arrange_retired' });
+  assert.deepEqual(await f.service.videos.projects.list('environment'), before);
   assert.equal(f.requests.length, requestCount); assert.equal(f.posted.length, 0);
-  assert.deepEqual((await f.call('/video/projects/' + created.id)).data, before);
+});
+
+test('installed trusted shared project admission rejects a mixed H3 batch before project mutations or preceding LTX submission', async t => {
+  const f = await fixture(t), scenes = [
+    { id: 'ltx', settings: videoFixtureSettings() },
+    { id: 'h3', settings: h3FixtureSettings({ mode: 'text', generateAudio: false }) },
+  ];
+  // Music Video and Director retain the trusted multi-scene project owner.
+  // Public Video Composer no longer admits this authoring shape.
+  const owner = f.service.videos.projects, created = await owner.create('environment', { scenes }), requestCount = f.requests.length;
+  const before = await owner.get('environment', created.id);
+  await assert.rejects(f.call(`/video/projects/${created.id}/generate`, { revision: created.revision, sceneIds: ['ltx', 'h3'] }), { statusCode: 409, code: 'video_arrange_retired' });
+  await assert.rejects(owner.generate('environment', created.id, { revision: created.revision, sceneIds: ['ltx', 'h3'] }), { statusCode: 409, code: 'model_notice_required' });
+  assert.equal(f.requests.length, requestCount); assert.equal(f.posted.length, 0);
+  assert.deepEqual(await owner.get('environment', created.id), before);
 });
 
 test('Video and Image jobs remain isolated while sharing owned progress and history', async t => {

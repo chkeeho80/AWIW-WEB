@@ -19,13 +19,16 @@
 | 화면과 실행 생명주기 | [composer-video.js](../src/composer-video.js) | 저장 요청 순서·revision 충돌·epoch·재생 취소·API 소유 환경 |
 | 저장할 데이터·변경 비교·복구 병합 | [composer-video-project-state.js](../src/composer-video-project-state.js) | 편집 내용 보존, 미디어 revision 고정, 화면 URL·경로 제외 |
 | 기본 설정·복원·프레임·레시피 전환 | [composer-video-settings.js](../src/composer-video-settings.js) | 과거 저장 설정과 명시적으로 선택한 모델·디코더 유지 |
-| 타임라인 표시와 동기 편집 | [composer-video-timeline.js](../src/composer-video-timeline.js) | 클립 선택·순서·trim과 명시적으로 전달한 상태·저장 콜백 |
-| 화면 틀 | [composer-video-shell.js](../src/composer-video-shell.js) | 기존 DOM·버튼·dialog와 접근성 이름 유지 |
+| 단일 결과의 구간·미디어 선택 | [composer-video-single.js](../src/composer-video-single.js) | 한 영상의 trim·오디오·내보내기 참조와 기존 원본 revision 유지 |
+| 과거 여러 클립 작업의 읽기 전용 표시 | [composer-video-archive.js](../src/composer-video-archive.js) | 원래 장면·순서·자르기·오디오를 편집·자동 변환하지 않고 열람·재생·내보내기 |
+| 화면 틀 | [composer-video-shell.js](../src/composer-video-shell.js) | 단일 생성 화면·결과 도구와 과거 작업 열람 영역, dialog·접근성 이름 |
 | 오디오 참조의 저장 데이터 | [composer-video-audio-record.js](../src/composer-video-audio-record.js) | 자산·업로드 참조, trim·fade·음량과 source revision |
 
 [기존 오디오 모듈](../src/composer-video-audio.js)은 오디오 저장 함수의 기존 export를 계속 제공합니다. `restoreVideoDraft`와 `videoFrameCount`의 기존 영상 컴포저 export도 유지합니다. 새 데이터 모듈을 사용한다는 이유로 저장 파일·브라우저 키·API 경로를 바꾸지 않습니다.
 
-저장 타이머·서버 갱신과 로컬 편집 병합·재생 요청의 취소는 중앙 생명주기에서 관리합니다. 타임라인 모듈에 별도 비동기 작업 소유권을 만들거나, 단순히 저장 작업을 열었다는 이유로 정규화된 설정을 자동 재저장하지 않습니다.
+저장 타이머·서버 갱신과 로컬 편집 병합·재생 요청의 취소는 중앙 생명주기에서 관리합니다. 보조 모듈에 별도 비동기 작업 소유권을 만들거나, 단순히 저장 작업을 열었다는 이유로 정규화된 설정을 자동 재저장하지 않습니다.
+
+영상 컴포저의 Arrange Clips 모드·조립 편집은 제거했습니다. 현재 화면의 `data-view="single"`은 단일 제작의 고정 배치를 표시하며, 과거 여러 클립 작업은 같은 페이지의 읽기 전용 열람 영역을 사용합니다. 기존 `timeline` 저장 필드는 한 영상의 구간·오디오·내보내기 참조와 이전 작업의 원래 구성을 보관하는 내부 호환 데이터입니다. 필드 이름 때문에 여러 장면을 사용하는 서버 기반을 삭제하거나 기존 작업을 한 클립으로 잘라 저장하지 않습니다. [현재 제작 범위와 기존 작업 열기](video-single-workflow.md)를 참고하세요.
 
 ## 자산 CSS
 
@@ -37,8 +40,8 @@
 
 `npm run check:quality`는 기존 백엔드 검사에 새 프런트엔드 검사를 더합니다.
 
-- 최소 린트: 지연 로더와 영상 분리 모듈 5개, 기존 백엔드 모듈 5개.
+- 최소 린트: 지연 로더·영상의 책임별 분리 모듈과 지정된 기존 백엔드 모듈.
 - 엄격한 타입 검사: 기존 백엔드 데이터 모듈 2개, 프런트엔드의 지연 로더·영상 저장 상태·오디오 저장 데이터 3개.
-- 영상 설정·타임라인·화면 틀과 기존 화면 전체가 모두 엄격한 타입 검사를 받는 것은 아닙니다. 검사 대상은 [백엔드 설정](../jsconfig.quality.json), [프런트엔드 설정](../jsconfig.frontend-quality.json), [린트 설정](../eslint.config.mjs)에 명시합니다.
+- 영상 설정·미디어 도구·화면 틀과 기존 화면 전체가 모두 엄격한 타입 검사를 받는 것은 아닙니다. 검사 대상은 [백엔드 설정](../jsconfig.quality.json), [프런트엔드 설정](../jsconfig.frontend-quality.json), [린트 설정](../eslint.config.mjs)에 명시합니다.
 
 기존 UI·저장·재생 검사와 실제 브라우저 확인을 함께 사용합니다. 자동 검사가 창작물 품질을 보장하거나 생성 모델의 실제 실행을 대신하지는 않습니다. 실행 결과와 한계는 [검증 안내](verification.md), 과거 기록은 [문서 보관함](archive/README.md)을 참고하세요.

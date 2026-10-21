@@ -1,5 +1,7 @@
 # Video Composer: clips and timeline
 
+> Historical implementation record. Arrange Clips was removed from Video Composer on 2026-10-21. New work focuses on a single video; earlier multi-clip works retain read-only viewing, playback and export. The editing instructions below describe the earlier implementation. See [the current workflow](video-single-workflow.md).
+
 The Video workspace now organizes generation around a saved project. Its media bin, preview, scene inspector and timeline share the existing Wan 2.2 and LTX 2.3 generation service. A new project starts with an empty timeline and one generation draft. The previous browser draft becomes that scene when no saved project exists.
 
 ## Working with clips

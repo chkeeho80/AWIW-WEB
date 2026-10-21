@@ -28,7 +28,7 @@ async function fixture(t, { saved, offline = false, catalog = {}, fetchOverride,
     if (url.endsWith('/catalog')) return offline ? json({ error: { message: 'ComfyUI is offline' } }, 409) : json({ recipes: [recipe], options: { memoryModes: [{ id: 'balanced' }, { id: 'conservative' }] }, recommendation: { memoryMode: 'balanced', gpuName: 'Test GPU', vramBytes: 24 * 1024 ** 3, ramBytes: 64 * 1024 ** 3, message: 'Begin with a short clip.' }, ...catalog });
     if(url==='/api/comfy/video/projects')return json({items:projects.filter(item=>!item.deletedAt).map(item=>({...item,environmentRegistered:true}))});
     if(/\/projects(?:\?[^#]*)?$/.test(url)){
-      const env=decodeURIComponent(url.match(/\/environments\/([^/]+)/)[1]);if(!options.body)return json({items:projects.filter(item=>item.environmentId===env&&(url.includes('includeDeleted=true')||!item.deletedAt))});const body=JSON.parse(options.body),project={id:'project-'+(projects.length+1),environmentId:env,name:body.name||'Video project '+(projects.length+1),autoReleaseMemory:body.autoReleaseMemory!==false,revision:1,saveKind:body.saveKind||'auto',savedAt:new Date().toISOString(),deletedAt:null,scenes:[{id:'scene-first-'+(projects.length+1),name:'Scene 1',settings:body.draft,random:body.random!==false,continuation:null,selectedCandidateId:'',trimStart:0,trimEnd:null,candidates:[]}],clips:[],timeline:[],clipNames:[],hiddenJobIds:[],run:null,exports:[]};projects.push(project);return json(project,201);
+      const env=decodeURIComponent(url.match(/\/environments\/([^/]+)/)[1]);if(!options.body)return json({items:projects.filter(item=>item.environmentId===env&&(url.includes('includeDeleted=true')||!item.deletedAt))});const body=JSON.parse(options.body),project={id:'project-'+(projects.length+1),environmentId:env,name:body.name||'Video project '+(projects.length+1),autoReleaseMemory:body.autoReleaseMemory!==false,revision:1,saveKind:body.saveKind||'auto',savedAt:new Date().toISOString(),deletedAt:null,scenes:[{id:'scene-first-'+(projects.length+1),name:'Scene 1',settings:body.draft,random:body.random!==false,continuation:null,selectedCandidateId:'',trimStart:0,trimEnd:null,candidates:[]}],clips:[],timeline:(body.timeline||[]).map(item=>({...item,sourceInfo:sourceInfo(item.source)})),clipNames:[],hiddenJobIds:[],run:null,exports:[]};projects.push(project);return json(project,201);
     }
     const projectMatch=/\/projects\/(project-\d+)(?:\/(save|delete|restore|generate|stop|export|takes\/remove))?$/.exec(url);
     if(projectMatch){const project=projects.find(item=>item.id===projectMatch[1]);assert.ok(project);const body=options.body?JSON.parse(options.body):{};
@@ -59,7 +59,7 @@ async function fixture(t, { saved, offline = false, catalog = {}, fetchOverride,
   const root = dom.window.document.querySelector('#root'); if(initialImage)client.openImage(initialImage);beforeMount?.({dom,root,client});client.mount(root);
   t.after(() => { client.unmount(); dom.window.close(); for (const key of Object.keys(original)) { if (original[key]) Object.defineProperty(globalThis, key, original[key]); else delete globalThis[key]; } });
   const input = (key, value) => { const field = root.querySelector(`[data-cv-field="${key}"]`); assert.ok(field, key); if (field.type === 'checkbox') field.checked = value; else field.value = value; field.dispatchEvent(new dom.window.Event(field.tagName === 'SELECT' || field.type === 'checkbox' ? 'change' : 'input', { bubbles: true })); };
-  const click = (action, value) => { if(action==='scene'){const field=root.querySelector('[data-cv-generation]');field.value=value;field.dispatchEvent(new dom.window.Event('change',{bubbles:true}));return;}const control = [...root.querySelectorAll(`[data-cv-action="${action}"]`)].find(item => value === undefined || item.dataset.value === value); assert.ok(control, action); control.click(); };
+  const click = (action, value) => { const control = [...root.querySelectorAll(`[data-cv-action="${action}"]`)].find(item => value === undefined || item.dataset.value === value); assert.ok(control, action); control.click(); };
   await until(() => waitForNotice?root.querySelector('.cv-model-notice[open]'):root.querySelector('[data-cv-action=refresh]')&&!root.querySelector('[data-cv-action=refresh]').disabled&&(allowBlocked||!root.querySelector('[data-cv-license-blocked]:not([hidden])')||root.querySelector('.cv-model-notice[open]')));
   if(!empty&&!waitForNotice&&root.querySelector('[data-cv-empty-workspace]:not([hidden])')&&root.querySelector('[data-cv-action=choose-video-model]')){root.querySelector('[data-cv-action=choose-video-model]').click();await until(()=>root.querySelector('[data-cv-field=recipeId]')&&!root.querySelector('[data-cv-action=refresh]').disabled);}
   return { client, root, dom, calls, store, navigation, workflows,toasts,feedback, input, click, jobs: () => jobs,project:()=>projects[0],projects:()=>projects,setJobs: value => { jobs = value; }, setEnvironments: value => { environments = value; },setMediaRevision:value=>{mediaRevision=value;} };
@@ -350,7 +350,7 @@ test('restored unconfirmed H3 closes the entire work, preserves saved settings a
   const draft=restoreVideoDraft({...h3Recipe.defaults,recipeId:'minimax-h3',prompt:'Saved H3 movement'}),project=storedProject(draft);
   const take={promptId:'h3-take',name:'Saved H3 take',status:'complete',settings:draft,files:[{filename:'h3.mp4',url:'/api/comfy/environments/env/output?promptId=h3-take&index=0',duration:5}]};project.scenes[0].candidates=[take];project.scenes[0].selectedCandidateId=take.promptId;project.timeline=[{id:'clip-h3',name:'H3 clip',source:{kind:'job',promptId:take.promptId,fileIndex:0},trimStart:0,trimEnd:5}];
   const original=structuredClone(project),f=await fixture(t,{catalog:{recipes:[recipe,h3Recipe]},initialProjects:[project],saved:{...projectStorage(project),modelNotices:{'minimax-h3':noticeReceipt(true)},h3NoticeAcknowledged:true},pollMs:80,fetchOverride:async url=>url===noticePath?Response.json(noticeReceipt()):null});
-  assert.equal(f.root.querySelector('[data-cv-field=prompt]'),null);assert.equal(f.root.querySelector('[data-cv-ai-assistant]'),null);assert.equal(f.root.querySelector('[data-cv-result]').children.length,0);assert.equal(f.root.querySelector('[data-cv-timeline]').children.length,0);assert.equal(f.root.querySelector('.cv-editing-grid').hidden,true);assert.equal(f.root.querySelector('[data-composer-execution]').hidden,true);
+  assert.equal(f.root.querySelector('[data-cv-field=prompt]'),null);assert.equal(f.root.querySelector('[data-cv-ai-assistant]'),null);assert.equal(f.root.querySelector('[data-cv-result]').children.length,0);assert.equal(f.root.querySelector('[data-cv-timeline]'),null);assert.equal(f.root.querySelector('.cv-editing-grid').hidden,true);assert.equal(f.root.querySelector('[data-composer-execution]').hidden,true);
   noticeButton(f,'cancel').click();const requests=f.calls.filter(call=>call.url===noticePath).length;await pause(180);f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);await pause(800);
   assert.equal(f.root.querySelector('.cv-model-notice').open,false);assert.equal(f.calls.filter(call=>call.url===noticePath).length,requests);assert.equal(f.calls.some(call=>call.url.endsWith('/save')),false);assert.deepEqual(f.project(),original);
   assert.equal(f.root.querySelector('[data-cv-license-blocked]').hidden,false);assert.ok(f.root.querySelector('.composer-work-tab-button'));assert.equal(f.root.querySelector('[data-cv-action=other-model-work]').disabled,false);
@@ -380,7 +380,7 @@ test('a changed installation notice version closes an approved H3 work again and
 
 test('H3 reuse is gated before replacing an authored LTX draft',async t=>{
   const f=await fixture(t,{catalog:{recipes:[recipe,h3Recipe]},fetchOverride:async url=>url===noticePath?Response.json(noticeReceipt()):null});
-  const take={...timelineJob('reuse-h3'),settings:{...h3Recipe.defaults,recipeId:'minimax-h3',prompt:'Old H3 prompt'}};f.setJobs([take]);f.click('refresh');await until(()=>f.root.querySelector('[data-bin-job=reuse-h3]'));f.click('select-job',take.promptId);await until(()=>f.root.querySelector('[data-cv-action=reuse]'));f.input('prompt','My LTX authored prompt');const before=draftOf(f);
+  const take={...timelineJob('reuse-h3'),settings:{...h3Recipe.defaults,recipeId:'minimax-h3',prompt:'Old H3 prompt'}};f.setJobs([take]);f.click('refresh');await until(()=>f.root.querySelector('[data-cv-candidate-key="job:reuse-h3:0"]'));f.click('select-job',take.promptId);await until(()=>f.root.querySelector('[data-cv-action=reuse]'));f.input('prompt','My LTX authored prompt');const before=draftOf(f);
   f.click('reuse');await until(()=>noticeButton(f,'confirm'));assert.deepEqual(draftOf(f),before);noticeButton(f,'cancel').click();await pause(30);assert.deepEqual(draftOf(f),before);
 });
 
@@ -391,19 +391,11 @@ test('H3 gallery handoff cancellation preserves the old project without creating
   assert.equal(f.projects().length,1);assert.equal(f.calls.filter(call=>call.url.endsWith('/projects')&&call.body).length,created);assert.deepEqual(f.project(),before);
 });
 
-test('batch admission checks H3 scenes even when the active scene uses LTX and cancel sends no generation request',async t=>{
+test('saved mixed-model multi-scene work stays read-only without admitting a batch or new H3 license flow',async t=>{
   const project=storedProject(restoreVideoDraft({...recipe.defaults,recipeId:'ltx23',prompt:'LTX first shot'}));project.scenes.push({...structuredClone(project.scenes[0]),id:'scene-h3',name:'H3 second shot',settings:restoreVideoDraft({...h3Recipe.defaults,recipeId:'minimax-h3',prompt:'H3 second shot'})});
   const f=await fixture(t,{catalog:{recipes:[recipe,h3Recipe]},initialProjects:[project],saved:projectStorage(project),fetchOverride:async url=>url===noticePath?Response.json(noticeReceipt()):null});
-  assert.equal(draftOf(f).recipeId,'ltx23');f.click('generate-pending');await until(()=>noticeButton(f,'confirm'));noticeButton(f,'cancel').click();await pause(30);
-  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);assert.equal(draftOf(f).recipeId,'ltx23');assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,'LTX first shot');
-});
-
-test('a notice network failure after a batch scene change releases admission without replacing the newer scene',async t=>{
-  let reject;const project=storedProject(restoreVideoDraft({...recipe.defaults,recipeId:'ltx23',prompt:'First LTX shot'}));
-  project.scenes.push({...structuredClone(project.scenes[0]),id:'scene-newer',name:'Newer LTX scene',settings:restoreVideoDraft({...recipe.defaults,recipeId:'ltx23',prompt:'Newer LTX shot'})},{...structuredClone(project.scenes[0]),id:'scene-h3',name:'H3 scene',settings:restoreVideoDraft({...h3Recipe.defaults,recipeId:'minimax-h3',prompt:'H3 shot'})});
-  const f=await fixture(t,{catalog:{recipes:[recipe,h3Recipe]},initialProjects:[project],saved:projectStorage(project),fetchOverride:async url=>url===noticePath?new Promise((resolve,fail)=>{reject=fail;}):null});
-  f.click('generate-pending');await until(()=>reject);f.click('scene','scene-newer');await until(()=>f.root.querySelector('[data-cv-field=prompt]')?.value==='Newer LTX shot');reject(new Error('Connection failed'));
-  await until(()=>!f.root.querySelector('.cv-fields').disabled);assert.equal(draftOf(f).prompt,'Newer LTX shot');assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);assert.equal(f.root.querySelector('.cv-model-notice[open]'),null);
+  const before=structuredClone(f.project());assert.equal(f.root.querySelector('.cv-workspace').dataset.videoReadonly,'true');assert.equal(f.root.querySelector('[data-cv-action=generate-pending]'),null);assert.equal(f.root.querySelector('[data-cv-field=prompt]'),null);await pause(700);
+  assert.equal(f.calls.some(call=>call.url.endsWith('/generate')||call.url.endsWith('/save')||call.url===noticePath),false);assert.deepEqual(f.project(),before);
 });
 
 test('a stale H3 model receipt after changing works cannot replace the new work or leave its fields locked',async t=>{
@@ -492,7 +484,7 @@ test('H3 preserves requested duration on its frame grid while keeping execution 
   assert.ok(!f.root.querySelector('.cv-audio-description').textContent.includes('LTX'));
 });
 
-test('H3 first and optional ending uploads stay distinct through saving, duplicate setup and mocked generation',async t=>{
+test('H3 first and optional ending uploads stay distinct through saving, remount and mocked generation',async t=>{
   const f=await fixture(t,{catalog:{recipes:[h3Recipe]},fetchOverride:async(url,options)=>url.endsWith('/sources')?Response.json(imageSource(JSON.parse(options.body).name?.startsWith('ending')?'end-image':'first-image')):null});
   f.input('mode','image');f.input('prompt','The flower opens into the final frame.');
   const upload=async(role,name)=>{const field=f.root.querySelector(`[data-cv-upload="${role}"]`);Object.defineProperty(field,'files',{value:[new f.dom.window.File(['image'],name,{type:'image/png'})]});field.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));await until(()=>f.root.querySelector(`[data-cv-action="remove-${role==='last'?'last-':''}image"]`)&&!f.root.querySelector('[data-cv-action=choose-image]').disabled);};
@@ -502,8 +494,8 @@ test('H3 first and optional ending uploads stay distinct through saving, duplica
   assert.equal(f.root.querySelectorAll('img[data-cv-source-key]').length,2);
   assert.ok(!f.store.get('awiw.composer.video.v1').includes('base64'));
   await settleSaved(f);assert.equal(f.project().scenes[0].settings.lastSourceId,'end-image');
-  f.click('duplicate-scene');await settleSaved(f);
-  assert.equal(f.project().scenes[1].settings.sourceId,'first-image');assert.equal(f.project().scenes[1].settings.lastSourceId,'end-image');
+  f.client.unmount();f.client.mount(f.root);await until(()=>f.root.querySelectorAll('img[data-cv-source-key]').length===2&&!f.root.querySelector('[data-cv-action=refresh]').disabled);
+  assert.equal(f.project().scenes[0].settings.sourceId,'first-image');assert.equal(f.project().scenes[0].settings.lastSourceId,'end-image');
   f.root.querySelector('button[type=submit]').click();await until(()=>f.jobs().length===1);
   assert.equal(f.jobs()[0].settings.recipeId,'minimax-h3');assert.equal(f.jobs()[0].settings.lastSourceId,'end-image');assert.equal(f.jobs()[0].settings.sourceId,'first-image');
 });
@@ -520,17 +512,18 @@ test('H3 ending frame uses the asset picker role and clearing mode or recipe rem
   f.input('recipeId','ltx23');assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).draft.lastSourceId,'');assert.equal(f.root.querySelector('[data-cv-action=choose-last-image]'),null);
 });
 
-test('H3 rehydrates both saved images and a delayed ending import cannot overwrite another setup',async t=>{
+test('H3 rehydrates both saved images and a delayed ending import cannot overwrite another work',async t=>{
   let release;
   const f=await fixture(t,{catalog:{recipes:[h3Recipe]},saved:{environmentId:'env',draft:{...h3Recipe.defaults,recipeId:'minimax-h3',mode:'image',sourceId:'first-image',lastSourceId:'end-image',prompt:'First movement.'}},fetchOverride:async(url,options)=>{
     if(url.startsWith('/api/gallery/images?'))return Response.json({items:[startingImageAsset('late-ending')],total:1});
     if(url.endsWith('/sources')){const body=JSON.parse(options.body);if(body.assetId)return await new Promise(resolve=>{release=()=>resolve(Response.json(imageSource('late-image')));});return Response.json(imageSource(body.sourceId));}return null;
   }});
   assert.equal(f.root.querySelector('[data-cv-source-role=first] img').getAttribute('src'),imageSource('first-image').url);assert.equal(f.root.querySelector('[data-cv-source-role=last] img').getAttribute('src'),imageSource('end-image').url);
-  enableDialogs(f);f.click('duplicate-scene');await settleSaved(f);const [first,second]=f.project().scenes.map(row=>row.id);f.click('choose-last-image-asset');await until(()=>f.root.querySelector('[data-ies-choose=late-ending]'));f.root.querySelector('[data-ies-choose=late-ending]').click();await until(()=>release);
-  f.click('scene',first);release();await until(()=>f.root.querySelector('[data-cv-source-role=last] img[data-cv-source-key]')&&!f.root.querySelector('[data-cv-action=choose-last-image]').disabled);
-  assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).draft.lastSourceId,'end-image');assert.equal(f.project().scenes.find(row=>row.id===second).settings.lastSourceId,'end-image');
-  assert.equal(f.root.querySelector('[data-cv-source-role=last] img').getAttribute('src'),imageSource('end-image').url);
+  enableDialogs(f);await settleSaved(f);f.click('new-project');await until(()=>f.projects().length===2&&f.root.querySelector('[data-cv-field=prompt]')?.value==='');await chooseSavedVideo(f,'project-1');
+  f.click('choose-last-image-asset');await until(()=>f.root.querySelector('[data-ies-choose=late-ending]'));f.root.querySelector('[data-ies-choose=late-ending]').click();await until(()=>release);
+  await chooseSavedVideo(f,'project-2');release();await pause(30);
+  assert.equal(draftOf(f).lastSourceId,'');assert.equal(f.project().scenes[0].settings.lastSourceId,'end-image');assert.equal(f.project().scenes[0].settings.sourceId,'first-image');
+  assert.equal(f.root.querySelector('[data-cv-source-role=last] img'),null);
 });
 
 test('manual video saves announce confirmed success and background saves remain quiet',async t=>{
@@ -630,9 +623,9 @@ test('an explicit preview reselected while generation admission is pending remai
   const gate=new Promise(resolve=>{release=resolve;});
   const f=await fixture(t,{fetchOverride:async url=>{if(url.endsWith('/projects/project-1/generate')){entered=true;await gate;}return null;}}),older=timelineJob('review-during-admission');
   const scene=f.project().scenes[0];scene.candidates=[older];scene.selectedCandidateId=older.promptId;f.setJobs([older]);
-  f.click('refresh');await until(()=>f.root.querySelector('.cv-stage video'));f.click('view-assemble');f.click('candidate',older.promptId);f.click('view-generate');
+  f.click('refresh');await until(()=>f.root.querySelector('.cv-stage video'));f.click('candidate',older.promptId);
   f.input('prompt','A new paper boat scene.');f.root.querySelector('button[type=submit]').click();await until(()=>entered);
-  f.click('view-assemble');assert.equal(f.root.querySelector('.cv-media-bin').hidden,false);f.click('candidate',older.promptId);const player=f.root.querySelector('.cv-stage video');
+  assert.ok(f.root.querySelector('[data-cv-candidates-list]'));f.click('candidate',older.promptId);const player=f.root.querySelector('.cv-stage video');
   release();await until(()=>f.jobs()[0]?.promptId==='video-1'&&!f.root.querySelector('[data-cv-action=stop-project]').hidden);
   assert.equal(f.root.querySelector('.cv-stage video'),player);assert.equal(player.getAttribute('src'),older.files[0].url);
   const latest={...f.jobs()[0],status:'complete',files:timelineJob('video-1').files};f.setJobs([latest,older]);f.project().run.status='complete';
@@ -805,7 +798,7 @@ test('cross-environment Create video keeps old work and rejects a delayed old en
   release();await pause(120);
   const saved=JSON.parse(f.store.get('awiw.composer.video.v1'));
   assert.equal(saved.environmentId,'other');assert.equal(saved.draft.prompt,'');assert.equal(saved.draft.fps,24);assert.equal(saved.draft.sourceId,'other-image');
-  assert.equal(f.root.querySelector('[data-cv-bin]').textContent.includes('old-environment-video'),false);
+  assert.equal(f.root.querySelector('[data-cv-candidates-list]').textContent.includes('old-environment-video'),false);
   assert.equal(f.project().environmentId,'env');assert.equal(f.project().scenes[0].settings.prompt,'Preserve the old environment scene.');assert.equal(f.projects()[1].environmentId,'other');
 });
 
@@ -874,18 +867,16 @@ test('a failed Starting image asset replacement preserves the current source and
   assert.equal(f.calls.filter(call => call.url.endsWith('/generate')).length, 0);
 });
 
-test('an asset chooser opened for another scene cannot import its image into the newly selected scene', async t => {
+test('an asset chooser opened for another work cannot import its image into the newly selected work', async t => {
   const f = await fixture(t, { fetchOverride: async url => url.startsWith('/api/gallery/images?') ? Response.json({ items: [startingImageAsset('old-scene-image')], total: 1 }) : null });
-  enableDialogs(f); f.input('prompt', 'First scene motion.'); f.input('mode', 'image'); f.click('duplicate-scene'); f.input('prompt', 'Second scene motion.');
-  await settleSaved(f); const [first, second] = f.project().scenes.map(item => item.id);
-  f.click('scene', first); await until(() => f.root.querySelector('[data-cv-field=prompt]').value === 'First scene motion.');
+  enableDialogs(f); f.input('prompt', 'First work motion.'); f.input('mode', 'image');await settleSaved(f);
   f.click('choose-image-asset'); await until(() => f.root.querySelector('[data-ies-choose=old-scene-image]'));
-  f.click('scene', second); await until(() => f.root.querySelector('[data-cv-field=prompt]').value === 'Second scene motion.');
+  f.click('new-project');await until(()=>f.projects().length===2&&f.root.querySelector('[data-cv-project]').value==='project-2');f.input('prompt','Second work motion.');
   f.root.querySelector('[data-ies-choose=old-scene-image]').click();
   await until(() => f.root.querySelector('[data-ies-asset-error]')?.hidden === false);
   assert.match(f.root.querySelector('[data-ies-asset-error]').textContent, /setup changed/i);
   assert.equal(f.calls.filter(call => call.url.endsWith('/sources')).length, 0);
-  assert.equal(f.root.querySelector('[data-cv-field=prompt]').value, 'Second scene motion.');
+  assert.equal(f.root.querySelector('[data-cv-field=prompt]').value, 'Second work motion.');
   assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).draft.sourceId, '');
   assert.equal(f.calls.filter(call => call.url.endsWith('/generate')).length, 0);
 });
@@ -1067,13 +1058,7 @@ for(const reference of [false,true])test('missing '+(reference?'Ref':'FL')+' acc
   if(reference)assert.equal(params.get('components'),'turbo');assert.deepEqual(draftOf(f),before);
 });
 
-test('generation setups remain durable and independent while a new project timeline is empty',async t=>{
-  const f=await fixture(t);assert.equal(f.root.querySelectorAll('.cv-clip').length,0);assert.ok(f.root.querySelector('.cv-timeline-empty'));f.input('prompt','Scene one motion');f.click('duplicate-scene');
-  assert.equal(f.root.querySelectorAll('[data-cv-generation] option').length,2);assert.equal(f.root.querySelectorAll('.cv-clip').length,0);f.input('prompt','Independent duplicate');
-  f.click('save-project');await until(()=>f.project().scenes.length===2);
-  assert.equal(f.project().scenes[0].settings.prompt,'Scene one motion');assert.equal(f.project().scenes[1].settings.prompt,'Independent duplicate');assert.deepEqual(f.project().timeline,[]);
-  f.click('delete-scene');assert.equal(f.root.querySelectorAll('[data-cv-generation] option').length,1);assert.equal(f.root.querySelector('[data-cv-action=delete-scene]').disabled,true);
-});
+
 
 test('project switching flushes local edits and restores the selected server project',async t=>{
   const f=await fixture(t);f.input('prompt','First project');f.click('new-project');await until(()=>f.projects().length===2&&f.root.querySelector('[data-cv-project]').value==='project-2');
@@ -1100,17 +1085,12 @@ test('revision conflicts preserve local recovery and block generation until expl
   f.click('reload-project');await until(()=>f.root.querySelector('[data-cv-field=prompt]').value==='');assert.equal(f.project().scenes[0].settings.prompt,'');
 });
 
-test('pending scenes submit as one ordered serial run and freeze mutations while allowing scene inspection',async t=>{
-  const f=await fixture(t);f.input('prompt','First shot');f.click('add-scene');f.input('prompt','Second shot');const ids=[...f.root.querySelectorAll('[data-cv-generation] option')].map(item=>item.value);
-  f.click('generate-pending');await until(()=>f.project().run?.status==='running');assert.deepEqual(f.calls.find(item=>item.url.endsWith('/generate')).body.sceneIds,ids);
-  assert.equal(f.root.querySelector('.cv-fields').disabled,true);assert.equal(f.root.querySelector('[data-cv-action=add-scene]').disabled,true);f.click('scene',ids[0]);await until(()=>f.root.querySelector('[data-cv-field=prompt]').value==='First shot');
-  f.click('stop-project');await until(()=>f.project().run.status==='interrupted');assert.equal(f.root.querySelector('.cv-fields').disabled,false);
-});
+
 
 test('selected take trims validate against real video duration and export uses the saved revision',async t=>{
   const f=await fixture(t),first=f.project().scenes[0],now=new Date().toISOString();
   const take={promptId:'take-1',status:'complete',name:'Take',createdAt:now,settings:{...recipe.defaults,prompt:'A scene'},files:[{filename:'clip.mp4',url:'/api/comfy/environments/env/output?promptId=take-1&index=0'}]};
-  first.candidates=[take];first.selectedCandidateId=take.promptId;f.setJobs([take]);f.click('refresh');await until(()=>f.root.querySelector('.cv-stage video'));f.click('import-candidate');
+  first.candidates=[take];first.selectedCandidateId=take.promptId;f.setJobs([take]);f.click('refresh');await until(()=>f.root.querySelector('.cv-stage video'));
   const video=f.root.querySelector('.cv-stage video');Object.defineProperty(video,'duration',{value:4});video.dispatchEvent(new f.dom.window.Event('loadedmetadata'));
   const editTrim=(key,value)=>{const input=f.root.querySelector(`[data-cv-trim="${key}"]`);input.value=value;input.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));return input;};
   editTrim('trimStart',1);editTrim('trimEnd',3);const bad=editTrim('trimEnd',5);assert.ok(bad.validationMessage);assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).recovery['env:project-1'].timeline[0].trimEnd,3);
@@ -1128,14 +1108,14 @@ test('active runs block all draft mutations and finish polling without becoming 
   assert.equal(f.root.querySelector('.cv-fields').disabled,false);assert.equal(f.root.querySelector('[data-cv-project-name]').disabled,false);assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,'Original scene');assert.equal(f.project().name,'Untitled video');
 });
 
-test('late source responses cannot attach an image to a different selected scene',async t=>{
-  let release;const f=await fixture(t,{fetchOverride:async url=>url.endsWith('/sources')?new Promise(resolve=>{release=resolve;}):null});
-  f.input('prompt','First scene');f.click('add-scene');const ids=[...f.root.querySelectorAll('[data-cv-generation] option')].map(item=>item.value);f.input('prompt','Second scene');
-  f.input('mode','image');const input=f.root.querySelector('[data-cv-upload]'),file=new f.dom.window.File(['image bytes'],'Second scene.png',{type:'image/png'});
-  Object.defineProperty(input,'files',{value:[file]});input.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));await until(()=>release);f.click('scene',ids[0]);await until(()=>f.root.querySelector('[data-cv-field=prompt]').value==='First scene');
-  release(new Response(JSON.stringify({id:'late-source',name:'Late.png',width:640,height:384,url:'/api/comfy/environments/env/video/sources/late-source/file'})));await until(()=>f.toasts.some(item=>item.includes('scene changed')));
-  assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).draft.sourceId,'');assert.equal(f.root.querySelector('img[data-cv-source-key]'),null);
-  f.click('scene',ids[1]);await until(()=>f.root.querySelector('[data-cv-field=prompt]').value==='Second scene');assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).draft.sourceId,'');
+test('late source responses cannot attach an image to a different selected single-video work',async t=>{
+  const first=storedProject(restoreVideoDraft({...recipe.defaults,recipeId:recipe.id,prompt:'First work'})),second=storedProject(restoreVideoDraft({...recipe.defaults,recipeId:recipe.id,prompt:'Second work'}),'project-2');
+  let release;const f=await fixture(t,{initialProjects:[first,second],saved:projectStorage(first),fetchOverride:async url=>url.endsWith('/sources')?new Promise(resolve=>{release=resolve;}):null});
+  f.input('mode','image');const input=f.root.querySelector('[data-cv-upload]'),file=new f.dom.window.File(['image bytes'],'First work.png',{type:'image/png'});
+  Object.defineProperty(input,'files',{value:[file]});input.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));await until(()=>release);await chooseSavedVideo(f,'project-2');
+  release(new Response(JSON.stringify({id:'late-source',name:'Late.png',width:640,height:384,url:'/api/comfy/environments/env/video/sources/late-source/file'})));await pause(30);
+  assert.equal(draftOf(f).sourceId,'');assert.equal(f.root.querySelector('img[data-cv-source-key]'),null);assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,'Second work');
+  await chooseSavedVideo(f,'project-1');assert.equal(draftOf(f).sourceId,'');assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,'First work');
 });
 
 test('rapid project changes ignore a slower previous project response',async t=>{
@@ -1146,22 +1126,16 @@ test('rapid project changes ignore a slower previous project response',async t=>
   release(new Response(JSON.stringify(f.project())));await pause(25);assert.equal(f.root.querySelector('[data-cv-project]').value,'project-2');assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,'Project two');
 });
 
-test('history preview cannot edit a selected scene trim and continuation warnings remain visible',async t=>{
-  const f=await fixture(t),makeTake=id=>({promptId:id,status:'complete',name:id,createdAt:new Date().toISOString(),settings:{...recipe.defaults,prompt:'A scene'},files:[{filename:id+'.mp4',duration:4,url:'/api/comfy/environments/env/output?promptId='+id+'&index=0'}]});
-  const selected=makeTake('selected'),history=makeTake('history');f.project().scenes[0].candidates=[selected];f.project().scenes[0].selectedCandidateId=selected.promptId;f.setJobs([selected,history]);f.click('refresh');await until(()=>f.root.querySelector('.cv-stage video'));f.click('import-candidate');await until(()=>f.root.querySelector('[data-cv-trim]'));
-  f.click('select-job','history');await until(()=>f.root.querySelector('.cv-stage video')?.getAttribute('src')===history.files[0].url);assert.equal(f.root.querySelector('[data-cv-trim]'),null);
-  f.click('timeline-clip',f.root.querySelector('.cv-clip').dataset.clipId);f.click('continue-scene');await until(()=>f.root.querySelectorAll('[data-cv-generation] option').length===2);await until(()=>f.project().scenes.length===2);f.project().scenes[1].staleContinuation=true;f.click('refresh');await until(()=>f.root.textContent.includes('earlier take or its trim changed'));
-  assert.equal(f.root.textContent.includes('composerVideo.staleContinuation'),false);
-});
+
 
 test('sequence playback advances at each selected take trim and stops after the last scene',async t=>{
   const f=await fixture(t),makeTake=id=>({promptId:id,status:'complete',name:id,createdAt:new Date().toISOString(),settings:{...recipe.defaults,prompt:'A scene'},files:[{filename:id+'.mp4',duration:4,url:'/api/comfy/environments/env/output?promptId='+id+'&index=0'}]});
   f.dom.window.HTMLMediaElement.prototype.play=function(){return Promise.resolve();};f.dom.window.HTMLMediaElement.prototype.pause=function(){};
   const takes=[makeTake('scene-one'),makeTake('scene-two')],first=f.project().scenes[0];first.candidates=[takes[0]];first.selectedCandidateId=takes[0].promptId;first.trimStart=.5;first.trimEnd=2;
-  f.project().scenes.push({...structuredClone(first),id:'scene-second',name:'Scene 2',candidates:[takes[1]],selectedCandidateId:takes[1].promptId,trimStart:1,trimEnd:3});f.project().timeline=takes.map((take,index)=>({id:'clip-'+index,name:'Clip '+index,source:{kind:'job',promptId:take.promptId,fileIndex:0},sourceInfo:{...take.files[0],duration:4},trimStart:index?1:.5,trimEnd:index?3:2}));f.setJobs(takes);f.click('refresh');await until(()=>f.root.querySelectorAll('.cv-clip').length===2);
-  f.click('play-sequence');await until(()=>f.root.querySelector('.cv-stage video')?.currentTime===.5);const firstVideo=f.root.querySelector('.cv-stage video');firstVideo.currentTime=2;firstVideo.dispatchEvent(new f.dom.window.Event('timeupdate'));
+  f.project().scenes.push({...structuredClone(first),id:'scene-second',name:'Scene 2',candidates:[takes[1]],selectedCandidateId:takes[1].promptId,trimStart:1,trimEnd:3});f.project().timeline=takes.map((take,index)=>({id:'clip-'+index,name:'Clip '+index,source:{kind:'job',promptId:take.promptId,fileIndex:0},sourceInfo:{...take.files[0],duration:4},trimStart:index?1:.5,trimEnd:index?3:2}));f.setJobs(takes);f.click('refresh');await until(()=>f.root.querySelectorAll('[data-cv-action=archive-clip]').length===2);
+  f.click('archive-play');await until(()=>f.root.querySelector('.cv-stage video')?.currentTime===.5);const firstVideo=f.root.querySelector('.cv-stage video');firstVideo.currentTime=2;firstVideo.dispatchEvent(new f.dom.window.Event('timeupdate'));
   await until(()=>f.root.querySelector('.cv-stage video')?.getAttribute('src')===takes[1].files[0].url&&f.root.querySelector('.cv-stage video').currentTime===1);const secondVideo=f.root.querySelector('.cv-stage video');secondVideo.currentTime=3;secondVideo.dispatchEvent(new f.dom.window.Event('timeupdate'));
-  await until(()=>f.root.querySelector('[data-cv-action=play-sequence]').textContent==='Play sequence');assert.equal(f.root.querySelector('.cv-clip.is-selected').dataset.clipId,'clip-1');
+  await until(()=>f.root.querySelector('[data-cv-action=archive-play]').textContent==='Play saved sequence');assert.equal(f.root.querySelector('[data-cv-action=archive-clip][aria-pressed=true]').dataset.value,'clip-1');
 });
 
 test('late playback rejections cannot stop a newer clip, restarted sequence or remounted workspace',async t=>{
@@ -1170,25 +1144,25 @@ test('late playback rejections cannot stop a newer clip, restarted sequence or r
   f.dom.window.HTMLMediaElement.prototype.pause=function(){};
   const jobs=['late-play-one','late-play-two'].map(id=>({promptId:id,name:id,status:'complete',settings:{...recipe.defaults,recipeId:'ltx23'},files:[{filename:id+'.mp4',url:'/api/comfy/environments/env/output?promptId='+id+'&index=0',duration:4}]}));
   f.setJobs(jobs);f.project().timeline=jobs.map((job,index)=>({id:'late-play-'+index,name:job.name,source:{kind:'job',promptId:job.promptId,fileIndex:0},sourceInfo:job.files[0],trimStart:0,trimEnd:2}));
-  f.click('refresh');await until(()=>f.root.querySelectorAll('.cv-clip').length===2&&!f.root.querySelector('[data-cv-action=refresh]').disabled);
-  f.click('play-sequence');const old=f.root.querySelector('.cv-stage video');old.currentTime=2;old.dispatchEvent(new f.dom.window.Event('timeupdate'));
-  assert.equal(f.root.querySelector('.cv-clip.is-selected').dataset.clipId,'late-play-1');
+  f.click('refresh');await until(()=>f.root.querySelectorAll('[data-cv-action=archive-clip]').length===2&&!f.root.querySelector('[data-cv-action=refresh]').disabled);
+  f.click('archive-play');const old=f.root.querySelector('.cv-stage video');old.currentTime=2;old.dispatchEvent(new f.dom.window.Event('timeupdate'));
+  assert.equal(f.root.querySelector('[data-cv-action=archive-clip][aria-pressed=true]').dataset.value,'late-play-1');
   pending[0].reject(new Error('An old clip could not start'));await pause(0);
-  assert.equal(f.root.querySelector('[data-cv-action=play-sequence]').textContent,'Pause sequence');assert.deepEqual(f.toasts,[]);
-  f.click('play-sequence');f.click('play-sequence');const firstRestart=pending.at(-1);
-  f.click('play-sequence');f.click('play-sequence');assert.equal(pending.at(-1).video,firstRestart.video);
+  assert.equal(f.root.querySelector('[data-cv-action=archive-play]').textContent,'Pause saved sequence');assert.deepEqual(f.toasts,[]);
+  f.click('archive-play');f.click('archive-play');const firstRestart=pending.at(-1);
+  f.click('archive-play');f.click('archive-play');assert.equal(pending.at(-1).video,firstRestart.video);
   firstRestart.reject(new f.dom.window.DOMException('An earlier request was interrupted','AbortError'));await pause(0);
-  assert.equal(f.root.querySelector('[data-cv-action=play-sequence]').textContent,'Pause sequence');
+  assert.equal(f.root.querySelector('[data-cv-action=archive-play]').textContent,'Pause saved sequence');
   const beforeUnmount=pending.at(-1);f.client.unmount();f.client.mount(f.root);await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);
-  f.click('play-sequence');beforeUnmount.reject(new Error('An earlier workspace closed'));await pause(0);
-  assert.equal(f.root.querySelector('[data-cv-action=play-sequence]').textContent,'Pause sequence');assert.deepEqual(f.toasts,[]);
-  pending.at(-1).reject(new Error('The current video cannot play'));await until(()=>f.root.querySelector('[data-cv-action=play-sequence]').textContent==='Play sequence');
+  f.click('archive-play');beforeUnmount.reject(new Error('An earlier workspace closed'));await pause(0);
+  assert.equal(f.root.querySelector('[data-cv-action=archive-play]').textContent,'Pause saved sequence');assert.deepEqual(f.toasts,[]);
+  pending.at(-1).reject(new Error('The current video cannot play'));await until(()=>f.root.querySelector('[data-cv-action=archive-play]').textContent==='Play saved sequence');
   assert.deepEqual(f.toasts,['The current video cannot play']);
 });
 
 test('a full take with fractional frame duration exports without trim step mismatch or truncation',async t=>{
   const f=await fixture(t),take={promptId:'fractional-take',status:'complete',name:'Fractional duration',createdAt:new Date().toISOString(),settings:{...recipe.defaults,frames:25,fps:24},files:[{filename:'fractional.mp4',url:'/api/comfy/environments/env/output?promptId=fractional-take&index=0'}]};
-  f.project().scenes[0].candidates=[take];f.project().scenes[0].selectedCandidateId=take.promptId;f.setJobs([take]);f.click('refresh');await until(()=>f.root.querySelector('.cv-stage video'));f.click('import-candidate');
+  f.project().scenes[0].candidates=[take];f.project().scenes[0].selectedCandidateId=take.promptId;f.setJobs([take]);f.click('refresh');await until(()=>f.root.querySelector('.cv-stage video'));
   const video=f.root.querySelector('.cv-stage video');Object.defineProperty(video,'duration',{value:25/24});video.dispatchEvent(new f.dom.window.Event('loadedmetadata'));
   const trim=f.root.querySelector('[data-cv-trim=trimEnd]');assert.equal(trim.valueAsNumber,25/24);assert.equal(trim.validity.stepMismatch,false);assert.equal(trim.reportValidity(),true);
   f.dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};f.dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;};
@@ -1257,7 +1231,7 @@ test('Video reuses the verified asset LoRA picker, shows metadata and preserves 
   assert.equal(f.root.querySelector('[data-cv-field="loras.0.strengthModel"]').getAttribute('aria-label'),'Model weight');assert.equal(f.root.querySelector('[data-cv-field="loras.0.strengthClip"]').getAttribute('aria-label'),'Text weight');
   assert.equal(f.root.querySelector('[data-cv-action=lora-advanced]').getAttribute('aria-label'),'Advanced settings for motion.safetensors');assert.equal(f.root.querySelector('[data-cv-action=lora-advanced]').getAttribute('aria-expanded'),'true');assert.ok(f.root.querySelector('.cv-loras').textContent.includes('Text weight is shared across both stages.'));assert.equal(f.root.querySelector('.cv-loras').closest('dialog'),null);
   await until(()=>f.project().scenes[0].settings.loras?.[0]?.phase==='high');assert.deepEqual(f.project().scenes[0].settings.loras,[{name:'motion.safetensors',strengthModel:.6,strengthClip:.25,phase:'high'}]);assert.equal(f.project().scenes[0].settings.prompt,'Slow waves');
-  f.click('duplicate-scene');f.input('loras.0.strengthModel',.8);const first=f.root.querySelector('[data-cv-generation] option').value;f.click('scene',first);await until(()=>f.root.querySelector('[data-cv-field="loras.0.strengthModel"]').value==='0.6');assert.equal(f.calls.filter(item=>item.url.endsWith('/generate')).length,0);
+  f.client.unmount();f.client.mount(f.root);await until(()=>f.root.querySelector('[data-cv-field="loras.0.strengthModel"]')?.value==='0.6');assert.equal(f.root.querySelector('[data-cv-field="loras.0.strengthClip"]').value,'0.25');assert.equal(f.calls.filter(item=>item.url.endsWith('/generate')).length,0);
 });
 
 test('inline video LoRA triggers hydrate saved selections, add only missing words, and stay in the explicit generation payload',async t=>{
@@ -1285,16 +1259,16 @@ test('inline video LoRA triggers hydrate saved selections, add only missing word
   f.click('stop-project');await until(()=>!f.root.querySelector('[data-cv-action=add-lora]').matches(':disabled'));f.click('remove-lora','0');assert.equal(f.root.querySelectorAll('.cv-lora').length,0);assert.equal(f.root.querySelector('[data-cv-summary=loras]').textContent,'0');assert.equal(f.root.querySelector('[data-cv-action=lora-advanced]'),null);assert.equal(f.root.querySelector('[data-cv-action=add-lora]').disabled,false);assert.equal(f.dom.window.document.activeElement,f.root.querySelector('[data-cv-action=add-lora]'));
 });
 
-test('video LoRA expert panels belong to each scene and filename, including migration of the old global view',async t=>{
+test('video LoRA expert panels belong to each single-video work and filename, including migration of the old global view',async t=>{
   const rows=['one.safetensors','two.safetensors'].map(name=>({name,strengthModel:.8,strengthClip:.3,phase:'high'}));
   const videoRecipe={...recipe,loraSupport:{available:true,clip:true,phases:['both','high','low']}};
   const draft=restoreVideoDraft({...recipe.defaults,recipeId:recipe.id,prompt:'Keep this scene',loras:rows}),project=storedProject(draft);
-  const f=await fixture(t,{catalog:{recipes:[videoRecipe]},saved:{...projectStorage(project),loraAdvanced:true},initialProjects:[project],fetchOverride:async url=>url.startsWith('/api/models?')?Response.json({items:[],total:0}):null});
+  const second=storedProject(draft,'project-2');const f=await fixture(t,{catalog:{recipes:[videoRecipe]},saved:{...projectStorage(project),loraAdvanced:true},initialProjects:[project,second],fetchOverride:async url=>url.startsWith('/api/models?')?Response.json({items:[],total:0}):null});
   assert.equal(f.root.querySelector('[data-cv-action=lora-advanced][data-value="0"]').getAttribute('aria-expanded'),'true');assert.equal(f.root.querySelector('[data-cv-action=lora-advanced][data-value="1"]').getAttribute('aria-expanded'),'true');
   f.root.querySelector('.cv-lora-list').scrollTop=89;f.click('lora-advanced','0');assert.equal(f.root.querySelector('.cv-lora-list').scrollTop,89);assert.equal(f.root.querySelector('[data-cv-field="loras.0.strengthClip"]'),null);assert.equal(f.root.querySelector('[data-cv-field="loras.1.strengthClip"]').value,'0.3');
   f.click('remove-lora','0');assert.equal(f.root.querySelector('[data-cv-lora-name]').dataset.cvLoraName,'two.safetensors');assert.equal(f.root.querySelector('[data-cv-field="loras.0.strengthClip"]').value,'0.3');assert.equal(f.root.querySelector('[data-cv-field="loras.0.phase"]').value,'high');assert.equal(f.dom.window.document.activeElement,f.root.querySelector('[data-cv-action=remove-lora]'));
-  const firstScene=f.root.querySelector('[data-cv-generation]').value;f.click('duplicate-scene');assert.equal(f.root.querySelector('[data-cv-action=lora-advanced]').getAttribute('aria-expanded'),'true');f.click('lora-advanced','0');assert.equal(f.root.querySelector('[data-cv-field="loras.0.strengthClip"]'),null);
-  f.click('scene',firstScene);await until(()=>f.root.querySelector('[data-cv-field="loras.0.strengthClip"]'));assert.equal(f.root.querySelector('[data-cv-action=lora-advanced]').getAttribute('aria-expanded'),'true');await settleSaved(f);
+  await settleSaved(f);await chooseSavedVideo(f,'project-2');assert.equal(f.root.querySelector('[data-cv-action=lora-advanced]').getAttribute('aria-expanded'),'true');f.click('lora-advanced','0');assert.equal(f.root.querySelector('[data-cv-field="loras.0.strengthClip"]'),null);
+  await chooseSavedVideo(f,'project-1');await until(()=>f.root.querySelector('[data-cv-field="loras.0.strengthClip"]'));assert.equal(f.root.querySelector('[data-cv-action=lora-advanced]').getAttribute('aria-expanded'),'true');await settleSaved(f);
   const saved=JSON.parse(f.store.get('awiw.composer.video.v1'));assert.equal(saved.loraAdvanced,false);assert.ok(Object.keys(saved.loraDetails).length>=2);assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,0);
 });
 
@@ -1344,7 +1318,7 @@ test('failed takes hide trim loading and converted downloads keep canonical play
   const f=await fixture(t),failed={promptId:'failed-take',status:'failed',error:{message:'Could not save output'},createdAt:new Date().toISOString(),settings:recipe.defaults,files:[]};f.project().scenes[0].candidates=[failed];f.project().scenes[0].selectedCandidateId=failed.promptId;f.setJobs([failed]);f.click('refresh');await until(()=>f.root.textContent.includes('Could not save output'));assert.equal(f.root.querySelector('[data-cv-trim]'),null);assert.equal(f.root.textContent.includes('Loading the video duration'),false);
   const complete={...failed,status:'complete',error:null,files:[{role:'download',filename:'scene.avi',mimeType:'video/x-msvideo',url:'/api/comfy/environments/env/video/converted/scene.avi'},{role:'preview',filename:'scene.mp4',mimeType:'video/mp4',url:'/api/comfy/environments/env/output?promptId=failed-take&index=0'}]};f.project().scenes[0].candidates=[complete];f.setJobs([complete]);f.click('refresh');await until(()=>f.root.querySelector('.cv-stage video'));assert.equal(f.root.querySelector('.cv-stage video').getAttribute('src'),complete.files[1].url);assert.equal(f.root.querySelector('[data-cv-result] a[download]').getAttribute('href'),complete.files[0].url);
   assert.equal(f.root.querySelector('[data-cv-workflow-help]').hidden,true);f.input('output.format','webp');assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).draft.output.format,'webp');assert.equal(f.root.querySelector('[data-cv-workflow-help]').hidden,false);assert.ok(f.root.querySelector('[data-cv-workflow-help]').textContent.includes('converted files may omit it'));
-  f.dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};f.dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;};f.click('import-candidate');f.click('export');await until(()=>f.root.querySelector('.cv-export-dialog').open);const format=f.root.querySelector('[data-cv-export=format]');assert.deepEqual([...format.options].map(item=>item.value),['mp4','webm','avi','webp']);format.value='webm';f.click('confirm-export');await until(()=>f.calls.some(item=>item.url.endsWith('/export')));assert.equal(f.calls.find(item=>item.url.endsWith('/export')).body.format,'webm');
+  f.dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};f.dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;};f.click('export');await until(()=>f.root.querySelector('.cv-export-dialog').open);const format=f.root.querySelector('[data-cv-export=format]');assert.deepEqual([...format.options].map(item=>item.value),['mp4','webm','avi','webp']);format.value='webm';f.click('confirm-export');await until(()=>f.calls.some(item=>item.url.endsWith('/export')));assert.equal(f.calls.find(item=>item.url.endsWith('/export')).body.format,'webm');
 });
 
 test('storage warning follows only the current selected files and ignores stale HDD responses',async t=>{
@@ -1361,17 +1335,16 @@ test('model-loading phases stay indeterminate and failed conversion retains the 
   const player=f.root.querySelector('.cv-stage video');f.setJobs([{...completed,delivery:{status:'complete',warning:'The converted video is available here, but the save folder could not be reached.'}}]);f.click('refresh');await until(()=>f.root.textContent.includes('save folder could not be reached'));assert.equal(f.root.querySelector('.cv-stage video'),player);assert.equal(f.root.textContent.includes('Requested container unavailable'),false);
 });
 
-test('shared video workbar owns New Open tabs and modes; bottom Save remains serialized',async t=>{
+test('shared single-video workbar owns New Open tabs without Arrange modes; bottom Save remains serialized',async t=>{
   let release,hold=true;const f=await fixture(t,{fetchOverride:async url=>url.endsWith('/save')&&hold?new Promise(resolve=>{release=()=>resolve(null);}):null});
   const status=f.root.querySelector('[data-cv-storage]'),save=f.root.querySelector('[data-cv-action=save-project]'),dock=f.root.querySelector('.creation-dock'),topbar=f.root.querySelector('[data-composer-workbar="video"]');
   assert.equal(save.disabled,false);assert.ok(dock.contains(save));assert.ok(dock.contains(status));assert.ok(topbar.querySelector('.composer-workbar-actions [data-cv-action=new-project]'));assert.ok(topbar.querySelector('.composer-workbar-actions [data-cv-action=open-projects]'));
   assert.equal(save.getAttribute('aria-label'),'Save work');assert.ok(save.querySelector('img'));assert.equal(save.textContent,'');
   assert.equal(status,save);assert.match(save.title,/Save work.*Project saved/);assert.equal(dock.querySelector('.cv-project-save-status'),null);
   assert.equal(f.root.querySelector('[data-cv-projects-panel]'),null);assert.equal(f.root.querySelector('[data-cv-resize-projects]'),null);assert.equal(topbar.querySelectorAll('.composer-work-tab-button').length,1);
-  const mode=topbar.querySelector('[data-cv-action=view-generate]');assert.ok(mode.classList.contains('composer-work-mode'));assert.equal(mode.getAttribute('aria-pressed'),'true');assert.equal(mode.getAttribute('role'),null);assert.ok(f.root.querySelector('.cv-work-open-dialog').contains(f.root.querySelector('[data-cv-project-list]')));
-  assert.equal(mode.textContent.trim(),'Create video');assert.equal(topbar.querySelector('[data-cv-action=view-assemble]').textContent.trim(),'Arrange clips');
+  assert.equal(topbar.querySelector('[data-cv-action=view-generate]'),null);assert.equal(topbar.querySelector('[data-cv-action=view-assemble]'),null);assert.ok(f.root.querySelector('.cv-work-open-dialog').contains(f.root.querySelector('[data-cv-project-list]')));
   for(const [action,glyph] of [['rename-project','pencil'],['duplicate-project','copy'],['open-settings','sliders-horizontal']]){const control=topbar.querySelector(`[data-cv-action="${action}"]`);assert.ok(control.classList.contains('composer-control-bare'));assert.equal(control.textContent,'');assert.equal(control.style.getPropertyValue('--composer-control-icon'),`url('/public/icons/${glyph}.svg')`);assert.equal(control.querySelector('img').getAttribute('src'),`/public/icons/${glyph}.svg`);assert.equal(control.title,control.getAttribute('aria-label'));}
-  f.click('view-assemble');assert.equal(f.root.querySelector('[data-cv-action=save-project]'),save);assert.equal(f.root.querySelector('[data-cv-action=view-assemble]').getAttribute('aria-pressed'),'true');f.click('view-generate');
+  assert.equal(f.root.querySelector('[data-cv-action=save-project]'),save);assert.equal(f.root.querySelector('.cv-workspace').dataset.view,'single');
   f.input('prompt','First manual edit');assert.equal(save.disabled,false);assert.equal(status.dataset.state,'dirty');f.click('save-project');await until(()=>release);assert.equal(save.disabled,true);assert.equal(status.dataset.state,'saving');
   f.input('prompt','Edit during save');hold=false;release();await until(()=>f.project().scenes[0].settings.prompt==='Edit during save'&&status.dataset.state==='saved');assert.equal(save.disabled,false);const saves=f.calls.filter(item=>item.url.endsWith('/save'));assert.equal(saves.length,2);assert.deepEqual(saves.map(item=>item.body.saveKind),['manual','auto']);assert.equal(saves[0].body.scenes[0].settings.prompt,'First manual edit');assert.equal(saves[1].body.scenes[0].settings.prompt,'Edit during save');assert.equal(f.project().saveKind,'auto');
 });
@@ -1425,8 +1398,8 @@ test('take removal confirms without mutation, saves pending edits, preserves his
   f.click('remove-take',first.promptId);assert.equal(f.root.querySelector('.cv-take-dialog').open,true);assert.ok(f.root.querySelector('.cv-take-dialog').textContent.includes('video files and generation history remain'));assert.equal(f.calls.filter(item=>item.url.endsWith('/takes/remove')).length,0);
   f.click('close-remove-take');assert.equal(f.root.querySelector('.cv-take-dialog').open,false);assert.equal(f.project().scenes[0].candidates.length,2);
   f.input('prompt','Keep this pending edit');f.click('remove-take',first.promptId);f.click('confirm-remove-take');await until(()=>f.project().scenes[0].candidates.length===1&&f.root.querySelector('.cv-take-dialog').open===false);
-  const removal=f.calls.find(item=>item.url.endsWith('/takes/remove')),save=f.calls.findLast(item=>item.url.endsWith('/save'));assert.equal(removal.body.revision,2);assert.ok(f.calls.indexOf(save)<f.calls.indexOf(removal));assert.equal(f.project().scenes[0].settings.prompt,'Keep this pending edit');assert.equal(f.project().scenes[0].selectedCandidateId,second.promptId);assert.equal(f.root.querySelector('[data-cv-action=candidate] strong').textContent,'Scene 1 · Clip 2');assert.equal(f.jobs().length,2);assert.equal(f.root.querySelectorAll('[data-cv-action=select-job]').length,0);assert.deepEqual(f.project().hiddenJobIds,[first.promptId]);assert.equal(f.root.querySelector('.cv-stage video').getAttribute('src'),second.files[0].url);
-  f.client.unmount();f.client.mount(f.root);await until(()=>f.root.querySelector('[data-cv-action=candidate] strong')?.textContent==='Scene 1 · Clip 2');assert.equal(f.root.querySelectorAll('[data-cv-action=candidate]').length,1);
+  const removal=f.calls.find(item=>item.url.endsWith('/takes/remove')),save=f.calls.findLast(item=>item.url.endsWith('/save'));assert.equal(removal.body.revision,2);assert.ok(f.calls.indexOf(save)<f.calls.indexOf(removal));assert.equal(f.project().scenes[0].settings.prompt,'Keep this pending edit');assert.equal(f.project().scenes[0].selectedCandidateId,second.promptId);assert.equal(f.root.querySelector('[data-cv-action=candidate] strong').textContent,'Scene 1 · Video 2');assert.equal(f.jobs().length,2);assert.equal(f.root.querySelectorAll('[data-cv-action=select-job]').length,0);assert.deepEqual(f.project().hiddenJobIds,[first.promptId]);assert.equal(f.root.querySelector('.cv-stage video').getAttribute('src'),second.files[0].url);
+  f.client.unmount();f.client.mount(f.root);await until(()=>f.root.querySelector('[data-cv-action=candidate] strong')?.textContent==='Scene 1 · Video 2');assert.equal(f.root.querySelectorAll('[data-cv-action=candidate]').length,1);
 });
 
 test('take removal errors preserve the selected take, and continuation or active generation prevents removal',async t=>{
@@ -1434,8 +1407,8 @@ test('take removal errors preserve the selected take, and continuation or active
   f.dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};f.dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;};
   const scene=f.project().scenes[0];scene.candidates=[take];scene.selectedCandidateId=take.promptId;scene.trimStart=.25;scene.trimEnd=2;f.setJobs([take]);f.click('refresh');await until(()=>f.root.querySelector('[data-cv-action=remove-take]'));
   f.click('remove-take',take.promptId);f.click('confirm-remove-take');await until(()=>f.root.querySelector('[data-cv-take-error]').textContent.includes('linked'));assert.equal(f.root.querySelector('.cv-take-dialog').open,true);assert.equal(f.project().scenes[0].selectedCandidateId,'keep');assert.equal(f.project().scenes[0].trimStart,.25);assert.equal(f.project().scenes[0].candidates.length,1);f.click('close-remove-take');
-  f.project().scenes.push({...structuredClone(scene),id:'next',name:'Next',continuation:{sceneId:scene.id,candidateId:take.promptId},selectedCandidateId:'',candidates:[]});f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(f.root.querySelector('[data-cv-action=remove-take]').disabled,true);
-  f.project().scenes.pop();f.project().run={status:'running',sceneIds:[scene.id],currentSceneId:scene.id};f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(f.root.querySelector('[data-cv-action=remove-take]').disabled,true);assert.equal(f.calls.filter(item=>item.url.endsWith('/takes/remove')).length,1);
+  f.project().scenes.push({...structuredClone(scene),id:'next',name:'Next',continuation:{sceneId:scene.id,candidateId:take.promptId},selectedCandidateId:'',candidates:[]});f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(f.root.querySelector('[data-cv-action=remove-take]'),null);assert.equal(f.root.querySelector('.cv-workspace').dataset.videoReadonly,'true');assert.equal(f.project().scenes[0].candidates.length,1);
+  f.project().run={status:'running',sceneIds:[scene.id],currentSceneId:scene.id};f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(f.root.querySelector('[data-cv-action=remove-take]'),null);assert.equal(f.calls.filter(item=>item.url.endsWith('/takes/remove')).length,1);
 });
 
 test('portrait preview follows the selected take and actual video dimensions without changing the landscape draft',async t=>{
@@ -1448,17 +1421,7 @@ test('portrait preview follows the selected take and actual video dimensions wit
   video.currentTime=.75;f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(f.root.querySelector('.cv-stage video'),video);assert.equal(video.currentTime,.75);assert.equal(stage.style.getPropertyValue('--cv-media-ratio'),'0.5');assert.equal(f.root.querySelector('[data-cv-field=width]').value,'640');
 });
 
-test('bin and timeline thumbnails preserve attached media across polls and update status without restarting',async t=>{
-  const f=await fixture(t),take={promptId:'stable-thumb',takeNumber:1,name:'Video',status:'complete',createdAt:new Date().toISOString(),settings:recipe.defaults,files:[{filename:'stable.mp4',duration:2,url:'/api/comfy/environments/env/output?promptId=stable-thumb&index=0'}]},recent={...take,promptId:'recent-thumb',status:'running',name:'Creating video'};
-  const scene=f.project().scenes[0];scene.candidates=[take];scene.selectedCandidateId=take.promptId;f.project().timeline=[{id:'stable-clip',name:'Independent clip',source:{kind:'job',promptId:take.promptId,fileIndex:0},trimStart:0,trimEnd:null}];f.setJobs([take,recent]);f.click('refresh');await until(()=>f.root.querySelector('[data-cv-timeline] video'));
-  const selectors=['[data-bin-job="stable-thumb"] video','[data-bin-job="recent-thumb"] video','[data-cv-timeline] video'],videos=selectors.map(selector=>f.root.querySelector(selector));assert.ok(videos.every(Boolean));videos.forEach((video,index)=>{video.currentTime=(index+1)/10;});
-  const removed=[];const observer=new f.dom.window.MutationObserver(records=>{for(const record of records)for(const node of record.removedNodes)if(videos.some(video=>node===video||node.contains?.(video)))removed.push(node);});observer.observe(f.root,{subtree:true,childList:true});
-  const verify=()=>videos.forEach((video,index)=>{assert.equal(f.root.querySelector(selectors[index]),video);assert.equal(video.isConnected,true);assert.equal(video.currentTime,(index+1)/10);});
-  for(let index=0;index<3;index++){f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);verify();}
-  f.setJobs([take,{...recent,name:'Completed video',status:'complete'}]);f.project().scenes[0].name='Updated setup';f.project().revision++;f.click('refresh');await until(()=>f.root.querySelector('.cv-run strong')?.textContent==='Completed video');verify();assert.equal(f.root.querySelector('[data-bin-job="stable-thumb"] strong').textContent,'Independent clip');assert.ok(f.root.querySelector('.cv-clip').textContent.includes('Independent clip'));
-  await pause(0);observer.disconnect();assert.equal(removed.length,0);
-  const changed={...take,files:[{...take.files[0],url:'/api/comfy/environments/env/output?promptId=stable-thumb&index=1'}]};f.setJobs([changed,recent]);f.click('refresh');await until(()=>f.root.querySelector('[data-cv-candidates] video')?.getAttribute('src')===changed.files[0].url+'#t=0.01');assert.notEqual(f.root.querySelector(selectors[0]),videos[0]);assert.equal(f.root.querySelector(selectors[1]),videos[1]);
-});
+
 
 test('completed video timing uses only an ordered execution timestamp pair, never queue time or the current clock',()=>{
   const job={status:'complete',createdAt:'2026-09-27T10:00:00.000Z',startedAt:'2026-09-27T11:00:00.000Z',finishedAt:'2026-09-27T11:16:23.460Z'};
@@ -1488,93 +1451,33 @@ const timelineJob=(id='timeline-source')=>({promptId:id,takeNumber:1,name:'Paper
 async function showHistory(f,job){f.setJobs([job]);f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);f.click('select-job',job.promptId);await until(()=>f.root.querySelector('.cv-stage video'));}
 function editClipTrim(f,key,value){const input=f.root.querySelector(`[data-cv-trim="${key}"]`);assert.ok(input);input.value=value;input.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));return input;}
 
-test('previewing and generating only fill the bin; explicit insertion creates independently trimmed timeline instances',async t=>{
-  const f=await fixture(t),job=timelineJob();f.input('prompt','Keep my next generation');await showHistory(f,job);
-  assert.equal(f.root.querySelectorAll('.cv-clip').length,0);assert.equal(f.root.querySelector('[data-cv-action=export]').disabled,true);assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,'Keep my next generation');
-  f.click('import-candidate');const first=f.root.querySelector('.cv-clip').dataset.clipId;editClipTrim(f,'trimStart',.5);editClipTrim(f,'trimEnd',2);f.click('duplicate-clip');const second=f.root.querySelector('.cv-clip.is-selected').dataset.clipId;assert.notEqual(first,second);editClipTrim(f,'trimStart',1);editClipTrim(f,'trimEnd',3);
-  f.click('save-project');await until(()=>f.project().timeline.length===2);assert.deepEqual(f.project().timeline.map(item=>[item.trimStart,item.trimEnd]),[[.5,2],[1,3]]);assert.deepEqual(f.project().timeline.map(item=>item.source),[{kind:'job',promptId:job.promptId,fileIndex:0},{kind:'job',promptId:job.promptId,fileIndex:0}]);assert.equal(f.project().scenes.length,1);
-  f.click('move-left',second);f.click('timeline-clip',first);assert.equal(f.root.querySelector('[data-cv-trim=trimStart]').value,'0.5');f.click('remove-clip');f.click('save-project');await until(()=>f.project().timeline.length===1);assert.equal(f.project().timeline[0].id,second);assert.equal(f.jobs().length,1);
-  f.click('select-job',job.promptId);assert.equal(f.root.querySelector('[data-cv-trim]'),null);assert.equal(f.root.querySelectorAll('.cv-clip').length,1);
-  f.click('save-project');f.client.unmount();f.client.mount(f.root);await until(()=>f.root.querySelectorAll('.cv-clip').length===1);assert.equal(f.root.querySelector('.cv-clip').dataset.clipId,second);
-});
-
-test('timeline drag uses before and after insertion positions and canceled or foreign drags cannot mutate the edit',async t=>{
-  const f=await fixture(t),job=timelineJob();await showHistory(f,job);f.click('import-candidate');const first=f.root.querySelector('.cv-clip').dataset.clipId;
-  const drag=(target,type,x=0)=>{const event=new f.dom.window.MouseEvent(type,{bubbles:true,cancelable:true,clientX:x});Object.defineProperty(event,'dataTransfer',{value:{setData(){},effectAllowed:'',dropEffect:''}});target.dispatchEvent(event);return event;};
-  const bin=f.root.querySelector('[data-bin-job]'),target=f.root.querySelector('.cv-clip');target.getBoundingClientRect=()=>({left:100,width:200});drag(bin,'dragstart');drag(target,'dragover',110);assert.equal(target.dataset.drop,'before');drag(target,'drop',110);assert.equal(f.root.querySelectorAll('.cv-clip').length,2);assert.equal(f.root.querySelectorAll('.cv-clip')[1].dataset.clipId,first);assert.equal(f.root.querySelector('[data-drop]'),null);
-  const second=f.root.querySelector('.cv-clip'),last=f.root.querySelectorAll('.cv-clip')[1];last.getBoundingClientRect=()=>({left:100,width:200});drag(second,'dragstart');drag(last,'dragover',290);assert.equal(last.dataset.drop,'after');drag(last,'drop',290);assert.equal(f.root.querySelector('.cv-clip').dataset.clipId,first);
-  drag(bin,'dragstart');drag(f.root.querySelector('[data-cv-timeline]'),'dragover');assert.ok(f.root.querySelector('.is-drop-end'));drag(bin,'dragend');assert.equal(f.root.querySelector('.is-drop-end'),null);drag(f.root.querySelector('[data-cv-timeline]'),'drop');assert.equal(f.root.querySelectorAll('.cv-clip').length,2);
-  drag(bin,'dragstart');drag(f.root.querySelector('[data-cv-timeline]'),'dragover');f.root.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(f.root.querySelector('.is-drop-end'),null);drag(f.root.querySelector('[data-cv-timeline]'),'drop');assert.equal(f.root.querySelectorAll('.cv-clip').length,2);
-});
-
-test('Gallery videos enter the durable bin while offline, with trusted previews and explicit timeline insertion only',async t=>{
-  const f=await fixture(t,{offline:true,saved:{environmentId:'env',draft:{...recipe.defaults,recipeId:'ltx23',prompt:'Keep this setting'}}});f.client.unmount();assert.equal(f.client.receiveVideo({assetId:'asset-local',name:'Imported boat',videoUrl:'https://untrusted/ignore.mp4'}),true);f.client.mount(f.root);
-  await until(()=>f.root.querySelector('[data-bin-import]'));assert.equal(f.project().clips.length,1);assert.deepEqual(f.project().clips[0].source,{kind:'asset',assetId:'asset-local'});assert.equal(f.project().timeline.length,0);assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,'Keep this setting');assert.ok(f.root.querySelector('.cv-stage video').getAttribute('src').startsWith('/api/comfy/'));assert.ok(!f.store.get('awiw.composer.video.v1').includes('untrusted'));
-  f.click('import-candidate');f.click('save-project');await until(()=>f.project().timeline.length===1);f.click('preview-import',f.project().clips[0].id);f.click('remove-import',f.project().clips[0].id);f.click('save-project');await until(()=>f.project().clips.length===0);assert.equal(f.project().timeline.length,1);assert.equal(f.calls.filter(item=>item.url.endsWith('/generate')).length,0);
-});
-
-test('a rejected imported source rolls back its bin entry and allows retry without losing other edits',async t=>{
-  let reject=true;const f=await fixture(t,{fetchOverride:async(url,options)=>{if(url.endsWith('/save')&&JSON.parse(options.body).clips?.some(item=>item.source.assetId==='bad-asset')&&reject)return new Response(JSON.stringify({error:{message:'The source file changed. Import its current version.'}}),{status:409});}});
-  f.input('prompt','Do not lose this');assert.equal(await f.client.receiveVideo({id:'bad-asset',name:'Changed video'}),false);assert.equal(f.project().clips.length,0);assert.equal(f.root.querySelectorAll('[data-bin-import]').length,0);assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,'Do not lose this');assert.ok(f.toasts.some(item=>item.includes('source file changed')));assert.equal(f.root.querySelector('button[type=submit]').disabled,false);
-  f.input('negativePrompt','A newer edit');reject=false;assert.equal(await f.client.receiveVideo('bad-asset'),true);assert.equal(f.project().clips.length,1);assert.equal(f.project().scenes[0].settings.negativePrompt,'A newer edit');assert.equal(f.project().timeline.length,0);
-});
-
-test('continuing a timeline clip creates a separate generation setup and never inserts a generated clip automatically',async t=>{
-  const f=await fixture(t),job=timelineJob();await showHistory(f,job);f.click('import-candidate');const clipId=f.root.querySelector('.cv-clip').dataset.clipId;editClipTrim(f,'trimEnd',2);f.click('continue-scene');
-  assert.equal(f.root.querySelectorAll('[data-cv-generation] option').length,2);assert.equal(f.root.querySelectorAll('.cv-clip').length,1);assert.equal(f.root.querySelector('[data-cv-field=mode]').value,'image');f.input('prompt','The boat reaches shore');f.root.querySelector('button[type=submit]').click();await until(()=>f.project().run?.status==='running');assert.deepEqual(f.project().scenes[1].continuation,{timelineId:clipId});assert.equal(f.project().timeline[0].trimEnd,2);assert.equal(f.project().timeline.length,1);assert.equal(f.project().scenes[1].candidates.length,1);
-});
-
-test('singleton generation setup is plain text and multiple setups retain keyboard choice behavior',async t=>{
-  const f=await fixture(t);const single=f.root.querySelector('[data-cv-generation]');assert.equal(single.hidden,true);assert.ok(single.nextElementSibling.classList.contains('choice-picker--static'));f.click('add-scene');const select=f.root.querySelector('[data-cv-generation]');assert.equal(select.hidden,true);assert.ok(select.nextElementSibling.querySelector('.choice-picker-trigger'));assert.equal(f.root.querySelectorAll('.cv-clip').length,0);
-});
 
 
-test('reimporting a changed asset refreshes its bin source but preserves older timeline versions and duplicate trims',async t=>{
-  const f=await fixture(t);assert.equal(await f.client.receiveVideo({id:'versioned-asset',name:'Boat'}),true);f.click('import-candidate');f.click('save-project');await until(()=>f.project().timeline.length===1);const first=f.project().timeline[0].id;assert.equal(f.project().timeline[0].sourceInfo.revision,'v1');
-  f.setMediaRevision(2);assert.equal(await f.client.receiveVideo('versioned-asset'),true);assert.equal(f.project().clips.length,1);assert.equal(f.project().clips[0].sourceInfo.revision,'v2');assert.equal(f.project().timeline[0].sourceInfo.revision,'v1');assert.ok(f.root.querySelector('.cv-stage video').getAttribute('src').endsWith('v2'));
-  f.click('timeline-clip',first);assert.ok(f.root.querySelector('.cv-stage video').getAttribute('src').endsWith('v1'));f.click('duplicate-clip');f.click('save-project');await until(()=>f.project().timeline.length===2);assert.deepEqual(f.project().timeline.map(item=>item.sourceInfo.revision),['v1','v1']);
-  f.click('preview-import',f.project().clips[0].id);f.click('import-candidate');f.click('save-project');await until(()=>f.project().timeline.length===3);assert.deepEqual(f.project().timeline.map(item=>item.sourceInfo.revision),['v1','v1','v2']);
-});
-
-test('polling during a native drag retains the source and drop position until drop completes',async t=>{
-  const f=await fixture(t),job=timelineJob();await showHistory(f,job);const bin=f.root.querySelector('[data-bin-job]');
-  const drag=(target,type)=>target.dispatchEvent(new f.dom.window.MouseEvent(type,{bubbles:true,cancelable:true}));drag(bin,'dragstart');drag(f.root.querySelector('[data-cv-timeline]'),'dragover');assert.ok(f.root.querySelector('.is-drop-end'));
-  f.setJobs([{...job,name:'Updated source title'}]);f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(f.root.querySelector('[data-bin-job]'),bin);assert.ok(bin.isConnected);assert.ok(f.root.querySelector('.is-drop-end'));
-  drag(f.root.querySelector('[data-cv-timeline]'),'drop');assert.equal(f.root.querySelectorAll('.cv-clip').length,1);assert.equal(f.root.querySelector('.is-drop-end'),null);assert.ok(f.root.querySelector('.cv-clip').textContent.includes('Updated source title'));
-});
 
 
-test('polling a newer project never advances an unsaved local timeline revision behind the user’s back',async t=>{
-  const f=await fixture(t),job=timelineJob();await showHistory(f,job);f.click('import-candidate');const localClip=f.root.querySelector('.cv-clip').dataset.clipId;
-  f.project().revision++;f.project().name='Changed in another view';f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);f.click('save-project');await until(()=>f.root.textContent.includes('Project revision conflict'));
-  const failed=f.calls.findLast(item=>item.url.endsWith('/save'));assert.equal(failed.body.revision,1);assert.equal(f.project().timeline.length,0);const local=JSON.parse(f.store.get('awiw.composer.video.v1')).recovery['env:project-1'];assert.equal(local.timeline[0].id,localClip);assert.equal(local.revision,1);assert.equal(f.root.querySelector('button[type=submit]').disabled,true);
-});
 
 
-test('migrated clips obtain duration from unselected timeline thumbnails and retain their media during the update',async t=>{
-  const f=await fixture(t),one=timelineJob('legacy-one'),two=timelineJob('legacy-two');delete one.files[0].duration;delete two.files[0].duration;
-  f.project().timeline=[one,two].map((job,index)=>({id:'legacy-'+index,name:'Legacy '+index,source:{kind:'job',promptId:job.promptId,fileIndex:0},sourceInfo:{filename:job.files[0].filename,url:job.files[0].url},trimStart:0,trimEnd:null}));f.setJobs([one,two]);f.click('refresh');await until(()=>f.root.querySelectorAll('[data-cv-timeline] video').length===2);
-  assert.equal(f.root.querySelector('.cv-clip.is-selected'),null);assert.ok(f.root.querySelector('[data-cv-timeline]').textContent.includes('Loading the video duration'));
-  const thumbs=[...f.root.querySelectorAll('[data-cv-timeline] video')];for(const video of thumbs){Object.defineProperty(video,'duration',{value:25/24});video.currentTime=.02;video.dispatchEvent(new f.dom.window.Event('loadedmetadata'));}
-  assert.ok(!f.root.querySelector('[data-cv-timeline]').textContent.includes('Loading the video duration'));assert.ok(f.root.querySelector('[data-cv-scene-count]').textContent.includes('2.1 s'));assert.equal(f.root.querySelector('.cv-clip.is-selected'),null);assert.equal(f.root.querySelector('.cv-stage video'),null);
-  assert.deepEqual([...f.root.querySelectorAll('[data-cv-timeline] video')],thumbs);assert.ok(thumbs.every(video=>video.isConnected&&video.currentTime===.02));assert.equal(f.calls.filter(call=>call.url.endsWith('/save')).length,0);
-  f.click('timeline-clip','legacy-0');assert.equal(f.root.querySelector('[data-cv-trim=trimEnd]').valueAsNumber,25/24);
-});
-
-test('clip duration caches are isolated by source revision and authoritative source duration wins over browser metadata',async t=>{
-  const f=await fixture(t),source={kind:'asset',assetId:'same-asset'},url='/api/comfy/environments/env/video/project-sources/asset/same-asset/file';
-  f.project().timeline=[{id:'old',name:'Old revision',source,sourceInfo:{filename:'asset.mp4',url:url+'?revision=old',revision:'old'},trimStart:0,trimEnd:null},{id:'new',name:'New revision',source,sourceInfo:{filename:'asset.mp4',url:url+'?revision=new',revision:'new'},trimStart:0,trimEnd:null},{id:'known',name:'Inspected revision',source,sourceInfo:{filename:'asset.mp4',url:url+'?revision=known',revision:'known',duration:5},trimStart:0,trimEnd:null}];f.click('refresh');await until(()=>f.root.querySelectorAll('[data-cv-timeline] video').length===3);
-  for(const [id,seconds] of [['old',2],['new',7],['known',99]]){const video=f.root.querySelector(`[data-clip-id="${id}"] video`);Object.defineProperty(video,'duration',{value:seconds});video.dispatchEvent(new f.dom.window.Event('loadedmetadata'));}
-  assert.ok(f.root.querySelector('[data-cv-scene-count]').textContent.includes('14.0 s'));for(const [id,expected] of [['old',2],['new',7],['known',5]]){f.click('timeline-clip',id);assert.equal(f.root.querySelector('[data-cv-trim=trimEnd]').valueAsNumber,expected);}
-  f.click('duplicate-clip');const duplicate=f.root.querySelector('.cv-clip.is-selected').dataset.clipId;assert.notEqual(duplicate,'known');assert.equal(f.root.querySelector('[data-cv-trim=trimEnd]').valueAsNumber,5);
-});
 
 
-test('unsaved duplicate recovery preserves its old source revision after the bin has a newer version',async t=>{
-  const f=await fixture(t);await f.client.receiveVideo('revision-recovery');f.click('import-candidate');f.click('save-project');await until(()=>f.project().timeline.length===1);const oldId=f.project().timeline[0].id;f.setMediaRevision(2);await f.client.receiveVideo('revision-recovery');f.click('timeline-clip',oldId);f.click('duplicate-clip');const duplicate=f.root.querySelector('.cv-clip.is-selected').dataset.clipId;
-  assert.equal(f.project().timeline.length,1);f.client.unmount();const local=JSON.parse(f.store.get('awiw.composer.video.v1')).recovery['env:project-1'];assert.equal(local.timeline.find(item=>item.id===duplicate).sourceInfo.revision,'v1');
-  f.client.mount(f.root);await until(()=>f.root.querySelectorAll('.cv-clip').length===2);assert.ok(f.root.querySelector('.cv-stage video').getAttribute('src').endsWith('v1'));f.click('save-project');await until(()=>f.project().timeline.length===2);assert.equal(f.project().timeline.find(item=>item.id===duplicate).sourceInfo.revision,'v1');assert.equal(f.project().clips[0].sourceInfo.revision,'v2');
-});
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 test('project transitions lock outgoing edits until the selected project response arrives',async t=>{
   let hold=false,release;const f=await fixture(t,{fetchOverride:async(url,options)=>{if(hold&&url.endsWith('/projects/project-1')&&!options.body)return new Promise(resolve=>{release=resolve;});}});f.input('prompt','First project');f.click('new-project');await until(()=>f.projects().length===2&&!f.root.querySelector('[data-cv-action=new-project]').disabled);f.input('prompt','Second project');f.click('save-project');await until(()=>f.root.querySelector('[data-cv-action=save-project]').getAttribute('aria-busy')!=='true');
@@ -1583,76 +1486,27 @@ test('project transitions lock outgoing edits until the selected project respons
 });
 
 
-test('valid trim input updates the timeline immediately while incomplete input stays focused without premature validation',async t=>{
-  const f=await fixture(t),job=timelineJob();await showHistory(f,job);f.click('import-candidate');const end=f.root.querySelector('[data-cv-trim=trimEnd]');end.focus();let reports=0;end.reportValidity=()=>{reports++;return !end.validationMessage;};
-  end.value='.5';end.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));assert.ok(f.root.querySelector('[data-cv-scene-count]').textContent.includes('0.5 s'));assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).recovery['env:project-1'].timeline[0].trimEnd,.5);assert.equal(reports,0);
-  end.value='';end.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));assert.ok(end.validationMessage);assert.equal(reports,0);assert.ok(f.root.querySelector('[data-cv-scene-count]').textContent.includes('0.5 s'));f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(f.root.querySelector('[data-cv-trim=trimEnd]'),end);assert.equal(end.value,'');
-  end.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));assert.equal(reports,1);end.value='1';end.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));assert.equal(end.validationMessage,'');assert.ok(f.root.querySelector('[data-cv-scene-count]').textContent.includes('1.0 s'));assert.equal(reports,1);
+test('valid single-video trim input updates its saved source immediately while incomplete input stays focused without premature validation',async t=>{
+  const f=await fixture(t),job=timelineJob();await showHistory(f,job);const end=f.root.querySelector('[data-cv-trim=trimEnd]');end.focus();let reports=0;end.reportValidity=()=>{reports++;return !end.validationMessage;};
+  end.value='.5';end.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).recovery['env:project-1'].timeline[0].trimEnd,.5);assert.equal(reports,0);
+  end.value='';end.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));assert.ok(end.validationMessage);assert.equal(reports,0);assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).recovery['env:project-1'].timeline[0].trimEnd,.5);f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(f.root.querySelector('[data-cv-trim=trimEnd]'),end);assert.equal(end.value,'');
+  end.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));assert.equal(reports,1);end.value='1';end.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));assert.equal(end.validationMessage,'');assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).recovery['env:project-1'].timeline[0].trimEnd,1);assert.equal(reports,1);
 });
 
-function binKeys(f){return [...f.root.querySelectorAll('[data-cv-bin-key]')].map(item=>item.dataset.cvBinKey);}
-function setBinChoice(f,key,value){const field=f.root.querySelector(`[data-cv-bin-${key}]`);field.value=value;field.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));}
-function renameBin(f,key,name){
-  f.dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};f.dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;};
-  f.click('rename-clip',key);const input=f.root.querySelector('[data-cv-rename-name]');input.value=name;input.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));f.click('confirm-rename');return input;
-}
+function binKeys(f){return [...f.root.querySelectorAll('[data-cv-candidate-key]')].map(item=>item.dataset.cvCandidateKey);}
 
-test('one clip bin merges project candidates, imports and all history by source identity without losing removal ownership',async t=>{
-  const f=await fixture(t),jobs=Array.from({length:25},(_,index)=>({...timelineJob('merged-'+index),name:'Same displayed title',createdAt:new Date(Date.UTC(2026,8,28,0,index)).toISOString()}));
-  const scene=f.project().scenes[0];scene.candidates=[jobs[0]];scene.selectedCandidateId=jobs[0].promptId;
-  f.project().scenes.push({...structuredClone(scene),id:'second-owner',name:'Second owner'});
-  f.project().clips=[{id:'imported-job',name:'Imported job',source:{kind:'job',promptId:jobs[1].promptId,fileIndex:0},sourceInfo:jobs[1].files[0]}, {id:'missing-import',name:'Unavailable gallery clip',source:{kind:'asset',assetId:'missing'}}];
-  f.setJobs(jobs);f.click('refresh');await until(()=>binKeys(f).length===26);
-  assert.equal(f.root.querySelectorAll('[data-cv-bin-key="job:merged-0:0"]').length,1);assert.equal(f.root.querySelectorAll('[data-cv-bin-key="job:merged-1:0"]').length,1);
-  assert.ok(f.root.querySelector('[data-cv-bin-key="job:merged-0:0"] [data-cv-action=remove-take]'));assert.ok(f.root.querySelector('[data-cv-bin-key="job:merged-1:0"] [data-cv-action=remove-import]'));
-  const missing=f.root.querySelector('[data-cv-bin-key="asset:missing"]');assert.equal(missing.querySelector('[data-cv-action=rename-clip]').disabled,false);assert.equal(missing.querySelector('[data-cv-action=remove-import]').disabled,false);
-  assert.equal(binKeys(f)[0],'job:merged-24:0');assert.equal(binKeys(f).at(-1),'asset:missing');assert.equal(f.root.querySelectorAll('.cv-run-list').length,1);assert.equal(f.root.querySelector('.cv-media-bin').textContent.includes('Recent generations'),false);
-  assert.equal(f.project().timeline.length,0);assert.equal(f.jobs().length,25);
-});
 
-test('bin sort and status filters use keyboard choices, persist locally and never change the timeline or selected player',async t=>{
-  const f=await fixture(t),older={...timelineJob('older'),name:'Zebra',createdAt:'2026-09-26T00:00:00Z'},newer={...timelineJob('newer'),name:'Apple',createdAt:'2026-09-28T00:00:00Z'},failed={...timelineJob('failed'),name:'Canceled clip',status:'canceled',files:[],createdAt:'2026-09-27T00:00:00Z'},running={...timelineJob('running'),name:'Working',status:'running',files:[],createdAt:'2026-09-27T01:00:00Z'};
-  f.setJobs([older,failed,newer,running]);f.click('refresh');await until(()=>binKeys(f).length===4);f.click('select-job',older.promptId);f.click('import-candidate');f.click('save-project');await until(()=>f.project().timeline.length===1);
-  const timeline=structuredClone(f.project().timeline),player=f.root.querySelector('.cv-stage video');player.currentTime=.6;
-  assert.deepEqual(binKeys(f),['job:newer:0','job:running:0','job:failed:0','job:older:0']);
-  const sort=f.root.querySelector('[data-cv-bin-sort]');assert.equal(sort.hidden,true);const picker=sort.nextElementSibling.querySelector('[role=combobox]');picker.focus();picker.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'End',bubbles:true}));picker.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));assert.equal(sort.value,'name');assert.deepEqual(binKeys(f),['job:newer:0','job:failed:0','job:running:0','job:older:0']);
-  setBinChoice(f,'sort','oldest');assert.deepEqual(binKeys(f),['job:older:0','job:failed:0','job:running:0','job:newer:0']);
-  setBinChoice(f,'filter','failed');assert.deepEqual(binKeys(f),['job:failed:0']);setBinChoice(f,'filter','active');assert.deepEqual(binKeys(f),['job:running:0']);setBinChoice(f,'filter','complete');assert.deepEqual(binKeys(f),['job:older:0','job:newer:0']);
-  assert.equal(f.root.querySelector('.cv-stage video'),player);assert.equal(player.currentTime,.6);assert.deepEqual(f.project().timeline,timeline);
-  const stored=JSON.parse(f.store.get('awiw.composer.video.v1'));assert.equal(stored.binSort,'oldest');assert.equal(stored.binFilter,'complete');
-  f.client.unmount();f.client.mount(f.root);await until(()=>binKeys(f).length===2);assert.equal(f.root.querySelector('[data-cv-bin-sort]').value,'oldest');assert.equal(f.root.querySelector('[data-cv-bin-filter]').value,'complete');assert.deepEqual(binKeys(f),['job:older:0','job:newer:0']);
-});
 
-test('renaming a source updates bin, preview and all placements while retaining player, thumbnail, trims and immutable generation records',async t=>{
-  const f=await fixture(t),job=timelineJob('named');const scene=f.project().scenes[0];scene.candidates=[job];scene.selectedCandidateId=job.promptId;f.setJobs([job]);f.click('refresh');await until(()=>f.root.querySelector('[data-bin-job=named]'));
-  assert.equal(f.root.querySelector('[data-cv-action=rename-clip] img').getAttribute('src'),'/public/icons/pencil.svg');
-  f.click('candidate',job.promptId);f.click('import-candidate');f.click('duplicate-clip');editClipTrim(f,'trimStart',1);editClipTrim(f,'trimEnd',3);
-  const player=f.root.querySelector('.cv-stage video'),thumbnail=f.root.querySelector('[data-bin-job=named] video');player.currentTime=1.25;thumbnail.currentTime=.1;
-  const original=structuredClone(job),input=renameBin(f,'job:named:0','  Paper boat close-up  ');assert.equal(input.maxLength,160);assert.equal(f.root.querySelector('.cv-rename-dialog').open,false);
-  assert.equal(f.root.querySelector('[data-bin-job=named] strong').textContent,'Paper boat close-up');assert.equal(f.root.querySelector('[data-cv-preview-name]').textContent,'Paper boat close-up');assert.ok([...f.root.querySelectorAll('.cv-clip strong')].every(item=>item.textContent==='Paper boat close-up'));
-  assert.equal(f.root.querySelector('.cv-stage video'),player);assert.equal(player.currentTime,1.25);assert.equal(f.root.querySelector('[data-bin-job=named] video'),thumbnail);assert.equal(thumbnail.currentTime,.1);
-  const field=f.root.querySelector('[data-cv-clip-name]');assert.equal(field.maxLength,160);field.focus();field.value='Final boat';field.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));assert.equal(f.root.querySelector('[data-cv-clip-name]'),field);assert.equal(f.dom.window.document.activeElement,field);
-  f.click('save-project');await until(()=>f.project().clipNames[0]?.name==='Final boat');assert.deepEqual(f.project().timeline.map(item=>[item.trimStart,item.trimEnd]),[[0,null],[1,3]]);assert.ok(f.project().timeline.every(item=>item.name==='Final boat'));assert.deepEqual(f.jobs()[0],original);assert.deepEqual(f.project().scenes[0].candidates[0],original);
-  f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(f.root.querySelector('[data-cv-clip-name]'),field);assert.equal(field.value,'Final boat');assert.equal(f.root.querySelector('.cv-stage video'),player);
-  f.click('candidate',job.promptId);f.click('import-candidate');assert.equal(f.root.querySelector('.cv-clip.is-selected strong').textContent,'Final boat');f.click('save-project');await until(()=>f.project().timeline.length===3);f.client.unmount();f.client.mount(f.root);await until(()=>f.root.querySelector('[data-bin-job=named]'));assert.equal(f.root.querySelector('[data-bin-job=named] strong').textContent,'Final boat');
-});
 
-test('rename cancel and blank input preserve names, and failed saves retain source aliases in local recovery',async t=>{
-  let fail=false;const f=await fixture(t,{fetchOverride:async(url)=>fail&&url.endsWith('/save')?new Response(JSON.stringify({error:{message:'Disk temporarily unavailable'}}),{status:500}):null}),job={...timelineJob('rename-failed'),status:'failed',files:[]};f.setJobs([job]);f.click('refresh');await until(()=>f.root.querySelector('[data-bin-job=rename-failed]'));
-  const input=renameBin(f,'job:rename-failed:0','   ');assert.equal(f.root.querySelector('.cv-rename-dialog').open,true);assert.ok(input.validationMessage);assert.equal(f.root.querySelector('[data-bin-job=rename-failed] strong').textContent,'Paper boat');f.click('cancel-rename');assert.equal(f.project().clipNames.length,0);
-  fail=true;renameBin(f,'job:rename-failed:0','Retry this idea');f.click('save-project');await until(()=>f.root.querySelector('[data-cv-storage]').dataset.state==='error');assert.equal(f.project().clipNames.length,0);assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).recovery['env:project-1'].clipNames[0].name,'Retry this idea');
-  f.client.unmount();f.client.mount(f.root);await until(()=>f.root.querySelector('[data-bin-job=rename-failed] strong')?.textContent==='Retry this idea');assert.equal(f.jobs()[0].name,'Paper boat');fail=false;f.click('save-project');await until(()=>f.project().clipNames[0]?.name==='Retry this idea');assert.equal(f.project().clipNames[0].source.fileIndex,0);
-});
 
-test('legacy custom placement names remain stored until explicit rename and source-version trims are never merged',async t=>{
-  const f=await fixture(t),source={kind:'asset',assetId:'versions'},url='/api/comfy/environments/env/video/project-sources/asset/versions/file';
-  f.project().clips=[{id:'bin-version',name:'New imported source',source,sourceInfo:{filename:'video.mp4',url:url+'?revision=v2',revision:'v2',duration:5}}];
-  f.project().timeline=[{id:'old-version',name:'Boat detail',source,sourceInfo:{filename:'video.mp4',url:url+'?revision=v1',revision:'v1',duration:4},trimStart:1,trimEnd:3},{id:'new-version',name:'Another old custom title',source,sourceInfo:{filename:'video.mp4',url:url+'?revision=v2',revision:'v2',duration:5},trimStart:0,trimEnd:4}];f.click('refresh');await until(()=>f.root.querySelectorAll('.cv-clip').length===2);
-  assert.equal(f.root.querySelector('[data-bin-import=bin-version] strong').textContent,'Boat detail');assert.ok([...f.root.querySelectorAll('.cv-clip strong')].every(item=>item.textContent==='Boat detail'));f.input('prompt','Unrelated edit');f.click('save-project');await until(()=>f.project().scenes[0].settings.prompt==='Unrelated edit');assert.deepEqual(f.project().timeline.map(item=>item.name),['Boat detail','Another old custom title']);
-  f.click('timeline-clip','old-version');const player=f.root.querySelector('.cv-stage video');assert.ok(player.src.includes('revision=v1'));renameBin(f,'asset:versions','Shared boat');f.click('save-project');await until(()=>f.project().clipNames[0]?.name==='Shared boat');assert.ok(f.project().timeline.every(item=>item.name==='Shared boat'));assert.equal(f.project().clips[0].name,'Shared boat');assert.deepEqual(f.project().timeline.map(item=>[item.sourceInfo.revision,item.trimStart,item.trimEnd]),[['v1',1,3],['v2',0,4]]);assert.equal(f.root.querySelector('.cv-stage video'),player);assert.ok(player.src.includes('revision=v1'));
-});
+
+
+
+
+
 
 function enableDialogs(f){f.dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};f.dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;};}
+async function chooseSavedVideo(f,id){const select=f.root.querySelector('[data-cv-project]');select.value=id;select.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));await until(()=>f.root.querySelector('[data-cv-project]')?.value===id&&!f.root.querySelector('[data-cv-action=new-project]').disabled);}
 
 test('Video Open distinguishes same-title saved records by their own compact model and scene summary without fetching media',async t=>{
   const first=storedProject(restoreVideoDraft({...recipe.defaults,recipeId:'ltx23',prompt:'A harbor at dawn'}),'project-1');
@@ -1700,8 +1554,8 @@ test('Video deletion flushes the current draft and leaves another open work acti
 
 test('terminal history removal confirms, persists per project and stays removed after polling and remount without changing jobs or the timeline',async t=>{
   const f=await fixture(t),failed={...timelineJob('hide-failed'),status:'failed',files:[]},canceled={...timelineJob('hide-canceled'),status:'canceled',files:[]},complete=timelineJob('keep-complete');enableDialogs(f);f.setJobs([failed,canceled,complete]);f.click('refresh');await until(()=>binKeys(f).length===3);
-  f.click('select-job',complete.promptId);f.click('import-candidate');f.click('save-project');await until(()=>f.project().timeline.length===1);const timeline=structuredClone(f.project().timeline),originalJobs=structuredClone(f.jobs());
-  f.click('select-job',failed.promptId);f.click('remove-history',failed.promptId);const dialog=f.root.querySelector('.cv-take-dialog');assert.equal(dialog.open,true);assert.ok(dialog.textContent.includes('Saved video files and Activity diagnostics'));assert.equal(dialog.querySelector('[data-cv-action=confirm-remove-take]').textContent,'Remove from bin');f.click('close-remove-take');assert.deepEqual(f.project().hiddenJobIds,[]);assert.equal(binKeys(f).length,3);
+  f.click('select-job',complete.promptId);editClipTrim(f,'trimEnd',2);f.click('save-project');await until(()=>f.project().timeline.length===1);const timeline=structuredClone(f.project().timeline),originalJobs=structuredClone(f.jobs());
+  f.click('select-job',failed.promptId);f.click('remove-history',failed.promptId);const dialog=f.root.querySelector('.cv-take-dialog');assert.equal(dialog.open,true);assert.ok(dialog.textContent.includes('Saved video files and Activity diagnostics'));assert.equal(dialog.querySelector('[data-cv-action=confirm-remove-take]').textContent,'Remove from history');f.click('close-remove-take');assert.deepEqual(f.project().hiddenJobIds,[]);assert.equal(binKeys(f).length,3);
   f.input('prompt','Keep the next generation draft');f.click('remove-history',failed.promptId);f.click('confirm-remove-take');await until(()=>!dialog.open&&!binKeys(f).includes('job:hide-failed:0'));
   assert.deepEqual(f.project().hiddenJobIds,[failed.promptId]);assert.equal(f.root.querySelector('[data-cv-preview-name]').textContent,'');assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,'Keep the next generation draft');assert.deepEqual(f.project().timeline,timeline);assert.deepEqual(f.jobs(),originalJobs);
   f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(binKeys(f).includes('job:hide-failed:0'),false);f.client.unmount();f.client.mount(f.root);await until(()=>binKeys(f).length===2);assert.equal(binKeys(f).includes('job:hide-failed:0'),false);assert.deepEqual(f.jobs(),originalJobs);
@@ -1710,9 +1564,9 @@ test('terminal history removal confirms, persists per project and stays removed 
 
 test('history removal waits for durable success and a failed request keeps its card, preview and editable draft for retry',async t=>{
   let hold=false,release;const f=await fixture(t,{fetchOverride:async(url,options)=>hold&&url.endsWith('/save')&&JSON.parse(options.body).hiddenJobIds?.length?new Promise(resolve=>{release=resolve;}):null}),job=timelineJob('delayed-hide');enableDialogs(f);await showHistory(f,job);f.input('prompt','My next idea');f.click('remove-history',job.promptId);hold=true;f.click('confirm-remove-take');await until(()=>release);
-  const player=f.root.querySelector('.cv-stage video');player.currentTime=.3;assert.ok(f.root.querySelector('[data-bin-job=delayed-hide]'));assert.equal(f.root.querySelector('[data-cv-project-name]').disabled,true);assert.deepEqual(f.project().hiddenJobIds,[]);assert.equal(f.root.querySelector('[data-cv-action=close-remove-take]').disabled,true);
-  release(new Response(JSON.stringify({error:{message:'Disk is unavailable'}}),{status:500}));await until(()=>f.root.querySelector('[data-cv-take-error]').textContent==='Disk is unavailable');assert.ok(f.root.querySelector('[data-bin-job=delayed-hide]'));assert.equal(f.root.querySelector('.cv-stage video'),player);assert.equal(player.currentTime,.3);assert.equal(f.root.querySelector('[data-cv-project-name]').disabled,false);assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,'My next idea');assert.deepEqual(f.project().hiddenJobIds,[]);assert.equal(f.jobs().length,1);
-  hold=false;f.click('confirm-remove-take');await until(()=>f.root.querySelector('.cv-take-dialog').open===false);assert.equal(f.root.querySelector('[data-bin-job=delayed-hide]'),null);assert.equal(f.root.querySelector('.cv-stage video'),null);assert.equal(f.project().scenes[0].settings.prompt,'My next idea');assert.equal(f.jobs().length,1);
+  const player=f.root.querySelector('.cv-stage video');player.currentTime=.3;assert.ok(f.root.querySelector('[data-cv-candidate-key="job:delayed-hide:0"]'));assert.equal(f.root.querySelector('[data-cv-project-name]').disabled,true);assert.deepEqual(f.project().hiddenJobIds,[]);assert.equal(f.root.querySelector('[data-cv-action=close-remove-take]').disabled,true);
+  release(new Response(JSON.stringify({error:{message:'Disk is unavailable'}}),{status:500}));await until(()=>f.root.querySelector('[data-cv-take-error]').textContent==='Disk is unavailable');assert.ok(f.root.querySelector('[data-cv-candidate-key="job:delayed-hide:0"]'));assert.equal(f.root.querySelector('.cv-stage video'),player);assert.equal(player.currentTime,.3);assert.equal(f.root.querySelector('[data-cv-project-name]').disabled,false);assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,'My next idea');assert.deepEqual(f.project().hiddenJobIds,[]);assert.equal(f.jobs().length,1);
+  hold=false;f.click('confirm-remove-take');await until(()=>f.root.querySelector('.cv-take-dialog').open===false);assert.equal(f.root.querySelector('[data-cv-candidate-key="job:delayed-hide:0"]'),null);assert.equal(f.root.querySelector('.cv-stage video'),null);assert.equal(f.project().scenes[0].settings.prompt,'My next idea');assert.equal(f.jobs().length,1);
 });
 
 test('an older server that ignores hidden IDs cannot falsely confirm a removal or a recovered hide in a later save',async t=>{
@@ -1720,15 +1574,15 @@ test('an older server that ignores hidden IDs cannot falsely confirm a removal o
     if(!oldServer||!url.endsWith('/save'))return null;const body=JSON.parse(options.body);if(!body.hiddenJobIds?.length)return null;
     const project=f.project();project.name=body.name;project.scenes=body.scenes.map(item=>({...item,candidates:project.scenes.find(row=>row.id===item.id)?.candidates||[]}));project.revision++;const reply=structuredClone(project);delete reply.hiddenJobIds;return new Response(JSON.stringify(reply));
   }}),job={...timelineJob('old-server-hide'),status:'failed',files:[]};enableDialogs(f);f.setJobs([job]);f.click('refresh');await until(()=>binKeys(f).length===1);oldServer=true;f.click('remove-history',job.promptId);f.click('confirm-remove-take');await until(()=>f.root.querySelector('[data-cv-take-error]').textContent.includes('Restart AWIW'));
-  assert.equal(f.root.querySelector('.cv-take-dialog').open,true);assert.ok(f.root.querySelector('[data-bin-job=old-server-hide]'));assert.deepEqual(f.project().hiddenJobIds,[]);f.click('close-remove-take');oldServer=false;f.click('remove-history',job.promptId);f.click('confirm-remove-take');await until(()=>binKeys(f).length===0);
+  assert.equal(f.root.querySelector('.cv-take-dialog').open,true);assert.ok(f.root.querySelector('[data-cv-candidate-key="job:old-server-hide:0"]'));assert.deepEqual(f.project().hiddenJobIds,[]);f.click('close-remove-take');oldServer=false;f.click('remove-history',job.promptId);f.click('confirm-remove-take');await until(()=>binKeys(f).length===0);
   oldServer=true;f.input('prompt','Keep recovered edits');f.click('save-project');await until(()=>f.root.querySelector('[data-cv-storage]').dataset.state==='error');const stored=JSON.parse(f.store.get('awiw.composer.video.v1'));assert.deepEqual(stored.recovery['env:project-1'].hiddenJobIds,[job.promptId]);assert.equal(stored.recovery['env:project-1'].scenes[0].settings.prompt,'Keep recovered edits');
 });
 
-test('history removal honors active, timeline, continuation and busy safeguards while hidden fallback keeps other project owners visible',async t=>{
-  const f=await fixture(t),linked=timelineJob('linked-history'),activeJob={...timelineJob('active-history'),status:'running',files:[]},continued={...timelineJob('continued-history'),status:'failed',files:[]},other=timelineJob('busy-history');enableDialogs(f);f.project().timeline=[{id:'linked',name:linked.name,source:{kind:'job',promptId:linked.promptId,fileIndex:0},sourceInfo:linked.files[0],trimStart:0,trimEnd:null}];f.project().scenes[0].continuation={sceneId:'earlier',candidateId:continued.promptId};f.setJobs([linked,activeJob,continued,other]);f.click('refresh');await until(()=>binKeys(f).length===4);
-  for(const id of [linked.promptId,activeJob.promptId,continued.promptId])assert.equal(f.root.querySelector(`[data-cv-action=remove-history][data-value="${id}"]`).disabled,true,id);
+test('single-video history removal guards active runs and its saved source while legacy continuation work stays read-only',async t=>{
+  const f=await fixture(t),linked=timelineJob('linked-history'),activeJob={...timelineJob('active-history'),status:'running',files:[]},other=timelineJob('busy-history');enableDialogs(f);f.project().timeline=[{id:'linked',name:linked.name,source:{kind:'job',promptId:linked.promptId,fileIndex:0},sourceInfo:linked.files[0],trimStart:0,trimEnd:null}];f.setJobs([linked,activeJob,other]);f.click('refresh');await until(()=>binKeys(f).length===3);
+  assert.equal(f.root.querySelector('[data-cv-action=remove-history][data-value=linked-history]').disabled,true);assert.equal(f.root.querySelector('[data-cv-action=remove-history][data-value=active-history]'),null,'active native work cannot be removed');
   f.project().run={status:'running',sceneIds:[f.project().scenes[0].id],currentSceneId:f.project().scenes[0].id};f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(f.root.querySelector('[data-cv-action=remove-history][data-value=busy-history]').disabled,true);
-  f.project().run=null;f.project().scenes[0].continuation=null;const owned={...timelineJob('owned-twice'),status:'failed',files:[]};f.project().scenes[0].candidates=[owned];f.project().scenes.push({...structuredClone(f.project().scenes[0]),id:'second-owner'});f.project().hiddenJobIds=[owned.promptId];f.setJobs([owned]);f.click('refresh');await until(()=>f.root.querySelector('[data-bin-job=owned-twice]'));assert.equal(f.root.querySelectorAll('[data-bin-job=owned-twice]').length,1);f.click('remove-take',owned.promptId);f.click('confirm-remove-take');await until(()=>f.project().scenes[0].candidates.length===0);assert.ok(f.root.querySelector('[data-bin-job=owned-twice]'));f.click('remove-take',owned.promptId);f.click('confirm-remove-take');await until(()=>!f.root.querySelector('[data-bin-job=owned-twice]'));assert.equal(f.jobs()[0].promptId,owned.promptId);
+  f.project().run=null;f.project().scenes[0].continuation={sceneId:'earlier',candidateId:other.promptId};const before=structuredClone(f.project());f.click('refresh');await until(()=>f.root.querySelector('.cv-workspace').dataset.videoReadonly==='true');assert.equal(f.root.querySelector('[data-cv-action=remove-history]'),null);assert.deepEqual(f.project(),before);assert.equal(f.calls.some(item=>item.url.endsWith('/takes/remove')),false);
 });
 
 const audioRecipe=()=>({...recipe,audioSupport:{available:true,reason:'',missingNodes:[]},models:{...recipe.models,audioVaes:['ltx-2.3-audio-vae.safetensors']},defaults:{...recipe.defaults,generateAudio:true,models:{...models,audioVae:'ltx-2.3-audio-vae.safetensors'}}});
@@ -1756,10 +1610,11 @@ test('legacy recipes replay silently, explicit preset changes use new audio defa
 
 test('audio previews and sequence playback remain unmuted while WebP explicitly warns about sound loss',async t=>{
   const f=await fixture(t,{catalog:{recipes:[audioRecipe()]}}),one={...timelineJob('with-audio'),settings:{...recipe.defaults,generateAudio:true}},two={...timelineJob('with-audio-two'),settings:{...recipe.defaults,generateAudio:true}};one.files[0].hasAudio=true;two.files[0].hasAudio=true;enableDialogs(f);f.dom.window.HTMLMediaElement.prototype.play=function(){return Promise.resolve();};f.dom.window.HTMLMediaElement.prototype.pause=function(){};
-  f.setJobs([one,two]);f.project().timeline=[one,two].map((job,index)=>({id:'audio-'+index,name:job.name,source:{kind:'job',promptId:job.promptId,fileIndex:0},sourceInfo:job.files[0],trimStart:0,trimEnd:1}));f.click('refresh');await until(()=>f.root.querySelectorAll('.cv-clip').length===2);f.click('timeline-clip','audio-0');let player=f.root.querySelector('.cv-stage video');assert.equal(player.controls,true);assert.equal(player.hasAttribute('muted'),false);assert.equal(player.muted,false);assert.equal(f.root.querySelector('.cv-result-audio').textContent,'Includes audio');player.volume=.4;
-  f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(f.root.querySelector('.cv-stage video'),player);assert.equal(player.volume,.4);assert.equal(player.muted,false);assert.ok([...f.root.querySelectorAll('[data-cv-bin] video')].every(video=>video.hasAttribute('muted')));
-  f.click('play-sequence');player=f.root.querySelector('.cv-stage video');player.currentTime=1;player.dispatchEvent(new f.dom.window.Event('timeupdate'));await until(()=>f.root.querySelector('.cv-clip.is-selected')?.dataset.clipId==='audio-1');assert.equal(f.root.querySelector('.cv-stage video').muted,false);f.click('play-sequence');
-  f.input('output.format','webp');assert.ok(f.root.querySelector('[data-cv-output-format-help]').textContent.includes('cannot contain audio'));f.click('export');await until(()=>f.root.querySelector('.cv-export-dialog').open);const format=f.root.querySelector('[data-cv-export=format]');format.value='webp';format.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));assert.ok(f.root.querySelector('[data-cv-export-help]').textContent.includes('source videos keep their sound'));format.value='mp4';format.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));assert.ok(f.root.querySelector('[data-cv-export-help]').textContent.includes('Audio from the timeline clips is kept'));assert.equal(f.jobs()[0].settings.generateAudio,true);
+  f.input('output.format','webp');assert.ok(f.root.querySelector('[data-cv-output-format-help]').textContent.includes('cannot contain audio'));f.input('output.format','mp4');await settleSaved(f);
+  f.setJobs([one,two]);f.project().timeline=[one,two].map((job,index)=>({id:'audio-'+index,name:job.name,source:{kind:'job',promptId:job.promptId,fileIndex:0},sourceInfo:job.files[0],trimStart:0,trimEnd:1}));f.click('refresh');await until(()=>f.root.querySelectorAll('[data-cv-action=archive-clip]').length===2);f.click('archive-clip','audio-0');let player=f.root.querySelector('.cv-stage video');assert.equal(player.controls,true);assert.equal(player.hasAttribute('muted'),false);assert.equal(player.muted,false);assert.equal(f.root.querySelector('.cv-result-audio').textContent,'Includes audio');player.volume=.4;
+  f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(f.root.querySelector('.cv-stage video'),player);assert.equal(player.volume,.4);assert.equal(player.muted,false);assert.equal(f.root.querySelector('[data-cv-bin]'),null);
+  f.click('archive-play');player=f.root.querySelector('.cv-stage video');player.currentTime=1;player.dispatchEvent(new f.dom.window.Event('timeupdate'));await until(()=>f.root.querySelector('[data-cv-action=archive-clip][aria-pressed=true]')?.dataset.value==='audio-1');assert.equal(f.root.querySelector('.cv-stage video').muted,false);f.click('archive-play');
+  f.click('export');await until(()=>f.root.querySelector('.cv-export-dialog').open);const format=f.root.querySelector('[data-cv-export=format]');format.value='webp';format.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));assert.ok(f.root.querySelector('[data-cv-export-help]').textContent.includes('source videos keep their sound'));format.value='mp4';format.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));assert.ok(f.root.querySelector('[data-cv-export-help]').textContent.includes('Source audio is kept'));assert.equal(f.jobs()[0].settings.generateAudio,true);
 });
 
 test('enabling audio in an older silent draft fills only an empty selection from an installed exact default',async t=>{
@@ -1785,9 +1640,9 @@ test('AI upscale uses the running engine while keeping the saved video project a
   f.setEnvironments([{id:'env',defaultForNewWork:true,currentForNewWork:false,runtimeState:'offline',executionBinding:oldBinding},{id:'running',defaultForNewWork:false,currentForNewWork:true,runtimeState:'ready',executionBinding:latestBinding}]);
   f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled&&JSON.parse(f.store.get('awiw.composer.video.v1')).generationEnvironmentId==='running');
   f.click('upscale-clip');await until(()=>!f.root.querySelector('[data-vu-action=submit]').disabled);
-  assert.ok(f.calls.some(call=>call.url==='/api/comfy/environments/running/video/upscale/catalog'));assert.equal(f.projects().length,1);
+  assert.ok(f.calls.some(call=>call.url==='/api/comfy/environments/running/video/upscale/catalog'));assert.equal(f.projects().length,2);
   f.root.querySelector('[data-vu-action=submit]').click();await until(()=>f.calls.some(call=>call.url.endsWith('/export')));
-  const submitted=f.calls.find(call=>call.url.endsWith('/export'));assert.equal(submitted.url,'/api/comfy/environments/env/video/projects/project-1/export');assert.equal(submitted.body.executionEnvironmentId,'running');assert.deepEqual(submitted.body.executionBinding,latestBinding);assert.deepEqual(submitted.body.source,{kind:'asset',assetId:'preserved-video'});
+  const submitted=f.calls.find(call=>call.url.endsWith('/export'));assert.equal(submitted.url,'/api/comfy/environments/env/video/projects/project-2/export');assert.equal(submitted.body.executionEnvironmentId,'running');assert.deepEqual(submitted.body.executionBinding,latestBinding);assert.deepEqual(submitted.body.source,{kind:'asset',assetId:'preserved-video'});
   assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).environmentId,'env');assert.equal(f.project().scenes[0].settings.prompt,'Keep the saved project');
 });
 
@@ -1804,17 +1659,13 @@ test('AI upscale imports the reviewed asset clip with its pinned revision withou
   assert.equal(f.project().timeline.length,0);assert.ok(f.root.querySelector('[data-cv-exports]').textContent.includes('AI upscale'));
 });
 
-test('AI upscale sequence and preview actions keep their distinct targets and use the saved project revision',async t=>{
+test('single-video AI upscale uses the exact reviewed trim, source and saved project revision',async t=>{
   const f=await fixture(t,{fetchOverride:async url=>upscaleCatalogResponse(url)});enableDialogs(f);const take=timelineJob('upscale-take');f.setJobs([take]);
   f.project().timeline=[{id:'upscale-timeline',name:'Trimmed take',source:{kind:'job',promptId:take.promptId,fileIndex:0},sourceInfo:{...take.files[0],width:640,height:384,fps:24},trimStart:.5,trimEnd:2}];
-  f.click('refresh');await until(()=>f.root.querySelector('[data-cv-action=upscale-sequence]')&&!f.root.querySelector('[data-cv-action=upscale-sequence]').disabled);
-  f.click('upscale-sequence');await until(()=>!f.root.querySelector('[data-vu-action=submit]').disabled);
-  assert.equal(f.root.querySelector('[data-vu-target=sequence]').checked,true);f.root.querySelector('[data-vu-action=submit]').click();
-  await until(()=>f.project().exports.length===1);const sequence=f.calls.find(item=>item.url.endsWith('/export')).body;
-  assert.equal(sequence.target,'sequence');assert.equal(sequence.source,undefined);assert.equal(sequence.revision,f.project().exports[0].revision);
-  f.click('timeline-clip','upscale-timeline');f.click('upscale-clip');await until(()=>!f.root.querySelector('[data-vu-action=submit]').disabled);
-  assert.equal(f.root.querySelector('[data-vu-target=clip]').checked,true);f.root.querySelector('[data-vu-action=submit]').click();await until(()=>f.project().exports.length===2);
-  const clip=f.calls.filter(item=>item.url.endsWith('/export')).at(-1).body;assert.deepEqual(clip.source,{kind:'job',promptId:take.promptId,fileIndex:0});assert.equal(clip.trimStart,.5);assert.equal(clip.trimEnd,2);
+  f.client.unmount();f.client.mount(f.root);await until(()=>f.root.querySelector('[data-cv-action=upscale-clip]')&&!f.root.querySelector('[data-cv-action=upscale-clip]').disabled);assert.equal(f.root.querySelector('[data-cv-action=upscale-sequence]'),null);
+  f.click('upscale-clip');await until(()=>!f.root.querySelector('[data-vu-action=submit]').disabled);
+  assert.equal(f.root.querySelector('[data-vu-target=clip]').checked,true);f.root.querySelector('[data-vu-action=submit]').click();await until(()=>f.project().exports.length===1);
+  const clip=f.calls.filter(item=>item.url.endsWith('/export')).at(-1).body;assert.deepEqual(clip.source,{kind:'job',promptId:take.promptId,fileIndex:0});assert.equal(clip.trimStart,.5);assert.equal(clip.trimEnd,2);assert.equal(clip.revision,f.project().exports[0].revision);
 });
 
 test('AI upscale rejects a preview changed after review and failed export submissions can be retried',async t=>{
@@ -1822,11 +1673,11 @@ test('AI upscale rejects a preview changed after review and failed export submis
   const f=await fixture(t,{fetchOverride:async url=>{if(url.endsWith('/export')&&failOnce){failOnce=false;return new Response(JSON.stringify({error:{message:'Upscale queue is busy.'}}),{status:409});}return upscaleCatalogResponse(url);}});enableDialogs(f);
   await f.client.receiveVideo({assetId:'original-preview',name:'Original'});f.click('upscale-clip');await until(()=>!f.root.querySelector('[data-vu-action=submit]').disabled);
   f.root.querySelector('[data-vu-action=submit]').click();await until(()=>f.root.querySelector('.cv-upscale-dialog').textContent.includes('Upscale queue is busy.'));
-  f.root.querySelector('[data-vu-action=submit]').click();await until(()=>f.project().exports.length===1&&!f.root.querySelector('.cv-upscale-dialog')&&!f.root.querySelector('[data-cv-action=upscale-clip]').disabled);
+  f.root.querySelector('[data-vu-action=submit]').click();await until(()=>f.projects()[1].exports.length===1&&!f.root.querySelector('.cv-upscale-dialog')&&!f.root.querySelector('[data-cv-action=upscale-clip]').disabled);
   f.click('upscale-clip');await until(()=>!f.root.querySelector('[data-vu-action=submit]').disabled);
-  await f.client.receiveVideo({assetId:'another-preview',name:'Another'});f.root.querySelector('[data-vu-action=submit]').click();
-  await until(()=>f.root.querySelector('.cv-upscale-dialog').textContent.includes('reviewed video or project changed'));
-  assert.equal(f.calls.filter(item=>item.url.endsWith('/export')).length,2);assert.equal(f.project().exports.length,1);
+  const staleSubmit=f.root.querySelector('[data-vu-action=submit]');await f.client.receiveVideo({assetId:'another-preview',name:'Another'});
+  if(staleSubmit.isConnected){staleSubmit.click();await until(()=>f.root.querySelector('.cv-upscale-dialog').textContent.includes('reviewed video or project changed'));}else assert.equal(f.root.querySelector('.cv-upscale-dialog'),null,'changing work closes the invalid review');
+  assert.equal(f.calls.filter(item=>item.url.endsWith('/export')).length,2);assert.equal(f.projects()[1].exports.length,1);assert.equal(f.project().exports.length,0);
 });
 
 test('AI export progress and cancellation stay scoped to the recorded export and polling preserves cancel control',async t=>{
@@ -1841,26 +1692,17 @@ test('AI export progress and cancellation stay scoped to the recorded export and
   assert.deepEqual(f.calls.find(item=>item.url.endsWith('/exports/native-export/cancel')).body,{});assert.equal(f.project().exports[0].status,'canceled');
 });
 
-test('Generate explains missing files and pending generation stays disabled until a setup has its prompt and models',async t=>{
+test('Generate explains missing files and stays disabled until the single video has its prompt and models',async t=>{
   const custom={...recipe,defaults:{...recipe.defaults,models:{...models,primary:''}}};const f=await fixture(t,{catalog:{recipes:[custom]}});
   assert.equal(f.root.querySelector('button[type=submit]').disabled,true);assert.match(f.root.querySelector('[data-cv-generation-reason]').textContent,/Choose compatible files for Diffusion model/);
-  assert.equal(f.root.querySelector('[data-cv-action=generate-pending]').disabled,true);
+  assert.equal(f.root.querySelector('[data-cv-action=generate-pending]'),null);
   f.input('models.primary',models.primary);assert.equal(f.root.querySelector('button[type=submit]').disabled,true);assert.match(f.root.querySelector('[data-cv-generation-reason]').textContent,/Describe what should happen/);
-  assert.equal(f.root.querySelector('[data-cv-action=generate-pending]').disabled,true);assert.match(f.root.querySelector('[data-cv-pending-reason]').textContent,/Add a prompt/);
-  f.input('prompt','A paper boat moves across the water.');assert.equal(f.root.querySelector('button[type=submit]').disabled,false);assert.equal(f.root.querySelector('[data-cv-action=generate-pending]').disabled,false);
+  assert.equal(f.root.querySelector('[data-cv-action=generate-pending]'),null);assert.equal(f.root.querySelector('[data-cv-pending-reason]'),null);
+  f.input('prompt','A paper boat moves across the water.');assert.equal(f.root.querySelector('button[type=submit]').disabled,false);
   assert.equal(f.calls.filter(item=>item.url.endsWith('/generate')).length,0);
 });
 
-test('pending generation submits other ready setups when the current setup has missing models',async t=>{
-  const f=await fixture(t);f.input('prompt','The first ready shot.');
-  const readyId=f.project().scenes[0].id;f.click('add-scene');f.input('prompt','The next unfinished shot.');f.input('models.primary','');
-  assert.equal(f.root.querySelector('button[type=submit]').disabled,true);
-  assert.equal(f.root.querySelector('[data-cv-action=generate-pending]').disabled,false);
-  assert.equal(f.root.querySelector('[data-cv-pending-reason]').hidden,true);
-  f.click('generate-pending');await until(()=>f.project().run?.status==='running');
-  assert.deepEqual(f.calls.find(item=>item.url.endsWith('/generate')).body.sceneIds,[readyId]);
-  assert.equal(f.project().scenes[1].settings.models.primary,'');
-});
+
 
 const workspaceView=f=>f.root.querySelector('.cv-workspace').dataset.view;
 const settleSaved=async f=>{
@@ -1868,59 +1710,20 @@ const settleSaved=async f=>{
   await until(()=>f.root.querySelector('[data-cv-storage]').dataset.state==='saved');
 };
 
-test('generation and assembly are presentation choices that preserve the draft and never save a project on their own',async t=>{
-  const f=await fixture(t);assert.equal(workspaceView(f),'generate');
-  const dock=f.root.querySelector('.creation-dock'),sequenceActions=f.root.querySelector('[data-cv-sequence-actions]'),exportButton=sequenceActions.querySelector('[data-cv-action=export]'),upscaleButton=sequenceActions.querySelector('[data-cv-action=upscale-sequence]');assert.ok(dock.contains(sequenceActions));assert.equal(sequenceActions.closest('.cv-project-bar'),null);assert.equal(sequenceActions.hidden,true);assert.equal(exportButton.disabled,true);assert.equal(upscaleButton.disabled,true);
-  f.input('prompt','A paper boat turns slowly.');f.input('negativePrompt','Blurred water.');f.input('duration',7);f.input('mode','image');
-  assert.equal(f.client.openImage({assetId:'boat-image'}),true);await until(()=>f.root.querySelector('[data-cv-source] img'));
-  await settleSaved(f);const before=structuredClone(f.project()),draft=JSON.parse(f.store.get('awiw.composer.video.v1')).draft;
-  const saves=f.calls.filter(call=>call.url.endsWith('/save')).length,source=f.root.querySelector('[data-cv-source] img').getAttribute('src');
-  f.click('view-assemble');assert.equal(workspaceView(f),'assemble');assert.equal(f.root.querySelector('.cv-form').hidden,true);assert.equal(f.root.querySelector('.cv-media-bin').hidden,false);assert.equal(f.root.querySelector('.cv-timeline').hidden,false);assert.equal(f.root.querySelector('[data-cv-edit-inspector]').hidden,false);
-  assert.equal(sequenceActions.hidden,false);assert.equal(f.root.querySelector('.cv-submit').hidden,true);assert.notEqual(dock.querySelector('[data-cv-execution-title]').textContent,'Ready to generate');
-  f.click('view-generate');assert.equal(workspaceView(f),'generate');assert.equal(f.root.querySelector('.cv-form').hidden,false);assert.equal(f.root.querySelector('.cv-media-bin').hidden,true);assert.equal(f.root.querySelector('.cv-timeline').hidden,true);
-  assert.equal(sequenceActions.hidden,true);assert.equal(f.root.querySelector('.cv-submit').hidden,false);assert.equal(f.root.querySelector('[data-cv-action=export]'),exportButton);assert.equal(f.root.querySelector('[data-cv-action=upscale-sequence]'),upscaleButton);
-  await pause(750);assert.deepEqual(f.project(),before);assert.equal(f.calls.filter(call=>call.url.endsWith('/save')).length,saves);
-  assert.deepEqual(JSON.parse(f.store.get('awiw.composer.video.v1')).draft,draft);assert.equal(f.root.querySelector('[data-cv-source] img').getAttribute('src'),source);
-});
 
-test('assembly selection and independent trims survive mode switches without replacing a generation draft',async t=>{
-  const f=await fixture(t),job=timelineJob('mode-trim');f.input('prompt','My next generated clip.');await showHistory(f,job);
-  f.click('import-candidate');assert.equal(workspaceView(f),'assemble');const first=f.root.querySelector('.cv-clip.is-selected').dataset.clipId;
-  editClipTrim(f,'trimStart',.5);editClipTrim(f,'trimEnd',2);f.click('duplicate-clip');const second=f.root.querySelector('.cv-clip.is-selected').dataset.clipId;
-  editClipTrim(f,'trimStart',1);editClipTrim(f,'trimEnd',3);await settleSaved(f);const before=structuredClone(f.project().timeline);
-  const player=f.root.querySelector('.cv-stage video');player.currentTime=1.3;
-  f.click('view-generate');assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,'My next generated clip.');
-  f.click('view-assemble');assert.equal(f.root.querySelector('.cv-clip.is-selected').dataset.clipId,second);assert.equal(f.root.querySelector('[data-cv-trim=trimStart]').value,'1');assert.equal(f.root.querySelector('[data-cv-trim=trimEnd]').value,'3');
-  assert.equal(f.root.querySelector('.cv-stage video'),player);assert.equal(player.currentTime,1.3);assert.deepEqual(f.project().timeline,before);
-  f.click('view-generate');f.click('timeline-clip',first);assert.equal(workspaceView(f),'assemble');assert.equal(f.root.querySelector('[data-cv-trim=trimStart]').value,'0.5');assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,'My next generated clip.');
-});
 
-test('mode changes and background refresh preserve the same preview player and thumbnail playback state',async t=>{
-  const f=await fixture(t),job=timelineJob('mode-playback');await showHistory(f,job);f.click('import-candidate');await settleSaved(f);
-  const player=f.root.querySelector('.cv-stage video'),thumb=f.root.querySelector('[data-cv-timeline] video');player.currentTime=1.75;player.volume=.4;thumb.currentTime=.02;
-  f.click('view-generate');f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);
-  f.click('view-assemble');assert.equal(f.root.querySelector('.cv-stage video'),player);assert.equal(player.currentTime,1.75);assert.equal(player.volume,.4);assert.equal(f.root.querySelector('[data-cv-timeline] video'),thumb);assert.equal(thumb.currentTime,.02);
-});
 
-test('view preferences restore per project while a new project always starts with generation',async t=>{
-  const f=await fixture(t),job=timelineJob('mode-project');await showHistory(f,job);f.click('import-candidate');await settleSaved(f);
-  const firstId=f.project().id;assert.equal(workspaceView(f),'assemble');f.click('view-generate');assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).viewRefs['env:'+firstId],'generate');
-  f.client.unmount();f.client.mount(f.root);await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(workspaceView(f),'generate');assert.equal(f.root.querySelectorAll('.cv-clip').length,1);
-  f.click('view-assemble');f.click('new-project');await until(()=>f.projects().length===2&&!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(workspaceView(f),'generate');assert.equal(f.root.querySelectorAll('.cv-clip').length,0);
-  const select=f.root.querySelector('[data-cv-project]');select.value=firstId;select.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));await until(()=>f.root.querySelector('[data-cv-project]').value===firstId&&f.root.querySelectorAll('.cv-clip').length===1);assert.equal(workspaceView(f),'assemble');
-});
 
-test('new generation, continuation and reuse open generation without clearing the existing edit',async t=>{
-  const f=await fixture(t),job=timelineJob('mode-actions');await showHistory(f,job);f.click('import-candidate');await settleSaved(f);
-  f.click('continue-scene');assert.equal(workspaceView(f),'generate');assert.equal(f.root.querySelectorAll('.cv-clip').length,1);assert.equal(f.root.querySelector('[data-cv-field=mode]').value,'image');
-  f.click('view-assemble');f.click('add-scene');assert.equal(workspaceView(f),'generate');assert.equal(f.root.querySelectorAll('.cv-clip').length,1);
-  f.click('view-assemble');f.click('reuse');await until(()=>workspaceView(f)==='generate');assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,job.settings.prompt);assert.equal(f.root.querySelectorAll('.cv-clip').length,1);
-});
+
+
+
+
+
 
 test('hidden invalid advanced controls reveal their generation section instead of silently blocking submission',async t=>{
   const f=await fixture(t);enableDialogs(f);f.input('prompt','A paper boat moves.');const steps=f.root.querySelector('[data-cv-field=steps]'),section=steps.closest('details');assert.ok(section);
-  section.open=false;f.input('steps',Number(steps.max)+1);f.click('view-assemble');
-  f.root.querySelector('#cv-form').reportValidity();assert.equal(workspaceView(f),'generate');assert.equal(steps.closest('details').open,true);assert.equal(f.root.querySelector('.cv-form').hidden,false);assert.equal(f.root.querySelector('.cv-settings-drawer').open,true);assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,0);
+  section.open=false;f.input('steps',Number(steps.max)+1);
+  f.root.querySelector('#cv-form').reportValidity();assert.equal(workspaceView(f),'single');assert.equal(steps.closest('details').open,true);assert.equal(f.root.querySelector('.cv-form').hidden,false);assert.equal(f.root.querySelector('.cv-settings-drawer').open,true);assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,0);
 });
 
 test('basic source prompt and duration precede manual model files while keyed detail choices survive form rebuilds',async t=>{
@@ -1931,46 +1734,31 @@ test('basic source prompt and duration precede manual model files while keyed de
   f.root.querySelector('[data-cv-field=steps]').closest('details').open=false;f.root.querySelector('[data-cv-field=steps]').closest('details').dispatchEvent(new f.dom.window.Event('toggle'));f.input('mode','image');assert.equal(f.root.querySelector('[data-cv-field=steps]').closest('details').open,false);
 });
 
-test('mode switching during autosave keeps newer draft edits and the serialized revision boundary',async t=>{
+test('single-video autosave keeps newer draft edits and the serialized revision boundary',async t=>{
   let hold=true,release;
   const f=await fixture(t,{fetchOverride:async(url)=>{if(url.endsWith('/save')&&hold){hold=false;await new Promise(resolve=>{release=resolve;});}return null;}});
-  f.input('prompt','First draft being saved.');await until(()=>release);f.click('view-assemble');f.click('view-generate');f.input('prompt','Newer draft after switching modes.');
+  f.input('prompt','First draft being saved.');await until(()=>release);f.input('prompt','Newer draft during single-video save.');
   const input=f.root.querySelector('[data-cv-field=prompt]');input.focus();input.setSelectionRange(3,8);release();
-  await until(()=>f.project().scenes[0].settings.prompt==='Newer draft after switching modes.');assert.equal(workspaceView(f),'generate');assert.equal(f.root.querySelector('[data-cv-field=prompt]'),input);assert.equal(f.dom.window.document.activeElement,input);assert.equal(input.selectionStart,3);assert.equal(input.selectionEnd,8);
-  const saves=f.calls.filter(call=>call.url.endsWith('/save'));assert.equal(saves.length,2);assert.equal(saves[1].body.revision,2);assert.equal(saves[1].body.scenes[0].settings.prompt,'Newer draft after switching modes.');
+  await until(()=>f.project().scenes[0].settings.prompt==='Newer draft during single-video save.');assert.equal(workspaceView(f),'single');assert.equal(f.root.querySelector('[data-cv-field=prompt]'),input);assert.equal(f.dom.window.document.activeElement,input);assert.equal(input.selectionStart,3);assert.equal(input.selectionEnd,8);
+  const saves=f.calls.filter(call=>call.url.endsWith('/save'));assert.equal(saves.length,2);assert.equal(saves[1].body.revision,2);assert.equal(saves[1].body.scenes[0].settings.prompt,'Newer draft during single-video save.');
 });
 
-test('detail preferences belong to their generation setup rather than leaking into another setup or project',async t=>{
-  const f=await fixture(t),firstScene=f.project().scenes[0].id;const details=()=>f.root.querySelector('[data-cv-field=steps]').closest('details');
-  details().open=true;details().dispatchEvent(new f.dom.window.Event('toggle'));f.click('add-scene');assert.equal(details().open,false);
-  f.click('scene',firstScene);await until(()=>f.root.querySelector('[data-cv-generation]').value===firstScene);assert.equal(details().open,true);
-  f.click('new-project');await until(()=>f.projects().length===2);assert.equal(details().open,false);
-  const select=f.root.querySelector('[data-cv-project]');select.value=f.project().id;select.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));await until(()=>f.root.querySelector('[data-cv-project]').value===f.project().id&&f.root.querySelector('[data-cv-generation]').value===firstScene);assert.equal(details().open,true);
+test('detail preferences belong to each independent single-video work',async t=>{
+  const f=await fixture(t);const details=()=>f.root.querySelector('[data-cv-field=steps]').closest('details');
+  details().open=true;details().dispatchEvent(new f.dom.window.Event('toggle'));f.click('new-project');await until(()=>f.projects().length===2);assert.equal(details().open,false);
+  await chooseSavedVideo(f,'project-1');assert.equal(details().open,true);await chooseSavedVideo(f,'project-2');assert.equal(details().open,false);
 });
 
-test('submitting pins its generation setup while save is pending and restores setup inspection during execution',async t=>{
+test('submitting pins its single-video work while save is pending and retains the exact generation payload',async t=>{
   let hold=false,release;
   const f=await fixture(t,{fetchOverride:async url=>{if(hold&&url.endsWith('/save')){hold=false;await new Promise(resolve=>{release=resolve;});}return null;}});
-  f.input('prompt','First setup motion.');f.click('add-scene');f.input('prompt','Second setup motion.');await settleSaved(f);
-  const [first,second]=f.project().scenes.map(item=>item.id);f.click('scene',first);await until(()=>f.root.querySelector('[data-cv-field=prompt]').value==='First setup motion.');
+  f.input('prompt','First work motion.');await settleSaved(f);const first=f.project().scenes[0].id;
   hold=true;f.input('prompt','First setup motion, updated before generation.');f.root.querySelector('button[type=submit]').click();await until(()=>release);
-  assert.equal(f.root.querySelector('[data-cv-generation]').disabled,true);assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,0);
-  f.click('scene',second);assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,'First setup motion, updated before generation.');assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).projectRefs.env.sceneId,first);
-  release();await until(()=>f.project().run?.status==='running'&&!f.root.querySelector('[data-cv-generation]').disabled);
-  const submission=f.calls.find(call=>call.url.endsWith('/generate'));assert.deepEqual(submission.body.sceneIds,[first]);assert.equal(f.jobs()[0].settings.prompt,'First setup motion, updated before generation.');assert.equal(f.project().scenes[1].settings.prompt,'Second setup motion.');
-  f.click('scene',second);await until(()=>f.root.querySelector('[data-cv-field=prompt]').value==='Second setup motion.');assert.equal(f.root.querySelector('.cv-fields').disabled,true);assert.equal(f.root.querySelector('[data-cv-action=add-scene]').disabled,true);
+  assert.equal(f.root.querySelector('[data-cv-action=new-project]').disabled,true);assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,0);assert.equal(draftOf(f).prompt,'First setup motion, updated before generation.');assert.equal(JSON.parse(f.store.get('awiw.composer.video.v1')).projectRefs.env.sceneId,first);
+  release();await until(()=>f.project().run?.status==='running');const submission=f.calls.find(call=>call.url.endsWith('/generate'));assert.deepEqual(submission.body.sceneIds,[first]);assert.equal(f.jobs()[0].settings.prompt,'First setup motion, updated before generation.');assert.equal(f.root.querySelector('.cv-fields').disabled,true);assert.equal(f.project().scenes.length,1);
 });
 
-test('batch generation stays in setup management while its running stop action remains accessible in both workspaces',async t=>{
-  const f=await fixture(t);f.input('prompt','First setup motion.');f.click('add-scene');f.input('prompt','Second setup motion.');
-  const pending=f.root.querySelector('[data-cv-action=generate-pending]'),hint=f.root.querySelector('[data-cv-pending-reason]'),management=pending.closest('details');
-  assert.ok(management,'Batch generation belongs to the collapsible setup management section');assert.equal(management.open,false);assert.ok(f.root.querySelector('#cv-form').contains(management));assert.ok(management.contains(hint));assert.equal(pending.closest('.cv-project-bar'),null);assert.equal(pending.disabled,false);
-  management.open=true;management.dispatchEvent(new f.dom.window.Event('toggle'));assert.equal(pending.closest('[hidden]'),null);f.click('generate-pending');
-  await until(()=>f.project().run?.status==='running'&&!f.root.querySelector('[data-cv-generation]').disabled);
-  const stop=f.root.querySelector('[data-cv-action=stop-project]');const visible=()=>{assert.equal(stop.hidden,false);assert.equal(stop.disabled,false);assert.equal(stop.closest('[hidden]'),null);assert.equal(stop.closest('details'),null);assert.equal(stop.closest('[data-cv-sequence-actions]'),null);};
-  assert.equal(workspaceView(f),'generate');visible();f.click('view-assemble');assert.equal(workspaceView(f),'assemble');assert.equal(f.root.querySelector('[data-cv-action=stop-project]'),stop);visible();
-  f.click('view-generate');visible();f.click('stop-project');await until(()=>f.project().run?.status==='interrupted');assert.equal(stop.hidden,true);
-});
+
 
 test('video settings open as a labeled dialog and model file shortcuts reveal their exact section',async t=>{
   const f=await fixture(t);enableDialogs(f);f.input('prompt','A fox walks through snow.');
@@ -2009,7 +1797,7 @@ test('collapsing video inputs preserves focused draft and result media, restores
   f.click('show-input');assert.equal(rail.hidden,true);assert.equal(inputColumn.dataset.collapsed,'false');assert.equal(f.root.querySelector('#cv-form').hidden,false);assert.equal(f.dom.window.document.activeElement,prompt);assert.equal(prompt.selectionStart,5);assert.equal(prompt.selectionEnd,10);assert.equal(f.root.querySelector('.cv-stage video'),player);f.click('toggle-input');
   f.dom.window.innerWidth=900;f.dom.window.dispatchEvent(new f.dom.window.Event('resize'));assert.equal(inputColumn.hidden,false);assert.equal(f.root.querySelector('#cv-form').hidden,false);assert.equal(resizer.getAttribute('aria-disabled'),'true');assert.equal(f.root.querySelector('.cv-stage video'),player);
   f.dom.window.innerWidth=1200;f.dom.window.dispatchEvent(new f.dom.window.Event('resize'));assert.equal(inputColumn.hidden,false);assert.equal(inputColumn.dataset.collapsed,'true');assert.equal(rail.hidden,false);assert.equal(f.root.querySelector('.cv-stage video'),player);
-  f.click('view-assemble');assert.equal(inputColumn.hidden,false);assert.equal(toggle.hidden,true);assert.equal(f.root.querySelector('[data-cv-action=open-settings]').hidden,true);f.click('view-generate');assert.equal(f.root.querySelector('#cv-form').hidden,true);assert.equal(f.root.querySelector('[data-cv-action=open-settings]').hidden,false);assert.equal(f.root.querySelector('.cv-stage video'),player);
+  assert.equal(inputColumn.hidden,false);assert.equal(toggle.hidden,false);assert.equal(f.root.querySelector('#cv-form').hidden,true);assert.equal(f.root.querySelector('[data-cv-action=open-settings]').hidden,false);assert.equal(f.root.querySelector('.cv-stage video'),player);
   const seed=f.root.querySelector('[data-cv-field=seed]');seed.dispatchEvent(new f.dom.window.Event('invalid',{cancelable:true}));assert.equal(f.root.querySelector('#cv-form').hidden,false);assert.equal(f.root.querySelector('.cv-settings-drawer').open,true);assert.equal(toggle.getAttribute('aria-pressed'),'false');
   f.click('close-settings');f.click('toggle-input');f.click('open-settings');assert.equal(f.root.querySelector('#cv-form').hidden,false);assert.equal(resizer.getAttribute('aria-disabled'),'false');assert.equal(f.root.querySelector('.cv-settings-drawer').open,true);f.click('close-settings');f.click('toggle-input');f.client.unmount();f.client.mount(f.root);prepareLayout();await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(f.root.querySelector('#cv-input-column').hidden,false);assert.equal(f.root.querySelector('#cv-input-column').dataset.collapsed,'true');assert.equal(f.root.querySelector('[data-cv-input-rail]').hidden,false);assert.equal(f.root.querySelector('#cv-form').hidden,true);assert.equal(f.root.querySelector('[data-cv-resize-input]').getAttribute('aria-disabled'),'true');
   assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,draft.prompt);assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,0);
@@ -2036,8 +1824,8 @@ test('resizing the video input boundary preserves playback and draft, saves widt
 });
 
 test('closing video tabs keeps complete saved projects and Open restores closed work after remount',async t=>{
-  const f=await fixture(t);enableDialogs(f);f.input('prompt','Keep every setup and timeline.');f.click('add-scene');await settleSaved(f);
-  await f.client.receiveVideo({id:'kept-project-asset',name:'Boat'});f.click('import-candidate');await settleSaved(f);const original=structuredClone(f.project());
+  const project=storedProject(restoreVideoDraft({...recipe.defaults,recipeId:recipe.id,prompt:'Keep this single video and source.'}));project.timeline=[{id:'kept-source',name:'Boat',source:{kind:'asset',assetId:'kept-project-asset'},sourceInfo:{filename:'boat.mp4',url:'/api/comfy/environments/env/video/project-sources/asset/kept-project-asset/file',revision:'v1',duration:4,width:640,height:384,fps:24},trimStart:.5,trimEnd:3}];
+  const f=await fixture(t,{initialProjects:[project],saved:projectStorage(project)});enableDialogs(f);await settleSaved(f);const original=structuredClone(f.project());
   f.click('new-project');await until(()=>f.projects().length===2&&!f.root.querySelector('[data-cv-action=new-project]').disabled);f.input('prompt','Separate second project');await settleSaved(f);
   assert.deepEqual(JSON.parse(f.store.get('awiw.composer.video.v1')).openedProjectIds.env,['project-1','project-2']);
   f.click('close-project','project-1');assert.equal(f.root.querySelector('.composer-work-tab-button[data-value="project-1"]'),null);assert.deepEqual(f.project(),original);assert.equal(f.projects().length,2);
@@ -2051,16 +1839,17 @@ test('closing video tabs keeps complete saved projects and Open restores closed 
 });
 
 test('Duplicate work flushes edits, uses the protected project API and opens an independent complete project',async t=>{
-  let f;f=await fixture(t,{fetchOverride:async(url,options)=>{
+  const project=storedProject(restoreVideoDraft({...recipe.defaults,recipeId:recipe.id,prompt:'Original single video.'}));project.timeline=[{id:'copy-source',name:'Shared source',source:{kind:'asset',assetId:'copy-source'},sourceInfo:{filename:'source.mp4',url:'/api/comfy/environments/env/video/project-sources/asset/copy-source/file',revision:'v1',duration:4,width:640,height:384,fps:24},trimStart:.5,trimEnd:3}];
+  let f;f=await fixture(t,{initialProjects:[project],saved:projectStorage(project),fetchOverride:async(url,options)=>{
     if(!url.endsWith('/duplicate'))return null;
     const body=JSON.parse(options.body),source=f.projects().find(item=>url.includes('/projects/'+item.id+'/'));assert.equal(body.revision,source.revision);
     const copy=structuredClone(source);copy.id='project-'+(f.projects().length+1);copy.name=body.name;copy.revision=1;copy.run=null;copy.exports=[];
     const ids=new Map(copy.scenes.map(item=>[item.id,'copy-'+item.id]));for(const item of copy.scenes){item.id=ids.get(item.id);if(item.continuation?.sceneId)item.continuation.sceneId=ids.get(item.continuation.sceneId);}
     for(const item of [...copy.clips,...copy.timeline])item.id='copy-'+item.id;f.projects().push(copy);return Response.json(copy,{status:201});
   }});
-  f.input('prompt','Original scene before duplication');f.click('add-scene');await f.client.receiveVideo({id:'copy-source',name:'Shared video source'});f.click('import-candidate');await settleSaved(f);const before=structuredClone(f.project());
+  f.input('prompt','Original scene before duplication');await settleSaved(f);const before=structuredClone(f.project());
   f.input('prompt','Pending edit is saved first');f.click('duplicate-project');await until(()=>f.projects().length===2&&f.root.querySelector('.composer-work-tab-button[aria-selected=true]')?.dataset.value==='project-2'&&!f.root.querySelector('[data-cv-action=new-project]').disabled);
-  const copy=f.projects()[1];assert.equal(copy.name,before.name+' copy');assert.equal(copy.scenes.length,2);assert.equal(copy.timeline.length,1);assert.deepEqual(copy.timeline[0].source,before.timeline[0].source);assert.deepEqual(copy.clips[0].sourceInfo,before.clips[0].sourceInfo);assert.equal(f.project().scenes[1].settings.prompt,'Pending edit is saved first');
+  const copy=f.projects()[1];assert.equal(copy.name,before.name+' copy');assert.equal(copy.scenes.length,1);assert.equal(copy.timeline.length,1);assert.deepEqual(copy.timeline[0].source,before.timeline[0].source);assert.deepEqual(copy.timeline[0].sourceInfo,before.timeline[0].sourceInfo);assert.deepEqual(copy.clips,[]);assert.equal(f.project().scenes[0].settings.prompt,'Pending edit is saved first');
   const source=structuredClone(f.project());f.input('prompt','Independent copy edit');await settleSaved(f);assert.deepEqual(f.project(),source);assert.equal(copy.scenes[0].settings.prompt,'Independent copy edit');assert.equal(f.root.querySelectorAll('.composer-work-tab-button').length,2);
   assert.equal(f.calls.filter(item=>item.url.endsWith('/duplicate')).length,1);assert.equal(f.calls.filter(item=>item.url.endsWith('/generate')).length,0);
 });
@@ -2090,15 +1879,15 @@ test('a delayed saved video restore measures the revealed generation track inste
       const grid=this.matches('.cv-editing-grid')?this:this.closest('.cv-editing-grid'),workspace=grid?.closest('.cv-workspace');
       const hidden=!grid||grid.hidden||workspace?.dataset.emptyWorkspace==='true'||workspace?.dataset.modelNoticeBlocked==='true';
       // JSDOM has no layout engine: these widths model the real browser's
-      // hidden chooser, transient visible bin, and approved generation tracks.
-      const width=this.matches('.cv-editing-grid')?(hidden?0:1560):this.matches('#cv-input-column')?(hidden?0:parseFloat(grid.style.getPropertyValue('--cv-input-width'))||(workspace.querySelector('.cv-media-bin').hidden?1110:428)):0;
+      // hidden chooser and the approved single-video generation track.
+      const width=this.matches('.cv-editing-grid')?(hidden?0:1560):this.matches('#cv-input-column')?(hidden?0:parseFloat(grid.style.getPropertyValue('--cv-input-width'))||1110):0;
       return {width,height:0,x:0,y:0,left:0,top:0,right:width,bottom:0};
     };
   }});
   await until(()=>restoreRequested);const grid=mounted.root.querySelector('.cv-editing-grid');
   assert.equal(grid.hidden,true);assert.equal(grid.style.getPropertyValue('--cv-input-width'),'');
   releaseRestore();const f=await ready;await until(()=>!grid.hidden&&f.root.querySelector('[data-cv-field=prompt]'));
-  assert.equal(grid.style.getPropertyValue('--cv-input-width'),'1092px');assert.equal(f.root.querySelector('[data-cv-resize-input]').getAttribute('aria-valuenow'),'1092');assert.equal(f.root.querySelector('.cv-media-bin').hidden,true);assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,project.scenes[0].settings.prompt);assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,0);
+  assert.equal(grid.style.getPropertyValue('--cv-input-width'),'1092px');assert.equal(f.root.querySelector('[data-cv-resize-input]').getAttribute('aria-valuenow'),'1092');assert.equal(f.root.querySelector('.cv-media-bin'),null);assert.equal(f.root.querySelector('[data-cv-field=prompt]').value,project.scenes[0].settings.prompt);assert.equal(f.calls.filter(call=>call.url.endsWith('/generate')).length,0);
 });
 
 test('video Open reads shared saved works even without an execution environment and preserves a local draft',async t=>{
@@ -2147,8 +1936,8 @@ test('the creation dock keeps submission and current project stop controls attac
   assert.ok(dock.contains(f.root.querySelector('[data-composer-progress]')));assert.ok(dock.contains(stop));
   f.setJobs([{...running,progress:{node:{label:'Observed sampler',value:11,max:20}}}]);f.click('refresh');await until(()=>dock.querySelector('[data-composer-progress] progress')?.value===11);
   assert.equal(f.root.querySelector('[data-cv-action=stop]'),stop);assert.equal(f.root.querySelector('[data-cv-action=stop-project]'),projectStop);
-  f.click('view-assemble');assert.equal(f.root.querySelector('.creation-dock'),dock);assert.equal(f.root.querySelector('[data-cv-action=stop]'),stop);
-  f.click('view-generate');assert.equal(f.root.querySelector('button[type=submit]'),submit);assert.equal(f.root.querySelector('[data-cv-action=stop-project]'),projectStop);
+  assert.equal(f.root.querySelector('.creation-dock'),dock);assert.equal(f.root.querySelector('[data-cv-action=stop]'),stop);
+  assert.equal(f.root.querySelector('button[type=submit]'),submit);assert.equal(f.root.querySelector('[data-cv-action=stop-project]'),projectStop);
 });
 
 test('unrelated video jobs are labeled as environment activity while the current project stays ready',async t=>{
@@ -2390,7 +2179,7 @@ test('reusing asset settings saves dirty work before creating an independent gen
   const created=f.projects()[1],createCall=f.calls.findLast(call=>call.url.endsWith('/video/projects')&&call.body);
   assert.equal(f.projects().length,2);assert.equal(created.name,'Reusable scene · New video');assert.equal(created.scenes[0].random,false);
   assert.equal(created.scenes[0].settings.seed,987654);assert.equal(created.scenes[0].settings.sourceId,'restored-frame');
-  assert.equal(created.scenes[0].settings.prompt,'Reused scene motion');assert.equal(created.timeline.length,0);assert.equal(workspaceView(f),'generate');
+  assert.equal(created.scenes[0].settings.prompt,'Reused scene motion');assert.equal(created.timeline.length,0);assert.equal(workspaceView(f),'single');
   assert.equal(f.project().scenes[0].settings.prompt,'An unsaved change that must survive reuse');
   assert.deepEqual(f.project().timeline,originalTimeline);assert.deepEqual(f.project().scenes[0].candidates,originalCandidates);
   const saveAt=f.calls.findIndex(call=>call.url.endsWith('/projects/project-1/save'));
@@ -2627,4 +2416,118 @@ test('H3 input mode revisits retain the active fast option and exact decoder ins
   f.input('mode','text');await until(()=>draftOf(f).recipeId===item.id&&!f.root.querySelector('.cv-fields').disabled);
   assert.equal(draftOf(f).decodingProfileId,lightDecodingId);assert.equal(draftOf(f).models.videoDecoder,chosen);
   assert.equal(f.calls.some(call=>call.url.endsWith('/generate')),false);
+});
+
+function retainedSequence({timeline=true,sourceVersion=false}={}){
+  const jobs=['retained-one','retained-two'].map(id=>timelineJob(id));
+  const project=storedProject(restoreVideoDraft({...recipe.defaults,recipeId:recipe.id,prompt:'Original multi-clip settings'}));
+  project.scenes[0].candidates=structuredClone(jobs);project.scenes[0].selectedCandidateId=jobs[0].promptId;
+  const entries=jobs.map((job,index)=>({id:'retained-'+index,name:'Original placement '+index,source:{kind:'job',promptId:job.promptId,fileIndex:0},sourceInfo:{...job.files[0],duration:4,width:640,height:384,fps:24,revision:'v'+(index+1)},trimStart:index?1:.5,trimEnd:index?3:2}));
+  if(timeline)project.timeline=entries;else project.clips=entries.map(({trimStart,trimEnd,...item})=>item);
+  if(sourceVersion){const source={kind:'asset',assetId:'versioned-video'};for(const [index,item]of entries.entries()){item.source=source;item.sourceInfo.url='/api/comfy/environments/env/video/project-sources/asset/versioned-video/file?revision=v'+(index+1);}}
+  return {project,jobs};
+}
+
+test('single-video workspace removes all Arrange controls and does not create placements while browsing takes',async t=>{
+  const f=await fixture(t);f.input('prompt','Keep this independent video draft.');await settleSaved(f);
+  const before=structuredClone(f.project()),jobs=[timelineJob('one-preview'),timelineJob('another-preview')];await showHistory(f,jobs[0]);
+  assert.equal(workspaceView(f),'single');
+  for(const selector of ['.cv-timeline','.cv-media-bin','[data-cv-generation]','[data-cv-action=view-generate]','[data-cv-action=view-assemble]','[data-cv-action=import-candidate]','[data-cv-action=add-scene]','[data-cv-action=duplicate-scene]','[data-cv-action=delete-scene]','[data-cv-action=continue-scene]','[data-cv-action=duplicate-clip]','[data-cv-action=remove-clip]','[data-cv-action=move-left]','[data-cv-action=move-right]','[data-cv-action=play-sequence]'])assert.equal(f.root.querySelector(selector),null,selector);
+  assert.equal(f.project().scenes.length,1);assert.deepEqual(f.project().timeline,[]);assert.equal(draftOf(f).prompt,before.scenes[0].settings.prompt);
+  const saves=f.calls.filter(item=>item.url.endsWith('/save')).length;f.setJobs(jobs);f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);f.click('select-job',jobs[1].promptId);await pause(700);
+  assert.equal(f.calls.filter(item=>item.url.endsWith('/save')).length,saves);assert.deepEqual(f.project().timeline,[]);assert.deepEqual(f.project().clips,[]);
+});
+
+test('old multi-clip work opens, polls and remounts read-only without saving or shortening its original data',async t=>{
+  const {project,jobs}=retainedSequence(),before=structuredClone(project),f=await fixture(t,{initialProjects:[project],saved:projectStorage(project)});f.setJobs(jobs);
+  assert.equal(f.root.querySelector('.cv-workspace').dataset.videoReadonly,'true');assert.ok(f.root.querySelector('[data-cv-archive]'));assert.equal(f.root.querySelectorAll('[data-cv-action=archive-clip]').length,2);
+  assert.equal(f.root.querySelector('[data-cv-field=prompt]'),null);assert.equal(f.root.querySelector('[data-cv-trim]'),null);assert.equal(f.root.querySelector('[data-cv-action=save-project]').disabled,true);
+  f.click('archive-clip','retained-1');assert.equal(f.root.querySelector('.cv-stage video').getAttribute('src'),jobs[1].files[0].url);
+  const player=f.root.querySelector('.cv-stage video');player.currentTime=1.75;f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);assert.equal(f.root.querySelector('.cv-stage video'),player);assert.equal(player.currentTime,1.75);
+  await pause(700);f.client.unmount();f.client.mount(f.root);await until(()=>f.root.querySelectorAll('[data-cv-action=archive-clip]').length===2&&!f.root.querySelector('[data-cv-action=refresh]').disabled);await pause(700);
+  assert.deepEqual(f.project(),before);assert.equal(f.calls.filter(item=>item.url.endsWith('/save')||item.url.endsWith('/generate')).length,0);
+});
+
+test('old multi-clip export preserves every placement, source revision and trim without a prior save or conversion',async t=>{
+  const {project}=retainedSequence(),before=structuredClone(project),f=await fixture(t,{initialProjects:[project],saved:projectStorage(project)});enableDialogs(f);
+  f.click('archive-clip','retained-1');f.click('export');await until(()=>f.root.querySelector('.cv-export-dialog').open);f.click('confirm-export');await until(()=>f.calls.some(item=>item.url.endsWith('/export')));
+  const request=f.calls.find(item=>item.url.endsWith('/export'));assert.equal(request.body.target,'sequence');assert.equal(request.body.revision,before.revision);assert.equal(request.body.source,undefined);
+  assert.deepEqual(f.project().timeline,before.timeline);assert.deepEqual(f.project().scenes,before.scenes);assert.deepEqual(f.project().clips,before.clips);assert.equal(f.calls.some(item=>item.url.endsWith('/save')),false);await until(()=>f.root.querySelector('[data-cv-exports] a'));
+});
+
+test('legacy imported media without a timeline remains individually playable and exportable without creating a timeline',async t=>{
+  const {project}=retainedSequence({timeline:false}),before=structuredClone(project),f=await fixture(t,{initialProjects:[project],saved:projectStorage(project)});enableDialogs(f);
+  f.click('archive-clip','retained-1');assert.ok(f.root.querySelector('.cv-stage video'));f.click('export');await until(()=>f.root.querySelector('.cv-export-dialog').open);f.click('confirm-export');await until(()=>f.calls.some(item=>item.url.endsWith('/export')));
+  const request=f.calls.find(item=>item.url.endsWith('/export')).body;assert.equal(request.target,'clip');assert.deepEqual(request.source,before.clips[1].source);assert.equal(request.sourceRevision,'v2');assert.deepEqual(f.project().timeline,[]);assert.deepEqual(f.project().clips,before.clips);assert.equal(f.calls.some(item=>item.url.endsWith('/save')),false);
+});
+
+test('legacy versions of the same media keep their own names, trims and playback URLs without refresh or rename',async t=>{
+  const {project}=retainedSequence({sourceVersion:true}),before=structuredClone(project),f=await fixture(t,{initialProjects:[project],saved:projectStorage(project)});
+  for(const [index,item]of before.timeline.entries()){f.click('archive-clip',item.id);assert.ok(f.root.querySelector('.cv-stage video').getAttribute('src').endsWith('revision=v'+(index+1)));assert.equal(f.root.querySelector('[data-cv-action=archive-clip][data-value="'+item.id+'"]').textContent,item.name);}
+  assert.equal(f.root.querySelector('[data-cv-clip-name]'),null);assert.equal(f.root.querySelector('[data-cv-action=rename-source]'),null);await pause(700);assert.deepEqual(f.project(),before);assert.equal(f.calls.some(item=>item.url.endsWith('/save')),false);
+});
+
+test('Open video creates an independent single-video work and keeps the previously edited work intact',async t=>{
+  const f=await fixture(t);f.input('prompt','Existing independent draft.');await settleSaved(f);const old=structuredClone(f.project());
+  assert.equal(await f.client.receiveVideo({assetId:'opened-video',name:'Opened source'}),true);await until(()=>f.projects().length===2&&f.root.querySelector('.cv-stage video'));
+  assert.deepEqual(f.project(),old);const opened=f.projects()[1];assert.equal(opened.scenes.length,1);assert.deepEqual(opened.clips,[]);assert.equal(opened.timeline.length,1);assert.deepEqual(opened.timeline[0].source,{kind:'asset',assetId:'opened-video'});assert.equal(f.root.querySelector('[data-cv-project]').value,opened.id);
+  assert.equal(f.calls.some(item=>item.url.endsWith('/generate')),false);assert.ok(f.root.querySelector('.cv-stage video').getAttribute('src').includes('opened-video'));
+});
+
+test('Open video failure preserves the old draft and source and retries into a separate single work',async t=>{
+  let reject=true;const f=await fixture(t,{fetchOverride:async(url,options)=>reject&&url.endsWith('/video/projects')&&options.body&&JSON.parse(options.body).timeline?.length?new Response(JSON.stringify({error:{message:'The video source file changed'}}),{status:409}):null});
+  f.input('prompt','Keep this original draft.');await settleSaved(f);const before=structuredClone(f.project());assert.equal(await f.client.receiveVideo('changed-video'),false);assert.deepEqual(f.project(),before);assert.equal(f.projects().length,1);assert.ok(f.toasts.some(item=>item.includes('source file changed')));
+  reject=false;assert.equal(await f.client.receiveVideo('changed-video'),true);assert.equal(f.projects().length,2);assert.deepEqual(f.project(),before);assert.equal(f.projects()[1].timeline.length,1);
+});
+
+test('single video trim selection is explicit and never accumulates multiple take placements',async t=>{
+  const f=await fixture(t),first=timelineJob('single-first'),second=timelineJob('single-second');f.input('prompt','My next video remains independent.');await showHistory(f,first);
+  assert.equal(f.project().timeline.length,0);editClipTrim(f,'trimStart',.5);editClipTrim(f,'trimEnd',2);await settleSaved(f);assert.equal(f.project().timeline.length,1);assert.equal(f.project().timeline[0].source.promptId,first.promptId);
+  f.setJobs([first,second]);f.click('refresh');await until(()=>!f.root.querySelector('[data-cv-action=refresh]').disabled);f.click('select-job',second.promptId);await until(()=>f.root.querySelector('.cv-stage video').getAttribute('src')===second.files[0].url);
+  assert.equal(f.project().timeline[0].source.promptId,first.promptId,'browsing a different take cannot rewrite the saved source');editClipTrim(f,'trimStart',1);editClipTrim(f,'trimEnd',3);await settleSaved(f);
+  assert.equal(f.project().timeline.length,1);assert.equal(f.project().timeline[0].source.promptId,second.promptId);assert.deepEqual([f.project().timeline[0].trimStart,f.project().timeline[0].trimEnd],[1,3]);assert.equal(draftOf(f).prompt,'My next video remains independent.');
+});
+
+test('many takes remain an editable single-video work while multi-scene work remains read-only',async t=>{
+  const project=storedProject(restoreVideoDraft({...recipe.defaults,recipeId:recipe.id,prompt:'One video, many attempts.'}));project.scenes[0].candidates=Array.from({length:5},(_,index)=>timelineJob('attempt-'+index));project.scenes[0].selectedCandidateId='attempt-0';
+  const f=await fixture(t,{initialProjects:[project],saved:projectStorage(project)});assert.equal(f.root.querySelector('.cv-workspace').dataset.videoReadonly,'false');f.input('prompt','Still one independently editable video.');await settleSaved(f);assert.equal(f.project().scenes[0].candidates.length,5);assert.equal(f.project().scenes.length,1);assert.equal(f.root.querySelectorAll('[data-cv-action=archive-clip]').length,0);
+});
+
+test('closing an export review prevents its late response from replacing a newer edit and reopening resets confirmation',async t=>{
+  let f,release;f=await fixture(t,{fetchOverride:async(url,options)=>{
+    if(!url.endsWith('/export'))return null;
+    const project=f.projects().find(item=>url.includes('/projects/'+item.id+'/'));project.exports.push({id:'late-export',status:'complete',url:'/api/comfy/export/late-export/file',...JSON.parse(options.body)});project.revision++;
+    const response=structuredClone(project);return await new Promise(resolve=>{release=()=>resolve(Response.json(response));});
+  }});enableDialogs(f);await showHistory(f,timelineJob('late-review-source'));f.input('prompt','Before export review.');await settleSaved(f);
+  f.click('export');await until(()=>f.root.querySelector('.cv-export-dialog').open);f.click('confirm-export');await until(()=>release);assert.equal(f.root.querySelector('[data-cv-action=confirm-export]').disabled,true);
+  f.click('close-export');f.input('prompt','New edit after closing export.');const input=f.root.querySelector('[data-cv-field=prompt]');input.focus();input.setSelectionRange(2,6);release();await pause(30);
+  assert.equal(f.root.querySelector('[data-cv-field=prompt]'),input);assert.equal(input.value,'New edit after closing export.');assert.equal(input.selectionStart,2);assert.equal(input.selectionEnd,6);assert.equal(f.root.querySelector('.cv-export-dialog').open,false);
+  f.click('export');await until(()=>f.root.querySelector('.cv-export-dialog').open);assert.equal(f.root.querySelector('[data-cv-action=confirm-export]').disabled,false);f.click('close-export');
+  assert.equal(f.calls.filter(item=>item.url.endsWith('/export')).length,1,'reopening a review cannot submit another export by itself');
+});
+
+test('an accepted export response keeps additional draft typing and serializes the following save against its revision',async t=>{
+  let f,release;f=await fixture(t,{fetchOverride:async(url,options)=>{
+    if(!url.endsWith('/export'))return null;
+    const project=f.projects().find(item=>url.includes('/projects/'+item.id+'/'));project.exports.push({id:'accepted-export',status:'complete',url:'/api/comfy/export/accepted-export/file',...JSON.parse(options.body)});project.revision++;
+    const response=structuredClone(project);return await new Promise(resolve=>{release=()=>resolve(Response.json(response));});
+  }});enableDialogs(f);await showHistory(f,timelineJob('accepted-source'));f.input('prompt','Before export acceptance.');await settleSaved(f);
+  f.click('export');await until(()=>f.root.querySelector('.cv-export-dialog').open);f.click('confirm-export');await until(()=>release);
+  f.input('prompt','Typed while export response was pending.');const input=f.root.querySelector('[data-cv-field=prompt]');input.focus();input.setSelectionRange(4,9);const exportedRevision=f.project().revision;release();await until(()=>!f.root.querySelector('.cv-export-dialog').open);
+  assert.equal(f.root.querySelector('[data-cv-field=prompt]'),input);assert.equal(input.value,'Typed while export response was pending.');assert.equal(f.dom.window.document.activeElement,input);assert.equal(input.selectionStart,4);assert.equal(input.selectionEnd,9);
+  await until(()=>f.project().scenes[0].settings.prompt==='Typed while export response was pending.');const save=f.calls.filter(item=>item.url.endsWith('/save')).at(-1);assert.equal(save.body.revision,exportedRevision);assert.equal(save.body.scenes[0].settings.prompt,'Typed while export response was pending.');assert.equal(f.project().exports.length,1);
+});
+
+test('native playback of one retained clip respects its trim without starting or advancing the saved sequence',async t=>{
+  const {project,jobs}=retainedSequence(),f=await fixture(t,{initialProjects:[project],saved:projectStorage(project)});f.setJobs(jobs);f.dom.window.HTMLMediaElement.prototype.pause=function(){};
+  f.click('archive-clip','retained-1');const player=f.root.querySelector('.cv-stage video');player.currentTime=0;player.dispatchEvent(new f.dom.window.Event('play'));assert.equal(player.currentTime,1);
+  player.currentTime=3;player.dispatchEvent(new f.dom.window.Event('timeupdate'));assert.equal(f.root.querySelector('[data-cv-action=archive-clip][aria-pressed=true]').dataset.value,'retained-1');assert.equal(f.root.querySelector('[data-cv-action=archive-play]').textContent,'Play saved sequence');assert.equal(f.calls.some(item=>item.url.endsWith('/save')),false);
+});
+
+test('single-video source naming preserves playback and immutable take metadata and rejects an empty name',async t=>{
+  const f=await fixture(t),job=timelineJob('single-rename');enableDialogs(f);await showHistory(f,job);const player=f.root.querySelector('.cv-stage video'),original=structuredClone(job);player.currentTime=1.25;
+  f.click('rename-clip','job:single-rename:0');const field=f.root.querySelector('[data-cv-rename-name]');field.value=' ';f.click('confirm-rename');assert.equal(f.root.querySelector('.cv-rename-dialog').open,true);assert.ok(field.validationMessage);f.click('cancel-rename');assert.deepEqual(f.project().clipNames,[]);
+  f.click('rename-clip','job:single-rename:0');field.value='  Paper boat close-up  ';field.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));f.click('confirm-rename');await settleSaved(f);
+  assert.equal(f.project().clipNames[0].name,'Paper boat close-up');assert.equal(f.root.querySelector('[data-cv-preview-name]').textContent,'Paper boat close-up');assert.equal(f.root.querySelector('.cv-stage video'),player);assert.equal(player.currentTime,1.25);assert.deepEqual(f.jobs()[0],original);assert.deepEqual(f.project().timeline,[]);
+  f.client.unmount();f.client.mount(f.root);await until(()=>f.root.querySelector('[data-cv-candidate-key="job:single-rename:0"] strong')?.textContent==='Paper boat close-up');assert.deepEqual(f.jobs()[0],original);
 });

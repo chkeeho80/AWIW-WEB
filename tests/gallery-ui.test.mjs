@@ -94,15 +94,15 @@ test('completed music video assets reopen their original music video work withou
  setLocale('ko');await f.ui.open('image_0',{navigate:false});assert.match(f.ui.render(),/뮤직비디오 작업 열기/);
 });
 
-test('existing videos send their registered identity to the Video clip bin without sending still images or missing files',async t=>{
+test('existing videos open a single-video work by registered identity without sending still images or missing files',async t=>{
  const sent=[];
  const f=await setup(t,{count:3,itemOverrides:{0:{mediaType:'video',format:'webm'},1:{mediaType:'video',format:'webm',availability:'missing'}},callbacks:{sendVideo:value=>sent.push(value)}});
- await f.ui.open('image_0',{navigate:false});assert.equal(folderControl(f.root,'send-video')?.label,'Send to Video composer');
+ await f.ui.open('image_0',{navigate:false});assert.equal(folderControl(f.root,'send-video')?.label,'Open video');
  f.root.click('send-video');await until(()=>sent.length===1);
  assert.deepEqual(sent,[{assetId:'image_0',name:'fixture-0.png',mediaType:'video'}]);
  for(const id of ['image_1','image_2']){await f.ui.open(id,{navigate:false});assert.equal(folderControl(f.root,'send-video'),undefined);f.root.click('send-video');}
  assert.equal(sent.length,1);assert.ok(f.calls.every(call=>call.method==='GET'));
- setLocale('ko');await f.ui.open('image_0',{navigate:false});assert.match(f.ui.render(),/영상 컴포저로 보내기/);
+ setLocale('ko');await f.ui.open('image_0',{navigate:false});assert.match(f.ui.render(),/영상 열기/);assert.doesNotMatch(f.ui.render(),/영상 컴포저로 보내기/);
 });
 
 test('retired voice-video integration is absent while ordinary video and transcription actions remain',async t=>{
@@ -125,7 +125,7 @@ test('saved video settings open a separate generation recipe without mutating th
  const f=await setup(t,{count:1,itemOverrides:{0:{mediaType:'video',format:'mp4',file:'kite.mp4'}},detailResponses:{image_0:{videoGeneration:generation}},callbacks:{openVideoSettings:value=>opened.push(value),sendVideo(){}}});
  await f.ui.open('image_0',{navigate:false});
  assert.equal(folderControl(f.root,'create-video-settings')?.label,'Create with these settings');
- assert.ok(folderControl(f.root,'send-video'),'The existing clip-bin action stays available');
+ assert.equal(folderControl(f.root,'send-video')?.label,'Open video','Opening this video stays separate from reusing generation settings');
  const document=new JSDOM(f.ui.render()).window.document;
  assert.ok(document.querySelector('.asset-detail-tool-group [data-g-action="create-video-settings"]'),'Reuse belongs to the existing authoring tool group');
  f.root.click('create-video-settings');await until(()=>opened.length===1);
