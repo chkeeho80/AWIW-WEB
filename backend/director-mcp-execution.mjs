@@ -1,0 +1,442 @@
+import * as z from 'zod/v4';
+import { randomUUID } from 'node:crypto';
+import { directorStoryFingerprint } from './director-story.mjs';
+import { directorPlanFingerprint } from './director-review.mjs';
+import { directorMcpVideoSettingsSchema, isExternalDirector, parseDirectorMcp } from './director-mcp-authoring.mjs';
+import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
+
+const identity = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
+const requestId = z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/);
+const text = maximum => z.string().min(1).max(maximum).regex(/^[^\x00-\x08\x0b\x0c\x0e-\x1f]*$/);
+const revision = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
+const mutation = { requestId, expectedRevision: revision };
+export const directorMcpExecutionSettingsSchema = z.strictObject({ ...mutation,
+  maxNewCandidates: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable().optional(),
+  recipeId: identity.optional(),
+  videoSettings: directorMcpVideoSettingsSchema.optional()
+    .describe('Replace the work video settings, even when the recipe is unchanged. Changing recipeId without settings resets them to an empty configuration; old recipe model choices are never merged.'),
+}).refine(value => value.maxNewCandidates !== undefined || value.recipeId !== undefined || value.videoSettings !== undefined,
+  'Supply a candidate limit, a recipe, or replacement video settings.');
+export const directorMcpTodosSchema = z.strictObject({ ...mutation, items: z.array(z.strictObject({
+  id: identity, shotId: identity, purpose: text(1600), nextAction: z.string().max(2000),
+  state: z.enum(['planned', 'blocked', 'awaiting-ai', 'done']),
+})).min(1).max(256) }).refine(value => new Set(value.items.map(item => item.id)).size === value.items.length, 'Use distinct todo IDs.');
+export const directorMcpGenerateShotSchema = z.strictObject({ ...mutation, shotId: identity, candidateId: identity,
+  purpose: text(1600), todoId: identity, expectedPolicyVersion: revision,
+  executionInput: z.strictObject({ prompt: text(24000), settings: directorMcpVideoSettingsSchema.optional() }),
+});
+export const directorMcpOperationCancelSchema = z.strictObject(mutation);
+
+const ACTIVE = new Set(['queued', 'running', 'canceling', 'unknown']);
+const TERMINAL = new Set(['succeeded', 'failed', 'canceled']);
+const copy = value => structuredClone(value);
+const stamp = () => new Date().toISOString();
+const failure = (statusCode, message, code, extra = {}) => Object.assign(new Error(message), { statusCode, code, ...extra });
+const invalid = () => failure(400, 'Use the exact external Film execution schema.', 'director_external_execution_input_invalid');
+const errorView = error => ({ code: typeof error?.code === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(error.code)
+  ? error.code : 'director_external_operation_unknown', message: 'The owned execution requires inspection. Read its operation and recovery action.' });
+const bounded = (value, maximum, message) => {
+  let bytes;
+  try { bytes = Buffer.byteLength(JSON.stringify(value)); } catch { throw invalid(); }
+  if (bytes > maximum) throw failure(413, message, 'director_external_execution_too_large');
+  return value;
+};
+
+/** Director owns durable admission. Native media and jobs remain with Video. */
+export function createDirectorMcpExecution({ db, persist, stored, assertOpen, driver, onActivity = () => {}, pollMs = 1500 }) {
+  const available = ['compile', 'start', 'inspect', 'cancel'].every(name => typeof driver?.[name] === 'function');
+  const requestColumns = db.prepare('PRAGMA table_info(director_authoring_requests)').all();
+  if (!requestColumns.some(column => column.name === 'operation_id')) db.exec('ALTER TABLE director_authoring_requests ADD COLUMN operation_id TEXT');
+  db.exec(`CREATE TABLE IF NOT EXISTS director_external_operations (
+    id TEXT PRIMARY KEY,project_id TEXT NOT NULL,shot_id TEXT NOT NULL,candidate_id TEXT NOT NULL,
+    status TEXT NOT NULL,status_version INTEGER NOT NULL,payload TEXT NOT NULL,updated_at TEXT NOT NULL,
+    UNIQUE(project_id,candidate_id));
+    CREATE TABLE IF NOT EXISTS director_external_active_targets (
+      project_id TEXT NOT NULL,shot_id TEXT NOT NULL,operation_id TEXT NOT NULL UNIQUE,PRIMARY KEY(project_id,shot_id));
+    CREATE TABLE IF NOT EXISTS director_external_policies (
+      project_id TEXT PRIMARY KEY,version INTEGER NOT NULL,max_new_candidates INTEGER,spent INTEGER NOT NULL,reserved INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS director_external_todos (
+      project_id TEXT NOT NULL,id TEXT NOT NULL,shot_id TEXT NOT NULL,payload TEXT NOT NULL,operation_id TEXT,PRIMARY KEY(project_id,id));
+    CREATE TABLE IF NOT EXISTS director_external_todo_operations (
+      project_id TEXT NOT NULL,todo_id TEXT NOT NULL,operation_id TEXT NOT NULL UNIQUE,PRIMARY KEY(project_id,todo_id,operation_id));
+    CREATE INDEX IF NOT EXISTS director_external_operation_project ON director_external_operations(project_id,updated_at);`);
+  const statements = {
+    request: db.prepare('SELECT * FROM director_authoring_requests WHERE request_id=?'),
+    insertRequest: db.prepare('INSERT INTO director_authoring_requests(request_id,project_id,kind,intent_digest,applied_revision,created_at,input_json,operation_id) VALUES(?,?,?,?,?,?,?,?)'),
+    operation: db.prepare('SELECT payload FROM director_external_operations WHERE id=?'),
+    operations: db.prepare('SELECT payload FROM director_external_operations WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?'),
+    operationCount: db.prepare('SELECT count(*) AS count FROM director_external_operations WHERE project_id=?'),
+    active: db.prepare('SELECT operation_id FROM director_external_active_targets WHERE project_id=? AND shot_id=?'),
+    activeProject: db.prepare('SELECT operation_id FROM director_external_active_targets WHERE project_id=?'),
+    candidate: db.prepare('SELECT id FROM director_external_operations WHERE project_id=? AND candidate_id=?'),
+    insertOperation: db.prepare('INSERT INTO director_external_operations(id,project_id,shot_id,candidate_id,status,status_version,payload,updated_at) VALUES(?,?,?,?,?,?,?,?)'),
+    updateOperation: db.prepare('UPDATE director_external_operations SET status=?,status_version=?,payload=?,updated_at=? WHERE id=?'),
+    insertActive: db.prepare('INSERT INTO director_external_active_targets(project_id,shot_id,operation_id) VALUES(?,?,?)'),
+    deleteActive: db.prepare('DELETE FROM director_external_active_targets WHERE operation_id=?'),
+    policy: db.prepare('SELECT * FROM director_external_policies WHERE project_id=?'),
+    insertPolicy: db.prepare('INSERT OR IGNORE INTO director_external_policies(project_id,version,max_new_candidates,spent,reserved) VALUES(?,1,NULL,0,0)'),
+    changePolicy: db.prepare('UPDATE director_external_policies SET version=version+1,max_new_candidates=? WHERE project_id=?'),
+    reserve: db.prepare('UPDATE director_external_policies SET reserved=reserved+1 WHERE project_id=?'),
+    spend: db.prepare('UPDATE director_external_policies SET reserved=reserved-1,spent=spent+1 WHERE project_id=? AND reserved>0'),
+    release: db.prepare('UPDATE director_external_policies SET reserved=reserved-1 WHERE project_id=? AND reserved>0'),
+    todo: db.prepare('SELECT * FROM director_external_todos WHERE project_id=? AND id=?'),
+    todos: db.prepare('SELECT * FROM director_external_todos WHERE project_id=? ORDER BY rowid LIMIT ? OFFSET ?'),
+    todoCount: db.prepare('SELECT count(*) AS count FROM director_external_todos WHERE project_id=?'),
+    saveTodo: db.prepare('INSERT INTO director_external_todos(project_id,id,shot_id,payload) VALUES(?,?,?,?) ON CONFLICT(project_id,id) DO UPDATE SET payload=excluded.payload'),
+    linkTodo: db.prepare('UPDATE director_external_todos SET operation_id=? WHERE project_id=? AND id=?'),
+    insertTodoOperation: db.prepare('INSERT INTO director_external_todo_operations(project_id,todo_id,operation_id) VALUES(?,?,?)'),
+    unsettled: db.prepare("SELECT payload FROM director_external_operations WHERE status IN ('queued','running','canceling','unknown')"),
+    terminal: db.prepare("SELECT payload FROM director_external_operations WHERE status IN ('succeeded','failed','canceled')"),
+  };
+  let closing = false;
+  const timers = new Map(), workers = new Map(), admissions = new Set(), settling = new Map();
+  const trackAdmission = promise => { admissions.add(promise); promise.then(() => admissions.delete(promise), () => admissions.delete(promise)); return promise; };
+  const assertAccepting = () => { assertOpen(); if (closing) throw failure(503, 'Director execution is stopping.', 'director_external_execution_stopping'); };
+  const assertAvailable = () => { assertAccepting();
+    if (!available) throw failure(503, 'The owned Video execution adapter is not available.', 'director_external_execution_unavailable'); };
+  function external(id, options) {
+    assertOpen(); const project = stored(id, options);
+    if (!isExternalDirector(project) || project.authoring.genre !== 'film') throw failure(409, 'Use a saved external Film work.', 'director_external_owner_required');
+    return project;
+  }
+  const operation = id => {
+    if (!requestId.safeParse(id).success) throw invalid();
+    const row = statements.operation.get(id); if (!row) throw failure(404, 'This retained Director operation was not found.', 'director_external_operation_not_found');
+    return JSON.parse(row.payload);
+  };
+  const policy = id => {
+    const row = statements.policy.get(id);
+    return { version: row?.version || 1, maxNewCandidates: row?.max_new_candidates ?? null, spent: row?.spent || 0, reserved: row?.reserved || 0,
+      countingBasis: 'durably prepared native submission attempts, not completed files or measured GPU time', gpuSeconds: null };
+  };
+  const receipt = row => ({ requestId: row.request_id, projectId: row.project_id, kind: row.kind,
+    appliedRevision: row.applied_revision, createdAt: row.created_at, ...(row.operation_id ? { operationId: row.operation_id } : {}) });
+  function replay(id, intent) {
+    const row = statements.request.get(id); if (!row) return null;
+    if (row.intent_digest !== intent) throw failure(409, 'This request ID is bound to another Director change.', 'director_external_request_conflict', row.operation_id ? { operationId: row.operation_id } : {});
+    const project = external(row.project_id, { includeDeleted: true });
+    return { project: { id: project.id, revision: project.revision, deletedAt: project.deletedAt }, receipt: receipt(row), reused: true,
+      ...(row.operation_id ? { operation: view(operation(row.operation_id)) } : { execution: summary(project.id, { includeItems: false }) }) };
+  }
+  function current(id, expected) {
+    const project = external(id);
+    if (project.revision !== expected) throw failure(409, 'Read the current Director revision before applying this change.', 'director_revision_conflict', { currentRevision: project.revision });
+    return project;
+  }
+  function commit(project, input, kind, intent, original, callback, operationId = null, beforeWrite = () => {}) {
+    const row = { request_id: input.requestId, project_id: project.id, kind, intent_digest: intent,
+      applied_revision: project.revision + 1, created_at: stamp(), operation_id: operationId };
+    try {
+      persist(project, { beforeWrite: () => {
+        const previous = statements.request.get(input.requestId);
+        if (previous) {
+          if (previous.intent_digest !== intent) throw failure(409, 'This request ID is bound to another Director change.', 'director_external_request_conflict');
+          throw failure(409, 'The original request already committed.', 'director_external_request_replayed');
+        }
+        current(project.id, input.expectedRevision); beforeWrite();
+      }, afterWrite: () => {
+        statements.insertRequest.run(row.request_id, row.project_id, row.kind, row.intent_digest, row.applied_revision, row.created_at, original, operationId);
+        callback();
+      } });
+    } catch (error) {
+      if (error.code === 'director_external_request_replayed') return replay(input.requestId, intent);
+      throw error;
+    }
+    return { project: { id: project.id, revision: project.revision }, receipt: receipt(row), reused: false };
+  }
+  function transaction(callback) {
+    db.exec('BEGIN IMMEDIATE');
+    try { const result = callback(); db.exec('COMMIT'); return result; } catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
+  function emit(op) {
+    try { onActivity({ kind: 'director-operation', data: { id: op.id, projectId: op.projectId, shotId: op.shotId,
+      status: op.status, phase: op.phase, title: op.title, createdAt: op.createdAt, updatedAt: op.updatedAt,
+      finishedAt: op.finishedAt || '', cancelRequested: op.cancelRequested, operationId: op.id, error: op.error?.message || '' } }); } catch { /* Saved owner state is authoritative. */ }
+  }
+  function writeOperation(op) {
+    bounded(op, 440000, 'This owned operation exceeds its retained document limit.');
+    statements.updateOperation.run(op.status, op.statusVersion, JSON.stringify(op), op.updatedAt, op.id);
+  }
+  function update(id, mutate) {
+    if (closing) return operation(id);
+    const result = transaction(() => {
+      const op = operation(id), before = digest(op); mutate(op);
+      if (digest(op) === before) return { op, changed: false };
+      op.statusVersion++; op.updatedAt = stamp();
+      if (TERMINAL.has(op.status)) { op.finishedAt ||= op.updatedAt; statements.deleteActive.run(op.id); }
+      writeOperation(op); return { op, changed: true };
+    });
+    if (result.changed) emit(result.op);
+    if (TERMINAL.has(result.op.status)) settleNative(result.op);
+    return result.op;
+  }
+  function settleNative(op) {
+    if (closing || !TERMINAL.has(op.status) || op.nativeSettled === true || typeof driver?.settle !== 'function' || settling.has(op.id)) return;
+    const task = Promise.resolve().then(async () => {
+      try {
+        await driver.settle(copy(op));
+        if (!closing) update(op.id, latest => { latest.nativeSettled = true; });
+      } catch { /* Keep the native pin and retry only after a terminal owner read/startup. */ }
+    });
+    settling.set(op.id, task); task.finally(() => settling.delete(op.id));
+  }
+  function charge(op) {
+    if (op.accounting !== 'reserved') return;
+    if (statements.spend.run(op.projectId).changes !== 1) throw failure(500, 'The retained execution reservation is invalid.', 'director_external_quota_invalid');
+    op.accounting = 'spent';
+  }
+  function release(op) {
+    if (op.accounting !== 'reserved') return;
+    if (statements.release.run(op.projectId).changes !== 1) throw failure(500, 'The retained execution reservation is invalid.', 'director_external_quota_invalid');
+    op.accounting = 'released';
+  }
+  function stale(op) {
+    const project = external(op.projectId, { includeDeleted: true }), shot = project.plan?.shots?.find(item => item.id === op.shotId);
+    return project.deletedAt !== null || !shot || project.authoring.planStale === true
+      || (op.snapshot.workSettingsFingerprint ? digest({ recipeId: project.recipeId, videoSettings: project.videoSettings || {} }) !== op.snapshot.workSettingsFingerprint
+        : project.recipeId !== op.snapshot.recipeId)
+      || directorStoryFingerprint(project.story) !== op.snapshot.storyFingerprint
+      || directorPlanFingerprint(project.plan) !== op.snapshot.planFingerprint || digest(shot) !== op.snapshot.shotFingerprint;
+  }
+  function view(op) {
+    return bounded({ ...copy(op), stale: stale(op), reviewStatus: 'not-evaluated', filmStatus: 'awaiting-ai',
+      completed: false, recoveryAction: op.status === 'unknown' ? 'inspect_exact_owned_operation_without_resubmitting'
+        : ACTIVE.has(op.status) ? 'read_operation_after_recommended_interval' : 'inspect_unreviewed_candidate', recommendedPollMs: Math.max(500, pollMs) },
+    460000, 'Read this operation through a smaller retained result view.');
+  }
+  function operationReference(op) {
+    return { id: op.id, requestId: op.requestId, shotId: op.shotId, candidateId: op.candidateId,
+      todoId: op.todoId, purpose: op.purpose, status: op.status, statusVersion: op.statusVersion, phase: op.phase,
+      snapshotFingerprint: op.snapshotFingerprint, receipt: copy(op.receipt), stale: stale(op), createdAt: op.createdAt, updatedAt: op.updatedAt,
+      reviewStatus: 'not-evaluated', filmStatus: 'awaiting-ai', operationReadId: op.id };
+  }
+  function summary(id, { offset = 0, limit = 30, includeItems = true } = {}) {
+    if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw invalid();
+    const items = includeItems ? statements.operations.all(id, limit, offset).map(row => operationReference(JSON.parse(row.payload))) : [];
+    const tasks = includeItems ? statements.todos.all(id, limit, offset).map(row => ({ ...JSON.parse(row.payload), operationId: row.operation_id,
+      operationStatus: row.operation_id ? operation(row.operation_id).status : null,
+      completionVerified: false })) : [];
+    return bounded({ available, generation: available ? 'scoped' : false, supportedConnections: ['cut'], reviewSave: false, selection: false,
+      assembly: false, delivery: false, completed: false, policy: policy(id), operations: items,
+      operationPage: { offset, limit, total: statements.operationCount.get(id).count }, todos: tasks,
+      todoPage: { offset, limit, total: statements.todoCount.get(id).count }, itemsIncluded: includeItems,
+      readReference: { projectId: id, path: '/api/director/mcp/projects/' + id + '/operations', offset, limit },
+      activeOperationIds: statements.activeProject.all(id).map(row => row.operation_id) },
+    450000, 'This exact execution page exceeds one response. Read the same retained records with a smaller page limit.');
+  }
+  function settingsSave(id, body) {
+    assertAccepting(); const input = parseDirectorMcp(directorMcpExecutionSettingsSchema, body), original = JSON.stringify(body);
+    const intent = digest({ kind: 'execution-settings', projectId: id, input: JSON.parse(original) }), reused = replay(input.requestId, intent); if (reused) return reused;
+    const project = current(id, input.expectedRevision), previous = policy(id);
+    const changesQuota = input.maxNewCandidates !== undefined;
+    if (changesQuota && input.maxNewCandidates !== null && input.maxNewCandidates < previous.spent + previous.reserved)
+      throw failure(409, 'The limit cannot be lower than retained usage and reservations.', 'director_external_limit_below_usage');
+    const nextRecipe = input.recipeId ?? project.recipeId;
+    if (input.videoSettings?.recipeId && input.videoSettings.recipeId !== nextRecipe)
+      throw failure(400, 'Replacement video settings must use the same selected work recipe.', 'director_external_settings_recipe_invalid');
+    if (input.videoSettings !== undefined || nextRecipe !== project.recipeId) project.videoSettings = copy(input.videoSettings || {});
+    project.recipeId = nextRecipe;
+    const knownSources = new Set(project.references.map(reference => reference.sourceId));
+    const selectedSources = [...['sourceId', 'lastSourceId', 'guideSourceId'].map(key => project.videoSettings?.[key]),
+      ...(project.videoSettings?.referenceSourceIds || [])].filter(Boolean);
+    if (selectedSources.some(sourceId => !knownSources.has(sourceId)))
+      throw failure(400, 'Replacement generation images must use this work’s verified cached references.', 'director_external_settings_source_invalid');
+    const result = commit(project, input, 'execution-settings', intent, original, () => {
+      if (changesQuota) { statements.insertPolicy.run(id); statements.changePolicy.run(input.maxNewCandidates, id); }
+    }, null, () => {
+      const latest = policy(id);
+      if (changesQuota && input.maxNewCandidates !== null && input.maxNewCandidates < latest.spent + latest.reserved)
+        throw failure(409, 'The limit cannot be lower than retained usage and reservations.', 'director_external_limit_below_usage');
+    });
+    return { ...result, execution: summary(id, { includeItems: false }) };
+  }
+  function todosSave(id, body) {
+    assertAccepting(); const input = parseDirectorMcp(directorMcpTodosSchema, body), original = JSON.stringify(body);
+    const intent = digest({ kind: 'todos-save', projectId: id, input: JSON.parse(original) }), reused = replay(input.requestId, intent); if (reused) return reused;
+    const project = current(id, input.expectedRevision), known = new Set(project.plan?.shots?.map(shot => shot.id) || []);
+    for (const item of input.items) {
+      if (!known.has(item.shotId)) throw failure(400, 'Each todo must reference a current authored shot.', 'director_external_todo_target_invalid');
+      const old = statements.todo.get(id, item.id);
+      if (old && (old.shot_id !== item.shotId || old.operation_id && JSON.parse(old.payload).purpose !== item.purpose))
+        throw failure(409, 'A retained todo identity cannot be moved to another execution target or purpose.', 'director_external_todo_conflict');
+    }
+    const result = commit(project, input, 'todos-save', intent, original, () => {
+      for (const item of input.items) statements.saveTodo.run(id, item.id, item.shotId, JSON.stringify(item));
+    });
+    return { ...result, execution: summary(id, { includeItems: false }) };
+  }
+  function checkTarget(project, input) {
+    const shot = project.plan?.shots?.find(item => item.id === input.shotId);
+    if (!project.story || !shot || project.authoring.planStale || project.plan.storyFingerprint !== directorStoryFingerprint(project.story))
+      throw failure(409, 'Save a current story-bound plan before generating this shot.', 'director_external_plan_invalid');
+    if (shot.connection !== 'cut') throw failure(409, 'This execution slice supports independent cut shots only.', 'director_external_connection_unsupported');
+    const active = statements.active.get(project.id, input.shotId);
+    if (active) throw failure(409, 'This stable shot already has an active or unknown owned operation.', 'director_external_target_active', { operationId: active.operation_id });
+    const candidate = statements.candidate.get(project.id, input.candidateId);
+    if (candidate) throw failure(409, 'This logical candidate ID already belongs to a retained operation.', 'director_external_candidate_conflict', { operationId: candidate.id });
+    const task = statements.todo.get(project.id, input.todoId), authored = task && JSON.parse(task.payload);
+    if (!authored || task.shot_id !== input.shotId || authored.state !== 'planned' || authored.purpose !== input.purpose)
+      throw failure(409, 'Choose a planned todo for this exact shot and purpose.', 'director_external_todo_invalid');
+    if (task.operation_id && ACTIVE.has(operation(task.operation_id).status)) throw failure(409, 'This todo already has an active owned operation.', 'director_external_todo_active', { operationId: task.operation_id });
+    const currentPolicy = policy(project.id);
+    if (currentPolicy.version !== input.expectedPolicyVersion) throw failure(409, 'Read the current execution policy version.', 'director_external_policy_conflict');
+    if (currentPolicy.maxNewCandidates !== null && currentPolicy.spent + currentPolicy.reserved >= currentPolicy.maxNewCandidates)
+      throw failure(409, 'The saved execution limit has been reached.', 'director_external_limit_reached');
+    return shot;
+  }
+  function checkSnapshot(project, input, snapshot) {
+    const shot = project.plan.shots.find(item => item.id === input.shotId), { snapshotFingerprint, ...content } = snapshot || {};
+    if (!/^[a-f0-9]{64}$/.test(snapshotFingerprint || '') || digest(content) !== snapshotFingerprint
+      || snapshot.projectId !== project.id || snapshot.authoringRevision !== project.revision || snapshot.shotId !== input.shotId
+      || snapshot.originalShotIndex !== project.plan.shots.findIndex(item => item.id === input.shotId)
+      || snapshot.environmentId !== project.environmentId || snapshot.recipeId !== project.recipeId
+      || snapshot.workSettingsFingerprint !== digest({ recipeId: project.recipeId, videoSettings: project.videoSettings || {} })
+      || snapshot.storyFingerprint !== directorStoryFingerprint(project.story) || snapshot.planFingerprint !== directorPlanFingerprint(project.plan)
+      || snapshot.shotFingerprint !== digest(shot)) throw failure(409, 'The compiled snapshot does not match this exact authored shot.', 'director_external_snapshot_invalid');
+    bounded(snapshot, 240000, 'The exact execution snapshot exceeds its retained limit.');
+  }
+  async function generate(id, body) {
+    assertAvailable(); const input = parseDirectorMcp(directorMcpGenerateShotSchema, body), original = JSON.stringify(body);
+    const intent = digest({ kind: 'generate-shot', projectId: id, input: JSON.parse(original) }), reused = replay(input.requestId, intent); if (reused) return reused;
+    const project = current(id, input.expectedRevision); checkTarget(project, input);
+    const snapshot = copy(await driver.compile(copy(project), { shotId: input.shotId, executionInput: copy(input.executionInput) }));
+    assertAvailable(); const concurrent = replay(input.requestId, intent); if (concurrent) return concurrent;
+    const latest = current(id, input.expectedRevision); checkTarget(latest, input); checkSnapshot(latest, input, snapshot);
+    const now = stamp(), op = { id: randomUUID(), projectId: id, requestId: input.requestId, shotId: input.shotId,
+      candidateId: input.candidateId, todoId: input.todoId, purpose: input.purpose, title: latest.name,
+      snapshot, snapshotFingerprint: snapshot.snapshotFingerprint, status: 'queued', phase: 'accepted', statusVersion: 1,
+      accounting: 'reserved', policyVersion: input.expectedPolicyVersion, dispatchPrepared: false, cancelRequested: false,
+      receipt: null, result: null, error: null, createdAt: now, updatedAt: now, finishedAt: null };
+    const result = commit(latest, input, 'generate-shot', intent, original, () => {
+      statements.insertOperation.run(op.id, id, op.shotId, op.candidateId, op.status, op.statusVersion, JSON.stringify(op), now);
+      statements.insertActive.run(id, op.shotId, op.id); statements.insertPolicy.run(id); statements.reserve.run(id);
+      statements.linkTodo.run(op.id, id, op.todoId); statements.insertTodoOperation.run(id, op.todoId, op.id);
+    }, op.id, () => checkTarget(current(id, input.expectedRevision), input));
+    if (result.reused) return result;
+    emit(op); schedule(op.id, true);
+    return { ...result, operation: view(op), execution: summary(id, { includeItems: false }) };
+  }
+  function mergeReceipt(op, value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw failure(500, 'The owned execution receipt is invalid.', 'director_external_receipt_invalid');
+    bounded(value, 12000, 'The owned execution receipt exceeds its retained limit.');
+    if (value.environmentId !== undefined && value.environmentId !== op.snapshot.environmentId) throw failure(403, 'The receipt belongs to another execution environment.', 'director_external_receipt_invalid');
+    for (const field of ['videoProjectId', 'runId', 'promptId']) {
+      if (value[field] !== undefined && (typeof value[field] !== 'string' || !value[field] || value[field].length > 200)) throw failure(500, 'The owned execution identity is invalid.', 'director_external_receipt_invalid');
+      if (op.receipt?.[field] && value[field] && op.receipt[field] !== value[field]) throw failure(409, 'The owned execution receipt changed identity.', 'director_external_receipt_conflict');
+    }
+    op.receipt = { ...(op.receipt || {}), ...copy(value) };
+    if (op.receipt.promptId) charge(op);
+  }
+  function observe(id, observation) {
+    return update(id, op => {
+      if (TERMINAL.has(op.status)) return;
+      if (!observation || ![...ACTIVE, ...TERMINAL].includes(observation.status)) throw failure(500, 'The owned operation observation is invalid.', 'director_external_observation_invalid');
+      if (observation.receipt) mergeReceipt(op, observation.receipt);
+      if (observation.result !== undefined && observation.result !== null) op.result = copy(bounded(observation.result, 120000, 'The exact native result exceeds its retained result limit.'));
+      if (TERMINAL.has(observation.status)) {
+        if (op.accounting === 'reserved') {
+          if (observation.definitelyNotSubmitted === true && !op.dispatchPrepared && !op.receipt?.promptId) release(op);
+          else if (op.dispatchPrepared || op.receipt?.promptId) charge(op);
+          else { op.status = 'unknown'; op.phase = 'submission-outcome-unknown'; op.error = errorView(observation.error); return; }
+        }
+        if (observation.status === 'succeeded' && (!op.result || !op.receipt?.promptId)) {
+          op.status = 'unknown'; op.phase = 'result-ownership-incomplete'; return;
+        }
+      }
+      op.status = op.cancelRequested && ACTIVE.has(observation.status) && observation.status !== 'unknown' ? 'canceling' : observation.status;
+      op.phase = observation.phase || op.status; op.error = observation.error ? errorView(observation.error) : null;
+    });
+  }
+  function schedule(id, dispatch = false) {
+    if (closing || timers.has(id) || workers.has(id)) return;
+    const timer = setTimeout(() => { timers.delete(id); void run(id, dispatch); }, dispatch ? 0 : Math.max(10, pollMs));
+    timer.unref?.(); timers.set(id, timer);
+  }
+  async function run(id, dispatch) {
+    if (closing || workers.has(id)) return;
+    const task = (async () => {
+      let op = operation(id); if (!ACTIVE.has(op.status)) return;
+      try {
+        if (dispatch && op.phase === 'accepted' && !op.cancelRequested) {
+          op = update(id, next => { next.phase = 'dispatching'; });
+          const received = await driver.start(copy(op), {
+            onPrepared: async () => { assertAvailable(); return update(id, next => {
+              if (TERMINAL.has(next.status) || next.cancelRequested) throw failure(409, 'This exact operation was canceled before dispatch.', 'director_external_operation_canceled');
+              next.dispatchPrepared = true; charge(next); next.status = next.cancelRequested ? 'canceling' : 'running'; next.phase = 'native-dispatch-prepared';
+            }); },
+            onReceipt: async value => { assertAvailable(); return update(id, next => { mergeReceipt(next, value); }); },
+          });
+          if (closing) return;
+          if (received) update(id, next => { mergeReceipt(next, received); });
+          op = operation(id);
+        }
+        if (closing) return;
+        const observation = op.cancelRequested ? await driver.cancel(copy(op)) : await driver.inspect(copy(op));
+        if (!closing) observe(id, observation);
+      } catch (error) {
+        if (!closing) update(id, next => {
+          if (TERMINAL.has(next.status)) return;
+          if (error?.definitelyNotSubmitted === true && !next.dispatchPrepared && !next.receipt?.promptId) {
+            release(next); next.status = next.cancelRequested ? 'canceled' : 'failed'; next.phase = 'not-submitted';
+          } else { next.status = 'unknown'; next.phase = 'owned-state-needs-reconciliation'; }
+          next.error = errorView(error);
+        });
+      }
+    })();
+    workers.set(id, task);
+    try { await task; } finally { workers.delete(id); if (!closing && ACTIVE.has(operation(id).status)) schedule(id); }
+  }
+  function operationGet(id) { assertOpen(); const op = operation(id); external(op.projectId, { includeDeleted: true }); settleNative(op); return { operation: view(op), policy: policy(op.projectId) }; }
+  function cancel(id, operationId, body) {
+    assertAccepting(); const input = parseDirectorMcp(directorMcpOperationCancelSchema, body), original = JSON.stringify(body);
+    const intent = digest({ kind: 'operation-cancel', projectId: id, operationId, input: JSON.parse(original) }), reused = replay(input.requestId, intent); if (reused) return reused;
+    const project = current(id, input.expectedRevision); let op = operation(operationId);
+    if (op.projectId !== id) throw failure(403, 'This operation belongs to another Director work.', 'director_external_operation_owner');
+    const result = commit(project, input, 'operation-cancel', intent, original, () => {
+      // A native observer uses its own status version, not the authored project
+      // revision. Re-read under the same write transaction before cancellation.
+      op = operation(operationId);
+      if (!ACTIVE.has(op.status) || op.cancelRequested) return;
+      op.cancelRequested = true; op.statusVersion++; op.updatedAt = stamp();
+      if (op.phase === 'accepted' && !op.dispatchPrepared && !op.receipt) { release(op); op.status = 'canceled'; op.phase = 'canceled-before-dispatch'; op.finishedAt = op.updatedAt; statements.deleteActive.run(op.id); }
+      else if (op.status !== 'unknown') { op.status = 'canceling'; op.phase = 'cancel-requested'; }
+      writeOperation(op);
+    }, op.id);
+    emit(op); if (TERMINAL.has(op.status)) settleNative(op); schedule(op.id); return { ...result, operation: view(operation(op.id)), execution: summary(id, { includeItems: false }) };
+  }
+  const pathPrefix = '/api/director/mcp';
+  async function handle({ method, path: route, body = {}, query }) {
+    const values = query?.entries ? Object.fromEntries(query.entries()) : query || {};
+    const checkQuery = allowed => { if (Object.keys(values).some(key => !allowed.includes(key))) throw invalid(); };
+    const exact = /^\/api\/director\/mcp\/operations\/([^/]+)$/.exec(route);
+    if (exact) { checkQuery([]); if (method !== 'GET') throw failure(405, 'Use GET for an exact Director operation.', 'director_external_method_invalid'); return { data: operationGet(exact[1]) }; }
+    const match = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(execution-settings|todos|generate-shot|operations)(?:\/([^/]+)\/cancel)?$/.exec(route);
+    if (!match) return null;
+    const [id, action, operationId] = match.slice(1);
+    if (method === 'GET' && action === 'operations' && !operationId) {
+      external(id); checkQuery(['offset', 'limit']);
+      return { data: summary(id, { offset: values.offset === undefined ? 0 : Number(values.offset), limit: values.limit === undefined ? 30 : Number(values.limit) }) };
+    }
+    checkQuery([]);
+    if (method !== 'POST') throw failure(405, 'Use POST for this exact Director execution change.', 'director_external_method_invalid');
+    if (action === 'execution-settings' && !operationId) return { data: settingsSave(id, body) };
+    if (action === 'todos' && !operationId) return { data: todosSave(id, body) };
+    if (action === 'generate-shot' && !operationId) return { status: 202, data: await generate(id, body) };
+    if (action === 'operations' && operationId) return { data: cancel(id, operationId, body) };
+    throw failure(404, 'This exact Director execution action is not supported.', 'director_external_action_unsupported');
+  }
+  for (const row of statements.unsettled.all()) {
+    const op = JSON.parse(row.payload);
+    if (available) schedule(op.id, op.phase === 'accepted' && !op.cancelRequested);
+  }
+  for (const row of statements.terminal.all()) settleNative(JSON.parse(row.payload));
+  return { available, settingsSave, todosSave, generate: (id, body) => trackAdmission(generate(id, body)), operationGet, cancel,
+    summary, hasActive: id => statements.activeProject.all(id).length > 0,
+    requestOperation: id => { const row = statements.request.get(id); return row?.operation_id ? operationReference(operation(row.operation_id)) : undefined; },
+    activityJobs: () => statements.unsettled.all().map(row => { const op = JSON.parse(row.payload); return { id: op.id, projectId: op.projectId, shotId: op.shotId, status: op.status, phase: op.phase, title: op.title,
+      createdAt: op.createdAt, updatedAt: op.updatedAt, cancelRequested: op.cancelRequested, operationId: op.id }; }),
+    handle: input => trackAdmission(handle(input)),
+    async close() { closing = true; for (const timer of timers.values()) clearTimeout(timer); timers.clear(); await Promise.allSettled([...admissions]); },
+    drain: () => Promise.allSettled([...admissions]),
+    pathPrefix };
+}

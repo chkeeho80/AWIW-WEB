@@ -51,6 +51,7 @@ import { createComfyVideoSources } from './comfy-video-sources.mjs';
 import { createVideoAudioSources, VIDEO_AUDIO_UPLOAD_LIMIT } from './comfy-video-audio-sources.mjs';
 import { AUDIO_MIME } from './gallery-audio.mjs';
 import { createComfyVideoProjects } from './comfy-video-projects.mjs';
+import { createExternalDirectorNativePins } from './comfy-video-director-external.mjs';
 import { createComfyVideoProjectMedia } from './comfy-video-project-media.mjs';
 import { createComfyVideoRelaySource } from './comfy-video-relay-source.mjs';
 import { createComfyVideoOutputCache } from './comfy-video-output-cache.mjs';
@@ -296,7 +297,8 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     // Keep uncertain/in-flight MCP submissions while ordinary completed jobs
     // share the existing 2000-row history window. A missing old request ID is
     // never evidence that it did not execute and must not be retried blindly.
-    state.jobs = state.jobs.filter((value, index) => (value.mcpImageRequest === true || value.mcpComposerRequest === true) && ['submitting', 'unknown', 'queued', 'running'].includes(value.status)
+    state.jobs = state.jobs.filter((value, index) => value.retainUntilDirectorSettled === true
+      || (value.mcpImageRequest === true || value.mcpComposerRequest === true) && ['submitting', 'unknown', 'queued', 'running'].includes(value.status)
       || index >= state.jobs.length - 2000 || projectJobs.has(value.promptId));
     executionTracker(job);
     release(result.prompt_id);
@@ -1219,6 +1221,8 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     management: management.operations, terminal: terminal.operations,
     images: imageService, imageEdits: imageEditService, imageHdr, videos: videoService, videoSources, videoPrompts: videoPromptService, videoIdeasRuntime, imageRemixRuntime, music: musicService, radio: radioService,
     mcpComposerAdmission: {
+      ...createExternalDirectorNativePins({ assertEnvironment: env, save,
+        find: ({ kind, environmentId, requestId }) => state.jobs.find(item => item.mcpComposerRequest === true && item.mcpComposerKind === kind && item.environmentId === environmentId && item.requestId === requestId) }),
       async reserve({kind,environmentId,requestId,fingerprint}) {
         env(environmentId);
         if(!['video','music','image-edit'].includes(kind)||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(requestId)||!/^[a-f0-9]{64}$/.test(fingerprint))throw fail(400,'Use a supported MCP Composer request.');

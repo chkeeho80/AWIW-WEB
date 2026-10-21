@@ -77,7 +77,7 @@ Correct model files and nodes are required. Performance and output quality vary 
 
 **Director / Experimental → Film, Music Video and Radio Drama have automatic-production development on hold**; existing saved work and media are preserved. Radio retains manual editing, generation and voice previews, and needs its optional speech nodes and TTS model in the selected Comfy environment; these are not part of the default built-in installation. They are not presented as reliable one-click film, full-song MV or long radio drama production. Existing `#composer/radio` links redirect to `#director/radio`. HDR images reopened for ordinary editing are edited and saved in SDR.
 
-The first external-AI Director slice supports [Film request, story and shot-plan authoring through MCP](docs/director-mcp-authoring.md), with durable save/recovery and read-only reopening in Film. It does not run a local writer or yet generate, review, assemble or deliver the film; Music Video and Radio are not supported by this new path.
+The experimental external-AI Director supports [Film authoring through MCP](docs/director-mcp-authoring.md) and [explicit independent cut-shot candidates](docs/director-mcp-shot-execution.md), with durable admission/recovery and read-only plan reopening in Film. It does not run a local writer or yet review, select, assemble or deliver the film; Music Video and Radio are not supported by this new path.
 
 <details>
 <summary>A few things to know before generating</summary>

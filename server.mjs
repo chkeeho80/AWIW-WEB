@@ -56,6 +56,7 @@ import { createMusicVideoPlanner } from './backend/music-video-plan.mjs';
 import { createMusicVideoSource } from './backend/music-video-source.mjs';
 import { createDirectorService } from './backend/director.mjs';
 import { createDirectorExecution } from './backend/director-execution.mjs';
+import { createDirectorExternalVideoDriver } from './backend/director-mcp-video-driver.mjs';
 import { createDirectorSimpleExecution } from './backend/director-simple-execution.mjs';
 import { createDirectorProduction } from './backend/director-production.mjs';
 import { createDirectorMaterialReferenceAdapter } from './backend/director-materials-reference.mjs';
@@ -305,6 +306,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const directorShotExecutionProjection=createDirectorShotExecutionProjection({runtime:promptAi.runtime,modelState:managedDirectorModelState});
   const directorTakeInspector={...createDirectorTakeInspector({runtime:promptAi.runtime,modelState:managedDirectorModelState,probeTake:comfy.videos.probeTake,extractFrame:comfy.videos.extractFrame,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId)}),reviseTakeDirection:input=>directorTakeDirectionRevision.revise(input)};
   const directorExecution=createDirectorExecution({videoProjects:comfy.videos.projects,sources:comfy.videoSources,videoCatalog:id=>comfy.videos.catalog(id),prepare:(id,body)=>comfy.videos.prepare(id,body),videoPreflight:(id,body)=>comfy.videos.preflight(id,body),getEnvironment:id=>comfy.environments.get(id),probeTake:comfy.videos.probeTake,extractFrame:comfy.videos.extractFrame,takeInspector:directorTakeInspector,executionProjection:directorShotExecutionProjection});
+  const directorExternalExecution=createDirectorExternalVideoDriver({videoProjects:comfy.videos.projects,nativeAdmission:comfy.mcpComposerAdmission,
+    videoCatalog:id=>comfy.videos.catalog(id),videoPreflight:(id,body)=>comfy.videos.preflight(id,body),getEnvironment:id=>comfy.environments.get(id),
+    readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),validateExecutionBinding:comfy.validateExecutionBinding,probeTake:comfy.videos.probeTake});
   const directorMaterialReferences=createDirectorMaterialReferenceAdapter({imageEdits:comfy.imageEdits,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),preparePrompt:(id,body)=>imageEditPromptAssist.prepare(id,body)});
   const directorSimpleExecution=createDirectorSimpleExecution({videoProjects:comfy.videos.projects,sources:comfy.videoSources,images:comfy.images,conditionedImages:directorMaterialReferences,
     videoCatalog:id=>comfy.videos.catalog(id),videoPreflight:(id,body,options)=>comfy.videos.preflight(id,body,options),getEnvironment:id=>comfy.environments.get(id),
@@ -313,7 +317,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const directorMaterialInspector=createDirectorMaterialInspector({runtime:promptAi.runtime,modelState:managedDirectorModelState,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId)});
   const directorOpeningDepictionRevision=createDirectorOpeningDepictionRevision({runtime:promptAi.runtime,modelState:managedDirectorModelState});
   const directorProduction=createDirectorProduction({images:comfy.images,conditionedImages:directorMaterialReferences,materialInspector:directorMaterialInspector,openingDepictionRevision:directorOpeningDepictionRevision,prepareMaterialInspection:comfy.prepareDirectorInspection,music:comfy.music,sources:comfy.videoSources,importSoundtrack:comfy.videos.importSoundtrack,cancelJob:(id,promptId)=>comfy.execution.cancel(id,{promptId})});
-  const director=await start('director',createDirectorService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.videoIdeasRuntime,modelState:id=>videoIdeas.status(id),getEnvironment:id=>comfy.environments.get(id),readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),cloneSourceImage:(from,sourceId,to)=>comfy.videoSources.clone(from,sourceId,to),production:directorProduction,validateExecutionBinding:comfy.validateExecutionBinding,execution:directorExecution,simpleExecution:directorSimpleExecution,onActivity});
+  const director=await start('director',createDirectorService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.videoIdeasRuntime,modelState:id=>videoIdeas.status(id),getEnvironment:id=>comfy.environments.get(id),readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),cloneSourceImage:(from,sourceId,to)=>comfy.videoSources.clone(from,sourceId,to),production:directorProduction,validateExecutionBinding:comfy.validateExecutionBinding,execution:directorExecution,simpleExecution:directorSimpleExecution,externalExecution:directorExternalExecution,onActivity});
   imageRemix=await start('imageRemix',createImageRemixService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.imageRemixRuntime,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),onActivity});
   const promptReferences=await start('promptReferences',createPromptReferencesService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,onActivity});
   const studio=await start('studio',createCivitaiStudioService,{dataDir:resolve(dataDir),client:civitai.client,civitai,tokenProvider:civitai.tokenProvider,galleryProvider:()=>gallery,onActivity});
@@ -355,6 +359,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   for(const data of musicAi.activityJobs())activity.capture({kind:'music-ai',data,imported:true});
   for(const data of videoIdeas.activityJobs())activity.capture({kind:'video-ai',data,imported:true});
   for(const data of director.activityJobs())activity.capture({kind:'director-ai',data,imported:true});
+  for(const data of director.mcpExecution.activityJobs())activity.capture({kind:'director-operation',data,imported:true});
   for(const data of imageRemix.activityJobs())activity.capture({kind:'image-remix',data,imported:true});
   for(const data of modelHub.activityJobs())activity.capture({kind:'comfy-model-download',data,imported:true});
   for(const data of components.activityJobs())activity.capture({kind:'component-hash',data,imported:true});

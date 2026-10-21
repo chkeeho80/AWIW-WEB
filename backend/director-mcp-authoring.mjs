@@ -105,18 +105,25 @@ export function parseDirectorMcp(schema, input) {
 }
 export const isExternalDirector = project => project?.authoring?.mode === 'external-mcp';
 export function assertDirectorLocalAuthoring(project) {
-  if (isExternalDirector(project)) throw fail(409, 'This external Director work supports authored saving and resume only. Local AI and production fallback are not enabled; use its Director MCP authoring tools.', 'director_external_execution_not_ready');
+  if (isExternalDirector(project)) throw fail(409, 'Use the external Director MCP tools for this saved work. Local AI and legacy production fallback are not enabled.', 'director_external_execution_not_ready');
 }
-export function directorMcpCapabilities() {
-  return { schemaVersion: 1, genre: 'film', experimental: true, stage: 'B-1-authoring',
+export function directorMcpCapabilities({ executionAvailable = false } = {}) {
+  return { schemaVersion: 1, genre: 'film', experimental: true, stage: executionAvailable ? 'B-2-shot-execution' : 'B-1-authoring',
     create: true, authoredStoryPlanSave: true, read: true, resume: true, requestRecovery: true,
-    generation: false, reviewSave: false, assembly: false, delivery: false, completed: false, requiresLocalWriter: false,
-    reason: 'Only external Film authoring is implemented. Shot execution, media review, assembly and delivery are not yet connected.',
+    generation: executionAvailable ? 'scoped' : false, reviewSave: false, assembly: false, delivery: false, completed: false, requiresLocalWriter: false,
+    reason: executionAvailable ? 'External Film authoring and exact independent cut-shot candidate execution are connected. Recipe/model readiness is validated per request. Media review, selection, assembly and delivery remain unsupported.'
+      : 'Only external Film authoring is implemented. Shot execution, media review, assembly and delivery are not yet connected.',
+    ...(executionAvailable ? { operationTracking: true, executionSettings: true, authoredTodos: true,
+      executionScope: { connections: ['cut'], nativeShotIdentityMaxLength: 128, outputFormats: ['mp4', 'webm', 'avi'], candidateAdmission: 'one explicit candidate per request; not a fixed film/retry count',
+        defaultMaxNewCandidates: null, quotaBasis: 'cumulative durably prepared native submission attempts; null is unlimited',
+        ackRecovery: 'partial; unknown outcomes are retained without automatic resubmission', reviewStatus: 'not-evaluated' } } : {}),
     limits: { maxReferences: 9, maxRequirements: 64, maxShots: 96, authoredShotSeconds: { min: 4, max: 15, basis: 'existing-authoring-format-not-live-recipe-admission' } },
     knownFormat: {
       storyEndingPrompt: 'A concrete visible final outcome in English, including for Korean stories; at least three consecutive Latin letters, no Hangul or CJK characters.',
       storyWithoutCast: 'characters=[] is valid for a story with no living participants.',
-      authoredText: 'Korean narrative and authored shot state/sound text are accepted; no automatic translation is performed. Production generation prompts remain a separate, unsupported stage.',
+      authoredText: 'Korean narrative and authored shot state/sound text are accepted; no automatic translation is performed. '
+        + (executionAvailable ? 'Native generation uses a separate explicit executionInput.prompt for one admitted independent cut-shot candidate.'
+          : 'Production generation prompts remain a separate, unsupported stage.'),
       planEndingPrompt: 'Optional retained plan text preserves the existing empty/Korean allowance; the bound story ending is separate.',
       camera: { optional: true, requiredFields: [...Object.keys(directorCameraChoices), 'focusEntityId'], choices: copy(directorCameraChoices),
         focus: 'Empty, a shot characterId, or its locationId; validated against the saved story.', frameCast: 'Optional distinct known story actor IDs in complete startIds/endIds arrays.',
@@ -138,19 +145,24 @@ const canonical = value => Array.isArray(value) ? value.map(canonical) : value &
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
 const digest = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const copy = value => structuredClone(value);
-function projectView(project) {
+function authoringProjectView(project, capabilities = directorMcpCapabilities()) {
   return { ...Object.fromEntries(['id', 'revision', 'name', 'idea', 'script', 'style', 'targetSeconds', 'language', 'spokenLanguage', 'environmentId', 'recipeId', 'videoSettings',
     'references', 'story', 'plan', 'saveKind', 'savedAt', 'deletedAt', 'createdAt', 'updatedAt', 'authoring'].map(key => [key, copy(project[key])])),
-    capabilities: directorMcpCapabilities() };
+    capabilities };
 }
 
-export function createDirectorMcpAuthoring({ db, newProject, persist, stored, listStored, readSourceImage, assertOpen }) {
+export function createDirectorMcpAuthoring({ db, newProject, persist, stored, listStored, readSourceImage, assertOpen,
+  executionAvailable = () => false, executionState = () => undefined, requestOperation = () => undefined }) {
   db.exec('CREATE TABLE IF NOT EXISTS director_authoring_requests (request_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, kind TEXT NOT NULL, intent_digest TEXT NOT NULL, applied_revision INTEGER NOT NULL, created_at TEXT NOT NULL, input_json TEXT NOT NULL);');
   const find = db.prepare('SELECT * FROM director_authoring_requests WHERE request_id=?');
   const insert = db.prepare('INSERT INTO director_authoring_requests(request_id,project_id,kind,intent_digest,applied_revision,created_at,input_json) VALUES(?,?,?,?,?,?,?)');
   const pending = new Set();
+  const capabilities = () => directorMcpCapabilities({ executionAvailable: executionAvailable() });
+  const projectView = project => ({ ...authoringProjectView(project, capabilities()),
+    ...(executionAvailable() ? { externalExecution: executionState(project.id, { includeItems: false }) } : {}) });
   const track = promise => { pending.add(promise); promise.then(() => pending.delete(promise), () => pending.delete(promise)); return promise; };
-  const receipt = row => ({ requestId: row.request_id, projectId: row.project_id, kind: row.kind, appliedRevision: row.applied_revision, createdAt: row.created_at });
+  const receipt = row => ({ requestId: row.request_id, projectId: row.project_id, kind: row.kind, appliedRevision: row.applied_revision, createdAt: row.created_at,
+    ...(row.operation_id ? { operationId: row.operation_id } : {}) });
   function external(id, { includeDeleted = false } = {}) {
     assertOpen(); const project = stored(id, { includeDeleted });
     if (!isExternalDirector(project) || project.authoring.genre !== 'film') throw fail(409, 'This is an existing local Director work. It is preserved and is not converted by the external authoring tools.', 'director_external_owner_required');
@@ -241,6 +253,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     const project = external(row.project_id, { includeDeleted: true });
     return { receipt: receipt(row), project: { id: project.id, revision: project.revision, name: project.name, deletedAt: project.deletedAt },
       ...(includeInput ? { authoredInput: JSON.parse(row.input_json) } : {}),
+      ...(row.operation_id ? { operation: requestOperation(id) } : {}),
       nextAction: project.deletedAt ? 'inspect_deleted_work_without_restoring' : 'read_current_project' };
   }
   function list({ offset = 0, limit = 30, includeDeleted = false } = {}) {
@@ -252,17 +265,28 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
   function resume(id, lastSeenRevision) {
     const project = external(id);
     if (lastSeenRevision !== undefined && (!Number.isSafeInteger(lastSeenRevision) || lastSeenRevision < 0 || lastSeenRevision > project.revision)) throw fail(400, 'Choose an existing last-seen Director revision.');
-    return { project: projectView(project), lastSeenRevision: lastSeenRevision ?? null, currentRevision: project.revision,
-      fullRefreshRequired: lastSeenRevision !== project.revision, changeHistoryComplete: false, operations: [],
-      nextActions: ['read_current_authored_work', project.story ? 'save_or_revise_authored_plan' : 'write_and_save_story'],
-      message: 'The current authored snapshot is preserved. Director execution and media review are not implemented in this slice; no AI reasoning runs in the background.' };
+    const execution = executionAvailable() ? executionState(id, { limit: 10 }) : undefined;
+    const response = { project: projectView(project), lastSeenRevision: lastSeenRevision ?? null, currentRevision: project.revision,
+      fullRefreshRequired: lastSeenRevision !== project.revision, changeHistoryComplete: false, operations: execution?.operations || [],
+      ...(execution ? { execution } : {}),
+      nextActions: ['read_current_authored_work', project.story ? 'save_or_revise_authored_plan' : 'write_and_save_story',
+        ...(execution ? ['inspect_retained_operations_and_todos_before_admitting_new_work'] : [])],
+      message: execution ? 'The exact saved plan, todo declarations and owned operation state are preserved. Unreviewed candidate files do not complete a film; AI reasoning is not run in the background.'
+        : 'The current authored snapshot is preserved. Director execution and media review are not implemented in this slice; no AI reasoning runs in the background.' };
+    // Large authored documents remain exact. Execution records have their own
+    // explicitly paged read path instead of duplicating or truncating them here.
+    if (execution && Buffer.byteLength(JSON.stringify(response)) > 460000) {
+      response.execution = { ...executionState(id, { limit: 10, includeItems: false }), detailsRequirePage: true };
+      response.operations = [];
+    }
+    return response;
   }
   async function handle({ method, path, body = {}, query }) {
     const prefix = '/api/director/mcp';
     if (path !== prefix && !path.startsWith(prefix + '/')) return null;
     const values = query?.entries ? Object.fromEntries(query.entries()) : query || {};
     const getQuery = allowed => { if (Object.keys(values).some(key => !allowed.includes(key))) throw fail(400, 'Use only the declared external Director query fields.'); return values; };
-    if (path === prefix + '/capabilities' && method === 'GET') { getQuery([]); return { data: directorMcpCapabilities() }; }
+    if (path === prefix + '/capabilities' && method === 'GET') { getQuery([]); return { data: capabilities() }; }
     if (path === prefix + '/projects') {
       if (method === 'POST') return { status: 201, data: await create(body) };
       if (method === 'GET') { getQuery(['offset', 'limit', 'includeDeleted']); if (values.includeDeleted !== undefined && !['true', 'false'].includes(values.includeDeleted)) throw fail(400, 'Choose whether to include deleted Director works.');
@@ -279,5 +303,5 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     throw fail(match || exactRequest ? 405 : 404, 'This external Director action is not implemented in the authoring-only slice.');
   }
   return { create: body => track(create(body)), save: (id, body) => track(save(id, body)), get, list, request, resume,
-    handle: value => track(handle(value)), drain: () => Promise.allSettled([...pending]), capabilities: directorMcpCapabilities };
+    handle: value => track(handle(value)), drain: () => Promise.allSettled([...pending]), capabilities };
 }

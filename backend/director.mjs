@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { createDirectorProductionHistoryArchive } from './director-history-store.mjs';
 import { createDirectorMcpAuthoring, assertDirectorLocalAuthoring, isExternalDirector } from './director-mcp-authoring.mjs';
+import { createDirectorMcpExecution } from './director-mcp-execution.mjs';
 import { directorClientProject, directorClientProjectSummary } from './director-client-project.mjs';
 import { simplePlanSchema, simplePlanMessages, normalizeSimplePlan, simplePlanCurrent, simplePlanOutputBudget, combineSimplePlans } from './director-simple-plan.mjs';
 import { simpleScenesSchema, simpleScenesMessages, normalizeSimpleScenes, simpleScenesOutputBudget } from './director-simple-scenes.mjs';
@@ -273,7 +274,7 @@ function activity(project) {
   } : null;
 }
 
-export async function createDirectorService({ dataDir, runtime, textEncoderRuntime, modelState, getEnvironment, execution, simpleExecution, validateExecutionBinding, readSourceImage, cloneSourceImage, production, onActivity = () => {}, pollMs = 1500 } = {}) {
+export async function createDirectorService({ dataDir, runtime, textEncoderRuntime, modelState, getEnvironment, execution, simpleExecution, externalExecution, validateExecutionBinding, readSourceImage, cloneSourceImage, production, onActivity = () => {}, pollMs = 1500 } = {}) {
   if (!path.isAbsolute(dataDir || '') || typeof runtime?.generate !== 'function' || (!modelState && typeof runtime?.status !== 'function')) throw fail(500, 'Director requires application storage and the shared local AI runtime.');
   if (!Number.isFinite(pollMs) || pollMs < 0) throw fail(500, 'Choose a valid Director polling interval.');
   const directory = path.join(dataDir, 'director');
@@ -320,9 +321,9 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
       aiStatus: project.ai?.status || '', productionStatus: project.production?.status || '', executionStatus: project.execution?.status || '',
       active: aiStarting.has(id) || activeAi.has(id) || activeProduction.has(id) || operations.has(id)
         || AI_ACTIVE.has(project.ai?.status) || AI_ACTIVE.has(project.production?.status) || executionActive(project.execution)
-        || project.execution?.exports?.some(item => item.status === 'canceling') || false };
+        || project.execution?.exports?.some(item => item.status === 'canceling') || mcpExecution.hasActive(id) || false };
   }
-  function persist(project, { snapshot = true, afterWrite } = {}) {
+  function persist(project, { snapshot = true, beforeWrite, afterWrite } = {}) {
     const previous = db.prepare('SELECT payload,current_data_format FROM director_projects WHERE id=?').get(project.id);
     const old = previous ? historyArchive.hydrate(JSON.parse(previous.payload), { currentDataFormat: previous.current_data_format }) : null;
     const structuralReview = project.plan?.review;
@@ -352,6 +353,10 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     const archived = historyArchive.prepare(project), payload = archived.payload;
     if (Buffer.byteLength(payload) > 16 * 1024 * 1024) throw fail(413, 'This Director project is too large to save.');
     historyArchive.commit(archived, () => {
+      if (beforeWrite) {
+        const checked = beforeWrite();
+        if (checked && typeof checked.then === 'function') throw new TypeError('Director admission checks must run synchronously inside the project transaction.');
+      }
       const result = db.prepare('INSERT INTO director_projects(id,updated_at,payload) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,payload=excluded.payload').run(project.id, project.updatedAt, payload);
       if (afterWrite) {
         const committed = afterWrite();
@@ -452,7 +457,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     if (AI_ACTIVE.has(project.ai?.status) || aiStarting.has(id) || activeAi.has(id) || activeProduction.has(id) || AI_ACTIVE.has(project.production?.status) || operations.has(id)
       || executionActive(project.execution) || executionActive(video)
       || video?.scenes?.some(scene => scene.candidates?.some(pendingTake))
-      || project.execution?.shots?.some(shot => shot.takes?.some(pendingTake))) throw fail(409, 'Wait for this work’s AI planning, generation or export to finish before deleting or restoring it.', 'director_project_active');
+      || project.execution?.shots?.some(shot => shot.takes?.some(pendingTake)) || mcpExecution.hasActive(id)) throw fail(409, 'Wait for this work’s AI planning, generation or export to finish before deleting or restoring it.', 'director_project_active');
     if (Boolean(project.deletedAt) === deleted) return clone(project);
     if (!deleted && listSelected(SUMMARY_FIELDS).length >= 300) throw fail(409, 'The Director project limit has been reached. Delete another work before restoring this one.');
     project.deletedAt = deleted ? stamp() : null;
@@ -1807,7 +1812,9 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
   // Restart recovery affects only Director AI records. Video execution owns its
   // own job recovery and is re-observed without adopting unrelated projects.
   const mcpAuthoring = createDirectorMcpAuthoring({ db, newProject, persist, stored,
-    listStored: options => listSelected(SUMMARY_FIELDS, options), readSourceImage, assertOpen });
+    listStored: options => listSelected(SUMMARY_FIELDS, options), readSourceImage, assertOpen,
+    executionAvailable: () => mcpExecution.available, executionState: (id, options) => mcpExecution.summary(id, options), requestOperation: id => mcpExecution.requestOperation(id) });
+  const mcpExecution = createDirectorMcpExecution({ db, persist, stored, assertOpen, driver: externalExecution, onActivity, pollMs });
   for (const summary of listSelected(SUMMARY_FIELDS)) {
     if (AI_ACTIVE.has(summary.ai?.status) || AI_ACTIVE.has(summary.production?.status)) {
       const project = stored(summary.id);
@@ -1817,7 +1824,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     if (executionActive(summary.execution)) schedulePoll(summary.id);
   }
   return {
-    mcpAuthoring,
+    mcpAuthoring, mcpExecution,
     status, create, save, read, readState, list, delete: (id, body) => setDeleted(id, body, true), restore: (id, body) => setDeleted(id, body, false),
     story: (id, body) => startAi(id, body, 'story'), confirmStory, review: (id, body) => startAi(id, body, 'review'),
     productionCatalog, production: startProduction, cancelProduction,
@@ -1829,6 +1836,8 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     async handle({ method, path: route, query, body = {} }) {
       if (route !== PREFIX && !route.startsWith(PREFIX + '/')) return null;
       assertOpen();
+      const externalExecutionResult = await mcpExecution.handle({ method, path: route, query, body });
+      if (externalExecutionResult) return externalExecutionResult;
       const external = await mcpAuthoring.handle({ method, path: route, query, body });
       if (external) return external;
       if (route === PREFIX + '/status' && method === 'GET') return { data: await status(query?.get?.('environmentId') ?? query?.environmentId) };
@@ -1865,7 +1874,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
       for (const timer of timers.values()) clearTimeout(timer); timers.clear();
       for (const active of activeAi.values()) active.controller.abort();
       for (const active of activeProduction.values()) active.controller.abort();
-      closing = (async () => { await Promise.allSettled([...pending]); await mcpAuthoring.drain(); db.close(); })();
+      closing = (async () => { await mcpExecution.close(); await Promise.allSettled([...pending]); await mcpAuthoring.drain(); db.close(); })();
       return closing; // Shared runtimes and video execution have separate owners.
     },
   };
