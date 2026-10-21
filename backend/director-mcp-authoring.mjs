@@ -149,7 +149,9 @@ export function directorMcpCapabilities({ executionAvailable = false, filmAvaila
       unclassifiedRequired: 'Cannot pass. Explicitly classify the condition; ordered frames cannot establish an audible sound.',
       executionChecks: ['audio-stream-absence', 'max-native-submissions', 'preserve-candidate', 'preserve-reference', 'budget'],
       authority: 'Exact retained execution accounting and original candidate revisions are verified by their owners. Budget units without an authoritative meter remain unknown and cannot pass.' },
-    requestInterpretation: { textBasis: 'Exact client-supplied originalRequest and subsequent userInstruction; offsets are UTF-16 string positions.',
+    requestInterpretation: { textBasis: 'Exact client-supplied originalRequest and subsequent userInstruction. Prefer exact quoted passages; the server resolves their UTF-16 spans without normalization. Legacy start/end offsets remain accepted.',
+      quoteSelection: 'Use quote with an optional one-based occurrence. Repeated exact quotes require occurrence; overlapping occurrences count from left to right. If quote and start/end are both supplied they must identify the same span.',
+      uncoveredText: 'The returned uncovered entries include exact remaining text and its UTF-16 span, including punctuation. The AI must assess semantic omissions; the server does not automatically discard punctuation.',
       emptyRequirements: 'Valid for free creation; this alone never requires user confirmation. An AI may classify supplied creative text with creative mappings.',
       limitation: 'The server preserves supplied text and checks explicit coverage and requirement links. It cannot verify the original chat transcript authenticity or semantic completeness of the client interpretation.' },
     knownFormat: {

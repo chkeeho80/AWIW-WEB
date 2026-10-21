@@ -10,7 +10,7 @@ group(['director_revision_conflict', 'director_external_policy_conflict'],
   'Read the current project, changes and execution policy before writing again. Preserve manual changes and the original request identity.');
 group(['director_mcp_request_mapping_invalid'],
   'The supplied Director request interpretation does not match exact retained text or requirement identities.', 'correct-request-mapping',
-  'Read the original supplied request and subsequent instruction sources. Save exact text spans and requirement mappings; retain unclassified or unresolved conditions rather than marking them passed. Empty conditions alone do not require user confirmation.');
+  'Read the retained original request, subsequent instruction sources and uncovered text. Prefer an exact quoted passage with a one-based occurrence when repeated; the server resolves its UTF-16 span. Legacy start/end spans remain supported. Preserve punctuation and unresolved conditions; do not mark them passed. Empty conditions alone do not require user confirmation.');
 group(['director_film_guidance_required'],
   'Current Film review guidance or a required defect repair decision is missing.', 'read-director-guidance',
   'Read the Film review and repair-choice guidance topics. Submit or inherit their current appliedGuidance receipts and record at least two relevant considered alternatives, the chosen action and reason for each failed or uncertain current profile item. Stop and request-evidence are valid choices; no generation is automatically authorized.');
@@ -147,6 +147,16 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     }
     for (const key of ['currentRevision', 'expectedRevision', 'currentPolicyVersion']) {
       const item = own(value, key); if (Number.isSafeInteger(item) && item >= 0) result[key] = item;
+    }
+    if (code === 'director_mcp_request_mapping_invalid') {
+      const details = own(value, 'requestMapping') || own(value, 'details'), mapping = {};
+      for (const [key, maximum] of [['mappingIndex', 255], ['matchCount', 12000]]) {
+        const item = own(details, key); if (Number.isSafeInteger(item) && item >= 0 && item <= maximum) mapping[key] = item;
+      }
+      const sourceRequestId = own(details, 'sourceRequestId');
+      if (uuid(sourceRequestId)) mapping.sourceRequestId = sourceRequestId;
+      if (own(details, 'occurrenceBasis') === 'one-based-exact-including-overlaps') mapping.occurrenceBasis = 'one-based-exact-including-overlaps';
+      if (Object.keys(mapping).length) result.requestMapping = mapping;
     }
     for (const [key, maximum, project] of [['missingItems', 32, item => typeof item === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,239}$/.test(item) ? item : null],
       ['missingTargets', 16, target]]) {
