@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { setTimeout as pause } from 'node:timers/promises';
+import { setTimeout as pause, setImmediate as nextTurn } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -654,16 +654,35 @@ test('returning to a visible Director view immediately reconciles unchanged-revi
 });
 
 test('an idle revision change reloads the project once and retains an unsaved focused edit',async t=>{
-  const f=await fixture(t,{pollMs:30}), full=()=>f.calls.filter(call=>call.url==='/api/director/projects/project-one').length;
+  // Poll observations and the independent edit debounce have separate owners.
+  // A slow CI host must not turn a refresh-only assertion into an autosave race.
+  t.mock.timers.enable({apis:['setTimeout','setInterval']});
+  const f=await fixture(t,{pollMs:30,waitForLoad:false}), full=()=>f.calls.filter(call=>call.url==='/api/director/projects/project-one').length;
+  t.after(()=>t.mock.timers.reset());
+  const settle=async check=>{for(let count=0;count<180;count++){await nextTurn();if(check())return;}assert.fail('Director controlled poll did not settle');};
+  let elapsed=0;
+  const advance=async milliseconds=>{elapsed+=milliseconds;t.mock.timers.tick(milliseconds);await nextTurn();};
+  await settle(()=>f.root.querySelector('[data-cd-action=refresh]')&&!f.root.querySelector('[data-cd-action=refresh]').disabled);
   const initialReads=full(),field=f.input('[data-cd-shot=description]','My unsaved framing stays in this draft.');
   Object.assign(f.records()[0],{name:'Updated on another page',revision:2});
-  await until(()=>f.root.querySelector('[role=tab][aria-selected=true]').textContent.includes('Updated on another page'));
+  await advance(30);
+  await settle(()=>f.root.querySelector('[role=tab][aria-selected=true]').textContent.includes('Updated on another page'));
   assert.equal(full(),initialReads+1);assert.equal(f.root.querySelector('[data-cd-shot=description]'),field);
   assert.equal(field.value,'My unsaved framing stays in this draft.');assert.equal(f.dom.window.document.activeElement,field);
   const initialProbes=f.calls.filter(call=>call.url.endsWith('/state')).length;
-  await until(()=>f.calls.filter(call=>call.url.endsWith('/state')).length>=initialProbes+2);
+  for(let count=1;count<=2;count++){await advance(30);await settle(()=>f.calls.filter(call=>call.url.endsWith('/state')).length>=initialProbes+count);}
   assert.equal(full(),initialReads+1,'The newly accepted revision is not reloaded again while unchanged.');
   assert.equal(f.calls.some(call=>call.method==='POST'),false,'The refresh itself never saves or generates.');
+  await advance(649-elapsed);
+  assert.equal(f.calls.some(call=>call.method==='POST'),false,'The separate edit autosave has not reached its debounce deadline.');
+  await advance(1);
+  await settle(()=>f.calls.some(call=>call.url.endsWith('/save'))&&!f.root.querySelector('[data-cd-action=save]').disabled);
+  const writes=f.calls.filter(call=>call.method==='POST');
+  assert.equal(writes.length,1);assert.equal(writes[0].url,'/api/director/projects/project-one/save');
+  assert.equal(writes[0].body.saveKind,'auto');assert.equal(writes[0].body.revision,2,'The normal autosave uses the observed remote revision.');
+  assert.equal(writes[0].body.plan.shots[0].description,'My unsaved framing stays in this draft.');
+  assert.equal(f.records()[0].revision,3);assert.equal(f.root.querySelector('[data-cd-shot=description]'),field);
+  assert.equal(field.value,'My unsaved framing stays in this draft.');assert.equal(f.dom.window.document.activeElement,field);
 });
 
 test('remote active work and active progress continue full reads until the terminal transition',async t=>{
