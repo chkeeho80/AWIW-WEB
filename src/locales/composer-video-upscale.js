@@ -4,6 +4,7 @@ registerMessages('videoUpscale',{en:{modelHub:'Prepare SeedVR2 models'},ko:{mode
 
 registerMessages('videoUpscale', {
   en: {
+    singleClip:'Selected video',singleClipHelp:'Uses the selected video’s trim and original audio.',singleSequence:'Video with trim and soundtrack',singleSequenceHelp:'Uses the saved video range and soundtrack settings.',singleNoSequence:'No saved video range is available yet.',singleTemporal:'SeedVR2 processes neighboring frames together. Detail can vary between processing windows.',singleOriginal:'The original video stays unchanged. Track the new MP4 in Exports.',
     title: 'AI video upscale', help: 'Improve video detail and save a separate 2× MP4 with SeedVR2.', close: 'Close',
     target: 'Video to upscale', sequence: 'Full timeline', sequenceHelp: '{count} clips, in order with their trims.', clip: 'Previewed clip', clipHelp: 'Upscale this clip with its timeline trim when selected.', noClip: 'Preview a completed video first.', noSequence: 'Add clips to the timeline first.',
     scale: '2× resolution', dimensions: '{width} × {height} → {outputWidth} × {outputHeight}', dimensionsPending: 'Source dimensions will be checked before export starts.',
@@ -21,6 +22,7 @@ registerMessages('videoUpscale', {
     limit: 'Maximum side: {side} px · Maximum pixels: {pixels}', selectedVideo: 'Selected video', submit: 'Upscale 2×', submitting: 'Starting upscale…', failed: 'The upscale export could not be started. Try again.',
   },
   ko: {
+    singleClip:'선택한 영상',singleClipHelp:'선택한 영상의 자르기 범위와 원본 오디오를 사용해요.',singleSequence:'자르기·오디오를 적용한 영상',singleSequenceHelp:'저장된 영상 구간과 사운드트랙 설정을 사용해요.',singleNoSequence:'저장된 영상 구간이 아직 없어요.',singleTemporal:'SeedVR2가 인접한 프레임을 함께 처리해요. 처리 구간 사이에 디테일 차이가 생길 수 있어요.',singleOriginal:'원본 영상은 그대로 유지돼요. 새 MP4의 진행 상황은 내보내기에서 확인하세요.',
     title: 'AI 영상 업스케일', help: 'SeedVR2로 영상의 디테일을 복원하고 별도의 2배 해상도 MP4로 저장해요.', close: '닫기',
     target: '업스케일할 영상', sequence: '타임라인 전체', sequenceHelp: '클립 {count}개를 순서와 트림대로 처리해요.', clip: '미리보기 클립', clipHelp: '타임라인 클립을 선택했다면 트림 범위대로 처리해요.', noClip: '완성된 영상을 먼저 미리보기하세요.', noSequence: '타임라인에 클립을 먼저 추가하세요.',
     scale: '해상도 2배', dimensions: '{width} × {height} → {outputWidth} × {outputHeight}', dimensionsPending: '내보내기 전에 원본 해상도를 확인해요.',

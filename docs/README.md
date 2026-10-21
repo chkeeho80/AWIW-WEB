@@ -32,7 +32,7 @@
 - [프롬프트 작성과 로컬 AI](prompt-compose-redesign.md): 작성·검토 모델 선택, 후보 비교·적용과 현재 초안 다듬기를 설명합니다.
 - [이미지 생성](composer-image-2026-09-27.md) · [AI 리믹스](image-remix-2026-10-05.md): 모델·LoRA·생성 설정을 사용하거나, 참조 이미지를 분석해 유지·변경할 요소를 고른 뒤 새 생성 프롬프트를 적용하는 흐름을 설명합니다.
 - [이미지 편집과 Union 가이드](image-edit-union-guides-2026-10-06.md): 영역 편집과 마스크 없이 가이드로 생성하는 방식, Pose·Depth·Canny 등 8개 가이드의 추출 요구사항과 실제 확인 결과를 설명합니다.
-- [영상 생성과 타임라인](composer-video-timeline-2026-09-27.md) · [영상 AI 도우미](video-ai-assistant-2026-10-05.md): 생성한 클립의 배치·트리밍·내보내기, 시작 이미지로 영상 구상을 비교하고 프롬프트로 적용하는 흐름을 설명합니다.
+- [단일 영상 제작과 기존 작업 보존](video-single-workflow.md) · [영상 AI 도우미](video-ai-assistant-2026-10-05.md): 시작 이미지와 영상 구상으로 단일 영상을 생성·저장·재사용·내보내는 흐름을 설명합니다. Arrange Clips는 제거했으며 이전 여러 클립 작업은 읽기 전용으로 열람·재생·내보낼 수 있습니다. [타임라인의 이전 구현 기록](composer-video-timeline-2026-09-27.md)은 현재 편집 기능 안내가 아닙니다.
 - [음악 생성](music-ace-step-1.5-2026-10-02.md) · [Music Repaint](music-repaint.md): 음악 모델 연결과 등록 곡의 구간 수정·끝부분 이어쓰기, 실제 확인 범위를 설명합니다. Repaint 연결 성공이 누락 가창 복구나 자연스러운 마무리를 보장하지 않습니다.
 - [Voice 현재 지원](current-support.md#voice--음성-컴포저): 음성 생성·받아쓰기와 저장된 Voice 작업으로 재사용하는 흐름입니다. [라디오 드라마 이전 구현 기록](composer-radio-2026-09-30.md)은 Director / 실험실의 보류 기능으로, 일반 Voice 컴포저와 구분합니다.
 
@@ -57,7 +57,7 @@
 - [프런트엔드 구조](frontend-structure.md): 지연 로딩, 영상 컴포저의 책임별 모듈과 자산 화면 CSS의 현재 연결을 설명합니다.
 - [제품 배포 구성](release-packaging.md): 제품 파일 선택 기준, 개발 자료 제외, 배포본 생성과 별도 기동 검증 방법을 설명합니다.
 - [현재 자동 검사와 CI](verification.md): JavaScript 기본 검사, Python 전체 목록·CPU·별도 실행 환경 검사, 실제 실행·실패·건너뜀 구분과 Windows CI를 설명합니다.
-- [공유 JavaScript 모듈의 정적 검사](javascript-checks.md): 백엔드·프런트엔드 모듈 11개의 최소 린트와 독립된 다섯 파일의 strict 타입 검사 범위·명령을 설명합니다.
+- [공유 JavaScript 모듈의 정적 검사](javascript-checks.md): 지정된 백엔드·프런트엔드 모듈의 최소 린트와 독립된 다섯 파일의 strict 타입 검사 범위·명령을 설명합니다.
 - [Director 검사 정리와 영상 공유 경계](director-stabilization-2026-10-20.md): 보류 상태를 유지하며 실패 118개를 분류한 근거, 문맥 용량 제약과 공통 영상 모듈 분리의 검증 범위입니다.
 - [실행환경·폴더 정리의 검증 결과](runtime-ownership-and-rollout.md): 자료 보존, 실제 설치·연결, 자동 검사와 배포 기동 검증을 구분해 기록합니다.
 

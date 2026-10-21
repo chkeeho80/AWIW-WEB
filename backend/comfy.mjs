@@ -8,6 +8,7 @@ import { createComfyImageHdr } from './comfy-image-hdr.mjs';
 import { createComposerModelPurposeFilter } from './composer-model-purpose-filter.mjs';
 import { filterImageModelInputs } from './comfy-image-workflow.mjs';
 import { filterVideoModelInputs } from './comfy-video-workflow.mjs';
+import { handleVideoComposerProjects } from './video-composer-project-policy.mjs';
 import { createComfyRuntimeEnvironmentReader } from './comfy-runtime-environments.mjs';
 import { createComfyCatalog } from './comfy-catalog.mjs';
 import { comfyEnvironmentIdentity } from './comfy-environment-operations.mjs';
@@ -1161,7 +1162,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       try { return { status: 201, data: { ...uploaded, ...await videoProjectMedia.probeAudio(environmentId, { source: uploaded.source, signal }) } }; }
       catch (error) { await videoAudioSources.discard(environmentId, uploaded.source.uploadId).catch(() => {}); throw error; }
     }
-    const projectResult = await videoProjects.handle({ method, path, query, body }); if (projectResult) return projectResult;
+    const projectResult = await handleVideoComposerProjects(videoProjects, { method, path, query, body }); if (projectResult) return projectResult;
     const upscaleResult = await videoUpscale.handle({ method, path, body }); if (upscaleResult) return upscaleResult;
     const projectSource = /^\/api\/comfy\/environments\/([^/]+)\/video\/project-(?:audio-)?sources\//.exec(path);
     if (projectSource) env(decodeVideoEnvironment(projectSource[1]));

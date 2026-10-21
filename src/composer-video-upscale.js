@@ -42,7 +42,7 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
     if (!executionEnvironment(context)) return tr('noEnvironment');
     if (!context.projectId) return tr('noProject');
     if (context.disabled) return context.disabledReason || tr('disabled');
-    if (target === 'sequence' ? !hasSequence() : !hasClip()) return tr(target === 'sequence' ? 'noSequence' : 'noClip');
+    if (target === 'sequence' ? !hasSequence() : !hasClip()) return tr(target === 'sequence' ? context.singleVideo ? 'singleNoSequence' : 'noSequence' : 'noClip');
     if (loading) return '';
     if (!ready()) return composerHint(catalog) || composerHint(engine()) || tr('unavailable');
     if (!modelNames().includes(model) || !vaeNames().includes(vae)) return tr('selectionRequired');
@@ -51,15 +51,19 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
   }
   const button = (action, label, primary = false) => `<button type="button" class="button${primary ? ' primary' : ''}" data-vu-action="${action}">${esc(label)}</button>`;
   function shell() {
-    return `<header><div><h2 id="${titleId}">${esc(tr('title'))}</h2><p>${esc(tr('help'))}</p></div>${button('close', tr('close'))}</header><fieldset class="cv-upscale-targets"><legend>${esc(tr('target'))}</legend><label class="cv-upscale-target"><input type="radio" name="${titleId}-target" data-vu-target="sequence"><span><strong>${esc(tr('sequence'))}</strong><small data-vu-sequence-help></small></span></label><label class="cv-upscale-target"><input type="radio" name="${titleId}-target" data-vu-target="clip"><span><strong>${esc(tr('clip'))}</strong><small data-vu-clip-help></small></span></label></fieldset><div class="cv-upscale-size"><strong>${esc(tr('scale'))}</strong><span data-vu-dimensions></span><small>${esc(tr('output'))}</small><small data-vu-mixed hidden>${esc(tr('mixedSizes'))}</small></div><div class="cv-upscale-description"><p>${esc(tr('temporal'))}</p><p class="cv-upscale-memory" data-vu-memory></p><p class="cv-upscale-memory" data-vu-release></p></div><div class="cv-upscale-catalog"><span data-vu-status role="status" aria-live="polite"></span>${button('refresh', tr('refresh'))}</div><p class="cv-upscale-error" data-vu-error role="alert" hidden></p><p class="cv-upscale-missing" data-vu-missing hidden></p><details class="cv-upscale-models" data-vu-models><summary>${esc(tr('advanced'))}</summary><div data-vu-model-fields></div></details><footer><p>${esc(tr('original'))}</p>${button('submit', tr('submit'), true)}</footer>`;
+    return `<header><div><h2 id="${titleId}">${esc(tr('title'))}</h2><p>${esc(tr('help'))}</p></div>${button('close', tr('close'))}</header><fieldset class="cv-upscale-targets"><legend>${esc(tr('target'))}</legend><label class="cv-upscale-target"><input type="radio" name="${titleId}-target" data-vu-target="sequence"><span><strong data-vu-sequence-label></strong><small data-vu-sequence-help></small></span></label><label class="cv-upscale-target"><input type="radio" name="${titleId}-target" data-vu-target="clip"><span><strong data-vu-clip-label></strong><small data-vu-clip-help></small></span></label></fieldset><div class="cv-upscale-size"><strong>${esc(tr('scale'))}</strong><span data-vu-dimensions></span><small>${esc(tr('output'))}</small><small data-vu-mixed hidden>${esc(tr('mixedSizes'))}</small></div><div class="cv-upscale-description"><p data-vu-temporal></p><p class="cv-upscale-memory" data-vu-memory></p><p class="cv-upscale-memory" data-vu-release></p></div><div class="cv-upscale-catalog"><span data-vu-status role="status" aria-live="polite"></span>${button('refresh', tr('refresh'))}</div><p class="cv-upscale-error" data-vu-error role="alert" hidden></p><p class="cv-upscale-missing" data-vu-missing hidden></p><details class="cv-upscale-models" data-vu-models><summary>${esc(tr('advanced'))}</summary><div data-vu-model-fields></div></details><footer><p data-vu-original></p>${button('submit', tr('submit'), true)}</footer>`;
   }
   function paint() {
     if (!modal) return;
     const sequence = modal.querySelector('[data-vu-target=sequence]'), clip = modal.querySelector('[data-vu-target=clip]');
     sequence.checked = target === 'sequence'; sequence.disabled = busy() || Boolean(context.disabled) || !hasSequence();
     clip.checked = target === 'clip'; clip.disabled = busy() || Boolean(context.disabled) || !hasClip();
-    modal.querySelector('[data-vu-sequence-help]').textContent = hasSequence() ? tr('sequenceHelp', { count: context.timeline.length }) : tr('noSequence');
-    modal.querySelector('[data-vu-clip-help]').textContent = hasClip() ? context.preview.name || tr('clipHelp') : tr('noClip');
+    modal.querySelector('[data-vu-sequence-label]').textContent = tr(context.singleVideo ? 'singleSequence' : 'sequence');
+    modal.querySelector('[data-vu-clip-label]').textContent = tr(context.singleVideo ? 'singleClip' : 'clip');
+    modal.querySelector('[data-vu-sequence-help]').textContent = hasSequence() ? tr(context.singleVideo ? 'singleSequenceHelp' : 'sequenceHelp', { count: context.timeline.length }) : tr(context.singleVideo ? 'singleNoSequence' : 'noSequence');
+    modal.querySelector('[data-vu-clip-help]').textContent = hasClip() ? context.singleVideo ? tr('singleClipHelp') : context.preview.name || tr('clipHelp') : tr('noClip');
+    modal.querySelector('[data-vu-temporal]').textContent = tr(context.singleVideo ? 'singleTemporal' : 'temporal');
+    modal.querySelector('[data-vu-original]').textContent = tr(context.singleVideo ? 'singleOriginal' : 'original');
     const first = selectedClips()[0], size = dimensions(first?.sourceInfo);
     modal.querySelector('[data-vu-dimensions]').textContent = size ? tr('dimensions', { ...size, outputWidth: size.width * 2, outputHeight: size.height * 2 }) : tr('dimensionsPending');
     modal.querySelector('[data-vu-mixed]').hidden = target !== 'sequence' || !(context.timeline || []).some(value => {
