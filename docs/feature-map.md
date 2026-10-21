@@ -1,3 +1,5 @@
+> 외부 저장소의 로컬 조사 근거: 이 문서의 다른 저장소를 가리키는 절대 경로는 조사 당시 개발 PC에서 확인한 소스 위치입니다. AWIW-WEB 배포본에 포함되거나 다른 PC에서 열리는 링크가 아니며, 현재 웹앱의 동작 검증을 대신하지 않습니다.
+
 > Historical prototype reference map. Current implementation and verification are recorded in [web-implementation.md](web-implementation.md) and the workspace port documents. Prototype-scope sections below describe the earlier milestone.
 
 # Desktop 기능 참조 지도

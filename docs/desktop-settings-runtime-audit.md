@@ -1,3 +1,5 @@
+> 외부 저장소의 로컬 조사 근거: 이 문서의 다른 저장소를 가리키는 절대 경로는 조사 당시 개발 PC에서 확인한 소스 위치입니다. AWIW-WEB 배포본에 포함되거나 다른 PC에서 열리는 링크가 아니며, 현재 웹앱의 동작 검증을 대신하지 않습니다.
+
 # Desktop SETTINGS 저장·실행 연결 감사
 
 작성일: 2026-09-23. 참조 대상은 `C:\GitHub\AWIW-Desktop`, 현재 작업 대상은 `C:\GitHub\AWIW-WEB`이다. 이 문서는 현행 코드와 테스트 정의를 읽은 결과이며 설정 변경, 앱/서버 재시작, 실제 다운로드, 테스트 실행을 하지 않았다. 사용자 INI·DB·환경변수 값·토큰 파일은 읽지 않았다. 아래 기본값은 코드 기본값이며 현재 사용자의 설정값을 뜻하지 않는다.
@@ -63,14 +65,14 @@ Desktop SETTINGS는 일반 UI 선호값, Civitai 방문 도메인·API 키, 다�
 
 | 항목 | 현행 AWIW-WEB |
 |---|---|
-| 설정 저장 | `civitai.sqlite3`의 settings 테이블. `downloadSourceId` 기본 공백, `mediaEnabled` 기본 true. GET/POST `/api/civitai/settings`. [civitai.mjs:24](C:/GitHub/AWIW-WEB/backend/civitai.mjs:24), [civitai.mjs:47](C:/GitHub/AWIW-WEB/backend/civitai.mjs:47), [civitai.mjs:178](C:/GitHub/AWIW-WEB/backend/civitai.mjs:178) |
-| API 키 | 환경 `CIVITAI_API_KEY`가 로컬 저장 키보다 우선한다. 로컬 키는 AES-256-GCM 암호문을 DB에, 암호화 키를 같은 dataDir의 별도 `.credentials-key` 파일에 둔다. Desktop의 Windows 사용자 DPAPI 저장 방식과 다르다. 파일 내용은 열지 않았다. [civitai.mjs:39](C:/GitHub/AWIW-WEB/backend/civitai.mjs:39) |
-| 저장 시 검증 | API key는 문자열·길이·개행을 검증한다. downloadSourceId는 문자열이면 저장하며 실제 등록 소스 존재 여부는 다운로드 요청에서 검증한다. 따라서 저장만으로 목적지가 유효하다고 볼 수 없다. [civitai.mjs:50](C:/GitHub/AWIW-WEB/backend/civitai.mjs:50), [civitai.mjs:205](C:/GitHub/AWIW-WEB/backend/civitai.mjs:205) |
-| 기본 다운로드 폴더 | 요청의 sourceId 또는 저장된 단일 downloadSourceId를 사용한다. 선택한 등록 source의 **루트 바로 아래**에 provider filename으로 쓴다. 종류별 목적지·하위 폴더 템플릿·파일명 템플릿은 이 요청 계약에 없다. [civitai.mjs:204](C:/GitHub/AWIW-WEB/backend/civitai.mjs:204), [civitai.mjs:214](C:/GitHub/AWIW-WEB/backend/civitai.mjs:214) |
-| 실제 전송 | fetch stream을 part 파일에 쓰고 SHA256, 전송 길이, 목적지 identity를 확인한다. 모델 최대 100 GiB, 최초 응답 timeout 45초, 읽기 idle timeout 120초. aria2 엔진 선호값을 읽는 실행 분기는 없다. [civitai.mjs:217](C:/GitHub/AWIW-WEB/backend/civitai.mjs:217), [civitai.mjs:228](C:/GitHub/AWIW-WEB/backend/civitai.mjs:228), [civitai.mjs:235](C:/GitHub/AWIW-WEB/backend/civitai.mjs:235) |
-| 기존 같은 이름 | 존재하면 conflict로 거부한다. Desktop처럼 같은 SHA 파일을 채택하는 분기는 이 경로에 없다. hardlink publish도 기존 파일이 있으면 실패하므로 덮어쓰지 않는다. [civitai.mjs:221](C:/GitHub/AWIW-WEB/backend/civitai.mjs:221), [civitai.mjs:244](C:/GitHub/AWIW-WEB/backend/civitai.mjs:244) |
-| 완료 후 | 검증·publish 뒤 source scan을 시도하고, scan 실패는 다운로드 파일을 보존하며 warning으로 남긴다. Desktop의 exact index 완료 조건과 의미가 다르다. [civitai.mjs:246](C:/GitHub/AWIW-WEB/backend/civitai.mjs:246) |
-| 온라인 미디어 | mediaEnabled가 remote preview 노출 및 미디어 요청을 막고, false 저장 시 진행 중 미디어 요청도 취소한다. Desktop SETTINGS에서는 동일한 toggle을 확인하지 못했다. [civitai.mjs:60](C:/GitHub/AWIW-WEB/backend/civitai.mjs:60), [civitai.mjs:130](C:/GitHub/AWIW-WEB/backend/civitai.mjs:130), [civitai.mjs:178](C:/GitHub/AWIW-WEB/backend/civitai.mjs:178) |
+| 설정 저장 | `civitai.sqlite3`의 settings 테이블. `downloadSourceId` 기본 공백, `mediaEnabled` 기본 true. GET/POST `/api/civitai/settings`. [civitai.mjs:24](../backend/civitai.mjs#L24), [civitai.mjs:47](../backend/civitai.mjs#L47), [civitai.mjs:178](../backend/civitai.mjs#L178) |
+| API 키 | 환경 `CIVITAI_API_KEY`가 로컬 저장 키보다 우선한다. 로컬 키는 AES-256-GCM 암호문을 DB에, 암호화 키를 같은 dataDir의 별도 `.credentials-key` 파일에 둔다. Desktop의 Windows 사용자 DPAPI 저장 방식과 다르다. 파일 내용은 열지 않았다. [civitai.mjs:39](../backend/civitai.mjs#L39) |
+| 저장 시 검증 | API key는 문자열·길이·개행을 검증한다. downloadSourceId는 문자열이면 저장하며 실제 등록 소스 존재 여부는 다운로드 요청에서 검증한다. 따라서 저장만으로 목적지가 유효하다고 볼 수 없다. [civitai.mjs:50](../backend/civitai.mjs#L50), [civitai.mjs:205](../backend/civitai.mjs#L205) |
+| 기본 다운로드 폴더 | 요청의 sourceId 또는 저장된 단일 downloadSourceId를 사용한다. 선택한 등록 source의 **루트 바로 아래**에 provider filename으로 쓴다. 종류별 목적지·하위 폴더 템플릿·파일명 템플릿은 이 요청 계약에 없다. [civitai.mjs:204](../backend/civitai.mjs#L204), [civitai.mjs:214](../backend/civitai.mjs#L214) |
+| 실제 전송 | fetch stream을 part 파일에 쓰고 SHA256, 전송 길이, 목적지 identity를 확인한다. 모델 최대 100 GiB, 최초 응답 timeout 45초, 읽기 idle timeout 120초. aria2 엔진 선호값을 읽는 실행 분기는 없다. [civitai.mjs:217](../backend/civitai.mjs#L217), [civitai.mjs:228](../backend/civitai.mjs#L228), [civitai.mjs:235](../backend/civitai.mjs#L235) |
+| 기존 같은 이름 | 존재하면 conflict로 거부한다. Desktop처럼 같은 SHA 파일을 채택하는 분기는 이 경로에 없다. hardlink publish도 기존 파일이 있으면 실패하므로 덮어쓰지 않는다. [civitai.mjs:221](../backend/civitai.mjs#L221), [civitai.mjs:244](../backend/civitai.mjs#L244) |
+| 완료 후 | 검증·publish 뒤 source scan을 시도하고, scan 실패는 다운로드 파일을 보존하며 warning으로 남긴다. Desktop의 exact index 완료 조건과 의미가 다르다. [civitai.mjs:246](../backend/civitai.mjs#L246) |
+| 온라인 미디어 | mediaEnabled가 remote preview 노출 및 미디어 요청을 막고, false 저장 시 진행 중 미디어 요청도 취소한다. Desktop SETTINGS에서는 동일한 toggle을 확인하지 못했다. [civitai.mjs:60](../backend/civitai.mjs#L60), [civitai.mjs:130](../backend/civitai.mjs#L130), [civitai.mjs:178](../backend/civitai.mjs#L178) |
 
 ## 6. 테스트 근거와 이번 조사 한계
 
@@ -81,6 +83,6 @@ Desktop SETTINGS는 일반 UI 선호값, Civitai 방문 도메인·API 키, 다�
 - 저장된 엔진 모드가 Core 요청에 반영됨: [test_preferences.py:1393](C:/GitHub/AWIW-Desktop/tests/test_preferences.py:1393). 2 GiB 경계·aria2 부재 fallback: [test_civitai_download_store.py:27](C:/GitHub/AWIW-Desktop/tests/test_civitai_download_store.py:27), [test_civitai_download_store.py:54](C:/GitHub/AWIW-Desktop/tests/test_civitai_download_store.py:54).
 - 토큰 암호문 저장 및 Windows DPAPI: [test_civitai_credentials.py:37](C:/GitHub/AWIW-Desktop/tests/test_civitai_credentials.py:37), [test_civitai_credentials.py:74](C:/GitHub/AWIW-Desktop/tests/test_civitai_credentials.py:74).
 - Desktop 실제 파일 publish/index, 같은 SHA 채택, 다른 파일 충돌: [test_civitai_download_service.py:1194](C:/GitHub/AWIW-Desktop/tests/test_civitai_download_service.py:1194), [test_civitai_download_service.py:2145](C:/GitHub/AWIW-Desktop/tests/test_civitai_download_service.py:2145), [test_civitai_download_service.py:2173](C:/GitHub/AWIW-Desktop/tests/test_civitai_download_service.py:2173).
-- 웹 다운로드 부분 쓰기·검증·충돌·취소·재시작 복구: [civitai-download.test.mjs:39](C:/GitHub/AWIW-WEB/tests/civitai-download.test.mjs:39), [civitai-download.test.mjs:47](C:/GitHub/AWIW-WEB/tests/civitai-download.test.mjs:47), [civitai-download.test.mjs:74](C:/GitHub/AWIW-WEB/tests/civitai-download.test.mjs:74), [civitai-download.test.mjs:99](C:/GitHub/AWIW-WEB/tests/civitai-download.test.mjs:99).
+- 웹 다운로드 부분 쓰기·검증·충돌·취소·재시작 복구: [civitai-download.test.mjs:39](../tests/civitai-download.test.mjs#L39), [civitai-download.test.mjs:47](../tests/civitai-download.test.mjs#L47), [civitai-download.test.mjs:74](../tests/civitai-download.test.mjs#L74), [civitai-download.test.mjs:99](../tests/civitai-download.test.mjs#L99).
 
 이번 코드 감사에서 확정할 수 있는 것은 설정의 저장 계약과 소비 지점이다. 현재 실행 중 앱의 선택값, 설치된 aria2 상태, 사용자 모델 경로, 실제 Civitai 인증 상태, 저장 장치의 쓰기 성공은 확인하지 않았다. 다운로드 기능 확장 시 먼저 결정할 부분은 자동 목적지 규칙, 하위 폴더 생성 여부, 파일명 규칙, 기존 파일 처리이며 이 항목을 이미 존재하는 Desktop SETTINGS 기능으로 전제하면 안 된다.

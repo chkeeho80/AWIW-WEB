@@ -122,28 +122,28 @@ Gallery 검색 FTS와 작은 배치, 관계 색인의 작업 예산, 메타데�
 
 ## 후속 구현
 
-첫 단계인 Models 목록·상세 분리와 공통 조회 서비스 적용을 완료했다. 실제 목록 전송량·보존 정보·자동 검사·브라우저 확인 결과는 [Models 최적화 기록](models-query-optimization-2026-09-30.md)에 정리했다.
+첫 단계인 Models 목록·상세 분리와 공통 조회 서비스 적용을 완료했다. 실제 목록 전송량·보존 정보·자동 검사·브라우저 확인 결과는 [Models 최적화 기록](../../models-query-optimization-2026-09-30.md)에 정리했다.
 
-두 번째 단계인 Comfy 상태 저장과 서버 lifecycle도 정리했다. 공통 모듈·실패 후 복구·저장 처리 횟수·검증 결과는 [Comfy 상태 저장과 서버 수명 관리](comfy-state-lifecycle-optimization-2026-10-01.md)에 기록한다.
+두 번째 단계인 Comfy 상태 저장과 서버 lifecycle도 정리했다. 공통 모듈·실패 후 복구·저장 처리 횟수·검증 결과는 [Comfy 상태 저장과 서버 수명 관리](../2026-10/comfy-state-lifecycle-optimization-2026-10-01.md)에 기록한다.
 
-세 번째 Gallery·Library 조회/스키마 분리와 비용 측정은 [조회 최적화 기록](gallery-library-query-optimization-2026-10-01.md)에, 네 번째 신규 Gallery 메타데이터 중복 저장 감소와 기존 캐시 호환성은 [저장·복원 기록](gallery-metadata-storage-optimization-2026-10-01.md)에 정리했다. 기존 대용량 기록의 일괄 이관은 별도 검증 범위로 남는다.
+세 번째 Gallery·Library 조회/스키마 분리와 비용 측정은 [조회 최적화 기록](../2026-10/gallery-library-query-optimization-2026-10-01.md)에, 네 번째 신규 Gallery 메타데이터 중복 저장 감소와 기존 캐시 호환성은 [저장·복원 기록](../2026-10/gallery-metadata-storage-optimization-2026-10-01.md)에 정리했다. 기존 대용량 기록의 일괄 이관은 별도 검증 범위로 남는다.
 
-2026-10-01 사용자 우선순위에 따라 최근 Composer·Assets보다 기존 Comfy와 Civitai를 먼저 정리한다. 첫 Comfy 후속 단계의 공통 서비스·HTTP 분리와 Launcher 응답 순서 수정은 [Comfy 서비스 경계 기록](comfy-service-boundaries-optimization-2026-10-01.md)에 남겼다.
+2026-10-01 사용자 우선순위에 따라 최근 Composer·Assets보다 기존 Comfy와 Civitai를 먼저 정리한다. 첫 Comfy 후속 단계의 공통 서비스·HTTP 분리와 Launcher 응답 순서 수정은 [Comfy 서비스 경계 기록](../2026-10/comfy-service-boundaries-optimization-2026-10-01.md)에 남겼다.
 
-두 번째 Comfy 후속 단계의 Upscale Studio 외부 실행 제거, 내장 설정 유지와 이전 워크플로/API 변환은 [업스케일 정리 기록](upscale-native-only-optimization-2026-10-01.md)에 남긴다.
+두 번째 Comfy 후속 단계의 Upscale Studio 외부 실행 제거, 내장 설정 유지와 이전 워크플로/API 변환은 [업스케일 정리 기록](../2026-10/upscale-native-only-optimization-2026-10-01.md)에 남긴다.
 
-그 적용 중 확인한 서버 종료 지연은 [HTTP 종료·취소 기록](http-shutdown-optimization-2026-10-01.md)에 정리한다. 연결 종료와 실제 handler 완료를 분리하고 Model Hub/Gallery/Comfy 요청 생산자를 저장소보다 먼저 중지한다.
+그 적용 중 확인한 서버 종료 지연은 [HTTP 종료·취소 기록](../2026-10/http-shutdown-optimization-2026-10-01.md)에 정리한다. 연결 종료와 실제 handler 완료를 분리하고 Model Hub/Gallery/Comfy 요청 생산자를 저장소보다 먼저 중지한다.
 
-Model Hub의 공통 작업·HTTP 분리, 검증된 다른 정밀도 파일의 선택과 구성 상태, 잘못된 FLUX checkpoint 분류 수정은 [Model Hub 정리 기록](model-hub-operations-status-optimization-2026-10-01.md)에 남긴다.
+Model Hub의 공통 작업·HTTP 분리, 검증된 다른 정밀도 파일의 선택과 구성 상태, 잘못된 FLUX checkpoint 분류 수정은 [Model Hub 정리 기록](../2026-10/model-hub-operations-status-optimization-2026-10-01.md)에 남긴다.
 
-Comfy Updates·Custom Nodes의 공통 작업·HTTP 분리, 상태 저장 실패와 취소 경합의 복구, 오래된 화면 응답 차단과 완료 로그 반복 전송 감소는 [업데이트·노드 관리 기록](comfy-management-operations-optimization-2026-10-01.md)에 정리한다.
+Comfy Updates·Custom Nodes의 공통 작업·HTTP 분리, 상태 저장 실패와 취소 경합의 복구, 오래된 화면 응답 차단과 완료 로그 반복 전송 감소는 [업데이트·노드 관리 기록](../2026-10/comfy-management-operations-optimization-2026-10-01.md)에 정리한다.
 
-해당 단계에서 빠뜨렸던 실제 대화형 Console은 [콘솔 세션 삭제·복구와 공통 작업 기록](comfy-console-operations-optimization-2026-10-01.md)으로 별도 확인한다. Console까지 정리한 뒤 Civitai의 공통 작업과 실패·복구 흐름으로 넘어간다.
+해당 단계에서 빠뜨렸던 실제 대화형 Console은 [콘솔 세션 삭제·복구와 공통 작업 기록](../2026-10/comfy-console-operations-optimization-2026-10-01.md)으로 별도 확인한다. Console까지 정리한 뒤 Civitai의 공통 작업과 실패·복구 흐름으로 넘어간다.
 
-Civitai 첫 후속 단계의 검색·버전·보유 파일·다운로드 작업 분리, 반복 조회 감소와 실패·종료 경합 수정은 [검색·상세·다운로드 기록](civitai-catalog-operations-optimization-2026-10-01.md)에 정리한다. Curate·Studio·Updates·자동 동기화는 이후 순차 점검한다.
+Civitai 첫 후속 단계의 검색·버전·보유 파일·다운로드 작업 분리, 반복 조회 감소와 실패·종료 경합 수정은 [검색·상세·다운로드 기록](../2026-10/civitai-catalog-operations-optimization-2026-10-01.md)에 정리한다. Curate·Studio·Updates·자동 동기화는 이후 순차 점검한다.
 
-Curate의 피드·컬렉션 공통 작업, 저장 실패 후 복구, 초기 목록 재시도와 컬렉션 재등록 캐시 수정은 [Curate 정리 기록](civitai-curate-operations-optimization-2026-10-01.md)에 남긴다. 다음 Civitai 단계는 Studio이며 Updates·자동 동기화는 이어서 점검한다.
+Curate의 피드·컬렉션 공통 작업, 저장 실패 후 복구, 초기 목록 재시도와 컬렉션 재등록 캐시 수정은 [Curate 정리 기록](../2026-10/civitai-curate-operations-optimization-2026-10-01.md)에 남긴다. 다음 Civitai 단계는 Studio이며 Updates·자동 동기화는 이어서 점검한다.
 
-Studio의 로컬 작성·첨부·검토·복구 공통 작업, 원자적 저장과 실패한 가져오기·복제 정리, 화면 응답 소유권은 [Studio 정리 기록](civitai-studio-operations-optimization-2026-10-01.md)에 남긴다. 다음은 Civitai Updates·자동 동기화의 작업 경계와 실패·복구 흐름을 점검한다.
+Studio의 로컬 작성·첨부·검토·복구 공통 작업, 원자적 저장과 실패한 가져오기·복제 정리, 화면 응답 소유권은 [Studio 정리 기록](../2026-10/civitai-studio-operations-optimization-2026-10-01.md)에 남긴다. 다음은 Civitai Updates·자동 동기화의 작업 경계와 실패·복구 흐름을 점검한다.
 
-Updates·자동 폴더 동기화의 공통 작업·HTTP 분리, 미디어와 큐의 원자적 저장, 취소·중지·실패 후 재시도, 오래된 화면 응답 차단은 [Updates·자동 동기화 정리 기록](civitai-updates-source-sync-optimization-2026-10-01.md)에 남긴다. 기존 Comfy·Civitai의 첫 구조·복구 점검 다음에는 최근 Composer·Assets의 기능·방향을 먼저 확인한다. 전체 기능 평가가 완료됐다는 뜻은 아니다.
+Updates·자동 폴더 동기화의 공통 작업·HTTP 분리, 미디어와 큐의 원자적 저장, 취소·중지·실패 후 재시도, 오래된 화면 응답 차단은 [Updates·자동 동기화 정리 기록](../2026-10/civitai-updates-source-sync-optimization-2026-10-01.md)에 남긴다. 기존 Comfy·Civitai의 첫 구조·복구 점검 다음에는 최근 Composer·Assets의 기능·방향을 먼저 확인한다. 전체 기능 평가가 완료됐다는 뜻은 아니다.

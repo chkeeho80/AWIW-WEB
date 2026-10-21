@@ -47,7 +47,7 @@
 
 Components의 `.components-library`는 보조 탐색이 아니라 검색·파일표·페이지 이동을 담은 주 목록이다. 그런데 보조 영역 색을 적용했다. 실제 탐색은 별도의 `.asset-navigation-panel`이다. Inspector에 작성 영역 색을 배정한 것도 기능 의미와 어긋난다.
 
-근거: [workspace-surfaces.css](../src/workspace-surfaces.css#L68).
+당시 근거: `src/workspace-surfaces.css` 68행. 이후 위에 기록한 색상 복원 때 이 파일을 제거했으므로 현재 소스로 연결하지 않습니다.
 
 ### 3. 높이와 스크롤 규칙도 통일되지 않았다
 

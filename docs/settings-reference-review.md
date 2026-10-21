@@ -1,3 +1,5 @@
+> 외부 저장소의 로컬 조사 근거: 이 문서의 다른 저장소를 가리키는 절대 경로는 조사 당시 개발 PC에서 확인한 소스 위치입니다. AWIW-WEB 배포본에 포함되거나 다른 PC에서 열리는 링크가 아니며, 현재 웹앱의 동작 검증을 대신하지 않습니다.
+
 # 웹 Settings를 정리하기 전 Desktop 확인 결과
 
 2026-09-23, 현행 Desktop 소스의 화면 → 설정 저장 → 실제 실행 연결을 확인했습니다. 과거 작업 문서의 우선순위나 제약은 가져오지 않았습니다. Desktop 앱을 실행하거나 실제 다운로드를 수행한 검증은 아닙니다.
@@ -34,7 +36,7 @@ Models/Gallery 폴더 관리, 미리보기 캐시, Comfy 경로·실행 프리�
 
 ## 코드 근거와 세부 조사
 
-- [Desktop 설정 화면·동작 조사](/C:/GitHub/AWIW-WEB/docs/desktop-settings-ui-audit.md)
-- [설정 저장·다운로드 실행 연결 조사](/C:/GitHub/AWIW-WEB/docs/desktop-settings-runtime-audit.md)
+- [Desktop 설정 화면·동작 조사](desktop-settings-ui-audit.md)
+- [설정 저장·다운로드 실행 연결 조사](desktop-settings-runtime-audit.md)
 - [실제 Desktop Settings 화면](/C:/GitHub/AWIW-Desktop/src/awiw_desktop/qml/SettingsUtilityPage.qml:379)
 - [다운로드 폴더 선택 후 요청 생성](/C:/GitHub/AWIW-Desktop/src/awiw_desktop/task_center.py:854)

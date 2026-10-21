@@ -1,3 +1,5 @@
+> 외부 저장소의 로컬 조사 근거: 이 문서의 다른 저장소를 가리키는 절대 경로는 조사 당시 개발 PC에서 확인한 소스 위치입니다. AWIW-WEB 배포본에 포함되거나 다른 PC에서 열리는 링크가 아니며, 현재 웹앱의 동작 검증을 대신하지 않습니다.
+
 # Composer Image preset evidence — 2026-09-27
 
 Composer Image now exposes nine recipes. The existing Krea2 Turbo, Qwen Image 2.1, SD 1.5 and SDXL / Pony / Illustrious recipes remain unchanged. Five additional text-to-image recipes use the already supported Model Studio bundles and the installed official ComfyUI blueprint settings below.

@@ -1,3 +1,5 @@
+> 외부 저장소의 로컬 조사 근거: 이 문서의 다른 저장소를 가리키는 절대 경로는 조사 당시 개발 PC에서 확인한 소스 위치입니다. AWIW-WEB 배포본에 포함되거나 다른 PC에서 열리는 링크가 아니며, 현재 웹앱의 동작 검증을 대신하지 않습니다.
+
 # Desktop Settings 실제 UI 감사
 
 확인일: 2026-09-23. 비교 대상은 `C:\GitHub\AWIW-Desktop`의 현재 소스와 `C:\GitHub\AWIW-WEB`의 현재 소스다.
@@ -96,7 +98,7 @@
 
 ## 5. 현재 웹 Settings와 비교
 
-현재 웹도 [app.js:31](C:/GitHub/AWIW-WEB/src/app.js:31)에 General / Civitai / Downloads를 선언하고, [app.js:102](C:/GitHub/AWIW-WEB/src/app.js:102)에서 `createUtilities`의 실제 화면을 mount한다.
+현재 웹도 [app.js:31](../src/app.js#L31)에 General / Civitai / Downloads를 선언하고, [app.js:102](../src/app.js#L102)에서 `createUtilities`의 실제 화면을 mount한다.
 
 | 항목 | Desktop | 현재 웹 | 판단 |
 |---|---|---|---|
@@ -112,13 +114,13 @@
 | 기본 다운로드 폴더 | Settings 컨트롤 없음 | 등록 model source 목록의 단일 `downloadSourceId`; 빈 값은 매번 선택 | 웹의 별도 확장 항목. 종류별 매핑은 아님 |
 | 저장 시점 | 보통 컨트롤 변경 즉시 setter, 키만 명시적 저장 | 언어/motion/media 즉시, 기본 폴더는 Save settings | 화면의 저장 동작도 동일하지 않음 |
 
-웹 근거: [utilities.js:13](C:/GitHub/AWIW-WEB/src/utilities.js:13)–15의 화면 생성, [utilities.js:46](C:/GitHub/AWIW-WEB/src/utilities.js:46)의 `/api/civitai/settings` 및 `/api/civitai/check` 호출, [app.js:120](C:/GitHub/AWIW-WEB/src/app.js:120)의 언어/motion 이벤트, [app.js:146](C:/GitHub/AWIW-WEB/src/app.js:146)의 motion 복구, [i18n.js:1](C:/GitHub/AWIW-WEB/src/i18n.js:1) 및 [i18n.js:25](C:/GitHub/AWIW-WEB/src/i18n.js:25)의 언어 저장.
+웹 근거: [utilities.js:13](../src/utilities.js#L13)–15의 화면 생성, [utilities.js:46](../src/utilities.js#L46)의 `/api/civitai/settings` 및 `/api/civitai/check` 호출, [app.js:120](../src/app.js#L120)의 언어/motion 이벤트, [app.js:146](../src/app.js#L146)의 motion 복구, [i18n.js:1](../src/i18n.js#L1) 및 [i18n.js:25](../src/i18n.js#L25)의 언어 저장.
 
-웹 Civitai Search에는 이미 등록 모델 폴더 선택과 파일별 다운로드 버튼이 있다. `POST /api/civitai/download`에 versionId, fileId, sourceId를 전달한다. 처음 mount할 때 `state.destination`이 비어 있는 경우 Settings의 `downloadSourceId`를 채운다. 따라서 Settings에서 기본값을 바꾼 후에도 이미 선택된 작업 화면 목적지는 그대로 남을 수 있는 코드 구조다. 이는 소스에서 확인한 상태 유지 동작이며 실제 브라우저에서 재현한 결과는 아니다. [civitai.js:15](C:/GitHub/AWIW-WEB/src/civitai.js:15), [civitai.js:31](C:/GitHub/AWIW-WEB/src/civitai.js:31), [civitai.js:41](C:/GitHub/AWIW-WEB/src/civitai.js:41), [civitai.js:46](C:/GitHub/AWIW-WEB/src/civitai.js:46)
+웹 Civitai Search에는 이미 등록 모델 폴더 선택과 파일별 다운로드 버튼이 있다. `POST /api/civitai/download`에 versionId, fileId, sourceId를 전달한다. 처음 mount할 때 `state.destination`이 비어 있는 경우 Settings의 `downloadSourceId`를 채운다. 따라서 Settings에서 기본값을 바꾼 후에도 이미 선택된 작업 화면 목적지는 그대로 남을 수 있는 코드 구조다. 이는 소스에서 확인한 상태 유지 동작이며 실제 브라우저에서 재현한 결과는 아니다. [civitai.js:15](../src/civitai.js#L15), [civitai.js:31](../src/civitai.js#L31), [civitai.js:41](../src/civitai.js#L41), [civitai.js:46](../src/civitai.js#L46)
 
 ### `data.js`를 근거로 오판하지 않기
 
-`src/data.js` 첫 줄은 사용자 파일 스캔/서비스 데이터가 아닌 대표 예시 레코드임을 명시한다. VAE·Upscaler와 모델 종류 그룹, 예시 다운로드 작업이 있지만 이 데이터가 다운로드 지원 범위나 사용자 설정이라는 뜻은 아니다. 현재 `app.js`는 Models에 `models.js`, Gallery에 `gallery.js`를 직접 사용한다. `assets.js`가 예시 `data.js`를 import한다는 사실만 보고 현재 실행 중인 Models가 전부 예시라고 결론 내리는 것도 부정확하다. [data.js:1](C:/GitHub/AWIW-WEB/src/data.js:1), [data.js:18](C:/GitHub/AWIW-WEB/src/data.js:18), [app.js:1](C:/GitHub/AWIW-WEB/src/app.js:1), [app.js:48](C:/GitHub/AWIW-WEB/src/app.js:48), [app.js:94](C:/GitHub/AWIW-WEB/src/app.js:94)
+`src/data.js` 첫 줄은 사용자 파일 스캔/서비스 데이터가 아닌 대표 예시 레코드임을 명시한다. VAE·Upscaler와 모델 종류 그룹, 예시 다운로드 작업이 있지만 이 데이터가 다운로드 지원 범위나 사용자 설정이라는 뜻은 아니다. 현재 `app.js`는 Models에 `models.js`, Gallery에 `gallery.js`를 직접 사용한다. `assets.js`가 예시 `data.js`를 import한다는 사실만 보고 현재 실행 중인 Models가 전부 예시라고 결론 내리는 것도 부정확하다. [data.js:1](../src/data.js#L1), [data.js:18](../src/data.js#L18), [app.js:1](../src/app.js#L1), [app.js:48](../src/app.js#L48), [app.js:94](../src/app.js#L94)
 
 ## 6. 확인된 테스트와 검증 한계
 

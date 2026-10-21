@@ -1,3 +1,5 @@
+> 외부 저장소의 로컬 조사 근거: 이 문서의 다른 저장소를 가리키는 절대 경로는 조사 당시 개발 PC에서 확인한 소스 위치입니다. AWIW-WEB 배포본에 포함되거나 다른 PC에서 열리는 링크가 아니며, 현재 웹앱의 동작 검증을 대신하지 않습니다.
+
 # 텍스트·값 노드 10종 정밀 조사
 
 조사 대상은 `C:\GitHub\Anythingwhatiwant`의 현재 canonical V3 factory, feature runtime, frontend, 문서와 테스트다. `docs/DEVELOPMENT_CONTRACT.md`를 먼저 읽었다. 소스·실제 라이브러리·모델·ComfyUI 프로세스는 변경하지 않았다. 아래 경로는 모두 이 저장소 기준이며 링크는 절대경로다.

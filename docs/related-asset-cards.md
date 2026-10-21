@@ -25,4 +25,4 @@
 
 모델에서 Gallery 관련 이미지를 찾는 기존 로직은 유지했습니다. 아직 읽지 않은 이미지 메타데이터는 연결 대상에 포함되지 않으며, 열린 모델 상세의 준비 도중 점진적 결과 갱신 개선도 이번 표시 변경에는 포함하지 않았습니다.
 
-기존 Desktop 설정 조사는 [확인 결과 요약](/C:/GitHub/AWIW-WEB/docs/settings-reference-review.md)에 따로 정리했습니다.
+기존 Desktop 설정 조사는 [확인 결과 요약](settings-reference-review.md)에 따로 정리했습니다.

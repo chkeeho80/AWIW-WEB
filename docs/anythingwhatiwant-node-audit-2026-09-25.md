@@ -1,3 +1,5 @@
+> 외부 저장소의 로컬 조사 근거: 이 문서의 다른 저장소를 가리키는 절대 경로는 조사 당시 개발 PC에서 확인한 소스 위치입니다. AWIW-WEB 배포본에 포함되거나 다른 PC에서 열리는 링크가 아니며, 현재 웹앱의 동작 검증을 대신하지 않습니다.
+
 # Anythingwhatiwant 노드 조사 — AWIW 워크플로 구성 기능의 출발점
 
 조사일: 2026-09-25. 대상: `C:\GitHub\Anythingwhatiwant`, HEAD `1854e7a`.
@@ -45,9 +47,9 @@
 
 노드별 입출력·실행 경로·저장 상태·근거 행은 다음 부록에 정리했다.
 
-- [생성 노드 6개](C:/GitHub/AWIW-WEB/docs/node-audit-2026-09-25/generation.md)
-- [텍스트·값 노드 10개](C:/GitHub/AWIW-WEB/docs/node-audit-2026-09-25/text.md)
-- [출력·후처리 4개와 캔버스 도구](C:/GitHub/AWIW-WEB/docs/node-audit-2026-09-25/output.md)
+- [생성 노드 6개](node-audit-2026-09-25/generation.md)
+- [텍스트·값 노드 10개](node-audit-2026-09-25/text.md)
+- [출력·후처리 4개와 캔버스 도구](node-audit-2026-09-25/output.md)
 
 ## 3. 무선 연결은 어떻게 실행되는가
 
@@ -120,7 +122,7 @@ AWIW-WEB의 일반 workflow 변환기는 live schema, widget 값, 명시 연결�
 
 갤러리에는 프롬프트·seed·steps·CFG·sampler·scheduler·크기와 모델 참조를 읽는 기반이 있다. 하지만 **메타데이터를 AWIW 노드 그래프로 만드는 기능은 아직 없다.** 정규화된 모델 참조에는 LoRA 강도까지 모두 들어 있지 않으므로 원본 태그·워크플로·추가 추출도 확인해야 한다.
 
-근거: [워크스페이스](C:/GitHub/AWIW-WEB/src/comfy-workspace.js:122), [워크플로 파일 전달](C:/GitHub/AWIW-WEB/backend/comfy.mjs:186), [일반 변환기](C:/GitHub/AWIW-WEB/backend/comfy-workflows.mjs:21), [갤러리 메타데이터 파서](C:/GitHub/AWIW-WEB/backend/gallery-metadata.mjs).
+근거: [워크스페이스](../src/comfy-workspace.js#L122), [워크플로 파일 전달](../backend/comfy.mjs#L186), [일반 변환기](../backend/comfy-workflows.mjs#L21), [갤러리 메타데이터 파서](../backend/gallery-metadata.mjs).
 
 ## 7. 조사에 근거한 다음 작업 제안
 

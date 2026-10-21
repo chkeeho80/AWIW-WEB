@@ -14,9 +14,9 @@
 
 브라우저에서 Fever Dream Mood 모델의 Civitai 예제 10개가 모두 로드되는 것, 마지막 예제 선택과 원래 표지 복원, 로컬 관련 이미지 이동을 확인했다. Gallery → 관련 모델 → Back에서는 로딩 표시 없이 기존 이미지 상세와 사용 모델 4개가 복원됐다.
 
-![적용 후 모델 상세](C:/GitHub/AWIW-WEB/.development/legacy/test-data/related-panel-review/03-model-filmstrip.png)
+![적용 후 모델 상세](../.development/legacy/test-data/related-panel-review/03-model-filmstrip.png)
 
-![적용 후 갤러리 상세](C:/GitHub/AWIW-WEB/.development/legacy/test-data/related-panel-review/04-gallery-compact-models.png)
+![적용 후 갤러리 상세](../.development/legacy/test-data/related-panel-review/04-gallery-compact-models.png)
 
 아래 내용은 구현 전 검토 기록이다.
 
@@ -28,7 +28,7 @@
 
 상세 연결은 제공되지만 한눈에 훑어보기에는 카드 밀도가 낮다. 현재 창에서 카드 하나가 약 325×445px이며, 로컬 관련 이미지 24개 다음에 Civitai 예시 10개가 이어진다. Civitai 예시까지 접근하려면 앞 목록을 길게 내려야 한다.
 
-![모델 상세 현재 화면](C:/GitHub/AWIW-WEB/.development/legacy/test-data/related-panel-review/01-model-related.png)
+![모델 상세 현재 화면](../.development/legacy/test-data/related-panel-review/01-model-related.png)
 
 권장: 관련 이미지를 2열 그리드로 배치하고 캡션은 한 줄로 줄인다. 로컬 이미지와 Civitai 예시는 영역 상단의 탭으로 전환한다. 건수는 실제 조회된 전체 건수가 있을 때만 전체 수로 표시하고, 일부만 불러온 수와 혼동하지 않게 한다.
 
@@ -36,7 +36,7 @@
 
 썸네일과 이름으로 이동 대상을 확인할 수 있지만, 현재 모델 카드 하나가 약 325×483px다. 사용 모델이 4개뿐인 사례도 목록이 길어진다. 이미지·중앙 메타데이터와 비교하면 관련 목록이 차지하는 세로 길이가 과하다.
 
-![갤러리 상세 현재 화면](C:/GitHub/AWIW-WEB/.development/legacy/test-data/related-panel-review/02-gallery-related.png)
+![갤러리 상세 현재 화면](../.development/legacy/test-data/related-panel-review/02-gallery-related.png)
 
 권장: 약 80px 너비의 세로형 썸네일을 왼쪽에 놓고 오른쪽에 모델명을 최대 두 줄로 표시하는 가로형 카드로 바꾼다. 필요한 보유·미보유 상태만 짧게 남긴다. 버전과 세부 메타데이터는 모델 상세에서 확인한다.
 

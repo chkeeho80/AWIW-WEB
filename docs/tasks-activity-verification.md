@@ -13,7 +13,7 @@
 
 이전에 남아 있던 오래된 완료·실패 내역은 최초 가져오기 때 활동 기록으로 보낸다. 설치 직후부터 예전 오류가 모두 현재 작업처럼 떠 있는 상황을 피했다.
 
-![현재 작업과 완료 항목](C:/GitHub/AWIW-WEB/docs/screenshots/tasks-ko-final-2026-09-25.png)
+![현재 작업과 완료 항목](screenshots/tasks-ko-final-2026-09-25.png)
 
 ## 기록하는 변경
 
@@ -30,11 +30,11 @@
 
 모델 파일 작업에는 이전·변경 위치를, Comfy 관리 기록에는 환경 이름과 대상 노드 이름을 표시한다. 실패 사유와 저장된 실행 로그는 상세에서 확인한다. 관련 기능으로 이동하는 버튼도 제공한다. 날짜는 사용자의 현지 날짜를 기준으로 검색한다.
 
-![노드 이름이 표시되는 상세 기록](C:/GitHub/AWIW-WEB/docs/screenshots/activity-comfy-detail-2026-09-25.png)
+![노드 이름이 표시되는 상세 기록](screenshots/activity-comfy-detail-2026-09-25.png)
 
 영어·한국어와 라이트·다크 테마를 지원한다. 좁은 화면에서는 검색을 전체 폭으로, 카테고리·상태와 날짜를 각각 두 칸으로 배치한다.
 
-![좁은 화면에서의 기간 검색](C:/GitHub/AWIW-WEB/docs/screenshots/activity-mobile-2026-09-25.png)
+![좁은 화면에서의 기간 검색](screenshots/activity-mobile-2026-09-25.png)
 
 ## 저장 방식
 
@@ -86,9 +86,9 @@
 
 Comfy 상세에는 기존 의존성 충돌과 새로 생긴 충돌, 검사하지 못한 이유, 복구 결과를 옮겼다. 기존 충돌 때문에 완료된 업데이트를 실패로 표시하지 않는다. 설명과 항목값은 한국어·영어로 표시하며 명령 실행 출력은 원문을 유지한다.
 
-![해당 종류의 기록과 의존성·복구 상세](C:/GitHub/AWIW-WEB/docs/screenshots/activity-scoped-comfy-2026-09-25.png)
+![해당 종류의 기록과 의존성·복구 상세](screenshots/activity-scoped-comfy-2026-09-25.png)
 
-![과거 작업 목록 대신 활동 기록 링크를 둔 커스텀 노드](C:/GitHub/AWIW-WEB/docs/screenshots/custom-nodes-activity-link-2026-09-25.png)
+![과거 작업 목록 대신 활동 기록 링크를 둔 커스텀 노드](screenshots/custom-nodes-activity-link-2026-09-25.png)
 
 후속 변경 자동 검사 **185개 통과, 실패 0개**. 기록 범위·개수·페이지 이동, 같은 화면 내 링크 변경, 복구 검토 후 명시적 실행, 과거 기록 숨김과 현재 작업 유지, 의존성·복구 정보 보존을 검사했다. 문구와 접근성 이름을 다듬은 뒤 모델 복구 화면 검사 2개를 다시 실행해 통과했다.
 

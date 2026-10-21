@@ -51,7 +51,9 @@ v1.2 파일의 고정 revision은 `2f015e66b37c585cea9dc4ae6f1850ea8788e742`, �
 | 생성 상태 / prompt ID | 완료, `c76e4d0f-f4dd-4078-828a-f899d0fb40ce` | 완료, `66e43210-04c1-4a14-a2bb-0adaa6d3592c` |
 | 제출부터 출력 검증까지 | 128.194초 | 27.090초 |
 | 실제 그래프 / 설정 영수증 | [Chef receipt](../.development/h3-v12-public-example-2026-10-17/result-chef-i2v.json) | [Wok receipt](../.development/h3-v12-public-example-2026-10-17/result-wok-t2v.json) |
-| 저장 영상 | [Chef MP4](../output/comfy/H3-v12-Public-Example-2026-10-17/chef-i2v/AWIW_Video_00001_.mp4), 864×480, 124프레임/24fps | [Wok MP4](../output/comfy/H3-v12-Public-Example-2026-10-17/wok-t2v/AWIW_Video_00001_.mp4), 960×544, 124프레임/24fps |
+| 저장 영상 | Chef MP4: `output/comfy/H3-v12-Public-Example-2026-10-17/chef-i2v/AWIW_Video_00001_.mp4`, 864×480, 124프레임/24fps | Wok MP4: `output/comfy/H3-v12-Public-Example-2026-10-17/wok-t2v/AWIW_Video_00001_.mp4`, 960×544, 124프레임/24fps |
+
+위 MP4 경로는 당시 저장 위치이며 현재 파일은 해당 위치에 없습니다. 기록된 실행 결과를 보존한 것으로, 현재 재생 가능한 증빙이나 재생성한 결과를 뜻하지 않습니다.
 | 오디오 | 32kHz stereo AAC 및 같은 디코더 출력의 FLAC, 원음 약 5.175초 | 동일 형식·길이 |
 | CPU 원음 검사 | NaN/Inf 0, RMS -28.49dBFS, peak 약 0dBFS, 절댓값 0.999 이상 5샘플 | NaN/Inf 0, RMS -34.62dBFS, peak -16.33dBFS, 절댓값 0.999 이상 0샘플 |
 | 직접 청취·대사 인식 | 수행하지 못함 | 수행하지 못함; 요청 대사가 실제 발음됐다고 판정하지 않음 |

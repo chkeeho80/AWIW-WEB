@@ -20,13 +20,13 @@
 
 ## 화면 증거
 
-- [이미지 작성 이전](/C:/GitHub/AWIW-WEB/docs/screenshots/studio-layout/images-before.png)
-- [이미지 작성 변경 후 — 1280×800](/C:/GitHub/AWIW-WEB/docs/screenshots/studio-layout/images-after-1280.png)
-- [이미지 작성 변경 후 — 900×720](/C:/GitHub/AWIW-WEB/docs/screenshots/studio-layout/images-after-900.png)
-- [아티클 이전](/C:/GitHub/AWIW-WEB/docs/screenshots/studio-layout/article-before.png)
-- [아티클 나란히 보기 — 1280×800](/C:/GitHub/AWIW-WEB/docs/screenshots/studio-layout/article-after-1280.png)
-- [아티클 미리보기 — 900×720](/C:/GitHub/AWIW-WEB/docs/screenshots/studio-layout/article-after-900.png)
-- [기존 사용자 이미지 초안에 적용된 화면](/C:/GitHub/AWIW-WEB/docs/screenshots/studio-layout/images-after-local.png)
+- [이미지 작성 이전](screenshots/studio-layout/images-before.png)
+- [이미지 작성 변경 후 — 1280×800](screenshots/studio-layout/images-after-1280.png)
+- [이미지 작성 변경 후 — 900×720](screenshots/studio-layout/images-after-900.png)
+- [아티클 이전](screenshots/studio-layout/article-before.png)
+- [아티클 나란히 보기 — 1280×800](screenshots/studio-layout/article-after-1280.png)
+- [아티클 미리보기 — 900×720](screenshots/studio-layout/article-after-900.png)
+- [기존 사용자 이미지 초안에 적용된 화면](screenshots/studio-layout/images-after-local.png)
 
 변경 전과 사용자 실제 화면은 브라우저의 기본 창 크기에서 촬영했다. 정해진 크기의 변경 후 화면은 별도의 테스트 데이터로 촬영했다.
 

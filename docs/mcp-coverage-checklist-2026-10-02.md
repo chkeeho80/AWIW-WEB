@@ -38,7 +38,7 @@ AWIW 노드 팩의 준비·설치/업데이트 검토·적용과 환경/Setup의
 
 ## 관련 기록
 
-- [Comfy 공통 관리 작업](comfy-management-operations-optimization-2026-10-01.md)
+- [Comfy 공통 관리 작업](archive/2026-10/comfy-management-operations-optimization-2026-10-01.md)
 - [기존 Comfy API·공식 MCP 조사](comfy-api-mcp-integration-audit-2026-10-01.md)
 - [이번 설치·관리 조회 도구](local-mcp-comfy-management-2026-10-02.md)
 - [새 업데이트 확인·설치 변경 검토와 적용](local-mcp-comfy-maintenance-2026-10-02.md)
