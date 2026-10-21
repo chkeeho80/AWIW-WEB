@@ -1,0 +1,316 @@
+import { createHash } from 'node:crypto';
+import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
+
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
+const SHA = /^[a-f0-9]{64}$/;
+const copy = value => structuredClone(value);
+const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+const fail = (statusCode, message, code = 'director_film_media_invalid') => Object.assign(Error(message), { statusCode, code });
+const exact = (value, allowed) => plain(value) && Object.keys(value).every(key => allowed.includes(key));
+const finite = value => typeof value === 'number' && Number.isFinite(value);
+const identity = value => typeof value === 'string' && ID.test(value);
+const hash = value => typeof value === 'string' && SHA.test(value);
+const supportedFormats = new Set(['mp4', 'webm', 'avi']);
+
+function source(value, environmentId) {
+  if (exact(value, ['kind', 'assetId']) && value.kind === 'asset' && identity(value.assetId)) return copy(value);
+  if (!exact(value, ['kind', 'environmentId', 'promptId', 'fileIndex']) || value.kind !== 'job' || !identity(value.promptId)
+    || !Number.isSafeInteger(value.fileIndex) || value.fileIndex < 0 || value.fileIndex > 4096
+    || value.environmentId !== undefined && value.environmentId !== environmentId)
+    throw fail(400, 'Choose an exact owned native video or saved video asset; paths and URLs are not accepted.');
+  return { ...copy(value), environmentId };
+}
+function snapshotInput(value) {
+  if (!exact(value, ['schemaVersion', 'projectId', 'environmentId', 'renderPlanFingerprint', 'clips', 'options'])
+    || value.schemaVersion !== 1 || !identity(value.projectId) || !identity(value.environmentId) || !hash(value.renderPlanFingerprint)
+    || !Array.isArray(value.clips) || value.clips.length < 1 || value.clips.length > 96
+    || !exact(value.options, ['format', 'width', 'height', 'fps']) || !supportedFormats.has(value.options.format))
+    throw fail(400, 'Use the exact external Film render snapshot with 1–96 sequential cut placements.');
+  const ids = new Set();
+  for (const clip of value.clips) {
+    if (!exact(clip, ['placementId', 'shotId', 'candidateOperationId', 'source', 'sourceRevision', 'sourceIn', 'sourceOut', 'timelineStart'])
+      || !identity(clip.placementId) || ids.has(clip.placementId) || !identity(clip.shotId) || !UUID.test(clip.candidateOperationId || '')
+      || !hash(clip.sourceRevision) || !finite(clip.sourceIn) || !finite(clip.sourceOut) || clip.sourceIn < 0 || clip.sourceOut <= clip.sourceIn
+      || clip.timelineStart !== undefined && (!finite(clip.timelineStart) || clip.timelineStart < 0))
+      throw fail(400, 'Pin each distinct Film placement to its exact candidate, source revision and nonempty source range.');
+    source(clip.source, value.environmentId); ids.add(clip.placementId);
+  }
+  return copy(value);
+}
+function mediaMeasurement(value) {
+  if (!plain(value) || !hash(value.revision) || !finite(value.duration) || value.duration <= 0 || value.duration > 14400
+    || !Number.isSafeInteger(value.width) || !Number.isSafeInteger(value.height) || value.width < 1 || value.height < 1
+    || value.width * value.height > 16777216 || !finite(value.fps) || value.fps <= 0 || value.fps > 240 || typeof value.hasAudio !== 'boolean')
+    throw fail(502, 'The shared media owner did not return an exact measured video revision.');
+  return Object.fromEntries(['revision', 'width', 'height', 'fps', 'duration', 'hasAudio'].map(key => [key, value[key]]));
+}
+function compiledInput(snapshot, value) {
+  if (!exact(value, ['schemaVersion', 'snapshotFingerprint', 'assemblyKey', 'clips', 'timeMap', 'outputOptions', 'measurement', 'compiledFingerprint'])
+    || value.schemaVersion !== 1 || value.snapshotFingerprint !== digest(snapshot) || !hash(value.assemblyKey) || !hash(value.compiledFingerprint))
+    throw fail(409, 'The retained Film render compilation does not match this snapshot.', 'director_film_render_changed');
+  const { compiledFingerprint, ...body } = value;
+  if (compiledFingerprint !== digest(body)) throw fail(409, 'The retained Film render compilation changed.', 'director_film_render_changed');
+  return copy(value);
+}
+
+// Director owns candidate authorization and durable operations. This closure
+// reuses one shared media owner; it never chooses takes or mutates Video children.
+export function createDirectorMcpFilmMedia({ media, sources }) {
+  if (!['probe', 'frame', 'assemblyKey', 'export', 'get', 'saveFilm'].every(name => typeof media?.[name] === 'function'))
+    throw new TypeError('External Film media needs the existing private media owner.');
+  const active = new Map(), deriving = new Map(), derivations = new Map(); let closed = false, closing;
+  const open = () => { if (closed) throw fail(503, 'External Film media is closing.'); };
+
+  async function probeCandidate(environmentId, value) {
+    open();
+    if (!identity(environmentId) || !exact(value, ['source', 'sourceRevision', 'signal'])
+      || value.sourceRevision !== undefined && !hash(value.sourceRevision)) throw fail(400, 'Use the exact Film source and optional pinned revision.');
+    const selected = source(value.source, environmentId);
+    const measured = mediaMeasurement(await media.probe(environmentId, { source: selected,
+      ...(value.sourceRevision ? { sourceRevision: value.sourceRevision } : {}), ...(value.signal ? { signal: value.signal } : {}) }));
+    if (value.sourceRevision && measured.revision !== value.sourceRevision)
+      throw fail(409, 'The Film source changed. Preserve the prior evidence and inspect its current revision.', 'director_film_source_changed');
+    return { source: selected, ...measured, sourceRevision: measured.revision, method: 'shared-video-ffprobe-v1', completed: false, reviewStatus: 'not-evaluated' };
+  }
+  async function frameCandidate(environmentId, value) {
+    if (!exact(value, ['source', 'sourceRevision', 'time', 'signal']) || !hash(value.sourceRevision) || !finite(value.time) || value.time < 0)
+      throw fail(400, 'Request an exact source revision and frame timestamp.');
+    const measured = await probeCandidate(environmentId, value.source ? { source: value.source, sourceRevision: value.sourceRevision, signal: value.signal } : value);
+    if (value.time > measured.duration) throw fail(400, 'The evidence frame lies outside the measured video.');
+    const frame = await media.frame(environmentId, { source: measured.source, sourceRevision: value.sourceRevision, time: value.time,
+      ...(value.signal ? { signal: value.signal } : {}) });
+    if (!plain(frame) || typeof frame.dataUrl !== 'string' || !frame.dataUrl.startsWith('data:image/png;base64,') || frame.dataUrl.length > 24 * 1024 * 1024
+      || !finite(frame.time) || frame.time < 0 || frame.time > measured.duration || !Number.isSafeInteger(frame.width) || frame.width < 1
+      || !Number.isSafeInteger(frame.height) || frame.height < 1 || Math.max(frame.width, frame.height) > 2048)
+      throw fail(502, 'The shared media owner did not return a bounded exact PNG frame.');
+    const bytes = Buffer.from(frame.dataUrl.slice('data:image/png;base64,'.length), 'base64');
+    if (bytes.length < 8 || !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw fail(502, 'The shared frame is not PNG evidence.');
+    return { source: measured.source, sourceRevision: measured.revision, requestedTime: value.time, time: frame.time,
+      width: frame.width, height: frame.height, dataUrl: frame.dataUrl, imageSha256: createHash('sha256').update(bytes).digest('hex'),
+      method: 'shared-video-frame-v1', mediaType: 'image', completed: false, reviewStatus: 'not-evaluated' };
+  }
+  async function compileRender(input, { signal } = {}) {
+    open(); const snapshot = snapshotInput(input), probes = [];
+    for (const clip of snapshot.clips) {
+      const info = await probeCandidate(snapshot.environmentId, { source: clip.source, sourceRevision: clip.sourceRevision, ...(signal ? { signal } : {}) });
+      if (clip.sourceOut > info.duration || clip.sourceOut - clip.sourceIn < 1 / 240)
+        throw fail(400, 'The Film source range must stay strictly inside the measured original video.', 'director_film_trim_out_of_range');
+      probes.push(info);
+    }
+    const first = probes[0], options = snapshot.options;
+    const outputOptions = { format: options.format, width: options.width ?? Math.min(4096, Math.ceil(first.width / 2) * 2),
+      height: options.height ?? Math.min(4096, Math.ceil(first.height / 2) * 2), fps: options.fps ?? Math.min(60, first.fps) };
+    if (!['width', 'height'].every(name => Number.isSafeInteger(outputOptions[name]) && outputOptions[name] >= 64 && outputOptions[name] <= 4096 && outputOptions[name] % 2 === 0)
+      || outputOptions.width * outputOptions.height > 8388608 || !finite(outputOptions.fps) || outputOptions.fps < 1 || outputOptions.fps > 60)
+      throw fail(400, 'Use the shared Film export canvas limits and 1–60 FPS.');
+    let frameStart = 0;
+    const clips = [], timeMap = snapshot.clips.map((clip, index) => {
+      const timelineStart = frameStart / outputOptions.fps;
+      if (clip.timelineStart !== undefined && Math.abs(clip.timelineStart - timelineStart) > 1e-7)
+        throw fail(400, 'The current Film renderer supports contiguous sequential cuts; gaps and overlaps need another explicit plan.', 'director_film_placement_unsupported');
+      const frameCount = Math.max(1, Math.round((clip.sourceOut - clip.sourceIn) * outputOptions.fps));
+      const sourceRef = probes[index].source;
+      clips.push({ source: sourceRef, sourceRevision: clip.sourceRevision, trimStart: clip.sourceIn, trimEnd: clip.sourceOut, sceneId: clip.shotId, timelineId: clip.placementId });
+      const mapped = { placementId: clip.placementId, shotId: clip.shotId, candidateOperationId: clip.candidateOperationId,
+        source: sourceRef, sourceRevision: clip.sourceRevision, sourceIn: clip.sourceIn, sourceOut: clip.sourceOut,
+        frameStart, frameCount, timelineStart, timelineEnd: (frameStart + frameCount) / outputOptions.fps };
+      frameStart += frameCount; return mapped;
+    });
+    if (frameStart / outputOptions.fps > 3600) throw fail(413, 'The shared Film export is limited to one hour.');
+    const assemblyKey = await media.assemblyKey(snapshot.environmentId, { clips, ...outputOptions });
+    if (!hash(assemblyKey)) throw fail(502, 'The shared media owner did not confirm an exact assembly key.');
+    const body = { schemaVersion: 1, snapshotFingerprint: digest(snapshot), assemblyKey, clips, timeMap, outputOptions,
+      measurement: { duration: frameStart / outputOptions.fps, width: outputOptions.width, height: outputOptions.height, fps: outputOptions.fps } };
+    return { ...body, compiledFingerprint: digest(body) };
+  }
+  function owned(operation) {
+    if (!plain(operation) || !UUID.test(operation.id || '')) throw fail(400, 'Use the exact retained Film render operation.');
+    const snapshot = snapshotInput(operation.snapshot), compiled = compiledInput(snapshot, operation.compiled);
+    if (operation.projectId !== undefined && operation.projectId !== snapshot.projectId
+      || operation.snapshotFingerprint !== undefined && operation.snapshotFingerprint !== compiled.snapshotFingerprint)
+      throw fail(409, 'This Film operation belongs to another render snapshot.', 'director_film_render_changed');
+    const fingerprint = digest({ domain: 'director-external-film-render-v1', workId: snapshot.projectId, operationId: operation.id, compiledFingerprint: compiled.compiledFingerprint });
+    const entry = active.get(operation.id);
+    if (entry && entry.fingerprint !== fingerprint) throw fail(409, 'This render operation ID belongs to different input.', 'director_film_render_changed');
+    const receipt = { workId: snapshot.projectId, operationId: operation.id, environmentId: snapshot.environmentId, exportId: operation.id,
+      renderPlanFingerprint: snapshot.renderPlanFingerprint, assemblyKey: compiled.assemblyKey, compiledFingerprint: compiled.compiledFingerprint,
+      timeMap: copy(compiled.timeMap) };
+    if (operation.receipt && ['workId', 'operationId', 'environmentId', 'exportId', 'renderPlanFingerprint', 'assemblyKey', 'compiledFingerprint']
+      .some(name => operation.receipt[name] !== undefined && operation.receipt[name] !== receipt[name])) throw fail(409, 'The retained Film render receipt changed.', 'director_film_render_changed');
+    return { snapshot, compiled, fingerprint, receipt, entry };
+  }
+  function verifyRecord(record, value) {
+    const { snapshot, compiled, receipt } = value;
+    if (!plain(record) || record.id !== receipt.exportId || record.projectId !== snapshot.projectId || record.environmentId !== snapshot.environmentId
+      || record.assemblyKey !== compiled.assemblyKey || record.format !== compiled.outputOptions.format || digest(record.clips) !== digest(compiled.clips)
+      || record.status !== 'complete' || !finite(record.duration) || record.duration <= 0 || typeof record.hasAudio !== 'boolean'
+      || Math.abs(record.duration - compiled.measurement.duration) > 1 / compiled.outputOptions.fps + .001
+      || record.width !== compiled.outputOptions.width || record.height !== compiled.outputOptions.height
+      || !finite(record.fps) || Math.abs(record.fps - compiled.outputOptions.fps) > 1e-6)
+      throw fail(409, 'The shared export does not match this exact Film render.', 'director_film_render_owner_mismatch');
+    return record;
+  }
+  async function recorded(value) {
+    try { return verifyRecord(await media.get(value.snapshot.environmentId, value.receipt.exportId), value); }
+    catch (error) { if (error.statusCode === 404) return null; throw error; }
+  }
+  const result = (value, record) => ({ ...copy(value.receipt), timeMap: copy(value.compiled.timeMap),
+    measurement: Object.fromEntries(['width', 'height', 'fps', 'duration', 'hasAudio'].map(name => [name, record[name]])),
+    ...Object.fromEntries(['url', 'previewUrl', 'previewMimeType', 'mimeType', 'filename', 'fileAvailable'].filter(name => record[name] !== undefined).map(name => [name, record[name]])),
+    completed: false, reviewStatus: 'not-evaluated', filmStatus: 'awaiting-ai' });
+  async function inspectRender(operation) {
+    open(); const value = owned(operation), record = await recorded(value);
+    if (record) return { status: record.fileAvailable === true && !record.deletedAt ? 'succeeded' : 'unknown', receipt: value.receipt, result: result(value, record) };
+    if (value.entry?.error) return { status: value.entry.status, receipt: value.receipt, error: copy(value.entry.error) };
+    if (value.entry?.status === 'succeeded') return { status: 'unknown', receipt: value.receipt,
+      error: { code: 'director_film_render_unknown', message: 'The exact completed render journal is missing. Preserve this operation without resubmitting.' } };
+    if (value.entry) return { status: value.entry.cancelRequested ? 'canceling' : 'running', receipt: value.receipt,
+      ...(value.entry.progress ? { progress: copy(value.entry.progress) } : {}) };
+    return { status: 'unknown', receipt: value.receipt, error: { code: 'director_film_render_unknown',
+      message: 'No exact completed export or live render owner was found. Preserve this operation without resubmitting.' } };
+  }
+  async function startRender(operation, { onPrepared, onProgress } = {}) {
+    open(); const value = owned(operation), record = await recorded(value);
+    if (record) return inspectRender(operation);
+    const existing = active.get(operation.id);
+    if (existing) {
+      if (existing.fingerprint !== value.fingerprint) throw fail(409, 'This render operation ID belongs to different input.', 'director_film_render_changed');
+      await existing.admission; return inspectRender(operation);
+    }
+    if (operation.dispatchPrepared === true) return inspectRender(operation);
+    if (typeof onPrepared !== 'function' || onProgress !== undefined && typeof onProgress !== 'function') throw fail(400, 'Use the trusted durable Film render admission callback.');
+    const entry = { fingerprint: value.fingerprint, controller: new AbortController(), status: 'running', cancelRequested: false };
+    active.set(operation.id, entry);
+    entry.admission = (async () => {
+      try {
+        const current = await compileRender(value.snapshot, { signal: entry.controller.signal });
+        if (current.compiledFingerprint !== value.compiled.compiledFingerprint) throw fail(409, 'The Film source or render compilation changed.', 'director_film_render_changed');
+        if (entry.controller.signal.aborted || closed) throw fail(499, 'This exact Film render was canceled before submission.');
+        await onPrepared();
+        if (entry.controller.signal.aborted || closed) throw fail(499, 'This exact Film render was canceled before submission.');
+        entry.dispatchInvoked = true;
+        const worker = media.export(value.snapshot.environmentId, { projectId: value.snapshot.projectId, exportId: operation.id,
+          name: 'Director Film', clips: copy(value.compiled.clips), ...value.compiled.outputOptions, assemblyKey: value.compiled.assemblyKey,
+          signal: entry.controller.signal, onProgress: progress => {
+            entry.progress = Object.fromEntries(['stage', 'clipCount', 'clipIndex', 'completedFrames', 'frameCount'].filter(name => progress?.[name] !== undefined).map(name => [name, progress[name]]));
+            try { Promise.resolve(onProgress?.(copy(entry.progress))).catch(() => {}); } catch { /* Observation cannot cancel an admitted render. */ }
+          } });
+        entry.worker = Promise.resolve(worker).then(record => { verifyRecord(record, value); entry.status = 'succeeded'; }, () => {
+          entry.status = entry.controller.signal.aborted ? 'canceled' : 'failed';
+          entry.error = { code: entry.status === 'canceled' ? 'director_film_render_canceled' : 'director_film_render_failed', message: 'The exact shared Film render did not finish. Preserve its receipt and originals.' };
+        }).catch(() => { entry.status = 'unknown'; entry.error = { code: 'director_film_render_owner_mismatch', message: 'The completed export did not match the admitted Film render.' }; });
+      } catch (error) {
+        entry.status = entry.controller.signal.aborted ? 'canceled' : entry.dispatchInvoked ? 'unknown' : 'failed';
+        entry.error = { code: entry.dispatchInvoked ? 'director_film_render_unknown' : error.code || 'director_film_render_not_submitted',
+          message: entry.dispatchInvoked ? 'The render dispatch could not be confirmed. Inspect the exact operation without resubmitting.'
+            : 'This exact Film render was not submitted; its recorded input is preserved.' }; throw error;
+      }
+    })();
+    await entry.admission; return inspectRender(operation);
+  }
+  async function cancelRender(operation) {
+    open(); const value = owned(operation), record = await recorded(value);
+    if (record) return inspectRender(operation);
+    if (!value.entry) return inspectRender(operation);
+    value.entry.cancelRequested = true; value.entry.controller.abort(); return inspectRender(operation);
+  }
+  async function saveRender(operation, { folder } = {}) {
+    open(); const value = owned(operation), before = await inspectRender(operation);
+    if (before.status !== 'succeeded') return before;
+    const record = verifyRecord(await media.saveFilm(value.snapshot.environmentId, operation.id, folder === undefined ? {} : { folder }), value);
+    if (record.saveStatus !== 'saved' || record.outputAvailable !== true || !identity(record.assetId))
+      return { status: 'failed', receipt: value.receipt, result: result(value, record), error: { code: 'director_film_asset_save_failed',
+        message: 'The render is retained, but its saved asset is not confirmed. Inspect the same export before retrying its save.' } };
+    const measurement = await probeCandidate(value.snapshot.environmentId, { source: { kind: 'asset', assetId: record.assetId } });
+    return { status: 'succeeded', receipt: value.receipt, result: { ...result(value, record), assetId: record.assetId,
+      source: measurement.source, sourceRevision: measurement.revision, measurement, saveStatus: 'saved' } };
+  }
+  async function readRendered(operation, { assetId, sourceRevision, time, signal } = {}) {
+    open(); const value = owned(operation), record = await recorded(value);
+    const selected = assetId ?? operation.result?.assetId ?? record?.assetId;
+    if (!record || !identity(selected) || !(record.assetId === selected || record.outputCopies?.some(item => item.assetId === selected)))
+      throw fail(409, 'Save this exact render as an unreviewed local asset before requesting whole-Film evidence.', 'director_film_asset_not_saved');
+    const expectedRevision = sourceRevision ?? (operation.result?.assetId === selected ? operation.result?.sourceRevision : undefined);
+    const options = { source: { kind: 'asset', assetId: selected }, ...(expectedRevision ? { sourceRevision: expectedRevision } : {}), ...(signal ? { signal } : {}) };
+    const measurement = await probeCandidate(value.snapshot.environmentId, options);
+    if (time !== undefined) return { ...await frameCandidate(value.snapshot.environmentId, { ...options, sourceRevision: measurement.revision, time }),
+      assetId: selected, receipt: value.receipt };
+    return { ...measurement, sourceRevision: measurement.revision, measurement, assetId: selected, receipt: value.receipt, completed: false, reviewStatus: 'not-evaluated' };
+  }
+  async function evidenceMethod(name, environmentId, value) {
+    const fields = { temporalIndex: ['source', 'sourceRevision', 'signal'], frameSheet: ['source', 'sourceRevision', 'frameIndices', 'cellWidth', 'columns', 'signal'],
+      audioSegment: ['source', 'sourceRevision', 'start', 'end', 'signal'] };
+    if (!exact(value, fields[name]) || !hash(value.sourceRevision)) throw fail(400, 'Pin evidence extraction to the exact owned Film source revision.');
+    if (typeof media[name] !== 'function') throw fail(503, 'This exact shared Film evidence extractor is unavailable.', 'director_film_evidence_unavailable');
+    const measured = await probeCandidate(environmentId, { source: value.source, sourceRevision: value.sourceRevision, ...(value.signal ? { signal: value.signal } : {}) });
+    if (name === 'audioSegment' && (!finite(value.start) || !finite(value.end) || value.start < 0 || value.end <= value.start || value.end > measured.duration))
+      throw fail(400, 'The evidence audio range must stay inside the measured Film source.');
+    if (name === 'audioSegment' && !measured.hasAudio) throw fail(422, 'This exact Film video has no audio stream.');
+    const evidence = await media[name](environmentId, { ...value, source: measured.source });
+    if (!plain(evidence) || evidence.sourceRevision !== undefined && evidence.sourceRevision !== measured.revision
+      || evidence.source !== undefined && digest(source(evidence.source, environmentId)) !== digest(measured.source))
+      throw fail(409, 'The extracted Film evidence does not belong to the pinned source revision.', 'director_film_source_changed');
+    return { ...evidence, source: measured.source, sourceRevision: measured.revision, completed: false, reviewStatus: 'not-evaluated' };
+  }
+  async function deriveFrameSource(environmentId, value) {
+    open(); const controller = new AbortController(), operation = deriveFrameSourceInner(environmentId, value, controller.signal);
+    derivations.set(operation, controller);
+    try { return await operation; } finally { derivations.delete(operation); }
+  }
+  async function deriveFrameSourceInner(environmentId, value, signal) {
+    open();
+    if (!exact(value, ['source', 'sourceRevision', 'sourceIn', 'sourceOut', 'edge']) || !hash(value.sourceRevision)
+      || !finite(value.sourceIn) || !finite(value.sourceOut) || value.sourceIn < 0 || value.sourceOut <= value.sourceIn || !['start', 'end'].includes(value.edge))
+      throw fail(400, 'Derive an exact reviewed source range and displayed edge.');
+    if (typeof sources?.source !== 'function' || typeof sources?.read !== 'function') throw fail(503, 'The existing Video image-source cache is unavailable.');
+    const measured = await probeCandidate(environmentId, { source: value.source, sourceRevision: value.sourceRevision, signal });
+    if (value.sourceOut > measured.duration) throw fail(400, 'The derived frame range exceeds the actual source video.');
+    const index = await evidenceMethod('temporalIndex', environmentId, { source: measured.source, sourceRevision: measured.revision, signal });
+    if (index.fullFrameCoverage !== true || !Array.isArray(index.frames) || !index.frames.length
+      || index.frames.some((frame, position) => frame.index !== position || !finite(frame.time) || frame.time < 0 || !finite(frame.pts)
+        || position && frame.time <= index.frames[position - 1].time)) throw fail(422, 'The exact displayed source frame cannot be established from this decoded index.');
+    const displayed = index.frames.filter((frame, position) => frame.time < value.sourceOut
+      && (index.frames[position + 1]?.time ?? measured.duration) > value.sourceIn);
+    const selected = value.edge === 'start' ? displayed[0] : displayed.at(-1);
+    if (!selected) throw fail(422, 'No decoded source frame intersects this displayed range.');
+    const key = 'director-film-frame-' + digest({ environmentId, source: measured.source, sourceRevision: measured.revision,
+      sourceIn: value.sourceIn, sourceOut: value.sourceOut, edge: value.edge, frameIndex: selected.index });
+    if (!deriving.has(key)) {
+      const operation = (async () => {
+        const sheet = await evidenceMethod('frameSheet', environmentId, { source: measured.source, sourceRevision: measured.revision,
+          frameIndices: [selected.index], columns: 1, cellWidth: Math.min(measured.width, 2048), signal });
+        if (digest(sheet.frameIndices) !== digest([selected.index]) || sheet.columns !== 1 || sheet.rows !== 1
+          || !Array.isArray(sheet.frames) || sheet.frames.length !== 1 || sheet.frames[0].index !== selected.index || sheet.frames[0].pts !== selected.pts
+          || sheet.mimeType !== 'image/png' || typeof sheet.data !== 'string') throw fail(422, 'The derived image is not the exact single decoded source frame.');
+        const pngBytes = Buffer.from(sheet.data, 'base64');
+        if (pngBytes.length < 8 || pngBytes.length > 16 * 1024 * 1024 || pngBytes.toString('base64') !== sheet.data
+          || !pngBytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw fail(422, 'The exact derived source frame is not a bounded PNG.');
+        open();
+        const cached = await sources.source(environmentId, { dataUrl: 'data:image/png;base64,' + sheet.data, name: 'Reviewed ' + value.edge + ' frame.png' }, { artifactKey: key });
+        const image = await sources.read(environmentId, cached.id);
+        if (!Buffer.isBuffer(image?.buffer) || image.kind !== 'source' || image.id !== cached.id || image.size !== image.buffer.length
+          || !hash(image.digest) || createHash('sha256').update(image.buffer).digest('hex') !== image.digest || image.width !== sheet.width || image.height !== sheet.height)
+          throw fail(409, 'The cached derived source bytes do not match their exact frame receipt.', 'director_film_source_changed');
+        return { id: image.id, sourceId: image.id, environmentId, revision: image.digest, width: image.width, height: image.height,
+          frameIndex: selected.index, pts: selected.pts, time: selected.time, originalRevision: measured.revision, edge: value.edge, artifactKey: key };
+      })();
+      deriving.set(key, operation); operation.catch(() => { if (deriving.get(key) === operation) deriving.delete(key); });
+    }
+    const cached = await deriving.get(key), image = await sources.read(environmentId, cached.sourceId);
+    if (!Buffer.isBuffer(image?.buffer) || image.digest !== cached.revision || createHash('sha256').update(image.buffer).digest('hex') !== cached.revision)
+      throw fail(409, 'The cached derived source changed after its receipt.', 'director_film_source_changed');
+    return copy(cached);
+  }
+  function close() {
+    if (closing) return closing; closed = true;
+    for (const entry of active.values()) entry.controller.abort();
+    for (const controller of derivations.values()) controller.abort();
+    closing = Promise.allSettled([...active.values()].flatMap(entry => [entry.admission, entry.worker].filter(Boolean)).concat([...derivations.keys()])).then(() => undefined);
+    return closing;
+  }
+  return Object.freeze({ probeCandidate, probeSource: probeCandidate, frameCandidate, compileRender, startRender, inspectRender, cancelRender, saveRender, readRendered, deriveFrameSource,
+    derivedReferenceIdempotent: typeof sources?.source === 'function' && typeof sources?.read === 'function',
+    temporalIndex: (env, value) => evidenceMethod('temporalIndex', env, value), frameSheet: (env, value) => evidenceMethod('frameSheet', env, value),
+    audioSegment: (env, value) => evidenceMethod('audioSegment', env, value), close });
+}

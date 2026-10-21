@@ -21,6 +21,15 @@ async function fixture(t, service = false) {
 }
 const record = (id, status = 'complete', extra = {}) => ({ id, domain: 'assets', action: 'scan', status, titleEn: 'Gallery scan', titleKo: '갤러리 스캔', target: 'Pictures', createdAt: '2026-09-25T11:59:00Z', updatedAt: '2026-09-25T11:59:00Z', detail: { facts: [], errors: [] }, ...extra });
 
+test('external Film assembly has its own title and never exposes a nonexistent shot or legacy cancel action', async t => {
+  const { value: service } = await fixture(t, true);
+  const captured = service.capture({ kind: 'director-operation', data: { id: 'film-render-one', projectId: 'film-one', status: 'running', phase: 'rendering' } });
+  const item = service.store.read(captured.id);
+  assert.equal(item.titleEn, 'Director film assembly'); assert.deepEqual(item.controls, []);
+  assert.equal(item.detail.facts.some(fact => fact.labelEn === 'Shot'), false);
+  assert.ok(!JSON.stringify(item).includes('undefined'));
+});
+
 test('external Director operations distinguish unknown/native success and expose no legacy planning cancel', async t => {
   const f = await fixture(t, true), service = f.value;
   const data = { id: 'external-op', operationId: 'external-op', projectId: 'external-work', shotId: 'shot-one', title: 'A window',

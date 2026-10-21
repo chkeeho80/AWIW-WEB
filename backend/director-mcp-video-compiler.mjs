@@ -3,13 +3,16 @@ import { directorStoryFingerprint } from './director-story.mjs';
 import { directorPlanFingerprint } from './director-review.mjs';
 import { directorVideoSettings, compileDirectorReferencePrompt } from './director-video-settings.mjs';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
+import { directorDerivedReferenceDependencies, assertDirectorDerivedReferenceSnapshotIntegrity } from './director-mcp-derived-references.mjs';
 
 const copy = value => structuredClone(value);
 const fail = (statusCode, message, code = 'director_external_execution_invalid') => Object.assign(new Error(message), { statusCode, code });
+const unsupported = (message, capabilityReason) => Object.assign(fail(409, message, 'director_external_unsupported_capability'), { capabilityReason });
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 const recipeFields = ['id', 'name', 'version', 'modes', 'supportsReferenceImages', 'supportsLastFrame', 'supportsGuideImage', 'maxReferenceImages', 'limits', 'samplingProfiles'];
 
 export async function verifyDirectorExternalSources(snapshot, readSourceImage) {
+  assertDirectorDerivedReferenceSnapshotIntegrity(snapshot);
   for (const receipt of snapshot.sourceReceipts || []) {
     if (typeof readSourceImage !== 'function') throw fail(503, 'The owned source reader is unavailable.');
     const image = await readSourceImage(snapshot.environmentId, receipt.sourceId);
@@ -31,8 +34,8 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
       throw fail(409, 'Save a plan bound to the current authored story.', 'director_external_plan_stale');
     const index = project.plan.shots.findIndex(shot => shot.id === shotId), shot = project.plan.shots[index];
     if (!shot) throw fail(404, 'Choose a current saved shot.');
-    if (!/^[A-Za-z0-9_-]{1,128}$/.test(shot.id)) throw fail(409, 'This saved shot identity exceeds the shared Video execution format; preserve the authored work and use a supported shot identity before admission.', 'director_external_unsupported_capability');
-    if (shot.connection !== 'cut') throw fail(409, 'This execution slice supports independent cuts only; continuation is not silently converted.', 'director_external_unsupported_capability');
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(shot.id)) throw unsupported('This saved shot identity exceeds the shared Video execution format; preserve the authored work and use a supported shot identity before admission.', 'shot-identity');
+    if (shot.connection !== 'cut') throw unsupported('This execution slice supports independent cuts only; continuation is not silently converted.', 'noncut-connection');
     if (!plain(executionInput) || typeof executionInput.prompt !== 'string' || !executionInput.prompt.trim())
       throw fail(400, 'Supply the exact authored generation prompt.');
     await getEnvironment(project.environmentId);
@@ -45,7 +48,7 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
       output: { ...copy(project.videoSettings?.output || {}), ...copy(overrides.output || {}) } } };
     const { base, random, fps, grid, offset, lowest, highest, samplingDefinition } = directorVideoSettings(configured, recipe);
     if (base.output?.format && !['mp4', 'webm', 'avi'].includes(base.output.format))
-      throw fail(409, 'Choose a video-file output format for this Film candidate; animated image output is not silently treated as video.', 'director_external_unsupported_capability');
+      throw unsupported('Choose a video-file output format for this Film candidate; animated image output is not silently treated as video.', 'output-format');
     if (!Number.isFinite(shot.duration) || shot.duration <= 0 || shot.duration * fps > highest + .001)
       throw fail(409, 'Split this authored shot to fit the live recipe frame limit.', 'director_duration_requires_split');
     const frames = Math.max(lowest, offset + Math.ceil((shot.duration * fps - offset) / grid.step) * grid.step);
@@ -61,7 +64,7 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
     const endingSource = overrides.lastSourceId || shot.lastSourceId || base.lastSourceId;
     const requestedMode = overrides.mode;
     const mode = requestedMode || (recipe.supportsReferenceImages ? 'reference' : explicitSource || selected.length === 1 ? 'image' : 'text');
-    if (!recipe.modes?.includes(mode)) throw fail(409, 'The selected recipe does not support this explicit input mode.', 'director_external_unsupported_capability');
+    if (!recipe.modes?.includes(mode)) throw unsupported('The selected recipe does not support this explicit input mode.', 'unsupported-mode');
     settings.mode = mode;
     if (mode === 'reference') {
       if (explicitSource || endingSource) throw fail(409, 'Use the reference profile’s explicit reference or guide image inputs; a starting/ending source is not silently discarded.');
@@ -75,26 +78,28 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
       delete settings.sourceId; delete settings.lastSourceId;
       settings.refImageSize ??= 'match';
     } else {
-      if (settings.guideSourceId) throw fail(409, 'This input mode cannot silently discard an authored guide image.', 'director_external_unsupported_capability');
-      if (settings.referenceSourceIds?.length) throw fail(409, 'This input mode cannot silently discard an explicit reference image list.', 'director_external_unsupported_capability');
+      if (settings.guideSourceId) throw unsupported('This input mode cannot silently discard an authored guide image.', 'guide-conflict');
+      if (settings.referenceSourceIds?.length) throw unsupported('This input mode cannot silently discard an explicit reference image list.', 'reference-list-conflict');
       delete settings.referenceSourceIds; delete settings.refImageSize; delete settings.guideSourceId;
       if (mode === 'image') {
-        if (selected.length > 1) throw fail(409, 'This image profile cannot consume multiple authored references.', 'director_external_unsupported_capability');
+        if (selected.length > 1) throw unsupported('This image profile cannot consume multiple authored references.', 'multiple-start-references');
         settings.sourceId = explicitSource || selected[0]?.sourceId;
         if (!settings.sourceId || selected.some(row => row.sourceId !== settings.sourceId)) throw fail(409, 'Select the exact owned starting image.');
         if (endingSource) settings.lastSourceId = endingSource;
       } else {
         if (selected.length || explicitSource || endingSource || base.guideSourceId)
-          throw fail(409, 'Text mode cannot silently discard this shot’s authored image inputs.', 'director_external_unsupported_capability');
+          throw unsupported('Text mode cannot silently discard this shot’s authored image inputs.', 'text-mode-has-image-inputs');
         delete settings.sourceId; delete settings.lastSourceId;
       }
       settings.prompt = compileDirectorReferencePrompt(executionInput.prompt, references, [], false);
     }
     const sourceIds = [...new Set([settings.sourceId, settings.lastSourceId, settings.guideSourceId, ...(settings.referenceSourceIds || [])].filter(Boolean))];
+    const derived = directorDerivedReferenceDependencies(project, { shotId, sourceIds });
     const sourceReceipts = sourceIds.map(id => {
       const receipt = (project.authoring.referenceReceipts || []).find(row => row.sourceId === id && row.environmentId === project.environmentId);
-      if (!receipt) throw fail(409, 'Every generation image must have a pinned receipt in this external work.');
-      return copy(receipt);
+      if (!receipt) throw fail(409, 'Every generation image must have a pinned receipt in this external work.', 'director_external_reference_receipt_missing');
+      const dependency = derived.dependencies.find(value => value.sourceId === id);
+      return { ...copy(receipt), ...(dependency ? { dependencyFingerprint: digest(dependency) } : {}) };
     });
     await verifyDirectorExternalSources({ environmentId: project.environmentId, sourceReceipts }, readSourceImage);
     // This existing native preflight validates graph/model/audio capabilities
@@ -111,12 +116,14 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
     const snapshot = { schemaVersion: 1, compilerVersion: 'director-external-cut-v1', projectId: project.id, authoringRevision: project.revision,
       shotId, originalShotIndex: index, storyFingerprint: directorStoryFingerprint(project.story), planFingerprint: directorPlanFingerprint(project.plan),
       workSettingsFingerprint: digest({ recipeId: project.recipeId, videoSettings: project.videoSettings || {} }),
+      requirementsFingerprint: digest(project.authoring.requirements || []),
       shotFingerprint: digest(shot), environmentId: project.environmentId, recipeId: recipe.id, recipeVersion: recipe.version ?? null,
       recipe: Object.fromEntries(recipeFields.filter(key => recipe[key] !== undefined).map(key => [key, copy(recipe[key])])),
       executionBinding: admitted.executionBinding ?? null,
       scene: { id: shot.id, name: String(shot.title || shot.id).slice(0, 160), settings: copy(native), random: false,
         trimStart: 0, trimEnd: generatedDuration > shot.duration + 1e-6 ? shot.duration : null, continuation: null },
-      sourceReceipts, requestedDuration: shot.duration, generatedDuration, visibleRange: { start: 0, end: shot.duration },
+      sourceReceipts, derivedReferenceDependencies: derived.dependencies, derivedReferenceFingerprint: derived.fingerprint,
+      requestedDuration: shot.duration, generatedDuration, visibleRange: { start: 0, end: shot.duration },
       seedPolicy: { requestedRandom: random, actualSeed: native.seed }, samplingDefinition, mediaReview: 'not-evaluated' };
     await verifyDirectorExternalSources(snapshot, readSourceImage);
     return { ...snapshot, snapshotFingerprint: digest(snapshot) };

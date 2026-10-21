@@ -20,6 +20,27 @@ export default [{
   rules,
 }, {
   files: [
+    'backend/director-mcp-film-actions.mjs',
+    'backend/director-mcp-change-history.mjs',
+    'backend/director-mcp-derived-references.mjs',
+    'backend/director-mcp-errors.mjs',
+    'backend/director-mcp-evidence.mjs',
+    'backend/director-mcp-film-media.mjs',
+    'backend/director-mcp-film-impact.mjs',
+    'backend/director-mcp-film-policy.mjs',
+    'backend/director-mcp-film-references.mjs',
+    'backend/director-mcp-film.mjs',
+    'mcp/director-media-results.mjs',
+    'mcp/app-director-film-tools.mjs',
+  ],
+  languageOptions: {
+    ecmaVersion: 'latest',
+    sourceType: 'module',
+    globals: { structuredClone: 'readonly', Buffer: 'readonly', AbortController: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly' },
+  },
+  rules,
+}, {
+  files: [
     'src/lazy-workspace.js',
     'src/composer-video-project-state.js',
     'src/composer-video-audio-record.js',

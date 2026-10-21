@@ -65,15 +65,20 @@ test('external Film work opens read-only without local model setup, deferred def
   const originalRequest = '  원문 <script>금지</script> 🌌\n', project = makeProject('external-one', {
     idea: originalRequest, environmentId:'', recipeId:'minimax-h3', videoSettings:{}, ai:null, execution:null,
     authoring:{ mode:'external-mcp', genre:'film', state:'awaiting-ai', originalRequest, requirements:[{id:'req-one',kind:'required',text:'원문과 참고 장면을 보존한다.'}], planStale:true },
+    externalFilm:{available:true,editVersion:2,placementCount:3,counts:{operations:1,reviews:4},completed:false,
+      delivery:{id:'delivery-old',assetId:'image-old-result',sourceRevision:'a'.repeat(64),duration:12}},
   });
   const f = await fixture(t, {projects:[project],noAI:true,locale:'ko',projectResponse:directorClientProject,pollMs:30});
   const panel = f.root.querySelector('[data-cd-external-authoring]');
   assert.ok(panel && !panel.hidden);
   assert.ok(panel.textContent.includes(originalRequest));
-  assert.match(panel.textContent,/MCP에서 독립된 컷 한 개의 후보 생성과 작업 복구를 지원/);
-  assert.match(panel.textContent,/미디어 검수·후보 선택·조립·완성본 저장은 아직 지원하지/);
+  assert.match(panel.textContent,/MCP에서 후보 생성, 검수 자료와 판정, 사용 구간 선택, 조립과 검수된 완성본 전달을 연결/);
+  assert.match(panel.textContent,/필요한 검수가 없으면 완료되지 않습니다/);
   assert.match(panel.textContent,/로컬 작가를 실행하거나 작품을 수정하지/);
   assert.match(panel.textContent,/계획을 저장한 뒤 이야기가 변경/);
+  assert.match(panel.querySelector('[data-cd-external-film-state]').textContent,/검수 또는 다음 작업 대기/);
+  assert.match(panel.textContent,/편집 2 · 사용 컷 3 · 합본 작업 1 · 판정 4/);
+  assert.equal(panel.querySelector('a[href="#assets/videos?asset=image-old-result"]').textContent,'자산에서 저장 영상 열기');
   assert.equal(panel.querySelector('script'),null);
   assert.equal(f.root.querySelector('[data-cd-action=save]'),null);
   assert.equal(f.root.querySelector('.cd-stage-workspace').hidden,true);

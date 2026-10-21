@@ -2,6 +2,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { createDirectorProductionHistoryArchive } from './director-history-store.mjs';
 import { createDirectorMcpAuthoring, assertDirectorLocalAuthoring, isExternalDirector } from './director-mcp-authoring.mjs';
 import { createDirectorMcpExecution } from './director-mcp-execution.mjs';
+import { createDirectorMcpFilm } from './director-mcp-film.mjs';
+import { createDirectorMcpChangeHistory } from './director-mcp-change-history.mjs';
 import { directorClientProject, directorClientProjectSummary } from './director-client-project.mjs';
 import { simplePlanSchema, simplePlanMessages, normalizeSimplePlan, simplePlanCurrent, simplePlanOutputBudget, combineSimplePlans } from './director-simple-plan.mjs';
 import { simpleScenesSchema, simpleScenesMessages, normalizeSimpleScenes, simpleScenesOutputBudget } from './director-simple-scenes.mjs';
@@ -274,7 +276,7 @@ function activity(project) {
   } : null;
 }
 
-export async function createDirectorService({ dataDir, runtime, textEncoderRuntime, modelState, getEnvironment, execution, simpleExecution, externalExecution, validateExecutionBinding, readSourceImage, cloneSourceImage, production, onActivity = () => {}, pollMs = 1500 } = {}) {
+export async function createDirectorService({ dataDir, runtime, textEncoderRuntime, modelState, getEnvironment, execution, simpleExecution, externalExecution, externalFilm, validateExecutionBinding, readSourceImage, cloneSourceImage, production, onActivity = () => {}, pollMs = 1500 } = {}) {
   if (!path.isAbsolute(dataDir || '') || typeof runtime?.generate !== 'function' || (!modelState && typeof runtime?.status !== 'function')) throw fail(500, 'Director requires application storage and the shared local AI runtime.');
   if (!Number.isFinite(pollMs) || pollMs < 0) throw fail(500, 'Choose a valid Director polling interval.');
   const directory = path.join(dataDir, 'director');
@@ -285,6 +287,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
   const db = new DatabaseSync(filename);
   db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS director_projects (id TEXT PRIMARY KEY, updated_at TEXT NOT NULL, payload TEXT NOT NULL);');
   const historyArchive = createDirectorProductionHistoryArchive(db);
+  const mcpChanges = createDirectorMcpChangeHistory({ db });
   let closed = false, closing;
   const activeAi = new Map(), aiStarting = new Set(), activeProduction = new Map(), operations = new Map(), timers = new Map(), polling = new Map(), pending = new Set();
   const bindingValidator = typeof validateExecutionBinding === 'function' ? validateExecutionBinding : textEncoderRuntime?.captureExecutionBinding?.bind(textEncoderRuntime);
@@ -321,7 +324,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
       aiStatus: project.ai?.status || '', productionStatus: project.production?.status || '', executionStatus: project.execution?.status || '',
       active: aiStarting.has(id) || activeAi.has(id) || activeProduction.has(id) || operations.has(id)
         || AI_ACTIVE.has(project.ai?.status) || AI_ACTIVE.has(project.production?.status) || executionActive(project.execution)
-        || project.execution?.exports?.some(item => item.status === 'canceling') || mcpExecution.hasActive(id) || false };
+        || project.execution?.exports?.some(item => item.status === 'canceling') || mcpExecution.hasActive(id) || mcpFilm.hasActive(id) || false };
   }
   function persist(project, { snapshot = true, beforeWrite, afterWrite } = {}) {
     const previous = db.prepare('SELECT payload,current_data_format FROM director_projects WHERE id=?').get(project.id);
@@ -362,6 +365,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
         const committed = afterWrite();
         if (committed && typeof committed.then === 'function') throw new TypeError('Director authoring receipts must commit synchronously with their project.');
       }
+      mcpChanges.record({ project, previous: old });
       return result;
     });
     if (project.ai && !equal(project.ai, old?.ai)) try { onActivity({ kind: 'director-ai', data: activity(project) }); } catch { /* Activity cannot block saved work. */ }
@@ -457,7 +461,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     if (AI_ACTIVE.has(project.ai?.status) || aiStarting.has(id) || activeAi.has(id) || activeProduction.has(id) || AI_ACTIVE.has(project.production?.status) || operations.has(id)
       || executionActive(project.execution) || executionActive(video)
       || video?.scenes?.some(scene => scene.candidates?.some(pendingTake))
-      || project.execution?.shots?.some(shot => shot.takes?.some(pendingTake)) || mcpExecution.hasActive(id)) throw fail(409, 'Wait for this work’s AI planning, generation or export to finish before deleting or restoring it.', 'director_project_active');
+      || project.execution?.shots?.some(shot => shot.takes?.some(pendingTake)) || mcpExecution.hasActive(id) || mcpFilm.hasActive(id)) throw fail(409, 'Wait for this work’s AI planning, generation or export to finish before deleting or restoring it.', 'director_project_active');
     if (Boolean(project.deletedAt) === deleted) return clone(project);
     if (!deleted && listSelected(SUMMARY_FIELDS).length >= 300) throw fail(409, 'The Director project limit has been reached. Delete another work before restoring this one.');
     project.deletedAt = deleted ? stamp() : null;
@@ -510,7 +514,8 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     }, pollMs);
     timer.unref?.(); timers.set(id, timer);
   }
-  async function read(id) { assertOpen(); const project = await refresh(id); if (project.deletedAt) throw deletedProject(); if (executionActive(project.execution)) schedulePoll(id); return project; }
+  async function read(id) { assertOpen(); const project = await refresh(id); if (project.deletedAt) throw deletedProject(); if (executionActive(project.execution)) schedulePoll(id);
+    if (isExternalDirector(project) && mcpFilm.available) project.externalFilm = mcpFilm.state(id, { compact: true }); return project; }
   function list({ includeDeleted = false } = {}) {
     assertOpen(); if (typeof includeDeleted !== 'boolean') throw fail(400, 'Choose whether to include deleted saved works.');
     return { items: clone(listStored({ includeDeleted })) };
@@ -1813,8 +1818,11 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
   // own job recovery and is re-observed without adopting unrelated projects.
   const mcpAuthoring = createDirectorMcpAuthoring({ db, newProject, persist, stored,
     listStored: options => listSelected(SUMMARY_FIELDS, options), readSourceImage, assertOpen,
-    executionAvailable: () => mcpExecution.available, executionState: (id, options) => mcpExecution.summary(id, options), requestOperation: id => mcpExecution.requestOperation(id) });
-  const mcpExecution = createDirectorMcpExecution({ db, persist, stored, assertOpen, driver: externalExecution, onActivity, pollMs });
+    executionAvailable: () => mcpExecution.available, executionState: (id, options) => mcpExecution.summary(id, options), filmAvailable: () => mcpFilm.available,
+    filmState: (id, options) => mcpFilm.state(id, options), changesSince: (id, revision, options) => mcpChanges.since(id, revision, options),
+    requestOperation: id => mcpFilm.requestOperation(id) || mcpExecution.requestOperation(id) });
+  const mcpExecution = createDirectorMcpExecution({ db, persist, stored, assertOpen, driver: externalExecution, getEnvironment, onActivity, pollMs });
+  const mcpFilm = createDirectorMcpFilm({ db, persist, stored, assertOpen, execution: mcpExecution, media: externalFilm?.media, evidence: externalFilm?.evidence, onActivity, pollMs });
   for (const summary of listSelected(SUMMARY_FIELDS)) {
     if (AI_ACTIVE.has(summary.ai?.status) || AI_ACTIVE.has(summary.production?.status)) {
       const project = stored(summary.id);
@@ -1824,7 +1832,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     if (executionActive(summary.execution)) schedulePoll(summary.id);
   }
   return {
-    mcpAuthoring, mcpExecution,
+    mcpAuthoring, mcpExecution, mcpFilm,
     status, create, save, read, readState, list, delete: (id, body) => setDeleted(id, body, true), restore: (id, body) => setDeleted(id, body, false),
     story: (id, body) => startAi(id, body, 'story'), confirmStory, review: (id, body) => startAi(id, body, 'review'),
     productionCatalog, production: startProduction, cancelProduction,
@@ -1833,9 +1841,19 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     // Activity uses current planning metadata, never past production receipts.
     // Opening, saving and production still hydrate and validate the full archive.
     activityJobs() { assertOpen(); return listSelected(ACTIVITY_FIELDS).map(activity).filter(Boolean); },
-    async handle({ method, path: route, query, body = {} }) {
+    async handle({ method, path: route, query, body = {}, actor }) { return mcpChanges.run(actor, async () => {
       if (route !== PREFIX && !route.startsWith(PREFIX + '/')) return null;
       assertOpen();
+      const changes = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/changes$/.exec(route);
+      if (changes && method === 'GET') {
+        const values = query?.entries ? Object.fromEntries(query.entries()) : query || {};
+        if (Object.keys(values).some(key => !['afterRevision', 'offset', 'limit'].includes(key))) throw fail(400, 'Use only exact Director change history page fields.');
+        const value = stored(changes[1]); if (!isExternalDirector(value)) throw fail(409, 'Use an external Director work.');
+        return { data: mcpChanges.since(value.id, value.revision, { afterRevision: values.afterRevision === undefined ? 0 : Number(values.afterRevision),
+          offset: values.offset === undefined ? 0 : Number(values.offset), limit: values.limit === undefined ? 30 : Number(values.limit) }) };
+      }
+      const filmResult = await mcpFilm.handle({ method, path: route, query, body, actor });
+      if (filmResult) return filmResult;
       const externalExecutionResult = await mcpExecution.handle({ method, path: route, query, body });
       if (externalExecutionResult) return externalExecutionResult;
       const external = await mcpAuthoring.handle({ method, path: route, query, body });
@@ -1867,6 +1885,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
         return { status: ['generate', 'export'].includes(action) ? 202 : 200, data: await executionAction(id, body, action) };
       }
       throw fail(404, 'Director endpoint not found.');
+    });
     },
     close() {
       if (closing) return closing;
@@ -1874,7 +1893,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
       for (const timer of timers.values()) clearTimeout(timer); timers.clear();
       for (const active of activeAi.values()) active.controller.abort();
       for (const active of activeProduction.values()) active.controller.abort();
-      closing = (async () => { await mcpExecution.close(); await Promise.allSettled([...pending]); await mcpAuthoring.drain(); db.close(); })();
+      closing = (async () => { await mcpFilm.close(); await mcpExecution.close(); await Promise.allSettled([...pending]); await mcpAuthoring.drain(); db.close(); })();
       return closing; // Shared runtimes and video execution have separate owners.
     },
   };

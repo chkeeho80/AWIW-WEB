@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { spawn } from 'node:child_process';
+import { PassThrough } from 'node:stream';
 import { createComfyRuntime, defaultComfyLaunchOptions, inspectComfyCapabilities, parseComfyArguments, validateComfyLaunchOptions } from '../backend/comfy-runtime.mjs';
 import { captureOwnedRuntimeRestarts, compactRuntimeRestarts, restoreOwnedRuntimeRestarts } from '../backend/app-supervisor.mjs';
 const allFlags=['--listen','--port','--cpu','--normalvram','--highvram','--disable-dynamic-vram','--lowvram','--novram','--gpu-only','--enable-manager','--disable-manager-ui','--enable-manager-legacy-ui','--use-sage-attention','--use-flash-attention','--use-pytorch-cross-attention','--use-split-cross-attention','--use-quad-cross-attention','--use-ck-attention','--disable-smart-memory','--output-directory','--models-directory','--extra-model-paths-config','--preview-method','--reserve-vram'];
@@ -162,9 +163,26 @@ test('literal script import previews settings without executing scripts or chang
  await writeFile(script,'python main.py --cpu --highvram\n');await assert.rejects(f.call('launch-options/import-script',{path:script}),/conflicting memory/);
 });
 test('stdout/stderr persist during execution and split Unicode is decoded intact; slow startup is distinct from ready',async t=>{
- const script='const bytes=Buffer.from("한글 출력\\n");process.stdout.write(bytes.subarray(0,2));setTimeout(()=>process.stdout.write(bytes.subarray(2)),20);console.error("fixture warning");setInterval(()=>{},1000);';
- const f=await fixture(t,{script});const started=await f.call('runtime/start',{});assert.equal(started.runtime.owned,true);assert.equal(started.runtime.state,'starting');
- const active=await until(()=>f.call('runtime'),s=>s.runtime.state==='starting-slow'&&s.logs.entries.some(row=>row.text.includes('한글 출력')));assert.ok(active.logs.entries.some(row=>row.stream==='stderr'));assert.match(await readFile(active.logs.path,'utf8'),/한글 출력/);assert.equal(active.runtime.readyAt,'');
+ let receivedFirst;const firstChunk=new Promise(resolve=>{receivedFirst=resolve;}),chunks=[];
+ const script='const fs=require("node:fs"),bytes=Buffer.from("한글 출력\\n");process.stdout.write(bytes.subarray(0,2));console.error("fixture warning");const gate=setInterval(()=>{if(fs.existsSync("release-unicode")){clearInterval(gate);process.stdout.write(bytes.subarray(2));}},5);setInterval(()=>{},1000);';
+ const f=await fixture(t,{script,options:{spawnProcess(...args){
+  const child=spawn(...args),pipe=child.stdout,forward=new PassThrough();child.stdout=forward;
+  pipe.on('data',bytes=>{chunks.push(Buffer.from(bytes));forward.write(bytes);if(chunks.length===1)receivedFirst();});
+  pipe.on('end',()=>forward.end());return child;
+ }}});
+ const started=await f.call('runtime/start',{});assert.equal(started.runtime.owned,true);assert.equal(started.runtime.state,'starting');
+ await firstChunk;
+ assert.deepEqual(chunks,[Buffer.from('한글 출력\n').subarray(0,2)],'The second child write is held until the first incomplete UTF-8 sequence really crosses the pipe.');
+ const partial=await f.call('runtime');
+ assert.equal(partial.logs.entries.filter(row=>row.stream==='stdout').map(row=>row.text).join(''),'','An incomplete UTF-8 character must not leak as replacement text.');
+ await writeFile(join(f.root,'release-unicode'),'continue');
+ const active=await until(()=>f.call('runtime'),s=>s.runtime.state==='starting-slow'&&s.logs.entries.some(row=>row.text.includes('한글 출력')));
+ assert.ok(active.logs.entries.some(row=>row.stream==='stderr'));assert.equal(active.runtime.readyAt,'');
+ assert.deepEqual(Buffer.concat(chunks),Buffer.from('한글 출력\n'));
+ // Live tail entries precede asynchronous persistence. The public download
+ // operation joins pending writes; reading logs.path directly has no such barrier.
+ const live=await f.call('runtime/log-file',undefined,'GET',new URLSearchParams({runId:started.runtime.id}));
+ try{assert.match(await live.file.handle.readFile('utf8'),/한글 출력/);}finally{await live.file.handle.close();}
  await f.call('runtime/stop',{});const stopped=await f.call('runtime');assert.equal(stopped.runtime.state,'stopped');assert.equal(stopped.runtime.owned,false);assert.ok(stopped.logs.entries.length);
  const downloaded=await f.call('runtime/log-file',undefined,'GET',new URLSearchParams({runId:started.runtime.id}));assert.match(await downloaded.file.handle.readFile('utf8'),/fixture warning/);await downloaded.file.handle.close();
 });

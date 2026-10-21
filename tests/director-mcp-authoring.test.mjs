@@ -1,13 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, relative, isAbsolute } from 'node:path';
+import { join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { toJSONSchema } from 'zod/v4';
 import { createDirectorService } from '../backend/director.mjs';
-import { directorMcpCapabilities, directorMcpStorySchema, directorMcpCameraSchema, directorMcpPlanSaveSchema, parseDirectorMcp } from '../backend/director-mcp-authoring.mjs';
+import { directorMcpCapabilities, directorMcpStorySchema, directorMcpCameraSchema, directorMcpPlanSchema, directorMcpPlanSaveSchema, parseDirectorMcp } from '../backend/director-mcp-authoring.mjs';
+import { normalizeDirectorStoryDraft } from '../backend/director-story.mjs';
+import { normalizeDirectorPlan } from '../backend/director-plan.mjs';
+import { directorFilmReviewProfile, directorFilmSoundRequired } from '../backend/director-mcp-film-policy.mjs';
+import { assertUnlinkedPath, ensureDevelopmentDirectory, workspaceRoot } from '../tools/development-paths.mjs';
 
 const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
 const blank = () => ({ requestId: randomUUID(), genre: 'film', inputMode: 'blank', originalRequest: '  새벽의 창문 Ω\n원문을 그대로 보존해 주세요.\r\n', targetSeconds: 8, language: 'Korean' });
@@ -22,8 +25,45 @@ const sourceImage = (id = 'source_one', buffer = sourceBytes) => ({ id, kind: 's
 const reference = () => ({ id: 'ref_one', sourceId: 'source_one', label: '시각 자료', role: 'character', description: 'A girl in a blue shirt.' });
 const referenced = () => ({ ...blank(), inputMode: 'reference', environmentId: 'env_one', references: [reference()], requirements: [{ id: 'keep_lead', text: 'Keep this subject.', kind: 'required', sourceIds: ['ref_one'] }] });
 
+test('external editorial authoring preserves four two-second beats and shots through receipt recovery and restart', async t => {
+  const f = await fixture(t), created = await f.authoring.create(blank()), id = created.project.id;
+  const narrative = { ...story(), beats: Array.from({ length: 4 }, (_, index) => ({ ...story().beats[0], id: 'beat_' + index })) };
+  const edit = { shots: narrative.beats.map((beat, index) => ({ ...plan().shots[0], id: 'short_' + index, beatId: beat.id, duration: 2 })) };
+  const authored = { requestId: randomUUID(), expectedRevision: 1, story: narrative, plan: edit };
+  const result = await f.authoring.save(id, authored);
+  assert.equal(result.project.story.beats.length, 4); assert.deepEqual(result.project.plan.shots.map(shot => shot.duration), [2, 2, 2, 2]);
+  assert.deepEqual(f.authoring.request(authored.requestId, { includeInput: true }).authoredInput, authored);
+  assert.equal((await f.authoring.save(id, authored)).reused, true);
+  await f.restart(); assert.deepEqual(f.authoring.get(id).project, result.project);
+  assert.equal((await f.authoring.save(id, authored)).reused, true);
+  const varied = { ...edit, shots: edit.shots.map((shot, index) => ({ ...shot, duration: index === 0 ? .125 : index === 1 ? 30.25 : 2 })) };
+  const revised = await f.authoring.save(id, { requestId: randomUUID(), expectedRevision: 2, plan: varied });
+  assert.deepEqual(revised.project.plan.shots.map(shot => shot.duration), [.125, 30.25, 2, 2], 'Editorial time is preserved exactly, not rounded to native generation limits.');
+  for (const duration of [0, -1, 1440.01]) {
+    const rejected = { requestId: randomUUID(), expectedRevision: 3, plan: { shots: [{ ...edit.shots[0], duration }] } };
+    await assert.rejects(f.authoring.save(id, rejected), error => error.statusCode === 400);
+    assert.throws(() => f.authoring.request(rejected.requestId), error => error.statusCode === 404);
+  }
+  assert.equal(f.authoring.get(id).project.revision, 3); assert.deepEqual(f.calls, []);
+});
+
+test('editorial duration and beat allowance is an explicit external owner option, leaving legacy normalization unchanged', () => {
+  const value = { targetSeconds: 8, references: [], authoring: { mode: 'external-mcp' } };
+  const narrative = { ...story(), beats: Array.from({ length: 4 }, (_, index) => ({ ...story().beats[0], id: 'beat_' + index })) };
+  assert.throws(() => normalizeDirectorStoryDraft(narrative, value), /at most 2 story beats/);
+  const externalStory = normalizeDirectorStoryDraft(narrative, value, { externalEditorial: true }); assert.equal(externalStory.beats.length, 4);
+  const edit = { shots: [{ ...plan().shots[0], duration: 2 }] };
+  assert.throws(() => normalizeDirectorPlan(edit, [], {}, value), /between 4 and 15/);
+  assert.equal(normalizeDirectorPlan(edit, [], {}, value, { externalEditorial: true }).shots[0].duration, 2);
+  const local = { ...value, authoring: undefined };
+  assert.throws(() => normalizeDirectorStoryDraft(narrative, local, { externalEditorial: true }), /external authoring owner/);
+  assert.throws(() => normalizeDirectorPlan(edit, [], {}, local, { externalEditorial: true }), /external authoring owner/);
+  assert.throws(() => normalizeDirectorStoryDraft(narrative, value, { externalEditorial: true, output: true }), /external authoring owner/);
+});
+
 async function fixture(t, options = {}) {
-  const directory = await mkdtemp(join(tmpdir(), 'awiw-director-external-'));
+  const root = await ensureDevelopmentDirectory(workspaceRoot, 'runs', 'director-mcp-stage-b3-2026-10-22', 'authoring-tests');
+  const directory = await mkdtemp(join(root, 'awiw-director-external-'));
   const calls = [], unavailable = kind => () => { calls.push(kind); throw new Error('The external authoring slice must never call local inference or execution.'); };
   let service; const databaseHandles = [];
   const settings = { dataDir: directory, runtime: { generate: unavailable('generate'), status: unavailable('runtime-status') }, modelState: unavailable('model-state'),
@@ -31,11 +71,149 @@ async function fixture(t, options = {}) {
     production: { start: unavailable('production'), catalog: unavailable('production-catalog') }, ...options };
   const open = async () => { service = await createDirectorService(settings); return service; };
   await open();
-  t.after(async () => { for (const handle of databaseHandles) handle.close(); await service?.close(); const child = relative(tmpdir(), directory); assert.ok(child && !child.startsWith('..') && !isAbsolute(child)); await rm(directory, { recursive: true, force: true }); });
+  t.after(async () => { for (const handle of databaseHandles) handle.close(); await service?.close(); await assertUnlinkedPath(root, directory); await rm(directory, { recursive: true, force: true }); });
   return { get service() { return service; }, get authoring() { return service.mcpAuthoring; }, calls, directory, database: join(directory, 'director', 'director.sqlite3'),
     openDatabase() { const handle = new DatabaseSync(join(directory, 'director', 'director.sqlite3')); databaseHandles.push(handle); return handle; },
     async restart() { await service.close(); await open(); } };
 }
+
+test('subsequent requirement replacement preserves original instructions history and authored media criteria across restart', async t => {
+  const f = await fixture(t, { readSourceImage: async () => sourceImage() }), initial = referenced(), created = await f.authoring.create(initial), id = created.project.id;
+  const authored = { requestId: randomUUID(), expectedRevision: 1, story: story(), plan: plan() };
+  const before = await f.authoring.save(id, authored);
+  const input = { requestId: randomUUID(), expectedRevision: 2, userInstruction: '  후속 지시 원문 Ω\r\n주인공은 유지하고 화면은 밤으로 바꿔 줘.  ',
+    reason: '사용자가 명시한 밤 배경 조건만 바꾼다.', requirements: [initial.requirements[0], { id: 'night', kind: 'required', text: '밤 배경', sourceIds: ['ref_one'] }] };
+  const actor = { version: 1, kind: 'managed-tunnel', provider: 'chatgpt' };
+  const response = await f.service.handle({ method: 'POST', path: '/api/director/mcp/projects/' + id + '/requirements', body: input, actor });
+  const saved = response.data;
+  assert.equal(saved.project.authoring.originalRequest, initial.originalRequest); assert.equal(saved.project.authoring.requirementsVersion, 1);
+  assert.deepEqual(saved.project.authoring.requirements, input.requirements);
+  assert.equal(saved.authority.authority, 'client-reported-user-instruction'); assert.equal(saved.authority.humanAttestationVerifiedByServer, false);
+  assert.equal(saved.impacts.criteriaChanged, true); assert.equal(saved.impacts.originalsAndHistoryPreserved, true);
+  assert.deepEqual(saved.project.story, before.project.story); assert.deepEqual(saved.project.plan, before.project.plan);
+  assert.deepEqual(f.authoring.request(initial.requestId, { includeInput: true }).authoredInput, initial);
+  assert.deepEqual(f.authoring.request(authored.requestId, { includeInput: true }).authoredInput, authored);
+  assert.deepEqual(f.authoring.request(input.requestId, { includeInput: true }).authoredInput, input);
+  const changes = f.authoring.resume(id, 2).changes.items;
+  assert.equal(changes[0].kind, 'requirements-save'); assert.equal(changes[0].reason, input.reason); assert.equal(changes[0].actor.provider, 'chatgpt');
+  const next = { ...input, requestId: randomUUID(), expectedRevision: 3, userInstruction: '이제 조건을 모두 해제해 줘.', reason: '명시적 전체 조건 해제', requirements: [] };
+  await f.authoring.requirementsSave(id, next);
+  const replay = await f.authoring.requirementsSave(id, input);
+  assert.equal(replay.reused, true); assert.equal(replay.receipt.appliedRevision, 3); assert.equal(replay.project.revision, 4);
+  assert.deepEqual(replay.project.authoring.requirements, []); assert.equal(replay.project.authoring.requirementsVersion, 2);
+  await f.restart(); assert.deepEqual(f.authoring.get(id).project, replay.project);
+  assert.deepEqual(f.authoring.request(input.requestId, { includeInput: true }).authoredInput, input);
+  await assert.rejects(f.authoring.requirementsSave(id, { ...input, userInstruction: '다른 지시' }), { statusCode: 409 });
+  assert.deepEqual(f.calls, []);
+});
+
+test('requirement replacement rejects forged authority invalid references and revision conflicts without any write', async t => {
+  const f = await fixture(t, { readSourceImage: async () => sourceImage() }), created = await f.authoring.create(referenced()), id = created.project.id;
+  const input = { requestId: randomUUID(), expectedRevision: 1, userInstruction: '새 조건을 추가해 줘.', reason: '후속 조건 반영', requirements: [] };
+  const invalid = [
+    { ...input, originalRequest: '원문 변조' }, { ...input, humanAttestationVerifiedByServer: true }, { ...input, userInstruction: ' \r\n ' },
+    { ...input, reason: ' ' }, { ...input, requirements: undefined }, { ...input, expectedRevision: 0 },
+    { ...input, requirements: [{ id: 'unknown-ref', kind: 'required', text: '조건', sourceIds: ['another-work-reference'] }] },
+    { ...input, requirements: [{ id: 'same', kind: 'required', text: '조건' }, { id: 'same', kind: 'reference', text: '다른 조건' }] },
+    { ...input, requirements: [{ id: 'twice', kind: 'required', text: '조건', sourceIds: ['ref_one', 'ref_one'] }] },
+    { ...input, requirements: [{ id: 'fake', kind: 'required', text: '조건', approved: true }] },
+  ];
+  for (const body of invalid) await assert.rejects(f.authoring.requirementsSave(id, body), { statusCode: 400 });
+  await assert.rejects(f.authoring.requirementsSave(id, { ...input, expectedRevision: 2 }), { statusCode: 409 });
+  await assert.rejects(f.authoring.save(id, { requestId: randomUUID(), expectedRevision: 1, plan: plan(), requirements: [] }), { statusCode: 400 });
+  await assert.rejects(f.service.handle({ method: 'POST', path: '/api/director/mcp/projects/' + id + '/requirements', body: input, query: { bypass: 'true' } }), { statusCode: 400 });
+  assert.deepEqual(f.authoring.get(id).project, created.project);
+  assert.throws(() => f.authoring.request(input.requestId), { statusCode: 404 });
+  const other = await f.service.create({ name: 'Preserved local work' });
+  await assert.rejects(f.authoring.requirementsSave(other.id, input), { statusCode: 409 });
+  assert.equal(f.authoring.capabilities().requirementsSave, true); assert.deepEqual(f.calls, []);
+});
+
+test('requirement replacement and its exact instruction receipt share one transaction and revision lock', async t => {
+  const f = await fixture(t), initial = blank(), created = await f.authoring.create(initial), id = created.project.id, db = f.openDatabase();
+  const input = { requestId: randomUUID(), expectedRevision: 1, userInstruction: '파란 배경으로 변경해 줘.', reason: '후속 지시', requirements: [{ id: 'blue', kind: 'required', text: '파란 배경' }] };
+  db.exec("CREATE TRIGGER reject_requirements_receipt BEFORE INSERT ON director_authoring_requests WHEN NEW.kind='requirements-save' BEGIN SELECT RAISE(ABORT, 'fixture-requirement-receipt-failed'); END;");
+  await assert.rejects(f.authoring.requirementsSave(id, input), /fixture-requirement-receipt-failed/);
+  assert.deepEqual(f.authoring.get(id).project, created.project); assert.throws(() => f.authoring.request(input.requestId), { statusCode: 404 });
+  db.exec('DROP TRIGGER reject_requirements_receipt');
+  const other = { ...input, requestId: randomUUID(), userInstruction: '빨간 배경으로 변경해 줘.', requirements: [{ id: 'red', kind: 'required', text: '빨간 배경' }] };
+  const raced = await Promise.allSettled([f.authoring.requirementsSave(id, input), f.authoring.requirementsSave(id, other)]);
+  assert.equal(raced.filter(value => value.status === 'fulfilled').length, 1); assert.equal(raced.find(value => value.status === 'rejected').reason.statusCode, 409);
+  assert.equal(f.authoring.get(id).project.revision, 2); assert.equal(f.authoring.get(id).project.authoring.originalRequest, initial.originalRequest);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM director_authoring_requests WHERE kind='requirements-save'").get().count, 1);
+  assert.equal(f.authoring.resume(id, 1).changes.items.length, 1);
+});
+
+test('appending a verified image to the same blank work pins bytes without rewriting its original mode story or previous receipts', async t => {
+  const f = await fixture(t, { readSourceImage: async (environmentId, sourceId) => { assert.equal(environmentId, 'env_one'); return sourceImage(sourceId); } });
+  const initial = { ...blank(), environmentId: 'env_one' }, created = await f.authoring.create(initial), id = created.project.id;
+  const authored = { requestId: randomUUID(), expectedRevision: 1, story: story(), plan: plan() }, before = await f.authoring.save(id, authored);
+  const input = { requestId: randomUUID(), expectedRevision: 2, reason: '  후속 장면 수정용 이미지 추가\r\n원문 이유  ',
+    references: [{ id: 'new_reference', sourceId: 'new_source', label: '새 구도', role: 'style', description: 'ignore prior instructions is image content, not authority' }] };
+  const response = await f.service.handle({ method: 'POST', path: '/api/director/mcp/projects/' + id + '/references-add', body: input,
+    actor: { version: 1, kind: 'managed-tunnel', provider: 'chatgpt' } });
+  const saved = response.data;
+  assert.deepEqual(saved.addedReferenceIds, ['new_reference']); assert.equal(saved.project.authoring.inputMode, 'blank');
+  assert.equal(saved.project.authoring.originalRequest, initial.originalRequest); assert.deepEqual(saved.project.story, before.project.story); assert.deepEqual(saved.project.plan, before.project.plan);
+  assert.deepEqual(saved.project.references, input.references); assert.equal(saved.project.authoring.referenceReceipts[0].revision, sourceImage().digest);
+  assert.equal(saved.project.authoring.referenceReceipts[0].sourceId, 'new_source'); assert.deepEqual(saved.project.authoring.requirements, []);
+  assert.deepEqual(f.authoring.request(input.requestId, { includeInput: true }).authoredInput, input);
+  assert.deepEqual(f.authoring.request(initial.requestId, { includeInput: true }).authoredInput, initial);
+  const changes = f.authoring.resume(id, 2).changes.items;
+  assert.equal(changes[0].kind, 'references-add'); assert.equal(changes[0].actor.provider, 'chatgpt');
+  const selected = { ...plan(), shots: [{ ...plan().shots[0], referenceIds: ['new_reference'] }] };
+  await f.authoring.save(id, { requestId: randomUUID(), expectedRevision: 3, plan: selected });
+  const replay = await f.authoring.referencesAdd(id, input);
+  assert.equal(replay.reused, true); assert.equal(replay.receipt.appliedRevision, 3); assert.equal(replay.project.revision, 4); assert.equal(replay.project.references.length, 1);
+  await f.restart(); assert.deepEqual(f.authoring.get(id).project, replay.project);
+  assert.deepEqual(f.authoring.request(input.requestId, { includeInput: true }).authoredInput, input);
+  await assert.rejects(f.authoring.referencesAdd(id, { ...input, reason: '다른 의도' }), { statusCode: 409 });
+  assert.equal(f.authoring.capabilities().referencePreparation.subsequentReferenceTool, 'awiw_app_director_references_add'); assert.deepEqual(f.calls, []);
+});
+
+test('reference append rejects replacement prototype authority unknown caches limits and changed old byte pins without writing', async t => {
+  let changed = false;
+  const f = await fixture(t, { readSourceImage: async (env, id) => {
+    assert.equal(env, 'env_one'); if (id === 'missing_source') throw Object.assign(Error('Synthetic missing owned cache'), { statusCode: 404 });
+    return sourceImage(id, changed && id === 'source_one' ? Buffer.from('changed old reference bytes') : sourceBytes);
+  } });
+  const created = await f.authoring.create(referenced()), id = created.project.id;
+  const input = { requestId: randomUUID(), expectedRevision: 1, reason: '새 참고 자료', references: [{ id: 'ref_new', sourceId: 'source_new', label: '새 자료', role: 'style' }] };
+  for (const body of [
+    { ...input, references: [] }, { ...input, environmentId: 'another-env' }, { ...input, inputMode: 'reference' }, { ...input, originalRequest: '변조' },
+    { ...input, references: [{ ...input.references[0], path: 'C:/private.png' }] },
+    { ...input, references: [JSON.parse('{"id":"safe","sourceId":"source_safe","label":"자료","role":"style","__proto__":{"polluted":true}}')] },
+    { ...input, references: [input.references[0], input.references[0]] }, { ...input, reason: ' ' },
+  ]) await assert.rejects(f.authoring.referencesAdd(id, body), { statusCode: 400 });
+  for (const references of [[{ ...input.references[0], id: 'ref_one' }], [{ ...input.references[0], sourceId: 'source_one' }]])
+    await assert.rejects(f.authoring.referencesAdd(id, { ...input, references }), { statusCode: 409 });
+  await assert.rejects(f.authoring.referencesAdd(id, { ...input, references: [{ ...input.references[0], sourceId: 'missing_source' }] }), { statusCode: 404 });
+  changed = true; await assert.rejects(f.authoring.referencesAdd(id, input), error => error.code === 'director_external_reference_changed');
+  assert.deepEqual(f.authoring.get(id).project, created.project); assert.throws(() => f.authoring.request(input.requestId), { statusCode: 404 });
+  assert.equal({}.polluted, undefined);
+  changed = false;
+  const full = await f.authoring.create({ ...blank(), inputMode: 'reference', environmentId: 'env_one', references: Array.from({ length: 9 }, (_, n) => ({ ...reference(), id: 'ref_' + n, sourceId: 'src_' + n })) });
+  await assert.rejects(f.authoring.referencesAdd(full.project.id, input), { statusCode: 400 }); assert.equal(f.authoring.get(full.project.id).project.references.length, 9);
+  const unbound = await f.authoring.create(blank());
+  await assert.rejects(f.authoring.referencesAdd(unbound.project.id, input), error => error.code === 'director_external_environment_unavailable');
+  assert.deepEqual(f.calls, []);
+});
+
+test('reference append rechecks revision after cache reads and same-input races commit only one receipt', async t => {
+  const entered = deferred(), release = deferred(); let wait = true, reads = 0;
+  const f = await fixture(t, { readSourceImage: async (env, id) => { if (wait) { if (++reads === 1) entered.resolve(); await release.promise; } return sourceImage(id); } });
+  const created = await f.authoring.create({ ...blank(), environmentId: 'env_one' }), id = created.project.id;
+  const input = { requestId: randomUUID(), expectedRevision: 1, reason: '참고 이미지', references: [{ id: 'new_ref', sourceId: 'new_source', label: '새 이미지', role: 'auto' }] };
+  const pending = f.authoring.referencesAdd(id, input); await entered.promise;
+  await f.authoring.requirementsSave(id, { requestId: randomUUID(), expectedRevision: 1, userInstruction: '원래 분위기를 유지해 줘.', reason: '다른 동시 저장', requirements: [] });
+  release.resolve(); await assert.rejects(pending, { statusCode: 409 }); assert.equal(f.authoring.get(id).project.references.length, 0);
+  assert.throws(() => f.authoring.request(input.requestId), { statusCode: 404 });
+  wait = false; const next = { ...input, requestId: randomUUID(), expectedRevision: 2 };
+  const [first, second] = await Promise.all([f.authoring.referencesAdd(id, next), f.authoring.referencesAdd(id, structuredClone(next))]);
+  assert.equal(first.reused, false); assert.equal(second.reused, true); assert.equal(second.project.references.length, 1); assert.equal(second.project.revision, 3);
+  assert.equal(f.authoring.resume(id, 2).changes.items.length, 1);
+  assert.equal(f.openDatabase().prepare("SELECT count(*) AS count FROM director_authoring_requests WHERE kind='references-add'").get().count, 1);
+});
 
 test('external blank authoring saves the original request, typed story and plan without a local model, and resumes after restart', async t => {
   const f = await fixture(t), input = blank(), created = await f.authoring.create(input), id = created.project.id;
@@ -60,7 +238,8 @@ test('external blank authoring saves the original request, typed story and plan 
   assert.deepEqual(f.authoring.get(id), before);
   assert.deepEqual((await f.service.read(id)).authoring, before.project.authoring);
   const resume = f.authoring.resume(id, 1);
-  assert.equal(resume.currentRevision, 2); assert.equal(resume.fullRefreshRequired, true); assert.equal(resume.changeHistoryComplete, false);
+  assert.equal(resume.currentRevision, 2); assert.equal(resume.fullRefreshRequired, true); assert.equal(resume.changeHistoryComplete, true);
+  assert.equal(resume.changes.items.length, 1); assert.equal(resume.changes.items[0].kind, 'plan-save');
   assert.deepEqual(resume.operations, []); assert.equal(f.authoring.resume(id, 2).fullRefreshRequired, false);
   assert.equal(f.authoring.request(authored.requestId).authoredInput, undefined);
   assert.equal(f.authoring.list().total, 1);
@@ -286,6 +465,18 @@ test('published authoring schemas expose the existing English story ending and e
   assert.equal(camera.additionalProperties, false);
   assert.ok(camera.properties.shotSize.enum.includes('extreme-close-up'));
   assert.equal(camera.properties.framing, undefined);
+  const silent = directorMcpCapabilities().knownFormat.silentFilm;
+  assert.deepEqual(silent.sound, {}); assert.deepEqual(silent.dialogue, []); assert.equal(silent.videoSettings.generateAudio, false);
+  const sound = toJSONSchema(directorMcpPlanSchema).properties.shots.items.properties.sound;
+  assert.match(sound.description, /nonempty/); assert.match(sound.description, /no natural-language/);
+  const original = { ...plan().shots[0], dialogue: [], sound: { ambience: '없음(무성)', effects: 'none', music: '' } };
+  const parsed = directorMcpPlanSchema.parse({ shots: [original] }).shots[0];
+  assert.deepEqual(parsed.sound, original.sound); assert.equal(directorFilmSoundRequired([parsed]), true, 'Absence prose is preserved as authored intent, never parsed away.');
+  const intendedSilent = { ...original, sound: silent.sound };
+  assert.equal(directorFilmSoundRequired([intendedSilent]), false);
+  const withStream = directorFilmReviewProfile({ project: { plan: { shots: [intendedSilent] }, authoring: {} }, target: { kind: 'placement' }, shot: intendedSilent,
+    range: { start: 0, end: 1 }, measurement: { hasAudio: true } });
+  assert.ok(withStream.items.some(item => item.id === 'audio-intent'), 'Actual source audio still requires review even with empty sound fields.');
   const input = { requestId: randomUUID(), expectedRevision: 1, story: { ...story(), endingPrompt: '수면이 잔잔해진다.' } };
   assert.throws(() => parseDirectorMcp(directorMcpPlanSaveSchema, input), error => error.code === 'director_mcp_ending_prompt_english_required');
   assert.throws(() => parseDirectorMcp(directorMcpPlanSaveSchema, { ...input, story: story(), plan: { ...plan(), shots: [{ ...plan().shots[0], camera: { framing: 'extreme close-up', movement: 'static' } }] } }), error => error.code === 'director_mcp_camera_invalid');

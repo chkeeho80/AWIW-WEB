@@ -1,6 +1,6 @@
 # Director MCP — 외부 Film 초안 저장
 
-2026-10-21의 단계 B-1 작성·저장 계약이다. [단계 A 조사](director-mcp-stage-a.md)에서 확인한 기존 Director 저장 소유자와 앱 MCP registry를 재사용한다. 후속 [B-2 독립 샷 실행](director-mcp-shot-execution.md)은 별도 계약이며, **Film 제작 완결 경로는 아직 아니다.**
+2026-10-21의 단계 B-1 작성·저장 계약이다. [단계 A 조사](director-mcp-stage-a.md)에서 확인한 기존 Director 저장 소유자와 앱 MCP registry를 재사용한다. 후속 [B-2 독립 샷 실행](director-mcp-shot-execution.md)과 [B-3 편집·검수·전달](director-mcp-film.md)은 별도 계약이다. 아래 B-1 실기 기록을 후속 Film 완성 검증으로 확대하지 않는다.
 
 ## 사용할 수 있는 범위
 
@@ -21,6 +21,8 @@
 | `awiw_app_director_film_create` | 처음 요청과 조건·참고 이미지로 새 작품 저장 |
 | `awiw_app_director_project_get` | 현재 이야기·계획·revision 읽기 |
 | `awiw_app_director_plan_save` | 현재 revision에 이야기, 계획 또는 둘을 원자적으로 저장 |
+| `awiw_app_director_requirements_save` | 후속 사용자 지시 원문·이유를 기록하고 현재 조건 목록을 명시적으로 전체 교체 |
+| `awiw_app_director_references_add` | 같은 작품에 새로 준비한 이미지 참조를 검증해 추가하고 기존 참조·최초 입력 모드·원문·계획은 보존 |
 | `awiw_app_director_request_get` | 원래 requestId로 저장 영수증과 선택한 원본 작성 입력 회수 |
 | `awiw_app_director_resume` | 현재 스냅샷과 다음 작성 행동 조회 |
 
@@ -28,19 +30,27 @@
 
 작품 저장과 영수증은 같은 Director SQLite 거래에서 반영한다. 영수증을 찾지 못했다는 사실만으로 과거 작업이 실행되지 않았다고 단정하거나 새 ID로 무조건 반복하지 않는다. 삭제된 작업의 영수증 조회·재전송은 작업을 자동 복원하지 않는다.
 
+후속 지시로 조건을 바꾸려면 `requirements_save`에 `requestId`, `expectedRevision`, 수정하지 않은 `userInstruction`, 변경 `reason`, 전체 새 `requirements`를 전달한다. 생략한 조건을 자동 병합하지 않으며 빈 목록은 현재 조건 전체 해제다. 최초 `originalRequest`, create 때의 조건과 이전 requirements 요청 입력은 기존 journal에 보존하고 `request_get(includeInput:true)`로 읽는다. `requirementsVersion`은 조건 저장마다 증가한다. 새 지시는 **클라이언트가 사용자 지시라고 신고한 입력**이며 서버가 사람이 직접 확인했다고 인증하지 않는다. 사람의 지시 없이 필수조건을 낮추거나 plan_save에 권위·조건 변경 필드를 끼워 넣지 않는다.
+
+실제 조건 내용이 바뀌면 현재 검수 기준·render/delivery가 이전 조건의 통과로 유지되지 않는다. 생성 snapshot도 조건 fingerprint로 대조하며, 구형 snapshot은 조건 변경 이력이 생겼으면 보수적으로 stale로 본다. 원본 후보·실패 판정·과거 전달은 삭제하지 않고 새 기준으로 명시 재사용할 수 있다. 조건만 저장해도 생성·렌더가 시작되지는 않는다.
+
 ## 참고 자료와 한계
 
 참고 모드는 현재 선택한 환경이 소유한 캐시 이미지 원본만 사용하며 실제 bytes의 SHA-256을 기록한다. 임의 파일 경로·URL·base64·채팅 첨부 토큰을 이 도구에 넣는 방식은 지원하지 않는다. 참고 자료의 존재 검사는 외부 AI가 이미지를 실제 보고 분석했다는 증거가 아니다.
 
 등록 이미지는 자산 검색의 `assetId`로 기존 `awiw_app_video_source_prepare({environmentId, assetId})`를 명시 호출한 뒤 사용한다. 그 응답의 `data.id`(native payload의 최상위 `id`)를 같은 환경의 `references[].sourceId`에 넣는다. Gallery 폴더의 `sourceId`, 이미지의 `assetId`, 준비된 캐시 ID는 서로 다르다. 준비 도구는 이미지를 생성하지 않으며 이 단계에서 Film 생성기가 자동으로 준비를 대신하지 않는다. 최종 SHA-256 근거는 Film 저장 성공 후의 `authoring.referenceReceipts`에서 확인한다.
 
+이미 저장한 작품에 나중에 만든 이미지나 다른 등록 이미지를 쓰려면, 같은 작품에 연결된 환경에서 source를 준비한 뒤 `references_add`에 `requestId`, 현재 `expectedRevision`, `reason`, 새 항목만 담은 `references[{id,sourceId,label,role,description?}]`를 전달한다. 준비된 source만 있고 작품의 참조 영수증이 없으면 생성 입력으로 사용할 수 없다. 기존 ID나 sourceId를 교체·재명명하지 않고 총 9개 이하로 추가하며, 기존 참조의 실제 이미지 바이트도 다시 확인한다. 오래된 revision이나 바뀐 원본은 저장하지 않는다. 최초 `inputMode:'blank'`는 그대로이며 처음 요청·이야기·계획·이전 참조 영수증을 다시 쓰지 않는다. 성공한 뒤 `plan_save` 또는 생성 설정에서 새 참조를 명시 선택해야 하며, 등록만으로 이야기 작성·후보 생성·검수 통과가 되지 않는다. 정확한 추가 요청 원문은 `request_get(includeInput:true)`로 읽고, 응답 유실은 원래 요청 ID·같은 입력으로 회수한다.
+
 새 캐시 준비는 멱등 작업이 아니다. 응답이 유실돼 ID를 확보하지 못했다면 같은 요청을 무조건 반복하지 않는다. 이미 확보한 캐시 ID가 있을 때만 같은 준비 도구의 `{environmentId, sourceId}`로 원본을 검증할 수 있다. 현재 capability의 `referencePreparation`에서 이 절차와 복구 한계를 읽는다.
 
-현재 작성 형식의 샷 길이는 4–15초다. 이는 기존 저장 normalizer의 범위이며 모든 영상 모델의 실제 생성 가능 범위를 뜻하지 않는다. 생성 연결 시에는 선택한 recipe의 현재 제약을 별도로 확인해야 한다.
+외부 Film 편집 계획의 샷 길이는 양수이며 최대 1440초이고, 기존 짧은 영상을 사용하는 2초 컷 같은 편집 길이를 그대로 보존한다. 이는 native 생성 가능 범위가 아니다. 실제 후보 접수는 선택한 recipe의 현재 frame·길이 제약을 별도로 검사한다. 기존 로컬 Director의 정규화 범위는 이 외부 편집 옵션으로 바꾸지 않는다.
+
+의도적으로 무성인 새 작품이고 실제 source에도 오디오가 없다면 샷은 `sound:{}` 또는 각 sound 값 `''`, `dialogue:[]`로 쓰고 생성 설정은 `generateAudio:false`로 저장한다. `sound`에 `없음(무성)`, `none`, `silence` 같은 설명을 넣으면 **비어 있지 않은 음향 의도**로 보존되므로 audio 검수가 필요하다. 자연어의 부정을 파싱하거나 기존 값을 자동 변환하지 않는다. 실제 source에 오디오가 있으면 빈 sound 설정이어도 해당 검수가 필요하다. 이 표현 안내는 이미 의도한 무음을 정확히 적는 방법이며, 기존 B2 작품 등 사용자의 소리·대사 조건을 지우라는 뜻이 아니다.
 
 이야기의 `endingPrompt`는 기존 생성 형식에 따라 영어로 작성한다. 이야기 제목·시나리오·대사나 원문 요청을 영어로 번역하라는 뜻은 아니다. 인물이 없는 작품은 `characters: []`로 저장할 수 있다. 선택 사항인 카메라 문서는 실제 schema의 `shotSize`, `angle`, `movement`, `focusEntityId` 등을 사용하며 자유로운 `framing` 필드로 대체하지 않는다. 현재 capability와 도구 schema에서 정확한 선택 값을 읽는다.
 
-B-1 당시에는 생성도 미지원이었다. 후속 B-2의 독립 컷 후보 실행은 [별도 계약](director-mcp-shot-execution.md)으로 `generation:'scoped'`를 반환한다. 미디어 검수 자료·외부 판정 저장·수정 의존성·후보 선택·조립·완성본 저장 및 Music Video·Radio는 아직 연결되지 않았다. `reviewSave`, `assembly`, `delivery`, `completed`는 false다. 초안 저장, 파일 출력 또는 정지 프레임 관찰을 작품 완성으로 기록하지 않는다. 기존 사용자 작품·미디어·공유 영상 기반은 보존하며 일반 Video Composer는 단일 영상으로 유지한다.
+B-1 당시에는 생성도 미지원이었다. 현재는 B-2의 `generation:'scoped'`와 [B-3의 선택·사용 구간·기존 자산 후보·파생 참조·합본/저장·외부 판정·완료 게이트](director-mcp-film.md)가 live capability에 따라 연결된다. `reviewSave`·`assembly`·`delivery`의 구현 여부와 개별 작품의 실제 완료는 별개다. 2026-10-22 ChatGPT·Claude의 순서·라벨이 있는 전체 프레임 native-image 경로는 blind 판독을 확인했다. native 연속 영상·음성·시청각 소비는 미확인이고 판정 정확성 보증이나 전체 Film 실기 완료는 아니다. 초안·파일·렌더 성공이나 표본 정지 프레임 관찰을 작품 완성으로 기록하지 않는다. 기존 사용자 작품·원본·실패 이력과 일반 Video의 단일 영상 경계를 보존한다. Music Video·Radio와 위 첨부·장기 자동 재개 한계는 유지한다.
 
 ## 검증 기록
 

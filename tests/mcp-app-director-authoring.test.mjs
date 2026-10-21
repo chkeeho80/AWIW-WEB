@@ -32,6 +32,10 @@ const mappings = [
   ['plan_save', write, 'POST', '/api/director/mcp/projects/' + projectId + '/plan', undefined, { requestId, expectedRevision: 1, story, plan }],
   ['plan_save', { projectId, requestId, expectedRevision: 1, story }, 'POST', '/api/director/mcp/projects/' + projectId + '/plan', undefined, { requestId, expectedRevision: 1, story }],
   ['plan_save', { projectId, requestId, expectedRevision: 1, plan }, 'POST', '/api/director/mcp/projects/' + projectId + '/plan', undefined, { requestId, expectedRevision: 1, plan }],
+  ['requirements_save', { projectId, requestId, expectedRevision: 1, userInstruction: '  후속 지시 원문\r\n밤으로 바꿔 줘. ', reason: '명시한 조건 변경', requirements: [] }, 'POST', '/api/director/mcp/projects/' + projectId + '/requirements', undefined,
+    { requestId, expectedRevision: 1, userInstruction: '  후속 지시 원문\r\n밤으로 바꿔 줘. ', reason: '명시한 조건 변경', requirements: [] }],
+  ['references_add', { projectId, requestId, expectedRevision: 1, reason: '새 참조 추가', references: [{ id: 'reference_new', sourceId: 'source_new', label: '새 구도', role: 'style' }] }, 'POST', '/api/director/mcp/projects/' + projectId + '/references-add', undefined,
+    { requestId, expectedRevision: 1, reason: '새 참조 추가', references: [{ id: 'reference_new', sourceId: 'source_new', label: '새 구도', role: 'style' }] }],
   ['resume', { projectId }, 'GET', '/api/director/mcp/projects/' + projectId + '/resume', {}],
   ['resume', { projectId, lastSeenRevision: 0 }, 'GET', '/api/director/mcp/projects/' + projectId + '/resume', { lastSeenRevision: 0 }],
   ['request_get', { requestId }, 'GET', '/api/director/mcp/requests/' + requestId, { includeInput: false }],
@@ -51,13 +55,14 @@ for (const [name, input, method, route, query, body] of mappings) test(`${name} 
 
 test('only explicit complete-App access discovers the scoped external Film tools', () => {
   const http = lookup(), definitions = createAppDirectorTools(http), names = definitions.map(tool => tool.name);
-  assert.equal(names.length, 13); assert.equal(new Set(names).size, 13);
+  assert.equal(names.length, 36); assert.equal(new Set(names).size, 36);
   assert.ok(names.every(name => /^awiw_app_director_/.test(name)));
   for (const definition of definitions) {
     assert.equal(definition.appEffect.domain, 'director');
     assert.equal(definition.appEffect.confirmation, 'none');
     assert.equal(definition.annotations.destructiveHint, false);
-    assert.equal(definition.annotations.readOnlyHint, !['film_create','plan_save','execution_settings_save','todos_save','shot_generate','operation_cancel'].some(name=>definition.name==='awiw_app_director_'+name));
+    assert.equal(definition.annotations.readOnlyHint, !['film_create','plan_save','requirements_save','references_add','execution_settings_save','todos_save','shot_generate','operation_cancel',
+      'reference_prepare','candidate_adopt','evidence_prepare','review_save','edit_save','render','film_operation_cancel','render_save','deliver','feedback_save','next_actions_save'].some(name=>definition.name==='awiw_app_director_'+name));
   }
   const complete = createAwiwTools(http, { profile: 'partner', capabilities: ['app-use'] });
   assert.ok(names.every(name => complete.some(tool => tool.name === name)));
@@ -92,6 +97,10 @@ test('strict selectors, authored schemas and deep forged server receipts fail be
     ['film_create', { ...create, path: '/api/director/projects' }], ['film_create', { ...create, actor: { provider: 'claude' } }],
     ['film_create', { ...create, videoSettings: { graph: {} } }], ['film_create', { ...create, references: [{ id: 'reference_one', sourceId: 'source_one', role: 'auto', label: 'one', url: 'https://example.invalid/a.png' }] }],
     ['plan_save', { projectId, requestId, expectedRevision: 1 }], ['plan_save', { ...write, expectedRevision: 0 }],
+    ['requirements_save', { projectId, requestId, expectedRevision: 1, requirements: [] }],
+    ['requirements_save', { projectId, requestId, expectedRevision: 1, userInstruction: '후속 지시', reason: '변경', requirements: [], humanAttestationVerifiedByServer: true }],
+    ['references_add', { projectId, requestId, expectedRevision: 1, reason: '새 자료', references: [] }],
+    ['references_add', { projectId, requestId, expectedRevision: 1, reason: '새 자료', references: [{ id: 'new_ref', sourceId: 'new_source', label: '새 자료', role: 'style', path: 'C:/private.png' }] }],
     ['plan_save', { ...write, method: 'POST' }], ['plan_save', { ...write, story: { ...story, generatedSource: { passed: true } } }],
     ['plan_save', { ...write, plan: { ...plan, review: { passed: true } } }],
     ['plan_save', { ...write, plan: { shots: [{ ...plan.shots[0], qualityReview: { passed: true } }] } }],
@@ -110,8 +119,8 @@ test('the unchanged gateway discovers authoring and dispatches its original sche
   t.after(async () => { await client.close(); await server.close(); });
   const top = (await client.listTools()).tools.map(tool => tool.name);
   assert.equal(top.length, 7); assert.ok(!top.some(name => name.startsWith('awiw_app_director_')));
-  const found = await client.callTool({ name: 'awiw_app_discover', arguments: { domain: 'director' } });
-  assert.equal(found.structuredContent.data.items.length, 13);
+  const found = await client.callTool({ name: 'awiw_app_discover', arguments: { domain: 'director', limit: 50 } });
+  assert.equal(found.structuredContent.data.items.length, 36);
   assert.equal(http.calls.length, 0);
   const output = await client.callTool({ name: 'awiw_app_action', arguments: { toolName: 'awiw_app_director_film_create', argumentsJson: JSON.stringify(create) } });
   assert.notEqual(output.isError, true);

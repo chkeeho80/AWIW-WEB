@@ -1,0 +1,96 @@
+import { randomUUID } from 'node:crypto';
+import { sanitizeMcpActor } from '../mcp/actor.mjs';
+import { directorFilmEdit, directorFilmBasis, directorFilmReviewCurrent, directorFilmReviewProfile, directorFilmRenderFingerprint } from './director-mcp-film-policy.mjs';
+
+const copy = value => structuredClone(value);
+const fail = (message, code = 'director_film_action_review_required', extra = {}) => Object.assign(Error(message), { statusCode: 409, code, ...extra });
+export const directorFilmAutomaticAction = item => item.id === 'review-current-edit' && !item.feedbackId;
+
+/** Explicit Film task decisions share the owner transaction and request journal. */
+export function createDirectorMcpFilmActions({ db, schema, parsed, current, project, mutation, read, resolveTarget }) {
+  const insert = db.prepare('INSERT INTO director_external_action_decisions(id,project_id,payload) VALUES(?,?,?)');
+  const requestRevision = id => db.prepare('SELECT applied_revision FROM director_authoring_requests WHERE request_id=?').get(id)?.applied_revision;
+  const persist = decisions => { for (const item of decisions) insert.run(item.id, item.projectId, JSON.stringify(item)); };
+  async function validateReview(value, renderOperationId, reviewIds, { feedbackId, latestRequired = true } = {}) {
+    const edit = directorFilmEdit(value), op = read('operations', renderOperationId, value.id);
+    if (edit.currentRenderOperationId !== op.id || op.status !== 'succeeded' || op.result?.saveStatus !== 'saved' || !op.result.assetId
+      || op.snapshot.renderPlanFingerprint !== directorFilmRenderFingerprint(value)) throw fail('Resolve this task against the current exact saved Film render.');
+    if (!reviewIds?.length) throw fail('An explicit resolution needs a current whole-Film pass judgment, not only a text reason.');
+    const target = { kind: 'render', operationId: op.id }, resolved = await resolveTarget(value, target), fingerprint = directorFilmBasis(value, resolved);
+    const latestRow = db.prepare("SELECT payload FROM director_external_reviews WHERE project_id=? AND json_extract(payload,'$.basisFingerprint')=? AND json_extract(payload,'$.target')=? ORDER BY rowid DESC LIMIT 1")
+      .get(value.id, fingerprint, JSON.stringify(target));
+    const latest = latestRow && JSON.parse(latestRow.payload), profile = directorFilmReviewProfile({ project: value, ...resolved });
+    if (!directorFilmReviewCurrent(latest, fingerprint) || latest.items.length !== profile.items.length || profile.items.some(item => !latest.items.some(row => row.id === item.id))
+      || latestRequired && !reviewIds.includes(latest.id)) throw fail('Read and pass the current whole-Film profile before declaring this task resolved.');
+    for (const reviewId of reviewIds) {
+      const review = read('reviews', reviewId, value.id), reviewTarget = await resolveTarget(value, review.target);
+      if (!directorFilmReviewCurrent(review, directorFilmBasis(value, reviewTarget))) throw fail('Resolution references must remain valid under the current source and criteria.');
+    }
+    if (feedbackId) {
+      const feedback = read('feedback', feedbackId, value.id), after = requestRevision(feedback.requestId), reviewed = requestRevision(latest.requestId);
+      if (!Number.isSafeInteger(after) || !Number.isSafeInteger(reviewed) || reviewed <= after)
+        throw fail('The whole-Film judgment must be saved after this exact feedback was received. Preserve the original feedback and record its current review.');
+    }
+  }
+  async function save(id, body, actor) {
+    const { input, original, reused } = parsed(schema, id, body, 'next-actions'); if (reused) return reused;
+    const value = current(id, input.expectedRevision), edit = directorFilmEdit(value), decisions = [];
+    for (const item of input.items) {
+      const existing = edit.nextActions.find(row => row.id === item.id);
+      if (!existing || directorFilmAutomaticAction(existing)) throw fail('Update only existing user tasks; the required edit-review task is resolved only by the delivery review gate.', 'director_film_action_invalid');
+      if (item.state === 'done') {
+        if (!item.renderOperationId) throw fail('A done decision must identify its current saved render and whole-Film pass.');
+        await validateReview(value, item.renderOperationId, item.reviewIds, { feedbackId: existing.feedbackId });
+      } else if (item.renderOperationId || item.reviewIds?.length) {
+        if (!item.renderOperationId) throw fail('A cited review must identify its current saved render.');
+        await validateReview(value, item.renderOperationId, item.reviewIds, { latestRequired: false });
+      }
+      const decision = { id: randomUUID(), requestId: input.requestId, projectId: id, actionId: item.id, feedbackId: existing.feedbackId || null,
+        fromState: existing.state, state: item.state, reason: item.reason, renderOperationId: item.renderOperationId || null, reviewIds: item.reviewIds || [],
+        actor: sanitizeMcpActor(actor) || null, kind: 'client-declared-resolution', humanAttestationVerifiedByServer: false, createdAt: new Date().toISOString() };
+      decisions.push(decision); Object.assign(existing, { state: item.state, resolutionId: decision.id });
+    }
+    const latest = project(id); latest.authoring.film = { ...directorFilmEdit(latest), nextActions: edit.nextActions };
+    const response = mutation(latest, input, 'next-actions', original, () => persist(decisions), actor);
+    return response.reused ? response : { ...response,
+      decisions: decisions.map(item => ({ id: item.id, actionId: item.actionId, state: item.state, renderOperationId: item.renderOperationId, reviewIds: copy(item.reviewIds) })) };
+  }
+  async function assertResolved(value) {
+    const manual = directorFilmEdit(value).nextActions.filter(item => !directorFilmAutomaticAction(item));
+    const pending = manual.filter(item => item.state !== 'done' || !item.resolutionId);
+    if (pending.length) throw fail('Resolve retained feedback tasks explicitly before recording Film completion.', 'director_film_actions_unresolved', { missingItems: pending.map(item => item.id) });
+    for (const item of manual) {
+      const decision = read('decisions', item.resolutionId, value.id);
+      if (decision.actionId !== item.id || decision.state !== 'done') throw fail('The exact retained task resolution does not match this Film.', 'director_film_actions_unresolved');
+      await validateReview(value, decision.renderOperationId, decision.reviewIds, { feedbackId: item.feedbackId, latestRequired: false });
+    }
+  }
+  function resolutionsCurrent(value) {
+    try {
+      const edit = directorFilmEdit(value);
+      return edit.nextActions.filter(item => !directorFilmAutomaticAction(item)).every(item => {
+        if (item.state !== 'done' || !item.resolutionId) return false;
+        const decision = read('decisions', item.resolutionId, value.id), op = read('operations', decision.renderOperationId, value.id);
+        if (decision.actionId !== item.id || decision.state !== 'done' || edit.currentRenderOperationId !== op.id || op.status !== 'succeeded'
+          || op.result?.saveStatus !== 'saved' || op.snapshot.renderPlanFingerprint !== directorFilmRenderFingerprint(value)) return false;
+        const target = { kind: 'render', operationId: op.id }, fingerprint = directorFilmBasis(value, { target,
+          source: op.result.source || { kind: 'asset', assetId: op.result.assetId }, sourceRevision: op.result.sourceRevision,
+          range: { start: 0, end: op.result.measurement.duration } });
+        return decision.reviewIds.some(id => { const review = read('reviews', id, value.id);
+          return review.target.kind === 'render' && review.target.operationId === op.id && directorFilmReviewCurrent(review, fingerprint)
+            && (!item.feedbackId || requestRevision(review.requestId) > requestRevision(read('feedback', item.feedbackId, value.id).requestId)); });
+      });
+    } catch { return false; }
+  }
+  function completeAutomatic(value, { requestId, renderOperationId, reviewIds, actor }) {
+    const decisions = [], nextActions = directorFilmEdit(value).nextActions.map(item => {
+      if (!directorFilmAutomaticAction(item)) return item;
+      const decision = { id: randomUUID(), requestId, projectId: value.id, actionId: item.id, fromState: item.state, state: 'done',
+        reason: 'Every current required used-range, actual boundary and whole-Film judgment passed.', renderOperationId, reviewIds: copy(reviewIds),
+        actor: sanitizeMcpActor(actor) || null, kind: 'required-review-gate', createdAt: new Date().toISOString() };
+      decisions.push(decision); return { ...item, state: 'done', resolutionId: decision.id };
+    });
+    return { decisions, nextActions };
+  }
+  return { save, assertResolved, resolutionsCurrent, completeAutomatic, persist };
+}

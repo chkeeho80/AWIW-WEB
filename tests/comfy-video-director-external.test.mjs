@@ -211,3 +211,46 @@ test('the shared worker forwards the original reservation through the real Video
   assert.equal(observed.candidate.promptId, 'native-compiled'); assert.equal(observed.candidate.settings.recipeId, input.scene.settings.recipeId);
   assert.equal(observed.project.scenes[0].selectedCandidateId, null);
 });
+
+test('300 retained external child records do not consume ordinary saved-work capacity across create duplicate restore and restart', { timeout: 30000 }, async t => {
+  const f = await fixture(t);
+  for (let n = 1; n <= 300; n++) await f.service.directorExternal.ensure('env', { ...intent(),
+    operationId: `b2021021-0000-4000-8000-${String(n).padStart(12, '0')}`, fingerprint: n.toString(16).padStart(64, '0') });
+  assert.equal((await readdir(f.directory)).filter(name => name.endsWith('.json')).length, 300);
+  assert.deepEqual((await f.service.list('env')).items, []);
+  const ordinary = await f.service.create('env', { draft: scene.settings });
+  const duplicate = await f.service.duplicate('env', ordinary.id, { revision: ordinary.revision });
+  const deleted = await f.service.delete('env', ordinary.id, { revision: ordinary.revision });
+  await f.service.restore('env', ordinary.id, { revision: deleted.revision });
+  await f.restart();
+  assert.equal((await f.service.list('env')).items.length, 2);
+  assert.equal((await f.service.get('env', duplicate.id)).id, duplicate.id);
+  const retainedKey = { workId: key.workId, operationId: 'b2021021-0000-4000-8000-000000000001', fingerprint: '1'.padStart(64, '0') };
+  const retained = await f.service.directorExternal.get('env', retainedKey);
+  assert.equal(retained.run, null); assert.equal(retained.project.externalDirector.operationId, retainedKey.operationId);
+  assert.equal((await readdir(f.directory)).filter(name => name.endsWith('.json')).length, 302, 'All internal child files and ordinary works remain intact.');
+});
+
+test('ordinary Video MV and legacy records keep their shared 300-work quota while an internal child is retained', { timeout: 30000 }, async t => {
+  const f = await fixture(t), ordinary = await f.service.create('env', { draft: scene.settings });
+  const mv = await f.service.createMusicVideo('env', { scenes: [scene] }, { workId: 'music-video-work' });
+  const legacy = await f.service.create('env', { scenes: [scene, { ...structuredClone(scene), id: 'second-shot' }] });
+  const template = await f.readFile(ordinary.id);
+  await Promise.all(Array.from({ length: 297 }, (_, n) => {
+    const id = `b2021021-4444-4000-8000-${String(n).padStart(12, '0')}`; return writeFile(path.join(f.directory, id + '.json'), JSON.stringify({ ...template, id }));
+  }));
+  await f.restart();
+  assert.equal((await f.service.get('env', mv.id)).workspace, 'music-video');
+  assert.equal((await f.service.get('env', legacy.id)).scenes.length, 2);
+  const child = await f.service.directorExternal.ensure('env', intent());
+  await assert.rejects(f.service.create('env', { draft: scene.settings }), { statusCode: 409 });
+  await assert.rejects(f.service.duplicate('env', ordinary.id, { revision: ordinary.revision }), { statusCode: 409 });
+  const removed = await f.service.delete('env', ordinary.id, { revision: ordinary.revision });
+  const replacement = await f.service.create('env', { draft: scene.settings });
+  await assert.rejects(f.service.restore('env', ordinary.id, { revision: removed.revision }), { statusCode: 409 });
+  await f.service.delete('env', replacement.id, { revision: replacement.revision });
+  await f.service.restore('env', ordinary.id, { revision: removed.revision });
+  await f.restart();
+  assert.equal((await f.service.directorExternal.get('env', key)).project.id, child.project.id);
+  assert.equal((await f.service.list('env')).items.length, 299, 'The existing public list still hides the one MV work but keeps ordinary and legacy Video works.');
+});

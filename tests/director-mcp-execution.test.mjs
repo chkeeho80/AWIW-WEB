@@ -10,6 +10,8 @@ import { directorStoryFingerprint } from '../backend/director-story.mjs';
 import { directorPlanFingerprint } from '../backend/director-review.mjs';
 import { directorMcpExecutionDigest as digest } from '../backend/director-mcp-fingerprint.mjs';
 import { ensureDevelopmentDirectory } from '../tools/development-paths.mjs';
+import { directorDerivedReferenceDependencies } from '../backend/director-mcp-derived-references.mjs';
+import { directorFilmBasis } from '../backend/director-mcp-film-policy.mjs';
 
 const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
 const story = () => ({ title: '빛', synopsis: '빛이 방에 들어온다.', bible: '빈 방.', script: '창문으로 빛이 들어온다.', endingPrompt: 'A room is filled with warm light.',
@@ -23,6 +25,7 @@ function snapshot(project, input) {
     shotId: selected.id, originalShotIndex: project.plan.shots.indexOf(selected), environmentId: project.environmentId, recipeId: project.recipeId, recipeVersion: 1,
     storyFingerprint: directorStoryFingerprint(project.story), planFingerprint: directorPlanFingerprint(project.plan), shotFingerprint: digest(selected),
     workSettingsFingerprint: digest({ recipeId: project.recipeId, videoSettings: project.videoSettings || {} }),
+    requirementsFingerprint: digest(project.authoring.requirements || []),
     executionBinding: { environmentId: project.environmentId, installationId: 'fixture-installation' }, sourceReceipts: [],
     scene: { id: selected.id, name: selected.title, settings: { prompt: input.executionInput.prompt, frames: 121, fps: 24, ...(input.executionInput.settings || {}) }, random: false, trimStart: 0, trimEnd: 5, continuation: null },
     requestedDuration: 5, generatedDuration: 121 / 24, visibleRange: { start: 0, end: 5 } };
@@ -382,6 +385,9 @@ test('work configuration is replaceable and idempotent without recreating the au
 test('changing same-recipe work settings preserves an admitted snapshot and active lock and marks its later result stale', async t => {
   const f = await fixture(t), id = await f.setup(), accepted = await f.owner.generate(id, f.input(id)); await f.wait(accepted.operation.id, 'running');
   const original = f.authoring.get(id).project, snapshot = f.owner.operationGet(accepted.operation.id).operation.snapshot, policy = f.owner.summary(id).policy;
+  assert.throws(() => f.owner.settingsSave(id, { requestId: randomUUID(), expectedRevision: 4, environmentId: 'env_two' }), error => error.code === 'director_external_environment_changed');
+  assert.deepEqual(f.owner.operationGet(accepted.operation.id).operation.snapshot, snapshot);
+  assert.deepEqual(f.authoring.get(id).project, original);
   f.owner.settingsSave(id, { requestId: randomUUID(), expectedRevision: 4, videoSettings: { steps: 18 } });
   const current = f.authoring.get(id).project;
   assert.equal(current.revision, 5); assert.deepEqual(current.story, original.story); assert.deepEqual(current.plan, original.plan);
@@ -420,4 +426,83 @@ test('older retained snapshots without a work-settings fingerprint remain readab
   const retained = f.owner.operationGet(op.id).operation;
   assert.equal(retained.stale, true); assert.equal(retained.snapshot.recipeId, 'fixture-video');
   assert.equal(retained.snapshot.workSettingsFingerprint, undefined); assert.equal(f.owner.hasActive(id), true);
+});
+
+test('requirements changes stale immutable candidates while older snapshots retain version-zero compatibility', async t => {
+  const f = await fixture(t), id = await f.setup(), accepted = await f.owner.generate(id, f.input(id)); await f.wait(accepted.operation.id, 'running');
+  const original = f.owner.operationGet(accepted.operation.id).operation, db = f.openDatabase();
+  assert.equal(original.snapshot.requirementsFingerprint, digest([]));
+  const legacy = structuredClone(original); delete legacy.snapshot.requirementsFingerprint; delete legacy.snapshot.snapshotFingerprint;
+  legacy.snapshotFingerprint = digest(legacy.snapshot); legacy.snapshot.snapshotFingerprint = legacy.snapshotFingerprint;
+  db.prepare('UPDATE director_external_operations SET payload=? WHERE id=?').run(JSON.stringify(legacy), legacy.id);
+  assert.equal(f.owner.operationGet(legacy.id).operation.stale, false);
+  const requirements = [{ id: 'keep-light', kind: 'required', text: '빛이 끝까지 남아 있어야 한다.' }];
+  await f.authoring.requirementsSave(id, { requestId: randomUUID(), expectedRevision: 4, userInstruction: '마지막까지 빛이 남도록 해줘.', reason: '사람의 새 지시를 반영한다.', requirements });
+  assert.equal(f.owner.operationGet(legacy.id).operation.stale, true);
+  assert.deepEqual(f.owner.operationGet(legacy.id).operation.snapshot, legacy.snapshot);
+  const next = await f.owner.generate(id, f.input(id, { shotId: 'two', todoId: 'todo_two', purpose: '후보 2' })); await f.wait(next.operation.id, 'running');
+  const current = f.owner.operationGet(next.operation.id).operation, revision = f.authoring.get(id).project.revision;
+  assert.equal(current.snapshot.requirementsFingerprint, digest(requirements)); assert.equal(current.stale, false);
+  await f.authoring.requirementsSave(id, { requestId: randomUUID(), expectedRevision: revision, userInstruction: '동일한 지시를 다시 확인할게.', reason: '기준 내용은 그대로다.', requirements });
+  assert.equal(f.owner.operationGet(next.operation.id).operation.stale, false, 'New snapshots compare actual requirement content, not an unrelated save version.');
+  assert.deepEqual(f.owner.operationGet(next.operation.id).operation.snapshot, current.snapshot);
+  f.succeed(next.operation.id); await f.wait(next.operation.id, 'succeeded');
+  assert.equal(f.calls.filter(call => call.kind === 'start').length, 2, 'No requirement change automatically submits replacement work.');
+});
+
+test('requirements are rechecked atomically before dispatch and cannot spend a changed unsubmitted snapshot', async t => {
+  const entered = deferred(), resume = deferred(); let submissions = 0, starts = 0;
+  const f = await fixture(t, { start: async (op, callbacks) => { starts++; entered.resolve(); await resume.promise;
+    try { await callbacks.onPrepared(); } catch (error) { throw Object.assign(error, { definitelyNotSubmitted: true }); }
+    submissions++; assert.fail('The changed requirement snapshot cannot reach native submission.'); } });
+  const id = await f.setup(), accepted = await f.owner.generate(id, f.input(id)), snapshot = accepted.operation.snapshot;
+  await entered.promise;
+  await f.authoring.requirementsSave(id, { requestId: randomUUID(), expectedRevision: 4, userInstruction: '다른 결말로 바꿔줘.', reason: '새로운 필수 조건이다.',
+    requirements: [{ id: 'ending', kind: 'required', text: '마지막에 창문을 닫는다.' }] });
+  resume.resolve(); await f.wait(accepted.operation.id, 'failed');
+  const retained = f.owner.operationGet(accepted.operation.id).operation;
+  assert.equal(retained.dispatchPrepared, false); assert.equal(retained.accounting, 'released'); assert.equal(retained.stale, true);
+  assert.equal(retained.error.code, 'director_external_snapshot_changed'); assert.deepEqual(retained.snapshot, snapshot);
+  assert.equal(f.owner.summary(id).policy.spent, 0); assert.equal(f.owner.summary(id).policy.reserved, 0); assert.equal(submissions, 0); assert.equal(starts, 1);
+  await f.restart(); assert.equal(f.owner.operationGet(accepted.operation.id).operation.status, 'failed'); assert.equal(starts, 1);
+});
+
+test('a newer visual failure makes an existing cached-reference candidate stale and blocks dispatch and subsequent admission', async t => {
+  const entered = deferred(), resume = deferred(); let submitted = 0;
+  const f = await fixture(t, { start: async (op, callbacks) => { entered.resolve(); await resume.promise;
+    try { await callbacks.onPrepared(); } catch (error) { throw Object.assign(error, { definitelyNotSubmitted: true }); }
+    submitted++; assert.fail('A stale reviewed reference cannot reach native submission.'); } });
+  const id = await f.setup(), db = f.openDatabase(), value = f.authoring.get(id).project;
+  const placement = { id: 'source-placement', shotId: 'one', operationId: randomUUID(), sourceRevision: 'a'.repeat(64), sourceIn: 0, sourceOut: 5,
+    source: { kind: 'job', environmentId: 'env_one', promptId: 'original_source', fileIndex: 0 } };
+  value.authoring.film = { schemaVersion: 1, editVersion: 1, placements: [placement], currentRenderOperationId: null, currentDeliveryId: null, nextActions: [] };
+  value.references = [{ id: 'edge-ref', sourceId: 'derived_cache', role: 'auto', label: '원본 프레임' }]; value.plan.shots[1].referenceIds = ['edge-ref'];
+  value.authoring.referenceReceipts = [{ referenceId: 'edge-ref', sourceId: 'derived_cache', environmentId: 'env_one', revision: 'b'.repeat(64), width: 64, height: 64 }];
+  const fingerprint = directorFilmBasis(value, { target: { kind: 'placement', placementId: placement.id }, source: placement.source,
+    sourceRevision: placement.sourceRevision, range: { start: 0, end: 5 }, shot: value.plan.shots[0] }), passId = randomUUID();
+  value.authoring.derivedReferences = [{ referenceId: 'edge-ref', sourceId: 'derived_cache', environmentId: 'env_one', targetShotId: 'two', placementId: placement.id,
+    operationId: placement.operationId, sourceRevision: placement.sourceRevision, sourceIn: 0, sourceOut: 5, edge: 'end', revision: 'b'.repeat(64), frameIndex: 119, time: 4.9,
+    reviewIds: [passId], basisFingerprint: fingerprint, dependencyPurpose: 'generation-visual-reference' }];
+  db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(value), id);
+  const review = result => ({ id: randomUUID(), projectId: id, profileVersion: 'external-film-review-v1', basisFingerprint: fingerprint,
+    target: { kind: 'placement', placementId: placement.id }, items: [{ id: 'visual-integrity', result }, { id: 'intended-action', result }] });
+  const original = { ...review('pass'), id: passId };
+  const insert = item => db.prepare('INSERT INTO director_external_reviews VALUES(?,?,?)').run(item.id, id, JSON.stringify(item)); insert(original);
+  f.driver.compile = async (project, input) => {
+    const basic = snapshot(project, input), derived = directorDerivedReferenceDependencies(project, { shotId: input.shotId, sourceIds: ['derived_cache'] });
+    basic.scene.settings.referenceSourceIds = ['derived_cache']; basic.derivedReferenceDependencies = derived.dependencies; basic.derivedReferenceFingerprint = derived.fingerprint;
+    basic.sourceReceipts = [{ ...project.authoring.referenceReceipts[0], dependencyFingerprint: digest(derived.dependencies[0]) }];
+    delete basic.snapshotFingerprint; return { ...basic, snapshotFingerprint: digest(basic) };
+  };
+  const accepted = await f.owner.generate(id, f.input(id, { shotId: 'two', todoId: 'todo_two', purpose: '후보 2' })); await entered.promise;
+  const savedSnapshot = f.owner.operationGet(accepted.operation.id).operation.snapshot; insert(review('fail'));
+  assert.equal(f.owner.operationGet(accepted.operation.id).operation.stale, true);
+  resume.resolve(); await f.wait(accepted.operation.id, 'failed');
+  const finished = f.owner.operationGet(accepted.operation.id).operation;
+  assert.equal(finished.error.code, 'director_external_derived_reference_stale'); assert.equal(finished.dispatchPrepared, false); assert.equal(submitted, 0);
+  assert.deepEqual(finished.snapshot, savedSnapshot); assert.equal(f.owner.summary(id).policy.spent, 0); assert.equal(f.owner.summary(id).policy.reserved, 0);
+  await assert.rejects(f.owner.generate(id, f.input(id, { shotId: 'two', todoId: 'todo_two', purpose: '후보 2' })), error => error.statusCode === 409);
+  assert.equal(db.prepare('SELECT count(*) AS count FROM director_external_reviews WHERE project_id=?').get(id).count, 2);
+  assert.equal(db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(passId).payload, JSON.stringify(original));
+  assert.deepEqual(f.authoring.get(id).project.authoring.referenceReceipts, value.authoring.referenceReceipts);
 });

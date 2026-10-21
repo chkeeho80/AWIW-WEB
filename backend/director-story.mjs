@@ -142,8 +142,9 @@ export function normalizeDirectorStoryNarrativeDraft(value, project, { mode = va
   delete result.directionReview;
   return result;
 }
-export function normalizeDirectorStoryDraft(value, project, { output = false, mode = value?.mode || 'idea', previous, revisionTopology } = {}) {
+export function normalizeDirectorStoryDraft(value, project, { output = false, mode = value?.mode || 'idea', previous, revisionTopology, externalEditorial = false } = {}) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || !['random', 'references', 'idea', 'script'].includes(mode)) throw fail('Provide a valid Director story.', output);
+  if (externalEditorial && (output || project.authoring?.mode !== 'external-mcp')) throw fail('External editorial timing belongs only to the saved external authoring owner.', output);
   const txt = (item, max, label, required = true) => directorText(item, max, label, required, output).trim();
   const referenceIds = selected => directorReferenceIds(selected || [], project.references || [], output);
   const entityReferenceIds = (selected, role) => {
@@ -160,7 +161,10 @@ export function normalizeDirectorStoryDraft(value, project, { output = false, mo
   const revision = storyRevisionTopology(revisionTopology);
   if (revision && (!output || !previous || previous.id !== revisionTopology.id || directorStoryFingerprint(previous) !== directorStoryFingerprint(revisionTopology)))
     throw fail('Revision topology must belong to this exact existing saved story output.', output);
-  const complexity = revision?.limits || (output ? directorStoryComplexity(project.targetSeconds, mode) : { characters: 16, locations: 16, beats: Math.min(32, Math.max(1, Math.floor(project.targetSeconds / 4))), script: 12000 });
+  // Existing native-writer allocation remains compact. External authored edits
+  // can reuse short media without pretending each story event needs a 4s job.
+  const complexity = revision?.limits || (output ? directorStoryComplexity(project.targetSeconds, mode) : { characters: 16, locations: 16,
+    beats: externalEditorial ? 32 : Math.min(32, Math.max(1, Math.floor(project.targetSeconds / 4))), script: 12000 });
   const characterIds = unique(value.characters, 'characters', complexity.characters), locationIds = unique(value.locations, 'locations', complexity.locations);
   unique(value.beats, 'story beats', complexity.beats);
   if (revision && ['characters', 'locations', 'beats'].some(key => JSON.stringify(value[key].map(row => row.id)) !== JSON.stringify(revision[key])))

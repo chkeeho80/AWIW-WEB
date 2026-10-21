@@ -19,6 +19,7 @@ function fixture() {
 const cases = [
   ['execution_settings_save', { ...mutation, maxNewCandidates: null }, 'POST', `/projects/${projectId}/execution-settings`],
   ['execution_settings_save', { ...mutation, maxNewCandidates: 0 }, 'POST', `/projects/${projectId}/execution-settings`],
+  ['execution_settings_save', { ...mutation, environmentId: 'registered-environment' }, 'POST', `/projects/${projectId}/execution-settings`],
   ['execution_settings_save', { ...mutation, recipeId: 'ltx-fixture', videoSettings: { width: 640, height: 384, models: { primary: 'fixture.safetensors' } } }, 'POST', `/projects/${projectId}/execution-settings`],
   ['todos_save', { ...mutation, items: [todo] }, 'POST', `/projects/${projectId}/todos`],
   ['shot_generate', generated, 'POST', `/projects/${projectId}/generate-shot`],
@@ -47,6 +48,7 @@ test('execution tool schemas reject forged authority, path selectors and invalid
     ['operation_get', { operationId, refresh: true }],
     ['operation_cancel', { ...mutation, operationId, cancelEnvironment: true }],
     ['execution_settings_save', { ...mutation, maxNewCandidates: -1 }],
+    ['execution_settings_save', { ...mutation, environmentId: '../environment' }],
     ['execution_settings_save', { ...mutation, maxNewCandidates: null, spent: 0 }],
     ['todos_save', { ...mutation, items: [todo, todo] }],
     ['todos_save', { ...mutation, items: [{ ...todo, completionVerified: true }] }],

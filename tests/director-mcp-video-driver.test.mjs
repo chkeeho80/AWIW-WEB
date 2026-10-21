@@ -68,6 +68,7 @@ test('compile admits exactly the selected original-position cut and preserves al
   assert.equal(snapshot.scene.settings.frames, 121); assert.equal(snapshot.generatedDuration, 121 / 24);
   assert.deepEqual(snapshot.visibleRange, { start: 0, end: 5 }); assert.equal(snapshot.scene.trimEnd, 5);
   assert.equal(snapshot.scene.random, false); assert.equal(snapshot.mediaReview, 'not-evaluated');
+  assert.equal(snapshot.requirementsFingerprint, digest(work.authoring.requirements || []));
   assert.equal(f.state.calls.filter(row => row[0] === 'preflight').length, 1);
   assert.deepEqual(f.state.calls.map(row => row[0]), ['environment', 'catalog', 'preflight']);
   const { snapshotFingerprint, ...body } = snapshot;
@@ -115,6 +116,46 @@ test('compile rejects stale story, continuation and unavailable recipes before a
   });
 });
 
+test('every unsupported compiler capability has an exact safe reason without admitting native work or altering authored inputs', async t => {
+  const cases = [
+    ['shot-identity', work => { work.plan.shots[1].id = 's'.repeat(129); }, {}],
+    ['noncut-connection', work => { work.plan.shots[1].connection = 'continue'; }, {}],
+    ['output-format', () => {}, { output: { format: 'webp' } }],
+    ['unsupported-mode', () => {}, { mode: 'reference' }],
+    ['guide-conflict', () => {}, { mode: 'image', guideSourceId: 'saved-guide' }],
+    ['reference-list-conflict', () => {}, { mode: 'text', referenceSourceIds: ['saved-list-image'] }],
+    ['multiple-start-references', work => {
+      work.references = [{ id: 'old-reference', sourceId: 'old-source' }, { id: 'new-reference', sourceId: 'new-source' }];
+      work.plan.shots[1].referenceIds = ['old-reference', 'new-reference'];
+    }, { mode: 'image', sourceId: 'new-source' }],
+    ['text-mode-has-image-inputs', work => { addReference(work); }, { mode: 'text' }],
+  ];
+  for (const [reason, configure, settings] of cases) await t.test(reason, async () => {
+    const f = compilerFixture(), work = project(); configure(work); const before = copy(work);
+    await assert.rejects(f.compile(work, input(work.plan.shots[1].id, settings)), error => {
+      assert.equal(error.statusCode, 409); assert.equal(error.code, 'director_external_unsupported_capability');
+      assert.equal(error.capabilityReason, reason); return true;
+    });
+    assert.deepEqual(work, before);
+    assert.equal(f.state.calls.some(row => ['preflight', 'read-source'].includes(row[0])), false);
+  });
+});
+
+test('correcting only the selected starting reference preserves both source receipts and admits the intended exact image', async () => {
+  const f = compilerFixture(), work = addReference(project(), f.state.image);
+  work.references.push({ id: 'ref-old', sourceId: 'source-old', label: 'Retained earlier reference', role: 'character' });
+  work.authoring.referenceReceipts.push({ ...copy(work.authoring.referenceReceipts[0]), referenceId: 'ref-old', sourceId: 'source-old' });
+  work.plan.shots[1].referenceIds = ['ref-old', 'ref-one'];
+  const preserved = copy({ references: work.references, receipts: work.authoring.referenceReceipts, otherShots: [work.plan.shots[0], work.plan.shots[2]] });
+  await assert.rejects(f.compile(work, input('middle', { mode: 'image', sourceId: 'source-one' })),
+    error => error.capabilityReason === 'multiple-start-references');
+  work.plan.shots[1].referenceIds = ['ref-one'];
+  const snapshot = await f.compile(work, input('middle', { mode: 'image', sourceId: 'source-one' }));
+  assert.equal(snapshot.scene.settings.sourceId, 'source-one');
+  assert.deepEqual({ references: work.references, receipts: work.authoring.referenceReceipts, otherShots: [work.plan.shots[0], work.plan.shots[2]] }, preserved);
+  assert.equal(f.state.calls.filter(row => row[0] === 'preflight').length, 1);
+});
+
 test('owned image bytes are pinned before and after native preflight and never uploaded by the compiler', async () => {
   const f = compilerFixture(), work = addReference(project(), f.state.image);
   const snapshot = await f.compile(work, input());
@@ -124,6 +165,15 @@ test('owned image bytes are pinned before and after native preflight and never u
   f.state.image = image('source-one', Buffer.from('changed owned bytes'));
   await assert.rejects(f.compile(work, input()), error => error.code === 'director_external_reference_changed');
   assert.equal(f.state.calls.filter(row => row[0] === 'preflight').length, 1);
+});
+
+test('a prepared image without this work reference receipt has a distinct recoverable code and cannot reach native preflight', async () => {
+  const f = compilerFixture(), work = project(), before = copy(work);
+  await assert.rejects(f.compile(work, input('middle', { mode: 'image', sourceId: f.state.image.id })),
+    error => error.statusCode === 409 && error.code === 'director_external_reference_receipt_missing');
+  assert.deepEqual(work, before);
+  assert.equal(f.state.calls.some(row => ['preflight', 'read-source'].includes(row[0])), false,
+    'No source bytes are implicitly adopted and no native preparation happens for an unbound source.');
 });
 
 test('a source mutation during native preflight is rejected instead of pinning a different source', async () => {

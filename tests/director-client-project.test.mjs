@@ -14,6 +14,15 @@ import { bindReviewedProductionFixture } from './helpers/director-reviewed-produ
 import { directorPlanSemanticReviewCurrent } from '../backend/director-plan-semantic-review.mjs';
 
 const raw = 'SERVER-ONLY-RECEIPT '.repeat(6000);
+
+test('external Film UI receives only bounded owner status and saved-result identity, not media or execution internals', () => {
+  const value = directorClientProject({ id: 'film', externalFilm: { completed: false, editVersion: 2, placementCount: 3,
+    currentRenderOperationId: 'render-a', currentDeliveryId: 'delivery-a', counts: { operations: 1, reviews: 5, secret: raw },
+    sourcePath: 'C:/private', rawReceipt: raw, delivery: { id: 'delivery-a', assetId: 'asset-a', sourceRevision: 'a'.repeat(64), duration: 12, raw } } });
+  assert.equal(value.externalFilm.completed, false); assert.equal(value.externalFilm.delivery.assetId, 'asset-a');
+  assert.equal(value.externalFilm.counts.operations, 1); assert.ok(!JSON.stringify(value).includes('SERVER-ONLY'));
+  assert.ok(!JSON.stringify(value).includes('C:/private'));
+});
 const settings = { width: 512, height: 768, frames: 243, fps: 24, steps: 4, seed: 0, generateAudio: true, prompt: 'Move forwards.', output: { folder: 'C:\\Films' } };
 const dates = { createdAt: '2026-10-10T04:00:00Z', startedAt: '2026-10-10T04:00:01Z', finishedAt: '2026-10-10T04:00:11Z' };
 const quality = { version: 1, required: true, status: 'rejected', passed: false, visualQualityPassed: false, completeSourceVerified: false, audioVerified: false,

@@ -55,6 +55,7 @@ import { createMusicVideo } from './backend/music-video.mjs';
 import { createMusicVideoPlanner } from './backend/music-video-plan.mjs';
 import { createMusicVideoSource } from './backend/music-video-source.mjs';
 import { createDirectorService } from './backend/director.mjs';
+import { createDirectorMcpEvidence } from './backend/director-mcp-evidence.mjs';
 import { createDirectorExecution } from './backend/director-execution.mjs';
 import { createDirectorExternalVideoDriver } from './backend/director-mcp-video-driver.mjs';
 import { createDirectorSimpleExecution } from './backend/director-simple-execution.mjs';
@@ -87,6 +88,8 @@ import { createComfyExecutionAdapter } from './backend/comfy-execution-adapter.m
 import { createComfyEnvironmentMigration } from './backend/comfy-environment-migration.mjs';
 import { createLocalAiExecutionAdapter } from './backend/local-ai-execution-adapter.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { readMcpRequestActor } from './backend/mcp-request-actor.mjs';
+import { directorMcpPublicError } from './backend/director-mcp-errors.mjs';
 import { createAppRuntimeSources } from './backend/app-runtime-sources.mjs';
 import { normalizeCivitaiVisitDomain } from './src/civitai-visit-links.js';
 
@@ -317,7 +320,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const directorMaterialInspector=createDirectorMaterialInspector({runtime:promptAi.runtime,modelState:managedDirectorModelState,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId)});
   const directorOpeningDepictionRevision=createDirectorOpeningDepictionRevision({runtime:promptAi.runtime,modelState:managedDirectorModelState});
   const directorProduction=createDirectorProduction({images:comfy.images,conditionedImages:directorMaterialReferences,materialInspector:directorMaterialInspector,openingDepictionRevision:directorOpeningDepictionRevision,prepareMaterialInspection:comfy.prepareDirectorInspection,music:comfy.music,sources:comfy.videoSources,importSoundtrack:comfy.videos.importSoundtrack,cancelJob:(id,promptId)=>comfy.execution.cancel(id,{promptId})});
-  const director=await start('director',createDirectorService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.videoIdeasRuntime,modelState:id=>videoIdeas.status(id),getEnvironment:id=>comfy.environments.get(id),readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),cloneSourceImage:(from,sourceId,to)=>comfy.videoSources.clone(from,sourceId,to),production:directorProduction,validateExecutionBinding:comfy.validateExecutionBinding,execution:directorExecution,simpleExecution:directorSimpleExecution,externalExecution:directorExternalExecution,onActivity});
+  const director=await start('director',createDirectorService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.videoIdeasRuntime,modelState:id=>videoIdeas.status(id),getEnvironment:id=>comfy.environments.get(id),readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),cloneSourceImage:(from,sourceId,to)=>comfy.videoSources.clone(from,sourceId,to),production:directorProduction,validateExecutionBinding:comfy.validateExecutionBinding,execution:directorExecution,simpleExecution:directorSimpleExecution,externalExecution:directorExternalExecution,
+    externalFilm:{media:comfy.videos.directorFilmMedia,evidence:createDirectorMcpEvidence({media:comfy.videos.directorFilmMedia})},onActivity});
   imageRemix=await start('imageRemix',createImageRemixService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.imageRemixRuntime,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),onActivity});
   const promptReferences=await start('promptReferences',createPromptReferencesService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,onActivity});
   const studio=await start('studio',createCivitaiStudioService,{dataDir:resolve(dataDir),client:civitai.client,civitai,tokenProvider:civitai.tokenProvider,galleryProvider:()=>gallery,onActivity});
@@ -360,6 +364,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   for(const data of videoIdeas.activityJobs())activity.capture({kind:'video-ai',data,imported:true});
   for(const data of director.activityJobs())activity.capture({kind:'director-ai',data,imported:true});
   for(const data of director.mcpExecution.activityJobs())activity.capture({kind:'director-operation',data,imported:true});
+  for(const data of director.mcpFilm.activityJobs())activity.capture({kind:'director-operation',data,imported:true});
   for(const data of imageRemix.activityJobs())activity.capture({kind:'image-remix',data,imported:true});
   for(const data of modelHub.activityJobs())activity.capture({kind:'comfy-model-download',data,imported:true});
   for(const data of components.activityJobs())activity.capture({kind:'component-hash',data,imported:true});
@@ -395,11 +400,11 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     // Presentation preference travels beside canonical API payloads so MCP
     // validators and remote submission identities keep their original URLs.
     request.civitaiVisitDomain=()=>civitai.settings().preferredDomain;
-    let activeMutation=false;
+    let activeMutation=false,pathname;
     try{
       if(lifecycle.closing)throw failure(503,'The local server is shutting down.');
       if(!allowedRequest(request)){send(request,response,403,{error:{message:'Only requests from this local app are allowed.'}});return;}
-      let pathname,url;
+      let url;
       try{url=new URL(request.url,'http://127.0.0.1');pathname=decodeURIComponent(url.pathname);}
       catch{throw failure(400,'Invalid request path');}
       if(pathname.includes('\\')||pathname.includes('\0'))throw failure(400,'Invalid request path');
@@ -446,7 +451,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         }
         for(const service of services){
           signal.throwIfAborted();
-          const result=await service.handle({method,path:pathname,query:url.searchParams,body:body||{},signal});
+          const result=await service.handle({method,path:pathname,query:url.searchParams,body:body||{},signal,
+            ...(service===director?{actor:readMcpRequestActor(request.headers)}:{})});
           if(!result)continue;
           activity.capture(describeActivityRequest(activityContext,result));
           if(result.afterResponse){
@@ -576,6 +582,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       const shutdownAbort=lifecycle.closing&&(error.name==='AbortError'||error.code==='ABORT_ERR');
       const code=error.statusCode||(shutdownAbort?503:['ENOENT','ENOTDIR','EACCES','EPERM'].includes(error.code)?404:500);
       if(code===500)console.error('AWIW request failed:',error.message);
+      const directorError=directorMcpPublicError(error,{path:pathname,status:code});
+      if(directorError){send(request,response,code,{error:directorError});return;}
       const detail={message:shutdownAbort?'The local server is shutting down.':code===500?'The request failed. Check the local server.':error.message};
       if(code!==500&&typeof error.code==='string')detail.code=error.code;
       if(code!==500&&typeof error.messageCode==='string'){

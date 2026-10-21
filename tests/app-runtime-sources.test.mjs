@@ -32,6 +32,20 @@ test('external Director admissions protect restart before a shared native job or
   status = 'succeeded'; assert.equal((await runtime.snapshot()).activeTaskCount, 0); assert.deepEqual(calls, []);
 });
 
+test('external Film assembly protects restart independently from shot generation and unknown is not claimed active', async () => {
+  let status = 'queued';
+  const sources = createAppRuntimeSources({ comfy: fakeComfy(), director: { activityJobs: () => [],
+    mcpFilm: { activityJobs: () => [{ id: 'render-one', status, phase: 'rendering' }] } } });
+  const runtime = createAppRuntime({ managed: true, requestAction() {}, ...sources });
+  for (status of ['queued', 'running', 'canceling']) {
+    const snapshot = await runtime.snapshot();
+    assert.equal(snapshot.activeTaskCount, 1); assert.equal(snapshot.activeTasks[0].action, 'director-film-render');
+    assert.match(snapshot.activeTasks[0].titleEn, /film assembly/);
+    await assert.rejects(runtime.handle({ method: 'POST', path: '/api/app/runtime/restart', body: {} }), error => error.code === 'runtime_busy');
+  }
+  status = 'unknown'; assert.equal((await runtime.snapshot()).activeTaskCount, 0);
+});
+
 test('unknown external Director ownership is preserved without claiming a GPU job and native queue guards remain authoritative', async () => {
   const queue = [], operation = { id: 'unknown-operation', status: 'unknown', phase: 'native-ack-unknown' };
   const comfy = fakeComfy({ environments: [{ id: 'env', connection: 'connected' }], runtimes: { env: { owned: true, state: 'running' } }, queues: { env: queue } });

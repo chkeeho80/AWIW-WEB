@@ -10,9 +10,11 @@ import { installToolListPagination } from './tool-list-pagination.mjs';
 import { createAppToolGateway, APP_GATEWAY_NAMES } from './app-tool-gateway.mjs';
 import { registerMediaTools } from './media-tools.mjs';
 import { mediaResultEnvelope } from './media-results.mjs';
+import { directorEvidenceResult } from './director-media-results.mjs';
 import { mapCivitaiVisitLinks } from '../src/civitai-visit-links.js';
 import { civitaiVisitResult } from './civitai-visit-result.mjs';
 import { sanitizeMcpActor, mcpActorLabel } from './actor.mjs';
+import { directorMcpPublicError } from '../backend/director-mcp-errors.mjs';
 
 const outputSchema = z.strictObject({ data: z.record(z.string(), z.unknown()) });
 const directorAuthoredWrite = name => ['awiw_app_director_film_create', 'awiw_app_director_plan_save'].includes(name);
@@ -95,8 +97,9 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
           data = await http.request({ method: 'POST', path: executionConfirmation === 'client' ? '/api/mcp/operations/host-request' : '/api/mcp/operations/request',
             body: { operationId: approvalRequestId, toolName: name, input: parsed, connectionLabel,
               ...(actor ? { actor } : {}) } }, { signal: ctx.mcpReq.signal });
-        } else data = await execute(input, { signal: ctx.mcpReq.signal });
+        } else data = await execute(input, { signal: ctx.mcpReq.signal, ...(actor ? { actor } : {}) });
         if (['awiw_media_results_get','awiw_civitai_image_results_get'].includes(name)) return civitaiVisitResult(mediaResultEnvelope(data), http);
+        if (name === 'awiw_app_director_evidence_part_get') return directorEvidenceResult(data);
         let image;
         if (name === 'awiw_asset_preview' && data?.preview) {
           const preview = data.preview;
@@ -192,7 +195,9 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
                               ? ' The local Studio write may already have committed. Read awiw_civitai_studio_drafts_list/awiw_civitai_studio_draft_get or awiw_civitai_studio_templates_list before deciding to repeat; creating, duplicating, adding attachments or saving templates again can produce duplicates. No remote submission was requested.' : '';
         const validation = status === 400 ? name === 'awiw_video_generate' ? composerValidationHint(error?.validation?.code)
           : directorAuthoredWrite(name) ? directorValidationHint(error?.validation?.code || error?.code || (error instanceof z.ZodError ? 'director_mcp_input_invalid' : undefined)) : undefined : undefined;
-        const result = { error: { code: `AWIW_${status}`, status, message: (messages[status] ?? 'The AWIW request could not be completed.') + recovery,
+        const directorError = name.startsWith('awiw_app_director_')
+          ? directorMcpPublicError(error?.director || error, { path: '/api/director/mcp', status }) : undefined;
+        const result = { error: directorError ? { ...directorError, status } : { code: `AWIW_${status}`, status, message: (messages[status] ?? 'The AWIW request could not be completed.') + recovery,
           ...(validation ? { validation } : {}) } };
         // Never forward provider errors, raw HTML or command lines to the client.
         return { isError: true, content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
@@ -233,14 +238,20 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
       },
     });
     for (const { name, execute, appEffect: _effect, ...definition } of gateway) {
-      server.registerTool(name, { ...definition, outputSchema }, async (input, context) => {
+      // The managed ChatGPT host may normalize schema-bearing reads to JSON
+      // only. Keep native blocks and structured receipts unchanged in this
+      // one read descriptor; other transports and all action schemas stay put.
+      const nativeChatGptRead = name === APP_GATEWAY_NAMES.read && actor?.kind === 'managed-tunnel' && actor.provider === 'chatgpt';
+      server.registerTool(name, { ...definition, ...(nativeChatGptRead ? {} : { outputSchema }) }, async (input, context) => {
         try { return await execute(input, context); }
         catch (error) {
           const status = Number.isInteger(error?.statusCode) ? error.statusCode : error instanceof z.ZodError ? 400 : 500;
           const mode = status === 403 && ['read', 'action', 'owner_request'].includes(error?.gatewayMode) ? error.gatewayMode : null;
           const gatewayName = mode ? ({ read: APP_GATEWAY_NAMES.read, action: APP_GATEWAY_NAMES.action, owner_request: APP_GATEWAY_NAMES.ownerRequest })[mode] : undefined;
           const validation = status === 400 ? directorValidationHint(error?.validation?.code) : undefined;
-          const result = { error: { code: `AWIW_${status}`, status,
+          const directorError = typeof input?.toolName === 'string' && input.toolName.startsWith('awiw_app_director_')
+            ? directorMcpPublicError(error?.director || error, { path: '/api/director/mcp', status }) : undefined;
+          const result = { error: directorError ? { ...directorError, status } : { code: `AWIW_${status}`, status,
             message: gatewayName ? `This tool must use ${gatewayName}. Read awiw_app_describe for its exact invocation and schema; the original permission and owner-confirmation policy is unchanged. No underlying tool was executed by this rejected invocation.` : messages[status] ?? 'The AWIW request could not be completed.',
             ...(gatewayName ? { gatewayName } : {}), ...(validation ? { validation } : {}) } };
           return { isError: true, content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };

@@ -31,6 +31,8 @@ async function fixture(t, { failFactory, failClose = [], onClose = {}, stored } 
         return closing;
       },
     };
+    if (name === 'videoProjectMedia') for (const method of ['probe', 'frame', 'assemblyKey', 'export', 'get', 'saveFilm'])
+      service[method] = async () => { throw new Error(`Lifecycle fixture does not implement media.${method}.`); };
     services[name] = service; return service;
   };
   const resourceMonitor = { snapshot: async () => ({}), close: async () => { events.push('close:resources'); } };
@@ -64,6 +66,8 @@ test('shutdown starts both consumers before cache cleanup, drains producers and 
   const f = await fixture(t, { failClose: ['nodePack'], onClose: {
     videoProjects: () => cacheDone, videoDelivery: () => cacheDone,
     videoOutputCache: () => cacheClosed(),
+    videoProjectMedia: async services => { await assert.rejects(services.video.directorFilmMedia.probeCandidate('env', { source: { kind: 'asset', assetId: 'unavailable' } }),
+      error => error.statusCode === 503 && /closing/.test(error.message)); },
   } });
   const service = await f.open();
   await service.handle({ method: 'POST', path: '/api/comfy/workflows', body: {
