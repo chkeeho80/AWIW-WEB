@@ -6,6 +6,7 @@ import { directorMcpVideoSettingsSchema, isExternalDirector, parseDirectorMcp } 
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 import { directorDerivedReferenceSnapshotCurrent, assertDirectorDerivedReferenceSnapshotCurrent, directorDerivedReferenceReviewsCurrent } from './director-mcp-derived-references.mjs';
 import { assertDirectorMcpGenerationGuidance } from './director-mcp-guidance.mjs';
+import { directorMcpFilmRepairsSchema } from './director-mcp-film-repair.mjs';
 
 const identity = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
 const requestId = z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/);
@@ -26,6 +27,7 @@ export const directorMcpTodosSchema = z.strictObject({ ...mutation, items: z.arr
 })).min(1).max(256) }).refine(value => new Set(value.items.map(item => item.id)).size === value.items.length, 'Use distinct todo IDs.');
 export const directorMcpGenerateShotSchema = z.strictObject({ ...mutation, shotId: identity, candidateId: identity,
   purpose: text(1600), todoId: identity, expectedPolicyVersion: revision,
+  repairs: directorMcpFilmRepairsSchema.optional(),
   executionInput: z.strictObject({ prompt: text(24000), settings: directorMcpVideoSettingsSchema.optional() }),
 });
 export const directorMcpOperationCancelSchema = z.strictObject(mutation);
@@ -91,7 +93,7 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     unsettled: db.prepare("SELECT payload FROM director_external_operations WHERE status IN ('queued','running','canceling','unknown')"),
     terminal: db.prepare("SELECT payload FROM director_external_operations WHERE status IN ('succeeded','failed','canceled')"),
   };
-  let closing = false;
+  let closing = false, filmRepairGate = async () => {};
   const timers = new Map(), workers = new Map(), admissions = new Set(), settling = new Map();
   const trackAdmission = promise => { admissions.add(promise); promise.then(() => admissions.delete(promise), () => admissions.delete(promise)); return promise; };
   const assertAccepting = () => { assertOpen(); if (closing) throw failure(503, 'Director execution is stopping.', 'director_external_execution_stopping'); };
@@ -344,6 +346,7 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     assertAvailable(); const input = parseDirectorMcp(directorMcpGenerateShotSchema, body), original = JSON.stringify(body);
     const intent = digest({ kind: 'generate-shot', projectId: id, input: JSON.parse(original) }), reused = replay(input.requestId, intent); if (reused) return reused;
     const project = current(id, input.expectedRevision); checkTarget(project, input);
+    await filmRepairGate(project, input);
     const snapshot = copy(await driver.compile(copy(project), { shotId: input.shotId, executionInput: copy(input.executionInput) }));
     assertAvailable(); const concurrent = replay(input.requestId, intent); if (concurrent) return concurrent;
     const latest = current(id, input.expectedRevision); checkTarget(latest, input); checkSnapshot(latest, input, snapshot);
@@ -351,7 +354,8 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
       candidateId: input.candidateId, todoId: input.todoId, purpose: input.purpose, title: latest.name,
       snapshot, snapshotFingerprint: snapshot.snapshotFingerprint, status: 'queued', phase: 'accepted', statusVersion: 1,
       accounting: 'reserved', policyVersion: input.expectedPolicyVersion, dispatchPrepared: false, cancelRequested: false,
-      receipt: null, result: null, error: null, createdAt: now, updatedAt: now, finishedAt: null };
+      receipt: null, result: null, error: null, createdAt: now, updatedAt: now, finishedAt: null,
+      ...(input.repairs ? { repairs: copy(input.repairs) } : {}) };
     const result = commit(latest, input, 'generate-shot', intent, original, () => {
       statements.insertOperation.run(op.id, id, op.shotId, op.candidateId, op.status, op.statusVersion, JSON.stringify(op), now);
       statements.insertActive.run(id, op.shotId, op.id); statements.insertPolicy.run(id); statements.reserve.run(id);
@@ -405,8 +409,12 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
         if (dispatch && op.phase === 'accepted' && !op.cancelRequested) {
           op = update(id, next => { next.phase = 'dispatching'; });
           const received = await driver.start(copy(op), {
-            onPrepared: async () => { assertAvailable(); return update(id, next => {
+            onPrepared: async () => { assertAvailable();
+              const repairProject = external(op.projectId);
+              await filmRepairGate(repairProject, { shotId: op.shotId, repairs: op.repairs });
+              return update(id, next => {
               const currentProject = external(next.projectId);
+              if (currentProject.revision !== repairProject.revision) throw failure(409, 'The work changed while checking its retained defect repair plans.', 'director_external_snapshot_changed');
               if (!requirementsCurrent(currentProject, next.snapshot)) throw failure(409, 'The saved requirements changed before native dispatch. Preserve this exact operation and snapshot.', 'director_external_snapshot_changed');
               if (!guidanceCurrent(currentProject, next.snapshot)) throw failure(409, 'The applied guidance changed before native dispatch. Preserve this exact operation and snapshot.', 'director_external_snapshot_changed');
               assertDirectorMcpGenerationGuidance(next.snapshot.appliedGuidance, { recipe: next.snapshot.recipe });
@@ -482,6 +490,7 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
   }
   for (const row of statements.terminal.all()) settleNative(JSON.parse(row.payload));
   return { available, settingsSave, todosSave, generate: (id, body) => trackAdmission(generate(id, body)), operationGet, cancel,
+    setFilmRepairGate: gate => { filmRepairGate = gate; },
     summary, hasActive: id => statements.activeProject.all(id).length > 0,
     requestOperation: id => { const row = statements.request.get(id); return row?.operation_id ? operationReference(operation(row.operation_id)) : undefined; },
     activityJobs: () => statements.unsettled.all().map(row => { const op = JSON.parse(row.payload); return { id: op.id, projectId: op.projectId, shotId: op.shotId, status: op.status, phase: op.phase, title: op.title,

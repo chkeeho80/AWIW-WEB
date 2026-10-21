@@ -21,6 +21,7 @@ export default [{
 }, {
   files: [
     'backend/director-mcp-film-actions.mjs',
+    'backend/director-mcp-film-repair.mjs',
     'backend/director-mcp-change-history.mjs',
     'backend/director-mcp-derived-references.mjs',
     'backend/director-mcp-errors.mjs',

@@ -12,8 +12,16 @@ group(['director_mcp_request_mapping_invalid'],
   'The supplied Director request interpretation does not match exact retained text or requirement identities.', 'correct-request-mapping',
   'Read the retained original request, subsequent instruction sources and uncovered text. Prefer an exact quoted passage with a one-based occurrence when repeated; the server resolves its UTF-16 span. Legacy start/end spans remain supported. Preserve punctuation and unresolved conditions; do not mark them passed. Empty conditions alone do not require user confirmation.');
 group(['director_film_guidance_required'],
-  'Current Film review guidance or a required defect repair decision is missing.', 'read-director-guidance',
-  'Read the Film review and repair-choice guidance topics. Submit or inherit their current appliedGuidance receipts and record at least two relevant considered alternatives, the chosen action and reason for each failed or uncertain current profile item. Stop and request-evidence are valid choices; no generation is automatically authorized.');
+  'Current Film review guidance is missing.', 'read-director-guidance',
+  'Read the Film review guidance and submit or inherit its current appliedGuidance receipt. Save failed or uncertain observations without waiting for repair alternatives. Repair-choice guidance and compared decisions belong to later corrective execution, not observation storage.');
+
+group(['director_film_repair_plan_required'],
+  'A compared repair plan for the exact targeted defect is missing or inconsistent.', 'read-current-repair-observations',
+  'Read the retained judgment and current unresolvedObservationIds. Before corrective execution supply repairs with its exact judgmentId, repair-choice guidance receipt and at least two considered alternatives with a compatible chosen action for each negative item. Ordinary unrelated edits remain available; stop is not permission to execute.');
+
+group(['director_film_repair_unresolved'],
+  'An applicable Film defect still lacks a completed repair and current review.', 'read-current-repair-observations',
+  'Read current observations and unresolvedObservationIds. Preserve failures and previous deliveries. A changed basis or later pass alone cannot resolve the defect: record a compared corrective execution and its subsequent current review. Do not regenerate automatically or override STOP.');
 group(['director_external_guidance_required'],
   'Current planning guidance and exact selected recipe rules are required for this native Film generation.', 'read-director-guidance',
   'Read the planning and recipe-rules guidance for the same work. Save the current topic receipts and exact recipeRules in appliedGuidance before admitting a new candidate. Preserve old operation snapshots and recover their exact owner rather than changing request identities.');
@@ -157,6 +165,24 @@ export function directorMcpPublicError(value, { path, status } = {}) {
       if (uuid(sourceRequestId)) mapping.sourceRequestId = sourceRequestId;
       if (own(details, 'occurrenceBasis') === 'one-based-exact-including-overlaps') mapping.occurrenceBasis = 'one-based-exact-including-overlaps';
       if (Object.keys(mapping).length) result.requestMapping = mapping;
+    }
+    if (code === 'director_film_repair_plan_required') {
+      const rows = own(value, 'requiredRepairs');
+      if (Array.isArray(rows)) {
+        result.requiredRepairs = rows.slice(0, 16).flatMap(row => {
+          const judgmentId = own(row, 'judgmentId'), projectedTarget = target(own(row, 'target')), ids = own(row, 'defectIds');
+          if (!uuid(judgmentId) || !projectedTarget || !Array.isArray(ids)) return [];
+          return [{ judgmentId, target: projectedTarget, defectIds: ids.slice(0, 32).filter(id => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,239}$/.test(id)) }];
+        });
+        if (result.requiredRepairs.length !== rows.length) result.detailsTruncated = true;
+      }
+    }
+    if (code === 'director_film_repair_unresolved') {
+      const ids = own(value, 'unresolvedObservationIds');
+      if (Array.isArray(ids)) {
+        result.unresolvedObservationIds = ids.slice(0, 64).filter(uuid);
+        if (result.unresolvedObservationIds.length !== ids.length) result.detailsTruncated = true;
+      }
     }
     for (const [key, maximum, project] of [['missingItems', 32, item => typeof item === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,239}$/.test(item) ? item : null],
       ['missingTargets', 16, target]]) {

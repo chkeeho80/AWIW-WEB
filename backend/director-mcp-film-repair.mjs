@@ -1,0 +1,198 @@
+import * as z from 'zod/v4';
+import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
+import { directorFilmEdit, directorFilmBasis, directorFilmReviewCurrent, directorFilmRenderFingerprint } from './director-mcp-film-policy.mjs';
+import { directorMcpAppliedGuidanceSchema, directorMcpRepairDecisionSchema, assertDirectorMcpAppliedGuidance } from './director-mcp-guidance.mjs';
+
+const uuid = z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/);
+export const directorMcpFilmRepairsSchema = z.array(z.strictObject({ judgmentId: uuid,
+  appliedGuidance: directorMcpAppliedGuidanceSchema, decisions: z.array(directorMcpRepairDecisionSchema).min(1).max(80),
+})).min(1).max(64).refine(value => new Set(value.map(item => item.judgmentId)).size === value.length);
+const copy = value => structuredClone(value), negative = review => review.items.filter(item => ['fail', 'uncertain'].includes(item.result));
+const fail = (message, extra = {}) => Object.assign(Error(message), { statusCode: 409, code: 'director_film_repair_plan_required', ...extra });
+const same = (a, b) => digest(a) === digest(b);
+const repairKinds = new Set(['film-edit', 'film-render', 'film-review', 'generate-shot']);
+
+/** Fail observations are immutable facts. Repair plans are separately journaled execution inputs. */
+export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, readGuidanceRecipe }) {
+  const reviews = id => db.prepare('SELECT payload FROM director_external_reviews WHERE project_id=? ORDER BY rowid DESC').all(id).map(row => JSON.parse(row.payload));
+  const revision = requestId => db.prepare('SELECT applied_revision FROM director_authoring_requests WHERE request_id=?').get(requestId)?.applied_revision;
+  function context(value, resolved) {
+    const edit = directorFilmEdit(value), target = resolved.target;
+    const applicable = target.kind === 'placement' || ['render', 'boundary'].includes(target.kind)
+      && edit.currentRenderOperationId === (target.operationId || target.renderOperationId)
+      && resolved.render.snapshot.renderPlanFingerprint === directorFilmRenderFingerprint(value);
+    return { currentTargetAtObservation: applicable, editVersion: edit.editVersion, renderPlanFingerprint: directorFilmRenderFingerprint(value) };
+  }
+  function impact(value, resolved, items) {
+    const edit = directorFilmEdit(value), target = resolved.target, scope = context(value, resolved);
+    if (!scope.currentTargetAtObservation || !items.some(item => ['fail', 'uncertain'].includes(item.result))) return undefined;
+    const placementIds = target.kind === 'placement' ? [target.placementId] : target.kind === 'boundary'
+      ? [target.leftPlacementId, target.rightPlacementId] : edit.placements.map(item => item.id);
+    return { affectsCurrentCompletion: true, ...scope,
+      placementIds, shotIds: edit.placements.filter(item => placementIds.includes(item.id)).map(item => item.shotId),
+      defectIds: items.filter(item => ['fail', 'uncertain'].includes(item.result)).map(item => item.id) };
+  }
+  function journalPlans(id, judgmentId) {
+    return db.prepare('SELECT request_id,kind,applied_revision,input_json,operation_id FROM director_authoring_requests WHERE project_id=? ORDER BY applied_revision DESC').all(id)
+      .filter(row => repairKinds.has(row.kind)).flatMap(row => {
+        const input = JSON.parse(row.input_json);
+        return (input.repairs || []).filter(item => item.judgmentId === judgmentId).map(plan => ({ requestId: row.request_id, kind: row.kind,
+          revision: row.applied_revision, operationId: row.operation_id, input, plan }));
+      });
+  }
+  function ownedRecord(table, projectId, id) {
+    if (!id) return null;
+    const row = db.prepare(`SELECT payload FROM ${table} WHERE project_id=? AND id=?`).get(projectId, id);
+    return row ? JSON.parse(row.payload) : null;
+  }
+  const clipMatches = (clip, placement) => clip && clip.placementId === placement.id && clip.candidateOperationId === placement.operationId
+    && clip.shotId === placement.shotId && clip.sourceRevision === placement.sourceRevision
+    && clip.sourceIn === placement.sourceIn && clip.sourceOut === placement.sourceOut;
+  function reassessmentCovers(value, observation, target) {
+    const previous = observation.target;
+    if (target.kind === 'placement') {
+      if (previous.kind === 'placement') return previous.placementId === target.placementId;
+      return previous.kind === 'candidate' && directorFilmEdit(value).placements.some(item => item.id === target.placementId && item.operationId === previous.operationId);
+    }
+    if (target.kind === 'candidate') return previous.kind === 'candidate' && target.operationId === previous.operationId;
+    if (target.kind === 'boundary') return previous.kind === 'boundary' && previous.leftPlacementId === target.leftPlacementId
+      && previous.rightPlacementId === target.rightPlacementId;
+    if (target.kind !== 'render') return false;
+    const render = ownedRecord('director_external_film_operations', value.id, target.operationId), clips = render?.snapshot?.clips || [];
+    if (previous.kind === 'candidate') return clips.some(item => item.candidateOperationId === previous.operationId);
+    const placementIds = observation.completionImpact?.placementIds;
+    if (!placementIds?.length || !placementIds.every(id => clips.some(clip => clip.placementId === id))) return false;
+    if (previous.kind === 'boundary') {
+      const left = clips.findIndex(clip => clip.placementId === previous.leftPlacementId);
+      return left >= 0 && clips[left + 1]?.placementId === previous.rightPlacementId;
+    }
+    return true;
+  }
+  function effectApplied(value, plan, review, observation) {
+    const render = ownedRecord('director_external_film_operations', value.id, review.target.operationId);
+    if (render?.status !== 'succeeded' || render.result?.saveStatus !== 'saved'
+      || render.snapshot.renderPlanFingerprint !== review.completionContext?.renderPlanFingerprint) return false;
+    if (plan.kind === 'generate-shot') {
+      const generated = ownedRecord('director_external_operations', value.id, plan.operationId);
+      return generated?.status === 'succeeded' && render.snapshot.clips.some(clip => clip.candidateOperationId === generated.id);
+    }
+    if (plan.kind === 'film-render') return plan.operationId === render.id;
+    if (plan.kind === 'film-review') {
+      const row = db.prepare("SELECT payload FROM director_external_reviews WHERE project_id=? AND json_extract(payload,'$.requestId')=?").get(value.id, plan.requestId);
+      const reassessment = row && JSON.parse(row.payload);
+      return Boolean(reassessment?.completionContext?.currentTargetAtObservation && directorFilmReviewCurrent(reassessment, reassessment.basisFingerprint)
+        && reassessmentCovers(value, observation, reassessment.target));
+    }
+    const impact = ownedRecord('director_external_film_impacts', value.id, plan.requestId);
+    if (!impact?.changed) return false;
+    const scope = observation.target.kind === 'render' ? null : observation.completionImpact?.placementIds || [];
+    const effects = db.prepare('SELECT payload FROM director_external_film_impact_items WHERE project_id=? AND impact_id=?').all(value.id, plan.requestId)
+      .map(row => JSON.parse(row.payload)).filter(item => item.kind === 'placement' && (!scope || scope.includes(item.id))
+        && item.reasons.some(reason => reason !== 'nominal-timeline-start-changed'));
+    return effects.length > 0 && effects.every(effect => effect.after ? render.snapshot.clips.some(clip => clipMatches(clip, effect.after))
+      : !render.snapshot.clips.some(clip => clip.placementId === effect.id));
+  }
+  function status(value, wholeReview) {
+    const retained = reviews(value.id), wholePasses = retained.filter(item => item.target.kind === 'render' && item.completionContext?.currentTargetAtObservation
+      && directorFilmReviewCurrent(item, item.basisFingerprint));
+    if (wholeReview && directorFilmReviewCurrent(wholeReview, wholeReview.basisFingerprint)) wholePasses.push(wholeReview);
+    const observations = retained.filter(item => item.completionImpact?.affectsCurrentCompletion).map(item => {
+      const observedRevision = revision(item.requestId), plans = journalPlans(value.id, item.id).filter(row => row.revision > observedRevision);
+      const resolution = [...plans].sort((a, b) => a.revision - b.revision).flatMap(plan => wholePasses.filter(review => revision(review.requestId) >= plan.revision
+        && effectApplied(value, plan, review, item)).map(review => ({ plan, review })))[0];
+      const resolved = Boolean(resolution), plan = resolution?.plan || plans[0];
+      return { judgmentId: item.id, target: copy(item.target), defectIds: copy(item.completionImpact.defectIds),
+        state: resolved ? 'resolved-in-retained-repair-and-review-history' : plan ? 'awaiting-verified-repair-effect-and-current-review' : 'repair-plan-required',
+        resolutionScope: 'retained-repair-and-whole-review-history-not-current-file-validity',
+        resolved, ...(resolution ? { resolutionJudgmentId: resolution.review.id } : {}), ...(plan ? { repairRequestId: plan.requestId } : {}) };
+    });
+    return { observations, unresolvedObservationIds: observations.filter(item => !item.resolved).map(item => item.judgmentId) };
+  }
+  function summary(value, wholeReview) {
+    const result = status(value, wholeReview), maximum = 12;
+    return { observationCount: result.observations.length, unresolvedObservationCount: result.unresolvedObservationIds.length,
+      observations: result.observations.slice(0, maximum).map(item => ({ ...item, defectIds: item.defectIds.slice(0, 8), defectCount: item.defectIds.length,
+        readReference: { projectId: value.id, kind: 'review', recordId: item.judgmentId, offset: 0, limit: 10 } })),
+      observationsTruncated: result.observations.length > maximum, unresolvedObservationIds: result.unresolvedObservationIds.slice(0, maximum),
+      unresolvedObservationIdsTruncated: result.unresolvedObservationIds.length > maximum,
+      observationHistoryReadReference: { projectId: value.id, kind: 'reviews', offset: 0, limit: 10 } };
+  }
+  function affects(review, value, action) {
+    const target = review.target, edit = directorFilmEdit(value), changed = action.changedPlacementIds || [];
+    if (action.kind === 'generation') {
+      if (target.kind === 'candidate') return generation(value.id, target.operationId).shotId === action.shotId;
+      return review.completionImpact?.shotIds?.includes(action.shotId) && target.kind !== 'render';
+    }
+    if (action.kind === 'edit') {
+      if (target.kind === 'candidate') return (action.introducedOperations || []).includes(target.operationId);
+      if (target.kind === 'placement') return changed.includes(target.placementId);
+      if (target.kind === 'boundary') return changed.includes(target.leftPlacementId) || changed.includes(target.rightPlacementId)
+        || (action.removedBoundaries || []).includes(target.leftPlacementId + ':' + target.rightPlacementId);
+      return false; // Semantic whole-Film repair intent cannot be inferred from an unrelated edit.
+    }
+    return action.kind === 'render' && target.kind === 'render' && edit.currentRenderOperationId === target.operationId;
+  }
+  async function applicable(value, action) {
+    const found = reviews(value.id), seen = new Set(), current = []; let wholeReview;
+    for (const review of found) {
+      const key = digest(review.target); if (seen.has(key)) continue;
+      try {
+        const resolved = await resolveTarget(value, review.target);
+        if (directorFilmBasis(value, resolved) !== review.basisFingerprint) continue;
+        seen.add(key); if (negative(review).length) current.push(review);
+        if (review.target.kind === 'render' && directorFilmEdit(value).currentRenderOperationId === review.target.operationId) wholeReview = review;
+      } catch { /* An obsolete source/target is not a current negative judgment. */ }
+    }
+    const unresolved = new Set(status(value, wholeReview).unresolvedObservationIds);
+    const retained = found.filter(item => unresolved.has(item.id));
+    const relevant = [...new Map([...current, ...retained].map(item => [item.id, item])).values()];
+    return { all: relevant, required: relevant.filter(item => affects(item, value, action)) };
+  }
+  async function validate(value, input, action) {
+    const known = await applicable(value, action), supplied = input.repairs || [];
+    const missing = known.required.filter(item => !supplied.some(plan => plan.judgmentId === item.id));
+    if (missing.length) throw fail('Record a compared repair plan for each exact known defect targeted by this execution. Ordinary unrelated edits remain available.',
+      { requiredRepairs: missing.map(item => ({ judgmentId: item.id, target: item.target, defectIds: negative(item).map(row => row.id) })) });
+    const recipe = supplied.some(item => item.appliedGuidance.recipeRules) ? await readGuidanceRecipe(value) : undefined;
+    const allowed = action.kind === 'generation' ? ['change-seed', 'change-reference', 'change-model', 'permitted-plan-change', 'another-candidate']
+      : action.kind === 'review' ? ['reuse', 'request-evidence'] : action.kind === 'render' ? ['reuse'] : ['reuse', 'trim', 'another-candidate', 'permitted-plan-change'];
+    for (const plan of supplied) {
+      const observation = known.all.find(item => item.id === plan.judgmentId);
+      if (!observation || !negative(observation).length) throw fail('Link repair plans to exact current or retained applicable failed/uncertain observations.');
+      if (action.kind === 'review' && !reassessmentCovers(value, observation, input.target))
+        throw fail('A corrective reassessment must cover the linked placement, actual boundary, candidate or whole-result scope. An unrelated positive target cannot resolve this defect.');
+      const defects = negative(observation).map(item => item.id);
+      if (new Set(plan.decisions.map(item => item.defectId)).size !== defects.length || plan.decisions.length !== defects.length
+        || defects.some(id => !plan.decisions.some(item => item.defectId === id))
+        || plan.decisions.some(item => item.options.length < 2 || !allowed.includes(item.chosenAction)))
+        throw fail('Compare at least two distinct alternatives for every linked defect and choose an action consistent with this execution; stop is not permission to execute.');
+      if (action.kind === 'edit') {
+        const scope = observation.target.kind === 'render' ? null : observation.completionImpact?.placementIds;
+        const has = ids => ids.some(id => !scope || scope.includes(id));
+        const observedRange = observation.profile.items[0]?.range;
+        const trimsCandidate = observation.target.kind === 'candidate' && action.afterPlacements.some(item => item.operationId === observation.target.operationId
+          && observedRange && (item.sourceIn !== observedRange.start || item.sourceOut !== observedRange.end));
+        if (!has(action.changedPlacementIds) && !action.removedBoundaries.length
+          || plan.decisions.some(item => item.chosenAction === 'trim' && !has(action.rangeChangedPlacementIds) && !trimsCandidate
+            || item.chosenAction === 'another-candidate' && !has(action.candidateChangedPlacementIds)))
+          throw fail('The selected edit repair must perform its declared range or candidate change on the observed scope. A no-op is not a physical repair; use an explicit reassessment for reuse.');
+      }
+      try { assertDirectorMcpAppliedGuidance(plan.appliedGuidance, { recipe, requiredTopics: ['repair-choice'] }); }
+      catch { throw fail('Apply the current repair-choice guidance before the corrective execution.'); }
+    }
+    return copy(supplied);
+  }
+  function editEffects(before, after) {
+    const old = directorFilmEdit(before).placements, next = after;
+    const changedPlacementIds = [...new Set([...old, ...next].map(item => item.id))].filter(id => !same(old.find(item => item.id === id) || null, next.find(item => item.id === id) || null));
+    const pairs = rows => rows.slice(0, -1).map((row, index) => row.id + ':' + rows[index + 1].id);
+    const nextPairs = pairs(next);
+    return { kind: 'edit', afterPlacements: next, changedPlacementIds, removedBoundaries: pairs(old).filter(pair => !nextPairs.includes(pair)),
+      rangeChangedPlacementIds: next.filter(item => old.some(previous => previous.id === item.id && previous.operationId === item.operationId
+        && (previous.sourceIn !== item.sourceIn || previous.sourceOut !== item.sourceOut))).map(item => item.id),
+      candidateChangedPlacementIds: next.filter(item => !old.some(previous => previous.id === item.id && previous.operationId === item.operationId)).map(item => item.id),
+      introducedOperations: next.filter(item => !old.some(previous => previous.id === item.id && previous.operationId === item.operationId
+        && previous.sourceRevision === item.sourceRevision && previous.sourceIn === item.sourceIn && previous.sourceOut === item.sourceOut)).map(item => item.operationId) };
+  }
+  return { context, impact, status, summary, validate, editEffects };
+}

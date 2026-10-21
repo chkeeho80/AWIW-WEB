@@ -73,15 +73,16 @@ async function fixture(t, options = {}) {
   const input = extra => ({ requestId: randomUUID(), expectedRevision: stored(id).revision, ...extra });
   return { id, db, directory, initial, caps, calls, media, evidence, execution, changed, candidates, get owner() { return owner; }, get project() { return stored(id); }, input,
     async restart() { await owner.close(); owner = createDirectorMcpFilm(serviceOptions); },
-    async edit() { return owner.editSave(id, input({ reason: '두 컷을 사용한다.', placements: [...candidates.values()].map((op, index) => ({ id: 'p' + index, shotId: op.shotId, operationId: op.id,
-      sourceRevision: measure({ kind: 'job', environmentId: 'env_one', promptId: op.result.promptId, fileIndex: 0 }).revision, sourceIn: 0, sourceOut: 4 })) }), actor); },
-    async rendered() { const accepted = await owner.render(id, input({ options: { format: 'mp4' } }), actor); const opId = accepted.operation.id;
+    async edit(extra = {}) { return owner.editSave(id, input({ reason: '두 컷을 사용한다.', placements: [...candidates.values()].map((op, index) => ({ id: 'p' + index, shotId: op.shotId, operationId: op.id,
+      sourceRevision: measure({ kind: 'job', environmentId: 'env_one', promptId: op.result.promptId, fileIndex: 0 }).revision, sourceIn: 0, sourceOut: 4 })), ...extra }), actor); },
+    async rendered(extra = {}) { const accepted = await owner.render(id, input({ options: { format: 'mp4' }, ...extra }), actor); const opId = accepted.operation.id;
       for (let attempt = 0; attempt < 50; attempt++) { const op = owner.operationGet(id, opId).operation; if (!['queued', 'running'].includes(op.status)) return op; await delay(10); } throw Error('Mock render did not finish.'); },
     async evidenceFor(target, kind = 'temporal', readParts = true) { const accepted = await owner.evidencePrepare(id, input({ target, kind }), actor), evidenceId = accepted.evidence.id;
       if (readParts) for (let index = 0; index < accepted.evidence.partCount; index++) await owner.evidencePart(id, evidenceId, index, actor); return accepted; },
     async judge(target, result = 'pass', settings = {}) { const proof = await this.evidenceFor(target, settings.kind || 'temporal', settings.readParts !== false), profile = proof.evidence.profile;
       return owner.reviewSave(id, input({ target, basisFingerprint: proof.evidence.basisFingerprint, profileVersion: profile.id, evidenceIds: [proof.evidence.id],
         consumption: { method: settings.method || 'ordered-frames', parts: [{ evidenceId: proof.evidence.id, partIndices: [0, 1] }] },
+        ...(settings.repairs ? { repairs: settings.repairs } : {}),
         ...(['fail', 'uncertain'].includes(result) ? { repairDecisions: profile.items.map(item => ({ defectId: item.id, options: [{ action: 'request-evidence', assessment: 'Obtain better exact evidence before a repair.' }, { action: 'stop', assessment: 'Retain the defect if sufficient evidence cannot be obtained.' }], chosenAction: 'request-evidence', reason: 'Inspect additional evidence before spending any generation.' })) } : {}),
         items: profile.items.map(item => ({ id: item.id, result, observed: '실제 fixture 자료에 대한 선언이며 지각 실기가 아니다.' })) }), actor); },
   };
@@ -306,7 +307,7 @@ test('reference preservation verifies original same-work pinned image bytes and 
   assert.equal(f.db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(accepted.judgment.id).payload, retained);
 });
 
-test('new Film judgments require current review guidance and each failed or uncertain item needs linked compared repair alternatives', async t => {
+test('structured Film judgment keeps review guidance while an uncertain observation saves without any repair-choice or alternatives', async t => {
   const f = await fixture(t), value = f.project, guidance = clone(value.authoring.appliedGuidance);
   delete value.authoring.appliedGuidance;
   f.db.prepare('UPDATE director_projects SET payload=? WHERE id=?').run(JSON.stringify(value), f.id);
@@ -317,16 +318,170 @@ test('new Film judgments require current review guidance and each failed or unce
   await assert.rejects(f.owner.reviewSave(f.id, f.input(base), actor), error => error.code === 'director_film_guidance_required');
   const passing = await f.owner.reviewSave(f.id, f.input({ ...base, appliedGuidance: guidance }), actor);
   const items = base.items.map(item => ({ ...item, result: item.id === 'intended-action' ? 'uncertain' : item.result }));
-  const decision = { defectId: 'intended-action', options: [{ action: 'request-evidence', assessment: 'Get an additional measure to distinguish a measurement defect.' }, { action: 'stop', assessment: 'Keep the original when sufficient evidence is unavailable.' }], chosenAction: 'stop', reason: 'Retain the uncertain result and stop further work.' };
   const reviewOnly = { ...guidance, topics: guidance.topics.filter(item => item.topic === 'film-review') };
-  for (const extra of [{}, { appliedGuidance: reviewOnly, repairDecisions: [decision] },
-    { repairDecisions: [{ ...decision, defectId: 'non-profile-defect' }] }, { repairDecisions: [{ ...decision, options: [decision.options[1]] }] }])
-    await assert.rejects(f.owner.reviewSave(f.id, f.input({ ...base, items, appliedGuidance: guidance, ...extra }), actor), error => error.code === 'director_film_guidance_required');
-  const saved = await f.owner.reviewSave(f.id, f.input({ ...base, items, appliedGuidance: guidance, repairDecisions: [decision] }), actor);
+  const saved = await f.owner.reviewSave(f.id, f.input({ ...base, items, appliedGuidance: reviewOnly }), actor);
   const retained = JSON.parse(f.db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(saved.judgment.id).payload);
-  assert.deepEqual(retained.repairDecisions, [decision]); assert.equal(retained.items.find(item => item.id === 'intended-action').result, 'uncertain');
+  assert.equal(Object.hasOwn(retained, 'repairDecisions'), false); assert.equal(retained.items.find(item => item.id === 'intended-action').result, 'uncertain');
+  assert.equal(retained.appliedGuidance.topics.some(item => item.topic === 'repair-choice'), false);
   assert.ok(JSON.parse(f.db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(passing.judgment.id).payload).items.every(item => item.result === 'pass'));
   assert.equal(f.calls.filter(item => item === 'start').length, 0, 'A stop decision records the result without starting generation or render.');
+});
+
+async function completeFixture(f) {
+  await f.edit(); const op = await f.rendered();
+  for (const placement of directorFilmEdit(f.project).placements) await f.judge({ kind: 'placement', placementId: placement.id });
+  await f.judge({ kind: 'boundary', renderOperationId: op.id, leftPlacementId: 'p0', rightPlacementId: 'p1' });
+  await f.judge({ kind: 'render', operationId: op.id });
+  const result = await f.owner.deliver(f.id, f.input({ renderOperationId: op.id }), actor);
+  return { op, delivery: result.delivery };
+}
+async function observeWithoutRepair(f, target, result = 'uncertain') {
+  const proof = await f.evidenceFor(target, 'temporal', false), guidance = await createDirectorMcpGuidance().read({ topic: 'film-review' });
+  return f.owner.reviewSave(f.id, f.input({ target, basisFingerprint: proof.evidence.basisFingerprint, profileVersion: proof.evidence.profile.id,
+    appliedGuidance: guidance.appliedGuidance, evidenceIds: [], consumption: { method: 'ordered-frames', parts: [] },
+    items: proof.evidence.profile.items.map(item => ({ id: item.id, result, observed: 'A new defect or measurement uncertainty is retained before a repair can be chosen.' })) }), actor);
+}
+async function repairFor(f, judgmentId, chosenAction) {
+  const record = JSON.parse(f.db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(judgmentId).payload);
+  const guidance = await createDirectorMcpGuidance().read({ topic: 'repair-choice' });
+  return [{ judgmentId, appliedGuidance: guidance.appliedGuidance,
+    decisions: record.items.filter(item => ['fail', 'uncertain'].includes(item.result)).map(item => ({ defectId: item.id,
+      options: [{ action: chosenAction, assessment: 'This scoped action preserves the required source and addresses the exact observation.' },
+        { action: 'stop', assessment: 'Keep the uncertain result if the scoped correction cannot be justified.' }],
+      chosenAction, reason: 'Choose the scoped action from these alternatives based on this exact retained defect.' })) }];
+}
+
+test('new unplanned fail and uncertain observations invalidate each current used target without mutating the historical delivery', async t => {
+  for (const result of ['fail', 'uncertain']) for (const kind of ['placement', 'boundary', 'render']) await t.test(result + ':' + kind, async t => {
+    const f = await fixture(t), { op, delivery } = await completeFixture(f);
+    const original = f.db.prepare('SELECT payload FROM director_external_deliveries WHERE id=?').get(delivery.id).payload;
+    const target = kind === 'placement' ? { kind, placementId: 'p0' } : kind === 'boundary'
+      ? { kind, renderOperationId: op.id, leftPlacementId: 'p0', rightPlacementId: 'p1' } : { kind, operationId: op.id };
+    const observed = await observeWithoutRepair(f, target, result), retained = JSON.parse(f.db.prepare('SELECT payload FROM director_external_reviews WHERE id=?').get(observed.judgment.id).payload);
+    assert.equal(retained.completionImpact.affectsCurrentCompletion, true); assert.equal(retained.repairDecisions, undefined);
+    assert.equal(f.owner.state(f.id).completed, false); assert.equal((await f.owner.currentState(f.id)).completed, false);
+    assert.deepEqual(f.owner.state(f.id).unresolvedObservationIds, [observed.judgment.id]);
+    await f.restart(); assert.equal(f.owner.state(f.id).recordedCompleted, true); assert.equal(f.owner.state(f.id).completed, false);
+    assert.equal(f.db.prepare('SELECT payload FROM director_external_deliveries WHERE id=?').get(delivery.id).payload, original);
+  });
+});
+
+test('an unused candidate failure does not invalidate the current completed edit or create a completion blocker', async t => {
+  const f = await fixture(t), { op } = await completeFixture(f), unused = clone([...f.candidates.values()][0]);
+  unused.id = randomUUID(); unused.candidateId = 'unused'; unused.result.promptId = 'unused_prompt'; f.candidates.set(unused.id, unused);
+  const observed = await observeWithoutRepair(f, { kind: 'candidate', operationId: unused.id }, 'fail');
+  assert.ok(observed.judgment.id); assert.equal(f.owner.state(f.id).completed, true); assert.deepEqual(f.owner.state(f.id).unresolvedObservationIds, []);
+  assert.equal((await f.owner.currentState(f.id)).completed, true); assert.equal(directorFilmEdit(f.project).currentRenderOperationId, op.id);
+});
+
+test('unrelated editing is allowed while a new basis or new pass cannot launder an unresolved applicable failure', async t => {
+  const f = await fixture(t), { op } = await completeFixture(f), observed = await observeWithoutRepair(f, { kind: 'placement', placementId: 'p0' });
+  await f.judge({ kind: 'placement', placementId: 'p0' });
+  await assert.rejects(f.owner.deliver(f.id, f.input({ renderOperationId: op.id }), actor), error => error.code === 'director_film_repair_unresolved');
+  const placements = directorFilmEdit(f.project).placements.map(({ source, ...item }) => ({ ...item, ...(item.id === 'p1' ? { sourceOut: 3 } : {}) }));
+  await f.owner.editSave(f.id, f.input({ reason: 'Edit only the unrelated second shot.', placements }), actor);
+  assert.ok(f.owner.state(f.id).unresolvedObservationIds.includes(observed.judgment.id));
+  const next = await f.rendered();
+  for (const placement of directorFilmEdit(f.project).placements) await f.judge({ kind: 'placement', placementId: placement.id });
+  await f.judge({ kind: 'boundary', renderOperationId: next.id, leftPlacementId: 'p0', rightPlacementId: 'p1' });
+  await f.judge({ kind: 'render', operationId: next.id });
+  await assert.rejects(f.owner.deliver(f.id, f.input({ renderOperationId: next.id }), actor), error => error.code === 'director_film_repair_unresolved');
+  const repairs = await repairFor(f, observed.judgment.id, 'reuse');
+  const request = f.input({ target: { kind: 'render', operationId: next.id } });
+  await f.judge(request.target, 'pass', { repairs });
+  const delivered = await f.owner.deliver(f.id, f.input({ renderOperationId: next.id }), actor);
+  assert.equal(delivered.delivery.completed, true); assert.deepEqual(f.owner.state(f.id).unresolvedObservationIds, []);
+  await f.restart(); assert.equal(f.owner.state(f.id).completed, true);
+  const newObservation = await observeWithoutRepair(f, { kind: 'render', operationId: next.id });
+  assert.deepEqual(f.owner.state(f.id).unresolvedObservationIds, [newObservation.judgment.id], 'A later new failure does not rewrite the closed historical repair into a second unresolved defect.');
+  const historical = f.owner.state(f.id).observations.find(item => item.judgmentId === observed.judgment.id);
+  assert.equal(historical.resolved, true); assert.match(historical.resolutionScope, /not-current-file-validity/);
+});
+
+test('changing a known failed placement requires its exact compared repair plan before any edit is committed', async t => {
+  const f = await fixture(t); await completeFixture(f); const observed = await observeWithoutRepair(f, { kind: 'placement', placementId: 'p0' }, 'fail');
+  const before = f.project, placements = directorFilmEdit(before).placements.map(({ source, ...item }) => ({ ...item, ...(item.id === 'p0' ? { sourceIn: .25 } : {}) }));
+  const body = f.input({ reason: 'Trim the known failed first use.', placements });
+  await assert.rejects(f.owner.editSave(f.id, body, actor), error => error.code === 'director_film_repair_plan_required' && error.requiredRepairs[0].judgmentId === observed.judgment.id);
+  assert.deepEqual(f.project, before);
+  const repairs = await repairFor(f, observed.judgment.id, 'trim');
+  const unchanged = directorFilmEdit(before).placements.map(({ source, ...item }) => item);
+  await assert.rejects(f.owner.editSave(f.id, f.input({ reason: 'Claim a trim without changing the range.', placements: unchanged, repairs }), actor), error => error.code === 'director_film_repair_plan_required');
+  await assert.rejects(f.owner.editSave(f.id, { ...body, repairs: [{ ...repairs[0], decisions: repairs[0].decisions.map(item => ({ ...item, options: item.options.slice(0, 1) })) }] }, actor), error => error.code === 'director_film_repair_plan_required');
+  const exact = { ...body, repairs }, result = await f.owner.editSave(f.id, exact, actor), revision = f.project.revision;
+  assert.equal(result.reused, false); assert.ok(f.owner.state(f.id).unresolvedObservationIds.includes(observed.judgment.id), 'A repair plan alone is not a passing review.');
+  await f.restart(); const replay = await f.owner.editSave(f.id, exact, actor); assert.equal(replay.reused, true); assert.equal(f.project.revision, revision);
+});
+
+test('a real compared trim resolves only after the changed use is present in a saved and reviewed render', async t => {
+  const f = await fixture(t); await completeFixture(f);
+  const observed = await observeWithoutRepair(f, { kind: 'placement', placementId: 'p0' }, 'fail');
+  const repairs = await repairFor(f, observed.judgment.id, 'trim');
+  const placements = directorFilmEdit(f.project).placements.map(({ source, ...item }) => ({ ...item, ...(item.id === 'p0' ? { sourceIn: .5 } : {}) }));
+  await f.owner.editSave(f.id, f.input({ reason: 'Remove the defective source opening.', placements, repairs }), actor);
+  assert.ok(f.owner.state(f.id).unresolvedObservationIds.includes(observed.judgment.id));
+  const next = await f.rendered();
+  for (const placement of directorFilmEdit(f.project).placements) await f.judge({ kind: 'placement', placementId: placement.id });
+  await f.judge({ kind: 'boundary', renderOperationId: next.id, leftPlacementId: 'p0', rightPlacementId: 'p1' });
+  await f.judge({ kind: 'render', operationId: next.id });
+  assert.deepEqual(f.owner.state(f.id).unresolvedObservationIds, []);
+  const delivered = await f.owner.deliver(f.id, f.input({ renderOperationId: next.id }), actor); assert.equal(delivered.delivery.completed, true);
+});
+
+test('a positive reassessment of an unrelated placement cannot stand in for the linked defect target', async t => {
+  const f = await fixture(t), { op } = await completeFixture(f);
+  const observed = await observeWithoutRepair(f, { kind: 'placement', placementId: 'p0' }, 'uncertain');
+  const repairs = await repairFor(f, observed.judgment.id, 'reuse');
+  await assert.rejects(f.judge({ kind: 'placement', placementId: 'p1' }, 'pass', { repairs }), error => error.code === 'director_film_repair_plan_required');
+  await f.judge({ kind: 'placement', placementId: 'p0' }); await f.judge({ kind: 'render', operationId: op.id });
+  assert.ok(f.owner.state(f.id).unresolvedObservationIds.includes(observed.judgment.id));
+  await assert.rejects(f.owner.deliver(f.id, f.input({ renderOperationId: op.id }), actor), error => error.code === 'director_film_repair_unresolved');
+  await f.judge({ kind: 'placement', placementId: 'p0' }, 'pass', { repairs }); await f.judge({ kind: 'render', operationId: op.id });
+  const delivered = await f.owner.deliver(f.id, f.input({ renderOperationId: op.id }), actor); assert.equal(delivered.delivery.completed, true);
+});
+
+test('a rerender cannot claim a trim or candidate replacement that its render-only input never performs', async t => {
+  const f = await fixture(t), { op } = await completeFixture(f);
+  const observed = await observeWithoutRepair(f, { kind: 'render', operationId: op.id }, 'fail'), before = f.project;
+  for (const action of ['trim', 'another-candidate', 'permitted-plan-change']) {
+    const repairs = await repairFor(f, observed.judgment.id, action);
+    await assert.rejects(f.owner.render(f.id, f.input({ options: { format: 'mp4' }, repairs }), actor), error => error.code === 'director_film_repair_plan_required');
+  }
+  assert.deepEqual(f.project, before); assert.equal(f.calls.filter(item => item === 'start').length, 1);
+});
+
+test('native repair admission resolves only when the succeeded repaired candidate is actually used in the reviewed render', async t => {
+  for (const status of ['unknown', 'failed', 'succeeded', 'succeeded-used']) await t.test(status, async t => {
+    const f = await fixture(t), { op } = await completeFixture(f);
+    const observed = await observeWithoutRepair(f, { kind: 'placement', placementId: 'p0' }, 'fail');
+    const repairs = await repairFor(f, observed.judgment.id, 'change-seed'), requestId = randomUUID(), operationId = randomUUID();
+    const revision = f.project.revision + 1, native = { ...clone([...f.candidates.values()][0]), id: operationId, projectId: f.id, shotId: 'one', candidateId: 'unapplied-repair', status: status === 'succeeded-used' ? 'succeeded' : status };
+    native.result.promptId = 'exact_repaired_native';
+    f.db.prepare('INSERT INTO director_external_operations(id,project_id,candidate_id,payload) VALUES(?,?,?,?)').run(operationId, f.id, native.candidateId, JSON.stringify(native));
+    f.db.prepare('INSERT INTO director_authoring_requests(request_id,project_id,kind,intent_digest,applied_revision,created_at,input_json,operation_id) VALUES(?,?,?,?,?,?,?,?)')
+      .run(requestId, f.id, 'generate-shot', digest({ requestId }), revision, new Date().toISOString(), JSON.stringify({ repairs }), operationId);
+    f.db.prepare("UPDATE director_projects SET payload=json_set(payload,'$.revision',?) WHERE id=?").run(revision, f.id);
+    if (status === 'succeeded-used') {
+      f.candidates.set(native.id, native);
+      const newSource = { kind: 'job', environmentId: 'env_one', promptId: native.result.promptId, fileIndex: 0 };
+      const placements = directorFilmEdit(f.project).placements.map(({ source, ...item }) => item.id === 'p0'
+        ? { ...item, operationId: native.id, sourceRevision: digest(newSource) } : item);
+      const editRepairs = await repairFor(f, observed.judgment.id, 'another-candidate');
+      await f.owner.editSave(f.id, f.input({ reason: 'Actually select the succeeded repaired source.', placements, repairs: editRepairs }), actor);
+      const next = await f.rendered();
+      for (const placement of directorFilmEdit(f.project).placements) await f.judge({ kind: 'placement', placementId: placement.id });
+      await f.judge({ kind: 'boundary', renderOperationId: next.id, leftPlacementId: 'p0', rightPlacementId: 'p1' });
+      await f.judge({ kind: 'render', operationId: next.id });
+      const state = f.owner.state(f.id); assert.deepEqual(state.unresolvedObservationIds, []);
+      assert.equal(state.observations.find(item => item.judgmentId === observed.judgment.id).repairRequestId, requestId, 'The actual generation effect is verified, not only its later edit plan.');
+      const delivered = await f.owner.deliver(f.id, f.input({ renderOperationId: next.id }), actor); assert.equal(delivered.delivery.completed, true);
+      await f.restart(); assert.equal(f.owner.state(f.id).completed, true); return;
+    }
+    await f.judge({ kind: 'placement', placementId: 'p0' }); await f.judge({ kind: 'render', operationId: op.id });
+    assert.ok(f.owner.state(f.id).unresolvedObservationIds.includes(observed.judgment.id));
+    await assert.rejects(f.owner.deliver(f.id, f.input({ renderOperationId: op.id }), actor), error => error.code === 'director_film_repair_unresolved');
+    await f.restart(); assert.ok(f.owner.state(f.id).unresolvedObservationIds.includes(observed.judgment.id));
+  });
 });
 
 test('accepted legacy profile review requests replay unchanged while new legacy-profile judgments cannot pass', async t => {

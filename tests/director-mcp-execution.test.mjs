@@ -19,6 +19,20 @@ const deferred = () => { let resolve; const promise = new Promise(yes => { resol
 const generationTopics = (await Promise.all(['planning', 'recipe-rules'].map(topic => createDirectorMcpGuidance().read({ topic })))).map(value => value.appliedGuidance.topics[0]);
 const executionRecipe = value => ({ id: value.recipeId, version: 1 });
 const generationGuidance = selected => ({ guidanceVersion: 'director-film-guidance-v1', topics: structuredClone(generationTopics), recipeRules: directorMcpRecipeRules(selected) });
+
+function repairFilmAdapter() {
+  const unreachable = () => { throw Error('This generation repair test must not render or derive any media.'); };
+  return { media: {
+    async probeSource(environmentId, { source, sourceRevision }) {
+      const revision = digest(source); assert.equal(sourceRevision, revision);
+      return { source, sourceRevision: revision, revision, width: 64, height: 64, fps: 24, duration: 5, hasAudio: false };
+    }, compileRender: unreachable, startRender: unreachable, inspectRender: unreachable, cancelRender: unreachable,
+    saveRender: unreachable, readRendered: unreachable,
+  }, evidence: {
+    capabilities: () => ({ pixels: 'verified', temporal: 'verified', audio: 'unverified', audiovisual: 'unverified' }),
+    prepare: unreachable, read: unreachable,
+  } };
+}
 const story = () => ({ title: '빛', synopsis: '빛이 방에 들어온다.', bible: '빈 방.', script: '창문으로 빛이 들어온다.', endingPrompt: 'A room is filled with warm light.',
   characters: [], locations: [{ id: 'room', name: '방', description: '빈 방.' }],
   beats: [{ id: 'light', title: '빛', description: '빛이 들어온다.', cause: '아침.', result: '방이 밝다.', weight: 1, characterIds: [], locationId: 'room' }] });
@@ -50,6 +64,40 @@ function guidanceSnapshot(project, input) {
   return { ...content, snapshotFingerprint: digest(content) };
 }
 
+test('known failed shot repair is checked before compile and reservation while an unrelated shot remains available', async t => {
+  const f = await fixture(t, { externalFilm: repairFilmAdapter() }), id = await f.setup();
+  const film = f.service.mcpFilm, source = { kind: 'asset', assetId: 'repair_source' }, sourceRevision = digest(source);
+  const input = extra => ({ requestId: randomUUID(), expectedRevision: f.authoring.get(id).project.revision, ...extra });
+  const adopted = await film.adopt(id, input({ assetId: source.assetId, sourceRevision, shotId: 'one', candidateId: 'old', purpose: 'Keep the old known source.' }));
+  await film.editSave(id, input({ reason: 'Use the existing first shot.', placements: [{ id: 'first', shotId: 'one', operationId: adopted.candidateOperationId,
+    sourceRevision, sourceIn: 0, sourceOut: 5 }] }));
+  const project = f.authoring.get(id).project, target = { kind: 'placement', placementId: 'first' };
+  const guidance = await createDirectorMcpGuidance().read({ topic: 'film-review' });
+  const fingerprint = directorFilmBasis(project, { target, source, sourceRevision, range: { start: 0, end: 5 }, shot: project.plan.shots[0] });
+  const observed = await film.reviewSave(id, input({ target, basisFingerprint: fingerprint, profileVersion: DIRECTOR_FILM_REVIEW_PROFILE,
+    appliedGuidance: guidance.appliedGuidance, evidenceIds: [], consumption: { method: 'ordered-frames', parts: [] },
+    items: ['visual-integrity', 'intended-action'].map(id => ({ id, result: 'uncertain', observed: 'Exact source has a newly reported uncertainty; no repair is chosen yet.' })) }));
+  const before = f.authoring.get(id).project, baselineCompiles = f.calls.filter(item => item.kind === 'compile').length;
+  await assert.rejects(f.owner.generate(id, f.input(id)), error => error.code === 'director_film_repair_plan_required' && error.requiredRepairs[0].judgmentId === observed.judgment.id);
+  assert.deepEqual(f.authoring.get(id).project, before); assert.equal(f.owner.summary(id).policy.reserved, 0);
+  assert.equal(f.calls.filter(item => item.kind === 'compile').length, baselineCompiles);
+  const unrelated = await f.owner.generate(id, f.input(id, { shotId: 'two', todoId: 'todo_two', purpose: '후보 2' }));
+  await f.wait(unrelated.operation.id, 'running'); f.succeed(unrelated.operation.id); await f.wait(unrelated.operation.id, 'succeeded');
+  const choice = await createDirectorMcpGuidance().read({ topic: 'repair-choice' });
+  const repairs = [{ judgmentId: observed.judgment.id, appliedGuidance: choice.appliedGuidance,
+    decisions: ['visual-integrity', 'intended-action'].map(defectId => ({ defectId,
+      options: [{ action: 'change-seed', assessment: 'A new take can address this exact visual/action uncertainty.' }, { action: 'stop', assessment: 'Preserve the source and retain the uncertainty.' }],
+      chosenAction: 'change-seed', reason: 'Compare a new take with stopping before one explicitly requested replacement.' })) }];
+  const body = f.input(id, { repairs }), accepted = await f.owner.generate(id, body);
+  await f.wait(accepted.operation.id, 'running');
+  assert.deepEqual(f.owner.operationGet(accepted.operation.id).operation.repairs, repairs);
+  f.succeed(accepted.operation.id); await f.wait(accepted.operation.id, 'succeeded');
+  await f.restart(); const replay = await f.owner.generate(id, body);
+  assert.equal(replay.reused, true); assert.equal(replay.operation.id, accepted.operation.id);
+  assert.equal(f.calls.filter(item => item.kind === 'start' && item.op.id === accepted.operation.id).length, 1);
+  assert.equal(f.service.mcpFilm.state(id).completed, false, 'Generation success cannot review or complete the Film.');
+});
+
 async function fixture(t, overrides = {}) {
   const parent = await ensureDevelopmentDirectory(undefined, 'runs', 'director-mcp-stage-b2-2026-10-21', 'owner-tests');
   const directory = await mkdtemp(join(parent, 'data-'));
@@ -71,7 +119,7 @@ async function fixture(t, overrides = {}) {
   const unavailable = kind => () => { assert.fail('Hidden local operation: ' + kind); };
   const options = { dataDir: directory, runtime: { generate: unavailable('writer'), status: unavailable('writer-status') },
     modelState: unavailable('models'), execution: { generate: unavailable('legacy-video'), snapshot: unavailable('legacy-snapshot') },
-    production: { start: unavailable('producer') }, externalExecution: driver, pollMs: 10,
+    production: { start: unavailable('producer') }, externalExecution: driver, externalFilm: overrides.externalFilm, pollMs: 10,
     onActivity: event => {
       events.push(structuredClone(event));
       for (const waiter of [...waiters]) if (event.kind === 'director-operation' && event.data.id === waiter.id && waiter.matches()) {

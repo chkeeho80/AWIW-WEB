@@ -47,7 +47,7 @@
 
 필수조건은 `evidence.modalities`에 `pixels`, `temporal`, `audio`, `audiovisual`, `execution-history` 중 필요한 근거 종류를 기록한다. 분류를 생략한 조건도 초안에 보존하지만 전체 검수에서는 미분류 상태로 pass를 거절한다. 실제 서버 근거가 필요한 실행 횟수·원본 보존·예산의 범위와 제한은 [Film 검수 계약](director-mcp-film.md#검수와-완료의-제한)을 따른다.
 
-적용한 지침은 `appliedGuidance`, 결함별 대안과 선택 이유는 `repairDecisions`로 계획에 기록할 수 있다. 초안 저장의 선택 사항과 새 실행·판정의 필수 조건은 구분한다. 새 native 후보에는 `planning`·`recipe-rules`와 정확한 레시피 영수증이, 새 판정에는 `film-review`가 필요하다. fail·uncertain 판정에는 `repair-choice`와 각 항목의 대안 비교도 필요하다. 현재 지침은 `director-film-guidance-v1`이며 주제별 본문 해시와 실제 카탈로그의 레시피 버전·규칙 해시를 사용한다. 레시피가 버전을 제공하지 않으면 `null`을 보존한다. 기록은 지침 소비나 창작 판단의 정확성을 인증하지 않는다. [주제별 조회와 수정 선택 계약](director-mcp-film.md#판단-지침과-수정-선택-기록)에서 필요한 주제와 영수증 필드를 확인한다.
+적용한 지침은 `appliedGuidance`, 결함별 대안과 선택 이유는 선택적 `repairDecisions`로 계획에 기록할 수 있다. 초안 저장의 선택 사항과 새 실행·판정의 필수 조건은 구분한다. 새 native 후보에는 `planning`·`recipe-rules`와 정확한 레시피 영수증이, 새 판정에는 `film-review`가 필요하다. fail·uncertain 관찰은 수정 대안 없이 저장하며, 이후 해당 결함을 고치는 실행의 `repairs`에 정확한 판정 ID·`repair-choice` 영수증·대안 비교를 연결한다. 관련 없는 일반 편집이 결함을 해결한 것으로 표시되지는 않는다. 현재 지침은 `director-film-guidance-v1`이며 주제별 본문 해시와 실제 카탈로그의 레시피 버전·규칙 해시를 사용한다. 레시피가 버전을 제공하지 않으면 `null`을 보존한다. 기록은 지침 소비나 창작 판단의 정확성을 인증하지 않는다. [주제별 조회와 수정 선택 계약](director-mcp-film.md#판단-지침과-수정-선택-기록)에서 필요한 주제와 영수증 필드를 확인한다.
 
 ## 참고 자료와 한계
 
