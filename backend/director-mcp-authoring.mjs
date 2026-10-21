@@ -121,6 +121,17 @@ export function directorMcpCapabilities() {
       camera: { optional: true, requiredFields: [...Object.keys(directorCameraChoices), 'focusEntityId'], choices: copy(directorCameraChoices),
         focus: 'Empty, a shot characterId, or its locationId; validated against the saved story.', frameCast: 'Optional distinct known story actor IDs in complete startIds/endIds arrays.',
         omittedDefault: { shotSize: 'medium', angle: 'eye-level', movement: 'static', focusEntityId: '' } },
+    },
+    referencePreparation: {
+      tool: 'awiw_app_video_source_prepare', automaticPreparation: false,
+      registeredImageInput: { environmentId: 'The same registered environment used for this Director work.', assetId: 'The selected registered image asset ID.' },
+      resultIdPayloadField: 'id', mcpResultIdLocation: 'structuredContent.data.id', useAs: 'references[].sourceId',
+      identityRule: 'Use the preparation response top-level id. Asset IDs, Gallery source IDs and cached Video source IDs are different identities; never substitute an asset or Gallery source ID for this prepared id. references[].id is a separate stable reference identity chosen within the Director work.',
+      environmentRule: 'Keep the exact same environmentId for preparation, reference verification and Director creation. No automatic environment transfer is performed.',
+      pinReceipt: 'Preparation returns id/name/width/height/url, not a revision receipt. Only a successful Director create returns authoring.referenceReceipts with the verified environment, source ID and source-byte revision.',
+      creationIdempotent: false,
+      uncertainOutcome: 'Do not blindly repeat an unknown preparation. If its returned source id is already known, verify it using the same preparation tool with the same environmentId and sourceId instead of assetId. If no id was received, report the unknown outcome; do not invent an id or claim that no cache was created.',
+      boundary: 'This is guidance for an existing explicit cache operation. It does not import chat attachments, infer source identities, generate media or start a local writer. The Director owner still verifies the selected cached bytes before accepting a reference.',
     } };
 }
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
