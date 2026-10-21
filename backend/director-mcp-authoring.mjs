@@ -65,17 +65,34 @@ export const directorMcpPlanSchema = z.strictObject({
   title: text(180).optional(), synopsis: text(2000).optional(), bible: text(6000).optional(), script: text(12000).optional(),
   endingPrompt: text(900).optional().describe('Optional retained plan text; empty or Korean text remains valid in the existing plan format. The bound story.endingPrompt separately requires an English visible outcome.'),
   shots: z.array(z.strictObject({ id: identity, scene: z.number().int().min(1).max(96).optional(), title: text(180).optional(), description: text(1400).optional(),
-    prompt: text(4000), duration: z.number().finite().min(4).max(15), connection: z.enum(['cut', 'continue']).optional(),
+    prompt: text(4000), duration: z.number().finite().positive().max(1440)
+      .describe('Positive editorial shot length in seconds, including reused media shorter than four seconds. Saving a plan does not promise native model generation; live recipe frame limits are checked separately on candidate admission.'), connection: z.enum(['cut', 'continue']).optional(),
     sourceId: text(200).optional(), lastSourceId: text(200).optional(), referenceIds: refIds.optional(),
     beatId: identity, characterIds: z.array(identity).max(16), locationId: text(200).optional(),
     startState: text(1200), action: text(1600), endState: text(1200), dialogue: z.array(dialogue).max(12),
-    sound: z.strictObject({ ambience: text(600).optional(), effects: text(600).optional(), music: text(600).optional() }),
+    sound: z.strictObject({ ambience: text(600).optional(), effects: text(600).optional(), music: text(600).optional() })
+      .describe('Every nonempty sound value declares an intended sound, including prose such as none or 없음(무성); no natural-language absence parser runs. For an intentionally silent shot use sound={} or empty string values, dialogue=[], and videoSettings.generateAudio=false. Actual source audio still requires its applicable review. Do not remove an existing sound or dialogue requirement.'),
     camera: directorMcpCameraSchema.optional(), continuity: domainObject.optional(),
   })).min(1).max(96),
 });
 export const directorMcpPlanSaveSchema = z.strictObject({ requestId, expectedRevision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   story: directorMcpStorySchema.optional(), plan: directorMcpPlanSchema.optional(),
 }).refine(value => value.story !== undefined || value.plan !== undefined, 'Supply an authored story, a plan, or both.');
+export const directorMcpRequirementsSaveSchema = z.strictObject({ requestId,
+  expectedRevision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  userInstruction: text(12000).min(1).refine(value => value.trim().length > 0, 'Keep the exact nonempty subsequent user instruction.'),
+  reason: text(4000).min(1).refine(value => value.trim().length > 0, 'Explain this explicit full replacement.'),
+  requirements: z.array(requirement).max(64),
+}).refine(value => new Set(value.requirements.map(row => row.id)).size === value.requirements.length
+  && value.requirements.every(row => new Set(row.sourceIds || []).size === (row.sourceIds || []).length),
+  'Keep distinct requirement identities and distinct source reference IDs.');
+export const directorMcpReferencesAddSchema = z.strictObject({ requestId,
+  expectedRevision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  reason: text(4000).min(1).refine(value => value.trim().length > 0, 'Explain why these new existing image sources are added.'),
+  references: z.array(reference).min(1).max(9),
+}).refine(value => new Set(value.references.map(row => row.id)).size === value.references.length
+  && new Set(value.references.map(row => row.sourceId)).size === value.references.length,
+  'Add distinct new reference IDs and distinct prepared source IDs.');
 
 const forbidden = /^(?:__proto__|prototype|constructor|review|progressReview|directionReview|planSemanticReview|qualityReview|generatedSource|pipeline|worldPrepared|storyboard|productionScript|confirmedAt|fingerprint|simplePlan|timelineProvenance|promptProvenance|cameraAuthority|execution|production|materials|delivery|completed|passed|ownerId|automaticTimelineAuthority|serverIssuedSimple)$/i;
 function assertAuthored(value, depth = 0) {
@@ -107,30 +124,39 @@ export const isExternalDirector = project => project?.authoring?.mode === 'exter
 export function assertDirectorLocalAuthoring(project) {
   if (isExternalDirector(project)) throw fail(409, 'Use the external Director MCP tools for this saved work. Local AI and legacy production fallback are not enabled.', 'director_external_execution_not_ready');
 }
-export function directorMcpCapabilities({ executionAvailable = false } = {}) {
-  return { schemaVersion: 1, genre: 'film', experimental: true, stage: executionAvailable ? 'B-2-shot-execution' : 'B-1-authoring',
-    create: true, authoredStoryPlanSave: true, read: true, resume: true, requestRecovery: true,
-    generation: executionAvailable ? 'scoped' : false, reviewSave: false, assembly: false, delivery: false, completed: false, requiresLocalWriter: false,
-    reason: executionAvailable ? 'External Film authoring and exact independent cut-shot candidate execution are connected. Recipe/model readiness is validated per request. Media review, selection, assembly and delivery remain unsupported.'
+export function directorMcpCapabilities({ executionAvailable = false, filmAvailable = false } = {}) {
+  return { schemaVersion: 1, genre: 'film', experimental: true, stage: filmAvailable ? 'B-3-film-review-delivery' : executionAvailable ? 'B-2-shot-execution' : 'B-1-authoring',
+    create: true, authoredStoryPlanSave: true, requirementsSave: true, referencesAdd: true, read: true, resume: true, requestRecovery: true,
+    generation: executionAvailable ? 'scoped' : false, reviewSave: filmAvailable, assembly: filmAvailable, delivery: filmAvailable, completed: false,
+    completionRecording: filmAvailable, ...(filmAvailable ? { completion: 'gated' } : {}), requiresLocalWriter: false,
+    reason: filmAvailable ? 'Exact Film evidence, declared external judgments, explicit cut placements, render/save and gated delivery are connected. Pass still requires verified client media capability and exact issued coverage; render success is not film completion.'
+      : executionAvailable ? 'External Film authoring and exact independent cut-shot candidate execution are connected. Recipe/model readiness is validated per request. Media review, selection, assembly and delivery remain unsupported.'
       : 'Only external Film authoring is implemented. Shot execution, media review, assembly and delivery are not yet connected.',
     ...(executionAvailable ? { operationTracking: true, executionSettings: true, authoredTodos: true,
       executionScope: { connections: ['cut'], nativeShotIdentityMaxLength: 128, outputFormats: ['mp4', 'webm', 'avi'], candidateAdmission: 'one explicit candidate per request; not a fixed film/retry count',
         defaultMaxNewCandidates: null, quotaBasis: 'cumulative durably prepared native submission attempts; null is unlimited',
         ackRecovery: 'partial; unknown outcomes are retained without automatic resubmission', reviewStatus: 'not-evaluated' } } : {}),
-    limits: { maxReferences: 9, maxRequirements: 64, maxShots: 96, authoredShotSeconds: { min: 4, max: 15, basis: 'existing-authoring-format-not-live-recipe-admission' } },
+    limits: { maxReferences: 9, maxRequirements: 64, maxShots: 96, maxStoryBeats: 32,
+      authoredShotSeconds: { minExclusive: 0, max: 1440, basis: 'external-editorial-plan-not-live-recipe-admission' } },
     knownFormat: {
       storyEndingPrompt: 'A concrete visible final outcome in English, including for Korean stories; at least three consecutive Latin letters, no Hangul or CJK characters.',
       storyWithoutCast: 'characters=[] is valid for a story with no living participants.',
-      authoredText: 'Korean narrative and authored shot state/sound text are accepted; no automatic translation is performed. '
+      authoredText: 'Korean narrative and authored shot state/sound text are accepted; no automatic translation is performed. Nonempty sound text expresses sound intent, even when its wording says none; use the silentFilm representation only for an already intended silent work. '
         + (executionAvailable ? 'Native generation uses a separate explicit executionInput.prompt for one admitted independent cut-shot candidate.'
           : 'Production generation prompts remain a separate, unsupported stage.'),
       planEndingPrompt: 'Optional retained plan text preserves the existing empty/Korean allowance; the bound story ending is separate.',
+      silentFilm: { sound: {}, dialogue: [], videoSettings: { generateAudio: false },
+        alternativeSound: { ambience: '', effects: '', music: '' },
+        meaning: 'For an intentionally silent work with no actual source audio, use these empty sound/dialogue fields and disable native generated audio. Do not write none, silence, 없음 or 없음(무성) into sound values: every nonempty value declares an intended sound. No natural-language absence parsing or automatic conversion occurs.',
+        reviewBoundary: 'Measure the actual source audio separately; an audio stream or authored sound/dialogue still requires its applicable audio review. This representation never removes an existing user sound requirement or changes an older work.' },
       camera: { optional: true, requiredFields: [...Object.keys(directorCameraChoices), 'focusEntityId'], choices: copy(directorCameraChoices),
         focus: 'Empty, a shot characterId, or its locationId; validated against the saved story.', frameCast: 'Optional distinct known story actor IDs in complete startIds/endIds arrays.',
         omittedDefault: { shotSize: 'medium', angle: 'eye-level', movement: 'static', focusEntityId: '' } },
     },
     referencePreparation: {
       tool: 'awiw_app_video_source_prepare', automaticPreparation: false,
+      subsequentReferenceTool: 'awiw_app_director_references_add',
+      subsequentReferenceRule: 'A newly prepared image source is not yet a reference of an existing Film work. Explicitly append it with references_add in the same already bound environment, using new reference/source identities and a reason; then select that reference in the authored shot plan or generation settings. Keep at most nine total references. This never replaces old references, changes original inputMode, writes a story, generates a shot or passes review.',
       registeredImageInput: { environmentId: 'The same registered environment used for this Director work.', assetId: 'The selected registered image asset ID.' },
       resultIdPayloadField: 'id', mcpResultIdLocation: 'structuredContent.data.id', useAs: 'references[].sourceId',
       identityRule: 'Use the preparation response top-level id. Asset IDs, Gallery source IDs and cached Video source IDs are different identities; never substitute an asset or Gallery source ID for this prepared id. references[].id is a separate stable reference identity chosen within the Director work.',
@@ -152,14 +178,14 @@ function authoringProjectView(project, capabilities = directorMcpCapabilities())
 }
 
 export function createDirectorMcpAuthoring({ db, newProject, persist, stored, listStored, readSourceImage, assertOpen,
-  executionAvailable = () => false, executionState = () => undefined, requestOperation = () => undefined }) {
+  executionAvailable = () => false, executionState = () => undefined, filmAvailable = () => false, filmState = () => undefined, changesSince = () => undefined, requestOperation = () => undefined }) {
   db.exec('CREATE TABLE IF NOT EXISTS director_authoring_requests (request_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, kind TEXT NOT NULL, intent_digest TEXT NOT NULL, applied_revision INTEGER NOT NULL, created_at TEXT NOT NULL, input_json TEXT NOT NULL);');
   const find = db.prepare('SELECT * FROM director_authoring_requests WHERE request_id=?');
   const insert = db.prepare('INSERT INTO director_authoring_requests(request_id,project_id,kind,intent_digest,applied_revision,created_at,input_json) VALUES(?,?,?,?,?,?,?)');
   const pending = new Set();
-  const capabilities = () => directorMcpCapabilities({ executionAvailable: executionAvailable() });
-  const projectView = project => ({ ...authoringProjectView(project, capabilities()),
-    ...(executionAvailable() ? { externalExecution: executionState(project.id, { includeItems: false }) } : {}) });
+  const capabilities = () => directorMcpCapabilities({ executionAvailable: executionAvailable(), filmAvailable: filmAvailable() });
+  const projectView = (project, { uncommitted = false } = {}) => ({ ...authoringProjectView(project, capabilities()),
+    ...(executionAvailable() ? { externalExecution: executionState(project.id, { includeItems: false }) } : {}), ...(filmAvailable() && !uncommitted ? { externalFilm: filmState(project.id, { compact: true }) } : {}) });
   const track = promise => { pending.add(promise); promise.then(() => pending.delete(promise), () => pending.delete(promise)); return promise; };
   const receipt = row => ({ requestId: row.request_id, projectId: row.project_id, kind: row.kind, appliedRevision: row.applied_revision, createdAt: row.created_at,
     ...(row.operation_id ? { operationId: row.operation_id } : {}) });
@@ -176,7 +202,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
   function commit(project, input, kind, intent, authoredInput) {
     const row = { request_id: input.requestId, project_id: project.id, kind, intent_digest: intent, applied_revision: project.revision + 1, created_at: new Date().toISOString() };
     project.authoring.lastMutation = receipt(row);
-    if (Buffer.byteLength(JSON.stringify(projectView(project))) > 400000) throw fail(413, 'This authored work exceeds one exact Director response. Keep the complete document below 400,000 UTF-8 bytes; no write was applied.');
+    if (Buffer.byteLength(JSON.stringify(projectView(project, { uncommitted: true }))) > 400000) throw fail(413, 'This authored work exceeds one exact Director response. Keep the complete document below 400,000 UTF-8 bytes; no write was applied.');
     const saved = persist(project, { afterWrite: () => insert.run(row.request_id, row.project_id, row.kind, row.intent_digest, row.applied_revision, row.created_at, authoredInput) });
     return { project: projectView(saved), receipt: receipt(row), reused: false };
   }
@@ -206,7 +232,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     const referenceReceipts = await sources(project); assertOpen();
     const concurrent = replay(input.requestId, intent); if (concurrent) return concurrent;
     if (listStored().length >= 300) throw fail(409, 'The Director project limit has been reached.');
-    project.authoring = { schemaVersion: 1, mode: 'external-mcp', genre, inputMode, originalRequest, requirements: copy(requirements), referenceReceipts, state: 'awaiting-ai' };
+    project.authoring = { schemaVersion: 1, mode: 'external-mcp', genre, inputMode, originalRequest, requirements: copy(requirements), requirementsVersion: 0, referenceReceipts, state: 'awaiting-ai' };
     return commit(project, input, 'create', intent, authoredInput);
   }
   async function save(id, body) {
@@ -217,7 +243,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     if (project.execution || project.production || project.ai) throw fail(409, 'This external work has production state outside the authoring-only contract. It was preserved.');
     try {
       if (input.story) {
-        project.story = normalizeDirectorStoryDraft(input.story, project, { output: false, previous: project.story || undefined,
+        project.story = normalizeDirectorStoryDraft(input.story, project, { output: false, previous: project.story || undefined, externalEditorial: true,
           mode: input.story.mode || (project.authoring.inputMode === 'blank' ? 'random' : 'references') });
       }
       if (input.plan) {
@@ -227,7 +253,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
           if (shot.camera !== undefined) try { normalizeDirectorCamera(shot.camera, shot, project.story); }
           catch { throw fail(400, 'Use supported camera choices and story-bound focus or visible cast.', 'director_mcp_camera_invalid'); }
         }
-        project.plan = normalizeDirectorPlan({ ...input.plan, storyId: project.story.id, storyFingerprint: directorStoryFingerprint(project.story) }, project.references, project.materials, project);
+        project.plan = normalizeDirectorPlan({ ...input.plan, storyId: project.story.id, storyFingerprint: directorStoryFingerprint(project.story) }, project.references, project.materials, project, { externalEditorial: true });
       } else if (input.story && project.plan) {
         // Preserve the prior plan and its original story binding. A new story is
         // never permission to silently adopt old directions as a current plan.
@@ -244,6 +270,53 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     if (latest.revision !== input.expectedRevision) throw fail(409, 'This Director work changed while its references were checked. Your authored changes were not applied.', 'director_revision_conflict');
     if (digest(observed) !== digest(project.authoring.referenceReceipts)) throw fail(409, 'The original Director reference changed. Preserve the prior source and start another external work with its current reference.', 'director_external_reference_changed');
     return commit(project, input, 'plan-save', intent, authoredInput);
+  }
+  async function requirementsSave(id, body) {
+    assertOpen(); const input = parseDirectorMcp(directorMcpRequirementsSaveSchema, body), authoredInput = JSON.stringify(body);
+    const intent = digest({ kind: 'requirements-save', projectId: id, input: JSON.parse(authoredInput) });
+    const reused = replay(input.requestId, intent); if (reused) return reused;
+    const project = external(id);
+    if (project.revision !== input.expectedRevision) throw fail(409, 'This Director work changed. Read the current revision before replacing its requirements.', 'director_revision_conflict');
+    const known = new Set(project.references.map(row => row.id));
+    if (input.requirements.some(row => row.sourceIds?.some(sourceId => !known.has(sourceId))))
+      throw fail(400, 'Requirement sourceIds must refer to this work’s existing distinct reference IDs.');
+    const version = project.authoring.requirementsVersion ?? 0;
+    if (!Number.isSafeInteger(version) || version < 0 || version >= Number.MAX_SAFE_INTEGER)
+      throw fail(409, 'The retained requirements version is invalid. Preserve this work and inspect its exact history.');
+    const criteriaChanged = digest(project.authoring.requirements || []) !== digest(input.requirements);
+    project.authoring.requirements = copy(input.requirements);
+    project.authoring.requirementsVersion = version + 1;
+    project.authoring.requirementsChange = { requestId: input.requestId, authority: 'client-reported-user-instruction',
+      humanAttestationVerifiedByServer: false, inputReadReference: { requestId: input.requestId, includeInput: true } };
+    project.authoring.state = 'awaiting-ai';
+    const response = commit(project, input, 'requirements-save', intent, authoredInput);
+    return { ...response, authority: copy(project.authoring.requirementsChange), impacts: { criteriaChanged,
+      currentReviewsAndDelivery: criteriaChanged ? 'recheck-against-current-requirements' : 'requirements-content-unchanged',
+      originalsAndHistoryPreserved: true } };
+  }
+  async function referencesAdd(id, body) {
+    assertOpen(); const input = parseDirectorMcp(directorMcpReferencesAddSchema, body), authoredInput = JSON.stringify(body);
+    const intent = digest({ kind: 'references-add', projectId: id, input: JSON.parse(authoredInput) });
+    const reused = replay(input.requestId, intent); if (reused) return reused;
+    const project = external(id);
+    if (project.revision !== input.expectedRevision) throw fail(409, 'This Director work changed. Read the current revision before adding references.', 'director_revision_conflict');
+    if (!project.environmentId) throw fail(409, 'Bind this work to its registered source environment before adding references.', 'director_external_environment_unavailable');
+    const originalReferences = copy(project.references), originalReceipts = copy(project.authoring.referenceReceipts || []);
+    const referenceIds = new Set(originalReferences.map(row => row.id)), sourceIds = new Set(originalReferences.map(row => row.sourceId));
+    if (originalReferences.length + input.references.length > 9) throw fail(400, 'Keep at most nine total references in this Film work.');
+    if (input.references.some(row => referenceIds.has(row.id) || sourceIds.has(row.sourceId)))
+      throw fail(409, 'Only append new reference and prepared source identities; existing references cannot be replaced or relabelled.', 'director_external_reference_changed');
+    project.references = [...originalReferences, ...copy(input.references)];
+    const observed = await sources(project); assertOpen();
+    const concurrent = replay(input.requestId, intent); if (concurrent) return concurrent;
+    const latest = external(id);
+    if (latest.revision !== input.expectedRevision)
+      throw fail(409, 'This Film work changed while its references were checked. Read its current version before adding sources.', 'director_revision_conflict');
+    if (digest(observed.slice(0, originalReferences.length)) !== digest(originalReceipts))
+      throw fail(409, 'An original reference changed. Preserve its recorded source and inspect the existing work; no reference was replaced.', 'director_external_reference_changed');
+    project.authoring.referenceReceipts = observed;
+    return { ...commit(project, input, 'references-add', intent, authoredInput), addedReferenceIds: input.references.map(row => row.id),
+      referenceUse: 'explicit-plan-or-generation-selection-required', originalsAndHistoryPreserved: true };
   }
   function get(id) { return { project: projectView(external(id)) }; }
   function request(id, { includeInput = false } = {}) {
@@ -266,9 +339,12 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     const project = external(id);
     if (lastSeenRevision !== undefined && (!Number.isSafeInteger(lastSeenRevision) || lastSeenRevision < 0 || lastSeenRevision > project.revision)) throw fail(400, 'Choose an existing last-seen Director revision.');
     const execution = executionAvailable() ? executionState(id, { limit: 10 }) : undefined;
+    const changes = changesSince(id, project.revision, { afterRevision: lastSeenRevision ?? 0, offset: 0, limit: 30 });
     const response = { project: projectView(project), lastSeenRevision: lastSeenRevision ?? null, currentRevision: project.revision,
-      fullRefreshRequired: lastSeenRevision !== project.revision, changeHistoryComplete: false, operations: execution?.operations || [],
+      fullRefreshRequired: lastSeenRevision !== project.revision || changes?.fullRefreshRequired === true, changeHistoryComplete: changes?.historyComplete === true, operations: execution?.operations || [],
       ...(execution ? { execution } : {}),
+      ...(filmAvailable() ? { film: filmState(id, { compact: true }) } : {}),
+      ...(changes ? { changes } : {}),
       nextActions: ['read_current_authored_work', project.story ? 'save_or_revise_authored_plan' : 'write_and_save_story',
         ...(execution ? ['inspect_retained_operations_and_todos_before_admitting_new_work'] : [])],
       message: execution ? 'The exact saved plan, todo declarations and owned operation state are preserved. Unreviewed candidate files do not complete a film; AI reasoning is not run in the background.'
@@ -279,6 +355,8 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
       response.execution = { ...executionState(id, { limit: 10, includeItems: false }), detailsRequirePage: true };
       response.operations = [];
     }
+    if (changes && Buffer.byteLength(JSON.stringify(response)) > 460000) response.changes = { ...changes, items: [], detailsRequirePage: true,
+      readReference: { projectId: id, afterRevision: changes.afterRevision, offset: 0, limit: 30 } };
     return response;
   }
   async function handle({ method, path, body = {}, query }) {
@@ -296,12 +374,14 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     const exactRequest = /^\/api\/director\/mcp\/requests\/([^/]+)$/.exec(path);
     if (exactRequest && method === 'GET') { getQuery(['includeInput']); if (values.includeInput !== undefined && !['true', 'false'].includes(values.includeInput)) throw fail(400, 'Choose whether to read the exact authored input.');
       return { data: request(exactRequest[1], { includeInput: values.includeInput === 'true' }) }; }
-    const match = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})(?:\/(plan|resume))?$/.exec(path);
+    const match = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})(?:\/(plan|requirements|references-add|resume))?$/.exec(path);
     if (match && method === 'GET' && !match[2]) { getQuery([]); return { data: get(match[1]) }; }
     if (match?.[2] === 'plan' && method === 'POST') return { data: await save(match[1], body) };
+    if (match?.[2] === 'requirements' && method === 'POST') { getQuery([]); return { data: await requirementsSave(match[1], body) }; }
+    if (match?.[2] === 'references-add' && method === 'POST') { getQuery([]); return { data: await referencesAdd(match[1], body) }; }
     if (match?.[2] === 'resume' && method === 'GET') { getQuery(['lastSeenRevision']); return { data: resume(match[1], values.lastSeenRevision === undefined ? undefined : Number(values.lastSeenRevision)) }; }
     throw fail(match || exactRequest ? 405 : 404, 'This external Director action is not implemented in the authoring-only slice.');
   }
-  return { create: body => track(create(body)), save: (id, body) => track(save(id, body)), get, list, request, resume,
+  return { create: body => track(create(body)), save: (id, body) => track(save(id, body)), requirementsSave: (id, body) => track(requirementsSave(id, body)), referencesAdd: (id, body) => track(referencesAdd(id, body)), get, list, request, resume,
     handle: value => track(handle(value)), drain: () => Promise.allSettled([...pending]), capabilities };
 }

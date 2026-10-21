@@ -16,9 +16,9 @@ export const IMAGE_CONTENT_GUIDANCE = ' If your host uses programmatic tool orch
 export function createHttpTool(http, { name, title, description, inputSchema, request, project = value => value, annotations = readonlyHints, appEffect, prepareApproval }) {
   return {
     name: `awiw_${name}`, title, description, inputSchema, annotations: { ...annotations }, ...(appEffect ? { appEffect } : {}), ...(prepareApproval ? { prepareApproval } : {}),
-    async execute(input, { signal } = {}) {
+    async execute(input, { signal, actor } = {}) {
       const parsed = inputSchema.parse(input);
-      return project(await http.request(request(parsed), { signal }), parsed);
+      return project(await http.request(request(parsed), { signal, ...(actor ? { actor } : {}) }), parsed);
     },
   };
 }

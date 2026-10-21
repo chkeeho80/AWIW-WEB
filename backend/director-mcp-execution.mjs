@@ -4,6 +4,7 @@ import { directorStoryFingerprint } from './director-story.mjs';
 import { directorPlanFingerprint } from './director-review.mjs';
 import { directorMcpVideoSettingsSchema, isExternalDirector, parseDirectorMcp } from './director-mcp-authoring.mjs';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
+import { directorDerivedReferenceSnapshotCurrent, assertDirectorDerivedReferenceSnapshotCurrent, directorDerivedReferenceReviewsCurrent } from './director-mcp-derived-references.mjs';
 
 const identity = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
 const requestId = z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/);
@@ -12,11 +13,12 @@ const revision = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 const mutation = { requestId, expectedRevision: revision };
 export const directorMcpExecutionSettingsSchema = z.strictObject({ ...mutation,
   maxNewCandidates: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable().optional(),
+  environmentId: identity.optional().describe('Bind a registered environment to an initially unbound work. An already bound environment cannot be replaced; the same value is allowed.'),
   recipeId: identity.optional(),
   videoSettings: directorMcpVideoSettingsSchema.optional()
     .describe('Replace the work video settings, even when the recipe is unchanged. Changing recipeId without settings resets them to an empty configuration; old recipe model choices are never merged.'),
-}).refine(value => value.maxNewCandidates !== undefined || value.recipeId !== undefined || value.videoSettings !== undefined,
-  'Supply a candidate limit, a recipe, or replacement video settings.');
+}).refine(value => value.maxNewCandidates !== undefined || value.environmentId !== undefined || value.recipeId !== undefined || value.videoSettings !== undefined,
+  'Supply a candidate limit, an initial environment, a recipe, or replacement video settings.');
 export const directorMcpTodosSchema = z.strictObject({ ...mutation, items: z.array(z.strictObject({
   id: identity, shotId: identity, purpose: text(1600), nextAction: z.string().max(2000),
   state: z.enum(['planned', 'blocked', 'awaiting-ai', 'done']),
@@ -43,7 +45,7 @@ const bounded = (value, maximum, message) => {
 };
 
 /** Director owns durable admission. Native media and jobs remain with Video. */
-export function createDirectorMcpExecution({ db, persist, stored, assertOpen, driver, onActivity = () => {}, pollMs = 1500 }) {
+export function createDirectorMcpExecution({ db, persist, stored, assertOpen, driver, getEnvironment, onActivity = () => {}, pollMs = 1500 }) {
   const available = ['compile', 'start', 'inspect', 'cancel'].every(name => typeof driver?.[name] === 'function');
   const requestColumns = db.prepare('PRAGMA table_info(director_authoring_requests)').all();
   if (!requestColumns.some(column => column.name === 'operation_id')) db.exec('ALTER TABLE director_authoring_requests ADD COLUMN operation_id TEXT');
@@ -190,9 +192,19 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     if (statements.release.run(op.projectId).changes !== 1) throw failure(500, 'The retained execution reservation is invalid.', 'director_external_quota_invalid');
     op.accounting = 'released';
   }
+  const requirementsCurrent = (project, snapshot) => snapshot.requirementsFingerprint
+    ? snapshot.requirementsFingerprint === digest(project.authoring.requirements || []) : !(project.authoring.requirementsVersion > 0);
+  const derivedReviewsCurrent = (project, snapshot) => directorDerivedReferenceReviewsCurrent(project, snapshot, ({ projectId, placementId, basisFingerprint }) => {
+    const row = db.prepare("SELECT payload FROM director_external_reviews WHERE project_id=? AND json_extract(payload,'$.basisFingerprint')=? AND json_extract(payload,'$.target')=? ORDER BY rowid DESC LIMIT 1")
+      .get(projectId, basisFingerprint, JSON.stringify({ kind: 'placement', placementId }));
+    return row && JSON.parse(row.payload);
+  });
   function stale(op) {
     const project = external(op.projectId, { includeDeleted: true }), shot = project.plan?.shots?.find(item => item.id === op.shotId);
     return project.deletedAt !== null || !shot || project.authoring.planStale === true
+      || !directorDerivedReferenceSnapshotCurrent(project, op.snapshot)
+      || !derivedReviewsCurrent(project, op.snapshot)
+      || !requirementsCurrent(project, op.snapshot)
       || (op.snapshot.workSettingsFingerprint ? digest({ recipeId: project.recipeId, videoSettings: project.videoSettings || {} }) !== op.snapshot.workSettingsFingerprint
         : project.recipeId !== op.snapshot.recipeId)
       || directorStoryFingerprint(project.story) !== op.snapshot.storyFingerprint
@@ -224,10 +236,26 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
       activeOperationIds: statements.activeProject.all(id).map(row => row.operation_id) },
     450000, 'This exact execution page exceeds one response. Read the same retained records with a smaller page limit.');
   }
+  function checkInitialEnvironment(project, environmentId) {
+    if (environmentId === undefined || environmentId === project.environmentId) return;
+    const retained = table => db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)
+      && db.prepare(`SELECT 1 FROM ${table} WHERE project_id=? LIMIT 1`).get(project.id);
+    if (project.environmentId || project.references?.length || project.authoring.referenceReceipts?.length || project.authoring.derivedReferences?.length
+      || project.execution || project.production || statements.operationCount.get(project.id).count
+      || retained('director_external_film_candidates') || retained('director_external_film_operations'))
+      throw failure(409, 'Keep this work and its media in the original environment. Only a work with no prior media binding can receive its initial environment.', 'director_external_environment_changed');
+    if (typeof getEnvironment !== 'function') throw failure(503, 'The registered environment reader is unavailable.', 'director_external_environment_unavailable');
+    let environment;
+    try { environment = getEnvironment(environmentId); }
+    catch (error) { if (error?.statusCode === 404) throw failure(404, 'Choose an existing registered ComfyUI environment.', 'director_external_environment_not_found'); throw error; }
+    if (!environment || environment.id !== environmentId) throw failure(404, 'Choose an existing registered ComfyUI environment.', 'director_external_environment_not_found');
+  }
   function settingsSave(id, body) {
     assertAccepting(); const input = parseDirectorMcp(directorMcpExecutionSettingsSchema, body), original = JSON.stringify(body);
     const intent = digest({ kind: 'execution-settings', projectId: id, input: JSON.parse(original) }), reused = replay(input.requestId, intent); if (reused) return reused;
     const project = current(id, input.expectedRevision), previous = policy(id);
+    checkInitialEnvironment(project, input.environmentId);
+    if (input.environmentId !== undefined) project.environmentId = input.environmentId;
     const changesQuota = input.maxNewCandidates !== undefined;
     if (changesQuota && input.maxNewCandidates !== null && input.maxNewCandidates < previous.spent + previous.reserved)
       throw failure(409, 'The limit cannot be lower than retained usage and reservations.', 'director_external_limit_below_usage');
@@ -244,6 +272,7 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     const result = commit(project, input, 'execution-settings', intent, original, () => {
       if (changesQuota) { statements.insertPolicy.run(id); statements.changePolicy.run(input.maxNewCandidates, id); }
     }, null, () => {
+      checkInitialEnvironment(current(id, input.expectedRevision), input.environmentId);
       const latest = policy(id);
       if (changesQuota && input.maxNewCandidates !== null && input.maxNewCandidates < latest.spent + latest.reserved)
         throw failure(409, 'The limit cannot be lower than retained usage and reservations.', 'director_external_limit_below_usage');
@@ -274,6 +303,10 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     if (active) throw failure(409, 'This stable shot already has an active or unknown owned operation.', 'director_external_target_active', { operationId: active.operation_id });
     const candidate = statements.candidate.get(project.id, input.candidateId);
     if (candidate) throw failure(409, 'This logical candidate ID already belongs to a retained operation.', 'director_external_candidate_conflict', { operationId: candidate.id });
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='director_external_film_candidates'").get()) {
+      const adopted = db.prepare('SELECT id FROM director_external_film_candidates WHERE project_id=? AND candidate_id=?').get(project.id, input.candidateId);
+      if (adopted) throw failure(409, 'This logical candidate ID already belongs to an adopted Film candidate.', 'director_external_candidate_conflict', { operationId: adopted.id });
+    }
     const task = statements.todo.get(project.id, input.todoId), authored = task && JSON.parse(task.payload);
     if (!authored || task.shot_id !== input.shotId || authored.state !== 'planned' || authored.purpose !== input.purpose)
       throw failure(409, 'Choose a planned todo for this exact shot and purpose.', 'director_external_todo_invalid');
@@ -291,6 +324,8 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
       || snapshot.originalShotIndex !== project.plan.shots.findIndex(item => item.id === input.shotId)
       || snapshot.environmentId !== project.environmentId || snapshot.recipeId !== project.recipeId
       || snapshot.workSettingsFingerprint !== digest({ recipeId: project.recipeId, videoSettings: project.videoSettings || {} })
+      || !requirementsCurrent(project, snapshot)
+      || !derivedReviewsCurrent(project, snapshot)
       || snapshot.storyFingerprint !== directorStoryFingerprint(project.story) || snapshot.planFingerprint !== directorPlanFingerprint(project.plan)
       || snapshot.shotFingerprint !== digest(shot)) throw failure(409, 'The compiled snapshot does not match this exact authored shot.', 'director_external_snapshot_invalid');
     bounded(snapshot, 240000, 'The exact execution snapshot exceeds its retained limit.');
@@ -311,7 +346,7 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
       statements.insertOperation.run(op.id, id, op.shotId, op.candidateId, op.status, op.statusVersion, JSON.stringify(op), now);
       statements.insertActive.run(id, op.shotId, op.id); statements.insertPolicy.run(id); statements.reserve.run(id);
       statements.linkTodo.run(op.id, id, op.todoId); statements.insertTodoOperation.run(id, op.todoId, op.id);
-    }, op.id, () => checkTarget(current(id, input.expectedRevision), input));
+    }, op.id, () => { const latest = current(id, input.expectedRevision); checkTarget(latest, input); checkSnapshot(latest, input, snapshot); });
     if (result.reused) return result;
     emit(op); schedule(op.id, true);
     return { ...result, operation: view(op), execution: summary(id, { includeItems: false }) };
@@ -361,6 +396,10 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
           op = update(id, next => { next.phase = 'dispatching'; });
           const received = await driver.start(copy(op), {
             onPrepared: async () => { assertAvailable(); return update(id, next => {
+              const currentProject = external(next.projectId);
+              if (!requirementsCurrent(currentProject, next.snapshot)) throw failure(409, 'The saved requirements changed before native dispatch. Preserve this exact operation and snapshot.', 'director_external_snapshot_changed');
+              assertDirectorDerivedReferenceSnapshotCurrent(currentProject, next.snapshot);
+              if (!derivedReviewsCurrent(currentProject, next.snapshot)) throw failure(409, 'A used source no longer has current required visual pass judgments. Preserve its cache and prior judgments.', 'director_external_derived_reference_stale');
               if (TERMINAL.has(next.status) || next.cancelRequested) throw failure(409, 'This exact operation was canceled before dispatch.', 'director_external_operation_canceled');
               next.dispatchPrepared = true; charge(next); next.status = next.cancelRequested ? 'canceling' : 'running'; next.phase = 'native-dispatch-prepared';
             }); },

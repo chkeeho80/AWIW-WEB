@@ -1,0 +1,454 @@
+import * as z from 'zod/v4';
+import { randomUUID } from 'node:crypto';
+import { isExternalDirector, parseDirectorMcp } from './director-mcp-authoring.mjs';
+import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
+import { sanitizeMcpActor } from '../mcp/actor.mjs';
+import { createDirectorMcpFilmReferences } from './director-mcp-film-references.mjs';
+import { createDirectorMcpFilmActions, directorFilmAutomaticAction } from './director-mcp-film-actions.mjs';
+import { directorFilmEditImpact } from './director-mcp-film-impact.mjs';
+import { DIRECTOR_FILM_REVIEW_PROFILE, directorFilmEdit, directorFilmRenderFingerprint, directorFilmActorKey,
+  directorFilmRangeCovers, directorFilmReviewProfile, directorFilmBasis, directorFilmEvidenceSupports,
+  directorFilmReviewCurrent, directorFilmLocate } from './director-mcp-film-policy.mjs';
+
+const uuid = z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/);
+const identity = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
+const hash = z.string().regex(/^[a-f0-9]{64}$/);
+const integer = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const text = maximum => z.string().max(maximum).regex(/^[^\x00-\x08\x0b\x0c\x0e-\x1f]*$/);
+const time = z.number().finite().min(0).max(14400);
+const range = z.strictObject({ start: time, end: time }).refine(value => value.end > value.start);
+const mutation = { requestId: uuid, expectedRevision: integer.min(1) };
+export const directorMcpFilmTargetSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('candidate'), operationId: uuid }),
+  z.strictObject({ kind: z.literal('placement'), placementId: identity }),
+  z.strictObject({ kind: z.literal('render'), operationId: uuid }),
+  z.strictObject({ kind: z.literal('boundary'), renderOperationId: uuid, leftPlacementId: identity, rightPlacementId: identity }),
+]);
+export const directorMcpFilmEvidenceSchema = z.strictObject({ ...mutation, target: directorMcpFilmTargetSchema,
+  kind: z.enum(['frames', 'temporal', 'audio']), range: range.optional() });
+export const directorMcpFilmReviewSchema = z.strictObject({ ...mutation, target: directorMcpFilmTargetSchema,
+  basisFingerprint: hash, profileVersion: z.literal(DIRECTOR_FILM_REVIEW_PROFILE), evidenceIds: z.array(uuid).max(64),
+  consumption: z.strictObject({ method: z.enum(['native-images', 'ordered-frames', 'native-audio', 'mixed']), modelSelfReported: text(180).optional(),
+    parts: z.array(z.strictObject({ evidenceId: uuid, partIndices: z.array(integer).min(1).max(10000) })).max(64) }),
+  items: z.array(z.strictObject({ id: text(240).min(1), result: z.enum(['pass', 'fail', 'uncertain', 'not-evaluated']),
+    observed: text(4000).min(1), nextAction: text(2000).optional(), reason: text(2000).optional(), measurementConcern: text(2000).optional() })).min(1).max(80),
+});
+export const directorMcpFilmEditSchema = z.strictObject({ ...mutation, reason: text(4000).min(1), placements: z.array(z.strictObject({
+  id: identity, shotId: identity, operationId: uuid, sourceRevision: hash, sourceIn: time, sourceOut: time,
+})).min(1).max(96) }).refine(value => new Set(value.placements.map(item => item.id)).size === value.placements.length
+  && value.placements.every(item => item.sourceOut > item.sourceIn));
+export const directorMcpFilmRenderSchema = z.strictObject({ ...mutation, options: z.strictObject({ format: z.enum(['mp4', 'webm', 'avi']),
+  width: integer.min(1).max(16384).optional(), height: integer.min(1).max(16384).optional(), fps: z.number().finite().min(1).max(120).optional() }) });
+export const directorMcpFilmDeliverSchema = z.strictObject({ ...mutation, renderOperationId: uuid });
+export const directorMcpFilmFeedbackSchema = z.strictObject({ ...mutation, deliveryId: uuid, text: text(12000).min(1), time: time.optional() });
+export const directorMcpFilmCancelSchema = z.strictObject(mutation);
+export const directorMcpFilmSaveSchema = directorMcpFilmCancelSchema;
+export const directorMcpFilmAdoptSchema = z.strictObject({ ...mutation, assetId: identity, sourceRevision: hash, shotId: identity, candidateId: identity, purpose: text(1600).min(1) });
+export const directorMcpFilmReferenceSchema = z.strictObject({ ...mutation, placementId: identity, referenceId: identity, edge: z.enum(['start', 'end']), targetShotId: identity, purpose: text(1600).min(1) });
+export const directorMcpFilmNextActionsSchema = z.strictObject({ ...mutation, items: z.array(z.strictObject({ id: identity,
+  state: z.enum(['planned', 'blocked', 'awaiting-ai', 'done']), reason: text(4000).refine(value => value.trim().length > 0),
+  reviewIds: z.array(uuid).max(64).optional(), renderOperationId: uuid.optional(),
+})).min(1).max(256) }).refine(value => new Set(value.items.map(item => item.id)).size === value.items.length
+  && value.items.every(item => new Set(item.reviewIds || []).size === (item.reviewIds || []).length));
+const copy = value => structuredClone(value), stamp = () => new Date().toISOString();
+const fail = (statusCode, message, code = 'director_film_invalid', extra = {}) => Object.assign(Error(message), { statusCode, code, ...extra });
+const active = new Set(['queued', 'running', 'canceling', 'unknown']);
+const size = (value, maximum = 450000) => { if (Buffer.byteLength(JSON.stringify(value)) > maximum) throw fail(413, 'Read a smaller exact Film page or media part.', 'director_film_response_too_large'); return value; };
+
+/** Film metadata shares the existing Director DB; media remains with its owner. */
+export function createDirectorMcpFilm({ db, persist, stored, assertOpen, execution, media, evidence, onActivity = () => {}, pollMs = 1500 }) {
+  const available = Boolean(execution && ['probeSource', 'compileRender', 'startRender', 'inspectRender', 'cancelRender', 'saveRender', 'readRendered'].every(name => typeof media?.[name] === 'function')
+    && ['prepare', 'read', 'capabilities'].every(name => typeof evidence?.[name] === 'function'));
+  db.exec(`CREATE TABLE IF NOT EXISTS director_external_evidence(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,payload TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS director_external_evidence_issued(evidence_id TEXT NOT NULL,actor_key TEXT NOT NULL,part_index INTEGER NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(evidence_id,actor_key,part_index));
+    CREATE TABLE IF NOT EXISTS director_external_reviews(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,payload TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS director_external_film_operations(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,status TEXT NOT NULL,payload TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS director_external_deliveries(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,payload TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS director_external_film_candidates(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,candidate_id TEXT NOT NULL,payload TEXT NOT NULL,UNIQUE(project_id,candidate_id));
+    CREATE TABLE IF NOT EXISTS director_external_feedback(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,payload TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS director_external_action_decisions(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,payload TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS director_external_film_impacts(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,payload TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS director_external_film_impact_items(impact_id TEXT NOT NULL,project_id TEXT NOT NULL,item_index INTEGER NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(impact_id,item_index));`);
+  const tables = { evidence: 'director_external_evidence', reviews: 'director_external_reviews', operations: 'director_external_film_operations', deliveries: 'director_external_deliveries', feedback: 'director_external_feedback', candidates: 'director_external_film_candidates', impacts: 'director_external_film_impacts', decisions: 'director_external_action_decisions' };
+  const journal = db.prepare('SELECT * FROM director_authoring_requests WHERE request_id=?');
+  const insertJournal = db.prepare('INSERT INTO director_authoring_requests(request_id,project_id,kind,intent_digest,applied_revision,created_at,input_json,operation_id) VALUES(?,?,?,?,?,?,?,?)');
+  let closing = false; const pending = new Set(), workers = new Map(), timers = new Map();
+  const track = task => { pending.add(task); task.then(() => pending.delete(task), () => pending.delete(task)); return task; };
+  const open = () => { assertOpen(); if (closing) throw fail(503, 'Film is stopping.'); };
+  const supported = () => { open(); if (!available) throw fail(503, 'The exact Film media and evidence adapters are unavailable.', 'director_film_unavailable'); };
+  function project(id, options) { open(); const value = stored(id, options); if (!isExternalDirector(value) || value.authoring.genre !== 'film') throw fail(409, 'Use a saved external Film work.'); return value; }
+  function current(id, revision) { const value = project(id); if (value.revision !== revision) throw fail(409, 'Read the current Film revision.', 'director_revision_conflict', { currentRevision: value.revision }); return value; }
+  function read(kind, id, projectId) { if (!uuid.safeParse(id).success) throw fail(400, 'Use the exact Film record ID.'); const row = db.prepare(`SELECT project_id,payload FROM ${tables[kind]} WHERE id=?`).get(id);
+    if (!row) throw fail(404, 'This retained Film record was not found.'); if (projectId && row.project_id !== projectId) throw fail(403, 'This Film record belongs to another work.'); return JSON.parse(row.payload); }
+  function save(kind, value) { size(value, 8 * 1024 * 1024); if (kind === 'operations') db.prepare(`INSERT INTO ${tables[kind]}(id,project_id,status,payload) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,payload=excluded.payload`).run(value.id, value.projectId, value.status, JSON.stringify(value));
+    else if (kind === 'candidates') db.prepare(`INSERT INTO ${tables[kind]}(id,project_id,candidate_id,payload) VALUES(?,?,?,?)`).run(value.id, value.projectId, value.candidateId, JSON.stringify(value));
+    else db.prepare(`INSERT INTO ${tables[kind]}(id,project_id,payload) VALUES(?,?,?)`).run(value.id, value.projectId, JSON.stringify(value)); }
+  function transaction(callback) { db.exec('BEGIN IMMEDIATE'); try { const result = callback(); db.exec('COMMIT'); return result; } catch (error) { db.exec('ROLLBACK'); throw error; } }
+  function operationReference(value) { if (value.origin === 'registered-asset-adoption') return { id: value.id, projectId: value.projectId, status: value.status, origin: value.origin, shotId: value.shotId, candidateId: value.candidateId, candidateReadId: value.id, completed: false };
+    return { id: value.id, projectId: value.projectId, status: value.status, statusVersion: value.statusVersion, phase: value.phase, receipt: copy(value.receipt),
+    stale: directorFilmRenderFingerprint(project(value.projectId, { includeDeleted: true })) !== value.snapshot.renderPlanFingerprint, completed: false }; }
+  function replay(requestId, intent) { const row = journal.get(requestId); if (!row) return null; if (row.intent_digest !== intent) throw fail(409, 'This request ID belongs to another Director change.', 'director_external_request_conflict');
+    return { project: { id: row.project_id, revision: project(row.project_id, { includeDeleted: true }).revision }, receipt: { requestId, kind: row.kind, appliedRevision: row.applied_revision, operationId: row.operation_id }, reused: true,
+      ...(row.operation_id ? { operation: operationReference(read(row.kind === 'film-adopt' ? 'candidates' : 'operations', row.operation_id, row.project_id)) } : {}),
+      records: Object.entries(tables).flatMap(([kind, table]) => db.prepare(`SELECT id FROM ${table} WHERE project_id=? AND json_extract(payload,'$.requestId')=?`).all(row.project_id, requestId).map(value => ({ kind, id: value.id }))), film: state(row.project_id) }; }
+  function mutation(projectValue, input, kind, original, apply, actor, operationId = null, check = () => {}) {
+    const intent = digest({ kind: 'film-' + kind, projectId: projectValue.id, input: JSON.parse(original) });
+    const prior = replay(input.requestId, intent); if (prior) return prior;
+    const row = { requestId: input.requestId, projectId: projectValue.id, kind: 'film-' + kind, appliedRevision: input.expectedRevision + 1, createdAt: stamp(), operationId };
+    try { persist(projectValue, { beforeWrite: () => { if (journal.get(input.requestId)) throw fail(409, 'The original request already committed.', 'director_film_replayed'); current(projectValue.id, input.expectedRevision); check(); },
+      afterWrite: () => { insertJournal.run(row.requestId, row.projectId, row.kind, intent, row.appliedRevision, row.createdAt, original, operationId); apply(); } });
+    } catch (error) { if (error.code === 'director_film_replayed') return replay(input.requestId, intent); throw error; }
+    return { project: { id: projectValue.id, revision: projectValue.revision }, receipt: row, reused: false, film: state(projectValue.id), actor: sanitizeMcpActor(actor) || null };
+  }
+  function parsed(schema, id, body, kind) { const input = parseDirectorMcp(schema, body), original = JSON.stringify(body), intent = digest({ kind: 'film-' + kind, projectId: id, input: JSON.parse(original) }); return { input, original, reused: replay(input.requestId, intent) }; }
+  function generation(id, operationId) { let op; try { op = execution.operationGet(operationId).operation; } catch (error) { if (error.statusCode !== 404) throw error; op = read('candidates', operationId, id); }
+    if (op.projectId !== id) throw fail(403, 'This candidate belongs to another Film.'); if (op.status !== 'succeeded' || !op.source && (!op.result?.promptId || !Number.isSafeInteger(op.result.fileIndex))) throw fail(409, 'Choose an exact succeeded candidate with a recorded video file.'); return op; }
+  function candidateSource(op) { return op.origin === 'registered-asset-adoption' ? copy(op.source) : { kind: 'job', environmentId: op.snapshot.environmentId, promptId: op.result.promptId, fileIndex: op.result.fileIndex }; }
+  async function probeSource(environmentId, input) {
+    if (!identity.safeParse(environmentId).success) throw fail(409, 'Bind this work to a registered ComfyUI environment before reading its media.', 'director_settings_incomplete');
+    const value = await media.probeSource(environmentId, input), measurement = value.measurement || value;
+    const normalized = { ...measurement, ...value, duration: measurement.duration, sourceRevision: value.sourceRevision || measurement.revision };
+    if (!hash.safeParse(normalized.sourceRevision).success || input.sourceRevision && normalized.sourceRevision !== input.sourceRevision) throw fail(409, 'The exact Film source revision changed.', 'director_film_source_changed'); return normalized; }
+  async function candidateSourceGet(id, assetId) {
+    supported(); const value = project(id);
+    if (!identity.safeParse(assetId).success) throw fail(400, 'Choose an existing registered video asset identity.');
+    const source = { kind: 'asset', assetId }, measured = await probeSource(value.environmentId, { source });
+    return size({ projectId: id, environmentId: value.environmentId, source, sourceRevision: measured.sourceRevision,
+      measurement: Object.fromEntries(['width', 'height', 'fps', 'duration', 'hasAudio'].map(key => [key, measured[key]])),
+      revisionKind: 'opaque-media-owner-source-revision' });
+  }
+  async function adopt(id, body, actor) {
+    supported(); const { input, original, reused } = parsed(directorMcpFilmAdoptSchema, id, body, 'adopt'); if (reused) return reused;
+    const value = current(id, input.expectedRevision); if (!value.plan?.shots?.some(shot => shot.id === input.shotId)) throw fail(409, 'Choose a current authored shot for adoption.');
+    const source = { kind: 'asset', assetId: input.assetId }, measured = await probeSource(value.environmentId, { source, sourceRevision: input.sourceRevision });
+    const record = { id: randomUUID(), requestId: input.requestId, projectId: id, shotId: input.shotId, candidateId: input.candidateId, purpose: input.purpose,
+      status: 'succeeded', origin: 'registered-asset-adoption', source, sourceRevision: input.sourceRevision, measurement: measured.measurement || measured,
+      snapshot: { environmentId: value.environmentId, visibleRange: { start: 0, end: measured.duration } }, createdAt: stamp(), actor: sanitizeMcpActor(actor) || null, reviewStatus: 'not-evaluated' };
+    const check = () => { if (db.prepare('SELECT id FROM director_external_operations WHERE project_id=? AND candidate_id=?').get(id, input.candidateId)
+      || db.prepare('SELECT id FROM director_external_film_candidates WHERE project_id=? AND candidate_id=?').get(id, input.candidateId)) throw fail(409, 'This logical candidate ID is already retained.', 'director_external_candidate_conflict'); };
+    const response = mutation(project(id), input, 'adopt', original, () => save('candidates', record), actor, record.id, check);
+    return response.reused ? response : { ...response, candidateOperationId: record.id, candidate: record };
+  }
+  async function resolveTarget(value, target) {
+    const edit = directorFilmEdit(value);
+    if (['candidate', 'placement'].includes(target.kind)) {
+      const placement = target.kind === 'placement' ? edit.placements.find(item => item.id === target.placementId) : null;
+      if (target.kind === 'placement' && !placement) throw fail(404, 'Choose a current Film placement.');
+      const op = generation(value.id, placement?.operationId || target.operationId), shot = value.plan?.shots?.find(item => item.id === op.shotId);
+      if (!shot) throw fail(409, 'The current plan no longer contains this candidate target.');
+      const source = candidateSource(op), revision = placement?.sourceRevision || op.sourceRevision || op.result?.measurement?.revision;
+      const measured = await probeSource(value.environmentId, { source, ...(revision ? { sourceRevision: revision } : {}) });
+      const selectedRange = placement ? { start: placement.sourceIn, end: placement.sourceOut } : copy(op.snapshot.visibleRange);
+      if (!directorFilmRangeCovers({ start: 0, end: measured.duration }, selectedRange)) throw fail(409, 'The actual source does not cover this exact displayed range.');
+      return { target: copy(target), source, sourceRevision: measured.sourceRevision || measured.revision, range: selectedRange, measurement: measured.measurement || measured, shot, placement };
+    }
+    const render = read('operations', target.kind === 'render' ? target.operationId : target.renderOperationId, value.id);
+    if (render.status !== 'succeeded' || !render.result?.assetId) throw fail(409, 'Save this exact rendered Film before requesting its output evidence.');
+    const output = await media.readRendered(render), source = output.source || { kind: 'asset', assetId: output.assetId };
+    let selectedRange = { start: 0, end: output.measurement.duration };
+    if (target.kind === 'boundary') {
+      const map = render.compiled.timeMap, index = map.findIndex(item => item.placementId === target.leftPlacementId), left = map[index], right = map[index + 1];
+      if (!left || !right || right.placementId !== target.rightPlacementId) throw fail(409, 'Choose an actual adjacent pair in this exact render.');
+      selectedRange = { start: left.timelineStart, end: right.timelineEnd };
+    }
+    return { target: copy(target), source, sourceRevision: output.sourceRevision, range: selectedRange, measurement: output.measurement, render };
+  }
+  const basis = (value, resolved) => directorFilmBasis(value, resolved);
+  function state(id, { compact = false, actor } = {}) { const value = project(id, { includeDeleted: true }), edit = directorFilmEdit(value);
+    const delivery = edit.currentDeliveryId ? read('deliveries', edit.currentDeliveryId, id) : null;
+    const reviewsCurrent = delivery ? delivery.profileVersion === DIRECTOR_FILM_REVIEW_PROFILE && delivery.reviewIds.every(reviewId => {
+      const original = read('reviews', reviewId, id);
+      const latest = db.prepare("SELECT payload FROM director_external_reviews WHERE project_id=? AND json_extract(payload,'$.basisFingerprint')=? AND json_extract(payload,'$.target')=? ORDER BY rowid DESC LIMIT 1")
+        .get(id, original.basisFingerprint, JSON.stringify(original.target));
+      return latest && directorFilmReviewCurrent(JSON.parse(latest.payload), original.basisFingerprint);
+    }) : false;
+    const current = compact ? { schemaVersion: edit.schemaVersion, editVersion: edit.editVersion, placementCount: edit.placements.length,
+      currentRenderOperationId: edit.currentRenderOperationId, currentDeliveryId: edit.currentDeliveryId,
+      nextActionCount: edit.nextActions.filter(item => item.state !== 'done').length, nextActionTotal: edit.nextActions.length } : edit;
+    return size({ available, ...current,
+    ...(!compact ? { mediaCapabilities: evidence?.capabilities ? copy(evidence.capabilities(sanitizeMcpActor(actor))) : null } : {}),
+    renderPlanFingerprint: directorFilmRenderFingerprint(value), profileVersion: DIRECTOR_FILM_REVIEW_PROFILE,
+    ...(delivery ? { delivery: { id: delivery.id, assetId: delivery.assetId, sourceRevision: delivery.sourceRevision, duration: delivery.measurement.duration } } : {}),
+    reviewReconfirmationRequired: Boolean(delivery && !reviewsCurrent),
+    counts: Object.fromEntries(Object.entries(tables).map(([name, table]) => [name, db.prepare(`SELECT count(*) AS count FROM ${table} WHERE project_id=?`).get(id).count])),
+    completed: Boolean(delivery && reviewsCurrent && actions.resolutionsCurrent(value) && !edit.nextActions.some(item => item.state !== 'done') && delivery.renderPlanFingerprint === directorFilmRenderFingerprint(value)) }); }
+  function page(id, kind, { offset = 0, limit = 10 } = {}) { project(id, { includeDeleted: true }); if (!Object.hasOwn(tables, kind) || !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw fail(400, 'Choose a bounded Film record page.');
+    const items = db.prepare(`SELECT payload FROM ${tables[kind]} WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?`).all(id, limit, offset).map(row => { const value = JSON.parse(row.payload);
+      return { id: value.id, target: value.target, status: value.status, createdAt: value.createdAt, profileVersion: value.profileVersion, basisFingerprint: value.basisFingerprint, renderOperationId: value.renderOperationId,
+        ...(kind === 'decisions' ? { actionId: value.actionId, feedbackId: value.feedbackId, state: value.state, kind: value.kind,
+          reason: value.reason, reviewIds: value.reviewIds, requestId: value.requestId } : {}),
+        ...(kind === 'impacts' ? { changed: value.changed, total: value.total, totals: value.totals, fromRevision: value.fromRevision, toRevision: value.toRevision,
+          readReference: { projectId: id, kind: 'impact', recordId: value.id, offset: 0, limit: 20 } } : {}) }; });
+    return size({ offset, limit, total: db.prepare(`SELECT count(*) AS count FROM ${tables[kind]} WHERE project_id=?`).get(id).count, items }); }
+  async function evidencePrepare(id, body, actor) {
+    supported(); const { input, original, reused } = parsed(directorMcpFilmEvidenceSchema, id, body, 'evidence'); if (reused) return reused;
+    const value = current(id, input.expectedRevision), resolved = await resolveTarget(value, input.target), requested = input.range || resolved.range;
+    if (!directorFilmRangeCovers(resolved.range, requested)) throw fail(400, 'Keep evidence inside its exact target range.');
+    const manifest = await evidence.prepare({ environmentId: value.environmentId, source: resolved.source, sourceRevision: resolved.sourceRevision, range: requested, kind: input.kind });
+    if (manifest.sourceRevision !== resolved.sourceRevision || manifest.kind !== input.kind || digest(manifest.range) !== digest(requested) || !Array.isArray(manifest.parts)
+      || !manifest.parts.length || manifest.parts.some((part, index) => part.index !== index || !hash.safeParse(part.recipeDigest).success)) throw fail(502, 'The evidence owner returned an incomplete exact media manifest.');
+    const record = { id: randomUUID(), requestId: input.requestId, projectId: id, target: input.target, basisFingerprint: basis(value, resolved), targetRange: resolved.range,
+      source: resolved.source, sourceRevision: resolved.sourceRevision, manifest: copy(manifest), measurement: resolved.measurement,
+      profile: directorFilmReviewProfile({ project: value, ...resolved }), createdAt: stamp(), actor: sanitizeMcpActor(actor) || null };
+    const latest = project(id);
+    const response = mutation(latest, input, 'evidence', original, () => save('evidence', record), actor);
+    return { ...response, evidence: { id: record.id, target: record.target, basisFingerprint: record.basisFingerprint, partCount: manifest.parts.length,
+      profile: directorFilmReviewProfile({ project: latest, ...resolved }), readReference: { projectId: id, evidenceId: record.id } } };
+  }
+  function evidenceGet(id, evidenceId, { offset = 0, limit = 10 } = {}) { project(id); const record = read('evidence', evidenceId, id); if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw fail(400, 'Choose a bounded evidence manifest page.');
+    const { parts, ...manifest } = record.manifest; return size({ ...record, manifest: { ...manifest, parts: parts.slice(offset, offset + limit), partPage: { offset, limit, total: parts.length } } }); }
+  async function evidencePart(id, evidenceId, index, actor) {
+    supported(); project(id); const record = read('evidence', evidenceId, id), expected = record.manifest.parts[index];
+    if (!Number.isSafeInteger(index) || index < 0 || !expected) throw fail(400, 'Choose an existing exact evidence part.');
+    const response = await evidence.read(record.manifest, index);
+    if (response.sourceRevision !== record.sourceRevision || response.part?.recipeDigest !== expected.recipeDigest || !hash.safeParse(response.part?.mediaDigest).success || !Array.isArray(response.content) || !response.content.length)
+      throw fail(502, 'The evidence part does not match its retained source manifest.');
+    open(); const issued = { evidenceId, index, recipeDigest: expected.recipeDigest, mediaDigest: response.part.mediaDigest, actor: sanitizeMcpActor(actor) || null, issuedAt: stamp(), status: 'issued-not-perception' };
+    transaction(() => { const previous = db.prepare('SELECT payload FROM director_external_evidence_issued WHERE evidence_id=? AND actor_key=? AND part_index=?').get(evidenceId, directorFilmActorKey(actor), index);
+      if (previous && JSON.parse(previous.payload).mediaDigest !== issued.mediaDigest) throw fail(409, 'This exact evidence part changed. Preserve its earlier receipt.');
+      if (!previous) db.prepare('INSERT INTO director_external_evidence_issued(evidence_id,actor_key,part_index,payload) VALUES(?,?,?,?)').run(evidenceId, directorFilmActorKey(actor), index, JSON.stringify(issued)); });
+    return { evidenceId, basisFingerprint: record.basisFingerprint, part: response.part, issued, content: response.content };
+  }
+  async function reviewSave(id, body, actor) {
+    supported(); const { input, original, reused } = parsed(directorMcpFilmReviewSchema, id, body, 'review'); if (reused) return reused;
+    const value = current(id, input.expectedRevision), resolved = await resolveTarget(value, input.target), expectedBasis = basis(value, resolved);
+    if (input.basisFingerprint !== expectedBasis) throw fail(409, 'The review target or current criteria changed. Read new exact evidence.', 'director_film_evidence_stale');
+    const profile = directorFilmReviewProfile({ project: value, ...resolved }), wanted = profile.items.map(item => item.id);
+    if (new Set(input.items.map(item => item.id)).size !== wanted.length || input.items.length !== wanted.length || wanted.some(id => !input.items.some(item => item.id === id)))
+      throw fail(400, 'Judge every applicable profile item exactly once; required items cannot be removed.');
+    if (new Set(input.evidenceIds).size !== input.evidenceIds.length || new Set(input.consumption.parts.map(item => item.evidenceId)).size !== input.consumption.parts.length)
+      throw fail(400, 'Use distinct evidence and consumption identities.');
+    const records = input.evidenceIds.map(evidenceId => read('evidence', evidenceId, id)), capabilities = evidence.capabilities(sanitizeMcpActor(actor));
+    if (records.some(record => record.basisFingerprint !== expectedBasis || digest(record.target) !== digest(input.target) || record.sourceRevision !== resolved.sourceRevision))
+      throw fail(409, 'Use evidence bound to these exact current criteria, source and target.', 'director_film_evidence_stale');
+    const actorKey = directorFilmActorKey(actor);
+    const consumed = record => {
+      const declaration = input.consumption.parts.find(item => item.evidenceId === record.id), indices = declaration?.partIndices || [];
+      return indices.length === record.manifest.parts.length && new Set(indices).size === indices.length
+        && record.manifest.parts.every(part => indices.includes(part.index) && db.prepare('SELECT 1 FROM director_external_evidence_issued WHERE evidence_id=? AND actor_key=? AND part_index=?').get(record.id, actorKey, part.index));
+    };
+    if (input.consumption.parts.some(declaration => { const record = records.find(item => item.id === declaration.evidenceId);
+      return !record || new Set(declaration.partIndices).size !== declaration.partIndices.length || declaration.partIndices.some(index => !record.manifest.parts[index]
+        || !db.prepare('SELECT 1 FROM director_external_evidence_issued WHERE evidence_id=? AND actor_key=? AND part_index=?').get(record.id, actorKey, index)); }))
+      throw fail(409, 'Declared consumption must identify exact parts issued to this connection.', 'director_film_review_evidence_missing');
+    const missing = [];
+    for (const item of profile.items) if (input.items.find(value => value.id === item.id).result === 'pass') {
+      const method = input.consumption.method;
+      const methodValid = method === 'mixed' || item.modality === 'pixels' && ['native-images', 'ordered-frames'].includes(method)
+        || item.modality === 'temporal' && method === 'ordered-frames' || item.modality === 'audio' && method === 'native-audio';
+      const supports = modality => records.some(record => record.basisFingerprint === expectedBasis && digest(record.target) === digest(input.target)
+        && record.sourceRevision === resolved.sourceRevision && directorFilmEvidenceSupports(record, modality, resolved.range) && consumed(record));
+      const proof = item.modality === 'audiovisual' ? supports('temporal') && supports('audio') : supports(item.modality);
+      if (!methodValid || capabilities?.[item.modality] !== 'verified' || ['audio', 'audiovisual'].includes(item.modality) && !resolved.measurement.hasAudio || !proof) missing.push(item.id);
+    }
+    if (missing.length) throw fail(409, 'Pass requires exact issued media, complete target coverage and a verified client consumption capability.', 'director_film_review_evidence_missing', { missingItems: missing });
+    const record = { id: randomUUID(), requestId: input.requestId, projectId: id, target: input.target, basisFingerprint: expectedBasis,
+      profileVersion: profile.id, profile, evidenceIds: input.evidenceIds, items: input.items, consumption: input.consumption,
+      clientCapabilities: copy(capabilities), actor: sanitizeMcpActor(actor) || null, createdAt: stamp(), perceptionVerifiedByServer: false };
+    return { ...mutation(project(id), input, 'review', original, () => save('reviews', record), actor), judgment: { id: record.id, target: record.target,
+      basisFingerprint: record.basisFingerprint, profileVersion: record.profileVersion, items: record.items.map(item => ({ id: item.id, result: item.result })),
+      perceptionVerifiedByServer: false, readReference: { projectId: id, judgmentId: record.id } } };
+  }
+  async function editSave(id, body, actor) {
+    supported(); const { input, original, reused } = parsed(directorMcpFilmEditSchema, id, body, 'edit');
+    if (reused) return { ...reused, ...(db.prepare('SELECT id FROM director_external_film_impacts WHERE id=? AND project_id=?').get(input.requestId, id)
+      ? { impacts: impactGet(id, input.requestId) } : { impacts: { available: false, reason: 'older-edit-has-no-retained-impact-manifest', originalsPreserved: true } }) };
+    const value = current(id, input.expectedRevision), placements = [];
+    for (const placement of input.placements) {
+      const op = generation(id, placement.operationId); if (op.shotId !== placement.shotId || !value.plan?.shots?.some(shot => shot.id === placement.shotId)) throw fail(409, 'Each placement must use a candidate from its saved shot.');
+      const source = candidateSource(op), measured = await probeSource(value.environmentId, { source, sourceRevision: placement.sourceRevision });
+      if (!directorFilmRangeCovers({ start: 0, end: measured.duration }, { start: placement.sourceIn, end: placement.sourceOut })) throw fail(400, 'Keep trims strictly inside actual source duration.');
+      placements.push({ ...placement, source });
+    }
+    const latest = project(id), before = copy(latest), old = directorFilmEdit(latest);
+    latest.authoring.film = { ...old, editVersion: old.editVersion + 1, placements, lastEditImpactId: input.requestId };
+    const changed = directorFilmRenderFingerprint(before) !== directorFilmRenderFingerprint(latest);
+    if (changed) Object.assign(latest.authoring.film, { currentRenderOperationId: null, currentDeliveryId: null,
+      nextActions: [...old.nextActions.filter(item => !directorFilmAutomaticAction(item)),
+        { id: 'review-current-edit', target: 'film', purpose: input.reason, state: 'awaiting-ai', nextAction: 'Read this edit impact, preserve good originals, then inspect changed uses, actual boundaries and the whole new output.' }] });
+    function* records(table) { for (const row of db.prepare(`SELECT payload FROM ${table} WHERE project_id=? ORDER BY rowid`).iterate(id)) yield JSON.parse(row.payload); }
+    const manifest = directorFilmEditImpact({ before, after: latest, requestId: input.requestId, reason: input.reason, createdAt: stamp(), actor: sanitizeMcpActor(actor) || null,
+      reviews: records(tables.reviews), renders: records(tables.operations), deliveries: records(tables.deliveries), generations: records('director_external_operations') });
+    const response = mutation(latest, input, 'edit', original, () => {
+      save('impacts', manifest.header);
+      const insert = db.prepare('INSERT INTO director_external_film_impact_items(impact_id,project_id,item_index,payload) VALUES(?,?,?,?)');
+      manifest.items.forEach((item, index) => insert.run(input.requestId, id, index, JSON.stringify(item)));
+    }, actor);
+    return { ...response, impacts: impactGet(id, input.requestId) };
+  }
+  function impactGet(id, impactId, { offset = 0, limit = 20 } = {}) {
+    project(id, { includeDeleted: true }); const header = read('impacts', impactId, id);
+    if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw fail(400, 'Choose a bounded exact edit impact page.');
+    const items = db.prepare('SELECT payload FROM director_external_film_impact_items WHERE impact_id=? AND project_id=? ORDER BY item_index LIMIT ? OFFSET ?')
+      .all(impactId, id, limit, offset).map(row => JSON.parse(row.payload));
+    const nextOffset = offset + items.length < header.total ? offset + items.length : null;
+    return size({ ...header, items, offset, limit, hasMore: nextOffset !== null, nextOffset, truncated: offset > 0 || nextOffset !== null, fullManifestRetained: true,
+      readReference: { projectId: id, kind: 'impact', recordId: impactId, offset: nextOffset ?? offset, limit },
+      pageNote: nextOffset === null ? 'This page reaches the end of this immutable exact impact list.' : 'This page is partial. Follow nextOffset; totals include all retained impact items.' });
+  }
+  function emit(op) { try { onActivity({ kind: 'director-operation', data: { id: op.id, operationId: op.id, projectId: op.projectId, title: op.title, status: op.status, phase: op.phase, createdAt: op.createdAt, updatedAt: op.updatedAt, finishedAt: op.finishedAt || '', cancelRequested: op.cancelRequested } }); } catch { /* SQL is authoritative. */ } }
+  function updateOperation(id, callback) { if (closing) return read('operations', id); const op = transaction(() => { const value = read('operations', id); callback(value); value.statusVersion++; value.updatedAt = stamp(); if (!active.has(value.status)) value.finishedAt ||= value.updatedAt; save('operations', value); return value; }); emit(op); return op; }
+  function observe(id, observation) { return updateOperation(id, op => {
+    if (!active.has(op.status)) return;
+    if (!observation || !['queued', 'running', 'canceling', 'succeeded', 'failed', 'canceled', 'unknown'].includes(observation.status)) throw fail(502, 'The render owner returned an invalid observation.');
+    if (observation.receipt) {
+      if (op.receipt && digest(op.receipt) !== digest(observation.receipt)) throw fail(409, 'The exact render receipt changed.'); op.receipt = copy(observation.receipt);
+    }
+    if (observation.result) op.result = copy(observation.result);
+    op.status = op.cancelRequested && active.has(observation.status) && observation.status !== 'unknown' ? 'canceling' : observation.status;
+    op.phase = op.status; op.error = observation.error ? { code: String(observation.error.code || 'director_film_render_unknown').slice(0, 120), message: 'Inspect the exact retained render owner.' } : null;
+  }); }
+  function schedule(id, dispatch = false) { if (closing || timers.has(id) || workers.has(id)) return;
+    const timer = setTimeout(() => { timers.delete(id); void worker(id, dispatch); }, dispatch ? 0 : Math.max(50, pollMs)); timer.unref?.(); timers.set(id, timer); }
+  async function worker(id, dispatch) {
+    if (closing || workers.has(id)) return;
+    const task = (async () => { let op = read('operations', id); if (!active.has(op.status)) return;
+      try {
+        let observation;
+        if (dispatch && op.phase === 'accepted' && !op.cancelRequested) observation = await media.startRender(op, { onPrepared: async () => { open(); return updateOperation(id, next => { if (next.cancelRequested) throw fail(409, 'The exact render was canceled.'); next.dispatchPrepared = true; next.status = 'running'; next.phase = 'render-prepared'; }); } });
+        else observation = op.cancelRequested ? await media.cancelRender(op) : await media.inspectRender(op);
+        if (closing) return;
+        if (observation.status === 'succeeded') {
+          updateOperation(id, next => { if (observation.receipt) next.receipt = copy(observation.receipt); next.result = copy(observation.result); next.phase = 'render-complete-saving'; });
+          op = read('operations', id); observation = await media.saveRender(op);
+          if (closing) return;
+          if (observation.status === 'succeeded' && !observation.result?.assetId) throw fail(502, 'Rendered Film has no exact saved asset receipt.');
+        }
+        observe(id, observation);
+      } catch { if (!closing) updateOperation(id, next => { if (!active.has(next.status)) return; next.status = 'unknown'; next.phase = 'render-owner-inspection-required'; next.error = { code: 'director_film_render_unknown', message: 'Inspect this exact render; do not create another operation to recover it.' }; }); }
+    })();
+    workers.set(id, task); try { await task; } finally { workers.delete(id); if (!closing && active.has(read('operations', id).status)) schedule(id); }
+  }
+  async function render(id, body, actor) {
+    supported(); const { input, original, reused } = parsed(directorMcpFilmRenderSchema, id, body, 'render'); if (reused) return reused;
+    const value = current(id, input.expectedRevision), edit = directorFilmEdit(value); if (!edit.placements.length) throw fail(409, 'Save the explicit Film placements first.');
+    if (db.prepare("SELECT id FROM director_external_film_operations WHERE project_id=? AND status IN ('queued','running','canceling','unknown')").get(id)) throw fail(409, 'Inspect the active or unknown Film render before admitting another.', 'director_film_render_active');
+    const snapshot = { schemaVersion: 1, projectId: id, environmentId: value.environmentId, renderPlanFingerprint: directorFilmRenderFingerprint(value),
+      clips: edit.placements.map(item => ({ placementId: item.id, shotId: item.shotId, candidateOperationId: item.operationId, source: item.source, sourceRevision: item.sourceRevision, sourceIn: item.sourceIn, sourceOut: item.sourceOut })), options: input.options };
+    const compiled = await media.compileRender(snapshot), now = stamp(), op = { id: randomUUID(), requestId: input.requestId, projectId: id, title: value.name, snapshot, snapshotFingerprint: digest(snapshot), compiled,
+      status: 'queued', statusVersion: 1, phase: 'accepted', dispatchPrepared: false, cancelRequested: false, receipt: null, result: null, error: null, actor: sanitizeMcpActor(actor) || null, createdAt: now, updatedAt: now };
+    const latest = project(id); latest.authoring.film = { ...directorFilmEdit(latest), currentRenderOperationId: op.id, currentDeliveryId: null };
+    const response = mutation(latest, input, 'render', original, () => save('operations', op), actor, op.id, () => {
+      if (db.prepare("SELECT id FROM director_external_film_operations WHERE project_id=? AND status IN ('queued','running','canceling','unknown')").get(id)) throw fail(409, 'Another render already owns this Film.');
+    });
+    if (response.reused) return response; emit(op); schedule(op.id, true); return { ...response, operation: operationReference(op) };
+  }
+  function operationGet(id, operationId) { project(id, { includeDeleted: true }); const op = read('operations', operationId, id); if (active.has(op.status)) schedule(op.id); return size({ operation: { ...copy(op), ...operationReference(op) } }); }
+  function cancel(id, operationId, body, actor) {
+    open(); const kind = 'cancel:' + operationId, { input, original, reused } = parsed(directorMcpFilmCancelSchema, id, body, kind); if (reused) return reused;
+    const value = current(id, input.expectedRevision); read('operations', operationId, id);
+    const response = mutation(value, input, kind, original, () => { const op = read('operations', operationId, id); if (!active.has(op.status)) return;
+      op.cancelRequested = true; op.updatedAt = stamp(); op.statusVersion++; if (op.phase === 'accepted' && !op.dispatchPrepared) { op.status = 'canceled'; op.phase = 'canceled-before-render'; } else if (op.status !== 'unknown') op.status = 'canceling'; save('operations', op); }, actor, operationId);
+    schedule(operationId); return { ...response, operation: operationReference(read('operations', operationId, id)) };
+  }
+  async function saveRendered(id, operationId, body, actor) {
+    supported(); const kind = 'save:' + operationId, { input, original, reused } = parsed(directorMcpFilmSaveSchema, id, body, kind);
+    if (reused) return reused;
+    current(id, input.expectedRevision); const op = read('operations', operationId, id), inspected = await media.inspectRender(op);
+    if (inspected.status !== 'succeeded') throw fail(409, 'The exact rendered file is not proven available. Preserve its operation without rendering again.');
+    const observed = await media.saveRender(op);
+    if (!['succeeded', 'failed'].includes(observed.status) || observed.status === 'succeeded' && !observed.result?.assetId) throw fail(502, 'The exact Film save returned no retained asset outcome.');
+    const response = mutation(project(id), input, kind, original, () => {
+      const latest = read('operations', operationId, id);
+      if (latest.status === 'succeeded' && latest.result?.assetId && observed.status !== 'succeeded') return;
+      if (latest.receipt && observed.receipt && digest(latest.receipt) !== digest(observed.receipt)) throw fail(409, 'The exact render save receipt changed.');
+      latest.status = observed.status; latest.phase = observed.status === 'succeeded' ? 'saved-unreviewed' : 'asset-save-failed'; latest.statusVersion++;
+      latest.result = copy(observed.result); latest.error = observed.status === 'failed' ? { code: 'director_film_asset_save_failed', message: 'The rendered original was preserved; retry this exact save.' } : null;
+      latest.updatedAt = stamp(); save('operations', latest);
+    }, actor, operationId);
+    return { ...response, operation: operationReference(read('operations', operationId, id)) };
+  }
+  async function deliver(id, body, actor) {
+    supported(); const { input, original, reused } = parsed(directorMcpFilmDeliverSchema, id, body, 'deliver'); if (reused) return reused;
+    const value = current(id, input.expectedRevision), edit = directorFilmEdit(value), op = read('operations', input.renderOperationId, id);
+    if (edit.currentRenderOperationId !== op.id || op.status !== 'succeeded' || !op.result?.assetId || op.result.saveStatus !== 'saved'
+      || op.snapshot.renderPlanFingerprint !== directorFilmRenderFingerprint(value)) throw fail(409, 'Save and review the exact render of the current Film edit first.', 'director_film_delivery_not_current');
+    await actions.assertResolved(value);
+    const targets = [...edit.placements.map(item => ({ kind: 'placement', placementId: item.id })),
+      ...op.compiled.timeMap.slice(0, -1).map((item, index) => ({ kind: 'boundary', renderOperationId: op.id, leftPlacementId: item.placementId, rightPlacementId: op.compiled.timeMap[index + 1].placementId })),
+      { kind: 'render', operationId: op.id }];
+    const reviews = db.prepare('SELECT payload FROM director_external_reviews WHERE project_id=? ORDER BY rowid DESC').all(id).map(row => JSON.parse(row.payload));
+    const reviewIds = [], missing = [];
+    for (const target of targets) {
+      const resolved = await resolveTarget(value, target), fingerprint = basis(value, resolved), profile = directorFilmReviewProfile({ project: value, ...resolved });
+      const found = reviews.find(item => item.basisFingerprint === fingerprint && digest(item.target) === digest(target));
+      if (!directorFilmReviewCurrent(found, fingerprint) || found.items.length !== profile.items.length || profile.items.some(item => !found.items.some(judgment => judgment.id === item.id))) missing.push(target);
+      else reviewIds.push(found.id);
+    }
+    if (missing.length) throw fail(409, 'Current used ranges, actual boundaries and the whole saved output need valid required judgments.', 'director_film_delivery_review_required', { missingTargets: missing });
+    const output = await media.readRendered(op), delivery = { id: randomUUID(), requestId: input.requestId, projectId: id, renderOperationId: op.id,
+      renderPlanFingerprint: op.snapshot.renderPlanFingerprint, assetId: output.assetId, source: output.source, sourceRevision: output.sourceRevision,
+      measurement: output.measurement, outputOptions: copy(op.compiled.outputOptions), timeMap: copy(op.compiled.timeMap), reviewIds, profileVersion: DIRECTOR_FILM_REVIEW_PROFILE,
+      completed: true, completedAt: stamp(), createdAt: stamp(), actor: sanitizeMcpActor(actor) || null, perceptionVerifiedByServer: false };
+    const latest = project(id), resolvedActions = actions.completeAutomatic(latest, { requestId: input.requestId, renderOperationId: op.id, reviewIds, actor });
+    latest.authoring.film = { ...directorFilmEdit(latest), currentDeliveryId: delivery.id, nextActions: resolvedActions.nextActions };
+    delivery.actionResolutionIds = resolvedActions.nextActions.map(item => item.resolutionId).filter(Boolean);
+    return { ...mutation(latest, input, 'deliver', original, () => { save('deliveries', delivery); actions.persist(resolvedActions.decisions); }, actor), delivery };
+  }
+  function locate(id, deliveryId, time) { project(id, { includeDeleted: true }); const delivery = read('deliveries', deliveryId, id), result = directorFilmLocate(delivery, time); if (!result) throw fail(400, 'Choose a time inside this exact delivered film.'); return result; }
+  function feedback(id, body, actor) {
+    open(); const { input, original, reused } = parsed(directorMcpFilmFeedbackSchema, id, body, 'feedback'); if (reused) return reused;
+    const value = current(id, input.expectedRevision), delivery = read('deliveries', input.deliveryId, id), at = input.time === undefined ? null : directorFilmLocate(delivery, input.time);
+    if (input.time !== undefined && !at) throw fail(400, 'Choose a feedback time inside the exact delivered version.');
+    const record = { id: randomUUID(), requestId: input.requestId, projectId: id, deliveryId: delivery.id, text: input.text, time: input.time ?? null, location: at, createdAt: stamp(), actor: sanitizeMcpActor(actor) || null };
+    const film = directorFilmEdit(value); value.authoring.film = { ...film, nextActions: [...film.nextActions, { id: record.id, feedbackId: record.id, target: at?.placementId || 'film', purpose: 'Read the exact saved user feedback.', state: 'awaiting-ai', nextAction: 'Preserve this delivered version and explicitly plan the feedback revision.' }] };
+    return { ...mutation(value, input, 'feedback', original, () => save('feedback', record), actor), feedback: record };
+  }
+  async function handle({ method, path, body = {}, query, actor }) {
+    const match = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(film|evidence|judgments|edit|renders|deliver|feedback|next-actions|next-action-decisions|film-operations|deliveries|candidates|candidate-sources|references|impacts)(?:\/([^/]+))?(?:\/(parts|cancel|save|locate)(?:\/(\d+))?)?$/.exec(path);
+    if (!match) return null;
+    const [id, action, recordId, sub, part] = match.slice(1), values = query?.entries ? Object.fromEntries(query.entries()) : query || {};
+    const checked = fields => { if (Object.keys(values).some(key => !fields.includes(key))) throw fail(400, 'Use only the exact Film query fields.'); };
+    const pagination = () => ({ offset: values.offset === undefined ? 0 : Number(values.offset), limit: values.limit === undefined ? 10 : Number(values.limit) });
+    if (method === 'GET') {
+      if (action === 'film' && !recordId) { checked(['kind', 'offset', 'limit']); return { data: values.kind ? page(id, values.kind, pagination()) : state(id, { actor }) }; }
+      if (action === 'evidence' && recordId && !sub) { checked(['offset', 'limit']); return { data: evidenceGet(id, recordId, pagination()) }; }
+      if (action === 'evidence' && recordId && sub === 'parts' && part !== undefined) { checked([]); return { data: await evidencePart(id, recordId, Number(part), actor) }; }
+      if (action === 'film-operations' && recordId && !sub) { checked([]); return { data: operationGet(id, recordId) }; }
+      if (action === 'candidates' && recordId && !sub) { checked([]); project(id); return { data: size(read('candidates', recordId, id)) }; }
+      if (action === 'candidate-sources' && recordId && !sub) { checked([]); return { data: await candidateSourceGet(id, recordId) }; }
+      if (action === 'references' && recordId && !sub) { checked([]); return { data: size(references.get(id, recordId)) }; }
+      if (action === 'next-action-decisions' && recordId && !sub) { checked([]); project(id, { includeDeleted: true }); return { data: size(read('decisions', recordId, id)) }; }
+      if (action === 'impacts' && recordId && !sub) { checked(['offset', 'limit']); return { data: impactGet(id, recordId, pagination()) }; }
+      if (action === 'deliveries' && recordId && sub === 'locate') { checked(['time']); return { data: locate(id, recordId, Number(values.time)) }; }
+      if (action === 'judgments' && recordId && !sub) { checked(['offset', 'limit']); project(id, { includeDeleted: true });
+        const value = read('reviews', recordId, id), { offset, limit } = pagination();
+        if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw fail(400, 'Choose an exact judgment item page.');
+        return { data: size({ ...value, items: value.items.slice(offset, offset + limit), profile: { ...value.profile, items: value.profile.items.slice(offset, offset + limit) }, itemPage: { offset, limit, total: value.items.length } }) };
+      }
+      if (['deliveries', 'feedback'].includes(action) && recordId && !sub) { checked([]); project(id, { includeDeleted: true }); return { data: size(read(action, recordId, id)) }; }
+    }
+    if (method === 'POST') {
+      checked([]);
+      if (action === 'film-operations' && recordId && sub === 'cancel') return { data: cancel(id, recordId, body, actor) };
+      if (action === 'film-operations' && recordId && sub === 'save') return { data: await saveRendered(id, recordId, body, actor) };
+      if (!recordId) {
+        if (action === 'evidence') return { status: 201, data: await evidencePrepare(id, body, actor) };
+        if (action === 'judgments') return { data: await reviewSave(id, body, actor) };
+        if (action === 'edit') return { data: await editSave(id, body, actor) };
+        if (action === 'renders') return { status: 202, data: await render(id, body, actor) };
+        if (action === 'deliver') return { data: await deliver(id, body, actor) };
+        if (action === 'feedback') return { data: feedback(id, body, actor) };
+        if (action === 'candidates') return { data: await adopt(id, body, actor) };
+        if (action === 'references') return { data: await references.prepare(id, body, actor) };
+        if (action === 'next-actions') return { data: await actions.save(id, body, actor) };
+      }
+    }
+    throw fail(405, 'Use an exact supported Film action and method.');
+  }
+  const references = createDirectorMcpFilmReferences({ db, schema: directorMcpFilmReferenceSchema, parsed, project, current, mutation, resolveTarget, media });
+  const actions = createDirectorMcpFilmActions({ db, schema: directorMcpFilmNextActionsSchema, parsed, current, project, mutation, read, resolveTarget });
+  for (const row of db.prepare("SELECT payload FROM director_external_film_operations WHERE status IN ('queued','running','canceling','unknown')").all()) { const op = JSON.parse(row.payload); if (available) schedule(op.id, op.phase === 'accepted' && !op.cancelRequested); }
+  return { available, state, page, impactGet, evidencePrepare: (...args) => track(evidencePrepare(...args)), evidenceGet, evidencePart: (...args) => track(evidencePart(...args)), reviewSave: (...args) => track(reviewSave(...args)),
+    editSave: (...args) => track(editSave(...args)), render: (...args) => track(render(...args)), operationGet, cancel, deliver: (...args) => track(deliver(...args)), locate, feedback, adopt: (...args) => track(adopt(...args)),
+    candidateSourceGet: (...args) => track(candidateSourceGet(...args)),
+    referencePrepare: (...args) => track(references.prepare(...args)), referenceGet: references.get,
+    nextActionsSave: (...args) => track(actions.save(...args)),
+    saveRendered: (...args) => track(saveRendered(...args)),
+    requestOperation: requestId => { const row = journal.get(requestId); return row?.kind?.startsWith('film-') && row.operation_id ? operationReference(read(row.kind === 'film-adopt' ? 'candidates' : 'operations', row.operation_id, row.project_id)) : undefined; },
+    hasActive: id => Boolean(db.prepare("SELECT id FROM director_external_film_operations WHERE project_id=? AND status IN ('queued','running','canceling','unknown')").get(id)),
+    activityJobs: () => db.prepare("SELECT payload FROM director_external_film_operations WHERE status IN ('queued','running','canceling','unknown')").all().map(row => { const op = JSON.parse(row.payload); return { ...operationReference(op), title: op.title, phase: op.phase, createdAt: op.createdAt, updatedAt: op.updatedAt }; }),
+    handle: input => track(handle(input)),
+    async close() { closing = true; for (const timer of timers.values()) clearTimeout(timer); timers.clear(); await Promise.allSettled([...pending]); },
+  };
+}

@@ -1,4 +1,6 @@
 import { normalizeCivitaiVisitDomain } from '../src/civitai-visit-links.js';
+import { sanitizeMcpActor } from './actor.mjs';
+import { directorMcpPublicError, isDirectorMcpErrorPath, DIRECTOR_MCP_ERROR_MAX_BYTES } from '../backend/director-mcp-errors.mjs';
 const internalErrors = new WeakSet();
 // Public validation guidance is authored here, never copied from provider text.
 export const composerValidationHint = code => code === 'invalid_video_prompt' ? {
@@ -92,13 +94,19 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
     if (closed) throw fail(503, 'The AWIW client is closed.');
     const requestFields = fields(request), optionFields = fields(options);
     if (Object.keys(requestFields).some(key => !['method', 'path', 'query', 'body'].includes(key))
-      || Object.keys(optionFields).some(key => key !== 'signal')) throw fail(400, 'Use supported API request fields.');
+      || Object.keys(optionFields).some(key => !['signal', 'actor'].includes(key))) throw fail(400, 'Use supported API request fields.');
     const signal = optionFields.signal?.value;
+    const suppliedActor = optionFields.actor?.value, actor = sanitizeMcpActor(suppliedActor);
+    if (suppliedActor !== undefined && !actor) throw fail(400, 'Use transport-owned MCP actor metadata.');
     if (signal !== undefined && !(signal instanceof AbortSignal)) throw fail(400, 'Use a valid cancellation signal.');
     if (signal?.aborted) throw fail(499, 'The AWIW request was cancelled.');
     const method = requestFields.method?.value ?? 'GET', path = requestFields.path?.value;
     if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method) || typeof path !== 'string' || !path.startsWith('/api/')) throw fail(400, 'Use a supported API request.');
     safePath(path);
+    // One already revision-pinned native evidence part may contain up to
+    // 2.5 MB of media plus base64/receipt overhead. Other reads keep their cap.
+    const nativeDirectorPart = method === 'GET' && /^\/api\/director\/mcp\/projects\/[A-Za-z0-9][A-Za-z0-9_-]{0,199}\/evidence\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\/parts\/(?:0|[1-9]\d*)$/.test(path);
+    const responseLimit = nativeDirectorPart ? 4_000_000 : maxResponseBytes;
     const target = new URL(path, base);
     if (target.origin !== base.origin || !target.pathname.startsWith('/api/')) throw fail(400, 'Use a supported API request.');
     if (requestFields.query?.value !== undefined) for (const [key, field] of Object.entries(fields(requestFields.query.value))) {
@@ -126,33 +134,40 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
       const fetching = Promise.resolve().then(() => {
         if (controller.signal.aborted) throw controller.signal.reason;
         return fetchImpl(target.href, { method, redirect: 'manual', signal: controller.signal,
-          headers: { Accept: 'application/json', 'x-awiw-request': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body }) });
+          headers: { Accept: 'application/json', 'x-awiw-request': '1',
+            ...(actor ? { 'x-awiw-mcp-actor': Buffer.from(JSON.stringify(actor)).toString('base64url') } : {}),
+            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body }) });
       }).then(value => { if (controller.signal.aborted) discard(value?.body); return value; });
       response = await race(fetching);
       if (response.redirected || response.status >= 300 && response.status < 400) throw fail(502, 'AWIW redirects are not supported.');
       if (!response.ok) {
         const error = fail(Number.isInteger(response.status) && response.status >= 400 && response.status <= 599 ? response.status : 502, 'The AWIW API request failed.');
-        // A bounded, local Composer validation code can guide correction. Other
-        // endpoints/statuses and all raw messages remain opaque, as before.
+        // Only explicit local Director codes and typed identifiers may cross.
+        // Provider prose, paths and unknown error details remain opaque.
         const directorWrite = path === '/api/director/mcp/projects' || /^\/api\/director\/mcp\/projects\/[A-Za-z0-9][A-Za-z0-9_-]{0,199}\/plan$/.test(path);
+        const directorEndpoint = isDirectorMcpErrorPath(path);
         const validationHint = path === '/api/mcp-composers/video/generate' ? composerValidationHint : directorWrite ? directorValidationHint : null;
-        if (response.status === 400 && method === 'POST' && validationHint
+        if ((directorEndpoint || response.status === 400 && method === 'POST' && validationHint)
           && /^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')
           && response.body?.getReader) {
           const length = response.headers.get('content-length');
-          const boundedError = directorWrite ? length === null || /^\d+$/.test(length) && Number(length) <= 8192 : Number(length ?? 0) <= 8192;
+          const errorLimit = directorEndpoint ? DIRECTOR_MCP_ERROR_MAX_BYTES : 8192;
+          const boundedError = directorEndpoint || directorWrite ? length === null || /^\d+$/.test(length) && Number(length) <= errorLimit : Number(length ?? 0) <= errorLimit;
           if (boundedError) try {
             reader = response.body.getReader();
             const chunks = []; let bytes = 0, complete = false;
             for (;;) {
               const item = await race(reader.read()); if (item.done) { complete = true; break; }
-              if (!(item.value instanceof Uint8Array) || (bytes += item.value.byteLength) > 8192) break;
+              if (!(item.value instanceof Uint8Array) || (bytes += item.value.byteLength) > errorLimit) break;
               chunks.push(item.value);
             }
-            if (complete && bytes <= 8192) {
+            if (complete && bytes <= errorLimit) {
               const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, bytes)));
-              const hint = validationHint(value?.error?.code);
+              const legacyLength = length === null || /^\d+$/.test(length) && Number(length) <= 8192;
+              const hint = legacyLength && bytes <= 8192 && response.status === 400 && method === 'POST' ? validationHint?.(value?.error?.code) : undefined;
               if (hint) error.validation = hint;
+              const projected = directorMcpPublicError(value?.error, { path, status: response.status });
+              if (projected) error.director = projected;
             }
           } catch { /* Malformed or untrusted errors keep the generic status. */ }
         }
@@ -160,13 +175,13 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
       }
       if (!/^application\/(?:[a-z\d.+-]+\+)?json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')) throw fail(502, 'The AWIW API did not return JSON.');
       const length = response.headers.get('content-length');
-      if (length !== null && (!/^\d+$/.test(length) || Number(length) > maxResponseBytes)) throw fail(502, 'The AWIW JSON response exceeds the byte limit.');
+      if (length !== null && (!/^\d+$/.test(length) || Number(length) > responseLimit)) throw fail(502, 'The AWIW JSON response exceeds the byte limit.');
       if (!response.body?.getReader) throw fail(502, 'The AWIW API returned an empty JSON response.');
       reader = response.body.getReader();
       const chunks = []; let bytes = 0;
       for (;;) {
         const item = await race(reader.read()); if (item.done) break;
-        if (!(item.value instanceof Uint8Array) || (bytes += item.value.byteLength) > maxResponseBytes) throw fail(502, 'The AWIW JSON response exceeds the byte limit.');
+        if (!(item.value instanceof Uint8Array) || (bytes += item.value.byteLength) > responseLimit) throw fail(502, 'The AWIW JSON response exceeds the byte limit.');
         chunks.push(item.value);
       }
       try {

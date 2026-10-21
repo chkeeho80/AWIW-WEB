@@ -18,6 +18,8 @@ import { createExternalDirectorVideoBridge, validateExternalDirectorVideoMetadat
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+// Private Director children retain execution receipts, not user saved-work slots.
+const countsAsSavedWork = project => !project.deletedAt && !project.externalDirector;
 const clone = value => structuredClone(value);
 const now = () => new Date().toISOString();
 const ACTIVE = new Set(['queued', 'running']);
@@ -407,7 +409,7 @@ export async function createComfyVideoProjects({
       Object.assign(exported, { status: 'interrupted', error: 'AWIW restarted during export. Export again when ready.', finishedAt: now() }); recovered = true;
     }
     if (recovered) { project.revision++; project.updatedAt = now(); await write(project); }
-    if (!project.deletedAt && [...projects.values()].filter(item => !item.deletedAt).length >= MAX_PROJECTS) throw fail(503, 'Too many saved video projects.');
+    if (countsAsSavedWork(project) && [...projects.values()].filter(countsAsSavedWork).length >= MAX_PROJECTS) throw fail(503, 'Too many saved video projects.');
     projects.set(project.id, project);
   }
   function owned(environmentId, projectId, { includeDeleted = false } = {}) {
@@ -660,7 +662,7 @@ export async function createComfyVideoProjects({
       }
       if (internal?.externalDirector && body.executionBinding !== undefined)
         executionBinding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
-      if ([...projects.values()].filter(project => !project.deletedAt).length >= MAX_PROJECTS) throw fail(409, 'The saved video project limit has been reached.');
+      if (!internal?.externalDirector && [...projects.values()].filter(countsAsSavedWork).length >= MAX_PROJECTS) throw fail(409, 'The saved video project limit has been reached.');
       const id = randomUUID(), timestamp = now();
       const rows = body.scenes || [{ id: randomUUID(), name: 'Scene 1', settings: body.draft || {}, random: body.random !== false }];
       const clips = await normalizeClips(environmentId, body.clips || []);
@@ -695,7 +697,7 @@ export async function createComfyVideoProjects({
       const source=owned(environmentId,projectId);
       if(source.revision!==revision)throw fail(409,'This project changed in another view. Reload the saved project before duplicating it.');
       if(active(source)||source.scenes.some(scene=>scene.candidates.some(candidate=>ACTIVE.has(candidate.status))))throw fail(409,'Wait for this project’s generation or export to finish before duplicating it.');
-      if([...projects.values()].filter(project=>!project.deletedAt).length>=MAX_PROJECTS)throw fail(409,'The saved video project limit has been reached.');
+      if([...projects.values()].filter(countsAsSavedWork).length>=MAX_PROJECTS)throw fail(409,'The saved video project limit has been reached.');
       const project=clone(source),timestamp=now();
       const sceneIds=new Map(project.scenes.map(scene=>[scene.id,randomUUID()])),clipIds=new Map(project.clips.map(clip=>[clip.id,randomUUID()])),timelineIds=new Map(project.timeline.map(clip=>[clip.id,randomUUID()]));
       for(const scene of project.scenes){
@@ -806,7 +808,7 @@ export async function createComfyVideoProjects({
     return commit(environmentId, projectId, project => {
       if (active(project) || project.scenes.some(scene => scene.candidates.some(candidate => ACTIVE.has(candidate.status)))) throw fail(409, 'Wait for this work’s generation or export to finish before deleting or restoring it.');
       if (Boolean(project.deletedAt) === deleted) return false;
-      if (!deleted && [...projects.values()].filter(item => !item.deletedAt).length >= MAX_PROJECTS) throw fail(409, 'The saved video project limit has been reached. Delete another work before restoring this one.');
+      if (!deleted && [...projects.values()].filter(countsAsSavedWork).length >= MAX_PROJECTS) throw fail(409, 'The saved video project limit has been reached. Delete another work before restoring this one.');
       project.deletedAt = deleted ? now() : null;
     }, { revision, includeDeleted: true, collection: true });
   }

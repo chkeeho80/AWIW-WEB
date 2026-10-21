@@ -309,7 +309,9 @@ Claude 웹의 기존 **AWIW Local · Tailscale** 커넥터와 ChatGPT 웹의 기
 
 현재 MCP는 Comfy 환경·노드·워크플로·AWIW 소유 작업, Launcher·유지보수·Model Hub, Tasks·Settings, Civitai·Curate·Collections·Studio·Updates의 명명된 작업을 제공한다. [기능별 범위와 제한](mcp-coverage-checklist-2026-10-02.md)을 함께 확인한다.
 
-Composer·Assets의 현재 연결은 [Partner 연결 범위와 실제 검증 기록](local-mcp-partner-2026-10-19.md)을 기준으로 확인한다. `app-use` 권한에는 이미지·영상·음악·Voice 생성/저장, 저장 작업과 자산 조회·재사용 등이 연결돼 있다. 도구 등록·준비 상태 조회와 실제 생성·저장·재사용 성공은 구분한다. 브라우저에서 픽셀을 렌더링하는 크롭·색보정 등의 기능을 서버 저장 API 호출만으로 재현했다고 보지 않는다. 삭제·설치·외부 업로드 등은 기존 실행 승인을 거치며, Director / 실험실의 Film·Music Video·Radio Drama 자동 제작 개발은 계속 보류 상태다.
+Composer·Assets의 현재 연결은 [Partner 연결 범위와 실제 검증 기록](local-mcp-partner-2026-10-19.md)을 기준으로 확인한다. `app-use` 권한에는 이미지·영상·음악·Voice 생성/저장, 저장 작업과 자산 조회·재사용 등이 연결돼 있다. 도구 등록·준비 상태 조회와 실제 생성·저장·재사용 성공은 구분한다. 브라우저에서 픽셀을 렌더링하는 크롭·색보정 등의 기능을 서버 저장 API 호출만으로 재현했다고 보지 않는다. 삭제·설치·외부 업로드 등은 기존 실행 승인을 거친다.
+
+실험용 외부 Director의 현재 범위는 [Film 편집·검수·전달 계약](director-mcp-film.md)을 따른다. 작성·독립 컷 접수 이후 명시적 선택/사용 구간·기존 영상 자산 후보·파생 참조·합본/저장·검수 판정·완료 게이트·전달 버전별 피드백을 기존 전체 앱 권한으로 연결한다. 숨은 로컬 작가나 일반 Video의 Arrange Clips 편집을 추가하지 않는다. 2026-10-22 ChatGPT·Claude의 순서·라벨이 있는 전체 프레임 native-image 경로는 blind 판독을 확인했지만 native 연속 영상·음성·시청각 소비는 미확인이다. 판정 정확성을 보증하지 않으며 전체 Film 제작·수정·완성 실기는 진행 중이다. 필요한 검수가 미지원이면 완료로 처리하지 않는다. 채팅 첨부 원본 import와 외부 AI의 장기 자동 재개는 제공·보장하지 않으며 Music Video·Radio 및 기존 로컬 자동 제작은 이 외부 Film 경로에 포함하지 않는다.
 
 AWIW의 내부 HTTP API는 앱과 MCP가 공유하는 구현 경로다. 모든 내부 endpoint를 외부용 안정 API로 보장하거나 자유로운 원격 접속을 허용하지 않는다. MCP는 고정된 도구와 입력만 받아 해당 기존 서비스로 전달한다.
 

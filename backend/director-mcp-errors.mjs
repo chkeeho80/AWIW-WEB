@@ -1,0 +1,154 @@
+// Public errors for the exact external Director owner, never provider prose.
+// Code lists are explicit: a new backend code stays opaque until classified.
+export const DIRECTOR_MCP_ERROR_MAX_BYTES = 24 * 1024;
+const definitions = new Map();
+function group(codes, message, recoveryAction, recovery, retryable = false) {
+  for (const code of codes) definitions.set(code, Object.freeze({ message, recoveryAction, recovery, retryable }));
+}
+group(['director_revision_conflict', 'director_external_policy_conflict'],
+  'The saved Director revision or execution policy changed.', 'read-current-work',
+  'Read the current project, changes and execution policy before writing again. Preserve manual changes and the original request identity.');
+group(['director_external_request_conflict', 'director_external_request_replayed', 'director_film_replayed', 'director_external_receipt_conflict'],
+  'This request or retained receipt already belongs to an exact Director intent.', 'recover-original-request',
+  'Read request_get with the original requestId and its operation before continuing. Never change IDs to repeat an uncertain write.');
+group(['director_external_target_active', 'director_external_todo_active', 'director_film_render_active'],
+  'An active or unknown operation already owns this Director target.', 'inspect-original-operation',
+  'Inspect the returned operationId, or current operations and render history. Do not submit another operation to bypass an active or unknown owner.');
+group(['director_external_limit_reached', 'director_external_limit_below_usage', 'director_external_quota_invalid'],
+  'The Director execution limit or retained reservation prevents this request.', 'read-execution-usage',
+  'Read the current policy, spent usage, reservations and retained operations. Do not reset usage or create another work to bypass its limit.');
+group(['director_external_native_ack_unknown', 'director_external_native_unverified', 'director_external_operation_unknown', 'director_film_render_unknown', 'director_film_reference_unknown', 'director_film_reference_not_committed'],
+  'The exact Director operation or cache outcome is not confirmed.', 'inspect-original-operation',
+  'Preserve the original request and operation IDs. Read their retained owner state and reference attempt; do not resubmit unknown generation, render or cache work under a new ID.');
+group(['director_film_review_evidence_missing', 'director_film_delivery_review_required', 'director_film_reference_review_required', 'director_film_action_review_required'],
+  'Current required Director judgments lack supported, issued or fully covered evidence.', 'read-current-evidence',
+  'Read the missing items and targets, current review profile, evidence manifests and issued parts. Unsupported perception remains uncertain or not evaluated; never replace it with pass.');
+group(['director_film_actions_unresolved', 'director_film_action_invalid'],
+  'The Film has an unresolved task or an invalid explicit task decision.', 'read-current-actions',
+  'Read the retained nextActions and original feedback. Resolve only existing user tasks with a nonempty reason, the current saved render and a current whole-Film pass recorded after that feedback. Automatic edit review is completed only by the delivery gate.');
+group(['director_film_source_changed'],
+  'The selected Director media source revision changed.', 'read-current-source',
+  'Read candidate_source_get for the same registered video asset and work before adoption. Use its opaque media-owner sourceRevision, not media_results_get revision, a preview hash or guessed file hash. For an existing placement, re-read its exact candidate and current evidence without replacing the preserved original.');
+
+group(['director_external_reference_receipt_missing'],
+  'A prepared generation image is not pinned as a reference in this exact Director work.', 'bind-current-work-reference',
+  'A prepared source cache alone is not a work reference receipt. Read the current work and capabilities, then describe awiw_app_director_references_add. Only if advertised, add this same owned source to this same work and environment; read its bound receipt and explicitly select it in the current plan before generation. If unavailable, stop as unsupported. Recover existing executions first; do not regenerate the image or recreate the work to bypass the missing receipt.');
+group(['director_film_evidence_stale', 'director_external_derived_reference_stale', 'director_external_reference_changed', 'director_external_plan_stale', 'director_external_snapshot_changed', 'director_external_recipe_changed', 'director_film_render_changed', 'director_film_delivery_not_current'],
+  'A Director source, creative basis, plan or retained render no longer matches the current version.', 'read-current-basis',
+  'Read the current work, exact source revision, target and retained operation. Preserve good originals and old judgments; explicitly review reuse against the new basis before further execution.');
+group(['director_external_native_owner_mismatch', 'director_film_render_owner_mismatch', 'director_external_operation_owner', 'director_external_operation_project', 'director_external_receipt_invalid'],
+  'The retained Director execution identity does not match this work or operation.', 'inspect-exact-owner',
+  'Inspect the exact work, operation and native owner receipt. Do not adopt another job, change its identity or treat a conflicting receipt as success.');
+group(['director_external_unsupported_capability', 'director_external_action_unsupported', 'director_external_connection_unsupported', 'director_film_placement_unsupported', 'director_duration_requires_split'],
+  'The requested Director action or media capability is not supported by this exact path.', 'read-capabilities',
+  'Read the current Director guidance, media consumption limits and native recipe capabilities. Keep unsupported requirements explicit; do not reduce them to claim completion.');
+
+// Only compiler-authored discriminators select these static explanations. Neither
+// the raw exception message nor a caller-provided recovery string is reflected.
+const unsupportedCapabilities = new Map([
+  ['shot-identity', {
+    message: 'The saved shot identity is outside the native Video identity format.', recoveryAction: 'correct-shot-identity',
+    recovery: 'Read the current authored plan. Native shot IDs must contain 1 to 128 letters, digits, underscores or hyphens. Explicitly save a supported identity and its intended plan links before generation; do not silently truncate an ID or replace the work or its history.',
+  }],
+  ['noncut-connection', {
+    message: 'This generation path supports independent cuts, not the saved shot connection.', recoveryAction: 'review-shot-connection',
+    recovery: 'Read the current shot connection and native capabilities. Keep the unsupported continuation requirement explicit. Only save a cut plan if that is an intentional creative change; never silently convert continuation or retry the unchanged shot.',
+  }],
+  ['output-format', {
+    message: 'The candidate output format is not a video-file format supported by this Film path.', recoveryAction: 'choose-video-output-format',
+    recovery: 'Read current execution settings, then explicitly choose mp4, webm or avi in output.format for this candidate. Animated image output is not a Film video. Preserve existing candidates and recover any admitted operation before another generation request.',
+  }],
+  ['unsupported-mode', {
+    message: 'The selected native recipe does not support the requested input mode.', recoveryAction: 'choose-supported-input-mode',
+    recovery: 'Read the selected recipe modes and the current shot inputs. Explicitly select a supported mode or compatible recipe while preserving required image inputs. A todo change cannot add a native capability; do not repeat the unchanged request.',
+  }],
+  ['guide-conflict', {
+    message: 'The selected input mode cannot consume the saved guide image.', recoveryAction: 'reconcile-guide-input',
+    recovery: 'Read the work execution settings and exact shot inputs. Choose a native mode and recipe that consume the guide, or explicitly revise the authored guide requirement and settings when intended. Do not silently discard the guide or delete its retained source.',
+  }],
+  ['reference-list-conflict', {
+    message: 'The selected input mode cannot consume the explicit reference image list.', recoveryAction: 'reconcile-reference-list',
+    recovery: 'Read current videoSettings.referenceSourceIds, execution overrides and shot.referenceIds. A reference list needs a compatible reference mode and recipe. For an intentional single-start-image request, explicitly reconcile the saved settings and shot selection; never silently discard required references or retry by changing only a todo.',
+  }],
+  ['multiple-start-references', {
+    message: 'The image generation profile accepts one starting image but the saved shot selects multiple references.', recoveryAction: 'select-one-start-reference',
+    recovery: 'Read the current work references and this shot.referenceIds. If one starting image is intended, use plan_save to save the complete current plan with only that shot.referenceIds explicitly changed to the chosen starting reference. Preserve every other shot and plan field, all work references, original sources and history. Any explicit sourceId must match that chosen reference; sourceId alone does not override multiple selected references. If all images are required, choose a compatible reference profile instead. Do not recreate the work, delete old references, change only a todo or retry the unchanged generation.',
+  }],
+  ['text-mode-has-image-inputs', {
+    message: 'Text mode conflicts with this shot or work having authored image inputs.', recoveryAction: 'reconcile-text-image-inputs',
+    recovery: 'Read the shot referenceIds and the work or override sourceId, lastSourceId and guide inputs. Explicitly choose a compatible image or reference mode, or intentionally revise the plan and saved settings before requesting text-only generation. Do not silently drop authored inputs or remove retained source history.',
+  }],
+]);
+group(['director_external_execution_unavailable', 'director_external_execution_not_ready', 'director_external_execution_stopping', 'director_external_environment_unavailable', 'director_external_environment_not_found', 'director_film_unavailable', 'director_film_evidence_unavailable', 'director_external_evidence_unavailable', 'director_video_setup_required', 'director_settings_incomplete'],
+  'The required Director owner, media adapter or native setup is unavailable or incomplete.', 'read-owner-readiness',
+  'Read current owner readiness and capabilities. Recover any already admitted request before retrying; no new model, installation or permission was requested.', true);
+group(['director_film_asset_not_saved', 'director_film_asset_save_failed'],
+  'The exact rendered Director file is not yet confirmed as a saved asset.', 'recover-exact-render-save',
+  'Inspect this same Film render operation and native export, then recover only its save. Do not create another render or label the file completed.');
+group(['director_external_native_failed', 'director_film_render_failed', 'director_film_render_not_submitted', 'director_external_video_output_missing'],
+  'The exact Director execution did not produce a confirmed usable result.', 'inspect-retained-result',
+  'Read the original operation, error state and any partial result. Preserve its media and choose a new action explicitly; failure alone does not authorize an automatic replacement.');
+group(['director_external_operation_canceled', 'director_film_render_canceled'],
+  'Cancellation was recorded for this exact Director operation.', 'read-cancellation-outcome',
+  'Read the same operation until its actual outcome is known. A canceled wait is not execution cancellation, and prior completed files remain preserved.');
+group(['director_external_operation_not_found', 'director_external_child_not_found', 'director_external_run_not_found'],
+  'The exact retained Director execution record was not found.', 'recover-original-request',
+  'Read the original request receipt and current owner history. A missing record is not proof that execution never occurred; do not repeat unknown work automatically.');
+group(['director_project_deleted', 'director_project_active', 'director_environment_changed', 'director_external_environment_changed'],
+  'The Director work is deleted, active or bound to another execution environment.', 'read-current-work',
+  'Read the current saved work and active operations. Preserve the original environment and media; use the existing restore or explicit owner workflow rather than overwriting the record.');
+group(['director_external_execution_too_large', 'director_film_response_too_large'],
+  'This Director request or result exceeds its bounded page or media limit.', 'read-smaller-page',
+  'Read a smaller exact page or supported media range. Follow totals and remaining part references; do not silently omit required coverage.');
+group(['director_change_history_input_invalid', 'director_external_execution_input_invalid', 'director_external_execution_invalid', 'director_external_method_invalid',
+  'director_external_owner_required', 'director_external_plan_invalid', 'director_external_settings_recipe_invalid', 'director_external_settings_source_invalid',
+  'director_external_snapshot_invalid', 'director_external_observation_invalid', 'director_external_candidate_conflict', 'director_external_todo_conflict',
+  'director_external_todo_invalid', 'director_external_todo_target_invalid', 'director_film_invalid', 'director_film_media_invalid',
+  'director_film_reference_invalid', 'director_film_trim_out_of_range'],
+  'The Director request does not match its exact saved schema, target or source range.', 'read-exact-schema-and-work',
+  'Read app_describe, the current work and its exact target record. Correct the intended fields without inventing authority, replacing originals or repeating unknown execution.');
+
+const identity = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
+const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
+const own = (value, key) => { const descriptor = value && Object.getOwnPropertyDescriptor(value, key); return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined; };
+export function isDirectorMcpErrorPath(path) {
+  return typeof path === 'string' && path.length <= 1800 && /^\/api\/director\/mcp(?:\/[A-Za-z0-9_-]{1,200})*$/.test(path);
+}
+function target(value) {
+  const kind = own(value, 'kind');
+  const types = { candidate: ['operationId'], render: ['operationId'], placement: ['placementId'],
+    boundary: ['renderOperationId', 'leftPlacementId', 'rightPlacementId'] };
+  const fields = Object.hasOwn(types, kind) ? types[kind] : null;
+  if (!fields || !fields.every(key => (key.endsWith('OperationId') || key === 'operationId' ? uuid : identity)(own(value, key)))) return null;
+  return { kind, ...Object.fromEntries(fields.map(key => [key, own(value, key)])) };
+}
+
+/** Only bounded identifiers/integers cross; messages and recovery are ours. */
+export function directorMcpPublicError(value, { path, status } = {}) {
+  try {
+    if (!isDirectorMcpErrorPath(path) || !Number.isInteger(status) || status < 400 || status > 599) return undefined;
+    const code = own(value, 'code'), baseDefinition = definitions.get(code);
+    if (!baseDefinition) return undefined;
+    const capabilityReason = code === 'director_external_unsupported_capability' ? own(value, 'capabilityReason') : undefined;
+    const capability = unsupportedCapabilities.get(capabilityReason);
+    const definition = capability ? { ...baseDefinition, ...capability } : baseDefinition;
+    const result = { code, ...definition, ...(capability ? { capabilityReason } : {}) };
+    for (const key of ['projectId', 'targetId', 'shotId', 'candidateId', 'placementId', 'evidenceId', 'operationId', 'requestId']) {
+      const item = own(value, key); if ((['evidenceId', 'operationId', 'requestId'].includes(key) ? uuid : identity)(item)) result[key] = item;
+    }
+    for (const key of ['currentRevision', 'expectedRevision', 'currentPolicyVersion']) {
+      const item = own(value, key); if (Number.isSafeInteger(item) && item >= 0) result[key] = item;
+    }
+    for (const [key, maximum, project] of [['missingItems', 32, item => typeof item === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,239}$/.test(item) ? item : null],
+      ['missingTargets', 16, target]]) {
+      const items = own(value, key); if (!Array.isArray(items)) continue;
+      const projected = items.slice(0, maximum).map(project).filter(Boolean);
+      result[key] = projected; result[key === 'missingItems' ? 'missingItemCount' : 'missingTargetCount'] = items.length;
+      if (items.length > projected.length) result.detailsTruncated = true;
+    }
+    return Buffer.byteLength(JSON.stringify(result)) <= DIRECTOR_MCP_ERROR_MAX_BYTES - 64 ? result : { code, ...definition,
+      ...(capability ? { capabilityReason } : {}), detailsTruncated: true };
+  } catch { return undefined; }
+}
+
+export const directorMcpPublicErrorCodes = () => [...definitions.keys()];

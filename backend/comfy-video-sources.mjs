@@ -35,7 +35,9 @@ export async function createComfyVideoSources({ directory, getEnvironment, reque
   function read(environmentId, sourceId) {
     return run(() => assets.read(environmentId, sourceId, 'source'));
   }
-  async function source(environmentId, body) {
+  async function source(environmentId, body, internal) {
+    if (internal !== undefined && (!plain(internal) || Object.keys(internal).some(key => key !== 'artifactKey')
+      || !/^director-film-frame-[a-f0-9]{64}$/.test(internal.artifactKey || ''))) throw fail(400, 'Use an exact trusted Director frame cache key.');
     if (!plain(body) || [body.dataUrl, body.assetId, body.promptId, body.sourceId].filter(Boolean).length !== 1
       || Object.keys(body).some(key => !['dataUrl', 'name', 'assetId', 'promptId', 'fileIndex', 'sourceId'].includes(key))) {
       throw fail(400, 'Choose one uploaded image, Gallery image or generated image.');
@@ -53,7 +55,7 @@ export async function createComfyVideoSources({ directory, getEnvironment, reque
       if (!readJobFile || typeof body.promptId !== 'string' || !Number.isSafeInteger(body.fileIndex) || body.fileIndex < 0) throw fail(400, 'Choose a recorded generated image.');
       ({ buffer, name } = await readJobFile(environmentId, body.promptId, body.fileIndex));
     }
-    const saved = await assets.source(environmentId, buffer, { name });
+    const saved = await assets.source(environmentId, buffer, { name, ...(internal ? { artifactKey: internal.artifactKey } : {}) });
     return dto(environmentId, saved);
   }
   async function upload(environmentId, sourceId, { beforeMutation } = {}) {
@@ -99,6 +101,6 @@ export async function createComfyVideoSources({ directory, getEnvironment, reque
     if (['GET', 'HEAD'].includes(method) && id && file) return run(async () => ({ file: await assets.open(environmentId, id, 'source') }));
     throw fail(405, 'This starting-image action does not support that method.');
   }
-  return { get, read, clone: (id, sourceId, target) => run(() => cloneSource(id, sourceId, target)), source: (id, body) => run(() => source(id, body)), upload: (id, sourceId, options) => run(() => upload(id, sourceId, options)), handle,
+  return { get, read, clone: (id, sourceId, target) => run(() => cloneSource(id, sourceId, target)), source: (id, body, internal) => run(() => source(id, body, internal)), upload: (id, sourceId, options) => run(() => upload(id, sourceId, options)), handle,
     close() { if (closing) return closing; closed = true; closing = Promise.allSettled([...pending]).then(() => assets.close()); return closing; } };
 }

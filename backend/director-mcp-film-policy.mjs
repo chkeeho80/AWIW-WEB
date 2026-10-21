@@ -1,0 +1,90 @@
+import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
+
+export const DIRECTOR_FILM_REVIEW_PROFILE = 'external-film-review-v1';
+const copy = value => structuredClone(value);
+export const directorFilmEdit = project => copy(project.authoring?.film || { schemaVersion: 1, editVersion: 0, placements: [], currentRenderOperationId: null, currentDeliveryId: null, nextActions: [] });
+export const directorFilmCriteria = project => ({ story: project.story, plan: project.plan, requirements: project.authoring.requirements || [] });
+export const directorFilmRenderFingerprint = project => digest({ criteria: directorFilmCriteria(project), placements: directorFilmEdit(project).placements });
+export const directorFilmActorKey = actor => digest(actor ? { kind: actor.kind, provider: actor.provider, clientId: actor.clientId || null, grantId: actor.grantId || null } : { kind: 'local-owner-unverified' });
+export const directorFilmRangeCovers = (outer, inner) => Number.isFinite(outer?.start) && Number.isFinite(outer?.end)
+  && outer.start <= inner.start + 1e-6 && outer.end >= inner.end - 1e-6;
+export const directorFilmSoundRequired = shots => shots.some(shot => (shot.dialogue || []).length > 0
+  || Object.values(shot.sound || {}).some(value => typeof value === 'string' && value.trim()));
+
+export function directorFilmReviewProfile({ project, target, shot, range, measurement }) {
+  const row = (id, modality) => ({ id, required: true, blocker: true, modality, range: copy(range) });
+  const shots = shot ? [shot] : (project.plan?.shots || []).filter(value => directorFilmEdit(project).placements.some(item => item.shotId === value.id));
+  let items;
+  if (['candidate', 'placement'].includes(target.kind)) {
+    items = [row('visual-integrity', 'pixels'), row('intended-action', 'temporal')];
+    if (shot?.characterIds?.length) items.push(row('identity-and-cast', 'pixels'));
+    if (measurement.hasAudio || directorFilmSoundRequired(shots)) items.push(row('audio-intent', 'audio'));
+    if (shot?.dialogue?.length) items.push(row('dialogue-and-acting', 'audio'));
+    if (shot?.dialogue?.length && shot.characterIds?.length) items.push(row('audiovisual-synchrony', 'audiovisual'));
+  } else if (target.kind === 'boundary') {
+    items = [row('edit-continuity', 'temporal')];
+    if (measurement.hasAudio || directorFilmSoundRequired(shots)) items.push(row('audio-continuity', 'audio'));
+  } else {
+    items = [row('story-and-edit', 'temporal'), row('ending', 'temporal')];
+    if (measurement.hasAudio || directorFilmSoundRequired(shots)) items.push(row('audio-overall', 'audio'));
+    for (const requirement of project.authoring.requirements || []) if (requirement.kind === 'required')
+      items.push({ ...row('requirement:' + requirement.id, 'temporal'), requirementId: requirement.id, requirementText: requirement.text });
+  }
+  return { id: DIRECTOR_FILM_REVIEW_PROFILE, items, perceptionClaim: 'Client-declared consumption and judgment; the server validates references, issued parts, coverage and known client capability, not actual perception.' };
+}
+
+export function directorFilmBasis(project, resolved) {
+  const { target, source, sourceRevision, range, shot } = resolved;
+  return digest({ profile: DIRECTOR_FILM_REVIEW_PROFILE, target, source, sourceRevision, range,
+    criteria: shot ? { story: project.story, shot, requirements: project.authoring.requirements || [] } : directorFilmCriteria(project),
+    ...(['render', 'boundary'].includes(target.kind) ? { renderPlanFingerprint: directorFilmRenderFingerprint(project) } : {}) });
+}
+
+export function directorFilmEvidenceSupports(record, modality, range) {
+  const manifest = record.manifest;
+  if (!directorFilmRangeCovers(manifest.range, range)) return false;
+  if (modality === 'pixels') return ['frames', 'temporal'].includes(manifest.kind);
+  if (modality === 'temporal') return manifest.kind === 'temporal' && manifest.fullFrameCoverage === true;
+  return modality === 'audio' && manifest.kind === 'audio' && manifest.measurement?.hasAudio === true;
+}
+
+export function directorFilmReviewCurrent(review, basisFingerprint) {
+  return review?.profileVersion === DIRECTOR_FILM_REVIEW_PROFILE && review.basisFingerprint === basisFingerprint
+    && review.items.every(item => item.result === 'pass');
+}
+
+export function directorFilmLocate(delivery, time) {
+  if (!Number.isFinite(time) || time < 0 || time >= delivery.measurement.duration) return null;
+  const base = { deliveryId: delivery.id, renderOperationId: delivery.renderOperationId, time };
+  const entry = delivery.timeMap.find(item => time >= item.timelineStart && time < item.timelineEnd);
+  // The measured container may include a final partial frame beyond the compiled
+  // edit. It does not establish an ownership or source timestamp for that tail.
+  if (!entry) return { ...base, placementId: null, shotId: null, operationId: null, sourceTime: null, sourceRange: null,
+    sourceRevision: null, outputFrame: null, nominalSourceFrameRange: null, mappingMethod: 'outside-pinned-edit-range',
+    sourceTimeAccuracy: 'unavailable', uncertainty: ['output-time-outside-pinned-edit-range'] };
+  const fps = delivery.outputOptions?.fps ?? delivery.measurement.fps;
+  let outputFrame = null, nominalSourceFrameRange = null;
+  if (Number.isFinite(fps) && fps > 0 && Number.isSafeInteger(entry.frameStart) && entry.frameStart >= 0
+    && Number.isSafeInteger(entry.frameCount) && entry.frameCount > 0
+    && entry.timelineStart === entry.frameStart / fps && entry.timelineEnd === (entry.frameStart + entry.frameCount) / fps) {
+    // Compare against frame boundaries instead of floor(time * fps): floating
+    // multiplication can put an exact boundary in the preceding frame.
+    let left = entry.frameStart, right = left + entry.frameCount;
+    while (right - left > 1) { const middle = Math.floor((left + right) / 2); if (time >= middle / fps) left = middle; else right = middle; }
+    outputFrame = { index: left, start: left / fps, end: (left + 1) / fps };
+    const start = Math.max(entry.sourceIn, entry.sourceIn + (outputFrame.start - entry.timelineStart));
+    const end = Math.min(entry.sourceOut, entry.sourceIn + (outputFrame.end - entry.timelineStart));
+    if (end > start) nominalSourceFrameRange = { start, end };
+  }
+  // No retiming is requested, but FFmpeg FPS filtering may repeat or drop a
+  // decoded source frame. This is a nominal clock estimate, not decoded PTS.
+  const nominalTime = entry.sourceIn + (time - entry.timelineStart);
+  const sourceTime = nominalTime >= entry.sourceIn && nominalTime < entry.sourceOut ? nominalTime : null;
+  return { ...base,
+    placementId: entry.placementId, shotId: entry.shotId, operationId: entry.candidateOperationId,
+    sourceTime, sourceRange: { start: entry.sourceIn, end: entry.sourceOut }, outputFrame, nominalSourceFrameRange,
+    mappingMethod: outputFrame ? 'pinned-output-frame-grid-nominal-source-clock' : 'pinned-placement-nominal-source-clock',
+    sourceTimeAccuracy: sourceTime === null ? 'unavailable' : 'nominal-estimate',
+    uncertainty: ['decoded-source-frame-correspondence-not-recorded', ...(outputFrame ? [] : ['output-frame-grid-unavailable']),
+      ...(sourceTime === null ? ['nominal-source-clock-outside-trim'] : [])], sourceRevision: entry.sourceRevision };
+}

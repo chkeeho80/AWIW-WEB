@@ -6,8 +6,16 @@ export function renderExternalDirectorWork(project, { tr, escape }) {
   const field = (label, value) => `<section class="cd-summary"><strong>${escape(label)}</strong><p>${escape(value || tr('externalNotWritten'))}</p></section>`;
   const requirements = project.authoring.requirements || [];
   const story = project.story, shots = project.plan?.shots || [];
+  const film = project.externalFilm;
+  const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  const assetId = film?.delivery?.assetId;
+  const assetLink = typeof assetId === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(assetId)
+    ? `<a href="#assets/videos?asset=${encodeURIComponent(assetId)}">${escape(tr('externalOpenResult'))}</a>` : '';
+  const progress = film ? `<section class="cd-summary" data-cd-external-film-state><strong>${escape(tr('externalFilmProgress'))} · ${escape(tr(film.completed === true ? 'externalFilmCompleted' : 'externalFilmAwaiting'))}</strong>
+    <p class="cd-muted">${escape(tr('externalFilmCounts', { edit: count(film.editVersion), placements: count(film.placementCount), renders: count(film.counts?.operations), reviews: count(film.counts?.reviews) }))}</p>${assetLink}</section>` : '';
   return `<header class="cd-storybar"><div><h2>${escape(project.name)}</h2><p class="cd-muted">${escape(tr('externalRevision', { revision: project.revision }))}</p></div><span class="cd-state">${escape(tr('externalAuthoring'))}</span></header>
     <p class="cd-message" role="status">${escape(tr('externalAuthoringHelp'))}</p>
+    ${progress}
     ${field(tr('externalOriginalRequest'), project.authoring.originalRequest)}
     ${requirements.length ? `<section class="cd-summary"><strong>${escape(tr('externalRequirements'))}</strong><ul>${requirements.map(row => `<li><span class="cd-muted">${escape(tr('externalKind_' + row.kind))}</span> · ${escape(row.text)}</li>`).join('')}</ul></section>` : ''}
     ${field(tr('storyDraft'), story ? [story.title, story.synopsis, story.script].filter(Boolean).join('\n\n') : '')}

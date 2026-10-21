@@ -335,6 +335,7 @@ export function normalizeDirectorShotStructure(item, story, output = false, { so
 }
 export function normalizeDirectorPlan(value, references = [], materials = {}, project, options = {}) {
   if (value === null) return null;
+  if (options.externalEditorial && project?.authoring?.mode !== 'external-mcp') throw fail(400, 'External editorial timing belongs only to the saved external authoring owner.');
   if (!object(value) || !Array.isArray(value.shots) || !value.shots.length || value.shots.length > DIRECTOR_LIMITS.maxShots) throw fail(400, 'A Director plan needs 1–96 shots.');
   const result = { title: directorText(value.title ?? '', 180, 'plan title'), synopsis: directorText(value.synopsis ?? '', 2000, 'synopsis'), bible: directorText(value.bible ?? '', 6000, 'continuity bible'), script: directorText(value.script ?? '', 12000, 'generated script'), endingPrompt: directorText(value.endingPrompt ?? '', 900, 'story ending'),
     ...Object.fromEntries(['storyId', 'storyFingerprint'].filter(key => value[key] !== undefined).map(key => [key, directorText(value[key], 200, key)])) };
@@ -346,7 +347,11 @@ export function normalizeDirectorPlan(value, references = [], materials = {}, pr
     ids.add(id);
     const scene = item.scene ?? 1;
     if (!Number.isSafeInteger(scene) || scene < 1 || scene > 96) throw fail(400, 'Use a scene number between 1 and 96.');
-    if (!Number.isFinite(item.duration) || item.duration < 4 || item.duration > 15) throw fail(400, 'Split each shot into a duration between 4 and 15 seconds.');
+    if (options.externalEditorial) {
+      // An authored edit may reuse a shorter/longer registered source. Native
+      // generation still validates its selected recipe's frame limits later.
+      if (!Number.isFinite(item.duration) || item.duration <= 0 || item.duration > DIRECTOR_LIMITS.maxTargetSeconds) throw fail(400, 'Use a positive editorial shot duration of at most 1440 seconds.');
+    } else if (!Number.isFinite(item.duration) || item.duration < 4 || item.duration > 15) throw fail(400, 'Split each shot into a duration between 4 and 15 seconds.');
     const connection = item.connection ?? 'cut';
     if (!['cut', 'continue'].includes(connection) || index === 0 && connection !== 'cut') throw fail(400, 'The first shot starts with a cut; following shots use cut or continue.');
     for (const key of ['sourceId', 'lastSourceId']) if (item[key] !== undefined && (typeof item[key] !== 'string' || item[key] && !directorIdentity(item[key]))) throw fail(400, 'Choose a saved image identity; paths and URLs are not accepted.');

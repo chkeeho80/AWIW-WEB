@@ -59,8 +59,9 @@
 - [현재 자동 검사와 CI](verification.md): JavaScript 기본 검사, Python 전체 목록·CPU·별도 실행 환경 검사, 실제 실행·실패·건너뜀 구분과 Windows CI를 설명합니다.
 - [공유 JavaScript 모듈의 정적 검사](javascript-checks.md): 지정된 백엔드·프런트엔드 모듈의 최소 린트와 독립된 다섯 파일의 strict 타입 검사 범위·명령을 설명합니다.
 - [Director 검사 정리와 영상 공유 경계](director-stabilization-2026-10-20.md): 보류 상태를 유지하며 실패 118개를 분류한 근거, 문맥 용량 제약과 공통 영상 모듈 분리의 검증 범위입니다.
-- [Director MCP 단계 A 조사](director-mcp-stage-a.md): 외부 AI 지휘를 위한 현재 저장·실행·미디어 계약과 미구현 범위, 단계 B의 최소 구현 경계를 정리합니다. 조사 결과와 실제 서비스 검증·제품 기능 완료를 구분합니다.
-- [Director MCP 외부 Film 초안 저장](director-mcp-authoring.md): 단계 B-1의 원문·조건·이야기·샷 계획 저장과 requestId 복구, 재열기 범위입니다. 생성·검수·완성은 아직 포함하지 않습니다.
+- [Director MCP 단계 A 조사](director-mcp-stage-a.md): 단계 A 당시의 저장·실행·미디어 조사와 실기 기록입니다. 첨부 import·장기 자동 재개의 한계는 유지하며 후속 구현·서비스 검증과 구분합니다.
+- [Director MCP 외부 Film 초안 저장](director-mcp-authoring.md) · [독립 컷 후보 접수·복구](director-mcp-shot-execution.md): 작성과 생성 operation의 별도 계약 및 당시 검증 기록입니다.
+- [Director MCP Film 편집·검수·전달](director-mcp-film.md): 선택·사용 구간·기존 자산 후보·파생 참조·합본/저장·검수 저장·완료 게이트·버전별 피드백의 현재 구현 범위입니다. 2026-10-22 두 서비스의 순서·라벨 전체 프레임 native-image blind 판독 확인과 native 연속 영상·음성·시청각 소비 미확인, 진행 중인 전체 Film 실기를 구분하며 판정 정확성 보증이나 MV·Radio 지원으로 확대하지 않습니다.
 - [실행환경·폴더 정리의 검증 결과](runtime-ownership-and-rollout.md): 자료 보존, 실제 설치·연결, 자동 검사와 배포 기동 검증을 구분해 기록합니다.
 
 자동 검사 통과, 실제 모델 실행, 결과물의 품질 확인은 서로 다른 검증입니다. 각 기능 문서의 검증 범위와 남은 제약을 함께 확인하세요. 과거 기록에서 연결한 원본 로그·실험 결과·스크린샷에는 개발 PC에만 보관하고 Git에서 제외하는 자료도 있습니다. 공개 소개에 사용하는 이미지는 별도로 검토한 예시이며, 모든 개발 검증 자료가 저장소에 포함되는 것은 아닙니다.

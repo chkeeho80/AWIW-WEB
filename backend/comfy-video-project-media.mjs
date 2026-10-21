@@ -15,6 +15,8 @@ const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Num
 const identity = value => typeof value === 'string' && value.length > 0 && value.length <= 160 && !/[\x00-\x1f/\\]/.test(value);
 const fingerprint = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
 const FORMATS = Object.freeze({ mp4: 'video/mp4', webm: 'video/webm', avi: 'video/x-msvideo', webp: 'image/webp' });
+const EVIDENCE_METHOD = 'video-decode-evidence-v1';
+const EVIDENCE_MAX_FRAMES = 100000, EVIDENCE_MAX_BYTES = 16 * 1024 * 1024;
 export const ANIMATED_WEBP_EXPORT_LIMITS = Object.freeze({ duration: 20, frames: 600, side: 2048, pixels: 2097152, totalPixels: 125829120 });
 export function validateAnimatedWebpExport({ width, height, fps, durations }) {
   const duration = durations.reduce((sum, value) => sum + value, 0), frames = durations.reduce((sum, value) => sum + Math.max(1, Math.round(value * fps)), 0);
@@ -113,7 +115,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     signal?.addEventListener('abort', abort, { once: true });
     pending.add(job); queue.push(job); pump(); return promise;
   }
-  function execute(binary, args, signal, limit = 2 * 1024 * 1024) {
+  function execute(binary, args, signal, limit = 2 * 1024 * 1024, rejectErrorOutput = false) {
     check(signal);
     return new Promise((resolve, reject) => {
       let child, finished = false, failure, size = 0, errorSize = 0; const chunks = [], errors = [];
@@ -130,6 +132,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       child.on('close', code => {
         if (failure) { finish(failure); return; }
         if (code !== 0) { finish(fail(422, 'The video could not be processed. ' + Buffer.concat(errors).toString('utf8').trim().slice(-1200))); return; }
+        if (rejectErrorOutput && errorSize) { finish(fail(422, 'The complete evidence could not be decoded without media errors.')); return; }
         finish(null, Buffer.concat(chunks));
       });
     });
@@ -327,6 +330,123 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       if (buffer.length < 8 || !buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw fail(422, 'The selected video frame could not be decoded.');
       return { dataUrl: `data:image/png;base64,${buffer.toString('base64')}`, name: 'Previous scene frame.png', width, height, time };
     }, value?.signal);
+  }
+  // Private Director evidence ports. Only exact owned source identities cross
+  // this boundary; none of these methods is exposed by the public Video API.
+  function evidenceInput(value, extras = []) {
+    if (!plain(value) || Object.keys(value).some(key => !['source', 'sourceRevision', 'signal', ...extras].includes(key))
+      || !/^[a-f0-9]{64}$/i.test(value.sourceRevision || '') || value.source === undefined
+      || value.signal !== undefined && !(value.signal instanceof AbortSignal))
+      throw fail(400, 'Choose an exact owned video and its current revision for evidence.');
+    const selected = { source: value.source, sourceRevision: value.sourceRevision };
+    reference(selected);
+    return structuredClone(selected);
+  }
+  async function decodeIndex(item, signal) {
+    await item.assertCurrent();
+    const bytes = await execute(ffprobePath, ['-v', 'error', ...inputOptions, '-err_detect', 'explode', '-select_streams', 'v:0',
+      '-show_frames', '-show_entries', 'frame=best_effort_timestamp,best_effort_timestamp_time,pts,pts_time,duration_time,pkt_duration_time:stream=time_base',
+      '-of', 'json', item.path], signal, EVIDENCE_MAX_BYTES, true);
+    await item.assertCurrent();
+    let data; try { data = JSON.parse(bytes.toString('utf8')); } catch { throw fail(422, 'The complete decoded video index could not be read.'); }
+    if (!Array.isArray(data.frames) || !data.frames.length) throw fail(422, 'The video has no readable decoded frames.');
+    if (data.frames.length > EVIDENCE_MAX_FRAMES) throw fail(413, 'The complete video index exceeds 100,000 frames.');
+    const timeBase = data.streams?.[0]?.time_base;
+    const [numerator, denominator] = String(timeBase || '').split('/').map(Number);
+    if (!Number.isSafeInteger(numerator) || numerator <= 0 || !Number.isSafeInteger(denominator) || denominator <= 0)
+      throw fail(422, 'The decoder did not return an exact video time base.');
+    let firstPts;
+    const frames = data.frames.map((frame, index) => {
+      const rawPts = plain(frame) && (frame.best_effort_timestamp ?? frame.pts), pts = Number(rawPts);
+      if (!['string', 'number'].includes(typeof rawPts) || !/^-?\d+$/.test(String(rawPts)) || !Number.isSafeInteger(pts))
+        throw fail(422, 'A decoded video frame has no exact presentation timestamp.');
+      firstPts ??= pts;
+      const time = (pts - firstPts) * numerator / denominator;
+      if (!Number.isFinite(time) || time < 0 || index && pts < Number(data.frames[index - 1].best_effort_timestamp ?? data.frames[index - 1].pts))
+        throw fail(422, 'The decoded video timestamps are not in presentation order.');
+      const duration = Number(frame.duration_time ?? frame.pkt_duration_time);
+      return { index, pts, time, ...(Number.isFinite(duration) && duration > 0 ? { duration } : {}) };
+    });
+    return { sourceRevision: item.revision, measurement: { width: item.width, height: item.height, fps: item.fps,
+      duration: item.duration, hasAudio: item.hasAudio }, frames, timeBase, firstPts,
+      timestampOrigin: 'first-decoded-presentation-timestamp', methodVersion: EVIDENCE_METHOD, fullFrameCoverage: true };
+  }
+  function temporalIndex(environmentId, value) {
+    let selected; try { selected = evidenceInput(value); } catch (error) { return Promise.reject(error); }
+    return enqueue(async signal => decodeIndex(await source(environmentId, selected, signal), signal), value.signal);
+  }
+  function frameSheet(environmentId, value) {
+    let selected, indices, cellWidth, columns;
+    try {
+      selected = evidenceInput(value, ['frameIndices', 'cellWidth', 'columns']);
+      indices = structuredClone(value.frameIndices); cellWidth = value.cellWidth ?? 320;
+      columns = value.columns ?? Math.min(4, indices?.length || 1);
+      const maxCellWidth = indices?.length === 1 && columns === 1 ? 2048 : 1024;
+      if (!Array.isArray(indices) || !indices.length || indices.length > 16
+        || indices.some((index, at) => !Number.isSafeInteger(index) || index < 0 || index >= EVIDENCE_MAX_FRAMES || at && index !== indices[at - 1] + 1)
+        || !Number.isSafeInteger(cellWidth) || cellWidth < 64 || cellWidth > maxCellWidth
+        || !Number.isSafeInteger(columns) || columns < 1 || columns > 4)
+        throw fail(400, 'Choose 1–16 contiguous chronological frame indices and a bounded image grid.');
+    } catch (error) { return Promise.reject(error); }
+    return enqueue(async signal => {
+      const item = await source(environmentId, selected, signal), index = await decodeIndex(item, signal);
+      if (indices.at(-1) >= index.frames.length) throw fail(400, 'The selected frame index is outside the actual decoded video.');
+      const cellHeight = Math.max(1, Math.round(cellWidth * item.height / item.width)), rows = Math.ceil(indices.length / columns);
+      const width = cellWidth * columns, height = cellHeight * rows;
+      if (!Number.isSafeInteger(height) || width * height > 16777216 || height > 8192)
+        throw fail(413, 'The evidence sheet exceeds its bounded pixel size. Choose a smaller cell width or page.');
+      const filter = `select=between(n\\,${indices[0]}\\,${indices.at(-1)}),scale=${cellWidth}:${cellHeight},tile=${columns}x${rows}:nb_frames=${indices.length}:padding=0:margin=0:color=black`;
+      const buffer = await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-err_detect', 'explode', '-threads', '2',
+        '-i', item.path, '-map', '0:v:0', '-an', '-sn', '-dn', '-vf', filter, '-fps_mode', 'passthrough', '-frames:v', '1',
+        '-c:v', 'png', '-threads', '2', '-f', 'image2pipe', 'pipe:1'], signal, EVIDENCE_MAX_BYTES, true);
+      await item.assertCurrent();
+      let info;
+      try { info = await sharp(buffer, { limitInputPixels: 16777216, animated: false }).metadata(); }
+      catch { throw fail(422, 'The decoded evidence sheet is not a readable PNG.'); }
+      if (info.format !== 'png' || info.width !== width || info.height !== height)
+        throw fail(422, 'The decoded evidence sheet does not match the exact frame grid.');
+      check(signal); await item.assertCurrent();
+      return { mimeType: 'image/png', data: buffer.toString('base64'), width, height, cellWidth, cellHeight, columns, rows,
+        frameIndices: indices, frames: indices.map(position => index.frames[position]), sourceRevision: item.revision,
+        blankTileIndices: Array.from({ length: columns * rows - indices.length }, (_, offset) => indices.length + offset),
+        methodVersion: EVIDENCE_METHOD };
+    }, value.signal);
+  }
+  function audioSegment(environmentId, value) {
+    let selected, start, end;
+    try {
+      selected = evidenceInput(value, ['start', 'end']); start = value.start; end = value.end;
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || end - start > 30)
+        throw fail(400, 'Choose an exact video audio range of at most 30 seconds.');
+    } catch (error) { return Promise.reject(error); }
+    return enqueue(async signal => {
+      const item = await source(environmentId, selected, signal);
+      if (!item.hasAudio) throw fail(422, 'Audio evidence is unsupported for a video without an audio stream.');
+      if (end > item.duration + 1e-6) throw fail(400, 'The audio evidence range is outside the actual video.');
+      const index = await decodeIndex(item, signal), videoOrigin = index.firstPts * rate(index.timeBase);
+      await item.assertCurrent();
+      const buffer = await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-err_detect', 'explode', '-threads', '2',
+        '-copyts', '-i', item.path, '-ss', String(start), '-t', String(end - start), '-map', '0:a:0', '-vn', '-sn', '-dn',
+        '-af', `asetpts=PTS-(${videoOrigin})/TB,aresample=16000:async=1:first_pts=0`,
+        '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'wav', 'pipe:1'], signal, 30 * 16000 * 2 + 65536, true);
+      await item.assertCurrent();
+      if (buffer.length < 44 || buffer.toString('ascii', 0, 4) !== 'RIFF' || buffer.toString('ascii', 8, 12) !== 'WAVE')
+        throw fail(422, 'The audio evidence could not be decoded as PCM WAV.');
+      let sampleCount = 0, format = false;
+      for (let offset = 12; offset + 8 <= buffer.length;) {
+        const tag = buffer.toString('ascii', offset, offset + 4), length = buffer.readUInt32LE(offset + 4), content = offset + 8;
+        if (tag === 'fmt ' && length >= 16 && content + 16 <= buffer.length)
+          format = buffer.readUInt16LE(content) === 1 && buffer.readUInt16LE(content + 2) === 1 && buffer.readUInt32LE(content + 4) === 16000 && buffer.readUInt16LE(content + 14) === 16;
+        if (tag === 'data') { sampleCount = Math.min(length, buffer.length - content) / 2; break; }
+        if (length > buffer.length - content) break;
+        offset = content + length + (length % 2);
+      }
+      if (!format || !Number.isSafeInteger(sampleCount) || sampleCount < 1 || sampleCount < Math.floor((end - start) * 16000) - 32
+        || sampleCount > Math.ceil((end - start) * 16000) + 32)
+        throw fail(422, 'The decoded audio does not cover the requested video range.');
+      return { mimeType: 'audio/wav', data: buffer.toString('base64'), sourceRevision: item.revision, start, end,
+        sampleRate: 16000, channels: 1, sampleCount, duration: sampleCount / 16000, methodVersion: EVIDENCE_METHOD };
+    }, value.signal);
   }
   function exportVideo(environmentId, body) {
     if (!plain(body) || Object.keys(body).some(key => !['projectId', 'exportId', 'name', 'clips', 'scenes', 'width', 'height', 'fps', 'format', 'signal', 'upscale', 'onProgress', 'audioTrack', 'executionEnvironmentId', 'executionBinding', 'assemblyKey', 'musicVideo'].includes(key)) || body.assemblyKey !== undefined && !/^[a-f0-9]{64}$/.test(body.assemblyKey)) return Promise.reject(fail(400, 'Invalid video export settings.'));
@@ -574,7 +694,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     for (const job of queue.splice(0)) { job.detach(); pending.delete(job); job.controller.abort(); job.reject(stopped()); }
     running?.controller.abort(); closing = Promise.allSettled([...pending].map(job => job.promise)).then(() => undefined); return closing;
   }
-  return { probe, probeAudio, frame, export: exportVideo, assemblyKey, saveFilm, trashExport, restoreExport,
+  return { probe, probeAudio, frame, temporalIndex, frameSheet, audioSegment, export: exportVideo, assemblyKey, saveFilm, trashExport, restoreExport,
     validateFilmFolder: (folder, context) => { if (!filmSave) throw fail(503, 'Director film saving is unavailable.'); return filmSave.validateFolder(folder, context); },
     get, open, openSource, openAudioSource, handle, close };
 }
