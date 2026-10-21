@@ -3,6 +3,9 @@ import { createHash } from 'node:crypto';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 
 export const DIRECTOR_EVIDENCE_METHOD = 'director-evidence-v1';
+// FFprobe decimal duration can round an exact output-frame endpoint downward.
+// Keep this at the existing Film coverage precision, never one output frame.
+export const DIRECTOR_EVIDENCE_TIME_PRECISION = 1e-6;
 const copy = value => structuredClone(value);
 const fail = (status, message) => Object.assign(new Error(message), { statusCode: status, code: 'director_external_evidence_unavailable' });
 const knownSource = value => value && (value.kind === 'asset' && typeof value.assetId === 'string'
@@ -11,7 +14,16 @@ const sha = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const measurementOf = value => value?.measurement || value;
 const revisionOf = value => value?.sourceRevision || value?.revision || value?.measurement?.revision;
 const definition = value => Object.fromEntries(['schemaVersion', 'methodVersion', 'environmentId', 'source', 'sourceRevision',
-  'kind', 'range', 'measurement', 'fullFrameCoverage', 'limitations', 'parts'].map(key => [key, value[key]]));
+  'kind', 'range', 'requestedRange', 'rangeNormalization', 'measurement', 'fullFrameCoverage', 'limitations', 'parts'].map(key => [key, value[key]]));
+
+export function normalizeDirectorEvidenceRange(value, duration) {
+  if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(value?.start) || !Number.isFinite(value?.end)
+    || value.start < 0 || value.end <= value.start || value.end > duration + DIRECTOR_EVIDENCE_TIME_PRECISION)
+    throw fail(400, 'The evidence range must stay within the measured source.');
+  const selected = { start: value.start, end: Math.min(value.end, duration) };
+  if (selected.end <= selected.start) throw fail(400, 'The evidence range must contain measured source media.');
+  return selected;
+}
 
 // Values describe tested transport/packing abilities, never a server guarantee
 // that an AI perceived or correctly judged the returned pictures or sound.
@@ -45,11 +57,13 @@ export function createDirectorMcpEvidence({ media, verified = DIRECTOR_EVIDENCE_
     if (typeof environmentId !== 'string' || !knownSource(source) || sourceRevision !== undefined && !sha(sourceRevision)
       || !['frames', 'temporal', 'audio'].includes(kind)) throw fail(400, 'Choose an owned source and supported evidence kind.');
     const info = await probe(environmentId, source, sourceRevision);
-    const selected = range || { start: 0, end: info.measurement.duration };
-    if (!Number.isFinite(selected.start) || !Number.isFinite(selected.end) || selected.start < 0 || selected.end <= selected.start
-      || selected.end > info.measurement.duration) throw fail(400, 'The evidence range must stay within the measured source.');
+    const requested = range || { start: 0, end: info.measurement.duration };
+    const selected = normalizeDirectorEvidenceRange(requested, info.measurement.duration);
     const base = { schemaVersion: 1, methodVersion: DIRECTOR_EVIDENCE_METHOD, environmentId, source: copy(source),
       sourceRevision: info.sourceRevision, kind, range: copy(selected), measurement: info.measurement,
+      ...(selected.end !== requested.end ? { requestedRange: copy(requested), rangeNormalization: {
+        method: 'ffprobe-microsecond-duration-clamp', toleranceSeconds: DIRECTOR_EVIDENCE_TIME_PRECISION,
+        clampedSeconds: requested.end - selected.end } } : {}),
       fullFrameCoverage: false, limitations: [], parts: [] };
     const part = fields => {
       const value = { index: base.parts.length, ...fields };

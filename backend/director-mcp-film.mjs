@@ -6,6 +6,7 @@ import { sanitizeMcpActor } from '../mcp/actor.mjs';
 import { createDirectorMcpFilmReferences } from './director-mcp-film-references.mjs';
 import { createDirectorMcpFilmActions, directorFilmAutomaticAction } from './director-mcp-film-actions.mjs';
 import { directorFilmEditImpact } from './director-mcp-film-impact.mjs';
+import { normalizeDirectorEvidenceRange } from './director-mcp-evidence.mjs';
 import { DIRECTOR_FILM_REVIEW_PROFILE, directorFilmEdit, directorFilmRenderFingerprint, directorFilmActorKey,
   directorFilmRangeCovers, directorFilmReviewProfile, directorFilmBasis, directorFilmEvidenceSupports,
   directorFilmReviewCurrent, directorFilmLocate } from './director-mcp-film-policy.mjs';
@@ -185,7 +186,9 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     const value = current(id, input.expectedRevision), resolved = await resolveTarget(value, input.target), requested = input.range || resolved.range;
     if (!directorFilmRangeCovers(resolved.range, requested)) throw fail(400, 'Keep evidence inside its exact target range.');
     const manifest = await evidence.prepare({ environmentId: value.environmentId, source: resolved.source, sourceRevision: resolved.sourceRevision, range: requested, kind: input.kind });
-    if (manifest.sourceRevision !== resolved.sourceRevision || manifest.kind !== input.kind || digest(manifest.range) !== digest(requested) || !Array.isArray(manifest.parts)
+    if (manifest.sourceRevision !== resolved.sourceRevision || manifest.kind !== input.kind
+      || digest(manifest.range) !== digest(normalizeDirectorEvidenceRange(requested, resolved.measurement.duration))
+      || digest(manifest.requestedRange ?? manifest.range) !== digest(requested) || !Array.isArray(manifest.parts)
       || !manifest.parts.length || manifest.parts.some((part, index) => part.index !== index || !hash.safeParse(part.recipeDigest).success)) throw fail(502, 'The evidence owner returned an incomplete exact media manifest.');
     const record = { id: randomUUID(), requestId: input.requestId, projectId: id, target: input.target, basisFingerprint: basis(value, resolved), targetRange: resolved.range,
       source: resolved.source, sourceRevision: resolved.sourceRevision, manifest: copy(manifest), measurement: resolved.measurement,

@@ -228,8 +228,9 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     const tasks = includeItems ? statements.todos.all(id, limit, offset).map(row => ({ ...JSON.parse(row.payload), operationId: row.operation_id,
       operationStatus: row.operation_id ? operation(row.operation_id).status : null,
       completionVerified: false })) : [];
-    return bounded({ available, generation: available ? 'scoped' : false, supportedConnections: ['cut'], reviewSave: false, selection: false,
-      assembly: false, delivery: false, completed: false, policy: policy(id), operations: items,
+    return bounded({ available, scope: 'native-shot-generation', completionAuthority: 'film-state',
+      filmStateReadReference: { projectId: id, path: '/api/director/mcp/projects/' + id + '/film', toolName: 'awiw_app_director_film_get' },
+      generation: available ? 'scoped' : false, supportedConnections: ['cut'], policy: policy(id), operations: items,
       operationPage: { offset, limit, total: statements.operationCount.get(id).count }, todos: tasks,
       todoPage: { offset, limit, total: statements.todoCount.get(id).count }, itemsIncluded: includeItems,
       readReference: { projectId: id, path: '/api/director/mcp/projects/' + id + '/operations', offset, limit },
