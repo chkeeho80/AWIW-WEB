@@ -4,7 +4,6 @@ import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { setTimeout as pause } from 'node:timers/promises';
 import { createCivitaiService } from '../backend/civitai.mjs';
 
 const sha = 'A'.repeat(64);
@@ -22,6 +21,15 @@ async function fixture(t) {
   const destination = path.join(root, 'models');
   await mkdir(destination);
   const state = { reads: 0, fetches: 0, scans: 0, remote: [], locals: [] };
+  const terminalJobs = new Map(), terminalWaiters = new Map();
+  const onActivity = event => {
+    const job = event.kind === 'civitai' && event.data;
+    if (!job || !['complete', 'failed', 'cancelled', 'interrupted'].includes(job.status)) return;
+    const snapshot = structuredClone(job);
+    terminalJobs.set(job.id, snapshot);
+    for (const resolve of terminalWaiters.get(job.id) || []) resolve(snapshot);
+    terminalWaiters.delete(job.id);
+  };
   const source = { id: 'source-fixture', path: destination };
   const library = {
     listResourceModels() { state.reads++; return structuredClone(state.locals); },
@@ -40,7 +48,7 @@ async function fixture(t) {
     if (url.pathname.startsWith('/api/download/models/')) return new Response(bytes, { headers: { 'content-length': String(bytes.length) } });
     assert.fail(`Unexpected fixture request: ${url.pathname}`);
   };
-  const service = await createCivitaiService({ dataDir: path.join(root, 'data'), library, fetchImpl });
+  const service = await createCivitaiService({ dataDir: path.join(root, 'data'), library, fetchImpl, onActivity });
   const call = (method, endpoint, body = {}, query = {}) => service.handle({
     method, path: '/api/civitai' + endpoint, body, query: new URLSearchParams(query),
   });
@@ -51,7 +59,10 @@ async function fixture(t) {
     assert.ok(path.basename(root).startsWith('awiw-catalog-perf-'));
     await rm(root, { recursive: true, force: true });
   });
-  return { root, destination, service, state, call };
+  const waitForJob = id => terminalJobs.has(id) ? Promise.resolve(terminalJobs.get(id)) : new Promise(resolve => {
+    const waiters = terminalWaiters.get(id) || []; waiters.push(resolve); terminalWaiters.set(id, waiters);
+  });
+  return { root, destination, service, state, call, waitForJob };
 }
 
 function local(id, fields = {}) {
@@ -115,7 +126,7 @@ test('empty catalog results skip local inventory and cached detail refreshes own
   assert.equal(f.state.reads, 3);
 });
 
-test('download planning and transfer cache provider versions without unused local ownership scans', async t => {
+test('download planning and transfer cache provider versions without unused local ownership scans', { timeout: 30000 }, async t => {
   const f = await fixture(t);
   f.state.locals = [local('unrelated')];
   f.state.remote = [remoteModel(10, [rawVersion(11, 10, downloadedSha)])];
@@ -123,13 +134,12 @@ test('download planning and transfer cache provider versions without unused loca
   const plan = (await f.call('POST', '/download/plan', request)).data;
   assert.equal(f.state.reads, 0);
   const started = (await f.call('POST', '/download', { ...request, expectedDestination: plan.path })).data;
-  let job;
-  for (let i = 0; i < 500; i++) {
-    job = f.service.jobs().find(value => value.id === started.id);
-    if (job && !['queued', 'running'].includes(job.status)) break;
-    await pause(5);
-  }
-  assert.equal(job?.status, 'complete');
+  // Completion follows verified publication, indexing and final cleanup. A
+  // fixed number of timer polls measures host I/O speed instead of that owner.
+  const terminal = await f.waitForJob(started.id);
+  const job = f.service.jobs().find(value => value.id === started.id);
+  assert.deepEqual(job, terminal, 'The terminal activity observes the exact persisted download job.');
+  assert.equal(job?.status, 'complete', job?.error || 'The download must complete successfully.');
   assert.equal(job.result.sha256, downloadedSha);
   assert.deepEqual(await readFile(plan.path), bytes);
   assert.equal(f.state.scans, 1);
@@ -137,4 +147,18 @@ test('download planning and transfer cache provider versions without unused loca
   const detail = (await f.call('GET', '/versions/11', {}, { cached: '1' })).data;
   assert.deepEqual(detail.files[0].ownedIds, []);
   assert.equal(f.state.reads, 1, 'Ownership is refreshed only when a browsing caller needs it.');
+});
+
+test('a failed transfer terminates the exact download wait without publishing or scanning an invalid file', { timeout: 30000 }, async t => {
+  const f = await fixture(t);
+  f.state.remote = [remoteModel(10, [rawVersion(11, 10, sha)])];
+  const request = { versionId: 11, fileId: 10011, sourceId: 'source-fixture' };
+  const plan = (await f.call('POST', '/download/plan', request)).data;
+  const started = (await f.call('POST', '/download', { ...request, expectedDestination: plan.path })).data;
+  const terminal = await f.waitForJob(started.id);
+  assert.equal(terminal.id, started.id); assert.equal(terminal.status, 'failed');
+  assert.match(terminal.error, /SHA256/);
+  assert.deepEqual(f.service.jobs().find(value => value.id === started.id), terminal);
+  await assert.rejects(readFile(plan.path), error => error.code === 'ENOENT');
+  assert.equal(f.state.scans, 0); assert.equal(f.state.reads, 0);
 });

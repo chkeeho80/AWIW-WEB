@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { createRemoteAiConnections, remoteTunnelEnvironment } from '../backend/remote-ai-connections.mjs';
 import { PLANNING_READONLY_TOOLS } from '../mcp/profiles.mjs';
 import { partnerToolCount } from '../mcp/permission-catalog.mjs';
@@ -273,16 +274,43 @@ test('Stop cancels HTTPS preparation even if an injected request ignores its abo
 });
 
 test('an individual DNS lookup is bounded and can recover on the next lookup', async t => {
-  let checks = 0;
-  const f = await fixture(t, { dnsLookupTimeoutMs: 15, probeDelayMs: 15, lookupImpl: async () => {
+  // The native lookup deadline and the scheduled retry have separate owners.
+  // Freeze only retry timers so async snapshot I/O cannot miss a short timeout
+  // state; AbortSignal.timeout remains the actual native implementation.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const nativeTimeout = AbortSignal.timeout, deadlines = [];
+  let reachedTimeout, checks = 0;
+  const firstTimeout = new Promise(resolveTimeout => { reachedTimeout = resolveTimeout; });
+  t.mock.method(AbortSignal, 'timeout', milliseconds => {
+    const signal = nativeTimeout(milliseconds); deadlines.push({ milliseconds, signal });
+    if (deadlines.length === 1) signal.addEventListener('abort', () => reachedTimeout(signal), { once: true });
+    return signal;
+  });
+  const f = await fixture(t, { dnsLookupTimeoutMs: 15, probeDelayMs: 15, nowImpl: () => Date.parse('2026-10-21T00:00:00Z'), lookupImpl: async () => {
     checks++; if (checks === 1) return new Promise(() => {});
     return [{ address: '104.16.230.132', family: 4 }];
   } });
+  t.after(() => t.mock.timers.reset());
+  const settle = async check => {
+    for (let count = 0; count < 200; count++) { await nextTurn(); if (await check()) return; }
+    assert.fail('Controlled DNS preparation did not settle');
+  };
   await f.post('start', { allowPublicAccess: true });
-  await until(async () => (await f.service.snapshot()).runtime.preparation.dnsReason === 'timeout');
-  assert.equal(f.probes.length, 0);
-  await until(async () => (await f.service.snapshot()).runtime.state === 'ready');
-  assert.equal(checks, 2); assert.equal(f.probes.length, 1);
+  const signal = await firstTimeout;
+  assert.equal(deadlines[0].milliseconds, 15); assert.equal(signal.aborted, true); assert.equal(signal.reason.name, 'TimeoutError');
+  await settle(async () => (await f.service.snapshot()).runtime.preparation.dnsReason === 'timeout');
+  assert.equal(checks, 1); assert.equal(f.probes.length, 0);
+  t.mock.timers.tick(14); await nextTurn();
+  assert.equal(checks, 1, 'A timed-out lookup does not retry before its configured retry delay.');
+  assert.equal((await f.service.snapshot()).runtime.preparation.dnsReason, 'timeout');
+  t.mock.timers.tick(1);
+  await settle(async () => (await f.service.snapshot()).runtime.preparation.stage === 'https');
+  assert.equal(checks, 2); assert.equal(f.probes.length, 0, 'HTTPS is still a separate scheduled readiness check.');
+  assert.equal(deadlines[1].milliseconds, 15, 'The next lookup retains the same bounded native deadline.');
+  t.mock.timers.tick(0);
+  await settle(async () => (await f.service.snapshot()).runtime.state === 'ready');
+  const ready = (await f.service.snapshot()).runtime;
+  assert.equal(checks, 2); assert.equal(f.probes.length, 1); assert.equal(ready.preparation.dnsReason, 'resolved'); assert.equal(ready.lastError, null);
 });
 
 test('tunnel, HTTPS and overall preparation have distinct finite deadlines', async t => {
