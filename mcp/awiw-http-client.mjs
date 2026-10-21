@@ -5,6 +5,14 @@ export const composerValidationHint = code => code === 'invalid_video_prompt' ? 
   code,
   message: 'Use a non-empty video prompt of at most 16,000 characters. Check the selected recipe supportsNegativePrompt: when false, omit negativePrompt or leave it empty. Read the current video catalog before correcting the request.',
 } : undefined;
+export const directorValidationHint = code => {
+  const messages = {
+    director_mcp_input_invalid: 'Read awiw_app_describe for the exact Director create or plan-save schema and correct only the invalid authored fields. Story endingPrompt must be an English visual ending prompt; use the typed shot camera fields and enum values from that schema, not framing. Empty character and location arrays are valid when the story needs none. Keep the current project revision and original request identity; read the project and request receipt before recovering an uncertain write.',
+    director_mcp_ending_prompt_english_required: 'Set story.endingPrompt to an English visual description of the ending, even when the story and dialogue use Korean. Read the exact Director plan-save schema; do not translate the user request or other authored fields automatically. Keep the current project revision and request identity.',
+    director_mcp_camera_invalid: 'Read the exact Director plan-save camera schema and its enum choices. Use shotSize, angle, movement, focusEntityId and optional frameCast; framing is not supported. Camera entity IDs must belong to the authored story. Omit camera to use the existing defaults when no camera direction is needed. Keep the current project revision and request identity.',
+  };
+  return typeof code === 'string' && Object.hasOwn(messages, code) ? { code, message: messages[code] } : undefined;
+};
 const fail = (statusCode, message) => { const error = Object.assign(new Error(message), { statusCode }); internalErrors.add(error); return error; };
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value)
   && !types.isProxy(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -126,20 +134,24 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
         const error = fail(Number.isInteger(response.status) && response.status >= 400 && response.status <= 599 ? response.status : 502, 'The AWIW API request failed.');
         // A bounded, local Composer validation code can guide correction. Other
         // endpoints/statuses and all raw messages remain opaque, as before.
-        if (response.status === 400 && method === 'POST' && path === '/api/mcp-composers/video/generate'
+        const directorWrite = path === '/api/director/mcp/projects' || /^\/api\/director\/mcp\/projects\/[A-Za-z0-9][A-Za-z0-9_-]{0,199}\/plan$/.test(path);
+        const validationHint = path === '/api/mcp-composers/video/generate' ? composerValidationHint : directorWrite ? directorValidationHint : null;
+        if (response.status === 400 && method === 'POST' && validationHint
           && /^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')
-          && response.body?.getReader && Number(response.headers.get('content-length') ?? 0) <= 8192) {
-          try {
+          && response.body?.getReader) {
+          const length = response.headers.get('content-length');
+          const boundedError = directorWrite ? length === null || /^\d+$/.test(length) && Number(length) <= 8192 : Number(length ?? 0) <= 8192;
+          if (boundedError) try {
             reader = response.body.getReader();
-            const chunks = []; let bytes = 0;
+            const chunks = []; let bytes = 0, complete = false;
             for (;;) {
-              const item = await race(reader.read()); if (item.done) break;
+              const item = await race(reader.read()); if (item.done) { complete = true; break; }
               if (!(item.value instanceof Uint8Array) || (bytes += item.value.byteLength) > 8192) break;
               chunks.push(item.value);
             }
-            if (bytes <= 8192) {
+            if (complete && bytes <= 8192) {
               const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, bytes)));
-              const hint = composerValidationHint(value?.error?.code);
+              const hint = validationHint(value?.error?.code);
               if (hint) error.validation = hint;
             }
           } catch { /* Malformed or untrusted errors keep the generic status. */ }

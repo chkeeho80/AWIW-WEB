@@ -4,6 +4,9 @@ body.composer-page #director-composer-content { display:flex;flex-direction:colu
 .cd-workspace { display:flex;flex-direction:column;flex:1 1 0px;width:100%;min-width:0;min-height:0;gap:10px;color:var(--ink);padding:0 24px;box-sizing:border-box;overflow:hidden; }
 .cd-workspace > :is(.cd-workbar,.cd-message,.cd-studio-heading,.cd-workflow,.cd-engine) { flex-shrink:0; }
 .cd-workspace > [data-cd-dialogs] { display:contents; }
+.cd-external-authoring { display:grid;align-content:start;gap:12px;min-height:0;overflow:auto;padding-bottom:16px; }
+.cd-external-authoring h2 { margin:0 0 6px;font-size:18px; }
+.cd-external-authoring :is(ol,ul) { margin:0;padding-left:22px;display:grid;gap:12px;font-size:12px;line-height:1.7;overflow-wrap:anywhere; }
 body.composer-page .cd-workspace > .cd-execution-dock { flex:0 0 auto;width:calc(100% + 48px);height:auto;min-height:var(--composer-execution-height,68px);margin:0 -24px;padding-inline:24px;box-sizing:border-box; }
 /* The studio shelf's fixed desktop height must also allow wrapped Director actions. */
 :root[data-ui=studio] body.composer-page .cd-workspace > .cd-execution-dock { height:auto; }

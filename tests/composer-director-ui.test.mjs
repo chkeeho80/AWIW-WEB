@@ -60,6 +60,76 @@ const makeStory = (changes={}) => ({id:'story-one',status:'confirmed',title:'The
 const makeProject = (id='project-one',changes={}) => ({id,revision:1,name:id,idea:'A courier discovers a rooftop garden.',script:'',style:'Cinematic',targetSeconds:15,language:'English',modelId:'writer',environmentId:'env',recipeId:'ltx23',videoSettings:{...recipe.defaults},story:makeStory(),plan:{review:{status:'passed',issues:[],summary:'Ready',repairAttempts:0},title:'The rooftop',synopsis:'A courier discovers a rooftop garden.',bible:'Same charcoal jacket.',shots:[makeShot('one'),makeShot('two',2)]},comments:[],ai:null,execution:{shots:[],run:null,exports:[]},...changes});
 const filmReceipt = (id='film-one',changes={}) => ({id,status:'complete',filename:'My film.mp4',format:'mp4',width:512,height:768,fps:24,duration:60.04,hasAudio:true,sizeBytes:11220552,fileAvailable:true,storagePath:'C:\\AWIW\\film-output\\'+id+'.mp4',url:'/api/comfy/environments/env/video/project-exports/'+id+'/file',createdAt:'2026-10-07T10:29:31.000Z',finishedAt:'2026-10-07T10:29:41.700Z',clips:Array.from({length:6},()=>({trimStart:0,trimEnd:10})),...changes});
 const completedFilmProject = (exports=[]) => makeProject('project-one',{execution:{status:'complete',run:{status:'complete',startedAt:'2026-10-07T09:00:00.000Z',finishedAt:'2026-10-07T10:00:00.000Z'},shots:['one','two'].map(id=>({id,status:'complete',url:'/api/comfy/environments/env/video/jobs/'+id+'/files/0'})),exports}});
+
+test('external Film work opens read-only without local model setup, deferred defaults or legacy autosaves', async t => {
+  const originalRequest = '  원문 <script>금지</script> 🌌\n', project = makeProject('external-one', {
+    idea: originalRequest, environmentId:'', recipeId:'minimax-h3', videoSettings:{}, ai:null, execution:null,
+    authoring:{ mode:'external-mcp', genre:'film', state:'awaiting-ai', originalRequest, requirements:[{id:'req-one',kind:'required',text:'원문과 참고 장면을 보존한다.'}], planStale:true },
+  });
+  const f = await fixture(t, {projects:[project],noAI:true,locale:'ko',projectResponse:directorClientProject,pollMs:30});
+  const panel = f.root.querySelector('[data-cd-external-authoring]');
+  assert.ok(panel && !panel.hidden);
+  assert.ok(panel.textContent.includes(originalRequest));
+  assert.match(panel.textContent,/생성·미디어 검수·완성본 저장은 아직 연결되지/);
+  assert.match(panel.textContent,/계획을 저장한 뒤 이야기가 변경/);
+  assert.equal(panel.querySelector('script'),null);
+  assert.equal(f.root.querySelector('[data-cd-action=save]'),null);
+  assert.equal(f.root.querySelector('.cd-stage-workspace').hidden,true);
+  assert.equal(f.root.querySelector('.cd-execution-dock').hidden,true);
+  const tab = f.root.querySelector('[role=tab][data-cd-project-id=external-one]');
+  tab.dispatchEvent(new f.dom.window.MouseEvent('dblclick',{bubbles:true}));
+  assert.equal(f.root.querySelector('[data-work-rename]').open,false);
+  const dialog = f.root.querySelector('[data-work-rename]');
+  dialog.querySelector('[data-work-name]').value='An unsaved external rename';
+  dialog.querySelector('form').dispatchEvent(new f.dom.window.Event('submit',{bubbles:true,cancelable:true}));
+  assert.equal(tab.textContent.includes('An unsaved external rename'),false);
+  // Synthetic events on hidden legacy controls cannot change the external work.
+  f.input('[data-cd-field=idea]','A silent rewrite');
+  f.root.querySelector('[data-cd-action=story]').click();
+  f.root.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'s',ctrlKey:true,bubbles:true}));
+  await pause(720);
+  assert.deepEqual(f.records()[0],project);
+  assert.equal(f.calls.some(call=>call.method!=='GET'),false);
+  assert.equal(f.calls.some(call=>call.url.startsWith('/api/director/status')),false);
+  f.click('refresh');
+  await until(()=>!f.root.querySelector('[data-cd-action=refresh]').disabled);
+  assert.equal(panel.hidden,false);
+  assert.equal(f.calls.some(call=>call.method!=='GET'),false);
+});
+
+test('switching from an external draft restores the existing local editor and its authored save path', async t => {
+  const external = makeProject('external-one',{ai:null,execution:null,authoring:{mode:'external-mcp',genre:'film',state:'awaiting-ai',originalRequest:'A stored external request',requirements:[]}});
+  const local = makeProject('local-one');
+  const f = await fixture(t,{projects:[external,local]});
+  f.click('open-work');
+  await until(()=>f.root.querySelector('[data-work-picker]').open);
+  f.root.querySelector('[data-cd-action=open-project][data-cd-project-id=local-one]').click();
+  await until(()=>f.root.querySelector('[data-cd-action=save]') && !f.root.querySelector('[data-cd-action=save]').disabled);
+  assert.equal(f.root.querySelector('[data-cd-external-authoring]').hidden,true);
+  assert.equal(f.root.querySelector('.cd-stage-workspace').hidden,false);
+  f.input('[data-cd-field=idea]','A deliberately edited local story.');
+  f.click('save');
+  await until(()=>f.calls.some(call=>call.url==='/api/director/projects/local-one/save'));
+  assert.equal(f.records().find(item=>item.id==='local-one').idea,'A deliberately edited local story.');
+  assert.equal(f.records().find(item=>item.id==='external-one').authoring.originalRequest,'A stored external request');
+});
+
+test('opening external authoring pauses and retires legacy players before hiding their view', async t => {
+  const local=completedFilmProject([filmReceipt()]);
+  const external=makeProject('external-one',{ai:null,execution:null,authoring:{mode:'external-mcp',genre:'film',state:'awaiting-ai',originalRequest:'A stored draft',requirements:[]}});
+  const f=await fixture(t,{projects:[local,external]});
+  f.root.querySelector('[data-cd-step=export]').click();
+  const players=[...f.root.querySelectorAll('video,audio')];
+  assert.ok(players.length);
+  let stopped=0;
+  for (const player of players) player.pause=()=>{ stopped++; };
+  f.click('open-work');
+  f.root.querySelector('[data-cd-action=open-project][data-cd-project-id=external-one]').click();
+  await until(()=>f.root.querySelector('[data-cd-external-authoring]')?.hidden===false);
+  assert.equal(stopped,players.length);
+  assert.ok(players.every(player=>!player.isConnected));
+  assert.equal(f.root.querySelectorAll('video,audio').length,0);
+});
 async function until(check,message='Director UI did not settle') { for(let count=0;count<180;count++) {if(check())return;await pause(10);}assert.fail(message); }
 
 async function fixture(t,{projects=[makeProject()],offline=false,noAI=false,selectedRecipe=recipe,pollMs=100000,idleRefreshMs=30000,locale='en',workspace,override,projectResponse=value=>value,waitForLoad=true}={}) {

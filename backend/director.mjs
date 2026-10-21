@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { createDirectorProductionHistoryArchive } from './director-history-store.mjs';
+import { createDirectorMcpAuthoring, assertDirectorLocalAuthoring, isExternalDirector } from './director-mcp-authoring.mjs';
 import { directorClientProject, directorClientProjectSummary } from './director-client-project.mjs';
 import { simplePlanSchema, simplePlanMessages, normalizeSimplePlan, simplePlanCurrent, simplePlanOutputBudget, combineSimplePlans } from './director-simple-plan.mjs';
 import { simpleScenesSchema, simpleScenesMessages, normalizeSimpleScenes, simpleScenesOutputBudget } from './director-simple-scenes.mjs';
@@ -47,6 +48,7 @@ const EXECUTION_ACTIVE = new Set(['queued', 'running', 'generating', 'stopping',
 const WRITABLE = new Set(['name', 'idea', 'script', 'style', 'targetSeconds', 'language', 'spokenLanguage', 'modelId', 'analysisModelId', 'environmentId', 'recipeId', 'videoSettings', 'references', 'story', 'plan', 'comments']);
 const CREATIVE = [...WRITABLE].filter(key => !['name', 'comments'].includes(key));
 const SUMMARY_FIELDS = { id: true, revision: true, name: true, saveKind: true, savedAt: true, deletedAt: true, createdAt: true, updatedAt: true,
+  authoring: { mode: true, genre: true, state: true },
   ai: { status: true }, production: { status: true }, execution: { ownerId: true, status: true, run: { status: true }, exports: [{ status: true }] } };
 const ACTIVITY_FIELDS = { ...SUMMARY_FIELDS, environmentId: true, modelId: true,
   ai: Object.fromEntries(['id', 'status', 'phase', 'operation', 'createdAt', 'updatedAt', 'finishedAt', 'completedStages', 'totalStages',
@@ -320,7 +322,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
         || AI_ACTIVE.has(project.ai?.status) || AI_ACTIVE.has(project.production?.status) || executionActive(project.execution)
         || project.execution?.exports?.some(item => item.status === 'canceling') || false };
   }
-  function persist(project, { snapshot = true } = {}) {
+  function persist(project, { snapshot = true, afterWrite } = {}) {
     const previous = db.prepare('SELECT payload,current_data_format FROM director_projects WHERE id=?').get(project.id);
     const old = previous ? historyArchive.hydrate(JSON.parse(previous.payload), { currentDataFormat: previous.current_data_format }) : null;
     const structuralReview = project.plan?.review;
@@ -349,7 +351,14 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     project.materialState = directorMaterialState(project);
     const archived = historyArchive.prepare(project), payload = archived.payload;
     if (Buffer.byteLength(payload) > 16 * 1024 * 1024) throw fail(413, 'This Director project is too large to save.');
-    historyArchive.commit(archived, () => db.prepare('INSERT INTO director_projects(id,updated_at,payload) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,payload=excluded.payload').run(project.id, project.updatedAt, payload));
+    historyArchive.commit(archived, () => {
+      const result = db.prepare('INSERT INTO director_projects(id,updated_at,payload) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,payload=excluded.payload').run(project.id, project.updatedAt, payload);
+      if (afterWrite) {
+        const committed = afterWrite();
+        if (committed && typeof committed.then === 'function') throw new TypeError('Director authoring receipts must commit synchronously with their project.');
+      }
+      return result;
+    });
     if (project.ai && !equal(project.ai, old?.ai)) try { onActivity({ kind: 'director-ai', data: activity(project) }); } catch { /* Activity cannot block saved work. */ }
     return snapshot ? clone(project) : undefined;
   }
@@ -357,6 +366,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     if ((required || body.revision !== undefined) && (!Number.isSafeInteger(body.revision) || body.revision !== project.revision)) throw fail(409, 'This Director project changed. Reload its latest version before saving.', 'director_revision_conflict');
   }
   function editable(project) {
+    assertDirectorLocalAuthoring(project);
     if (AI_ACTIVE.has(project.ai?.status) || aiStarting.has(project.id)) throw fail(409, 'Wait for the active AI plan or cancel it before changing the story.');
     if (executionActive(project.execution) || operations.has(project.id)) throw fail(409, 'Stop the active video work before changing the production plan.');
     if (AI_ACTIVE.has(project.production?.status) || activeProduction.has(project.id)) throw fail(409, 'Wait for material production or cancel it before changing the story.');
@@ -402,16 +412,22 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     if (model.provider === 'comfy' && (!textEncoderRuntime || model.environmentId !== executionEnvironmentId)) throw fail(409, 'Choose a text encoder from the current execution environment.');
     return model;
   }
-  async function create(body = {}) {
-    assertOpen(); const input = inputObject(body);
+  function newProject(body = {}) {
+    const input = inputObject(body);
     const requestedKind = saveKind(input.saveKind);
-    if (listSelected(SUMMARY_FIELDS).length >= 300) throw fail(409, 'The Director project limit has been reached.');
     const createdAt = stamp(), project = normalizeFields(input, { id: 'director_' + randomUUID(), revision: 0, name: 'Untitled Director', idea: '', script: '', style: '', targetSeconds: 60, language: 'English', spokenLanguage: 'English', modelId: '', analysisModelId: '', environmentId: '', recipeId: 'minimax-h3', videoSettings: {}, references: [], referenceAnalysis: [], story: null, plan: null, comments: [], ai: null, execution: null, production: null, music: null, saveKind: requestedKind, savedAt: createdAt, deletedAt: null, createdAt, updatedAt: createdAt });
     if (input.comments !== undefined) project.comments = normalizeComments(input.comments, [], project.plan, new Set());
+    return project;
+  }
+  async function create(body = {}) {
+    assertOpen();
+    if (listSelected(SUMMARY_FIELDS).length >= 300) throw fail(409, 'The Director project limit has been reached.');
+    const project = newProject(body);
     return persist(project);
   }
   async function save(id, body) {
     assertOpen(); const input = inputObject(body), current = stored(id); revision(current, input, true);
+    assertDirectorLocalAuthoring(current);
     const requestedKind = saveKind(input.saveKind);
     const project = normalizeFields(input, current);
     const creativeChange = CREATIVE.some(key => !equal(project[key], current[key]));
@@ -449,6 +465,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     // the latest stored record, rather than another observation's snapshot.
     if (polling.has(id) && !operations.has(id)) return polling.get(id);
     const current = stored(id);
+    if (isExternalDirector(current)) return clone(current);
     const driver = executionFor(current);
     if (!current.execution || !driver?.snapshot || operations.has(id)) return clone(current);
     const task = track((async () => {
@@ -1729,6 +1746,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
   }
   async function executionAction(id, body = {}, action) {
     assertOpen(); const input = inputObject(body), initial = stored(id); revision(initial, input, ['selectTake', 'saveFilm', 'deleteFilm', 'restoreFilm'].includes(action));
+    assertDirectorLocalAuthoring(initial);
     const driver = executionFor(initial);
     const executionEnvironmentId = action === 'stop' ? undefined : executionTarget(initial, input);
     if (!driver || typeof driver[action] !== 'function') throw fail(503, 'Director video execution is unavailable.');
@@ -1788,6 +1806,8 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
   }
   // Restart recovery affects only Director AI records. Video execution owns its
   // own job recovery and is re-observed without adopting unrelated projects.
+  const mcpAuthoring = createDirectorMcpAuthoring({ db, newProject, persist, stored,
+    listStored: options => listSelected(SUMMARY_FIELDS, options), readSourceImage, assertOpen });
   for (const summary of listSelected(SUMMARY_FIELDS)) {
     if (AI_ACTIVE.has(summary.ai?.status) || AI_ACTIVE.has(summary.production?.status)) {
       const project = stored(summary.id);
@@ -1797,6 +1817,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     if (executionActive(summary.execution)) schedulePoll(summary.id);
   }
   return {
+    mcpAuthoring,
     status, create, save, read, readState, list, delete: (id, body) => setDeleted(id, body, true), restore: (id, body) => setDeleted(id, body, false),
     story: (id, body) => startAi(id, body, 'story'), confirmStory, review: (id, body) => startAi(id, body, 'review'),
     productionCatalog, production: startProduction, cancelProduction,
@@ -1808,6 +1829,8 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     async handle({ method, path: route, query, body = {} }) {
       if (route !== PREFIX && !route.startsWith(PREFIX + '/')) return null;
       assertOpen();
+      const external = await mcpAuthoring.handle({ method, path: route, query, body });
+      if (external) return external;
       if (route === PREFIX + '/status' && method === 'GET') return { data: await status(query?.get?.('environmentId') ?? query?.environmentId) };
       if (route === PREFIX + '/projects' && method === 'GET') {
         const values = query?.entries ? Object.fromEntries(query.entries()) : query || {};
@@ -1842,7 +1865,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
       for (const timer of timers.values()) clearTimeout(timer); timers.clear();
       for (const active of activeAi.values()) active.controller.abort();
       for (const active of activeProduction.values()) active.controller.abort();
-      closing = (async () => { await Promise.allSettled([...pending]); db.close(); })();
+      closing = (async () => { await Promise.allSettled([...pending]); await mcpAuthoring.drain(); db.close(); })();
       return closing; // Shared runtimes and video execution have separate owners.
     },
   };
