@@ -19,9 +19,16 @@ export const directorMcpRequirementSchema = z.strictObject({ id: identity, text:
     && (!value.executionChecks || value.modalities.includes('execution-history'))).optional(),
 });
 export const directorMcpRequestInterpretationSchema = z.strictObject({ mappings: z.array(z.strictObject({
-  sourceRequestId: uuid, start: integer.describe('Inclusive UTF-16 string offset into the exact supplied request text.'), end: integer.describe('Exclusive UTF-16 string offset; preserve the exact supplied text including line endings.'), kind: z.enum(['required', 'reference', 'creative', 'uncertain']),
+  sourceRequestId: uuid,
+  quote: text(12000).min(1).optional().describe('Exact retained request passage, including punctuation and line endings. Prefer this to calculating character offsets. The server resolves and saves its UTF-16 span without normalizing the text.'),
+  occurrence: integer.min(1).optional().describe('One-based occurrence of the exact quote, counted from left to right including overlapping matches. Required when the quote occurs more than once; do not guess an ambiguous match.'),
+  start: integer.optional().describe('Legacy inclusive UTF-16 string offset into the exact supplied request text. Supply start and end together. If quote is also supplied, its resolved span must match.'),
+  end: integer.optional().describe('Legacy exclusive UTF-16 string offset; preserve the exact supplied text including line endings.'), kind: z.enum(['required', 'reference', 'creative', 'uncertain']),
   requirementIds: z.array(identity).max(64),
-})).max(256) });
+}).refine(mapping => (mapping.start === undefined) === (mapping.end === undefined)
+  && (mapping.quote !== undefined || mapping.start !== undefined)
+  && (mapping.occurrence === undefined || mapping.quote !== undefined),
+'Supply an exact quote with an occurrence when repeated, or a complete start/end span. Occurrence requires a quote.')).max(256) });
 
 const fail = message => Object.assign(Error(message), { statusCode: 400, code: 'director_mcp_request_mapping_invalid' });
 export function directorRequestSources(project) {
@@ -30,15 +37,35 @@ export function directorRequestSources(project) {
 }
 export function validateDirectorRequestInterpretation(project, interpretation) {
   const sources = directorRequestSources(project), requirements = project.authoring?.requirements || [];
-  for (const mapping of interpretation.mappings) {
+  const parsed = directorMcpRequestInterpretationSchema.safeParse(interpretation);
+  if (!parsed.success) throw fail('Supply an exact quoted request passage, or both exact UTF-16 start/end offsets. An occurrence requires its quote.');
+  const mappings = parsed.data.mappings.map((mapping, mappingIndex) => {
     const source = sources.find(item => item.requestId === mapping.sourceRequestId);
-    if (!source || mapping.end <= mapping.start || mapping.end > source.text.length
+    if (!source) throw fail('Map passages only from this work’s exact retained request sources.');
+    let { start, end } = mapping;
+    if (mapping.quote !== undefined) {
+      const matches = [];
+      for (let at = source.text.indexOf(mapping.quote); at !== -1; at = source.text.indexOf(mapping.quote, at + 1)) matches.push(at);
+      if (!matches.length || matches.length > 1 && mapping.occurrence === undefined || (mapping.occurrence ?? 1) > matches.length) {
+        const error = fail(!matches.length ? 'The exact quote is absent from the retained request; preserve its punctuation, whitespace and line endings.'
+          : matches.length > 1 && mapping.occurrence === undefined ? 'This quote is ambiguous. Specify its one-based occurrence in the retained request.'
+            : 'The requested quote occurrence does not exist in the retained request.');
+        error.details = { mappingIndex, sourceRequestId: mapping.sourceRequestId, matchCount: matches.length, occurrenceBasis: 'one-based-exact-including-overlaps' };
+        throw error;
+      }
+      const resolvedStart = matches[(mapping.occurrence ?? 1) - 1], resolvedEnd = resolvedStart + mapping.quote.length;
+      if (start !== undefined && (start !== resolvedStart || end !== resolvedEnd))
+        throw fail('The supplied quote and UTF-16 start/end span disagree; no interpretation was saved.');
+      start = resolvedStart; end = resolvedEnd;
+    }
+    if (end <= start || end > source.text.length
       || new Set(mapping.requirementIds).size !== mapping.requirementIds.length
       || mapping.requirementIds.some(id => !requirements.some(item => item.id === id))
       || mapping.kind === 'required' && (!mapping.requirementIds.length || mapping.requirementIds.some(id => requirements.find(item => item.id === id)?.kind !== 'required')))
       throw fail('Map exact retained request text spans to existing requirements; required spans must retain required requirement identities.');
-  }
-  return structuredClone(interpretation);
+    return { sourceRequestId: mapping.sourceRequestId, start, end, kind: mapping.kind, requirementIds: [...mapping.requirementIds] };
+  });
+  return { mappings };
 }
 export function directorRequestTrace(project) {
   const sources = directorRequestSources(project), mappings = project.authoring?.requestInterpretation?.mappings || [];
@@ -49,7 +76,7 @@ export function directorRequestTrace(project) {
     for (let at = 0; at <= source.text.length; at++) {
       const missing = at < source.text.length && /\S/u.test(source.text[at]) && !relevant.some(item => at >= item.start && at < item.end);
       if (missing && start === null) start = at;
-      if (!missing && start !== null) { uncovered.push({ sourceRequestId: source.requestId, start, end: at }); start = null; }
+      if (!missing && start !== null) { uncovered.push({ sourceRequestId: source.requestId, start, end: at, text: source.text.slice(start, at) }); start = null; }
     }
   }
   const unmappedRequiredIds = requirements.filter(item => item.kind === 'required' && !mappings.some(mapping => mapping.kind === 'required' && mapping.requirementIds.includes(item.id))).map(item => item.id);

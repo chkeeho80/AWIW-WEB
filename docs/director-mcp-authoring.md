@@ -37,7 +37,9 @@
 
 ## 요청 원문과 해석 연결
 
-`originalRequest`와 후속 `userInstruction`은 소유자가 받은 문자열을 그대로 저장하고, `authoring.requestSources`는 원문과 해당 `requestId`를 보존한다. 외부 AI는 `requestInterpretation.mappings[{sourceRequestId,start,end,kind,requirementIds}]`로 각 원문 구간을 필수·참고·창작·미확인 중 하나로 분류한다. `start`는 포함하고 `end`는 제외하는 JavaScript 문자열 인덱스다. 필수 구간은 현재 `required` 조건 ID에 연결하며 `sourceIds`의 이미지 참조 연결과 혼동하지 않는다.
+`originalRequest`와 후속 `userInstruction`은 소유자가 받은 문자열을 그대로 저장하고, `authoring.requestSources`는 원문과 해당 `requestId`를 보존한다. 외부 AI는 `requestInterpretation.mappings[{sourceRequestId,quote,occurrence?,kind,requirementIds}]`로 원문의 구절을 정확히 인용하는 방식을 우선 사용한다. 같은 구절이 반복되면 왼쪽부터 센 1기준 `occurrence`를 지정한다(겹치는 일치도 포함). 서버가 실제 원문에서 일치하는 UTF-16 범위를 계산해 저장하므로 AI가 문자 위치를 셀 필요가 없다. 반복 구절의 순번 누락·존재하지 않는 인용·순번은 저장 전에 거절한다. 인용문을 정규화하거나 문장부호를 일괄 생략하지 않는다.
+
+기존 `start/end` 입력도 유지한다. `start`는 포함하고 `end`는 제외하는 JavaScript 문자열 인덱스다. 인용과 위치를 함께 주면 계산된 범위가 정확히 같아야 한다. 작업에는 기존 형식의 위치를 저장하고 요청 이력에는 제출한 인용 입력도 그대로 보존한다. 필수 구간은 현재 `required` 조건 ID에 연결하며 `sourceIds`의 이미지 참조 연결과 혼동하지 않는다. `requestTrace.uncovered`는 대응되지 않은 구간의 `sourceRequestId/start/end/text`를 반환한다. AI는 이 남은 원문을 읽고 의미 누락인지 판단해 명시적으로 분류해야 하며, 쉼표 같은 문장부호도 자동 통과시키지 않는다. 기존 공백 처리와 원문 보존·출처·조건 소유권 검사는 유지한다. 오류의 `requestMapping`은 안전하게 제한한 구간 순번·일치 횟수·출처 ID만 반환하며 원문이나 경로를 오류로 반사하지 않는다.
 
 `requestTrace`는 미연결 원문 구간·필수조건 ID·잘못된 참조·미확인 분류를 공개한다. 현재 원문과 조건의 해석을 `plan_save`로 계획에 연결해야 전체 검수의 `request-interpretation`을 통과할 수 있다. 미완성 초안은 저장할 수 있지만 빈 조건 목록만으로 원문 조건을 모두 처리했다고 간주하지 않는다. 반대로 실제 원문과 필수조건이 없는 자유 창작은 빈 목록이라는 이유만으로 사용자 확인을 요구하지 않는다.
 
