@@ -5,6 +5,16 @@ const definitions = new Map();
 function group(codes, message, recoveryAction, recovery, retryable = false) {
   for (const code of codes) definitions.set(code, Object.freeze({ message, recoveryAction, recovery, retryable }));
 }
+
+group(['director_film_audio_invalid'],
+  'The Film audio cue contract, saved attribution or exact source range is invalid.', 'read-film-audio-sources',
+  'Read current Film cast, dialogue and requirements, then inspect each registered audio source with audio_source_get. Preserve original takes and use exact source revisions, decoded sample clock trims and cues fully inside the Film duration.');
+group(['director_film_audio_unavailable'],
+  'The owned Film audio inspection or measurement adapter is unavailable.', 'read-owner-readiness',
+  'Inspect the selected environment and existing source owner. Do not replace unavailable audio with silence or mark audio and AV reviews passed.');
+group(['director_film_audio_observation_stale'],
+  'The declared audio observation no longer matches the exact current review source or range.', 'read-current-film-evidence',
+  'Read the current target revision, range, cue identities and evidence before recording observations. Preserve the previous observation as history; measurements and transcription do not establish native listening or creative pass.');
 group(['director_revision_conflict', 'director_external_policy_conflict'],
   'The saved Director revision or execution policy changed.', 'read-current-work',
   'Read the current project, changes and execution policy before writing again. Preserve manual changes and the original request identity.');

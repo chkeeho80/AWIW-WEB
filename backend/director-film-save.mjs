@@ -98,7 +98,9 @@ export async function createDirectorFilmSave({ directory, appRoot, gallery, priv
   }
   async function index(copy, record) {
     if (typeof gallery?.indexSavedFilm !== 'function') throw fail(503, 'Assets Videos indexing is unavailable. The film file was saved.');
-    const provenance = { projectId: record.projectId, exportId: record.id, environmentId: record.environmentId, clips: record.clips || [] };
+    const provenance = { projectId: record.projectId, exportId: record.id, environmentId: record.environmentId, clips: record.clips || [],
+      ...(record.audioMix ? { audioMix: structuredClone(record.audioMix), audioTimeMap: structuredClone(record.audioTimeMap || []),
+        audioReviewStatus: 'not-evaluated' } : {}) };
     const indexed = await gallery.indexSavedFilm(copy.path, kind === 'music-video'
       ? { musicVideo: { ...structuredClone(record.musicVideo), ...provenance } }
       : { film: provenance });
