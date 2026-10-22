@@ -1,6 +1,6 @@
 import * as z from 'zod/v4';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
-import { directorFilmEdit, directorFilmBasis, directorFilmReviewCurrent, directorFilmRenderFingerprint } from './director-mcp-film-policy.mjs';
+import { directorFilmEdit, directorFilmBasis, directorFilmReviewCurrent, directorFilmReviewPrepared, directorFilmRenderFingerprint } from './director-mcp-film-policy.mjs';
 import { directorMcpAppliedGuidanceSchema, directorMcpRepairDecisionSchema, assertDirectorMcpAppliedGuidance } from './director-mcp-guidance.mjs';
 
 const uuid = z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/);
@@ -19,6 +19,22 @@ const negativeAudio = review => negative(review).map(item => review.profile?.ite
   .filter(item => item && (item.modalities || [item.modality]).some(modality => ['audio', 'audiovisual'].includes(modality)));
 const audioEditTouches = (review, action) => ['render', 'boundary'].includes(review.target.kind) && negativeAudio(review).some(profile => action.audioOriginalChanged
   || (action.audioChangedRanges || []).some(selected => review.target.kind === 'render' || overlap(profile.range, selected)));
+
+function resolvesObservation(review, observation) {
+  if (directorFilmReviewCurrent(review, review.basisFingerprint)) return true;
+  if (!review.completionContext?.currentTargetAtObservation || !directorFilmReviewPrepared(review, review.basisFingerprint)) return false;
+  const defects = negative(observation);
+  // Separate creative user decisions must not keep a repaired technical
+  // uncertainty open. Every original negative still needs an actual automatic
+  // pass; this exception never resolves a recorded failure or creative defect.
+  return defects.length > 0 && defects.every(item => {
+    const before = observation.profile?.items?.find(profile => profile.id === item.id);
+    const after = review.profile?.items?.find(profile => profile.id === item.id);
+    return item.result === 'uncertain' && before?.checkKind === 'technical' && before.reviewer === 'automatic'
+      && after?.checkKind === 'technical' && after.reviewer === 'automatic' && (!after.serverCheck || after.serverCheck.result === 'pass')
+      && review.items.some(result => result.id === item.id && result.result === 'pass');
+  });
+}
 
 /** Fail observations are immutable facts. Repair plans are separately journaled execution inputs. */
 export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, readGuidanceRecipe }) {
@@ -88,7 +104,7 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
     if (plan.kind === 'film-review') {
       const row = db.prepare("SELECT payload FROM director_external_reviews WHERE project_id=? AND json_extract(payload,'$.requestId')=?").get(value.id, plan.requestId);
       const reassessment = row && JSON.parse(row.payload);
-      return Boolean(reassessment?.completionContext?.currentTargetAtObservation && directorFilmReviewCurrent(reassessment, reassessment.basisFingerprint)
+      return Boolean(reassessment?.completionContext?.currentTargetAtObservation && resolvesObservation(reassessment, observation)
         && reassessmentCovers(value, observation, reassessment.target));
     }
     const impact = ownedRecord('director_external_film_impacts', value.id, plan.requestId);
@@ -110,11 +126,11 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
   }
   function status(value, wholeReview) {
     const retained = reviews(value.id), wholePasses = retained.filter(item => item.target.kind === 'render' && item.completionContext?.currentTargetAtObservation
-      && directorFilmReviewCurrent(item, item.basisFingerprint));
-    if (wholeReview && directorFilmReviewCurrent(wholeReview, wholeReview.basisFingerprint)) wholePasses.push(wholeReview);
+      && (directorFilmReviewCurrent(item, item.basisFingerprint) || directorFilmReviewPrepared(item, item.basisFingerprint)));
+    if (wholeReview && (directorFilmReviewCurrent(wholeReview, wholeReview.basisFingerprint) || directorFilmReviewPrepared(wholeReview, wholeReview.basisFingerprint))) wholePasses.push(wholeReview);
     const observations = retained.filter(item => item.completionImpact?.affectsCurrentCompletion).map(item => {
       const observedRevision = revision(item.requestId), plans = journalPlans(value.id, item.id).filter(row => row.revision > observedRevision);
-      const resolution = [...plans].sort((a, b) => a.revision - b.revision).flatMap(plan => wholePasses.filter(review => revision(review.requestId) >= plan.revision
+      const resolution = [...plans].sort((a, b) => a.revision - b.revision).flatMap(plan => wholePasses.filter(review => resolvesObservation(review, item) && revision(review.requestId) >= plan.revision
         && effectApplied(value, plan, review, item)).map(review => ({ plan, review })))[0];
       const resolved = Boolean(resolution), plan = resolution?.plan || plans[0];
       return { judgmentId: item.id, target: copy(item.target), defectIds: copy(item.completionImpact.defectIds),
