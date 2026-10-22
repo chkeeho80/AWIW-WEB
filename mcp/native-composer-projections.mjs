@@ -1,6 +1,7 @@
 import { imageCatalog, imageJob } from './image-projections.mjs';
 import { composerSettings, composerJob, composerCatalog, voiceTranscriptWork } from './composer-projections.mjs';
 import { nativeChoice } from '../backend/native-composer-contracts.mjs';
+import { voiceTranscriptionTiming } from '../backend/voice-transcription-timing.mjs';
 
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const text = (value, max = 200) => typeof value === 'string' ? value.slice(0, max) : undefined;
@@ -125,7 +126,7 @@ export function nativeVoiceRun(value) {
   return { ...select(value, ['id', 'kind', 'purpose', 'status', 'phase', 'createdAt', 'updatedAt', 'finishedAt', 'sourceId', 'referenceSourceId'], ['progress']),
     settings: composerSettings(value?.settings),
     ...(value?.source ? { source: nativeArtifact(value.source) } : {}), ...(value?.referenceSource ? { referenceSource: nativeArtifact(value.referenceSource) } : {}),
-    ...(value?.result ? { result: { ...select(value.result, ['language', 'modelId'], ['duration', 'sampleRate', 'samples']), ...(typeof value.result.text === 'string' ? { text: text(value.result.text, 64000) } : {}) } } : {}),
+    ...(value?.result ? { result: { ...select(value.result, ['language', 'modelId'], ['duration', 'sampleRate', 'samples']), ...(typeof value.result.text === 'string' ? { text: text(value.result.text, 64000) } : {}), ...(value?.kind === 'stt' && value.result.timing?.status === 'unavailable' ? { timing: voiceTranscriptionTiming(value.result.modelId) } : {}) } } : {}),
     ...(id(value?.saved?.assetId) ? { asset: { assetId: value.saved.assetId } } : {}),
     ...(value?.kind === 'stt' && voiceTranscriptWork(value?.saved) ? { work: { ...voiceTranscriptWork(value.saved), url: '#composer/voice' } } : {}),
     ...(value?.transcriptSave ? {savedTranscript:{text:text(value.transcriptSave.text,64000),title:text(value.transcriptSave.title,160)}}:{}) };
