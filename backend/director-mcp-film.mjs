@@ -286,6 +286,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         result.completed = result.completed && assessed.ready && result.approval?.disclosureDigest === assessed.reviewSummary.disclosureDigest;
       } catch {
         result.approvalAvailable = false; result.completed = false;
+        result.reviewSummary = copy(result.reviewSummary);
         result.reviewSummary.problems = [...(result.reviewSummary.problems || []), { id: 'current-result', label: 'Current result / 현재 결과', result: 'uncertain',
           kind: 'technical-evidence', reasonCode: 'technical-check-missing', nextAction: 'collect-technical-evidence',
           message: 'The current result or its sources could not be verified; this is not a finding of a media defect / 현재 결과와 원본 상태를 확인하지 못했어요. 결과물 결함이 확인된 뜻은 아니에요.' }];
