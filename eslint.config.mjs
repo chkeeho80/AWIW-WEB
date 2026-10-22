@@ -11,6 +11,7 @@ export default [{
     'backend/comfy-inspection-memory.mjs',
     'backend/comfy-video-director-verification.mjs',
     'backend/director-inspection-memory.mjs',
+    'backend/voice-transcription-timing.mjs',
   ],
   languageOptions: {
     ecmaVersion: 'latest',

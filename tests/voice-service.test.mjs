@@ -59,6 +59,10 @@ test('uploaded speech is privately stored and transcribed; edited text saves as 
   const submitted = (await x.owner.handle({ method: 'POST', path: '/api/voice/runs', body: request })).data.run;
   const done = await waitFor(x.owner, submitted.id);
   assert.equal(done.result.text, '안녕하세요. 음성 테스트입니다.'); assert.equal(done.source.name, 'recording.wav'); assert.equal(done.source.uploadId, undefined);
+  assert.equal(done.result.timing.status, 'unavailable');
+  assert.equal(done.result.timing.scope, 'whole-input-duration-only');
+  assert.equal(done.result.timing.reason, 'forced-aligner-not-configured');
+  assert.equal(done.result.timing.wordTimestamps, false);
   assert.equal(x.calls.transcription[0].maxDuration, 600);
   const saved = await x.owner.save(done.id, { name: '받아쓰기', text: '직접 고친 받아쓰기.' });
   assert.equal(saved.work.workId, 'voice-transcript-'+done.id);assert.equal(saved.work.type,'voice-work');assert.equal(saved.asset,undefined); assert.equal(x.calls.saved[0].text, '직접 고친 받아쓰기.');
@@ -66,6 +70,7 @@ test('uploaded speech is privately stored and transcribed; edited text saves as 
   assert.equal(x.owner.get(done.id).result.text, '안녕하세요. 음성 테스트입니다.');
   await x.owner.close(); const reopened = await x.open();
   const preview = await reopened.handle({ method: 'GET', path: source.url }); assert.deepEqual(await preview.file.handle.readFile(), wav()); await preview.file.handle.close();
+  assert.deepEqual(reopened.get(done.id).result.timing, done.result.timing);
   await reopened.save(done.id, { text: 'another edit' }); assert.equal(x.calls.saved.length, 1);
   const summary=await reopened.handle({method:'GET',path:'/api/voice/runs',query:{view:'summary'}});
   assert.equal(summary.data.items[0].work.workId,saved.work.workId);assert.equal(summary.data.items[0].asset,undefined);assert.equal(summary.data.items[0].work.text,undefined);
@@ -180,6 +185,7 @@ test('Whisper transcription keeps the chosen engine in generation, edited save a
   x.options.runtime.inspect=async()=>({tts:{ready:true},stt:{ready:true},whisper:{ready:true,modelId:'whisper-large-v3-turbo'}});
   const source=await x.owner.putSource(upload()),run=await x.owner.submit({kind:'stt',sourceId:source.id,settings:{modelId:'whisper-large-v3-turbo',language:'Korean'}});
   const done=await waitFor(x.owner,run.id);assert.equal(done.settings.modelId,'whisper-large-v3-turbo');assert.equal(done.result.modelId,'whisper-large-v3-turbo');
+  assert.equal(done.result.timing.reason,'timestamp-output-not-enabled');assert.equal(done.result.timing.segmentTimestamps,false);assert.equal(done.result.timing.accuracy,'not-measured');
   assert.equal(x.calls.transcription[0].modelId,'whisper-large-v3-turbo');
   await x.owner.save(run.id,{text:'위스퍼 받아쓰기 수정본.'});assert.equal(x.calls.saved[0].settings.modelId,'whisper-large-v3-turbo');
   await x.owner.close();const restored=await x.open();assert.equal(restored.get(run.id).settings.modelId,'whisper-large-v3-turbo');assert.equal(restored.get(run.id).saved.text,'위스퍼 받아쓰기 수정본.');

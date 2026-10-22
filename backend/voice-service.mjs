@@ -6,6 +6,7 @@ import { createVideoAudioSources, VIDEO_AUDIO_UPLOAD_LIMIT, VIDEO_AUDIO_UPLOAD_J
 import { voiceAudioGeneration } from './voice-assets.mjs';
 import { createVoicePresets } from './voice-presets.mjs';
 import { normalizeVoiceRequest, ttsModelId, TTS_DEFAULT, TTS_SMALL, TTS_REFERENCE } from './voice-request.mjs';
+import { voiceTranscriptionTiming } from './voice-transcription-timing.mjs';
 
 export const VOICE_SOURCE_JSON_LIMIT = VIDEO_AUDIO_UPLOAD_JSON_LIMIT;
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -165,7 +166,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
         const generated = await runtime.transcribe({ ...structuredClone(run.settings), inputPath: input.path, maxDuration: run.purpose === 'reference' ? 30 : 600, ...(run.purpose === 'reference' ? { purpose: 'reference' } : {}) }, { signal: controller.signal, onProgress });
         controller.signal.throwIfAborted(); await input.assertCurrent();
         if (generated.modelId !== run.settings.modelId) throw fail(502, 'The transcription runtime returned a different model. The requested model was preserved; choose it again after checking its setup.');
-        run.result = { text: text(generated.text, 64000, 'transcription text'), language: text(generated.language, 40, 'detected language', run.settings.language), modelId: generated.modelId || run.settings.modelId, ...(Number.isFinite(generated.duration) ? { duration: generated.duration } : {}) };
+        run.result = { text: text(generated.text, 64000, 'transcription text'), language: text(generated.language, 40, 'detected language', run.settings.language), modelId: generated.modelId || run.settings.modelId, ...(Number.isFinite(generated.duration) ? { duration: generated.duration } : {}), timing: voiceTranscriptionTiming(run.settings.modelId) };
       }
       run.status = 'complete'; run.phase = 'complete'; run.progress = 1; delete run.message;
     } catch (error) {

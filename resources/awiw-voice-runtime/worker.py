@@ -103,6 +103,12 @@ def synthesize_cosy(payload, emit):
     return {"outputPath": str(output), "sampleRate": rate, "samples": int(waveform.size), "duration": seconds, "modelId": COSY_ID, "device": metadata["device"], "hardware": _hardware(torch, metadata["device"]), "reference": {"duration": reference_seconds, "sampleRate": info.samplerate}, "referenceConditioning": "zero-shot", "inference": metadata}
 
 
+def transcription_timing(model_id):
+    # Duration is decoded sample count / sample rate, not a speech boundary.
+    # Qwen needs an additional aligner; Whisper timestamps are not requested.
+    return {"status": "unavailable", "unit": "seconds", "scope": "whole-input-duration-only", "durationBasis": "decoded-samples/sample-rate", "segmentTimestamps": False, "wordTimestamps": False, "accuracy": "not-measured", "reason": "forced-aligner-not-configured" if model_id == ASR_ID else "timestamp-output-not-enabled"}
+
+
 def transcribe(payload, emit):
     if not model_complete(payload["model_path"], "asr"):
         raise ValueError("A complete local Qwen3-ASR 0.6B model is required.")
@@ -133,7 +139,7 @@ def transcribe(payload, emit):
         results = model.transcribe(audio=(waveform, rate), language=None if language == "Auto" else language)
     if not isinstance(results, list) or len(results) != 1 or not isinstance(results[0].text, str):
         raise ValueError("The transcription model returned invalid text.")
-    return {"text": results[0].text.strip(), "language": results[0].language, "duration": seconds, "modelId": ASR_ID, "device": device, "hardware": _hardware(torch, device)}
+    return {"text": results[0].text.strip(), "language": results[0].language, "duration": seconds, "modelId": ASR_ID, "device": device, "hardware": _hardware(torch, device), "timing": transcription_timing(ASR_ID)}
 
 
 def transcribe_whisper(payload, emit):
@@ -185,7 +191,7 @@ def transcribe_whisper(payload, emit):
         name = LANGUAGES.get(token.removeprefix("<|").removesuffix("|>"))
         if name:
             detected = [name.capitalize()]
-    return {"text": result["text"].strip(), "language": ",".join(detected) or (language if language != "Auto" else ""), "duration": seconds, "modelId": WHISPER_ID, "device": device, "hardware": _hardware(torch, device)}
+    return {"text": result["text"].strip(), "language": ",".join(detected) or (language if language != "Auto" else ""), "duration": seconds, "modelId": WHISPER_ID, "device": device, "hardware": _hardware(torch, device), "timing": transcription_timing(WHISPER_ID)}
 
 
 def main():
