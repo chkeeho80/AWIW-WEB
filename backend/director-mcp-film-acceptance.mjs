@@ -29,13 +29,18 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
     return op;
   }
   async function inspect(value, op) {
-    const reviews = retained(value.id), reviewIds = [], automatic = [], user = [], problems = []; let output, wholeReview;
+    const reviews = retained(value.id), reviewIds = [], reviewTargets = [], automatic = [], user = [], problems = []; let output, wholeReview;
     for (const target of targets(value, op)) {
       const resolved = await resolveTarget(value, target), fingerprint = basis(value, resolved), profile = directorFilmReviewProfile({ project: value, ...resolved });
       const found = reviews.find(item => item.basisFingerprint === fingerprint && digest(item.target) === digest(target));
       const valid = directorFilmReviewPrepared(found, fingerprint) && found.items.length === profile.items.length
         && profile.items.every(item => found.items.some(row => row.id === item.id));
       if (valid) reviewIds.push(found.id);
+      reviewTargets.push({ target: copy(target), basisFingerprint: fingerprint, source: copy(resolved.source), sourceRevision: resolved.sourceRevision,
+        range: copy(resolved.range), profileVersion: profile.id, reviewId: found?.id || null, prepared: Boolean(valid),
+        requiredItemIds: profile.items.map(item => item.id),
+        missingItemIds: valid ? [] : profile.items.filter(item => !found?.items.some(row => row.id === item.id
+          && (row.result === 'pass' || row.delegationReady === true && item.userAcceptanceEligible === true && row.result !== 'fail'))).map(item => item.id) });
       if (target.kind === 'render') { output = resolved; wholeReview = found; }
       for (const item of profile.items) {
         const observed = found?.items.find(row => row.id === item.id), result = item.serverCheck?.result === 'fail' ? 'fail'
@@ -82,7 +87,7 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
       label: 'Disclosure page limit / 검토 항목 범위', result: 'not-evaluated', message: 'The complete user decision list must be available before acceptance.' });
     const disclosureDigest = digest({ policy: 'server-scoped-creative-disclosure-v1', projectId: value.id, renderOperationId: op.id,
       sourceRevision: actual.sourceRevision, renderPlanFingerprint: op.snapshot.renderPlanFingerprint, profileVersion: DIRECTOR_FILM_REVIEW_PROFILE, user });
-    return { output: actual, reviewIds, wholeReview, repairState, ready: problems.length === 0,
+    return { output: actual, reviewIds, reviewTargets, wholeReview, repairState, ready: problems.length === 0,
       reviewSummary: { automatic: automatic.slice(0, 160), user: user.slice(0, 160), problems: problems.slice(0, 160),
         automaticCount: automatic.length, userCount: user.length, problemCount: problems.length,
         disclosureDigest, userTruncated: user.length > 160,

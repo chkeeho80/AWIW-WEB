@@ -6,6 +6,14 @@ function group(codes, message, recoveryAction, recovery, retryable = false) {
   for (const code of codes) definitions.set(code, Object.freeze({ message, recoveryAction, recovery, retryable }));
 }
 
+group(['director_film_render_preparation_required'],
+  'The authored request mapping or current plan is not ready for rendering.', 'finish-render-preparation',
+  'Read film_get.renderPreparation.next and its exact requestTrace references. Complete the retained request mapping and review the current plan before rendering. Source-byte, audio and frame/sample checks still run at admission. This refusal creates no render and does not relax revisions or copy older reviews.');
+
+group(['director_film_inspection_unavailable'],
+  'The current Film assessment could not be inspected.', 'inspect-current-film',
+  'Read the exact original Film operation and current sources. Retain the missing assessment as unknown; do not call it a media defect, skip required checks or submit another render to recover an unknown operation.');
+
 group(['director_film_approval_stale'],
   'This artwork approval targets an older result or source revision.', 'read-current-review-copy',
   'Read film_get and show the current exact delivery/render/source version. Keep previous approval history, but request a new whole-result decision for the new output. Do not substitute a new identity silently.');
