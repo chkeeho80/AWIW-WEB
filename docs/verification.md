@@ -1,5 +1,15 @@
 # 현재 자동 검사와 검증 범위
 
+## 기능 검증과 원격 CI 사용량
+
+일상적인 기능 변경은 영향을 받는 로컬 검사 파일과 필요한 품질 검사부터 실행한다. 예를 들어 `node --test --test-concurrency=2 tests/director-audio-measurement.test.mjs tests/comfy-video-audio-cues.test.mjs`처럼 관련 계약을 지정한다. 검사를 실행한 파일·범위와 아직 검증하지 않은 범위를 구분해 기록한다.
+
+전체 Windows CI는 `.github/workflows/windows-checks.yml`의 **수동 workflow_dispatch만** 사용한다. push/PR 양쪽에서 같은 전체 검사를 자동 실행하지 않는다. 전체 JavaScript·Python CPU·린트/타입·배포본 검증 내용은 줄이지 않았으며, 통합 마무리나 배포 전 필요할 때 해당 커밋을 명시해 실행한다. 작업 브랜치의 이 설정은 main 병합 뒤 기본 브랜치에도 적용된다.
+
+원격 실행 전 Actions 잔여량·예산을 확인한다. 소진되면 로컬 개발·검사·커밋은 계속할 수 있지만 새 원격 실행과 유료 증액은 하지 않는다. 원격 CI는 BLOCKED/NOT-RUN으로 남기고 이전 커밋의 성공을 새 커밋의 성공으로 바꾸지 않는다. 원격 CI만 생략하기 위해 저장소 공개 전환이나 self-hosted runner 설치를 임의로 하지 않는다.
+
+2026-10-22 사용자가 확인한 Actions2000분 소진으로 후속 원격 검증은 보류했다. 기존 성공/실패 기록과 아티팩트는 보존한다.
+
 기본 검사는 Node 24 이상에서 `npm test`로 실행합니다. JavaScript 테스트와 그 안에서 호출하는 Python 계약 검사가 포함됩니다. 테스트 통과는 실제 모델의 속도·메모리 적합성이나 결과물의 품질을 확인했다는 뜻이 아닙니다. 모델 생성·청취·이미지 확인과 외부 서비스의 실제 연결은 별도 검증으로 남깁니다.
 
 ## 실행 환경과 데이터 분리

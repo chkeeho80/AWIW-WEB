@@ -1,8 +1,8 @@
-name: Windows checks
+name: Windows full checks (manual)
 
 on:
-  push:
-  pull_request:
+  # Run the expensive whole-suite/release check only at an explicit milestone.
+  # Routine feature work uses scoped local checks before committing.
   workflow_dispatch:
 
 permissions:
