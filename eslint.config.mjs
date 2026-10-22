@@ -23,6 +23,7 @@ export default [{
   files: [
     'backend/director-mcp-film-actions.mjs',
     'backend/director-audio-measurement.mjs',
+    'backend/director-mcp-audio-measurement-receipts.mjs',
     'backend/comfy-video-audio-cues.mjs',
     'backend/director-mcp-film-audio.mjs',
     'backend/director-mcp-film-repair.mjs',

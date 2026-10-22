@@ -1,5 +1,7 @@
 import * as z from 'zod/v4';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
+import { audioCuesMixPlan } from './comfy-video-audio-cues.mjs';
+import { directorMcpAudioMeasurementReferenceSchema } from './director-mcp-audio-measurement-receipts.mjs';
 
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -43,6 +45,7 @@ export async function validateDirectorFilmAudio({ project, audioMix, duration, p
   if (typeof probeAudio !== 'function') throw Object.assign(Error('The existing media owner does not provide registered audio inspection.'),
     { statusCode: 503, code: 'director_film_audio_unavailable' });
   const fail = message => Object.assign(Error(message), { statusCode: 409, code: 'director_film_audio_invalid' });
+  const audioSources = [];
   for (const cue of normalized.cues) {
     if (cue.timelineStart + cue.sourceOut - cue.sourceIn > duration + 1e-6)
       throw fail('Keep each cue completely inside the explicit Film duration; do not silently clip its ending.');
@@ -65,7 +68,12 @@ export async function validateDirectorFilmAudio({ project, audioMix, duration, p
     if ((measured.sourceRevision || measured.revision) !== cue.sourceRevision || !Number.isFinite(measured.duration)
       || measured.duration <= 0 || cue.sourceOut > measured.duration + 1e-6)
       throw fail('The audio cue source changed, is unavailable or its selected trim exceeds measured audio duration.');
+    audioSources.push(measured);
   }
+  const shared = { schemaVersion: 1, original: normalized.original, cues: normalized.cues.map(cue => Object.fromEntries(
+    ['cueId', 'source', 'sourceRevision', 'sourceIn', 'sourceOut', 'timelineStart', 'gainDb', 'fadeIn', 'fadeOut'].map(key => [key, cue[key]]))) };
+  try { audioCuesMixPlan(shared, { audioSources, videoDuration: duration }); }
+  catch (error) { throw fail('The exact source/output audio sample grid cannot fit this Film duration: ' + error.message); }
   return normalized;
 }
 
@@ -78,4 +86,5 @@ export const directorMcpFilmAudioObservationSchema = z.strictObject({
   timing: z.strictObject({ unit: z.enum(['seconds', 'samples', 'frames', 'none']), accuracy: z.enum(['measured', 'model-estimated', 'unknown', 'unavailable']),
     errorSeconds: time.optional(), sampleRate: z.number().int().min(1).max(384000).optional() }),
   findings: text(8000).min(1), errors: z.array(text(1000)).max(32).default([]), uncertainty: z.array(text(1000)).max(32).default([]),
+  measurementReference: directorMcpAudioMeasurementReferenceSchema.optional(),
 }).describe('Prepared observer record only. A client declaration or tool observation does not establish direct listening, acting, musical quality or AV pass; final audio acceptance policy remains pending owner review.');

@@ -15,6 +15,9 @@ group(['director_film_audio_unavailable'],
 group(['director_film_audio_observation_stale'],
   'The declared audio observation no longer matches the exact current review source or range.', 'read-current-film-evidence',
   'Read the current target revision, range, cue identities and evidence before recording observations. Preserve the previous observation as history; measurements and transcription do not establish native listening or creative pass.');
+group(['director_film_audio_measurement_invalid'],
+  'The cited Film measurement was not issued by this server for the exact source, range and quoted values.', 'read-film-audio-measurement',
+  'Read audio_measure for this Film and retain its measurementReceipt. Cite the returned receiptId, resultDigest, exact source kind and asset identity, revision, range and distinct scalar paths with their unchanged values. Server technical measurements do not establish native listening, acting, music, AV or completion.');
 group(['director_revision_conflict', 'director_external_policy_conflict'],
   'The saved Director revision or execution policy changed.', 'read-current-work',
   'Read the current project, changes and execution policy before writing again. Preserve manual changes and the original request identity.');

@@ -11,6 +11,7 @@ import { directorRequestTrace } from './director-mcp-requirements.mjs';
 import { directorMcpAppliedGuidanceSchema, directorMcpRepairDecisionSchema, assertDirectorMcpAppliedGuidance } from './director-mcp-guidance.mjs';
 import { createDirectorFilmRepairPolicy, directorMcpFilmRepairsSchema } from './director-mcp-film-repair.mjs';
 import { directorMcpFilmAudioMixSchema, validateDirectorFilmAudio, directorMcpFilmAudioObservationSchema } from './director-mcp-film-audio.mjs';
+import { createDirectorMcpAudioMeasurementReceipts } from './director-mcp-audio-measurement-receipts.mjs';
 import { DIRECTOR_FILM_REVIEW_PROFILE, directorFilmEdit, directorFilmRenderFingerprint, directorFilmActorKey,
   directorFilmRangeCovers, directorFilmReviewProfile, directorFilmBasis, directorFilmEvidenceSupports,
   directorFilmReviewCurrent, directorFilmLocate } from './director-mcp-film-policy.mjs';
@@ -79,6 +80,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     CREATE TABLE IF NOT EXISTS director_external_film_impacts(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,payload TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS director_external_film_impact_items(impact_id TEXT NOT NULL,project_id TEXT NOT NULL,item_index INTEGER NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(impact_id,item_index));`);
   const tables = { evidence: 'director_external_evidence', reviews: 'director_external_reviews', operations: 'director_external_film_operations', deliveries: 'director_external_deliveries', feedback: 'director_external_feedback', candidates: 'director_external_film_candidates', impacts: 'director_external_film_impacts', decisions: 'director_external_action_decisions' };
+  const audioMeasurements = createDirectorMcpAudioMeasurementReceipts({ db });
   const journal = db.prepare('SELECT * FROM director_authoring_requests WHERE request_id=?');
   const insertJournal = db.prepare('INSERT INTO director_authoring_requests(request_id,project_id,kind,intent_digest,applied_revision,created_at,input_json,operation_id) VALUES(?,?,?,?,?,?,?,?)');
   let closing = false; const pending = new Set(), workers = new Map(), timers = new Map();
@@ -354,13 +356,34 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       profileVersion: profile.id, profile, evidenceIds: input.evidenceIds, items: input.items, consumption: input.consumption,
       clientCapabilities: copy(capabilities), actor: sanitizeMcpActor(actor) || null, createdAt: stamp(), perceptionVerifiedByServer: false };
     if (input.audioObservations) {
+      const observations = [];
       for (const observation of input.audioObservations) {
-        if (observation.sourceRevision !== resolved.sourceRevision || !directorFilmRangeCovers(resolved.range, observation.range)
-          || observation.cueIds.some(cueId => !directorFilmEdit(value).audioMix?.cues.some(cue => cue.cueId === cueId)))
-          throw fail(409, 'Observer records must refer to this exact current source revision, target range and retained cues.', 'director_film_audio_observation_stale');
+        const cues = observation.cueIds.map(cueId => directorFilmEdit(value).audioMix?.cues.find(cue => cue.cueId === cueId));
+        if (cues.some(cue => !cue)) throw fail(409, 'Observer records must retain exact current cue identities.', 'director_film_audio_observation_stale');
+        if (!observation.measurementReference) {
+          if (observation.sourceRevision !== resolved.sourceRevision || !directorFilmRangeCovers(resolved.range, observation.range))
+            throw fail(409, 'Observer declarations must refer to this exact current source revision and target range.', 'director_film_audio_observation_stale');
+          observations.push(copy(observation)); continue;
+        }
+        const technical = audioMeasurements.verify({ projectId: id, environmentId: value.environmentId, observation });
+        const videoAudio = technical.source.kind === 'video-audio' && resolved.source.kind === 'asset' && technical.source.assetId === resolved.source.assetId;
+        const cueAudio = cues.length > 0 && cues.every(cue => digest(cue.source) === digest(technical.source)
+          && cue.sourceRevision === technical.sourceRevision && directorFilmRangeCovers({ start: cue.sourceIn, end: cue.sourceOut }, technical.range));
+        if (!videoAudio && !cueAudio || cues.length > 0 && !cueAudio)
+          throw fail(409, 'The measurement must bind this exact registered video audio stream and every cited cue must use that same source revision and range.', 'director_film_audio_measurement_invalid');
+        if (typeof media.probeAudio !== 'function') throw fail(503, 'Current registered audio inspection is unavailable.', 'director_film_audio_unavailable');
+        const measured = await media.probeAudio(value.environmentId, { source: technical.source, sourceRevision: technical.sourceRevision });
+        if ((measured.sourceRevision || measured.revision) !== technical.sourceRevision || !Number.isFinite(measured.duration)
+          || technical.range.end > measured.duration || measured.sampleRate !== technical.coverage.sampleRate)
+          throw fail(409, 'The issued measurement audio source changed or no longer covers its exact sample range.', 'director_film_audio_observation_stale');
+        observations.push({ ...copy(observation), serverMeasurement: { ...technical, association: {
+          kind: videoAudio ? 'same-registered-video-audio-stream' : 'retained-audio-cues', cueIds: copy(observation.cueIds),
+          targetSource: copy(resolved.source), targetSourceRevision: resolved.sourceRevision, targetRange: copy(resolved.range),
+          measurementClock: 'decoded-audio-first-sample', targetTemporalCoverage: 'not-established-by-technical-measurement' } } });
       }
       record.audioObservations = { schemaVersion: 1, acceptancePolicy: 'pending-owner-review',
-        verification: 'client-declared-observation-not-verified-consumption', items: copy(input.audioObservations) };
+        verification: observations.some(item => item.serverMeasurement) ? 'contains-server-verified-technical-measurements-not-consumption'
+          : 'client-declared-observation-not-verified-consumption', items: observations };
     }
     record.requestTrace = directorRequestTrace(value);
     record.completionContext = repairs.context(value, resolved);
@@ -566,7 +589,12 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
           range: range.refine(item => item.end - item.start <= 120) }),
         { assetId: values.assetId, sourceKind: values.sourceKind, sourceRevision: values.sourceRevision, range: { start: Number(values.start), end: Number(values.end) } });
         if (typeof media.measureAudio !== 'function') throw fail(503, 'Audio signal inspection is unavailable.', 'director_film_audio_unavailable');
-        return { data: size(await media.measureAudio(value.environmentId, { source: { kind: selection.sourceKind, assetId: selection.assetId }, sourceRevision: selection.sourceRevision, range: selection.range })) };
+        const source = { kind: selection.sourceKind, assetId: selection.assetId };
+        const measured = await media.measureAudio(value.environmentId, { source, sourceRevision: selection.sourceRevision, range: selection.range });
+        supported(); const latest = current(id, value.revision);
+        if (latest.deletedAt || latest.environmentId !== value.environmentId) throw fail(409, 'This Film changed or was removed before measurement receipt issuance.', 'director_film_audio_measurement_invalid');
+        return { data: size(audioMeasurements.issue({ projectId: id, environmentId: value.environmentId, source,
+          sourceRevision: selection.sourceRevision, range: selection.range, result: measured, actor: sanitizeMcpActor(actor) || null })) };
       }
       if (action === 'film' && !recordId) { checked(['kind', 'offset', 'limit']); return { data: values.kind ? page(id, values.kind, pagination()) : await currentState(id, { actor }) }; }
       if (action === 'evidence' && recordId && !sub) { checked(['offset', 'limit']); return { data: evidenceGet(id, recordId, pagination()) }; }
