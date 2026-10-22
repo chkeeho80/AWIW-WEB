@@ -1,7 +1,7 @@
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 import { directorRequestTrace } from './director-mcp-requirements.mjs';
 
-export const DIRECTOR_FILM_REVIEW_PROFILE = 'external-film-review-v2';
+export const DIRECTOR_FILM_REVIEW_PROFILE = 'external-film-review-v3';
 const copy = value => structuredClone(value);
 export const directorFilmEdit = project => copy(project.authoring?.film || { schemaVersion: 1, editVersion: 0, placements: [], currentRenderOperationId: null, currentDeliveryId: null, nextActions: [] });
 export const directorFilmCriteria = project => ({ story: project.story, plan: project.plan, requirements: project.authoring.requirements || [], requestTraceFingerprint: directorRequestTrace(project).fingerprint });
@@ -49,10 +49,24 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
     if (audioMix.cues.some(cue => cue.role === 'dialogue')) {
       if (target.kind === 'render') items.push(row('dialogue-and-acting', 'audio'), row('audiovisual-synchrony', 'audiovisual'));
     }
-    items.push({ ...row('audio-acceptance-policy', 'execution-history'), serverCheck: {
-      result: 'unknown', reason: 'Audio cue/mixing and observer record preparation do not establish final acceptance. The owner must review audio observation feasibility and finalize criteria first.' } });
   }
-  return { id: DIRECTOR_FILM_REVIEW_PROFILE, items, perceptionClaim: 'Client-declared consumption and judgment; the server validates references, issued parts, coverage and known client capability, not actual perception.' };
+  if (target.kind === 'render' && (directorFilmSoundRequired(shots) || audioMix?.cues.length)) {
+    items.push({ ...row('required-audio-stream', 'execution-history'), serverCheck: {
+      result: measurement.hasAudio === true ? 'pass' : measurement.hasAudio === false ? 'fail' : 'unknown',
+      reason: 'A planned sounding result needs an actual audio stream. Stream presence proves neither audible content nor creative quality.' } });
+  }
+  // Creative sound/AV and unclassified intent belong to the user's exact-result
+  // acceptance. Preserve independent visual/history obligations on mixed items.
+  items = items.flatMap(item => {
+    const modalities = item.modalities || [item.modality];
+    const automatic = modalities.filter(modality => ['pixels', 'temporal', 'execution-history', 'request-mapping'].includes(modality));
+    const user = modalities.filter(modality => !automatic.includes(modality));
+    if (!user.length && modalities.length) return [{ ...item, reviewer: 'automatic' }];
+    const userItem = { ...item, reviewer: 'user', blocker: false, judgmentScope: 'exact-result-user-acceptance-not-native-ai-consumption' };
+    return automatic.length ? [{ ...item, id: item.id + ':automatic', modality: automatic.length === 1 ? automatic[0] : 'multiple', modalities: automatic, reviewer: 'automatic' }, userItem] : [userItem];
+  });
+  return { id: DIRECTOR_FILM_REVIEW_PROFILE, items, acceptancePolicy: 'user-accepts-exact-result-v1',
+    perceptionClaim: 'Client-declared consumption and judgment; the server validates references, issued parts, coverage and known client capability, not actual perception. User acceptance is separate and never certifies native listening.' };
 }
 
 export function directorFilmBasis(project, resolved) {
@@ -73,7 +87,10 @@ export function directorFilmEvidenceSupports(record, modality, range) {
 
 export function directorFilmReviewCurrent(review, basisFingerprint) {
   return review?.profileVersion === DIRECTOR_FILM_REVIEW_PROFILE && review.basisFingerprint === basisFingerprint
-    && review.items.every(item => item.result === 'pass');
+    && review.profile?.items?.every(profile => {
+      const item = review.items.find(value => value.id === profile.id);
+      return profile.reviewer === 'user' ? item?.result === 'not-evaluated' : item?.result === 'pass';
+    });
 }
 
 export function directorFilmLocate(delivery, time) {

@@ -87,7 +87,7 @@ export function createDirectorMcpFilmActions({ db, schema, parsed, current, proj
     const decisions = [], nextActions = directorFilmEdit(value).nextActions.map(item => {
       if (!directorFilmAutomaticAction(item)) return item;
       const decision = { id: randomUUID(), requestId, projectId: value.id, actionId: item.id, fromState: item.state, state: 'done',
-        reason: 'Every current required used-range, actual boundary and whole-Film judgment passed.', renderOperationId, reviewIds: copy(reviewIds),
+        reason: 'Current automatic used-range, boundary and whole-result checks passed, followed by separate exact-result user acceptance; this is not native audio verification.', renderOperationId, reviewIds: copy(reviewIds),
         actor: sanitizeMcpActor(actor) || null, kind: 'required-review-gate', createdAt: new Date().toISOString() };
       decisions.push(decision); return { ...item, state: 'done', resolutionId: decision.id };
     });

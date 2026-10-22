@@ -19,9 +19,9 @@ export function createAppTools(http) {
       request: input => ({ path: '/api/mcp/operations', query: { ...input, view: 'summary' } }),
     }),
     createHttpTool(http, { name: 'operation_get', title: 'Read an application operation receipt',
-      description: 'Read the original operationId after a consequential call or uncertain reply. Pending means nothing executed and applies to original local-owner requests. Chat-confirmed running means execution has already started, not another approval wait: keep reading this same operationId until terminal to report its outcome. Completed is a returned owner result; failed or uncertain requires the original domain recovery contract. Never create a new ID to retry unknown work. This read cannot approve or execute a request.',
+      description: 'Read the original operationId and retained bounded result after a consequential call or uncertain reply. Pending means nothing executed and applies to original local-owner requests. Chat-confirmed running means execution has already started, not another approval wait: keep reading this same operationId until terminal to report its outcome. Completed means the named request returned; it is not final artwork approval, media verification or proof a background job finished. Inspect the domain result, exact review link and current Film/job status. Pending submitted arguments and owner-review details are excluded. Failed or uncertain requires the original domain recovery contract. Never create a new ID to retry unknown work. This read cannot approve or execute a request.',
       inputSchema: z.strictObject({ operationId: z.uuid() }),
-      request: input => ({ path: `/api/mcp/operations/${encodeURIComponent(input.operationId)}`, query: { view: 'summary' } }),
+      request: input => ({ path: `/api/mcp/operations/${encodeURIComponent(input.operationId)}`, query: { view: 'result' } }),
     }),
   ];
 }

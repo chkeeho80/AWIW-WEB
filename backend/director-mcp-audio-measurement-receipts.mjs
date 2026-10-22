@@ -34,7 +34,7 @@ export function createDirectorMcpAudioMeasurementReceipts({ db }) {
       || !retained.observer?.tool || !retained.observer?.version || !hash.safeParse(retained.observer.sha256).success
       || !Number.isSafeInteger(retained.coverage?.sampleRate) || retained.coverage.sampleRate < 1
       || typeof retained.coverage.complete !== 'boolean' || !Number.isSafeInteger(retained.coverage.decodedSamples)
-      || retained.completed !== false || retained.audioAcceptancePolicy !== 'pending-owner-review')
+      || retained.completed !== false || !['pending-owner-review', 'technical-measurement-only'].includes(retained.audioAcceptancePolicy))
       throw fail('The audio owner did not return an exact bounded technical measurement; no receipt was issued.');
     if (Buffer.byteLength(JSON.stringify(retained)) > 450000) throw fail('The bounded technical measurement is too large to retain.');
     const record = { id: randomUUID(), projectId, environmentId, source: copy(selected), sourceRevision, range: copy(selectedRange),
@@ -43,7 +43,7 @@ export function createDirectorMcpAudioMeasurementReceipts({ db }) {
     record.receiptDigest = digest(record);
     const response = { ...copy(retained), measurementReceipt: { receiptId: record.id, resultDigest: record.resultDigest,
       source: copy(record.source), sourceRevision, range: copy(record.range), issuedAt: record.issuedAt,
-      verification: record.verification, establishesNativeConsumption: false, audioAcceptancePolicy: 'pending-owner-review' } };
+      verification: record.verification, establishesNativeConsumption: false, audioAcceptancePolicy: retained.audioAcceptancePolicy } };
     if (Buffer.byteLength(JSON.stringify(response)) > 450000) throw fail('The complete technical measurement response is too large; no receipt was issued.');
     insert.run(record.id, projectId, JSON.stringify(record));
     return response;
@@ -80,7 +80,7 @@ export function createDirectorMcpAudioMeasurementReceipts({ db }) {
       verification: 'server-verified-technical-measurement-only', receiptId: record.id, resultDigest: record.resultDigest,
       issuedAt: record.issuedAt, methodVersion: result.methodVersion, observer: copy(result.observer),
       coverage: copy(result.coverage), quotedValues: copy(reference.quotedValues),
-      establishesNativeConsumption: false, creativeJudgmentVerified: false, audioAcceptancePolicy: 'pending-owner-review' };
+      establishesNativeConsumption: false, creativeJudgmentVerified: false, audioAcceptancePolicy: result.audioAcceptancePolicy };
   }
   return { issue, verify };
 }

@@ -11,7 +11,7 @@ import { samplingLoraMatches, samplingProfileLoras } from './composer-video-samp
 import { renderComposerWorkbar, paintComposerWorkbar, renderWorkDialogs, renderSavedWorkRow, renderSavedWorkControls, workText } from './composer-workbar.js';
 import { renderComposerIconButton } from './composer-controls.js';
 import { createFolderPicker } from './folder-picker.js';
-import { isExternalDirectorWork, renderExternalDirectorWork } from './composer-director-authoring.js';
+import { isExternalDirectorWork, renderExternalDirectorWork, createExternalDirectorReview, externalDirectorReviewRoute } from './composer-director-authoring.js';
 
 const tr = (key, values) => t('composerDirector.' + key, values);
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -196,6 +196,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
   const workspaceKey = 'awiw.director.workspace.v1';
   let previewPlaybackErrorKey = '';
   let lastFullRead = {id:'',at:0}, visibilityRefresh = false;
+  let requestedReviewLink = null, reviewNavigationSerial = 0, reviewNavigationInProgress = false;
   const dirtyFields = new Set();
   const state = { project:null, projects:[], openIds:[], dismissedAiFailures:{}, selected:'', previewTakeId:'', selectedExportId:'', filmPlaybackError:false, activeSection:'', models:[], status:null, environments:[], generationEnvironmentId:'', runtimePreference:'', catalog:null, catalogError:'', upscaleCatalog:null, upscaleEnvironment:'', delivery:{mode:'original',model:'',vae:'',saveFolder:''}, productionCatalog:null, productionError:'', productionLoading:false, imageRecipeId:'', musicRecipeId:'', musicStyle:'', musicLyrics:'', statusError:'', error:'', progressError:'', conflict:false, dirty:false, saving:false, loading:true, action:'', example:false, sourceInfo:new Map() };
   const shot = () => state.project?.plan?.shots?.find(item => item.id === state.selected);
@@ -240,6 +241,15 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
   const option = (value, label) => `<option value="${esc(value)}">${esc(label)}</option>`;
   const id = () => globalThis.crypto?.randomUUID?.() || 'director-' + Date.now() + '-' + Math.random().toString(36).slice(2);
   const route = suffix => '/api/director/projects/' + encodeURIComponent(state.project.id) + (suffix || '');
+  const externalReview = createExternalDirectorReview({tr,escape:esc,request:api,requestId:id,
+    onBusy:busy => { state.action = busy ? 'external-review' : state.action === 'external-review' ? '' : state.action; if (host) paintWorkbar(); },
+    reload:async (projectId,binding) => {
+      const own = generation, serial = ++readSerial, latest = await api('/api/director/projects/' + encodeURIComponent(projectId));
+      const delivery = state.project?.externalFilm?.delivery;
+      if (!host || generation !== own || serial !== readSerial || state.project?.id !== projectId || latest.revision < state.project.revision
+        || !delivery || Object.entries(binding).some(([key,value]) => delivery[key === 'deliveryId' ? 'id' : key] !== value)) return null;
+      accept(latest); lastFullRead = {id:projectId,at:Date.now()}; paint(); return latest;
+    }});
   const environmentRoute = suffix => '/api/comfy/environments/' + encodeURIComponent(state.project.environmentId) + '/video/' + suffix;
   const noticeKey = () => JSON.stringify([generation, state.project?.id, state.generationEnvironmentId, state.project?.recipeId]);
   const notice = createVideoModelNotice({ fetcher, escapeHtml:esc, onChange:() => paintActions() });
@@ -968,10 +978,13 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
       for (const player of host.querySelectorAll('video,audio')) { player.pause(); player.remove(); }
       previewKey = ''; filmPreviewKey = '';
     }
-    if (!panel) { panel = host.ownerDocument.createElement('article'); panel.className = 'cd-external-authoring'; panel.dataset.cdExternalAuthoring = ''; host.querySelector('.cd-studio-heading').after(panel); }
+    if (!panel) { panel = host.ownerDocument.createElement('article'); panel.className = 'cd-external-authoring'; panel.dataset.cdExternalAuthoring = ''; panel.innerHTML = '<div data-cd-external-overview></div><section data-cd-external-review></section><div data-cd-external-content></div>'; host.querySelector('.cd-studio-heading').after(panel); }
     panel.hidden = false;
     const markup = renderExternalDirectorWork(state.project, {tr,escape:esc});
-    if (panel.dataset.markup !== markup) { panel.innerHTML = markup; panel.dataset.markup = markup; }
+    // Keep the review subtree connected while authored status/revision changes.
+    // Replacing its ancestor would interrupt native media playback in browsers.
+    if (panel.dataset.markup !== markup) { const [overview,content] = markup.split('<section data-cd-external-review></section>'); for (const [selector,html] of [['[data-cd-external-overview]',overview],['[data-cd-external-content]',content]]) { const region = panel.querySelector(selector); if (region.dataset.markup !== html) { region.innerHTML = html; region.dataset.markup = html; } } panel.dataset.markup = markup; }
+    externalReview.update(state.project,panel.querySelector('[data-cd-external-review]'),{requestedProjectId:requestedReviewLink?.projectId || '',requestedDeliveryId:requestedReviewLink?.deliveryId || ''});
     const error = host.querySelector('[data-cd-error]'); error.hidden = !state.error; error.textContent = state.error;
     host.querySelector('[data-cd-save-status]').textContent = tr('saved');
     picker.setBusy(true);
@@ -979,6 +992,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
   function paint() {
     if (!host) return;
     if (isExternalDirectorWork(state.project)) { paintExternalAuthoring(); return; }
+    externalReview.deactivate();
     const external = host.querySelector('[data-cd-external-authoring]'); if (external) external.hidden = true;
     paintFields(); paintReferences(); paintBoard(); paintInspector(); paintReview(); paintNotes(); paintActions(); picker.setBusy(locked());
   }
@@ -1016,6 +1030,23 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
     if (!host || own !== generation || serial !== readSerial) return;
     state.dirty = false; dirtyFields.clear(); state.conflict = false; state.error = ''; state.progressError = ''; state.example = false; state.previewTakeId = ''; state.delivery.mode = 'original'; inspectorKey = ''; previewKey = ''; state.runtimePreference = ''; accept(project); lastFullRead = {id:project.id,at:Date.now()}; selectRuntime(); paint(); await Promise.allSettled([loadCatalog(),loadStatus()]); return true;
   }
+  function reviewLinkChanged() {
+    const own = generation, navigation = ++reviewNavigationSerial;
+    // Supersede only this navigation's reads; do not interrupt saves or running
+    // work. The previous project's server history and feedback drafts remain.
+    if (reviewNavigationInProgress) { readSerial++; state.loading = false; reviewNavigationInProgress = false; }
+    requestedReviewLink = externalDirectorReviewRoute(host.ownerDocument.defaultView.location.hash);
+    if (!requestedReviewLink || requestedReviewLink.projectId === state.project?.id) { paint(); return; }
+    const projectId = requestedReviewLink.projectId;
+    wantedProjectId = projectId; if (!state.openIds.includes(projectId)) state.openIds.push(projectId);
+    if (!state.project) return; // The initial list read restores the latest link.
+    if (state.loading || state.saving || state.dirty || state.conflict || state.action && state.action !== 'external-review') { state.error = tr('externalReviewNavigationBusy'); paint(); return; }
+    state.loading = true; reviewNavigationInProgress = true; paint();
+    // A deep link is a read, never an implicit legacy draft save.
+    void loadProject(projectId,{discard:true}).catch(error => { if (host && own === generation && navigation === reviewNavigationSerial) showError(error); }).finally(() => {
+      if (host && own === generation && navigation === reviewNavigationSerial) { reviewNavigationInProgress = false; state.loading = false; paint(); }
+    });
+  }
   async function refresh() {
     state.loading = true; paintActions(); const own = generation;
     try {
@@ -1028,8 +1059,9 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
       else { state.catalog = null; state.catalogError = results[1].reason.message || tr('noCatalog'); }
       const listed = results[0].status === 'fulfilled';
       if (listed) { const available = new Set(state.projects.filter(item => !item.deletedAt).map(item => item.id)); state.openIds = state.openIds.filter(id => available.has(id)); }
-      if (listed && !workspaceKnown && !state.openIds.length) { const recent = state.projects.find(item => !item.deletedAt); if (recent) { state.openIds = [recent.id]; wantedProjectId = recent.id; } }
-      const restoreId = state.openIds.includes(wantedProjectId) ? wantedProjectId : state.openIds[0];
+      if (listed && requestedReviewLink && !state.projects.some(item => !item.deletedAt && item.id === requestedReviewLink.projectId)) state.error = tr('externalReviewProjectMissing');
+      if (listed && !requestedReviewLink && !workspaceKnown && !state.openIds.length) { const recent = state.projects.find(item => !item.deletedAt); if (recent) { state.openIds = [recent.id]; wantedProjectId = recent.id; } }
+      const restoreId = requestedReviewLink && !state.project ? state.openIds.find(id => id === requestedReviewLink.projectId) : state.openIds.includes(wantedProjectId) ? wantedProjectId : state.openIds[0];
       if (listed && !state.project && restoreId) await loadProject(restoreId);
       else if (state.project) { const projectId = state.project.id, serial = ++readSerial; try { visibilityRefresh = false; const latest = await api(route()); if (host && own === generation && serial === readSerial && state.project?.id === projectId) { accept(latest,{preserve:state.dirty}); lastFullRead = {id:latest.id,at:Date.now()}; } } catch(error) { showError(error); } await Promise.allSettled([loadCatalog(),loadStatus()]); }
       else await loadStatus();
@@ -1279,13 +1311,16 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
     } else if (element.matches('[data-cd-model]')) { project.videoSettings.models ||= {}; project.videoSettings.models[element.dataset.cdModel] = element.value; changed('videoSettings'); paintFields(); paintActions(); }
   }
   function unmount() {
+    externalReview.deactivate();
+    reviewNavigationSerial++; reviewNavigationInProgress = false;
     folderPicker.cancel();
     generation++; readSerial++; runtimeRead++; events?.abort(); requests?.abort(); clearTimeout(saveTimer); clearInterval(timer); picker.unmount(); loraPicker.unmount(); notice.unmount(); host = null; events = null; requests = null; timer = undefined; state.action = ''; state.saving = false; state.loading = false; pollBusy = false; runtimeFingerprint = ''; runtimeUnavailable = false; lastFullRead = {id:'',at:0}; visibilityRefresh = false;
   }
   function mount(element) {
     unmount(); host = element; if (!host) return;
-    const Controller = host.ownerDocument.defaultView?.AbortController || globalThis.AbortController; events = new Controller(); requests = new Controller(); state.loading = true; inspectorKey = ''; boardMarkup = ''; previewKey = ''; filmPreviewKey = ''; readWorkspace(); host.innerHTML = skeleton(); buildStagePages();
+    const Controller = host.ownerDocument.defaultView?.AbortController || globalThis.AbortController; events = new Controller(); requests = new Controller(); state.loading = true; inspectorKey = ''; boardMarkup = ''; previewKey = ''; filmPreviewKey = ''; readWorkspace(); requestedReviewLink = externalDirectorReviewRoute(host.ownerDocument.defaultView.location.hash); if (requestedReviewLink) { wantedProjectId = requestedReviewLink.projectId; if (state.project?.id !== wantedProjectId) state.project = null; if (!state.openIds.includes(wantedProjectId)) state.openIds.push(wantedProjectId); } host.innerHTML = skeleton(); buildStagePages();
     host.ownerDocument.addEventListener('visibilitychange',() => { if (!host.ownerDocument.hidden) { visibilityRefresh = true; void poll(); } },{signal:events.signal});
+    host.ownerDocument.defaultView.addEventListener('hashchange',reviewLinkChanged,{signal:events.signal});
     host.querySelector('[data-cd-video-requirement]').insertAdjacentHTML('afterend',`<div class="cd-actions" data-cd-setup-actions hidden>${button('model-hub',tr('modelHub'))}${button('launcher',tr('launcher'))}</div>`);
     host.querySelector('[data-cd-output-length]').insertAdjacentHTML('afterend','<div data-cd-timing></div>');
     host.querySelector('[data-cd-output-length]').insertAdjacentHTML('afterend',`<p class="cd-message is-error" data-cd-preview-playback-error hidden role="alert">${esc(tr('clipPlaybackError'))} ${button('retry-clip-preview',tr('retryPreview'))}</p>`);

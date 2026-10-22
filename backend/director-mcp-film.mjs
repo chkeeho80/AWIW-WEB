@@ -12,6 +12,7 @@ import { directorMcpAppliedGuidanceSchema, directorMcpRepairDecisionSchema, asse
 import { createDirectorFilmRepairPolicy, directorMcpFilmRepairsSchema } from './director-mcp-film-repair.mjs';
 import { directorMcpFilmAudioMixSchema, validateDirectorFilmAudio, directorMcpFilmAudioObservationSchema } from './director-mcp-film-audio.mjs';
 import { createDirectorMcpAudioMeasurementReceipts } from './director-mcp-audio-measurement-receipts.mjs';
+import { createDirectorFilmAcceptance } from './director-mcp-film-acceptance.mjs';
 import { DIRECTOR_FILM_REVIEW_PROFILE, directorFilmEdit, directorFilmRenderFingerprint, directorFilmActorKey,
   directorFilmRangeCovers, directorFilmReviewProfile, directorFilmBasis, directorFilmEvidenceSupports,
   directorFilmReviewCurrent, directorFilmLocate } from './director-mcp-film-policy.mjs';
@@ -36,7 +37,7 @@ export const directorMcpFilmReviewSchema = z.strictObject({ ...mutation, target:
   appliedGuidance: directorMcpAppliedGuidanceSchema.optional(), repairDecisions: z.array(directorMcpRepairDecisionSchema).min(1).max(64).optional(),
   repairs: directorMcpFilmRepairsSchema.optional(),
   audioObservations: z.array(directorMcpFilmAudioObservationSchema).max(32).optional(),
-  basisFingerprint: hash, profileVersion: z.enum(['external-film-review-v1', DIRECTOR_FILM_REVIEW_PROFILE])
+  basisFingerprint: hash, profileVersion: z.enum(['external-film-review-v1', 'external-film-review-v2', DIRECTOR_FILM_REVIEW_PROFILE])
     .describe('Use the current server-provided profile. The retained v1 value is accepted only for exact replay of an already committed request; new v1 judgments are rejected.'), evidenceIds: z.array(uuid).max(64),
   consumption: z.strictObject({ method: z.enum(['native-images', 'ordered-frames', 'native-audio', 'mixed']), modelSelfReported: text(180).optional(),
     parts: z.array(z.strictObject({ evidenceId: uuid, partIndices: z.array(integer).min(1).max(10000) })).max(64) }),
@@ -50,6 +51,7 @@ export const directorMcpFilmEditSchema = z.strictObject({ ...mutation, repairs: 
 export const directorMcpFilmRenderSchema = z.strictObject({ ...mutation, repairs: directorMcpFilmRepairsSchema.optional(), options: z.strictObject({ format: z.enum(['mp4', 'webm', 'avi']),
   width: integer.min(1).max(16384).optional(), height: integer.min(1).max(16384).optional(), fps: z.number().finite().min(1).max(120).optional() }) });
 export const directorMcpFilmDeliverSchema = z.strictObject({ ...mutation, renderOperationId: uuid });
+export const directorMcpFilmApprovalSchema = z.strictObject({ ...mutation, deliveryId: uuid, renderOperationId: uuid, sourceRevision: hash });
 export const directorMcpFilmFeedbackSchema = z.strictObject({ ...mutation, deliveryId: uuid, text: text(12000).min(1), time: time.optional() });
 export const directorMcpFilmCancelSchema = z.strictObject(mutation);
 export const directorMcpFilmSaveSchema = directorMcpFilmCancelSchema;
@@ -76,10 +78,11 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     CREATE TABLE IF NOT EXISTS director_external_deliveries(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,payload TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS director_external_film_candidates(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,candidate_id TEXT NOT NULL,payload TEXT NOT NULL,UNIQUE(project_id,candidate_id));
     CREATE TABLE IF NOT EXISTS director_external_feedback(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,payload TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS director_external_film_approvals(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,payload TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS director_external_action_decisions(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,payload TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS director_external_film_impacts(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,payload TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS director_external_film_impact_items(impact_id TEXT NOT NULL,project_id TEXT NOT NULL,item_index INTEGER NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(impact_id,item_index));`);
-  const tables = { evidence: 'director_external_evidence', reviews: 'director_external_reviews', operations: 'director_external_film_operations', deliveries: 'director_external_deliveries', feedback: 'director_external_feedback', candidates: 'director_external_film_candidates', impacts: 'director_external_film_impacts', decisions: 'director_external_action_decisions' };
+  const tables = { evidence: 'director_external_evidence', reviews: 'director_external_reviews', operations: 'director_external_film_operations', deliveries: 'director_external_deliveries', feedback: 'director_external_feedback', approvals: 'director_external_film_approvals', candidates: 'director_external_film_candidates', impacts: 'director_external_film_impacts', decisions: 'director_external_action_decisions' };
   const audioMeasurements = createDirectorMcpAudioMeasurementReceipts({ db });
   const journal = db.prepare('SELECT * FROM director_authoring_requests WHERE request_id=?');
   const insertJournal = db.prepare('INSERT INTO director_authoring_requests(request_id,project_id,kind,intent_digest,applied_revision,created_at,input_json,operation_id) VALUES(?,?,?,?,?,?,?,?)');
@@ -216,31 +219,38 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   const basis = (value, resolved) => directorFilmBasis(value, resolved);
   function state(id, { compact = false, actor } = {}) { const value = project(id, { includeDeleted: true }), edit = directorFilmEdit(value);
     const delivery = edit.currentDeliveryId ? read('deliveries', edit.currentDeliveryId, id) : null;
-    const retainedCompletedDeliveryCount = db.prepare("SELECT count(*) AS count FROM director_external_deliveries WHERE project_id=? AND json_extract(payload,'$.completed')=1").get(id).count;
-    const reviewsCurrent = delivery ? delivery.profileVersion === DIRECTOR_FILM_REVIEW_PROFILE && delivery.reviewIds.every(reviewId => {
+    const approval = acceptance.approvalFor(value, delivery), reviewIds = approval?.reviewIds || delivery?.reviewIds || [];
+    const retainedCompletedDeliveryCount = db.prepare("SELECT count(*) AS count FROM director_external_deliveries WHERE project_id=? AND json_extract(payload,'$.completed')=1").get(id).count + acceptance.acceptedCount(id);
+    const reviewsCurrent = delivery ? delivery.profileVersion === DIRECTOR_FILM_REVIEW_PROFILE && reviewIds.length > 0 && reviewIds.every(reviewId => {
       const original = read('reviews', reviewId, id);
       const latest = db.prepare("SELECT payload FROM director_external_reviews WHERE project_id=? AND json_extract(payload,'$.basisFingerprint')=? AND json_extract(payload,'$.target')=? ORDER BY rowid DESC LIMIT 1")
         .get(id, original.basisFingerprint, JSON.stringify(original.target));
       return latest && directorFilmReviewCurrent(JSON.parse(latest.payload), original.basisFingerprint);
     }) : false;
-    const wholeOriginal = delivery?.reviewIds.map(reviewId => read('reviews', reviewId, id)).find(item => item.target.kind === 'render');
+    const wholeOriginal = reviewIds.map(reviewId => read('reviews', reviewId, id)).find(item => item.target.kind === 'render');
     const wholeLatest = wholeOriginal && db.prepare("SELECT payload FROM director_external_reviews WHERE project_id=? AND json_extract(payload,'$.basisFingerprint')=? AND json_extract(payload,'$.target')=? ORDER BY rowid DESC LIMIT 1")
       .get(id, wholeOriginal.basisFingerprint, JSON.stringify(wholeOriginal.target));
     const repairState = repairs.summary(value, wholeLatest && JSON.parse(wholeLatest.payload));
+    const ready = Boolean(delivery && reviewsCurrent && !repairState.unresolvedObservationIds.length && actions.resolutionsCurrent(value)
+      && !edit.nextActions.some(item => !directorFilmAutomaticAction(item) && item.state !== 'done') && delivery.renderPlanFingerprint === directorFilmRenderFingerprint(value));
+    const completed = Boolean(approval && ready && !edit.nextActions.some(item => item.state !== 'done'));
     const current = compact ? { schemaVersion: edit.schemaVersion, editVersion: edit.editVersion, placementCount: edit.placements.length,
       currentRenderOperationId: edit.currentRenderOperationId, currentDeliveryId: edit.currentDeliveryId,
       nextActionCount: edit.nextActions.filter(item => item.state !== 'done').length, nextActionTotal: edit.nextActions.length } : edit;
     return size({ available, ...current,
     ...(!compact ? { mediaCapabilities: evidence?.capabilities ? copy(evidence.capabilities(sanitizeMcpActor(actor))) : null } : {}),
     renderPlanFingerprint: directorFilmRenderFingerprint(value), profileVersion: DIRECTOR_FILM_REVIEW_PROFILE,
-    ...(delivery ? { delivery: { id: delivery.id, assetId: delivery.assetId, sourceRevision: delivery.sourceRevision, duration: delivery.measurement.duration } } : {}),
+    ...(delivery ? { delivery: { ...acceptance.projection(value, delivery), duration: delivery.measurement.duration } } : {}),
+    approval, approvalAvailable: ready, reviewSummary: approval?.reviewSummary || delivery?.reviewSummary || { automatic: [], user: [], problems: [] },
+    reviewStage: completed ? 'completed' : !delivery ? 'not-ready' : edit.nextActions.some(item => item.feedbackId && item.state !== 'done') ? 'changes-requested' : ready ? 'awaiting-user-review' : 'blocked',
+    acceptancePolicy: 'user-accepts-exact-result-v1', legacyAudioPolicy: edit.audioAcceptancePolicy === 'pending-owner-review' ? 'retained-historical-policy-not-user-approval-state' : null,
     reviewReconfirmationRequired: Boolean(delivery && (!reviewsCurrent || repairState.unresolvedObservationIds.length)),
     recordedCompleted: retainedCompletedDeliveryCount > 0, recordedCompletionScope: 'any-retained-delivery',
     retainedCompletedDeliveryCount, hasCompletedDeliveryHistory: retainedCompletedDeliveryCount > 0,
     ...repairState,
     completionScope: 'retained-delivery-and-review-records', currentOutput: { status: 'not-checked', accessible: null, revisionMatches: null, valid: null },
     counts: Object.fromEntries(Object.entries(tables).map(([name, table]) => [name, db.prepare(`SELECT count(*) AS count FROM ${table} WHERE project_id=?`).get(id).count])),
-    completed: Boolean(delivery && reviewsCurrent && !repairState.unresolvedObservationIds.length && actions.resolutionsCurrent(value) && !edit.nextActions.some(item => item.state !== 'done') && delivery.renderPlanFingerprint === directorFilmRenderFingerprint(value)) }); }
+    completed }); }
   async function currentState(id, options = {}) {
     const result = state(id, options), value = project(id, { includeDeleted: true }), edit = directorFilmEdit(value);
     const currentStoredGatesPassed = result.completed; result.completionScope = 'current-output-and-retained-current-reviews';
@@ -254,7 +264,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     }
     const matches = output.assetId === delivery.assetId && digest(output.source) === digest(delivery.source) && output.sourceRevision === delivery.sourceRevision;
     let reviewsMatch = matches;
-    if (matches) for (const reviewId of delivery.reviewIds) {
+    if (matches) for (const reviewId of (result.approval?.reviewIds || delivery.reviewIds)) {
       const original = read('reviews', reviewId, id);
       try { if (basis(value, await resolveTarget(value, original.target)) !== original.basisFingerprint) reviewsMatch = false; }
       catch { reviewsMatch = false; }
@@ -265,6 +275,23 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       accessible: true, revisionMatches: matches, reviewsMatch, valid: matches && reviewsMatch && projectUnchanged,
       deliveryId: delivery.id, renderOperationId: delivery.renderOperationId, sourceRevision: output.sourceRevision, checkedAt: stamp() };
     result.completed = currentStoredGatesPassed && result.currentOutput.valid;
+    if (matches && projectUnchanged && delivery.profileVersion === DIRECTOR_FILM_REVIEW_PROFILE) {
+      try {
+        const assessed = await acceptance.inspect(value, acceptance.exactRender(value, delivery.renderOperationId));
+        result.reviewSummary = assessed.reviewSummary; result.delivery.reviewSummary = copy(assessed.reviewSummary);
+        result.approvalAvailable = assessed.ready && result.currentOutput.valid;
+        result.completed = result.completed && assessed.ready;
+      } catch {
+        result.approvalAvailable = false; result.completed = false;
+        result.reviewSummary.problems = [...(result.reviewSummary.problems || []), { id: 'current-result', label: 'Current result / 현재 결과', result: 'fail', message: 'The current result or its sources could not be verified / 현재 결과와 원본 상태를 확인할 수 없어요.' }];
+      }
+    } else result.approvalAvailable = false;
+    result.reviewStage = result.completed ? 'completed' : !result.currentOutput.valid ? 'blocked'
+      : directorFilmEdit(value).nextActions.some(item => item.feedbackId && item.state !== 'done') ? 'changes-requested' : result.approvalAvailable ? 'awaiting-user-review' : 'blocked';
+    if (project(id, { includeDeleted: true }).revision !== value.revision) {
+      result.completed = false; result.approvalAvailable = false; result.reviewStage = 'blocked';
+      result.currentOutput = { ...result.currentOutput, status: 'work-changed-during-inspection', valid: false };
+    }
     return size(result);
   }
   function page(id, kind, { offset = 0, limit = 10 } = {}) { project(id, { includeDeleted: true }); if (!Object.hasOwn(tables, kind) || !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw fail(400, 'Choose a bounded Film record page.');
@@ -331,6 +358,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       throw fail(409, 'Declared consumption must identify exact parts issued to this connection.', 'director_film_review_evidence_missing');
     const missing = [];
     for (const item of profile.items) if (input.items.find(value => value.id === item.id).result === 'pass') {
+      if (item.reviewer === 'user') throw fail(409, 'This creative sound/AV item belongs to whole-result user acceptance, not an AI pass. Leave it not-evaluated.', 'director_film_user_judgment_required');
       if (item.modality === 'request-mapping') { if (item.serverCheck?.result !== 'pass') missing.push(item.id); continue; }
       const modalities = item.modalities || [item.modality];
       if (!modalities.length) { missing.push(item.id); continue; }
@@ -381,7 +409,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
           targetSource: copy(resolved.source), targetSourceRevision: resolved.sourceRevision, targetRange: copy(resolved.range),
           measurementClock: 'decoded-audio-first-sample', targetTemporalCoverage: 'not-established-by-technical-measurement' } } });
       }
-      record.audioObservations = { schemaVersion: 1, acceptancePolicy: 'pending-owner-review',
+      record.audioObservations = { schemaVersion: 1, acceptancePolicy: 'user-accepts-exact-result-v1',
         verification: observations.some(item => item.serverMeasurement) ? 'contains-server-verified-technical-measurements-not-consumption'
           : 'client-declared-observation-not-verified-consumption', items: observations };
     }
@@ -422,7 +450,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     await repairs.validate(value, input, repairs.editEffects(value, placements, audioMix));
     const latest = project(id), before = copy(latest), old = directorFilmEdit(latest);
     latest.authoring.film = { ...old, editVersion: old.editVersion + 1, placements,
-      ...(audioMix !== undefined ? { audioMix, audioSourceReceipts, audioAcceptancePolicy: 'pending-owner-review' } : {}), lastEditImpactId: input.requestId };
+      ...(audioMix !== undefined ? { audioMix, audioSourceReceipts, audioAcceptancePolicy: 'user-accepts-exact-result-v1' } : {}), lastEditImpactId: input.requestId };
     const changed = directorFilmRenderFingerprint(before) !== directorFilmRenderFingerprint(latest);
     if (changed) Object.assign(latest.authoring.film, { currentRenderOperationId: null, currentDeliveryId: null,
       nextActions: [...old.nextActions.filter(item => !directorFilmAutomaticAction(item)),
@@ -524,52 +552,18 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     }, actor, operationId);
     return { ...response, operation: operationReference(read('operations', operationId, id)) };
   }
-  async function deliver(id, body, actor) {
-    supported(); const { input, original, reused } = parsed(directorMcpFilmDeliverSchema, id, body, 'deliver'); if (reused) return reused;
-    const value = current(id, input.expectedRevision), edit = directorFilmEdit(value), op = read('operations', input.renderOperationId, id);
-    if (edit.currentRenderOperationId !== op.id || op.status !== 'succeeded' || !op.result?.assetId || op.result.saveStatus !== 'saved'
-      || op.snapshot.renderPlanFingerprint !== directorFilmRenderFingerprint(value)) throw fail(409, 'Save and review the exact render of the current Film edit first.', 'director_film_delivery_not_current');
-    await actions.assertResolved(value);
-    const targets = [...edit.placements.map(item => ({ kind: 'placement', placementId: item.id })),
-      ...op.compiled.timeMap.slice(0, -1).map((item, index) => ({ kind: 'boundary', renderOperationId: op.id, leftPlacementId: item.placementId, rightPlacementId: op.compiled.timeMap[index + 1].placementId })),
-      { kind: 'render', operationId: op.id }];
-    const reviews = db.prepare('SELECT payload FROM director_external_reviews WHERE project_id=? ORDER BY rowid DESC').all(id).map(row => JSON.parse(row.payload));
-    const reviewIds = [], missing = []; let reviewedOutput;
-    for (const target of targets) {
-      const resolved = await resolveTarget(value, target), fingerprint = basis(value, resolved), profile = directorFilmReviewProfile({ project: value, ...resolved });
-      if (target.kind === 'render') reviewedOutput = resolved;
-      const found = reviews.find(item => item.basisFingerprint === fingerprint && digest(item.target) === digest(target));
-      if (!directorFilmReviewCurrent(found, fingerprint) || found.items.length !== profile.items.length || profile.items.some(item => !found.items.some(judgment => judgment.id === item.id))) missing.push(target);
-      else reviewIds.push(found.id);
-    }
-    if (missing.length) throw fail(409, 'Current used ranges, actual boundaries and the whole saved output need valid required judgments.', 'director_film_delivery_review_required', { missingTargets: missing });
-    const wholeReview = reviews.find(item => reviewIds.includes(item.id) && item.target.kind === 'render');
-    const repairState = repairs.status(value, wholeReview);
-    if (repairState.unresolvedObservationIds.length) throw fail(409, 'Retained applicable defects require an explicit compared repair plan and a subsequent current review; a basis change alone cannot clear them.', 'director_film_repair_unresolved', { unresolvedObservationIds: repairState.unresolvedObservationIds });
-    const output = await media.readRendered(op);
-    if (output.sourceRevision !== reviewedOutput.sourceRevision || digest(output.source || { kind: 'asset', assetId: output.assetId }) !== digest(reviewedOutput.source))
-      throw fail(409, 'The current output changed after its required reviews were checked.', 'director_film_source_changed');
-    const delivery = { id: randomUUID(), requestId: input.requestId, projectId: id, renderOperationId: op.id,
-      renderPlanFingerprint: op.snapshot.renderPlanFingerprint, assetId: output.assetId, source: output.source, sourceRevision: output.sourceRevision,
-      measurement: output.measurement, outputOptions: copy(op.compiled.outputOptions), timeMap: copy(op.compiled.timeMap), reviewIds, profileVersion: DIRECTOR_FILM_REVIEW_PROFILE,
-      completed: true, completedAt: stamp(), createdAt: stamp(), actor: sanitizeMcpActor(actor) || null, perceptionVerifiedByServer: false };
-    delivery.requestTrace = directorRequestTrace(value);
-    const latest = project(id), resolvedActions = actions.completeAutomatic(latest, { requestId: input.requestId, renderOperationId: op.id, reviewIds, actor });
-    latest.authoring.film = { ...directorFilmEdit(latest), currentDeliveryId: delivery.id, nextActions: resolvedActions.nextActions };
-    delivery.actionResolutionIds = resolvedActions.nextActions.map(item => item.resolutionId).filter(Boolean);
-    return { ...mutation(latest, input, 'deliver', original, () => { save('deliveries', delivery); actions.persist(resolvedActions.decisions); }, actor), delivery };
-  }
+  async function deliver(id, body, actor) { supported(); return acceptance.present(id, body, actor); }
   function locate(id, deliveryId, time) { project(id, { includeDeleted: true }); const delivery = read('deliveries', deliveryId, id), result = directorFilmLocate(delivery, time); if (!result) throw fail(400, 'Choose a time inside this exact delivered film.'); return result; }
   function feedback(id, body, actor) {
     open(); const { input, original, reused } = parsed(directorMcpFilmFeedbackSchema, id, body, 'feedback'); if (reused) return reused;
     const value = current(id, input.expectedRevision), delivery = read('deliveries', input.deliveryId, id), at = input.time === undefined ? null : directorFilmLocate(delivery, input.time);
     if (input.time !== undefined && !at) throw fail(400, 'Choose a feedback time inside the exact delivered version.');
     const record = { id: randomUUID(), requestId: input.requestId, projectId: id, deliveryId: delivery.id, text: input.text, time: input.time ?? null, location: at, createdAt: stamp(), actor: sanitizeMcpActor(actor) || null };
-    const film = directorFilmEdit(value); value.authoring.film = { ...film, nextActions: [...film.nextActions, { id: record.id, feedbackId: record.id, target: at?.placementId || 'film', purpose: 'Read the exact saved user feedback.', state: 'awaiting-ai', nextAction: 'Preserve this delivered version and explicitly plan the feedback revision.' }] };
+    const film = directorFilmEdit(value); value.authoring.film = { ...film, nextActions: [...film.nextActions, { id: record.id, feedbackId: record.id, target: at?.placementId || 'film', purpose: 'Read the exact saved user feedback.', state: 'awaiting-ai', nextAction: 'Preserve this review version and explicitly plan the feedback revision before requesting a new whole-result acceptance.' }] };
     return { ...mutation(value, input, 'feedback', original, () => save('feedback', record), actor), feedback: record };
   }
   async function handle({ method, path, body = {}, query, actor }) {
-    const match = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(film|audio|evidence|judgments|edit|renders|deliver|feedback|next-actions|next-action-decisions|film-operations|deliveries|candidates|candidate-sources|references|impacts)(?:\/([^/]+))?(?:\/(parts|cancel|save|locate)(?:\/(\d+))?)?$/.exec(path);
+    const match = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(film|audio|evidence|judgments|edit|renders|deliver|feedback|approval|approval-requests|approvals|next-actions|next-action-decisions|film-operations|deliveries|candidates|candidate-sources|references|impacts)(?:\/([^/]+))?(?:\/(parts|cancel|save|locate)(?:\/(\d+))?)?$/.exec(path);
     if (!match) return null;
     const [id, action, recordId, sub, part] = match.slice(1), values = query?.entries ? Object.fromEntries(query.entries()) : query || {};
     const checked = fields => { if (Object.keys(values).some(key => !fields.includes(key))) throw fail(400, 'Use only the exact Film query fields.'); };
@@ -611,7 +605,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw fail(400, 'Choose an exact judgment item page.');
         return { data: size({ ...value, items: value.items.slice(offset, offset + limit), profile: { ...value.profile, items: value.profile.items.slice(offset, offset + limit) }, itemPage: { offset, limit, total: value.items.length } }) };
       }
-      if (['deliveries', 'feedback'].includes(action) && recordId && !sub) { checked([]); project(id, { includeDeleted: true }); return { data: size(read(action, recordId, id)) }; }
+      if (['deliveries', 'feedback', 'approvals'].includes(action) && recordId && !sub) { checked([]); project(id, { includeDeleted: true }); return { data: size(read(action, recordId, id)) }; }
     }
     if (method === 'POST') {
       checked([]);
@@ -624,6 +618,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         if (action === 'renders') return { status: 202, data: await render(id, body, actor) };
         if (action === 'deliver') return { data: await deliver(id, body, actor) };
         if (action === 'feedback') return { data: feedback(id, body, actor) };
+        if (action === 'approval') return { data: await acceptance.approve(id, body, actor) };
+        if (action === 'approval-requests') return { data: await acceptance.approve(id, body, actor, { requestOnly: true }) };
         if (action === 'candidates') return { data: await adopt(id, body, actor) };
         if (action === 'references') return { data: await references.prepare(id, body, actor) };
         if (action === 'next-actions') return { data: await actions.save(id, body, actor) };
@@ -634,10 +630,13 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   const references = createDirectorMcpFilmReferences({ db, schema: directorMcpFilmReferenceSchema, parsed, project, current, mutation, resolveTarget, media });
   const actions = createDirectorMcpFilmActions({ db, schema: directorMcpFilmNextActionsSchema, parsed, current, project, mutation, read, resolveTarget });
   const repairs = createDirectorFilmRepairPolicy({ db, resolveTarget, generation, readGuidanceRecipe });
+  const acceptance = createDirectorFilmAcceptance({ db, project, current, read, save, parsed, mutation, media, resolveTarget, basis, repairs, actions,
+    approvalSchema: directorMcpFilmApprovalSchema, deliverSchema: directorMcpFilmDeliverSchema });
   execution?.setFilmRepairGate?.((value, input) => repairs.validate(value, input, { kind: 'generation', shotId: input.shotId }));
   for (const row of db.prepare("SELECT payload FROM director_external_film_operations WHERE status IN ('queued','running','canceling','unknown')").all()) { const op = JSON.parse(row.payload); if (available) schedule(op.id, op.phase === 'accepted' && !op.cancelRequested); }
   return { available, state, currentState: (...args) => track(currentState(...args)), page, impactGet, evidencePrepare: (...args) => track(evidencePrepare(...args)), evidenceGet, evidencePart: (...args) => track(evidencePart(...args)), reviewSave: (...args) => track(reviewSave(...args)),
     editSave: (...args) => track(editSave(...args)), render: (...args) => track(render(...args)), operationGet, cancel, deliver: (...args) => track(deliver(...args)), locate, feedback, adopt: (...args) => track(adopt(...args)),
+    approve: (...args) => track(acceptance.approve(...args)), approvalRequest: (id, body, actor) => track(acceptance.approve(id, body, actor, { requestOnly: true })),
     candidateSourceGet: (...args) => track(candidateSourceGet(...args)),
     referencePrepare: (...args) => track(references.prepare(...args)), referenceGet: references.get,
     nextActionsSave: (...args) => track(actions.save(...args)),

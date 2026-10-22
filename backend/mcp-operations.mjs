@@ -56,7 +56,8 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
       nextAction: record.status === 'running' ? 'read_same_operation_until_terminal'
         : record.status === 'completed' ? 'complete' : 'inspect_original_owner_do_not_retry' };
   };
-  const view = async record => ({ ...receiptView(record), ...(record.result !== undefined || record.resultRef ? { result: await storage.result(record) } : {}),
+  const resultView = async record => ({ ...receiptView(record), ...(record.result !== undefined || record.resultRef ? { result: await storage.result(record) } : {}) });
+  const view = async record => ({ ...await resultView(record),
     ...(pending.has(record.id) ? { arguments: visible(pending.get(record.id).input),
     ...(pending.get(record.id).review ? { review: visible(pending.get(record.id).review) } : {}) } : {}) });
   async function expire() {
@@ -137,7 +138,7 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
         const current = await intent.tool.prepareApproval(intent.input);
         if (digest({ intent: record.intentDigest, review: current }) !== record.digest) throw fail(409, 'The reviewed target changed after the approval request.');
       }
-      return intent.tool.execute(intent.input);
+      return intent.tool.execute(intent.input, record.actor ? { actor: record.actor } : {});
     }).then(result => ({ status: 'completed', result: bounded(result), message: record.confirmationSource === 'client'
         ? 'The client-requested operation returned. Inspect domain job status for background work.'
         : 'The approved request returned. Inspect domain job status for background work.' })).catch(error => {
@@ -179,7 +180,7 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
     if (match[2] && method === 'POST') return { status: 202, data: await decide(match[1], match[2], body) };
     if (!match[2] && method === 'GET') {
       await expire(); const record = records.get(match[1]); if (!record) throw fail(404, 'The operation receipt is not retained.');
-      return { status: 200, data: query.get('view') === 'summary' ? receiptView(record) : await view(record) };
+      return { status: 200, data: query.get('view') === 'summary' ? receiptView(record) : query.get('view') === 'result' ? await resultView(record) : await view(record) };
     }
     throw fail(405, 'Unsupported operation action.');
   }

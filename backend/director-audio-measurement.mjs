@@ -106,6 +106,6 @@ export async function measureAudioFile({ path, ffmpegPath, sourceRevision, range
     limitations: ['Signal measurement is not native AI listening, transcription, acting, music quality or AV/lip-sync review.',
       'Threshold silence may be an intended pause; integrated loudness is unreliable for very short excerpts.',
       'Decoded-audio time zero is not necessarily the video presentation start; no speech boundary or word timing is inferred.'],
-    completed: false, reviewStatus: 'not-evaluated', audioAcceptancePolicy: 'pending-owner-review' };
+    completed: false, reviewStatus: 'not-evaluated', audioAcceptancePolicy: 'technical-measurement-only' };
   return { ...value, observationId: sha(JSON.stringify({ ...value, observedAt: undefined })) };
 }

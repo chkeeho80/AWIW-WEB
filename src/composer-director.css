@@ -6,7 +6,15 @@ body.composer-page #director-composer-content { display:flex;flex-direction:colu
 .cd-workspace > [data-cd-dialogs] { display:contents; }
 .cd-external-authoring { display:grid;align-content:start;gap:12px;min-height:0;overflow:auto;padding-bottom:16px; }
 .cd-external-authoring h2 { margin:0 0 6px;font-size:18px; }
+.cd-external-authoring > :is([data-cd-external-overview],[data-cd-external-content]) { display:grid;align-content:start;gap:12px;min-width:0; }
 .cd-external-authoring :is(ol,ul) { margin:0;padding-left:22px;display:grid;gap:12px;font-size:12px;line-height:1.7;overflow-wrap:anywhere; }
+.cd-external-review > header { display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap; }
+.cd-external-review-player { min-width:0;display:flex;justify-content:center;background:var(--surface-2,var(--surface));border-radius:8px;overflow:hidden; }
+.cd-external-review-player video { display:block;width:100%;max-height:60vh;object-fit:contain;background:#111; }
+.cd-external-review-summary { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px; }
+.cd-external-review-summary section { display:grid;align-content:start;gap:8px; }
+.cd-external-review textarea { min-height:90px;resize:vertical; }
+.cd-external-review [hidden] { display:none!important; }
 body.composer-page .cd-workspace > .cd-execution-dock { flex:0 0 auto;width:calc(100% + 48px);height:auto;min-height:var(--composer-execution-height,68px);margin:0 -24px;padding-inline:24px;box-sizing:border-box; }
 /* The studio shelf's fixed desktop height must also allow wrapped Director actions. */
 :root[data-ui=studio] body.composer-page .cd-workspace > .cd-execution-dock { height:auto; }

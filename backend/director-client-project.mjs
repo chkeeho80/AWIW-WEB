@@ -113,10 +113,12 @@ export function directorClientProject(value) {
   const result = select(value,
     ['id', 'revision', 'name', 'idea', 'script', 'style', 'targetSeconds', 'language', 'spokenLanguage', 'modelId', 'analysisModelId', 'environmentId', 'recipeId', 'videoSettings', 'references', 'referenceAnalysis', 'story', 'plan', 'comments', 'saveKind', 'savedAt', 'deletedAt', 'materialState', ...dates],
     { authoring: value => select(value, ['mode', 'genre', 'inputMode', 'originalRequest', 'requirements', 'state', 'planStale']),
-      externalFilm: film => select(film, ['available', 'editVersion', 'placementCount', 'currentRenderOperationId', 'currentDeliveryId', 'nextActionCount', 'completed', 'recordedCompleted', 'recordedCompletionScope', 'retainedCompletedDeliveryCount', 'hasCompletedDeliveryHistory', 'completionScope'], {
+      externalFilm: film => select(film, ['available', 'editVersion', 'placementCount', 'currentRenderOperationId', 'currentDeliveryId', 'nextActionCount', 'completed', 'recordedCompleted', 'recordedCompletionScope', 'retainedCompletedDeliveryCount', 'hasCompletedDeliveryHistory', 'completionScope', 'reviewStage', 'approvalAvailable'], {
         currentOutput: output => select(output, ['status', 'accessible', 'revisionMatches', 'reviewsMatch', 'valid', 'checkedAt']),
         counts: counts => select(counts, ['evidence', 'reviews', 'operations', 'deliveries', 'feedback', 'candidates']),
-        delivery: delivery => select(delivery, ['id', 'assetId', 'sourceRevision', 'duration']),
+        approval: approval => select(approval, ['id', 'deliveryId', 'renderOperationId', 'sourceRevision', 'source', 'createdAt', 'wholeResult', 'playbackVerified', 'humanAttestationVerifiedByServer']),
+        reviewSummary: reviewSummary => select(reviewSummary, [], {automatic:rows(row => select(row,['id','label','result'])),user:rows(row => select(row,['id','label','result'])),problems:rows(row => select(row,['id','label','message','result']))}),
+        delivery: delivery => select(delivery, ['id', 'assetId', 'sourceRevision', 'duration', 'renderOperationId', 'versionLabel', 'previewUrl', 'reviewUrl', 'approvalAvailable'], {reviewSummary:reviewSummary => select(reviewSummary, [], {automatic:rows(row => select(row,['id','label','result'])),user:rows(row => select(row,['id','label','result'])),problems:rows(row => select(row,['id','label','message','result']))})}),
       }),
       ai, production, execution, planSemanticReview: semanticReview,
       music: audio => select(audio, ['id', 'url', 'filename', 'duration', 'environmentId', 'promptId', 'sourceId', 'status', ...dates], { error }),
