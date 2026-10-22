@@ -5,7 +5,11 @@ export const DIRECTOR_FILM_REVIEW_PROFILE = 'external-film-review-v2';
 const copy = value => structuredClone(value);
 export const directorFilmEdit = project => copy(project.authoring?.film || { schemaVersion: 1, editVersion: 0, placements: [], currentRenderOperationId: null, currentDeliveryId: null, nextActions: [] });
 export const directorFilmCriteria = project => ({ story: project.story, plan: project.plan, requirements: project.authoring.requirements || [], requestTraceFingerprint: directorRequestTrace(project).fingerprint });
-export const directorFilmRenderFingerprint = project => digest({ criteria: directorFilmCriteria(project), placements: directorFilmEdit(project).placements });
+export const directorFilmRenderFingerprint = project => {
+  const edit = directorFilmEdit(project);
+  return digest({ criteria: directorFilmCriteria(project), placements: edit.placements,
+    ...(edit.audioMix !== undefined ? { audioMix: edit.audioMix } : {}) });
+};
 export const directorFilmActorKey = actor => digest(actor ? { kind: actor.kind, provider: actor.provider, clientId: actor.clientId || null, grantId: actor.grantId || null } : { kind: 'local-owner-unverified' });
 export const directorFilmRangeCovers = (outer, inner) => Number.isFinite(outer?.start) && Number.isFinite(outer?.end)
   && outer.start <= inner.start + 1e-6 && outer.end >= inner.end - 1e-6;
@@ -37,6 +41,16 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
         modalities: copy(modalities), requirementId: requirement.id, requirementText: requirement.text,
         ...(modalities.includes('execution-history') ? { serverCheck: executionHistory?.requirements?.find(item => item.requirementId === requirement.id) || { result: 'unknown' } } : {}) });
     }
+  }
+  const audioMix = directorFilmEdit(project).audioMix;
+  if (['render', 'boundary'].includes(target.kind) && audioMix) {
+    if ((audioMix.cues.length || !audioMix.original.muted && measurement.hasAudio)
+      && !items.some(item => item.modality === 'audio')) items.push(row(target.kind === 'boundary' ? 'audio-continuity' : 'audio-overall', 'audio'));
+    if (audioMix.cues.some(cue => cue.role === 'dialogue')) {
+      if (target.kind === 'render') items.push(row('dialogue-and-acting', 'audio'), row('audiovisual-synchrony', 'audiovisual'));
+    }
+    items.push({ ...row('audio-acceptance-policy', 'execution-history'), serverCheck: {
+      result: 'unknown', reason: 'Audio cue/mixing and observer record preparation do not establish final acceptance. The owner must review audio observation feasibility and finalize criteria first.' } });
   }
   return { id: DIRECTOR_FILM_REVIEW_PROFILE, items, perceptionClaim: 'Client-declared consumption and judgment; the server validates references, issued parts, coverage and known client capability, not actual perception.' };
 }

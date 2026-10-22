@@ -46,7 +46,7 @@ export const directorMcpCreateSchema = z.strictObject({
 // Detailed domain objects are still normalized by the existing Director
 // normalizers. These schemas describe authored inputs, never server receipts.
 const domainObject = z.record(z.string(), z.unknown());
-const dialogue = z.strictObject({ characterId: text(200), text: text(800).min(1), delivery: text(400).optional() });
+const dialogue = z.strictObject({ id: identity.optional(), characterId: text(200), text: text(800).min(1), delivery: text(400).optional() });
 const entity = extra => z.strictObject({ id: identity, name: text(180).min(1), ...extra, imagePrompt: text(2000).optional(), referenceIds: refIds.optional() });
 const englishEndingPattern = /^(?=[\s\S]*[A-Za-z]{3})[^\u3131-\uD79D\u4e00-\u9fff]*$/u;
 const storyEnding = text(900).min(1).regex(englishEndingPattern)

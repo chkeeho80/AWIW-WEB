@@ -1,5 +1,7 @@
 # Director MCP — 외부 Film 편집·검수·전달
 
+오디오 cue·믹싱과 읽기 측정은 [Film 오디오 계약](director-film-audio.md)을 따른다. 이 연결은 B 보완이며, 오디오 완료 기준은 사용자 검토 전까지 차단한다.
+
 확인 기준: 2026-10-22. 단계 B-3와 후속 B 감사 보완의 **구현 계약**이다. 아래 실제 서비스 기록은 초기 B-3 당시의 시험 범위다. 당시 ChatGPT·Claude의 순서·라벨이 있는 전체 프레임 native-image 경로는 blind 판독을 확인했고, ChatGPT에서는 별도 무성 4초 기술 작품의 합본·검수·전달과 프레임 단위 피드백 수정을 확인했다. 별도 12초 창작 작품은 보완 결과도 품질 검수에 실패해 미완료로 보존했다. 이 과거 기록은 새 검수 프로필이나 현재 출력 재확인의 서비스 재시험 성공을 뜻하지 않는다. native 연속 영상·음성·시청각 동기 소비는 미확인이다. Director는 실험 기능이고 Music Video·Radio Drama와 기존 로컬 자동 제작 재개는 포함하지 않는다.
 
 기존 전체 앱 MCP 연결에서 `awiw_app_director_capabilities`를 먼저 읽는다. `stage:'B-3-film-review-delivery'`, `reviewSave`, `assembly`, `delivery`, `completionRecording`은 해당 소유자가 연결된 경우의 구현 범위다. `completion:'gated'`와 capability의 `completed:false`는 접속·렌더 성공만으로 작품을 완료 처리하지 않는다는 뜻이다. 작품의 현재 완료 여부는 `film_get`으로 확인한다. 기존 연결·승인은 유지하며 조회·창작 전용 권한을 전체 앱 권한으로 자동 확대하지 않는다.

@@ -11,6 +11,14 @@ const copy = value => structuredClone(value), negative = review => review.items.
 const fail = (message, extra = {}) => Object.assign(Error(message), { statusCode: 409, code: 'director_film_repair_plan_required', ...extra });
 const same = (a, b) => digest(a) === digest(b);
 const repairKinds = new Set(['film-edit', 'film-render', 'film-review', 'generate-shot']);
+const audioFields = ['cueId', 'source', 'sourceRevision', 'sourceIn', 'sourceOut', 'timelineStart', 'gainDb', 'fadeIn', 'fadeOut'];
+const audioValue = cue => cue ? Object.fromEntries(audioFields.map(key => [key, cue[key]])) : null;
+const audioRange = cue => cue && ({ start: cue.timelineStart, end: cue.timelineStart + cue.sourceOut - cue.sourceIn });
+const overlap = (left, right) => left && right && left.start < right.end && right.start < left.end;
+const negativeAudio = review => negative(review).map(item => review.profile?.items?.find(profile => profile.id === item.id))
+  .filter(item => item && (item.modalities || [item.modality]).some(modality => ['audio', 'audiovisual'].includes(modality)));
+const audioEditTouches = (review, action) => ['render', 'boundary'].includes(review.target.kind) && negativeAudio(review).some(profile => action.audioOriginalChanged
+  || (action.audioChangedRanges || []).some(selected => review.target.kind === 'render' || overlap(profile.range, selected)));
 
 /** Fail observations are immutable facts. Repair plans are separately journaled execution inputs. */
 export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, readGuidanceRecipe }) {
@@ -87,10 +95,18 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
     if (!impact?.changed) return false;
     const scope = observation.target.kind === 'render' ? null : observation.completionImpact?.placementIds || [];
     const effects = db.prepare('SELECT payload FROM director_external_film_impact_items WHERE project_id=? AND impact_id=?').all(value.id, plan.requestId)
-      .map(row => JSON.parse(row.payload)).filter(item => item.kind === 'placement' && (!scope || scope.includes(item.id))
-        && item.reasons.some(reason => reason !== 'nominal-timeline-start-changed'));
-    return effects.length > 0 && effects.every(effect => effect.after ? render.snapshot.clips.some(clip => clipMatches(clip, effect.after))
-      : !render.snapshot.clips.some(clip => clip.placementId === effect.id));
+      .map(row => JSON.parse(row.payload));
+    const visualEffects = effects.filter(item => item.kind === 'placement' && (!scope || scope.includes(item.id))
+      && item.reasons.some(reason => reason !== 'nominal-timeline-start-changed'));
+    const audioItems = negativeAudio(observation), audioEffects = audioItems.length && ['render', 'boundary'].includes(observation.target.kind)
+      ? effects.filter(item => item.kind === 'audio-original' && !same(item.before || { muted: false, gainDb: 0 }, item.after || { muted: false, gainDb: 0 })
+        || item.kind === 'audio-cue' && !same(audioValue(item.before), audioValue(item.after))
+          && (observation.target.kind === 'render' || audioItems.some(profile => overlap(profile.range, audioRange(item.before)) || overlap(profile.range, audioRange(item.after))))) : [];
+    return visualEffects.length + audioEffects.length > 0
+      && visualEffects.every(effect => effect.after ? render.snapshot.clips.some(clip => clipMatches(clip, effect.after)) : !render.snapshot.clips.some(clip => clip.placementId === effect.id))
+      && audioEffects.every(effect => effect.kind === 'audio-original' ? same(render.snapshot.audioMix?.original ?? null, effect.after)
+        : effect.after ? same(audioValue(render.snapshot.audioMix?.cues.find(cue => cue.cueId === effect.id)), audioValue(effect.after))
+          : !render.snapshot.audioMix?.cues.some(cue => cue.cueId === effect.id));
   }
   function status(value, wholeReview) {
     const retained = reviews(value.id), wholePasses = retained.filter(item => item.target.kind === 'render' && item.completionContext?.currentTargetAtObservation
@@ -126,9 +142,10 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
     if (action.kind === 'edit') {
       if (target.kind === 'candidate') return (action.introducedOperations || []).includes(target.operationId);
       if (target.kind === 'placement') return changed.includes(target.placementId);
+      const audioAffected = audioEditTouches(review, action);
       if (target.kind === 'boundary') return changed.includes(target.leftPlacementId) || changed.includes(target.rightPlacementId)
-        || (action.removedBoundaries || []).includes(target.leftPlacementId + ':' + target.rightPlacementId);
-      return false; // Semantic whole-Film repair intent cannot be inferred from an unrelated edit.
+        || (action.removedBoundaries || []).includes(target.leftPlacementId + ':' + target.rightPlacementId) || audioAffected;
+      return target.kind === 'render' && audioAffected; // Unrelated edits cannot be inferred to repair a semantic whole-Film defect.
     }
     return action.kind === 'render' && target.kind === 'render' && edit.currentRenderOperationId === target.operationId;
   }
@@ -172,9 +189,12 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
         const observedRange = observation.profile.items[0]?.range;
         const trimsCandidate = observation.target.kind === 'candidate' && action.afterPlacements.some(item => item.operationId === observation.target.operationId
           && observedRange && (item.sourceIn !== observedRange.start || item.sourceOut !== observedRange.end));
-        if (!has(action.changedPlacementIds) && !action.removedBoundaries.length
-          || plan.decisions.some(item => item.chosenAction === 'trim' && !has(action.rangeChangedPlacementIds) && !trimsCandidate
-            || item.chosenAction === 'another-candidate' && !has(action.candidateChangedPlacementIds)))
+        const changedAudio = audioEditTouches(observation, action);
+        const trimmedAudio = audioEditTouches(observation, { audioChangedRanges: action.audioTrimRanges });
+        const replacedAudio = audioEditTouches(observation, { audioChangedRanges: action.audioSourceChangedRanges });
+        if (!has(action.changedPlacementIds) && !action.removedBoundaries.length && !changedAudio
+          || plan.decisions.some(item => item.chosenAction === 'trim' && !has(action.rangeChangedPlacementIds) && !trimsCandidate && !trimmedAudio
+            || item.chosenAction === 'another-candidate' && !has(action.candidateChangedPlacementIds) && !replacedAudio))
           throw fail('The selected edit repair must perform its declared range or candidate change on the observed scope. A no-op is not a physical repair; use an explicit reassessment for reuse.');
       }
       try { assertDirectorMcpAppliedGuidance(plan.appliedGuidance, { recipe, requiredTopics: ['repair-choice'] }); }
@@ -182,12 +202,23 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
     }
     return copy(supplied);
   }
-  function editEffects(before, after) {
+  function editEffects(before, after, audioMix = directorFilmEdit(before).audioMix) {
     const old = directorFilmEdit(before).placements, next = after;
     const changedPlacementIds = [...new Set([...old, ...next].map(item => item.id))].filter(id => !same(old.find(item => item.id === id) || null, next.find(item => item.id === id) || null));
     const pairs = rows => rows.slice(0, -1).map((row, index) => row.id + ':' + rows[index + 1].id);
     const nextPairs = pairs(next);
-    return { kind: 'edit', afterPlacements: next, changedPlacementIds, removedBoundaries: pairs(old).filter(pair => !nextPairs.includes(pair)),
+    const oldMix = directorFilmEdit(before).audioMix, oldCues = oldMix?.cues || [], nextCues = audioMix?.cues || [];
+    const changedCueIds = [...new Set([...oldCues, ...nextCues].map(item => item.cueId))]
+      .filter(cueId => !same(audioValue(oldCues.find(item => item.cueId === cueId)), audioValue(nextCues.find(item => item.cueId === cueId))));
+    const audioChangedRanges = changedCueIds.flatMap(cueId => [audioRange(oldCues.find(item => item.cueId === cueId)), audioRange(nextCues.find(item => item.cueId === cueId))].filter(Boolean));
+    const changedAudioRanges = predicate => changedCueIds.flatMap(cueId => { const previous = oldCues.find(item => item.cueId === cueId), current = nextCues.find(item => item.cueId === cueId);
+      return previous && current && predicate(previous, current) ? [audioRange(previous), audioRange(current)] : []; });
+    return { kind: 'edit', afterPlacements: next, changedPlacementIds, audioChangedRanges,
+      audioTrimRanges: changedAudioRanges((previous, current) => same(previous.source, current.source) && previous.sourceRevision === current.sourceRevision
+        && (previous.sourceIn !== current.sourceIn || previous.sourceOut !== current.sourceOut)),
+      audioSourceChangedRanges: changedAudioRanges((previous, current) => !same(previous.source, current.source) || previous.sourceRevision !== current.sourceRevision),
+      audioOriginalChanged: !same(oldMix?.original || { muted: false, gainDb: 0 }, audioMix?.original || { muted: false, gainDb: 0 }),
+      removedBoundaries: pairs(old).filter(pair => !nextPairs.includes(pair)),
       rangeChangedPlacementIds: next.filter(item => old.some(previous => previous.id === item.id && previous.operationId === item.operationId
         && (previous.sourceIn !== item.sourceIn || previous.sourceOut !== item.sourceOut))).map(item => item.id),
       candidateChangedPlacementIds: next.filter(item => !old.some(previous => previous.id === item.id && previous.operationId === item.operationId)).map(item => item.id),

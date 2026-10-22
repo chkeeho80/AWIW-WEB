@@ -83,6 +83,7 @@ async function fixture(t, options = {}) {
       return owner.reviewSave(id, input({ target, basisFingerprint: proof.evidence.basisFingerprint, profileVersion: profile.id, evidenceIds: [proof.evidence.id],
         consumption: { method: settings.method || 'ordered-frames', parts: [{ evidenceId: proof.evidence.id, partIndices: [0, 1] }] },
         ...(settings.repairs ? { repairs: settings.repairs } : {}),
+        ...(settings.audioObservations ? { audioObservations: settings.audioObservations } : {}),
         ...(['fail', 'uncertain'].includes(result) ? { repairDecisions: profile.items.map(item => ({ defectId: item.id, options: [{ action: 'request-evidence', assessment: 'Obtain better exact evidence before a repair.' }, { action: 'stop', assessment: 'Retain the defect if sufficient evidence cannot be obtained.' }], chosenAction: 'request-evidence', reason: 'Inspect additional evidence before spending any generation.' })) } : {}),
         items: profile.items.map(item => ({ id: item.id, result, observed: '실제 fixture 자료에 대한 선언이며 지각 실기가 아니다.' })) }), actor); },
   };
@@ -107,6 +108,115 @@ test('explicit placements render and save but complete only after every used ran
   assert.equal(f.owner.page(f.id, 'feedback').total, 1); assert.equal(f.owner.state(f.id).completed, false);
   await f.restart(); assert.equal(f.owner.locate(f.id, delivery.delivery.id, 5).operationId, [...f.candidates.values()][1].id);
   assert.equal(f.project.authoring.originalRequest, f.initial.authoring.originalRequest);
+});
+
+test('Film audio edit retains exact registered byte receipts and declared take provenance across replay, restart and later video edits', async t => {
+  const revision = 'a'.repeat(64), probes = [];
+  const f = await fixture(t, { media: { async probeAudio(env, selection) { probes.push({ env, selection });
+    return { sourceRevision: revision, duration: 8, sampleRate: 48000, channels: 2 }; } } });
+  const audioMix = { schemaVersion: 1, cues: [{ cueId: 'music', role: 'music', source: { kind: 'asset', assetId: 'music_asset' },
+    sourceRevision: revision, sourceIn: 0, sourceOut: 4, timelineStart: 1, provenance: { kind: 'music-repaint', workId: 'music_work', parentAssetId: 'original_music' } }],
+  original: { muted: true, gainDb: 0 } };
+  const first = await f.edit({ audioMix }), saved = structuredClone(f.project.authoring.film.audioMix);
+  assert.deepEqual(saved.cues[0].provenance, audioMix.cues[0].provenance);
+  assert.equal(f.project.authoring.film.audioSourceReceipts[0].verification, 'registered-source-bytes-and-audio-stream-only');
+  assert.equal(f.project.authoring.film.audioSourceReceipts[0].attribution, 'client-declared-not-proven-by-source-inspection');
+  assert.equal(f.project.authoring.film.audioAcceptancePolicy, 'pending-owner-review');
+  const journal = f.db.prepare("SELECT input_json FROM director_authoring_requests WHERE request_id=?").get(first.receipt.requestId);
+  const replay = await f.owner.editSave(f.id, JSON.parse(journal.input_json), actor);
+  assert.equal(replay.reused, true);
+  await f.restart(); assert.deepEqual(f.project.authoring.film.audioMix, saved);
+  await f.edit(); assert.deepEqual(f.project.authoring.film.audioMix, saved);
+  assert.equal(probes.every(item => item.env === 'env_one' && item.selection.sourceRevision === revision), true);
+  const op = await f.rendered(); assert.deepEqual(op.snapshot.audioMix, saved);
+  assert.equal(f.owner.state(f.id).completed, false);
+});
+
+test('Film rejects changed registered audio before a new edit or render is admitted', async t => {
+  let revision = 'a'.repeat(64);
+  const f = await fixture(t, { media: { async probeAudio() { return { sourceRevision: revision, duration: 8 }; } } });
+  const audioMix = { schemaVersion: 1, cues: [{ cueId: 'music', role: 'music', source: { kind: 'asset', assetId: 'music_asset' },
+    sourceRevision: revision, sourceIn: 0, sourceOut: 4, timelineStart: 0, provenance: { kind: 'registered-audio' } }] };
+  await f.edit({ audioMix }); const before = f.project.revision;
+  revision = 'b'.repeat(64);
+  await assert.rejects(f.edit(), error => error.code === 'director_film_audio_invalid');
+  await assert.rejects(f.rendered(), error => error.code === 'director_film_audio_invalid');
+  assert.equal(f.project.revision, before); assert.equal(f.calls.includes('compile'), false);
+  assert.equal(f.owner.page(f.id, 'operations').items.length, 0);
+});
+
+test('prepared audio observations are retained as declarations without promoting host consumption or passing acting', async t => {
+  const f = await fixture(t); await f.edit();
+  const [operation] = f.candidates.values();
+  const sourceRevision = digest({ kind: 'job', environmentId: 'env_one', promptId: operation.result.promptId, fileIndex: 0 });
+  const observation = { kind: 'asr', sourceRevision, range: { start: 0, end: 4 }, cueIds: [], observer: { tool: 'qwen-asr', version: 'installed-worker' },
+    coverage: 'unknown', timing: { unit: 'none', accuracy: 'unavailable' }, findings: 'Transcript only; not acting or AV evidence.', uncertainty: ['No segment or word timing returned.'] };
+  const result = await f.judge({ kind: 'placement', placementId: 'p0' }, 'uncertain', { audioObservations: [observation] });
+  const record = (await f.owner.handle({ method: 'GET', path: `/api/director/mcp/projects/${f.id}/judgments/${result.judgment.id}`, actor })).data;
+  assert.equal(record.audioObservations.verification, 'client-declared-observation-not-verified-consumption');
+  assert.equal(record.audioObservations.acceptancePolicy, 'pending-owner-review');
+  assert.equal(record.clientCapabilities.audio, 'unverified'); assert.equal(record.perceptionVerifiedByServer, false);
+  await assert.rejects(f.judge({ kind: 'placement', placementId: 'p0' }, 'uncertain', { audioObservations: [{ ...observation, sourceRevision: 'f'.repeat(64) }] }),
+    error => error.code === 'director_film_audio_observation_stale');
+});
+
+test('audio signal measurement route is read-only, uses the work environment and rejects arbitrary paths and unbounded ranges', async t => {
+  const calls = [], f = await fixture(t, { media: { async measureAudio(env, selection) { calls.push({ env, selection }); return { kind: 'signal-measurement', completed: false }; } } });
+  const revision = 'a'.repeat(64), path = `/api/director/mcp/projects/${f.id}/audio/measure`;
+  const result = await f.owner.handle({ method: 'GET', path, query: { assetId: 'audio_asset', sourceRevision: revision, start: '0', end: '3' }, actor });
+  assert.equal(result.data.completed, false); assert.equal(calls[0].env, 'env_one'); assert.deepEqual(calls[0].selection.range, { start: 0, end: 3 });
+  assert.equal(f.project.revision, 1); assert.equal(f.owner.page(f.id, 'reviews').items.length, 0);
+  for (const query of [{ assetId: 'audio_asset', sourceRevision: revision, start: '0', end: '121' },
+    { assetId: '../audio.wav', sourceRevision: revision, start: '0', end: '3' },
+    { assetId: 'audio_asset', sourceRevision: revision, start: '0', end: '3', environmentId: 'another' }])
+    await assert.rejects(f.owner.handle({ method: 'GET', path, query, actor }), error => error.statusCode === 400);
+  assert.equal(calls.length, 1);
+});
+
+test('even complete issued mock audio plus verified fixture capability cannot pass new audio acceptance before owner criteria', async t => {
+  const revision = 'a'.repeat(64), f = await fixture(t, { hasAudio: true, media: { async probeAudio() { return { sourceRevision: revision, duration: 8 }; } } });
+  await f.edit({ audioMix: { schemaVersion: 1, cues: [{ cueId: 'music', role: 'music', source: { kind: 'asset', assetId: 'music_asset' }, sourceRevision: revision,
+    sourceIn: 0, sourceOut: 4, timelineStart: 0, provenance: { kind: 'registered-audio' } }] } });
+  const op = await f.rendered(), target = { kind: 'render', operationId: op.id };
+  const visual = await f.evidenceFor(target, 'temporal'), sound = await f.evidenceFor(target, 'audio');
+  f.caps.audio = 'verified'; f.caps.audiovisual = 'verified';
+  const proofs = [visual.evidence, sound.evidence];
+  await assert.rejects(f.owner.reviewSave(f.id, f.input({ target, basisFingerprint: visual.evidence.basisFingerprint,
+    profileVersion: visual.evidence.profile.id, evidenceIds: proofs.map(item => item.id),
+    consumption: { method: 'mixed', parts: proofs.map(item => ({ evidenceId: item.id, partIndices: [0, 1] })) },
+    items: visual.evidence.profile.items.map(item => ({ id: item.id, result: 'pass', observed: 'Mock observation only; final criteria remain pending.' })) }), actor),
+  error => error.code === 'director_film_review_evidence_missing' && error.missingItems.includes('audio-acceptance-policy'));
+  assert.equal(f.owner.state(f.id).completed, false); assert.equal(f.owner.page(f.id, 'reviews').items.length, 0);
+});
+
+test('audio repair plans are required for a failed boundary only when changed cue sound overlaps that boundary', async t => {
+  const revision = 'a'.repeat(64), f = await fixture(t, { hasAudio: true, media: { async probeAudio() { return { sourceRevision: revision, duration: 8 }; } } });
+  const candidates = [...f.candidates.values()];
+  const placements = [candidates[0], candidates[1], candidates[1]].map((operation, index) => ({ id: 'p' + index, shotId: operation.shotId, operationId: operation.id,
+    sourceRevision: digest({ kind: 'job', environmentId: 'env_one', promptId: operation.result.promptId, fileIndex: 0 }), sourceIn: 0, sourceOut: 4 }));
+  const cue = (cueId, timelineStart) => ({ cueId, role: 'music', source: { kind: 'asset', assetId: 'music_asset' }, sourceRevision: revision,
+    sourceIn: 0, sourceOut: 1, timelineStart, gainDb: 0, provenance: { kind: 'registered-audio' } });
+  await f.edit({ placements, audioMix: { schemaVersion: 1, cues: [cue('early', 1), cue('late', 9)] } });
+  const op = await f.rendered(), target = { kind: 'boundary', renderOperationId: op.id, leftPlacementId: 'p0', rightPlacementId: 'p1' };
+  const failed = await f.judge(target, 'fail');
+  const unrelated = structuredClone(f.project.authoring.film.audioMix); unrelated.cues[1].gainDb = -6;
+  await f.edit({ placements, audioMix: unrelated });
+  const corrective = structuredClone(unrelated); corrective.cues[0].gainDb = -6;
+  await assert.rejects(f.edit({ placements, audioMix: corrective }), error => error.code === 'director_film_repair_plan_required'
+    && error.requiredRepairs.some(item => item.judgmentId === failed.judgment.id));
+  const repairs = await repairFor(f, failed.judgment.id, 'permitted-plan-change');
+  await f.edit({ placements, audioMix: corrective, repairs });
+  assert.equal(f.owner.state(f.id).unresolvedObservationCount, 1);
+});
+
+test('changing original sound after a whole audio failure needs a compared plan but an identical control save stays available', async t => {
+  const f = await fixture(t, { hasAudio: true, media: { async probeAudio() { throw Error('No external cue should be probed.'); } } });
+  await f.edit({ audioMix: { schemaVersion: 1, cues: [], original: { muted: false, gainDb: 0 } } });
+  const op = await f.rendered(), failed = await f.judge({ kind: 'render', operationId: op.id }, 'uncertain');
+  await f.edit();
+  await assert.rejects(f.edit({ audioMix: { schemaVersion: 1, cues: [], original: { muted: true, gainDb: 0 } } }),
+    error => error.code === 'director_film_repair_plan_required' && error.requiredRepairs.some(item => item.judgmentId === failed.judgment.id));
+  assert.equal(f.project.authoring.film.audioMix.original.muted, false);
 });
 
 test('bell counterexample cannot pass silent frame evidence through legacy unclassified or explicitly audio required conditions', async t => {

@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 import { DIRECTOR_EVIDENCE_TIME_PRECISION, normalizeDirectorEvidenceRange } from './director-mcp-evidence.mjs';
+import { normalizeDirectorFilmAudio } from './director-mcp-film-audio.mjs';
+import { audioCuesMixPlan } from './comfy-video-audio-cues.mjs';
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
@@ -13,6 +15,8 @@ const finite = value => typeof value === 'number' && Number.isFinite(value);
 const identity = value => typeof value === 'string' && ID.test(value);
 const hash = value => typeof value === 'string' && SHA.test(value);
 const supportedFormats = new Set(['mp4', 'webm', 'avi']);
+const sharedAudio = value => value === undefined ? undefined : { schemaVersion: 1, original: copy(value.original),
+  cues: value.cues.map(cue => Object.fromEntries(['cueId', 'source', 'sourceRevision', 'sourceIn', 'sourceOut', 'timelineStart', 'gainDb', 'fadeIn', 'fadeOut'].map(key => [key, copy(cue[key])]))) };
 
 function source(value, environmentId) {
   if (exact(value, ['kind', 'assetId']) && value.kind === 'asset' && identity(value.assetId)) return copy(value);
@@ -23,7 +27,7 @@ function source(value, environmentId) {
   return { ...copy(value), environmentId };
 }
 function snapshotInput(value) {
-  if (!exact(value, ['schemaVersion', 'projectId', 'environmentId', 'renderPlanFingerprint', 'clips', 'options'])
+  if (!exact(value, ['schemaVersion', 'projectId', 'environmentId', 'renderPlanFingerprint', 'clips', 'options', 'audioMix'])
     || value.schemaVersion !== 1 || !identity(value.projectId) || !identity(value.environmentId) || !hash(value.renderPlanFingerprint)
     || !Array.isArray(value.clips) || value.clips.length < 1 || value.clips.length > 96
     || !exact(value.options, ['format', 'width', 'height', 'fps']) || !supportedFormats.has(value.options.format))
@@ -37,7 +41,8 @@ function snapshotInput(value) {
       throw fail(400, 'Pin each distinct Film placement to its exact candidate, source revision and nonempty source range.');
     source(clip.source, value.environmentId); ids.add(clip.placementId);
   }
-  return copy(value);
+  const audioMix = normalizeDirectorFilmAudio(value.audioMix);
+  return { ...copy(value), ...(audioMix === undefined ? {} : { audioMix }) };
 }
 function mediaMeasurement(value) {
   if (!plain(value) || !hash(value.revision) || !finite(value.duration) || value.duration <= 0 || value.duration > 14400
@@ -47,7 +52,7 @@ function mediaMeasurement(value) {
   return Object.fromEntries(['revision', 'width', 'height', 'fps', 'duration', 'hasAudio'].map(key => [key, value[key]]));
 }
 function compiledInput(snapshot, value) {
-  if (!exact(value, ['schemaVersion', 'snapshotFingerprint', 'assemblyKey', 'clips', 'timeMap', 'outputOptions', 'measurement', 'compiledFingerprint'])
+  if (!exact(value, ['schemaVersion', 'snapshotFingerprint', 'assemblyKey', 'clips', 'timeMap', 'outputOptions', 'measurement', 'audioMix', 'audioTimeMap', 'compiledFingerprint'])
     || value.schemaVersion !== 1 || value.snapshotFingerprint !== digest(snapshot) || !hash(value.assemblyKey) || !hash(value.compiledFingerprint))
     throw fail(409, 'The retained Film render compilation does not match this snapshot.', 'director_film_render_changed');
   const { compiledFingerprint, ...body } = value;
@@ -73,6 +78,28 @@ export function createDirectorMcpFilmMedia({ media, sources }) {
     if (value.sourceRevision && measured.revision !== value.sourceRevision)
       throw fail(409, 'The Film source changed. Preserve the prior evidence and inspect its current revision.', 'director_film_source_changed');
     return { source: selected, ...measured, sourceRevision: measured.revision, method: 'shared-video-ffprobe-v1', completed: false, reviewStatus: 'not-evaluated' };
+  }
+  async function probeAudio(environmentId, value) {
+    open();
+    if (!identity(environmentId) || !exact(value, ['source', 'sourceRevision', 'signal']) || value.sourceRevision !== undefined && !hash(value.sourceRevision)
+      || !exact(value.source, ['kind', 'assetId']) || !['asset', 'video-audio'].includes(value.source.kind) || !identity(value.source.assetId))
+      throw fail(400, 'Pin an exact registered audio asset revision. Paths and URLs are not accepted.');
+    if (typeof media.probeAudio !== 'function') throw fail(503, 'Registered Film audio inspection is unavailable.', 'director_film_audio_unavailable');
+    const measured = await media.probeAudio(environmentId, value);
+    if (!plain(measured) || !hash(measured.revision) || value.sourceRevision !== undefined && measured.revision !== value.sourceRevision || !finite(measured.duration) || measured.duration <= 0 || measured.duration > 3600
+      || !Number.isInteger(measured.sampleRate) || measured.sampleRate < 8000 || measured.sampleRate > 192000
+      || !Number.isInteger(measured.channels) || measured.channels < 1 || measured.channels > 8)
+      throw fail(409, 'The registered audio changed or could not be measured exactly.', 'director_film_source_changed');
+    return { source: copy(value.source), sourceRevision: measured.revision, revision: measured.revision, duration: measured.duration,
+      sampleRate: measured.sampleRate, channels: measured.channels, startTime: finite(measured.startTime) ? measured.startTime : null,
+      sourceClock: 'decoded-audio-first-sample', method: 'shared-audio-ffprobe-v1', completed: false, reviewStatus: 'not-evaluated' };
+  }
+  async function measureAudio(environmentId, value) {
+    open();
+    if (!exact(value, ['source', 'sourceRevision', 'range', 'signal']) || !hash(value.sourceRevision)) throw fail(400, 'Use exact pinned audio and an optional measured range.');
+    await probeAudio(environmentId, { source: value.source, sourceRevision: value.sourceRevision, ...(value.signal ? { signal: value.signal } : {}) });
+    if (typeof media.measureAudio !== 'function') throw fail(503, 'Film audio signal measurement is unavailable.', 'director_film_audio_unavailable');
+    return { ...await media.measureAudio(environmentId, value), completed: false, reviewStatus: 'not-evaluated' };
   }
   async function frameCandidate(environmentId, value) {
     if (!exact(value, ['source', 'sourceRevision', 'time', 'signal']) || !hash(value.sourceRevision) || !finite(value.time) || value.time < 0)
@@ -119,10 +146,19 @@ export function createDirectorMcpFilmMedia({ media, sources }) {
       frameStart += frameCount; return mapped;
     });
     if (frameStart / outputOptions.fps > 3600) throw fail(413, 'The shared Film export is limited to one hour.');
-    const assemblyKey = await media.assemblyKey(snapshot.environmentId, { clips, ...outputOptions });
+    let audioMix, audioTimeMap;
+    if (snapshot.audioMix !== undefined) {
+      audioMix = sharedAudio(snapshot.audioMix);
+      const audioSources = [];
+      for (const cue of audioMix.cues) audioSources.push(await probeAudio(snapshot.environmentId, { source: cue.source, sourceRevision: cue.sourceRevision, ...(signal ? { signal } : {}) }));
+      audioTimeMap = audioCuesMixPlan(audioMix, { audioSources, videoDuration: frameStart / outputOptions.fps,
+        originalHasAudio: probes.some(item => item.hasAudio) }).timeMap;
+    }
+    const assemblyKey = await media.assemblyKey(snapshot.environmentId, { clips, ...outputOptions, ...(audioMix ? { audioMix } : {}) });
     if (!hash(assemblyKey)) throw fail(502, 'The shared media owner did not confirm an exact assembly key.');
     const body = { schemaVersion: 1, snapshotFingerprint: digest(snapshot), assemblyKey, clips, timeMap, outputOptions,
-      measurement: { duration: frameStart / outputOptions.fps, width: outputOptions.width, height: outputOptions.height, fps: outputOptions.fps } };
+      measurement: { duration: frameStart / outputOptions.fps, width: outputOptions.width, height: outputOptions.height, fps: outputOptions.fps },
+      ...(audioMix ? { audioMix, audioTimeMap } : {}) };
     return { ...body, compiledFingerprint: digest(body) };
   }
   function owned(operation) {
@@ -136,7 +172,7 @@ export function createDirectorMcpFilmMedia({ media, sources }) {
     if (entry && entry.fingerprint !== fingerprint) throw fail(409, 'This render operation ID belongs to different input.', 'director_film_render_changed');
     const receipt = { workId: snapshot.projectId, operationId: operation.id, environmentId: snapshot.environmentId, exportId: operation.id,
       renderPlanFingerprint: snapshot.renderPlanFingerprint, assemblyKey: compiled.assemblyKey, compiledFingerprint: compiled.compiledFingerprint,
-      timeMap: copy(compiled.timeMap) };
+      timeMap: copy(compiled.timeMap), ...(compiled.audioMix ? { audioTimeMap: copy(compiled.audioTimeMap), audioMixFingerprint: digest(snapshot.audioMix) } : {}) };
     if (operation.receipt && ['workId', 'operationId', 'environmentId', 'exportId', 'renderPlanFingerprint', 'assemblyKey', 'compiledFingerprint']
       .some(name => operation.receipt[name] !== undefined && operation.receipt[name] !== receipt[name])) throw fail(409, 'The retained Film render receipt changed.', 'director_film_render_changed');
     return { snapshot, compiled, fingerprint, receipt, entry };
@@ -145,6 +181,8 @@ export function createDirectorMcpFilmMedia({ media, sources }) {
     const { snapshot, compiled, receipt } = value;
     if (!plain(record) || record.id !== receipt.exportId || record.projectId !== snapshot.projectId || record.environmentId !== snapshot.environmentId
       || record.assemblyKey !== compiled.assemblyKey || record.format !== compiled.outputOptions.format || digest(record.clips) !== digest(compiled.clips)
+      || digest(record.audioMix ?? null) !== digest(compiled.audioMix ?? null)
+      || digest(record.audioTimeMap ?? null) !== digest(compiled.audioTimeMap ?? null)
       || record.status !== 'complete' || !finite(record.duration) || record.duration <= 0 || typeof record.hasAudio !== 'boolean'
       || Math.abs(record.duration - compiled.measurement.duration) > 1 / compiled.outputOptions.fps + .001
       || record.width !== compiled.outputOptions.width || record.height !== compiled.outputOptions.height
@@ -158,6 +196,7 @@ export function createDirectorMcpFilmMedia({ media, sources }) {
   }
   const result = (value, record) => ({ ...copy(value.receipt), timeMap: copy(value.compiled.timeMap),
     measurement: Object.fromEntries(['width', 'height', 'fps', 'duration', 'hasAudio'].map(name => [name, record[name]])),
+    ...(value.compiled.audioMix ? { audioTimeMap: copy(value.compiled.audioTimeMap), audioMixFingerprint: digest(value.snapshot.audioMix), audioReviewStatus: 'not-evaluated' } : {}),
     ...Object.fromEntries(['url', 'previewUrl', 'previewMimeType', 'mimeType', 'filename', 'fileAvailable'].filter(name => record[name] !== undefined).map(name => [name, record[name]])),
     completed: false, reviewStatus: 'not-evaluated', filmStatus: 'awaiting-ai' });
   async function inspectRender(operation) {
@@ -193,8 +232,9 @@ export function createDirectorMcpFilmMedia({ media, sources }) {
         entry.dispatchInvoked = true;
         const worker = media.export(value.snapshot.environmentId, { projectId: value.snapshot.projectId, exportId: operation.id,
           name: 'Director Film', clips: copy(value.compiled.clips), ...value.compiled.outputOptions, assemblyKey: value.compiled.assemblyKey,
+          ...(value.compiled.audioMix ? { audioMix: copy(value.compiled.audioMix) } : {}),
           signal: entry.controller.signal, onProgress: progress => {
-            entry.progress = Object.fromEntries(['stage', 'clipCount', 'clipIndex', 'completedFrames', 'frameCount'].filter(name => progress?.[name] !== undefined).map(name => [name, progress[name]]));
+            entry.progress = Object.fromEntries(['stage', 'clipCount', 'clipIndex', 'completedFrames', 'frameCount', 'cueCount'].filter(name => progress?.[name] !== undefined).map(name => [name, progress[name]]));
             try { Promise.resolve(onProgress?.(copy(entry.progress))).catch(() => {}); } catch { /* Observation cannot cancel an admitted render. */ }
           } });
         entry.worker = Promise.resolve(worker).then(record => { verifyRecord(record, value); entry.status = 'succeeded'; }, () => {
@@ -315,7 +355,7 @@ export function createDirectorMcpFilmMedia({ media, sources }) {
     closing = Promise.allSettled([...active.values()].flatMap(entry => [entry.admission, entry.worker].filter(Boolean)).concat([...derivations.keys()])).then(() => undefined);
     return closing;
   }
-  return Object.freeze({ probeCandidate, probeSource: probeCandidate, frameCandidate, compileRender, startRender, inspectRender, cancelRender, saveRender, readRendered, deriveFrameSource,
+  return Object.freeze({ probeCandidate, probeSource: probeCandidate, probeAudio, measureAudio, frameCandidate, compileRender, startRender, inspectRender, cancelRender, saveRender, readRendered, deriveFrameSource,
     derivedReferenceIdempotent: typeof sources?.source === 'function' && typeof sources?.read === 'function',
     temporalIndex: (env, value) => evidenceMethod('temporalIndex', env, value), frameSheet: (env, value) => evidenceMethod('frameSheet', env, value),
     audioSegment: (env, value) => evidenceMethod('audioSegment', env, value), close });

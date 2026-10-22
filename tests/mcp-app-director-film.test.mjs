@@ -36,6 +36,11 @@ const cases = [
   ['candidate_adopt', { ...mutation, assetId: 'video-original', sourceRevision: hash, shotId: 's1', candidateId: 'candidate-a', purpose: 'Reuse exactly this existing take.' }, 'POST', '/candidates'],
   ['candidate_get', { projectId, candidateOperationId: operationId }, 'GET', `/candidates/${operationId}`],
   ['candidate_source_get', { projectId, assetId: 'video-original' }, 'GET', '/candidate-sources/video-original'],
+  ['audio_source_get', { projectId, assetId: 'music-original' }, 'GET', '/audio/source'],
+  ['audio_source_get', { projectId, assetId: 'music-original', sourceRevision: hash }, 'GET', '/audio/source'],
+  ['audio_source_get', { projectId, assetId: 'video-original', sourceKind: 'video-audio' }, 'GET', '/audio/source'],
+  ['audio_measure', { projectId, assetId: 'music-original', sourceRevision: hash, start: 1, end: 4 }, 'GET', '/audio/measure'],
+  ['audio_measure', { projectId, assetId: 'video-original', sourceKind: 'video-audio', sourceRevision: hash, start: 1, end: 4 }, 'GET', '/audio/measure'],
 ];
 
 for (const [name, input, method, suffix] of cases) test(`Film ${name} uses its exact existing owner path and wait signal`, async () => {
@@ -50,6 +55,7 @@ for (const [name, input, method, suffix] of cases) test(`Film ${name} uses its e
   assert.equal(calls[0].value.body?.projectId, undefined); assert.equal(calls[0].value.body?.operationId, undefined);
   if (name === 'next_actions_save') assert.deepEqual(calls[0].value.body, { requestId: input.requestId, expectedRevision: input.expectedRevision, items: input.items });
   if (name === 'film_history_list') assert.deepEqual(calls[0].value.query, { kind: input.kind, offset: input.offset, limit: input.limit });
+  if (name.startsWith('audio_')) assert.deepEqual(calls[0].value.query, Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'projectId')));
 });
 
 test('Film tools reject invented quality, transport authority, source paths and duplicate placements offline', async () => {
@@ -59,6 +65,8 @@ test('Film tools reject invented quality, transport authority, source paths and 
     ['evidence_prepare', { ...mutation, target: { kind: 'candidate', operationId }, kind: 'temporal', actor: { provider: 'claude' } }],
     ['candidate_adopt', { ...mutation, assetId: 'video-a', sourceRevision: hash, shotId: 's1', candidateId: 'c', purpose: 'reuse', path: 'C:/private.mp4' }],
     ['candidate_source_get', { projectId, assetId: 'video-a', path: 'C:/private.mp4' }],
+    ['audio_source_get', { projectId, assetId: 'music-original', url: 'https://example.com/file.wav' }],
+    ['audio_measure', { projectId, assetId: 'music-original', sourceRevision: hash, start: 0, end: 121 }],
     ['render', { ...mutation, options: { format: 'mp4' }, qualityReview: { passed: true } }],
     ['edit_save', { ...mutation, reason: 'x', placements: [0, 1].map(() => ({ id: 'p1', shotId: 's1', operationId, sourceRevision: hash, sourceIn: 0, sourceOut: 1 })) }],
     ['next_actions_save', { ...mutation, items: [{ id: 'existing', state: 'done', reason: '검수', approved: true }] }],

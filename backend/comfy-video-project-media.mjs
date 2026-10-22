@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import sharp from 'sharp';
 import { normalizeAudioTrack, AUDIO_TRACK_MAX_SECONDS, isAudioSourceRevision } from './comfy-video-audio-track.mjs';
 import { audioMixPlan } from './comfy-video-audio-filter.mjs';
+import { normalizeAudioCues, audioCuesMixPlan } from './comfy-video-audio-cues.mjs';
 
 const require = createRequire(import.meta.url);
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -46,12 +47,14 @@ function reference(value) {
 }
 const sourceReference = ref => ref.source || { kind: 'job', promptId: ref.promptId, fileIndex: ref.fileIndex };
 const sourceUrl = (environmentId, ref) => `/api/comfy/environments/${encodeURIComponent(environmentId)}/video/project-sources/${ref.kind === 'asset' ? `asset/${encodeURIComponent(ref.assetId)}` : `job/${encodeURIComponent(ref.promptId)}/${ref.fileIndex}`}/file`;
-const audioSourceUrl = (environmentId, ref) => `/api/comfy/environments/${encodeURIComponent(environmentId)}/video/project-audio-sources/${ref.kind}/${encodeURIComponent(ref.kind === 'asset' ? ref.assetId : ref.uploadId)}/file`;
+const audioSourceUrl = (environmentId, ref) => `/api/comfy/environments/${encodeURIComponent(environmentId)}/video/project-audio-sources/${ref.kind}/${encodeURIComponent(ref.kind === 'upload' ? ref.uploadId : ref.assetId)}/file`;
 function audioReference(value) {
   if (!plain(value) || Object.keys(value).some(key => !['source', 'sourceRevision', 'signal'].includes(key))
     || value.sourceRevision !== undefined && !isAudioSourceRevision(value.sourceRevision)) {
     throw fail(400, 'Choose a recorded audio asset or uploaded audio file. Paths and remote URLs are not accepted.');
   }
+  if (plain(value.source) && value.source.kind === 'video-audio' && Object.keys(value.source).every(key => ['kind', 'assetId'].includes(key))
+    && typeof value.source.assetId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value.source.assetId)) return { kind: 'video-audio', assetId: value.source.assetId };
   return normalizeAudioTrack({ source: value.source }).source;
 }
 function dimension(value, fallback) {
@@ -139,8 +142,8 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
   }
   const inputOptions = ['-max_alloc', '268435456', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,matroska,webm,avi'];
   const audioInputOptions = ['-max_alloc', '268435456', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'wav,mp3,flac,ogg,mov,aac'];
-  async function inspectAudio(file, signal) {
-    const bytes = await execute(ffprobePath, ['-v', 'error', ...audioInputOptions, '-show_entries', 'stream=codec_type,duration,sample_rate,channels:format=duration', '-of', 'json', file], signal);
+  async function inspectAudio(file, signal, nativeVideo = false) {
+    const bytes = await execute(ffprobePath, ['-v', 'error', ...(nativeVideo ? inputOptions : audioInputOptions), '-show_entries', 'stream=codec_type,start_time,duration,sample_rate,channels:format=duration', '-of', 'json', file], signal);
     let data; try { data = JSON.parse(bytes.toString('utf8')); } catch { throw fail(422, 'The audio metadata could not be read.'); }
     const stream = data.streams?.find(item => item.codec_type === 'audio'), duration = Number(stream?.duration || data.format?.duration);
     if (!stream) throw fail(422, 'The selected file has no audio stream.');
@@ -148,7 +151,8 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       || Number(stream.sample_rate) < 8000 || Number(stream.sample_rate) > 192000 || !Number.isInteger(stream.channels) || stream.channels < 1 || stream.channels > 8) {
       throw fail(413, 'Choose readable audio up to one hour long, with up to eight channels and a sample rate from 8 to 192 kHz.');
     }
-    return { duration };
+    return { duration, sampleRate: Number(stream.sample_rate), channels: stream.channels,
+      startTime: stream.start_time !== undefined && Number.isFinite(Number(stream.start_time)) ? Number(stream.start_time) : null };
   }
   async function inspect(file, signal) {
     const bytes = await execute(ffprobePath, ['-v', 'error', ...inputOptions, '-show_entries', 'stream=codec_type,codec_name,profile,pix_fmt,color_transfer,sample_aspect_ratio,width,height,avg_frame_rate,r_frame_rate,nb_frames,start_time,duration,sample_rate,channels:stream_side_data=rotation:format=duration,format_name', '-of', 'json', file], signal);
@@ -201,8 +205,11 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
   async function audioFile(environmentId, value, signal) {
     if (!identity(environmentId)) throw fail(400, 'Choose a ComfyUI environment.');
     const selected = audioReference(value); check(signal);
-    if (typeof resolveAudioFile !== 'function') throw fail(503, 'Project audio access is unavailable.');
-    const result = await resolveAudioFile(environmentId, selected); check(signal);
+    const nativeVideo = selected.kind === 'video-audio';
+    if (typeof (nativeVideo ? resolveAssetFile : resolveAudioFile) !== 'function') throw fail(503, nativeVideo ? 'Registered video audio access is unavailable.' : 'Project audio access is unavailable.');
+    // Explicit native-video audio uses only the existing registered video owner.
+    // Never retry an audio permission/missing-file error through another owner.
+    const result = nativeVideo ? await resolveAssetFile(selected.assetId) : await resolveAudioFile(environmentId, selected); check(signal);
     if (!result || typeof result.path !== 'string' || !path.isAbsolute(result.path)) throw fail(409, 'The recorded audio is not available as a local file.');
     const stat = await fs.lstat(result.path).catch(error => { if (['ENOENT', 'ENOTDIR'].includes(error.code)) throw fail(409, 'The audio is missing. Choose its current source again.'); throw error; });
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size < 1 || stat.size > 1024 ** 3) throw fail(413, 'The audio is unavailable or exceeds the 1 GiB project input limit.');
@@ -220,14 +227,17 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
   }
   async function audioSource(environmentId, value, signal) {
     const item = await audioFile(environmentId, value, signal);
-    return { ...item, ...await inspectAudio(item.path, signal) };
+    return { ...item, ...await inspectAudio(item.path, signal, item.source.kind === 'video-audio') };
   }
-  const audioInfo = item => ({ duration: item.duration, filename: item.filename, mimeType: item.mimeType, url: item.url, revision: item.revision });
+  const audioInfo = item => ({ duration: item.duration, sampleRate: item.sampleRate, channels: item.channels, startTime: item.startTime,
+    filename: item.filename, mimeType: item.mimeType, url: item.url, revision: item.revision });
   async function dto(record) {
     const saver=saverFor(record);
     const base = `/api/comfy/environments/${encodeURIComponent(record.environmentId)}/video/project-exports/${record.id}`;
     const result = { ...record, clips: record.clips.map(clip => ({ ...clip, ...(clip.source ? { source: { ...clip.source } } : {}) })),
       ...(record.audioTrack ? { audioTrack: { ...record.audioTrack, source: { ...record.audioTrack.source }, sourceInfo: { ...record.audioTrack.sourceInfo } } } : {}),
+      ...(record.audioMix ? { audioMix: structuredClone(record.audioMix), audioTimeMap: structuredClone(record.audioTimeMap),
+        audioMixMeasurement: structuredClone(record.audioMixMeasurement) } : {}),
       url: `${base}/file`, ...(record.hasPreview ? { previewUrl: `${base}/preview`, previewMimeType: 'video/mp4' } : {}) };
     // Resolve the current private root on every read, including records created
     // before storage metadata existed. Never trust a persisted absolute path.
@@ -261,7 +271,10 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     // metadata is inspected by the queued probe/export operations with their
     // AbortSignal; hashing must not launch an unqueued FFprobe process.
     if (body.audioTrack) { const track = normalizeAudioTrack(body.audioTrack), file = await audioFile(environmentId, { source: track.source, sourceRevision: body.audioTrack.sourceInfo?.revision }); audioTrack = { ...track, sourceRevision: file.revision }; }
-    return createHash('sha256').update(JSON.stringify(canonical({ environmentId, clips: pinned, options, audioTrack }))).digest('hex');
+    const audioMix = normalizeAudioCues(body.audioMix);
+    if (audioTrack && audioMix) throw fail(400, 'Choose one explicit soundtrack contract.');
+    if (audioMix) for (const cue of audioMix.cues) await audioFile(environmentId, { source: cue.source, sourceRevision: cue.sourceRevision });
+    return createHash('sha256').update(JSON.stringify(canonical({ environmentId, clips: pinned, options, audioTrack, ...(audioMix ? { audioMix } : {}) }))).digest('hex');
   }
   async function saveFilm(environmentId, id, { folder } = {}) {
     return enqueue(async () => {
@@ -308,6 +321,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       if (item.id === name.slice(0, -5) && item.version === 1 && item.status === 'complete' && identity(item.environmentId) && Object.hasOwn(FORMATS, item.format ?? 'mp4')
         && Array.isArray(item.clips) && item.clips.length <= 96 && item.clips.every(clip => { reference(clip); return true; })
         && (!item.audioTrack || normalizeAudioTrack(item.audioTrack, { duration: item.audioTrack.sourceInfo?.duration }))
+        && (!item.audioMix || normalizeAudioCues(item.audioMix))
         && (!item.voiceVideo||voiceVideoRecord(item.voiceVideo))) records.set(item.id, item);
     } catch { /* A partial or damaged record never exposes its file. */ }
   }
@@ -316,6 +330,18 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
   }
   function probeAudio(environmentId, value) {
     return enqueue(async signal => { const item = await audioSource(environmentId, value, signal); await item.assertCurrent(); return audioInfo(item); }, value?.signal);
+  }
+  function measureAudio(environmentId, value) {
+    if (!plain(value) || Object.keys(value).some(key => !['source', 'sourceRevision', 'range', 'signal'].includes(key)) || !isAudioSourceRevision(value.sourceRevision))
+      return Promise.reject(fail(400, 'Pin an exact registered audio source revision and optional measured range.'));
+    return enqueue(async signal => {
+      const item = await audioSource(environmentId, { source: value.source, sourceRevision: value.sourceRevision }, signal);
+      await item.assertCurrent();
+      const { measureAudioFile } = await import('./director-audio-measurement.mjs');
+      const result = await measureAudioFile({ path: item.path, ffmpegPath, sourceRevision: item.revision, range: value.range,
+        duration: item.duration, sampleRate: item.sampleRate, channels: item.channels, signal });
+      await item.assertCurrent(); return { ...result, source: audioReference({ source: value.source }), sourceRevision: item.revision };
+    }, value?.signal);
   }
   function frame(environmentId, value) {
     return enqueue(async signal => {
@@ -449,16 +475,18 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     }, value.signal);
   }
   function exportVideo(environmentId, body) {
-    if (!plain(body) || Object.keys(body).some(key => !['projectId', 'exportId', 'name', 'clips', 'scenes', 'width', 'height', 'fps', 'format', 'signal', 'upscale', 'onProgress', 'audioTrack', 'executionEnvironmentId', 'executionBinding', 'assemblyKey', 'musicVideo'].includes(key)) || body.assemblyKey !== undefined && !/^[a-f0-9]{64}$/.test(body.assemblyKey)) return Promise.reject(fail(400, 'Invalid video export settings.'));
+    if (!plain(body) || Object.keys(body).some(key => !['projectId', 'exportId', 'name', 'clips', 'scenes', 'width', 'height', 'fps', 'format', 'signal', 'upscale', 'onProgress', 'audioTrack', 'audioMix', 'executionEnvironmentId', 'executionBinding', 'assemblyKey', 'musicVideo'].includes(key)) || body.assemblyKey !== undefined && !/^[a-f0-9]{64}$/.test(body.assemblyKey)) return Promise.reject(fail(400, 'Invalid video export settings.'));
     if (body.musicVideo !== undefined && (!plain(body.musicVideo) || !identity(body.musicVideo.workId) || JSON.stringify(body.musicVideo).length > 2 * 1024 * 1024)) return Promise.reject(fail(400, 'Invalid music video production record.'));
     const executionEnvironmentId = body.executionEnvironmentId ?? environmentId;
     if (!identity(executionEnvironmentId)) return Promise.reject(fail(400, 'Choose a ComfyUI execution environment.'));
     const format = body.format ?? 'mp4';
     if (typeof format !== 'string' || !Object.hasOwn(FORMATS, format)) return Promise.reject(fail(400, 'Choose MP4, WebM, AVI or animated WebP for the export.'));
-    let audioTrack;
-    try { audioTrack = normalizeAudioTrack(body.audioTrack); } catch (error) { return Promise.reject(error); }
+    let audioTrack, audioMix;
+    try { audioTrack = normalizeAudioTrack(body.audioTrack); audioMix = normalizeAudioCues(body.audioMix);
+      if (audioTrack && audioMix) throw fail(400, 'Choose either the legacy soundtrack or the explicit cue mix.');
+    } catch (error) { return Promise.reject(error); }
     const audioRevision = audioTrack ? body.audioTrack.sourceInfo?.revision : undefined;
-    if (audioTrack && format === 'webp') return Promise.reject(fail(400, 'Animated WebP cannot contain audio. Choose MP4, WebM or AVI to export this soundtrack.'));
+    if ((audioTrack || audioMix) && format === 'webp') return Promise.reject(fail(400, 'Animated WebP cannot contain audio. Choose MP4, WebM or AVI to export this soundtrack.'));
     if (body.upscale && (!upscale || format !== 'mp4' || ['width', 'height', 'fps'].some(key => body[key] !== undefined))) return Promise.reject(fail(400, 'AI upscaling uses MP4, twice the source canvas size and the original playback FPS.'));
     if (body.onProgress !== undefined && typeof body.onProgress !== 'function') return Promise.reject(fail(400, 'Invalid export progress callback.'));
     const clips = body.clips ?? body.scenes;
@@ -501,9 +529,14 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
         const direct = !settings && format !== 'mp4' && inputs.length === 1 && ['width', 'height', 'fps'].every(key => body[key] === undefined)
           && first.trimStart === 0 && first.trimEnd === first.duration && first.width === width && first.height === height && first.fps === fps
           && /\.mp4$/i.test(first.filename) && first.container.split(',').includes('mp4');
-        const withOriginalAudio = inputs.some(input => input.hasAudio)&&!audioTrack?.originalMuted;
+        const originalMuted = audioTrack?.originalMuted || audioMix?.original.muted;
+        const withOriginalAudio = inputs.some(input => input.hasAudio) && !originalMuted;
         const trackInput = audioTrack ? await audioSource(environmentId, { source: audioTrack.source, sourceRevision: audioRevision }, signal) : null;
         const trackSettings = trackInput ? normalizeAudioTrack(audioTrack, { duration: trackInput.duration }) : null;
+        const cueInputs = [];
+        if (audioMix) for (const cue of audioMix.cues) cueInputs.push(await audioSource(environmentId, { source: cue.source, sourceRevision: cue.sourceRevision }, signal));
+        const outputDuration = copyMp4 || direct ? first.duration : inputs.reduce((sum, input) => sum + Math.max(1, Math.round((input.trimEnd - input.trimStart) * fps)) / fps, 0);
+        if (audioMix) audioCuesMixPlan(audioMix, { audioSources: cueInputs, videoDuration: outputDuration, originalHasAudio: withOriginalAudio });
         if (trackSettings) {
           const duration = copyMp4 || direct ? first.duration : inputs.reduce((sum, input) => sum + Math.max(1, Math.round((input.trimEnd - input.trimStart) * fps)) / fps, 0);
           audioMixPlan(trackSettings, { audioDuration: trackInput.duration, videoDuration: duration, originalHasAudio: withOriginalAudio });
@@ -513,7 +546,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
           await first.assertCurrent();
           joined = path.join(scratch, 'assembled.mp4');
           const samples = Math.round(first.duration * 48000);
-          const audioOutput = !first.hasAudio||audioTrack?.originalMuted ? ['-an'] : first.copyAudio ? ['-map', '0:a:0', '-c:a', 'copy']
+          const audioOutput = !first.hasAudio || originalMuted ? ['-an'] : first.copyAudio ? ['-map', '0:a:0', '-c:a', 'copy']
             : ['-map', '0:a:0', '-af', `aresample=48000:async=1:first_pts=0,aformat=sample_fmts=s16:channel_layouts=stereo,apad=whole_len=${samples},atrim=end_sample=${samples},asetpts=N/SR/TB`, '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2'];
           // The unchanged fixed-rate native clip already has the desired frames.
           // Remux it into the export container instead of compressing it again.
@@ -568,6 +601,20 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
           await trackInput.assertCurrent();
           joined = mixed; encoded = joined; actual = await inspect(joined, signal);
         }
+        let cueMixPlan = null;
+        if (audioMix) {
+          cueMixPlan = audioCuesMixPlan(audioMix, { audioSources: cueInputs, videoDuration: actual.duration, originalHasAudio: actual.hasAudio });
+          for (const input of [...inputs, ...cueInputs]) await input.assertCurrent();
+          const mixed = path.join(scratch, 'cue-soundtrack.mp4');
+          await report({ stage: 'mixing-audio-cues', cueCount: cueInputs.length });
+          await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', joined,
+            ...cueInputs.flatMap(input => [...(input.source.kind === 'video-audio' ? inputOptions : audioInputOptions), '-threads', '2', '-i', input.path]),
+            ...(cueMixPlan.output ? ['-filter_complex_threads', '2', '-filter_complex', cueMixPlan.filter] : []),
+            '-map', '0:v:0', ...(cueMixPlan.output ? ['-map', cueMixPlan.output, '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2'] : ['-an']),
+            '-sn', '-dn', '-map_metadata', '-1', '-c:v', 'copy', '-t', String(actual.duration), '-threads', '2', '-movflags', '+faststart', '-n', mixed], signal);
+          for (const input of [...inputs, ...cueInputs]) await input.assertCurrent();
+          joined = mixed; encoded = mixed; actual = await inspect(mixed, signal);
+        }
         const previewHasAudio = Boolean(actual.hasAudio);
         if (format !== 'mp4') {
           encoded = path.join(scratch, `export.${format}`);
@@ -591,6 +638,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
         }
         if (direct) await first.assertCurrent();
         if (trackInput) await trackInput.assertCurrent();
+        for (const input of cueInputs) await input.assertCurrent();
         for (const input of inputs) await input.assertCurrent();
         check(signal); await checkRoot();
         const name = typeof body.name === 'string' ? body.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').trim().slice(0, 120) : '';
@@ -599,6 +647,8 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
           ...(settings ? { executionEnvironmentId, ...(body.executionBinding ? { executionBinding: structuredClone(body.executionBinding) } : {}), upscale: { ...settings, windowFrames: 9 } } : {}),
           ...(body.musicVideo ? { musicVideo: structuredClone(body.musicVideo) } : {}),
           ...(trackInput ? { audioTrack: { ...trackSettings, sourceInfo: audioInfo(trackInput) } } : {}),
+          ...(audioMix ? { audioMix, audioTimeMap: cueMixPlan.timeMap, audioMixMeasurement: { outputSampleRate: cueMixPlan.outputSampleRate,
+            outputSampleCount: cueMixPlan.outputSampleCount, automaticNormalization: false, automaticDucking: false, semanticReview: 'not-evaluated' } } : {}),
           clips: inputs.map(input => ({ ...(input.source ? { source: { ...input.source }, sourceRevision: input.revision } : { promptId: input.promptId, fileIndex: input.fileIndex }), trimStart: input.trimStart, trimEnd: input.trimEnd, ...(input.sceneId ? { sceneId: input.sceneId } : {}), ...(input.timelineId ? { timelineId: input.timelineId } : {}) })) };
         await fs.link(encoded, output);
         madeOutput = true;
@@ -668,11 +718,11 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     }, value?.signal);
   }
   async function handle({ method, path: route, query }) {
-    const audioMatch = route.match(/^\/api\/comfy\/environments\/([^/]+)\/video\/project-audio-sources\/(asset|upload)\/([^/]+)\/file$/);
+    const audioMatch = route.match(/^\/api\/comfy\/environments\/([^/]+)\/video\/project-audio-sources\/(asset|upload|video-audio)\/([^/]+)\/file$/);
     if (audioMatch) {
       if (!['GET', 'HEAD'].includes(method)) throw fail(405, 'This project audio action does not support that method.');
       const decode = value => { try { return decodeURIComponent(value); } catch { throw fail(400, 'Invalid audio source identifier.'); } };
-      const source = { kind: audioMatch[2], [audioMatch[2] === 'asset' ? 'assetId' : 'uploadId']: decode(audioMatch[3]) };
+      const source = { kind: audioMatch[2], [audioMatch[2] === 'upload' ? 'uploadId' : 'assetId']: decode(audioMatch[3]) };
       const sourceRevision = query?.get ? query.get('revision') ?? undefined : query?.revision;
       return { file: await openAudioSource(decode(audioMatch[1]), { source, ...(sourceRevision !== undefined ? { sourceRevision } : {}) }) };
     }
@@ -694,7 +744,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     for (const job of queue.splice(0)) { job.detach(); pending.delete(job); job.controller.abort(); job.reject(stopped()); }
     running?.controller.abort(); closing = Promise.allSettled([...pending].map(job => job.promise)).then(() => undefined); return closing;
   }
-  return { probe, probeAudio, frame, temporalIndex, frameSheet, audioSegment, export: exportVideo, assemblyKey, saveFilm, trashExport, restoreExport,
+  return { probe, probeAudio, measureAudio, frame, temporalIndex, frameSheet, audioSegment, export: exportVideo, assemblyKey, saveFilm, trashExport, restoreExport,
     validateFilmFolder: (folder, context) => { if (!filmSave) throw fail(503, 'Director film saving is unavailable.'); return filmSave.validateFolder(folder, context); },
     get, open, openSource, openAudioSource, handle, close };
 }
