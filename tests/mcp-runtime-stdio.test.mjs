@@ -54,19 +54,34 @@ async function fixture(t) {
     await writeFile(join(dir, 'runtime-logs', `${run.id}.log`), rows.map(row => row.text).join(''));
   }
   const children = [], spawns = [], requests = [], responses = [], executed = [], accepted = defer(), disconnected = defer();
-  const behavior = { holdNextMutation: false, failNextReply: false };
+  const behavior = { holdNextMutation: false, failNextReply: false, holdNextStopCheckpoint: false };
+  const stopCheckpointEntered = defer(), releaseStopCheckpoint = defer(), closingChildren = new WeakSet();
+  const closeChild = child => {
+    if (!child || child.exitCode !== null) return;
+    child.stdout.end(); child.stderr.end(); child.exitCode = 0; child.emit('close', 0, '');
+  };
   const service = await createComfyRuntime({ dir, getEnv: id => id === env.id ? env : id === other.id ? other : null,
     probeIntervalMs: 3600000, startupTimeoutMs: 3600000,
+    stateStoreFs: { async writeFile(...args) {
+      if (behavior.holdNextStopCheckpoint && JSON.parse(String(args[1])).runs.some(run => run.environmentId === env.id && run.state === 'stopping' && run.stopRequested)) {
+        behavior.holdNextStopCheckpoint = false; stopCheckpointEntered.resolve(); await releaseStopCheckpoint.promise;
+      }
+      return writeFile(...args);
+    } },
+    onActivity(event) {
+      // A fake close acknowledges the owner's committed Stop intent. Scheduling
+      // it at HTTP arrival could exit during Restart validation on a slow disk.
+      if (event.kind !== 'comfy-runtime' || event.data.environmentId !== env.id || event.data.state !== 'stopping' || event.data.stopRequested !== true) return;
+      const child = children.at(-1);
+      if (!child || child.exitCode !== null || closingChildren.has(child)) return;
+      closingChildren.add(child); setImmediate(() => closeChild(child));
+    },
     spawnProcess(...args) {
       const child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough();
       child.pid = undefined; child.exitCode = null; child.signalCode = null;
       children.push(child); spawns.push(args); return child;
     },
   });
-  const closeChild = child => {
-    if (!child || child.exitCode !== null) return;
-    child.stdout.end(); child.stderr.end(); child.exitCode = 0; child.emit('close', 0, '');
-  };
   const server = http.createServer(async (req, res) => {
     let raw = ''; for await (const chunk of req) raw += chunk;
     const url = new URL(req.url, 'http://127.0.0.1'), body = raw ? JSON.parse(raw) : undefined;
@@ -82,12 +97,6 @@ async function fixture(t) {
       res.end(JSON.stringify(value));
     };
     try {
-      if (/\/runtime\/(?:stop|restart)$/.test(url.pathname)) {
-        const current = await service.operations.readRuntime({ environmentId: 'env' });
-        if (current.runtime.owned && body?.runId === current.runtime.id && (!body.presetId || ['default', 'cpu-preset'].includes(body.presetId))) {
-          setTimeout(() => closeChild(children.at(-1)), 30);
-        }
-      }
       const result = await service.handle({ method: req.method, path: url.pathname, query: url.searchParams, body, signal: controller.signal });
       if (!result) return json({ error: privateValue }, 404);
       if (req.method === 'POST' && /\/runtime\/(?:start|stop|restart)$/.test(url.pathname)) {
@@ -100,12 +109,14 @@ async function fixture(t) {
   });
   await listenForFetch(server);
   t.after(async () => {
+    releaseStopCheckpoint.resolve();
     server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
     const closing = service.close(); setImmediate(() => children.forEach(closeChild)); await closing;
     const child = relative(tmpdir(), temp); assert.ok(child && !child.startsWith('..') && !isAbsolute(child));
     await rm(temp, { recursive: true, force: true });
   });
-  return { url: `http://127.0.0.1:${server.address().port}`, service, requests, responses, children, spawns, executed, behavior, accepted, disconnected, config, root, output };
+  return { url: `http://127.0.0.1:${server.address().port}`, service, requests, responses, children, spawns, executed, behavior, accepted, disconnected,
+    stopCheckpointEntered, releaseStopCheckpoint, config, root, output };
 }
 
 async function connect(t, url, flags = [], mode = 'legacy') {
@@ -142,6 +153,20 @@ for (const flags of [[], ['--allow-workflow-write', '--allow-execution', '--allo
     assert.deepEqual(f.spawns, []); assert.equal(f.requests.length, 0, 'other scopes never grant runtime control');
   });
 }
+
+test('mock process close waits for the owner Stop checkpoint even when persistence is held', { timeout: 10000 }, async t => {
+  const f = await fixture(t), started = await f.service.operations.startRuntime({ environmentId: 'env', presetId: 'cpu-preset', view: 'summary' });
+  f.behavior.holdNextStopCheckpoint = true;
+  const stopping = f.service.operations.stopRuntime({ environmentId: 'env', runId: started.runtime.id, view: 'summary' });
+  await f.stopCheckpointEntered.promise;
+  assert.equal(f.children[0].exitCode, null, 'A held checkpoint does not independently cause the fake child to exit.');
+  assert.equal(f.children[0].listenerCount('close'), 1);
+  f.releaseStopCheckpoint.resolve(); const stopped = await stopping;
+  assert.equal(stopped.runtime.state, 'stopped'); assert.equal(stopped.runtime.owned, false);
+  const logs = await f.service.operations.readRuntimeLogs({ environmentId: 'env', runId: started.runtime.id, view: 'summary' });
+  assert.equal(logs.entries.some(row => row.text === 'ComfyUI stopped.'), true);
+  assert.equal(logs.entries.some(row => row.text.includes('exited before it was stopped')), false);
+});
 
 for (const [era, mode] of [['legacy', 'legacy'], ['modern', { pin: '2026-07-28' }]]) {
   test(`runtime scope uses saved presets and current ownership through ${era} stdio SDK`, { timeout: 30000 }, async t => {
