@@ -14,7 +14,10 @@ group(['director_film_approval_blocked'],
   'Read film_get.reviewSummary and current unresolved observations/actions. The saved review copy remains available for playback and feedback; fix real errors before asking for acceptance. Unsupported creative sound judgments belong to the user, not a fabricated AI pass.');
 group(['director_film_user_judgment_required'],
   'This creative sound or audiovisual item is assigned to separate whole-result user acceptance.', 'read-current-review-profile',
-  'Leave the user-assigned item not-evaluated in the AI judgment. Keep actual failed observations and technical measurements. Request artwork approval through approval_request, then show the exact local review link; tool permission is not artwork approval.');
+  'Leave the user-assigned item not-evaluated in the AI judgment. Keep actual failed observations and technical measurements. Present the current exact review copy using existing media display, ask whether to complete or revise, then use the separate protected approval_submit only after an explicit user completion request. The web review link is optional. General tool permission is not artwork acceptance.');
+group(['director_film_protected_approval_required'],
+  'This Film completion submission requires its exact active protected execution receipt.', 'use-protected-artwork-approval',
+  'Present the current version and obtain the explicit completion request, then invoke approval_submit through its advertised owner_request path. Actor metadata, copied receipt headers, confirm:true and ordinary read/action calls cannot replace the protected execution. Client confirmation policy is not independent server verification of chat text, clicks or playback. Recover the original operation and current Film after an uncertain reply.');
 
 group(['director_film_audio_invalid'],
   'The Film audio cue contract, saved attribution or exact source range is invalid.', 'read-film-audio-sources',

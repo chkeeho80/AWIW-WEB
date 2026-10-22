@@ -94,9 +94,13 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
     if (closed) throw fail(503, 'The AWIW client is closed.');
     const requestFields = fields(request), optionFields = fields(options);
     if (Object.keys(requestFields).some(key => !['method', 'path', 'query', 'body'].includes(key))
-      || Object.keys(optionFields).some(key => !['signal', 'actor'].includes(key))) throw fail(400, 'Use supported API request fields.');
+      || Object.keys(optionFields).some(key => !['signal', 'actor', 'operationExecution'].includes(key))) throw fail(400, 'Use supported API request fields.');
     const signal = optionFields.signal?.value;
     const suppliedActor = optionFields.actor?.value, actor = sanitizeMcpActor(suppliedActor);
+    const execution = optionFields.operationExecution?.value;
+    if (execution !== undefined && (!plain(execution) || Object.keys(execution).sort().join(',') !== 'operationId,toolName'
+      || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(execution.operationId)
+      || typeof execution.toolName !== 'string' || !/^[A-Za-z0-9_]{1,256}$/.test(execution.toolName))) throw fail(400, 'Use execution-owner operation provenance.');
     if (suppliedActor !== undefined && !actor) throw fail(400, 'Use transport-owned MCP actor metadata.');
     if (signal !== undefined && !(signal instanceof AbortSignal)) throw fail(400, 'Use a valid cancellation signal.');
     if (signal?.aborted) throw fail(499, 'The AWIW request was cancelled.');
@@ -136,6 +140,7 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
         return fetchImpl(target.href, { method, redirect: 'manual', signal: controller.signal,
           headers: { Accept: 'application/json', 'x-awiw-request': '1',
             ...(actor ? { 'x-awiw-mcp-actor': Buffer.from(JSON.stringify(actor)).toString('base64url') } : {}),
+            ...(execution ? { 'x-awiw-mcp-operation': Buffer.from(JSON.stringify(execution)).toString('base64url') } : {}),
             ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body }) });
       }).then(value => { if (controller.signal.aborted) discard(value?.body); return value; });
       response = await race(fetching);

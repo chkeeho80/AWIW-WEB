@@ -562,8 +562,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     const film = directorFilmEdit(value); value.authoring.film = { ...film, nextActions: [...film.nextActions, { id: record.id, feedbackId: record.id, target: at?.placementId || 'film', purpose: 'Read the exact saved user feedback.', state: 'awaiting-ai', nextAction: 'Preserve this review version and explicitly plan the feedback revision before requesting a new whole-result acceptance.' }] };
     return { ...mutation(value, input, 'feedback', original, () => save('feedback', record), actor), feedback: record };
   }
-  async function handle({ method, path, body = {}, query, actor }) {
-    const match = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(film|audio|evidence|judgments|edit|renders|deliver|feedback|approval|approval-requests|approvals|next-actions|next-action-decisions|film-operations|deliveries|candidates|candidate-sources|references|impacts)(?:\/([^/]+))?(?:\/(parts|cancel|save|locate)(?:\/(\d+))?)?$/.exec(path);
+  async function handle({ method, path, body = {}, query, actor, operationExecution }) {
+    const match = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(film|audio|evidence|judgments|edit|renders|deliver|feedback|approval|approval-requests|client-approval|approvals|next-actions|next-action-decisions|film-operations|deliveries|candidates|candidate-sources|references|impacts)(?:\/([^/]+))?(?:\/(parts|cancel|save|locate)(?:\/(\d+))?)?$/.exec(path);
     if (!match) return null;
     const [id, action, recordId, sub, part] = match.slice(1), values = query?.entries ? Object.fromEntries(query.entries()) : query || {};
     const checked = fields => { if (Object.keys(values).some(key => !fields.includes(key))) throw fail(400, 'Use only the exact Film query fields.'); };
@@ -620,6 +620,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         if (action === 'feedback') return { data: feedback(id, body, actor) };
         if (action === 'approval') return { data: await acceptance.approve(id, body, actor) };
         if (action === 'approval-requests') return { data: await acceptance.approve(id, body, actor, { requestOnly: true }) };
+        if (action === 'client-approval') return { data: await acceptance.approve(id, body, actor, { clientSubmission: true, operationExecution }) };
         if (action === 'candidates') return { data: await adopt(id, body, actor) };
         if (action === 'references') return { data: await references.prepare(id, body, actor) };
         if (action === 'next-actions') return { data: await actions.save(id, body, actor) };
@@ -637,6 +638,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   return { available, state, currentState: (...args) => track(currentState(...args)), page, impactGet, evidencePrepare: (...args) => track(evidencePrepare(...args)), evidenceGet, evidencePart: (...args) => track(evidencePart(...args)), reviewSave: (...args) => track(reviewSave(...args)),
     editSave: (...args) => track(editSave(...args)), render: (...args) => track(render(...args)), operationGet, cancel, deliver: (...args) => track(deliver(...args)), locate, feedback, adopt: (...args) => track(adopt(...args)),
     approve: (...args) => track(acceptance.approve(...args)), approvalRequest: (id, body, actor) => track(acceptance.approve(id, body, actor, { requestOnly: true })),
+    clientApprove: (id, body, actor, operationExecution) => track(acceptance.approve(id, body, actor, { clientSubmission: true, operationExecution })),
     candidateSourceGet: (...args) => track(candidateSourceGet(...args)),
     referencePrepare: (...args) => track(references.prepare(...args)), referenceGet: references.get,
     nextActionsSave: (...args) => track(actions.save(...args)),

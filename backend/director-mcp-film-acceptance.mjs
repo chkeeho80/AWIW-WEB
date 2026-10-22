@@ -3,6 +3,7 @@ import { sanitizeMcpActor } from '../mcp/actor.mjs';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 import { DIRECTOR_FILM_REVIEW_PROFILE, directorFilmEdit, directorFilmRenderFingerprint, directorFilmReviewProfile, directorFilmReviewCurrent } from './director-mcp-film-policy.mjs';
 import { validateDirectorFilmAudio } from './director-mcp-film-audio.mjs';
+import { isMcpOperationExecution } from './mcp-operations.mjs';
 
 const copy = value => structuredClone(value);
 const fail = (message, code = 'director_film_approval_blocked', extra = {}) => Object.assign(Error(message), { statusCode: 409, code, ...extra });
@@ -88,28 +89,51 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
     value.authoring.film = { ...directorFilmEdit(value), currentDeliveryId: delivery.id };
     return { ...mutation(value, input, 'deliver', original, () => save('deliveries', delivery), actor), delivery: projection(value, delivery) };
   }
-  async function approve(id, body, actor, { requestOnly = false } = {}) {
-    const kind = requestOnly || actor ? 'approval-request' : 'approval';
-    const { input, original, reused } = parsed(approvalSchema, id, body, kind); if (reused) return reused;
+  async function approve(id, body, actor, { requestOnly = false, clientSubmission = false, operationExecution } = {}) {
+    // Only the execution owner can issue this capability for its currently
+    // running, exact protected intent. Actor metadata, copied JSON, confirm:true
+    // and a generic successful operation never authorize artwork acceptance.
+    const protectedApprovalCurrent = () => isMcpOperationExecution(operationExecution)
+      && operationExecution.toolName === 'awiw_app_director_approval_submit'
+      && operationExecution.intentDigest === digest({ name: 'awiw_app_director_approval_submit', input: { ...body, projectId: id } })
+      && digest(operationExecution.actor || null) === digest(sanitizeMcpActor(actor) || null);
+    const assertProtectedApproval = () => { if (clientSubmission && !protectedApprovalCurrent())
+      throw Object.assign(fail('Use the exact protected artwork approval submission.', 'director_film_protected_approval_required'), { statusCode: 403 }); };
+    assertProtectedApproval();
+    const kind = clientSubmission ? 'client-approval' : requestOnly || actor ? 'approval-request' : 'approval';
+    const { input, original, reused } = parsed(approvalSchema, id, body, kind);
+    const recoverApproval = response => {
+      const prior = response.records.find(item => item.kind === 'approvals'), approval = prior && read('approvals', prior.id, id);
+      return { ...response, ...(approval ? { approval, approvalAccepted: approval.status === 'accepted', completed: response.film.completed,
+        reviewUrl: reviewUrl(id, approval.deliveryId) } : {}) };
+    };
+    if (reused) return recoverApproval(reused);
     const value = current(id, input.expectedRevision), edit = directorFilmEdit(value), delivery = read('deliveries', input.deliveryId, id);
     if (edit.currentDeliveryId !== delivery.id || input.renderOperationId !== delivery.renderOperationId || input.sourceRevision !== delivery.sourceRevision
       || delivery.profileVersion !== DIRECTOR_FILM_REVIEW_PROFILE) throw fail('This approval targets an older result. Open the exact current review copy.', 'director_film_approval_stale');
     const op = exactRender(value, input.renderOperationId), assessed = await inspect(value, op);
     if (assessed.output.assetId !== delivery.assetId || assessed.output.sourceRevision !== delivery.sourceRevision
       || digest(assessed.output.source || { kind: 'asset', assetId: assessed.output.assetId }) !== digest(delivery.source)) throw fail('The saved result changed after presentation.', 'director_film_approval_stale');
-    const pending = requestOnly || Boolean(actor);
+    const pending = !clientSubmission && (requestOnly || Boolean(actor));
     if (!pending && !assessed.ready) throw fail('Resolve automatic checks and recorded issues before final approval. The review copy remains playable.', 'director_film_approval_blocked', { reviewSummary: assessed.reviewSummary });
     const record = { id: randomUUID(), requestId: input.requestId, projectId: id, deliveryId: delivery.id, renderOperationId: op.id,
       sourceRevision: delivery.sourceRevision, renderPlanFingerprint: delivery.renderPlanFingerprint, profileVersion: DIRECTOR_FILM_REVIEW_PROFILE,
-      status: pending ? 'pending-user-review' : 'accepted', source: pending ? 'client-approval-request' : 'local-web-request',
+      status: pending ? 'pending-user-review' : 'accepted', source: pending ? 'client-approval-request' : clientSubmission ? 'client-confirmation-policy' : 'local-web-request',
+      ...(clientSubmission ? { execution: { operationId: operationExecution.operationId, toolName: operationExecution.toolName,
+        intentDigest: operationExecution.intentDigest, confirmationSource: operationExecution.confirmationSource } } : {}),
       actor: sanitizeMcpActor(actor) || null, wholeResult: true, includesVideoAndSound: true, playbackVerified: false,
-      humanAttestationVerifiedByServer: false, nativeAudioVerified: false, reviewIds: assessed.reviewIds,
+      humanAttestationVerifiedByServer: false, chatTextVerifiedByServer: false, nativeAudioVerified: false, reviewIds: assessed.reviewIds,
       reviewSummary: assessed.reviewSummary, createdAt: new Date().toISOString() };
     const resolved = pending ? null : actions.completeAutomatic(value, { requestId: input.requestId, renderOperationId: op.id, reviewIds: assessed.reviewIds, actor });
     if (resolved) value.authoring.film = { ...edit, nextActions: resolved.nextActions };
-    const response = mutation(value, input, kind, original, () => { save('approvals', record); if (resolved) actions.persist(resolved.decisions); }, actor);
+    const response = mutation(value, input, kind, original, () => { save('approvals', record); if (resolved) actions.persist(resolved.decisions); }, actor, null, assertProtectedApproval);
+    // A simultaneous identical request may commit while asynchronous source
+    // checks run. Return its actual immutable record, never the unused draft ID.
+    if (response.reused) return recoverApproval(response);
     return { ...response, approval: record, approvalAccepted: !pending, completed: !pending,
-      reviewUrl: reviewUrl(id, delivery.id), message: pending ? 'Execution permission is not artwork approval. Open this exact result and choose Complete as is / 도구 실행 허용과 작품 승인은 달라요. 이 결과를 열어 이대로 완료를 선택해 주세요.' : 'This exact whole result was accepted; playback/listening was not attested.' };
+      reviewUrl: reviewUrl(id, delivery.id), message: pending ? 'This exact review request remains pending. After presenting it and receiving an explicit completion request, use the separate protected approval submission or the optional web review screen / 이 확인본은 검토 대기 중이에요. 결과를 보여주고 명시적인 완료 요청을 받은 뒤 별도 보호 승인 도구나 선택적인 웹 검토 화면을 사용하세요.'
+        : clientSubmission ? 'Artwork acceptance for this exact whole result was conveyed through the existing execution confirmation policy. The server did not independently verify the chat text, a human gesture or playback/listening.'
+          : 'This exact whole result was accepted through a direct web request; playback/listening was not attested.' };
   }
   return { inspect, present, approve, approvalFor, acceptedCount, projection, exactRender };
 }
