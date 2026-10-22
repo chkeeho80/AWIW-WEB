@@ -12,12 +12,30 @@ group(['director_film_approval_stale'],
 group(['director_film_approval_blocked'],
   'Automatic checks or retained actual issues still prevent final artwork approval.', 'read-current-review-copy',
   'Read film_get.reviewSummary and current unresolved observations/actions. The saved review copy remains available for playback and feedback; fix real errors before asking for acceptance. Unsupported creative sound judgments belong to the user, not a fabricated AI pass.');
+group(['director_film_approval_disclosure_required'],
+  'The current server-scoped creative uncertainties have not been linked to this exact artwork acceptance.', 'read-current-review-copy',
+  'Read film_get.reviewSummary, explain every current user judgment item alongside the presented exact result, and obtain the explicit completion request. Copy that current disclosureDigest into the protected approval_submit arguments with its exact delivery/render/source version. The digest binds the disclosed items; it does not prove chat text, a human click, playback, listening or an AI pass. Keep real defects and required technical checks blocked.');
 group(['director_film_user_judgment_required'],
   'This creative sound or audiovisual item is assigned to separate whole-result user acceptance.', 'read-current-review-profile',
   'Leave the user-assigned item not-evaluated in the AI judgment. Keep actual failed observations and technical measurements. Present the current exact review copy using existing media display, ask whether to complete or revise, then use the separate protected approval_submit only after an explicit user completion request. The web review link is optional. General tool permission is not artwork acceptance.');
 group(['director_film_protected_approval_required'],
   'This Film completion submission requires its exact active protected execution receipt.', 'use-protected-artwork-approval',
   'Present the current version and obtain the explicit completion request, then invoke approval_submit through its advertised owner_request path. Actor metadata, copied receipt headers, confirm:true and ordinary read/action calls cannot replace the protected execution. Client confirmation policy is not independent server verification of chat text, clicks or playback. Recover the original operation and current Film after an uncertain reply.');
+group(['director_film_feedback_withdrawal_stale'],
+  'The revision-request withdrawal does not identify the current exact review copy.', 'read-current-review-copy',
+  'Read film_get and show the current delivery/render/source version before submitting this exact withdrawal. Keep the original feedback and previous decisions. A withdrawal does not repair a defect or approve the artwork.');
+group(['director_film_protected_withdrawal_required'],
+  'This revision-request withdrawal requires its exact active protected execution receipt.', 'use-protected-feedback-withdrawal',
+  'Use feedback_withdraw through its advertised owner_request path only after the user explicitly cancels that particular revision request for the presented version. Ordinary read/action calls, general completion intent or model flags cannot replace this separate protected action.');
+group(['director_film_feedback_withdrawal_invalid'],
+  'Only an existing open user revision request can be explicitly withdrawn.', 'read-current-actions',
+  'Read the current nextActions and original feedback. Do not withdraw automatic checks, completed repairs or nonexistent tasks, and do not interpret ordinary final acceptance as cancellation of all feedback.');
+group(['director_film_feedback_already_withdrawn'],
+  'This exact version already retains the revision-request withdrawal.', 'recover-original-request',
+  'Recover the original request and decision and read film_get. Do not declare a new withdrawal under a fresh ID; the prior feedback and withdrawal remain history.');
+group(['director_requirement_verification_unavailable'],
+  'A retained requirement has no supported or compatible verification method before execution.', 'connect-requirement-verification-before-execution',
+  'Inspect verificationIssues and retain every requirement. Connect its actual supported evidence/check owner, or explain the missing method and agree a scope adjustment before starting. User acceptance cannot replace execution, preservation or forbidden-operation checks; unsupported checks must not first appear as a final approval surprise.');
 
 group(['director_film_audio_invalid'],
   'The Film audio cue contract, saved attribution or exact source range is invalid.', 'read-film-audio-sources',
@@ -154,6 +172,14 @@ group(['director_change_history_input_invalid', 'director_external_execution_inp
 const identity = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
 const own = (value, key) => { const descriptor = value && Object.getOwnPropertyDescriptor(value, key); return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined; };
+const approvalBlockerKinds = new Set(['actual-defect', 'technical-evidence', 'ai-review', 'revision-request', 'unclassified']);
+const approvalBlockerReasons = new Set(['actual-defect', 'technical-check-missing', 'review-missing', 'review-evidence-missing',
+  'requirement-evidence-missing', 'revision-request-open', 'unknown-requirement', 'current-file-invalid', 'current-version-mismatch']);
+const approvalBlockerActions = new Set(['repair-recorded-defect', 'collect-technical-evidence', 'review-current-version',
+  'link-requirement-evidence', 'resolve-or-explicitly-withdraw-feedback', 'classify-requirement-before-execution', 'read-current-review-copy']);
+const itemIdentity = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,239}$/.test(value);
+const requirementVerificationReasons = new Set(['missing-evidence-modalities', 'missing-server-execution-check', 'unsupported-execution-check', 'execution-cannot-be-creative']);
+const requirementVerificationActions = new Set(['connect_supported_evidence_or_explain_limit_and_adjust_scope_before_execution', 'explain_missing_authoritative_meter_and_adjust_scope_before_execution']);
 export function isDirectorMcpErrorPath(path) {
   return typeof path === 'string' && path.length <= 1800 && /^\/api\/director\/mcp(?:\/[A-Za-z0-9_-]{1,200})*$/.test(path);
 }
@@ -176,11 +202,44 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     const capability = unsupportedCapabilities.get(capabilityReason);
     const definition = capability ? { ...baseDefinition, ...capability } : baseDefinition;
     const result = { code, ...definition, ...(capability ? { capabilityReason } : {}) };
-    for (const key of ['projectId', 'targetId', 'shotId', 'candidateId', 'placementId', 'evidenceId', 'operationId', 'requestId']) {
-      const item = own(value, key); if ((['evidenceId', 'operationId', 'requestId'].includes(key) ? uuid : identity)(item)) result[key] = item;
+    for (const key of ['projectId', 'targetId', 'shotId', 'candidateId', 'placementId', 'evidenceId', 'operationId', 'requestId', 'renderOperationId', 'deliveryId']) {
+      const item = own(value, key); if ((['evidenceId', 'operationId', 'requestId', 'renderOperationId', 'deliveryId'].includes(key) ? uuid : identity)(item)) result[key] = item;
     }
     for (const key of ['currentRevision', 'expectedRevision', 'currentPolicyVersion']) {
       const item = own(value, key); if (Number.isSafeInteger(item) && item >= 0) result[key] = item;
+    }
+    if (code === 'director_film_approval_blocked') {
+      const rows = own(value, 'approvalBlockers');
+      if (Array.isArray(rows)) {
+        let bytes = 0;
+        result.approvalBlockers = rows.slice(0, 160).flatMap(row => {
+          const id = own(row, 'id'), kind = own(row, 'kind'), reasonCode = own(row, 'reasonCode'), nextAction = own(row, 'nextAction');
+          if (!itemIdentity(id) || !approvalBlockerKinds.has(kind) || !approvalBlockerReasons.has(reasonCode) || !approvalBlockerActions.has(nextAction)) return [];
+          const projected = { id, kind, reasonCode, nextAction }, size = Buffer.byteLength(JSON.stringify(projected));
+          if (bytes + size > 16 * 1024) return [];
+          bytes += size; return [projected];
+        });
+        const retainedCount = own(value, 'approvalBlockerCount');
+        result.approvalBlockerCount = Number.isSafeInteger(retainedCount) && retainedCount >= rows.length && retainedCount <= 1_000_000 ? retainedCount : rows.length;
+        if (result.approvalBlockers.length !== result.approvalBlockerCount || own(value, 'detailsTruncated') === true) result.detailsTruncated = true;
+      }
+    }
+    if (code === 'director_requirement_verification_unavailable') {
+      const rows = own(value, 'verificationIssues') || own(own(value, 'details'), 'issues');
+      if (Array.isArray(rows)) {
+        result.verificationIssues = rows.slice(0, 32).flatMap(row => {
+          const requirementId = own(row, 'requirementId'), category = own(row, 'category'), checkOwner = own(row, 'checkOwner'),
+            reasonCodes = own(row, 'reasonCodes'), nextAction = own(row, 'nextAction');
+          if (!identity(requirementId) || !['creative', 'execution', 'test-operation', 'unclassified'].includes(category)
+            || !['server-execution-history', 'client-workflow', 'client-media-review-and-user-result', 'unassigned'].includes(checkOwner)
+            || !Array.isArray(reasonCodes) || !reasonCodes.length || reasonCodes.length > 4 || !reasonCodes.every(reason => requirementVerificationReasons.has(reason))
+            || !requirementVerificationActions.has(nextAction)) return [];
+          return [{ requirementId, category, checkOwner, reasonCodes: [...reasonCodes], nextAction }];
+        });
+        const count = own(value, 'verificationIssueCount');
+        result.verificationIssueCount = Number.isSafeInteger(count) && count >= rows.length && count <= 1_000_000 ? count : rows.length;
+        if (result.verificationIssues.length !== result.verificationIssueCount || own(value, 'detailsTruncated') === true) result.detailsTruncated = true;
+      }
     }
     if (code === 'director_mcp_request_mapping_invalid') {
       const details = own(value, 'requestMapping') || own(value, 'details'), mapping = {};

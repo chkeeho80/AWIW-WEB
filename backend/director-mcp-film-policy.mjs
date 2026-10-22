@@ -1,7 +1,7 @@
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
-import { directorRequestTrace } from './director-mcp-requirements.mjs';
+import { directorRequestTrace, directorRequirementVerification } from './director-mcp-requirements.mjs';
 
-export const DIRECTOR_FILM_REVIEW_PROFILE = 'external-film-review-v3';
+export const DIRECTOR_FILM_REVIEW_PROFILE = 'external-film-review-v4';
 const copy = value => structuredClone(value);
 export const directorFilmEdit = project => copy(project.authoring?.film || { schemaVersion: 1, editVersion: 0, placements: [], currentRenderOperationId: null, currentDeliveryId: null, nextActions: [] });
 export const directorFilmCriteria = project => ({ story: project.story, plan: project.plan, requirements: project.authoring.requirements || [], requestTraceFingerprint: directorRequestTrace(project).fingerprint });
@@ -17,7 +17,10 @@ export const directorFilmSoundRequired = shots => shots.some(shot => (shot.dialo
   || Object.values(shot.sound || {}).some(value => typeof value === 'string' && value.trim()));
 
 export function directorFilmReviewProfile({ project, target, shot, range, measurement, executionHistory }) {
-  const row = (id, modality) => ({ id, required: true, blocker: true, modality, range: copy(range) });
+  const creative = new Set(['intended-action', 'identity-and-cast', 'edit-continuity', 'story-and-edit', 'ending',
+    'audio-intent', 'dialogue-and-acting', 'audiovisual-synchrony', 'audio-continuity', 'audio-overall']);
+  const row = (id, modality) => ({ id, required: true, blocker: true, modality, range: copy(range),
+    checkKind: creative.has(id) ? 'creative' : 'technical', userAcceptanceEligible: creative.has(id) });
   const shots = shot ? [shot] : (project.plan?.shots || []).filter(value => directorFilmEdit(project).placements.some(item => item.shotId === value.id));
   let items;
   if (['candidate', 'placement'].includes(target.kind)) {
@@ -36,9 +39,12 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
     items.push({ ...row('request-interpretation', 'request-mapping'), serverCheck: { result: trace.complete
       && (project.authoring.planRequestTrace?.fingerprint === trace.fingerprint || !trace.sources.some(item => item.text.trim()) && !(project.authoring.requirements || []).length) ? 'pass' : 'unknown' } });
     for (const requirement of project.authoring.requirements || []) if (requirement.kind === 'required') {
-      const modalities = requirement.evidence?.modalities || [];
+      const modalities = requirement.evidence?.modalities || [], verification = directorRequirementVerification(requirement);
       items.push({ ...row('requirement:' + requirement.id, modalities.length === 1 ? modalities[0] : modalities.length ? 'multiple' : 'unclassified'),
         modalities: copy(modalities), requirementId: requirement.id, requirementText: requirement.text,
+        checkKind: verification.userAcceptanceEligible ? 'creative' : 'technical',
+        userAcceptanceEligible: verification.userAcceptanceEligible && verification.registrationSupported,
+        verification: copy(verification),
         ...(modalities.includes('execution-history') ? { serverCheck: executionHistory?.requirements?.find(item => item.requirementId === requirement.id) || { result: 'unknown' } } : {}) });
     }
   }
@@ -55,10 +61,12 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
       result: measurement.hasAudio === true ? 'pass' : measurement.hasAudio === false ? 'fail' : 'unknown',
       reason: 'A planned sounding result needs an actual audio stream. Stream presence proves neither audible content nor creative quality.' } });
   }
-  // Creative sound/AV and unclassified intent belong to the user's exact-result
-  // acceptance. Preserve independent visual/history obligations on mixed items.
+  // The server assigns creative scope. Unknown/unclassified obligations never
+  // become user-acceptable merely because an AI cannot evaluate them.
   items = items.flatMap(item => {
     const modalities = item.modalities || [item.modality];
+    if (!item.userAcceptanceEligible && modalities.some(modality => !['pixels', 'temporal', 'execution-history', 'request-mapping'].includes(modality)))
+      return [{ ...item, reviewer: 'automatic' }];
     const automatic = modalities.filter(modality => ['pixels', 'temporal', 'execution-history', 'request-mapping'].includes(modality));
     const user = modalities.filter(modality => !automatic.includes(modality));
     if (!user.length && modalities.length) return [{ ...item, reviewer: 'automatic' }];
@@ -66,6 +74,7 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
     return automatic.length ? [{ ...item, id: item.id + ':automatic', modality: automatic.length === 1 ? automatic[0] : 'multiple', modalities: automatic, reviewer: 'automatic' }, userItem] : [userItem];
   });
   return { id: DIRECTOR_FILM_REVIEW_PROFILE, items, acceptancePolicy: 'user-accepts-exact-result-v1',
+    preparationRule: 'AI must finish current visual/technical reviews and feedback bookkeeping first. Only server-scoped creative uncertainty can be disclosed for exact-version user acceptance; actual failures and missing technical evidence remain blocked.',
     perceptionClaim: 'Client-declared consumption and judgment; the server validates references, issued parts, coverage and known client capability, not actual perception. User acceptance is separate and never certifies native listening.' };
 }
 
@@ -90,6 +99,17 @@ export function directorFilmReviewCurrent(review, basisFingerprint) {
     && review.profile?.items?.every(profile => {
       const item = review.items.find(value => value.id === profile.id);
       return profile.reviewer === 'user' ? item?.result === 'not-evaluated' : item?.result === 'pass';
+    });
+}
+
+/** Prepared for a separate user decision; this is not an AI all-pass judgment. */
+export function directorFilmReviewPrepared(review, basisFingerprint) {
+  return review?.profileVersion === DIRECTOR_FILM_REVIEW_PROFILE && review.basisFingerprint === basisFingerprint
+    && review.profile?.items?.every(profile => {
+      const item = review.items.find(value => value.id === profile.id);
+      if (!item || item.result === 'fail') return false;
+      if (profile.reviewer === 'user') return ['not-evaluated', 'uncertain'].includes(item.result) && item.delegationReady === true;
+      return item.result === 'pass' || item.result === 'uncertain' && profile.userAcceptanceEligible === true && item.delegationReady === true;
     });
 }
 

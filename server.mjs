@@ -454,10 +454,11 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           let directorContext;
           if(service===director){
             const actor=readMcpRequestActor(request.headers);directorContext={actor};
-            const finalClientApproval=/^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/client-approval$/.exec(pathname);
+            const finalClientApproval=/^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(client-approval|client-feedback-withdrawal)$/.exec(pathname);
             if(method==='POST'&&finalClientApproval){
               const locator=readMcpOperationLocator(request.headers);
-              if(!locator||locator.toolName!=='awiw_app_director_approval_submit')throw failure(403,'Use the protected Film completion approval tool.');
+              const protectedTool=finalClientApproval[2]==='client-approval'?'awiw_app_director_approval_submit':'awiw_app_director_feedback_withdraw';
+              if(!locator||locator.toolName!==protectedTool)throw failure(403,'Use the exact protected Film approval or withdrawal tool.');
               directorContext.operationExecution=mcpOperations.verifyExecution({...locator,actor,input:{...body,projectId:finalClientApproval[1]}});
             }
           }

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { appOperationEffect } from '../mcp/app-operation-policy.mjs';
 import { sanitizeMcpActor, mcpActorLabel } from '../mcp/actor.mjs';
 import { createMcpOperationReceiptStore } from './mcp-operation-receipt-store.mjs';
+import { directorMcpPublicError } from './director-mcp-errors.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -150,9 +151,14 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
     }).then(result => ({ status: 'completed', result: bounded(result), message: record.confirmationSource === 'client'
         ? 'The client-requested operation returned. Inspect domain job status for background work.'
         : 'The approved request returned. Inspect domain job status for background work.' })).catch(error => {
-      const status = error?.statusCode || 500;
+      const status = Number.isInteger(error?.statusCode) && error.statusCode >= 400 && error.statusCode <= 599 ? error.statusCode : 500;
       const outcome = [499, 500, 502, 503, 504].includes(status) ? 'uncertain' : 'failed';
-      return { status: outcome, error: { statusCode: status }, message: outcome === 'uncertain'
+      // Keep only the local owner's bounded, allowlisted Director diagnosis.
+      // HTTP transport intentionally drops raw response bodies; unknown errors
+      // remain status-only, including similarly named errors of other tools.
+      const director = record.toolName.startsWith('awiw_app_director_')
+        ? directorMcpPublicError(error?.director || error, { path: '/api/director/mcp', status }) : undefined;
+      return { status: outcome, error: { statusCode: status, ...director }, message: outcome === 'uncertain'
         ? 'Execution may have been accepted. Inspect the original domain state; this operation is never automatically repeated.'
         : 'The original owner rejected the request. Refresh its state before preparing another request.' };
     }).then(async outcome => {

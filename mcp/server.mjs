@@ -7,7 +7,7 @@ import { mcpScopeOptions } from './scopes.mjs';
 import { validateMcpProfile, selectMcpProfileTools, mcpProfileInstructions } from './profiles.mjs';
 import { appOperationEffect } from './app-operation-policy.mjs';
 import { installToolListPagination } from './tool-list-pagination.mjs';
-import { createAppToolGateway, APP_GATEWAY_NAMES } from './app-tool-gateway.mjs';
+import { createAppToolGateway, APP_GATEWAY_NAMES, gatewayArgumentValidationHint } from './app-tool-gateway.mjs';
 import { registerMediaTools } from './media-tools.mjs';
 import { mediaResultEnvelope } from './media-results.mjs';
 import { directorEvidenceResult } from './director-media-results.mjs';
@@ -249,9 +249,10 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
           const mode = status === 403 && ['read', 'action', 'owner_request'].includes(error?.gatewayMode) ? error.gatewayMode : null;
           const gatewayName = mode ? ({ read: APP_GATEWAY_NAMES.read, action: APP_GATEWAY_NAMES.action, owner_request: APP_GATEWAY_NAMES.ownerRequest })[mode] : undefined;
           const validation = status === 400 ? directorValidationHint(error?.validation?.code) : undefined;
+          const argumentShape = status === 400 ? gatewayArgumentValidationHint(error) : undefined;
           const directorError = typeof input?.toolName === 'string' && input.toolName.startsWith('awiw_app_director_')
             ? directorMcpPublicError(error?.director || error, { path: '/api/director/mcp', status }) : undefined;
-          const result = { error: directorError ? { ...directorError, status } : { code: `AWIW_${status}`, status,
+          const result = { error: directorError ? { ...directorError, status } : argumentShape ? { ...argumentShape, status } : { code: `AWIW_${status}`, status,
             message: gatewayName ? `This tool must use ${gatewayName}. Read awiw_app_describe for its exact invocation and schema; the original permission and owner-confirmation policy is unchanged. No underlying tool was executed by this rejected invocation.` : messages[status] ?? 'The AWIW request could not be completed.',
             ...(gatewayName ? { gatewayName } : {}), ...(validation ? { validation } : {}) } };
           return { isError: true, content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };

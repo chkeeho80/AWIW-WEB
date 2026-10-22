@@ -7,7 +7,7 @@ const uuid = z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-
 export const directorMcpFilmRepairsSchema = z.array(z.strictObject({ judgmentId: uuid,
   appliedGuidance: directorMcpAppliedGuidanceSchema, decisions: z.array(directorMcpRepairDecisionSchema).min(1).max(80),
 })).min(1).max(64).refine(value => new Set(value.map(item => item.judgmentId)).size === value.length);
-const copy = value => structuredClone(value), negative = review => review.items.filter(item => ['fail', 'uncertain'].includes(item.result));
+const copy = value => structuredClone(value), negative = review => review.items.filter(item => item.result === 'fail' || item.result === 'uncertain' && item.delegationReady !== true);
 const fail = (message, extra = {}) => Object.assign(Error(message), { statusCode: 409, code: 'director_film_repair_plan_required', ...extra });
 const same = (a, b) => digest(a) === digest(b);
 const repairKinds = new Set(['film-edit', 'film-render', 'film-review', 'generate-shot']);
@@ -33,12 +33,12 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
   }
   function impact(value, resolved, items) {
     const edit = directorFilmEdit(value), target = resolved.target, scope = context(value, resolved);
-    if (!scope.currentTargetAtObservation || !items.some(item => ['fail', 'uncertain'].includes(item.result))) return undefined;
+    if (!scope.currentTargetAtObservation || !negative({ items }).length) return undefined;
     const placementIds = target.kind === 'placement' ? [target.placementId] : target.kind === 'boundary'
       ? [target.leftPlacementId, target.rightPlacementId] : edit.placements.map(item => item.id);
     return { affectsCurrentCompletion: true, ...scope,
       placementIds, shotIds: edit.placements.filter(item => placementIds.includes(item.id)).map(item => item.shotId),
-      defectIds: items.filter(item => ['fail', 'uncertain'].includes(item.result)).map(item => item.id) };
+      defectIds: negative({ items }).map(item => item.id) };
   }
   function journalPlans(id, judgmentId) {
     return db.prepare('SELECT request_id,kind,applied_revision,input_json,operation_id FROM director_authoring_requests WHERE project_id=? ORDER BY applied_revision DESC').all(id)

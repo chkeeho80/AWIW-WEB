@@ -60,18 +60,28 @@ export function createExternalDirectorReview({tr, escape, request, reload, onBus
   const resultLabel = value => ['pass','fail','uncertain','not-evaluated','pending'].includes(value) ? tr('externalReviewResult_' + value) : value;
   const knownLabels = {'visual-integrity':'Picture integrity / 화면 이상','intended-action':'Intended action / 장면 동작','identity-and-cast':'Character continuity / 인물 일관성','edit-continuity':'Cut continuity / 장면 연결','story-and-edit':'Story and editing / 이야기와 편집',ending:'Ending / 끝맺음','request-interpretation':'Request coverage / 요청 반영','audio-intent':'Sound and intent / 소리와 의도','dialogue-and-acting':'Dialogue and performance / 대사와 연기','audiovisual-synchrony':'Picture/sound synchronization / 화면과 소리 동기','audio-continuity':'Sound continuity / 소리 연결','audio-overall':'Music, sound and ending / 음악·소리·끝맺음','required-audio-stream':'Required audio track present / 필요한 오디오 트랙 존재'};
   const rowLabel = row => { const key = typeof row.id === 'string' ? row.id.split(':').at(-1) : ''; return knownLabels[key] === row.label ? tr('externalReviewItem_' + key) : row.label || row.id || ''; };
-  const rows = values => (Array.isArray(values) ? values : []).slice(0,48).map(row => `<li><strong>${escape(rowLabel(row))}</strong>${row.result ? ` · ${escape(resultLabel(row.result))}` : ''}${row.message ? `<p>${escape(row.message)}</p>` : ''}</li>`).join('');
+  const rows = values => (Array.isArray(values) ? values : []).slice(0,160).map(row => `<li><strong>${escape(rowLabel(row))}</strong>${row.result ? ` · ${escape(resultLabel(row.result))}` : ''}${row.message ? `<p>${escape(row.message)}</p>` : ''}${row.observed && row.observed !== row.message ? `<p>${escape(row.observed)}</p>` : ''}</li>`).join('');
+  const currentSummary = film => film?.reviewSummary || film?.delivery?.reviewSummary || {};
+  function disclosure(film) {
+    const summary = currentSummary(film), values = Array.isArray(summary.user) ? summary.user : [];
+    const count = Number.isSafeInteger(summary.userCount) && summary.userCount >= 0 ? summary.userCount : values.length;
+    const required = values.length > 0 || count > 0;
+    const digest = typeof summary.disclosureDigest === 'string' && /^[a-f0-9]{64}$/.test(summary.disclosureDigest) ? summary.disclosureDigest : null;
+    return {required,digest,ready:!required || Boolean(digest && count === values.length && values.length <= 160)};
+  }
   function paint() {
     if (!root || !project) return;
-    const film = project.externalFilm, delivery = film?.delivery, summary = delivery?.reviewSummary || film?.reviewSummary || {};
+    const film = project.externalFilm, delivery = film?.delivery, summary = currentSummary(film), disclosed = disclosure(film);
     const reviewStage = film?.reviewStage || 'not-ready', completed = reviewStage === 'completed' && film?.completed === true;
-    const allowed = !staleLink && delivery?.id && delivery.renderOperationId && delivery.sourceRevision && (film?.approvalAvailable === true || delivery.approvalAvailable === true);
+    const allowed = !staleLink && disclosed.ready && delivery?.id && delivery.renderOperationId && delivery.sourceRevision && (film?.approvalAvailable === true || delivery.approvalAvailable === true);
     root.hidden = !delivery;
     if (!delivery) return;
     root.querySelector('[data-cd-review-title]').textContent = tr('externalReviewTitle', {version:delivery.versionLabel || delivery.id});
     root.querySelector('[data-cd-review-stage]').textContent = tr('externalReviewStage_' + reviewStage);
     const section = (title, values) => values?.length ? `<section><strong>${escape(tr(title))}</strong><ul>${rows(values)}</ul></section>` : '';
-    setMarkup(root.querySelector('[data-cd-review-summary]'), section('externalAutomaticReview',summary.automatic) + section('externalUserReview',summary.user) + section('externalReviewProblems',summary.problems));
+    setMarkup(root.querySelector('[data-cd-review-summary]'), section('externalAutomaticReview',summary.automatic) + section('externalUserReview',summary.user)
+      + (disclosed.required ? `<p class="cd-muted" data-cd-review-disclosure>${escape(tr('externalReviewDisclosureHelp',{version:delivery.versionLabel || delivery.id}))}</p>` : '')
+      + section('externalReviewProblems',summary.problems));
     const playerHost = root.querySelector('[data-cd-review-player]'), url = externalDirectorPreviewUrl(delivery);
     const playerKey = `${deliveryKey}:${url}:${staleLink}`;
     if (playerHost.dataset.playerKey !== playerKey) {
@@ -93,11 +103,12 @@ export function createExternalDirectorReview({tr, escape, request, reload, onBus
   }
   async function submit(action) {
     if (!root || pending || staleLink) return;
-    const film = project.externalFilm, delivery = film?.delivery;
-    if (!delivery?.id || action === 'approve' && (film.reviewStage === 'completed' || !(film.approvalAvailable === true || delivery.approvalAvailable === true)) || action === 'feedback' && !draft().text.trim()) return;
+    const film = project.externalFilm, delivery = film?.delivery, disclosed = disclosure(film);
+    if (!delivery?.id || action === 'approve' && (!disclosed.ready || film.reviewStage === 'completed' || !(film.approvalAvailable === true || delivery.approvalAvailable === true)) || action === 'feedback' && !draft().text.trim()) return;
     const own = ++serial, key = deliveryKey, projectId = project.id, submitted = {...draft()};
     const body = {requestId:requestId(),expectedRevision:project.revision,deliveryId:delivery.id,
-      ...(action === 'approve' ? {renderOperationId:delivery.renderOperationId,sourceRevision:delivery.sourceRevision} : {text:submitted.text,...(submitted.time === null ? {} : {time:submitted.time})})};
+      ...(action === 'approve' ? {renderOperationId:delivery.renderOperationId,sourceRevision:delivery.sourceRevision,
+        ...(disclosed.required ? {disclosureDigest:disclosed.digest} : {})} : {text:submitted.text,...(submitted.time === null ? {} : {time:submitted.time})})};
     pending = true; failed = false; message = tr('externalReviewSaving'); onBusy(true); paint();
     try {
       await request(`/api/director/mcp/projects/${encodeURIComponent(projectId)}/${action === 'approve' ? 'approval' : 'feedback'}`,body);

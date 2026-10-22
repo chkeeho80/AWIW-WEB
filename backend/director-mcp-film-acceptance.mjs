@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sanitizeMcpActor } from '../mcp/actor.mjs';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
-import { DIRECTOR_FILM_REVIEW_PROFILE, directorFilmEdit, directorFilmRenderFingerprint, directorFilmReviewProfile, directorFilmReviewCurrent } from './director-mcp-film-policy.mjs';
+import { DIRECTOR_FILM_REVIEW_PROFILE, directorFilmEdit, directorFilmRenderFingerprint, directorFilmReviewProfile, directorFilmReviewPrepared } from './director-mcp-film-policy.mjs';
 import { validateDirectorFilmAudio } from './director-mcp-film-audio.mjs';
 import { isMcpOperationExecution } from './mcp-operations.mjs';
 
@@ -33,25 +33,42 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
     for (const target of targets(value, op)) {
       const resolved = await resolveTarget(value, target), fingerprint = basis(value, resolved), profile = directorFilmReviewProfile({ project: value, ...resolved });
       const found = reviews.find(item => item.basisFingerprint === fingerprint && digest(item.target) === digest(target));
-      const valid = directorFilmReviewCurrent(found, fingerprint) && found.items.length === profile.items.length
+      const valid = directorFilmReviewPrepared(found, fingerprint) && found.items.length === profile.items.length
         && profile.items.every(item => found.items.some(row => row.id === item.id));
       if (valid) reviewIds.push(found.id);
       if (target.kind === 'render') { output = resolved; wholeReview = found; }
       for (const item of profile.items) {
         const observed = found?.items.find(row => row.id === item.id), result = item.serverCheck?.result === 'fail' ? 'fail'
           : found?.profileVersion === profile.id ? observed?.result || 'not-evaluated' : 'not-evaluated';
-        const row = { id: digest(target).slice(0, 12) + ':' + item.id, label: label(item), result, target: copy(target) };
-        if (item.reviewer === 'user') user.push(row);
-        else automatic.push(row);
-        if (['fail', 'uncertain'].includes(result) || item.reviewer !== 'user' && result !== 'pass')
-          problems.push({ ...row, message: item.serverCheck?.result === 'fail' ? item.serverCheck.reason || 'A server check failed / 서버 확인에서 문제를 찾았어요.'
-            : observed?.observed || 'This automatic check has not passed yet / 자동 확인이 아직 끝나지 않았어요.' });
+        const row = { id: digest(target).slice(0, 12) + ':' + item.id, label: label(item), result, target: copy(target),
+          checkKind: item.checkKind || 'technical', ...(found ? { judgmentId: found.id } : {}) };
+        const delegated = result !== 'fail' && item.serverCheck?.result !== 'fail' && item.userAcceptanceEligible === true
+          && observed?.delegationReady === true && (item.reviewer === 'user' && ['not-evaluated', 'uncertain'].includes(result) || result === 'uncertain');
+        if (delegated) user.push({ ...row, observed: observed.observed, message: 'Judge this disclosed creative item against this exact whole result / 현재 결과를 보고 이 창작 항목을 판단해주세요.',
+          acceptanceScope: 'exact-result-creative-uncertainty-not-ai-pass', nativeAudioVerified: false });
+        else if (item.reviewer !== 'user') automatic.push(row);
+        if (!delegated && result !== 'pass') {
+          const kind = result === 'fail' ? 'actual-defect' : !found || result === 'not-evaluated' && item.reviewer !== 'user' ? 'ai-review' : 'technical-evidence';
+          const reasonCode = kind === 'actual-defect' ? 'actual-defect' : kind === 'ai-review' ? 'review-missing'
+            : item.modality === 'unclassified' ? 'unknown-requirement' : item.requirementId ? 'requirement-evidence-missing' : 'review-evidence-missing';
+          const nextAction = kind === 'actual-defect' ? 'repair-recorded-defect' : kind === 'ai-review' ? 'review-current-version'
+            : reasonCode === 'unknown-requirement' ? 'classify-requirement-before-execution' : item.requirementId ? 'link-requirement-evidence' : 'collect-technical-evidence';
+          problems.push({ ...row, kind, reasonCode, nextAction, message: item.serverCheck?.result === 'fail' ? item.serverCheck.reason || 'A server check failed / 서버 확인에서 문제를 찾았어요.'
+            : observed?.observed || 'This required check has not finished / 필요한 확인이 아직 끝나지 않았어요.' });
+        }
       }
     }
     const repairState = repairs.status(value, wholeReview);
-    for (const judgmentId of repairState.unresolvedObservationIds) problems.push({ id: judgmentId, label: 'Unresolved observed issue / 해결되지 않은 문제', result: 'fail', message: 'Preserved failure or uncertainty needs repair and reassessment / 기록된 문제를 수정하고 다시 확인해야 해요.' });
+    for (const judgmentId of repairState.unresolvedObservationIds) {
+      const actualFailure = reviews.find(item => item.id === judgmentId)?.items.some(item => item.result === 'fail');
+      problems.push({ id: judgmentId, label: actualFailure ? 'Unresolved observed defect / 해결되지 않은 결함' : 'Unresolved technical observation / 확인이 필요한 기술 근거',
+        result: actualFailure ? 'fail' : 'uncertain', kind: actualFailure ? 'actual-defect' : 'technical-evidence',
+        reasonCode: actualFailure ? 'actual-defect' : 'requirement-evidence-missing', nextAction: actualFailure ? 'repair-recorded-defect' : 'link-requirement-evidence',
+        message: 'Preserved failure or technical uncertainty needs repair and reassessment / 기록된 결함 또는 기술 근거 부족을 확인해야 해요.' });
+    }
     try { await actions.assertResolved(value); }
-    catch (error) { problems.push({ id: error.code || 'feedback', label: 'Revision request / 수정 요청', result: 'not-evaluated', message: 'A retained revision request still needs a current resolution / 이전 수정 요청을 처리하고 다시 확인해야 해요.' }); }
+    catch (error) { problems.push({ id: error.code || 'feedback', label: 'Revision request / 수정 요청', result: 'not-evaluated', kind: 'revision-request',
+      reasonCode: 'revision-request-open', nextAction: 'resolve-or-explicitly-withdraw-feedback', message: 'Resolve this feedback after the current review, or withdraw only after its explicit cancellation / 검수 후 수정 요청을 처리하거나 명시적으로 취소한 요청만 철회해주세요.' }); }
     const latest = project(value.id);
     if (latest.revision !== value.revision) throw fail('The work changed during inspection. Read the new result before approving.', 'director_revision_conflict');
     // A second media read protects the gap after per-target inspection.
@@ -61,9 +78,14 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
       throw fail('The exact saved result changed during inspection.', 'director_film_source_changed');
     if (directorFilmEdit(value).audioMix) await validateDirectorFilmAudio({ project: value, audioMix: directorFilmEdit(value).audioMix,
       duration: actual.measurement.duration, probeAudio: media.probeAudio?.bind(media) });
+    if (user.length > 160) problems.push({ id: 'disclosure-overflow', kind: 'ai-review', reasonCode: 'review-missing', nextAction: 'review-current-version',
+      label: 'Disclosure page limit / 검토 항목 범위', result: 'not-evaluated', message: 'The complete user decision list must be available before acceptance.' });
+    const disclosureDigest = digest({ policy: 'server-scoped-creative-disclosure-v1', projectId: value.id, renderOperationId: op.id,
+      sourceRevision: actual.sourceRevision, renderPlanFingerprint: op.snapshot.renderPlanFingerprint, profileVersion: DIRECTOR_FILM_REVIEW_PROFILE, user });
     return { output: actual, reviewIds, wholeReview, repairState, ready: problems.length === 0,
       reviewSummary: { automatic: automatic.slice(0, 160), user: user.slice(0, 160), problems: problems.slice(0, 160),
         automaticCount: automatic.length, userCount: user.length, problemCount: problems.length,
+        disclosureDigest, userTruncated: user.length > 160,
         scope: 'automatic-observations-and-separate-whole-result-user-decision', playbackVerified: false } };
   }
   function approvalFor(value, delivery) {
@@ -115,7 +137,14 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
     if (assessed.output.assetId !== delivery.assetId || assessed.output.sourceRevision !== delivery.sourceRevision
       || digest(assessed.output.source || { kind: 'asset', assetId: assessed.output.assetId }) !== digest(delivery.source)) throw fail('The saved result changed after presentation.', 'director_film_approval_stale');
     const pending = !clientSubmission && (requestOnly || Boolean(actor));
-    if (!pending && !assessed.ready) throw fail('Resolve automatic checks and recorded issues before final approval. The review copy remains playable.', 'director_film_approval_blocked', { reviewSummary: assessed.reviewSummary });
+    if (!pending && !assessed.ready) throw fail('Resolve automatic checks and recorded issues before final approval. The review copy remains playable.', 'director_film_approval_blocked', {
+      projectId: id, deliveryId: delivery.id, renderOperationId: op.id, sourceRevision: delivery.sourceRevision, profileVersion: DIRECTOR_FILM_REVIEW_PROFILE,
+      approvalBlockerCount: assessed.reviewSummary.problemCount,
+      approvalBlockers: assessed.reviewSummary.problems.map(({ id, kind, reasonCode, nextAction }) => ({ id, kind, reasonCode, nextAction })) });
+    if (!pending && (assessed.reviewSummary.userCount > 0 || input.disclosureDigest !== undefined) && input.disclosureDigest !== assessed.reviewSummary.disclosureDigest)
+      throw fail('Explain the current server-scoped creative uncertainties and use its exact disclosure digest before final acceptance.', 'director_film_approval_disclosure_required', {
+        projectId: id, deliveryId: delivery.id, renderOperationId: op.id,
+        approvalBlockers: [{ id: 'current-creative-disclosure', kind: 'ai-review', reasonCode: 'review-missing', nextAction: 'read-current-review-copy' }] });
     const record = { id: randomUUID(), requestId: input.requestId, projectId: id, deliveryId: delivery.id, renderOperationId: op.id,
       sourceRevision: delivery.sourceRevision, renderPlanFingerprint: delivery.renderPlanFingerprint, profileVersion: DIRECTOR_FILM_REVIEW_PROFILE,
       status: pending ? 'pending-user-review' : 'accepted', source: pending ? 'client-approval-request' : clientSubmission ? 'client-confirmation-policy' : 'local-web-request',
@@ -123,7 +152,10 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
         intentDigest: operationExecution.intentDigest, confirmationSource: operationExecution.confirmationSource } } : {}),
       actor: sanitizeMcpActor(actor) || null, wholeResult: true, includesVideoAndSound: true, playbackVerified: false,
       humanAttestationVerifiedByServer: false, chatTextVerifiedByServer: false, nativeAudioVerified: false, reviewIds: assessed.reviewIds,
-      reviewSummary: assessed.reviewSummary, createdAt: new Date().toISOString() };
+      reviewSummary: assessed.reviewSummary, disclosureDigest: assessed.reviewSummary.disclosureDigest,
+      acceptedCreativeUncertainties: pending ? [] : copy(assessed.reviewSummary.user),
+      creativeDecisionSource: pending ? null : clientSubmission ? 'client-confirmation-policy' : 'local-web-request',
+      creativeUncertaintiesAreAiPass: false, createdAt: new Date().toISOString() };
     const resolved = pending ? null : actions.completeAutomatic(value, { requestId: input.requestId, renderOperationId: op.id, reviewIds: assessed.reviewIds, actor });
     if (resolved) value.authoring.film = { ...edit, nextActions: resolved.nextActions };
     const response = mutation(value, input, kind, original, () => { save('approvals', record); if (resolved) actions.persist(resolved.decisions); }, actor, null, assertProtectedApproval);
