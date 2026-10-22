@@ -20,7 +20,7 @@ function run(binary, args, signal, spawnProcess = spawn) {
     };
     const stop = error => { child?.kill(); finish(error); };
     const abort = () => stop(fail(499, 'Audio measurement was canceled.'));
-    const timer = setTimeout(() => stop(fail(504, 'Audio measurement exceeded its 30 second CPU time limit.')), 30000);
+    const timer = setTimeout(() => stop(fail(504, 'Audio measurement exceeded its 30 second elapsed time limit.')), 30000);
     try { child = spawnProcess(binary, args, { windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] }); }
     catch { finish(fail(503, 'The existing FFmpeg measurement executable could not start.')); return; }
     signal?.addEventListener('abort', abort, { once: true });
