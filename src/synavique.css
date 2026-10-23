@@ -29,8 +29,10 @@
 .synavique-connection { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .synavique-health { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
 .synavique-provider { display: grid; grid-template-rows: 16px minmax(28px, auto); gap: 4px; width: 184px; min-width: 156px; padding: 6px 9px; border: 1px solid var(--line, #dce2dc); border-radius: 6px; background: var(--surface, #fff); }
-.synavique-provider-top { display: flex; gap: 7px; align-items: center; }
-.synavique-provider-top strong { margin-right: auto; }
+.synavique-provider-top { display: flex; gap: 7px; align-items: center; min-width: 0; }
+.synavique-provider-top strong { flex-shrink: 0; }
+.synavique-provider-checking { flex: 1; min-width: 0; color: var(--muted, #718278); font-size: 9px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; visibility: hidden; }
+.synavique-provider-checking.is-checking { visibility: visible; }
 .synavique-login-state { color: var(--muted, #718278); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .synavique-status-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--subtle, #9da8a1); }
 .synavique-provider.is-authenticated .synavique-status-dot { background: var(--success, #39805b); }
@@ -44,7 +46,7 @@
 .synavique-quota-remaining { grid-column: 3; grid-row: 1; color: var(--syn-quota); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .synavique-quota-meter { grid-column: 2; grid-row: 1; height: 4px; background: var(--line, #dce2dc); border-radius: 3px; overflow: hidden; }
 .synavique-quota-meter > span { display: block; height: 100%; background: var(--syn-quota); border-radius: inherit; }
-.synavique-quota-unavailable, .synavique-quota-checking { color: var(--muted, #718278); font-size: 9px; line-height: 1.5; }
+.synavique-quota-unavailable { color: var(--muted, #718278); font-size: 9px; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .synavique-provider-copy { display: grid; gap: 2px; min-width: 0; }
 .synavique-provider strong { font-size: 11px; font-weight: 600; }
 .synavique-provider-copy > span { font-size: 10px; color: var(--muted, #718278); }

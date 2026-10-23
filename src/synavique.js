@@ -432,7 +432,6 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const note = node('p', 'synavique-quota-unavailable', usageLoading ? tr('Checking usage…', '사용량 확인 중…') : tr('Usage unavailable', '사용량 확인 불가'));
       note.title = usageError || string(current?.message); details.append(note);
     }
-    if (shown && usageLoading) details.append(node('small', 'synavique-quota-checking', tr('Checking…', '확인 중…')));
     return details;
   }
   function renderHealth() {
@@ -446,7 +445,11 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       card.classList.toggle('is-signed-out', ['signed-out', 'subscription-required'].includes(authState(item)));
       const indicator = node('span', 'synavique-status-dot'); indicator.setAttribute('aria-hidden', 'true');
       const top = node('div', 'synavique-provider-top'), login = node('span', 'synavique-login-state', statusText(item));
-      top.append(node('strong', '', providerName(id)), indicator, login); card.append(top, usageRows(id));
+      const checking = node('span', 'synavique-provider-checking', tr('Checking…', '확인 중…'));
+      checking.classList.toggle('is-checking', usageLoading);
+      checking.setAttribute('aria-hidden', String(!usageLoading));
+      checking.title = tr('Checking usage…', '사용량 확인 중…');
+      top.append(node('strong', '', providerName(id)), checking, indicator, login); card.append(top, usageRows(id));
       card.title = [string(item?.commandPath), string(item?.version) ? `${tr('CLI version', 'CLI 버전')}: ${item.version}` : '', string(item?.authMode) ? `${tr('Authentication', '인증')}: ${item.authMode}` : '', string(item?.message)].filter(Boolean).join('\n');
       refs.health.append(card);
     }
