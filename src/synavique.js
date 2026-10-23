@@ -286,7 +286,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (!refs.quickPanel) return;
     for (const id of PROVIDERS) {
       const button = refs.quickButtons[id], summary = quickSummary(id);
-      button.textContent = summary; button.title = summary;
+      button.textContent = summary.slice(providerName(id).length + 3);
+      button.title = summary;
+      button.setAttribute('aria-label', `${tr('Change model and reasoning', '모델·추론 변경')}: ${summary}`);
       button.setAttribute('aria-expanded', String(quickProvider === id));
       button.disabled = busy() || defaultSaving;
     }
@@ -411,7 +413,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const reset = typeof window.resetsAt === 'number' && window.resetsAt < 1e12 ? window.resetsAt * 1000 : window.resetsAt;
       const resetText = window.resetsAt == null ? '' : formatDate(reset);
       meter.setAttribute('aria-valuetext', `${number}% ${tr('remaining', '남음')}${resetText ? ` · ${tr('resets', '초기화')} ${resetText}` : ''}`);
-      if (resetText) row.title = `${tr('Resets', '초기화')}: ${resetText}`;
+      row.title = `${label}${resetText ? ` · ${tr('Resets', '초기화')}: ${resetText}` : ''}`;
       const fill = node('span'); fill.style.width = `${remaining}%`; meter.append(fill); row.append(caption, meter); details.append(row);
     }
     if (!shown) {
@@ -525,10 +527,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   function renderComposer() {
     if (!refs.send) return;
-    for (const button of refs.targets.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.target === target));
+    for (const button of refs.targets.querySelectorAll('[data-target]')) button.setAttribute('aria-pressed', String(button.dataset.target === target));
     refs.review.checked = review;
     refs.review.disabled = busy();
-    for (const button of refs.targets.querySelectorAll('button')) button.disabled = busy();
+    for (const button of refs.targets.querySelectorAll('[data-target]')) button.disabled = busy();
     refs.send.disabled = busy() || quickDirty || loadingRoom || Boolean(selectedId && !room) || !currentDraft().trim() || !isReady();
     refs.send.textContent = sending ? tr('Sending…', '보내는 중…') : tr('Send', '보내기');
     refs.stop.hidden = !running; refs.stop.disabled = stopping;
@@ -923,6 +925,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const connection = node('div', 'synavique-connection'); refs.health = node('div', 'synavique-health');
     refs.refreshHealth = actionButton('refresh-health', tr('Refresh status', '상태 새로고침'), 'synavique-health-refresh');
     refs.defaultsButton = actionButton('defaults', tr('Default AI settings', '기본 AI 설정'), 'synavique-defaults-toggle');
+    connection.title = tr('Uses your installed, signed-in CLI. Provider accounts stay in the CLI.', '설치하고 로그인한 CLI를 사용합니다. AI 서비스 계정은 각 CLI에서 관리합니다.');
     connection.append(refs.health, refs.refreshHealth, refs.defaultsButton); header.append(brand, connection);
     refs.healthMessage = node('p', 'synavique-connection-note'); refs.healthMessage.setAttribute('role', 'status');
     root.append(header, refs.healthMessage);
@@ -953,13 +956,17 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.latest = actionButton('latest', `↓ ${tr('Latest messages', '최신 메시지')}`, 'synavique-latest'); logWrap.append(refs.log, refs.latest); chat.append(logWrap);
     refs.composer = node('form', 'synavique-composer');
     const toolbar = node('div', 'synavique-composer-toolbar'); refs.targets = node('div', 'synavique-targets'); refs.targets.setAttribute('role', 'group'); refs.targets.setAttribute('aria-label', tr('Who should answer?', '답변할 AI'));
-    for (const id of ['codex', 'claude', 'both']) { const button = actionButton('target', id === 'both' ? tr('@Both', '@함께') : `@${providerName(id)}`, 'synavique-target'); button.dataset.target = id; refs.targets.append(button); }
+    refs.quickScope = node('span', 'synavique-quick-scope'); refs.quickScope.id = 'synavique-quick-scope'; refs.quickButtons = {};
+    for (const id of ['codex', 'claude', 'both']) {
+      const button = actionButton('target', id === 'both' ? tr('@Both', '@함께') : `@${providerName(id)}`, 'synavique-target'); button.dataset.target = id;
+      if (id === 'both') { refs.targets.append(button); continue; }
+      const seat = node('div', 'synavique-seat');
+      const quick = refs.quickButtons[id] = actionButton('quick-model', providerName(id), 'synavique-quick-summary');
+      quick.dataset.provider = id; quick.setAttribute('aria-controls', 'synavique-quick-panel'); quick.setAttribute('aria-describedby', refs.quickScope.id);
+      seat.append(button, quick); refs.targets.append(seat);
+    }
     const reviewLabel = node('label', 'synavique-review synavique-check'); refs.review = input('checkbox', 'review'); reviewLabel.append(refs.review, node('span', '', tr('One cross-review round', '교차 검토 1회')));
-    toolbar.append(refs.targets, reviewLabel); refs.composer.append(toolbar);
-    const quickBar = node('div', 'synavique-quick-bar'); refs.quickScope = node('p', 'synavique-quick-scope'); refs.quickButtons = {};
-    const quickButtons = node('div', 'synavique-quick-buttons');
-    for (const id of PROVIDERS) { const button = refs.quickButtons[id] = actionButton('quick-model', providerName(id), 'synavique-quick-summary'); button.dataset.provider = id; button.setAttribute('aria-controls', 'synavique-quick-panel'); quickButtons.append(button); }
-    quickBar.append(refs.quickScope, quickButtons); refs.composer.append(quickBar);
+    toolbar.append(refs.targets, refs.quickScope); refs.composer.append(toolbar);
     refs.quickPanel = node('section', 'synavique-quick-panel'); refs.quickPanel.id = 'synavique-quick-panel'; refs.quickPanel.hidden = true;
     refs.quickHeading = node('h3'); refs.quickHeading.tabIndex = -1; refs.quickHeading.id = 'synavique-quick-title'; refs.quickPanel.setAttribute('aria-labelledby', refs.quickHeading.id);
     refs.quickFields = node('fieldset', 'synavique-quick-fields'); refs.quickAi = {};
@@ -972,7 +979,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.composer.append(refs.prompt);
     const footer = node('div', 'synavique-composer-footer'); refs.composerHelp = node('p', 'synavique-composer-help');
     const sendButtons = node('div', 'synavique-send-buttons'); refs.stop = actionButton('stop', tr('Stop', '중지'), 'is-stop'); refs.send = actionButton('send', tr('Send', '보내기'), 'is-primary'); refs.send.type = 'submit'; sendButtons.append(refs.stop, refs.send);
-    footer.append(refs.composerHelp, sendButtons); refs.composer.append(footer); chat.append(refs.composer);
+    footer.append(refs.composerHelp, reviewLabel, sendButtons); refs.composer.append(footer); chat.append(refs.composer);
     refs.settings = buildSettings(); layout.append(sidebar, chat, refs.settings); root.append(layout);
     refs.defaultsDialog = buildDefaults(); root.append(refs.defaultsDialog); host.replaceChildren(root);
     refs.prompt.value = currentDraft(); updateLayout(); renderNotice(); renderHealth(); renderRooms(); renderMessages(); loadSettingsForm(); renderDefaults(); resizePrompt();
