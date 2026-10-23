@@ -87,7 +87,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     inspectProviderUsage: providers.inspectProviderUsage || inspectProviderUsage };
   const emitter = new EventEmitter();
   emitter.setMaxListeners(100);
-  const runs = new Map(), clients = new Set();
+  const runs = new Map(), clients = new Set(), roomClients = new Map();
   const catalogCache = new Map(), catalogPending = new Map(), pendingUpdates = new Map();
   const usageCache = new Map(), usagePending = new Map();
   let usageEpoch = 0;
@@ -310,6 +310,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     if (closed || run.controller.signal.aborted) throw synaviqueError('요청 준비가 중단되었습니다.', 409, 'CANCELLED');
     const healthResult = await health(false, room.settings.commands, room.settings.projectPath || appRoot);
     if (closed || run.controller.signal.aborted) throw synaviqueError('요청 준비가 중단되었습니다.', 409, 'CANCELLED');
+    store.getRoom(roomId);
     const missing = requested.filter(provider => !healthResult.providers.find(item => item.id === provider && item.installed && item.authenticated && item.authMode === 'subscription'));
     if (missing.length) throw synaviqueError(`${missing.join(', ')} CLI의 구독 로그인을 확인해 주세요. 시나비크는 API 키로 자동 전환하지 않습니다.`, 409, 'CLI_NOT_READY');
     const user = store.addMessage(roomId, { role: 'user', content });
@@ -416,22 +417,35 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       const unsubscribe = service.subscribe(id, push);
       const heartbeat = setInterval(() => { if (!response.destroyed) response.write(': heartbeat\n\n'); }, 15000);
       heartbeat.unref();
-      const client = () => response.end();
+      const linked = roomClients.get(id) || new Set();
+      roomClients.set(id, linked);
+      let active = true;
+      const cleanup = () => {
+        if (!active) return;
+        active = false; clearInterval(heartbeat); unsubscribe(); clients.delete(client); linked.delete(client);
+        if (!linked.size) roomClients.delete(id);
+      };
+      const client = () => { cleanup(); if (!response.destroyed && !response.writableEnded) response.end(); };
       clients.add(client);
-      response.on('close', () => { clearInterval(heartbeat); unsubscribe(); clients.delete(client); });
+      linked.add(client);
+      response.on('close', cleanup);
       push({ type: 'changed', data: {} });
     },
     async handle({ method, path, query = new URLSearchParams(), body = {} }) {
       if (!path.startsWith('/api/synavique')) return null;
       if (closed) throw synaviqueError('웹앱이 종료 중입니다.', 503, 'CLOSED');
       if (method === 'GET' && path === '/api/synavique/usage') {
-        const settings = query.get('roomId') ? store.getRoom(query.get('roomId')).settings : store.getDefaults();
-        return { status: 200, data: await usage(settings, query.get('refresh') === '1') };
+        const roomId = query.get('roomId'), settings = roomId ? store.getRoom(roomId).settings : store.getDefaults();
+        const data = await usage(settings, query.get('refresh') === '1');
+        if (roomId) store.getRoom(roomId);
+        return { status: 200, data };
       }
       if (method === 'GET' && path === '/api/synavique/config') {
         const defaults = store.getDefaults();
-        const settings = query.get('roomId') ? store.getRoom(query.get('roomId')).settings : defaults;
-        return { status: 200, data: { defaults, ...await catalog(settings, query.get('refresh') === '1') } };
+        const roomId = query.get('roomId'), settings = roomId ? store.getRoom(roomId).settings : defaults;
+        const inventory = await catalog(settings, query.get('refresh') === '1');
+        if (roomId) store.getRoom(roomId);
+        return { status: 200, data: { defaults, ...inventory } };
       }
       if (method === 'PUT' && path === '/api/synavique/defaults') return updateConfiguration('defaults', async () => {
         const previous = store.getDefaults();
@@ -441,12 +455,15 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         return { status: 200, data: { defaults: store.updateDefaults(body.settings) } };
       });
       if (method === 'GET' && path === '/api/synavique/health') {
-        const room = query.get('roomId') ? store.getRoom(query.get('roomId')) : null;
+        const roomId = query.get('roomId'), room = roomId ? store.getRoom(roomId) : null;
         const settings = room?.settings || store.getDefaults();
-        return { status: 200, data: await health(query.get('refresh') === '1', settings.commands, settings.projectPath || appRoot) };
+        const data = await health(query.get('refresh') === '1', settings.commands, settings.projectPath || appRoot);
+        if (roomId) store.getRoom(roomId);
+        return { status: 200, data };
       }
+      if (method === 'GET' && path === '/api/synavique/trash') return { status: 200, data: { rooms: store.listTrash().map(room => ({ ...room, running: false })) } };
       if (path === '/api/synavique/rooms') {
-        if (method === 'GET') return { status: 200, data: { rooms: store.listRooms() } };
+        if (method === 'GET') return { status: 200, data: { rooms: store.listRooms().map(room => ({ ...room, running: runs.has(room.id) })) } };
         if (method === 'POST') {
           if (body.settings) {
             const previous = store.getDefaults();
@@ -459,10 +476,26 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         }
       }
       if (method === 'GET' && path === '/api/synavique/search') return { status: 200, data: { results: store.search(query.get('q') || '') } };
-      const match = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)(?:\/(messages|stop))?$/);
+      const match = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)(?:\/(messages|stop|restore))?$/);
       if (!match) return { status: 404, data: { error: '시나비크 경로를 찾을 수 없습니다.' } };
       const [, id, action] = match;
       if (!action && method === 'GET') return { status: 200, data: service.getRoom(id) };
+      if (!action && method === 'DELETE') {
+        if (runs.has(id)) throw synaviqueError('응답 중에는 대화를 삭제할 수 없습니다. 응답 완료 후 다시 시도해 주세요.', 409, 'ROOM_BUSY');
+        if (pendingUpdates.has(id)) throw synaviqueError('설정 저장이 끝난 뒤 대화를 삭제해 주세요.', 409, 'SETTINGS_BUSY');
+        const room = store.trashRoom(id);
+        emit(id, 'deleted', { roomId: id, deletedAt: room.deletedAt });
+        for (const close of roomClients.get(id) || []) close();
+        emitter.removeAllListeners(id);
+        return { status: 200, data: { room, deleted: true } };
+      }
+      if (action === 'restore' && method === 'POST') {
+        if (runs.has(id)) throw synaviqueError('응답이 끝난 뒤 다시 시도해 주세요.', 409, 'ROOM_BUSY');
+        if (pendingUpdates.has(id)) throw synaviqueError('설정 저장이 끝난 뒤 다시 시도해 주세요.', 409, 'SETTINGS_BUSY');
+        const room = store.restoreRoom(id);
+        emit(id, 'changed');
+        return { status: 200, data: { room } };
+      }
       if (!action && ['PUT', 'PATCH'].includes(method)) {
         if (runs.has(id)) throw synaviqueError('응답 중에는 설정을 변경할 수 없습니다. 응답 완료 후 저장해 주세요.', 409, 'ROOM_BUSY');
         return updateConfiguration(id, async () => {
