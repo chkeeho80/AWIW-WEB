@@ -69,7 +69,7 @@ export function directorFilmWorkflowContinuation(workflow) {
  * carry the existing action owner's resolved flag. No I/O or durable state lives
  * here, so response recovery and restart always derive from the same journals.
  */
-export function directorFilmWorkflowContext({ project, film, operations = [], reviewTargets = [], feedback = [], actions, preparation = null, limit = 12 }) {
+export function directorFilmWorkflowContext({ project, film, operations = [], candidates = [], reviewTargets = [], feedback = [], actions, preparation = null, limit = 12 }) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new RangeError('Use a workflow list limit from 1 to 50.');
   const edit = directorFilmEdit(project), projectId = project.id, projectRevision = project.revision;
   const common = { projectId }, expected = { projectId, expectedRevision: projectRevision };
@@ -95,6 +95,44 @@ export function directorFilmWorkflowContext({ project, film, operations = [], re
   const page = (items, fullRead, total = items.length) => ({ items: copy(items.slice(0, limit)), total,
     returned: Math.min(items.length, limit), truncated: total > Math.min(items.length, limit),
     complete: total === items.length && items.length <= limit, fullRead: copy(fullRead) });
+  const reuseCandidates = candidates.filter(item => item.projectId === projectId && item.origin === 'registered-asset-adoption'
+    && item.status === 'succeeded' && item.source?.kind === 'asset').map(item => {
+    const shotCurrent = project.plan?.shots?.some(shot => shot.id === item.shotId) === true;
+    return { candidateOperationId: item.id, candidateId: item.candidateId, projectId, shotId: item.shotId, shotCurrent,
+      source: copy(item.source), sourceRevision: item.sourceRevision,
+      retainedSourceRange: copy(item.snapshot?.visibleRange || null),
+      sourceStatus: 'retained-pin-not-probed-by-workflow',
+      readReference: tool('candidate_get', { projectId, candidateOperationId: item.id }),
+      sourceRead: tool('candidate_source_get', { projectId, assetId: item.source.assetId }),
+      placementReference: shotCurrent ? { shotId: item.shotId, operationId: item.id, sourceRevision: item.sourceRevision } : null,
+      stillRequired: shotCurrent ? ['placement id', 'explicit sourceIn/sourceOut within the retained source range']
+        : ['explicit adoption to a current authored shot using an unused logical candidateId'],
+      placedAs: edit.placements.filter(placement => placement.operationId === item.id).map(placement => placement.id) };
+  });
+  const videoReuse = {
+    scope: 'current-work-retained-candidate-links-not-source-verification-or-quality-pass',
+    candidates: page(reuseCandidates, history('candidates')),
+    savedPlacements: page(edit.placements.map(item => ({ id: item.id, shotId: item.shotId, operationId: item.operationId,
+      sourceRevision: item.sourceRevision, sourceRange: { start: item.sourceIn, end: item.sourceOut } })), fullState),
+    order: [
+      { step: 'read-registered-video-source', toolName: 'awiw_app_director_candidate_source_get', argumentTemplate: common,
+        stillRequired: ['assetId from an actual registered asset result'],
+        instruction: 'Read this source for the CURRENT work. An older work may identify an allowed asset, but its candidate operation is not owned by this work.' },
+      { step: 'adopt-into-current-work', toolName: 'awiw_app_director_candidate_adopt', argumentTemplate: expected,
+        stillRequired: ['requestId', 'assetId and opaque sourceRevision from candidate_source_get', 'current saved shotId', 'unused logical candidateId', 'purpose'],
+        instruction: 'Reuse an already returned candidate for this exact work/shot when suitable. Otherwise explicitly adopt the registered asset into this work; do not copy a candidate operation from another work.' },
+      { step: 'save-current-work-placements', toolName: 'awiw_app_director_edit_save', argumentTemplate: expected,
+        stillRequired: ['requestId', 'reason', 'explicit ordered placements'],
+        instruction: 'Copy candidate_adopt.candidateOperationId/candidate.id (or operation.id from an exact request replay) into placement.operationId, with the same saved shotId and sourceRevision. candidate_get returns this record as id. Choose each placement id and sourceIn/sourceOut explicitly; do not invent an operation ID or use the assetId as one.' },
+      { step: 'bind-offscreen-narration-after-saved-edit', toolName: 'awiw_app_director_narration_bind', argumentTemplate: expected,
+        sourceRead: { toolName: 'awiw_app_director_audio_source_get', argumentTemplate: common, stillRequired: ['registered voice assetId'] },
+        prerequisite: { savedPlacementsRequired: true, currentlySaved: edit.placements.length > 0 },
+        stillRequired: ['requestId', 'reason', 'explicit narrator and saved-shot dialogue selection or append', 'exact role:dialogue cue from audio_source_get'],
+        instruction: 'Save the video placements first so the complete Film duration exists, then bind narration once. Do not relabel dialogue as ambience or split/repeat the take per cut.' },
+    ],
+    revisionRule: 'Templates describe this read snapshot. After every authored write use its returned project.revision, or recover the original request/current Film after response loss; do not reuse the earlier expectedRevision.',
+    instruction: 'These are existing-tool references, not automatic adoption/editing or permission to bypass ownership. Source revision and current work/shot are rechecked by the existing owners.',
+  };
   const targets = renderCurrent ? reviewTargets.map(item => {
     const valid = item.prepared === true && typeof item.reviewId === 'string' && Boolean(item.basisFingerprint)
       && item.profileVersion === film.profileVersion;
@@ -184,6 +222,9 @@ export function directorFilmWorkflowContext({ project, film, operations = [], re
             argumentTemplate: { ...expected, deliveryId: delivery.id, renderOperationId: renderId, sourceRevision: delivery.sourceRevision,
               disclosureDigest: summary.disclosureDigest }, stillRequired: ['stable approvalRequestId', 'requestId', 'explicit completion request after presentation'] } });
     }
+    if (!edit.placements.length) next.push({ kind: 'prepare-current-work-video-reuse', execution: 'guidance-only',
+      workflowPath: 'workflow.videoReuse', candidatesRead: history('candidates'),
+      instruction: 'For existing registered media follow source read, current-work adoption and returned candidate operation placements before narration binding. This does not require another generation or authorize any write automatically.' });
   }
   const result = { schemaVersion: 1, scope: 'read-only-current-owner-projection-not-an-execution-or-approval', projectId, projectRevision,
     editVersion: edit.editVersion, renderPlanFingerprint: fingerprint,
@@ -194,7 +235,7 @@ export function directorFilmWorkflowContext({ project, film, operations = [], re
     completed: film.completed === true && deliveryCurrent && film.currentOutput?.valid === true,
     approvalAvailable: film.approvalAvailable === true && deliveryCurrent && film.currentOutput?.valid === true,
     trust: { issuedIsPerception: false, userAcceptanceIsAiPass: false, inferredUserAcceptance: false, historicalApprovalTransferred: false },
-    preparation: copy(preparation),
+    preparation: copy(preparation), videoReuse,
     inProgress: page(inflight.map(operationRef), history('operations')),
     reviews: { valid: page(validReviews, findingsRead), missing: page(missingReviews, findingsRead), assessmentAvailable: renderCurrent && reviewTargets.length > 0,
       exactWholeReviewId: whole?.reviewId || null, targetRead: { sources: [fullState, ...(renderRead ? [renderRead] : [])],

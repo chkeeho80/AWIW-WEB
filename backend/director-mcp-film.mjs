@@ -84,6 +84,11 @@ export const directorMcpFilmNextActionsSchema = z.strictObject({ ...mutation, it
   && value.items.every(item => new Set(item.reviewIds || []).size === (item.reviewIds || []).length));
 const copy = value => structuredClone(value), stamp = () => new Date().toISOString();
 const fail = (statusCode, message, code = 'director_film_invalid', extra = {}) => Object.assign(Error(message), { statusCode, code, ...extra });
+const candidateReferenceFailure = (statusCode, field) => fail(statusCode,
+  'Use a candidate registered for this exact Film work.', statusCode === 404
+    ? 'director_film_candidate_reference_missing' : 'director_film_candidate_owner_mismatch',
+  { candidateIssue: { field, reason: statusCode === 404 ? 'missing-current-work-candidate' : 'candidate-work-mismatch',
+    nextAction: 'read-current-work-candidates-and-adopt' } });
 const active = new Set(['queued', 'running', 'canceling', 'unknown']);
 const size = (value, maximum = 450000) => { if (Buffer.byteLength(JSON.stringify(value)) > maximum) throw fail(413, 'Read a smaller exact Film page or media part.', 'director_film_response_too_large'); return value; };
 
@@ -137,8 +142,9 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       throw fail(409, 'The current audio sample clock does not match the issued measurement.', 'director_film_audio_observation_stale');
     return size(audioMeasurementResponse(value, response));
   }
-  function read(kind, id, projectId) { if (!uuid.safeParse(id).success) throw fail(400, 'Use the exact Film record ID.'); const row = db.prepare(`SELECT project_id,payload FROM ${tables[kind]} WHERE id=?`).get(id);
-    if (!row) throw fail(404, 'This retained Film record was not found.'); if (projectId && row.project_id !== projectId) throw fail(403, 'This Film record belongs to another work.'); return JSON.parse(row.payload); }
+  function read(kind, id, projectId, candidateField = 'candidateOperationId') { if (!uuid.safeParse(id).success) throw fail(400, 'Use the exact Film record ID.'); const row = db.prepare(`SELECT project_id,payload FROM ${tables[kind]} WHERE id=?`).get(id);
+    if (!row) throw kind === 'candidates' ? candidateReferenceFailure(404, candidateField) : fail(404, 'This retained Film record was not found.');
+    if (projectId && row.project_id !== projectId) throw kind === 'candidates' ? candidateReferenceFailure(403, candidateField) : fail(403, 'This Film record belongs to another work.'); return JSON.parse(row.payload); }
   function save(kind, value) { size(value, 8 * 1024 * 1024); if (kind === 'operations') db.prepare(`INSERT INTO ${tables[kind]}(id,project_id,status,payload) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,payload=excluded.payload`).run(value.id, value.projectId, value.status, JSON.stringify(value));
     else if (kind === 'candidates') db.prepare(`INSERT INTO ${tables[kind]}(id,project_id,candidate_id,payload) VALUES(?,?,?,?)`).run(value.id, value.projectId, value.candidateId, JSON.stringify(value));
     else db.prepare(`INSERT INTO ${tables[kind]}(id,project_id,payload) VALUES(?,?,?)`).run(value.id, value.projectId, JSON.stringify(value)); }
@@ -163,8 +169,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     try { const input = parseDirectorMcp(schema, body), original = JSON.stringify(body), intent = digest({ kind: 'film-' + kind, projectId: id, input: JSON.parse(original) });
       directorTimingLinks({ projectId: id, requestId: input.requestId }); const result = { input, original, reused: replay(input.requestId, intent) }; end(true); return result;
     } catch (error) { end(false); throw error; } }
-  function generation(id, operationId) { let op; try { op = execution.operationGet(operationId).operation; } catch (error) { if (error.statusCode !== 404) throw error; op = read('candidates', operationId, id); }
-    if (op.projectId !== id) throw fail(403, 'This candidate belongs to another Film.'); if (op.status !== 'succeeded' || !op.source && (!op.result?.promptId || !Number.isSafeInteger(op.result.fileIndex))) throw fail(409, 'Choose an exact succeeded candidate with a recorded video file.'); return op; }
+  function generation(id, operationId, field = 'operationId') { let op; try { op = execution.operationGet(operationId).operation; } catch (error) { if (error.statusCode !== 404) throw error; op = read('candidates', operationId, id, field); }
+    if (op.projectId !== id) throw candidateReferenceFailure(403, field); if (op.status !== 'succeeded' || !op.source && (!op.result?.promptId || !Number.isSafeInteger(op.result.fileIndex))) throw fail(409, 'Choose an exact succeeded candidate with a recorded video file.'); return op; }
   function candidateSource(op) { return op.origin === 'registered-asset-adoption' ? copy(op.source) : { kind: 'job', environmentId: op.snapshot.environmentId, promptId: op.result.promptId, fileIndex: op.result.fileIndex }; }
   async function requirementExecutionHistory(value, measurement) {
     const required = (value.authoring.requirements || []).filter(item => item.kind === 'required' && item.evidence?.modalities?.includes('execution-history'));
@@ -366,7 +372,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     if (!result.reviewSummary?.resultDescription && result.delivery?.reviewSummary?.resultDescription)
       result.reviewSummary = { ...result.reviewSummary, resultDescription: copy(result.delivery.reviewSummary.resultDescription) };
     const actionRows = edit.nextActions.map(item => ({ ...item, resolved: directorFilmAutomaticAction(item) ? item.state === 'done' : actions.isResolvedAction(value, item) }));
-    result.workflow = directorFilmWorkflowContext({ project: value, film: result, operations: records('operations'),
+    result.workflow = directorFilmWorkflowContext({ project: value, film: result, operations: records('operations'), candidates: records('candidates'),
       reviewTargets: assessed?.reviewTargets || [], feedback: records('feedback'), actions: actionRows,
       preparation: directorFilmRenderPreparation(value) });
     const exactEvidence = [];
@@ -713,7 +719,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   async function applyEditInner(id, input, original, actor, authored) {
     const value = authored?.project || current(id, input.expectedRevision), revisionFeedback = await prepareRevisionFeedback(value, input.revisionFeedback, input.requestId, actor), placements = [];
     for (const placement of input.placements) {
-      const op = generation(id, placement.operationId); if (op.shotId !== placement.shotId || !value.plan?.shots?.some(shot => shot.id === placement.shotId)) throw fail(409, 'Each placement must use a candidate from its saved shot.');
+      const op = generation(id, placement.operationId, 'placements.operationId'); if (op.shotId !== placement.shotId || !value.plan?.shots?.some(shot => shot.id === placement.shotId)) throw fail(409, 'Each placement must use a candidate from its saved shot.');
       const source = candidateSource(op), measured = await probeSource(value.environmentId, { source, sourceRevision: placement.sourceRevision });
       if (!directorFilmRangeCovers({ start: 0, end: measured.duration }, { start: placement.sourceIn, end: placement.sourceOut })) throw fail(400, 'Keep trims strictly inside actual source duration.');
       placements.push({ ...placement, source });

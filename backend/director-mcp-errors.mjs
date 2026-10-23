@@ -9,6 +9,10 @@ group(['director_film_narration_invalid'],
   'The explicit offscreen narration binding is incomplete, inconsistent or stale.', 'correct-narration-binding',
   'Read the current project/Film, saved shot dialogue and exact audio_source_get revision. Correct the returned field using existing records or explicit authored narrator/text; do not infer words/cast, change dialogue to ambience, repeat an uncertain write with a new request ID or retry a host safety refusal. A stale plan must be reviewed through plan_save first. No partial narration was saved; this is not listening, review or artwork approval.');
 
+group(['director_film_candidate_reference_missing', 'director_film_candidate_owner_mismatch'],
+  'The selected candidate reference is not available for this exact Film work.', 'read-current-work-candidates-and-adopt',
+  'Read the current Film and its own retained candidates. Use a returned candidateOperationId or succeeded generated operation only when it belongs to this same work and saved shot. To reuse an existing video, read candidate_source_get for its registered asset and exact sourceRevision, then candidate_adopt in this same work and shot. Save edit placements with the returned candidateOperationId before narration_bind. A candidate or generated operation from another work cannot be placed directly in this work; reuse its registered media asset through same-work adoption instead. Keep all originals and the original failed receipt; this rejection saved no edit or narration. Do not change sources, weaken ownership checks or blindly repeat an uncertain write.');
+
 group(['director_film_visual_reuse_unavailable', 'director_film_visual_identity_unavailable', 'director_film_visual_identity_ineligible'],
   'Exact current visual evidence equivalence could not be established.', 'use-current-visual-evidence',
   'Preserve the previous observations and inspect the original request/current Film. Use fresh exact current temporal evidence and submit the current required review. A missing comparison is not a media defect or permission to copy a pass, skip audio/AV judgment, settle feedback or inherit approval. Do not rerender merely to recover this optional comparison.');
@@ -227,6 +231,7 @@ const measurementIssueFields = new Set(['receipt', 'source', 'range', 'quotedVal
 const measurementIssueReasons = new Set(['invalid-shape', 'not-found-or-out-of-scope', 'integrity-error', 'digest-mismatch',
   'identity-mismatch', 'revision-mismatch', 'target-mismatch', 'range-mismatch', 'path-mismatch', 'value-mismatch',
   'observer-mismatch', 'coverage-mismatch', 'timing-mismatch']);
+const candidateReferenceCodes = new Set(['director_film_candidate_reference_missing', 'director_film_candidate_owner_mismatch']);
 export function isDirectorMcpErrorPath(path) {
   return typeof path === 'string' && path.length <= 1800 && /^\/api\/director\/mcp(?:\/[A-Za-z0-9_-]{1,200})*$/.test(path);
 }
@@ -249,6 +254,16 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     const capability = unsupportedCapabilities.get(capabilityReason);
     const definition = capability ? { ...baseDefinition, ...capability } : baseDefinition;
     const result = { code, ...definition, ...(capability ? { capabilityReason } : {}) };
+    if (candidateReferenceCodes.has(code)) {
+      const issue = own(value, 'candidateIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
+      if (['operationId', 'candidateOperationId', 'placements.operationId'].includes(field)
+        && ['missing-current-work-candidate', 'candidate-work-mismatch'].includes(reason)
+        && own(issue, 'nextAction') === 'read-current-work-candidates-and-adopt') {
+        result.candidateIssue = { field, reason, nextAction: 'read-current-work-candidates-and-adopt' };
+      }
+      // No candidate/work identifiers are reflected for an unavailable scope.
+      return result;
+    }
     if (code === 'director_film_audio_measurement_invalid') {
       const issue = own(value, 'measurementIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
       if (measurementIssueFields.has(field) && measurementIssueReasons.has(reason)
