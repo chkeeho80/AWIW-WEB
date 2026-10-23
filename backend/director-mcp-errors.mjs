@@ -5,6 +5,9 @@ const definitions = new Map();
 function group(codes, message, recoveryAction, recovery, retryable = false) {
   for (const code of codes) definitions.set(code, Object.freeze({ message, recoveryAction, recovery, retryable }));
 }
+group(['director_film_narration_invalid'],
+  'The explicit offscreen narration binding is incomplete, inconsistent or stale.', 'correct-narration-binding',
+  'Read the current project/Film, saved shot dialogue and exact audio_source_get revision. Correct the returned field using existing records or explicit authored narrator/text; do not infer words/cast, change dialogue to ambience, repeat an uncertain write with a new request ID or retry a host safety refusal. A stale plan must be reviewed through plan_save first. No partial narration was saved; this is not listening, review or artwork approval.');
 
 group(['director_film_visual_reuse_unavailable', 'director_film_visual_identity_unavailable', 'director_film_visual_identity_ineligible'],
   'Exact current visual evidence equivalence could not be established.', 'use-current-visual-evidence',
@@ -242,6 +245,14 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     const capability = unsupportedCapabilities.get(capabilityReason);
     const definition = capability ? { ...baseDefinition, ...capability } : baseDefinition;
     const result = { code, ...definition, ...(capability ? { capabilityReason } : {}) };
+    if (code === 'director_film_narration_invalid') {
+      const issue = own(value, 'narrationIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
+      const fields = /^(?:input|plan|placements|requestId|expectedRevision|reason|narrator(?:\.(?:castId|definition|definition\.(?:name|appearance|imagePrompt|referenceIds)))?|dialogue(?:\.(?:mode|shotId|dialogueIndex|text|delivery))?|cue(?:\.(?:cueId|role|source|source\.(?:kind|assetId)|sourceRevision|sourceIn|sourceOut|timelineStart|gainDb|fadeIn|fadeOut|provenance|requirementIds|shotId|castId|dialogueIndex|utteranceId))?)$/;
+      const reasons = new Set(['schema', 'saved-story-plan-required', 'other-production-owner', 'stale-plan', 'stale-request-trace', 'saved-edit-required', 'unknown-shot',
+        'existing-cast-definition-conflict', 'explicit-new-narrator-required', 'duplicate-dialogue-use-existing', 'dialogue-limit', 'missing-saved-dialogue',
+        'speaking-cast-mismatch', 'not-offscreen-voice', 'normalized-dialogue-mismatch', 'binding-mismatch', 'duplicate-cue', 'dialogue-already-bound-use-edit', 'source-changed', 'source-range-exceeded', 'timeline-range-exceeded']);
+      if (typeof field === 'string' && field.length <= 100 && fields.test(field) && reasons.has(reason)) result.narrationIssue = { field, reason };
+    }
     for (const key of ['projectId', 'targetId', 'shotId', 'candidateId', 'placementId', 'evidenceId', 'operationId', 'requestId', 'renderOperationId', 'deliveryId']) {
       const item = own(value, key); if ((['evidenceId', 'operationId', 'requestId', 'renderOperationId', 'deliveryId'].includes(key) ? uuid : identity)(item)) result[key] = item;
     }

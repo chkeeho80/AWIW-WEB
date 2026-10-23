@@ -197,6 +197,25 @@ function authoringProjectView(project, capabilities = directorMcpCapabilities())
     capabilities };
 }
 
+export async function verifyDirectorMcpReferenceSources(project, readSourceImage) {
+  const knownSources = new Set(project.references.map(row => row.sourceId));
+  const requested = [...['sourceId', 'lastSourceId', 'guideSourceId'].map(key => project.videoSettings?.[key]), ...(project.videoSettings?.referenceSourceIds || []),
+    ...(project.plan?.shots || []).flatMap(shot => [shot.sourceId, shot.lastSourceId])].filter(Boolean);
+  if (requested.some(id => !knownSources.has(id))) throw fail(400, 'Generation image sources must be among this external work’s verified cached references.');
+  const receipts = [];
+  for (const reference of project.references) {
+    if (typeof readSourceImage !== 'function') throw fail(503, 'The owned Director reference reader is unavailable.');
+    const image = await readSourceImage(project.environmentId, reference.sourceId);
+    if (!Buffer.isBuffer(image?.buffer) || !image.buffer.length || image.id !== reference.sourceId || image.kind !== 'source'
+      || !Number.isSafeInteger(image.width) || image.width < 1 || !Number.isSafeInteger(image.height) || image.height < 1 || image.size !== image.buffer.length)
+      throw fail(409, 'This Director reference has no matching owned source image metadata and bytes.');
+    const revision = createHash('sha256').update(image.buffer).digest('hex');
+    if (image.digest !== revision) throw fail(409, 'This Director reference changed from its recorded source digest.');
+    receipts.push({ referenceId: reference.id, sourceId: reference.sourceId, environmentId: project.environmentId, revision, width: image.width, height: image.height, origin: 'cached-source' });
+  }
+  return receipts;
+}
+
 export function createDirectorMcpAuthoring({ db, newProject, persist, stored, listStored, readSourceImage, assertOpen,
   readGuidanceRecipe = async () => undefined,
   executionAvailable = () => false, executionState = () => undefined, filmAvailable = () => false, filmState = () => undefined, changesSince = () => undefined, requestOperation = () => undefined }) {
@@ -233,22 +252,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     return { project: projectView(saved), receipt: receipt(row), reused: false };
   }
   async function sources(project) {
-    const knownSources = new Set(project.references.map(row => row.sourceId));
-    const requested = [...['sourceId', 'lastSourceId', 'guideSourceId'].map(key => project.videoSettings?.[key]), ...(project.videoSettings?.referenceSourceIds || []),
-      ...(project.plan?.shots || []).flatMap(shot => [shot.sourceId, shot.lastSourceId])].filter(Boolean);
-    if (requested.some(id => !knownSources.has(id))) throw fail(400, 'Generation image sources must be among this external work’s verified cached references.');
-    const receipts = [];
-    for (const reference of project.references) {
-      if (typeof readSourceImage !== 'function') throw fail(503, 'The owned Director reference reader is unavailable.');
-      const image = await readSourceImage(project.environmentId, reference.sourceId);
-      if (!Buffer.isBuffer(image?.buffer) || !image.buffer.length || image.id !== reference.sourceId || image.kind !== 'source'
-        || !Number.isSafeInteger(image.width) || image.width < 1 || !Number.isSafeInteger(image.height) || image.height < 1 || image.size !== image.buffer.length)
-        throw fail(409, 'This Director reference has no matching owned source image metadata and bytes.');
-      const revision = createHash('sha256').update(image.buffer).digest('hex');
-      if (image.digest !== revision) throw fail(409, 'This Director reference changed from its recorded source digest.');
-      receipts.push({ referenceId: reference.id, sourceId: reference.sourceId, environmentId: project.environmentId, revision, width: image.width, height: image.height, origin: 'cached-source' });
-    }
-    return receipts;
+    return verifyDirectorMcpReferenceSources(project, readSourceImage);
   }
   async function create(body) {
     assertOpen(); const input = parseDirectorMcp(directorMcpCreateSchema, body), authoredInput = JSON.stringify(body), intent = digest({ kind: 'create', input: JSON.parse(authoredInput) });
