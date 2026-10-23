@@ -978,8 +978,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.prompt = area('message', 2, tr('Ask a question or describe what you want to work through…', '질문이나 함께 해결하고 싶은 일을 적어주세요…')); refs.prompt.setAttribute('aria-label', tr('Message', '메시지')); refs.prompt.maxLength = 50000;
     refs.composer.append(refs.prompt);
     const footer = node('div', 'synavique-composer-footer'); refs.composerHelp = node('p', 'synavique-composer-help');
-    const sendButtons = node('div', 'synavique-send-buttons'); refs.stop = actionButton('stop', tr('Stop', '중지'), 'is-stop'); refs.send = actionButton('send', tr('Send', '보내기'), 'is-primary'); refs.send.type = 'submit'; sendButtons.append(refs.stop, refs.send);
-    footer.append(refs.composerHelp, reviewLabel, sendButtons); refs.composer.append(footer); chat.append(refs.composer);
+    const sendButtons = node('div', 'synavique-send-buttons'); refs.stop = actionButton('stop', tr('Stop', '중지'), 'is-stop'); refs.send = actionButton('send', tr('Send', '보내기'), 'is-primary'); refs.send.type = 'submit'; sendButtons.append(reviewLabel, refs.stop, refs.send);
+    footer.append(refs.composerHelp, sendButtons); refs.composer.append(footer); chat.append(refs.composer);
     refs.settings = buildSettings(); layout.append(sidebar, chat, refs.settings); root.append(layout);
     refs.defaultsDialog = buildDefaults(); root.append(refs.defaultsDialog); host.replaceChildren(root);
     refs.prompt.value = currentDraft(); updateLayout(); renderNotice(); renderHealth(); renderRooms(); renderMessages(); loadSettingsForm(); renderDefaults(); resizePrompt();
