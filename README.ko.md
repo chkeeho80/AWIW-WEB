@@ -66,6 +66,8 @@ npm start
 
 내장 Comfy 자동 설치는 **NVIDIA CUDA 또는 CPU** 구성을 선택하며, 검증된 AMD·Intel GPU 설치 프로필을 제공하지 않습니다. 로컬 AI 도우미는 이와 별개로 Vulkan과 CPU 대체 실행을 사용합니다. 실행환경 설치 성공이 모든 모델의 메모리 적합성이나 실용적인 속도를 보장하지는 않습니다. [현재 지원 안내](docs/current-support.md)에서 권장 정보와 실제 완료 기록의 차이를 확인하세요.
 
+**시나비크:** 로컬에서 구독 로그인한 Codex와 Claude CLI를 개별 또는 함께 호출하고, 교차 검토나 한도가 있는 상호 논의를 진행합니다. 답변의 출처와 저장된 작업 내역을 확인할 수 있습니다. 상호 논의는 답변 완료 순서를 따르며 이미 전달된 답변은 중복 호출하지 않습니다. 검색 가능한 대화는 별도 로컬 DB에 보관하고, 삭제한 대화는 휴지통에서 복구할 수 있습니다. 공용 폴더 선택기로 추가 프로젝트 폴더를 선택합니다. 설치·권한·구독 한도는 [시나비크 사용 안내](docs/synavique.md)를 확인하세요.
+
 ## 현재 연결된 모델과 기능
 
 **이미지:** Krea2 Turbo, Qwen Image, SD / SDXL, FLUX.1 Dev, FLUX.3 Image Klein, Anima, Z-Image와 Union 가이드·선택적인 SeedVR2 업스케일. Qwen·FLUX.3·Fun Union AI 편집과 크롭·리사이즈·색보정·LUT·HDR 출력을 제공합니다.<br>
