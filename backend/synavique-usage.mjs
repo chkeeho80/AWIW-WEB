@@ -1,0 +1,202 @@
+import { spawn } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
+import {
+  inspectProvider, resolveProviderCommand, subscriptionEnvironment,
+  terminateProviderProcess, ProviderError,
+} from './synavique-providers.mjs';
+
+const MAX_BYTES = 512 * 1024;
+const LOOKUP_TIMEOUT = 20000;
+const SOURCE = 'codex-app-server';
+const CLAUDE_SOURCE = 'claude-control-get-usage';
+const safeId = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,120}$/.test(value) ? value : null;
+const safeLabel = value => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120) : '';
+
+function periodLabel(minutes, which) {
+  if (minutes === 10080) return '주간';
+  if (minutes === 1440) return '일간';
+  if (minutes > 0 && minutes % 1440 === 0) return `${minutes / 1440}일`;
+  if (minutes > 0 && minutes % 60 === 0) return `${minutes / 60}시간`;
+  if (minutes > 0) return `${minutes}분`;
+  return which === 'primary' ? '기본 창' : '추가 창';
+}
+
+function bucketLabel(id, name) {
+  const label = safeLabel(name);
+  if (label && label !== id) return label;
+  if (id === 'codex') return 'Codex';
+  return id.replace(/^codex(?=[_.:-]|$)/i, 'Codex').replace(/[_.:]+/g, ' ');
+}
+
+function normalizeRateLimits(result) {
+  const nowSeconds = Date.now() / 1000;
+  const map = result?.rateLimitsByLimitId;
+  const hasMap = map && typeof map === 'object' && !Array.isArray(map) && Object.keys(map).length > 0;
+  const snapshots = hasMap ? Object.entries(map) : result?.rateLimits && typeof result.rateLimits === 'object'
+    ? [[result.rateLimits.limitId || 'codex', result.rateLimits]] : [];
+  const windows = [], buckets = [], seen = new Set();
+  for (const [key, snapshot] of snapshots.slice(0, 100)) {
+    if (!snapshot || typeof snapshot !== 'object') continue;
+    const id = safeId(snapshot.limitId) || safeId(key);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const label = bucketLabel(id, snapshot.limitName);
+    const windowIds = [];
+    for (const which of ['primary', 'secondary']) {
+      const window = snapshot[which];
+      // Absence/null is unknown, never a fabricated 0% used quota.
+      if (!window || typeof window.usedPercent !== 'number' || !Number.isFinite(window.usedPercent) || window.usedPercent < 0) continue;
+      const minutes = typeof window.windowDurationMins === 'number' && Number.isFinite(window.windowDurationMins) && window.windowDurationMins > 0 ? window.windowDurationMins : null;
+      const resetsAt = typeof window.resetsAt === 'number' && Number.isFinite(window.resetsAt) && window.resetsAt > 0 ? window.resetsAt : null;
+      // A native snapshot can outlive its quota window. Do not present that
+      // expired snapshot as the account's current percentage after reset.
+      if (resetsAt !== null && resetsAt <= nowSeconds) continue;
+      const windowId = `${id}:${which}`;
+      windows.push({
+        id: windowId, label: `${label} · ${periodLabel(minutes, which)}`,
+        usedPercent: window.usedPercent,
+        remainingPercent: Math.max(0, Math.min(100, 100 - window.usedPercent)),
+        windowMinutes: minutes, resetsAt,
+      });
+      windowIds.push(windowId);
+    }
+    buckets.push({ id, label, windowIds });
+  }
+  return { windows, buckets };
+}
+
+function normalizeClaudeUsage(result) {
+  const nowSeconds = Date.now() / 1000;
+  const rates = result?.rate_limits;
+  const windows = [], buckets = [];
+  if (!rates || typeof rates !== 'object' || Array.isArray(rates)) return { windows, buckets };
+  const known = {
+    five_hour: { label: 'Claude', minutes: 300 },
+    seven_day: { label: 'Claude 전체', minutes: 10080 },
+    seven_day_opus: { label: 'Claude Opus', minutes: 10080 },
+    seven_day_sonnet: { label: 'Claude Sonnet', minutes: 10080 },
+  };
+  for (const [key, window] of Object.entries(rates).slice(0, 100)) {
+    if (!safeId(key) || !window || typeof window !== 'object') continue;
+    const percent = window.utilization;
+    if (typeof percent !== 'number' || !Number.isFinite(percent) || percent < 0) continue;
+    const info = known[key] || { label: `Claude ${key.replace(/_/g, ' ')}`, minutes: null };
+    const timestamp = typeof window.resets_at === 'string' ? Date.parse(window.resets_at) : NaN;
+    if (Number.isFinite(timestamp) && timestamp / 1000 <= nowSeconds) continue;
+    const id = `claude:${key}`;
+    windows.push({ id, label: `${info.label} · ${periodLabel(info.minutes, 'primary')}`, usedPercent: percent,
+      remainingPercent: Math.max(0, Math.min(100, 100 - percent)), windowMinutes: info.minutes,
+      resetsAt: Number.isFinite(timestamp) ? timestamp / 1000 : null });
+    buckets.push({ id: key, label: info.label, windowIds: [id] });
+  }
+  return { windows, buckets };
+}
+
+/** Read-only account metadata. This protocol never sends a thread or turn. */
+function readRateLimits(provider, spec, { cwd, signal }) {
+  if (signal?.aborted) return Promise.reject(new ProviderError('CANCELLED', 'Usage lookup was cancelled.'));
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      const args = provider === 'codex'
+        ? ['-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"', 'app-server', '--listen', 'stdio://']
+        : ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
+          '--permission-mode', 'plan', '--tools', '', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
+          '--settings', '{"disableAllHooks":true}', '--no-session-persistence'];
+      child = spawn(spec.executable, [...spec.prefix, ...args], {
+        cwd, env: subscriptionEnvironment(), shell: false, windowsHide: true,
+        detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'],
+      });
+    } catch { reject(new ProviderError('USAGE_START_FAILED', 'Could not start the native CLI usage lookup.')); return; }
+    const decoder = new StringDecoder('utf8');
+    let pending = '', bytes = 0, result, failure, completed = false, closed = false, shutdownTimer;
+    const finish = err => {
+      if (completed) return;
+      completed = true; failure = err;
+      child.stdin.end();
+      if (err) terminateProviderProcess(child);
+      else shutdownTimer = setTimeout(() => terminateProviderProcess(child), 100);
+    };
+    const abort = () => finish(new ProviderError('CANCELLED', 'Usage lookup was cancelled.'));
+    const timer = setTimeout(() => finish(new ProviderError('USAGE_TIMEOUT', 'The native CLI usage lookup did not respond in time.')), LOOKUP_TIMEOUT);
+    const send = message => { if (!completed && !child.stdin.destroyed) child.stdin.write(JSON.stringify(message) + '\n'); };
+    const message = data => {
+      if (completed || !data || typeof data !== 'object') return;
+      if (provider === 'claude') {
+        if (data.type !== 'control_response') return;
+        const response = data.response;
+        if (response?.request_id === 'synavique-usage-initialize') {
+          if (response.subtype !== 'success') { finish(new ProviderError('USAGE_UNAVAILABLE', 'The native CLI could not initialize usage lookup.')); return; }
+          send({ type: 'control_request', request_id: 'synavique-rate-limits', request: { subtype: 'get_usage', skip_behaviors: true } });
+        }
+        if (response?.request_id === 'synavique-rate-limits') {
+          if (response.subtype !== 'success') { finish(new ProviderError('USAGE_UNAVAILABLE', 'The native CLI could not read subscription usage.')); return; }
+          result = normalizeClaudeUsage(response.response);
+          finish();
+        }
+        return;
+      }
+      if (data.id === 'synavique-usage-initialize') {
+        if (data.error) { finish(new ProviderError('USAGE_UNAVAILABLE', 'The native CLI could not initialize usage lookup.')); return; }
+        send({ method: 'initialized' });
+        send({ id: 'synavique-rate-limits', method: 'account/rateLimits/read' });
+      }
+      if (data.id === 'synavique-rate-limits') {
+        if (data.error) {
+          finish(new ProviderError(data.error.code === 401 ? 'USAGE_AUTH_REQUIRED' : 'USAGE_UNAVAILABLE', 'The native CLI could not read subscription usage.'));
+          return;
+        }
+        result = normalizeRateLimits(data.result);
+        finish();
+      }
+    };
+    child.stdout.on('data', chunk => {
+      bytes += chunk.length;
+      if (bytes > MAX_BYTES) { finish(new ProviderError('USAGE_OUTPUT_LIMIT', 'The native CLI usage response exceeded the allowed size.')); return; }
+      pending += decoder.write(chunk);
+      let end;
+      while ((end = pending.indexOf('\n')) >= 0) {
+        const line = pending.slice(0, end); pending = pending.slice(end + 1);
+        let data; try { data = JSON.parse(line); } catch { continue; }
+        message(data);
+      }
+    });
+    child.stderr.on('data', chunk => {
+      bytes += chunk.length;
+      if (bytes > MAX_BYTES) finish(new ProviderError('USAGE_OUTPUT_LIMIT', 'The native CLI usage response exceeded the allowed size.'));
+      // Do not retain or expose native CLI diagnostics/account information.
+    });
+    child.stdin.on('error', () => {});
+    const cleanup = () => { clearTimeout(timer); clearTimeout(shutdownTimer); signal?.removeEventListener('abort', abort); };
+    child.on('error', () => { if (closed) return; closed = true; cleanup(); reject(new ProviderError('USAGE_START_FAILED', 'Could not start the native CLI usage lookup.')); });
+    child.on('close', () => {
+      if (closed) return; closed = true; cleanup();
+      if (failure) reject(failure);
+      else if (result) resolve(result);
+      else reject(new ProviderError('USAGE_UNAVAILABLE', 'The native CLI returned no subscription usage data.'));
+    });
+    signal?.addEventListener('abort', abort, { once: true });
+    if (signal?.aborted) { abort(); return; }
+    if (provider === 'codex') send({ id: 'synavique-usage-initialize', method: 'initialize', params: { clientInfo: { name: 'synavique_usage', title: 'Synavique usage lookup', version: '1.0.0' } } });
+    else send({ type: 'control_request', request_id: 'synavique-usage-initialize', request: { subtype: 'initialize', hooks: {}, sdkMcpServers: [] } });
+  });
+}
+
+export async function inspectProviderUsage(provider, { command, cwd, signal } = {}) {
+  const checkedAt = new Date().toISOString();
+  const base = { provider, status: 'unavailable', windows: [], checkedAt, message: '', source: provider === 'codex' ? SOURCE : provider === 'claude' ? CLAUDE_SOURCE : 'unavailable' };
+  if (!['codex', 'claude'].includes(provider)) return { ...base, message: 'Subscription usage lookup is not supported for this provider.' };
+  if (signal?.aborted) return { ...base, status: 'error', message: 'Usage lookup was cancelled.' };
+  const auth = await inspectProvider(provider, { command, cwd, signal });
+  if (signal?.aborted) return { ...base, status: 'error', message: 'Usage lookup was cancelled.' };
+  if (!auth.installed) return { ...base, message: 'The native AI CLI is not installed.' };
+  if (!auth.authenticated || auth.authMode !== 'subscription') return { ...base, status: 'auth_required', message: 'A native CLI subscription login is required to read usage. API authentication is not used.' };
+  try {
+    const spec = resolveProviderCommand(provider, command);
+    const result = await readRateLimits(provider, spec, { cwd, signal });
+    if (!result.windows.length) return { ...base, checkedAt: new Date().toISOString(), buckets: result.buckets, message: 'The native CLI usage lookup succeeded, but the service did not return percentage-based quota windows at this time.' };
+    return { ...base, ...result, checkedAt: new Date().toISOString(), status: 'ready', message: 'Current account-wide subscription usage reported by the native CLI; it includes usage from other provider surfaces.' };
+  } catch (err) {
+    return { ...base, status: err?.code === 'USAGE_AUTH_REQUIRED' ? 'auth_required' : 'error', message: err instanceof ProviderError ? err.message : 'The native CLI usage lookup failed.' };
+  }
+}
