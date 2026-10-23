@@ -79,6 +79,10 @@ group(['director_film_audio_invalid'],
 group(['director_film_audio_unavailable'],
   'The owned Film audio inspection or measurement adapter is unavailable.', 'read-owner-readiness',
   'Inspect the selected environment and existing source owner. Do not replace unavailable audio with silence or mark audio and AV reviews passed.');
+
+group(['director_film_audio_measure_request_invalid'],
+  'The exact audio measurement request was rejected; no signal result was issued.', 'read-exact-film-audio-template',
+  'Read film_get.workflow.audio for the current result and use its flat audio_measure arguments unchanged. A rendered video uses sourceKind:video-audio; asset selects an audio asset. Keep numeric start/end within the actual audio owner duration and at most 120 seconds. For a retained historical file, use its exact record and audio_source_get with its pinned revision. Do not guess fields, split a valid short range, repeat the rejected request, invent measurements or infer a bad file or missing stream from this request error.');
 group(['director_film_audio_observation_stale'],
   'The declared audio observation no longer matches the exact current review source or range.', 'read-current-film-evidence',
   'Read the current target revision, range, cue identities and evidence before recording observations. Preserve the previous observation as history; measurements and transcription do not establish native listening or creative pass.');

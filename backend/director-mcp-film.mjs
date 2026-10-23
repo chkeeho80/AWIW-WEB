@@ -19,6 +19,7 @@ import { directorFilmWorkflowContext, directorFilmWorkflowContinuation } from '.
 import { createDirectorMcpEvidenceIssuance } from './director-mcp-evidence-issuance.mjs';
 import { directorMcpPublicError } from './director-mcp-errors.mjs';
 import { directorFilmVisualReuseCandidate, verifyDirectorFilmVisualReuse } from './director-mcp-film-visual-reuse.mjs';
+import { directorFilmAudioWorkflow } from './director-mcp-film-audio-workflow.mjs';
 export { directorMcpFilmFeedbackWithdrawalSchema } from './director-mcp-film-withdrawal.mjs';
 import { DIRECTOR_FILM_REVIEW_PROFILE, directorFilmEdit, directorFilmCriteria, directorFilmRenderFingerprint, directorFilmActorKey,
   directorFilmRangeCovers, directorFilmReviewProfile, directorFilmBasis, directorFilmEvidenceSupports,
@@ -352,6 +353,30 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       fullRead: { toolName: 'awiw_app_director_film_history_list', arguments: { projectId: value.id, kind: 'evidence', offset: 0, limit: 50 },
         then: 'Match current workflow review target/basis and read each exact evidence_get issuance page. Never infer perception or review validity from issuance.' } };
     const currentOperation = edit.currentRenderOperationId ? records('operations').find(item => item.id === edit.currentRenderOperationId) : null;
+    let audioOutput = assessed?.output, audioSource;
+    try {
+      if (!audioOutput && currentOperation?.status === 'succeeded' && currentOperation.result?.saveStatus === 'saved')
+        audioOutput = await media.readRendered(currentOperation);
+      if (audioOutput?.measurement.hasAudio === true && typeof media.probeAudio === 'function') {
+        audioSource = await media.probeAudio(value.environmentId, { source: { kind: 'video-audio', assetId: audioOutput.assetId }, sourceRevision: audioOutput.sourceRevision });
+        const checkedOutput = await media.readRendered(currentOperation);
+        if (checkedOutput.assetId !== audioOutput.assetId || checkedOutput.sourceRevision !== audioOutput.sourceRevision
+          || digest(checkedOutput.source) !== digest(audioOutput.source)) {
+          audioOutput = null;
+          result.completed = false; result.approvalAvailable = false; result.reviewStage = 'blocked';
+          result.currentOutput = { ...result.currentOutput, status: 'revision-mismatch-during-audio-guidance', valid: false };
+        }
+      }
+    } catch (error) {
+      // A missing signal adapter is not a missing stream. A stale/missing file,
+      // however, must not leave an actionable template for the previous bytes.
+      if (audioSource || error.statusCode === 409 || error.statusCode === 404) {
+        audioOutput = null;
+        result.completed = false; result.approvalAvailable = false; result.reviewStage = 'blocked';
+        result.currentOutput = { ...result.currentOutput, status: 'unavailable-during-audio-guidance', valid: false };
+      }
+    }
+    result.workflow.audio = directorFilmAudioWorkflow({ project: value, currentOperation, output: audioOutput, audioSource });
     result.workflow.visualReuse = directorFilmVisualReuseCandidate({ project: value, currentOperation, reviews: records('reviews'), actor: options.actor });
     if (result.workflow.visualReuse.available) {
       const prior = read('reviews', result.workflow.visualReuse.reviewId, value.id);
@@ -376,6 +401,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       result.currentOutput = { ...result.currentOutput, status: 'work-changed-during-inspection', valid: false };
       result.workflow = { ...result.workflow, currentSnapshot: false, completed: false, approvalAvailable: false,
         visualReuse: { available: false, reason: 'work-changed-during-inspection', instruction: 'Read the exact current Film before choosing evidence.' },
+        audio: directorFilmAudioWorkflow({ project: value, currentOperation: null }),
         next: { items: [{ toolName: 'awiw_app_director_film_get', arguments: { projectId: value.id }, reason: 'work-changed-during-inspection' }],
           total: 1, returned: 1, truncated: false, complete: true } };
       result.reviewSummary = { ...result.reviewSummary, resultDescription: null };
@@ -818,6 +844,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         attribution: 'registered-source-bytes-and-audio-stream-only-not-creative-provenance', completed: false }) };
       }
       if (action === 'audio' && recordId === 'measure' && !sub) {
+        try {
         checked(['assetId', 'sourceKind', 'sourceRevision', 'start', 'end']); const value = project(id);
         const selection = parseDirectorMcp(z.strictObject({ assetId: identity.max(128), sourceKind: z.enum(['asset', 'video-audio']).default('asset'), sourceRevision: hash,
           range: range.refine(item => item.end - item.start <= 120) }),
@@ -829,6 +856,10 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         if (latest.deletedAt || latest.environmentId !== value.environmentId) throw fail(409, 'This Film changed or was removed before measurement receipt issuance.', 'director_film_audio_measurement_invalid');
         return { data: size(audioMeasurements.issue({ projectId: id, environmentId: value.environmentId, source,
           sourceRevision: selection.sourceRevision, range: selection.range, result: measured, actor: sanitizeMcpActor(actor) || null })) };
+        } catch (error) {
+          if (error.statusCode === 400) throw fail(400, 'Read the exact current Film audio measurement template and source revision; do not guess or repeat the invalid request.', 'director_film_audio_measure_request_invalid');
+          throw error;
+        }
       }
       if (action === 'film' && !recordId) { checked(['kind', 'offset', 'limit']); return { data: values.kind ? page(id, values.kind, pagination()) : await currentState(id, { actor }) }; }
       if (action === 'evidence' && recordId && !sub) { checked(['offset', 'limit']); return { data: evidenceGet(id, recordId, { ...pagination(), actor }) }; }
