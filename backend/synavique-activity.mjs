@@ -1,0 +1,238 @@
+const KINDS = new Set(['command', 'read', 'glob', 'grep', 'web', 'mcp', 'file-change', 'tool', 'status']);
+const STATUSES = new Set(['running', 'complete', 'error', 'cancelled', 'info']);
+const LABELS = { command: '명령 실행', read: '파일 읽기', glob: '파일 찾기', grep: '내용 검색', web: '웹 조회', mcp: 'MCP 도구', 'file-change': '파일 변경', tool: '도구 실행', status: '실행 상태' };
+const secretKey = '[A-Za-z0-9_.-]*(?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|token|password|passwd|pwd|secret|cookie|authorization|credential|private[_-]?key)[A-Za-z0-9_.-]*';
+// Values may contain shell escapes, PowerShell doubled/backtick quotes, or
+// literal newlines. Keep those pieces together so no suffix survives redaction.
+const valuePattern = String.raw`(?:"(?:\\[\s\S]|\x60[\s\S]|""|[^"\\\x60])*(?:"|$)|'(?:''|\\[\s\S]|[^'\\])*(?:'|$)|\\\r?\n[ \t]*|\x60\r?\n[ \t]*|\^\r?\n[ \t]*|\\[\s\S]|\x60[\s\S]|[^\s,;}&|"'\\\x60])+`;
+const pairPattern = new RegExp(`((?:["']?)(?:${secretKey})(?:["']?)\\s*[:=]\\s*)${valuePattern}`, 'gi');
+const optionPattern = new RegExp(`((?:--?)(?:${secretKey})(?:=|\\s+))${valuePattern}`, 'gi');
+const escapedPairPattern = new RegExp(String.raw`((?:\\+["'])?(?:${secretKey})(?:\\+["'])?\s*[:=]\s*)\\+["'][\s\S]*?(?:\\+["']|$)`, 'gi');
+const escapedOptionPattern = new RegExp(String.raw`((?:--?)(?:${secretKey})(?:=|\s+))\\+["'][\s\S]*?(?:\\+["']|$)`, 'gi');
+const setxPattern = new RegExp(String.raw`(\bsetx(?:\.exe)?\s+(?:\/[A-Za-z]+\s+)*["']?(?:${secretKey})["']?\s+)${valuePattern}`, 'gi');
+const setEnvPattern = new RegExp(String.raw`(\b(?:Set-Item|Set-Content|New-Item)\s+(?:-Path\s+)?["']?Env:(?:${secretKey})["']?\s+(?:-Value\s+)?)${valuePattern}`, 'gi');
+const sensitiveQuery = /(?:token|password|passwd|pwd|secret|credential|cookie|authorization|api[-_]?key|signature)|^(?:key|auth|code|sig)$/i;
+const sensitiveKey = new RegExp(`^(?:${secretKey})$`, 'i');
+const urlPattern = /\b[a-z][a-z0-9+.-]{1,30}(?::\/\/|%3a%2f%2f)[^\s<>"']+/gi;
+
+function sanitizeUrls(text, depth = 0) {
+  // Match a complete outer URL before any encoded inner URL, preserving the
+  // parent's query separators and unrelated parameters.
+  return text.replace(urlPattern, raw => {
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) return sanitizeUrl(raw, depth);
+    try {
+      const decoded = decodeURIComponent(raw);
+      if (depth >= 2) return '[redacted]';
+      const safe = sanitizeUrl(decoded, depth + 1);
+      return safe === decoded ? raw : encodeURIComponent(safe).replace(/%5Bredacted%5D/gi, '[redacted]');
+    } catch { return raw; }
+  });
+}
+
+function sanitizeUrl(raw, depth = 0) {
+  // Even a malformed URL must not retain its credential authority when URL()
+  // rejects it (for example an unfinished hostname or an invalid port).
+  const safeRaw = raw.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#]*@/i, '$1[redacted]@');
+  try {
+    const url = new URL(safeRaw);
+    if (url.username || url.password) { url.username = '[redacted]'; url.password = ''; }
+    const sanitizeParams = params => {
+      for (const key of [...params.keys()]) {
+        if (sensitiveQuery.test(key)) params.set(key, '[redacted]');
+        else {
+          // URLSearchParams decodes this value exactly once. Only URL-shaped
+          // values recurse; ordinary query text is never globally unescaped.
+          const values = params.getAll(key);
+          const safe = values.map(value => depth < 2 ? sanitizeUrls(value, depth + 1)
+            : /[a-z][a-z0-9+.-]*(?::\/\/|%3a%2f%2f)/i.test(value) ? '[redacted]' : value);
+          if (safe.some((value, index) => value !== values[index])) {
+            params.delete(key); for (const value of safe) params.append(key, value);
+          }
+        }
+      }
+    };
+    sanitizeParams(url.searchParams);
+    if (url.hash.includes('=')) {
+      const fragment = new URLSearchParams(url.hash.slice(1));
+      const before = fragment.toString(); sanitizeParams(fragment);
+      if (fragment.toString() !== before) url.hash = fragment.toString();
+    }
+    return url.toString().replace(/%5Bredacted%5D/gi, '[redacted]');
+  } catch { return safeRaw; }
+}
+
+function normalizeEscapedSecretKeys(text) {
+  // Decode Unicode escapes only inside a key followed by ':'/'='. Leave
+  // unrelated escaped strings and ordinary command/search text untouched.
+  return text.replace(/(["']?)([A-Za-z0-9_.-]*(?:\\+u[0-9a-f]{4}[A-Za-z0-9_.-]*)+)((?:\\*["'])?\s*[:=])/gi, (raw, before, key, after) => {
+    const decoded = key.replace(/\\+u([0-9a-f]{4})/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
+    return sensitiveKey.test(decoded) ? before + decoded + after : raw;
+  });
+}
+
+/** Sanitize display text only. Tool stdout/stderr/results must never enter it. */
+export function sanitizeActivityText(value, max = 1600) {
+  if (typeof value !== 'string') return '';
+  const limit = Number.isInteger(max) ? Math.max(0, Math.min(1600, max)) : 1600;
+  let text = value.slice(0, 64000)
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+    .replace(/-----BEGIN [^-]*(?:PRIVATE KEY|CREDENTIAL)[^-]*-----[\s\S]*?(?:-----END [^-]+-----|$)/gi, '[redacted]');
+  text = normalizeEscapedSecretKeys(sanitizeUrls(text))
+    .replace(escapedPairPattern, '$1[redacted]')
+    .replace(escapedOptionPattern, '$1[redacted]')
+    .replace(/(\bcurl(?:\.exe)?\b[^\r\n]{0,1200}?\s(?:-u|--user)(?:=|\s+))(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s]+)/gi, '$1[redacted]')
+    // Consume the whole unquoted header, not just the word "Bearer" or the
+    // first cookie, so credentials cannot survive as a trailing word.
+    .replace(/(\b(?:proxy-authorization|authorization|set-cookie|cookie)\s*[:=]\s*)(?:"[^"\r\n]*(?:"|$)|'[^'\r\n]*(?:'|$)|[^\r\n"']*)/gi, '$1[redacted]')
+    .replace(pairPattern, '$1[redacted]')
+    .replace(optionPattern, '$1[redacted]')
+    .replace(setxPattern, '$1[redacted]')
+    .replace(setEnvPattern, '$1[redacted]')
+    .replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9_+/=.-]+/gi, '[redacted]')
+    .replace(/\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{12,}|xox[baprs]-[A-Za-z0-9-]{12,}|AKIA[A-Z0-9]{16})\b/g, '[redacted]')
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[redacted]')
+    .trim();
+  if (text.length > limit) text = limit > 1 ? text.slice(0, limit - 1) + '…' : text.slice(0, limit);
+  return text;
+}
+
+function fallbackId(value) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index++) hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
+  return `activity-${(hash >>> 0).toString(16)}`;
+}
+
+/** Only this small schema may cross the provider/service/storage boundary. */
+export function normalizeActivity(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const kind = KINDS.has(value.kind) ? value.kind : 'tool';
+  const status = STATUSES.has(value.status) ? value.status : kind === 'status' ? 'info' : 'running';
+  const label = sanitizeActivityText(value.label, 120) || LABELS[kind];
+  const detail = sanitizeActivityText(value.detail);
+  const id = typeof value.id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,199}$/.test(value.id)
+    ? value.id : fallbackId(`${kind}\n${label}\n${detail}`);
+  const result = { id, kind, label, detail, status };
+  if (typeof value.durationMs === 'number' && Number.isFinite(value.durationMs) && value.durationMs >= 0 && value.durationMs <= 7 * 86400000) result.durationMs = value.durationMs;
+  return result;
+}
+
+function scalar(value) { return typeof value === 'string' ? value : ''; }
+function field(input, ...keys) {
+  if (!input || typeof input !== 'object') return '';
+  for (const key of keys) if (typeof input[key] === 'string') return input[key];
+  return '';
+}
+function nameOf(value) { return typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_:./-]{0,159}$/.test(value) ? value : 'Tool'; }
+function durationOf(value) {
+  if (!value || typeof value !== 'object') return undefined;
+  for (const key of ['durationMs', 'duration_ms', 'elapsed_ms']) if (typeof value[key] === 'number' && Number.isFinite(value[key]) && value[key] >= 0) return value[key];
+  if (typeof value.wall_time_seconds === 'number' && Number.isFinite(value.wall_time_seconds) && value.wall_time_seconds >= 0) return value.wall_time_seconds * 1000;
+  return undefined;
+}
+
+function toolDescription(name, input) {
+  const lower = name.toLowerCase();
+  if (lower.startsWith('mcp__')) return { kind: 'mcp', label: 'MCP 도구', detail: name };
+  if (['bash', 'powershell', 'shell', 'command', 'exec_command'].includes(lower)) return { kind: 'command', label: LABELS.command, detail: field(input, 'command') };
+  if (['read', 'read_file', 'view_image'].includes(lower)) return { kind: 'read', label: LABELS.read, detail: field(input, 'file_path', 'path') };
+  if (lower === 'glob') return { kind: 'glob', label: LABELS.glob, detail: [field(input, 'pattern'), field(input, 'path')].filter(Boolean).join('\n') };
+  if (lower === 'grep') return { kind: 'grep', label: LABELS.grep, detail: [field(input, 'pattern', 'query'), field(input, 'path')].filter(Boolean).join('\n') };
+  if (['websearch', 'web_search'].includes(lower)) return { kind: 'web', label: '웹 검색', detail: field(input, 'query') };
+  if (['webfetch', 'web_fetch'].includes(lower)) return { kind: 'web', label: LABELS.web, detail: field(input, 'url') };
+  if (['edit', 'write', 'notebookedit', 'apply_patch'].includes(lower)) return { kind: 'file-change', label: LABELS['file-change'], detail: field(input, 'file_path', 'path', 'notebook_path') };
+  return { kind: 'tool', label: name, detail: '' };
+}
+
+/** Native tool events only. Raw inputs are inspected through per-tool keys. */
+export function createNativeActivityReporter(provider, emit) {
+  const entries = new Map(), blocks = new Map();
+  let generated = 0;
+  const nativeId = value => typeof value === 'string' && /^[A-Za-z0-9_.:/-]{1,160}$/.test(value) ? `${provider}:${value}` : null;
+  const upsert = (id, patch) => {
+    const prior = entries.get(id);
+    if (!prior && entries.size >= 200) return;
+    const merged = { ...(prior?.activity || {}), ...patch, id };
+    if (prior && patch.detail === '') merged.detail = prior.activity.detail;
+    if (prior && ['complete', 'error', 'cancelled'].includes(prior.activity.status) && merged.status === 'running') merged.status = prior.activity.status;
+    const activity = normalizeActivity(merged);
+    const signature = JSON.stringify(activity);
+    if (signature === prior?.signature) return;
+    // A malformed stream must not manufacture unbounded intermediate rows.
+    // Completion still updates an existing row after this detail-update cap.
+    if (prior?.updates >= 20 && activity.status === 'running') return;
+    entries.set(id, { activity, signature, updates: (prior?.updates || 0) + 1 });
+    emit({ type: 'activity', activity, message: activity.label });
+  };
+  const startTool = (rawId, rawName, input) => {
+    const id = nativeId(rawId) || `${provider}:tool-${++generated}`;
+    const name = nameOf(rawName);
+    upsert(id, { ...toolDescription(name, input), status: 'running' });
+    return id;
+  };
+  const finishTool = (rawId, raw) => {
+    const id = nativeId(rawId);
+    if (!id || !entries.has(id)) return;
+    const durationMs = durationOf(raw);
+    upsert(id, { status: raw.is_error ? 'error' : 'complete', ...(durationMs === undefined ? {} : { durationMs }) });
+  };
+  const handleClaude = data => {
+    const prefix = scalar(data.parent_tool_use_id) || 'main';
+    if (data.type === 'stream_event') {
+      const ev = data.event;
+      if (ev?.type === 'message_start') for (const key of blocks.keys()) if (key.startsWith(prefix + ':')) blocks.delete(key);
+      const key = `${prefix}:${ev?.index}`;
+      if (ev?.type === 'content_block_start' && ev.content_block?.type === 'tool_use') {
+        const block = ev.content_block;
+        const id = startTool(block.id, block.name, block.input);
+        if (blocks.size < 200) blocks.set(key, { id, name: nameOf(block.name), json: '', tooLarge: false });
+      }
+      if (ev?.type === 'content_block_delta' && ev.delta?.type === 'input_json_delta') {
+        const block = blocks.get(key);
+        if (block && !block.tooLarge && typeof ev.delta.partial_json === 'string') {
+          if (block.json.length + ev.delta.partial_json.length > 64000) { block.json = ''; block.tooLarge = true; }
+          else block.json += ev.delta.partial_json;
+        }
+      }
+      if (ev?.type === 'content_block_stop') {
+        const block = blocks.get(key);
+        if (block && !block.tooLarge && block.json) {
+          let input; try { input = JSON.parse(block.json); } catch { return; }
+          upsert(block.id, { ...toolDescription(block.name, input), status: 'running' });
+          block.json = '';
+        }
+      }
+    }
+    if (['assistant', 'user'].includes(data.type) && Array.isArray(data.message?.content)) {
+      for (const part of data.message.content.slice(0, 500)) {
+        if (part?.type === 'tool_use') startTool(part.id, part.name, part.input);
+        if (part?.type === 'tool_result') finishTool(part.tool_use_id, part);
+      }
+    }
+    if (data.type === 'tool_result') finishTool(data.tool_use_id, data);
+  };
+  const handleCodex = data => {
+    const item = data.item;
+    if (!item || typeof item !== 'object' || !['item.started', 'item.updated', 'item.completed'].includes(data.type)) return;
+    let description;
+    if (item.type === 'command_execution') {
+      const command = typeof item.command === 'string' ? item.command : Array.isArray(item.command) ? item.command.filter(part => typeof part === 'string').slice(0, 30).join(' ') : '';
+      description = { kind: 'command', label: LABELS.command, detail: command };
+    } else if (item.type === 'file_change') {
+      description = { kind: 'file-change', label: LABELS['file-change'], detail: (Array.isArray(item.changes) ? item.changes : []).slice(0, 15).map(change => scalar(change?.path)).filter(Boolean).join('\n') };
+    } else if (item.type === 'mcp_tool_call') {
+      description = { kind: 'mcp', label: LABELS.mcp, detail: [scalar(item.server), scalar(item.tool || item.name)].filter(Boolean).map(nameOf).join(' / ') };
+    } else if (item.type === 'web_search') {
+      description = { kind: 'web', label: '웹 검색', detail: scalar(item.query) || field(item.action, 'query', 'url') };
+    } else if (['tool_call', 'dynamic_tool_call'].includes(item.type)) {
+      description = { kind: 'tool', label: nameOf(item.tool || item.name), detail: '' };
+    } else return;
+    const id = nativeId(item.id);
+    if (!id) return;
+    const terminal = data.type === 'item.completed';
+    const failed = item.status === 'failed' || item.status === 'declined' || typeof item.exit_code === 'number' && item.exit_code !== 0 || Boolean(item.error);
+    const durationMs = durationOf(item);
+    upsert(id, { ...description, status: terminal ? failed ? 'error' : item.status === 'cancelled' ? 'cancelled' : 'complete' : 'running', ...(durationMs === undefined ? {} : { durationMs }) });
+  };
+  return { handle(data) { if (data && typeof data === 'object') { if (provider === 'claude') handleClaude(data); else if (provider === 'codex') handleCodex(data); } } };
+}

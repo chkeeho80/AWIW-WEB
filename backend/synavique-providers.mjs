@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
+import { createNativeActivityReporter } from './synavique-activity.mjs';
 
 const NAMES = { codex: 'Codex', claude: 'Claude Code' };
 const MAX_OUTPUT = 8 * 1024 * 1024;
@@ -206,6 +207,7 @@ function toolName(value) { return typeof value === 'string' && /^[A-Za-z][A-Za-z
 function eventParser(provider, emit) {
   const state = { text: '', sessionId: null, usage: null, tools: [], permissionDenials: [], rateLimits: null, failed: false, errorText: '', streamed: false };
   const itemText = new Map();
+  const activities = createNativeActivityReporter(provider, emit);
   const add = delta => {
     if (typeof delta !== 'string' || !delta) return;
     if (Buffer.byteLength(state.text) + Buffer.byteLength(delta) > MAX_TEXT) throw error('OUTPUT_LIMIT', 'AI response exceeded the allowed size.');
@@ -220,6 +222,7 @@ function eventParser(provider, emit) {
   const parse = line => {
     let data; try { data = JSON.parse(line); } catch { return; }
     if (!data || typeof data !== 'object') return;
+    activities.handle(data);
     if (provider === 'claude') {
       session(data.session_id);
       if (data.type === 'system' && data.subtype === 'init') {
@@ -229,9 +232,6 @@ function eventParser(provider, emit) {
       if (data.type === 'stream_event' && !data.parent_tool_use_id) {
         const ev = data.event;
         if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta') { state.streamed = true; add(ev.delta.text); }
-        if (ev?.type === 'content_block_start' && ev.content_block?.type === 'tool_use') {
-          const name = toolName(ev.content_block.name); if (name) emit({ type: 'activity', message: `Using ${name}` });
-        }
       }
       if (data.type === 'assistant' && !data.parent_tool_use_id && Array.isArray(data.message?.content) && !state.streamed) {
         for (const part of data.message.content) if (part.type === 'text') add(part.text);
@@ -263,9 +263,6 @@ function eventParser(provider, emit) {
       }
       const delta = data.type === 'item.agent_message.delta' ? data.delta : data.method === 'item/agentMessage/delta' ? data.params?.delta : null;
       if (typeof delta === 'string') add(delta);
-      if (item && ['command_execution', 'file_change', 'mcp_tool_call', 'web_search'].includes(item.type) && data.type === 'item.started') {
-        emit({ type: 'activity', message: ({ command_execution: 'Running a sandboxed command', file_change: 'Editing workspace files', mcp_tool_call: 'Using an MCP tool', web_search: 'Searching the web' })[item.type] });
-      }
     }
   };
   return { state, parse };
