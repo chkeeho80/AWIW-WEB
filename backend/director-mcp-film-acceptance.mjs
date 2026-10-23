@@ -96,10 +96,21 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
       throw fail('The exact saved result changed during inspection.', 'director_film_source_changed');
     if (directorFilmEdit(value).audioMix) await validateDirectorFilmAudio({ project: value, audioMix: directorFilmEdit(value).audioMix,
       duration: actual.measurement.duration, probeAudio: media.probeAudio?.bind(media) });
-    try { assertDirectorSoundMix(value, directorFilmEdit(value).audioMix, { final: true, duration: actual.measurement.duration }); }
-    catch (error) { problems.push({ id: 'sound-direction-pending', kind: 'technical-evidence', result: 'not-evaluated',
-      reasonCode: error.code || 'director_sound_plan_incomplete', nextAction: 'reconcile-current-sound-plan-and-mix',
-      label: 'Planned sound / 계획된 소리', message: 'Complete the explicit current sound roles and bound cue settings before final approval.' }); }
+    let soundIssue, soundProblemId = 'sound-direction-pending';
+    try {
+      // Inspect the actual bound prefix first. A shorter, valid working mix is
+      // unfinished final work, not a conflicting mix that blocks the next scene.
+      // Real control/role/range conflicts still throw before this classification.
+      const sound = assertDirectorSoundMix(value, directorFilmEdit(value).audioMix,
+        { duration: actual.measurement.duration, requireBoundOriginal: true });
+      if (sound.applicable && !sound.finalReady) soundIssue = 'director_sound_plan_incomplete';
+    } catch (error) {
+      soundIssue = error.code || 'director_sound_plan_incomplete';
+      soundProblemId = 'sound-direction-binding';
+    }
+    if (soundIssue) problems.push({ id: soundProblemId, kind: 'technical-evidence', result: 'not-evaluated',
+      reasonCode: soundIssue, nextAction: 'reconcile-current-sound-plan-and-mix',
+      label: 'Planned sound / 계획된 소리', message: 'Complete the explicit current sound roles and bound cue settings before final approval.' });
     if (user.length > 160) problems.push({ id: 'disclosure-overflow', kind: 'ai-review', reasonCode: 'review-missing', nextAction: 'review-current-version',
       label: 'Disclosure page limit / 검토 항목 범위', result: 'not-evaluated', message: 'The complete user decision list must be available before acceptance.' });
     const disclosureDigest = digest({ policy: 'server-scoped-creative-disclosure-v1', projectId: value.id, renderOperationId: op.id,
