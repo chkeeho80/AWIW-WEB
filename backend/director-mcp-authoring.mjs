@@ -286,8 +286,14 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     if (project.execution || project.production || project.ai) throw fail(409, 'This external work has production state outside the authoring-only contract. It was preserved.');
     try {
       if (input.story) {
-        project.story = normalizeDirectorStoryDraft(input.story, project, { output: false, previous: project.story || undefined, externalEditorial: true,
+        const previousStory = project.story;
+        const nextStory = normalizeDirectorStoryDraft(input.story, project, { output: false, previous: previousStory || undefined, externalEditorial: true,
           mode: input.story.mode || (project.authoring.inputMode === 'blank' ? 'random' : 'references') });
+        // Keep a semantic no-op from invalidating exact retained scene/review
+        // bases solely through a fresh normalization timestamp. Every other
+        // normalized field, including source/authority receipts, must match.
+        project.story = previousStory && digest({ ...previousStory, updatedAt: null }) === digest({ ...nextStory, updatedAt: null })
+          ? previousStory : nextStory;
       }
       if (input.plan) {
         if (!project.story) throw fail(409, 'Save the external story before its shot plan, or provide both in the same authored write.');
