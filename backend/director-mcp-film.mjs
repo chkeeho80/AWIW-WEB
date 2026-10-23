@@ -353,7 +353,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       fullRead: { toolName: 'awiw_app_director_film_history_list', arguments: { projectId: value.id, kind: 'evidence', offset: 0, limit: 50 },
         then: 'Match current workflow review target/basis and read each exact evidence_get issuance page. Never infer perception or review validity from issuance.' } };
     const currentOperation = edit.currentRenderOperationId ? records('operations').find(item => item.id === edit.currentRenderOperationId) : null;
-    let audioOutput = assessed?.output, audioSource;
+    let audioOutput = assessed?.output, audioSource, audioOutputInvalid = false;
     try {
       if (!audioOutput && currentOperation?.status === 'succeeded' && currentOperation.result?.saveStatus === 'saved')
         audioOutput = await media.readRendered(currentOperation);
@@ -363,6 +363,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         if (checkedOutput.assetId !== audioOutput.assetId || checkedOutput.sourceRevision !== audioOutput.sourceRevision
           || digest(checkedOutput.source) !== digest(audioOutput.source)) {
           audioOutput = null;
+          audioOutputInvalid = true;
           result.completed = false; result.approvalAvailable = false; result.reviewStage = 'blocked';
           result.currentOutput = { ...result.currentOutput, status: 'revision-mismatch-during-audio-guidance', valid: false };
         }
@@ -372,6 +373,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       // however, must not leave an actionable template for the previous bytes.
       if (audioSource || error.statusCode === 409 || error.statusCode === 404) {
         audioOutput = null;
+        audioOutputInvalid = true;
         result.completed = false; result.approvalAvailable = false; result.reviewStage = 'blocked';
         result.currentOutput = { ...result.currentOutput, status: 'unavailable-during-audio-guidance', valid: false };
       }
@@ -396,13 +398,15 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       catch { result.workflow.changeImpact = { id: edit.lastEditImpactId, status: 'unavailable',
         readReference: { toolName: 'awiw_app_director_film_record_get', arguments: { projectId: value.id, kind: 'impact', recordId: edit.lastEditImpactId } } }; }
     }
-    if (project(value.id, { includeDeleted: true }).revision !== value.revision) {
+    const projectChanged = project(value.id, { includeDeleted: true }).revision !== value.revision;
+    if (projectChanged || audioOutputInvalid) {
+      const reason = projectChanged ? 'work-changed-during-inspection' : 'current-output-changed-or-unavailable-during-audio-guidance';
       result.completed = false; result.approvalAvailable = false; result.reviewStage = 'blocked';
-      result.currentOutput = { ...result.currentOutput, status: 'work-changed-during-inspection', valid: false };
+      result.currentOutput = { ...result.currentOutput, status: projectChanged ? reason : result.currentOutput.status, valid: false };
       result.workflow = { ...result.workflow, currentSnapshot: false, completed: false, approvalAvailable: false,
-        visualReuse: { available: false, reason: 'work-changed-during-inspection', instruction: 'Read the exact current Film before choosing evidence.' },
+        visualReuse: { available: false, reason, instruction: 'Read the exact current Film before choosing evidence.' },
         audio: directorFilmAudioWorkflow({ project: value, currentOperation: null }),
-        next: { items: [{ toolName: 'awiw_app_director_film_get', arguments: { projectId: value.id }, reason: 'work-changed-during-inspection' }],
+        next: { items: [{ toolName: 'awiw_app_director_film_get', arguments: { projectId: value.id }, reason }],
           total: 1, returned: 1, truncated: false, complete: true } };
       result.reviewSummary = { ...result.reviewSummary, resultDescription: null };
       if (result.delivery) result.delivery.reviewSummary = { ...result.delivery.reviewSummary, resultDescription: null };
