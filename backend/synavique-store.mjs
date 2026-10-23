@@ -295,7 +295,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
           ? JSON.stringify({ ...execution, finishedAt: now, ...(Number.isFinite(elapsed) && elapsed >= 0 ? { durationMs: elapsed } : {}) }) : null, now, row.id);
         // Fresh automatic sessions never replace the main conversation. A
         // restart must preserve those separate, successfully saved sessions.
-        if (!['review', 'mention'].includes(row.kind) && row.provider) db.prepare('DELETE FROM sessions WHERE room_id=? AND provider=?').run(row.room_id, row.provider);
+        if (!['review', 'mention', 'discussion'].includes(row.kind) && row.provider) db.prepare('DELETE FROM sessions WHERE room_id=? AND provider=?').run(row.room_id, row.provider);
       }
       for (const roomId of rooms) {
         addMessage(roomId, { role: 'system', kind: 'notice', content: '웹앱이 다시 시작되었습니다. 중단된 응답은 기록에 보관했고, 다음 요청에서는 저장된 대화로 맥락을 복구합니다.' });
