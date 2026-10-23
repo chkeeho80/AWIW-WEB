@@ -18,8 +18,9 @@ import { directorFilmRenderPreparation, assertDirectorFilmRenderPreparation } fr
 import { directorFilmWorkflowContext, directorFilmWorkflowContinuation } from './director-mcp-film-workflow.mjs';
 import { createDirectorMcpEvidenceIssuance } from './director-mcp-evidence-issuance.mjs';
 import { directorMcpPublicError } from './director-mcp-errors.mjs';
+import { directorFilmVisualReuseCandidate, verifyDirectorFilmVisualReuse } from './director-mcp-film-visual-reuse.mjs';
 export { directorMcpFilmFeedbackWithdrawalSchema } from './director-mcp-film-withdrawal.mjs';
-import { DIRECTOR_FILM_REVIEW_PROFILE, directorFilmEdit, directorFilmRenderFingerprint, directorFilmActorKey,
+import { DIRECTOR_FILM_REVIEW_PROFILE, directorFilmEdit, directorFilmCriteria, directorFilmRenderFingerprint, directorFilmActorKey,
   directorFilmRangeCovers, directorFilmReviewProfile, directorFilmBasis, directorFilmEvidenceSupports,
   directorFilmReviewPrepared, directorFilmLocate } from './director-mcp-film-policy.mjs';
 
@@ -50,6 +51,7 @@ export const directorMcpFilmReviewSchema = z.strictObject({ ...mutation, target:
   repairs: directorMcpFilmRepairsSchema.optional(),
   feedbackResolutions: directorMcpFilmFeedbackResolutionsSchema.optional(),
   audioObservations: z.array(directorMcpFilmAudioObservationSchema).max(32).optional(),
+  visualReuse: z.strictObject({ reviewId: uuid }).optional().describe('Optional prior whole visual evidence only. Use the exact same-client workflow candidate; server must prove unchanged criteria, source/edit/output and complete video stream/timing identity. Submit every CURRENT judgment explicitly; this is neither new viewing, an audio/AV pass nor approval inheritance. On rejection use fresh current evidence.'),
   basisFingerprint: hash, profileVersion: z.enum(['external-film-review-v1', 'external-film-review-v2', 'external-film-review-v3', DIRECTOR_FILM_REVIEW_PROFILE])
     .describe('Use the current server-provided profile. The retained v1 value is accepted only for exact replay of an already committed request; new v1 judgments are rejected.'), evidenceIds: z.array(uuid).max(64),
   consumption: z.strictObject({ method: z.enum(['native-images', 'ordered-frames', 'native-audio', 'mixed']), modelSelfReported: text(180).optional(),
@@ -349,6 +351,21 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       truncated: exactEvidence.length > 12, scope: 'exact-current-basis-and-same-authenticated-actor-issuance-not-perception',
       fullRead: { toolName: 'awiw_app_director_film_history_list', arguments: { projectId: value.id, kind: 'evidence', offset: 0, limit: 50 },
         then: 'Match current workflow review target/basis and read each exact evidence_get issuance page. Never infer perception or review validity from issuance.' } };
+    const currentOperation = edit.currentRenderOperationId ? records('operations').find(item => item.id === edit.currentRenderOperationId) : null;
+    result.workflow.visualReuse = directorFilmVisualReuseCandidate({ project: value, currentOperation, reviews: records('reviews'), actor: options.actor });
+    if (result.workflow.visualReuse.available) {
+      const prior = read('reviews', result.workflow.visualReuse.reviewId, value.id);
+      result.workflow.visualReuse.reviewRead = { toolName: 'awiw_app_director_film_record_get', arguments: { projectId: value.id, kind: 'review', recordId: prior.id } };
+      const declarations = prior.consumption.parts;
+      result.workflow.visualReuse.priorEvidence = { evidenceIds: prior.evidenceIds.slice(0, 12), evidenceTotal: prior.evidenceIds.length,
+        consumption: { method: prior.consumption.method, parts: declarations.slice(0, 12).map(item => ({ evidenceId: item.evidenceId,
+          partIndices: item.partIndices.slice(0, 128), partTotal: item.partIndices.length, truncated: item.partIndices.length > 128 })) },
+        declarationTotal: declarations.length, truncated: prior.evidenceIds.length > 12 || declarations.length > 12 || declarations.some(item => item.partIndices.length > 128),
+        fullRead: copy(result.workflow.visualReuse.reviewRead),
+        instruction: 'Use only retained visual parts actually available in this same client context. Issuance is not perception. If unavailable, read the missing original part or use fresh current evidence.' };
+      result.workflow.visualReuse.currentProfile = assessed?.reviewTargets.find(item => item.target.kind === 'render')?.profile || null;
+      result.workflow.visualReuse.instruction = 'Optional candidate, NOT verified identity or a copied pass. For current whole review you may supply visualReuse:{reviewId} with retained visual evidence and explicit current items. The server compares exact files at admission; rejected or uncertain comparison requires fresh current evidence. Re-measure current audio and retain current AV/user judgment, feedback settlement and separate approval.';
+    }
     if (edit.lastEditImpactId) {
       try { result.workflow.changeImpact = impactGet(value.id, edit.lastEditImpactId); }
       catch { result.workflow.changeImpact = { id: edit.lastEditImpactId, status: 'unavailable',
@@ -358,6 +375,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       result.completed = false; result.approvalAvailable = false; result.reviewStage = 'blocked';
       result.currentOutput = { ...result.currentOutput, status: 'work-changed-during-inspection', valid: false };
       result.workflow = { ...result.workflow, currentSnapshot: false, completed: false, approvalAvailable: false,
+        visualReuse: { available: false, reason: 'work-changed-during-inspection', instruction: 'Read the exact current Film before choosing evidence.' },
         next: { items: [{ toolName: 'awiw_app_director_film_get', arguments: { projectId: value.id }, reason: 'work-changed-during-inspection' }],
           total: 1, returned: 1, truncated: false, complete: true } };
       result.reviewSummary = { ...result.reviewSummary, resultDescription: null };
@@ -414,6 +432,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     const record = originalRecord || read('reviews', response.records.find(item => item.kind === 'reviews').id, response.project.id);
     return { ...response, judgment: { id: record.id, target: record.target, basisFingerprint: record.basisFingerprint,
       profileVersion: record.profileVersion, items: record.items.map(item => ({ id: item.id, result: item.result })),
+      ...(record.visualEvidenceReuse ? { visualEvidenceReuse: copy(record.visualEvidenceReuse) } : {}),
       perceptionVerifiedByServer: false, readReference: { projectId: record.projectId, judgmentId: record.id } },
       ...(record.feedbackResolution ? { feedbackResolution: copy(record.feedbackResolution) } : {}) };
   }
@@ -428,7 +447,21 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     if (new Set(input.evidenceIds).size !== input.evidenceIds.length || new Set(input.consumption.parts.map(item => item.evidenceId)).size !== input.consumption.parts.length)
       throw fail(400, 'Use distinct evidence and consumption identities.');
     const records = input.evidenceIds.map(evidenceId => read('evidence', evidenceId, id)), capabilities = evidence.capabilities(sanitizeMcpActor(actor));
-    if (records.some(record => record.basisFingerprint !== expectedBasis || digest(record.target) !== digest(input.target) || record.sourceRevision !== resolved.sourceRevision))
+    let visualReuse = null, priorVisualReview = null;
+    if (input.visualReuse) {
+      priorVisualReview = read('reviews', input.visualReuse.reviewId, id);
+      const reviews = db.prepare('SELECT payload FROM director_external_reviews WHERE project_id=? ORDER BY rowid DESC').all(id).map(row => JSON.parse(row.payload));
+      const verification = await verifyDirectorFilmVisualReuse({ project: value, resolved, review: priorVisualReview,
+        previousOperation: priorVisualReview.target.kind === 'render' ? read('operations', priorVisualReview.target.operationId, id) : null,
+        currentOperation: resolved.render, actor, media, reviews });
+      if (!verification.verified) throw fail(409, 'Visual equivalence is not established. Retain the original request and use fresh current temporal evidence; no observation or approval was copied.',
+        'director_film_visual_reuse_unavailable', { reason: verification.reason });
+      visualReuse = verification.receipt;
+    }
+    const reusedVisual = record => Boolean(visualReuse && priorVisualReview.evidenceIds.includes(record.id)
+      && record.basisFingerprint === priorVisualReview.basisFingerprint && digest(record.target) === digest(priorVisualReview.target)
+      && record.sourceRevision === priorVisualReview.sourceRevision && ['frames', 'temporal'].includes(record.manifest.kind));
+    if (records.some(record => !reusedVisual(record) && (record.basisFingerprint !== expectedBasis || digest(record.target) !== digest(input.target) || record.sourceRevision !== resolved.sourceRevision)))
       throw fail(409, 'Use evidence bound to these exact current criteria, source and target.', 'director_film_evidence_stale');
     const actorKey = directorFilmActorKey(actor);
     const consumed = record => {
@@ -451,8 +484,9 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         const method = input.consumption.method;
         const methodValid = method === 'mixed' || modality === 'pixels' && ['native-images', 'ordered-frames'].includes(method)
           || modality === 'temporal' && method === 'ordered-frames' || modality === 'audio' && method === 'native-audio';
-        const supports = evidenceModality => records.some(record => record.basisFingerprint === expectedBasis && digest(record.target) === digest(input.target)
-          && record.sourceRevision === resolved.sourceRevision && directorFilmEvidenceSupports(record, evidenceModality, resolved.range) && consumed(record));
+        const supports = evidenceModality => records.some(record => (record.basisFingerprint === expectedBasis && digest(record.target) === digest(input.target)
+          && record.sourceRevision === resolved.sourceRevision || ['pixels', 'temporal'].includes(evidenceModality) && reusedVisual(record))
+          && directorFilmEvidenceSupports(record, evidenceModality, resolved.range) && consumed(record));
         const proof = modality === 'audiovisual' ? supports('temporal') && supports('audio') : supports(modality);
         if (!methodValid || capabilities?.[modality] !== 'verified' || ['audio', 'audiovisual'].includes(modality) && !resolved.measurement.hasAudio || !proof) missing.push(item.id);
       }
@@ -477,8 +511,20 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     const preparedItems = input.items.map(item => ({ ...item, ...(['uncertain', 'not-evaluated'].includes(item.result)
       ? { delegationReady: canDelegate(profile.items.find(row => row.id === item.id)) && (item.result === 'uncertain' || profile.items.find(row => row.id === item.id).reviewer === 'user') } : {}) }));
     const record = { id: randomUUID(), requestId: input.requestId, projectId: id, target: input.target, basisFingerprint: expectedBasis,
+      reviewCriteriaFingerprint: digest(directorFilmCriteria(value)), source: copy(resolved.source), sourceRevision: resolved.sourceRevision, range: copy(resolved.range),
       profileVersion: profile.id, profile, evidenceIds: input.evidenceIds, items: preparedItems, consumption: input.consumption,
       clientCapabilities: copy(capabilities), actor: sanitizeMcpActor(actor) || null, createdAt: stamp(), perceptionVerifiedByServer: false };
+    if (visualReuse) {
+      const applied = records.filter(item => reusedVisual(item) && consumed(item));
+      record.visualEvidenceReuse = { ...copy(visualReuse), eligibleEvidenceIds: records.filter(reusedVisual).map(item => item.id),
+        evidenceIds: applied.map(item => item.id),
+        itemIds: profile.items.filter(item => input.items.find(row => row.id === item.id).result === 'pass'
+          && (item.modalities || [item.modality]).length > 0
+          && (item.modalities || [item.modality]).every(modality => ['pixels', 'temporal'].includes(modality)
+            && applied.some(record => directorFilmEvidenceSupports(record, modality, resolved.range)))).map(item => item.id),
+        currentJudgmentsSubmittedByClient: true, currentMediaViewingRequiredForVisualReuse: false, newPerceptionVerified: false,
+        audioOrAvJudgmentTransferred: false, feedbackOrApprovalTransferred: false };
+    }
     if (input.audioObservations) {
       const observations = [];
       for (const observation of input.audioObservations) {
@@ -529,7 +575,25 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     }
     const latest = project(id);
     if (settlement) latest.authoring.film = { ...directorFilmEdit(latest), nextActions: settlement.nextActions };
-    const response = mutation(latest, input, 'review', original, () => { save('reviews', record); if (settlement) actions.persist(settlement.decisions); }, actor);
+    const assertReuseCurrent = () => {
+      if (!visualReuse) return;
+      const latestPrior = db.prepare("SELECT payload FROM director_external_reviews WHERE project_id=? AND json_extract(payload,'$.basisFingerprint')=? AND json_extract(payload,'$.target')=? ORDER BY rowid DESC LIMIT 1")
+        .get(id, priorVisualReview.basisFingerprint, JSON.stringify(priorVisualReview.target));
+      if (!latestPrior || digest(JSON.parse(latestPrior.payload)) !== digest(priorVisualReview))
+        throw fail(409, 'The prior visual judgment changed during comparison. Use current exact evidence.', 'director_film_visual_reuse_unavailable');
+      for (const expected of [visualReuse.previous, visualReuse.current]) {
+        const actual = read('operations', expected.renderOperationId, id);
+        if (actual.status !== 'succeeded' || actual.result?.sourceRevision !== expected.sourceRevision || digest(actual.result?.source) !== digest(expected.source)
+          || actual.snapshot.reviewCriteriaFingerprint !== record.reviewCriteriaFingerprint)
+          throw fail(409, 'A retained visual source/render changed during comparison.', 'director_film_visual_reuse_unavailable');
+      }
+    };
+    if (visualReuse) {
+      assertReuseCurrent();
+      await media.readRendered(read('operations', priorVisualReview.target.operationId, id));
+      await media.readRendered(resolved.render);
+    }
+    const response = mutation(latest, input, 'review', original, () => { save('reviews', record); if (settlement) actions.persist(settlement.decisions); }, actor, null, assertReuseCurrent);
     return reviewResponse(response, response.reused ? undefined : record);
   }
   async function prepareRevisionFeedback(value, selection, requestId, actor) {
@@ -656,6 +720,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     await repairs.validate(value, input, { kind: 'render' });
     if (db.prepare("SELECT id FROM director_external_film_operations WHERE project_id=? AND status IN ('queued','running','canceling','unknown')").get(id)) throw fail(409, 'Inspect the active or unknown Film render before admitting another.', 'director_film_render_active');
     const snapshot = { schemaVersion: 1, projectId: id, environmentId: value.environmentId, renderPlanFingerprint: directorFilmRenderFingerprint(value),
+      reviewCriteriaFingerprint: digest(directorFilmCriteria(value)),
       clips: edit.placements.map(item => ({ placementId: item.id, shotId: item.shotId, candidateOperationId: item.operationId, source: item.source, sourceRevision: item.sourceRevision, sourceIn: item.sourceIn, sourceOut: item.sourceOut })),
       ...(edit.audioMix !== undefined ? { audioMix: copy(edit.audioMix) } : {}), options: input.options };
     const compiled = await media.compileRender(snapshot), now = stamp(), op = { id: randomUUID(), requestId: input.requestId, projectId: id, title: value.name, snapshot, snapshotFingerprint: digest(snapshot), compiled,

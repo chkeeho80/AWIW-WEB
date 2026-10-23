@@ -6,6 +6,10 @@ function group(codes, message, recoveryAction, recovery, retryable = false) {
   for (const code of codes) definitions.set(code, Object.freeze({ message, recoveryAction, recovery, retryable }));
 }
 
+group(['director_film_visual_reuse_unavailable', 'director_film_visual_identity_unavailable', 'director_film_visual_identity_ineligible'],
+  'Exact current visual evidence equivalence could not be established.', 'use-current-visual-evidence',
+  'Preserve the previous observations and inspect the original request/current Film. Use fresh exact current temporal evidence and submit the current required review. A missing comparison is not a media defect or permission to copy a pass, skip audio/AV judgment, settle feedback or inherit approval. Do not rerender merely to recover this optional comparison.');
+
 group(['director_film_render_preparation_required'],
   'The authored request mapping or current plan is not ready for rendering.', 'finish-render-preparation',
   'Read film_get.renderPreparation.next and its exact requestTrace references. Complete the retained request mapping and review the current plan before rendering. Source-byte, audio and frame/sample checks still run at admission. This refusal creates no render and does not relax revisions or copy older reviews.');

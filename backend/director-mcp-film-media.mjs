@@ -3,6 +3,7 @@ import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint
 import { DIRECTOR_EVIDENCE_TIME_PRECISION, normalizeDirectorEvidenceRange } from './director-mcp-evidence.mjs';
 import { normalizeDirectorFilmAudio } from './director-mcp-film-audio.mjs';
 import { audioCuesMixPlan } from './comfy-video-audio-cues.mjs';
+import { compareDirectorFilmVisualFiles, DIRECTOR_FILM_VISUAL_IDENTITY_LIMITS, DIRECTOR_FILM_VISUAL_IDENTITY_METHOD } from './director-mcp-film-visual-identity.mjs';
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
@@ -27,8 +28,9 @@ function source(value, environmentId) {
   return { ...copy(value), environmentId };
 }
 function snapshotInput(value) {
-  if (!exact(value, ['schemaVersion', 'projectId', 'environmentId', 'renderPlanFingerprint', 'clips', 'options', 'audioMix'])
+  if (!exact(value, ['schemaVersion', 'projectId', 'environmentId', 'renderPlanFingerprint', 'reviewCriteriaFingerprint', 'clips', 'options', 'audioMix'])
     || value.schemaVersion !== 1 || !identity(value.projectId) || !identity(value.environmentId) || !hash(value.renderPlanFingerprint)
+    || value.reviewCriteriaFingerprint !== undefined && !hash(value.reviewCriteriaFingerprint)
     || !Array.isArray(value.clips) || value.clips.length < 1 || value.clips.length > 96
     || !exact(value.options, ['format', 'width', 'height', 'fps']) || !supportedFormats.has(value.options.format))
     throw fail(400, 'Use the exact external Film render snapshot with 1–96 sequential cut placements.');
@@ -62,7 +64,7 @@ function compiledInput(snapshot, value) {
 
 // Director owns candidate authorization and durable operations. This closure
 // reuses one shared media owner; it never chooses takes or mutates Video children.
-export function createDirectorMcpFilmMedia({ media, sources }) {
+export function createDirectorMcpFilmMedia({ media, sources, compareVisualFiles = compareDirectorFilmVisualFiles }) {
   if (!['probe', 'frame', 'assemblyKey', 'export', 'get', 'saveFilm'].every(name => typeof media?.[name] === 'function'))
     throw new TypeError('External Film media needs the existing private media owner.');
   const active = new Map(), deriving = new Map(), derivations = new Map(); let closed = false, closing;
@@ -279,6 +281,88 @@ export function createDirectorMcpFilmMedia({ media, sources }) {
       assetId: selected, receipt: value.receipt };
     return { ...measurement, sourceRevision: measurement.revision, measurement, assetId: selected, receipt: value.receipt, completed: false, reviewStatus: 'not-evaluated' };
   }
+  // This private port proves only media equality. The Film owner must separately
+  // verify unchanged visual criteria, exact prior review and client provenance.
+  async function compareVisualIdentity(previousOperation, currentOperation, options = {}) {
+    open();
+    if (!exact(options, ['previousSourceRevision', 'currentSourceRevision', 'signal'])
+      || !hash(options.previousSourceRevision) || !hash(options.currentSourceRevision)
+      || options.signal !== undefined && !(options.signal instanceof globalThis.AbortSignal))
+      throw fail(400, 'Pin both saved render revisions for exact visual comparison.');
+    const controller = new AbortController(), abort = () => controller.abort(fail(499, 'Video comparison was canceled.', 'director_film_visual_identity_unavailable'));
+    options.signal?.addEventListener('abort', abort, { once: true }); if (options.signal?.aborted) abort();
+    const timer = setTimeout(() => controller.abort(fail(408, 'Video comparison exceeded its 30 second elapsed time limit.', 'director_film_visual_identity_unavailable')),
+      DIRECTOR_FILM_VISUAL_IDENTITY_LIMITS.elapsedMs);
+    const operation = compareVisualIdentityInner(previousOperation, currentOperation, options, controller.signal);
+    derivations.set(operation, controller);
+    try { return await operation; }
+    finally { clearTimeout(timer); options.signal?.removeEventListener('abort', abort); derivations.delete(operation); }
+  }
+  async function compareVisualIdentityInner(previousOperation, currentOperation, options, signal) {
+    const previous = owned(previousOperation), current = owned(currentOperation), startedAt = Date.now();
+    const visual = value => ({ environmentId: value.snapshot.environmentId, projectId: value.snapshot.projectId,
+      clips: value.snapshot.clips, compiledClips: value.compiled.clips, timeMap: value.compiled.timeMap,
+      requestedOptions: value.snapshot.options, outputOptions: value.compiled.outputOptions, measurement: value.compiled.measurement });
+    const noGain = value => value === undefined ? null : { ...value, cues: value.cues.map(({ gainDb, ...cue }) => { void gainDb; return cue; }) };
+    const oldAudio = previous.snapshot.audioMix, newAudio = current.snapshot.audioMix;
+    if (previousOperation.id === currentOperation.id || digest(visual(previous)) !== digest(visual(current))
+      || !oldAudio || !newAudio || digest(noGain(oldAudio)) !== digest(noGain(newAudio)))
+      throw fail(409, 'Visual reuse is limited to two exact renders with unchanged sources, cuts, output, audio attribution and cue placement.', 'director_film_visual_identity_ineligible');
+    const gains = newAudio.cues.flatMap((cue, index) => cue.gainDb === oldAudio.cues[index].gainDb ? []
+      : [{ cueId: cue.cueId, previousGainDb: oldAudio.cues[index].gainDb, currentGainDb: cue.gainDb }]);
+    if (!gains.length) throw fail(409, 'This comparison requires an actual cue-gain-only edit.', 'director_film_visual_identity_ineligible');
+    if (typeof media.openSource !== 'function' || typeof media.temporalIndex !== 'function')
+      throw fail(503, 'The existing private source handle or full decoded timeline port is unavailable.', 'director_film_visual_identity_unavailable');
+    const handles = [];
+    const checkSources = async () => {
+      for (const clip of previous.snapshot.clips) await probeCandidate(previous.snapshot.environmentId, { source: clip.source, sourceRevision: clip.sourceRevision, signal });
+    };
+    try {
+      await checkSources();
+      const left = await readRendered(previousOperation, { sourceRevision: options.previousSourceRevision, signal });
+      const right = await readRendered(currentOperation, { sourceRevision: options.currentSourceRevision, signal });
+      const files = [left, right], indices = [];
+      for (const file of files) {
+        const index = await evidenceMethod('temporalIndex', previous.snapshot.environmentId, { source: file.source, sourceRevision: file.sourceRevision, signal });
+        if (index.fullFrameCoverage !== true || !Array.isArray(index.frames) || !index.frames.length
+          || index.frames.length > DIRECTOR_FILM_VISUAL_IDENTITY_LIMITS.packets || typeof index.timeBase !== 'string'
+          || !Number.isSafeInteger(index.firstPts) || index.frames.some((frame, position) => frame.index !== position
+            || !Number.isSafeInteger(frame.pts) || !finite(frame.time) || frame.time < 0 || !finite(frame.duration) || frame.duration <= 0
+            || position && frame.pts <= index.frames[position - 1].pts))
+          throw fail(422, 'The complete exact decoded video timeline cannot be proven.', 'director_film_visual_identity_unavailable');
+        indices.push({ timeBase: index.timeBase, firstPts: index.firstPts, frames: index.frames.map(frame => ({ index: frame.index, pts: frame.pts, time: frame.time, duration: frame.duration })),
+          measurement: Object.fromEntries(['width', 'height', 'fps', 'duration'].map(key => [key, index.measurement?.[key]])) });
+      }
+      if (digest(indices[0]) !== digest(indices[1])) return { schemaVersion: 1, methodVersion: DIRECTOR_FILM_VISUAL_IDENTITY_METHOD, identical: false,
+        reason: 'full-decoded-frame-timeline-differs', previous: { renderOperationId: previousOperation.id, sourceRevision: left.sourceRevision },
+        current: { renderOperationId: currentOperation.id, sourceRevision: right.sourceRevision }, actualAiPerception: false, audioVerified: false, approvalGranted: false };
+      for (const file of files) handles.push(await media.openSource(previous.snapshot.environmentId, { source: file.source, sourceRevision: file.sourceRevision, signal }));
+      const elapsedMs = DIRECTOR_FILM_VISUAL_IDENTITY_LIMITS.elapsedMs - (Date.now() - startedAt);
+      if (elapsedMs < 1) throw fail(408, 'Video comparison exceeded its 30 second elapsed time limit.', 'director_film_visual_identity_unavailable');
+      const proof = await compareVisualFiles({ previous: { ...handles[0], sourceRevision: left.sourceRevision },
+        current: { ...handles[1], sourceRevision: right.sourceRevision }, signal, elapsedMs });
+      if (!plain(proof) || proof.schemaVersion !== 1 || proof.methodVersion !== DIRECTOR_FILM_VISUAL_IDENTITY_METHOD || typeof proof.identical !== 'boolean'
+        || proof.previous?.sourceRevision !== left.sourceRevision || proof.current?.sourceRevision !== right.sourceRevision
+        || !hash(proof.previous?.sha256) || !hash(proof.current?.sha256) || !hash(proof.previous?.videoDigest) || !hash(proof.current?.videoDigest)
+        || proof.identical !== (proof.previous.videoDigest === proof.current.videoDigest)
+        || ![proof.previous.packetCount, proof.current.packetCount].every(value => Number.isSafeInteger(value) && value > 0 && value <= DIRECTOR_FILM_VISUAL_IDENTITY_LIMITS.packets)
+        || proof.actualAiPerception !== false || proof.audioVerified !== false || proof.approvalGranted !== false)
+        throw fail(502, 'The media comparator did not return an exact scoped video proof.', 'director_film_visual_identity_unavailable');
+      await checkSources();
+      await readRendered(previousOperation, { sourceRevision: left.sourceRevision, signal });
+      await readRendered(currentOperation, { sourceRevision: right.sourceRevision, signal });
+      if (signal.aborted) throw signal.reason;
+      const value = { ...proof, previous: { ...proof.previous, renderOperationId: previousOperation.id, assetId: left.assetId,
+        renderPlanFingerprint: previous.snapshot.renderPlanFingerprint, compiledFingerprint: previous.compiled.compiledFingerprint },
+      current: { ...proof.current, renderOperationId: currentOperation.id, assetId: right.assetId,
+        renderPlanFingerprint: current.snapshot.renderPlanFingerprint, compiledFingerprint: current.compiled.compiledFingerprint },
+      visualCompilationDigest: digest(visual(previous)), frameTimelineDigest: digest(indices[0]), frameCount: indices[0].frames.length,
+      gainChanges: gains, originalSources: copy(previous.snapshot.clips), outputOptions: copy(previous.compiled.outputOptions),
+      resource: { ...proof.resource, adapterElapsedMs: Date.now() - startedAt },
+      scope: 'Original source identities, owner revisions and cuts rechecked; output file SHA256 and complete first encoded video stream plus decoded timeline prove retained visual material. Historical raw-source byte stability under forged timestamps is not established. Visual criteria, review eligibility and AI perception are not established here.' };
+      return { ...value, receiptDigest: digest(value) };
+    } finally { await Promise.allSettled(handles.map(file => file.handle.close())); }
+  }
   async function evidenceMethod(name, environmentId, value) {
     const fields = { temporalIndex: ['source', 'sourceRevision', 'signal'], frameSheet: ['source', 'sourceRevision', 'frameIndices', 'cellWidth', 'columns', 'signal'],
       audioSegment: ['source', 'sourceRevision', 'start', 'end', 'signal'] };
@@ -355,7 +439,7 @@ export function createDirectorMcpFilmMedia({ media, sources }) {
     closing = Promise.allSettled([...active.values()].flatMap(entry => [entry.admission, entry.worker].filter(Boolean)).concat([...derivations.keys()])).then(() => undefined);
     return closing;
   }
-  return Object.freeze({ probeCandidate, probeSource: probeCandidate, probeAudio, measureAudio, frameCandidate, compileRender, startRender, inspectRender, cancelRender, saveRender, readRendered, deriveFrameSource,
+  return Object.freeze({ probeCandidate, probeSource: probeCandidate, probeAudio, measureAudio, frameCandidate, compileRender, startRender, inspectRender, cancelRender, saveRender, readRendered, compareVisualIdentity, deriveFrameSource,
     derivedReferenceIdempotent: typeof sources?.source === 'function' && typeof sources?.read === 'function',
     temporalIndex: (env, value) => evidenceMethod('temporalIndex', env, value), frameSheet: (env, value) => evidenceMethod('frameSheet', env, value),
     audioSegment: (env, value) => evidenceMethod('audioSegment', env, value), close });

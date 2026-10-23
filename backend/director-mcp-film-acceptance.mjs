@@ -45,7 +45,7 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
         && profile.items.every(item => found.items.some(row => row.id === item.id));
       if (valid) reviewIds.push(found.id);
       reviewTargets.push({ target: copy(target), basisFingerprint: fingerprint, source: copy(resolved.source), sourceRevision: resolved.sourceRevision,
-        range: copy(resolved.range), profileVersion: profile.id, reviewId: found?.id || null, prepared: Boolean(valid),
+        range: copy(resolved.range), profileVersion: profile.id, profile: copy(profile), reviewId: found?.id || null, prepared: Boolean(valid),
         requiredItemIds: profile.items.map(item => item.id),
         missingItemIds: valid ? [] : profile.items.filter(item => !found?.items.some(row => row.id === item.id
           && (row.result === 'pass' || row.delegationReady === true && item.userAcceptanceEligible === true && row.result !== 'fail'))).map(item => item.id) });
