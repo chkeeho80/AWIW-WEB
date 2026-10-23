@@ -279,19 +279,56 @@ function classifyFailure(output, resumed) {
   return error('PROVIDER_FAILED', 'The AI CLI could not complete this request. Check its native login and settings.');
 }
 
-export async function runProvider({ provider, settings = {}, sessionId, prompt, onEvent = () => {}, signal, cwd, readOnly = false }) {
+// Codex merges config tables, so `mcp_servers={}` does not remove inherited
+// servers. Disable Apps and plugin servers for this invocation, enumerate only
+// the remaining standalone servers, then verify their per-server overrides.
+// A reviewer must fail closed if the native CLI cannot confirm this isolation.
+async function codexReviewerOverrides(spec, { cwd, signal }) {
+  const args = ['-c', 'features.apps=false', '-c', 'features.plugins=false'];
+  const list = async () => {
+    let result;
+    try { result = await execute(spec, [...args, 'mcp', 'list', '--json'], { cwd, signal, timeout: 15000 }); }
+    catch (failure) {
+      if (failure.code === 'TIMEOUT') throw error('TIMEOUT', 'The reviewer tool configuration probe exceeded its time limit.');
+      throw failure;
+    }
+    let servers;
+    try { servers = JSON.parse(result.stdout); } catch {}
+    if (result.code !== 0 || !Array.isArray(servers) || servers.length > 100 || servers.some(server => !server || typeof server.enabled !== 'boolean')) {
+      throw error('REVIEW_ISOLATION_FAILED', 'The native CLI could not confirm read-only reviewer tool isolation.');
+    }
+    return servers;
+  };
+  const enabled = (await list()).filter(server => server.enabled);
+  for (const server of enabled) {
+    if (typeof server.name !== 'string' || !server.name || server.name.length > 160 || /[\u0000-\u001f\u007f]/.test(server.name)) {
+      throw error('REVIEW_ISOLATION_FAILED', 'The native CLI returned an unsupported reviewer tool configuration.');
+    }
+  }
+  // Inline-table quoted keys preserve dots and hyphens in server names. The
+  // dotted CLI override parser otherwise treats dots as path separators.
+  if (enabled.length) args.push('-c', `mcp_servers={${enabled.map(server => `${JSON.stringify(server.name)}={enabled=false}`).join(',')}}`);
+  if (enabled.length && (await list()).some(server => server.enabled)) {
+    throw error('REVIEW_ISOLATION_FAILED', 'The native CLI did not disable all reviewer MCP tools.');
+  }
+  return args;
+}
+
+export async function runProvider({ provider, settings = {}, sessionId, prompt, onEvent = () => {}, signal, cwd, readOnly = false, freshSession = false }) {
   checkProvider(provider);
   if (!path.isAbsolute(cwd || '')) throw error('INVALID_DIRECTORY', 'The workspace folder must be an absolute path.');
   try { if (!fs.statSync(cwd).isDirectory()) throw new Error(); } catch { throw error('INVALID_DIRECTORY', 'The workspace folder is unavailable.'); }
   if (typeof prompt !== 'string' || !prompt.trim() || Buffer.byteLength(prompt) > MAX_TEXT) throw error('INVALID_PROMPT', 'The message is empty or too large.');
   if (signal?.aborted) throw error('CANCELLED', 'AI request was cancelled.');
   const command = settings.commands?.[provider];
-  const auth = await inspectProvider(provider, { command, cwd });
+  const auth = await inspectProvider(provider, { command, cwd, signal });
+  if (signal?.aborted) throw error('CANCELLED', 'AI request was cancelled.');
   if (!auth.installed) throw error('NOT_INSTALLED', auth.message);
   if (!auth.authenticated) throw error(auth.authMode === 'api' ? 'API_AUTH_DISABLED' : 'AUTH_REQUIRED', auth.message);
-  if (signal?.aborted) throw error('CANCELLED', 'AI request was cancelled.');
   const spec = resolveProviderCommand(provider, command);
-  const sess = readOnly ? null : safeSession(sessionId);
+  // Starting with saved conversation context must not silently reuse a native
+  // session whose previous turn had a different editor/reviewer role.
+  const sess = readOnly || freshSession ? null : safeSession(sessionId);
   const read = readOnly || settings.permissions?.mode !== 'work';
   const web = settings.permissions?.web !== false;
   const extraDirs = directories(settings.permissions?.allowedDirectories);
@@ -305,6 +342,7 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
     if (provider === 'codex') {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synavique-codex-'));
       args = ['-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"', '-c', 'approval_policy="never"', '-c', `sandbox_mode="${read ? 'read-only' : 'workspace-write'}"`, '-c', `web_search="${web ? 'live' : 'disabled'}"`];
+      if (readOnly) args.push(...await codexReviewerOverrides(spec, { cwd, signal }));
       if (reasoning) args.push('-c', `model_reasoning_effort=${JSON.stringify(reasoning)}`);
       // Global placement also works for exec resume. Codex's additional dirs
       // grant write access, so omit them on read-only review invocations.

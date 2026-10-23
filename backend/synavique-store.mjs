@@ -11,6 +11,7 @@ export function synaviqueError(message, statusCode = 400, code = 'INVALID_REQUES
 export function defaultSettings(projectPath = '') {
   return {
     projectPath,
+    editAgent: 'auto',
     models: { codex: '', claude: '' },
     reasoning: { codex: '', claude: '' },
     commands: { codex: '', claude: '' },
@@ -43,6 +44,10 @@ export function normalizeSettings(value = {}, previous = defaultSettings()) {
     next.projectPath = shortString(value.projectPath, '프로젝트 폴더', 2000);
     if (next.projectPath && !isAbsolute(next.projectPath)) throw synaviqueError('프로젝트는 절대 경로를 입력해 주세요.');
     if (next.projectPath) next.projectPath = resolve(next.projectPath);
+  }
+  if ('editAgent' in value) {
+    if (!['auto', 'codex', 'claude'].includes(value.editAgent)) throw synaviqueError('수정 담당 AI를 확인해 주세요.');
+    next.editAgent = value.editAgent;
   }
   for (const group of ['models', 'commands', 'reasoning']) {
     if (!(group in value)) continue;
@@ -163,8 +168,8 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   }
   function updateDefaults(settings) {
     if (!settings || typeof settings !== 'object' || Array.isArray(settings)
-      || Object.keys(settings).some(key => !['models', 'reasoning', 'commands'].includes(key))) {
-      throw synaviqueError('기본 AI 설정에는 모델, 추론 단계와 CLI 경로만 저장할 수 있습니다.');
+      || Object.keys(settings).some(key => !['models', 'reasoning', 'commands', 'editAgent'].includes(key))) {
+      throw synaviqueError('기본 AI 설정에는 모델, 추론 단계, CLI 경로와 수정 담당 AI만 저장할 수 있습니다.');
     }
     const next = normalizeSettings(settings, getDefaults());
     db.prepare("INSERT INTO app_settings VALUES('ai-defaults',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at")
@@ -274,15 +279,17 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       const note = 'note' in patch ? shortString(patch.note, '기억할 내용', 12000) : room.note;
       const settings = 'settings' in patch ? normalizeSettings(patch.settings, room.settings) : room.settings;
       const changed = JSON.stringify(settings) !== JSON.stringify(room.settings);
+      let sessionReset = false;
       db.prepare('UPDATE rooms SET title=?,note=?,settings=?,updated_at=? WHERE id=?').run(
         title || '새로운 대화', note, JSON.stringify(settings), new Date().toISOString(), id,
       );
       if (changed) for (const provider of ['codex', 'claude']) {
         if (settingsFingerprint(settings, provider) !== settingsFingerprint(room.settings, provider)) {
+          sessionReset = true;
           db.prepare('DELETE FROM sessions WHERE room_id=? AND provider=?').run(id, provider);
         }
       }
-      return { room: getRoom(id), sessionReset: changed };
+      return { room: getRoom(id), sessionReset };
     },
     getSession(roomId, provider, fingerprint) {
       getRoom(roomId);

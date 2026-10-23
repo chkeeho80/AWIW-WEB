@@ -1,6 +1,7 @@
 import { getLocale } from './i18n.js';
 import { createFolderPicker } from './folder-picker.js';
 import { iconPath } from './icons.js';
+import { resolveTaskPolicy } from './synavique-task-policy.js';
 
 const API = '/api/synavique';
 const PROVIDERS = ['codex', 'claude'];
@@ -17,6 +18,7 @@ const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 const normalizeSettings = value => ({
   projectPath: string(value?.projectPath),
+  editAgent: PROVIDERS.includes(value?.editAgent) ? value.editAgent : 'auto',
   models: { codex: string(value?.models?.codex), claude: string(value?.models?.claude) },
   reasoning: { codex: string(value?.reasoning?.codex), claude: string(value?.reasoning?.claude) },
   permissions: {
@@ -45,6 +47,15 @@ function field(label, input) {
   wrapper.append(node('span', '', label), input);
   return wrapper;
 }
+function editAgentField(name) {
+  const select = node('select'); select.name = name;
+  for (const [value, label] of [['auto', tr('Auto · choose for each task', 'Auto · 작업마다 자동 선택')], ['codex', 'Codex'], ['claude', 'Claude']]) {
+    const option = node('option', '', label); option.value = value; select.append(option);
+  }
+  const wrapper = field(tr('AI responsible for edits', '수정 담당 AI'), select);
+  wrapper.append(node('small', 'synavique-field-help', tr('For an explicit edit request, one AI edits and the other reviews. Auto chooses the targeted AI, or Codex when both are targeted. This selection alone grants no edit permission.', '명시적인 수정 요청에서 한 AI가 수정하고 다른 AI가 검토합니다. Auto는 한 AI만 부르면 그 AI를, 둘 다 부르면 Codex를 선택합니다. 이 설정만으로 수정 권한이 생기지는 않습니다.')));
+  return wrapper;
+}
 function input(type, name, placeholder = '') {
   const element = node('input'); element.type = type; element.name = name;
   element.autocomplete = 'off'; element.placeholder = placeholder;
@@ -67,7 +78,7 @@ function formatDate(value, timeOnly = false) {
 // Account credentials and provider sign-in remain with the CLI.
 export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = () => {}, navigate = () => {} } = {}) {
   const picker = createFolderPicker({ esc: escapeHtml, ...(icon ? { icon } : {}) });
-  const drafts = new Map(), settingDrafts = new Map(), messageNodes = new Map();
+  const drafts = new Map(), taskIntentDrafts = new Map(), settingDrafts = new Map(), messageNodes = new Map();
   let host, root, refs = {}, lifecycle = 0, requestController, events, stream;
   let rooms = [], selectedId = '', room = null, messages = [], running = false, health = null;
   let trashedRooms = [], showingTrash = false, loadingTrash = false, trashError = '', roomMutation = '', listRevision = 0, trashRevision = 0;
@@ -85,6 +96,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   let quickProvider = '', quickDraft = null, quickDirty = false, quickSaving = false, quickError = '', quickContext = '', quickRevision = 0, quickController;
   const mounted = epoch => Boolean(root && lifecycle === epoch);
   const currentDraft = () => drafts.get(selectedId || '__new__') || '';
+  const currentTaskIntent = () => taskIntentDrafts.get(selectedId || '__new__') || 'auto';
   const formDraft = () => settingDrafts.get(selectedId);
   const provider = id => health?.providers?.find(item => item.id === id);
   const providerReady = id => provider(id)?.installed === true && provider(id)?.authenticated === true
@@ -225,6 +237,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (!refs.defaultsForm) return;
     renderAiControls('defaults');
     const settings = normalizeSettings(defaultDraft);
+    refs.defaultsForm.elements.namedItem('default-editAgent').value = settings.editAgent;
     for (const id of PROVIDERS) {
       const control = refs.defaultsForm.elements.namedItem(`default-command-${id}`);
       if (document.activeElement !== control) control.value = settings.commands[id];
@@ -242,6 +255,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (!defaultConfig?.defaults || defaultSaving) return;
     const form = refs.defaultsForm, value = name => string(form.elements.namedItem(name)?.value);
     defaultDraft = { ...normalizeSettings(defaultDraft),
+      editAgent: value('default-editAgent'),
       models: { codex: value('default-model-codex'), claude: value('default-model-claude') },
       reasoning: { codex: value('default-reasoning-codex'), claude: value('default-reasoning-claude') },
       commands: { codex: value('default-command-codex').trim(), claude: value('default-command-claude').trim() } };
@@ -275,7 +289,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const epoch = lifecycle, settings = normalizeSettings(defaultDraft);
     defaultSaving = true; defaultError = ''; renderDefaults();
     try {
-      const data = await request('/defaults', { method: 'PUT', body: { settings: { models: settings.models, reasoning: settings.reasoning, commands: settings.commands } } });
+      const data = await request('/defaults', { method: 'PUT', body: { settings: { models: settings.models, reasoning: settings.reasoning, commands: settings.commands, editAgent: settings.editAgent } } });
       if (!mounted(epoch)) return;
       defaultConfig = { ...defaultConfig, defaults: data.defaults }; defaultDraft = normalizeSettings(data.defaults); defaultDirty = false;
       notify(tr('AI defaults saved for new conversations.', '새 대화에 사용할 AI 기본값을 저장했습니다.'));
@@ -603,6 +617,11 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       : origin === 'mention' ? tr('The parent AI’s final answer explicitly mentioned the peer AI.', '앞선 AI의 최종 답변이 상대 AI를 명시적으로 멘션해 자동 실행했습니다.')
         : origin === 'user' ? tr('Started by your message and selected AI target.', '내 메시지와 지정한 AI 대상으로 실행했습니다.') : tr('This older message has no saved execution reason.', '이전 메시지에는 실행 이유가 저장되어 있지 않습니다.');
     const facts = [[tr('Reason', '실행 이유'), reason]];
+    if (typeof execution?.canEdit === 'boolean') facts.push([tr('Task role', '작업 역할'), execution.canEdit
+      ? tr('Edit the task explicitly requested by you.', '사용자가 명시적으로 요청한 작업 범위에서 수정합니다.')
+      : tr('Read-only review and discussion.', '읽기 전용으로 검토·논의합니다.')]);
+    if (PROVIDERS.includes(execution?.editAgent)) facts.push([tr('AI responsible for edits', '수정 담당 AI'), providerName(execution.editAgent)]);
+    if (string(execution?.taskScope)) facts.push([tr('Requested task scope', '요청한 작업 범위'), execution.taskScope.length > 2000 ? `${execution.taskScope.slice(0, 2000)}…` : execution.taskScope]);
     if (parent) facts.push([tr('Parent', '앞선 메시지'), parentName]);
     else if (item.parentId) facts.push([tr('Parent', '앞선 메시지'), tr('The source is not available in this saved conversation.', '저장된 대화에서 원문을 찾을 수 없습니다.')]);
     const automatic = ['review', 'mention', 'discussion'].includes(origin) || knownNumber(execution?.limit) > 0;
@@ -732,7 +751,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const used = Number.isInteger(running?.automaticUsed) && running.automaticUsed >= 0 ? running.automaticUsed : null;
     const progress = running?.followupMode === 'mention' && limit && used !== null ? tr(`Discussion · ${used}/${limit} extra AI calls`, `상호 논의 · 추가 AI 호출 ${used}/${limit}회`)
       : round && rounds ? tr(`Cross-review · round ${round}/${rounds}`, `교차 검토 ${round}/${rounds}회차`) : '';
-    refs.activity.textContent = [progress, activity || (!progress && running ? tr('The CLI is working…', 'CLI가 작업하고 있습니다…') : !running ? streamState : '')].filter(Boolean).join(' · ');
+    const writer = PROVIDERS.includes(running?.editAgent) ? tr(`Edits: ${providerName(running.editAgent)}`, `수정 담당: ${providerName(running.editAgent)}`) : '';
+    refs.activity.textContent = [writer, progress, activity || (!progress && running ? tr('The CLI is working…', 'CLI가 작업하고 있습니다…') : !running ? streamState : '')].filter(Boolean).join(' · ');
     refs.activity.hidden = !refs.activity.textContent;
   }
   function renderComposer() {
@@ -742,6 +762,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.review.disabled = busy();
     refs.reviewRounds.value = String(reviewRounds); refs.reviewRounds.disabled = !review || busy();
     refs.followupMode.value = followupMode; refs.followupMode.disabled = !review || busy();
+    refs.taskIntent.value = currentTaskIntent(); refs.taskIntent.disabled = busy();
     refs.followupMode.title = followupMode === 'mention' ? discussionDescription() : tr('Cross-review runs the selected number of rounds after the initial answers. Each round reviews the previous peer answer.', '교차 검토는 첫 답변 뒤 선택한 회차만큼 진행하며 각 회차에서 직전 상대 답변을 검토합니다.');
     refs.reviewRounds.setAttribute('aria-label', followupMode === 'mention' ? tr('Maximum extra AI calls', '추가 AI 호출 한도') : tr('Cross-review rounds', '교차 검토 횟수'));
     for (const option of refs.reviewRounds.options) option.textContent = tr(`${option.value}`, `${option.value}회`);
@@ -762,10 +783,21 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       help = followupMode === 'mention'
         ? tr(`${who} · up to ${total} AI calls (${reviewRounds} extra). ${both ? 'After both initial answers, peer replies can be checked' : 'Follow-up discussion runs'} as needed within this limit; both plan limits apply.`,
           `${who} · 최대 ${total}회 AI 호출(추가 ${reviewRounds}회). ${both ? '두 첫 답변 완료 뒤 상대 답변을 확인하며' : '상호 논의를 이어가며'} 필요한 추가 호출만 한도 안에서 진행하고 두 CLI 구독 한도를 사용합니다.`)
-        : tr(`${who} · ${reviewRounds} review ${reviewRounds === 1 ? 'round' : 'rounds'} · up to ${total} responses. Follow-ups read files and discuss; both plan limits apply.`,
-          `${who} · 교차 검토 ${reviewRounds}회 · 최대 ${total}개 응답. 자동 답변은 파일 읽기·논의로 진행하며 두 CLI 구독 한도를 사용합니다.`);
+        : tr(`${who} · ${reviewRounds} review ${reviewRounds === 1 ? 'round' : 'rounds'} · up to ${total} responses. Authorized edits stay with one AI during review; both plan limits apply.`,
+          `${who} · 교차 검토 ${reviewRounds}회 · 최대 ${total}개 응답. 명시적으로 요청한 수정은 담당 AI가 검토 의견을 반영하며 두 CLI 구독 한도를 사용합니다.`);
     }
-    refs.composerHelp.textContent = help;
+    let taskHelp;
+    try {
+      const task = resolveTaskPolicy({ content: currentDraft(), target: effectiveTarget(), settings: normalizeSettings(room?.settings || defaultConfig?.defaults), taskIntent: currentTaskIntent() });
+      taskHelp = task.authorized ? tr(`Edits: ${providerName(task.editAgent)} · limited to this request`, `수정 담당: ${providerName(task.editAgent)} · 이번 요청 범위`)
+        : task.requested ? tr('Edits requested · enable project edits in conversation settings.', '수정 요청 · 대화 설정에서 프로젝트 수정 허용을 켜세요.')
+          : tr('Discussion · no file edits', '논의 · 파일 수정 없음');
+    } catch (error) {
+      taskHelp = error?.code === 'EDIT_AGENT_NOT_TARGETED'
+        ? tr('Include the selected editing AI in the target, or change it in settings.', '지정한 수정 담당 AI를 대화 대상으로 포함하거나 설정에서 변경하세요.')
+        : tr('Check the task mode and editing AI settings.', '요청 방식과 수정 담당 AI 설정을 확인하세요.');
+    }
+    refs.composerHelp.textContent = [taskHelp, help].filter(Boolean).join(' · ');
     refs.composerHelp.title = review && followupMode === 'mention' ? discussionDescription() : '';
     refs.send.title = !isReady() ? help : '';
     refs.settingsSave.disabled = saving || quickSaving || quickDirty || Boolean(roomMutation) || Boolean(running) || !selectedId || !formDraft()?.dirty || invalidSelection('room');
@@ -785,7 +817,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const form = refs.settingsForm;
     const set = (name, value) => { form.elements.namedItem(name).value = value; };
     set('title', draft?.title ?? string(room?.title)); set('note', draft?.note ?? string(room?.note));
-    set('projectPath', settings.projectPath); set('mode', settings.permissions.mode);
+    set('projectPath', settings.projectPath); set('mode', settings.permissions.mode); set('editAgent', settings.editAgent);
     form.elements.namedItem('web').checked = settings.permissions.web;
     set('allowedDirectories', settings.permissions.allowedDirectories.join('\n'));
     set('allowedCommands', settings.permissions.commands.join('\n')); set('mcpTools', settings.permissions.mcpTools.join('\n'));
@@ -802,6 +834,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const value = name => string(form.elements.namedItem(name)?.value);
     settingDrafts.set(selectedId, { dirty: true, title: value('title'), note: value('note'), settings: {
       ...normalizeSettings(room.settings), projectPath: value('projectPath').trim(),
+      editAgent: value('editAgent'),
       models: { codex: value('model-codex').trim(), claude: value('model-claude').trim() },
       reasoning: { codex: value('reasoning-codex'), claude: value('reasoning-claude') },
       permissions: { mode: value('mode') === 'work' ? 'work' : 'read', web: form.elements.namedItem('web').checked,
@@ -982,7 +1015,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const label = string(data.message) || string(data.activity?.label);
       activity = label ? `${data.provider ? `${providerName(data.provider)} · ` : ''}${label}` : ''; renderHeading();
     });
-    listen('running', data => { deltaRevision++; running = { id: data.runId, providers: data.providers || [], reviewRounds: data.reviewRounds, currentRound: data.currentRound, followupMode: data.followupMode, automaticUsed: data.automaticUsed, automaticLimit: data.automaticLimit }; activity = ''; renderComposer(); });
+    listen('running', data => { deltaRevision++; running = { id: data.runId, providers: data.providers || [], reviewRounds: data.reviewRounds, currentRound: data.currentRound, followupMode: data.followupMode, automaticUsed: data.automaticUsed, automaticLimit: data.automaticLimit, editAgent: data.editAgent, task: data.task }; activity = ''; renderComposer(); });
     listen('done', () => { deltaRevision++; running = false; activity = ''; stopping = false; renderComposer(); scheduleRefresh(); void refreshRooms(); void refreshUsage(); });
   }
   async function selectRoom(id, messageId = '') {
@@ -1030,20 +1063,20 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (quickDirty) { quickError = tr('Apply or cancel the model change before sending.', '모델 변경을 적용하거나 취소한 뒤 메시지를 보내세요.'); renderComposer(); return; }
     if (!selectedId && defaultDirty) { openDefaults(); refs.defaultStatus.textContent = tr('Save or discard the default settings changes before sending.', '기본 설정 변경을 저장하거나 되돌린 뒤 메시지를 보내세요.'); return; }
     if (formDraft()?.dirty) { setError(tr('Save or discard your settings changes before sending.', '변경한 설정을 저장하거나 되돌린 뒤 메시지를 보내세요.')); settingsOpen = true; updateLayout(); refs.settingsSave.focus(); return; }
-    const epoch = lifecycle, runProviders = requiredProviders(); sending = true; setError(''); renderComposer();
+    const epoch = lifecycle, runProviders = requiredProviders(), taskIntent = currentTaskIntent(); sending = true; setError(''); renderComposer();
     let id = selectedId;
     try {
       if (!id) {
         const created = await createRoom(content.slice(0, 60)); if (!mounted(epoch)) return;
         rooms.unshift(created); id = created.id;
-        drafts.set(id, currentDraft()); drafts.delete('__new__'); await selectRoom(id);
+        drafts.set(id, currentDraft()); drafts.delete('__new__'); taskIntentDrafts.set(id, taskIntent); taskIntentDrafts.delete('__new__'); await selectRoom(id);
         if (!mounted(epoch)) return;
       }
-      const data = await request(`/rooms/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { content, target, review, reviewRounds, followupMode } });
+      const data = await request(`/rooms/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { content, target, review, reviewRounds, followupMode, taskIntent } });
       if (!mounted(epoch)) return;
-      drafts.delete(id);
+      drafts.delete(id); taskIntentDrafts.delete(id);
       if (selectedId === id) {
-        refs.prompt.value = ''; resizePrompt(); deltaRevision++; running = { id: data.runId, providers: runProviders, reviewRounds: review ? reviewRounds : 0, currentRound: 0, followupMode: review ? followupMode : null, automaticUsed: 0, automaticLimit: review ? reviewRounds : 0 }; nearBottom = true;
+        refs.prompt.value = ''; resizePrompt(); deltaRevision++; running = { id: data.runId, providers: runProviders, reviewRounds: review ? reviewRounds : 0, currentRound: 0, followupMode: review ? followupMode : null, automaticUsed: 0, automaticLimit: review ? reviewRounds : 0, editAgent: data.editAgent, task: data.task }; nearBottom = true;
         await refreshRoom(); refs.prompt.focus();
       }
       void refreshRooms();
@@ -1179,6 +1212,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const text = node('span'); text.append(node('strong', '', label), node('small', '', description)); choice.append(radio, text); permissionGroup.append(choice);
     }
     fields.append(permissionGroup);
+    fields.append(editAgentField('editAgent'));
     const web = node('label', 'synavique-check'), webInput = input('checkbox', 'web'); web.append(webInput, node('span', '', tr('Allow web search and page reading', '웹 검색·페이지 읽기 허용'))); fields.append(web);
     fields.append(node('p', 'synavique-field-help', tr('Codex uses its native sandbox and CLI tool policy. Claude uses the permission rules below; tool restrictions differ by provider.', 'Codex는 기본 샌드박스와 CLI 도구 정책을 사용합니다. Claude는 아래 허용 규칙을 사용하며, 제공자별 도구 제한 방식은 다릅니다.')));
     const additional = node('div', 'synavique-additional-folders');
@@ -1220,12 +1254,13 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     heading.append(refs.defaultHeading, close); dialog.append(heading);
     refs.defaultsForm = node('form', 'synavique-defaults-form');
     const introduction = node('div', 'synavique-defaults-intro');
-    introduction.append(node('p', '', tr('Choose the models and reasoning efforts for new conversations. Existing conversations keep their saved settings.', '새 대화에 사용할 모델과 추론 단계를 선택하세요. 기존 대화는 대화에 저장된 설정을 유지합니다.')));
+    introduction.append(node('p', '', tr('Choose models, reasoning efforts and the AI responsible for edits in new conversations. Existing conversations keep their saved settings.', '새 대화에 사용할 모델·추론 단계와 수정 담당 AI를 선택하세요. 기존 대화는 대화에 저장된 설정을 유지합니다.')));
     refs.defaultRefresh = actionButton('refresh-default-config', tr('Refresh model lists', '모델 목록 새로고침')); introduction.append(refs.defaultRefresh);
     refs.defaultFields = node('fieldset', 'synavique-defaults-fields'); refs.defaultAi = {};
     const cards = node('div', 'synavique-defaults-cards');
     for (const id of PROVIDERS) { refs.defaultAi[id] = buildAiCard('defaults', id); cards.append(refs.defaultAi[id].card); }
     refs.defaultFields.append(cards);
+    const editor = node('div', 'synavique-defaults-editor'); editor.append(editAgentField('default-editAgent')); refs.defaultFields.append(editor);
     const commands = node('details', 'synavique-settings-details'); commands.append(node('summary', '', tr('Default CLI executable paths', '기본 CLI 실행파일 경로')));
     commands.append(node('p', 'synavique-field-help', tr('Leave empty for auto-detection. Save a changed path, then refresh to read that CLI’s models. Provider accounts remain in each CLI.', '비워 두면 자동 탐색합니다. 경로를 바꾼 경우 먼저 저장한 뒤 해당 CLI의 모델 목록을 새로고침하세요. 서비스 계정은 각 CLI에서 관리합니다.')));
     for (const id of PROVIDERS) commands.append(field(`${providerName(id)} · ${tr('executable path', '실행파일 경로')}`, input('text', `default-command-${id}`, tr('Auto-detect', '자동 탐색'))));
@@ -1294,13 +1329,16 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       seat.append(button, quick); refs.targets.append(seat);
     }
     const reviewControls = node('div', 'synavique-review-controls');
+    refs.taskIntent = node('select', 'synavique-task-intent'); refs.taskIntent.name = 'taskIntent'; refs.taskIntent.setAttribute('aria-label', tr('Task mode for this message', '이번 메시지의 요청 방식'));
+    refs.taskIntent.title = tr('Auto detects an explicit edit request. Discuss prevents edits; Edit request explicitly requests work in the scope of this message.', '자동은 명시적인 수정 요청을 판별합니다. 논의는 수정을 막고, 수정 요청은 이번 메시지 범위의 작업을 요청합니다.');
+    for (const [value, label] of [['auto', tr('Auto', '자동')], ['discuss', tr('Discuss', '논의')], ['edit', tr('Edit request', '수정 요청')]]) { const option = node('option', '', label); option.value = value; refs.taskIntent.append(option); }
     const reviewLabel = node('label', 'synavique-review synavique-check'); refs.review = input('checkbox', 'review'); reviewLabel.append(refs.review, node('span', '', tr('Automatic follow-up', '자동 대화')));
     refs.followupMode = node('select', 'synavique-followup-mode'); refs.followupMode.name = 'followupMode'; refs.followupMode.setAttribute('aria-label', tr('Automatic follow-up mode', '자동 대화 방식'));
     refs.followupMode.title = discussionDescription();
     for (const [value, label] of [['review', tr('Cross-review', '교차 검토')], ['mention', tr('Discussion', '상호 논의')]]) { const option = node('option', '', label); option.value = value; refs.followupMode.append(option); }
     refs.reviewRounds = node('select', 'synavique-review-rounds'); refs.reviewRounds.name = 'reviewRounds'; refs.reviewRounds.setAttribute('aria-label', tr('Cross-review rounds', '교차 검토 횟수'));
     for (let round = 1; round <= 5; round++) { const option = node('option', '', tr(`${round}`, `${round}회`)); option.value = String(round); refs.reviewRounds.append(option); }
-    reviewControls.append(reviewLabel, refs.followupMode, refs.reviewRounds);
+    reviewControls.append(refs.taskIntent, reviewLabel, refs.followupMode, refs.reviewRounds);
     toolbar.append(refs.targets, refs.quickScope); refs.composer.append(toolbar);
     refs.quickPanel = node('section', 'synavique-quick-panel'); refs.quickPanel.id = 'synavique-quick-panel'; refs.quickPanel.hidden = true;
     refs.quickHeading = node('h3'); refs.quickHeading.tabIndex = -1; refs.quickHeading.id = 'synavique-quick-title'; refs.quickPanel.setAttribute('aria-labelledby', refs.quickHeading.id);
@@ -1337,6 +1375,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.prompt.addEventListener('compositionend', () => { composition = false; }, options);
     refs.prompt.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !composition && event.keyCode !== 229) { event.preventDefault(); void send(); } }, options);
     refs.review.addEventListener('change', () => { if (!busy()) review = refs.review.checked; renderComposer(); }, options);
+    const captureTaskIntent = () => { if (!busy() && ['auto', 'discuss', 'edit'].includes(refs.taskIntent.value)) taskIntentDrafts.set(selectedId || '__new__', refs.taskIntent.value); renderComposer(); };
+    refs.taskIntent.addEventListener('input', captureTaskIntent, options); refs.taskIntent.addEventListener('change', captureTaskIntent, options);
     refs.followupMode.addEventListener('change', () => { if (!busy() && review && ['review', 'mention'].includes(refs.followupMode.value)) followupMode = refs.followupMode.value; renderComposer(); }, options);
     refs.reviewRounds.addEventListener('change', () => { const value = Number(refs.reviewRounds.value); if (!busy() && review && Number.isInteger(value) && value >= 1 && value <= 5) reviewRounds = value; renderComposer(); }, options);
     refs.settingsForm.addEventListener('input', captureSettings, options); refs.settingsForm.addEventListener('change', captureSettings, options);
