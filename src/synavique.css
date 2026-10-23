@@ -124,6 +124,10 @@
 .synavique-message[data-status=error] .synavique-message-status { color: var(--danger, #a34839); }
 .synavique-message[data-status=streaming] .synavique-message-status::before { content: '●'; font-size: 7px; color: var(--accent, #326c59); margin-right: 5px; }
 .synavique-message-status:empty { display: none; }
+.synavique-message-failure { display: grid; gap: 3px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--danger-border, #d5aaa3); border-radius: 6px; background: var(--danger-bg, #fff1ed); color: var(--danger, #a34839); font-size: 10px; line-height: 1.7; overflow-wrap: anywhere; user-select: text; }
+.synavique-message-failure > strong { font-size: 10px; font-weight: 600; }
+.synavique-message-failure > span { white-space: pre-wrap; }
+.synavique-message-failure[data-cancelled=true] { border-color: var(--line, #dce2dc); background: var(--surface-2, #f7f9f7); color: var(--muted, #718278); }
 .synavique-message-source { margin: 0 0 8px; }
 .synavique-source-link { width: 100%; display: grid; justify-content: stretch; gap: 2px; text-align: left; font-size: 10px; min-height: 0; padding: 6px 8px; background: var(--surface-2, #f7f9f7); }
 .synavique-source-link > span { color: var(--accent-ink, #326c59); }

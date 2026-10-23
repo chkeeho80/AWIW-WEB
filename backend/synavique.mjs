@@ -3,11 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
-import { createSynaviqueStore, normalizeSettings, settingsFingerprint, synaviqueError } from './synavique-store.mjs';
+import { createSynaviqueStore, normalizeSettings, settingsFingerprint, synaviqueError, usesMainSession } from './synavique-store.mjs';
 import { inspectProvider, runProvider } from './synavique-providers.mjs';
 import { inspectModelCatalog } from './synavique-models.mjs';
 import { inspectProviderUsage } from './synavique-usage.mjs';
-import { normalizeActivity } from './synavique-activity.mjs';
+import { normalizeActivity, sanitizeActivityText } from './synavique-activity.mjs';
 import { resolveTaskPolicy } from '../src/synavique-task-policy.js';
 
 const PROVIDERS = ['codex', 'claude'];
@@ -198,8 +198,11 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     const freshSession = automatic || reviewer;
     const settings = canEdit || room.settings.permissions.mode === 'read' ? room.settings
       : { ...room.settings, permissions: { ...room.settings.permissions, mode: 'read' } };
+    const fingerprint = settingsFingerprint(settings, provider);
+    let session = freshSession ? null : store.getSession(room.id, provider, fingerprint);
     const execution = { runId: run.id, origin: source ? 'discussion' : review ? 'review' : 'user', round: reviewRound,
       limit: run.automaticLimit, followupMode: run.automaticLimit > 0 ? run.followupMode : null, startedAt: new Date(started).toISOString(), receivedMessageIds: [],
+      freshSession, mainSession: !freshSession, sessionMode: freshSession ? 'fresh' : session ? 'resume' : 'new', sessionIdUsed: Boolean(session),
       editAgent: run.task.editAgent, canEdit, taskScope: run.task.scope, taskIntent: run.task.intent, taskRequested: run.task.requested, taskAuthorized: run.task.authorized,
       ...(source ? { trigger } : {}) };
     if (automatic) run.automaticUsed++;
@@ -207,8 +210,6 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     emitRunning(room.id, run);
     const message = store.addMessage(room.id, { role: 'assistant', provider, kind: execution.origin === 'user' ? 'chat' : execution.origin, content: '', status: 'streaming', parentId, execution });
     emit(room.id, 'changed');
-    const fingerprint = settingsFingerprint(settings, provider);
-    let session = freshSession ? null : store.getSession(room.id, provider, fingerprint);
     let streamed = '', lastSaved = 0;
     let acceptingEvents = true;
     const publishActivity = value => {
@@ -254,7 +255,8 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         } catch (error) {
           if (attempt === 0 && session && error.code === 'SESSION_NOT_FOUND' && !run.controller.signal.aborted) {
             store.clearSession(room.id, provider); session = null; streamed = '';
-            store.updateMessage(message.id, { content: '' });
+            Object.assign(execution, { sessionMode: 'new', sessionIdUsed: false });
+            store.updateMessage(message.id, { content: '', execution: { sessionMode: 'new', sessionIdUsed: false } });
             notice(room.id, `${provider === 'codex' ? 'Codex' : 'Claude'} 실행 세션을 찾지 못해 DB의 대화 기록으로 다시 연결합니다.`);
             continue;
           }
@@ -276,13 +278,19 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       return completed;
     } catch (error) {
       const cancelled = run.controller.signal.aborted || error.code === 'ABORT_ERR';
+      const failure = {
+        code: cancelled ? 'CANCELLED' : typeof error.code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(error.code) ? error.code : 'CLI_FAILED',
+        message: cancelled ? '사용자가 응답을 중단했습니다.' : sanitizeActivityText(error.message, 1600) || 'CLI 실행에 실패했습니다.',
+        cancelled,
+      };
       acceptingEvents = false;
       finishActivities(cancelled ? 'cancelled' : 'error');
-      const failed = store.updateMessage(message.id, { content: streamed || (cancelled ? '사용자가 응답을 중단했습니다.' : String(error.message || 'CLI 실행에 실패했습니다.').slice(0, 2000)), status: cancelled ? 'cancelled' : 'error', execution: finishExecution() });
+      publishActivity({ id: 'cli-execution-failure', kind: 'status', label: cancelled ? '실행 중지' : '실행 실패', detail: `${failure.code} · ${failure.message}`, status: cancelled ? 'cancelled' : 'error' });
+      const failed = store.updateMessage(message.id, { content: streamed || failure.message, status: cancelled ? 'cancelled' : 'error', execution: { ...finishExecution(), failure } });
       emit(room.id, 'delta', { messageId: message.id, provider, text: '', content: failed.content, status: failed.status, kind: message.kind, parentId: message.parentId, execution: failed.execution });
       // Automatic turns use fresh isolated native sessions; failures must not
       // invalidate the provider's separate main conversation.
-      if (!freshSession) store.clearSession(room.id, provider);
+      if (usesMainSession(execution, message.kind)) store.clearSession(room.id, provider);
       return null;
     } finally {
       run.providers.delete(provider);

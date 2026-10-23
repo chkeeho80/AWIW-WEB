@@ -539,8 +539,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     return round;
   }
   function discussionDescription() {
-    return tr('After both initial answers finish, peer answers may be delivered for discussion in completion order within the extra-call limit. The initial parallel calls have not yet received each other’s answers. Peer-answer checks, explicit mentions, answer returns and exact [pass] responses all use this allowance. With one extra call, the peer checks the first completed answer first; a check by both sides is not guaranteed. Automatic calls read files and discuss; both CLI plan limits apply.',
-      '두 AI의 첫 답변이 모두 완료된 뒤, 추가 호출 한도 안에서 완료 순서에 따라 상대 답변을 전달해 논의합니다. 첫 병렬 호출은 아직 서로의 답변을 전달받지 않았습니다. 상대 답변 확인·명시적 멘션·답변 반환과 정확한 [pass] 응답도 모두 한도를 사용합니다. 추가 호출이 1회면 먼저 완료된 답변을 상대가 먼저 확인하며 양쪽의 확인 기회를 모두 보장하지 않습니다. 자동 호출은 파일 읽기·논의로 진행하고 두 CLI 구독 한도를 사용합니다.');
+    return tr('After the requested initial answers finish, peer answers may be delivered in completion order within the extra-call limit. Ordinary discussion can start both AIs in parallel. Authorized edit tasks run the assigned editor first, then the reviewer; only that editor may revise within the original request during follow-ups. Read-only reviewers use restricted tools and no MCP connections. Peer-answer checks, mentions, answer returns and exact [pass] responses all use the allowance. One extra call does not guarantee both sides a check. Both CLI plan limits apply.',
+      '요청한 첫 답변이 끝나면 추가 호출 한도 안에서 완료 순서에 따라 상대 답변을 전달합니다. 일반 논의는 두 AI가 병렬로 시작할 수 있습니다. 수정이 허용된 작업은 수정 담당 AI 다음에 검토 AI가 순서대로 실행하며, 자동 후속 답변에서도 담당 AI만 원래 요청 범위의 재수정을 할 수 있습니다. 읽기 전용 검토에는 도구 제한이 적용되고 MCP 연결은 제외합니다. 상대 답변 확인·멘션·답변 반환과 정확한 [pass] 응답도 한도를 사용합니다. 추가 호출이 1회면 양쪽의 확인을 모두 보장하지 않습니다. 두 CLI 구독 한도를 사용합니다.');
   }
   const knownNumber = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
   const seconds = milliseconds => `${new Intl.NumberFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { maximumFractionDigits: 1 }).format(milliseconds / 1000)}${tr('s', '초')}`;
@@ -558,6 +558,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return previous || null;
     if (!previous || previous.runId && incoming.runId && previous.runId !== incoming.runId) return { ...incoming };
     const merged = { ...previous, ...incoming };
+    if (previous.failure && incoming.failure == null) merged.failure = previous.failure;
     if (Array.isArray(previous.receivedMessageIds) || Array.isArray(incoming.receivedMessageIds)) merged.receivedMessageIds = [...new Set([...(Array.isArray(previous.receivedMessageIds) ? previous.receivedMessageIds : []), ...(Array.isArray(incoming.receivedMessageIds) ? incoming.receivedMessageIds : [])].filter(value => typeof value === 'string' && value))].slice(-200);
     if (previous.outcome === 'pass' && incoming.outcome == null) merged.outcome = previous.outcome;
     if (previous.finishedAt && !incoming.finishedAt) {
@@ -626,7 +627,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     else if (item.parentId) facts.push([tr('Parent', '앞선 메시지'), tr('The source is not available in this saved conversation.', '저장된 대화에서 원문을 찾을 수 없습니다.')]);
     const automatic = ['review', 'mention', 'discussion'].includes(origin) || knownNumber(execution?.limit) > 0;
     const mode = automatic ? execution?.followupMode || (origin === 'review' ? 'review' : ['mention', 'discussion'].includes(origin) ? 'mention' : '') : '';
-    if (mode === 'review') facts.push([tr('Automatic mode', '자동 대화 방식'), tr('Cross-review; each round reviews the previous answers.', '교차 검토 · 각 회차에서 앞선 답변을 검토합니다.')]);
+    if (mode === 'review') facts.push([tr('Automatic mode', '자동 대화 방식'), execution?.taskAuthorized
+      ? tr('Cross-review; the assigned editor can revise before the read-only reviewer checks the latest result.', '교차 검토 · 수정 담당이 먼저 재수정하고 읽기 전용 검토 AI가 최신 결과를 확인할 수 있습니다.')
+      : tr('Cross-review; each round reviews the previous answers.', '교차 검토 · 각 회차에서 앞선 답변을 검토합니다.')]);
     if (mode === 'mention') facts.push([tr('Automatic mode', '자동 대화 방식'), origin === 'mention'
       ? tr('Legacy mention conversation; explicit peer mentions use the selected extra-call limit.', '이전 멘션 대화 · 명시적 상대 멘션을 선택한 추가 호출 한도 안에서 처리합니다.')
       : tr('Discussion; peer-answer checks, mentions, answer returns and [pass] share the extra-call limit.', '상호 논의 · 상대 답변 확인·멘션·답변 반환과 [pass]가 모두 추가 호출 한도를 사용합니다.')]);
@@ -696,6 +699,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         copy.dataset.messageId = item.id;
         heading.append(author, label, pass, time, copy);
         const body = node('div', 'synavique-message-content'), status = node('span', 'synavique-message-status');
+        const failure = node('div', 'synavique-message-failure'), failureCode = node('strong'), failureReason = node('span');
+        failure.hidden = true; failure.setAttribute('role', 'status'); failure.append(failureCode, failureReason);
         const source = node('div', 'synavique-message-source'), sourceLink = actionButton('jump-message', '', 'synavique-source-link');
         const sourceLabel = node('span'), sourceQuote = node('q'); sourceLink.append(sourceLabel, sourceQuote); source.append(sourceLink);
         const metrics = node('p', 'synavique-message-metrics'); metrics.hidden = true;
@@ -704,8 +709,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         const activities = node('details', 'synavique-message-activities'), activitiesSummary = node('summary'), activitiesList = node('ul', 'synavique-work-list'); activities.hidden = true;
         const copyActivities = actionButton('copy-activities', tr('Copy activity log', '작업 내역 복사'), 'synavique-work-copy'); copyActivities.dataset.messageId = item.id;
         activities.append(activitiesSummary, copyActivities, activitiesList); extras.append(why, activities);
-        article.append(heading, source, body, status, metrics, extras); refs.messageList.append(article);
-        record = { article, author, label, pass, time, body, status, copy, source, sourceLink, sourceLabel, sourceQuote, metrics, extras, why, whyBody, activities, activitiesSummary, activitiesList, activityNodes: new Map() }; messageNodes.set(item.id, record);
+        article.append(heading, source, body, failure, status, metrics, extras); refs.messageList.append(article);
+        record = { article, author, label, pass, time, body, failure, failureCode, failureReason, status, copy, source, sourceLink, sourceLabel, sourceQuote, metrics, extras, why, whyBody, activities, activitiesSummary, activitiesList, activityNodes: new Map() }; messageNodes.set(item.id, record);
       }
       record.article.dataset.messageId = item.id;
       record.article.dataset.role = item.role;
@@ -722,7 +727,12 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const displayedContent = passed ? tr('No further comment.', '추가 의견 없음') : string(item.content);
       if (record.body.textContent !== displayedContent) record.body.textContent = displayedContent;
       record.pass.hidden = !passed; record.pass.textContent = passed ? tr('Passed', '추가 의견 없음') : '';
-      record.status.textContent = messageStatus(item);
+      const failure = item.execution?.failure, failureCode = string(failure?.code).slice(0, 120), failureReason = string(failure?.message).slice(0, 1600);
+      record.failure.hidden = item.role !== 'assistant' || !failureCode && !failureReason;
+      record.failure.dataset.cancelled = String(failure?.cancelled === true);
+      record.failureCode.textContent = [failure?.cancelled === true ? tr('Stopped', '중지됨') : tr('Failed', '오류'), failureCode].filter(Boolean).join(' · ');
+      record.failureReason.textContent = failureReason;
+      record.status.textContent = record.failure.hidden ? messageStatus(item) : '';
       record.copy.disabled = !item.content;
       renderMessageContext(item, record, byId);
       // A live placeholder can arrive before its earlier saved user message.
@@ -755,6 +765,13 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.activity.textContent = [writer, progress, activity || (!progress && running ? tr('The CLI is working…', 'CLI가 작업하고 있습니다…') : !running ? streamState : '')].filter(Boolean).join(' · ');
     refs.activity.hidden = !refs.activity.textContent;
   }
+  function taskPermissionHint(task, active = false) {
+    if (task?.authorized && PROVIDERS.includes(task.editAgent)) return tr(`Edits: ${providerName(task.editAgent)} · limited to this request`, `수정 담당: ${providerName(task.editAgent)} · 이번 요청 범위`);
+    if (task?.requested) return active
+      ? tr('Read-only discussion · this edit request has no edit permission', '읽기 전용 논의 · 이번 수정 요청에는 수정 권한 없음')
+      : tr('Edits requested · enable project edits in conversation settings.', '수정 요청 · 대화 설정에서 프로젝트 수정 허용을 켜세요.');
+    return tr('Discussion · no file edits', '논의 · 파일 수정 없음');
+  }
   function renderComposer() {
     if (!refs.send) return;
     for (const button of refs.targets.querySelectorAll('[data-target]')) button.setAttribute('aria-pressed', String(button.dataset.target === target));
@@ -763,7 +780,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.reviewRounds.value = String(reviewRounds); refs.reviewRounds.disabled = !review || busy();
     refs.followupMode.value = followupMode; refs.followupMode.disabled = !review || busy();
     refs.taskIntent.value = currentTaskIntent(); refs.taskIntent.disabled = busy();
-    refs.followupMode.title = followupMode === 'mention' ? discussionDescription() : tr('Cross-review runs the selected number of rounds after the initial answers. Each round reviews the previous peer answer.', '교차 검토는 첫 답변 뒤 선택한 회차만큼 진행하며 각 회차에서 직전 상대 답변을 검토합니다.');
+    refs.followupMode.title = followupMode === 'mention' ? discussionDescription() : tr('Cross-review runs the selected number of rounds after the initial answers. Ordinary discussion reviews previous peer answers. For authorized edit tasks, the assigned editor can revise first, then the read-only reviewer checks the latest result.', '교차 검토는 첫 답변 뒤 선택한 회차만큼 진행합니다. 일반 논의에서는 앞선 상대 답변을 검토합니다. 수정이 허용된 작업은 수정 담당이 먼저 재수정하고 읽기 전용 검토 AI가 최신 결과를 확인할 수 있습니다.');
     refs.reviewRounds.setAttribute('aria-label', followupMode === 'mention' ? tr('Maximum extra AI calls', '추가 AI 호출 한도') : tr('Cross-review rounds', '교차 검토 횟수'));
     for (const option of refs.reviewRounds.options) option.textContent = tr(`${option.value}`, `${option.value}회`);
     for (const button of refs.targets.querySelectorAll('[data-target]')) button.disabled = busy();
@@ -789,15 +806,18 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     let taskHelp;
     try {
       const task = resolveTaskPolicy({ content: currentDraft(), target: effectiveTarget(), settings: normalizeSettings(room?.settings || defaultConfig?.defaults), taskIntent: currentTaskIntent() });
-      taskHelp = task.authorized ? tr(`Edits: ${providerName(task.editAgent)} · limited to this request`, `수정 담당: ${providerName(task.editAgent)} · 이번 요청 범위`)
-        : task.requested ? tr('Edits requested · enable project edits in conversation settings.', '수정 요청 · 대화 설정에서 프로젝트 수정 허용을 켜세요.')
-          : tr('Discussion · no file edits', '논의 · 파일 수정 없음');
+      taskHelp = taskPermissionHint(task);
     } catch (error) {
       taskHelp = error?.code === 'EDIT_AGENT_NOT_TARGETED'
         ? tr('Include the selected editing AI in the target, or change it in settings.', '지정한 수정 담당 AI를 대화 대상으로 포함하거나 설정에서 변경하세요.')
         : tr('Check the task mode and editing AI settings.', '요청 방식과 수정 담당 AI 설정을 확인하세요.');
     }
-    refs.composerHelp.textContent = [taskHelp, help].filter(Boolean).join(' · ');
+    if (running) {
+      const activeHint = running.task ? taskPermissionHint(running.task, true) : tr('Task permissions unavailable', '작업 권한 정보 없음');
+      refs.composerHelp.textContent = [tr(`Current run: ${activeHint}`, `진행 중: ${activeHint}`),
+        currentDraft().trim() ? tr(`Next message: ${taskHelp}`, `다음 메시지: ${taskHelp}`) : '',
+        tr('Stop this run before sending new instructions.', '새 지시를 보내려면 현재 작업을 중지하세요.')].filter(Boolean).join(' · ');
+    } else refs.composerHelp.textContent = [taskHelp, help].filter(Boolean).join(' · ');
     refs.composerHelp.title = review && followupMode === 'mention' ? discussionDescription() : '';
     refs.send.title = !isReady() ? help : '';
     refs.settingsSave.disabled = saving || quickSaving || quickDirty || Boolean(roomMutation) || Boolean(running) || !selectedId || !formDraft()?.dirty || invalidSelection('room');

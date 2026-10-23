@@ -99,6 +99,21 @@ export function settingsFingerprint(settings, provider) {
 const decode = (value, fallback = null) => { try { return JSON.parse(value); } catch { return fallback; } };
 const escapeLike = value => value.replace(/[\\%_]/g, '\\$&');
 
+export function usesMainSession(execution, kind = 'chat') {
+  // Isolated reviewers and automatic editor turns never replace or resume the
+  // separately saved main conversation, including a reviewer's first chat row.
+  if (execution?.freshSession === true || execution?.sessionMode === 'fresh' || execution?.mainSession === false) return false;
+  if (typeof execution?.sessionIdUsed === 'boolean') return execution.sessionIdUsed;
+  if (execution?.sessionMode === 'resume') return true;
+  if (execution?.sessionMode === 'new') return false;
+  if (execution?.mainSession === true) return true;
+  // Older rows have no session-use metadata. Infer the isolated roles they did
+  // record, while retaining main-chat invalidation for older resumed requests.
+  if (execution?.taskAuthorized === true && execution?.canEdit === false) return false;
+  const automatic = ['review', 'mention', 'discussion'];
+  return !automatic.includes(kind) && !automatic.includes(execution?.origin);
+}
+
 export async function createSynaviqueStore({ directory, appRoot = process.cwd() }) {
   await mkdir(directory, { recursive: true });
   const db = new DatabaseSync(resolve(directory, 'synavique.sqlite'));
@@ -325,11 +340,14 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
         finishActivities(row.id, 'cancelled');
         const execution = decode(row.execution);
         const elapsed = execution?.startedAt ? Date.parse(now) - Date.parse(execution.startedAt) : NaN;
-        db.prepare('UPDATE messages SET status=?,execution=?,updated_at=? WHERE id=?').run('cancelled', execution
-          ? JSON.stringify({ ...execution, finishedAt: now, ...(Number.isFinite(elapsed) && elapsed >= 0 ? { durationMs: elapsed } : {}) }) : null, now, row.id);
-        // Fresh automatic sessions never replace the main conversation. A
-        // restart must preserve those separate, successfully saved sessions.
-        if (!['review', 'mention', 'discussion'].includes(row.kind) && row.provider) db.prepare('DELETE FROM sessions WHERE room_id=? AND provider=?').run(row.room_id, row.provider);
+        const failure = execution?.failure && typeof execution.failure === 'object' && !Array.isArray(execution.failure) ? execution.failure : {
+          code: 'APP_INTERRUPTED', message: '앱 실행이 중단되어 이 응답을 종료했습니다. 완료된 변경은 되돌리지 않았습니다.', cancelled: true,
+        };
+        const recovered = { ...execution, finishedAt: now, failure, ...(Number.isFinite(elapsed) && elapsed >= 0 ? { durationMs: elapsed } : {}) };
+        db.prepare('UPDATE messages SET status=?,execution=?,updated_at=? WHERE id=?').run('cancelled', JSON.stringify(recovered), now, row.id);
+        if (row.role === 'assistant' && row.provider && usesMainSession(execution, row.kind)) {
+          db.prepare('DELETE FROM sessions WHERE room_id=? AND provider=?').run(row.room_id, row.provider);
+        }
       }
       for (const roomId of rooms) {
         addMessage(roomId, { role: 'system', kind: 'notice', content: '웹앱이 다시 시작되었습니다. 중단된 응답은 기록에 보관했고, 다음 요청에서는 저장된 대화로 맥락을 복구합니다.' });
