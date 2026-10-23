@@ -32,6 +32,7 @@ export const navigationIcons = Object.freeze({
   director: 'director-board',
   comfy: 'network',
   civitai: 'compass',
+  synavique: 'command',
   tasks: 'list-todo',
   activity: 'activity',
   settings: 'settings',

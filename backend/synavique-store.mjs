@@ -1,0 +1,212 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdir } from 'node:fs/promises';
+import { resolve, isAbsolute } from 'node:path';
+import { randomUUID, createHash } from 'node:crypto';
+
+export function synaviqueError(message, statusCode = 400, code = 'INVALID_REQUEST') {
+  return Object.assign(new Error(message), { statusCode, code });
+}
+
+export function defaultSettings(projectPath = '') {
+  return {
+    projectPath,
+    models: { codex: '', claude: '' },
+    commands: { codex: '', claude: '' },
+    permissions: { mode: 'read', web: true, allowedDirectories: [], commands: [], mcpTools: [] },
+  };
+}
+
+function shortString(value, name, limit = 200) {
+  if (typeof value !== 'string' || value.length > limit || value.includes('\0')) {
+    throw synaviqueError(`${name} 값을 확인해 주세요.`);
+  }
+  return value.trim();
+}
+
+function stringList(value, name, limit = 40) {
+  if (!Array.isArray(value) || value.length > limit) throw synaviqueError(`${name} 목록을 확인해 주세요.`);
+  return [...new Set(value.map(item => shortString(item, name, 500)).filter(Boolean))];
+}
+
+export function normalizeSettings(value = {}, previous = defaultSettings()) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw synaviqueError('설정은 객체여야 합니다.');
+  const next = structuredClone(previous);
+  if ('projectPath' in value) {
+    next.projectPath = shortString(value.projectPath, '프로젝트 폴더', 2000);
+    if (next.projectPath && !isAbsolute(next.projectPath)) throw synaviqueError('프로젝트는 절대 경로를 입력해 주세요.');
+    if (next.projectPath) next.projectPath = resolve(next.projectPath);
+  }
+  for (const group of ['models', 'commands']) {
+    if (!(group in value)) continue;
+    if (!value[group] || typeof value[group] !== 'object' || Array.isArray(value[group])) throw synaviqueError('AI 설정을 확인해 주세요.');
+    for (const provider of ['codex', 'claude']) {
+      if (!(provider in value[group])) continue;
+      const entry = shortString(value[group][provider], group === 'models' ? '모델' : 'CLI 경로', group === 'models' ? 150 : 2000);
+      if (entry.startsWith('-') || /[\r\n]/.test(entry)) throw synaviqueError('모델과 CLI 경로에 실행 옵션을 입력할 수 없습니다.');
+      next[group][provider] = entry;
+    }
+  }
+  if ('permissions' in value) {
+    const p = value.permissions;
+    if (!p || typeof p !== 'object' || Array.isArray(p)) throw synaviqueError('작업 권한을 확인해 주세요.');
+    if ('mode' in p) {
+      if (!['read', 'work'].includes(p.mode)) throw synaviqueError('지원하지 않는 작업 모드입니다.');
+      next.permissions.mode = p.mode;
+    }
+    if ('web' in p) {
+      if (typeof p.web !== 'boolean') throw synaviqueError('웹 도구 설정을 확인해 주세요.');
+      next.permissions.web = p.web;
+    }
+    for (const key of ['allowedDirectories', 'commands', 'mcpTools']) {
+      if (key in p) next.permissions[key] = stringList(p[key], key);
+    }
+    next.permissions.allowedDirectories = next.permissions.allowedDirectories.map(directory => {
+      if (!isAbsolute(directory)) throw synaviqueError('추가 폴더는 절대 경로를 입력해 주세요.');
+      return resolve(directory);
+    });
+    if (next.permissions.mcpTools.some(tool => !/^mcp__[A-Za-z0-9_.:-]+$/.test(tool))) {
+      throw synaviqueError('MCP 도구는 mcp__로 시작하는 정확한 도구 이름을 입력해 주세요.');
+    }
+  }
+  return next;
+}
+
+export function settingsFingerprint(settings, provider) {
+  return createHash('sha256').update(JSON.stringify({
+    projectPath: settings.projectPath,
+    model: settings.models[provider],
+    command: settings.commands[provider],
+    permissions: settings.permissions,
+  })).digest('hex');
+}
+
+const decode = (value, fallback = null) => { try { return JSON.parse(value); } catch { return fallback; } };
+const escapeLike = value => value.replace(/[\\%_]/g, '\\$&');
+
+export async function createSynaviqueStore({ directory, appRoot = process.cwd() }) {
+  await mkdir(directory, { recursive: true });
+  const db = new DatabaseSync(resolve(directory, 'synavique.sqlite'));
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    PRAGMA busy_timeout = 5000;
+    CREATE TABLE IF NOT EXISTS rooms (
+      id TEXT PRIMARY KEY, title TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+      settings TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS messages (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+      room_id TEXT NOT NULL REFERENCES rooms(id), role TEXT NOT NULL,
+      provider TEXT, kind TEXT NOT NULL, content TEXT NOT NULL, status TEXT NOT NULL,
+      parent_id TEXT, usage TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS messages_room_seq ON messages(room_id, seq);
+    CREATE TABLE IF NOT EXISTS sessions (
+      room_id TEXT NOT NULL REFERENCES rooms(id), provider TEXT NOT NULL,
+      fingerprint TEXT NOT NULL, session_id TEXT NOT NULL, cursor_seq INTEGER NOT NULL,
+      updated_at TEXT NOT NULL, PRIMARY KEY(room_id, provider)
+    );
+  `);
+  const roomFrom = row => row && ({
+    id: row.id, title: row.title, note: row.note,
+    settings: decode(row.settings, defaultSettings(appRoot)),
+    createdAt: row.created_at, updatedAt: row.updated_at,
+    ...('last_message' in row ? { lastMessage: row.last_message || '' } : {}),
+  });
+  const messageFrom = row => row && ({
+    id: row.id, seq: row.seq, roomId: row.room_id, role: row.role,
+    provider: row.provider, kind: row.kind, content: row.content,
+    status: row.status, parentId: row.parent_id,
+    usage: decode(row.usage), createdAt: row.created_at, updatedAt: row.updated_at,
+  });
+  const touch = id => db.prepare('UPDATE rooms SET updated_at=? WHERE id=?').run(new Date().toISOString(), id);
+  function getRoom(id) {
+    const room = roomFrom(db.prepare('SELECT * FROM rooms WHERE id=?').get(id));
+    if (!room) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
+    return room;
+  }
+  function createRoom({ title = '새로운 대화', settings, note = '' } = {}) {
+    const id = randomUUID(), now = new Date().toISOString();
+    const next = normalizeSettings(settings || {}, defaultSettings(resolve(appRoot)));
+    const name = shortString(title, '대화방 이름', 120) || '새로운 대화';
+    db.prepare('INSERT INTO rooms VALUES(?,?,?,?,?,?)').run(id, name, shortString(note, '기억할 내용', 12000), JSON.stringify(next), now, now);
+    return getRoom(id);
+  }
+  function addMessage(roomId, value) {
+    getRoom(roomId);
+    const id = randomUUID(), now = new Date().toISOString();
+    db.prepare(`INSERT INTO messages(id,room_id,role,provider,kind,content,status,parent_id,usage,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(id, roomId, value.role, value.provider || null, value.kind || 'chat',
+      value.content || '', value.status || 'complete', value.parentId || null,
+      value.usage ? JSON.stringify(value.usage) : null, now, now);
+    touch(roomId);
+    return messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
+  }
+  return {
+    getRoom, createRoom, addMessage,
+    listRooms() {
+      return db.prepare(`SELECT r.*, (SELECT content FROM messages m WHERE m.room_id=r.id AND m.role!='system' ORDER BY seq DESC LIMIT 1) last_message
+        FROM rooms r ORDER BY updated_at DESC, id`).all().map(roomFrom);
+    },
+    listMessages(roomId) {
+      getRoom(roomId);
+      return db.prepare('SELECT * FROM messages WHERE room_id=? ORDER BY seq').all(roomId).map(messageFrom);
+    },
+    updateMessage(id, patch) {
+      const previous = db.prepare('SELECT * FROM messages WHERE id=?').get(id);
+      if (!previous) throw synaviqueError('메시지를 찾을 수 없습니다.', 404);
+      db.prepare('UPDATE messages SET content=?,status=?,usage=?,updated_at=? WHERE id=?').run(
+        patch.content ?? previous.content, patch.status ?? previous.status,
+        'usage' in patch ? JSON.stringify(patch.usage) : previous.usage,
+        new Date().toISOString(), id,
+      );
+      touch(previous.room_id);
+      return messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
+    },
+    updateRoom(id, patch) {
+      const room = getRoom(id);
+      const title = 'title' in patch ? shortString(patch.title, '대화방 이름', 120) : room.title;
+      const note = 'note' in patch ? shortString(patch.note, '기억할 내용', 12000) : room.note;
+      const settings = 'settings' in patch ? normalizeSettings(patch.settings, room.settings) : room.settings;
+      const changed = JSON.stringify(settings) !== JSON.stringify(room.settings);
+      db.prepare('UPDATE rooms SET title=?,note=?,settings=?,updated_at=? WHERE id=?').run(
+        title || '새로운 대화', note, JSON.stringify(settings), new Date().toISOString(), id,
+      );
+      if (changed) db.prepare('DELETE FROM sessions WHERE room_id=?').run(id);
+      return { room: getRoom(id), sessionReset: changed };
+    },
+    getSession(roomId, provider, fingerprint) {
+      const row = db.prepare('SELECT * FROM sessions WHERE room_id=? AND provider=? AND fingerprint=?').get(roomId, provider, fingerprint);
+      return row ? { sessionId: row.session_id, cursorSeq: row.cursor_seq } : null;
+    },
+    saveSession(roomId, provider, fingerprint, sessionId, cursorSeq) {
+      db.prepare(`INSERT INTO sessions VALUES(?,?,?,?,?,?) ON CONFLICT(room_id,provider)
+        DO UPDATE SET fingerprint=excluded.fingerprint,session_id=excluded.session_id,cursor_seq=excluded.cursor_seq,updated_at=excluded.updated_at`)
+        .run(roomId, provider, fingerprint, sessionId, cursorSeq, new Date().toISOString());
+    },
+    clearSession(roomId, provider) {
+      db.prepare('DELETE FROM sessions WHERE room_id=? AND provider=?').run(roomId, provider);
+    },
+    search(query) {
+      const q = shortString(query, '검색어', 120);
+      if (!q) return [];
+      const pattern = `%${escapeLike(q)}%`;
+      return db.prepare(`SELECT m.*, r.title room_title FROM messages m JOIN rooms r ON r.id=m.room_id
+        WHERE m.content LIKE ? ESCAPE '\\' OR r.title LIKE ? ESCAPE '\\'
+        ORDER BY m.seq DESC LIMIT 80`).all(pattern, pattern).map(row => ({
+          roomId: row.room_id, roomTitle: row.room_title, messageId: row.id,
+          provider: row.provider, role: row.role, content: row.content.slice(0, 3000), createdAt: row.created_at,
+        }));
+    },
+    recoverInterrupted() {
+      const rooms = db.prepare("SELECT DISTINCT room_id FROM messages WHERE status='streaming'").all();
+      db.prepare("UPDATE messages SET status='cancelled',updated_at=? WHERE status='streaming'").run(new Date().toISOString());
+      for (const row of rooms) {
+        db.prepare('DELETE FROM sessions WHERE room_id=?').run(row.room_id);
+        addMessage(row.room_id, { role: 'system', kind: 'notice', content: '웹앱이 다시 시작되었습니다. 중단된 응답은 기록에 보관했고, 다음 요청에서는 저장된 대화로 맥락을 복구합니다.' });
+      }
+      return rooms.length;
+    },
+    close() { db.close(); },
+  };
+}

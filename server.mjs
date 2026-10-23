@@ -1,3 +1,4 @@
+import { createSynaviqueService } from './backend/synavique.mjs';
 import { createActivityService } from './backend/activity.mjs';
 import { createTaskController } from './backend/task-control.mjs';
 import { createSettingsService } from './backend/settings.mjs';
@@ -193,17 +194,18 @@ async function serveHandle(request,response,file){
 }
 // Close consumers before the services they use. Activity remains available
 // while final job states are persisted; its polling stops before workers close.
-const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','remoteAiConnections','aiConnections','mcpOperations','httpDrain','mcpAudit','activityObserver','settings',
+const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','remoteAiConnections','aiConnections','mcpOperations','httpDrain','synavique','mcpAudit','activityObserver','settings',
   'environmentMigration','modelAssetCatalog','hashEnrichment','components','assetDeletions','assetMoves','assetProvenance','mcpComposers','mcpImageEditSave','mcpAssets',
   'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','imageEditPromptAssist','imageEditGuidance','imageRemix','musicVideo','director','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
   'promptReferences','radioAi','musicAi','promptAi','prompts','composerWorks','library','activity'];
 
-export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root,'.awiw-data'),appRoot=root,civitaiOptions={},hashEnrichmentOptions={},promptAiOptions={},modelHubOptions={},provenanceOptions={},nativeFolderPicker,serviceFactories={},httpShutdownOptions={},appRuntime={}}={}) {
+export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root,'.awiw-data'),appRoot=root,civitaiOptions={},hashEnrichmentOptions={},promptAiOptions={},modelHubOptions={},provenanceOptions={},synaviqueOptions={},nativeFolderPicker,serviceFactories={},httpShutdownOptions={},appRuntime={}}={}) {
   const lifecycle=createServiceLifecycle({order:appCloseOrder});
   const servePreview=createComfyPreviewResponder();
   const start=(name,factory,options)=>lifecycle.start(name,()=> (serviceFactories[name]||factory)(options));
   try {
   const activity=await start('activity',createActivityService,{dataDir:resolve(dataDir)});
+  const synavique=await start('synavique',createSynaviqueService,{dataDir:resolve(dataDir),appRoot:resolve(appRoot),...synaviqueOptions});
   lifecycle.register('activityObserver',async()=>{activity.stop();await activity.drainOperations();});
   let importingActivity=true;
   const onActivity=event=>activity.capture({...event,imported:importingActivity});
@@ -372,6 +374,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const runtimeOptions={...createAppRuntimeSources({civitai,comfy,modelHub,modelActions,assetMoves,assetDeletions,promptReferences,promptAi,radioAi,musicAi,voice,videoIdeas,director,imageRemix,imageEditPromptAssist,imageEditGuidance,studio}),...appRuntime};
   const runtimeControl=createAppRuntime({...runtimeOptions,getActiveTasks:async()=>{
     const tasks=await runtimeOptions.getActiveTasks();
+    if(synavique.activeCount?.())tasks.push({id:'synavique-runs',action:'synavique',status:'running',titleEn:'SYNAVIQUE conversations',titleKo:'시나비크 대화 응답'});
     if(musicVideo.busy())tasks.push({id:'music-video-production',action:'music-video',status:'running',titleEn:'Music video production',titleKo:'뮤직비디오 제작'});
     return activeMutations?[...tasks,{id:'http-mutations',action:'request',status:'running',titleEn:'Saving or preparing a request',titleKo:'저장 또는 요청 준비 중'}]:tasks;
   }});
@@ -383,7 +386,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   };
   const mcpOperations=await start('mcpOperations',createMcpOperations,{directory:resolve(dataDir,'mcp-operations'),getTools:getOperationTools});
   mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
-  const services=[runtimeControl,mcpAudit,mcpOperations,executionEnvironments,environmentMigration,activity,settings,remoteAiConnections,aiConnections,mcpAssets,mcpComposers,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,director,imageRemix,promptAi,prompts,composerWorks];
+  const services=[synavique,runtimeControl,mcpAudit,mcpOperations,executionEnvironments,environmentMigration,activity,settings,remoteAiConnections,aiConnections,mcpAssets,mcpComposers,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,director,imageRemix,promptAi,prompts,composerWorks];
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,
     isForegroundBusy:()=>library.isForegroundBusy()||
@@ -421,7 +424,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         // unrelated API requests; field limits still apply in the service.
         // Settings owners bound characters; routing and escaped credentials
         // need separate byte caps for their full Unicode/JSON representation.
-        const maxBytes=pathname==='/api/composer/works/music/mcp/work'?256*1024:pathname==='/api/voice/sources'?VIDEO_AUDIO_UPLOAD_JSON_LIMIT:(pathname.startsWith('/api/voice/')||pathname.startsWith('/api/mcp-composers/'))?256*1024:pathname.startsWith('/api/image-postprocessing/')?POSTPROCESS_JSON_LIMIT:/^\/api\/composer\/works\/(image|music|radio|voice)$/.test(pathname)?32*1024*1024+4096:pathname==='/api/settings/downloads'?256*1024:pathname==='/api/settings/civitai'?32*1024:['/api/music/ai/runs','/api/radio/ai/runs'].includes(pathname)?256*1024:/^\/api\/comfy\/environments\/[^/]+\/video\/audio\/sources$/.test(pathname)?VIDEO_AUDIO_UPLOAD_JSON_LIMIT:/^\/api\/comfy\/environments\/[^/]+\/video\/sources$/.test(pathname)?24*1024*1024:/^\/api\/asset-(?:moves|deletions)\//.test(pathname)?256*1024:pathname==='/api/directories/pick'?64*1024:/^\/api\/(model-sources|gallery\/sources)\/batch$/.test(pathname)?4*1024*1024:/^\/api\/civitai\/studio\/drafts\/[^/]+\/attachments$/.test(pathname)?42*1024*1024:/^\/api\/(comfy|prompts|gallery|civitai)(\/|$)/.test(pathname)?16*1024*1024:8192;
+        const maxBytes=pathname.startsWith('/api/synavique/')?128*1024:pathname==='/api/composer/works/music/mcp/work'?256*1024:pathname==='/api/voice/sources'?VIDEO_AUDIO_UPLOAD_JSON_LIMIT:(pathname.startsWith('/api/voice/')||pathname.startsWith('/api/mcp-composers/'))?256*1024:pathname.startsWith('/api/image-postprocessing/')?POSTPROCESS_JSON_LIMIT:/^\/api\/composer\/works\/(image|music|radio|voice)$/.test(pathname)?32*1024*1024+4096:pathname==='/api/settings/downloads'?256*1024:pathname==='/api/settings/civitai'?32*1024:['/api/music/ai/runs','/api/radio/ai/runs'].includes(pathname)?256*1024:/^\/api\/comfy\/environments\/[^/]+\/video\/audio\/sources$/.test(pathname)?VIDEO_AUDIO_UPLOAD_JSON_LIMIT:/^\/api\/comfy\/environments\/[^/]+\/video\/sources$/.test(pathname)?24*1024*1024:/^\/api\/asset-(?:moves|deletions)\//.test(pathname)?256*1024:pathname==='/api/directories/pick'?64*1024:/^\/api\/(model-sources|gallery\/sources)\/batch$/.test(pathname)?4*1024*1024:/^\/api\/civitai\/studio\/drafts\/[^/]+\/attachments$/.test(pathname)?42*1024*1024:/^\/api\/(comfy|prompts|gallery|civitai)(\/|$)/.test(pathname)?16*1024*1024:8192;
         // Native edit carries a bounded PNG mask; other MCP requests keep the
         // smaller JSON limit and their own field validation.
         const body=mutation?await readJson(request,pathname==='/api/mcp-composers/image-edit-native/generate'?3*1024*1024:pathname.startsWith('/api/mcp/operations')?300*1024:(pathname.startsWith('/api/director/')||pathname.startsWith('/api/music-video/'))?1024*1024:['/api/video/ideas/runs','/api/video/ideas/revisions','/api/video/ideas/prompts'].includes(pathname)?128*1024:maxBytes):null;
@@ -449,6 +452,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
             activityContext.target=gallery.activityTarget?.('collection',pathname.split('/')[4]);
           }
         }
+        const synaviqueEvents=method==='GET'&&/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)\/events$/.exec(pathname);
+        if(synaviqueEvents){synavique.attachEvents(request,response,synaviqueEvents[1],securityHeaders);return;}
         for(const service of services){
           signal.throwIfAborted();
           let directorContext;
@@ -612,7 +617,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     // Signal request-producing workers without disposing their stores. An
     // accepted mutation still retains all dependencies until httpDrain settles.
     activity.stopObserving();
-    const results=await Promise.allSettled([modelHub,gallery,imageEditPromptAssist,imageEditGuidance,comfy,studio,updates,civitai.sourceSync].map(service=>Promise.resolve().then(()=>service.stop?.())));
+    const results=await Promise.allSettled([synavique,modelHub,gallery,imageEditPromptAssist,imageEditGuidance,comfy,studio,updates,civitai.sourceSync].map(service=>Promise.resolve().then(()=>service.stop?.())));
     const errors=results.filter(result=>result.status==='rejected').map(result=>result.reason);
     if(errors.length)throw new AggregateError(errors,'Request producers could not all be stopped.');
   });
@@ -620,7 +625,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   server.requestTimeout=30000;
   server.headersTimeout=15000;
   library.reconcileSources?.();
-  return {server,activity,settings,aiConnections,remoteAiConnections,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,prompts,promptAi,imageEditPromptAssist,imageEditGuidance,promptReferences,musicAi,radioAi,voice,videoIdeas,musicVideo,director,imageRemix,studio,modelActions,assetDeletions,assetMoves,assetProvenance,updates,curate,hashEnrichment,close:()=>lifecycle.close()};
+  return {server,synavique,activity,settings,aiConnections,remoteAiConnections,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,prompts,promptAi,imageEditPromptAssist,imageEditGuidance,promptReferences,musicAi,radioAi,voice,videoIdeas,musicVideo,director,imageRemix,studio,modelActions,assetDeletions,assetMoves,assetProvenance,updates,curate,hashEnrichment,close:()=>lifecycle.close()};
   } catch(error) { return lifecycle.rollback(error); }
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
