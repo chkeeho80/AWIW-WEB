@@ -196,6 +196,42 @@ function directories(values) {
     return path.resolve(value);
   });
 }
+
+/** Format one absolute folder using Claude's documented file-rule syntax. */
+export function claudeEditRule(directory, { platform = process.platform } = {}) {
+  const windows = platform === 'win32', flavor = windows ? path.win32 : path.posix;
+  const invalid = () => error('INVALID_PERMISSION_PATH', 'Choose a specific local edit folder without permission-pattern or list-separator characters.');
+  if (typeof directory !== 'string' || !flavor.isAbsolute(directory) || /^[\\/]{2}/.test(directory)) throw invalid();
+  const normalized = flavor.normalize(directory);
+  if (normalized === flavor.parse(normalized).root) throw invalid();
+  let folder = windows ? normalized.replace(/\\/g, '/') : normalized;
+  if (windows) {
+    const drive = folder.match(/^([A-Za-z]):\//);
+    if (!drive) throw invalid();
+    // Claude normalizes C:\\Users to /c/Users before matching file rules.
+    folder = `/${drive[1].toLowerCase()}${folder.slice(2)}`;
+  }
+  folder = folder.replace(/\/+$/, '');
+  // These names can change gitignore meaning or the CLI's comma-separated
+  // rule list. Refuse ambiguous paths instead of guessing an escaping scheme.
+  if (/[\u0000-\u001f\u007f*?\[\]!{},\\"'`]/.test(folder) || /\s(?:\/|$)/u.test(folder)) throw invalid();
+  return `Edit(/${folder}/**)`;
+}
+
+function claudeEditGrants(cwd, extraDirs) {
+  const selected = [cwd, ...extraDirs], roots = [];
+  for (const directory of selected) {
+    let real;
+    try { real = fs.realpathSync.native(directory); }
+    catch { throw error('INVALID_DIRECTORY', 'An authorized edit folder could not be resolved.'); }
+    // Only selected roots get an alias and real-path rule. Do not discover or
+    // grant the targets of arbitrary symlinks inside these folders. Preserve
+    // invocation cwd/add-dir so native settings/session lookup does not move.
+    roots.push(path.resolve(directory), real);
+  }
+  return [...new Set(roots.map(directory => claudeEditRule(directory)))];
+}
+
 function cleanUsage(value) {
   if (!value || typeof value !== 'object') return null;
   const result = {};
@@ -368,10 +404,9 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
       if (commands.some(v => /[\r\n\0()]/.test(v) || v.length > 240)) throw error('INVALID_COMMAND_RULE', 'A command permission pattern is invalid.');
       if (!read) {
         builtins.push('Write', 'Edit');
-        // Claude's permission path pattern // is absolute and accepts slash
-        // normalized Windows paths. CLI write grants stay inside cwd.
-        const folder = cwd.replace(/\\/g, '/').replace(/\/$/, '');
-        grants.push(`Write(//${folder}/**)`, `Edit(//${folder}/**)`);
+        // Edit(path) covers the native Edit and Write file tools. Write(path)
+        // is accepted by the CLI but never matches a file permission check.
+        grants.push(...claudeEditGrants(cwd, extraDirs));
         if (commands.length) { builtins.push('Bash'); grants.push(...commands.map(v => `Bash(${v})`)); }
       }
       // Automated cross-review is a separate, fresh invocation. Do not carry
