@@ -199,7 +199,11 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       db.prepare('UPDATE rooms SET title=?,note=?,settings=?,updated_at=? WHERE id=?').run(
         title || '새로운 대화', note, JSON.stringify(settings), new Date().toISOString(), id,
       );
-      if (changed) db.prepare('DELETE FROM sessions WHERE room_id=?').run(id);
+      if (changed) for (const provider of ['codex', 'claude']) {
+        if (settingsFingerprint(settings, provider) !== settingsFingerprint(room.settings, provider)) {
+          db.prepare('DELETE FROM sessions WHERE room_id=? AND provider=?').run(id, provider);
+        }
+      }
       return { room: getRoom(id), sessionReset: changed };
     },
     getSession(roomId, provider, fingerprint) {

@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { createSynaviqueStore, normalizeSettings, settingsFingerprint, synaviqueError } from './synavique-store.mjs';
 import { inspectProvider, runProvider } from './synavique-providers.mjs';
 import { inspectModelCatalog } from './synavique-models.mjs';
+import { inspectProviderUsage } from './synavique-usage.mjs';
 
 const PROVIDERS = ['codex', 'claude'];
 const textLimit = 24000;
@@ -44,12 +45,16 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
   const store = await createSynaviqueStore({ directory: directory || resolve(dataDir || resolve(appRoot, '.awiw-data'), 'synavique'), appRoot });
   store.recoverInterrupted();
   const adapter = { inspectProvider: providers.inspectProvider || inspectProvider, runProvider: providers.runProvider || runProvider,
-    inspectModelCatalog: providers.inspectModelCatalog || inspectModelCatalog };
+    inspectModelCatalog: providers.inspectModelCatalog || inspectModelCatalog,
+    inspectProviderUsage: providers.inspectProviderUsage || inspectProviderUsage };
   const emitter = new EventEmitter();
   emitter.setMaxListeners(100);
   const runs = new Map(), clients = new Set();
   const catalogCache = new Map(), catalogPending = new Map(), pendingUpdates = new Map();
+  const usageCache = new Map(), usagePending = new Map();
+  let usageEpoch = 0;
   const catalogController = new AbortController();
+  const usageController = new AbortController();
   let closed = false, healthCache = null, healthAt = 0, healthKey = '', healthPending = null, healthPendingKey = '';
   const emit = (roomId, type, data = {}) => emitter.emit(roomId, { type, data });
   const publicRun = run => run ? { id: run.id, runId: run.id, providers: [...run.providers] } : false;
@@ -75,11 +80,12 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
   async function catalog(settings, force = false) {
     if (closed) throw synaviqueError('웹앱이 종료 중입니다.', 503, 'CLOSED');
     const cwd = settings.projectPath || appRoot;
-    const key = JSON.stringify({ commands: settings.commands, cwd });
+    const mode = settings.permissions.mode;
+    const key = JSON.stringify({ commands: settings.commands, cwd, mode });
     const cached = catalogCache.get(key);
     if (!force && cached && Date.now() - cached.at < 5 * 60 * 1000) return cached.value;
     if (catalogPending.has(key)) return catalogPending.get(key);
-    const task = Promise.resolve().then(() => adapter.inspectModelCatalog({ commands: settings.commands, cwd, signal: catalogController.signal })).then(value => {
+    const task = Promise.resolve().then(() => adapter.inspectModelCatalog({ commands: settings.commands, cwd, mode, signal: catalogController.signal })).then(value => {
       if (!closed) {
         const failed = value.providers?.some(item => item.status !== 'ready');
         catalogCache.set(key, { at: Date.now() - (failed ? 4 * 60 * 1000 + 45000 : 0), value });
@@ -99,7 +105,8 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       const provider = inventory.providers?.find(item => item.id === id);
       if (provider?.status !== 'ready') throw synaviqueError(`${id} 모델 목록을 확인하지 못했습니다. 목록을 새로고침한 뒤 저장해 주세요.`, 409, 'MODEL_CATALOG_UNAVAILABLE');
       const modelId = next.models[id] || provider.defaultModel;
-      const model = provider.models.find(item => item.id === modelId || !next.models[id] && item.resolvedModel === modelId);
+      const model = modelId ? provider.models.find(item => item.id === modelId || !next.models[id] && item.resolvedModel === modelId) : null;
+      if (!model && !next.models[id]) throw synaviqueError(`${id} CLI의 현재 기본 모델을 확인하지 못했습니다. 모델을 직접 선택하거나 추론 단계를 CLI 설정 따름으로 되돌려 주세요.`, 409, 'DEFAULT_MODEL_UNCONFIRMED');
       if (!model) throw synaviqueError(`${id} CLI가 제공하는 목록에서 모델을 선택해 주세요.`, 400, 'MODEL_UNAVAILABLE');
       if (next.reasoning[id] && !model.reasoningEfforts.some(item => item.id === next.reasoning[id])) throw synaviqueError(`${model.name || model.id}에서 지원하는 추론 단계를 선택해 주세요.`, 400, 'REASONING_UNSUPPORTED');
     }
@@ -109,6 +116,30 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     const task = operation();
     pendingUpdates.set(key, task);
     try { return await task; } finally { pendingUpdates.delete(key); }
+  }
+
+  async function usage(settings, force = false) {
+    if (closed) throw synaviqueError('웹앱이 종료 중입니다.', 503, 'CLOSED');
+    const cwd = settings.projectPath || appRoot;
+    const key = JSON.stringify({ commands: settings.commands, cwd });
+    const cached = usageCache.get(key);
+    const expired = cached?.value.providers.some(item => item.windows?.some(window => window.resetsAt && window.resetsAt * 1000 <= Date.now()));
+    if (!force && cached && !expired && Date.now() - cached.at < 60000) return cached.value;
+    const epoch = usageEpoch, pendingKey = `${epoch}:${key}`;
+    if (usagePending.has(pendingKey)) return usagePending.get(pendingKey);
+    const task = Promise.all(PROVIDERS.map(async provider => {
+      try { return await adapter.inspectProviderUsage(provider, { command: settings.commands[provider], cwd, signal: usageController.signal }); }
+      catch { return { provider, status: 'error', windows: [], checkedAt: new Date().toISOString(), message: 'CLI 사용량을 확인하지 못했습니다. 다시 조회해 주세요.' }; }
+    })).then(providersResult => {
+      const value = { providers: providersResult, checkedAt: new Date().toISOString() };
+      if (!closed && epoch === usageEpoch) {
+        usageCache.set(key, { at: Date.now(), value });
+        while (usageCache.size > 16) usageCache.delete(usageCache.keys().next().value);
+      }
+      return value;
+    }).finally(() => usagePending.delete(pendingKey));
+    usagePending.set(pendingKey, task);
+    return task;
   }
 
   async function executeTurn(run, room, provider, { parentId, review = null } = {}) {
@@ -217,6 +248,8 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       }
     })().catch(error => { if (!closed) notice(roomId, `응답 처리 중 문제가 발생했습니다: ${String(error.message).slice(0, 300)}`); }).finally(() => {
       runs.delete(roomId);
+      usageEpoch++;
+      usageCache.clear();
       emit(roomId, 'done', { runId: run.id });
       emit(roomId, 'changed');
     });
@@ -252,6 +285,10 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     async handle({ method, path, query = new URLSearchParams(), body = {} }) {
       if (!path.startsWith('/api/synavique')) return null;
       if (closed) throw synaviqueError('웹앱이 종료 중입니다.', 503, 'CLOSED');
+      if (method === 'GET' && path === '/api/synavique/usage') {
+        const settings = query.get('roomId') ? store.getRoom(query.get('roomId')).settings : store.getDefaults();
+        return { status: 200, data: await usage(settings, query.get('refresh') === '1') };
+      }
       if (method === 'GET' && path === '/api/synavique/config') {
         const defaults = store.getDefaults();
         const settings = query.get('roomId') ? store.getRoom(query.get('roomId')).settings : defaults;
@@ -313,9 +350,10 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     async stop() {
       closed = true;
       catalogController.abort();
+      usageController.abort();
       for (const run of runs.values()) run.controller.abort();
       for (const close of clients) close();
-      await Promise.allSettled([...runs.values()].map(run => run.promise).concat([...catalogPending.values(), ...pendingUpdates.values()]));
+      await Promise.allSettled([...runs.values()].map(run => run.promise).concat([...catalogPending.values(), ...usagePending.values(), ...pendingUpdates.values()]));
     },
     async close() { await service.stop(); emitter.removeAllListeners(); store.close(); },
   };

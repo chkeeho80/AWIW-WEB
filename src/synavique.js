@@ -73,6 +73,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   let roomConfig = null, roomConfigLoading = false, roomConfigError = '', roomConfigController, roomConfigRevision = 0;
   let defaultConfig = null, defaultDraft = null, defaultDirty = false, defaultLoading = false, defaultSaving = false, defaultError = '';
   let defaultConfigController, defaultConfigRevision = 0, defaultReturnFocus = null;
+  let usage = null, usageLoading = false, usageError = '', usageController, usageRevision = 0, usageTimer;
+  let quickProvider = '', quickDraft = null, quickDirty = false, quickSaving = false, quickError = '', quickContext = '', quickRevision = 0, quickController;
   const mounted = epoch => Boolean(root && lifecycle === epoch);
   const currentDraft = () => drafts.get(selectedId || '__new__') || '';
   const formDraft = () => settingDrafts.get(selectedId);
@@ -81,7 +83,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     && !/api|third.party|console|bedrock|vertex|foundry/i.test(string(provider(id)?.authMode));
   const requiredProviders = () => target === 'both' || review ? PROVIDERS : [target];
   const isReady = () => requiredProviders().every(providerReady);
-  const busy = () => sending || saving || Boolean(running);
+  const busy = () => sending || saving || quickSaving || Boolean(running);
   function notify(message, kind = 'success') { toast(message, { kind }); }
   async function request(path, { method = 'GET', body, signal } = {}) {
     const response = await fetch(`${API}${path}`, {
@@ -95,23 +97,38 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     return data;
   }
   function catalogProvider(config, id) { return config?.providers?.find(item => item.id === id); }
+  const aiConfig = scope => scope === 'defaults' || scope === 'quick' && !selectedId ? defaultConfig : roomConfig;
+  function aiSettings(scope) {
+    const settings = normalizeSettings(scope === 'defaults' ? defaultDraft : scope === 'quick' ? room?.settings || defaultConfig?.defaults : formDraft()?.settings || room?.settings);
+    if (scope === 'quick' && quickProvider && quickDraft && quickContext === (selectedId || '__defaults__')) {
+      settings.models[quickProvider] = quickDraft.model; settings.reasoning[quickProvider] = quickDraft.reasoning;
+    }
+    return settings;
+  }
   function catalogModels(item) { return Array.isArray(item?.models) ? item.models.filter(model => typeof model?.id === 'string' && model.id) : []; }
+  function findModel(models, modelId) {
+    if (!modelId) return undefined;
+    return models.find(model => model.id === modelId)
+      || models.find(model => !model.isDefault && model.resolvedModel === modelId)
+      || models.find(model => model.resolvedModel === modelId);
+  }
   function selectedModel(config, settings, id) {
     const item = catalogProvider(config, id), models = catalogModels(item);
     const modelId = settings.models[id] || string(item?.defaultModel);
-    return models.find(model => model.id === modelId);
+    return findModel(models, modelId);
   }
   function selectionIssue(config, settings, baseline, id) {
     const item = catalogProvider(config, id), model = selectedModel(config, settings, id), effort = settings.reasoning[id];
     const efforts = Array.isArray(model?.reasoningEfforts) ? model.reasoningEfforts : [];
     const modelUnavailable = item?.status === 'ready' && Boolean(settings.models[id] && !model);
-    const invalid = modelUnavailable || item?.status === 'ready' && Boolean(model && effort && !efforts.some(value => value.id === effort));
-    return { invalid, modelUnavailable, changed: settings.models[id] !== baseline.models[id] || effort !== baseline.reasoning[id] };
+    const changed = settings.models[id] !== baseline.models[id] || effort !== baseline.reasoning[id];
+    const nativeUnconfirmed = !settings.models[id] && !model;
+    const invalid = modelUnavailable || item?.status === 'ready' && Boolean(effort && (model ? !efforts.some(value => value.id === effort) : changed));
+    return { invalid, modelUnavailable, nativeUnconfirmed, changed };
   }
   function invalidSelection(scope) {
-    const config = scope === 'defaults' ? defaultConfig : roomConfig;
-    const settings = normalizeSettings(scope === 'defaults' ? defaultDraft : formDraft()?.settings || room?.settings);
-    const baseline = normalizeSettings(scope === 'defaults' ? defaultConfig?.defaults : room?.settings);
+    const config = aiConfig(scope), settings = aiSettings(scope);
+    const baseline = normalizeSettings(scope === 'defaults' || scope === 'quick' && !selectedId ? defaultConfig?.defaults : room?.settings);
     return PROVIDERS.some(id => { const issue = selectionIssue(config, settings, baseline, id); return issue.invalid && issue.changed; });
   }
   function selectOptions(select, choices, selected) {
@@ -123,9 +140,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   function buildAiCard(scope, id) {
     const card = node('section', 'synavique-ai-card'), heading = node('div', 'synavique-ai-card-heading');
     const source = node('p', 'synavique-catalog-source'); source.setAttribute('role', 'status');
-    const retry = actionButton(scope === 'defaults' ? 'refresh-default-config' : 'refresh-room-config', tr('Refresh list', '목록 새로고침'), 'synavique-catalog-retry');
+    const retry = actionButton(scope === 'defaults' ? 'refresh-default-config' : scope === 'quick' ? 'refresh-quick-config' : 'refresh-room-config', tr('Refresh list', '목록 새로고침'), 'synavique-catalog-retry');
     heading.append(node('h3', '', providerName(id)), retry); card.append(heading, source);
-    const prefix = scope === 'defaults' ? 'default-' : '';
+    const prefix = scope === 'defaults' ? 'default-' : scope === 'quick' ? 'quick-' : '';
     const model = node('select'); model.name = `${prefix}model-${id}`;
     const effort = node('select'); effort.name = `${prefix}reasoning-${id}`;
     const description = node('p', 'synavique-field-help');
@@ -134,43 +151,49 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     return { card, source, retry, model, effort, description, validation };
   }
   function renderAiControls(scope) {
-    const controls = scope === 'defaults' ? refs.defaultAi : refs.roomAi;
+    const controls = scope === 'defaults' ? refs.defaultAi : scope === 'quick' ? refs.quickAi : refs.roomAi;
     if (!controls) return;
-    const config = scope === 'defaults' ? defaultConfig : roomConfig;
-    const loading = scope === 'defaults' ? defaultLoading : roomConfigLoading;
-    const error = scope === 'defaults' ? defaultError : roomConfigError;
-    const settings = normalizeSettings(scope === 'defaults' ? defaultDraft : formDraft()?.settings || room?.settings);
-    const baseline = normalizeSettings(scope === 'defaults' ? defaultConfig?.defaults : room?.settings);
+    const config = aiConfig(scope);
+    const globalScope = scope === 'defaults' || scope === 'quick' && !selectedId;
+    const loading = globalScope ? defaultLoading : roomConfigLoading;
+    const error = globalScope ? defaultError : roomConfigError;
+    const settings = aiSettings(scope), baseline = normalizeSettings(globalScope ? defaultConfig?.defaults : room?.settings);
     for (const id of PROVIDERS) {
       const ui = controls[id], item = catalogProvider(config, id), models = catalogModels(item);
       const ready = item?.status === 'ready' && !error, currentModel = selectedModel(config, settings, id);
       const nativeId = string(item?.defaultModel);
-      const nativeName = models.find(model => model.id === nativeId)?.name || nativeId;
-      selectOptions(ui.model, [{ id: '', name: `${tr('CLI default', 'CLI 기본값')}${nativeName ? ` · ${nativeName}` : ` · ${tr('model name unconfirmed', '모델명 미확인')}`}` },
+      const nativeName = findModel(models, nativeId)?.name || nativeId;
+      selectOptions(ui.model, [{ id: '', name: `${tr('Follow CLI settings', 'CLI 설정 따름')}${nativeName ? ` · ${nativeName}` : ` · ${tr('model name unconfirmed', '모델명 미확인')}`}` },
         ...models.map(model => ({ id: model.id, name: string(model.name) || model.id }))], settings.models[id]);
       ui.model.disabled = loading || !ready;
       const efforts = Array.isArray(currentModel?.reasoningEfforts) ? currentModel.reasoningEfforts.filter(value => typeof value?.id === 'string' && value.id) : [];
       // A model's recommended effort is not the user's current CLI setting.
       // Only native configuration can name what the CLI-default option means.
-      const defaultEffort = !settings.models[id] || nativeId && currentModel?.id === nativeId
+      const defaultEffort = !settings.models[id] || nativeId && (currentModel?.id === nativeId || currentModel?.resolvedModel === nativeId)
         ? string(item?.defaultReasoningEffort) : '';
       const defaultEffortName = efforts.find(value => value.id === defaultEffort)?.name || defaultEffort;
-      selectOptions(ui.effort, [{ id: '', name: `${tr('CLI default', 'CLI 기본값')}${defaultEffortName ? ` · ${defaultEffortName}` : ''}` },
-        ...efforts.map(value => ({ id: value.id, name: string(value.name) || value.id }))], settings.reasoning[id]);
-      ui.effort.disabled = loading || !ready || !currentModel;
+      const effortChoices = [{ id: '', name: `${tr('Follow CLI settings', 'CLI 설정 따름')}${defaultEffortName ? ` · ${defaultEffortName}` : ''}` },
+        ...efforts.map(value => ({ id: value.id, name: string(value.name) || value.id }))];
+      if (!currentModel && settings.reasoning[id]) effortChoices.push({ id: settings.reasoning[id], name: `${tr('Current setting', '현재 설정')}: ${settings.reasoning[id]} · ${tr('support not yet checked', '지원 확인 전')}` });
+      selectOptions(ui.effort, effortChoices, settings.reasoning[id]);
+      // An unconfirmed native model is not proof that a saved effort is invalid.
+      // Keep the saved value and let the user explicitly return to CLI settings.
+      ui.effort.disabled = loading || !ready;
       ui.source.textContent = loading ? tr('Reading the CLI model list…', 'CLI 모델 목록을 확인하고 있습니다…')
         : error || (!ready ? string(item?.message) || tr('Could not read this CLI’s model list. Current settings are kept.', 'CLI 모델 목록을 읽지 못했습니다. 현재 설정은 유지합니다.')
           : [`${providerName(id)} CLI`, formatDate(config.checkedAt)].filter(Boolean).join(' · '));
       ui.source.classList.toggle('is-error', Boolean(error || !ready && !loading)); ui.retry.disabled = loading;
       ui.description.textContent = string(currentModel?.description) || (!ready ? tr('Retry the list after checking the saved CLI path.', '저장된 CLI 경로를 확인한 뒤 목록을 다시 불러오세요.')
         : settings.models[id] && !currentModel ? tr('The saved model is not in this list. It will be kept until you choose another value.', '저장된 모델이 현재 목록에 없습니다. 다른 값을 선택하기 전까지 유지합니다.')
-          : !currentModel ? tr('Select a model to see its supported reasoning efforts.', '모델을 선택하면 지원하는 추론 단계를 확인할 수 있습니다.') : '');
+          : !currentModel ? tr('The current CLI model is unconfirmed, so reasoning support is not yet checked. Select a model or explicitly follow CLI settings.', '현재 CLI 기본 모델을 확인하지 못해 추론 지원 여부는 확인 전입니다. 모델을 선택하거나 추론 단계를 CLI 설정 따름으로 되돌릴 수 있습니다.') : '');
       const issue = selectionIssue(config, settings, baseline, id);
       ui.validation.hidden = !issue.invalid || issue.modelUnavailable && !issue.changed;
-      ui.validation.textContent = issue.modelUnavailable && issue.changed
-        ? tr('The newly selected model is no longer in the CLI list. Choose an available model or explicitly select CLI default.', '새로 선택한 모델이 CLI 목록에서 사라졌습니다. 사용 가능한 모델 또는 CLI 기본값을 직접 선택하세요.')
+      ui.validation.textContent = issue.nativeUnconfirmed && issue.invalid
+        ? tr('Reasoning support cannot be confirmed for the current CLI model. Select a model or explicitly follow CLI settings for reasoning.', '현재 CLI 모델의 추론 지원을 확인하지 못했습니다. 모델을 선택하거나 추론 단계를 CLI 설정 따름으로 직접 되돌리세요.')
+        : issue.modelUnavailable && issue.changed
+        ? tr('The newly selected model is no longer in the CLI list. Choose an available model or explicitly follow CLI settings.', '새로 선택한 모델이 CLI 목록에서 사라졌습니다. 사용 가능한 모델 또는 CLI 설정 따름을 직접 선택하세요.')
         : issue.invalid ? (issue.changed
-        ? tr('This model does not list the selected reasoning effort. Choose a supported effort or explicitly select CLI default.', '이 모델은 현재 추론 단계를 지원 목록에 표시하지 않습니다. 지원 단계 또는 CLI 기본값을 직접 선택하세요.')
+        ? tr('This model does not list the selected reasoning effort. Choose a supported effort or explicitly follow CLI settings.', '이 모델은 현재 추론 단계를 지원 목록에 표시하지 않습니다. 지원 단계 또는 CLI 설정 따름을 직접 선택하세요.')
         : tr('The saved reasoning effort is no longer listed. It is preserved; choose a supported effort when you change this model.', '저장된 추론 단계가 현재 목록에 없습니다. 기존 값은 유지하며, 모델을 바꿀 때 지원 단계를 선택하세요.')) : '';
     }
   }
@@ -194,13 +217,14 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const control = refs.defaultsForm.elements.namedItem(`default-command-${id}`);
       if (document.activeElement !== control) control.value = settings.commands[id];
     }
-    refs.defaultFields.disabled = !defaultConfig?.defaults || defaultLoading || defaultSaving;
-    refs.defaultSave.disabled = !defaultConfig?.defaults || !defaultDirty || defaultLoading || defaultSaving || invalidSelection('defaults');
+    refs.defaultFields.disabled = !defaultConfig?.defaults || defaultLoading || defaultSaving || quickSaving || quickDirty;
+    refs.defaultSave.disabled = !defaultConfig?.defaults || !defaultDirty || defaultLoading || defaultSaving || quickSaving || quickDirty || invalidSelection('defaults');
     refs.defaultSave.textContent = defaultSaving ? tr('Saving…', '저장 중…') : tr('Save defaults', '기본값 저장');
     refs.defaultStatus.textContent = defaultError || (defaultSaving ? tr('Saving defaults…', '기본값을 저장하고 있습니다…')
       : defaultDirty ? tr('Unsaved changes · applies to new conversations after saving.', '저장하지 않은 변경 사항 · 저장 후 새 대화에 적용합니다.') : '');
     refs.defaultStatus.classList.toggle('is-error', Boolean(defaultError));
     refs.defaultRefresh.disabled = defaultLoading || defaultSaving;
+    renderQuick();
   }
   function captureDefaults() {
     if (!defaultConfig?.defaults || defaultSaving) return;
@@ -235,7 +259,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (defaultReturnFocus?.isConnected) defaultReturnFocus.focus();
   }
   async function saveDefaults() {
-    if (!defaultDirty || !defaultConfig?.defaults || defaultSaving || defaultLoading || invalidSelection('defaults')) return;
+    if (!defaultDirty || !defaultConfig?.defaults || defaultSaving || defaultLoading || quickSaving || quickDirty || invalidSelection('defaults')) return;
     const epoch = lifecycle, settings = normalizeSettings(defaultDraft);
     defaultSaving = true; defaultError = ''; renderDefaults();
     try {
@@ -246,6 +270,89 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       await loadDefaultConfig({ refresh: true });
     } catch (error) { if (mounted(epoch) && error.name !== 'AbortError') defaultError = error.message; }
     finally { if (mounted(epoch)) { defaultSaving = false; renderDefaults(); } }
+  }
+  function quickConflict() { return selectedId ? formDraft()?.dirty === true : defaultDirty; }
+  function quickSummary(id) {
+    const config = selectedId ? roomConfig : defaultConfig, settings = normalizeSettings(room?.settings || defaultConfig?.defaults);
+    const item = catalogProvider(config, id), model = selectedModel(config, settings, id);
+    const modelName = settings.models[id] ? string(model?.name) || settings.models[id]
+      : string(item?.defaultModel) ? string(model?.name) || item.defaultModel : tr('Follow CLI settings', 'CLI 설정 따름');
+    const nativeEffort = !settings.models[id] || string(item?.defaultModel) && (model?.id === item.defaultModel || model?.resolvedModel === item.defaultModel) ? string(item?.defaultReasoningEffort) : '';
+    const effortId = settings.reasoning[id] || nativeEffort;
+    const effortName = model?.reasoningEfforts?.find(value => value.id === effortId)?.name || effortId || tr('CLI settings', 'CLI 설정');
+    return `${providerName(id)} · ${modelName} · ${effortName}`;
+  }
+  function renderQuick() {
+    if (!refs.quickPanel) return;
+    for (const id of PROVIDERS) {
+      const button = refs.quickButtons[id], summary = quickSummary(id);
+      button.textContent = summary; button.title = summary;
+      button.setAttribute('aria-expanded', String(quickProvider === id));
+      button.disabled = busy() || defaultSaving;
+    }
+    refs.quickScope.textContent = selectedId ? tr('Models for this conversation', '이 대화의 모델·추론') : tr('AI defaults for new conversations', '새 대화의 기본 모델·추론');
+    refs.quickPanel.hidden = !quickProvider;
+    if (!quickProvider) return;
+    const settings = normalizeSettings(room?.settings || defaultConfig?.defaults);
+    if (!quickDirty && !quickSaving) quickDraft = { model: settings.models[quickProvider], reasoning: settings.reasoning[quickProvider] };
+    const scopeData = selectedId ? Boolean(room) : Boolean(defaultConfig?.defaults), loading = selectedId ? roomConfigLoading : defaultLoading;
+    for (const id of PROVIDERS) refs.quickAi[id].card.hidden = id !== quickProvider;
+    renderAiControls('quick');
+    refs.quickHeading.textContent = `${providerName(quickProvider)} · ${selectedId ? tr('this conversation', '이 대화') : tr('new conversation defaults', '새 대화 기본값')}`;
+    const conflict = quickConflict();
+    refs.quickFields.disabled = quickSaving || !scopeData || conflict;
+    refs.quickSave.disabled = quickSaving || !quickDirty || !scopeData || loading || Boolean(running) || conflict || invalidSelection('quick');
+    refs.quickSave.textContent = quickSaving ? tr('Applying…', '적용 중…') : tr('Apply model settings', '모델 설정 적용');
+    refs.quickCancel.disabled = quickSaving;
+    refs.quickStatus.textContent = conflict ? tr('Save or discard the other settings changes first.', '다른 설정의 변경 사항을 먼저 저장하거나 되돌리세요.')
+      : quickError || (quickSaving ? tr('Saving the selected model and reasoning effort…', '선택한 모델과 추론 단계를 저장하고 있습니다…')
+        : quickDirty ? tr('Not applied yet. Apply or cancel before sending.', '아직 적용하지 않았습니다. 적용하거나 취소한 뒤 메시지를 보내세요.')
+          : selectedId ? tr('Applies to this conversation. Messages, notes, and tool permissions are kept.', '이 대화에 적용합니다. 메시지·메모·도구 권한은 유지합니다.')
+            : tr('Applies to new conversations you create after saving.', '저장 후 새로 만드는 대화에 적용합니다.'));
+    refs.quickStatus.classList.toggle('is-error', Boolean(quickError || conflict));
+  }
+  function openQuick(id) {
+    if (!PROVIDERS.includes(id) || busy() || defaultSaving) return;
+    if (quickConflict()) {
+      if (selectedId) { setError(tr('Save or discard conversation settings before changing models here.', '이곳에서 모델을 바꾸기 전에 대화 설정의 변경 사항을 저장하거나 되돌리세요.')); settingsOpen = true; updateLayout(); refs.settingsSave.focus(); }
+      else { openDefaults(); refs.defaultStatus.textContent = tr('Save or discard these changes before using the quick model picker.', '빠른 모델 선택을 사용하기 전에 변경 사항을 저장하거나 되돌리세요.'); }
+      return;
+    }
+    if (quickDirty && quickProvider) { quickError = tr('Apply or cancel the pending model change first.', '진행 중인 모델 변경을 적용하거나 취소하세요.'); renderQuick(); return; }
+    quickProvider = id; quickContext = selectedId || '__defaults__'; quickDraft = null; quickDirty = false; quickError = ''; quickRevision++;
+    renderComposer(); refs.quickHeading.focus();
+    if (!selectedId && !defaultConfig) void loadDefaultConfig();
+    else if (selectedId && !roomConfig && !roomConfigLoading) void loadRoomConfig();
+  }
+  function closeQuick({ force = false, focus = true } = {}) {
+    if (quickSaving && !force) return;
+    const previous = quickProvider;
+    quickController?.abort(); quickRevision++; quickProvider = ''; quickDraft = null; quickDirty = false; quickSaving = false; quickError = ''; quickContext = '';
+    if (root) { renderComposer(); if (focus) refs.quickButtons?.[previous]?.focus(); }
+  }
+  function captureQuick() {
+    if (!quickProvider || quickSaving || quickConflict()) return;
+    const id = quickProvider, settings = normalizeSettings(room?.settings || defaultConfig?.defaults);
+    quickDraft = { model: refs.quickAi[id].model.value, reasoning: refs.quickAi[id].effort.value };
+    quickDirty = quickDraft.model !== settings.models[id] || quickDraft.reasoning !== settings.reasoning[id]; quickError = ''; renderComposer();
+  }
+  async function saveQuick() {
+    if (!quickProvider || !quickDraft || !quickDirty || quickSaving || running || quickConflict() || invalidSelection('quick')) return;
+    const epoch = lifecycle, context = selectedId || '__defaults__', id = quickProvider, revision = ++quickRevision;
+    const current = () => mounted(epoch) && context === (selectedId || '__defaults__') && id === quickProvider && revision === quickRevision;
+    const controller = quickController = new AbortController(); quickSaving = true; quickError = ''; renderComposer();
+    refs.settingsFields.disabled = true; renderDefaults(); renderRooms();
+    try {
+      const data = await request(selectedId ? `/rooms/${encodeURIComponent(selectedId)}` : '/defaults', { method: 'PUT',
+        body: { settings: { models: { [id]: quickDraft.model }, reasoning: { [id]: quickDraft.reasoning } } }, signal: controller.signal });
+      if (!current()) return;
+      if (selectedId) {
+        room = data.room; const index = rooms.findIndex(item => item.id === selectedId); if (index >= 0) rooms[index] = { ...rooms[index], ...room };
+      } else { defaultConfig = { ...defaultConfig, defaults: data.defaults }; defaultDraft = normalizeSettings(data.defaults); defaultDirty = false; }
+      closeQuick({ force: true }); loadSettingsForm(); renderDefaults(); renderRooms();
+      notify(tr('Model and reasoning settings applied.', '모델·추론 설정을 적용했습니다.'));
+    } catch (error) { if (current() && error.name !== 'AbortError') quickError = error.message; }
+    finally { if (current()) { quickSaving = false; refs.settingsFields.disabled = !room || saving; renderComposer(); renderDefaults(); renderRooms(); } }
   }
   function updateLayout() {
     if (!root) return;
@@ -261,13 +368,58 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.notice.hidden = !roomError;
     refs.noticeText.textContent = roomError;
   }
-  function statusText(item) {
-    if (!item) return checkingHealth ? tr('Checking…', '확인 중…') : tr('Not checked', '확인 전');
-    if (!item.installed) return tr('CLI not found', 'CLI를 찾지 못함');
-    if (!item.authenticated) return tr('Sign-in required in CLI', 'CLI에서 로그인 필요');
+  function authState(item) {
+    if (item?.installed !== true) return 'unknown';
     const mode = string(item.authMode);
-    if (/api|third.party|console/i.test(mode)) return tr('API/provider authentication', 'API·외부 제공자 인증');
-    return /chatgpt|claude\.ai|subscription|oauth/i.test(mode) ? tr('Subscription sign-in', '구독 계정 로그인') : tr('Signed in', '로그인 확인됨');
+    if (/api|third.party|console|bedrock|vertex|foundry/i.test(mode)) return 'subscription-required';
+    if (item.authenticated === true) return 'signed-in';
+    return item.authenticated === false && mode && !/unknown|unavailable|error/i.test(mode) ? 'signed-out' : 'unknown';
+  }
+  function statusText(item) {
+    const state = authState(item);
+    if (state === 'signed-in') return tr('Signed in', '로그인');
+    if (state === 'subscription-required') return tr('Subscription sign-in needed', '구독 로그인 필요');
+    if (state === 'signed-out') return tr('Signed out', '미로그인');
+    return tr('Unconfirmed', '미확인');
+  }
+  function usageRows(id) {
+    const details = node('div', 'synavique-quota'), current = usage?.providers?.find(item => item.provider === id);
+    details.title = tr('Account-wide subscription limits, including use outside SYNAVIQUE.', '시나비크 밖에서 사용한 양도 포함하는 계정 전체 구독 한도입니다.');
+    if (current?.checkedAt) details.title += `\n${tr('Checked', '확인')}: ${formatDate(current.checkedAt)}`;
+    details.setAttribute('aria-busy', String(usageLoading));
+    const windows = current?.status === 'ready' && Array.isArray(current.windows) ? current.windows : [];
+    const percent = value => typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null;
+    let shown = 0;
+    for (const window of windows) {
+      const used = percent(window.usedPercent), reported = percent(window.remainingPercent);
+      const remaining = reported ?? (used === null ? null : 100 - used);
+      if (remaining === null) continue;
+      shown++;
+      const row = node('div', 'synavique-quota-row'); row.dataset.windowId = string(window.id);
+      row.dataset.level = remaining <= 0 ? 'exhausted' : remaining <= 10 ? 'critical' : remaining <= 25 ? 'warning' : 'available';
+      const minutes = typeof window.windowMinutes === 'number' ? window.windowMinutes : null;
+      const period = minutes === 10080 ? tr('Weekly', '주간') : minutes && minutes % 1440 === 0 ? tr(`${minutes / 1440} days`, `${minutes / 1440}일`)
+        : minutes && minutes % 60 === 0 ? tr(`${minutes / 60} hours`, `${minutes / 60}시간`) : '';
+      const duplicates = minutes !== null && windows.filter(value => value.windowMinutes === minutes).length > 1;
+      const label = period ? `${period}${duplicates ? ` · ${string(window.label) || string(window.id)}` : ''}` : string(window.label) || string(window.id) || tr('Plan limit', '사용 한도');
+      const caption = node('div', 'synavique-quota-caption');
+      const number = new Intl.NumberFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { maximumFractionDigits: 1 }).format(remaining);
+      caption.append(node('span', '', label), node('span', 'synavique-quota-remaining', `${number}% ${tr('remaining', '남음')}`));
+      const meter = node('div', 'synavique-quota-meter'); meter.setAttribute('role', 'progressbar');
+      meter.setAttribute('aria-label', `${providerName(id)} · ${label} · ${tr('remaining usage', '남은 사용량')}`);
+      meter.setAttribute('aria-valuemin', '0'); meter.setAttribute('aria-valuemax', '100'); meter.setAttribute('aria-valuenow', String(remaining));
+      const reset = typeof window.resetsAt === 'number' && window.resetsAt < 1e12 ? window.resetsAt * 1000 : window.resetsAt;
+      const resetText = window.resetsAt == null ? '' : formatDate(reset);
+      meter.setAttribute('aria-valuetext', `${number}% ${tr('remaining', '남음')}${resetText ? ` · ${tr('resets', '초기화')} ${resetText}` : ''}`);
+      if (resetText) row.title = `${tr('Resets', '초기화')}: ${resetText}`;
+      const fill = node('span'); fill.style.width = `${remaining}%`; meter.append(fill); row.append(caption, meter); details.append(row);
+    }
+    if (!shown) {
+      const note = node('p', 'synavique-quota-unavailable', usageLoading ? tr('Checking usage…', '사용량 확인 중…') : tr('Usage unavailable', '사용량 확인 불가'));
+      note.title = usageError || string(current?.message); details.append(note);
+    }
+    if (shown && usageLoading) details.append(node('small', 'synavique-quota-checking', tr('Checking…', '확인 중…')));
+    return details;
   }
   function renderHealth() {
     if (!refs.health) return;
@@ -276,15 +428,15 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const item = provider(id), card = node('div', 'synavique-provider');
       card.dataset.provider = id;
       card.classList.toggle('is-ready', providerReady(id));
+      card.classList.toggle('is-authenticated', authState(item) === 'signed-in');
+      card.classList.toggle('is-signed-out', ['signed-out', 'subscription-required'].includes(authState(item)));
       const indicator = node('span', 'synavique-status-dot'); indicator.setAttribute('aria-hidden', 'true');
-      const copy = node('div', 'synavique-provider-copy');
-      copy.append(node('strong', '', providerName(id)), node('span', '', statusText(item)));
-      card.append(indicator, copy);
-      if (item?.version) card.append(node('small', 'synavique-version', string(item.version)));
-      card.title = [string(item?.commandPath), string(item?.message)].filter(Boolean).join('\n');
+      const top = node('div', 'synavique-provider-top'), login = node('span', 'synavique-login-state', statusText(item));
+      top.append(node('strong', '', providerName(id)), indicator, login); card.append(top, usageRows(id));
+      card.title = [string(item?.commandPath), string(item?.version) ? `${tr('CLI version', 'CLI 버전')}: ${item.version}` : '', string(item?.authMode) ? `${tr('Authentication', '인증')}: ${item.authMode}` : '', string(item?.message)].filter(Boolean).join('\n');
       refs.health.append(card);
     }
-    refs.refreshHealth.disabled = checkingHealth;
+    refs.refreshHealth.disabled = checkingHealth || usageLoading;
     refs.healthMessage.textContent = healthError || tr('Uses your installed, signed-in CLI. Provider accounts stay in the CLI.', '설치하고 로그인한 CLI를 사용합니다. AI 서비스 계정은 각 CLI에서 관리합니다.');
     refs.healthMessage.classList.toggle('is-error', Boolean(healthError));
     renderComposer();
@@ -292,7 +444,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   function renderRooms() {
     if (!refs.roomList) return;
     refs.roomList.replaceChildren();
-    refs.newRoom.disabled = sending || loadingRooms;
+    refs.newRoom.disabled = sending || saving || quickSaving || loadingRooms;
     const queryActive = Boolean(searchQuery.trim());
     refs.roomList.setAttribute('aria-label', tr(queryActive ? 'Search results' : 'Conversations', queryActive ? '검색 결과' : '대화 목록'));
     refs.roomCount.textContent = queryActive ? tr('Search results', '검색 결과') : `${tr('Conversations', '대화')} ${rooms.length}`;
@@ -377,22 +529,24 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.review.checked = review;
     refs.review.disabled = busy();
     for (const button of refs.targets.querySelectorAll('button')) button.disabled = busy();
-    refs.send.disabled = busy() || loadingRoom || Boolean(selectedId && !room) || !currentDraft().trim() || !isReady();
+    refs.send.disabled = busy() || quickDirty || loadingRoom || Boolean(selectedId && !room) || !currentDraft().trim() || !isReady();
     refs.send.textContent = sending ? tr('Sending…', '보내는 중…') : tr('Send', '보내기');
     refs.stop.hidden = !running; refs.stop.disabled = stopping;
     refs.stop.textContent = stopping ? tr('Stopping…', '중지 중…') : tr('Stop', '중지');
     refs.composer.setAttribute('aria-busy', String(busy()));
     let help = tr('Enter to send · Shift+Enter for a new line', 'Enter로 보내기 · Shift+Enter로 줄바꿈');
-    if (saving) help = tr('Saving conversation settings…', '대화 설정을 저장하고 있습니다…');
+    if (quickDirty) help = tr('Apply or cancel the pending model change before sending.', '모델 변경을 적용하거나 취소한 뒤 메시지를 보내세요.');
+    else if (saving) help = tr('Saving conversation settings…', '대화 설정을 저장하고 있습니다…');
     else if (!health && !healthError) help = tr('Checking CLI readiness…', 'CLI 준비 상태를 확인하고 있습니다…');
     else if (!isReady()) help = `${requiredProviders().filter(id => !providerReady(id)).map(providerName).join(', ')} · ${tr('Check installation and sign-in in the CLI, then refresh status.', 'CLI 설치·로그인 상태를 확인한 뒤 상태를 새로고침하세요.')}`;
     else if (review) help = tr('One additional review round follows the initial answer. Both CLIs use their own plan limits.', '첫 답변 뒤 상대 AI의 검토를 한 차례 이어갑니다. 두 CLI가 각각의 사용 한도를 사용합니다.');
     refs.composerHelp.textContent = help;
     refs.send.title = !isReady() ? help : '';
-    refs.settingsSave.disabled = saving || Boolean(running) || !selectedId || !formDraft()?.dirty || invalidSelection('room');
+    refs.settingsSave.disabled = saving || quickSaving || quickDirty || Boolean(running) || !selectedId || !formDraft()?.dirty || invalidSelection('room');
     refs.settingsSave.textContent = saving ? tr('Saving…', '저장 중…') : tr('Save settings', '설정 저장');
     refs.settingsBusy.hidden = !running;
-    renderHeading();
+    refs.settingsFields.disabled = !room || saving || quickSaving || quickDirty;
+    renderHeading(); renderQuick();
   }
   function loadSettingsForm() {
     if (!refs.settingsForm) return;
@@ -407,7 +561,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     set('allowedCommands', settings.permissions.commands.join('\n')); set('mcpTools', settings.permissions.mcpTools.join('\n'));
     renderAiControls('room');
     for (const id of PROVIDERS) { set(`model-${id}`, settings.models[id]); set(`reasoning-${id}`, settings.reasoning[id]); set(`command-${id}`, settings.commands[id]); }
-    refs.settingsFields.disabled = !room || saving;
+    refs.settingsFields.disabled = !room || saving || quickSaving || quickDirty;
     refs.settingsEmpty.hidden = Boolean(room);
     refs.settingsStatus.textContent = draft?.dirty ? tr('Unsaved changes', '저장하지 않은 변경 사항') : '';
     renderComposer();
@@ -428,6 +582,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   async function refreshHealth() {
     if (!root) return;
+    void refreshUsage();
     healthController?.abort(); const controller = healthController = new AbortController();
     const epoch = lifecycle, id = selectedId, revision = ++healthRevision;
     const current = () => mounted(epoch) && id === selectedId && revision === healthRevision;
@@ -437,6 +592,19 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       if (current()) health = { ...data, providers: Array.isArray(data.providers) ? data.providers : [] };
     } catch (error) { if (current() && error.name !== 'AbortError') { healthError = error.message; health = null; } }
     finally { if (current()) { checkingHealth = false; renderHealth(); } }
+  }
+  async function refreshUsage({ refresh = true } = {}) {
+    if (!root) return;
+    usageController?.abort(); const controller = usageController = new AbortController();
+    const epoch = lifecycle, id = selectedId, revision = ++usageRevision;
+    const current = () => mounted(epoch) && id === selectedId && revision === usageRevision;
+    usageLoading = true; usageError = ''; renderHealth();
+    try {
+      const query = new URLSearchParams(); if (id) query.set('roomId', id); if (refresh) query.set('refresh', '1');
+      const data = await request(`/usage${query.size ? `?${query}` : ''}`, { signal: controller.signal });
+      if (current()) usage = { ...data, providers: Array.isArray(data.providers) ? data.providers : [] };
+    } catch (error) { if (current() && error.name !== 'AbortError') { usageError = error.message; usage = null; } }
+    finally { if (current()) { usageLoading = false; renderHealth(); } }
   }
   async function refreshRooms({ initial = false } = {}) {
     if (!root) return;
@@ -518,11 +686,12 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     });
     listen('activity', data => { activity = `${data.provider ? `${providerName(data.provider)} · ` : ''}${string(data.message)}`; renderHeading(); });
     listen('running', data => { running = { id: data.runId, providers: data.providers || [] }; activity = ''; renderComposer(); });
-    listen('done', () => { running = false; activity = ''; stopping = false; renderComposer(); scheduleRefresh(); void refreshRooms(); });
+    listen('done', () => { running = false; activity = ''; stopping = false; renderComposer(); scheduleRefresh(); void refreshRooms(); void refreshUsage(); });
   }
   async function selectRoom(id, messageId = '') {
     if (!root || !id) return;
     const epoch = lifecycle, revision = ++roomRevision;
+    closeQuick({ force: true, focus: false }); usage = null;
     closeStream(); selectedId = id; room = null; messages = []; running = false; loadingRoom = true;
     roomConfigController?.abort(); roomConfigRevision++; roomConfig = null; roomConfigLoading = true; roomConfigError = '';
     activity = ''; roomError = ''; streamState = ''; nearBottom = true; highlightId = messageId; deltaRevision = 0;
@@ -561,6 +730,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   async function send() {
     const content = currentDraft().trim();
     if (!content || busy() || loadingRoom || selectedId && !room || !isReady()) return;
+    if (quickDirty) { quickError = tr('Apply or cancel the model change before sending.', '모델 변경을 적용하거나 취소한 뒤 메시지를 보내세요.'); renderComposer(); return; }
+    if (!selectedId && defaultDirty) { openDefaults(); refs.defaultStatus.textContent = tr('Save or discard the default settings changes before sending.', '기본 설정 변경을 저장하거나 되돌린 뒤 메시지를 보내세요.'); return; }
     if (formDraft()?.dirty) { setError(tr('Save or discard your settings changes before sending.', '변경한 설정을 저장하거나 되돌린 뒤 메시지를 보내세요.')); settingsOpen = true; updateLayout(); refs.settingsSave.focus(); return; }
     const epoch = lifecycle; sending = true; setError(''); renderComposer();
     let id = selectedId;
@@ -592,7 +763,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     finally { if (mounted(epoch) && selectedId === id) { stopping = false; renderComposer(); } }
   }
   async function saveSettings() {
-    const draft = formDraft(); if (!draft?.dirty || saving || running || !room || invalidSelection('room')) return;
+    const draft = formDraft(); if (!draft?.dirty || saving || quickSaving || quickDirty || running || !room || invalidSelection('room')) return;
     const epoch = lifecycle, id = selectedId; saving = true; renderComposer(); refs.settingsFields.disabled = true;
     try {
       const data = await request(`/rooms/${encodeURIComponent(id)}`, { method: 'PUT', body: { title: draft.title, note: draft.note, settings: draft.settings } });
@@ -636,6 +807,11 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (action === 'defaults') { openDefaults(); return; }
     if (action === 'close-defaults') { closeDefaults(); return; }
     if (action === 'save-defaults') return saveDefaults();
+    if (action === 'discard-defaults') { defaultDraft = normalizeSettings(defaultConfig?.defaults); defaultDirty = false; defaultError = ''; renderDefaults(); return; }
+    if (action === 'quick-model') { openQuick(button.dataset.provider); return; }
+    if (action === 'cancel-quick') { closeQuick(); loadSettingsForm(); return; }
+    if (action === 'save-quick') return saveQuick();
+    if (action === 'refresh-quick-config') return selectedId ? loadRoomConfig({ refresh: true }) : loadDefaultConfig({ refresh: true });
     if (action === 'refresh-default-config') return loadDefaultConfig({ refresh: true });
     if (action === 'refresh-room-config') return loadRoomConfig({ refresh: true });
     if (action === 'new-room') return newRoom();
@@ -734,7 +910,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const footer = node('footer', 'synavique-defaults-footer');
     refs.defaultStatus = node('p', 'synavique-save-status'); refs.defaultStatus.setAttribute('role', 'status');
     const buttons = node('div', 'synavique-settings-buttons'); refs.defaultSave = actionButton('save-defaults', tr('Save defaults', '기본값 저장'), 'is-primary');
-    buttons.append(actionButton('close-defaults', tr('Close', '닫기')), refs.defaultSave); footer.append(refs.defaultStatus, buttons);
+    buttons.append(actionButton('discard-defaults', tr('Discard changes', '변경 되돌리기')), actionButton('close-defaults', tr('Close', '닫기')), refs.defaultSave); footer.append(refs.defaultStatus, buttons);
     refs.defaultsForm.append(introduction, refs.defaultFields, footer); dialog.append(refs.defaultsForm);
     return dialog;
   }
@@ -780,6 +956,18 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     for (const id of ['codex', 'claude', 'both']) { const button = actionButton('target', id === 'both' ? tr('@Both', '@함께') : `@${providerName(id)}`, 'synavique-target'); button.dataset.target = id; refs.targets.append(button); }
     const reviewLabel = node('label', 'synavique-review synavique-check'); refs.review = input('checkbox', 'review'); reviewLabel.append(refs.review, node('span', '', tr('One cross-review round', '교차 검토 1회')));
     toolbar.append(refs.targets, reviewLabel); refs.composer.append(toolbar);
+    const quickBar = node('div', 'synavique-quick-bar'); refs.quickScope = node('p', 'synavique-quick-scope'); refs.quickButtons = {};
+    const quickButtons = node('div', 'synavique-quick-buttons');
+    for (const id of PROVIDERS) { const button = refs.quickButtons[id] = actionButton('quick-model', providerName(id), 'synavique-quick-summary'); button.dataset.provider = id; button.setAttribute('aria-controls', 'synavique-quick-panel'); quickButtons.append(button); }
+    quickBar.append(refs.quickScope, quickButtons); refs.composer.append(quickBar);
+    refs.quickPanel = node('section', 'synavique-quick-panel'); refs.quickPanel.id = 'synavique-quick-panel'; refs.quickPanel.hidden = true;
+    refs.quickHeading = node('h3'); refs.quickHeading.tabIndex = -1; refs.quickHeading.id = 'synavique-quick-title'; refs.quickPanel.setAttribute('aria-labelledby', refs.quickHeading.id);
+    refs.quickFields = node('fieldset', 'synavique-quick-fields'); refs.quickAi = {};
+    for (const id of PROVIDERS) { refs.quickAi[id] = buildAiCard('quick', id); refs.quickFields.append(refs.quickAi[id].card); }
+    refs.quickStatus = node('p', 'synavique-save-status'); refs.quickStatus.setAttribute('role', 'status');
+    const quickActions = node('div', 'synavique-settings-buttons'); refs.quickCancel = actionButton('cancel-quick', tr('Cancel', '취소'));
+    refs.quickSave = actionButton('save-quick', tr('Apply model settings', '모델 설정 적용'), 'is-primary'); quickActions.append(refs.quickCancel, refs.quickSave);
+    refs.quickPanel.append(refs.quickHeading, refs.quickFields, refs.quickStatus, quickActions); refs.composer.append(refs.quickPanel);
     refs.prompt = area('message', 2, tr('Ask a question or describe what you want to work through…', '질문이나 함께 해결하고 싶은 일을 적어주세요…')); refs.prompt.setAttribute('aria-label', tr('Message', '메시지')); refs.prompt.maxLength = 50000;
     refs.composer.append(refs.prompt);
     const footer = node('div', 'synavique-composer-footer'); refs.composerHelp = node('p', 'synavique-composer-help');
@@ -809,18 +997,25 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.review.addEventListener('change', () => { review = refs.review.checked; renderComposer(); }, options);
     refs.settingsForm.addEventListener('input', captureSettings, options); refs.settingsForm.addEventListener('change', captureSettings, options);
     refs.defaultsForm.addEventListener('input', captureDefaults, options); refs.defaultsForm.addEventListener('change', captureDefaults, options);
+    refs.quickFields.addEventListener('input', captureQuick, options); refs.quickFields.addEventListener('change', captureQuick, options);
     refs.defaultsDialog.addEventListener('cancel', event => { event.preventDefault(); closeDefaults(); }, options);
     refs.search.addEventListener('input', () => { searchQuery = refs.search.value; clearTimeout(searchTimer); searchController?.abort(); searchRevision++; searching = Boolean(searchQuery.trim()); renderRooms(); searchTimer = setTimeout(() => void search(), 220); }, options);
     refs.log.addEventListener('scroll', () => { nearBottom = refs.log.scrollHeight - refs.log.scrollTop - refs.log.clientHeight < 90; refs.latest.hidden = nearBottom || !messages.length; }, { ...options, passive: true });
-    root.addEventListener('keydown', event => { if (event.key === 'Escape' && settingsOpen && !refs.defaultsDialog.open) { settingsOpen = false; updateLayout(); refs.settingsToggle.focus(); } }, options);
+    root.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || refs.defaultsDialog.open) return;
+      if (quickProvider) { event.preventDefault(); closeQuick(); loadSettingsForm(); }
+      else if (settingsOpen) { settingsOpen = false; updateLayout(); refs.settingsToggle.focus(); }
+    }, options);
     window.addEventListener('awiw:languagechange', () => { const nextHost = host; if (nextHost) mount(nextHost); }, options);
-    void refreshHealth(); void refreshRooms({ initial: true });
+    void refreshHealth(); void refreshRooms({ initial: true }); void loadDefaultConfig();
+    usageTimer = setInterval(() => { if (root && !document.hidden && !usageLoading) void refreshUsage({ refresh: false }); }, 60000);
   }
   function unmount() {
     lifecycle++; roomRevision++; searchRevision++;
-    closeDefaults(); roomConfigController?.abort(); defaultConfigController?.abort(); roomConfigRevision++; defaultConfigRevision++;
+    closeDefaults(); closeQuick({ force: true, focus: false }); usageController?.abort(); usageRevision++; usageLoading = false; usage = null;
+    roomConfigController?.abort(); defaultConfigController?.abort(); roomConfigRevision++; defaultConfigRevision++;
     events?.abort(); requestController?.abort(); searchController?.abort(); healthController?.abort(); healthRevision++; picker.cancel(); closeStream();
-    clearTimeout(searchTimer); clearTimeout(highlightTimer);
+    clearTimeout(searchTimer); clearTimeout(highlightTimer); clearInterval(usageTimer); usageTimer = null;
     loadingRooms = false; loadingRoom = false; checkingHealth = false; sending = false; saving = false; stopping = false; composition = false;
     roomConfigLoading = false; defaultLoading = false; defaultSaving = false;
     messageNodes.clear(); host = null; root = null; refs = {};
