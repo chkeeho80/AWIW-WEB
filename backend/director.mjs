@@ -1820,6 +1820,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
   const mcpAuthoring = createDirectorMcpAuthoring({ db, newProject, persist, stored,
     listStored: options => listSelected(SUMMARY_FIELDS, options), readSourceImage, assertOpen,
     readGuidanceRecipe: project => externalExecution?.readGuidanceRecipe?.(project),
+    resolveProductionPresentation: (...args) => mcpFilm.resolveProductionPresentation(...args),
     executionAvailable: () => mcpExecution.available, executionState: (id, options) => mcpExecution.summary(id, options), filmAvailable: () => mcpFilm.available,
     filmState: (id, options) => mcpFilm.state(id, options), changesSince: (id, revision, options) => mcpChanges.since(id, revision, options),
     requestOperation: id => mcpFilm.requestOperation(id) || mcpExecution.requestOperation(id) });
@@ -1863,7 +1864,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
       if (filmResult) return filmResult;
       const externalExecutionResult = await mcpExecution.handle({ method, path: route, query, body });
       if (externalExecutionResult) return externalExecutionResult;
-      const external = await mcpAuthoring.handle({ method, path: route, query, body });
+      const external = await mcpAuthoring.handle({ method, path: route, query, body, actor });
       if (external) return external;
       if (route === PREFIX + '/status' && method === 'GET') return { data: await status(query?.get?.('environmentId') ?? query?.environmentId) };
       if (route === PREFIX + '/projects' && method === 'GET') {

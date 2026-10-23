@@ -23,6 +23,16 @@ const filmReviewSummary = value => select(value, ['automaticCount', 'userCount',
   user: rows(row => select(row, ['id', 'label', 'result', 'observed', 'message'])),
   problems: rows(row => select(row, ['id', 'label', 'message', 'result'])),
 });
+const filmProduction = value => select(value, ['enabled', 'mode', 'phase', 'complete', 'nextShotId', 'normalChoiceWait', 'nextAction', 'artworkApproval', 'perceptionVerifiedByServer'], {
+  delegation: row => select(row, ['id', 'active', 'shotIds', 'authority', 'finalArtworkApprovalIncluded']),
+});
+function filmWorkingPreview(value) {
+  if (!object(value) || !/^[A-Za-z0-9_-]{1,200}$/.test(value.assetId || '') || !/^[a-f0-9]{64}$/.test(value.sourceRevision || '')
+    || !/^[A-Za-z0-9_-]{1,200}$/.test(value.renderOperationId || '') || value.status !== 'working-preview-review-in-progress' || value.finalApproval !== false) return null;
+  const expected = `/api/gallery/images/${encodeURIComponent(value.assetId)}/file`;
+  return { ...select(value, ['assetId', 'sourceRevision', 'renderOperationId', 'status', 'finalApproval']),
+    previewUrl: value.previewUrl === expected ? expected : '' };
+}
 const stage = value => select(value, ['id', 'kind', 'label', 'title', 'name', 'phase', 'description']);
 const progress = value => select(value,
   ['status', 'environmentId', 'promptId', 'runId', 'sceneId', 'queuePosition', 'nodeTitle', 'nodeName', 'value', 'max', ...dates],
@@ -119,8 +129,9 @@ export function directorClientProjectSummary(value) {
 export function directorClientProject(value) {
   const result = select(value,
     ['id', 'revision', 'name', 'idea', 'script', 'style', 'targetSeconds', 'language', 'spokenLanguage', 'modelId', 'analysisModelId', 'environmentId', 'recipeId', 'videoSettings', 'references', 'referenceAnalysis', 'story', 'plan', 'comments', 'saveKind', 'savedAt', 'deletedAt', 'materialState', ...dates],
-    { authoring: value => select(value, ['mode', 'genre', 'inputMode', 'originalRequest', 'requirements', 'state', 'planStale']),
+    { authoring: value => select(value, ['mode', 'genre', 'inputMode', 'originalRequest', 'requirements', 'state', 'planStale', 'production', 'soundPlan']),
       externalFilm: film => select(film, ['available', 'editVersion', 'placementCount', 'currentRenderOperationId', 'currentDeliveryId', 'nextActionCount', 'completed', 'recordedCompleted', 'recordedCompletionScope', 'retainedCompletedDeliveryCount', 'hasCompletedDeliveryHistory', 'completionScope', 'reviewStage', 'approvalAvailable'], {
+        production: filmProduction, preview: filmWorkingPreview,
         currentOutput: output => select(output, ['status', 'accessible', 'revisionMatches', 'reviewsMatch', 'valid', 'checkedAt']),
         counts: counts => select(counts, ['evidence', 'reviews', 'operations', 'deliveries', 'feedback', 'candidates']),
         approval: approval => select(approval, ['id', 'deliveryId', 'renderOperationId', 'sourceRevision', 'source', 'createdAt', 'wholeResult', 'playbackVerified', 'humanAttestationVerifiedByServer']),

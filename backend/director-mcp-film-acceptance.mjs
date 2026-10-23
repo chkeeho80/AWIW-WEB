@@ -5,6 +5,8 @@ import { DIRECTOR_FILM_REVIEW_PROFILE, directorFilmEdit, directorFilmRenderFinge
 import { validateDirectorFilmAudio } from './director-mcp-film-audio.mjs';
 import { isMcpOperationExecution } from './mcp-operations.mjs';
 import { directorFilmResultDescription } from './director-mcp-film-description.mjs';
+import { directorProductionComplete } from './director-mcp-production.mjs';
+import { assertDirectorSoundMix } from './director-mcp-sound-plan.mjs';
 
 const copy = value => structuredClone(value);
 const fail = (message, code = 'director_film_approval_blocked', extra = {}) => Object.assign(Error(message), { statusCode: 409, code, ...extra });
@@ -38,6 +40,9 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
   }
   async function inspect(value, op) {
     const reviews = retained(value.id), reviewIds = [], reviewTargets = [], automatic = [], user = [], problems = []; let output, wholeReview;
+    if (!directorProductionComplete(value)) problems.push({ id: 'production-scenes-pending', kind: 'production-choice',
+      result: 'not-evaluated', reasonCode: 'scene-choices-required', nextAction: 'present-and-choose-current-scene',
+      label: 'Scene direction / 장면 확인과 선택', message: 'This is a working cumulative preview. Finish the planned current scene choices before separate final artwork approval.' });
     for (const target of targets(value, op)) {
       const resolved = await resolveTarget(value, target), fingerprint = basis(value, resolved), profile = directorFilmReviewProfile({ project: value, ...resolved });
       const found = reviews.find(item => item.basisFingerprint === fingerprint && digest(item.target) === digest(target));
@@ -91,6 +96,10 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
       throw fail('The exact saved result changed during inspection.', 'director_film_source_changed');
     if (directorFilmEdit(value).audioMix) await validateDirectorFilmAudio({ project: value, audioMix: directorFilmEdit(value).audioMix,
       duration: actual.measurement.duration, probeAudio: media.probeAudio?.bind(media) });
+    try { assertDirectorSoundMix(value, directorFilmEdit(value).audioMix, { final: true, duration: actual.measurement.duration }); }
+    catch (error) { problems.push({ id: 'sound-direction-pending', kind: 'technical-evidence', result: 'not-evaluated',
+      reasonCode: error.code || 'director_sound_plan_incomplete', nextAction: 'reconcile-current-sound-plan-and-mix',
+      label: 'Planned sound / 계획된 소리', message: 'Complete the explicit current sound roles and bound cue settings before final approval.' }); }
     if (user.length > 160) problems.push({ id: 'disclosure-overflow', kind: 'ai-review', reasonCode: 'review-missing', nextAction: 'review-current-version',
       label: 'Disclosure page limit / 검토 항목 범위', result: 'not-evaluated', message: 'The complete user decision list must be available before acceptance.' });
     const disclosureDigest = digest({ policy: 'server-scoped-creative-disclosure-v1', projectId: value.id, renderOperationId: op.id,

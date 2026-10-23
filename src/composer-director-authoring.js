@@ -17,27 +17,54 @@ export function externalDirectorPreviewUrl(delivery) {
   return expected && delivery.previewUrl === expected ? expected : '';
 }
 
+function workingPreview(film) {
+  const value = film?.preview;
+  return value?.status === 'working-preview-review-in-progress' && value.finalApproval === false
+    && /^[a-f0-9]{64}$/.test(value.sourceRevision || '') && /^[A-Za-z0-9_-]{1,200}$/.test(value.renderOperationId || '')
+    && value.renderOperationId === film.currentRenderOperationId ? value : null;
+}
+function reviewMedia(film) {
+  const preview = workingPreview(film), delivery = film?.delivery;
+  const isWorking = Boolean(preview && (!delivery || delivery.renderOperationId !== preview.renderOperationId
+    || delivery.sourceRevision !== preview.sourceRevision || delivery.assetId !== preview.assetId));
+  return { delivery: isWorking ? null : delivery, media: isWorking ? preview : delivery, isWorking };
+}
+function productionPresentation(film) {
+  const value = film?.production;
+  if (!value?.enabled) return null;
+  const delegated = value.delegation?.active === true && Array.isArray(value.delegation.shotIds) && value.delegation.shotIds.includes(value.nextShotId);
+  const userConfirmation = value.mode === 'user-confirmation';
+  const sceneAssessment = ['awaiting-scene-choice', 'automatic-scene-assessment'].includes(value.phase);
+  const kind = value.phase === 'stopped' ? 'stopped' : value.phase === 'planning-check-required' ? 'planning-check'
+    : sceneAssessment ? userConfirmation && value.normalChoiceWait === true ? 'choice'
+      : userConfirmation && delegated ? 'delegated' : 'automatic'
+      : value.phase === 'production-scenes-accepted' ? 'scenes-ready' : userConfirmation && delegated ? 'delegated' : 'planning';
+  return { kind, label: 'externalProduction_' + kind, help: 'externalProductionHelp_' + kind };
+}
+
 export function renderExternalDirectorWork(project, { tr, escape }) {
   const field = (label, value) => `<section class="cd-summary"><strong>${escape(label)}</strong><p>${escape(value || tr('externalNotWritten'))}</p></section>`;
   const requirements = project.authoring.requirements || [];
   const story = project.story, shots = project.plan?.shots || [];
   const film = project.externalFilm;
+  const { media, isWorking } = reviewMedia(film), production = productionPresentation(film);
   const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
-  const assetId = film?.delivery?.assetId;
+  const assetId = media?.assetId;
   const assetLink = typeof assetId === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(assetId)
     ? `<a href="#assets/videos?asset=${encodeURIComponent(assetId)}">${escape(tr('externalOpenResult'))}</a>` : '';
   const currentVerified = film?.completed === true && film?.currentOutput?.valid === true;
   const historical = film?.recordedCompleted === true || (film?.completed === true && !currentVerified);
   const outputStatus = film?.currentOutput?.status || 'not-checked';
-  const outputKey = outputStatus === 'verified' && film?.currentOutput?.valid === true ? 'externalOutputVerified'
+  const outputKey = isWorking ? 'externalOutputWorkingPreview' : outputStatus === 'verified' && film?.currentOutput?.valid === true ? 'externalOutputVerified'
     : outputStatus === 'no-current-delivery' ? 'externalOutputNone'
       : outputStatus === 'not-checked' ? 'externalOutputUnchecked' : 'externalOutputInvalid';
   const checkLabel = value => tr(value === true ? 'externalCheckYes' : value === false ? 'externalCheckNo' : 'externalCheckUnknown');
-  const progress = film ? `<section class="cd-summary" data-cd-external-film-state><strong>${escape(tr('externalFilmProgress'))} · ${escape(tr(currentVerified ? 'externalFilmCompleted' : 'externalFilmAwaiting'))}</strong>
+  const progress = film ? `<section class="cd-summary" data-cd-external-film-state><strong>${escape(tr('externalFilmProgress'))} · ${escape(tr(currentVerified ? 'externalFilmCompleted' : production?.label || 'externalFilmAwaiting'))}</strong>
+    ${production && !currentVerified ? `<p data-cd-production-state="${escape(production.kind)}">${escape(tr(production.help))}</p>` : ''}
     <p class="cd-muted">${escape(tr('externalFilmCounts', { edit: count(film.editVersion), placements: count(film.placementCount), renders: count(film.counts?.operations), reviews: count(film.counts?.reviews) }))}</p>
     ${historical ? `<p data-cd-historical-delivery>${escape(tr('externalHistoricalDelivery'))}</p>` : ''}
     <p data-cd-current-output>${escape(tr(outputKey))}</p>
-    <p class="cd-muted" data-cd-current-output-checks>${escape(tr('externalFileAccessible'))}: ${escape(checkLabel(film.currentOutput?.accessible))} · ${escape(tr('externalRevisionMatches'))}: ${escape(checkLabel(film.currentOutput?.revisionMatches))} · ${escape(tr('externalReviewsMatch'))}: ${escape(checkLabel(film.currentOutput?.reviewsMatch))}</p>${assetLink}</section>` : '';
+    ${isWorking ? '' : `<p class="cd-muted" data-cd-current-output-checks>${escape(tr('externalFileAccessible'))}: ${escape(checkLabel(film.currentOutput?.accessible))} · ${escape(tr('externalRevisionMatches'))}: ${escape(checkLabel(film.currentOutput?.revisionMatches))} · ${escape(tr('externalReviewsMatch'))}: ${escape(checkLabel(film.currentOutput?.reviewsMatch))}</p>`}${assetLink}</section>` : '';
   return `<header class="cd-storybar"><div><h2>${escape(project.name)}</h2><p class="cd-muted">${escape(tr('externalRevision', { revision: project.revision }))}</p></div><span class="cd-state">${escape(tr('externalAuthoring'))}</span></header>
     <p class="cd-message" role="status">${escape(tr('externalAuthoringHelp'))}</p>
     ${progress}<section data-cd-external-review></section>
@@ -53,7 +80,8 @@ export function renderExternalDirectorWork(project, { tr, escape }) {
 export function createExternalDirectorReview({tr, escape, request, reload, onBusy = () => {}, requestId = () => globalThis.crypto.randomUUID()} = {}) {
   let root, project, deliveryKey = '', serial = 0, pending = false, message = '', failed = false, staleLink = false;
   const drafts = new Map(), boundRoots = new WeakSet();
-  const identity = value => JSON.stringify([value?.id,value?.externalFilm?.delivery?.id,value?.externalFilm?.delivery?.renderOperationId,value?.externalFilm?.delivery?.sourceRevision]);
+  const identity = value => { const selected = reviewMedia(value?.externalFilm); return JSON.stringify([value?.id,
+    selected.delivery?.id || (selected.isWorking ? 'working-preview' : null),selected.media?.renderOperationId,selected.media?.sourceRevision]); };
   const draft = () => { if (!drafts.has(deliveryKey)) drafts.set(deliveryKey,{text:'',time:null}); return drafts.get(deliveryKey); };
   const stopPlayer = () => { const player = root?.querySelector('video'); if (player) { player.pause(); player.removeAttribute('src'); player.load(); player.remove(); } };
   const setMarkup = (element, markup) => { if (element.dataset.markup !== markup) { element.innerHTML = markup; element.dataset.markup = markup; } };
@@ -96,39 +124,42 @@ export function createExternalDirectorReview({tr, escape, request, reload, onBus
   }
   function paint() {
     if (!root || !project) return;
-    const film = project.externalFilm, delivery = film?.delivery, summary = currentSummary(film), disclosed = disclosure(film);
+    const film = project.externalFilm, { delivery, media, isWorking } = reviewMedia(film), summary = isWorking ? film?.reviewSummary || {} : currentSummary(film), disclosed = disclosure(film);
     const reviewStage = film?.reviewStage || 'not-ready', completed = reviewStage === 'completed' && film?.completed === true;
     const allowed = !staleLink && disclosed.ready && delivery?.id && delivery.renderOperationId && delivery.sourceRevision && (film?.approvalAvailable === true || delivery.approvalAvailable === true);
-    root.hidden = !delivery;
-    if (!delivery) return;
-    root.querySelector('[data-cd-review-title]').textContent = tr('externalReviewTitle', {version:delivery.versionLabel || delivery.id});
-    root.querySelector('[data-cd-review-stage]').textContent = tr('externalReviewStage_' + reviewStage);
+    root.hidden = !media;
+    if (!media) return;
+    root.querySelector('[data-cd-review-title]').textContent = isWorking ? tr('externalWorkingPreviewTitle') : tr('externalReviewTitle', {version:delivery.versionLabel || delivery.id});
+    root.querySelector('[data-cd-review-stage]').textContent = isWorking ? tr('externalWorkingPreviewStage') : tr('externalReviewStage_' + reviewStage);
     const section = (title, values) => values?.length ? `<section><strong>${escape(tr(title))}</strong><ul>${rows(values)}</ul></section>` : '';
-    setMarkup(root.querySelector('[data-cd-review-summary]'), appliedDescription(film) + section('externalAutomaticReview',summary.automatic) + section('externalUserReview',summary.user)
+    setMarkup(root.querySelector('[data-cd-review-summary]'), isWorking ? `<p data-cd-working-preview-help>${escape(tr(productionPresentation(film)?.kind === 'choice' ? 'externalWorkingPreviewHelpChoice' : 'externalWorkingPreviewHelp'))}</p>`
+      + section('externalAutomaticReview',summary.automatic) + section('externalReviewProblems',summary.problems) : appliedDescription(film) + section('externalAutomaticReview',summary.automatic) + section('externalUserReview',summary.user)
       + (disclosed.required ? `<p class="cd-muted" data-cd-review-disclosure>${escape(tr('externalReviewDisclosureHelp',{version:delivery.versionLabel || delivery.id}))}</p>` : '')
       + section('externalReviewProblems',summary.problems));
-    const playerHost = root.querySelector('[data-cd-review-player]'), url = externalDirectorPreviewUrl(delivery);
+    const playerHost = root.querySelector('[data-cd-review-player]'), url = externalDirectorPreviewUrl(media);
     const playerKey = `${deliveryKey}:${url}:${staleLink}`;
     if (playerHost.dataset.playerKey !== playerKey) {
       stopPlayer(); playerHost.dataset.playerKey = playerKey;
       if (url && !staleLink) { const player = root.ownerDocument.createElement('video'); player.controls = true; player.preload = 'metadata'; player.src = url; player.setAttribute('aria-label',tr('externalReviewPlayer')); playerHost.append(player); }
     }
     const note = root.querySelector('[data-cd-review-note]');
-    note.textContent = staleLink ? tr('externalReviewStaleLink') : !url ? tr('externalReviewNoPreview') : tr('externalReviewPlaybackHelp');
+    note.textContent = staleLink ? tr('externalReviewStaleLink') : !url ? tr('externalReviewNoPreview') : tr(isWorking ? 'externalWorkingPlaybackHelp' : 'externalReviewPlaybackHelp');
     const input = root.querySelector('[data-cd-review-text]'); if (input.value !== draft().text) input.value = draft().text;
-    input.disabled = pending || staleLink;
+    root.querySelector('[data-cd-review-controls]').hidden = isWorking;
+    input.disabled = pending || staleLink || isWorking;
     const time = root.querySelector('[data-cd-review-time]'); time.textContent = draft().time === null ? '' : tr('externalReviewAtTime',{seconds:draft().time.toFixed(2)});
     root.querySelector('[data-cd-review-action=capture]').disabled = pending || staleLink || !url;
     root.querySelector('[data-cd-review-action=clear-time]').hidden = draft().time === null;
     root.querySelector('[data-cd-review-action=clear-time]').disabled = pending;
     root.querySelector('[data-cd-review-action=approve]').disabled = pending || !allowed || completed;
-    root.querySelector('[data-cd-review-action=feedback]').disabled = pending || staleLink || !delivery.id || !draft().text.trim();
+    root.querySelector('[data-cd-review-action=feedback]').disabled = pending || staleLink || !delivery?.id || isWorking || !draft().text.trim();
     const status = root.querySelector('[data-cd-review-message]'); status.hidden = !message; status.textContent = message; status.classList.toggle('is-error',failed);
-    root.querySelector('[data-cd-review-gate]').hidden = Boolean(allowed || completed || staleLink);
+    root.querySelector('[data-cd-review-gate]').hidden = Boolean(isWorking || allowed || completed || staleLink);
   }
   async function submit(action) {
     if (!root || pending || staleLink) return;
-    const film = project.externalFilm, delivery = film?.delivery, disclosed = disclosure(film);
+    const film = project.externalFilm, { delivery, isWorking } = reviewMedia(film), disclosed = disclosure(film);
+    if (isWorking) return;
     if (!delivery?.id || action === 'approve' && (!disclosed.ready || film.reviewStage === 'completed' || !(film.approvalAvailable === true || delivery.approvalAvailable === true)) || action === 'feedback' && !draft().text.trim()) return;
     const own = ++serial, key = deliveryKey, projectId = project.id, submitted = {...draft()};
     const body = {requestId:requestId(),expectedRevision:project.revision,deliveryId:delivery.id,
@@ -158,7 +189,7 @@ export function createExternalDirectorReview({tr, escape, request, reload, onBus
     project = value;
     if (element !== root) {
       root = element; root.className = 'cd-summary cd-external-review';
-      root.innerHTML = `<header><strong data-cd-review-title></strong><span class="cd-state" data-cd-review-stage></span></header><div class="cd-external-review-player" data-cd-review-player></div><p class="cd-muted" data-cd-review-note></p><div class="cd-external-review-summary" data-cd-review-summary></div><p class="cd-message" data-cd-review-gate>${escape(tr('externalReviewBlocked'))}</p><label class="cd-field"><span>${escape(tr('externalReviewFeedbackLabel'))}</span><textarea data-cd-review-text maxlength="12000" placeholder="${escape(tr('externalReviewFeedbackPlaceholder'))}"></textarea></label><div class="cd-actions"><button type="button" class="button" data-cd-review-action="capture">${escape(tr('externalReviewCaptureTime'))}</button><span class="cd-muted" data-cd-review-time></span><button type="button" class="button" data-cd-review-action="clear-time" hidden>${escape(tr('externalReviewClearTime'))}</button></div><div class="cd-actions"><button type="button" class="button primary" data-cd-review-action="approve">${escape(tr('externalReviewApprove'))}</button><button type="button" class="button" data-cd-review-action="feedback">${escape(tr('externalReviewRequestChanges'))}</button></div><p class="cd-message" data-cd-review-message role="status" hidden></p>`;
+      root.innerHTML = `<header><strong data-cd-review-title></strong><span class="cd-state" data-cd-review-stage></span></header><div class="cd-external-review-player" data-cd-review-player></div><p class="cd-muted" data-cd-review-note></p><div class="cd-external-review-summary" data-cd-review-summary></div><p class="cd-message" data-cd-review-gate>${escape(tr('externalReviewBlocked'))}</p><div data-cd-review-controls><label class="cd-field"><span>${escape(tr('externalReviewFeedbackLabel'))}</span><textarea data-cd-review-text maxlength="12000" placeholder="${escape(tr('externalReviewFeedbackPlaceholder'))}"></textarea></label><div class="cd-actions"><button type="button" class="button" data-cd-review-action="capture">${escape(tr('externalReviewCaptureTime'))}</button><span class="cd-muted" data-cd-review-time></span><button type="button" class="button" data-cd-review-action="clear-time" hidden>${escape(tr('externalReviewClearTime'))}</button></div><div class="cd-actions"><button type="button" class="button primary" data-cd-review-action="approve">${escape(tr('externalReviewApprove'))}</button><button type="button" class="button" data-cd-review-action="feedback">${escape(tr('externalReviewRequestChanges'))}</button></div></div><p class="cd-message" data-cd-review-message role="status" hidden></p>`;
       if (!boundRoots.has(root)) { boundRoots.add(root);
       root.addEventListener('input',event => { if (event.currentTarget !== root) return; if (event.target.matches('[data-cd-review-text]')) { draft().text = event.target.value; paint(); } });
       root.addEventListener('click',event => {

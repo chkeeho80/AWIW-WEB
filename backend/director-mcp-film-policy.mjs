@@ -4,7 +4,8 @@ import { directorRequestTrace, directorRequirementVerification } from './directo
 export const DIRECTOR_FILM_REVIEW_PROFILE = 'external-film-review-v4';
 const copy = value => structuredClone(value);
 export const directorFilmEdit = project => copy(project.authoring?.film || { schemaVersion: 1, editVersion: 0, placements: [], currentRenderOperationId: null, currentDeliveryId: null, nextActions: [] });
-export const directorFilmCriteria = project => ({ story: project.story, plan: project.plan, requirements: project.authoring.requirements || [], requestTraceFingerprint: directorRequestTrace(project).fingerprint });
+export const directorFilmCriteria = project => ({ story: project.story, plan: project.plan, requirements: project.authoring.requirements || [], requestTraceFingerprint: directorRequestTrace(project).fingerprint,
+  ...(project.authoring.soundPlan ? { soundPlan: project.authoring.soundPlan } : {}) });
 export const directorFilmRenderFingerprint = project => {
   const edit = directorFilmEdit(project);
   return digest({ criteria: directorFilmCriteria(project), placements: edit.placements,
@@ -22,19 +23,22 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
   const row = (id, modality) => ({ id, required: true, blocker: true, modality, range: copy(range),
     checkKind: creative.has(id) ? 'creative' : 'technical', userAcceptanceEligible: creative.has(id) });
   const shots = shot ? [shot] : (project.plan?.shots || []).filter(value => directorFilmEdit(project).placements.some(item => item.shotId === value.id));
+  const nativeSoundRequired = project.authoring.soundPlan?.original?.muted === false
+    && shots.some(shot => project.authoring.soundPlan.shots.some(item => item.shotId === shot.id && item.native.enabled));
+  const soundingShots = directorFilmSoundRequired(shots) || nativeSoundRequired;
   let items;
   if (['candidate', 'placement'].includes(target.kind)) {
     items = [row('visual-integrity', 'pixels'), row('intended-action', 'temporal')];
     if (shot?.characterIds?.length) items.push(row('identity-and-cast', 'pixels'));
-    if (measurement.hasAudio || directorFilmSoundRequired(shots)) items.push(row('audio-intent', 'audio'));
+    if (measurement.hasAudio || soundingShots) items.push(row('audio-intent', 'audio'));
     if (shot?.dialogue?.length) items.push(row('dialogue-and-acting', 'audio'));
     if (shot?.dialogue?.length && shot.characterIds?.length) items.push(row('audiovisual-synchrony', 'audiovisual'));
   } else if (target.kind === 'boundary') {
     items = [row('edit-continuity', 'temporal')];
-    if (measurement.hasAudio || directorFilmSoundRequired(shots)) items.push(row('audio-continuity', 'audio'));
+    if (measurement.hasAudio || soundingShots) items.push(row('audio-continuity', 'audio'));
   } else {
     items = [row('story-and-edit', 'temporal'), row('ending', 'temporal')];
-    if (measurement.hasAudio || directorFilmSoundRequired(shots)) items.push(row('audio-overall', 'audio'));
+    if (measurement.hasAudio || soundingShots) items.push(row('audio-overall', 'audio'));
     const trace = directorRequestTrace(project);
     items.push({ ...row('request-interpretation', 'request-mapping'), serverCheck: { result: trace.complete
       && (project.authoring.planRequestTrace?.fingerprint === trace.fingerprint || !trace.sources.some(item => item.text.trim()) && !(project.authoring.requirements || []).length) ? 'pass' : 'unknown' } });
@@ -56,7 +60,7 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
       if (target.kind === 'render') items.push(row('dialogue-and-acting', 'audio'), row('audiovisual-synchrony', 'audiovisual'));
     }
   }
-  if (target.kind === 'render' && (directorFilmSoundRequired(shots) || audioMix?.cues.length)) {
+  if (target.kind === 'render' && (soundingShots || audioMix?.cues.length)) {
     items.push({ ...row('required-audio-stream', 'execution-history'), serverCheck: {
       result: measurement.hasAudio === true ? 'pass' : measurement.hasAudio === false ? 'fail' : 'unknown',
       reason: 'A planned sounding result needs an actual audio stream. Stream presence proves neither audible content nor creative quality.' } });
@@ -81,7 +85,8 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
 export function directorFilmBasis(project, resolved) {
   const { target, source, sourceRevision, range, shot, executionHistory } = resolved;
   return digest({ profile: DIRECTOR_FILM_REVIEW_PROFILE, target, source, sourceRevision, range,
-    criteria: shot ? { story: project.story, shot, requirements: project.authoring.requirements || [], requestTraceFingerprint: directorRequestTrace(project).fingerprint } : directorFilmCriteria(project),
+    criteria: shot ? { story: project.story, shot, requirements: project.authoring.requirements || [], requestTraceFingerprint: directorRequestTrace(project).fingerprint,
+      ...(project.authoring.soundPlan ? { nativeSound: project.authoring.soundPlan.shots.find(item => item.shotId === shot.id)?.native || null } : {}) } : directorFilmCriteria(project),
     ...(executionHistory ? { executionHistoryFingerprint: digest(executionHistory) } : {}),
     ...(['render', 'boundary'].includes(target.kind) ? { renderPlanFingerprint: directorFilmRenderFingerprint(project) } : {}) });
 }

@@ -5,6 +5,41 @@ const definitions = new Map();
 function group(codes, message, recoveryAction, recovery, retryable = false) {
   for (const code of codes) definitions.set(code, Object.freeze({ message, recoveryAction, recovery, retryable }));
 }
+group(['director_production_previous_choice_required', 'director_production_scene_choice_required', 'director_production_continuity_required',
+  'director_production_presentation_missing', 'director_production_cumulative_preview_required'],
+  'The current scene needs its exact presentation, actual assessment and production decision before the next generation.', 'follow-current-scene-checkpoint',
+  'Read film_get.workflow.production and its current mode. In default automatic mode inspect actual ordered temporal evidence, retain the exact current reviewId and record the AI-director keep/revise decision with observed continuity and transition reason, then continue. Show the actual scene and saved cumulative preview using the existing media tools. Only an explicitly requested user-confirmation mode waits for the user scene choice. Use nextGenerationInput.continuity exactly; saving, issued evidence and tool permission prove neither perception nor user or final artwork acceptance.');
+group(['director_production_planning_required'],
+  'The current story, split plan and sound direction need their exact planning assessment before generation.', 'check-current-production-plan',
+  'Read the saved story, plan, soundPlan and workflow.production.planning. Check storyProgression, continuity, transitions, ending and sound against that exact basis, correct failed/uncertain findings and save productionUpdate kind:plan-check. Do not invent a passing assessment, omit conditions, generate all scenes first or require routine user permission in automatic mode. A planning check is not actual media inspection or final approval.');
+group(['director_production_assessment_required'],
+  'Keeping this scene requires its exact current assessment with issued temporal evidence.', 'inspect-current-scene-assessment',
+  'Read the current presented candidate/placement, source revision, range and latest review. Consume the required ordered temporal material and save the actual assessment; carry its exact reviewId, observed continuity and justified transition into productionUpdate kind:choose. Native success, one representative frame, evidence issuance and metadata are not proof of scene suitability or AI perception. Preserve fail/uncertain observations and choose a bounded correction or stop instead of fabricating a pass. Default AI direction is not user or final artwork acceptance.');
+group(['director_production_mode_choice_mismatch'],
+  'The requested decision authority does not match this work explicit scene-confirmation mode.', 'read-current-production-mode',
+  'Read workflow.production.mode and the retained mode instruction. Default automatic direction uses AI-director decisions; an explicitly requested user-confirmation mode needs the actual client-reported choice or its exact active bounded delegation. Do not invent user words, infer approval from silence or tool permission, or silently change the mode to bypass this refusal. Final artwork approval remains separately protected.');
+group(['director_production_transition_invalid'],
+  'The scene transition decision does not fit its current place in the saved plan.', 'reconcile-current-scene-transition',
+  'Read the actual accepted scene and next planned purpose. Retain a justified cut or continuation for a nonfinal scene, or ending for the final planned scene, with observed continuity and the exact current assessment. A different camera composition can be intentional. Do not force a last-frame connection or invent unsupported continuation behavior.');
+group(['director_production_attempt_count_required'],
+  'The execution owner attempt count for this scene is unavailable or inconsistent.', 'read-original-scene-operations',
+  'Read the exact current-work scene operations and recover any original unknown request. The owner must count actual retained attempts before another admission; do not invent a count, assume an unknown operation never ran or use a new ID to evade the bound. This is required execution evidence, not a normal creative-choice wait.');
+group(['director_production_attempt_limit'],
+  'This scene reached its bounded native attempt limit.', 'preserve-scene-and-report-unresolved-problem',
+  'Preserve every take, failed observation and original request. Report the concrete unresolved defect, what changed and feasible alternatives within the existing authorization. Do not create another work or request identity, silently raise a limit, mark the defect passed or reinterpret user acceptance as permission for unlimited retries.');
+group(['director_production_presentation_invalid', 'director_production_presentation_stale', 'director_production_presentation_reused',
+  'director_production_selection_stale', 'director_production_selected_operation_stale', 'director_production_selected_source_stale',
+  'director_production_state_invalid', 'director_production_shot_missing', 'director_production_source_check_required', 'director_production_input_invalid', 'director_production_media_unavailable'],
+  'The production checkpoint does not match the current scene, source or plan.', 'read-current-scene-checkpoint',
+  'Recover the original plan_save request, then read the current Film production checkpoint and exact operation/source revision. Preserve the old choice and media; present and choose the changed result explicitly. Do not generate with guessed references or silently reuse an old choice.');
+group(['director_production_delegation_required', 'director_production_delegation_stale', 'director_production_delegation_reused', 'director_production_delegation_scope_invalid'],
+  'A delegated creative choice requires the exact active user-reported delegation for this scene.', 'read-scene-choice-authority',
+  'Read the current mode and retained delegation. Default automatic AI-director decisions need no delegation. If acting under a particular delegated scope, retain its actual reported instruction, exact active identity and planned scenes; otherwise honor an explicit user-confirmation mode and its actual client-reported choice. Do not fabricate delegation, silently switch modes to bypass refusal, infer it from tool permission or treat it as final artwork approval.');
+group(['director_production_stopped'], 'The saved production stop instruction remains active.', 'honor-production-stop',
+  'Preserve the current checkpoint and media. Do not start another generation or reinterpret remaining quota or a delegation as permission to ignore STOP.');
+group(['director_sound_plan_invalid', 'director_sound_plan_conflict', 'director_sound_plan_incomplete', 'director_sound_plan_native_unavailable'],
+  'The saved sound direction and the supported generation or mix settings are incomplete or inconsistent.', 'reconcile-sound-direction',
+  'Read the current soundPlan, exact shot and live recipe audio capability. Correct only the reported field using an explicit intended role/route and supported native audio setting. Bind required cues through the existing audioMix with exact source revision and explicit preview trims or full final ranges. A mixed native track has no verified music/ambience stems. Do not silently add music, mute required sound, split stems, lower gain as a substitute for an overlap decision, or bypass a technical error with user acceptance.');
 group(['director_film_narration_invalid'],
   'The explicit offscreen narration binding is incomplete, inconsistent or stale.', 'correct-narration-binding',
   'Read the current project/Film, saved shot dialogue and exact audio_source_get revision. Correct the returned field using existing records or explicit authored narrator/text; do not infer words/cast, change dialogue to ambience, repeat an uncertain write with a new request ID or retry a host safety refusal. A stale plan must be reviewed through plan_save first. No partial narration was saved; this is not listening, review or artwork approval.');
@@ -254,6 +289,16 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     const capability = unsupportedCapabilities.get(capabilityReason);
     const definition = capability ? { ...baseDefinition, ...capability } : baseDefinition;
     const result = { code, ...definition, ...(capability ? { capabilityReason } : {}) };
+    if (code.startsWith('director_sound_plan_')) {
+      const issue = own(value, 'soundIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
+      const fields = ['soundPlan', 'shots', 'shotId', 'cues', 'overlapIntent', 'generateAudio', 'audioMix', 'original'];
+      const reasons = ['schema', 'saved-plan-required', 'exact-shot-coverage-required', 'duration', 'range-exceeds-plan', 'unknown-shot', 'unknown-cast',
+        'saved-dialogue-binding-required', 'saved-native-dialogue-required', 'authored-sound-without-route', 'mixed-track-intent-required',
+        'explicit-setting-conflicts-with-native-route', 'native-audio-unavailable', 'output-duration-mismatch', 'planned-mix-not-bound',
+        'whole-track-control-mismatch', 'cue-identities-invalid', 'unplanned-cue', 'role-or-route-mismatch', 'timing-or-mix-mismatch',
+        'dialogue-or-shot-mismatch', 'required-cue-not-bound'];
+      if (fields.includes(field) && reasons.includes(reason)) result.soundIssue = { field, reason };
+    }
     if (candidateReferenceCodes.has(code)) {
       const issue = own(value, 'candidateIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
       if (['operationId', 'candidateOperationId', 'placements.operationId'].includes(field)

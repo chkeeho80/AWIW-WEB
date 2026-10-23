@@ -1,5 +1,6 @@
 import { directorFilmEdit, directorFilmRenderFingerprint } from './director-mcp-film-policy.mjs';
 import { directorFilmAutomaticAction } from './director-mcp-film-actions.mjs';
+import { directorProductionWorkflow } from './director-mcp-production.mjs';
 
 const copy = value => structuredClone(value);
 const active = new Set(['queued', 'running', 'canceling', 'unknown']);
@@ -8,10 +9,68 @@ const brief = (value, maximum) => typeof value === 'string' ? value.slice(0, max
 const briefText = (name, value, maximum) => ({ [name]: brief(value, maximum),
   [name + 'Truncated']: typeof value === 'string' && value.length > maximum,
   [name + 'Length']: typeof value === 'string' ? value.length : 0 });
+// Prefix production must not inherit final-only readiness requirements, but a
+// real failure or missing technical proof cannot become a creative-choice wait.
+// Classify the complete owner list before pagination; unknown kinds fail closed.
+function productionBlocker(item) {
+  if (item.result === 'fail' || item.kind === 'actual-defect') return true;
+  if (item.id === 'sound-direction-pending' && item.kind === 'technical-evidence'
+    && item.code === 'director_sound_plan_incomplete') return false;
+  if (item.kind === 'technical-evidence') return true;
+  if (item.kind === 'render') return !['no-current-render', 'render-in-progress-or-unknown'].includes(item.code);
+  if (item.kind === 'production-choice') return item.code !== 'scene-choices-required';
+  return !['preparation', 'ai-review', 'revision-request'].includes(item.kind);
+}
 
 /** A turn handoff from the current owner projection, not a host scheduler. */
 export function directorFilmWorkflowContinuation(workflow) {
   const resume = tool('film_get', { projectId: workflow.projectId });
+  const production = workflow.production;
+  if (production?.enabled && !production.complete && workflow.currentSnapshot !== false) {
+    const waiting = (workflow.inProgress?.total || 0) > 0;
+    const stopped = production.phase === 'stopped';
+    const retained = workflow.productionBlockers;
+    const visibleBlockers = (workflow.blockers?.items || []).filter(productionBlocker);
+    const unresolvedBlockers = retained ? retained.total > 0
+      : visibleBlockers.length > 0 || workflow.blockers?.truncated === true || (workflow.blockers?.total || 0) > (workflow.blockers?.items?.length || 0);
+    const pendingFeedback = (workflow.unresolvedActions?.total || 0) > 0 || (workflow.unresolvedFeedback?.total || 0) > 0;
+    const preparationItems = workflow.preparation?.next;
+    const selectedSceneAvailable = Boolean(production.pendingPresentation || production.choices?.some(item => item.current === true));
+    // The first native scene must exist before it can be placed. Missing
+    // placements alone is render preparation, not a prerequisite to generation.
+    const preparationPending = workflow.preparation?.ready === false && (selectedSceneAvailable || !Array.isArray(preparationItems) || !preparationItems.length
+      || preparationItems.some(item => item.code !== 'placements-missing'));
+    const planningPending = production.planning?.ready === false || production.phase === 'planning-check-required';
+    const normalChoiceWait = !stopped && !waiting && !unresolvedBlockers && !pendingFeedback && !preparationPending && !planningPending
+      && production.mode === 'user-confirmation' && production.normalChoiceWait === true;
+    const phase = stopped ? 'stopped' : waiting ? 'waiting-original-operation' : unresolvedBlockers ? 'blocked'
+      : pendingFeedback ? 'ai-work-remains' : preparationPending ? 'preparing-current-plan'
+        : planningPending ? 'planning-check-required' : normalChoiceWait ? 'awaiting-scene-choice'
+          : production.phase === 'awaiting-scene-choice' ? 'automatic-scene-assessment' : production.phase;
+    const fullRead = copy(retained?.fullRead || workflow.blockers?.fullRead || resume);
+    return { schemaVersion: 1, phase,
+      aiWorkRemaining: !waiting && !normalChoiceWait && !stopped,
+      normalCreativeChoiceWait: normalChoiceWait, production,
+      stopReason: stopped ? 'honor-explicit-stop' : waiting ? 'wait-for-original-operation'
+        : unresolvedBlockers ? 'inspect-retained-production-blockers-without-approval-override'
+          : normalChoiceWait ? 'explicit-scene-direction-choice-required' : null,
+      presentationState: production.pendingPresentation ? 'working-preview-not-final' : 'planning-current-scene',
+      remainingWork: { productionBlockerCount: retained?.total ?? visibleBlockers.length,
+        blockerClassificationComplete: Boolean(retained || workflow.blockers?.truncated !== true && (workflow.blockers?.total || 0) <= (workflow.blockers?.items?.length || 0)),
+        unresolvedFeedback: workflow.unresolvedFeedback?.total || 0, planningPending, preparationPending, fullRead },
+      resume, guidanceRead: tool('guidance_get', { topic: 'scene-direction' }),
+      finalAcceptanceSeparate: true, mayAskFinalDecision: false,
+      automaticActionsMayBeManuallyResolved: false, unregisteredChatRequestsVerifiedByServer: false,
+      hostControl: { automaticTurnContinuationGuaranteed: false, backgroundJudgmentGuaranteed: false },
+      instruction: stopped ? 'Honor the saved STOP. Preserve the checkpoint and media; inspect an already running original operation without starting new work or assuming immediate cancellation.'
+        : waiting ? 'Recover or wait for the exact original operation using its current read reference. Do not submit another render or generation or describe an active/unknown operation as a user-choice wait.'
+          : unresolvedBlockers ? 'Read the exact retained technical/actual-error blockers and full references first. Preserve failures and repair or supply required evidence; do not ask the user to override them, relabel them as a normal choice wait or submit final acceptance.'
+            : pendingFeedback ? 'Process the pending revision intent and its affected current sources before another scene decision. Preserve unrelated good scenes and late obsolete results; do not hide unresolved feedback behind a keep/accept question.'
+              : preparationPending ? 'Finish the current request mapping, plan and explicit edit preparation through their returned references. Do not treat missing preparation as a creative user-choice wait.'
+                : planningPending ? 'Check story progression, actual state continuity, transition reasons, ending and sound for the current saved plan. Correct failed/uncertain findings, then record its five plan-check assessments before generation; do not invent passing checks.'
+                  : normalChoiceWait ? 'This work explicitly requested user-confirmation. Show the exact playable scene/cumulative preview, complete its required current assessment and explain the result, then ask keep or revise. Tool permission and silence are not a user decision or final artwork approval.'
+                    : 'Continue the default automatic AI-director loop: inspect actual ordered temporal scene evidence, record its current assessment, keep/revise with observed continuity and a justified cut/continue/ending, show the actual playable scene/prefix and continue without a routine user reply. Correct defects within the actual bounded attempts and STOP policy. Do not batch future scenes or fabricate viewing, user choice or final acceptance. Reuse valid exact stage evidence; final-only whole-Film bookkeeping is not a prerequisite for an unfinished prefix.' };
+  }
   const snapshotCurrent = workflow.currentSnapshot !== false;
   const waiting = (workflow.inProgress?.total || 0) > 0;
   const reviewsMissing = workflow.reviews?.missing?.total || 0;
@@ -72,6 +131,18 @@ export function directorFilmWorkflowContinuation(workflow) {
 export function directorFilmWorkflowContext({ project, film, operations = [], candidates = [], reviewTargets = [], feedback = [], actions, preparation = null, limit = 12 }) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new RangeError('Use a workflow list limit from 1 to 50.');
   const edit = directorFilmEdit(project), projectId = project.id, projectRevision = project.revision;
+  const production = directorProductionWorkflow(project);
+  const initialProductionScene = production.enabled && !production.complete && !production.pendingPresentation
+    && !production.choices?.some(item => item.current === true);
+  let workflowPreparation = copy(preparation);
+  if (initialProductionScene && preparation?.ready === false && Array.isArray(preparation.next)
+    && preparation.next.some(item => item.code === 'placements-missing')) {
+    const stageItems = preparation.next.filter(item => item.code !== 'placements-missing');
+    workflowPreparation = { ...copy(preparation), ready: stageItems.length === 0, next: copy(stageItems),
+      scope: 'current-production-authoring-preparation-not-render-admission', renderReady: false,
+      deferredRenderOnly: { codes: ['placements-missing'],
+        instruction: 'Generate or recover the first actual candidate before selecting its placement. Actual render admission still requires the saved edit.' } };
+  }
   const common = { projectId }, expected = { projectId, expectedRevision: projectRevision };
   const fingerprint = directorFilmRenderFingerprint(project);
   const fullState = { ...tool('film_get', common), select: 'placements, nextActions, currentRenderOperationId, currentDeliveryId, reviewSummary' };
@@ -226,7 +297,31 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
       workflowPath: 'workflow.videoReuse', candidatesRead: history('candidates'),
       instruction: 'For existing registered media follow source read, current-work adoption and returned candidate operation placements before narration binding. This does not require another generation or authorize any write automatically.' });
   }
+  const productionBlocking = blockers.filter(productionBlocker);
+  if (initialProductionScene && !inflight.length) {
+    // A first generated source does not yet exist to edit or finally review.
+    // Reuse the existing owner tools as advisory references, not a dispatcher.
+    next.length = 0;
+    if (production.phase === 'stopped') { /* STOP leaves no new authored action. */ }
+    else if (productionBlocking.length || problemCount > problems.length) next.push({ kind: 'inspect-production-blockers', execution: 'read',
+      ...tool('film_get', common), fullRead: findingsRead,
+      instruction: 'Inspect the exact actual/technical blockers and retained source records before another production action. Do not bypass them with another generation or a user acceptance.' });
+    else if (workflowPreparation?.ready === false) next.push({ kind: 'complete-preparation', execution: 'guidance-only',
+      preparationPath: 'workflow.preparation',
+      instruction: 'Complete the exact remaining plan/request/source preparation items. Render-only missing placements are deferred until the first actual candidate exists; other errors are not waived.' });
+    else next.push(production.planning?.ready === false
+      ? { kind: 'check-current-production-plan', execution: 'separate-explicit-action', toolName: 'awiw_app_director_plan_save',
+        argumentTemplate: expected, productionNextAction: production.nextAction,
+        stillRequired: ['requestId', 'productionUpdate kind:plan-check with actual current storyProgression, continuity, transitions, ending and sound assessments'],
+        instruction: 'Inspect the current authored split plan and sound direction, correct problems and explicitly record the five assessments. This reference neither creates a pass nor executes a write.' }
+      : { kind: 'prepare-current-production-scene', execution: 'separate-explicit-action', toolName: 'awiw_app_director_shot_generate',
+        argumentTemplate: { ...expected, shotId: production.nextShotId }, productionNextAction: production.nextAction,
+        nextGenerationInput: copy(production.nextGenerationInput),
+        stillRequired: ['requestId', 'planned todoId and matching purpose', 'unused candidateId', 'current expectedPolicyVersion', 'explicit supported executionInput prompt/settings and exact returned continuity when present'],
+        instruction: 'Prepare one actual current scene using the existing execution owner. Recover an original active/unknown request before another submission. This reference does not generate, select media, authorize another attempt or approve the artwork.' });
+  }
   const result = { schemaVersion: 1, scope: 'read-only-current-owner-projection-not-an-execution-or-approval', projectId, projectRevision,
+    production,
     editVersion: edit.editVersion, renderPlanFingerprint: fingerprint,
     currentRender: render ? { ...operationRef(render), saved: render.result?.saveStatus === 'saved', assetId: render.result?.assetId || null,
       sourceRevision: render.result?.sourceRevision || null, current: renderCurrent } : null,
@@ -235,7 +330,7 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
     completed: film.completed === true && deliveryCurrent && film.currentOutput?.valid === true,
     approvalAvailable: film.approvalAvailable === true && deliveryCurrent && film.currentOutput?.valid === true,
     trust: { issuedIsPerception: false, userAcceptanceIsAiPass: false, inferredUserAcceptance: false, historicalApprovalTransferred: false },
-    preparation: copy(preparation), videoReuse,
+    preparation: workflowPreparation, videoReuse,
     inProgress: page(inflight.map(operationRef), history('operations')),
     reviews: { valid: page(validReviews, findingsRead), missing: page(missingReviews, findingsRead), assessmentAvailable: renderCurrent && reviewTargets.length > 0,
       exactWholeReviewId: whole?.reviewId || null, targetRead: { sources: [fullState, ...(renderRead ? [renderRead] : [])],
@@ -246,6 +341,7 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
       manualUpdateAllowed: false, owner: 'exact-result-review-and-separate-acceptance-gate',
       instruction: 'This derived review gate is not a user feedback action. Never submit its ID to next_actions_save; use only actual returned feedback/action IDs.' })), fullState),
     blockers: page(blockers, findingsRead, blockers.length + Math.max(0, problemCount - problems.length)),
+    productionBlockers: page(productionBlocking, findingsRead, productionBlocking.length + Math.max(0, problemCount - problems.length)),
     userJudgments: page(user.map(item => ({ id: item.id, ...briefText('label', item.label, 240), result: item.result, target: copy(item.target), judgmentId: item.judgmentId || null,
       ...briefText('observed', item.observed, 1000), ...briefText('message', item.message, 800), acceptanceScope: item.acceptanceScope,
       nativeAudioVerified: false })), findingsRead, userCount), next: page(next, { sources: [fullState, ...(renderRead ? [renderRead] : [])] }),
