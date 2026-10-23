@@ -3,6 +3,7 @@ import { appOperationEffect } from '../mcp/app-operation-policy.mjs';
 import { sanitizeMcpActor, mcpActorLabel } from '../mcp/actor.mjs';
 import { createMcpOperationReceiptStore } from './mcp-operation-receipt-store.mjs';
 import { directorMcpPublicError } from './director-mcp-errors.mjs';
+import { directorTimingStart } from './director-timing.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -133,6 +134,8 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
     return executeOperation(record, intent);
   }
   async function executeOperation(record, intent) {
+    const timingEnd = record.toolName.startsWith('awiw_app_director_')
+      ? directorTimingStart('protected-execute', { operationId: record.id, requestId: record.requestId }) : () => {};
     // Reserve the exact receipt synchronously before awaiting persistence, so
     // concurrent replays cannot execute twice or become a local pending review.
     pending.delete(record.id); record.updatedAt = new Date(now()).toISOString();
@@ -172,6 +175,7 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
         record.status = 'uncertain'; record.message = 'The receipt could not be persisted. Inspect the original domain state before any new request.';
       }
     }).finally(() => {
+      timingEnd(record.status === 'completed');
       activeIntents.delete(record.id);
       running.delete(execution); onChange();
     });

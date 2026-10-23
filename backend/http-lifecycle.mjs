@@ -2,6 +2,7 @@
 // finish a file commit. Drain both before disposing the services' databases.
 const RequestAbortController = AbortController;
 export function createHttpLifecycle(server, { graceMs = 2_000, diagnosticMs = 10_000,
+  observeRequest,
   onDiagnostic = details => console.warn('AWIW HTTP shutdown:', JSON.stringify(details)) } = {}) {
   if (!Number.isFinite(graceMs) || graceMs < 0 || !Number.isFinite(diagnosticMs) || diagnosticMs <= 0) {
     throw new TypeError('HTTP shutdown intervals must be finite and non-negative.');
@@ -23,6 +24,9 @@ export function createHttpLifecycle(server, { graceMs = 2_000, diagnosticMs = 10
   });
 
   function track(request, response, handler) {
+    let observation;
+    try { observation = observeRequest?.(request, response); } catch { /* Diagnostics cannot reject a request. */ }
+    const observe = (name, ...args) => { try { observation?.[name]?.(...args); } catch { /* Isolated diagnostic failure. */ } };
     const controller = new RequestAbortController();
     const record = { controller, method: request.method, path: String(request.url || '/').split('?')[0]
       .replace(/[\x00-\x1f\x7f]/g, '').slice(0, 256), startedAt: Date.now(), handlerDone: false, responseDone: false };
@@ -32,7 +36,10 @@ export function createHttpLifecycle(server, { graceMs = 2_000, diagnosticMs = 10
       notify();
     };
     const aborted = () => controller.abort();
-    const finished = () => { record.responseDone = true; release(); };
+    const finished = () => {
+      if (!record.responseDone) observe('responseEnd', response.writableFinished === true && response.statusCode < 400);
+      record.responseDone = true; release();
+    };
     const disconnected = () => {
       if (!response.writableFinished) aborted();
       finished();
@@ -42,10 +49,26 @@ export function createHttpLifecycle(server, { graceMs = 2_000, diagnosticMs = 10
     response.once('close', disconnected);
     // Publish the record before entering the async handler, including all of
     // its finalizers. Never race this promise against a socket timeout.
-    record.promise = Promise.resolve().then(() => handler(controller.signal)).catch(error => {
+    let handlerFailed = false;
+    record.promise = Promise.resolve().then(() => {
+      // The observer may fail before invoking the handler. Invoke it exactly
+      // once regardless; never rerun a mutation if an observer fails afterward.
+      let entered = false, result, handlerError;
+      const invoke = () => { entered = true; try { result = handler(controller.signal); return result; }
+        catch (error) { handlerError = error; throw error; } };
+      if (!observation?.run) return invoke();
+      try {
+        const observed = observation.run(invoke);
+        if (observed !== result && observed?.catch) observed.catch(() => {});
+      } catch { /* Only the actual handler's result can affect production. */ }
+      if (handlerError) throw handlerError;
+      return entered ? result : invoke();
+    }).catch(error => {
+      handlerFailed = true;
       if (!response.destroyed) response.destroy(error);
     }).finally(() => {
       record.handlerDone = true;
+      observe('handlerEnd', !handlerFailed && response.statusCode < 400);
       request.removeListener('aborted', aborted);
       release();
     });

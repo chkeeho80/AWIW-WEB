@@ -1,5 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/server';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import * as z from 'zod/v4';
 import { composerValidationHint, directorValidationHint } from './awiw-http-client.mjs';
 import { createAwiwTools } from './tools.mjs';
@@ -15,9 +15,20 @@ import { mapCivitaiVisitLinks } from '../src/civitai-visit-links.js';
 import { civitaiVisitResult } from './civitai-visit-result.mjs';
 import { sanitizeMcpActor, mcpActorLabel } from './actor.mjs';
 import { directorMcpPublicError } from '../backend/director-mcp-errors.mjs';
+import { directorTimingRun } from '../backend/director-timing.mjs';
 
 const outputSchema = z.strictObject({ data: z.record(z.string(), z.unknown()) });
 const directorAuthoredWrite = name => ['awiw_app_director_film_create', 'awiw_app_director_plan_save'].includes(name);
+const timingTransportSalt = randomBytes(32);
+function directorTransportTiming(ctx) {
+  // SDK-owned transport session, never params/_meta, actor or a conversation ID.
+  // Salted per process so the raw session value is not retained or forwarded.
+  try {
+    const sessionId = ctx?.sessionId;
+    return typeof sessionId === 'string' && sessionId.length > 0 && sessionId.length <= 512
+      ? { transportId: createHash('sha256').update(timingTransportSalt).update(sessionId).digest('hex') } : {};
+  } catch { return {}; }
+}
 const messages = {
   400: 'Check the tool arguments.', 404: 'The requested AWIW record or feature was not found.',
   401: 'The configured provider credential was not accepted. Check the corresponding AWIW settings.',
@@ -211,7 +222,9 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
       } : {}), ...(actor ? { actor } : {}) };
       await observeTool({ ...base, phase: 'started', at: new Date().toISOString() });
       try {
-        const result = await runTool(input, ctx);
+        const result = await (name.startsWith('awiw_app_director_')
+          ? directorTimingRun('mcp-callback', { callId: id, ...directorTransportTiming(ctx) }, () => runTool(input, ctx))
+          : runTool(input, ctx));
         const statusCode = result?.isError ? result.structuredContent?.error?.status : undefined;
         await observeTool({ ...base, phase: result?.isError ? 'failed' : 'completed', at: new Date().toISOString(),
           ...(Number.isInteger(statusCode) ? { statusCode } : {}) });

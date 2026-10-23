@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
+import { directorTimingRun } from './director-timing.mjs';
 
 export const DIRECTOR_EVIDENCE_METHOD = 'director-evidence-v1';
 // FFprobe decimal duration can round an exact output-frame endpoint downward.
@@ -60,7 +61,8 @@ export function createDirectorMcpEvidence({ media, verified = DIRECTOR_EVIDENCE_
     return { sourceRevision, measurement: Object.fromEntries(['width', 'height', 'fps', 'duration', 'hasAudio'].map(key => [key, measurement[key]])) };
   }
 
-  async function prepare({ environmentId, source, sourceRevision, range, kind }) {
+  const prepare = input => directorTimingRun('evidence-prepare', {}, () => prepareInner(input));
+  async function prepareInner({ environmentId, source, sourceRevision, range, kind }) {
     if (typeof environmentId !== 'string' || !knownSource(source) || sourceRevision !== undefined && !sha(sourceRevision)
       || !['frames', 'temporal', 'audio'].includes(kind)) throw fail(400, 'Choose an owned source and supported evidence kind.');
     const info = await probe(environmentId, source, sourceRevision);
@@ -113,7 +115,8 @@ export function createDirectorMcpEvidence({ media, verified = DIRECTOR_EVIDENCE_
     return { ...base, manifestFingerprint: digest(base) };
   }
 
-  async function read(manifest, partIndex) {
+  const read = (manifest, partIndex) => directorTimingRun('evidence-read', {}, () => readInner(manifest, partIndex));
+  async function readInner(manifest, partIndex) {
     if (manifest?.methodVersion !== DIRECTOR_EVIDENCE_METHOD || digest(definition(manifest)) !== manifest.manifestFingerprint
       || !Number.isSafeInteger(partIndex) || partIndex < 0 || partIndex >= manifest.parts.length)
       throw fail(409, 'Use an unchanged owned evidence manifest and exact part index.');

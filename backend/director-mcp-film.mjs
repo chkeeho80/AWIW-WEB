@@ -12,6 +12,7 @@ import { directorMcpAppliedGuidanceSchema, directorMcpRepairDecisionSchema, asse
 import { createDirectorFilmRepairPolicy, directorMcpFilmRepairsSchema } from './director-mcp-film-repair.mjs';
 import { directorMcpFilmAudioMixSchema, validateDirectorFilmAudio, directorMcpFilmAudioObservationSchema } from './director-mcp-film-audio.mjs';
 import { createDirectorMcpAudioMeasurementReceipts } from './director-mcp-audio-measurement-receipts.mjs';
+import { directorTimingRun, directorTimingStart, directorTimingLinks } from './director-timing.mjs';
 import { createDirectorFilmAcceptance } from './director-mcp-film-acceptance.mjs';
 import { createDirectorFilmFeedbackWithdrawal } from './director-mcp-film-withdrawal.mjs';
 import { directorFilmRenderPreparation, assertDirectorFilmRenderPreparation } from './director-mcp-film-preparation.mjs';
@@ -110,7 +111,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   const track = task => { pending.add(task); task.then(() => pending.delete(task), () => pending.delete(task)); return task; };
   const open = () => { assertOpen(); if (closing) throw fail(503, 'Film is stopping.'); };
   const supported = () => { open(); if (!available) throw fail(503, 'The exact Film media and evidence adapters are unavailable.', 'director_film_unavailable'); };
-  function project(id, options) { open(); const value = stored(id, options); if (!isExternalDirector(value) || value.authoring.genre !== 'film') throw fail(409, 'Use a saved external Film work.'); return value; }
+  function project(id, options) { open(); const value = stored(id, options); if (!isExternalDirector(value) || value.authoring.genre !== 'film') throw fail(409, 'Use a saved external Film work.'); directorTimingLinks({ projectId: value.id }); return value; }
   function current(id, revision) { const value = project(id); if (value.revision !== revision) throw fail(409, 'Read the current Film revision.', 'director_revision_conflict', { currentRevision: value.revision }); return value; }
   function audioMeasurementResponse(value, response) {
     if (response.source.kind !== 'asset') return response;
@@ -153,12 +154,15 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     const intent = digest({ kind: 'film-' + kind, projectId: projectValue.id, input: JSON.parse(original) });
     const prior = replay(input.requestId, intent); if (prior) return prior;
     const row = { requestId: input.requestId, projectId: projectValue.id, kind: 'film-' + kind, appliedRevision: input.expectedRevision + 1, createdAt: stamp(), operationId };
-    try { persist(projectValue, { beforeWrite: () => { if (journal.get(input.requestId)) throw fail(409, 'The original request already committed.', 'director_film_replayed'); current(projectValue.id, input.expectedRevision); check(); },
-      afterWrite: () => { insertJournal.run(row.requestId, row.projectId, row.kind, intent, row.appliedRevision, row.createdAt, original, operationId); apply(); } });
+    try { directorTimingRun('save', { projectId: projectValue.id, requestId: input.requestId, ...(operationId ? { operationId } : {}) }, () => persist(projectValue, { beforeWrite: () => { if (journal.get(input.requestId)) throw fail(409, 'The original request already committed.', 'director_film_replayed'); current(projectValue.id, input.expectedRevision); check(); },
+      afterWrite: () => { insertJournal.run(row.requestId, row.projectId, row.kind, intent, row.appliedRevision, row.createdAt, original, operationId); apply(); } }));
     } catch (error) { if (error.code === 'director_film_replayed') return replay(input.requestId, intent); throw error; }
     return { project: { id: projectValue.id, revision: projectValue.revision }, receipt: row, reused: false, film: state(projectValue.id), actor: sanitizeMcpActor(actor) || null };
   }
-  function parsed(schema, id, body, kind) { const input = parseDirectorMcp(schema, body), original = JSON.stringify(body), intent = digest({ kind: 'film-' + kind, projectId: id, input: JSON.parse(original) }); return { input, original, reused: replay(input.requestId, intent) }; }
+  function parsed(schema, id, body, kind) { const end = directorTimingStart('validation', { projectId: id });
+    try { const input = parseDirectorMcp(schema, body), original = JSON.stringify(body), intent = digest({ kind: 'film-' + kind, projectId: id, input: JSON.parse(original) });
+      directorTimingLinks({ projectId: id, requestId: input.requestId }); const result = { input, original, reused: replay(input.requestId, intent) }; end(true); return result;
+    } catch (error) { end(false); throw error; } }
   function generation(id, operationId) { let op; try { op = execution.operationGet(operationId).operation; } catch (error) { if (error.statusCode !== 404) throw error; op = read('candidates', operationId, id); }
     if (op.projectId !== id) throw fail(403, 'This candidate belongs to another Film.'); if (op.status !== 'succeeded' || !op.source && (!op.result?.promptId || !Number.isSafeInteger(op.result.fileIndex))) throw fail(409, 'Choose an exact succeeded candidate with a recorded video file.'); return op; }
   function candidateSource(op) { return op.origin === 'registered-asset-adoption' ? copy(op.source) : { kind: 'job', environmentId: op.snapshot.environmentId, promptId: op.result.promptId, fileIndex: op.result.fileIndex }; }
@@ -693,7 +697,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     return applyEdit(id, input, original, actor);
   }
   async function narrationBind(id, body, actor) {
-    supported(); const input = parseDirectorFilmNarration(body), original = JSON.stringify(body);
+    supported(); const input = directorTimingRun('validation', { projectId: id }, () => parseDirectorFilmNarration(body)), original = JSON.stringify(body);
+    directorTimingLinks({ projectId: id, requestId: input.requestId });
     const reused = replay(input.requestId, digest({ kind: 'film-narration-bind', projectId: id, input: JSON.parse(original) }));
     if (reused) { const impacts = impactGet(id, input.requestId); return { ...reused, impacts, narration: copy(impacts.narrationBinding) }; }
     const before = current(id, input.expectedRevision), authored = prepareDirectorFilmNarration(before, input);
@@ -704,7 +709,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     current(id, input.expectedRevision);
     return applyEdit(id, authored.input, original, actor, { ...authored, before });
   }
-  async function applyEdit(id, input, original, actor, authored) {
+  const applyEdit = (id, input, original, actor, authored) => directorTimingRun('edit-compose', { projectId: id, requestId: input.requestId }, () => applyEditInner(id, input, original, actor, authored));
+  async function applyEditInner(id, input, original, actor, authored) {
     const value = authored?.project || current(id, input.expectedRevision), revisionFeedback = await prepareRevisionFeedback(value, input.revisionFeedback, input.requestId, actor), placements = [];
     for (const placement of input.placements) {
       const op = generation(id, placement.operationId); if (op.shotId !== placement.shotId || !value.plan?.shots?.some(shot => shot.id === placement.shotId)) throw fail(409, 'Each placement must use a candidate from its saved shot.');
@@ -768,7 +774,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       pageNote: nextOffset === null ? 'This page reaches the end of this immutable exact impact list.' : 'This page is partial. Follow nextOffset; totals include all retained impact items.' });
   }
   function emit(op) { try { onActivity({ kind: 'director-operation', data: { id: op.id, operationId: op.id, projectId: op.projectId, title: op.title, status: op.status, phase: op.phase, createdAt: op.createdAt, updatedAt: op.updatedAt, finishedAt: op.finishedAt || '', cancelRequested: op.cancelRequested } }); } catch { /* SQL is authoritative. */ } }
-  function updateOperation(id, callback) { if (closing) return read('operations', id); const op = transaction(() => { const value = read('operations', id); callback(value); value.statusVersion++; value.updatedAt = stamp(); if (!active.has(value.status)) value.finishedAt ||= value.updatedAt; save('operations', value); return value; }); emit(op); return op; }
+  function updateOperation(id, callback) { if (closing) return read('operations', id); const op = directorTimingRun('save', { operationId: id, renderId: id }, () => transaction(() => { const value = read('operations', id); directorTimingLinks({ projectId: value.projectId, requestId: value.requestId }); callback(value); value.statusVersion++; value.updatedAt = stamp(); if (!active.has(value.status)) value.finishedAt ||= value.updatedAt; save('operations', value); return value; })); emit(op); return op; }
   function observe(id, observation) { return updateOperation(id, op => {
     if (!active.has(op.status)) return;
     if (!observation || !['queued', 'running', 'canceling', 'succeeded', 'failed', 'canceled', 'unknown'].includes(observation.status)) throw fail(502, 'The render owner returned an invalid observation.');
@@ -784,6 +790,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   async function worker(id, dispatch) {
     if (closing || workers.has(id)) return;
     const task = (async () => { let op = read('operations', id); if (!active.has(op.status)) return;
+      directorTimingLinks({ projectId: op.projectId, requestId: op.requestId, operationId: op.id, renderId: op.id });
       try {
         let observation;
         if (dispatch && op.phase === 'accepted' && !op.cancelRequested) observation = await media.startRender(op, { onPrepared: async () => { open(); return updateOperation(id, next => { if (next.cancelRequested) throw fail(409, 'The exact render was canceled.'); next.dispatchPrepared = true; next.status = 'running'; next.phase = 'render-prepared'; }); } });
@@ -815,6 +822,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       ...(edit.audioMix !== undefined ? { audioMix: copy(edit.audioMix) } : {}), options: input.options };
     const compiled = await media.compileRender(snapshot), now = stamp(), op = { id: randomUUID(), requestId: input.requestId, projectId: id, title: value.name, snapshot, snapshotFingerprint: digest(snapshot), compiled,
       status: 'queued', statusVersion: 1, phase: 'accepted', dispatchPrepared: false, cancelRequested: false, receipt: null, result: null, error: null, actor: sanitizeMcpActor(actor) || null, createdAt: now, updatedAt: now };
+    directorTimingLinks({ operationId: op.id, renderId: op.id });
     const latest = project(id); latest.authoring.film = { ...directorFilmEdit(latest), currentRenderOperationId: op.id, currentDeliveryId: null };
     const response = mutation(latest, input, 'render', original, () => save('operations', op), actor, op.id, () => {
       if (db.prepare("SELECT id FROM director_external_film_operations WHERE project_id=? AND status IN ('queued','running','canceling','unknown')").get(id)) throw fail(409, 'Another render already owns this Film.');
@@ -926,8 +934,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         const measured = await media.measureAudio(value.environmentId, { source, sourceRevision: selection.sourceRevision, range: selection.range });
         supported(); const latest = current(id, value.revision);
         if (latest.deletedAt || latest.environmentId !== value.environmentId) throw fail(409, 'This Film changed or was removed before measurement receipt issuance.', 'director_film_audio_measurement_invalid');
-        return { data: size(audioMeasurementResponse(latest, audioMeasurements.issue({ projectId: id, environmentId: value.environmentId, source,
-          sourceRevision: selection.sourceRevision, range: selection.range, result: measured, actor: sanitizeMcpActor(actor) || null }))) };
+        return { data: size(audioMeasurementResponse(latest, directorTimingRun('save', { projectId: id }, () => audioMeasurements.issue({ projectId: id, environmentId: value.environmentId, source,
+          sourceRevision: selection.sourceRevision, range: selection.range, result: measured, actor: sanitizeMcpActor(actor) || null })))) };
         } catch (error) {
           if (error.statusCode === 400) throw fail(400, 'Read the exact current Film audio measurement template and source revision; do not guess or repeat the invalid request.', 'director_film_audio_measure_request_invalid');
           throw error;

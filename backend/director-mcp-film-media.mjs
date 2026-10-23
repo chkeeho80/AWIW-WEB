@@ -4,6 +4,7 @@ import { DIRECTOR_EVIDENCE_TIME_PRECISION, normalizeDirectorEvidenceRange } from
 import { normalizeDirectorFilmAudio } from './director-mcp-film-audio.mjs';
 import { audioCuesMixPlan } from './comfy-video-audio-cues.mjs';
 import { compareDirectorFilmVisualFiles, DIRECTOR_FILM_VISUAL_IDENTITY_LIMITS, DIRECTOR_FILM_VISUAL_IDENTITY_METHOD } from './director-mcp-film-visual-identity.mjs';
+import { directorTimingRun, directorTimingLinks } from './director-timing.mjs';
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
@@ -70,7 +71,8 @@ export function createDirectorMcpFilmMedia({ media, sources, compareVisualFiles 
   const active = new Map(), deriving = new Map(), derivations = new Map(); let closed = false, closing;
   const open = () => { if (closed) throw fail(503, 'External Film media is closing.'); };
 
-  async function probeCandidate(environmentId, value) {
+  const probeCandidate = (environmentId, value) => directorTimingRun('media-probe', {}, () => probeCandidateInner(environmentId, value));
+  async function probeCandidateInner(environmentId, value) {
     open();
     if (!identity(environmentId) || !exact(value, ['source', 'sourceRevision', 'signal'])
       || value.sourceRevision !== undefined && !hash(value.sourceRevision)) throw fail(400, 'Use the exact Film source and optional pinned revision.');
@@ -81,7 +83,8 @@ export function createDirectorMcpFilmMedia({ media, sources, compareVisualFiles 
       throw fail(409, 'The Film source changed. Preserve the prior evidence and inspect its current revision.', 'director_film_source_changed');
     return { source: selected, ...measured, sourceRevision: measured.revision, method: 'shared-video-ffprobe-v1', completed: false, reviewStatus: 'not-evaluated' };
   }
-  async function probeAudio(environmentId, value) {
+  const probeAudio = (environmentId, value) => directorTimingRun('media-probe', {}, () => probeAudioInner(environmentId, value));
+  async function probeAudioInner(environmentId, value) {
     open();
     if (!identity(environmentId) || !exact(value, ['source', 'sourceRevision', 'signal']) || value.sourceRevision !== undefined && !hash(value.sourceRevision)
       || !exact(value.source, ['kind', 'assetId']) || !['asset', 'video-audio'].includes(value.source.kind) || !identity(value.source.assetId))
@@ -96,14 +99,16 @@ export function createDirectorMcpFilmMedia({ media, sources, compareVisualFiles 
       sampleRate: measured.sampleRate, channels: measured.channels, startTime: finite(measured.startTime) ? measured.startTime : null,
       sourceClock: 'decoded-audio-first-sample', method: 'shared-audio-ffprobe-v1', completed: false, reviewStatus: 'not-evaluated' };
   }
-  async function measureAudio(environmentId, value) {
+  const measureAudio = (environmentId, value) => directorTimingRun('media-measure', {}, () => measureAudioInner(environmentId, value));
+  async function measureAudioInner(environmentId, value) {
     open();
     if (!exact(value, ['source', 'sourceRevision', 'range', 'signal']) || !hash(value.sourceRevision)) throw fail(400, 'Use exact pinned audio and an optional measured range.');
     await probeAudio(environmentId, { source: value.source, sourceRevision: value.sourceRevision, ...(value.signal ? { signal: value.signal } : {}) });
     if (typeof media.measureAudio !== 'function') throw fail(503, 'Film audio signal measurement is unavailable.', 'director_film_audio_unavailable');
     return { ...await media.measureAudio(environmentId, value), completed: false, reviewStatus: 'not-evaluated' };
   }
-  async function frameCandidate(environmentId, value) {
+  const frameCandidate = (environmentId, value) => directorTimingRun('evidence-read', {}, () => frameCandidateInner(environmentId, value));
+  async function frameCandidateInner(environmentId, value) {
     if (!exact(value, ['source', 'sourceRevision', 'time', 'signal']) || !hash(value.sourceRevision) || !finite(value.time) || value.time < 0)
       throw fail(400, 'Request an exact source revision and frame timestamp.');
     const measured = await probeCandidate(environmentId, value.source ? { source: value.source, sourceRevision: value.sourceRevision, signal: value.signal } : value);
@@ -120,8 +125,10 @@ export function createDirectorMcpFilmMedia({ media, sources, compareVisualFiles 
       width: frame.width, height: frame.height, dataUrl: frame.dataUrl, imageSha256: createHash('sha256').update(bytes).digest('hex'),
       method: 'shared-video-frame-v1', mediaType: 'image', completed: false, reviewStatus: 'not-evaluated' };
   }
-  async function compileRender(input, { signal } = {}) {
+  const compileRender = (input, options) => directorTimingRun('render-compile', {}, () => compileRenderInner(input, options));
+  async function compileRenderInner(input, { signal } = {}) {
     open(); const snapshot = snapshotInput(input), probes = [];
+    directorTimingLinks({ projectId: snapshot.projectId });
     for (const clip of snapshot.clips) {
       const info = await probeCandidate(snapshot.environmentId, { source: clip.source, sourceRevision: clip.sourceRevision, ...(signal ? { signal } : {}) });
       if (clip.sourceOut > info.duration || clip.sourceOut - clip.sourceIn < 1 / 240)
@@ -214,6 +221,8 @@ export function createDirectorMcpFilmMedia({ media, sources, compareVisualFiles 
   }
   async function startRender(operation, { onPrepared, onProgress } = {}) {
     open(); const value = owned(operation), record = await recorded(value);
+    const timingLinks = { projectId: value.snapshot.projectId, operationId: operation.id, renderId: operation.id };
+    directorTimingLinks(timingLinks);
     if (record) return inspectRender(operation);
     const existing = active.get(operation.id);
     if (existing) {
@@ -232,13 +241,13 @@ export function createDirectorMcpFilmMedia({ media, sources, compareVisualFiles 
         await onPrepared();
         if (entry.controller.signal.aborted || closed) throw fail(499, 'This exact Film render was canceled before submission.');
         entry.dispatchInvoked = true;
-        const worker = media.export(value.snapshot.environmentId, { projectId: value.snapshot.projectId, exportId: operation.id,
+        const worker = directorTimingRun('render-execute', timingLinks, () => media.export(value.snapshot.environmentId, { projectId: value.snapshot.projectId, exportId: operation.id,
           name: 'Director Film', clips: copy(value.compiled.clips), ...value.compiled.outputOptions, assemblyKey: value.compiled.assemblyKey,
           ...(value.compiled.audioMix ? { audioMix: copy(value.compiled.audioMix) } : {}),
           signal: entry.controller.signal, onProgress: progress => {
             entry.progress = Object.fromEntries(['stage', 'clipCount', 'clipIndex', 'completedFrames', 'frameCount', 'cueCount'].filter(name => progress?.[name] !== undefined).map(name => [name, progress[name]]));
             try { Promise.resolve(onProgress?.(copy(entry.progress))).catch(() => {}); } catch { /* Observation cannot cancel an admitted render. */ }
-          } });
+          } }));
         entry.worker = Promise.resolve(worker).then(record => { verifyRecord(record, value); entry.status = 'succeeded'; }, () => {
           entry.status = entry.controller.signal.aborted ? 'canceled' : 'failed';
           entry.error = { code: entry.status === 'canceled' ? 'director_film_render_canceled' : 'director_film_render_failed', message: 'The exact shared Film render did not finish. Preserve its receipt and originals.' };
@@ -258,8 +267,10 @@ export function createDirectorMcpFilmMedia({ media, sources, compareVisualFiles 
     if (!value.entry) return inspectRender(operation);
     value.entry.cancelRequested = true; value.entry.controller.abort(); return inspectRender(operation);
   }
-  async function saveRender(operation, { folder } = {}) {
+  const saveRender = (operation, options) => directorTimingRun('save', {}, () => saveRenderInner(operation, options));
+  async function saveRenderInner(operation, { folder } = {}) {
     open(); const value = owned(operation), before = await inspectRender(operation);
+    directorTimingLinks({ projectId: value.snapshot.projectId, operationId: operation.id, renderId: operation.id });
     if (before.status !== 'succeeded') return before;
     const record = verifyRecord(await media.saveFilm(value.snapshot.environmentId, operation.id, folder === undefined ? {} : { folder }), value);
     if (record.saveStatus !== 'saved' || record.outputAvailable !== true || !identity(record.assetId))
@@ -283,7 +294,8 @@ export function createDirectorMcpFilmMedia({ media, sources, compareVisualFiles 
   }
   // This private port proves only media equality. The Film owner must separately
   // verify unchanged visual criteria, exact prior review and client provenance.
-  async function compareVisualIdentity(previousOperation, currentOperation, options = {}) {
+  const compareVisualIdentity = (previousOperation, currentOperation, options) => directorTimingRun('media-measure', {}, () => compareVisualIdentityObserved(previousOperation, currentOperation, options));
+  async function compareVisualIdentityObserved(previousOperation, currentOperation, options = {}) {
     open();
     if (!exact(options, ['previousSourceRevision', 'currentSourceRevision', 'signal'])
       || !hash(options.previousSourceRevision) || !hash(options.currentSourceRevision)
@@ -363,7 +375,8 @@ export function createDirectorMcpFilmMedia({ media, sources, compareVisualFiles 
       return { ...value, receiptDigest: digest(value) };
     } finally { await Promise.allSettled(handles.map(file => file.handle.close())); }
   }
-  async function evidenceMethod(name, environmentId, value) {
+  const evidenceMethod = (name, environmentId, value) => directorTimingRun('evidence-read', {}, () => evidenceMethodInner(name, environmentId, value));
+  async function evidenceMethodInner(name, environmentId, value) {
     const fields = { temporalIndex: ['source', 'sourceRevision', 'signal'], frameSheet: ['source', 'sourceRevision', 'frameIndices', 'cellWidth', 'columns', 'signal'],
       audioSegment: ['source', 'sourceRevision', 'start', 'end', 'signal'] };
     if (!exact(value, fields[name]) || !hash(value.sourceRevision)) throw fail(400, 'Pin evidence extraction to the exact owned Film source revision.');
