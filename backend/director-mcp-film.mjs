@@ -112,6 +112,30 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   const supported = () => { open(); if (!available) throw fail(503, 'The exact Film media and evidence adapters are unavailable.', 'director_film_unavailable'); };
   function project(id, options) { open(); const value = stored(id, options); if (!isExternalDirector(value) || value.authoring.genre !== 'film') throw fail(409, 'Use a saved external Film work.'); return value; }
   function current(id, revision) { const value = project(id); if (value.revision !== revision) throw fail(409, 'Read the current Film revision.', 'director_revision_conflict', { currentRevision: value.revision }); return value; }
+  function audioMeasurementResponse(value, response) {
+    if (response.source.kind !== 'asset') return response;
+    const cues = (directorFilmEdit(value).audioMix?.cues || []).filter(cue => digest(cue.source) === digest(response.source)
+      && cue.sourceRevision === response.sourceRevision && directorFilmRangeCovers({ start: cue.sourceIn, end: cue.sourceOut }, response.range));
+    return { ...response, reviewObservation: { ...response.reviewObservation, cueIds: cues.map(cue => cue.cueId) },
+      reviewObservationBinding: { status: cues.length ? 'current-cue-association' : 'no-current-cue-association', cueCount: cues.length,
+        scope: 'Existing authored source/range linkage only, not measured mix coverage, creative quality or listening.',
+        instruction: cues.length ? 'Copy the current server observation unchanged; review_save rechecks these exact current cues.'
+          : 'This remains a standalone technical source measurement. A current Film review requires an explicitly authored matching cue; do not invent cue IDs or relabel its role.' } };
+  }
+  async function audioMeasurementGet(id, receiptId) {
+    supported(); const value = project(id);
+    const selection = audioMeasurements.selection({ projectId: id, environmentId: value.environmentId, receiptId });
+    if (typeof media.probeAudio !== 'function') throw fail(503, 'Registered audio inspection is unavailable.', 'director_film_audio_unavailable');
+    const measured = await media.probeAudio(value.environmentId, { source: selection.source, sourceRevision: selection.sourceRevision });
+    current(id, value.revision);
+    const sourceRevision = measured.sourceRevision || measured.revision;
+    if (sourceRevision !== selection.sourceRevision || !Number.isFinite(measured.duration) || selection.range.end > measured.duration)
+      throw fail(409, 'Read the current source before recovering this issued measurement.', 'director_film_audio_observation_stale');
+    const response = audioMeasurements.read({ projectId: id, environmentId: value.environmentId, receiptId, ...selection, sourceRevision });
+    if (measured.sampleRate !== response.coverage.sampleRate)
+      throw fail(409, 'The current audio sample clock does not match the issued measurement.', 'director_film_audio_observation_stale');
+    return size(audioMeasurementResponse(value, response));
+  }
   function read(kind, id, projectId) { if (!uuid.safeParse(id).success) throw fail(400, 'Use the exact Film record ID.'); const row = db.prepare(`SELECT project_id,payload FROM ${tables[kind]} WHERE id=?`).get(id);
     if (!row) throw fail(404, 'This retained Film record was not found.'); if (projectId && row.project_id !== projectId) throw fail(403, 'This Film record belongs to another work.'); return JSON.parse(row.payload); }
   function save(kind, value) { size(value, 8 * 1024 * 1024); if (kind === 'operations') db.prepare(`INSERT INTO ${tables[kind]}(id,project_id,status,payload) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,payload=excluded.payload`).run(value.id, value.projectId, value.status, JSON.stringify(value));
@@ -380,6 +404,15 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       }
     }
     result.workflow.audio = directorFilmAudioWorkflow({ project: value, currentOperation, output: audioOutput, audioSource });
+    if (result.workflow.audio.available) {
+      const receipts = audioMeasurements.listReferences({ projectId: value.id, environmentId: value.environmentId,
+        source: { kind: 'video-audio', assetId: audioOutput.assetId }, sourceRevision: audioOutput.sourceRevision });
+      result.workflow.audio.receiptPage = { ...receipts, returned: receipts.items.length,
+        items: receipts.items.map(item => ({ ...item,
+          readReference: { toolName: 'awiw_app_director_film_record_get', arguments: { projectId: value.id, kind: 'audio-measurement', recordId: item.receiptId } } })),
+        scope: 'Existing server-issued measurements for this exact current output; reference availability is not listening or a review pass.',
+        instruction: 'Read the exact retained receipt and copy its reviewObservation unchanged into review_save.audioObservations. Do not remeasure a valid retained range merely to reconstruct its citation. A truncated scan is not complete history; a known issued receipt UUID can be read directly.' };
+    }
     result.workflow.visualReuse = directorFilmVisualReuseCandidate({ project: value, currentOperation, reviews: records('reviews'), actor: options.actor });
     if (result.workflow.visualReuse.available) {
       const prior = read('reviews', result.workflow.visualReuse.reviewId, value.id);
@@ -571,7 +604,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         const cueAudio = cues.length > 0 && cues.every(cue => digest(cue.source) === digest(technical.source)
           && cue.sourceRevision === technical.sourceRevision && directorFilmRangeCovers({ start: cue.sourceIn, end: cue.sourceOut }, technical.range));
         if (!videoAudio && !cueAudio || cues.length > 0 && !cueAudio)
-          throw fail(409, 'The measurement must bind this exact registered video audio stream and every cited cue must use that same source revision and range.', 'director_film_audio_measurement_invalid');
+          throw fail(409, 'The measurement must bind this exact registered video audio stream and every cited cue must use that same source revision and range.', 'director_film_audio_measurement_invalid',
+            { measurementIssue: { field: 'source', reason: 'target-mismatch', nextAction: 'read-issued-measurement-citation' } });
         if (typeof media.probeAudio !== 'function') throw fail(503, 'Current registered audio inspection is unavailable.', 'director_film_audio_unavailable');
         const measured = await media.probeAudio(value.environmentId, { source: technical.source, sourceRevision: technical.sourceRevision });
         if ((measured.sourceRevision || measured.revision) !== technical.sourceRevision || !Number.isFinite(measured.duration)
@@ -835,7 +869,9 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     return { ...mutation(value, input, 'feedback', original, () => save('feedback', record), actor), feedback: record };
   }
   async function handle({ method, path, body = {}, query, actor, operationExecution }) {
-    const match = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(film|narration|audio|evidence|judgments|edit|renders|deliver|feedback|feedback-withdrawals|client-feedback-withdrawal|approval|approval-requests|client-approval|approvals|next-actions|next-action-decisions|film-operations|deliveries|candidates|candidate-sources|references|impacts)(?:\/([^/]+))?(?:\/(parts|cancel|save|locate)(?:\/(\d+))?)?$/.exec(path);
+    const measurementPath = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/audio\/measurements\/([a-fA-F0-9-]{36})$/.exec(path);
+    const match = measurementPath ? [path, measurementPath[1], 'audio', 'measurements', measurementPath[2]]
+      : /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(film|narration|audio|evidence|judgments|edit|renders|deliver|feedback|feedback-withdrawals|client-feedback-withdrawal|approval|approval-requests|client-approval|approvals|next-actions|next-action-decisions|film-operations|deliveries|candidates|candidate-sources|references|impacts)(?:\/([^/]+))?(?:\/(parts|cancel|save|locate)(?:\/(\d+))?)?$/.exec(path);
     if (!match) return null;
     const [id, action, recordId, sub, part] = match.slice(1), values = query?.entries ? Object.fromEntries(query.entries()) : query || {};
     const checked = fields => { if (Object.keys(values).some(key => !fields.includes(key))) throw fail(400, 'Use only the exact Film query fields.'); };
@@ -868,6 +904,9 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       checked([]); return { data: await continueResponse(await narrationBind(id, body, actor)) };
     }
     if (method === 'GET') {
+      if (action === 'audio' && recordId === 'measurements' && sub && part === undefined) {
+        checked([]); return { data: await audioMeasurementGet(id, sub) };
+      }
       if (action === 'audio' && recordId === 'source' && !sub) {
         checked(['assetId', 'sourceKind', 'sourceRevision']); const value = project(id);
         const selection = parseDirectorMcp(z.strictObject({ assetId: identity.max(128), sourceKind: z.enum(['asset', 'video-audio']).default('asset'), sourceRevision: hash.optional() }), values);
@@ -887,8 +926,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         const measured = await media.measureAudio(value.environmentId, { source, sourceRevision: selection.sourceRevision, range: selection.range });
         supported(); const latest = current(id, value.revision);
         if (latest.deletedAt || latest.environmentId !== value.environmentId) throw fail(409, 'This Film changed or was removed before measurement receipt issuance.', 'director_film_audio_measurement_invalid');
-        return { data: size(audioMeasurements.issue({ projectId: id, environmentId: value.environmentId, source,
-          sourceRevision: selection.sourceRevision, range: selection.range, result: measured, actor: sanitizeMcpActor(actor) || null })) };
+        return { data: size(audioMeasurementResponse(latest, audioMeasurements.issue({ projectId: id, environmentId: value.environmentId, source,
+          sourceRevision: selection.sourceRevision, range: selection.range, result: measured, actor: sanitizeMcpActor(actor) || null }))) };
         } catch (error) {
           if (error.statusCode === 400) throw fail(400, 'Read the exact current Film audio measurement template and source revision; do not guess or repeat the invalid request.', 'director_film_audio_measure_request_invalid');
           throw error;

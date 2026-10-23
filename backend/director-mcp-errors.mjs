@@ -56,7 +56,7 @@ group(['director_film_approval_disclosure_required'],
   'Read film_get.reviewSummary, explain every current user judgment item alongside the presented exact result, and obtain the explicit completion request. Copy that current disclosureDigest into the protected approval_submit arguments with its exact delivery/render/source version. The digest binds the disclosed items; it does not prove chat text, a human click, playback, listening or an AI pass. Keep real defects and required technical checks blocked.');
 group(['director_film_user_judgment_required'],
   'This creative sound or audiovisual item is assigned to separate whole-result user acceptance.', 'read-current-review-profile',
-  'Leave the user-assigned item not-evaluated in the AI judgment. Keep actual failed observations and technical measurements. Present the current exact review copy using existing media display, ask whether to complete or revise, then use the separate protected approval_submit only after an explicit user completion request. The web review link is optional. General tool permission is not artwork acceptance.');
+  'Leave the user-assigned item not-evaluated in the AI judgment and keep actual failed observations. First read film_get.workflow and finish the current required automatic reviews, technical evidence and pending feedback processing for their exact targets and basis. This error does not waive remaining AI work or authorize an immediate approval question. Once that work is complete, present the current exact review copy and disclose the remaining user judgment items using existing media display; ask whether to complete or revise. Use the separate protected approval_submit only after an explicit user completion request. The web review link is optional. General tool permission is not artwork acceptance.');
 group(['director_film_protected_approval_required'],
   'This Film completion submission requires its exact active protected execution receipt.', 'use-protected-artwork-approval',
   'Present the current version and obtain the explicit completion request, then invoke approval_submit through its advertised owner_request path. Actor metadata, copied receipt headers, confirm:true and ordinary read/action calls cannot replace the protected execution. Client confirmation policy is not independent server verification of chat text, clicks or playback. Recover the original operation and current Film after an uncertain reply.');
@@ -91,7 +91,7 @@ group(['director_film_audio_observation_stale'],
   'Read the current target revision, range, cue identities and evidence before recording observations. Preserve the previous observation as history; measurements and transcription do not establish native listening or creative pass.');
 group(['director_film_audio_measurement_invalid'],
   'The cited Film measurement was not issued by this server for the exact source, range and quoted values.', 'read-film-audio-measurement',
-  'Read audio_measure for this Film and retain its measurementReceipt. Cite the returned receiptId, resultDigest, exact source kind and asset identity, revision, range and distinct scalar paths with their unchanged values. Server technical measurements do not establish native listening, acting, music, AV or completion.');
+  'Read the original retained measurement through film_record_get(kind:audio-measurement), following the current film_get.workflow.audio reference when needed. Copy its server-provided reviewObservation unchanged into audioObservations; do not reconstruct source, range, digests, observer, coverage, timing or quotedValues. If that record is unavailable or stale, read the current exact Film source before requesting a new measurement. Follow measurementIssue for the safe mismatched field category; do not blindly repeat a rejected citation. Server technical measurements do not establish native listening, acting, music, AV or completion.');
 group(['director_revision_conflict', 'director_external_policy_conflict'],
   'The saved Director revision or execution policy changed.', 'read-current-work',
   'Read the current project, changes and execution policy before writing again. Preserve manual changes and the original request identity.');
@@ -223,6 +223,10 @@ const approvalBlockerActions = new Set(['repair-recorded-defect', 'collect-techn
 const itemIdentity = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,239}$/.test(value);
 const requirementVerificationReasons = new Set(['missing-evidence-modalities', 'missing-server-execution-check', 'unsupported-execution-check', 'execution-cannot-be-creative']);
 const requirementVerificationActions = new Set(['connect_supported_evidence_or_explain_limit_and_adjust_scope_before_execution', 'explain_missing_authoritative_meter_and_adjust_scope_before_execution']);
+const measurementIssueFields = new Set(['receipt', 'source', 'range', 'quotedValues', 'observer', 'coverage', 'timing']);
+const measurementIssueReasons = new Set(['invalid-shape', 'not-found-or-out-of-scope', 'integrity-error', 'digest-mismatch',
+  'identity-mismatch', 'revision-mismatch', 'target-mismatch', 'range-mismatch', 'path-mismatch', 'value-mismatch',
+  'observer-mismatch', 'coverage-mismatch', 'timing-mismatch']);
 export function isDirectorMcpErrorPath(path) {
   return typeof path === 'string' && path.length <= 1800 && /^\/api\/director\/mcp(?:\/[A-Za-z0-9_-]{1,200})*$/.test(path);
 }
@@ -245,6 +249,13 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     const capability = unsupportedCapabilities.get(capabilityReason);
     const definition = capability ? { ...baseDefinition, ...capability } : baseDefinition;
     const result = { code, ...definition, ...(capability ? { capabilityReason } : {}) };
+    if (code === 'director_film_audio_measurement_invalid') {
+      const issue = own(value, 'measurementIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
+      if (measurementIssueFields.has(field) && measurementIssueReasons.has(reason)
+        && own(issue, 'nextAction') === 'read-issued-measurement-citation') {
+        result.measurementIssue = { field, reason, nextAction: 'read-issued-measurement-citation' };
+      }
+    }
     if (code === 'director_film_narration_invalid') {
       const issue = own(value, 'narrationIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
       const fields = /^(?:input|plan|placements|requestId|expectedRevision|reason|narrator(?:\.(?:castId|definition|definition\.(?:name|appearance|imagePrompt|referenceIds)))?|dialogue(?:\.(?:mode|shotId|dialogueIndex|text|delivery))?|cue(?:\.(?:cueId|role|source|source\.(?:kind|assetId)|sourceRevision|sourceIn|sourceOut|timelineStart|gainDb|fadeIn|fadeOut|provenance|requirementIds|shotId|castId|dialogueIndex|utteranceId))?)$/;

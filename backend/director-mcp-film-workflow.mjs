@@ -109,8 +109,8 @@ export function directorFilmWorkflowContext({ project, film, operations = [], re
       ...(item.reviewId ? { recordRead: record('review', item.reviewId) } : {}),
       ...(!valid ? { reviewTemplate: { ...expected, target: copy(item.target), basisFingerprint: item.basisFingerprint,
         profileVersion: item.profileVersion }, guidanceRead: tool('guidance_get', { topic: 'film-review' }),
-      evidencePreparation: { ...tool('evidence_prepare', { ...expected, target: copy(item.target), kind: 'temporal' }),
-        stillRequired: ['requestId'], instruction: 'First inspect exact current workflow.evidence and same-actor issued parts; prepare only missing suitable material. Actual required evidence and every current profile item remain necessary.' },
+      evidencePreparation: { ...tool('evidence_prepare', { ...expected, target: copy(item.target), kind: 'temporal', range: copy(item.range) }),
+        stillRequired: ['requestId'], instruction: 'First inspect exact current workflow.evidence and same-actor issued parts; prepare only missing suitable material for this exact target, basis and full required range. Another target or a narrower range is not a substitute. Actual required evidence and every current profile item remain necessary.' },
       stillRequired: ['requestId', 'actual evidence and consumption', 'every current profile item', 'appliedGuidance'] } : {}) };
   }) : [];
   const validReviews = targets.filter(item => item.prepared), missingReviews = targets.filter(item => !item.prepared);
