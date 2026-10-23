@@ -11,7 +11,7 @@ const PROVIDERS = ['codex', 'claude'];
 const textLimit = 24000;
 const historyLimit = 60000;
 
-export function buildSynaviquePrompt({ room, messages, provider, session, review = null }) {
+export function buildSynaviquePrompt({ room, messages, provider, session, review = null, reviewRound = 0, reviewRounds = 0 }) {
   const complete = messages.filter(message => message.status === 'complete' && message.content && message.kind !== 'notice');
   // A peer reply can finish after this provider's cursor was saved even when
   // its message row was created earlier. Include peer replies regardless of
@@ -36,6 +36,7 @@ export function buildSynaviquePrompt({ room, messages, provider, session, review
     framing,
     '<shared_conversation>\n' + turns + '\n</shared_conversation>',
     latestUser ? `현재 사용자의 요청(이력 길이와 무관하게 유지):\n${latestUser.content}` : '',
+    review && reviewRound > 0 ? `상호 검토 ${reviewRound}/${reviewRounds}차입니다. 이번 차수의 검토 대상은 바로 이전 차수에서 상대 AI가 작성한 아래 답변입니다.` : '',
     review ? `이번에는 상대 AI의 아래 답변을 독립적으로 검토하세요. 근거 있는 오류·누락·개선점과 합의 가능한 내용을 짧게 설명하세요. 파일 수정은 하지 마세요.\n<peer_answer>\n${review}\n</peer_answer>`
       : '가장 최근 사용자 요청에 답하세요. 다른 참여자의 답변이 포함되어 있다면 필요한 부분을 검토하고 보완하세요.',
   ].filter(Boolean).join('\n\n');
@@ -57,7 +58,8 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
   const usageController = new AbortController();
   let closed = false, healthCache = null, healthAt = 0, healthKey = '', healthPending = null, healthPendingKey = '';
   const emit = (roomId, type, data = {}) => emitter.emit(roomId, { type, data });
-  const publicRun = run => run ? { id: run.id, runId: run.id, providers: [...run.providers] } : false;
+  const publicRun = run => run ? { id: run.id, runId: run.id, providers: [...run.providers], reviewRounds: run.reviewRounds, currentRound: run.currentRound } : false;
+  const emitRunning = (roomId, run) => emit(roomId, 'running', publicRun(run));
   const notice = (roomId, content) => {
     const message = store.addMessage(roomId, { role: 'system', kind: 'notice', content });
     emit(roomId, 'changed');
@@ -142,10 +144,10 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     return task;
   }
 
-  async function executeTurn(run, room, provider, { parentId, review = null } = {}) {
+  async function executeTurn(run, room, provider, { parentId, review = null, reviewRound = 0 } = {}) {
     if (run.controller.signal.aborted) return null;
     run.providers.add(provider);
-    emit(room.id, 'running', { runId: run.id, providers: [...run.providers] });
+    emitRunning(room.id, run);
     const message = store.addMessage(room.id, { role: 'assistant', provider, kind: review ? 'review' : 'chat', content: '', status: 'streaming', parentId });
     emit(room.id, 'changed');
     const fingerprint = settingsFingerprint(room.settings, provider);
@@ -157,7 +159,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         streamed += event.text;
         if (streamed.length > 1000000) { run.controller.abort(); return; }
         if (Date.now() - lastSaved > 250) { store.updateMessage(message.id, { content: streamed }); lastSaved = Date.now(); }
-        emit(room.id, 'delta', { messageId: message.id, provider, text: event.text, content: streamed });
+        emit(room.id, 'delta', { messageId: message.id, provider, text: event.text, content: streamed, kind: message.kind, parentId: message.parentId });
       } else if (event.type === 'activity') {
         emit(room.id, 'activity', { provider, message: String(event.message || '').slice(0, 500) });
       } else if (event.type === 'tools') {
@@ -170,7 +172,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         try {
           result = await adapter.runProvider({
             provider, settings: room.settings, sessionId: session?.sessionId || null,
-            prompt: buildSynaviquePrompt({ room, messages: store.listMessages(room.id), provider, session, review }),
+            prompt: buildSynaviquePrompt({ room, messages: store.listMessages(room.id), provider, session, review, reviewRound, reviewRounds: run.reviewRounds }),
             onEvent, signal: run.controller.signal, cwd: room.settings.projectPath || appRoot, readOnly: Boolean(review),
           });
           break;
@@ -193,12 +195,14 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     } catch (error) {
       const cancelled = run.controller.signal.aborted || error.code === 'ABORT_ERR';
       store.updateMessage(message.id, { content: streamed || (cancelled ? '사용자가 응답을 중단했습니다.' : String(error.message || 'CLI 실행에 실패했습니다.').slice(0, 2000)), status: cancelled ? 'cancelled' : 'error' });
-      store.clearSession(room.id, provider);
+      // Reviews use a fresh isolated native session and must not invalidate
+      // the provider's separate main conversation when a review fails.
+      if (!review) store.clearSession(room.id, provider);
       return null;
     } finally {
       run.providers.delete(provider);
       emit(room.id, 'changed');
-      emit(room.id, 'running', { runId: run.id, providers: [...run.providers] });
+      emitRunning(room.id, run);
     }
   }
 
@@ -214,14 +218,16 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     if (mention) { target = /^둘/.test(mention[1]) ? 'both' : mention[1].toLowerCase(); content = content.slice(mention[0].length).trim(); }
     if (!['codex', 'claude', 'both'].includes(target) || !content) throw synaviqueError('응답할 AI와 메시지를 확인해 주세요.');
     if ('review' in body && typeof body.review !== 'boolean') throw synaviqueError('상호 검토 설정을 확인해 주세요.');
+    if ('reviewRounds' in body && (!Number.isInteger(body.reviewRounds) || body.reviewRounds < 1 || body.reviewRounds > 5)) throw synaviqueError('상호 검토 횟수는 1~5 사이의 정수로 선택해 주세요.');
+    const reviewRounds = body.review ? (body.reviewRounds ?? 1) : 0;
     const requested = target === 'both' ? PROVIDERS : [target];
     let finishPreparation;
     const preparation = new Promise(resolvePreparation => { finishPreparation = resolvePreparation; });
-    const run = { id: randomUUID(), controller: new AbortController(), providers: new Set(requested), promise: preparation };
+    const run = { id: randomUUID(), controller: new AbortController(), providers: new Set(requested), promise: preparation, reviewRounds, currentRound: 0 };
     // Reserve before the first await: settings, stop and shutdown must also
     // cover a request still checking the workspace or native login status.
     runs.set(roomId, run);
-    emit(roomId, 'running', { runId: run.id, providers: requested });
+    emitRunning(roomId, run);
     try {
     let workspace;
     try { workspace = await stat(room.settings.projectPath || appRoot); } catch { throw synaviqueError('프로젝트 폴더를 찾거나 열 수 없습니다. 설정에서 경로를 확인해 주세요.'); }
@@ -234,17 +240,25 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     const user = store.addMessage(roomId, { role: 'user', content });
     if (store.listMessages(roomId).filter(message => message.role === 'user').length === 1 && room.title === '새로운 대화') store.updateRoom(roomId, { title: content.replace(/\s+/g, ' ').slice(0, 42) });
     emit(roomId, 'changed');
-    emit(roomId, 'running', { runId: run.id, providers: requested });
+    emitRunning(roomId, run);
     run.promise = (async () => {
-      const answers = await Promise.all(requested.map(provider => executeTurn(run, room, provider, { parentId: user.id })));
-      if (body.review && !run.controller.signal.aborted) {
-        const completed = answers.filter(Boolean);
-        await Promise.all(completed.map(answer => {
-          const peer = answer.provider === 'codex' ? 'claude' : 'codex';
-          const ready = healthResult.providers.some(item => item.id === peer && item.authenticated && item.authMode === 'subscription');
-          if (!ready) { notice(roomId, `${peer} CLI가 준비되지 않아 상호 검토를 생략했습니다.`); return null; }
-          return executeTurn(run, room, peer, { parentId: answer.id, review: answer.content });
-        }));
+      // Each stage fully settles before another review starts. One failed or
+      // cancelled answer stops the remaining rounds, including parallel peers.
+      const stage = async turns => {
+        const results = await Promise.allSettled(turns.map(turn => executeTurn(run, room, turn.provider, turn)));
+        const rejected = results.find(result => result.status === 'rejected');
+        if (rejected) throw rejected.reason;
+        const answers = results.map(result => result.value);
+        return run.controller.signal.aborted || answers.some(answer => !answer) ? null : answers;
+      };
+      let answers = await stage(requested.map(provider => ({ provider, parentId: user.id })));
+      for (let round = 1; answers && round <= reviewRounds && !run.controller.signal.aborted; round++) {
+        const turns = answers.map(answer => ({ provider: answer.provider === 'codex' ? 'claude' : 'codex', parentId: answer.id, review: answer.content, reviewRound: round }));
+        const missingPeer = turns.find(turn => !healthResult.providers.some(item => item.id === turn.provider && item.installed && item.authenticated && item.authMode === 'subscription'));
+        if (missingPeer) { notice(roomId, `${missingPeer.provider} CLI가 준비되지 않아 남은 상호 검토를 생략했습니다.`); break; }
+        run.currentRound = round;
+        emitRunning(roomId, run);
+        answers = await stage(turns);
       }
     })().catch(error => { if (!closed) notice(roomId, `응답 처리 중 문제가 발생했습니다: ${String(error.message).slice(0, 300)}`); }).finally(() => {
       runs.delete(roomId);
