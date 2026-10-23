@@ -12,7 +12,7 @@ export function createDirectorMcpFilmActions({ db, schema, parsed, current, proj
   const insert = db.prepare('INSERT INTO director_external_action_decisions(id,project_id,payload) VALUES(?,?,?)');
   const requestRevision = id => db.prepare('SELECT applied_revision FROM director_authoring_requests WHERE request_id=?').get(id)?.applied_revision;
   const persist = decisions => { for (const item of decisions) insert.run(item.id, item.projectId, JSON.stringify(item)); };
-  async function validateReview(value, renderOperationId, reviewIds, { feedbackId, latestRequired = true } = {}) {
+  async function validateReview(value, renderOperationId, reviewIds, { feedbackId, latestRequired = true, pendingReview, pendingReviewRevision } = {}) {
     const edit = directorFilmEdit(value), op = read('operations', renderOperationId, value.id);
     if (edit.currentRenderOperationId !== op.id || op.status !== 'succeeded' || op.result?.saveStatus !== 'saved' || !op.result.assetId
       || op.snapshot.renderPlanFingerprint !== directorFilmRenderFingerprint(value)) throw fail('Resolve this task against the current exact saved Film render.');
@@ -20,18 +20,47 @@ export function createDirectorMcpFilmActions({ db, schema, parsed, current, proj
     const target = { kind: 'render', operationId: op.id }, resolved = await resolveTarget(value, target), fingerprint = directorFilmBasis(value, resolved);
     const latestRow = db.prepare("SELECT payload FROM director_external_reviews WHERE project_id=? AND json_extract(payload,'$.basisFingerprint')=? AND json_extract(payload,'$.target')=? ORDER BY rowid DESC LIMIT 1")
       .get(value.id, fingerprint, JSON.stringify(target));
-    const latest = latestRow && JSON.parse(latestRow.payload), profile = directorFilmReviewProfile({ project: value, ...resolved });
+    const latest = pendingReview || latestRow && JSON.parse(latestRow.payload), profile = directorFilmReviewProfile({ project: value, ...resolved });
+    if (pendingReview && (pendingReview.target?.kind !== 'render' || pendingReview.target.operationId !== op.id
+      || pendingReview.basisFingerprint !== fingerprint || pendingReviewRevision !== value.revision + 1))
+      throw fail('The submitted judgment must identify this exact current whole result.', 'director_film_feedback_review_stale');
     if (!directorFilmReviewPrepared(latest, fingerprint) || latest.items.length !== profile.items.length || profile.items.some(item => !latest.items.some(row => row.id === item.id))
       || latestRequired && !reviewIds.includes(latest.id)) throw fail('Prepare the current whole-Film automatic obligations and disclose permitted creative uncertainties before declaring this task resolved.');
     for (const reviewId of reviewIds) {
-      const review = read('reviews', reviewId, value.id), reviewTarget = await resolveTarget(value, review.target);
+      const review = pendingReview?.id === reviewId ? pendingReview : read('reviews', reviewId, value.id), reviewTarget = await resolveTarget(value, review.target);
       if (!directorFilmReviewPrepared(review, directorFilmBasis(value, reviewTarget))) throw fail('Resolution references must remain valid under the current source and criteria.');
     }
     if (feedbackId) {
-      const feedback = read('feedback', feedbackId, value.id), after = requestRevision(feedback.requestId), reviewed = requestRevision(latest.requestId);
+      const feedback = read('feedback', feedbackId, value.id), after = requestRevision(feedback.requestId),
+        reviewed = pendingReview ? pendingReviewRevision : requestRevision(latest.requestId);
       if (!Number.isSafeInteger(after) || !Number.isSafeInteger(reviewed) || reviewed <= after)
         throw fail('The whole-Film judgment must be saved after this exact feedback was received. Preserve the original feedback and record its current review.');
     }
+  }
+  /** Prepare links only for a real already-validated pending whole judgment.
+   * The caller commits the immutable review and these decisions in one existing
+   * owner transaction. A blocked settlement never invents or changes a judgment. */
+  async function prepareFeedbackResolutions(value, items, { review, reviewRevision, actor }) {
+    if (review.target.kind !== 'render') throw fail('Feedback resolution needs the submitted current whole-Film judgment.', 'director_film_feedback_whole_review_required');
+    const edit = directorFilmEdit(value), decisions = [], reusedFeedbackIds = [];
+    await validateReview(value, review.target.operationId, [review.id], { pendingReview: review, pendingReviewRevision: reviewRevision });
+    for (const item of items) {
+      const existing = edit.nextActions.find(row => row.id === item.feedbackId && row.feedbackId === item.feedbackId && !directorFilmAutomaticAction(row));
+      if (!existing) throw fail('Choose a retained feedback action from the current work; never infer an action ID.', 'director_film_feedback_not_pending');
+      await validateReview(value, review.target.operationId, [review.id], { feedbackId: item.feedbackId,
+        pendingReview: review, pendingReviewRevision: reviewRevision });
+      if (existing.state === 'withdrawn') throw fail('An explicitly withdrawn request is not a completed repair.', 'director_film_feedback_not_pending');
+      if (isResolvedAction(value, existing)) { reusedFeedbackIds.push(item.feedbackId); continue; }
+      const decision = { id: randomUUID(), requestId: review.requestId, projectId: value.id, actionId: existing.id, feedbackId: item.feedbackId,
+        fromState: existing.state, state: 'done', reason: item.reason, renderOperationId: review.target.operationId, reviewIds: [review.id],
+        actor: sanitizeMcpActor(actor) || null, kind: 'client-declared-review-resolution', humanAttestationVerifiedByServer: false,
+        createdAt: new Date().toISOString() };
+      decisions.push(decision); Object.assign(existing, { state: 'done', resolutionId: decision.id });
+    }
+    return { decisions, nextActions: edit.nextActions, receipt: { status: 'applied',
+      scope: 'original-explicit-feedback-links-not-current-validity-or-artwork-acceptance', renderOperationId: review.target.operationId, reviewId: review.id,
+      feedbackIds: items.map(item => item.feedbackId), reusedFeedbackIds,
+      decisions: decisions.map(item => ({ id: item.id, feedbackId: item.feedbackId, actionId: item.actionId, renderOperationId: item.renderOperationId, reviewIds: item.reviewIds })) } };
   }
   async function save(id, body, actor) {
     const { input, original, reused } = parsed(schema, id, body, 'next-actions'); if (reused) return reused;
@@ -97,5 +126,5 @@ export function createDirectorMcpFilmActions({ db, schema, parsed, current, proj
     });
     return { decisions, nextActions };
   }
-  return { save, assertResolved, isResolvedAction, resolutionsCurrent, completeAutomatic, persist };
+  return { save, assertResolved, isResolvedAction, resolutionsCurrent, completeAutomatic, persist, prepareFeedbackResolutions };
 }

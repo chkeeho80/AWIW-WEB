@@ -9,6 +9,60 @@ const briefText = (name, value, maximum) => ({ [name]: brief(value, maximum),
   [name + 'Truncated']: typeof value === 'string' && value.length > maximum,
   [name + 'Length']: typeof value === 'string' ? value.length : 0 });
 
+/** A turn handoff from the current owner projection, not a host scheduler. */
+export function directorFilmWorkflowContinuation(workflow) {
+  const resume = tool('film_get', { projectId: workflow.projectId });
+  const snapshotCurrent = workflow.currentSnapshot !== false;
+  const waiting = (workflow.inProgress?.total || 0) > 0;
+  const reviewsMissing = workflow.reviews?.missing?.total || 0;
+  const unresolved = workflow.unresolvedActions?.total || 0;
+  const blockers = workflow.blockers?.total || 0;
+  const next = workflow.next?.items || [];
+  const reviewAssessmentComplete = workflow.reviews?.assessmentAvailable === true
+    && workflow.reviews?.missing?.total === 0 && Boolean(workflow.reviews?.exactWholeReviewId);
+  const ready = snapshotCurrent && workflow.approvalAvailable === true && !waiting && !reviewsMissing && !unresolved && !blockers
+    && reviewAssessmentComplete;
+  const completed = snapshotCurrent && workflow.completed === true;
+  const aiWorkRemaining = !completed && !ready;
+  const phase = !snapshotCurrent ? 'blocked' : completed ? 'completed' : waiting ? 'waiting-original-operation'
+    : ready ? 'awaiting-user-decision' : workflow.preparation?.ready === false ? 'preparing-current-plan'
+      : !workflow.currentRender?.current ? 'awaiting-current-render'
+        : reviewsMissing || unresolved ? 'ai-work-remains' : !workflow.currentDelivery?.current ? 'presentation-pending' : 'blocked';
+  const stopReason = !snapshotCurrent ? 'work-changed-during-inspection' : completed ? 'current-exact-result-completed'
+    : waiting ? 'wait-for-original-operation' : ready ? 'separate-explicit-user-decision-required'
+      : phase === 'blocked' ? 'inspect-retained-blockers-without-approval-override' : null;
+  const required = next.filter(item => item.kind !== 'ask-exact-result-user-decision');
+  const nextTools = !snapshotCurrent ? { items: [{ execution: 'read', ...resume }], total: 1, returned: 1, truncated: false, complete: true, fullRead: resume }
+    : { items: copy(required), total: Math.max(required.length, (workflow.next?.total || 0) - Number(next.some(item => item.kind === 'ask-exact-result-user-decision'))),
+      returned: required.length, truncated: workflow.next?.truncated === true, complete: workflow.next?.complete === true, fullRead: copy(workflow.next?.fullRead || resume) };
+  return {
+    schemaVersion: 1, phase, aiWorkRemaining, stopReason,
+    presentationState: completed ? 'accepted-current-result' : ready ? 'user-decision-ready'
+      : workflow.currentRender?.saved ? 'review-in-progress' : 'not-ready',
+    basis: { projectId: workflow.projectId, projectRevision: workflow.projectRevision, editVersion: workflow.editVersion,
+      renderPlanFingerprint: workflow.renderPlanFingerprint, renderOperationId: workflow.currentRender?.operationId || null,
+      deliveryId: workflow.currentDelivery?.deliveryId || null, sourceRevision: workflow.currentRender?.sourceRevision || null },
+    remainingWork: { missingReviewTargets: reviewsMissing, unresolvedActions: unresolved,
+      unresolvedFeedback: workflow.unresolvedFeedback?.total || 0, blockerCount: blockers,
+      instruction: 'Finish known current AI-owned obligations, not merely rendering or preview display. Inspect actual failures instead of weakening them or asking the user to override technical gates.' },
+    nextTools, resume,
+    guidanceRead: { filmReview: tool('guidance_get', { topic: 'film-review' }), userReview: tool('guidance_get', { topic: 'user-review' }) },
+    normalFlow: ['record-specific-feedback-before-edit', 'edit-and-render-current-plan', 'measure-and-judge-current-evidence',
+      'settle-exact-feedback-with-actual-current-judgment', 'present-user-decision-ready-version', 'stop-for-explicit-user-decision',
+      'protected-final-acceptance-only-after-explicit-completion', 'read-current-completed-state'],
+    finalAcceptanceSeparate: true, mayAskFinalDecision: ready && !completed,
+    userDisclosure: { total: workflow.userJudgments?.total || 0, returned: workflow.userJudgments?.returned || 0,
+      truncated: workflow.userJudgments?.truncated === true, fullRead: copy(workflow.userJudgments?.fullRead || resume),
+      instruction: 'Before asking the user, read and explain every exact-current user judgment, following fullRead when truncated. Ready owner checks are not proof that this client already received or disclosed every item.' },
+    automaticActionsMayBeManuallyResolved: false, unregisteredChatRequestsVerifiedByServer: false,
+    hostControl: { automaticTurnContinuationGuaranteed: false, backgroundJudgmentGuaranteed: false,
+      instruction: 'Continue authorized ordinary AI work within the current host turn and explicit STOP instructions. If a real host limit prevents it, preserve this exact resume reference and disclose the observed limitation. This response cannot force another model turn or authenticate user chat.' },
+    instruction: completed ? 'Report only this current exact result complete. No new work is authorized by its acceptance.'
+      : ready ? 'Show this exact version and every user judgment, then stop for the separate explicit completion or revision request. Do not call final approval on the AI own initiative.'
+        : 'A playable review copy is not the end of the requested AI work. Follow the exact current remaining work and feedback IDs before asking for final acceptance; do not ask for routine continue messages merely because a preview exists.',
+  };
+}
+
 /**
  * A projection of the existing owners' current assessment, never a second gate.
  * reviewTargets come from acceptance.inspect's exact source/basis checks; actions
@@ -54,7 +108,10 @@ export function directorFilmWorkflowContext({ project, film, operations = [], re
       itemReadInstruction: 'Read the exact review record pages when present; for an unreviewed target use evidence_prepare to obtain the complete current profile. These bounded ID lists are not the complete profile.',
       ...(item.reviewId ? { recordRead: record('review', item.reviewId) } : {}),
       ...(!valid ? { reviewTemplate: { ...expected, target: copy(item.target), basisFingerprint: item.basisFingerprint,
-        profileVersion: item.profileVersion }, stillRequired: ['requestId', 'actual evidence and consumption', 'every current profile item', 'appliedGuidance'] } : {}) };
+        profileVersion: item.profileVersion }, guidanceRead: tool('guidance_get', { topic: 'film-review' }),
+      evidencePreparation: { ...tool('evidence_prepare', { ...expected, target: copy(item.target), kind: 'temporal' }),
+        stillRequired: ['requestId'], instruction: 'First inspect exact current workflow.evidence and same-actor issued parts; prepare only missing suitable material. Actual required evidence and every current profile item remain necessary.' },
+      stillRequired: ['requestId', 'actual evidence and consumption', 'every current profile item', 'appliedGuidance'] } : {}) };
   }) : [];
   const validReviews = targets.filter(item => item.prepared), missingReviews = targets.filter(item => !item.prepared);
   const whole = validReviews.find(item => item.target.kind === 'render' && item.target.operationId === renderId);
@@ -107,7 +164,12 @@ export function directorFilmWorkflowContext({ project, film, operations = [], re
         argumentTemplate: expected, stillRequired: ['requestId', 'output options', 'applicable repair decisions'], instruction: 'Use current prepared plan and strict render admission checks.' });
     else {
       for (const item of missingReviews) next.push({ kind: 'review-current-target', execution: 'separate-explicit-action', toolName: 'awiw_app_director_review_save',
-        argumentTemplate: item.reviewTemplate, stillRequired: item.stillRequired });
+        argumentTemplate: item.reviewTemplate, guidanceRead: item.guidanceRead, evidencePreparation: item.evidencePreparation, stillRequired: item.stillRequired,
+        ...(item.target.kind === 'render' ? { feedbackSettlement: { field: 'feedbackResolutions',
+          renderOperationId: item.target.operationId,
+          feedbackIds: pendingFeedback.slice(0, limit).map(row => row.feedbackId), feedbackIdTotal: pendingFeedback.length,
+          feedbackIdsTruncated: pendingFeedback.length > limit, fullFeedbackRead: { sources: [fullState, history('feedback')] },
+          instruction: 'After judging this actual current whole result, explicitly name only implemented returned feedbackId values with their actual resolution reason. Never infer pass, settle unrelated feedback or use review-current-edit as a manual action.' } } : {}) });
       if (whole && actionRows.length) next.push({ kind: 'resolve-current-feedback', execution: 'separate-explicit-action', toolName: 'awiw_app_director_next_actions_save',
         argumentTemplate: expected, currentWholeReview: { renderOperationId: renderId, reviewIds: wholeRefs }, actionIds: actionRows.slice(0, limit).map(item => item.actionId),
         actionIdTotal: actionRows.length, actionIdsTruncated: actionRows.length > limit, fullActionRead: fullState,
@@ -123,7 +185,7 @@ export function directorFilmWorkflowContext({ project, film, operations = [], re
               disclosureDigest: summary.disclosureDigest }, stillRequired: ['stable approvalRequestId', 'requestId', 'explicit completion request after presentation'] } });
     }
   }
-  return { schemaVersion: 1, scope: 'read-only-current-owner-projection-not-an-execution-or-approval', projectId, projectRevision,
+  const result = { schemaVersion: 1, scope: 'read-only-current-owner-projection-not-an-execution-or-approval', projectId, projectRevision,
     editVersion: edit.editVersion, renderPlanFingerprint: fingerprint,
     currentRender: render ? { ...operationRef(render), saved: render.result?.saveStatus === 'saved', assetId: render.result?.assetId || null,
       sourceRevision: render.result?.sourceRevision || null, current: renderCurrent } : null,
@@ -139,9 +201,14 @@ export function directorFilmWorkflowContext({ project, film, operations = [], re
         procedure: 'Current placements plus this exact render timeMap define required placement/boundary/whole targets. Read each latest exact basis review; old history is not current evidence.' } },
     unresolvedActions: page(actionRows, fullState), unresolvedFeedback: page(pendingFeedback, { sources: [fullState, history('feedback')],
       exactRecords: pendingFeedback.slice(0, limit).map(item => item.recordRead), exactRecordTotal: pendingFeedback.length, exactRecordsTruncated: pendingFeedback.length > limit }),
+    automaticActions: page(edit.nextActions.filter(directorFilmAutomaticAction).map(item => ({ actionId: item.id, state: item.state,
+      manualUpdateAllowed: false, owner: 'exact-result-review-and-separate-acceptance-gate',
+      instruction: 'This derived review gate is not a user feedback action. Never submit its ID to next_actions_save; use only actual returned feedback/action IDs.' })), fullState),
     blockers: page(blockers, findingsRead, blockers.length + Math.max(0, problemCount - problems.length)),
     userJudgments: page(user.map(item => ({ id: item.id, ...briefText('label', item.label, 240), result: item.result, target: copy(item.target), judgmentId: item.judgmentId || null,
       ...briefText('observed', item.observed, 1000), ...briefText('message', item.message, 800), acceptanceScope: item.acceptanceScope,
       nativeAudioVerified: false })), findingsRead, userCount), next: page(next, { sources: [fullState, ...(renderRead ? [renderRead] : [])] }),
     safety: 'Suggestions never execute checks, edits, feedback resolution, render retries or final approval. Required technical failures remain blocking; issued evidence is not proven perception.' };
+  result.continuation = directorFilmWorkflowContinuation(result);
+  return result;
 }

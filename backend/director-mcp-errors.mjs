@@ -14,6 +14,30 @@ group(['director_film_inspection_unavailable'],
   'The current Film assessment could not be inspected.', 'inspect-current-film',
   'Read the exact original Film operation and current sources. Retain the missing assessment as unknown; do not call it a media defect, skip required checks or submit another render to recover an unknown operation.');
 
+group(['director_film_feedback_duplicate'],
+  'This exact pending revision request is already retained for the current presented version.', 'reuse-existing-feedback',
+  'Read the returned existingFeedbackId with film_record_get(kind:feedback) and reuse it in edit_save.revisionFeedback.existingFeedbackId. No feedback, task, revision or request journal entry was created for this rejected request. Keep the original accepted request identity after response loss; do not retry the duplicate under fresh identities.');
+
+group(['director_film_feedback_version_stale'],
+  'This revision intent does not match the exact currently presented Film version.', 'read-current-feedback-version',
+  'Read film_get for the current delivery/render/source and the retained feedback record for its original target. Reuse an existing pending ID only when it belongs to that exact presented version. Preserve older feedback and results; do not silently retarget the request, invent a replacement source or rerender to bypass this refusal.');
+
+group(['director_film_feedback_review_stale'],
+  'The submitted judgment cannot resolve feedback against this current whole-result basis.', 'read-current-feedback-review',
+  'Read film_get.workflow for the current render, exact basis/source revision and prepared whole-review reference. Submit the actual required evidence and judgment for that current target, then link only the explicit feedback IDs. Preserve the original observation and blocked resolution receipt; a stale or pre-feedback review cannot establish repair or artwork acceptance.');
+
+group(['director_film_feedback_whole_review_required'],
+  'Explicit feedback resolution requires the actual current whole-Film judgment.', 'read-current-feedback-review',
+  'Read the current whole-render target and required profile from film_get.workflow. Placement or boundary observations remain valid observations of their own scope, but cannot replace the whole-result review required for feedback resolution. Submit an actual current whole judgment and explicit IDs; do not manufacture a pass or mark the automatic review task done.');
+
+group(['director_film_feedback_not_pending'],
+  'This feedback reference is not an eligible retained task for the requested operation.', 'read-pending-feedback',
+  'Read film_get.workflow.unresolvedFeedback and the exact returned feedback records. Reuse only a matching retained task and its original version; do not guess IDs, resolve automatic checks, reopen an explicitly withdrawn request or copy another version into the current result. No user artwork approval is implied.');
+
+group(['director_film_feedback_resolution_blocked'],
+  'The optional explicit feedback-resolution bundle is not confirmed.', 'recover-feedback-resolution',
+  'Recover the original request, judgment and its feedbackResolution receipt, then read the current Film and pending tasks. Keep failed or uncertain observations unchanged and inspect the actual missing evidence, source or task references. Do not infer a completed repair, repeat uncertain work with new IDs, manufacture a judgment or submit final artwork acceptance to bypass the blocked resolution.');
+
 group(['director_film_approval_stale'],
   'This artwork approval targets an older result or source revision.', 'read-current-review-copy',
   'Read film_get and show the current exact delivery/render/source version. Keep previous approval history, but request a new whole-result decision for the new output. Do not substitute a new identity silently.');
@@ -215,6 +239,15 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     }
     for (const key of ['currentRevision', 'expectedRevision', 'currentPolicyVersion']) {
       const item = own(value, key); if (Number.isSafeInteger(item) && item >= 0) result[key] = item;
+    }
+    if (code === 'director_film_feedback_duplicate') {
+      const feedbackId = own(value, 'existingFeedbackId'), sourceRevision = own(value, 'sourceRevision');
+      if (uuid(feedbackId)) result.existingFeedbackId = feedbackId;
+      if (typeof sourceRevision === 'string' && /^[a-f0-9]{64}$/.test(sourceRevision)) result.sourceRevision = sourceRevision;
+      if (own(value, 'requestCommitted') === false) result.requestCommitted = false;
+      if (identity(result.projectId) && uuid(feedbackId)) result.reuseReference = {
+        toolName: 'awiw_app_director_film_record_get', arguments: { projectId: result.projectId, kind: 'feedback', recordId: feedbackId },
+      };
     }
     if (code === 'director_film_approval_blocked') {
       const rows = own(value, 'approvalBlockers');

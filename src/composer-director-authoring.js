@@ -59,9 +59,34 @@ export function createExternalDirectorReview({tr, escape, request, reload, onBus
   const setMarkup = (element, markup) => { if (element.dataset.markup !== markup) { element.innerHTML = markup; element.dataset.markup = markup; } };
   const resultLabel = value => ['pass','fail','uncertain','not-evaluated','pending'].includes(value) ? tr('externalReviewResult_' + value) : value;
   const knownLabels = {'visual-integrity':'Picture integrity / 화면 이상','intended-action':'Intended action / 장면 동작','identity-and-cast':'Character continuity / 인물 일관성','edit-continuity':'Cut continuity / 장면 연결','story-and-edit':'Story and editing / 이야기와 편집',ending:'Ending / 끝맺음','request-interpretation':'Request coverage / 요청 반영','audio-intent':'Sound and intent / 소리와 의도','dialogue-and-acting':'Dialogue and performance / 대사와 연기','audiovisual-synchrony':'Picture/sound synchronization / 화면과 소리 동기','audio-continuity':'Sound continuity / 소리 연결','audio-overall':'Music, sound and ending / 음악·소리·끝맺음','required-audio-stream':'Required audio track present / 필요한 오디오 트랙 존재'};
-  const rowLabel = row => { const key = typeof row.id === 'string' ? row.id.split(':').at(-1) : ''; return knownLabels[key] === row.label ? tr('externalReviewItem_' + key) : row.label || row.id || ''; };
+  const rowLabel = row => { const key = typeof row.id === 'string' ? row.id.split(':').at(-1) : ''; return typeof row.id === 'string' && row.id.includes(':requirement:')
+    ? tr('externalReviewRegisteredCondition',{text:row.label || row.id})
+    : knownLabels[key] === row.label ? tr('externalReviewItem_' + key) : row.label || row.id || ''; };
   const rows = values => (Array.isArray(values) ? values : []).slice(0,160).map(row => `<li><strong>${escape(rowLabel(row))}</strong>${row.result ? ` · ${escape(resultLabel(row.result))}` : ''}${row.message ? `<p>${escape(row.message)}</p>` : ''}${row.observed && row.observed !== row.message ? `<p>${escape(row.observed)}</p>` : ''}</li>`).join('');
   const currentSummary = film => film?.reviewSummary || film?.delivery?.reviewSummary || {};
+  function appliedDescription(film) {
+    const value = currentSummary(film).resultDescription, delivery = film?.delivery;
+    if (staleLink || !value?.metadataOnly || value.result?.renderOperationId !== delivery?.renderOperationId
+      || value.result?.sourceRevision !== delivery?.sourceRevision || value.result?.assetId !== delivery?.assetId) return '';
+    const number = value => Number.isFinite(value) ? String(value) : '?';
+    const cues = value.applied?.cues, changes = value.changesFromPrevious?.cues?.items || [];
+    const cueRows = (cues?.items || []).map(cue => {
+      const changed = changes.find(row => row.cueId === cue.cueId && row.kind === 'gain-change');
+      return `<li><strong>${escape(tr('externalReviewAppliedCue',{role:tr('externalReviewCueRole_' + cue.role),gain:number(cue.gainDb)}))}</strong><p>${escape(tr('externalReviewAppliedRange',{start:number(cue.sourceIn),end:number(cue.sourceOut),at:number(cue.timelineStart),fadeIn:number(cue.fadeIn),fadeOut:number(cue.fadeOut)}))}</p>`
+        + (changed ? `<p>${escape(tr('externalReviewGainDelta',{before:number(changed.before?.gainDb),after:number(changed.after?.gainDb),delta:number(changed.gainDeltaDb)}))}</p>` : '') + '</li>';
+    }).join('');
+    const original = value.applied?.originalAudio;
+    const requirements = value.registeredRequirements;
+    const originalText = value.originalRequest?.text || '';
+    const requirementRows = (requirements?.items || []).map(item => `<li>${escape(item.text)}</li>`).join('');
+    const incomplete = [cues,requirements,value.feedback].some(page => page?.truncated);
+    return `<section data-cd-review-applied><strong>${escape(tr('externalReviewAppliedTitle'))}</strong><p>${escape(tr('externalReviewAppliedHelp'))}</p>`
+      + (cueRows ? `<ul>${cueRows}</ul>` : '')
+      + (original ? `<p>${escape(tr(original.muted ? 'externalReviewOriginalMuted' : 'externalReviewOriginalGain',{gain:number(original.gainDb)}))}</p>` : '')
+      + `<details><summary>${escape(tr('externalReviewOriginalConditions'))}</summary>${originalText ? `<p>${escape(originalText)}</p>` : ''}${requirementRows ? `<ul>${requirementRows}</ul>` : ''}</details>`
+      + (value.feedback?.items?.length ? `<details><summary>${escape(tr('externalReviewFeedbackHistory'))}</summary><ul>${value.feedback.items.map(item => `<li>${escape(item.text)}</li>`).join('')}</ul></details>` : '')
+      + (incomplete ? `<p>${escape(tr('externalReviewDescriptionPartial'))}</p>` : '') + '</section>';
+  }
   function disclosure(film) {
     const summary = currentSummary(film), values = Array.isArray(summary.user) ? summary.user : [];
     const count = Number.isSafeInteger(summary.userCount) && summary.userCount >= 0 ? summary.userCount : values.length;
@@ -79,7 +104,7 @@ export function createExternalDirectorReview({tr, escape, request, reload, onBus
     root.querySelector('[data-cd-review-title]').textContent = tr('externalReviewTitle', {version:delivery.versionLabel || delivery.id});
     root.querySelector('[data-cd-review-stage]').textContent = tr('externalReviewStage_' + reviewStage);
     const section = (title, values) => values?.length ? `<section><strong>${escape(tr(title))}</strong><ul>${rows(values)}</ul></section>` : '';
-    setMarkup(root.querySelector('[data-cd-review-summary]'), section('externalAutomaticReview',summary.automatic) + section('externalUserReview',summary.user)
+    setMarkup(root.querySelector('[data-cd-review-summary]'), appliedDescription(film) + section('externalAutomaticReview',summary.automatic) + section('externalUserReview',summary.user)
       + (disclosed.required ? `<p class="cd-muted" data-cd-review-disclosure>${escape(tr('externalReviewDisclosureHelp',{version:delivery.versionLabel || delivery.id}))}</p>` : '')
       + section('externalReviewProblems',summary.problems));
     const playerHost = root.querySelector('[data-cd-review-player]'), url = externalDirectorPreviewUrl(delivery);

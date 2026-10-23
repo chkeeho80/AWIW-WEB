@@ -1,4 +1,5 @@
 import { directorPlanSemanticReviewCurrent } from './director-plan-semantic-review.mjs';
+import { directorFilmPublicResultDescription } from './director-mcp-film-description.mjs';
 
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -17,6 +18,7 @@ const rows = project => value => Array.isArray(value) ? value.map(project) : clo
 const error = value => select(value, ['message', 'code', 'status', 'statusCode', 'name']);
 const issue = value => select(value, ['check', 'category', 'status', 'severity', 'code', 'message', 'reason', 'evidence', 'expected', 'observed', 'shotId', 'shotIds', 'suggestion']);
 const filmReviewSummary = value => select(value, ['automaticCount', 'userCount', 'problemCount', 'disclosureDigest', 'scope', 'playbackVerified'], {
+  resultDescription: directorFilmPublicResultDescription,
   automatic: rows(row => select(row, ['id', 'label', 'result'])),
   user: rows(row => select(row, ['id', 'label', 'result', 'observed', 'message'])),
   problems: rows(row => select(row, ['id', 'label', 'message', 'result'])),

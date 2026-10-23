@@ -4,6 +4,7 @@ import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint
 import { DIRECTOR_FILM_REVIEW_PROFILE, directorFilmEdit, directorFilmRenderFingerprint, directorFilmReviewProfile, directorFilmReviewPrepared } from './director-mcp-film-policy.mjs';
 import { validateDirectorFilmAudio } from './director-mcp-film-audio.mjs';
 import { isMcpOperationExecution } from './mcp-operations.mjs';
+import { directorFilmResultDescription } from './director-mcp-film-description.mjs';
 
 const copy = value => structuredClone(value);
 const fail = (message, code = 'director_film_approval_blocked', extra = {}) => Object.assign(Error(message), { statusCode: 409, code, ...extra });
@@ -18,6 +19,13 @@ const label = item => item.requirementText || ({ 'visual-integrity': 'Picture in
 export function createDirectorFilmAcceptance({ db, project, current, read, save, parsed, mutation, media, resolveTarget, basis, repairs, actions, approvalSchema, deliverSchema }) {
   const reviewUrl = (id, deliveryId) => `#director/film?project=${encodeURIComponent(id)}&delivery=${encodeURIComponent(deliveryId)}`;
   const retained = id => db.prepare('SELECT payload FROM director_external_reviews WHERE project_id=? ORDER BY rowid DESC').all(id).map(row => JSON.parse(row.payload));
+  function resultDescription(value, operation) {
+    const rows = table => db.prepare(`SELECT payload FROM ${table} WHERE project_id=? ORDER BY rowid DESC`).all(value.id).map(row => JSON.parse(row.payload));
+    const operations = rows('director_external_film_operations'), index = operations.findIndex(item => item.id === operation.id);
+    const previousOperation = index < 0 ? null : operations.slice(index + 1).find(item => item.status === 'succeeded' && item.result?.saveStatus === 'saved');
+    return directorFilmResultDescription({ project: value, operation, previousOperation,
+      feedback: rows('director_external_feedback'), decisions: rows('director_external_action_decisions'), deliveries: rows('director_external_deliveries') });
+  }
   const targets = (value, op) => [...directorFilmEdit(value).placements.map(item => ({ kind: 'placement', placementId: item.id })),
     ...op.compiled.timeMap.slice(0, -1).map((item, index) => ({ kind: 'boundary', renderOperationId: op.id, leftPlacementId: item.placementId, rightPlacementId: op.compiled.timeMap[index + 1].placementId })),
     { kind: 'render', operationId: op.id }];
@@ -91,6 +99,9 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
       reviewSummary: { automatic: automatic.slice(0, 160), user: user.slice(0, 160), problems: problems.slice(0, 160),
         automaticCount: automatic.length, userCount: user.length, problemCount: problems.length,
         disclosureDigest, userTruncated: user.length > 160,
+        // Display metadata is separate from the hashed creative observations.
+        // Reading or improving a label must not revoke an unchanged approval.
+        resultDescription: resultDescription(value, op),
         scope: 'automatic-observations-and-separate-whole-result-user-decision', playbackVerified: false } };
   }
   function approvalFor(value, delivery) {
@@ -102,6 +113,7 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
   }
   const acceptedCount = id => db.prepare("SELECT count(DISTINCT json_extract(payload,'$.deliveryId')) AS count FROM director_external_film_approvals WHERE project_id=? AND json_extract(payload,'$.status')='accepted'").get(id).count;
   const projection = (value, delivery) => ({ ...copy(delivery), reviewUrl: reviewUrl(value.id, delivery.id),
+    reviewSummary: { ...copy(delivery.reviewSummary), resultDescription: resultDescription(value, read('operations', delivery.renderOperationId, value.id)) },
     previewUrl: `/api/gallery/images/${encodeURIComponent(delivery.assetId)}/file`,
     versionLabel: delivery.versionNumber ? `V${delivery.versionNumber}` : `Render ${delivery.renderOperationId.slice(0, 8)} · ${delivery.sourceRevision.slice(0, 12)}` });
   async function present(id, body, actor) {
@@ -172,5 +184,5 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
         : clientSubmission ? 'Artwork acceptance for this exact whole result was conveyed through the existing execution confirmation policy. The server did not independently verify the chat text, a human gesture or playback/listening.'
           : 'This exact whole result was accepted through a direct web request; playback/listening was not attested.' };
   }
-  return { inspect, present, approve, approvalFor, acceptedCount, projection, exactRender };
+  return { inspect, present, approve, approvalFor, acceptedCount, projection, exactRender, resultDescription };
 }
