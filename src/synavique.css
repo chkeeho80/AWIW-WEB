@@ -116,7 +116,7 @@
 .synavique-settings-fields { border: 0; margin: 0; padding: 17px 15px; min-width: 0; display: grid; gap: 17px; }
 .synavique-field { display: grid; gap: 7px; min-width: 0; font-size: 11px; }
 .synavique-field > span { font-weight: 550; }
-.synavique .synavique-field :is(input:not([type=radio]):not([type=checkbox]),textarea) { width: 100%; min-width: 0; border: 1px solid var(--line, #dce2dc); background: var(--surface, #fff); color: inherit; border-radius: 6px; padding: 8px 9px; line-height: 1.6; font-size: 11px; }
+.synavique .synavique-field :is(input:not([type=radio]):not([type=checkbox]),textarea,select) { width: 100%; min-width: 0; border: 1px solid var(--line, #dce2dc); background: var(--surface, #fff); color: inherit; border-radius: 6px; padding: 8px 9px; line-height: 1.6; font-size: 11px; }
 .synavique-field textarea { resize: vertical; min-height: 54px; max-height: 420px; }
 .synavique-path-row { display: flex; gap: 5px; min-width: 0; }
 .synavique-path-row input { flex: 1; width: 0 !important; }
@@ -139,6 +139,31 @@
 .synavique-save-status:empty { display: none; }
 .synavique-settings-buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 7px; }
 .synavique-settings-buttons .synavique-button { font-size: 10px; padding-inline: 8px; }
+.synavique-defaults-toggle { font-size: 11px; white-space: nowrap; color: var(--accent-ink, #326c59); background: var(--accent-soft, #edf5f0); }
+.synavique-ai-card { min-width: 0; display: grid; align-content: start; gap: 9px; padding: 12px; border: 1px solid var(--line, #dce2dc); background: var(--surface, #fff); border-radius: 8px; }
+.synavique-ai-card + .synavique-ai-card { margin-top: 11px; }
+.synavique-ai-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+.synavique-ai-card h3 { font-size: 12px; font-weight: 650; }
+.synavique-catalog-retry { padding: 3px 5px; min-height: 25px; font-size: 9px; color: var(--muted, #718278); background: transparent; }
+.synavique-catalog-source { color: var(--muted, #718278); font-size: 9px; line-height: 1.6; overflow-wrap: anywhere; }
+.synavique-selection-error { font-size: 10px; line-height: 1.7; color: var(--danger, #a34839); }
+.synavique-room-models > .synavique-ai-card { margin-top: 12px; }
+.synavique .synavique-defaults-dialog { width: min(680px, calc(100vw - 30px)); max-height: min(800px, calc(100dvh - 40px)); padding: 0; margin: auto; border: 1px solid var(--line, #dce2dc); border-radius: 12px; background: var(--surface, #fff); color: inherit; box-shadow: 0 20px 90px var(--shadow, #18352d40); overflow: hidden; }
+.synavique .synavique-defaults-dialog[open] { display: flex; flex-direction: column; }
+.synavique .synavique-defaults-dialog::backdrop { background: var(--overlay-scrim, #132b255e); }
+.synavique-defaults-heading { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--line, #dce2dc); flex-shrink: 0; }
+.synavique-defaults-heading h2 { font-size: 17px; font-weight: 600; }
+.synavique-defaults-form { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.synavique-defaults-intro { display: flex; align-items: flex-start; gap: 16px; padding: 18px 20px 0; }
+.synavique-defaults-intro > p { color: var(--muted, #718278); line-height: 1.8; font-size: 12px; flex: 1; }
+.synavique-defaults-intro > button { font-size: 10px; flex-shrink: 0; }
+.synavique-defaults-fields { min-width: 0; border: 0; margin: 0; padding: 18px 20px 20px; }
+.synavique-defaults-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.synavique-defaults-cards .synavique-ai-card { margin-top: 0; background: var(--surface-2, #f7f9f7); }
+.synavique-defaults-fields > details { margin-top: 20px; }
+.synavique-defaults-fields details > .synavique-field { margin-top: 12px; }
+.synavique-defaults-footer { position: sticky; bottom: 0; border-top: 1px solid var(--line, #dce2dc); padding: 13px 20px; background: var(--surface, #fff); }
+@media (max-width: 1150px) { .synavique-header { flex-wrap: wrap; }.synavique-connection { margin-left: auto; }.synavique-health-refresh { white-space: nowrap; } }
 @media (max-width: 1250px) {
   .synavique-settings-open .synavique-layout { grid-template-columns: 180px minmax(260px, 1fr) 275px; }
   .synavique-settings-open .synavique-mode-badge { display: none; }
@@ -185,5 +210,11 @@
   .synavique-review { font-size: 9px; }
   .synavique-error { flex-wrap: wrap; }
   .synavique-error > span { flex-basis: 100%; }
+  .synavique-defaults-toggle { font-size: 9px; padding: 5px 7px; white-space: normal; }
+  .synavique-defaults-intro { display: grid; gap: 9px; }
+  .synavique-defaults-intro > button { justify-self: start; }
+  .synavique-defaults-cards { grid-template-columns: minmax(0, 1fr); }
+  .synavique-defaults-fields { padding-inline: 14px; }
+  .synavique-defaults-heading { padding-inline: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .synavique * { scroll-behavior: auto !important; } }

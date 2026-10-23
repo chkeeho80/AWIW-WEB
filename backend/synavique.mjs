@@ -2,8 +2,9 @@ import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { createSynaviqueStore, settingsFingerprint, synaviqueError } from './synavique-store.mjs';
+import { createSynaviqueStore, normalizeSettings, settingsFingerprint, synaviqueError } from './synavique-store.mjs';
 import { inspectProvider, runProvider } from './synavique-providers.mjs';
+import { inspectModelCatalog } from './synavique-models.mjs';
 
 const PROVIDERS = ['codex', 'claude'];
 const textLimit = 24000;
@@ -42,10 +43,13 @@ export function buildSynaviquePrompt({ room, messages, provider, session, review
 export async function createSynaviqueService({ dataDir, directory, appRoot = process.cwd(), providers = {} } = {}) {
   const store = await createSynaviqueStore({ directory: directory || resolve(dataDir || resolve(appRoot, '.awiw-data'), 'synavique'), appRoot });
   store.recoverInterrupted();
-  const adapter = { inspectProvider: providers.inspectProvider || inspectProvider, runProvider: providers.runProvider || runProvider };
+  const adapter = { inspectProvider: providers.inspectProvider || inspectProvider, runProvider: providers.runProvider || runProvider,
+    inspectModelCatalog: providers.inspectModelCatalog || inspectModelCatalog };
   const emitter = new EventEmitter();
   emitter.setMaxListeners(100);
   const runs = new Map(), clients = new Set();
+  const catalogCache = new Map(), catalogPending = new Map(), pendingUpdates = new Map();
+  const catalogController = new AbortController();
   let closed = false, healthCache = null, healthAt = 0, healthKey = '', healthPending = null, healthPendingKey = '';
   const emit = (roomId, type, data = {}) => emitter.emit(roomId, { type, data });
   const publicRun = run => run ? { id: run.id, runId: run.id, providers: [...run.providers] } : false;
@@ -66,6 +70,45 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     healthPending = inspect; healthPendingKey = key;
     try { const result = await inspect; healthCache = result; healthAt = Date.now(); healthKey = key; return result; }
     finally { if (healthPending === inspect) healthPending = null; }
+  }
+
+  async function catalog(settings, force = false) {
+    if (closed) throw synaviqueError('웹앱이 종료 중입니다.', 503, 'CLOSED');
+    const cwd = settings.projectPath || appRoot;
+    const key = JSON.stringify({ commands: settings.commands, cwd });
+    const cached = catalogCache.get(key);
+    if (!force && cached && Date.now() - cached.at < 5 * 60 * 1000) return cached.value;
+    if (catalogPending.has(key)) return catalogPending.get(key);
+    const task = Promise.resolve().then(() => adapter.inspectModelCatalog({ commands: settings.commands, cwd, signal: catalogController.signal })).then(value => {
+      if (!closed) {
+        const failed = value.providers?.some(item => item.status !== 'ready');
+        catalogCache.set(key, { at: Date.now() - (failed ? 4 * 60 * 1000 + 45000 : 0), value });
+        while (catalogCache.size > 16) catalogCache.delete(catalogCache.keys().next().value);
+      }
+      return value;
+    }).finally(() => catalogPending.delete(key));
+    catalogPending.set(key, task);
+    return task;
+  }
+  async function validateSelection(previous, next) {
+    const changed = PROVIDERS.filter(id => previous.models[id] !== next.models[id] || previous.reasoning[id] !== next.reasoning[id]);
+    const explicit = changed.filter(id => next.models[id] || next.reasoning[id]);
+    if (!explicit.length) return;
+    const inventory = await catalog(next);
+    for (const id of explicit) {
+      const provider = inventory.providers?.find(item => item.id === id);
+      if (provider?.status !== 'ready') throw synaviqueError(`${id} 모델 목록을 확인하지 못했습니다. 목록을 새로고침한 뒤 저장해 주세요.`, 409, 'MODEL_CATALOG_UNAVAILABLE');
+      const modelId = next.models[id] || provider.defaultModel;
+      const model = provider.models.find(item => item.id === modelId || !next.models[id] && item.resolvedModel === modelId);
+      if (!model) throw synaviqueError(`${id} CLI가 제공하는 목록에서 모델을 선택해 주세요.`, 400, 'MODEL_UNAVAILABLE');
+      if (next.reasoning[id] && !model.reasoningEfforts.some(item => item.id === next.reasoning[id])) throw synaviqueError(`${model.name || model.id}에서 지원하는 추론 단계를 선택해 주세요.`, 400, 'REASONING_UNSUPPORTED');
+    }
+  }
+  async function updateConfiguration(key, operation) {
+    if (pendingUpdates.has(key)) throw synaviqueError('설정을 저장 중입니다. 완료 후 다시 시도해 주세요.', 409, 'SETTINGS_BUSY');
+    const task = operation();
+    pendingUpdates.set(key, task);
+    try { return await task; } finally { pendingUpdates.delete(key); }
   }
 
   async function executeTurn(run, room, provider, { parentId, review = null } = {}) {
@@ -129,6 +172,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
   }
 
   async function sendMessage(roomId, body = {}) {
+    if (pendingUpdates.has(roomId)) throw synaviqueError('설정 저장이 끝난 뒤 메시지를 보내 주세요.', 409, 'SETTINGS_BUSY');
     if (closed) throw synaviqueError('시나비크가 종료 중입니다.', 503);
     if (runs.has(roomId)) throw synaviqueError('이 대화방에서 응답 중입니다. 완료를 기다리거나 중단해 주세요.', 409, 'ROOM_BUSY');
     if (runs.size >= 3) throw synaviqueError('다른 대화방의 응답이 완료된 뒤 다시 보내 주세요.', 429, 'TOO_MANY_RUNS');
@@ -207,13 +251,36 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     },
     async handle({ method, path, query = new URLSearchParams(), body = {} }) {
       if (!path.startsWith('/api/synavique')) return null;
+      if (closed) throw synaviqueError('웹앱이 종료 중입니다.', 503, 'CLOSED');
+      if (method === 'GET' && path === '/api/synavique/config') {
+        const defaults = store.getDefaults();
+        const settings = query.get('roomId') ? store.getRoom(query.get('roomId')).settings : defaults;
+        return { status: 200, data: { defaults, ...await catalog(settings, query.get('refresh') === '1') } };
+      }
+      if (method === 'PUT' && path === '/api/synavique/defaults') return updateConfiguration('defaults', async () => {
+        const previous = store.getDefaults();
+        const next = normalizeSettings(body.settings, previous);
+        await validateSelection(previous, next);
+        if (closed) throw synaviqueError('웹앱이 종료 중입니다.', 503, 'CLOSED');
+        return { status: 200, data: { defaults: store.updateDefaults(body.settings) } };
+      });
       if (method === 'GET' && path === '/api/synavique/health') {
         const room = query.get('roomId') ? store.getRoom(query.get('roomId')) : null;
-        return { status: 200, data: await health(query.get('refresh') === '1', room?.settings.commands, room?.settings.projectPath || appRoot) };
+        const settings = room?.settings || store.getDefaults();
+        return { status: 200, data: await health(query.get('refresh') === '1', settings.commands, settings.projectPath || appRoot) };
       }
       if (path === '/api/synavique/rooms') {
         if (method === 'GET') return { status: 200, data: { rooms: store.listRooms() } };
-        if (method === 'POST') return { status: 201, data: { room: store.createRoom(body) } };
+        if (method === 'POST') {
+          if (body.settings) {
+            const previous = store.getDefaults();
+            const next = normalizeSettings(body.settings, previous);
+            await validateSelection(previous, next);
+            if (closed) throw synaviqueError('웹앱이 종료 중입니다.', 503, 'CLOSED');
+            return { status: 201, data: { room: store.createRoom({ ...body, settings: next }) } };
+          }
+          return { status: 201, data: { room: store.createRoom(body) } };
+        }
       }
       if (method === 'GET' && path === '/api/synavique/search') return { status: 200, data: { results: store.search(query.get('q') || '') } };
       const match = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)(?:\/(messages|stop))?$/);
@@ -222,10 +289,17 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       if (!action && method === 'GET') return { status: 200, data: service.getRoom(id) };
       if (!action && ['PUT', 'PATCH'].includes(method)) {
         if (runs.has(id)) throw synaviqueError('응답 중에는 설정을 변경할 수 없습니다. 응답 완료 후 저장해 주세요.', 409, 'ROOM_BUSY');
-        const result = store.updateRoom(id, body);
-        if (result.sessionReset) notice(id, '실행 설정이 변경되었습니다. 대화 기록은 그대로 보관하며 다음 응답은 DB 기록에서 맥락을 복구합니다.');
-        emit(id, 'changed');
-        return { status: 200, data: result };
+        return updateConfiguration(id, async () => {
+          const previous = store.getRoom(id).settings;
+          const next = normalizeSettings(body.settings || {}, previous);
+          await validateSelection(previous, next);
+          if (closed) throw synaviqueError('웹앱이 종료 중입니다.', 503, 'CLOSED');
+          if (runs.has(id)) throw synaviqueError('응답 중에는 설정을 변경할 수 없습니다.', 409, 'ROOM_BUSY');
+          const result = store.updateRoom(id, body);
+          if (result.sessionReset) notice(id, '실행 설정이 변경되었습니다. 대화 기록은 그대로 보관하며 다음 응답은 DB 기록에서 맥락을 복구합니다.');
+          emit(id, 'changed');
+          return { status: 200, data: result };
+        });
       }
       if (action === 'messages' && method === 'POST') return { status: 202, data: await sendMessage(id, body) };
       if (action === 'stop' && method === 'POST') {
@@ -238,9 +312,10 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     },
     async stop() {
       closed = true;
+      catalogController.abort();
       for (const run of runs.values()) run.controller.abort();
       for (const close of clients) close();
-      await Promise.allSettled([...runs.values()].map(run => run.promise));
+      await Promise.allSettled([...runs.values()].map(run => run.promise).concat([...catalogPending.values(), ...pendingUpdates.values()]));
     },
     async close() { await service.stop(); emitter.removeAllListeners(); store.close(); },
   };

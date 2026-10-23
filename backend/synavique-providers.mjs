@@ -74,7 +74,7 @@ export function resolveProviderCommand(provider, command, { env = process.env, p
   return { commandPath, executable: commandPath, prefix: [] };
 }
 
-function killProcessTree(child) {
+export function terminateProviderProcess(child) {
   if (!Number.isSafeInteger(child.pid) || child.pid <= 0 || child.exitCode !== null) return;
   if (process.platform === 'win32') {
     const taskkill = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
@@ -103,7 +103,7 @@ function execute(spec, args, { cwd, input = '', signal, timeout = RUN_TIMEOUT, o
     } catch { reject(error('CLI_START_FAILED', 'Could not start the AI CLI.')); return; }
     let stdout = '', stderr = '', pending = '', bytes = 0, stopError = null, settled = false;
     const decoder = new StringDecoder('utf8');
-    const stop = failure => { if (!stopError) stopError = failure; killProcessTree(child); };
+    const stop = failure => { if (!stopError) stopError = failure; terminateProviderProcess(child); };
     const abort = () => stop(error('CANCELLED', 'AI request was cancelled.'));
     signal?.addEventListener('abort', abort, { once: true });
     const timer = setTimeout(() => stop(error('TIMEOUT', 'The AI CLI exceeded the ten minute time limit.')), timeout);
@@ -161,7 +161,7 @@ function parseAuth(provider, output, exitCode) {
   return 'unknown';
 }
 
-export async function inspectProvider(provider, { command, cwd } = {}) {
+export async function inspectProvider(provider, { command, cwd, signal } = {}) {
   checkProvider(provider);
   const base = { id: provider, name: NAMES[provider], installed: false, authenticated: false, authMode: 'none', version: null, commandPath: null, message: '' };
   let spec;
@@ -169,10 +169,10 @@ export async function inspectProvider(provider, { command, cwd } = {}) {
   catch (e) { return { ...base, message: e.message }; }
   base.installed = true; base.commandPath = spec.commandPath;
   try {
-    const version = await execute(spec, ['--version'], { cwd, timeout: 15000 });
+    const version = await execute(spec, ['--version'], { cwd, signal, timeout: 15000 });
     // Only an expected product version, never arbitrary CLI output.
     base.version = version.stdout.match(/\b\d+\.\d+\.\d+(?:[-.][\w.-]+)?\b/)?.[0] || null;
-    const auth = await execute(spec, provider === 'codex' ? ['login', 'status'] : ['auth', 'status', '--json'], { cwd, timeout: 15000 });
+    const auth = await execute(spec, provider === 'codex' ? ['login', 'status'] : ['auth', 'status', '--json'], { cwd, signal, timeout: 15000 });
     base.authMode = parseAuth(provider, provider === 'codex' ? auth.stdout + '\n' + auth.stderr : auth.stdout, auth.code);
     base.authenticated = base.authMode === 'subscription';
     base.message = base.authenticated ? 'Native CLI subscription login is connected.' : base.authMode === 'api'
@@ -300,12 +300,15 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
   const extraDirs = directories(settings.permissions?.allowedDirectories);
   const model = settings.models?.[provider];
   if (model != null && (typeof model !== 'string' || model.length > 160 || /[\r\n\0]/.test(model))) throw error('INVALID_MODEL', 'Invalid model name.');
+  const reasoning = settings.reasoning?.[provider];
+  if (reasoning != null && reasoning !== '' && (typeof reasoning !== 'string' || !/^[a-z][a-z0-9_-]{0,39}$/.test(reasoning))) throw error('INVALID_REASONING', 'Invalid reasoning effort.');
   const parser = eventParser(provider, onEvent);
   let args, tempDir;
   try {
     if (provider === 'codex') {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synavique-codex-'));
       args = ['-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"', '-c', 'approval_policy="never"', '-c', `sandbox_mode="${read ? 'read-only' : 'workspace-write'}"`, '-c', `web_search="${web ? 'live' : 'disabled'}"`];
+      if (reasoning) args.push('-c', `model_reasoning_effort=${JSON.stringify(reasoning)}`);
       // Global placement also works for exec resume. Codex's additional dirs
       // grant write access, so omit them on read-only review invocations.
       if (!read) for (const dir of extraDirs) args.push('--add-dir', dir);
@@ -339,6 +342,7 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
       if (extraDirs.length) args.push('--add-dir', ...extraDirs);
       if (sess) args.push('--resume', sess);
       if (model) args.push('--model', model);
+      if (reasoning) args.push('--effort', reasoning);
     }
     onEvent({ type: 'activity', message: `Starting ${NAMES[provider]} with native subscription authentication` });
     const result = await execute(spec, args, { cwd, input: prompt, signal, onLine: parser.parse });
