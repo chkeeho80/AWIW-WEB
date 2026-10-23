@@ -103,7 +103,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS rooms (
       id TEXT PRIMARY KEY, title TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
-      settings TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      settings TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
     );
     CREATE TABLE IF NOT EXISTS messages (
       seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
@@ -133,6 +133,10 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   if (!db.prepare('PRAGMA table_info(messages)').all().some(column => column.name === 'execution')) {
     db.exec('ALTER TABLE messages ADD COLUMN execution TEXT');
   }
+  if (!db.prepare('PRAGMA table_info(rooms)').all().some(column => column.name === 'deleted_at')) {
+    db.exec('ALTER TABLE rooms ADD COLUMN deleted_at TEXT');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS rooms_deleted_at ON rooms(deleted_at)');
   const activityFrom = row => row && ({
     id: row.event_id, kind: row.kind, label: row.label, detail: row.detail, status: row.status,
     ...(Number.isFinite(row.duration_ms) ? { durationMs: row.duration_ms } : {}),
@@ -142,7 +146,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   const roomFrom = row => row && ({
     id: row.id, title: row.title, note: row.note,
     settings: normalizeSettings(decode(row.settings, {}) || {}, defaultSettings(resolve(appRoot))),
-    createdAt: row.created_at, updatedAt: row.updated_at,
+    createdAt: row.created_at, updatedAt: row.updated_at, deletedAt: row.deleted_at || null,
     ...('last_message' in row ? { lastMessage: row.last_message || '' } : {}),
   });
   const messageFrom = (row, activities = null) => row && ({
@@ -167,8 +171,8 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       .run(JSON.stringify(next), new Date().toISOString());
     return getDefaults();
   }
-  function getRoom(id) {
-    const room = roomFrom(db.prepare('SELECT * FROM rooms WHERE id=?').get(id));
+  function getRoom(id, { includeDeleted = false } = {}) {
+    const room = roomFrom(db.prepare(`SELECT * FROM rooms WHERE id=?${includeDeleted ? '' : ' AND deleted_at IS NULL'}`).get(id));
     if (!room) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
     return room;
   }
@@ -176,7 +180,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     const id = randomUUID(), now = new Date().toISOString();
     const next = normalizeSettings(settings || {}, getDefaults());
     const name = shortString(title, '대화방 이름', 120) || '새로운 대화';
-    db.prepare('INSERT INTO rooms VALUES(?,?,?,?,?,?)').run(id, name, shortString(note, '기억할 내용', 12000), JSON.stringify(next), now, now);
+    db.prepare('INSERT INTO rooms(id,title,note,settings,created_at,updated_at) VALUES(?,?,?,?,?,?)').run(id, name, shortString(note, '기억할 내용', 12000), JSON.stringify(next), now, now);
     return getRoom(id);
   }
   function addMessage(roomId, value) {
@@ -190,6 +194,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     return messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
   }
   function recordActivity(roomId, messageId, value) {
+    getRoom(roomId);
     const message = db.prepare('SELECT room_id FROM messages WHERE id=?').get(messageId);
     if (!message || message.room_id !== roomId) throw synaviqueError('메시지를 찾을 수 없습니다.', 404);
     const activity = normalizeActivity(value);
@@ -211,6 +216,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     if (!['info', 'error', 'cancelled'].includes(status)) throw synaviqueError('작업 종료 상태를 확인해 주세요.');
     const message = db.prepare('SELECT room_id FROM messages WHERE id=?').get(messageId);
     if (!message) throw synaviqueError('메시지를 찾을 수 없습니다.', 404);
+    getRoom(message.room_id);
     return db.prepare("SELECT * FROM message_activities WHERE message_id=? AND status='running' ORDER BY seq").all(messageId)
       .map(row => recordActivity(message.room_id, messageId, { ...activityFrom(row), status }));
   }
@@ -218,7 +224,24 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     getRoom, createRoom, addMessage, getDefaults, updateDefaults, recordActivity, finishActivities,
     listRooms() {
       return db.prepare(`SELECT r.*, (SELECT content FROM messages m WHERE m.room_id=r.id AND m.role!='system' ORDER BY seq DESC LIMIT 1) last_message
-        FROM rooms r ORDER BY updated_at DESC, id`).all().map(roomFrom);
+        FROM rooms r WHERE r.deleted_at IS NULL ORDER BY updated_at DESC, id`).all().map(roomFrom);
+    },
+    listTrash() {
+      return db.prepare(`SELECT r.*, (SELECT content FROM messages m WHERE m.room_id=r.id AND m.role!='system' ORDER BY seq DESC LIMIT 1) last_message
+        FROM rooms r WHERE r.deleted_at IS NOT NULL ORDER BY deleted_at DESC, id`).all().map(roomFrom);
+    },
+    trashRoom(id) {
+      const room = getRoom(id, { includeDeleted: true });
+      if (!room.deletedAt) {
+        const now = new Date().toISOString();
+        db.prepare('UPDATE rooms SET deleted_at=?,updated_at=? WHERE id=?').run(now, now, id);
+      }
+      return getRoom(id, { includeDeleted: true });
+    },
+    restoreRoom(id) {
+      const room = getRoom(id, { includeDeleted: true });
+      if (room.deletedAt) db.prepare('UPDATE rooms SET deleted_at=NULL,updated_at=? WHERE id=?').run(new Date().toISOString(), id);
+      return getRoom(id);
     },
     listMessages(roomId) {
       getRoom(roomId);
@@ -234,6 +257,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     updateMessage(id, patch) {
       const previous = db.prepare('SELECT * FROM messages WHERE id=?').get(id);
       if (!previous) throw synaviqueError('메시지를 찾을 수 없습니다.', 404);
+      getRoom(previous.room_id);
       const execution = 'execution' in patch ? (patch.execution ? { ...(decode(previous.execution) || {}), ...patch.execution } : null) : decode(previous.execution);
       db.prepare('UPDATE messages SET content=?,status=?,usage=?,execution=?,updated_at=? WHERE id=?').run(
         patch.content ?? previous.content, patch.status ?? previous.status,
@@ -261,15 +285,18 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       return { room: getRoom(id), sessionReset: changed };
     },
     getSession(roomId, provider, fingerprint) {
+      getRoom(roomId);
       const row = db.prepare('SELECT * FROM sessions WHERE room_id=? AND provider=? AND fingerprint=?').get(roomId, provider, fingerprint);
       return row ? { sessionId: row.session_id, cursorSeq: row.cursor_seq } : null;
     },
     saveSession(roomId, provider, fingerprint, sessionId, cursorSeq) {
+      getRoom(roomId);
       db.prepare(`INSERT INTO sessions VALUES(?,?,?,?,?,?) ON CONFLICT(room_id,provider)
         DO UPDATE SET fingerprint=excluded.fingerprint,session_id=excluded.session_id,cursor_seq=excluded.cursor_seq,updated_at=excluded.updated_at`)
         .run(roomId, provider, fingerprint, sessionId, cursorSeq, new Date().toISOString());
     },
     clearSession(roomId, provider) {
+      getRoom(roomId);
       db.prepare('DELETE FROM sessions WHERE room_id=? AND provider=?').run(roomId, provider);
     },
     search(query) {
@@ -277,14 +304,14 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       if (!q) return [];
       const pattern = `%${escapeLike(q)}%`;
       return db.prepare(`SELECT m.*, r.title room_title FROM messages m JOIN rooms r ON r.id=m.room_id
-        WHERE m.content LIKE ? ESCAPE '\\' OR r.title LIKE ? ESCAPE '\\'
+        WHERE r.deleted_at IS NULL AND (m.content LIKE ? ESCAPE '\\' OR r.title LIKE ? ESCAPE '\\')
         ORDER BY m.seq DESC LIMIT 80`).all(pattern, pattern).map(row => ({
           roomId: row.room_id, roomTitle: row.room_title, messageId: row.id,
           provider: row.provider, role: row.role, content: row.content.slice(0, 3000), createdAt: row.created_at,
         }));
     },
     recoverInterrupted() {
-      const interrupted = db.prepare("SELECT * FROM messages WHERE status='streaming'").all();
+      const interrupted = db.prepare("SELECT m.* FROM messages m JOIN rooms r ON r.id=m.room_id WHERE m.status='streaming' AND r.deleted_at IS NULL").all();
       const rooms = new Set(interrupted.map(row => row.room_id));
       const now = new Date().toISOString();
       for (const row of interrupted) {

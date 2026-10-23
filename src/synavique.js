@@ -6,6 +6,12 @@ const PROVIDERS = ['codex', 'claude'];
 const providerName = id => id === 'codex' ? 'Codex' : id === 'claude' ? 'Claude' : 'SYNAVIQUE';
 const string = value => typeof value === 'string' ? value : '';
 const lines = value => [...new Set(string(value).split(/\r?\n/).map(line => line.trim()).filter(Boolean))];
+const folderKey = value => {
+  const path = string(value).trim();
+  return /^(?:[a-z]:[\\/]|\\\\|\/\/)/i.test(path)
+    ? path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+    : path.length > 1 ? path.replace(/\/+$/, '') : path;
+};
 const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 const normalizeSettings = value => ({
@@ -63,6 +69,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   const drafts = new Map(), settingDrafts = new Map(), messageNodes = new Map();
   let host, root, refs = {}, lifecycle = 0, requestController, events, stream;
   let rooms = [], selectedId = '', room = null, messages = [], running = false, health = null;
+  let trashedRooms = [], showingTrash = false, loadingTrash = false, trashError = '', roomMutation = '', listRevision = 0, trashRevision = 0;
   let target = 'both', review = false, reviewRounds = 1, followupMode = 'review', settingsOpen = false, roomsOpen = false;
   let loadingRooms = false, loadingRoom = false, checkingHealth = false, sending = false, saving = false, stopping = false;
   let roomError = '', healthError = '', listError = '', activity = '', streamState = '';
@@ -87,7 +94,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   const requiredProviders = () => effectiveTarget() === 'both' || review ? PROVIDERS : [effectiveTarget()];
   const isReady = () => requiredProviders().every(providerReady);
-  const busy = () => sending || saving || quickSaving || Boolean(running);
+  const busy = () => sending || saving || quickSaving || Boolean(roomMutation) || Boolean(running);
   function notify(message, kind = 'success') { toast(message, { kind }); }
   async function request(path, { method = 'GET', body, signal } = {}) {
     const response = await fetch(`${API}${path}`, {
@@ -307,7 +314,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.quickHeading.textContent = `${providerName(quickProvider)} · ${selectedId ? tr('this conversation', '이 대화') : tr('new conversation defaults', '새 대화 기본값')}`;
     const conflict = quickConflict();
     refs.quickFields.disabled = quickSaving || !scopeData || conflict;
-    refs.quickSave.disabled = quickSaving || !quickDirty || !scopeData || loading || Boolean(running) || conflict || invalidSelection('quick');
+    refs.quickSave.disabled = quickSaving || !quickDirty || !scopeData || loading || Boolean(roomMutation) || Boolean(running) || conflict || invalidSelection('quick');
     refs.quickSave.textContent = quickSaving ? tr('Applying…', '적용 중…') : tr('Apply model settings', '모델 설정 적용');
     refs.quickCancel.disabled = quickSaving;
     refs.quickStatus.textContent = conflict ? tr('Save or discard the other settings changes first.', '다른 설정의 변경 사항을 먼저 저장하거나 되돌리세요.')
@@ -343,7 +350,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     quickDirty = quickDraft.model !== settings.models[id] || quickDraft.reasoning !== settings.reasoning[id]; quickError = ''; renderComposer();
   }
   async function saveQuick() {
-    if (!quickProvider || !quickDraft || !quickDirty || quickSaving || running || quickConflict() || invalidSelection('quick')) return;
+    if (!quickProvider || !quickDraft || !quickDirty || quickSaving || roomMutation || running || quickConflict() || invalidSelection('quick')) return;
     const epoch = lifecycle, context = selectedId || '__defaults__', id = quickProvider, revision = ++quickRevision;
     const current = () => mounted(epoch) && context === (selectedId || '__defaults__') && id === quickProvider && revision === quickRevision;
     const controller = quickController = new AbortController(); quickSaving = true; quickError = ''; renderComposer();
@@ -450,31 +457,48 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   function renderRooms() {
     if (!refs.roomList) return;
     refs.roomList.replaceChildren();
-    refs.newRoom.disabled = sending || saving || quickSaving || loadingRooms;
-    const queryActive = Boolean(searchQuery.trim());
-    refs.roomList.setAttribute('aria-label', tr(queryActive ? 'Search results' : 'Conversations', queryActive ? '검색 결과' : '대화 목록'));
-    refs.roomCount.textContent = queryActive ? tr('Search results', '검색 결과') : `${tr('Conversations', '대화')} ${rooms.length}`;
-    if (loadingRooms || queryActive && searching) {
+    refs.newRoom.disabled = sending || saving || quickSaving || loadingRooms || Boolean(roomMutation);
+    refs.trashToggle.disabled = Boolean(roomMutation);
+    refs.trashToggle.setAttribute('aria-pressed', String(showingTrash));
+    refs.trashToggle.textContent = showingTrash ? tr('Back', '돌아가기') : tr('Trash', '휴지통');
+    refs.trashToggle.title = showingTrash ? tr('Show conversations', '대화 목록 보기') : tr('Restore deleted conversations', '삭제한 대화 복구');
+    refs.search.disabled = showingTrash || Boolean(roomMutation);
+    const queryActive = !showingTrash && Boolean(searchQuery.trim());
+    refs.roomList.setAttribute('aria-label', showingTrash ? tr('Deleted conversations', '삭제한 대화') : tr(queryActive ? 'Search results' : 'Conversations', queryActive ? '검색 결과' : '대화 목록'));
+    refs.roomCount.textContent = showingTrash ? `${tr('Trash', '휴지통')} ${trashedRooms.length}` : queryActive ? tr('Search results', '검색 결과') : `${tr('Conversations', '대화')} ${rooms.length}`;
+    if (showingTrash ? loadingTrash : loadingRooms || queryActive && searching) {
       const status = node('p', 'synavique-list-note', tr('Loading…', '불러오는 중…')); status.setAttribute('role', 'status'); refs.roomList.append(status); return;
     }
-    if (listError || queryActive && searchError) {
-      const error = node('p', 'synavique-list-note is-error', queryActive ? searchError : listError);
-      error.setAttribute('role', 'alert'); refs.roomList.append(error, actionButton(queryActive ? 'search-again' : 'reload-rooms', tr('Retry', '다시 시도'))); return;
+    const errorText = showingTrash ? trashError : queryActive ? searchError || listError : listError;
+    if (errorText) {
+      const error = node('p', 'synavique-list-note is-error', errorText);
+      error.setAttribute('role', 'alert'); refs.roomList.append(error, actionButton(showingTrash ? 'reload-trash' : queryActive ? 'search-again' : 'reload-rooms', tr('Retry', '다시 시도'))); return;
     }
-    const rows = queryActive ? searchResults : [...rooms].sort((a, b) => (new Date(b.updatedAt).getTime() || 0) - (new Date(a.updatedAt).getTime() || 0));
-    if (!rows.length) { refs.roomList.append(node('p', 'synavique-list-note', queryActive ? tr('No matching conversations.', '일치하는 대화가 없습니다.') : tr('Your conversations will appear here.', '시작한 대화가 여기에 저장됩니다.'))); return; }
+    const rows = showingTrash ? trashedRooms : queryActive ? searchResults : [...rooms].sort((a, b) => (new Date(b.updatedAt).getTime() || 0) - (new Date(a.updatedAt).getTime() || 0));
+    if (!rows.length) { refs.roomList.append(node('p', 'synavique-list-note', showingTrash ? tr('No deleted conversations.', '삭제한 대화가 없습니다.') : queryActive ? tr('No matching conversations.', '일치하는 대화가 없습니다.') : tr('Your conversations will appear here.', '시작한 대화가 여기에 저장됩니다.'))); return; }
     for (const item of rows) {
       const id = queryActive ? item.roomId : item.id;
-      const button = actionButton('open-room', '', 'synavique-room'); button.dataset.roomId = id;
+      const row = node('div', 'synavique-room-row');
+      const button = showingTrash ? node('div', 'synavique-room is-trashed') : actionButton('open-room', '', 'synavique-room'); button.dataset.roomId = id;
+      if (!showingTrash) button.disabled = Boolean(roomMutation);
       if (queryActive) button.dataset.messageId = string(item.messageId);
-      if (selectedId === id) button.setAttribute('aria-current', 'true');
+      if (!showingTrash && selectedId === id) { button.setAttribute('aria-current', 'true'); row.classList.add('is-current'); }
       const title = queryActive ? item.roomTitle : item.title;
+      const name = string(title) || tr('Untitled conversation', '제목 없는 대화');
       const preview = queryActive ? item.content : typeof item.lastMessage === 'string' ? item.lastMessage : item.lastMessage?.content;
-      button.append(node('strong', '', string(title) || tr('Untitled conversation', '제목 없는 대화')));
+      button.append(node('strong', '', name));
       if (preview) button.append(node('span', 'synavique-room-preview', string(preview).replace(/\s+/g, ' ').slice(0, 160)));
-      const footer = node('span', 'synavique-room-date', formatDate(queryActive ? item.createdAt : item.updatedAt));
+      const footer = node('span', 'synavique-room-date', formatDate(showingTrash ? item.deletedAt : queryActive ? item.createdAt : item.updatedAt));
       if (queryActive && item.provider) footer.prepend(document.createTextNode(`${providerName(item.provider)} · `));
-      button.append(footer); refs.roomList.append(button);
+      button.append(footer); row.append(button);
+      const action = showingTrash ? 'restore-room' : 'delete-room';
+      const description = `${showingTrash ? tr('Restore conversation', '대화 복구') : tr('Move conversation to trash', '대화 삭제·휴지통으로 이동')}: ${name}`;
+      const control = actionButton(action, showingTrash ? '↶' : '×', 'synavique-room-action', description);
+      control.dataset.roomId = id; control.setAttribute('aria-label', description);
+      const active = Boolean(item.running || rooms.find(entry => entry.id === id)?.running || selectedId === id && running);
+      control.disabled = Boolean(roomMutation) || sending || saving || quickSaving || !showingTrash && active;
+      if (!showingTrash && active) control.title = tr('Stop the current response before deleting this conversation.', '현재 응답을 중지한 뒤 대화를 삭제하세요.');
+      row.append(control); refs.roomList.append(row);
     }
   }
   function messageStatus(item) {
@@ -735,10 +759,14 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.composerHelp.textContent = help;
     refs.composerHelp.title = review && followupMode === 'mention' ? discussionDescription() : '';
     refs.send.title = !isReady() ? help : '';
-    refs.settingsSave.disabled = saving || quickSaving || quickDirty || Boolean(running) || !selectedId || !formDraft()?.dirty || invalidSelection('room');
+    refs.settingsSave.disabled = saving || quickSaving || quickDirty || Boolean(roomMutation) || Boolean(running) || !selectedId || !formDraft()?.dirty || invalidSelection('room');
     refs.settingsSave.textContent = saving ? tr('Saving…', '저장 중…') : tr('Save settings', '설정 저장');
     refs.settingsBusy.hidden = !running;
-    refs.settingsFields.disabled = !room || saving || quickSaving || quickDirty;
+    refs.settingsFields.disabled = !room || saving || quickSaving || quickDirty || Boolean(roomMutation);
+    for (const button of refs.roomList.querySelectorAll('[data-syn-action="delete-room"], [data-syn-action="restore-room"]')) {
+      const active = button.dataset.synAction === 'delete-room' && (rooms.find(item => item.id === button.dataset.roomId)?.running || selectedId === button.dataset.roomId && running);
+      button.disabled = Boolean(roomMutation) || sending || saving || quickSaving || Boolean(active);
+    }
     renderHeading(); renderQuick();
   }
   function loadSettingsForm() {
@@ -801,15 +829,71 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   async function refreshRooms({ initial = false } = {}) {
     if (!root) return;
-    const epoch = lifecycle;
+    const epoch = lifecycle, revision = ++listRevision;
     if (initial) { loadingRooms = true; renderRooms(); }
     try {
-      const data = await request('/rooms'); if (!mounted(epoch)) return;
+      const data = await request('/rooms'); if (!mounted(epoch) || revision !== listRevision) return;
       rooms = Array.isArray(data.rooms) ? data.rooms : []; listError = '';
+      if (initial && selectedId && !rooms.some(item => item.id === selectedId)) clearSelectedRoom();
       if (initial && !selectedId && rooms.length) await selectRoom(rooms[0].id);
       else if (initial && selectedId && rooms.some(item => item.id === selectedId)) await selectRoom(selectedId);
-    } catch (error) { if (mounted(epoch) && error.name !== 'AbortError') listError = error.message; }
-    finally { if (mounted(epoch)) { loadingRooms = false; renderRooms(); } }
+    } catch (error) { if (mounted(epoch) && revision === listRevision && error.name !== 'AbortError') listError = error.message; }
+    finally { if (mounted(epoch) && revision === listRevision) { loadingRooms = false; renderRooms(); } }
+  }
+  async function refreshTrash() {
+    if (!root) return;
+    const epoch = lifecycle, revision = ++trashRevision;
+    loadingTrash = true; trashError = ''; renderRooms();
+    try {
+      const data = await request('/trash');
+      if (mounted(epoch) && revision === trashRevision) trashedRooms = Array.isArray(data.rooms) ? data.rooms : [];
+    } catch (error) { if (mounted(epoch) && revision === trashRevision && error.name !== 'AbortError') trashError = error.message; }
+    finally { if (mounted(epoch) && revision === trashRevision) { loadingTrash = false; renderRooms(); } }
+  }
+  function clearSelectedRoom() {
+    picker.cancel(); closeQuick({ force: true, focus: false }); closeStream(); roomRevision++;
+    roomConfigController?.abort(); roomConfigRevision++; roomConfig = null; roomConfigLoading = false; roomConfigError = '';
+    selectedId = ''; room = null; messages = []; running = false; loadingRoom = false;
+    activity = ''; roomError = ''; streamState = ''; highlightId = ''; deltaRevision = 0;
+    messageNodes.clear(); refs.messageList.replaceChildren(); refs.prompt.value = currentDraft(); resizePrompt();
+    loadSettingsForm(); renderMessages(); renderNotice(); renderComposer(); void refreshHealth();
+  }
+  async function mutateRoom(id, restore = false) {
+    if (!root || !id || roomMutation || sending || saving || quickSaving) return;
+    if (!restore && (selectedId === id && running || rooms.find(item => item.id === id)?.running)) return;
+    const epoch = lifecycle;
+    roomMutation = `${restore ? 'restore' : 'delete'}:${id}`;
+    // An older list/search response must not bring a removed room back.
+    listRevision++; trashRevision++; searchRevision++; searchController?.abort(); clearTimeout(searchTimer);
+    loadingRooms = false; loadingTrash = false; searching = false;
+    picker.cancel(); renderRooms(); renderComposer();
+    try {
+      const data = await request(`/rooms/${encodeURIComponent(id)}${restore ? '/restore' : ''}`, { method: restore ? 'POST' : 'DELETE', body: {} });
+      if (!mounted(epoch)) return;
+      listRevision++; trashRevision++;
+      trashedRooms = trashedRooms.filter(item => item.id !== id);
+      searchResults = searchResults.filter(item => item.roomId !== id);
+      if (restore) {
+        rooms = [data.room, ...rooms.filter(item => item.id !== id)];
+        showingTrash = false; searchQuery = ''; searchResults = []; refs.search.value = '';
+        await selectRoom(id);
+        notify(tr('Conversation restored.', '대화를 복구했습니다.'));
+      } else {
+        rooms = rooms.filter(item => item.id !== id);
+        if (selectedId === id) {
+          clearSelectedRoom();
+          const next = [...rooms].sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0))[0];
+          if (next) await selectRoom(next.id);
+        }
+        notify(tr('Moved to trash. You can restore it from Trash.', '휴지통으로 이동했습니다. 휴지통에서 복구할 수 있습니다.'));
+      }
+      if (searchQuery.trim()) void search();
+      void refreshRooms();
+    } catch (error) {
+      if (mounted(epoch) && error.name !== 'AbortError') { setError(error.message); notify(error.message, 'error'); }
+    } finally {
+      if (mounted(epoch)) { roomMutation = ''; renderRooms(); renderComposer(); }
+    }
   }
   function scheduleRefresh(reconcile = false) {
     reconcileStreaming ||= reconcile;
@@ -835,7 +919,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         messages = saved.map(item => mergeMessage(previous.get(item.id), item, Boolean(running && !reconcile && item.status === 'streaming')));
       } else { roomRefreshAgain = true; reconcileStreaming ||= reconcile; }
       const index = rooms.findIndex(item => item.id === id);
-      if (index >= 0) rooms[index] = { ...rooms[index], ...room };
+      if (index >= 0) rooms[index] = { ...rooms[index], ...room, running: Boolean(running) };
       renderMessages(); renderRooms(); renderComposer();
     } catch (error) { if (mounted(epoch) && selectedId === id && error.name !== 'AbortError') setError(error.message); }
     finally {
@@ -866,6 +950,14 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       callback(data);
     });
     listen('changed', () => { scheduleRefresh(); });
+    listen('deleted', () => {
+      if (roomMutation === `delete:${id}`) return;
+      listRevision++; searchRevision++; searchController?.abort(); clearTimeout(searchTimer);
+      rooms = rooms.filter(item => item.id !== id); searchResults = searchResults.filter(item => item.roomId !== id); searching = false;
+      clearSelectedRoom(); renderRooms();
+      notify(tr('This conversation was moved to trash.', '이 대화가 휴지통으로 이동했습니다.'));
+      void refreshRooms({ initial: true }); if (showingTrash) void refreshTrash();
+    });
     listen('delta', data => {
       if (!string(data.messageId) || typeof data.text !== 'string') return;
       deltaRevision++;
@@ -886,6 +978,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   async function selectRoom(id, messageId = '') {
     if (!root || !id) return;
+    picker.cancel();
     const epoch = lifecycle, revision = ++roomRevision;
     closeQuick({ force: true, focus: false }); usage = null;
     closeStream(); selectedId = id; room = null; messages = []; running = false; loadingRoom = true;
@@ -899,6 +992,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const data = await request(`/rooms/${encodeURIComponent(id)}`);
       if (!mounted(epoch) || revision !== roomRevision) return;
       room = data.room; messages = Array.isArray(data.messages) ? data.messages.filter(item => item?.id).map(item => mergeMessage(null, item)) : []; running = data.running || false;
+      const index = rooms.findIndex(item => item.id === id);
+      if (index >= 0) rooms[index] = { ...rooms[index], ...room, running: Boolean(running) };
       loadingRoom = false; renderMessages({ forceBottom: !messageId }); loadSettingsForm(); renderComposer(); openStream(id); void loadRoomConfig({ refresh: true });
       if (messageId) highlightMessage(messageId);
       if (focusAfterLoad) { focusAfterLoad = false; refs.prompt.focus(); }
@@ -910,11 +1005,12 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     return data.room;
   }
   async function newRoom() {
-    if (sending || !root) return;
+    if (sending || saving || quickSaving || roomMutation || !root) return;
     const epoch = lifecycle; sending = true; renderComposer(); refs.newRoom.disabled = true;
     try {
       const created = await createRoom(); if (!mounted(epoch)) return;
       rooms.unshift(created); searchQuery = ''; refs.search.value = ''; searchResults = [];
+      showingTrash = false;
       focusAfterLoad = true; roomsOpen = false; updateLayout(); await selectRoom(created.id);
     } catch (error) { if (mounted(epoch) && error.name !== 'AbortError') setError(error.message); }
     finally { if (mounted(epoch)) { sending = false; renderComposer(); renderRooms(); } }
@@ -955,7 +1051,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     finally { if (mounted(epoch) && selectedId === id) { stopping = false; renderComposer(); } }
   }
   async function saveSettings() {
-    const draft = formDraft(); if (!draft?.dirty || saving || quickSaving || quickDirty || running || !room || invalidSelection('room')) return;
+    const draft = formDraft(); if (!draft?.dirty || saving || quickSaving || quickDirty || roomMutation || running || !room || invalidSelection('room')) return;
     const epoch = lifecycle, id = selectedId; saving = true; renderComposer(); refs.settingsFields.disabled = true;
     try {
       const data = await request(`/rooms/${encodeURIComponent(id)}`, { method: 'PUT', body: { title: draft.title, note: draft.note, settings: draft.settings } });
@@ -988,11 +1084,22 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (!refs.prompt) return;
     refs.prompt.style.height = 'auto'; refs.prompt.style.height = `${Math.min(180, Math.max(58, refs.prompt.scrollHeight))}px`;
   }
-  async function pickFolder() {
-    if (!room || saving) return;
-    const id = selectedId, epoch = lifecycle;
-    const selected = await picker.choose({ initialPath: refs.settingsForm.elements.namedItem('projectPath').value, title: tr('Select project folder', '프로젝트 폴더 선택'), signal: events.signal });
-    if (selected && mounted(epoch) && selectedId === id) { refs.settingsForm.elements.namedItem('projectPath').value = selected; captureSettings(); }
+  async function pickFolder(additional = false) {
+    if (!room || saving || quickSaving || quickDirty || roomMutation) return;
+    const id = selectedId, epoch = lifecycle, revision = roomRevision;
+    const path = refs.settingsForm.elements.namedItem('projectPath'), directories = refs.settingsForm.elements.namedItem('allowedDirectories');
+    const selected = await picker.choose({ initialPath: additional ? lines(directories.value).at(-1) || path.value : path.value,
+      title: additional ? tr('Select additional folder', '추가 접근 폴더 선택') : tr('Select project folder', '프로젝트 폴더 선택'), signal: events.signal });
+    if (!selected || !mounted(epoch) || selectedId !== id || revision !== roomRevision || saving || quickSaving || quickDirty || roomMutation) return;
+    if (additional) {
+      const current = lines(directories.value), key = folderKey(selected);
+      if (current.some(value => folderKey(value) === key) || path.value.trim() && folderKey(path.value) === key) {
+        notify(tr('This folder is already included.', '이미 포함된 폴더입니다.')); return;
+      }
+      if (current.length >= 20) { notify(tr('You can select up to 20 additional folders.', '추가 폴더는 최대 20개까지 선택할 수 있습니다.'), 'error'); return; }
+      directories.value = [...current, selected].join('\n');
+    } else path.value = selected;
+    captureSettings();
   }
   async function handleAction(button) {
     const action = button.dataset.synAction;
@@ -1007,7 +1114,11 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (action === 'refresh-default-config') return loadDefaultConfig({ refresh: true });
     if (action === 'refresh-room-config') return loadRoomConfig({ refresh: true });
     if (action === 'new-room') return newRoom();
-    if (action === 'open-room') { if (matchMedia('(max-width: 700px)').matches) roomsOpen = false; updateLayout(); return selectRoom(button.dataset.roomId, button.dataset.messageId); }
+    if (action === 'delete-room') return mutateRoom(button.dataset.roomId);
+    if (action === 'restore-room') return mutateRoom(button.dataset.roomId, true);
+    if (action === 'toggle-trash') { if (roomMutation) return; showingTrash = !showingTrash; renderRooms(); if (showingTrash) await refreshTrash(); return; }
+    if (action === 'reload-trash') return refreshTrash();
+    if (action === 'open-room') { if (roomMutation) return; if (matchMedia('(max-width: 700px)').matches) roomsOpen = false; updateLayout(); return selectRoom(button.dataset.roomId, button.dataset.messageId); }
     if (action === 'refresh-health') return refreshHealth();
     if (action === 'reload-rooms') return refreshRooms({ initial: true });
     if (action === 'search-again') return search();
@@ -1022,6 +1133,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (action === 'save-settings') return saveSettings();
     if (action === 'discard-settings') { settingDrafts.delete(selectedId); loadSettingsForm(); return; }
     if (action === 'pick-folder') return pickFolder();
+    if (action === 'pick-additional-folder') return pickFolder(true);
     if (action === 'latest') { nearBottom = true; refs.log.scrollTop = refs.log.scrollHeight; refs.latest.hidden = true; return; }
     if (action === 'jump-message') { highlightMessage(button.dataset.messageId); return; }
     if (action === 'copy-activities') {
@@ -1060,7 +1172,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     fields.append(permissionGroup);
     const web = node('label', 'synavique-check'), webInput = input('checkbox', 'web'); web.append(webInput, node('span', '', tr('Allow web search and page reading', '웹 검색·페이지 읽기 허용'))); fields.append(web);
     fields.append(node('p', 'synavique-field-help', tr('Codex uses its native sandbox and CLI tool policy. Claude uses the permission rules below; tool restrictions differ by provider.', 'Codex는 기본 샌드박스와 CLI 도구 정책을 사용합니다. Claude는 아래 허용 규칙을 사용하며, 제공자별 도구 제한 방식은 다릅니다.')));
-    fields.append(field(tr('Additional folders · one per line', '추가 접근 폴더 · 한 줄에 하나'), area('allowedDirectories', 2, tr('Absolute folder paths', '폴더의 전체 경로'))));
+    const additional = node('div', 'synavique-additional-folders');
+    additional.append(field(tr('Additional folders · one per line', '추가 접근 폴더 · 한 줄에 하나'), area('allowedDirectories', 2, tr('Absolute folder paths', '폴더의 전체 경로'))),
+      actionButton('pick-additional-folder', tr('Add folder…', '폴더 추가…')));
+    fields.append(additional, node('p', 'synavique-field-help', tr('Choose folders or enter paths. Changes apply after saving settings.', '탐색기로 선택하거나 경로를 입력하세요. 설정을 저장하면 적용합니다.')));
     const claude = node('details', 'synavique-settings-details'); claude.append(node('summary', '', tr('Claude · command and MCP permissions', 'Claude · 명령·MCP 권한')));
     claude.append(node('p', 'synavique-field-help', tr('Applies to Claude only. Leave blank to avoid pre-approving additional commands or MCP tools. Existing CLI settings also affect tool approvals. Set up tool connections in the CLI.', 'Claude에만 적용됩니다. 비워 두면 추가 명령·MCP 도구를 미리 승인하지 않습니다. 기존 CLI 사용자 설정도 도구 승인에 영향을 줍니다. 도구 연결은 각 CLI에서 설정합니다.')));
     claude.append(field(tr('Allowed shell command patterns · one per line', '허용할 셸 명령 패턴 · 한 줄에 하나'), area('allowedCommands', 3, 'git status\ngit diff *')),
@@ -1131,7 +1246,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.newRoom = actionButton('new-room', `+ ${tr('New conversation', '새 대화')}`, 'is-primary synavique-new-room');
     refs.search = input('search', 'synavique-search', tr('Search all conversations', '전체 대화 검색')); refs.search.setAttribute('aria-label', tr('Search conversation history', '대화 기록 검색'));
     const searchBox = node('div', 'synavique-search'); searchBox.append(refs.search);
-    const roomLabel = node('div', 'synavique-list-heading'); refs.roomCount = node('h2', '', tr('Conversations', '대화')); roomLabel.append(refs.roomCount);
+    const roomLabel = node('div', 'synavique-list-heading'); refs.roomCount = node('h2', '', tr('Conversations', '대화'));
+    refs.trashToggle = actionButton('toggle-trash', tr('Trash', '휴지통'), 'synavique-trash-toggle'); roomLabel.append(refs.roomCount, refs.trashToggle);
     refs.roomList = node('nav', 'synavique-room-list'); sidebar.append(refs.newRoom, searchBox, roomLabel, refs.roomList);
     const chat = node('main', 'synavique-chat');
     const chatHeader = node('header', 'synavique-chat-heading');
@@ -1220,17 +1336,18 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       else if (settingsOpen) { settingsOpen = false; updateLayout(); refs.settingsToggle.focus(); }
     }, options);
     window.addEventListener('awiw:languagechange', () => { const nextHost = host; if (nextHost) mount(nextHost); }, options);
-    void refreshHealth(); void refreshRooms({ initial: true }); void loadDefaultConfig();
+    void refreshHealth(); void refreshRooms({ initial: true }); void loadDefaultConfig(); if (showingTrash) void refreshTrash();
     usageTimer = setInterval(() => { if (root && !document.hidden && !usageLoading) void refreshUsage({ refresh: false }); }, 60000);
   }
   function unmount() {
-    lifecycle++; roomRevision++; searchRevision++;
+    lifecycle++; roomRevision++; searchRevision++; listRevision++; trashRevision++;
     closeDefaults(); closeQuick({ force: true, focus: false }); usageController?.abort(); usageRevision++; usageLoading = false; usage = null;
     roomConfigController?.abort(); defaultConfigController?.abort(); roomConfigRevision++; defaultConfigRevision++;
     events?.abort(); requestController?.abort(); searchController?.abort(); healthController?.abort(); healthRevision++; picker.cancel(); closeStream();
     clearTimeout(searchTimer); clearTimeout(highlightTimer); clearInterval(usageTimer); usageTimer = null;
     loadingRooms = false; loadingRoom = false; checkingHealth = false; sending = false; saving = false; stopping = false; composition = false;
     roomConfigLoading = false; defaultLoading = false; defaultSaving = false;
+    roomMutation = ''; loadingTrash = false; trashError = '';
     messageNodes.clear(); host = null; root = null; refs = {};
   }
   // Navigation is supplied by the shell for future asset handoffs; this route
