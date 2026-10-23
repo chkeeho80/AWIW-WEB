@@ -3,6 +3,7 @@ import { registerMessages } from '../i18n.js';
 registerMessages('shell', {
   en: {
     documentTitle: 'Assets · AWIW',
+    navSynavique:'SYNAVIQUE', navSynaviqueChat:'Conversation', synaviqueLabel:'AI collaboration', synaviqueChat:'Discuss with your locally signed-in Codex and Claude CLIs. Conversations stay in the local database.',
     navAssets: 'Assets', navComposer: 'Composer', navComfy: 'ComfyUI', navCivitai: 'Civitai', navSettings: 'Settings',
     navModels: 'Models', navComponents: 'Components', navImages: 'Images', navVideos: 'Videos', navMusic: 'Music', navVoice:'Voice', voiceComposer:'Create speech or transcribe audio with local models', navMusicVideo: 'Music Video', musicVideoComposer: 'Experimental music video creation. Development is on hold while automatic direction and editing remain unproven.', navPrompts: 'Prompts',
     navPrompt: 'Prompt', navImage: 'Image', navVideo: 'Video', navExperimental: 'Experimental', navDirector: 'Director', navFilm: 'Film', navRadio: 'Radio Drama',
@@ -39,6 +40,7 @@ registerMessages('shell', {
   },
   ko: {
     documentTitle: '자산 · AWIW',
+    navSynavique:'시나비크', navSynaviqueChat:'공동 대화', synaviqueLabel:'AI 협업', synaviqueChat:'로컬 CLI에 로그인한 Codex와 Claude가 함께 대화합니다. 기록은 웹앱의 DB에 보관합니다.',
     navAssets: '자산', navComposer: '컴포저', navComfy: 'ComfyUI', navCivitai: 'Civitai', navSettings: '설정',
     navModels: '모델', navComponents: '보조 모델', navImages: '이미지', navVideos: '영상', navMusic: '음악', navVoice:'음성', voiceComposer:'로컬 모델로 음성을 만들거나 오디오를 텍스트로 받아씁니다', navMusicVideo: '뮤직비디오', musicVideoComposer: '자동 연출과 편집의 완성도가 충분하지 않아 개발을 보류한 실험 기능입니다.', navPrompts: '프롬프트',
     navPrompt: '프롬프트', navImage: '이미지', navVideo: '영상', navExperimental: '실험실', navDirector: '디렉터', navFilm: '필름', navRadio: '라디오 드라마',

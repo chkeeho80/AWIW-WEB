@@ -66,6 +66,8 @@ Optional local AI is prepared in the **shared AI settings**, available from the 
 
 The managed Comfy installer selects a **NVIDIA CUDA or CPU** profile; it does not provide a tested AMD/Intel GPU installation profile. The local AI helper separately uses Vulkan with a CPU fallback. A working runtime is not a promise that every model fits or runs usefully on that hardware. See the [current support guide](docs/current-support.md) for the distinction between recommendations and completed runs.
 
+**SYNAVIQUE (prototype):** Open the SYNAVIQUE category to discuss with locally signed-in Codex and Claude CLIs, request one round of cross-review, and keep searchable conversations in a separate local database. See the [prototype guide](docs/synavique-prototype.md) for setup, permissions and subscription limits.
+
 ## What is connected today
 
 **Images:** Krea2 Turbo, Qwen Image, SD / SDXL, FLUX.1 Dev, FLUX.3 Image Klein, Anima, and Z-Image, with Union guides and optional SeedVR2 upscaling. Image editing includes Qwen, FLUX.3 and Fun Union, plus crop, resize, color adjustments, LUT and HDR output.<br>

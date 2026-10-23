@@ -8,6 +8,7 @@ export const categories = [
   {id:'director',name:'navExperimental',label:'directorLabel',leaves:[['film','navFilm','directorFilm'],['music-video','navMusicVideo','musicVideoComposer'],['radio','navRadio','radioComposer']]},
   {id:'comfy',name:'navComfy',label:'comfyLabel',leaves:[['launcher','navLauncher','launcher'],['workspace','navWorkspace','workspace'],['model-hub','navModelHub','modelHub'],['updates','navUpdates','comfyUpdates'],['custom-nodes','navCustomNodes','nodes'],['console','navConsole','console']]},
   {id:'civitai',name:'navCivitai',label:'civitaiLabel',leaves:[['curate','navCurate','curate'],['search','navSearch','search'],['studio','navStudio','studio'],['updates','navUpdates','civitaiUpdates']]},
+  {id:'synavique',name:'navSynavique',label:'synaviqueLabel',leaves:[['chat','navSynaviqueChat','synaviqueChat']]},
   {id:'tasks',name:'tasksTitle',utility:true,leaves:[['all','tasksTitle','tasks']]},
   {id:'activity',name:'activityTitle',utility:true,leaves:[['all','activityTitle','activity']]},
   {id:'settings',name:'navSettings',utility:true,leaves:[['general','navGeneral','general'],['ai-connections','navAiConnections','aiConnections'],['civitai','navCivitai','civitaiSettings'],['downloads','navDownloads','downloads']]},
