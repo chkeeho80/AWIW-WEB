@@ -11,6 +11,7 @@ export function defaultSettings(projectPath = '') {
   return {
     projectPath,
     models: { codex: '', claude: '' },
+    reasoning: { codex: '', claude: '' },
     commands: { codex: '', claude: '' },
     permissions: { mode: 'read', web: true, allowedDirectories: [], commands: [], mcpTools: [] },
   };
@@ -30,19 +31,27 @@ function stringList(value, name, limit = 40) {
 
 export function normalizeSettings(value = {}, previous = defaultSettings()) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw synaviqueError('설정은 객체여야 합니다.');
-  const next = structuredClone(previous);
+  const baseline = defaultSettings(previous?.projectPath || '');
+  const next = { ...baseline, ...structuredClone(previous),
+    models: { ...baseline.models, ...previous?.models },
+    reasoning: { ...baseline.reasoning, ...previous?.reasoning },
+    commands: { ...baseline.commands, ...previous?.commands },
+    permissions: { ...baseline.permissions, ...previous?.permissions },
+  };
   if ('projectPath' in value) {
     next.projectPath = shortString(value.projectPath, '프로젝트 폴더', 2000);
     if (next.projectPath && !isAbsolute(next.projectPath)) throw synaviqueError('프로젝트는 절대 경로를 입력해 주세요.');
     if (next.projectPath) next.projectPath = resolve(next.projectPath);
   }
-  for (const group of ['models', 'commands']) {
+  for (const group of ['models', 'commands', 'reasoning']) {
     if (!(group in value)) continue;
     if (!value[group] || typeof value[group] !== 'object' || Array.isArray(value[group])) throw synaviqueError('AI 설정을 확인해 주세요.');
     for (const provider of ['codex', 'claude']) {
       if (!(provider in value[group])) continue;
-      const entry = shortString(value[group][provider], group === 'models' ? '모델' : 'CLI 경로', group === 'models' ? 150 : 2000);
+      const label = group === 'models' ? '모델' : group === 'reasoning' ? '추론 단계' : 'CLI 경로';
+      const entry = shortString(value[group][provider], label, group === 'models' ? 150 : group === 'reasoning' ? 80 : 2000);
       if (entry.startsWith('-') || /[\r\n]/.test(entry)) throw synaviqueError('모델과 CLI 경로에 실행 옵션을 입력할 수 없습니다.');
+      if (group === 'reasoning' && entry && !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(entry)) throw synaviqueError('추론 단계 값을 확인해 주세요.');
       next[group][provider] = entry;
     }
   }
@@ -75,6 +84,7 @@ export function settingsFingerprint(settings, provider) {
   return createHash('sha256').update(JSON.stringify({
     projectPath: settings.projectPath,
     model: settings.models[provider],
+    ...(settings.reasoning?.[provider] ? { reasoning: settings.reasoning[provider] } : {}),
     command: settings.commands[provider],
     permissions: settings.permissions,
   })).digest('hex');
@@ -106,10 +116,13 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       fingerprint TEXT NOT NULL, session_id TEXT NOT NULL, cursor_seq INTEGER NOT NULL,
       updated_at TEXT NOT NULL, PRIMARY KEY(room_id, provider)
     );
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
   `);
   const roomFrom = row => row && ({
     id: row.id, title: row.title, note: row.note,
-    settings: decode(row.settings, defaultSettings(appRoot)),
+    settings: normalizeSettings(decode(row.settings, {}) || {}, defaultSettings(resolve(appRoot))),
     createdAt: row.created_at, updatedAt: row.updated_at,
     ...('last_message' in row ? { lastMessage: row.last_message || '' } : {}),
   });
@@ -120,6 +133,20 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     usage: decode(row.usage), createdAt: row.created_at, updatedAt: row.updated_at,
   });
   const touch = id => db.prepare('UPDATE rooms SET updated_at=? WHERE id=?').run(new Date().toISOString(), id);
+  function getDefaults() {
+    const row = db.prepare("SELECT value FROM app_settings WHERE key='ai-defaults'").get();
+    return normalizeSettings(decode(row?.value, {}) || {}, defaultSettings(resolve(appRoot)));
+  }
+  function updateDefaults(settings) {
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings)
+      || Object.keys(settings).some(key => !['models', 'reasoning', 'commands'].includes(key))) {
+      throw synaviqueError('기본 AI 설정에는 모델, 추론 단계와 CLI 경로만 저장할 수 있습니다.');
+    }
+    const next = normalizeSettings(settings, getDefaults());
+    db.prepare("INSERT INTO app_settings VALUES('ai-defaults',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at")
+      .run(JSON.stringify(next), new Date().toISOString());
+    return getDefaults();
+  }
   function getRoom(id) {
     const room = roomFrom(db.prepare('SELECT * FROM rooms WHERE id=?').get(id));
     if (!room) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
@@ -127,7 +154,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   }
   function createRoom({ title = '새로운 대화', settings, note = '' } = {}) {
     const id = randomUUID(), now = new Date().toISOString();
-    const next = normalizeSettings(settings || {}, defaultSettings(resolve(appRoot)));
+    const next = normalizeSettings(settings || {}, getDefaults());
     const name = shortString(title, '대화방 이름', 120) || '새로운 대화';
     db.prepare('INSERT INTO rooms VALUES(?,?,?,?,?,?)').run(id, name, shortString(note, '기억할 내용', 12000), JSON.stringify(next), now, now);
     return getRoom(id);
@@ -143,7 +170,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     return messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
   }
   return {
-    getRoom, createRoom, addMessage,
+    getRoom, createRoom, addMessage, getDefaults, updateDefaults,
     listRooms() {
       return db.prepare(`SELECT r.*, (SELECT content FROM messages m WHERE m.room_id=r.id AND m.role!='system' ORDER BY seq DESC LIMIT 1) last_message
         FROM rooms r ORDER BY updated_at DESC, id`).all().map(roomFrom);
