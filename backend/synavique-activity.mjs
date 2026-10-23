@@ -133,6 +133,8 @@ function durationOf(value) {
 
 function toolDescription(name, input) {
   const lower = name.toLowerCase();
+  if (lower === 'toolsearch') return { kind: 'tool', label: '연결 도구 검색', detail: field(input, 'query') };
+  if (lower === 'waitformcpservers') return { kind: 'status', label: 'MCP 연결 대기', detail: '' };
   if (lower.startsWith('mcp__')) return { kind: 'mcp', label: 'MCP 도구', detail: name };
   if (['bash', 'powershell', 'shell', 'command', 'exec_command'].includes(lower)) return { kind: 'command', label: LABELS.command, detail: field(input, 'command') };
   if (['read', 'read_file', 'view_image'].includes(lower)) return { kind: 'read', label: LABELS.read, detail: field(input, 'file_path', 'path') };
@@ -177,6 +179,27 @@ export function createNativeActivityReporter(provider, emit) {
     upsert(id, { status: raw.is_error ? 'error' : 'complete', ...(durationMs === undefined ? {} : { durationMs }) });
   };
   const handleClaude = data => {
+    if (data.type === 'system' && data.subtype === 'init' && Array.isArray(data.mcp_servers)) {
+      const states = {
+        connected: ['시작 시 연결됨 · 실제 도구 호출에는 별도 승인 규칙이 적용됩니다.', 'info'],
+        pending: ['시작 시 연결 준비 중 · 도구 검색 또는 연결 대기로 확인합니다.', 'info'],
+        failed: ['시작 시 연결 실패 · 원본 CLI의 MCP 연결 상태를 확인하세요.', 'error'],
+        'needs-auth': ['시작 시 인증 필요 · 원본 CLI에서 연결을 인증하세요.', 'error'],
+        disabled: ['시작 시 비활성화 · 원본 CLI 설정을 확인하세요.', 'info'],
+      };
+      for (const [index, server] of data.mcp_servers.slice(0, 30).entries()) {
+        if (typeof server?.name !== 'string' || !server.name.trim()) continue;
+        const [detail, status] = typeof server.status === 'string' && Object.hasOwn(states, server.status)
+          ? states[server.status] : ['시작 시 연결 상태 미확인', 'info'];
+        upsert(`claude:mcp-server-${index}`, { kind: 'status', label: `MCP · ${server.name}`, detail, status });
+      }
+    }
+    if (data.type === 'result' && Array.isArray(data.permission_denials)) {
+      const names = [...new Set(data.permission_denials.slice(0, 100).map(item => nameOf(item?.tool_name)))];
+      for (const [index, name] of names.entries()) {
+        upsert(`claude:permission-denied-${index}`, { kind: 'status', label: '도구 승인 거부', detail: name, status: 'error' });
+      }
+    }
     const prefix = scalar(data.parent_tool_use_id) || 'main';
     if (data.type === 'stream_event') {
       const ev = data.event;

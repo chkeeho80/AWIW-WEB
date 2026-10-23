@@ -317,6 +317,14 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
     } else {
       const builtins = ['Read', 'Glob', 'Grep'];
       const grants = ['Read', 'Glob', 'Grep'];
+      // MCP may still be connecting when a print/resume turn starts. Keep
+      // both native discovery paths: ToolSearch waits when search is enabled;
+      // WaitForMcpServers does so when definitions are loaded upfront. Neither
+      // grants permission to execute the MCP tools it discovers.
+      if (!readOnly) {
+        builtins.push('ToolSearch', 'WaitForMcpServers');
+        grants.push('ToolSearch', 'WaitForMcpServers');
+      }
       if (web) { builtins.push('WebSearch', 'WebFetch'); grants.push('WebSearch', 'WebFetch'); }
       const commands = strings(settings.permissions?.commands, 30);
       if (commands.some(v => /[\r\n\0()]/.test(v) || v.length > 240)) throw error('INVALID_COMMAND_RULE', 'A command permission pattern is invalid.');
