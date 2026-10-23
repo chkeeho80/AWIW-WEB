@@ -1232,7 +1232,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     root = node('section', 'synavique'); root.setAttribute('aria-label', 'SYNAVIQUE');
     const header = node('header', 'synavique-header');
     const brand = node('div', 'synavique-brand');
-    const wordmark = node('div', 'synavique-wordmark'); wordmark.append(node('h1', '', 'SYNAVIQUE'), node('span', 'synavique-prototype', tr('Prototype', '프로토타입')));
+    const wordmark = node('div', 'synavique-wordmark'); wordmark.append(node('h1', '', 'SYNAVIQUE'));
     brand.append(wordmark, node('p', '', tr('Think together. Keep the conversation.', '함께 생각하고, 대화를 이어가세요.')));
     const connection = node('div', 'synavique-connection'); refs.health = node('div', 'synavique-health');
     refs.refreshHealth = actionButton('refresh-health', tr('Refresh status', '상태 새로고침'), 'synavique-health-refresh');
