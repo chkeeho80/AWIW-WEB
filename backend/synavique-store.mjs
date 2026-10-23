@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdir } from 'node:fs/promises';
 import { resolve, isAbsolute } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
+import { normalizeActivity } from './synavique-activity.mjs';
 
 export function synaviqueError(message, statusCode = 400, code = 'INVALID_REQUEST') {
   return Object.assign(new Error(message), { statusCode, code });
@@ -108,7 +109,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
       room_id TEXT NOT NULL REFERENCES rooms(id), role TEXT NOT NULL,
       provider TEXT, kind TEXT NOT NULL, content TEXT NOT NULL, status TEXT NOT NULL,
-      parent_id TEXT, usage TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      parent_id TEXT, usage TEXT, execution TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS messages_room_seq ON messages(room_id, seq);
     CREATE TABLE IF NOT EXISTS sessions (
@@ -119,18 +120,37 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     CREATE TABLE IF NOT EXISTS app_settings (
       key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS message_activities (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+      event_id TEXT NOT NULL, kind TEXT NOT NULL, label TEXT NOT NULL,
+      detail TEXT NOT NULL, status TEXT NOT NULL, duration_ms REAL,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      UNIQUE(message_id,event_id)
+    );
+    CREATE INDEX IF NOT EXISTS activities_message_seq ON message_activities(message_id,seq);
   `);
+  if (!db.prepare('PRAGMA table_info(messages)').all().some(column => column.name === 'execution')) {
+    db.exec('ALTER TABLE messages ADD COLUMN execution TEXT');
+  }
+  const activityFrom = row => row && ({
+    id: row.event_id, kind: row.kind, label: row.label, detail: row.detail, status: row.status,
+    ...(Number.isFinite(row.duration_ms) ? { durationMs: row.duration_ms } : {}),
+    createdAt: row.created_at, updatedAt: row.updated_at,
+  });
+  const activitiesFor = id => db.prepare('SELECT * FROM message_activities WHERE message_id=? ORDER BY seq').all(id).map(activityFrom);
   const roomFrom = row => row && ({
     id: row.id, title: row.title, note: row.note,
     settings: normalizeSettings(decode(row.settings, {}) || {}, defaultSettings(resolve(appRoot))),
     createdAt: row.created_at, updatedAt: row.updated_at,
     ...('last_message' in row ? { lastMessage: row.last_message || '' } : {}),
   });
-  const messageFrom = row => row && ({
+  const messageFrom = (row, activities = null) => row && ({
     id: row.id, seq: row.seq, roomId: row.room_id, role: row.role,
     provider: row.provider, kind: row.kind, content: row.content,
     status: row.status, parentId: row.parent_id,
-    usage: decode(row.usage), createdAt: row.created_at, updatedAt: row.updated_at,
+    usage: decode(row.usage), execution: decode(row.execution), activities: activities ?? activitiesFor(row.id),
+    createdAt: row.created_at, updatedAt: row.updated_at,
   });
   const touch = id => db.prepare('UPDATE rooms SET updated_at=? WHERE id=?').run(new Date().toISOString(), id);
   function getDefaults() {
@@ -162,29 +182,63 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   function addMessage(roomId, value) {
     getRoom(roomId);
     const id = randomUUID(), now = new Date().toISOString();
-    db.prepare(`INSERT INTO messages(id,room_id,role,provider,kind,content,status,parent_id,usage,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(id, roomId, value.role, value.provider || null, value.kind || 'chat',
+    db.prepare(`INSERT INTO messages(id,room_id,role,provider,kind,content,status,parent_id,usage,execution,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, roomId, value.role, value.provider || null, value.kind || 'chat',
       value.content || '', value.status || 'complete', value.parentId || null,
-      value.usage ? JSON.stringify(value.usage) : null, now, now);
+      value.usage ? JSON.stringify(value.usage) : null, value.execution ? JSON.stringify(value.execution) : null, now, now);
     touch(roomId);
     return messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
   }
+  function recordActivity(roomId, messageId, value) {
+    const message = db.prepare('SELECT room_id FROM messages WHERE id=?').get(messageId);
+    if (!message || message.room_id !== roomId) throw synaviqueError('메시지를 찾을 수 없습니다.', 404);
+    const activity = normalizeActivity(value);
+    if (!activity) return null;
+    const previous = db.prepare('SELECT * FROM message_activities WHERE message_id=? AND event_id=?').get(messageId, activity.id);
+    if (!previous && db.prepare('SELECT COUNT(*) count FROM message_activities WHERE message_id=?').get(messageId).count >= 200) return null;
+    if (previous && previous.status !== 'running' && activity.status === 'running') return activityFrom(previous);
+    const now = new Date().toISOString();
+    const duration = activity.durationMs ?? previous?.duration_ms ?? (previous?.status === 'running' && activity.status !== 'running'
+      ? Math.max(0, Date.parse(now) - Date.parse(previous.created_at)) : null);
+    db.prepare(`INSERT INTO message_activities(message_id,event_id,kind,label,detail,status,duration_ms,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(message_id,event_id) DO UPDATE SET
+      kind=excluded.kind,label=excluded.label,detail=excluded.detail,status=excluded.status,
+      duration_ms=excluded.duration_ms,updated_at=excluded.updated_at`).run(messageId, activity.id, activity.kind,
+      activity.label, activity.detail || previous?.detail || '', activity.status, duration, previous?.created_at || now, now);
+    return activityFrom(db.prepare('SELECT * FROM message_activities WHERE message_id=? AND event_id=?').get(messageId, activity.id));
+  }
+  function finishActivities(messageId, status) {
+    if (!['info', 'error', 'cancelled'].includes(status)) throw synaviqueError('작업 종료 상태를 확인해 주세요.');
+    const message = db.prepare('SELECT room_id FROM messages WHERE id=?').get(messageId);
+    if (!message) throw synaviqueError('메시지를 찾을 수 없습니다.', 404);
+    return db.prepare("SELECT * FROM message_activities WHERE message_id=? AND status='running' ORDER BY seq").all(messageId)
+      .map(row => recordActivity(message.room_id, messageId, { ...activityFrom(row), status }));
+  }
   return {
-    getRoom, createRoom, addMessage, getDefaults, updateDefaults,
+    getRoom, createRoom, addMessage, getDefaults, updateDefaults, recordActivity, finishActivities,
     listRooms() {
       return db.prepare(`SELECT r.*, (SELECT content FROM messages m WHERE m.room_id=r.id AND m.role!='system' ORDER BY seq DESC LIMIT 1) last_message
         FROM rooms r ORDER BY updated_at DESC, id`).all().map(roomFrom);
     },
     listMessages(roomId) {
       getRoom(roomId);
-      return db.prepare('SELECT * FROM messages WHERE room_id=? ORDER BY seq').all(roomId).map(messageFrom);
+      const activities = new Map();
+      for (const row of db.prepare(`SELECT a.* FROM message_activities a JOIN messages m ON m.id=a.message_id
+        WHERE m.room_id=? ORDER BY a.seq`).all(roomId)) {
+        if (!activities.has(row.message_id)) activities.set(row.message_id, []);
+        activities.get(row.message_id).push(activityFrom(row));
+      }
+      return db.prepare('SELECT * FROM messages WHERE room_id=? ORDER BY seq').all(roomId)
+        .map(row => messageFrom(row, activities.get(row.id) || []));
     },
     updateMessage(id, patch) {
       const previous = db.prepare('SELECT * FROM messages WHERE id=?').get(id);
       if (!previous) throw synaviqueError('메시지를 찾을 수 없습니다.', 404);
-      db.prepare('UPDATE messages SET content=?,status=?,usage=?,updated_at=? WHERE id=?').run(
+      const execution = 'execution' in patch ? (patch.execution ? { ...(decode(previous.execution) || {}), ...patch.execution } : null) : decode(previous.execution);
+      db.prepare('UPDATE messages SET content=?,status=?,usage=?,execution=?,updated_at=? WHERE id=?').run(
         patch.content ?? previous.content, patch.status ?? previous.status,
         'usage' in patch ? JSON.stringify(patch.usage) : previous.usage,
+        execution ? JSON.stringify(execution) : null,
         new Date().toISOString(), id,
       );
       touch(previous.room_id);
@@ -230,13 +284,23 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
         }));
     },
     recoverInterrupted() {
-      const rooms = db.prepare("SELECT DISTINCT room_id FROM messages WHERE status='streaming'").all();
-      db.prepare("UPDATE messages SET status='cancelled',updated_at=? WHERE status='streaming'").run(new Date().toISOString());
-      for (const row of rooms) {
-        db.prepare('DELETE FROM sessions WHERE room_id=?').run(row.room_id);
-        addMessage(row.room_id, { role: 'system', kind: 'notice', content: '웹앱이 다시 시작되었습니다. 중단된 응답은 기록에 보관했고, 다음 요청에서는 저장된 대화로 맥락을 복구합니다.' });
+      const interrupted = db.prepare("SELECT * FROM messages WHERE status='streaming'").all();
+      const rooms = new Set(interrupted.map(row => row.room_id));
+      const now = new Date().toISOString();
+      for (const row of interrupted) {
+        finishActivities(row.id, 'cancelled');
+        const execution = decode(row.execution);
+        const elapsed = execution?.startedAt ? Date.parse(now) - Date.parse(execution.startedAt) : NaN;
+        db.prepare('UPDATE messages SET status=?,execution=?,updated_at=? WHERE id=?').run('cancelled', execution
+          ? JSON.stringify({ ...execution, finishedAt: now, ...(Number.isFinite(elapsed) && elapsed >= 0 ? { durationMs: elapsed } : {}) }) : null, now, row.id);
+        // Fresh automatic sessions never replace the main conversation. A
+        // restart must preserve those separate, successfully saved sessions.
+        if (!['review', 'mention'].includes(row.kind) && row.provider) db.prepare('DELETE FROM sessions WHERE room_id=? AND provider=?').run(row.room_id, row.provider);
       }
-      return rooms.length;
+      for (const roomId of rooms) {
+        addMessage(roomId, { role: 'system', kind: 'notice', content: '웹앱이 다시 시작되었습니다. 중단된 응답은 기록에 보관했고, 다음 요청에서는 저장된 대화로 맥락을 복구합니다.' });
+      }
+      return rooms.size;
     },
     close() { db.close(); },
   };

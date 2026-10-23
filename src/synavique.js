@@ -63,7 +63,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   const drafts = new Map(), settingDrafts = new Map(), messageNodes = new Map();
   let host, root, refs = {}, lifecycle = 0, requestController, events, stream;
   let rooms = [], selectedId = '', room = null, messages = [], running = false, health = null;
-  let target = 'both', review = false, reviewRounds = 1, settingsOpen = false, roomsOpen = false;
+  let target = 'both', review = false, reviewRounds = 1, followupMode = 'review', settingsOpen = false, roomsOpen = false;
   let loadingRooms = false, loadingRoom = false, checkingHealth = false, sending = false, saving = false, stopping = false;
   let roomError = '', healthError = '', listError = '', activity = '', streamState = '';
   let searchQuery = '', searchResults = [], searching = false, searchError = '', searchRevision = 0, roomRevision = 0, deltaRevision = 0;
@@ -490,6 +490,117 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }
     return round;
   }
+  const knownNumber = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+  const seconds = milliseconds => `${new Intl.NumberFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { maximumFractionDigits: 1 }).format(milliseconds / 1000)}${tr('s', '초')}`;
+  function mergeActivities(previous, incoming) {
+    const result = new Map(), terminal = status => ['complete', 'completed', 'success', 'error', 'failed', 'cancelled', 'stopped', 'info'].includes(status);
+    for (const item of [...(Array.isArray(previous) ? previous : []), ...(Array.isArray(incoming) ? incoming : [])]) {
+      if (!item || typeof item.id !== 'string' || !item.id) continue;
+      const old = result.get(item.id), oldAt = Date.parse(old?.updatedAt || old?.createdAt), nextAt = Date.parse(item.updatedAt || item.createdAt);
+      if (old && (terminal(old.status) && !terminal(item.status) || Number.isFinite(oldAt) && Number.isFinite(nextAt) && nextAt < oldAt)) continue;
+      result.set(item.id, { ...old, ...item });
+    }
+    return [...result.values()].sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0)).slice(-200);
+  }
+  function mergeExecution(previous, incoming) {
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return previous || null;
+    if (!previous || previous.runId && incoming.runId && previous.runId !== incoming.runId) return { ...incoming };
+    const merged = { ...previous, ...incoming };
+    if (previous.finishedAt && !incoming.finishedAt) {
+      merged.finishedAt = previous.finishedAt;
+      if (knownNumber(previous.durationMs) !== null) merged.durationMs = previous.durationMs;
+    }
+    return merged;
+  }
+  function mergeMessage(previous, incoming, keepContent = false) {
+    const staleStreaming = incoming.status === 'streaming' && ['complete', 'error', 'cancelled'].includes(previous?.status);
+    return { ...incoming, ...(keepContent || staleStreaming ? { content: previous?.content ?? string(incoming.content) } : {}),
+      ...(staleStreaming ? { status: previous.status } : {}),
+      usage: incoming.usage ?? previous?.usage ?? null, activities: mergeActivities(previous?.activities, incoming.activities), execution: mergeExecution(previous?.execution, incoming.execution) };
+  }
+  function liveMessage(data) {
+    let item = messages.find(message => message.id === data.messageId);
+    if (!item) {
+      item = { id: data.messageId, roomId: selectedId, role: 'assistant', provider: null, kind: 'chat', parentId: null,
+        content: '', status: 'streaming', createdAt: string(data.execution?.startedAt) || new Date().toISOString(), usage: null, activities: [], execution: null };
+      messages.push(item);
+    }
+    if (PROVIDERS.includes(data.provider)) item.provider = data.provider;
+    if (['review', 'mention'].includes(data.kind)) item.kind = data.kind;
+    if (typeof data.parentId === 'string') item.parentId = data.parentId;
+    item.execution = mergeExecution(item.execution, data.execution);
+    return item;
+  }
+  function highlightMessage(id) {
+    const record = messageNodes.get(id);
+    if (!record) return;
+    nearBottom = false; highlightId = id; renderMessages();
+    record.article.scrollIntoView({ block: 'center', behavior: 'instant' }); record.article.focus({ preventScroll: true });
+    clearTimeout(highlightTimer); highlightTimer = setTimeout(() => { highlightId = ''; messageNodes.get(id)?.article.classList.remove('is-highlighted'); }, 5000);
+  }
+  function renderMessageContext(item, record, byId) {
+    const assistant = item.role === 'assistant', parent = byId.get(item.parentId);
+    const context = [item.role, item.kind, item.parentId, parent?.role, parent?.provider, parent?.content, reviewRound(item, byId), JSON.stringify(item.execution || null), JSON.stringify(item.usage || null), item.activities];
+    if (record.context?.every((value, index) => value === context[index])) return;
+    record.context = context; record.extras.hidden = !assistant;
+    record.source.hidden = !assistant || !item.parentId;
+    const parentName = parent?.role === 'user' ? tr('your message', '내 메시지') : parent?.provider ? providerName(parent.provider) : tr('an earlier message', '이전 메시지');
+    record.sourceLink.dataset.messageId = string(item.parentId); record.sourceLink.disabled = !parent;
+    record.sourceLabel.textContent = parent ? tr(`Triggered by ${parentName}`, `${parentName}${parent.role === 'assistant' ? ' 답변' : ''}에서 이어짐`) : tr('Source message unavailable', '원문 메시지를 찾을 수 없습니다');
+    const excerpt = string(parent?.content).replace(/\s+/g, ' ').trim();
+    record.sourceQuote.textContent = excerpt ? `${excerpt.slice(0, 140)}${excerpt.length > 140 ? '…' : ''}` : parent ? tr('No source text was saved.', '저장된 원문 내용이 없습니다.') : '';
+    record.why.hidden = !assistant;
+    if (!assistant) return;
+    const execution = item.execution, origin = ['user', 'review', 'mention'].includes(execution?.origin) ? execution.origin : ['review', 'mention'].includes(item.kind) ? item.kind : parent?.role === 'user' ? 'user' : '';
+    const reason = origin === 'review' ? tr('Automatic cross-review of the parent answer.', '앞선 답변을 교차 검토하도록 자동 실행했습니다.')
+      : origin === 'mention' ? tr('The parent AI’s final answer explicitly mentioned the peer AI.', '앞선 AI의 최종 답변이 상대 AI를 명시적으로 멘션해 자동 실행했습니다.')
+        : origin === 'user' ? tr('Started by your message and selected AI target.', '내 메시지와 지정한 AI 대상으로 실행했습니다.') : tr('This older message has no saved execution reason.', '이전 메시지에는 실행 이유가 저장되어 있지 않습니다.');
+    const facts = [[tr('Reason', '실행 이유'), reason]];
+    if (parent) facts.push([tr('Parent', '앞선 메시지'), parentName]);
+    else if (item.parentId) facts.push([tr('Parent', '앞선 메시지'), tr('The source is not available in this saved conversation.', '저장된 대화에서 원문을 찾을 수 없습니다.')]);
+    const mode = execution?.followupMode || (origin === 'review' ? 'review' : origin === 'mention' ? 'mention' : '');
+    if (mode === 'review') facts.push([tr('Automatic mode', '자동 대화 방식'), tr('Cross-review; each round reviews the previous answers.', '교차 검토 · 각 회차에서 앞선 답변을 검토합니다.')]);
+    if (mode === 'mention') facts.push([tr('Automatic mode', '자동 대화 방식'), tr('Explicit peer mentions queue follow-up answers within the selected limit.', '상대 AI를 명시한 멘션을 순서대로 처리하며 선택한 추가 답변 한도에서 종료합니다.')]);
+    const round = Number.isInteger(execution?.round) && execution.round > 0 ? execution.round : origin === 'review' ? reviewRound(item, byId) : 0;
+    if (round) facts.push([mode === 'mention' ? tr('Follow-up', '추가 답변') : tr('Round', '회차'), String(round)]);
+    if (Number.isInteger(execution?.limit) && execution.limit > 0) facts.push([tr('Extra answer limit', '추가 답변 한도'), String(execution.limit)]);
+    const leadingMention = parent?.role === 'user' && string(parent.content).trim().match(/^@(codex|claude|both|둘다|둘\s*다)\s+/i);
+    if (leadingMention) facts.push([tr('Target', '대상 지정'), tr('The leading mention in your message selected the AI target.', '내 메시지 맨 앞의 멘션으로 응답할 AI를 지정했습니다.')]);
+    record.whyBody.replaceChildren(...facts.flatMap(([label, value]) => [node('dt', '', label), node('dd', '', value)]));
+    let duration = knownNumber(execution?.durationMs);
+    if (duration === null && execution?.startedAt && execution?.finishedAt) {
+      const difference = new Date(execution.finishedAt).getTime() - new Date(execution.startedAt).getTime();
+      if (Number.isFinite(difference) && difference >= 0) duration = difference;
+    }
+    const metrics = [];
+    if (duration !== null) metrics.push(tr(`Elapsed ${seconds(duration)}`, `소요 ${seconds(duration)}`));
+    for (const [key, en, ko] of [['input_tokens', 'Input', '입력'], ['output_tokens', 'Output', '출력']]) {
+      const value = knownNumber(item.usage?.[key]);
+      if (value !== null) metrics.push(`${tr(en, ko)} ${new Intl.NumberFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US').format(value)} ${tr('tokens', '토큰')}`);
+    }
+    record.metrics.textContent = metrics.join(' · '); record.metrics.hidden = !metrics.length;
+    const activities = mergeActivities([], item.activities); record.activities.hidden = !activities.length;
+    record.activitiesSummary.textContent = tr(`Activity · ${activities.length}`, `작업 내역 · ${activities.length}`);
+    const activeIds = new Set();
+    for (const [index, event] of activities.entries()) {
+      activeIds.add(event.id); let activityRecord = record.activityNodes.get(event.id);
+      if (!activityRecord) {
+        const entry = node('li', 'synavique-work-item'), heading = node('div', 'synavique-work-heading');
+        const label = node('strong'), status = node('span'), duration = node('span', 'synavique-work-duration');
+        heading.append(label, status, duration); const pre = node('pre'), code = node('code'); pre.append(code); entry.append(heading, pre); record.activitiesList.append(entry);
+        activityRecord = { entry, label, status, duration, pre, code }; record.activityNodes.set(event.id, activityRecord);
+      }
+      const labels = { pending: tr('Pending', '대기'), running: tr('Running', '진행 중'), complete: tr('Complete', '완료'), completed: tr('Complete', '완료'), error: tr('Failed', '실패'), failed: tr('Failed', '실패'), cancelled: tr('Stopped', '중지됨') };
+      activityRecord.label.textContent = string(event.label) || string(event.kind) || tr('CLI activity', 'CLI 작업');
+      activityRecord.status.textContent = event.status === 'info' ? event.kind === 'status' ? tr('Info', '안내') : tr('End unconfirmed', '종료 미확인') : labels[event.status] || string(event.status); activityRecord.entry.dataset.status = string(event.status);
+      const elapsed = knownNumber(event.durationMs); activityRecord.duration.textContent = elapsed === null ? '' : seconds(elapsed);
+      if (activityRecord.code.textContent !== string(event.detail)) activityRecord.code.textContent = string(event.detail);
+      activityRecord.pre.hidden = !event.detail;
+      activityRecord.entry.title = formatDate(event.updatedAt || event.createdAt);
+      if (record.activitiesList.children[index] !== activityRecord.entry) record.activitiesList.insertBefore(activityRecord.entry, record.activitiesList.children[index] || null);
+    }
+    for (const [id, event] of record.activityNodes) if (!activeIds.has(id)) { event.entry.remove(); record.activityNodes.delete(id); }
+  }
   function renderMessages({ forceBottom = false } = {}) {
     if (!refs.log) return;
     const scroll = refs.log.scrollTop, follow = forceBottom || nearBottom;
@@ -508,19 +619,31 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         copy.dataset.messageId = item.id;
         heading.append(author, label, time, copy);
         const body = node('div', 'synavique-message-content'), status = node('span', 'synavique-message-status');
-        article.append(heading, body, status); refs.messageList.append(article);
-        record = { article, author, label, time, body, status, copy }; messageNodes.set(item.id, record);
+        const source = node('div', 'synavique-message-source'), sourceLink = actionButton('jump-message', '', 'synavique-source-link');
+        const sourceLabel = node('span'), sourceQuote = node('q'); sourceLink.append(sourceLabel, sourceQuote); source.append(sourceLink);
+        const metrics = node('p', 'synavique-message-metrics'); metrics.hidden = true;
+        const extras = node('div', 'synavique-message-extras'), why = node('details', 'synavique-message-why'), whyBody = node('dl', 'synavique-execution-facts');
+        why.append(node('summary', '', tr('Why this ran', '실행 이유')), whyBody);
+        const activities = node('details', 'synavique-message-activities'), activitiesSummary = node('summary'), activitiesList = node('ul', 'synavique-work-list'); activities.hidden = true;
+        const copyActivities = actionButton('copy-activities', tr('Copy activity log', '작업 내역 복사'), 'synavique-work-copy'); copyActivities.dataset.messageId = item.id;
+        activities.append(activitiesSummary, copyActivities, activitiesList); extras.append(why, activities);
+        article.append(heading, source, body, status, metrics, extras); refs.messageList.append(article);
+        record = { article, author, label, time, body, status, copy, source, sourceLink, sourceLabel, sourceQuote, metrics, extras, why, whyBody, activities, activitiesSummary, activitiesList, activityNodes: new Map() }; messageNodes.set(item.id, record);
       }
+      record.article.dataset.messageId = item.id;
       record.article.dataset.role = item.role;
       record.article.dataset.provider = item.provider || '';
       record.article.dataset.status = item.status || 'complete';
       record.article.classList.toggle('is-highlighted', highlightId === item.id);
       record.author.textContent = item.role === 'user' ? tr('You', '나') : item.role === 'system' ? 'SYNAVIQUE' : providerName(item.provider);
-      record.label.textContent = item.kind === 'review' ? tr(`Cross-review · round ${reviewRound(item, byId)}`, `교차 검토 ${reviewRound(item, byId)}회차`) : item.kind === 'notice' ? tr('Notice', '안내') : '';
+      const round = Number.isInteger(item.execution?.round) && item.execution.round > 0 ? item.execution.round : reviewRound(item, byId);
+      record.label.textContent = item.execution?.origin === 'mention' || item.kind === 'mention' ? tr('Automatic mention', '자동 멘션') : item.kind === 'review' || item.execution?.origin === 'review'
+        ? tr(`Cross-review · round ${round}`, `교차 검토 ${round}회차`) : item.kind === 'notice' ? tr('Notice', '안내') : '';
       record.time.textContent = formatDate(item.createdAt, true); record.time.dateTime = string(item.createdAt);
       if (record.body.textContent !== string(item.content)) record.body.textContent = string(item.content);
       record.status.textContent = messageStatus(item);
       record.copy.disabled = !item.content;
+      renderMessageContext(item, record, byId);
     }
     for (const [id, record] of messageNodes) if (!seen.has(id)) { record.article.remove(); messageNodes.delete(id); }
     if (follow) { refs.log.scrollTop = refs.log.scrollHeight; nearBottom = true; } else refs.log.scrollTop = scroll;
@@ -538,7 +661,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.modeBadge.classList.toggle('is-work', settings.permissions.mode === 'work');
     const round = Number.isInteger(running?.currentRound) && running.currentRound > 0 && running.currentRound <= 5 ? running.currentRound : 0;
     const rounds = Number.isInteger(running?.reviewRounds) && running.reviewRounds >= round && running.reviewRounds <= 5 ? running.reviewRounds : 0;
-    const progress = round && rounds ? tr(`Cross-review · round ${round}/${rounds}`, `교차 검토 ${round}/${rounds}회차`) : '';
+    const limit = Number.isInteger(running?.automaticLimit) && running.automaticLimit > 0 && running.automaticLimit <= 5 ? running.automaticLimit : 0;
+    const used = Number.isInteger(running?.automaticUsed) && running.automaticUsed >= 0 ? running.automaticUsed : null;
+    const progress = running?.followupMode === 'mention' && limit && used !== null ? tr(`Automatic mentions · ${used}/${limit} extra answers`, `자동 멘션 · 추가 답변 ${used}/${limit}개`)
+      : round && rounds ? tr(`Cross-review · round ${round}/${rounds}`, `교차 검토 ${round}/${rounds}회차`) : '';
     refs.activity.textContent = [progress, activity || (!progress && running ? tr('The CLI is working…', 'CLI가 작업하고 있습니다…') : !running ? streamState : '')].filter(Boolean).join(' · ');
     refs.activity.hidden = !refs.activity.textContent;
   }
@@ -548,6 +674,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.review.checked = review;
     refs.review.disabled = busy();
     refs.reviewRounds.value = String(reviewRounds); refs.reviewRounds.disabled = !review || busy();
+    refs.followupMode.value = followupMode; refs.followupMode.disabled = !review || busy();
+    refs.reviewRounds.setAttribute('aria-label', followupMode === 'mention' ? tr('Maximum extra AI answers', 'AI 추가 답변 한도') : tr('Cross-review rounds', '교차 검토 횟수'));
+    for (const option of refs.reviewRounds.options) option.textContent = followupMode === 'mention' ? tr(`${option.value}`, `${option.value}개`) : tr(`${option.value}`, `${option.value}회`);
     for (const button of refs.targets.querySelectorAll('[data-target]')) button.disabled = busy();
     refs.send.disabled = busy() || quickDirty || loadingRoom || Boolean(selectedId && !room) || !currentDraft().trim() || !isReady();
     refs.send.textContent = sending ? tr('Sending…', '보내는 중…') : tr('Send', '보내기');
@@ -560,10 +689,13 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     else if (!health && !healthError) help = tr('Checking CLI readiness…', 'CLI 준비 상태를 확인하고 있습니다…');
     else if (!isReady()) help = `${requiredProviders().filter(id => !providerReady(id)).map(providerName).join(', ')} · ${tr('Check installation and sign-in in the CLI, then refresh status.', 'CLI 설치·로그인 상태를 확인한 뒤 상태를 새로고침하세요.')}`;
     else if (review) {
-      const both = effectiveTarget() === 'both', total = both ? 2 + 2 * reviewRounds : 1 + reviewRounds;
+      const both = effectiveTarget() === 'both', initial = both ? 2 : 1, total = followupMode === 'mention' ? initial + reviewRounds : both ? 2 + 2 * reviewRounds : 1 + reviewRounds;
       const who = both ? tr('Both AIs', '두 AI') : `@${providerName(effectiveTarget())}`;
-      help = tr(`${who} · ${reviewRounds} review ${reviewRounds === 1 ? 'round' : 'rounds'} · up to ${total} responses. Both CLIs consume their own plan limits.`,
-        `${who} · 교차 검토 ${reviewRounds}회 · 최대 ${total}개 응답. 두 CLI가 각각 구독 사용량을 소비합니다.`);
+      help = followupMode === 'mention'
+        ? tr(`${who} · up to ${reviewRounds} extra answers, ${total} responses total. Peer mentions continue read-and-discuss answers; no mention ends the conversation. Both plan limits apply.`,
+          `${who} · 추가 최대 ${reviewRounds}개, 총 최대 ${total}개 응답. 상대 멘션으로 읽기·논의를 이어가며 멘션이 없으면 종료합니다. 두 CLI 구독 한도를 사용합니다.`)
+        : tr(`${who} · ${reviewRounds} review ${reviewRounds === 1 ? 'round' : 'rounds'} · up to ${total} responses. Follow-ups read files and discuss; both plan limits apply.`,
+          `${who} · 교차 검토 ${reviewRounds}회 · 최대 ${total}개 응답. 자동 답변은 파일 읽기·논의로 진행하며 두 CLI 구독 한도를 사용합니다.`);
     }
     refs.composerHelp.textContent = help;
     refs.send.title = !isReady() ? help : '';
@@ -656,15 +788,15 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     try {
       const data = await request(`/rooms/${encodeURIComponent(id)}`);
       if (!mounted(epoch) || selectedId !== id || revision !== roomRevision) return;
-      room = data.room; running = data.running || false;
+      room = data.room;
       if (atDelta === deltaRevision) {
+        running = data.running || false;
         const saved = Array.isArray(data.messages) ? data.messages : [];
         // While a response streams, its text has one writer: the delta stream.
         // A concurrent snapshot can already contain a delta still in transit.
         // Final snapshots replace the stream with the authoritative saved text.
-        messages = running && !reconcile ? saved.map(item => item.status === 'streaming'
-          ? { ...item, content: messages.find(previous => previous.id === item.id)?.content || '' }
-          : item) : saved;
+        const previous = new Map(messages.map(item => [item.id, item]));
+        messages = saved.map(item => mergeMessage(previous.get(item.id), item, Boolean(running && !reconcile && item.status === 'streaming')));
       } else { roomRefreshAgain = true; reconcileStreaming ||= reconcile; }
       const index = rooms.findIndex(item => item.id === id);
       if (index >= 0) rooms[index] = { ...rooms[index], ...room };
@@ -701,19 +833,20 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     listen('delta', data => {
       if (!string(data.messageId) || typeof data.text !== 'string') return;
       deltaRevision++;
-      let item = messages.find(message => message.id === data.messageId);
-      if (!item) {
-        item = { id: data.messageId, roomId: id, role: 'assistant', provider: PROVIDERS.includes(data.provider) ? data.provider : null, kind: data.kind === 'review' ? 'review' : 'chat', parentId: string(data.parentId) || null, content: '', status: 'streaming', createdAt: new Date().toISOString(), usage: null };
-        messages.push(item);
-      }
+      const item = liveMessage(data);
       item.content = typeof data.content === 'string' ? data.content : string(item.content) + data.text;
-      if (data.kind === 'review') item.kind = 'review';
-      if (typeof data.parentId === 'string') item.parentId = data.parentId;
-      item.status = 'streaming'; renderMessages();
+      if (data.usage && typeof data.usage === 'object') item.usage = data.usage;
+      item.status = ['complete', 'error', 'cancelled'].includes(data.status) ? data.status : ['complete', 'error', 'cancelled'].includes(item.status) ? item.status : 'streaming'; renderMessages();
     });
-    listen('activity', data => { activity = `${data.provider ? `${providerName(data.provider)} · ` : ''}${string(data.message)}`; renderHeading(); });
-    listen('running', data => { running = { id: data.runId, providers: data.providers || [], reviewRounds: data.reviewRounds, currentRound: data.currentRound }; activity = ''; renderComposer(); });
-    listen('done', () => { running = false; activity = ''; stopping = false; renderComposer(); scheduleRefresh(); void refreshRooms(); void refreshUsage(); });
+    listen('activity', data => {
+      if (string(data.messageId) && string(data.activity?.id)) {
+        deltaRevision++; const item = liveMessage(data); item.activities = mergeActivities(item.activities, [data.activity]); renderMessages();
+      }
+      const label = string(data.message) || string(data.activity?.label);
+      activity = label ? `${data.provider ? `${providerName(data.provider)} · ` : ''}${label}` : ''; renderHeading();
+    });
+    listen('running', data => { deltaRevision++; running = { id: data.runId, providers: data.providers || [], reviewRounds: data.reviewRounds, currentRound: data.currentRound, followupMode: data.followupMode, automaticUsed: data.automaticUsed, automaticLimit: data.automaticLimit }; activity = ''; renderComposer(); });
+    listen('done', () => { deltaRevision++; running = false; activity = ''; stopping = false; renderComposer(); scheduleRefresh(); void refreshRooms(); void refreshUsage(); });
   }
   async function selectRoom(id, messageId = '') {
     if (!root || !id) return;
@@ -729,13 +862,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     try {
       const data = await request(`/rooms/${encodeURIComponent(id)}`);
       if (!mounted(epoch) || revision !== roomRevision) return;
-      room = data.room; messages = Array.isArray(data.messages) ? data.messages : []; running = data.running || false;
+      room = data.room; messages = Array.isArray(data.messages) ? data.messages.filter(item => item?.id).map(item => mergeMessage(null, item)) : []; running = data.running || false;
       loadingRoom = false; renderMessages({ forceBottom: !messageId }); loadSettingsForm(); renderComposer(); openStream(id); void loadRoomConfig({ refresh: true });
-      if (messageId) {
-        const record = messageNodes.get(messageId);
-        if (record) { nearBottom = false; record.article.scrollIntoView({ block: 'center', behavior: 'instant' }); record.article.focus({ preventScroll: true }); }
-        clearTimeout(highlightTimer); highlightTimer = setTimeout(() => { highlightId = ''; messageNodes.get(messageId)?.article.classList.remove('is-highlighted'); }, 5000);
-      }
+      if (messageId) highlightMessage(messageId);
       if (focusAfterLoad) { focusAfterLoad = false; refs.prompt.focus(); }
     } catch (error) { if (mounted(epoch) && revision === roomRevision && error.name !== 'AbortError') { loadingRoom = false; setError(error.message); renderMessages(); renderComposer(); } }
   }
@@ -769,11 +898,11 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         drafts.set(id, currentDraft()); drafts.delete('__new__'); await selectRoom(id);
         if (!mounted(epoch)) return;
       }
-      const data = await request(`/rooms/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { content, target, review, reviewRounds } });
+      const data = await request(`/rooms/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { content, target, review, reviewRounds, followupMode } });
       if (!mounted(epoch)) return;
       drafts.delete(id);
       if (selectedId === id) {
-        refs.prompt.value = ''; resizePrompt(); running = { id: data.runId, providers: runProviders, reviewRounds: review ? reviewRounds : 0, currentRound: 0 }; nearBottom = true;
+        refs.prompt.value = ''; resizePrompt(); deltaRevision++; running = { id: data.runId, providers: runProviders, reviewRounds: review ? reviewRounds : 0, currentRound: 0, followupMode: review ? followupMode : null, automaticUsed: 0, automaticLimit: review ? reviewRounds : 0 }; nearBottom = true;
         await refreshRoom(); refs.prompt.focus();
       }
       void refreshRooms();
@@ -858,6 +987,13 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (action === 'discard-settings') { settingDrafts.delete(selectedId); loadSettingsForm(); return; }
     if (action === 'pick-folder') return pickFolder();
     if (action === 'latest') { nearBottom = true; refs.log.scrollTop = refs.log.scrollHeight; refs.latest.hidden = true; return; }
+    if (action === 'jump-message') { highlightMessage(button.dataset.messageId); return; }
+    if (action === 'copy-activities') {
+      const item = messages.find(message => message.id === button.dataset.messageId);
+      const text = mergeActivities([], item?.activities).map(event => [string(event.label) || string(event.kind), string(event.detail)].filter(Boolean).join('\n')).join('\n\n');
+      if (text) try { await navigator.clipboard.writeText(text); notify(tr('Activity log copied.', '작업 내역을 복사했습니다.')); } catch { notify(tr('Could not copy. Select and copy the activity text.', '복사하지 못했습니다. 작업 내역을 선택해 복사하세요.'), 'error'); }
+      return;
+    }
     if (action === 'copy-message') {
       const item = messages.find(message => message.id === button.dataset.messageId);
       if (item?.content) try { await navigator.clipboard.writeText(item.content); notify(tr('Copied.', '복사했습니다.')); } catch { notify(tr('Could not copy. Select and copy the message text.', '복사하지 못했습니다. 메시지 내용을 선택해 복사하세요.'), 'error'); }
@@ -975,7 +1111,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.loadingRoom = node('p', 'synavique-loading', tr('Loading conversation…', '대화를 불러오는 중…')); refs.loadingRoom.setAttribute('role', 'status');
     refs.empty = node('div', 'synavique-welcome');
     refs.empty.append(node('span', 'synavique-welcome-mark', 'S'), node('h3', '', tr('Bring two perspectives to one table.', '서로 다른 두 관점을 한자리에.')),
-      node('p', '', tr('Ask Codex or Claude directly, invite both, or add cross-review rounds to compare their reasoning.', 'Codex 또는 Claude에게 직접 묻고, 둘을 함께 초대하거나 교차 검토로 생각을 발전시켜 보세요.')));
+      node('p', '', tr('Ask Codex or Claude directly, invite both, or enable limited automatic cross-review or peer-mention conversations.', 'Codex 또는 Claude에게 직접 묻고, 둘을 함께 초대하거나 한도를 정해 교차 검토·멘션 대화를 이어가 보세요.')));
     const hints = node('div', 'synavique-welcome-hints'); hints.append(node('span', '', tr('Choose who answers below', '아래에서 답변할 AI 선택')), node('span', '', tr('Set a project folder when needed', '필요할 때 프로젝트 폴더 지정')), node('span', '', tr('Return to saved conversations anytime', '저장한 대화에서 계속 이어가기'))); refs.empty.append(hints);
     refs.messageList = node('div', 'synavique-messages'); refs.log.append(refs.loadingRoom, refs.empty, refs.messageList);
     refs.latest = actionButton('latest', `↓ ${tr('Latest messages', '최신 메시지')}`, 'synavique-latest'); logWrap.append(refs.log, refs.latest); chat.append(logWrap);
@@ -991,10 +1127,13 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       seat.append(button, quick); refs.targets.append(seat);
     }
     const reviewControls = node('div', 'synavique-review-controls');
-    const reviewLabel = node('label', 'synavique-review synavique-check'); refs.review = input('checkbox', 'review'); reviewLabel.append(refs.review, node('span', '', tr('Cross-review', '교차 검토')));
+    const reviewLabel = node('label', 'synavique-review synavique-check'); refs.review = input('checkbox', 'review'); reviewLabel.append(refs.review, node('span', '', tr('Automatic follow-up', '자동 대화')));
+    refs.followupMode = node('select', 'synavique-followup-mode'); refs.followupMode.name = 'followupMode'; refs.followupMode.setAttribute('aria-label', tr('Automatic follow-up mode', '자동 대화 방식'));
+    refs.followupMode.title = tr('Peer mentions act only at the start of a line in the AI’s final answer. Code, quotes, self mentions, and @both do not trigger follow-ups.', 'AI 최종 답변의 줄 첫 상대 멘션만 이어갑니다. 코드·인용·자기 멘션과 @both는 자동 실행하지 않습니다.');
+    for (const [value, label] of [['review', tr('Cross-review', '교차 검토')], ['mention', tr('Mention conversation', '멘션 대화')]]) { const option = node('option', '', label); option.value = value; refs.followupMode.append(option); }
     refs.reviewRounds = node('select', 'synavique-review-rounds'); refs.reviewRounds.name = 'reviewRounds'; refs.reviewRounds.setAttribute('aria-label', tr('Cross-review rounds', '교차 검토 횟수'));
     for (let round = 1; round <= 5; round++) { const option = node('option', '', tr(`${round}`, `${round}회`)); option.value = String(round); refs.reviewRounds.append(option); }
-    reviewControls.append(reviewLabel, refs.reviewRounds);
+    reviewControls.append(reviewLabel, refs.followupMode, refs.reviewRounds);
     toolbar.append(refs.targets, refs.quickScope); refs.composer.append(toolbar);
     refs.quickPanel = node('section', 'synavique-quick-panel'); refs.quickPanel.id = 'synavique-quick-panel'; refs.quickPanel.hidden = true;
     refs.quickHeading = node('h3'); refs.quickHeading.tabIndex = -1; refs.quickHeading.id = 'synavique-quick-title'; refs.quickPanel.setAttribute('aria-labelledby', refs.quickHeading.id);
@@ -1031,6 +1170,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.prompt.addEventListener('compositionend', () => { composition = false; }, options);
     refs.prompt.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !composition && event.keyCode !== 229) { event.preventDefault(); void send(); } }, options);
     refs.review.addEventListener('change', () => { if (!busy()) review = refs.review.checked; renderComposer(); }, options);
+    refs.followupMode.addEventListener('change', () => { if (!busy() && review && ['review', 'mention'].includes(refs.followupMode.value)) followupMode = refs.followupMode.value; renderComposer(); }, options);
     refs.reviewRounds.addEventListener('change', () => { const value = Number(refs.reviewRounds.value); if (!busy() && review && Number.isInteger(value) && value >= 1 && value <= 5) reviewRounds = value; renderComposer(); }, options);
     refs.settingsForm.addEventListener('input', captureSettings, options); refs.settingsForm.addEventListener('change', captureSettings, options);
     refs.defaultsForm.addEventListener('input', captureDefaults, options); refs.defaultsForm.addEventListener('change', captureDefaults, options);
