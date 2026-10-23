@@ -60,12 +60,15 @@
 .synavique-search { margin-top: 13px; }
 .synavique .synavique-search input { width: 100%; min-width: 0; height: 34px; padding: 6px 9px; border: 1px solid var(--line, #dce2dc); border-radius: 6px; background: var(--surface, #fff); color: inherit; font-size: 11px; }
 .synavique-list-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 12px 6px 6px; }
-.synavique-trash-toggle { padding: 3px 5px; min-height: 25px; font-size: 10px; color: var(--muted, #718278); border-color: transparent; background: transparent; }
-.synavique-trash-toggle[aria-pressed=true] { color: var(--accent-ink, var(--accent, #326c59)); }
+.synavique-rooms-footer { flex-shrink: 0; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line, #dce2dc); }
+.synavique .synavique-trash-toggle { width: 100%; justify-content: flex-start; gap: 8px; padding: 8px 9px; min-height: 34px; font-size: 12px; font-weight: 500; color: var(--muted, #718278); border-color: transparent; background: transparent; }
+.synavique-trash-toggle:hover:not(:disabled) { color: var(--ink, #263b34); border-color: var(--line, #dce2dc); background: var(--surface, #fff); }
+.synavique-trash-toggle[aria-pressed=true] { color: var(--accent-ink, var(--accent, #326c59)); background: var(--accent-soft, #edf5f0); }
+.synavique-trash-icon { width: 16px; height: 16px; flex-shrink: 0; opacity: .8; }
 .synavique-list-heading h2 { text-transform: uppercase; letter-spacing: .07em; color: var(--muted, #718278); font-size: 10px; font-weight: 600; }
 .synavique-room-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; scrollbar-width: thin; }
 .synavique-room-row { position: relative; min-width: 0; flex-shrink: 0; }
-.synavique-room-row .synavique-room { padding-right: 33px; }
+.synavique-room-row:not(.is-search-result) .synavique-room { padding-right: 33px; }
 .synavique-room-action { position: absolute; top: 6px; right: 3px; padding: 2px; width: 25px; min-height: 25px; font-size: 17px; border-color: transparent; background: transparent; color: var(--muted, #718278); }
 .synavique-room-action:hover:not(:disabled) { color: var(--danger, #a34839); }
 .synavique-room-action[data-syn-action=restore-room]:hover:not(:disabled) { color: var(--accent-ink, var(--accent, #326c59)); }

@@ -1,5 +1,6 @@
 import { getLocale } from './i18n.js';
 import { createFolderPicker } from './folder-picker.js';
+import { iconPath } from './icons.js';
 
 const API = '/api/synavique';
 const PROVIDERS = ['codex', 'claude'];
@@ -460,7 +461,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.newRoom.disabled = sending || saving || quickSaving || loadingRooms || Boolean(roomMutation);
     refs.trashToggle.disabled = Boolean(roomMutation);
     refs.trashToggle.setAttribute('aria-pressed', String(showingTrash));
-    refs.trashToggle.textContent = showingTrash ? tr('Back', '돌아가기') : tr('Trash', '휴지통');
+    refs.trashLabel.textContent = showingTrash ? tr('Back to conversations', '대화 목록으로') : tr('Trash', '휴지통');
+    refs.trashIcon.src = iconPath(showingTrash ? 'chevron-left' : 'trash-2');
     refs.trashToggle.title = showingTrash ? tr('Show conversations', '대화 목록 보기') : tr('Restore deleted conversations', '삭제한 대화 복구');
     refs.search.disabled = showingTrash || Boolean(roomMutation);
     const queryActive = !showingTrash && Boolean(searchQuery.trim());
@@ -479,6 +481,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     for (const item of rows) {
       const id = queryActive ? item.roomId : item.id;
       const row = node('div', 'synavique-room-row');
+      row.classList.toggle('is-search-result', queryActive);
       const button = showingTrash ? node('div', 'synavique-room is-trashed') : actionButton('open-room', '', 'synavique-room'); button.dataset.roomId = id;
       if (!showingTrash) button.disabled = Boolean(roomMutation);
       if (queryActive) button.dataset.messageId = string(item.messageId);
@@ -491,14 +494,17 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const footer = node('span', 'synavique-room-date', formatDate(showingTrash ? item.deletedAt : queryActive ? item.createdAt : item.updatedAt));
       if (queryActive && item.provider) footer.prepend(document.createTextNode(`${providerName(item.provider)} · `));
       button.append(footer); row.append(button);
-      const action = showingTrash ? 'restore-room' : 'delete-room';
-      const description = `${showingTrash ? tr('Restore conversation', '대화 복구') : tr('Move conversation to trash', '대화 삭제·휴지통으로 이동')}: ${name}`;
-      const control = actionButton(action, showingTrash ? '↶' : '×', 'synavique-room-action', description);
-      control.dataset.roomId = id; control.setAttribute('aria-label', description);
-      const active = Boolean(item.running || rooms.find(entry => entry.id === id)?.running || selectedId === id && running);
-      control.disabled = Boolean(roomMutation) || sending || saving || quickSaving || !showingTrash && active;
-      if (!showingTrash && active) control.title = tr('Stop the current response before deleting this conversation.', '현재 응답을 중지한 뒤 대화를 삭제하세요.');
-      row.append(control); refs.roomList.append(row);
+      if (!queryActive) {
+        const action = showingTrash ? 'restore-room' : 'delete-room';
+        const description = `${showingTrash ? tr('Restore conversation', '대화 복구') : tr('Move conversation to trash', '대화 삭제·휴지통으로 이동')}: ${name}`;
+        const control = actionButton(action, showingTrash ? '↶' : '×', 'synavique-room-action', description);
+        control.dataset.roomId = id; control.setAttribute('aria-label', description);
+        const active = Boolean(item.running || rooms.find(entry => entry.id === id)?.running || selectedId === id && running);
+        control.disabled = Boolean(roomMutation) || sending || saving || quickSaving || !showingTrash && active;
+        if (!showingTrash && active) control.title = tr('Stop the current response before deleting this conversation.', '현재 응답을 중지한 뒤 대화를 삭제하세요.');
+        row.append(control);
+      }
+      refs.roomList.append(row);
     }
   }
   function messageStatus(item) {
@@ -1247,8 +1253,14 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.search = input('search', 'synavique-search', tr('Search all conversations', '전체 대화 검색')); refs.search.setAttribute('aria-label', tr('Search conversation history', '대화 기록 검색'));
     const searchBox = node('div', 'synavique-search'); searchBox.append(refs.search);
     const roomLabel = node('div', 'synavique-list-heading'); refs.roomCount = node('h2', '', tr('Conversations', '대화'));
-    refs.trashToggle = actionButton('toggle-trash', tr('Trash', '휴지통'), 'synavique-trash-toggle'); roomLabel.append(refs.roomCount, refs.trashToggle);
-    refs.roomList = node('nav', 'synavique-room-list'); sidebar.append(refs.newRoom, searchBox, roomLabel, refs.roomList);
+    roomLabel.append(refs.roomCount);
+    refs.roomList = node('nav', 'synavique-room-list');
+    const sidebarFooter = node('footer', 'synavique-rooms-footer');
+    refs.trashToggle = actionButton('toggle-trash', '', 'synavique-trash-toggle');
+    refs.trashIcon = node('img', 'icon synavique-trash-icon'); refs.trashIcon.alt = ''; refs.trashIcon.width = 16; refs.trashIcon.height = 16;
+    refs.trashLabel = node('span'); refs.trashToggle.append(refs.trashIcon, refs.trashLabel);
+    sidebarFooter.append(refs.trashToggle);
+    sidebar.append(refs.newRoom, searchBox, roomLabel, refs.roomList, sidebarFooter);
     const chat = node('main', 'synavique-chat');
     const chatHeader = node('header', 'synavique-chat-heading');
     refs.roomToggle = actionButton('rooms-toggle', '☰', 'synavique-icon-button synavique-rooms-toggle', tr('Toggle conversations', '대화 목록 열기·닫기'));
