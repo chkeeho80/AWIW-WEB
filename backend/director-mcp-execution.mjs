@@ -353,13 +353,16 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     const production = await productionGate(project, input);
     await filmRepairGate(project, input);
     const executionInput = copy(input.executionInput);
-    if (production.enabled && production.continuityContext) executionInput.prompt += '\n\nACCEPTED PRIOR RESULT — CLIENT-REPORTED OBSERVATION, NOT SERVER-VERIFIED PERCEPTION\n'
-      + JSON.stringify(production.continuityContext) + '\nUse this actual selected context for relevant continuity; an intentional cut or a different camera composition remains allowed. Do not invent a last-frame image reference.';
+    // The Director turns accepted observations into this shot's authored visual
+    // direction. Keep its complete prior-scene context in the bound snapshot,
+    // rather than feeding historical locations, IDs or rationale to the model
+    // as if every mentioned object belonged in the current frame.
     const snapshot = copy(await driver.compile(copy(project), { shotId: input.shotId, executionInput }));
     if (production.enabled) {
       const { snapshotFingerprint: _fingerprint, ...content } = snapshot;
       content.productionBasis = copy(production);
       content.clientAuthoredPrompt = input.executionInput.prompt;
+      content.productionContextDelivery = 'retained-basis-not-appended-to-model-prompt';
       Object.assign(snapshot, content, { snapshotFingerprint: digest(content) });
     }
     assertAvailable(); const concurrent = replay(input.requestId, intent); if (concurrent) return concurrent;
