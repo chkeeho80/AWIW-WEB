@@ -86,7 +86,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   let host, root, refs = {}, lifecycle = 0, requestController, events, stream;
   let rooms = [], selectedId = '', room = null, messages = [], running = false, health = null;
   let trashedRooms = [], showingTrash = false, loadingTrash = false, trashError = '', roomMutation = '', listRevision = 0, trashRevision = 0;
-  let target = 'both', review = false, reviewRounds = 1, followupMode = 'review', settingsOpen = false, roomsOpen = false;
+  let target = 'both', review = false, automaticLimit = 1, settingsOpen = false, roomsOpen = false;
   let loadingRooms = false, loadingRoom = false, checkingHealth = false, sending = false, saving = false, stopping = false;
   let roomError = '', healthError = '', listError = '', activity = '', streamState = '';
   let searchQuery = '', searchResults = [], searching = false, searchError = '', searchRevision = 0, roomRevision = 0, deltaRevision = 0;
@@ -545,8 +545,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     return round;
   }
   function discussionDescription() {
-    return tr('After the requested initial answers finish, peer answers may be delivered in completion order within the extra-call limit. Ordinary discussion can start both AIs in parallel. Authorized edit tasks run the assigned editor first, then the reviewer; only that editor may revise within the original request during follow-ups. Read-only reviewers use restricted tools and no MCP connections. Peer-answer checks, mentions, answer returns and exact [pass] responses all use the allowance. One extra call does not guarantee both sides a check. Both CLI plan limits apply.',
-      '요청한 첫 답변이 끝나면 추가 호출 한도 안에서 완료 순서에 따라 상대 답변을 전달합니다. 일반 논의는 두 AI가 병렬로 시작할 수 있습니다. 수정이 허용된 작업은 수정 담당 AI 다음에 검토 AI가 순서대로 실행하며, 자동 후속 답변에서도 담당 AI만 원래 요청 범위의 재수정을 할 수 있습니다. 읽기 전용 검토에는 도구 제한이 적용되고 MCP 연결은 제외합니다. 상대 답변 확인·멘션·답변 반환과 정확한 [pass] 응답도 한도를 사용합니다. 추가 호출이 1회면 양쪽의 확인을 모두 보장하지 않습니다. 두 CLI 구독 한도를 사용합니다.');
+    return tr('This is a maximum, not a number to fill. After the requested initial answers, the AIs can ask each other concrete questions with @mentions, check evidence, and return useful answers within the extra-reply limit. With nothing to add they return [pass], and the conversation ends when no actionable deliveries remain. Ordinary discussion can start both AIs in parallel. Authorized edits stay with the assigned editor; the read-only reviewer checks the latest result and cannot edit. One extra reply does not guarantee both sides a check. Every automatic start, including a pass or failed attempt, uses the allowance. Both CLI plan limits apply.',
+      '횟수를 채우는 방식이 아니라 추가 답변의 상한입니다. 요청한 첫 답변 뒤 AI가 @멘션으로 구체적인 확인을 요청하고 근거·결과를 주고받습니다. 더할 내용이 없으면 [pass]로 끝내며 전달할 실질적인 발언이 없을 때 한도 전에 종료합니다. 일반 논의는 두 AI가 병렬로 시작할 수 있습니다. 허용된 수정은 지정한 담당 AI만 수행하고 읽기 전용 검토자는 최신 결과를 확인합니다. 추가 답변 1개로 양쪽 확인이 모두 보장되지는 않습니다. 패스·실패한 시도를 포함한 자동 실행도 한도를 사용하며 두 CLI 구독 한도가 적용됩니다.');
   }
   const knownNumber = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
   const seconds = milliseconds => `${new Intl.NumberFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { maximumFractionDigits: 1 }).format(milliseconds / 1000)}${tr('s', '초')}`;
@@ -882,7 +882,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const rounds = Number.isInteger(running?.reviewRounds) && running.reviewRounds >= round && running.reviewRounds <= 5 ? running.reviewRounds : 0;
     const limit = Number.isInteger(running?.automaticLimit) && running.automaticLimit > 0 && running.automaticLimit <= 5 ? running.automaticLimit : 0;
     const used = Number.isInteger(running?.automaticUsed) && running.automaticUsed >= 0 ? running.automaticUsed : null;
-    const progress = running?.followupMode === 'mention' && limit && used !== null ? tr(`Discussion · ${used}/${limit} extra AI calls`, `상호 논의 · 추가 AI 호출 ${used}/${limit}회`)
+    const progress = running?.followupMode !== 'review' && limit && used !== null ? tr(`Automatic replies · ${used}/${limit} extra AI calls`, `자동 대화 · 추가 AI 호출 ${used}/${limit}회`)
       : round && rounds ? tr(`Cross-review · round ${round}/${rounds}`, `교차 검토 ${round}/${rounds}회차`) : '';
     const writer = PROVIDERS.includes(running?.editAgent) ? tr(`Edits: ${providerName(running.editAgent)}`, `수정 담당: ${providerName(running.editAgent)}`) : '';
     refs.activity.textContent = [writer, progress, activity || (!progress && running ? tr('The CLI is working…', 'CLI가 작업하고 있습니다…') : !running ? streamState : '')].filter(Boolean).join(' · ');
@@ -962,12 +962,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     for (const button of refs.targets.querySelectorAll('[data-target]')) button.setAttribute('aria-pressed', String(button.dataset.target === target));
     refs.review.checked = review;
     refs.review.disabled = busy();
-    refs.reviewRounds.value = String(reviewRounds); refs.reviewRounds.disabled = !review || busy();
-    refs.followupMode.value = followupMode; refs.followupMode.disabled = !review || busy();
+    refs.automaticLimit.value = String(automaticLimit); refs.automaticLimit.disabled = !review || busy();
     refs.taskIntent.value = currentTaskIntent(); refs.taskIntent.disabled = busy();
-    refs.followupMode.title = followupMode === 'mention' ? discussionDescription() : tr('Cross-review runs the selected number of rounds after the initial answers. Ordinary discussion reviews previous peer answers. For authorized edit tasks, the assigned editor can revise first, then the read-only reviewer checks the latest result.', '교차 검토는 첫 답변 뒤 선택한 회차만큼 진행합니다. 일반 논의에서는 앞선 상대 답변을 검토합니다. 수정이 허용된 작업은 수정 담당이 먼저 재수정하고 읽기 전용 검토 AI가 최신 결과를 확인할 수 있습니다.');
-    refs.reviewRounds.setAttribute('aria-label', followupMode === 'mention' ? tr('Maximum extra AI calls', '추가 AI 호출 한도') : tr('Cross-review rounds', '교차 검토 횟수'));
-    for (const option of refs.reviewRounds.options) option.textContent = tr(`${option.value}`, `${option.value}회`);
+    refs.automaticLimit.title = discussionDescription();
+    for (const option of refs.automaticLimit.options) option.textContent = tr(`Max ${option.value}`, `최대 ${option.value}개`);
     for (const button of refs.targets.querySelectorAll('[data-target]')) button.disabled = busy();
     refs.send.disabled = busy() || quickDirty || loadingRoom || Boolean(selectedId && !room) || (!currentDraft().trim() && !currentAttachments().length) || !isReady();
     refs.send.textContent = sending ? tr('Sending…', '보내는 중…') : tr('Send', '보내기');
@@ -981,13 +979,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     else if (!health && !healthError) help = tr('Checking CLI readiness…', 'CLI 준비 상태를 확인하고 있습니다…');
     else if (!isReady()) help = `${requiredProviders().filter(id => !providerReady(id)).map(providerName).join(', ')} · ${tr('Check installation and sign-in in the CLI, then refresh status.', 'CLI 설치·로그인 상태를 확인한 뒤 상태를 새로고침하세요.')}`;
     else if (review) {
-      const both = effectiveTarget() === 'both', initial = both ? 2 : 1, total = followupMode === 'mention' ? initial + reviewRounds : both ? 2 + 2 * reviewRounds : 1 + reviewRounds;
+      const both = effectiveTarget() === 'both', initial = both ? 2 : 1, total = initial + automaticLimit;
       const who = both ? tr('Both AIs', '두 AI') : `@${providerName(effectiveTarget())}`;
-      help = followupMode === 'mention'
-        ? tr(`${who} · up to ${total} AI calls (${reviewRounds} extra). ${both ? 'After both initial answers, peer replies can be checked' : 'Follow-up discussion runs'} as needed within this limit; both plan limits apply.`,
-          `${who} · 최대 ${total}회 AI 호출(추가 ${reviewRounds}회). ${both ? '두 첫 답변 완료 뒤 상대 답변을 확인하며' : '상호 논의를 이어가며'} 필요한 추가 호출만 한도 안에서 진행하고 두 CLI 구독 한도를 사용합니다.`)
-        : tr(`${who} · ${reviewRounds} review ${reviewRounds === 1 ? 'round' : 'rounds'} · up to ${total} responses. Authorized edits stay with one AI during review; both plan limits apply.`,
-          `${who} · 교차 검토 ${reviewRounds}회 · 최대 ${total}개 응답. 명시적으로 요청한 수정은 담당 AI가 검토 의견을 반영하며 두 CLI 구독 한도를 사용합니다.`);
+      help = tr(`${who} · up to ${total} replies (${automaticLimit} automatic extra). The AIs can ask each other to check concrete points and finish early when nothing needs a reply. Edits stay with the assigned AI; both plan limits apply.`,
+        `${who} · 답변 최대 ${total}개(자동 추가 ${automaticLimit}개). 서로 구체적인 확인을 요청하며 더할 내용이 없으면 한도 전에 끝납니다. 수정은 담당 AI만 수행하며 두 CLI 구독 한도를 사용합니다.`);
     }
     let taskHelp;
     try {
@@ -1004,7 +999,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         currentDraft().trim() ? tr(`Next message: ${taskHelp}`, `다음 메시지: ${taskHelp}`) : '',
         tr('Stop this run before sending new instructions.', '새 지시를 보내려면 현재 작업을 중지하세요.')].filter(Boolean).join(' · ');
     } else refs.composerHelp.textContent = [taskHelp, help].filter(Boolean).join(' · ');
-    refs.composerHelp.title = review && followupMode === 'mention' ? discussionDescription() : '';
+    refs.composerHelp.title = review ? discussionDescription() : '';
     refs.send.title = !isReady() ? help : '';
     refs.settingsSave.disabled = saving || quickSaving || quickDirty || Boolean(roomMutation) || Boolean(running) || !selectedId || !formDraft()?.dirty || invalidSelection('room') || commandRuleIssues().invalid.length > 0;
     refs.settingsSave.textContent = saving ? tr('Saving…', '저장 중…') : tr('Save settings', '설정 저장');
@@ -1366,11 +1361,16 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         if (!mounted(epoch)) return;
       }
       const attachmentIds = await uploadAttachments(id, attached); if (!mounted(epoch)) return;
-      const data = await request(`/rooms/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { content, target, review, reviewRounds, followupMode, taskIntent, ...(attachmentIds.length ? { attachmentIds } : {}) } });
+      // Existing workers understand bounded mention calls. Never fall back to
+      // the old fixed-round review route while new server code awaits restart.
+      const automatic = (roomConfig || defaultConfig)?.automaticConversation?.version >= 2
+        ? { automaticLimit: review ? automaticLimit : 0 }
+        : { review, reviewRounds: automaticLimit, followupMode: 'mention' };
+      const data = await request(`/rooms/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { content, target, ...automatic, taskIntent, ...(attachmentIds.length ? { attachmentIds } : {}) } });
       if (!mounted(epoch)) return;
       drafts.delete(id); taskIntentDrafts.delete(id); attachmentDrafts.delete(id);
       if (selectedId === id) {
-        refs.prompt.value = ''; resizePrompt(); deltaRevision++; running = { id: data.runId, providers: runProviders, reviewRounds: review ? reviewRounds : 0, currentRound: 0, followupMode: review ? followupMode : null, automaticUsed: 0, automaticLimit: review ? reviewRounds : 0, editAgent: data.editAgent, task: data.task }; nearBottom = true;
+        refs.prompt.value = ''; resizePrompt(); deltaRevision++; running = { id: data.runId, providers: runProviders, currentRound: 0, followupMode: review ? 'mention' : null, automaticUsed: 0, automaticLimit: review ? automaticLimit : 0, editAgent: data.editAgent, task: data.task }; nearBottom = true;
         await refreshRoom(); refs.prompt.focus();
       }
       void refreshRooms();
@@ -1648,7 +1648,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.loadingRoom = node('p', 'synavique-loading', tr('Loading conversation…', '대화를 불러오는 중…')); refs.loadingRoom.setAttribute('role', 'status');
     refs.empty = node('div', 'synavique-welcome');
     refs.empty.append(node('span', 'synavique-welcome-mark', 'S'), node('h3', '', tr('Bring two perspectives to one table.', '서로 다른 두 관점을 한자리에.')),
-      node('p', '', tr('Ask Codex or Claude directly, invite both, or enable bounded cross-review or peer discussion.', 'Codex 또는 Claude에게 직접 묻고, 둘을 함께 초대하거나 한도를 정해 교차 검토·상호 논의를 이어가 보세요.')));
+      node('p', '', tr('Ask Codex or Claude directly, invite both, and let them ask each other for concrete checks within the automatic extra-reply limit.', 'Codex 또는 Claude에게 직접 묻거나 둘을 함께 초대해 보세요. 자동 추가 답변 한도 안에서 서로 필요한 확인을 요청하며 대화를 이어갑니다.')));
     const hints = node('div', 'synavique-welcome-hints'); hints.append(node('span', '', tr('Choose who answers below', '아래에서 답변할 AI 선택')), node('span', '', tr('Set a project folder when needed', '필요할 때 프로젝트 폴더 지정')), node('span', '', tr('Return to saved conversations anytime', '저장한 대화에서 계속 이어가기'))); refs.empty.append(hints);
     refs.messageList = node('div', 'synavique-messages'); refs.log.append(refs.loadingRoom, refs.empty, refs.messageList);
     refs.latest = actionButton('latest', `↓ ${tr('Latest messages', '최신 메시지')}`, 'synavique-latest'); logWrap.append(refs.log, refs.latest); chat.append(logWrap);
@@ -1668,12 +1668,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.taskIntent.title = tr('Auto detects an explicit edit request. Discuss prevents edits; Edit request explicitly requests work in the scope of this message.', '자동은 명시적인 수정 요청을 판별합니다. 논의는 수정을 막고, 수정 요청은 이번 메시지 범위의 작업을 요청합니다.');
     for (const [value, label] of [['auto', tr('Auto', '자동')], ['discuss', tr('Discuss', '논의')], ['edit', tr('Edit request', '수정 요청')]]) { const option = node('option', '', label); option.value = value; refs.taskIntent.append(option); }
     const reviewLabel = node('label', 'synavique-review synavique-check'); refs.review = input('checkbox', 'review'); reviewLabel.append(refs.review, node('span', '', tr('Automatic follow-up', '자동 대화')));
-    refs.followupMode = node('select', 'synavique-followup-mode'); refs.followupMode.name = 'followupMode'; refs.followupMode.setAttribute('aria-label', tr('Automatic follow-up mode', '자동 대화 방식'));
-    refs.followupMode.title = discussionDescription();
-    for (const [value, label] of [['review', tr('Cross-review', '교차 검토')], ['mention', tr('Discussion', '상호 논의')]]) { const option = node('option', '', label); option.value = value; refs.followupMode.append(option); }
-    refs.reviewRounds = node('select', 'synavique-review-rounds'); refs.reviewRounds.name = 'reviewRounds'; refs.reviewRounds.setAttribute('aria-label', tr('Cross-review rounds', '교차 검토 횟수'));
-    for (let round = 1; round <= 5; round++) { const option = node('option', '', tr(`${round}`, `${round}회`)); option.value = String(round); refs.reviewRounds.append(option); }
-    reviewControls.append(refs.taskIntent, reviewLabel, refs.followupMode, refs.reviewRounds);
+    refs.automaticLimit = node('select', 'synavique-review-rounds'); refs.automaticLimit.name = 'automaticLimit'; refs.automaticLimit.setAttribute('aria-label', tr('Maximum extra AI replies', '자동 추가 답변 한도'));
+    for (let count = 1; count <= 5; count++) { const option = node('option', '', tr(`Max ${count}`, `최대 ${count}개`)); option.value = String(count); refs.automaticLimit.append(option); }
+    reviewControls.append(refs.taskIntent, reviewLabel, refs.automaticLimit);
     toolbar.append(refs.targets, refs.quickScope); refs.composer.append(toolbar);
     refs.quickPanel = node('section', 'synavique-quick-panel'); refs.quickPanel.id = 'synavique-quick-panel'; refs.quickPanel.hidden = true;
     refs.quickHeading = node('h3'); refs.quickHeading.tabIndex = -1; refs.quickHeading.id = 'synavique-quick-title'; refs.quickPanel.setAttribute('aria-labelledby', refs.quickHeading.id);
@@ -1720,8 +1717,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.review.addEventListener('change', () => { if (!busy()) review = refs.review.checked; renderComposer(); }, options);
     const captureTaskIntent = () => { if (!busy() && ['auto', 'discuss', 'edit'].includes(refs.taskIntent.value)) taskIntentDrafts.set(selectedId || '__new__', refs.taskIntent.value); renderComposer(); };
     refs.taskIntent.addEventListener('input', captureTaskIntent, options); refs.taskIntent.addEventListener('change', captureTaskIntent, options);
-    refs.followupMode.addEventListener('change', () => { if (!busy() && review && ['review', 'mention'].includes(refs.followupMode.value)) followupMode = refs.followupMode.value; renderComposer(); }, options);
-    refs.reviewRounds.addEventListener('change', () => { const value = Number(refs.reviewRounds.value); if (!busy() && review && Number.isInteger(value) && value >= 1 && value <= 5) reviewRounds = value; renderComposer(); }, options);
+    refs.automaticLimit.addEventListener('change', () => { const value = Number(refs.automaticLimit.value); if (!busy() && review && Number.isInteger(value) && value >= 1 && value <= 5) automaticLimit = value; renderComposer(); }, options);
     refs.settingsForm.addEventListener('input', captureSettings, options); refs.settingsForm.addEventListener('change', captureSettings, options);
     refs.commandCandidatesList.addEventListener('change', event => {
       const control = event.target.closest?.('input[data-command-candidate]'), state = commandCandidateDrafts.get(selectedId);
