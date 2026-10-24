@@ -2,6 +2,7 @@ import { getLocale } from './i18n.js';
 import { createFolderPicker } from './folder-picker.js';
 import { iconPath } from './icons.js';
 import { resolveTaskPolicy } from './synavique-task-policy.js';
+import { inspectCommandRule } from './synavique-command-policy.js';
 
 const API = '/api/synavique';
 const PROVIDERS = ['codex', 'claude'];
@@ -78,7 +79,7 @@ function formatDate(value, timeOnly = false) {
 // Account credentials and provider sign-in remain with the CLI.
 export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = () => {}, navigate = () => {} } = {}) {
   const picker = createFolderPicker({ esc: escapeHtml, ...(icon ? { icon } : {}) });
-  const drafts = new Map(), taskIntentDrafts = new Map(), settingDrafts = new Map(), messageNodes = new Map();
+  const drafts = new Map(), taskIntentDrafts = new Map(), settingDrafts = new Map(), commandCandidateDrafts = new Map(), messageNodes = new Map();
   let host, root, refs = {}, lifecycle = 0, requestController, events, stream;
   let rooms = [], selectedId = '', room = null, messages = [], running = false, health = null;
   let trashedRooms = [], showingTrash = false, loadingTrash = false, trashError = '', roomMutation = '', listRevision = 0, trashRevision = 0;
@@ -94,6 +95,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   let defaultConfigController, defaultConfigRevision = 0, defaultReturnFocus = null;
   let usage = null, usageLoading = false, usageError = '', usageController, usageRevision = 0, usageTimer;
   let quickProvider = '', quickDraft = null, quickDirty = false, quickSaving = false, quickError = '', quickContext = '', quickRevision = 0, quickController;
+  let commandCandidatesController, commandCandidatesRevision = 0;
   const mounted = epoch => Boolean(root && lifecycle === epoch);
   const currentDraft = () => drafts.get(selectedId || '__new__') || '';
   const currentTaskIntent = () => taskIntentDrafts.get(selectedId || '__new__') || 'auto';
@@ -820,7 +822,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     } else refs.composerHelp.textContent = [taskHelp, help].filter(Boolean).join(' · ');
     refs.composerHelp.title = review && followupMode === 'mention' ? discussionDescription() : '';
     refs.send.title = !isReady() ? help : '';
-    refs.settingsSave.disabled = saving || quickSaving || quickDirty || Boolean(roomMutation) || Boolean(running) || !selectedId || !formDraft()?.dirty || invalidSelection('room');
+    refs.settingsSave.disabled = saving || quickSaving || quickDirty || Boolean(roomMutation) || Boolean(running) || !selectedId || !formDraft()?.dirty || invalidSelection('room') || commandRuleIssues().invalid.length > 0;
     refs.settingsSave.textContent = saving ? tr('Saving…', '저장 중…') : tr('Save settings', '설정 저장');
     refs.settingsBusy.hidden = !running;
     refs.settingsFields.disabled = !room || saving || quickSaving || quickDirty || Boolean(roomMutation);
@@ -828,7 +830,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const active = button.dataset.synAction === 'delete-room' && (rooms.find(item => item.id === button.dataset.roomId)?.running || selectedId === button.dataset.roomId && running);
       button.disabled = Boolean(roomMutation) || sending || saving || quickSaving || Boolean(active);
     }
-    renderHeading(); renderQuick();
+    renderHeading(); renderQuick(); renderCommandCandidates();
   }
   function loadSettingsForm() {
     if (!refs.settingsForm) return;
@@ -848,7 +850,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.settingsStatus.textContent = draft?.dirty ? tr('Unsaved changes', '저장하지 않은 변경 사항') : '';
     renderComposer();
   }
-  function captureSettings() {
+  function captureSettings(event) {
+    if (event?.target?.matches?.('[data-command-candidate]')) return;
     if (!room) return;
     const form = refs.settingsForm;
     const value = name => string(form.elements.namedItem(name)?.value);
@@ -862,6 +865,88 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       commands: { codex: value('command-codex').trim(), claude: value('command-claude').trim() },
     } });
     refs.settingsStatus.textContent = tr('Unsaved changes', '저장하지 않은 변경 사항'); renderAiControls('room'); renderComposer();
+  }
+  function commandProjectChanged() {
+    return Boolean(room && folderKey(formDraft()?.settings?.projectPath ?? room.settings.projectPath) !== folderKey(room.settings.projectPath));
+  }
+  function commandRuleIssues() {
+    const rules = lines(refs.settingsForm?.elements.namedItem('allowedCommands')?.value).map((command, index) => ({ ...inspectCommandRule(command), index }));
+    return { invalid: rules.filter(rule => !rule.valid), legacy: rules.filter(rule => rule.kind === 'legacy-pattern') };
+  }
+  function renderCommandCandidates() {
+    if (!refs.commandCandidatesList) return;
+    const state = commandCandidateDrafts.get(selectedId), projectChanged = commandProjectChanged();
+    const applicable = Boolean(state?.result && state.projectKey === folderKey(room?.settings?.projectPath));
+    const locked = !room || busy() || quickDirty || projectChanged || state?.loading;
+    const existing = new Set(lines(refs.settingsForm.elements.namedItem('allowedCommands')?.value));
+    const issues = commandRuleIssues();
+    refs.commandRulesStatus.textContent = issues.invalid.length ? issues.invalid.map(issue => `${tr('Entry', '항목')} ${issue.index + 1}: ${issue.message}`).join('\n')
+      : issues.legacy.length ? tr(`${issues.legacy.length} command pattern(s) kept as entered. Patterns may allow additional arguments or a wider command scope; project candidates add individual commands.`, `명령 패턴 ${issues.legacy.length}개를 입력한 그대로 유지합니다. 패턴은 추가 인자나 더 넓은 명령 범위를 허용할 수 있으며 프로젝트 후보는 개별 명령만 추가합니다.`) : '';
+    refs.commandRulesStatus.classList.toggle('is-error', issues.invalid.length > 0);
+    refs.commandRulesStatus.hidden = !refs.commandRulesStatus.textContent;
+    refs.commandCandidatesLoad.disabled = Boolean(locked);
+    refs.commandCandidatesLoad.textContent = state?.loading ? tr('Reading project…', '프로젝트 확인 중…') : tr('Read project command candidates', '프로젝트 명령 후보 불러오기');
+    refs.commandCandidatesStatus.textContent = projectChanged ? tr('Save the project folder change before reading or adding candidates.', '프로젝트 폴더 변경을 먼저 저장한 뒤 후보를 불러오거나 추가하세요.')
+      : state?.error || (state?.loading ? tr('Reading saved project configuration. No commands are executed.', '저장된 프로젝트 설정을 읽습니다. 명령은 실행하지 않습니다.')
+        : state?.result && !applicable ? tr('The saved project changed. Read its command candidates again.', '저장된 프로젝트가 바뀌었습니다. 명령 후보를 다시 불러오세요.') : state?.notice || '');
+    refs.commandCandidatesStatus.classList.toggle('is-error', Boolean(state?.error && !projectChanged));
+    const focused = refs.commandCandidatesList.contains(document.activeElement) ? document.activeElement.dataset.commandCandidate : null;
+    refs.commandCandidatesList.replaceChildren(); refs.commandCandidatesWarnings.replaceChildren();
+    refs.commandCandidatesProject.textContent = applicable ? state.result.projectPath : '';
+    refs.commandCandidatesProject.hidden = !refs.commandCandidatesProject.textContent;
+    refs.commandCandidatesNote.textContent = applicable ? state.result.providerNote : '';
+    refs.commandCandidatesNote.hidden = !refs.commandCandidatesNote.textContent;
+    let selectedCount = 0;
+    if (applicable) {
+      for (const candidate of state.result.candidates) {
+        const added = existing.has(candidate.command), choice = node('label', 'synavique-command-candidate'), checkbox = input('checkbox', 'candidate-command');
+        checkbox.dataset.commandCandidate = candidate.id; checkbox.checked = state.selected.has(candidate.id); checkbox.disabled = Boolean(locked || added);
+        if (checkbox.checked && !added) selectedCount++;
+        const copy = node('span'), command = node('code', '', candidate.command), purpose = node('span', '', candidate.purpose), source = node('small', '', `${tr('Source', '출처')}: ${candidate.source}${candidate.script ? ` · scripts.${candidate.script}` : ''}`);
+        copy.append(command, purpose, source);
+        if (candidate.description) copy.append(node('small', '', candidate.description));
+        if (added) copy.append(node('small', 'synavique-command-added', tr('Already in the command draft', '기존 명령 초안에 포함됨')));
+        choice.append(checkbox, copy); refs.commandCandidatesList.append(choice);
+      }
+      if (!state.result.candidates.length) refs.commandCandidatesList.append(node('p', 'synavique-field-help', tr('No supported local command candidates were found.', '지원하는 로컬 명령 후보가 없습니다.')));
+      for (const warning of state.result.warnings) refs.commandCandidatesWarnings.append(node('li', '', warning));
+    }
+    refs.commandCandidatesWarnings.hidden = !refs.commandCandidatesWarnings.children.length;
+    refs.commandCandidatesAdd.hidden = !applicable || !state.result.candidates.length;
+    refs.commandCandidatesAdd.disabled = Boolean(locked || !selectedCount);
+    refs.commandCandidatesAdd.textContent = selectedCount ? tr(`Add ${selectedCount} selected to draft`, `선택한 ${selectedCount}개를 초안에 추가`) : tr('Add selected to draft', '선택한 명령을 초안에 추가');
+    if (focused !== null) [...refs.commandCandidatesList.querySelectorAll('[data-command-candidate]')].find(control => control.dataset.commandCandidate === focused)?.focus();
+  }
+  async function loadCommandCandidates() {
+    if (!room || busy() || quickDirty || commandProjectChanged()) return;
+    commandCandidatesController?.abort(); const controller = commandCandidatesController = new AbortController();
+    const epoch = lifecycle, id = selectedId, revision = ++commandCandidatesRevision, projectKey = folderKey(room.settings.projectPath);
+    const saved = commandCandidateDrafts.get(id), previous = saved?.projectKey === projectKey ? saved : null;
+    const state = { ...previous, projectKey, selected: new Set(previous?.selected || []), loading: true, error: '', notice: '' };
+    commandCandidateDrafts.set(id, state); renderCommandCandidates();
+    const current = () => mounted(epoch) && selectedId === id && revision === commandCandidatesRevision && projectKey === folderKey(room?.settings?.projectPath);
+    try {
+      const result = await request(`/rooms/${encodeURIComponent(id)}/command-candidates`, { signal: controller.signal });
+      if (!current()) return;
+      const seen = new Set(), candidates = (Array.isArray(result?.candidates) ? result.candidates : []).filter(candidate => {
+        if (!string(candidate?.id) || !string(candidate?.command).trim() || !inspectCommandRule(candidate.command, { exact: true }).valid || seen.has(candidate.id)) return false;
+        seen.add(candidate.id); return true;
+      }).slice(0, 100).map(candidate => ({ id: candidate.id, command: candidate.command.trim(), purpose: string(candidate.purpose), source: string(candidate.source), script: string(candidate.script), description: string(candidate.description) }));
+      state.selected = new Set(candidates.filter(candidate => previous?.selected?.has(candidate.id) && previous?.result?.candidates.some(old => old.id === candidate.id && old.command === candidate.command)).map(candidate => candidate.id));
+      state.result = { projectPath: string(result?.projectPath), candidates, warnings: Array.isArray(result?.warnings) ? result.warnings.filter(value => typeof value === 'string') : [], providerNote: string(result?.providerNotes?.claude) };
+    } catch (error) { if (current() && error.name !== 'AbortError') state.error = error.message; }
+    finally { state.loading = false; if (current()) renderCommandCandidates(); }
+  }
+  function addCommandCandidates() {
+    const state = commandCandidateDrafts.get(selectedId);
+    if (!room || busy() || quickDirty || state?.loading || !state?.result || commandProjectChanged() || state.projectKey !== folderKey(room.settings.projectPath)) return;
+    const control = refs.settingsForm.elements.namedItem('allowedCommands'), existing = new Set(lines(control.value));
+    const chosen = [...new Set(state.result.candidates.filter(candidate => state.selected.has(candidate.id) && !existing.has(candidate.command)).map(candidate => candidate.command))];
+    if (!chosen.length) return;
+    if (existing.size + chosen.length > 40) { state.error = tr('Keep the command list to 40 entries. Remove an entry before adding more.', '명령 목록은 40개까지 추가할 수 있습니다. 기존 항목을 정리한 뒤 추가하세요.'); renderCommandCandidates(); return; }
+    control.value += `${control.value && !/\n$/.test(control.value) ? '\n' : ''}${chosen.join('\n')}`;
+    state.selected.clear(); state.error = ''; state.notice = tr('Added to the command draft. Nothing runs or applies until you save settings.', '명령 초안에 추가했습니다. 설정을 저장하기 전에는 실행하거나 적용하지 않습니다.');
+    captureSettings();
   }
   async function refreshHealth() {
     if (!root) return;
@@ -913,6 +998,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     finally { if (mounted(epoch) && revision === trashRevision) { loadingTrash = false; renderRooms(); } }
   }
   function clearSelectedRoom() {
+    commandCandidatesController?.abort(); commandCandidatesRevision++;
     picker.cancel(); closeQuick({ force: true, focus: false }); closeStream(); roomRevision++;
     roomConfigController?.abort(); roomConfigRevision++; roomConfig = null; roomConfigLoading = false; roomConfigError = '';
     selectedId = ''; room = null; messages = []; running = false; loadingRoom = false;
@@ -1041,6 +1127,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   async function selectRoom(id, messageId = '') {
     if (!root || !id) return;
     picker.cancel();
+    commandCandidatesController?.abort(); commandCandidatesRevision++;
     const epoch = lifecycle, revision = ++roomRevision;
     closeQuick({ force: true, focus: false }); usage = null;
     closeStream(); selectedId = id; room = null; messages = []; running = false; loadingRoom = true;
@@ -1113,7 +1200,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     finally { if (mounted(epoch) && selectedId === id) { stopping = false; renderComposer(); } }
   }
   async function saveSettings() {
-    const draft = formDraft(); if (!draft?.dirty || saving || quickSaving || quickDirty || roomMutation || running || !room || invalidSelection('room')) return;
+    const draft = formDraft(); if (!draft?.dirty || saving || quickSaving || quickDirty || roomMutation || running || !room || invalidSelection('room') || commandRuleIssues().invalid.length) return;
     const epoch = lifecycle, id = selectedId; saving = true; renderComposer(); refs.settingsFields.disabled = true;
     try {
       const data = await request(`/rooms/${encodeURIComponent(id)}`, { method: 'PUT', body: { title: draft.title, note: draft.note, settings: draft.settings } });
@@ -1193,6 +1280,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (action === 'send') return send();
     if (action === 'stop') return stop();
     if (action === 'save-settings') return saveSettings();
+    if (action === 'load-command-candidates') return loadCommandCandidates();
+    if (action === 'add-command-candidates') return addCommandCandidates();
     if (action === 'discard-settings') { settingDrafts.delete(selectedId); loadSettingsForm(); return; }
     if (action === 'pick-folder') return pickFolder();
     if (action === 'pick-additional-folder') return pickFolder(true);
@@ -1241,8 +1330,23 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     fields.append(additional, node('p', 'synavique-field-help', tr('Choose folders or enter paths. Changes apply after saving settings.', '탐색기로 선택하거나 경로를 입력하세요. 설정을 저장하면 적용합니다.')));
     const claude = node('details', 'synavique-settings-details'); claude.append(node('summary', '', tr('Claude · command and MCP permissions', 'Claude · 명령·MCP 권한')));
     claude.append(node('p', 'synavique-field-help', tr('Applies to Claude only. Leave blank to avoid pre-approving additional commands or MCP tools. Existing CLI settings also affect tool approvals. Set up tool connections in the CLI.', 'Claude에만 적용됩니다. 비워 두면 추가 명령·MCP 도구를 미리 승인하지 않습니다. 기존 CLI 사용자 설정도 도구 승인에 영향을 줍니다. 도구 연결은 각 CLI에서 설정합니다.')));
-    claude.append(field(tr('Allowed shell command patterns · one per line', '허용할 셸 명령 패턴 · 한 줄에 하나'), area('allowedCommands', 3, 'git status\ngit diff *')),
-      field(tr('Allowed MCP tool names · one per line', '허용할 MCP 도구 이름 · 한 줄에 하나'), area('mcpTools', 3, 'mcp__server__tool')));
+    claude.append(field(tr('Allowed commands · one per line', '허용할 명령 · 한 줄에 하나'), area('allowedCommands', 3, 'git status\ngit diff *')));
+    refs.commandRulesStatus = node('p', 'synavique-field-help synavique-command-rules-status'); refs.commandRulesStatus.setAttribute('role', 'status'); claude.append(refs.commandRulesStatus);
+    const candidates = node('section', 'synavique-command-candidates'); candidates.setAttribute('aria-label', tr('Project command candidates for Claude', 'Claude 프로젝트 명령 후보'));
+    refs.commandCandidatesLoad = actionButton('load-command-candidates', tr('Read project command candidates', '프로젝트 명령 후보 불러오기')); candidates.append(refs.commandCandidatesLoad);
+    candidates.append(node('p', 'synavique-field-help', tr('Read the saved project configuration, select commands and add them to the existing draft. Nothing is selected, saved or executed automatically.', '저장된 프로젝트 설정에서 후보를 읽고 선택한 명령만 기존 초안에 추가합니다. 자동 선택·저장·실행하지 않습니다.')));
+    refs.commandCandidatesStatus = node('p', 'synavique-field-help'); refs.commandCandidatesStatus.setAttribute('role', 'status');
+    refs.commandCandidatesProject = node('p', 'synavique-command-project'); refs.commandCandidatesProject.hidden = true;
+    refs.commandCandidatesList = node('div', 'synavique-command-list');
+    refs.commandCandidatesWarnings = node('ul', 'synavique-command-warnings'); refs.commandCandidatesWarnings.hidden = true;
+    refs.commandCandidatesNote = node('p', 'synavique-field-help'); refs.commandCandidatesNote.hidden = true;
+    refs.commandCandidatesAdd = actionButton('add-command-candidates', tr('Add selected to draft', '선택한 명령을 초안에 추가')); refs.commandCandidatesAdd.hidden = true;
+    candidates.append(refs.commandCandidatesStatus, refs.commandCandidatesProject, refs.commandCandidatesList, refs.commandCandidatesWarnings, refs.commandCandidatesNote, refs.commandCandidatesAdd); claude.append(candidates);
+    const commandHelp = node('details', 'synavique-command-help'); commandHelp.append(node('summary', '', tr('Command permission scope', '명령 권한 범위')));
+    commandHelp.append(node('p', 'synavique-field-help', tr('These commands apply only to Claude edit tasks in this conversation. Read-only modes and reviewers do not inherit them. Codex follows its native policy. Claude interprets command rules under its CLI policy, including existing deny and approval rules.', '이 목록은 현재 대화의 Claude 수정 작업에만 적용합니다. 읽기 모드·검토 AI에는 승계하지 않으며 Codex는 자체 정책을 따릅니다. 명령 해석에는 Claude CLI 정책과 기존 거부·승인 규칙도 함께 적용됩니다.')),
+      node('p', 'synavique-field-help', tr('npm scripts, including pre/post hooks, execute project code and are not guaranteed read-only. File-edit and MCP permissions are separate.', 'npm 스크립트와 pre/post 훅은 프로젝트 코드를 실행하므로 읽기 전용을 보장하지 않습니다. 파일 수정·MCP 허용은 별개입니다.')),
+      node('p', 'synavique-field-help', tr('Local Git inspection does not grant commit, push or PR permissions. Remote-writing commands are not default candidates. Existing project completion and explicit PR-request rules remain in place.', '로컬 Git 확인은 commit·push·PR 허용과 다릅니다. 원격 쓰기 명령은 기본 후보에 없으며 프로젝트의 기존 완료·게시 규칙과 PR 명시 요청 규칙은 유지합니다.')));
+    claude.append(commandHelp, field(tr('Allowed MCP tool names · one per line', '허용할 MCP 도구 이름 · 한 줄에 하나'), area('mcpTools', 3, 'mcp__server__tool')));
     fields.append(claude);
     const models = node('details', 'synavique-settings-details synavique-room-models'); models.open = true;
     models.append(node('summary', '', tr('Models and reasoning · this conversation', '모델·추론 단계 · 이 대화')));
@@ -1400,6 +1504,12 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.followupMode.addEventListener('change', () => { if (!busy() && review && ['review', 'mention'].includes(refs.followupMode.value)) followupMode = refs.followupMode.value; renderComposer(); }, options);
     refs.reviewRounds.addEventListener('change', () => { const value = Number(refs.reviewRounds.value); if (!busy() && review && Number.isInteger(value) && value >= 1 && value <= 5) reviewRounds = value; renderComposer(); }, options);
     refs.settingsForm.addEventListener('input', captureSettings, options); refs.settingsForm.addEventListener('change', captureSettings, options);
+    refs.commandCandidatesList.addEventListener('change', event => {
+      const control = event.target.closest?.('input[data-command-candidate]'), state = commandCandidateDrafts.get(selectedId);
+      if (!control || control.disabled || !state || busy() || commandProjectChanged()) return;
+      if (control.checked) state.selected.add(control.dataset.commandCandidate); else state.selected.delete(control.dataset.commandCandidate);
+      renderCommandCandidates();
+    }, options);
     refs.defaultsForm.addEventListener('input', captureDefaults, options); refs.defaultsForm.addEventListener('change', captureDefaults, options);
     refs.quickFields.addEventListener('input', captureQuick, options); refs.quickFields.addEventListener('change', captureQuick, options);
     refs.defaultsDialog.addEventListener('cancel', event => { event.preventDefault(); closeDefaults(); }, options);
@@ -1418,6 +1528,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     lifecycle++; roomRevision++; searchRevision++; listRevision++; trashRevision++;
     closeDefaults(); closeQuick({ force: true, focus: false }); usageController?.abort(); usageRevision++; usageLoading = false; usage = null;
     roomConfigController?.abort(); defaultConfigController?.abort(); roomConfigRevision++; defaultConfigRevision++;
+    commandCandidatesController?.abort(); commandCandidatesRevision++;
     events?.abort(); requestController?.abort(); searchController?.abort(); healthController?.abort(); healthRevision++; picker.cancel(); closeStream();
     clearTimeout(searchTimer); clearTimeout(highlightTimer); clearInterval(usageTimer); usageTimer = null;
     loadingRooms = false; loadingRoom = false; checkingHealth = false; sending = false; saving = false; stopping = false; composition = false;

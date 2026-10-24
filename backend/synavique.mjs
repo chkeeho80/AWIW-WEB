@@ -7,6 +7,7 @@ import { createSynaviqueStore, normalizeSettings, settingsFingerprint, synavique
 import { inspectProvider, runProvider } from './synavique-providers.mjs';
 import { inspectModelCatalog } from './synavique-models.mjs';
 import { inspectProviderUsage } from './synavique-usage.mjs';
+import { discoverProjectCommands } from './synavique-commands.mjs';
 import { normalizeActivity, sanitizeActivityText } from './synavique-activity.mjs';
 import { resolveTaskPolicy } from '../src/synavique-task-policy.js';
 
@@ -527,10 +528,17 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         }
       }
       if (method === 'GET' && path === '/api/synavique/search') return { status: 200, data: { results: store.search(query.get('q') || '') } };
-      const match = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)(?:\/(messages|stop|restore))?$/);
+      const match = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)(?:\/(messages|stop|restore|command-candidates))?$/);
       if (!match) return { status: 404, data: { error: '시나비크 경로를 찾을 수 없습니다.' } };
       const [, id, action] = match;
       if (!action && method === 'GET') return { status: 200, data: service.getRoom(id) };
+      if (action === 'command-candidates' && method === 'GET') {
+        const project = store.getRoom(id).settings.projectPath;
+        const data = await discoverProjectCommands(project || appRoot);
+        if (closed) throw synaviqueError('시나비크가 종료 중입니다.', 503, 'CLOSED');
+        if (store.getRoom(id).settings.projectPath !== project) throw synaviqueError('프로젝트 폴더가 변경되었습니다. 명령 후보를 다시 불러오세요.', 409, 'PROJECT_CHANGED');
+        return { status: 200, data };
+      }
       if (!action && method === 'DELETE') {
         if (runs.has(id)) throw synaviqueError('응답 중에는 대화를 삭제할 수 없습니다. 응답 완료 후 다시 시도해 주세요.', 409, 'ROOM_BUSY');
         if (pendingUpdates.has(id)) throw synaviqueError('설정 저장이 끝난 뒤 대화를 삭제해 주세요.', 409, 'SETTINGS_BUSY');

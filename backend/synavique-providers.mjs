@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
-import { createNativeActivityReporter } from './synavique-activity.mjs';
+import { createNativeActivityReporter, sanitizeCommandText } from './synavique-activity.mjs';
+import { inspectCommandRule } from '../src/synavique-command-policy.js';
 
 const NAMES = { codex: 'Codex', claude: 'Claude Code' };
 const MAX_OUTPUT = 8 * 1024 * 1024;
@@ -279,7 +280,11 @@ function eventParser(provider, emit) {
           state.text = data.result;
         }
         usage(data.usage);
-        state.permissionDenials = (Array.isArray(data.permission_denials) ? data.permission_denials : []).slice(0, 100).map(d => ({ tool: toolName(d.tool_name) || 'unknown' }));
+        state.permissionDenials = (Array.isArray(data.permission_denials) ? data.permission_denials : []).slice(0, 100).map(d => {
+          const tool = toolName(d?.tool_name) || 'unknown';
+          const command = /^(?:Bash|PowerShell)$/i.test(tool) ? sanitizeCommandText(d?.tool_input?.command, 800) : '';
+          return { tool, ...(command ? { command } : {}) };
+        });
       }
       if (data.type === 'rate_limit_event' && data.rate_limit_info) {
         const info = data.rate_limit_info;
@@ -400,8 +405,18 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
         grants.push('ToolSearch', 'WaitForMcpServers');
       }
       if (web) { builtins.push('WebSearch', 'WebFetch'); grants.push('WebSearch', 'WebFetch'); }
-      const commands = strings(settings.permissions?.commands, 30);
-      if (commands.some(v => /[\r\n\0()]/.test(v) || v.length > 240)) throw error('INVALID_COMMAND_RULE', 'A command permission pattern is invalid.');
+      const commands = [];
+      // These rules configure Claude Bash only. Codex continues to use its
+      // native policy, and a reviewer must not inherit or validate write rules.
+      if (!read) {
+        const values = settings.permissions?.commands ?? [];
+        if (!Array.isArray(values) || values.length > 40) throw error('INVALID_COMMAND_RULE', '명령 허용 규칙은 최대 40개까지 설정할 수 있습니다.');
+        for (const command of values) {
+          const inspection = inspectCommandRule(command);
+          if (!inspection.valid) throw error('INVALID_COMMAND_RULE', inspection.message);
+          commands.push(inspection.command);
+        }
+      }
       if (!read) {
         builtins.push('Write', 'Edit');
         // Edit(path) covers the native Edit and Write file tools. Write(path)
