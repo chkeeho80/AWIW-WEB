@@ -143,7 +143,7 @@ group(['director_film_guidance_required'],
 
 group(['director_film_repair_plan_required'],
   'A compared repair plan for the exact targeted defect is missing or inconsistent.', 'read-current-repair-observations',
-  'Read requiredRepairContext or film_get.candidateRepairContexts and the exact retained judgment. Before corrective execution supply repairs with its exact judgmentId, repair-choice guidance receipt and at least two considered alternatives with a compatible chosen action for each negative item. Follow the next action for this execution kind: generation prepares a new current-scene request; an edit prepares the selected source ranges and a verification preview; reassessment inspects its exact existing target. The client chooses the creative alternative and then inspects the actual result. Preserve original failures; a changed plan, successful generation or preview is not a quality pass or final acceptance. Ordinary unrelated edits remain available; stop is not permission to execute.');
+  'Read repairRequirementSet.judgmentIds for ALL observations required by this execution. requiredRepairs and missingJudgmentIds name only omissions: ADD those plans to the other required entries, do not replace one judgment with another. Submit the complete repairs array together, with exact judgmentId, current repair-choice guidance and at least two considered alternatives and a compatible chosen action for every negative item. If the set is truncated, read the current Film repair summary and retained review records before executing. Follow the next action for this execution kind; the client chooses the creative alternative and inspects the actual result. Preserve original failures; a changed plan, successful generation or preview is not a quality pass or final acceptance. Ordinary unrelated edits remain available; stop is not permission to execute.');
 
 group(['director_film_repair_unresolved'],
   'An applicable Film defect still lacks a completed repair and current review.', 'read-current-repair-observations',
@@ -384,6 +384,13 @@ export function directorMcpPublicError(value, { path, status } = {}) {
       if (Object.keys(mapping).length) result.requestMapping = mapping;
     }
     if (code === 'director_film_repair_plan_required') {
+      const set = own(value, 'repairRequirementSet'), judgmentIds = own(set, 'judgmentIds'), missingJudgmentIds = own(set, 'missingJudgmentIds'), total = own(set, 'total');
+      if (own(set, 'scope') === 'all-applicable-observations-for-this-execution' && Array.isArray(judgmentIds) && Array.isArray(missingJudgmentIds)
+        && Number.isSafeInteger(total) && total >= 0 && total >= judgmentIds.length) {
+        const required = [...new Set(judgmentIds.filter(uuid))].slice(0, 64), missing = [...new Set(missingJudgmentIds.filter(uuid))].filter(id => required.includes(id)).slice(0, 64);
+        result.repairRequirementSet = { scope: 'all-applicable-observations-for-this-execution', judgmentIds: required, missingJudgmentIds: missing, total,
+          truncated: own(set, 'truncated') === true || required.length !== judgmentIds.length || missing.length !== missingJudgmentIds.length || required.length < total };
+      }
       const rows = own(value, 'requiredRepairs');
       if (Array.isArray(rows)) {
         result.requiredRepairs = rows.slice(0, 16).flatMap(row => {

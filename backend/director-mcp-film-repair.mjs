@@ -246,6 +246,8 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
     const missing = known.required.filter(item => !supplied.some(plan => plan.judgmentId === item.id));
     if (missing.length) throw fail('Record a compared repair plan for each exact known defect targeted by this execution. Ordinary unrelated edits remain available.',
       { requiredRepairs: missing.map(item => ({ judgmentId: item.id, target: item.target, defectIds: negative(item).map(row => row.id) })),
+        repairRequirementSet: { scope: 'all-applicable-observations-for-this-execution', judgmentIds: known.required.slice(0, 64).map(item => item.id),
+          missingJudgmentIds: missing.slice(0, 64).map(item => item.id), total: known.required.length, truncated: known.required.length > 64 || missing.length > 64 },
         requiredRepairContext: missing.slice(0, 12).map(item => repairContext(value, item, { action })) });
     const recipe = supplied.some(item => item.appliedGuidance.recipeRules) ? await readGuidanceRecipe(value) : undefined;
     const allowed = action.kind === 'generation' ? ['change-seed', 'change-reference', 'change-model', 'permitted-plan-change', 'another-candidate']
