@@ -1,5 +1,5 @@
 .synavique {
-  --syn-provider-codex: var(--accent, #326c59);
+  --syn-provider-codex: var(--success, #287046);
   --syn-provider-claude: var(--warning, #a66a2c);
   color: var(--ink, #263b34);
   font-size: 13px;
@@ -115,6 +115,8 @@
 .synavique-message.is-highlighted { background: var(--accent-soft, #edf5f0); box-shadow: 0 0 0 5px var(--accent-soft, #edf5f0); }
 .synavique-message-heading { display: flex; align-items: center; gap: 8px; min-height: 23px; margin-bottom: 7px; }
 .synavique-message-author { font-size: 11px; font-weight: 650; }
+.synavique-message[data-role=assistant][data-provider=codex] .synavique-message-author { color: var(--syn-provider-codex); }
+.synavique-message[data-role=assistant][data-provider=claude] .synavique-message-author { color: var(--warning, #956332); }
 .synavique-message-kind { font-size: 9px; color: var(--accent-ink, #326c59); }
 .synavique-message-pass { font-size: 9px; color: var(--muted, #718278); }
 .synavique-message-time { margin-left: auto; color: var(--subtle, #9da8a1); font-size: 9px; }
