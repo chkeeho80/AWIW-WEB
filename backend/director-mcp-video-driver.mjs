@@ -9,8 +9,16 @@ const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 
 export function createDirectorExternalVideoDriver({ videoProjects, nativeAdmission, videoCatalog, videoPreflight, getEnvironment,
   readSourceImage, validateExecutionBinding, probeTake }) {
-  const compile = createDirectorExternalCompiler({ videoCatalog, videoPreflight, getEnvironment, readSourceImage });
-  const readGuidanceRecipe = async project => (await videoCatalog(project.environmentId)).recipes?.find(recipe => recipe.id === project.recipeId);
+  const catalog = async environmentId => {
+    try { return await videoCatalog(environmentId); }
+    catch (error) {
+      if (error?.statusCode === 409 && error.messageCode === 'environmentOffline')
+        throw fail(409, 'The selected registered video environment is offline. Read its current owner state before retrying.', 'director_external_environment_offline');
+      throw error;
+    }
+  };
+  const compile = createDirectorExternalCompiler({ videoCatalog: catalog, videoPreflight, getEnvironment, readSourceImage });
+  const readGuidanceRecipe = async project => (await catalog(project.environmentId)).recipes?.find(recipe => recipe.id === project.recipeId);
   const starting = new Set();
   function key(operation) {
     const snapshot = operation.snapshot;
@@ -35,7 +43,7 @@ export function createDirectorExternalVideoDriver({ videoProjects, nativeAdmissi
     const snapshot = operation.snapshot;
     await captureComfyExecutionBinding(validateExecutionBinding, snapshot.environmentId, snapshot.executionBinding ?? undefined);
     await verifyDirectorExternalSources(snapshot, readSourceImage);
-    const current = (await videoCatalog(snapshot.environmentId)).recipes?.find(row => row.id === snapshot.recipeId);
+    const current = (await catalog(snapshot.environmentId)).recipes?.find(row => row.id === snapshot.recipeId);
     if (!current?.available || digest(Object.fromEntries(Object.keys(snapshot.recipe).map(field => [field, current[field]]))) !== digest(snapshot.recipe)
       || snapshot.recipeRules && digest(snapshot.recipeRules) !== digest(directorMcpRecipeRules(current)))
       throw fail(409, 'The admitted live recipe changed. Preserve the operation and re-read its state.', 'director_external_recipe_changed');

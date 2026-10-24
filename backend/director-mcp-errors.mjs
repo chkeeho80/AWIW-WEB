@@ -222,6 +222,10 @@ const unsupportedCapabilities = new Map([
     recovery: 'Read the shot referenceIds and the work or override sourceId, lastSourceId and guide inputs. Explicitly choose a compatible image or reference mode, or intentionally revise the plan and saved settings before requesting text-only generation. Do not silently drop authored inputs or remove retained source history.',
   }],
 ]);
+group(['director_external_environment_offline'],
+  'This work\'s existing Comfy environment is not running or reachable.', 'read-existing-environment-runtime',
+  'Read this work\'s saved environment, current Comfy runtime and existing launch presets through the already authorized tools. An AWIW app-server health check is not Comfy readiness. If starting this installed environment is authorized and no other work or process would be interrupted, use its existing saved-preset start path and wait for readiness before continuing the original work. Do not install, download, change connection permissions, switch environments or take over another process. A catalog read does not itself submit GPU work, but a retained operation may already exist: read the original request and operation records after an uncertain response and do not resubmit blindly.');
+
 group(['director_external_execution_unavailable', 'director_external_execution_not_ready', 'director_external_execution_stopping', 'director_external_environment_unavailable', 'director_external_environment_not_found', 'director_film_unavailable', 'director_film_evidence_unavailable', 'director_external_evidence_unavailable', 'director_video_setup_required', 'director_settings_incomplete'],
   'The required Director owner, media adapter or native setup is unavailable or incomplete.', 'read-owner-readiness',
   'Read current owner readiness and capabilities. Recover any already admitted request before retrying; no new model, installation or permission was requested.', true);
