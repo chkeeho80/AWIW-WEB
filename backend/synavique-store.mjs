@@ -153,6 +153,9 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   if (!db.prepare('PRAGMA table_info(messages)').all().some(column => column.name === 'execution')) {
     db.exec('ALTER TABLE messages ADD COLUMN execution TEXT');
   }
+  if (!db.prepare('PRAGMA table_info(messages)').all().some(column => column.name === 'attachments')) {
+    db.exec('ALTER TABLE messages ADD COLUMN attachments TEXT');
+  }
   if (!db.prepare('PRAGMA table_info(rooms)').all().some(column => column.name === 'deleted_at')) {
     db.exec('ALTER TABLE rooms ADD COLUMN deleted_at TEXT');
   }
@@ -173,7 +176,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     id: row.id, seq: row.seq, roomId: row.room_id, role: row.role,
     provider: row.provider, kind: row.kind, content: row.content,
     status: row.status, parentId: row.parent_id,
-    usage: decode(row.usage), execution: decode(row.execution), activities: activities ?? activitiesFor(row.id),
+    usage: decode(row.usage), execution: decode(row.execution), attachments: decode(row.attachments, []) || [], activities: activities ?? activitiesFor(row.id),
     createdAt: row.created_at, updatedAt: row.updated_at,
   });
   const touch = id => db.prepare('UPDATE rooms SET updated_at=? WHERE id=?').run(new Date().toISOString(), id);
@@ -206,10 +209,11 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   function addMessage(roomId, value) {
     getRoom(roomId);
     const id = randomUUID(), now = new Date().toISOString();
-    db.prepare(`INSERT INTO messages(id,room_id,role,provider,kind,content,status,parent_id,usage,execution,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, roomId, value.role, value.provider || null, value.kind || 'chat',
+    db.prepare(`INSERT INTO messages(id,room_id,role,provider,kind,content,status,parent_id,usage,execution,created_at,updated_at,attachments)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, roomId, value.role, value.provider || null, value.kind || 'chat',
       value.content || '', value.status || 'complete', value.parentId || null,
-      value.usage ? JSON.stringify(value.usage) : null, value.execution ? JSON.stringify(value.execution) : null, now, now);
+      value.usage ? JSON.stringify(value.usage) : null, value.execution ? JSON.stringify(value.execution) : null, now, now,
+      value.attachments?.length ? JSON.stringify(value.attachments) : null);
     touch(roomId);
     return messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
   }
