@@ -194,7 +194,7 @@ const commandDetail = (command, reason) => [command, reason].filter(Boolean).joi
 /** Native tool events only. Raw inputs are inspected through per-tool keys. */
 export function createNativeActivityReporter(provider, emit) {
   const entries = new Map(), blocks = new Map();
-  let generated = 0;
+  let generated = 0, summaryEnvelope = 0;
   const nativeId = value => typeof value === 'string' && /^[A-Za-z0-9_.:/-]{1,160}$/.test(value) ? `${provider}:${value}` : null;
   const upsert = (id, patch) => {
     const prior = entries.get(id);
@@ -210,22 +210,75 @@ export function createNativeActivityReporter(provider, emit) {
     // A malformed stream must not manufacture unbounded intermediate rows.
     // Completion still updates an existing row after this detail-update cap.
     if (prior?.updates >= 20 && activity.status === 'running') return;
-    entries.set(id, { activity, signature, command, updates: (prior?.updates || 0) + 1 });
+    entries.set(id, { ...prior, activity, signature, command, updates: (prior?.updates || 0) + 1 });
     emit({ type: 'activity', activity, message: activity.label });
   };
   const startTool = (rawId, rawName, input) => {
     const id = nativeId(rawId) || `${provider}:tool-${++generated}`;
     const name = nameOf(rawName);
-    upsert(id, { ...toolDescription(name, input), status: 'running' });
+    const description = toolDescription(name, input), prior = entries.get(id);
+    if (prior?.denialReported && !prior.command && description.command && prior.resultEvidence !== 'executed') {
+      upsert(id, { ...description, label: '명령 승인 거부',
+        detail: commandDetail(description.command, 'CLI 승인 규칙에 의해 실행되지 않았습니다.'), status: 'error' });
+    } else upsert(id, { ...description, status: 'running' });
+    const entry = entries.get(id);
+    if (entry) entry.toolName = name;
     return id;
   };
+  const conflictReason = '승인 거부 보고와 실제 도구 결과가 다릅니다. 확인된 도구 결과를 유지했습니다.';
+  const appendReason = (detail, reason) => detail?.includes(reason) ? detail : commandDetail(detail, reason);
   const finishTool = (rawId, raw) => {
     const id = nativeId(rawId);
     if (!id || !entries.has(id)) return;
     const durationMs = durationOf(raw);
     const prior = entries.get(id);
     const outcome = prior.activity.kind === 'command' ? commandOutcome(raw) : null;
-    upsert(id, { status: raw.is_error ? 'error' : 'complete', ...(outcome ? { label: outcome.label, detail: commandDetail(prior.command, outcome.reason), status: outcome.status } : {}), ...(durationMs === undefined ? {} : { durationMs }) });
+    const denied = outcome ? outcome.label === '명령 승인 거부'
+      : raw.is_error && /^Permission to use [A-Za-z0-9_:./-]+ has been denied\b/i.test(nativeErrorText(raw));
+    const evidence = denied ? 'denied' : !raw.is_error || outcome?.label === '명령 실행 성공' || outcome?.label === '명령 실행 실패' || outcome?.reason.includes('종료 코드 0') ? 'executed' : 'unknown';
+    if (prior.resultEvidence === 'executed' && evidence !== 'executed') {
+      upsert(id, { ...(evidence === 'denied' ? { detail: appendReason(prior.activity.detail, conflictReason) } : {}),
+        ...(prior.activity.durationMs === undefined && durationMs !== undefined ? { durationMs } : {}) });
+      return;
+    }
+    if (prior.denialReported && evidence === 'unknown') {
+      upsert(id, { ...(durationMs === undefined ? {} : { durationMs }) });
+      return;
+    }
+    const detail = outcome ? commandDetail(prior.command, outcome.reason) : prior.activity.detail;
+    upsert(id, { status: raw.is_error ? 'error' : 'complete',
+      ...(outcome ? { label: outcome.label, detail, status: outcome.status } : denied ? { label: '도구 승인 거부' } : {}),
+      ...(prior.denialReported && evidence === 'executed' ? { detail: appendReason(detail, conflictReason) } : {}),
+      ...(durationMs === undefined ? {} : { durationMs }) });
+    const entry = entries.get(id);
+    if (entry) { entry.resultEvidence = evidence; entry.denialReported = prior.denialReported; }
+  };
+  const reportDenial = (denial, unlinkedId, finalSummary = false) => {
+    if (!denial || typeof denial !== 'object' || Array.isArray(denial)) return;
+    const id = nativeId(denial.tool_use_id), prior = id ? entries.get(id) : null;
+    const name = denial.tool_name ? nameOf(denial.tool_name) : prior?.toolName || 'Tool';
+    const shell = /^(?:Bash|PowerShell)$/i.test(name) || prior?.activity.kind === 'command';
+    const suppliedCommand = shell ? sanitizeCommandText(denial.tool_input?.command, 800) : '';
+    const command = prior?.command || suppliedCommand;
+    if (!id) {
+      // No correlation ID means no proof this is the earlier same-command
+      // event. Keep each entry and identify it as a summary, not a tool call.
+      upsert(unlinkedId, { kind: 'status', label: finalSummary ? '최종 거부 요약 · 연결 ID 없음' : '거부 알림 · 연결 ID 없음',
+        detail: [name, command, '도구 ID가 없어 개별 실행 결과와 연결하지 않았습니다.'].filter(Boolean).join('\n'), status: 'error' });
+      return;
+    }
+    if (prior?.resultEvidence === 'executed') {
+      upsert(id, { detail: appendReason(prior.activity.detail, conflictReason) });
+    } else {
+      const changedCommand = prior?.command && suppliedCommand && prior.command !== suppliedCommand;
+      const reason = changedCommand ? '같은 도구 ID의 승인 거부가 보고됐으나 명령 정보가 다릅니다. 기존 명령을 유지했습니다.' : 'CLI 승인 규칙에 의해 실행되지 않았습니다.';
+      upsert(id, { kind: shell && command ? 'command' : prior?.activity.kind || 'status',
+        label: shell && command ? '명령 승인 거부' : '도구 승인 거부',
+        detail: shell && command ? commandDetail(command, reason) : prior?.activity.detail || name,
+        status: 'error', ...(command ? { command } : {}) });
+    }
+    const entry = entries.get(id);
+    if (entry) { entry.denialReported = true; entry.toolName ||= name; entry.resultEvidence ||= prior?.resultEvidence; }
   };
   const handleClaude = data => {
     if (data.type === 'system' && data.subtype === 'init' && Array.isArray(data.mcp_servers)) {
@@ -244,17 +297,16 @@ export function createNativeActivityReporter(provider, emit) {
       }
     }
     if (data.type === 'result' && Array.isArray(data.permission_denials)) {
-      const seen = new Set(); let index = 0;
-      for (const denial of data.permission_denials.slice(0, 100)) {
-        const name = nameOf(denial?.tool_name), shell = /^(?:Bash|PowerShell)$/i.test(name);
-        const command = shell ? sanitizeCommandText(denial.tool_input?.command, 800) : '';
-        const key = `${name}\n${command}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        upsert(`claude:permission-denied-${index++}`, { kind: shell && command ? 'command' : 'status',
-          label: shell && command ? '명령 승인 거부' : '도구 승인 거부',
-          detail: shell && command ? commandDetail(command, 'CLI 승인 규칙에 의해 실행되지 않았습니다.') : name, status: 'error', ...(command ? { command } : {}) });
+      // Stable native result UUIDs make a replay update the same summary rows.
+      // Without an envelope ID, identical text can be a distinct incident;
+      // never infer identity from the tool name or command string.
+      const envelope = nativeId(data.uuid) ? `native-${data.uuid}` : nativeId(data.id) ? `native-${data.id}` : `unlinked-${++summaryEnvelope}`;
+      for (const [index, denial] of data.permission_denials.slice(0, 100).entries()) {
+        reportDenial(denial, `claude:permission-summary-${envelope}-${index}`, true);
       }
+    }
+    if (data.type === 'system' && data.subtype === 'permission_denied') {
+      reportDenial(data, `claude:permission-event-${++generated}`);
     }
     const prefix = scalar(data.parent_tool_use_id) || 'main';
     if (data.type === 'stream_event') {

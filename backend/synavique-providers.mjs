@@ -283,7 +283,8 @@ function eventParser(provider, emit) {
         state.permissionDenials = (Array.isArray(data.permission_denials) ? data.permission_denials : []).slice(0, 100).map(d => {
           const tool = toolName(d?.tool_name) || 'unknown';
           const command = /^(?:Bash|PowerShell)$/i.test(tool) ? sanitizeCommandText(d?.tool_input?.command, 800) : '';
-          return { tool, ...(command ? { command } : {}) };
+          const toolUseId = typeof d?.tool_use_id === 'string' && /^[A-Za-z0-9_.:/-]{1,160}$/.test(d.tool_use_id) ? d.tool_use_id : null;
+          return { tool, ...(toolUseId ? { toolUseId } : {}), ...(command ? { command } : {}) };
         });
       }
       if (data.type === 'rate_limit_event' && data.rate_limit_info) {
