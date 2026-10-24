@@ -87,4 +87,4 @@ export const directorMcpFilmAudioObservationSchema = z.strictObject({
     errorSeconds: time.optional(), sampleRate: z.number().int().min(1).max(384000).optional() }),
   findings: text(8000).min(1), errors: z.array(text(1000)).max(32).default([]), uncertainty: z.array(text(1000)).max(32).default([]),
   measurementReference: directorMcpAudioMeasurementReferenceSchema.optional(),
-}).describe('Observer record only. A client declaration or tool observation does not establish direct listening, acting, musical quality or AV pass. Whole-result user acceptance is a separate exact-version record.');
+}).describe('Observer record only. A client declaration or tool observation does not establish direct listening, acting, musical quality or AV pass. Optional artwork acceptance is a separate exact-version record and cannot supply any unverified required observation.');

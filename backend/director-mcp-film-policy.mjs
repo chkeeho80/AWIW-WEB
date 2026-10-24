@@ -1,11 +1,56 @@
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 import { directorRequestTrace, directorRequirementVerification } from './director-mcp-requirements.mjs';
+import { directorShotMaterials, directorReferenceCriteriaFingerprint } from './director-mcp-materials.mjs';
 
-export const DIRECTOR_FILM_REVIEW_PROFILE = 'external-film-review-v4';
+export const DIRECTOR_FILM_REVIEW_PROFILE = 'external-film-review-v5';
 const copy = value => structuredClone(value);
 export const directorFilmEdit = project => copy(project.authoring?.film || { schemaVersion: 1, editVersion: 0, placements: [], currentRenderOperationId: null, currentDeliveryId: null, nextActions: [] });
-export const directorFilmCriteria = project => ({ story: project.story, plan: project.plan, requirements: project.authoring.requirements || [], requestTraceFingerprint: directorRequestTrace(project).fingerprint,
-  ...(project.authoring.soundPlan ? { soundPlan: project.authoring.soundPlan } : {}) });
+const referenceBasis = (project, shots) => shots.flatMap(shot => {
+  try { return [...(shot.referenceIds || []), ...directorShotMaterials(project, shot).flatMap(item => item.referenceIds)]; }
+  catch (error) {
+    // A stale plan is still readable. Its invalid bindings must change the
+    // fingerprint rather than disappear as an empty, apparently valid subject.
+    if (error.code !== 'director_material_binding_invalid') throw error;
+    return [{ invalidBinding: true, shotId: shot.id, code: error.code,
+      materialIds: copy(shot.materialIds || []), materialStates: copy(shot.materialStates || []) }];
+  }
+}).filter((value, index, values) => typeof value !== 'string' || values.indexOf(value) === index)
+  .sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right))).map(referenceId => {
+    if (typeof referenceId !== 'string') return referenceId;
+    const reference = project.references?.find(item => item.id === referenceId);
+    const receipt = project.authoring?.referenceReceipts?.find(item => item.referenceId === referenceId && item.sourceId === reference?.sourceId && item.environmentId === project.environmentId);
+    return { referenceId, reference: reference ? copy(reference) : null, receipt: receipt ? copy(receipt) : null,
+      criteriaFingerprint: directorReferenceCriteriaFingerprint(project, referenceId) };
+  });
+export const directorFilmCriteria = project => {
+  const references = referenceBasis(project, project.plan?.shots || []);
+  return { story: project.story, plan: project.plan, requirements: project.authoring.requirements || [], requestTraceFingerprint: directorRequestTrace(project).fingerprint,
+    ...(references.length ? { referenceBasis: references } : {}),
+    ...(project.authoring.soundPlan ? { soundPlan: project.authoring.soundPlan } : {}) };
+};
+export function directorFilmShotCriteria(project, shot) {
+  let story = copy(project.story || {});
+  // Subject collections contain unrelated/future states. Pin only subjects and
+  // reference bytes actually applicable to this scene, alongside the narrative.
+  for (const key of ['materials', 'characters', 'locations', 'fingerprint', 'createdAt', 'updatedAt', 'inputFingerprint']) delete story[key];
+  if (project.authoring?.production?.contractVersion === 2) {
+    const beat = project.story?.beats?.find(item => item.id === shot.beatId);
+    // Match the v2 production owner's scene scope without importing it back
+    // through this policy module. A future beat rewrite is not a rejudgment of
+    // this exact scene; the common bible/objective and its own beat still bind.
+    story = { bible: project.story?.bible ?? null, objective: project.story?.continuity?.objective ?? null,
+      group: copy(project.story?.continuity?.groups?.find(item => item.id === beat?.groupId) ?? null), beat: copy(beat ?? null),
+      precedingShotIds: (project.plan?.shots || []).slice(0, project.plan.shots.findIndex(item => item.id === shot.id)).map(item => item.id) };
+  }
+  const soundPlan = project.authoring.soundPlan;
+  const nativeDecision = soundPlan?.shots?.find(item => item.shotId === shot.id)?.native || null;
+  const nativeSound = project.authoring?.production?.contractVersion === 2 ? { decision: nativeDecision,
+    elements: copy((soundPlan?.elements || []).filter(item => item.binding?.kind === 'native'
+      && (item.scope === 'whole-work' || item.shotIds?.includes(shot.id)))) } : nativeDecision;
+  return { story, shot, subjects: directorShotMaterials(project, shot), referenceBasis: referenceBasis(project, [shot]),
+    requirements: project.authoring.requirements || [], requestTraceFingerprint: directorRequestTrace(project).fingerprint,
+    ...(soundPlan ? { nativeSound } : {}) };
+}
 export const directorFilmRenderFingerprint = project => {
   const edit = directorFilmEdit(project);
   return digest({ criteria: directorFilmCriteria(project), placements: edit.placements,
@@ -21,7 +66,7 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
   const creative = new Set(['intended-action', 'identity-and-cast', 'edit-continuity', 'story-and-edit', 'ending',
     'audio-intent', 'dialogue-and-acting', 'audiovisual-synchrony', 'audio-continuity', 'audio-overall']);
   const row = (id, modality) => ({ id, required: true, blocker: true, modality, range: copy(range),
-    checkKind: creative.has(id) ? 'creative' : 'technical', userAcceptanceEligible: creative.has(id) });
+    checkKind: creative.has(id) ? 'creative' : 'technical', userAcceptanceEligible: false });
   const shots = shot ? [shot] : (project.plan?.shots || []).filter(value => directorFilmEdit(project).placements.some(item => item.shotId === value.id));
   const nativeSoundRequired = project.authoring.soundPlan?.original?.muted === false
     && shots.some(shot => project.authoring.soundPlan.shots.some(item => item.shotId === shot.id && item.native.enabled));
@@ -29,7 +74,8 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
   let items;
   if (['candidate', 'placement'].includes(target.kind)) {
     items = [row('visual-integrity', 'pixels'), row('intended-action', 'temporal')];
-    if (shot?.characterIds?.length) items.push(row('identity-and-cast', 'pixels'));
+    if (directorShotMaterials(project, shot).length) items.push(row('identity-and-cast', 'pixels'));
+    if (shot?.id === project.plan?.shots?.at(-1)?.id) items.push(row('ending', 'temporal'));
     if (measurement.hasAudio || soundingShots) items.push(row('audio-intent', 'audio'));
     if (shot?.dialogue?.length) items.push(row('dialogue-and-acting', 'audio'));
     if (shot?.dialogue?.length && shot.characterIds?.length) items.push(row('audiovisual-synchrony', 'audiovisual'));
@@ -37,7 +83,9 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
     items = [row('edit-continuity', 'temporal')];
     if (measurement.hasAudio || soundingShots) items.push(row('audio-continuity', 'audio'));
   } else {
-    items = [row('story-and-edit', 'temporal'), row('ending', 'temporal')];
+    // Scene action, identity and the ending belong to their exact used ranges.
+    // Assembly checks must not demand the same entire movie be watched again.
+    items = [];
     if (measurement.hasAudio || soundingShots) items.push(row('audio-overall', 'audio'));
     const trace = directorRequestTrace(project);
     items.push({ ...row('request-interpretation', 'request-mapping'), serverCheck: { result: trace.complete
@@ -47,7 +95,7 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
       items.push({ ...row('requirement:' + requirement.id, modalities.length === 1 ? modalities[0] : modalities.length ? 'multiple' : 'unclassified'),
         modalities: copy(modalities), requirementId: requirement.id, requirementText: requirement.text,
         checkKind: verification.userAcceptanceEligible ? 'creative' : 'technical',
-        userAcceptanceEligible: verification.userAcceptanceEligible && verification.registrationSupported,
+        userAcceptanceEligible: false,
         verification: copy(verification),
         ...(modalities.includes('execution-history') ? { serverCheck: executionHistory?.requirements?.find(item => item.requirementId === requirement.id) || { result: 'unknown' } } : {}) });
     }
@@ -65,28 +113,28 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
       result: measurement.hasAudio === true ? 'pass' : measurement.hasAudio === false ? 'fail' : 'unknown',
       reason: 'A planned sounding result needs an actual audio stream. Stream presence proves neither audible content nor creative quality.' } });
   }
-  // The server assigns creative scope. Unknown/unclassified obligations never
-  // become user-acceptable merely because an AI cannot evaluate them.
+  // Observation capability is separate from completion and user taste. Missing
+  // listening is retained as unverified work; no user acceptance turns it pass.
   items = items.flatMap(item => {
     const modalities = item.modalities || [item.modality];
-    if (!item.userAcceptanceEligible && modalities.some(modality => !['pixels', 'temporal', 'execution-history', 'request-mapping'].includes(modality)))
-      return [{ ...item, reviewer: 'automatic' }];
     const automatic = modalities.filter(modality => ['pixels', 'temporal', 'execution-history', 'request-mapping'].includes(modality));
-    const user = modalities.filter(modality => !automatic.includes(modality));
-    if (!user.length && modalities.length) return [{ ...item, reviewer: 'automatic' }];
-    const userItem = { ...item, reviewer: 'user', blocker: false, judgmentScope: 'exact-result-user-acceptance-not-native-ai-consumption' };
-    return automatic.length ? [{ ...item, id: item.id + ':automatic', modality: automatic.length === 1 ? automatic[0] : 'multiple', modalities: automatic, reviewer: 'automatic' }, userItem] : [userItem];
+    const observation = modalities.filter(modality => ['audio', 'audiovisual'].includes(modality));
+    if (!observation.length) return [{ ...item, reviewer: 'automatic' }];
+    const observedItem = { ...item, modality: observation.length === 1 ? observation[0] : 'multiple', modalities: observation,
+      reviewer: 'observer', blocker: false, judgmentScope: 'supported-audio-observation-not-user-acceptance',
+      responsibility: 'director-with-supported-observation-tools', unsupportedIsPass: false };
+    return automatic.length ? [{ ...item, id: item.id + ':automatic', modality: automatic.length === 1 ? automatic[0] : 'multiple', modalities: automatic, reviewer: 'automatic' }, observedItem] : [observedItem];
   });
-  return { id: DIRECTOR_FILM_REVIEW_PROFILE, items, acceptancePolicy: 'user-accepts-exact-result-v1',
-    preparationRule: 'AI must finish current visual/technical reviews and feedback bookkeeping first. Only server-scoped creative uncertainty can be disclosed for exact-version user acceptance; actual failures and missing technical evidence remain blocked.',
-    perceptionClaim: 'Client-declared consumption and judgment; the server validates references, issued parts, coverage and known client capability, not actual perception. User acceptance is separate and never certifies native listening.' };
+  return { id: DIRECTOR_FILM_REVIEW_PROFILE, items, scope: target.kind === 'render' ? 'assembly-and-explicit-global-requirements' : 'exact-scene-or-boundary',
+    acceptancePolicy: 'production-observations-not-final-acceptance',
+    preparationRule: 'Inspect exact scenes and changed assembly boundaries during production. Finish technical checks and repair actual defects. Keep unsupported creative observations unverified; final artwork acceptance is optional and cannot verify them.',
+    perceptionClaim: 'Client-declared consumption and judgment; the server validates references, issued parts, coverage and known client capability, not actual perception. Storage, production completion, request fulfillment and verified quality are distinct.' };
 }
 
 export function directorFilmBasis(project, resolved) {
   const { target, source, sourceRevision, range, shot, executionHistory } = resolved;
   return digest({ profile: DIRECTOR_FILM_REVIEW_PROFILE, target, source, sourceRevision, range,
-    criteria: shot ? { story: project.story, shot, requirements: project.authoring.requirements || [], requestTraceFingerprint: directorRequestTrace(project).fingerprint,
-      ...(project.authoring.soundPlan ? { nativeSound: project.authoring.soundPlan.shots.find(item => item.shotId === shot.id)?.native || null } : {}) } : directorFilmCriteria(project),
+    criteria: shot ? directorFilmShotCriteria(project, shot) : directorFilmCriteria(project),
     ...(executionHistory ? { executionHistoryFingerprint: digest(executionHistory) } : {}),
     ...(['render', 'boundary'].includes(target.kind) ? { renderPlanFingerprint: directorFilmRenderFingerprint(project) } : {}) });
 }
@@ -103,18 +151,18 @@ export function directorFilmReviewCurrent(review, basisFingerprint) {
   return review?.profileVersion === DIRECTOR_FILM_REVIEW_PROFILE && review.basisFingerprint === basisFingerprint
     && review.profile?.items?.every(profile => {
       const item = review.items.find(value => value.id === profile.id);
-      return profile.reviewer === 'user' ? item?.result === 'not-evaluated' : item?.result === 'pass';
+      return item?.result === 'pass';
     });
 }
 
-/** Prepared for a separate user decision; this is not an AI all-pass judgment. */
+/** A current observation set; unverified sound is never an AI all-pass judgment. */
 export function directorFilmReviewPrepared(review, basisFingerprint) {
   return review?.profileVersion === DIRECTOR_FILM_REVIEW_PROFILE && review.basisFingerprint === basisFingerprint
     && review.profile?.items?.every(profile => {
       const item = review.items.find(value => value.id === profile.id);
       if (!item || item.result === 'fail') return false;
-      if (profile.reviewer === 'user') return ['not-evaluated', 'uncertain'].includes(item.result) && item.delegationReady === true;
-      return item.result === 'pass' || item.result === 'uncertain' && profile.userAcceptanceEligible === true && item.delegationReady === true;
+      if (profile.reviewer === 'observer') return ['pass', 'not-evaluated', 'uncertain'].includes(item.result);
+      return item.result === 'pass';
     });
 }
 

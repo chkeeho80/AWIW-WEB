@@ -5,6 +5,7 @@ const fail = () => Object.assign(new Error('The exact Film evidence part is unav
 // Forward actual native media blocks through either direct or gateway MCP.
 // The structured receipt deliberately contains no duplicate binary payload.
 export function directorEvidenceResult(value) {
+  if (Array.isArray(value?.parts)) return batchResult(value);
   if (!value || !/^[a-f0-9-]{36}$/.test(value.evidenceId) || !/^[a-f0-9]{64}$/.test(value.basisFingerprint)
     || !Number.isSafeInteger(value.part?.index) || value.part.index < 0 || !Array.isArray(value.content) || value.content.length !== 1
     || value.issued?.mediaDigest !== value.part?.mediaDigest) throw fail();
@@ -20,4 +21,29 @@ export function directorEvidenceResult(value) {
   if (Buffer.byteLength(JSON.stringify(data)) > 200000) throw fail();
   return { content: [{ type: 'text', text: JSON.stringify({ data }) }, { type: media.type, mimeType: media.mimeType, data: media.data }],
     structuredContent: { data } };
+}
+
+function batchResult(value) {
+  const parts = value.parts, batch = value.batch, requested = batch?.requestedPartIndices;
+  if (!parts.length || parts.length > 4 || !Array.isArray(value.content) || value.content.length !== parts.length
+    || !Array.isArray(requested) || !requested.length || requested.length > 4
+    || requested.some((index, at) => !Number.isSafeInteger(index) || index < 0 || at > 0 && index <= requested[at - 1])
+    || batch.fullOriginalParts !== true || batch.samplingChanged !== false || batch.issuedIsPerception !== false) throw fail();
+  let bytes = 0;
+  const native = parts.map((row, index) => {
+    if (row.evidenceId !== value.evidenceId || row.contentStart !== index || row.contentCount !== 1
+      || row.part?.index !== requested[index] || row.issued?.evidenceId !== value.evidenceId || row.issued?.index !== row.part.index
+      || row.basisFingerprint !== parts[0].basisFingerprint) throw fail();
+    const result = directorEvidenceResult({ evidenceId: value.evidenceId, basisFingerprint: row.basisFingerprint,
+      part: row.part, issued: row.issued, content: [value.content[index]] });
+    bytes += row.part.bytes;
+    return result.content[1];
+  });
+  const delivered = parts.map(row => row.part.index), remaining = requested.slice(parts.length);
+  if (bytes > 2_500_000 || batch.bytes !== bytes || batch.requestedPartCount !== requested.length || batch.deliveredPartCount !== parts.length
+    || JSON.stringify(batch.deliveredPartIndices) !== JSON.stringify(delivered)
+    || JSON.stringify(batch.remainingPartIndices) !== JSON.stringify(remaining) || batch.complete !== !remaining.length) throw fail();
+  const data = { evidenceId: value.evidenceId, parts: value.parts, batch };
+  if (Buffer.byteLength(JSON.stringify(data)) > 200000) throw fail();
+  return { content: [{ type: 'text', text: JSON.stringify({ data }) }, ...native], structuredContent: { data } };
 }

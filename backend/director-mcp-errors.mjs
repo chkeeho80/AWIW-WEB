@@ -43,6 +43,24 @@ group(['director_sound_plan_invalid', 'director_sound_plan_conflict', 'director_
 group(['director_film_narration_invalid'],
   'The explicit offscreen narration binding is incomplete, inconsistent or stale.', 'correct-narration-binding',
   'Read the current project/Film, saved shot dialogue and exact audio_source_get revision. Correct the returned field using existing records or explicit authored narrator/text; do not infer words/cast, change dialogue to ambience, repeat an uncertain write with a new request ID or retry a host safety refusal. A stale plan must be reviewed through plan_save first. No partial narration was saved; this is not listening, review or artwork approval.');
+group(['director_material_preparation_required', 'director_material_binding_invalid', 'director_material_inspection_invalid', 'director_material_input_unbound', 'director_material_inspection_unavailable'],
+  'The common or current-scene material binding and its exact inspected reference are not ready.', 'read-current-material-preparation',
+  'Read the current Film workflow materialPreparation, saved story materials, current shot and registered references. Prepare only the missing required common/current images, read their exact issued pixels and save referenceChecks against the same source revision and actor. Correct the reported authored binding explicitly; never invent a material, copy another work source, silently fall back to text or repeat an uncertain write under a new ID. Issuance and a client observation are not proof of perception or generation effectiveness.');
+group(['director_production_actor_required'],
+  'The execution owner cannot validate reference issuance without the existing authenticated connection actor.', 'read-current-connection-and-work',
+  'Use the existing MCP gateway connection and current Film read so the owner receives its actual sanitized actor. Do not invent actor JSON, alter authorization, re-register a client or copy another actor evidence. If the current owner port cannot supply actor provenance, report that missing integration before generation.');
+group(['director_reference_evidence_invalid'],
+  'The registered reference image, exact source revision or issued evidence no longer matches this work.', 'read-current-reference-and-prepare-image-evidence',
+  'Read the current same-work reference and its pinned source revision. Prepare image evidence for that reference without a time range, read its exact part and then record the actual reference observation. Preserve old evidence and failed findings. Do not substitute another source, claim pixels were inspected from a file/cache success, change permissions or blindly retry an unknown request.');
+group(['director_identity_comparison_invalid'],
+  'The claimed subject identity assessment is inconsistent with its current authored criteria or exact comparison evidence.', 'read-current-identity-comparison-context',
+  'Read the current evidence comparisonContext, inspect the issued current/reference/preceding result parts, and compare every saved stable trait and intended state change. Preserve mismatch and uncertainty; correct the authored plan or actual material when required. The server checks source, scope and claim consistency, not what an AI actually perceived. Do not turn a missing comparison into pass, copy prior approval or change a subject merely to hide a defect.');
+group(['director_corrective_input_unchanged'],
+  'This proposed correction repeats the same effective model input as the retained defective result.', 'compare-defect-and-change-supported-input-or-select-edit-reuse-stop',
+  'Read the exact retained defect and its current repair alternatives. Change the relevant supported authored prompt, reference, recipe or settings when that addresses the defect, or explicitly choose a justified edit/reuse/stop path. A different request ID, description or judgment text does not change model input. Preserve the failed take and original request; this refusal occurs before another native reservation. Do not raise retry limits or fabricate a pass.');
+group(['director_film_evidence_batch_invalid', 'director_film_evidence_batch_too_large'],
+  'This bounded evidence-part read does not match the existing manifest or native media response limit.', 'read-exact-evidence-parts',
+  'Read the exact evidence manifest and use either one partIndex or one to four distinct ascending partIndices from that same record. Follow returned remainingPartIndices or read an original oversized part individually. This packs complete existing parts; it never lowers frame/sample coverage, performs a judgment, cancels an operation or authorizes another generation.');
 
 group(['director_film_candidate_reference_missing', 'director_film_candidate_owner_mismatch'],
   'The selected candidate reference is not available for this exact Film work.', 'read-current-work-candidates-and-adopt',
@@ -73,8 +91,8 @@ group(['director_film_feedback_review_stale'],
   'Read film_get.workflow for the current render, exact basis/source revision and prepared whole-review reference. Submit the actual required evidence and judgment for that current target, then link only the explicit feedback IDs. Preserve the original observation and blocked resolution receipt; a stale or pre-feedback review cannot establish repair or artwork acceptance.');
 
 group(['director_film_feedback_whole_review_required'],
-  'Explicit feedback resolution requires the actual current whole-Film judgment.', 'read-current-feedback-review',
-  'Read the current whole-render target and required profile from film_get.workflow. Placement or boundary observations remain valid observations of their own scope, but cannot replace the whole-result review required for feedback resolution. Submit an actual current whole judgment and explicit IDs; do not manufacture a pass or mark the automatic review task done.');
+  'Explicit feedback resolution requires an exact current assembly judgment of its affected obligations.', 'read-current-feedback-review',
+  'Read the current render target and required assembly profile from film_get.workflow. Reuse valid exact scene and boundary observations of their own scope. Record the affected current assembly/feedback assessment and explicit feedback IDs; do not repeat the whole movie without a current criterion, manufacture a pass or mark the automatic review task done.');
 
 group(['director_film_feedback_not_pending'],
   'This feedback reference is not an eligible retained task for the requested operation.', 'read-pending-feedback',
@@ -88,16 +106,16 @@ group(['director_film_approval_stale'],
   'This artwork approval targets an older result or source revision.', 'read-current-review-copy',
   'Read film_get and show the current exact delivery/render/source version. Keep previous approval history, but request a new whole-result decision for the new output. Do not substitute a new identity silently.');
 group(['director_film_approval_blocked'],
-  'Automatic checks or retained actual issues still prevent final artwork approval.', 'read-current-review-copy',
-  'Read film_get.reviewSummary and current unresolved observations/actions. The saved review copy remains available for playback and feedback; fix real errors before asking for acceptance. Unsupported creative sound judgments belong to the user, not a fabricated AI pass.');
+  'Required observations are unresolved or unverified; optional artwork acceptance cannot supply them.', 'read-current-review-copy',
+  'Read film_get.reviewSummary, including unverified observations and current unresolved actions. The exact saved result remains available for playback and feedback. Repair actual errors and report the specific supported-observer limitation; do not ask the user to turn an unverified audio/AV item into an AI pass. Separate final artwork acceptance is optional for ordinary production and keeps its original protected execution path.');
 group(['director_film_approval_disclosure_required'],
   'The current server-scoped creative uncertainties have not been linked to this exact artwork acceptance.', 'read-current-review-copy',
   'Read film_get.reviewSummary, explain every current user judgment item alongside the presented exact result, and obtain the explicit completion request. Copy that current disclosureDigest into the protected approval_submit arguments with its exact delivery/render/source version. The digest binds the disclosed items; it does not prove chat text, a human click, playback, listening or an AI pass. Keep real defects and required technical checks blocked.');
 group(['director_film_user_judgment_required'],
-  'This creative sound or audiovisual item is assigned to separate whole-result user acceptance.', 'read-current-review-profile',
-  'Leave the user-assigned item not-evaluated in the AI judgment and keep actual failed observations. First read film_get.workflow and finish the current required automatic reviews, technical evidence and pending feedback processing for their exact targets and basis. This error does not waive remaining AI work or authorize an immediate approval question. Once that work is complete, present the current exact review copy and disclose the remaining user judgment items using existing media display; ask whether to complete or revise. Use the separate protected approval_submit only after an explicit user completion request. The web review link is optional. General tool permission is not artwork acceptance.');
+  'A retained legacy profile does not permit this item to be asserted as an AI pass.', 'read-current-review-profile',
+  'Read the current required profile and workflow, preserve actual failed observations and finish the exact supported technical/media work. Current unverified audio/AV stays unverified and cannot be supplied by a user acceptance. Present the saved file with its scope and capability limits. A separate optional artwork acceptance is not an AI observation and keeps its original protected path; general tool permission is not artwork acceptance.');
 group(['director_film_protected_approval_required'],
-  'This Film completion submission requires its exact active protected execution receipt.', 'use-protected-artwork-approval',
+  'This optional artwork acceptance submission requires its exact active protected execution receipt.', 'use-protected-artwork-approval',
   'Present the current version and obtain the explicit completion request, then invoke approval_submit through its advertised owner_request path. Actor metadata, copied receipt headers, confirm:true and ordinary read/action calls cannot replace the protected execution. Client confirmation policy is not independent server verification of chat text, clicks or playback. Recover the original operation and current Film after an uncertain reply.');
 group(['director_film_feedback_withdrawal_stale'],
   'The revision-request withdrawal does not identify the current exact review copy.', 'read-current-review-copy',
@@ -259,11 +277,11 @@ const identity = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
 const own = (value, key) => { const descriptor = value && Object.getOwnPropertyDescriptor(value, key); return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined; };
-const approvalBlockerKinds = new Set(['actual-defect', 'technical-evidence', 'ai-review', 'revision-request', 'unclassified']);
+const approvalBlockerKinds = new Set(['actual-defect', 'technical-evidence', 'ai-review', 'revision-request', 'unclassified', 'unverified-observation']);
 const approvalBlockerReasons = new Set(['actual-defect', 'technical-check-missing', 'review-missing', 'review-evidence-missing',
-  'requirement-evidence-missing', 'revision-request-open', 'unknown-requirement', 'current-file-invalid', 'current-version-mismatch']);
+  'requirement-evidence-missing', 'revision-request-open', 'unknown-requirement', 'current-file-invalid', 'current-version-mismatch', 'required-observation-unverified']);
 const approvalBlockerActions = new Set(['repair-recorded-defect', 'collect-technical-evidence', 'review-current-version',
-  'link-requirement-evidence', 'resolve-or-explicitly-withdraw-feedback', 'classify-requirement-before-execution', 'read-current-review-copy']);
+  'link-requirement-evidence', 'resolve-or-explicitly-withdraw-feedback', 'classify-requirement-before-execution', 'read-current-review-copy', 'inspect-supported-observation-and-repair-path']);
 const itemIdentity = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,239}$/.test(value);
 const requirementVerificationReasons = new Set(['missing-evidence-modalities', 'missing-server-execution-check', 'unsupported-execution-check', 'execution-cannot-be-creative']);
 const requirementVerificationActions = new Set(['connect_supported_evidence_or_explain_limit_and_adjust_scope_before_execution', 'explain_missing_authoritative_meter_and_adjust_scope_before_execution']);
@@ -296,13 +314,58 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     const result = { code, ...definition, ...(capability ? { capabilityReason } : {}) };
     if (code.startsWith('director_sound_plan_')) {
       const issue = own(value, 'soundIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
-      const fields = ['soundPlan', 'shots', 'shotId', 'cues', 'overlapIntent', 'generateAudio', 'audioMix', 'original'];
+      const fields = ['soundPlan', 'schemaVersion', 'elements', 'shots', 'shotId', 'cues', 'overlapIntent', 'generateAudio', 'audioMix', 'original'];
       const reasons = ['schema', 'saved-plan-required', 'exact-shot-coverage-required', 'duration', 'range-exceeds-plan', 'unknown-shot', 'unknown-cast',
         'saved-dialogue-binding-required', 'saved-native-dialogue-required', 'authored-sound-without-route', 'mixed-track-intent-required',
         'explicit-setting-conflicts-with-native-route', 'native-audio-unavailable', 'output-duration-mismatch', 'planned-mix-not-bound',
         'whole-track-control-mismatch', 'cue-identities-invalid', 'unplanned-cue', 'role-or-route-mismatch', 'timing-or-mix-mismatch',
-        'dialogue-or-shot-mismatch', 'required-cue-not-bound'];
-      if (fields.includes(field) && reasons.includes(reason)) result.soundIssue = { field, reason };
+        'dialogue-or-shot-mismatch', 'required-cue-not-bound', 'explicit-sound-elements-required', 'unknown-or-repeated-shot',
+        'scope-shot-coverage-mismatch', 'explicit-vocal-language-and-text-required', 'unknown-voice-cast', 'whole-work-track-requires-one-cue',
+        'independent-native-tracks-are-not-one-continuous-source', 'required-native-track-not-retained', 'native-role-binding-mismatch',
+        'saved-voice-line-mismatch', 'cue-role-or-required-binding-mismatch', 'whole-work-cue-coverage-required', 'cue-does-not-cover-declared-shots',
+        'cue-extends-outside-declared-shots', 'speech-take-is-not-a-song-generation-route', 'native-role-without-planned-element', 'cue-without-planned-element'];
+      const dynamic = typeof field === 'string' && /^(elements|shots|cues)\.([A-Za-z0-9][A-Za-z0-9_-]{0,199})$/.exec(field);
+      const targetId = dynamic ? dynamic[2] : own(issue, 'targetId');
+      if ((fields.includes(field) || dynamic) && reasons.includes(reason)) result.soundIssue = {
+        field: dynamic ? dynamic[1] : field, ...(identity(targetId) ? { targetId } : {}), reason, nextAction: 'reconcile-sound-direction' };
+    }
+    if (code.startsWith('director_material_')) {
+      const issue = own(value, 'materialIssue'), field = own(issue, 'field');
+      const fields = ['story.materials', 'story.materials.referenceIds', 'story.materials.states.referenceIds', 'story.materials.scope',
+        'story.materials.stableTraits', 'plan.shots.materialIds', 'plan.shots.materialStates', 'plan.shots.referenceIds', 'referenceReason', 'referenceIds', 'referenceChecks'];
+      const reason = ({ director_material_preparation_required: 'preparation-incomplete', director_material_binding_invalid: 'invalid-authored-binding',
+        director_material_inspection_invalid: 'invalid-reference-inspection', director_material_input_unbound: 'generation-image-not-bound-to-current-scene' })[code];
+      if (fields.includes(field)) result.materialIssue = { field, reason, nextAction: 'read-current-material-preparation' };
+    }
+    if (code === 'director_reference_evidence_invalid') {
+      const issue = own(value, 'referenceIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
+      const fields = ['referenceId', 'source', 'sourceRevision', 'kind', 'basisFingerprint', 'evidenceId', 'actor'];
+      const reasons = ['missing-current-work-reference', 'reference-image-reader-unavailable', 'reference-source-changed',
+        'reference-requires-image-without-time-range', 'reference-criteria-changed-during-preparation', 'reference-manifest-integrity',
+        'reference-evidence-stale', 'reference-part-too-large', 'reference-changed-during-read', 'reference-check-does-not-match-exact-image', 'reference-manifest-binding-mismatch',
+        'exact-image-not-issued-to-current-actor'];
+      if (fields.includes(field) && reasons.includes(reason)) result.referenceIssue = { field, reason,
+        nextAction: 'read-current-reference-and-prepare-image-evidence' };
+    }
+    if (code === 'director_identity_comparison_invalid') {
+      const issue = own(value, 'identityIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
+      const fields = ['identityComparisons', 'comparisonContext', 'identityComparisons.subjectId', 'story.materials.stableTraits',
+        'identityComparisons.expectedStableTraits', 'identityComparisons.references', 'identityComparisons.previous', 'identityComparisons.traits', 'items.identity-and-cast'];
+      const reasons = ['no-current-scene-subjects', 'criteria-or-reference-basis-changed', 'complete-structured-comparisons-required',
+        'exact-current-subject-coverage-required', 'unknown-current-subject', 'explicit-stable-traits-preparation-required',
+        'authored-identity-or-state-mismatch', 'reference-source-or-criteria-mismatch', 'preceding-selection-mismatch',
+        'unknown-or-repeated-stable-trait', 'identity-pass-contradicts-comparison-or-missing-basis', 'preceding-owner-validation-required',
+        'preceding-source-review-or-issuance-changed'];
+      if (fields.includes(field) && reasons.includes(reason)) result.identityIssue = { field, reason, nextAction: 'read-current-identity-comparison-context' };
+    }
+    if (code === 'director_corrective_input_unchanged') {
+      const issue = own(value, 'correctiveIssue');
+      if (own(issue, 'field') === 'executionInput' && own(issue, 'reason') === 'effective-model-input-unchanged') result.correctiveIssue = {
+        field: 'executionInput', reason: 'effective-model-input-unchanged', nextAction: 'compare-defect-and-change-supported-input-or-select-edit-reuse-stop' };
+    }
+    if (code.startsWith('director_film_evidence_batch_')) {
+      result.batchIssue = { field: 'partIndices', reason: code.endsWith('too_large') ? 'native-response-limit' : 'invalid-manifest-part-selection',
+        nextAction: 'read-exact-evidence-parts', maximumParts: 4, samplingChanged: false };
     }
     if (candidateReferenceCodes.has(code)) {
       const issue = own(value, 'candidateIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
@@ -423,13 +486,13 @@ export function directorMcpPublicError(value, { path, status } = {}) {
           const placements = own(context, 'selectedPlacements');
           const recovery = {
             generation: { nextAction: 'compare-exact-defect-repair-then-generate-current-shot',
-              requiredAfterExecution: ['review-new-candidate', 'record-current-scene-decision', 'review-selected-uses-and-output', 'separate-final-artwork-acceptance'] },
+              requiredAfterExecution: ['review-new-candidate', 'record-current-scene-decision', 'review-selected-uses-and-output', 'report-current-result-and-unverified-scope'] },
             edit: { nextAction: 'compare-exact-defect-repair-then-save-edit-and-render-verification-preview',
-              requiredAfterExecution: ['render-current-edit', 'review-new-used-range', 'review-actual-boundaries', 'review-new-whole-render', 'separate-final-artwork-acceptance'] },
+              requiredAfterExecution: ['render-current-edit', 'review-new-used-range', 'review-actual-boundaries', 'review-current-assembly-effects', 'report-current-result-and-unverified-scope'] },
             render: { nextAction: 'compare-exact-defect-repair-then-render-current-edit',
-              requiredAfterExecution: ['review-new-whole-render', 'review-actual-boundaries', 'separate-final-artwork-acceptance'] },
+              requiredAfterExecution: ['review-current-assembly-effects', 'review-actual-boundaries', 'report-current-result-and-unverified-scope'] },
             review: { nextAction: 'compare-exact-defect-repair-then-reassess-current-target',
-              requiredAfterExecution: ['retain-current-target-judgment', 'review-selected-uses-and-output', 'separate-final-artwork-acceptance'] },
+              requiredAfterExecution: ['retain-current-target-judgment', 'review-selected-uses-and-output', 'report-current-result-and-unverified-scope'] },
             'not-selected': { nextAction: 'read-exact-observation-and-select-corrective-execution', requiredAfterExecution: [] },
           };
           const executionKind = ['generation', 'edit', 'render', 'review'].includes(own(context, 'executionKind')) ? own(context, 'executionKind') : 'not-selected';
@@ -446,7 +509,7 @@ export function directorMcpPublicError(value, { path, status } = {}) {
             }) } : {}),
             executionKind, ...recovery[executionKind],
             readReferences: ['awiw_app_director_project_get', 'awiw_app_director_film_get'].map(toolName => ({ toolName, arguments: { projectId } })),
-            ...(executionKind === 'edit' ? { requiredAfterEdit: ['review-new-used-range', 'review-actual-boundaries', 'review-new-whole-render', 'separate-final-artwork-acceptance'] } : {}),
+            ...(executionKind === 'edit' ? { requiredAfterEdit: ['review-new-used-range', 'review-actual-boundaries', 'review-current-assembly-effects', 'report-current-result-and-unverified-scope'] } : {}),
             originalJudgmentPreserved: true, creativePassInferred: false }];
         });
         if (result.requiredRepairContext.length !== contexts.length) result.detailsTruncated = true;

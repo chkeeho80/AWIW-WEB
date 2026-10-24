@@ -55,8 +55,8 @@ export function renderExternalDirectorWork(project, { tr, escape }) {
   const currentVerified = film?.completed === true && film?.currentOutput?.valid === true;
   const historical = film?.recordedCompleted === true || (film?.completed === true && !currentVerified);
   const outputStatus = film?.currentOutput?.status || 'not-checked';
-  const outputKey = isWorking ? 'externalOutputWorkingPreview' : outputStatus === 'verified' && film?.currentOutput?.valid === true ? 'externalOutputVerified'
-    : outputStatus === 'no-current-delivery' ? 'externalOutputNone'
+  const outputKey = film?.currentOutput?.valid === false ? 'externalOutputInvalid' : isWorking ? 'externalOutputWorkingPreview' : outputStatus === 'verified' && film?.currentOutput?.valid === true ? 'externalOutputVerified'
+    : ['no-current-delivery','no-current-render'].includes(outputStatus) ? 'externalOutputNone'
       : outputStatus === 'not-checked' ? 'externalOutputUnchecked' : 'externalOutputInvalid';
   const checkLabel = value => tr(value === true ? 'externalCheckYes' : value === false ? 'externalCheckNo' : 'externalCheckUnknown');
   const progress = film ? `<section class="cd-summary" data-cd-external-film-state><strong>${escape(tr('externalFilmProgress'))} · ${escape(tr(currentVerified ? 'externalFilmCompleted' : production?.label || 'externalFilmAwaiting'))}</strong>
@@ -64,6 +64,8 @@ export function renderExternalDirectorWork(project, { tr, escape }) {
     <p class="cd-muted">${escape(tr('externalFilmCounts', { edit: count(film.editVersion), placements: count(film.placementCount), renders: count(film.counts?.operations), reviews: count(film.counts?.reviews) }))}</p>
     ${historical ? `<p data-cd-historical-delivery>${escape(tr('externalHistoricalDelivery'))}</p>` : ''}
     <p data-cd-current-output>${escape(tr(outputKey))}</p>
+    <p data-cd-production-coverage>${escape(tr('externalFileReady'))}: ${escape(checkLabel(film.fileReady))} · ${escape(tr('externalProductionReady'))}: ${escape(checkLabel(film.productionReady))} · ${escape(tr('externalReviewComplete'))}: ${escape(checkLabel(film.reviewComplete))}</p>
+    <p class="cd-muted" data-cd-completion-scope>${escape(tr('externalCompletionScope'))}</p>
     ${isWorking ? '' : `<p class="cd-muted" data-cd-current-output-checks>${escape(tr('externalFileAccessible'))}: ${escape(checkLabel(film.currentOutput?.accessible))} · ${escape(tr('externalRevisionMatches'))}: ${escape(checkLabel(film.currentOutput?.revisionMatches))} · ${escape(tr('externalReviewsMatch'))}: ${escape(checkLabel(film.currentOutput?.reviewsMatch))}</p>`}${assetLink}</section>` : '';
   return `<header class="cd-storybar"><div><h2>${escape(project.name)}</h2><p class="cd-muted">${escape(tr('externalRevision', { revision: project.revision }))}</p></div><span class="cd-state">${escape(tr('externalAuthoring'))}</span></header>
     <p class="cd-message" role="status">${escape(tr('externalAuthoringHelp'))}</p>
@@ -86,7 +88,7 @@ export function createExternalDirectorReview({tr, escape, request, reload, onBus
   const stopPlayer = () => { const player = root?.querySelector('video'); if (player) { player.pause(); player.removeAttribute('src'); player.load(); player.remove(); } };
   const setMarkup = (element, markup) => { if (element.dataset.markup !== markup) { element.innerHTML = markup; element.dataset.markup = markup; } };
   const resultLabel = value => ['pass','fail','uncertain','not-evaluated','pending'].includes(value) ? tr('externalReviewResult_' + value) : value;
-  const knownLabels = {'visual-integrity':'Picture integrity / 화면 이상','intended-action':'Intended action / 장면 동작','identity-and-cast':'Character continuity / 인물 일관성','edit-continuity':'Cut continuity / 장면 연결','story-and-edit':'Story and editing / 이야기와 편집',ending:'Ending / 끝맺음','request-interpretation':'Request coverage / 요청 반영','audio-intent':'Sound and intent / 소리와 의도','dialogue-and-acting':'Dialogue and performance / 대사와 연기','audiovisual-synchrony':'Picture/sound synchronization / 화면과 소리 동기','audio-continuity':'Sound continuity / 소리 연결','audio-overall':'Music, sound and ending / 음악·소리·끝맺음','required-audio-stream':'Required audio track present / 필요한 오디오 트랙 존재'};
+  const knownLabels = {'visual-integrity':'Picture integrity / 화면 이상','intended-action':'Intended action / 장면 동작','identity-and-cast':'Subject and reference continuity / 대상·참조 일관성','edit-continuity':'Cut continuity / 장면 연결','story-and-edit':'Story and editing / 이야기와 편집',ending:'Ending / 끝맺음','request-interpretation':'Request coverage / 요청 반영','audio-intent':'Sound and intent / 소리와 의도','dialogue-and-acting':'Dialogue and performance / 대사와 연기','audiovisual-synchrony':'Picture/sound synchronization / 화면과 소리 동기','audio-continuity':'Sound continuity / 소리 연결','audio-overall':'Music, sound and ending / 음악·소리·끝맺음','required-audio-stream':'Required audio track present / 필요한 오디오 트랙 존재'};
   const rowLabel = row => { const key = typeof row.id === 'string' ? row.id.split(':').at(-1) : ''; return typeof row.id === 'string' && row.id.includes(':requirement:')
     ? tr('externalReviewRegisteredCondition',{text:row.label || row.id})
     : knownLabels[key] === row.label ? tr('externalReviewItem_' + key) : row.label || row.id || ''; };
@@ -126,6 +128,7 @@ export function createExternalDirectorReview({tr, escape, request, reload, onBus
     if (!root || !project) return;
     const film = project.externalFilm, { delivery, media, isWorking } = reviewMedia(film), summary = isWorking ? film?.reviewSummary || {} : currentSummary(film), disclosed = disclosure(film);
     const reviewStage = film?.reviewStage || 'not-ready', completed = reviewStage === 'completed' && film?.completed === true;
+    const approvalRecorded = film?.approval?.status === 'accepted' && film.approval.deliveryId === delivery?.id;
     const allowed = !staleLink && disclosed.ready && delivery?.id && delivery.renderOperationId && delivery.sourceRevision && (film?.approvalAvailable === true || delivery.approvalAvailable === true);
     root.hidden = !media;
     if (!media) return;
@@ -133,7 +136,7 @@ export function createExternalDirectorReview({tr, escape, request, reload, onBus
     root.querySelector('[data-cd-review-stage]').textContent = isWorking ? tr('externalWorkingPreviewStage') : tr('externalReviewStage_' + reviewStage);
     const section = (title, values) => values?.length ? `<section><strong>${escape(tr(title))}</strong><ul>${rows(values)}</ul></section>` : '';
     setMarkup(root.querySelector('[data-cd-review-summary]'), isWorking ? `<p data-cd-working-preview-help>${escape(tr(productionPresentation(film)?.kind === 'choice' ? 'externalWorkingPreviewHelpChoice' : 'externalWorkingPreviewHelp'))}</p>`
-      + section('externalAutomaticReview',summary.automatic) + section('externalReviewProblems',summary.problems) : appliedDescription(film) + section('externalAutomaticReview',summary.automatic) + section('externalUserReview',summary.user)
+      + section('externalAutomaticReview',summary.automatic) + section('externalUnverifiedReview',summary.unverified) + section('externalReviewProblems',summary.problems) : appliedDescription(film) + section('externalAutomaticReview',summary.automatic) + section('externalUnverifiedReview',summary.unverified) + section('externalUserReview',summary.user)
       + (disclosed.required ? `<p class="cd-muted" data-cd-review-disclosure>${escape(tr('externalReviewDisclosureHelp',{version:delivery.versionLabel || delivery.id}))}</p>` : '')
       + section('externalReviewProblems',summary.problems));
     const playerHost = root.querySelector('[data-cd-review-player]'), url = externalDirectorPreviewUrl(media);
@@ -151,7 +154,7 @@ export function createExternalDirectorReview({tr, escape, request, reload, onBus
     root.querySelector('[data-cd-review-action=capture]').disabled = pending || staleLink || !url;
     root.querySelector('[data-cd-review-action=clear-time]').hidden = draft().time === null;
     root.querySelector('[data-cd-review-action=clear-time]').disabled = pending;
-    root.querySelector('[data-cd-review-action=approve]').disabled = pending || !allowed || completed;
+    root.querySelector('[data-cd-review-action=approve]').disabled = pending || !allowed || approvalRecorded;
     root.querySelector('[data-cd-review-action=feedback]').disabled = pending || staleLink || !delivery?.id || isWorking || !draft().text.trim();
     const status = root.querySelector('[data-cd-review-message]'); status.hidden = !message; status.textContent = message; status.classList.toggle('is-error',failed);
     root.querySelector('[data-cd-review-gate]').hidden = Boolean(isWorking || allowed || completed || staleLink);
@@ -160,7 +163,7 @@ export function createExternalDirectorReview({tr, escape, request, reload, onBus
     if (!root || pending || staleLink) return;
     const film = project.externalFilm, { delivery, isWorking } = reviewMedia(film), disclosed = disclosure(film);
     if (isWorking) return;
-    if (!delivery?.id || action === 'approve' && (!disclosed.ready || film.reviewStage === 'completed' || !(film.approvalAvailable === true || delivery.approvalAvailable === true)) || action === 'feedback' && !draft().text.trim()) return;
+    if (!delivery?.id || action === 'approve' && (!disclosed.ready || film.approval?.status === 'accepted' && film.approval.deliveryId === delivery.id || !(film.approvalAvailable === true || delivery.approvalAvailable === true)) || action === 'feedback' && !draft().text.trim()) return;
     const own = ++serial, key = deliveryKey, projectId = project.id, submitted = {...draft()};
     const body = {requestId:requestId(),expectedRevision:project.revision,deliveryId:delivery.id,
       ...(action === 'approve' ? {renderOperationId:delivery.renderOperationId,sourceRevision:delivery.sourceRevision,
@@ -173,7 +176,7 @@ export function createExternalDirectorReview({tr, escape, request, reload, onBus
       if (own !== serial || key !== deliveryKey || !root) return;
       if (latest && identity(latest) === key) project = latest;
       if (action === 'feedback') drafts.set(key,{text:'',time:null});
-      const accepted = latest?.externalFilm?.completed === true && latest.externalFilm.approval?.deliveryId === delivery.id;
+      const accepted = latest?.externalFilm?.approval?.status === 'accepted' && latest.externalFilm.approval.deliveryId === delivery.id;
       message = tr(action === 'approve' ? accepted ? 'externalReviewApproved' : 'externalReviewAcceptancePending' : 'externalReviewFeedbackSaved');
     } catch (error) {
       if (own !== serial || key !== deliveryKey || !root) return;

@@ -1819,6 +1819,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
   // own job recovery and is re-observed without adopting unrelated projects.
   const mcpAuthoring = createDirectorMcpAuthoring({ db, newProject, persist, stored,
     listStored: options => listSelected(SUMMARY_FIELDS, options), readSourceImage, assertOpen,
+    validateReferenceChecks: input => mcpFilm.validateReferenceChecks(input),
     readGuidanceRecipe: project => externalExecution?.readGuidanceRecipe?.(project),
     resolveProductionPresentation: (...args) => mcpFilm.resolveProductionPresentation(...args),
     executionAvailable: () => mcpExecution.available, executionState: (id, options) => mcpExecution.summary(id, options), filmAvailable: () => mcpFilm.available,

@@ -51,7 +51,10 @@ export function directorFilmAudioWorkflow({ project, currentOperation, output, a
     current: null, streamObservation: { status: 'unavailable', hasAudio: null, source: 'current-output-owner',
       scope: 'Stream existence only; this is not amplitude, listening, creative quality or a review pass.' },
     measurement: { status: 'unavailable', executed: false, resultInvented: false }, fallback: refresh,
-    creativeJudgment: { status: 'separate-user-judgment', audioVerified: false, audiovisualVerified: false, approvalGranted: false },
+    // Display-only scope: completion still requires every actual required
+    // observation to pass. Optional artwork acceptance cannot supply one.
+    creativeJudgment: { status: 'required-observation-unverified', audioVerified: false, audiovisualVerified: false, approvalGranted: false,
+      artworkAcceptanceRequiredForProductionCompletion: false, acceptanceSuppliesObservation: false },
     limits, preservation: 'Read-only guidance. It saves no measurement, review, feedback, render or approval and does not declare an unavailable measurement to be a bad file.' };
   const unavailable = reason => ({ ...result, reason, measurement: { status: 'unavailable', executed: false, resultInvented: false,
     reason, next: refresh, failureOfFileOrCreativeQualityEstablished: false } });

@@ -6,6 +6,8 @@ import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint
 import { directorDerivedReferenceDependencies, assertDirectorDerivedReferenceSnapshotIntegrity } from './director-mcp-derived-references.mjs';
 import { DIRECTOR_MCP_RECIPE_RULE_FIELDS, assertDirectorMcpGenerationGuidance, directorMcpRecipeRules } from './director-mcp-guidance.mjs';
 import { prepareDirectorSoundGeneration } from './director-mcp-sound-plan.mjs';
+import { assertDirectorMaterialPreparation } from './director-mcp-materials.mjs';
+import { directorProductionShotBasis } from './director-mcp-production.mjs';
 
 const copy = value => structuredClone(value);
 const fail = (statusCode, message, code = 'director_external_execution_invalid') => Object.assign(new Error(message), { statusCode, code });
@@ -35,6 +37,7 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
       throw fail(409, 'Save a plan bound to the current authored story.', 'director_external_plan_stale');
     const index = project.plan.shots.findIndex(shot => shot.id === shotId), shot = project.plan.shots[index];
     if (!shot) throw fail(404, 'Choose a current saved shot.');
+    const materialPreparation = assertDirectorMaterialPreparation(project, shotId);
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(shot.id)) throw unsupported('This saved shot identity exceeds the shared Video execution format; preserve the authored work and use a supported shot identity before admission.', 'shot-identity');
     if (shot.connection !== 'cut') throw unsupported('This execution slice supports independent cuts only; continuation is not silently converted.', 'noncut-connection');
     if (!plain(executionInput) || typeof executionInput.prompt !== 'string' || !executionInput.prompt.trim())
@@ -57,7 +60,7 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
     if (!Number.isFinite(shot.duration) || shot.duration <= 0 || shot.duration * fps > highest + .001)
       throw fail(409, 'Split this authored shot to fit the live recipe frame limit.', 'director_duration_requires_split');
     const frames = Math.max(lowest, offset + Math.ceil((shot.duration * fps - offset) / grid.step) * grid.step);
-    const references = project.references || [], referenceIds = shot.referenceIds || [];
+    const references = project.references || [], referenceIds = materialPreparation.enabled ? materialPreparation.selectedReferenceIds : shot.referenceIds || [];
     const selected = referenceIds.map(id => {
       const reference = references.find(row => row.id === id);
       if (!reference) throw fail(409, 'A selected reference no longer belongs to the work.');
@@ -101,6 +104,9 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
       settings.prompt = compileDirectorReferencePrompt(settings.prompt, references, [], false);
     }
     const sourceIds = [...new Set([settings.sourceId, settings.lastSourceId, settings.guideSourceId, ...(settings.referenceSourceIds || [])].filter(Boolean))];
+    if (materialPreparation.enabled && sourceIds.some(sourceId => !selected.some(reference => reference.sourceId === sourceId)))
+      throw Object.assign(fail(409, 'Bind every actual generation image to this shot or its declared materials and inspect it before admission.', 'director_material_input_unbound'),
+        { materialIssue: { field: 'plan.shots.referenceIds', nextAction: 'Save the exact intended image binding, read its current image evidence and record referenceChecks before generation. No text fallback was made.' } });
     const derived = directorDerivedReferenceDependencies(project, { shotId, sourceIds });
     const sourceReceipts = sourceIds.map(id => {
       const receipt = (project.authoring.referenceReceipts || []).find(row => row.sourceId === id && row.environmentId === project.environmentId);
@@ -124,8 +130,14 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
     if (!(generatedDuration >= shot.duration - 1e-6)) throw fail(409, 'The native frame grid cannot cover the requested visible range.');
     const snapshot = { schemaVersion: 1, compilerVersion: 'director-external-cut-v1', projectId: project.id, authoringRevision: project.revision,
       shotId, originalShotIndex: index, storyFingerprint: directorStoryFingerprint(project.story), planFingerprint: directorPlanFingerprint(project.plan),
+      ...(project.authoring.production?.contractVersion === 2 ? { productionContractVersion: 2, productionShotBasis: directorProductionShotBasis(project, shotId) } : {}),
       ...(sound.soundPlanFingerprint ? { authoredPrompt: sound.authoredPrompt, soundPlanFingerprint: sound.soundPlanFingerprint,
-        nativeSound: { generateAudio: sound.enabled, roles: sound.nativeRoles, direction: sound.direction, authority: sound.roleAuthority } } : {}),
+        nativeSound: { generateAudio: sound.enabled, roles: sound.nativeRoles, direction: sound.direction, authority: sound.roleAuthority,
+          ...(sound.intentElements ? { intentElements: sound.intentElements } : {}), ...(sound.voiceRequests ? { voiceRequests: sound.voiceRequests } : {}) } } : {}),
+      ...(materialPreparation.enabled ? { materialPreparation: { basisFingerprint: materialPreparation.basisFingerprint,
+        subjects: materialPreparation.subjects, selectedReferenceIds: referenceIds,
+        consumedSourceIds: sourceIds, referenceChecks: materialPreparation.references.filter(row => referenceIds.includes(row.referenceId)),
+        perceptionVerifiedByServer: false, referenceEffectVerifiedByServer: false } } : {}),
       workSettingsFingerprint: digest({ recipeId: project.recipeId, videoSettings: project.videoSettings || {} }),
       requirementsFingerprint: digest(project.authoring.requirements || []),
       appliedGuidance, appliedGuidanceFingerprint: digest(appliedGuidance), recipeRules,

@@ -16,7 +16,7 @@ export function createDirectorMcpFilmActions({ db, schema, parsed, current, proj
     const edit = directorFilmEdit(value), op = read('operations', renderOperationId, value.id);
     if (edit.currentRenderOperationId !== op.id || op.status !== 'succeeded' || op.result?.saveStatus !== 'saved' || !op.result.assetId
       || op.snapshot.renderPlanFingerprint !== directorFilmRenderFingerprint(value)) throw fail('Resolve this task against the current exact saved Film render.');
-    if (!reviewIds?.length) throw fail('An explicit resolution needs a current whole-Film judgment with automatic obligations complete and permitted creative uncertainty disclosed, not only a text reason.');
+    if (!reviewIds?.length) throw fail('An explicit resolution needs an exact current assembly judgment covering the affected obligations, not only a text reason.');
     const target = { kind: 'render', operationId: op.id }, resolved = await resolveTarget(value, target), fingerprint = directorFilmBasis(value, resolved);
     const latestRow = db.prepare("SELECT payload FROM director_external_reviews WHERE project_id=? AND json_extract(payload,'$.basisFingerprint')=? AND json_extract(payload,'$.target')=? ORDER BY rowid DESC LIMIT 1")
       .get(value.id, fingerprint, JSON.stringify(target));
@@ -24,11 +24,12 @@ export function createDirectorMcpFilmActions({ db, schema, parsed, current, proj
     if (pendingReview && (pendingReview.target?.kind !== 'render' || pendingReview.target.operationId !== op.id
       || pendingReview.basisFingerprint !== fingerprint || pendingReviewRevision !== value.revision + 1))
       throw fail('The submitted judgment must identify this exact current whole result.', 'director_film_feedback_review_stale');
-    if (!directorFilmReviewPrepared(latest, fingerprint) || latest.items.length !== profile.items.length || profile.items.some(item => !latest.items.some(row => row.id === item.id))
-      || latestRequired && !reviewIds.includes(latest.id)) throw fail('Prepare the current whole-Film automatic obligations and disclose permitted creative uncertainties before declaring this task resolved.');
+    if (!directorFilmReviewPrepared(latest, fingerprint) || latest.items.length !== profile.items.length || profile.items.some(item => !latest.items.some(row => row.id === item.id && row.result === 'pass'))
+      || latestRequired && !reviewIds.includes(latest.id)) throw fail('Verify the required current assembly and affected feedback observations before declaring this task resolved. Optional acceptance cannot supply a missing observation.');
     for (const reviewId of reviewIds) {
       const review = pendingReview?.id === reviewId ? pendingReview : read('reviews', reviewId, value.id), reviewTarget = await resolveTarget(value, review.target);
-      if (!directorFilmReviewPrepared(review, directorFilmBasis(value, reviewTarget))) throw fail('Resolution references must remain valid under the current source and criteria.');
+      if (!directorFilmReviewPrepared(review, directorFilmBasis(value, reviewTarget)) || review.profile.items.some(item => !review.items.some(row => row.id === item.id && row.result === 'pass')))
+        throw fail('Resolution references must remain valid and actually verified under the current source and criteria. Unverified observations cannot resolve a repair.');
     }
     if (feedbackId) {
       const feedback = read('feedback', feedbackId, value.id), after = requestRevision(feedback.requestId),
@@ -112,6 +113,7 @@ export function createDirectorMcpFilmActions({ db, schema, parsed, current, proj
           const fingerprint = directorFilmBasis(value, { target, source: op.result.source || { kind: 'asset', assetId: op.result.assetId }, sourceRevision: op.result.sourceRevision,
             range: { start: 0, end: op.result.measurement.duration }, ...(review.executionHistory ? { executionHistory: review.executionHistory } : {}) });
           return review.target.kind === 'render' && review.target.operationId === op.id && directorFilmReviewPrepared(review, fingerprint)
+            && review.profile.items.every(item => review.items.some(row => row.id === item.id && row.result === 'pass'))
             && (!item.feedbackId || requestRevision(review.requestId) > requestRevision(read('feedback', item.feedbackId, value.id).requestId)); });
     } catch { return false; }
   }
@@ -120,7 +122,7 @@ export function createDirectorMcpFilmActions({ db, schema, parsed, current, proj
     const decisions = [], nextActions = directorFilmEdit(value).nextActions.map(item => {
       if (!directorFilmAutomaticAction(item)) return item;
       const decision = { id: randomUUID(), requestId, projectId: value.id, actionId: item.id, fromState: item.state, state: 'done',
-        reason: 'Current automatic used-range, boundary and whole-result checks passed, followed by separate exact-result user acceptance; this is not native audio verification.', renderOperationId, reviewIds: copy(reviewIds),
+        reason: 'Current required used-range and assembly observations passed. This derived gate is independent of optional artwork acceptance and never supplies missing audio or AV evidence.', renderOperationId, reviewIds: copy(reviewIds),
         actor: sanitizeMcpActor(actor) || null, kind: 'required-review-gate', createdAt: new Date().toISOString() };
       decisions.push(decision); return { ...item, state: 'done', resolutionId: decision.id };
     });

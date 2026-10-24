@@ -2,6 +2,8 @@ import * as z from 'zod/v4';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 import { directorFilmRenderFingerprint } from './director-mcp-film-policy.mjs';
 import { sanitizeMcpActor } from '../mcp/actor.mjs';
+import { assertDirectorMaterialPreparation, directorMaterialPreparation, directorShotMaterials } from './director-mcp-materials.mjs';
+import { directorSoundPlanPreparation } from './director-mcp-sound-plan.mjs';
 
 const identity = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -45,30 +47,55 @@ const errorCodes = Object.freeze({
   planning_required: 'director_production_planning_required', assessment_required: 'director_production_assessment_required',
   mode_choice_mismatch: 'director_production_mode_choice_mismatch', transition_invalid: 'director_production_transition_invalid',
   attempt_count_required: 'director_production_attempt_count_required', attempt_limit: 'director_production_attempt_limit',
+  actor_required: 'director_production_actor_required',
 });
 const error = (reason, message) => fail(errorCodes[reason] || errorCodes.state_invalid, message);
 const shots = project => project.plan?.shots || [];
 const state = project => project.authoring?.production;
-export const createDirectorProductionState = () => ({ schemaVersion: 1, mode: 'automatic', maxAttemptsPerShot: 3,
+export const createDirectorProductionState = () => ({ schemaVersion: 1, contractVersion: 2, mode: 'automatic', maxAttemptsPerShot: 3,
   planning: null, delegation: null, presentations: [], selections: [], stopped: false });
 function readState(project) {
   const value = state(project);
   if (value === undefined) return null;
   if (value?.schemaVersion !== 1 || !['automatic', 'user-confirmation', 'scene-by-scene'].includes(value.mode) || !Array.isArray(value.presentations) || !Array.isArray(value.selections)
+    || value.contractVersion !== undefined && ![1, 2].includes(value.contractVersion)
     || value.presentations.length > 96 || value.selections.length > 96) throw error('state_invalid', 'Read the retained production checkpoint before continuing.');
   return { ...value, mode: value.mode === 'scene-by-scene' ? 'user-confirmation' : value.mode,
+    contractVersion: value.contractVersion ?? 1,
     maxAttemptsPerShot: Number.isSafeInteger(value.maxAttemptsPerShot) && value.maxAttemptsPerShot >= 1 && value.maxAttemptsPerShot <= 10 ? value.maxAttemptsPerShot : 3 };
 }
 const planningBasis = project => digest({ story: project.story ?? null, plan: project.plan ?? null,
   soundPlan: project.authoring?.soundPlan ?? null, requirements: project.authoring?.requirements || [] });
+const nonempty = value => typeof value === 'string' && value.trim().length > 0;
+/** Drafts remain editable. This is structural readiness, never story/visual approval. */
+function structuralPreparation(project, value) {
+  if (value?.contractVersion !== 2) return { required: false, ready: true, issues: [], compatibility: 'preserved-legacy-contract',
+    upgradeNextAction: 'Explicitly review and prepare the story, shot events, materials and sound elements before a separately planned contract upgrade; retained work is not silently migrated.' };
+  const issues = [];
+  if (!project.story) issues.push({ field: 'story', reason: 'saved-story-required' });
+  if (!shots(project).length) issues.push({ field: 'plan.shots', reason: 'saved-shots-required' });
+  if (!Array.isArray(project.story?.materials)) issues.push({ field: 'story.materials', reason: 'explicit-material-registry-required-empty-array-allowed' });
+  for (const shot of shots(project)) {
+    const add = (field, reason) => issues.push({ shotId: shot.id, field: 'plan.shots.' + field, reason });
+    if (!nonempty(shot.action) && !nonempty(shot.description)) add('action', 'explicit-scene-event-required');
+    for (const field of ['purpose', 'startState', 'endState']) if (!nonempty(shot[field])) add(field, 'explicit-scene-' + field + '-required');
+    if (!shot.beatId || !project.story?.beats?.some(beat => beat.id === shot.beatId)) add('beatId', 'current-story-event-binding-required');
+    try { directorShotMaterials(project, shot); } catch { add('materialIds', 'current-story-material-binding-required'); }
+  }
+  const sound = directorSoundPlanPreparation(project, { requireElements: true });
+  if (!sound.ready) issues.push({ field: sound.issue?.field || 'soundPlan', reason: sound.issue?.reason || 'explicit-sound-elements-and-bindings-required' });
+  return { required: true, ready: !issues.length, issues, sound,
+    referenceInspectionsRequiredAt: 'generation-admission-for-common-and-current-shot-references', perceptionVerifiedByServer: false };
+}
 export function directorProductionPlanningState(project) {
   const value = readState(project), basisFingerprint = planningBasis(project), record = value?.planning;
   if (!value) return { ready: true, enabled: false, basisFingerprint };
-  const prerequisites = Boolean(project.story && shots(project).length && project.authoring?.soundPlan);
+  const preparation = structuralPreparation(project, value);
+  const prerequisites = Boolean(project.story && shots(project).length && project.authoring?.soundPlan) && preparation.ready;
   const current = Boolean(record && record.basisFingerprint === basisFingerprint);
   const missingCheckIds = checkNames.filter(key => !current || record.checks?.[key]?.assessment !== 'pass');
   return { enabled: true, ready: prerequisites && current && !missingCheckIds.length, current,
-    basisFingerprint, checks: current ? copy(record.checks) : null, missingCheckIds,
+    contractVersion: value.contractVersion, preparation, basisFingerprint, checks: current ? copy(record.checks) : null, missingCheckIds,
     prerequisite: prerequisites ? null : 'saved-story-shot-plan-and-sound-plan',
     nextAction: 'inspect-current-plan-and-record-five-checks', perceptionVerifiedByServer: false };
 }
@@ -80,11 +107,38 @@ export function assertDirectorProductionPlanning(project) {
 function shotBasis(project, shotId) {
   const index = shots(project).findIndex(shot => shot.id === shotId);
   if (index < 0) throw error('shot_missing', 'Use a shot in the current saved plan.');
-  // Deliberately exclude unrelated future shot definitions and production metadata.
+  if (readState(project)?.contractVersion === 2) {
+    const shot = shots(project)[index], beat = project.story?.beats?.find(row => row.id === shot.beatId);
+    let subjects;
+    try { subjects = directorShotMaterials(project, shot); }
+    catch (error) {
+      if (error.code !== 'director_material_binding_invalid') throw error;
+      return digest({ contractVersion: 2, invalidMaterialBinding: true, projectId: project.id, shot,
+        materialRegistry: project.story?.materials ?? null });
+    }
+    const ids = [...new Set([...subjects.flatMap(subject => subject.referenceIds), ...(shot.referenceIds || [])])].sort();
+    const references = ids.map(referenceId => ({ reference: project.references?.find(row => row.id === referenceId) ?? null,
+      receipt: project.authoring?.referenceReceipts?.find(row => row.referenceId === referenceId && row.environmentId === project.environmentId) ?? null }));
+    // A future scene rewrite is not a change to this already judged scene. Global
+    // bible/requirements and the exact relevant event, subjects/state and source pins still invalidate it.
+    return digest({ contractVersion: 2, projectId: project.id, environmentId: project.environmentId, shot,
+      precedingShotIds: shots(project).slice(0, index).map(row => row.id), bible: project.story?.bible,
+      objective: project.story?.continuity?.objective ?? null,
+      group: project.story?.continuity?.groups?.find(row => row.id === beat?.groupId) ?? null,
+      beat, subjects, references, nativeSound: {
+        decision: project.authoring?.soundPlan?.shots?.find(row => row.shotId === shotId) ?? null,
+        elements: (project.authoring?.soundPlan?.elements || []).filter(element => element.binding?.kind === 'native'
+          && (element.scope === 'whole-work' || element.shotIds?.includes(shotId))),
+      }, requirements: project.authoring?.requirements || [],
+      requestInterpretation: project.authoring?.requestInterpretation ?? null });
+  }
+  // Preserve the exact historical contract for unmarked and v1 work.
   return digest({ projectId: project.id, environmentId: project.environmentId, shot: shots(project)[index],
     precedingShotIds: shots(project).slice(0, index).map(shot => shot.id), story: project.story,
     requirements: project.authoring?.requirements || [], requestInterpretation: project.authoring?.requestInterpretation ?? null });
 }
+/** Exact saved creative basis for this scene. It carries no observation claim. */
+export const directorProductionShotBasis = (project, shotId) => shotBasis(project, shotId);
 const selectionFor = (value, shotId) => value.selections.find(item => item.shotId === shotId);
 const presentationFor = (value, shotId) => value.presentations.find(item => item.shotId === shotId);
 const selectionApplies = row => row.selection?.presentationId === row.presentation?.id && row.selection?.presentationFingerprint === row.presentation?.fingerprint;
@@ -133,12 +187,12 @@ function sourceMatches(resolved, input, project) {
 export function applyDirectorProductionUpdate(project, update, { resolvedPresentation, presentation, resolvedAssessment, actor } = {}) {
   const parsed = directorMcpProductionUpdateSchema.safeParse(update);
   if (!parsed.success) throw Object.assign(new Error('Use the exact production update fields.'), { statusCode: 400, code: 'director_production_input_invalid' });
-  const input = parsed.data, result = copy(project), value = copy(readState(project) || createDirectorProductionState());
+  const input = parsed.data, result = copy(project), value = copy(readState(project) || { ...createDirectorProductionState(), contractVersion: 1 });
   if (input.kind === 'mode') {
     value.mode = input.mode;
     value.modeInstruction = { text: input.userInstruction, authority: 'client-reported-mode-instruction', humanInstructionVerifiedByServer: false };
   } else if (input.kind === 'plan-check') {
-    if (!project.story || !shots(project).length || !project.authoring?.soundPlan)
+    if (!project.story || !shots(project).length || !project.authoring?.soundPlan || !structuralPreparation(project, value).ready)
       throw error('planning_required', 'Save the actual story, shot plan and sound plan before recording its five planning checks.');
     value.planning = { basisFingerprint: planningBasis(project), checks: copy(input.checks),
       authority: 'ai-director-plan-assessment', perceptionVerifiedByServer: false };
@@ -159,7 +213,7 @@ export function applyDirectorProductionUpdate(project, update, { resolvedPresent
     const resolved = resolvedPresentation || presentation;
     if (!sourceMatches(resolved, input, project)) throw error('presentation_invalid', 'Present the successful exact current-work candidate and its verified source revision and range.');
     const cumulative = resolved.cumulativeRender;
-    if (index > 0 || input.cumulativeRenderId) {
+    if (value.contractVersion === 1 && index > 0 || input.cumulativeRenderId || cumulative) {
       const edit = project.authoring?.film, prefix = edit?.placements || [];
       if (!input.cumulativeRenderId || !cumulative || cumulative.id !== input.cumulativeRenderId || cumulative.status !== 'succeeded'
         || cumulative.sourceRevision !== input.cumulativeSourceRevision || !cumulative.source
@@ -236,7 +290,8 @@ export function directorProductionGenerationContext(project, shotId) {
 }
 export function directorProductionWorkflow(project) {
   const value = readState(project);
-  if (!value) return { enabled: false, complete: true, phase: 'legacy-ungated' };
+  if (!value) return { enabled: false, complete: true, phase: 'legacy-ungated', contractVersion: 1,
+    compatibility: 'preserved-legacy-contract', upgradeNextAction: 'Prepare an explicit production-contract upgrade separately; retained work was not migrated.' };
   const rows = assess(project, value), next = rows.find(item => !item.current), complete = directorProductionComplete(project);
   const scenesAccepted = rows.length > 0 && rows.every(item => item.current);
   const planning = directorProductionPlanningState(project);
@@ -244,31 +299,41 @@ export function directorProductionWorkflow(project) {
   const delegated = Boolean(next && value.delegation?.active && value.delegation.shotIds.includes(next.shotId));
   const waiting = assessmentPending && value.mode === 'user-confirmation' && !delegated;
   const nextContext = next && !value.stopped ? directorProductionGenerationContext(project, next.shotId) : null;
-  return { enabled: true, mode: value.mode, planning, scenesAccepted, aiWorkRemaining: !value.stopped && !complete && !waiting,
+  const materials = next ? directorMaterialPreparation(project, next.shotId) : null;
+  return { enabled: true, contractVersion: value.contractVersion, mode: value.mode, planning, materials, scenesAccepted, aiWorkRemaining: !value.stopped && !complete && !waiting,
     phase: value.stopped ? 'stopped' : !planning.ready ? 'planning-check-required' : complete ? 'production-scenes-accepted'
       : scenesAccepted ? 'prepare-final-assembly' : waiting ? 'awaiting-scene-choice' : assessmentPending ? 'automatic-scene-assessment' : 'prepare-next-scene', complete,
     nextShotId: next?.shotId || null, pendingPresentation: next?.currentPresentation ? copy(next.presentation) : null,
     normalChoiceWait: Boolean(waiting),
-    nextGenerationInput: planning.ready && nextContext && !assessmentPending ? { shotId: next.shotId,
+    nextGenerationInput: planning.ready && materials?.ready && nextContext && !assessmentPending ? { shotId: next.shotId,
       ...(nextContext.continuityContext ? { continuity: { context: nextContext.continuityContext, fingerprint: nextContext.fingerprint } } : {}) } : null,
     delegation: value.delegation ? copy(value.delegation) : null,
     choices: rows.filter(item => item.selection).map(item => ({ shotId: item.shotId, ...copy(item.selection), current: item.current })),
     selectionInvalidations: rows.filter(item => item.selection?.action === 'keep' && !item.current).map(item => ({ shotId: item.shotId, choiceId: item.selection.id, reason: 'source-selection-criteria-or-predecessor-changed' })),
     maxAttemptsPerShot: value.maxAttemptsPerShot,
+    attemptLimitPurpose: 'resource-stop-cap-not-a-quality-target-or-required-regeneration-count',
+    cumulativePreviewPolicy: value.contractVersion === 2 ? 'scene-choice-may-precede-assembly-supplied-cumulative-prefix-must-still-be-exact' : 'legacy-prefix-required-after-first-scene',
+    ...(value.contractVersion === 1 ? { compatibility: 'preserved-legacy-contract', upgradeNextAction: planning.preparation.upgradeNextAction } : {}),
     nextAction: value.stopped ? 'honor-stop' : !planning.ready ? 'inspect-current-plan-and-record-five-checks'
-      : complete ? 'finish-current-film-reviews-and-separate-final-approval'
+      : complete ? value.contractVersion === 1 ? 'finish-current-film-reviews-and-separate-final-approval' : 'finish-current-film-reviews-and-current-delivery-policy'
       : scenesAccepted ? 'assemble-current-accepted-scenes'
+      : materials && !materials.ready ? 'prepare-and-inspect-common-and-current-shot-reference-images'
       : waiting ? 'record-explicit-scene-choice' : assessmentPending ? 'assess-current-scene-and-record-director-decision' : 'prepare-current-scene-with-accepted-continuity',
     artworkApproval: false, perceptionVerifiedByServer: false };
 }
 
 /** Rechecked before compile and actual dispatch. A returned context records
  * current selected prior results; it does not certify that an AI saw/heard them. */
-export async function assertDirectorProductionGeneration(project, shotId, { operationGet, resolveSource, generationAttempts } = {}, executionInput = {}) {
+export async function assertDirectorProductionGeneration(project, shotId, ports = {}, executionInput = {}) {
+  const { operationGet, resolveSource, generationAttempts, actor } = ports;
   const value = readState(project);
   if (!value) return { enabled: false, continuityContext: null, fingerprint: null };
   if (value.stopped) throw error('stopped', 'The retained stop instruction remains active.');
   assertDirectorProductionPlanning(project);
+  if (value.contractVersion === 2) {
+    if (!Object.hasOwn(ports, 'actor')) throw error('actor_required', 'Use the authenticated execution actor to check this client\'s exact issued reference images before generation.');
+    assertDirectorMaterialPreparation(project, shotId, { actor });
+  }
   if (!Number.isSafeInteger(generationAttempts) || generationAttempts < 0) throw error('attempt_count_required', 'Read the existing execution owner attempt count for this scene before generation.');
   if (generationAttempts >= value.maxAttemptsPerShot) throw error('attempt_limit', 'The bounded scene attempt limit is reached. Preserve its results and report the unresolved problem and alternatives.');
   const previous = requirePrevious(project, value, shotId), current = assess(project, value).find(item => item.shotId === shotId);
@@ -279,6 +344,8 @@ export async function assertDirectorProductionGeneration(project, shotId, { oper
     const result = await operationGet(selection.operationId), op = result?.operation || result;
     if (!op || op.id !== selection.operationId || op.projectId !== project.id || op.shotId !== selection.shotId || op.status !== 'succeeded')
       throw error('selected_operation_stale', 'A selected preceding candidate no longer resolves to this successful current-work scene.');
+    if (value.contractVersion === 2 && typeof resolveSource !== 'function')
+      throw error('source_check_required', 'Resolve the exact bytes and source revision of each accepted preceding result before generation.');
     if (typeof resolveSource === 'function') {
       const actual = await resolveSource(copy(selection), copy(op));
       if (!actual || actual.sourceRevision !== selection.sourceRevision || digest(actual.source) !== digest(selection.source))

@@ -59,7 +59,7 @@ export function directorFilmWorkflowContinuation(workflow) {
         blockerClassificationComplete: Boolean(retained || workflow.blockers?.truncated !== true && (workflow.blockers?.total || 0) <= (workflow.blockers?.items?.length || 0)),
         unresolvedFeedback: workflow.unresolvedFeedback?.total || 0, planningPending, preparationPending, fullRead },
       resume, guidanceRead: tool('guidance_get', { topic: 'scene-direction' }),
-      finalAcceptanceSeparate: true, mayAskFinalDecision: false,
+      finalAcceptanceSeparate: true, finalAcceptanceOptional: true, finalAcceptanceRequiredForCompletion: false, mayAskFinalDecision: false,
       automaticActionsMayBeManuallyResolved: false, unregisteredChatRequestsVerifiedByServer: false,
       hostControl: { automaticTurnContinuationGuaranteed: false, backgroundJudgmentGuaranteed: false },
       instruction: stopped ? 'Honor the saved STOP. Preserve the checkpoint and media; inspect an already running original operation without starting new work or assuming immediate cancellation.'
@@ -77,18 +77,20 @@ export function directorFilmWorkflowContinuation(workflow) {
   const unresolved = workflow.unresolvedActions?.total || 0;
   const blockers = workflow.blockers?.total || 0;
   const next = workflow.next?.items || [];
-  const reviewAssessmentComplete = workflow.reviews?.assessmentAvailable === true
-    && workflow.reviews?.missing?.total === 0 && Boolean(workflow.reviews?.exactWholeReviewId);
-  const ready = snapshotCurrent && workflow.approvalAvailable === true && !waiting && !reviewsMissing && !unresolved && !blockers
-    && reviewAssessmentComplete;
+  const reviewAssessmentComplete = workflow.reviews?.assessmentAvailable === true && workflow.reviews?.missing?.total === 0;
+  const unverifiedCount = workflow.unverifiedObservations?.total || 0;
+  const observationLimited = !waiting && !reviewsMissing && !unresolved && !blockers && unverifiedCount > 0;
+  const ready = snapshotCurrent && workflow.fileReady === true && !waiting && !reviewsMissing && !unresolved && !blockers
+    && reviewAssessmentComplete && unverifiedCount === 0;
   const completed = snapshotCurrent && workflow.completed === true;
-  const aiWorkRemaining = !completed && !ready;
-  const phase = !snapshotCurrent ? 'blocked' : completed ? 'completed' : waiting ? 'waiting-original-operation'
-    : ready ? 'awaiting-user-decision' : workflow.preparation?.ready === false ? 'preparing-current-plan'
+  const presentationPending = Boolean(workflow.currentRender?.saved && !workflow.currentDelivery?.current);
+  const aiWorkRemaining = presentationPending || !completed && !observationLimited;
+  const phase = !snapshotCurrent ? 'blocked' : completed && !presentationPending ? 'completed' : waiting ? 'waiting-original-operation'
+    : presentationPending && ready ? 'presentation-pending' : observationLimited ? 'observation-capability-blocked' : workflow.preparation?.ready === false ? 'preparing-current-plan'
       : !workflow.currentRender?.current ? 'awaiting-current-render'
         : reviewsMissing || unresolved ? 'ai-work-remains' : !workflow.currentDelivery?.current ? 'presentation-pending' : 'blocked';
   const stopReason = !snapshotCurrent ? 'work-changed-during-inspection' : completed ? 'current-exact-result-completed'
-    : waiting ? 'wait-for-original-operation' : ready ? 'separate-explicit-user-decision-required'
+    : waiting ? 'wait-for-original-operation' : observationLimited ? 'required-observation-unverified-not-a-user-approval-wait'
       : phase === 'blocked' ? 'inspect-retained-blockers-without-approval-override' : null;
   const required = next.filter(item => item.kind !== 'ask-exact-result-user-decision');
   const nextTools = !snapshotCurrent ? { items: [{ execution: 'read', ...resume }], total: 1, returned: 1, truncated: false, complete: true, fullRead: resume }
@@ -96,29 +98,29 @@ export function directorFilmWorkflowContinuation(workflow) {
       returned: required.length, truncated: workflow.next?.truncated === true, complete: workflow.next?.complete === true, fullRead: copy(workflow.next?.fullRead || resume) };
   return {
     schemaVersion: 1, phase, aiWorkRemaining, stopReason,
-    presentationState: completed ? 'accepted-current-result' : ready ? 'user-decision-ready'
+    presentationState: completed ? 'verified-production-result' : workflow.fileReady ? 'saved-result-with-explicit-coverage'
       : workflow.currentRender?.saved ? 'review-in-progress' : 'not-ready',
     basis: { projectId: workflow.projectId, projectRevision: workflow.projectRevision, editVersion: workflow.editVersion,
       renderPlanFingerprint: workflow.renderPlanFingerprint, renderOperationId: workflow.currentRender?.operationId || null,
       deliveryId: workflow.currentDelivery?.deliveryId || null, sourceRevision: workflow.currentRender?.sourceRevision || null },
     remainingWork: { missingReviewTargets: reviewsMissing, unresolvedActions: unresolved,
-      unresolvedFeedback: workflow.unresolvedFeedback?.total || 0, blockerCount: blockers,
+      unresolvedFeedback: workflow.unresolvedFeedback?.total || 0, blockerCount: blockers, unverifiedObservationCount: unverifiedCount,
       instruction: 'Finish known current AI-owned obligations, not merely rendering or preview display. Inspect actual failures instead of weakening them or asking the user to override technical gates.' },
     nextTools, resume,
     guidanceRead: { filmReview: tool('guidance_get', { topic: 'film-review' }), userReview: tool('guidance_get', { topic: 'user-review' }) },
     normalFlow: ['record-specific-feedback-before-edit', 'edit-and-render-current-plan', 'measure-and-judge-current-evidence',
-      'settle-exact-feedback-with-actual-current-judgment', 'present-user-decision-ready-version', 'stop-for-explicit-user-decision',
-      'protected-final-acceptance-only-after-explicit-completion', 'read-current-completed-state'],
-    finalAcceptanceSeparate: true, mayAskFinalDecision: ready && !completed,
+      'settle-exact-feedback-with-actual-current-judgment', 'present-current-saved-result-with-coverage',
+      'report-unresolved-defects-and-observation-capability-limits', 'read-current-production-state'],
+    finalAcceptanceSeparate: true, finalAcceptanceOptional: true, finalAcceptanceRequiredForCompletion: false, mayAskFinalDecision: false,
     userDisclosure: { total: workflow.userJudgments?.total || 0, returned: workflow.userJudgments?.returned || 0,
       truncated: workflow.userJudgments?.truncated === true, fullRead: copy(workflow.userJudgments?.fullRead || resume),
       instruction: 'Before asking the user, read and explain every exact-current user judgment, following fullRead when truncated. Ready owner checks are not proof that this client already received or disclosed every item.' },
     automaticActionsMayBeManuallyResolved: false, unregisteredChatRequestsVerifiedByServer: false,
     hostControl: { automaticTurnContinuationGuaranteed: false, backgroundJudgmentGuaranteed: false,
       instruction: 'Continue authorized ordinary AI work within the current host turn and explicit STOP instructions. If a real host limit prevents it, preserve this exact resume reference and disclose the observed limitation. This response cannot force another model turn or authenticate user chat.' },
-    instruction: completed ? 'Report only this current exact result complete. No new work is authorized by its acceptance.'
-      : ready ? 'Show this exact version and every user judgment, then stop for the separate explicit completion or revision request. Do not call final approval on the AI own initiative.'
-        : 'A playable review copy is not the end of the requested AI work. Follow the exact current remaining work and feedback IDs before asking for final acceptance; do not ask for routine continue messages merely because a preview exists.',
+    instruction: completed ? 'Present this current saved result and its verified observation scope. No final acceptance is required for production completion and no quality guarantee is implied.'
+      : observationLimited ? 'Present the saved result now and name the exact unsupported or missing observations and supported repair alternatives. Do not call this complete, turn uncertainty into pass, request user acceptance as a substitute, or repeat unchanged visual evidence.'
+        : 'Continue the current required production and affected review work, then present the saved result with exact coverage. Do not wait for a final approval, fabricate completion, or ask for routine continue messages merely because a preview exists.',
   };
 }
 
@@ -157,6 +159,9 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
   const deliveryCurrent = Boolean(renderCurrent && delivery && delivery.id === edit.currentDeliveryId
     && delivery.renderOperationId === renderId && delivery.renderPlanFingerprint === fingerprint
     && delivery.sourceRevision === render.result.sourceRevision && delivery.assetId === render.result.assetId);
+  const outputCurrent = Boolean(renderCurrent && film.currentOutput?.valid === true
+    && (film.currentOutput.renderOperationId ? film.currentOutput.renderOperationId === renderId : deliveryCurrent)
+    && (film.currentOutput.sourceRevision ? film.currentOutput.sourceRevision === render.result.sourceRevision : deliveryCurrent));
   const operationRef = item => ({ operationId: item.id, requestId: item.requestId || null, status: item.status,
     phase: item.phase || null, currentRender: item.id === renderId,
     renderBasisCurrent: item.snapshot?.renderPlanFingerprint === fingerprint,
@@ -205,11 +210,14 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
     instruction: 'These are existing-tool references, not automatic adoption/editing or permission to bypass ownership. Source revision and current work/shot are rechecked by the existing owners.',
   };
   const targets = renderCurrent ? reviewTargets.map(item => {
-    const valid = item.prepared === true && typeof item.reviewId === 'string' && Boolean(item.basisFingerprint)
-      && item.profileVersion === film.profileVersion;
+    const valid = item.prepared === true && (typeof item.reviewId === 'string' || item.serverAssessed === true) && Boolean(item.basisFingerprint)
+      && item.profileVersion === film.profileVersion
+      && (!['render', 'boundary'].includes(item.target.kind) || item.sourceRevision === render.result.sourceRevision);
     return { target: copy(item.target), basisFingerprint: item.basisFingerprint || null,
       source: copy(item.source || null), sourceRevision: item.sourceRevision || null, range: copy(item.range || null),
       profileVersion: item.profileVersion || null, prepared: valid, reviewId: valid ? item.reviewId : null,
+      verified: item.verified === true, serverAssessed: item.serverAssessed === true,
+      unverifiedItemIds: copy(item.unverifiedItemIds || []),
       requiredItemIds: copy((item.requiredItemIds || []).slice(0, limit)), requiredItemCount: (item.requiredItemIds || []).length,
       requiredItemsTruncated: (item.requiredItemIds || []).length > limit,
       missingItemIds: copy((item.missingItemIds || []).slice(0, limit)), missingItemCount: (item.missingItemIds || []).length,
@@ -223,7 +231,7 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
       stillRequired: ['requestId', 'actual evidence and consumption', 'every current profile item', 'appliedGuidance'] } : {}) };
   }) : [];
   const validReviews = targets.filter(item => item.prepared), missingReviews = targets.filter(item => !item.prepared);
-  const whole = validReviews.find(item => item.target.kind === 'render' && item.target.operationId === renderId);
+  const whole = validReviews.find(item => item.target.kind === 'render' && item.target.operationId === renderId && typeof item.reviewId === 'string');
   const wholeRefs = whole ? [whole.reviewId] : [];
   const actionRows = (actions || edit.nextActions.map(item => ({ ...item, resolved: false })))
     .filter(item => !directorFilmAutomaticAction(item) && item.resolved !== true)
@@ -237,7 +245,7 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
     return { ...item, deliveryId: retained?.deliveryId || null, ...briefText('text', retained?.text, 1024), time: retained?.time ?? null,
       recordRead: record('feedback', item.feedbackId) };
   });
-  const summary = film.reviewSummary || {}, problems = summary.problems || [], user = summary.user || [];
+  const summary = film.reviewSummary || {}, problems = summary.problems || [], user = summary.user || [], unverified = summary.unverified || [];
   const problemCount = Math.max(problems.length, Number.isSafeInteger(summary.problemCount) ? summary.problemCount : 0);
   const userCount = Math.max(user.length, Number.isSafeInteger(summary.userCount) ? summary.userCount : 0);
   const findingsRead = { sources: [fullState, history('reviews')],
@@ -278,20 +286,25 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
           renderOperationId: item.target.operationId,
           feedbackIds: pendingFeedback.slice(0, limit).map(row => row.feedbackId), feedbackIdTotal: pendingFeedback.length,
           feedbackIdsTruncated: pendingFeedback.length > limit, fullFeedbackRead: { sources: [fullState, history('feedback')] },
-          instruction: 'After judging this actual current whole result, explicitly name only implemented returned feedbackId values with their actual resolution reason. Never infer pass, settle unrelated feedback or use review-current-edit as a manual action.' } } : {}) });
+          instruction: 'After judging the affected current assembly result, explicitly name only implemented returned feedbackId values with their actual resolution reason. Retain valid exact scene observations; never infer pass, settle unrelated feedback or use review-current-edit as a manual action.' } } : {}) });
       if (whole && actionRows.length) next.push({ kind: 'resolve-current-feedback', execution: 'separate-explicit-action', toolName: 'awiw_app_director_next_actions_save',
         argumentTemplate: expected, currentWholeReview: { renderOperationId: renderId, reviewIds: wholeRefs }, actionIds: actionRows.slice(0, limit).map(item => item.actionId),
         actionIdTotal: actionRows.length, actionIdsTruncated: actionRows.length > limit, fullActionRead: fullState,
-        instruction: 'After applying the actual request, cite this current whole review and each exact action. Do not treat this suggestion as a done decision or cancel feedback through general acceptance.' });
+        instruction: 'After applying the actual request, cite this exact current assembly review and each exact action. Do not treat this suggestion as a done decision or cancel feedback through optional acceptance.' });
+      if (!whole && actionRows.length) {
+        const assembly = targets.find(item => item.target.kind === 'render');
+        if (assembly) next.push({ kind: 'record-current-feedback-assessment', execution: 'separate-explicit-action', toolName: 'awiw_app_director_review_save',
+          argumentTemplate: { ...expected, target: assembly.target, basisFingerprint: assembly.basisFingerprint, profileVersion: assembly.profileVersion },
+          stillRequired: ['requestId', 'exact current assembly profile items', 'actual required observation references', 'explicit feedback resolution links'],
+          instruction: 'Record the actual affected current assembly/feedback assessment. Server-only technical items need no invented image consumption; unsupported sound observations cannot resolve feedback. This is not a repeated whole-movie visual review.' });
+      }
       if (!deliveryCurrent) next.push({ kind: 'present-current-result', execution: 'separate-explicit-action', toolName: 'awiw_app_director_deliver',
-        argumentTemplate: { ...expected, renderOperationId: renderId }, stillRequired: ['requestId'], instruction: 'A review copy can be presented before final acceptance; this does not finish outstanding checks.' });
-      if (deliveryCurrent && film.currentOutput?.valid === true && film.approvalAvailable === true && film.completed !== true
-        && problemCount === 0 && userCount === user.length && !actionRows.length && !missingReviews.length && targets.length)
-        next.push({ kind: 'ask-exact-result-user-decision', execution: 'guidance-only',
-          instruction: 'Present the exact version and all user judgments, then ask whether to finish or revise. Only after a separate explicit completion request use owner_request for approval_submit; ordinary tool permission is not artwork approval.',
-          afterExplicitUserCompletion: { toolName: 'awiw_app_director_approval_submit', wrapper: 'awiw_app_owner_request',
-            argumentTemplate: { ...expected, deliveryId: delivery.id, renderOperationId: renderId, sourceRevision: delivery.sourceRevision,
-              disclosureDigest: summary.disclosureDigest }, stillRequired: ['stable approvalRequestId', 'requestId', 'explicit completion request after presentation'] } });
+        argumentTemplate: { ...expected, renderOperationId: renderId }, stillRequired: ['requestId'], instruction: 'Present the exact saved result now with its current observation coverage. No final acceptance is required, and presentation does not finish outstanding checks.' });
+      if (unverified.length && !missingReviews.length && !actionRows.length && problemCount === 0)
+        next.push({ kind: 'report-observation-capability-limit', execution: 'guidance-only',
+          observationCount: Math.max(unverified.length, summary.unverifiedCount || 0),
+          capabilities: copy(film.mediaCapabilities || null),
+          instruction: 'The exact saved file is available, but required sound/AV observations remain unverified. Inspect the existing supported observer/repair paths and report the precise capability limit; do not repeat unrelated image evidence, substitute user acceptance, or silently install a model/service.' });
     }
     if (!edit.placements.length) next.push({ kind: 'prepare-current-work-video-reuse', execution: 'guidance-only',
       workflowPath: 'workflow.videoReuse', candidatesRead: history('candidates'),
@@ -327,24 +340,33 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
       sourceRevision: render.result?.sourceRevision || null, current: renderCurrent } : null,
     currentDelivery: delivery ? { deliveryId: delivery.id, renderOperationId: delivery.renderOperationId, sourceRevision: delivery.sourceRevision,
       assetId: delivery.assetId, versionLabel: delivery.versionLabel || null, current: deliveryCurrent } : null,
-    completed: film.completed === true && deliveryCurrent && film.currentOutput?.valid === true,
-    approvalAvailable: film.approvalAvailable === true && deliveryCurrent && film.currentOutput?.valid === true,
+    completed: film.completed === true && outputCurrent,
+    fileReady: film.fileReady === true, productionReady: film.productionReady === true, reviewComplete: film.reviewComplete === true,
+    completion: copy(film.completion || null),
+    approvalAvailable: film.approvalAvailable === true && deliveryCurrent && outputCurrent,
     trust: { issuedIsPerception: false, userAcceptanceIsAiPass: false, inferredUserAcceptance: false, historicalApprovalTransferred: false },
     preparation: workflowPreparation, videoReuse,
     inProgress: page(inflight.map(operationRef), history('operations')),
     reviews: { valid: page(validReviews, findingsRead), missing: page(missingReviews, findingsRead), assessmentAvailable: renderCurrent && reviewTargets.length > 0,
       exactWholeReviewId: whole?.reviewId || null, targetRead: { sources: [fullState, ...(renderRead ? [renderRead] : [])],
-        procedure: 'Current placements plus this exact render timeMap define required placement/boundary/whole targets. Read each latest exact basis review; old history is not current evidence.' } },
+        procedure: 'Current placements and changed assembly boundaries define exact observation scopes. Assembly technical checks do not repeat scene visual judgments. Explicit global requirements remain visible; old history is not current evidence.' } },
     unresolvedActions: page(actionRows, fullState), unresolvedFeedback: page(pendingFeedback, { sources: [fullState, history('feedback')],
       exactRecords: pendingFeedback.slice(0, limit).map(item => item.recordRead), exactRecordTotal: pendingFeedback.length, exactRecordsTruncated: pendingFeedback.length > limit }),
     automaticActions: page(edit.nextActions.filter(directorFilmAutomaticAction).map(item => ({ actionId: item.id, state: item.state,
-      manualUpdateAllowed: false, owner: 'exact-result-review-and-separate-acceptance-gate',
+      manualUpdateAllowed: false, owner: 'exact-required-production-observations',
       instruction: 'This derived review gate is not a user feedback action. Never submit its ID to next_actions_save; use only actual returned feedback/action IDs.' })), fullState),
     blockers: page(blockers, findingsRead, blockers.length + Math.max(0, problemCount - problems.length)),
     productionBlockers: page(productionBlocking, findingsRead, productionBlocking.length + Math.max(0, problemCount - problems.length)),
     userJudgments: page(user.map(item => ({ id: item.id, ...briefText('label', item.label, 240), result: item.result, target: copy(item.target), judgmentId: item.judgmentId || null,
       ...briefText('observed', item.observed, 1000), ...briefText('message', item.message, 800), acceptanceScope: item.acceptanceScope,
-      nativeAudioVerified: false })), findingsRead, userCount), next: page(next, { sources: [fullState, ...(renderRead ? [renderRead] : [])] }),
+      nativeAudioVerified: false })), findingsRead, userCount),
+    unverifiedObservations: page(unverified.map(item => ({ id: item.id, ...briefText('label', item.label, 240), result: item.result,
+      target: copy(item.target), judgmentId: item.judgmentId || null, responsibility: item.responsibility,
+      ...briefText('observed', item.observed, 1000), ...briefText('message', item.message, 800), nextAction: item.nextAction,
+      nativeAudioVerified: false })), findingsRead, Math.max(unverified.length, summary.unverifiedCount || 0)),
+    optionalAcceptance: { requiredForCompletion: false, recordedApproval: Boolean(film.approval),
+      instruction: 'An explicit optional artwork acceptance remains separately protected and retained. It cannot resolve unverified observations or actual defects.' },
+    next: page(next, { sources: [fullState, ...(renderRead ? [renderRead] : [])] }),
     safety: 'Suggestions never execute checks, edits, feedback resolution, render retries or final approval. Required technical failures remain blocking; issued evidence is not proven perception.' };
   result.continuation = directorFilmWorkflowContinuation(result);
   return result;

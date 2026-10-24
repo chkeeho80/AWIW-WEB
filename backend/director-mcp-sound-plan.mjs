@@ -12,11 +12,21 @@ const route = z.enum(['music-generation', 'music-repaint', 'voice-take', 'regist
 const native = z.strictObject({ enabled: z.boolean(), roles: z.array(role).max(4), direction: text(2000) })
   .refine(value => new Set(value.roles).size === value.roles.length
     && (value.enabled ? value.roles.length > 0 && value.direction.trim().length > 0 : !value.roles.length && !value.direction.trim()));
+const elementKind = z.enum(['music', 'ambience', 'sfx', 'dialogue', 'narration', 'song']);
+const voice = z.strictObject({ language: meaningful(100), text: meaningful(8000), castId: id.optional(),
+  dialogueIndex: z.number().int().min(0).max(11).optional() });
+const element = z.strictObject({ id, kind: elementKind, scope: z.enum(['whole-work', 'shots']),
+  shotIds: z.array(id).max(96).default([]),
+  binding: z.union([z.strictObject({ kind: z.literal('native') }), z.strictObject({ kind: z.literal('cue'), cueId: id.max(160) })]),
+  required: z.boolean(), direction: meaningful(2000),
+  connection: z.strictObject({ mode: z.enum(['continuous', 'segmented', 'single-event']), direction: meaningful(2000) }),
+  voice: voice.optional(),
+});
 
 /** Authored intent only. Routes name existing owners; this never generates a
  * cue, separates stems, verifies a role or certifies what a person heard. */
 export const directorMcpSoundPlanSchema = z.strictObject({
-  schemaVersion: z.literal(1), direction: meaningful(4000),
+  schemaVersion: z.union([z.literal(1), z.literal(2)]), direction: meaningful(4000),
   original: z.strictObject({ muted: z.boolean(), gainDb: gain }),
   shots: z.array(z.strictObject({ shotId: id, native })).min(1).max(96),
   cues: z.array(z.strictObject({ cueId: id.max(160), role, route, required: z.boolean(),
@@ -24,6 +34,7 @@ export const directorMcpSoundPlanSchema = z.strictObject({
     direction: meaningful(2000), shotId: id.optional(), dialogueIndex: z.number().int().min(0).max(11).optional(), castId: id.optional(),
   })).max(64),
   overlapIntent: meaningful(2000).optional(), transitions: meaningful(2000).optional(),
+  elements: z.array(element).max(160).optional(),
 }).superRefine((value, context) => {
   if (new Set(value.shots.map(row => row.shotId)).size !== value.shots.length)
     context.addIssue({ code: 'custom', path: ['shots'], message: 'Use one native audio decision per shot.' });
@@ -31,6 +42,12 @@ export const directorMcpSoundPlanSchema = z.strictObject({
     context.addIssue({ code: 'custom', path: ['cues'], message: 'Keep distinct planned cue identities.' });
   for (const [index, cue] of value.cues.entries()) if (cue.fadeIn + cue.fadeOut > cue.duration)
     context.addIssue({ code: 'custom', path: ['cues', index], message: 'Keep fades inside the planned cue duration.' });
+  if (value.schemaVersion === 2 && value.elements === undefined)
+    context.addIssue({ code: 'custom', path: ['elements'], message: 'Declare the sound elements and their actual native or cue bindings.' });
+  if (value.schemaVersion === 1 && value.elements !== undefined)
+    context.addIssue({ code: 'custom', path: ['elements'], message: 'Use schemaVersion 2 for explicit sound elements.' });
+  if (value.elements && new Set(value.elements.map(row => row.id)).size !== value.elements.length)
+    context.addIssue({ code: 'custom', path: ['elements'], message: 'Keep distinct sound element identities.' });
 });
 
 const copy = value => structuredClone(value);
@@ -39,12 +56,66 @@ const fail = (code, field, reason) => Object.assign(Error('Check the saved sound
 const invalid = (field, reason) => fail('director_sound_plan_invalid', field, reason);
 const existing = project => project.authoring?.soundPlan;
 const soundRole = { ambience: 'ambience', effects: 'sfx', music: 'music' };
+const elementRole = { music: 'music', ambience: 'ambience', sfx: 'sfx', dialogue: 'dialogue', narration: 'dialogue', song: 'music' };
+const vocalKinds = new Set(['dialogue', 'narration', 'song']);
 const near = (left, right) => typeof left === 'number' && typeof right === 'number' && Math.abs(left - right) <= 1e-9;
 
-export function validateDirectorSoundPlan(project, value) {
+function validateElements(project, plan, ranges, duration) {
+  for (const item of plan.elements) {
+    const field = 'elements.' + item.id;
+    if (new Set(item.shotIds).size !== item.shotIds.length || item.shotIds.some(shotId => !ranges.some(row => row.shot.id === shotId)))
+      throw invalid(field, 'unknown-or-repeated-shot');
+    if (item.scope === 'whole-work' ? item.shotIds.length > 0 : !item.shotIds.length)
+      throw invalid(field, 'scope-shot-coverage-mismatch');
+    if (vocalKinds.has(item.kind) !== Boolean(item.voice)) throw invalid(field, 'explicit-vocal-language-and-text-required');
+    if (item.voice?.castId && !project.story?.characters?.some(row => row.id === item.voice.castId))
+      throw invalid(field, 'unknown-voice-cast');
+    const selected = item.scope === 'whole-work' ? ranges : ranges.filter(row => item.shotIds.includes(row.shot.id));
+    const expected = elementRole[item.kind];
+    if (item.binding.kind === 'native') {
+      if (item.scope === 'whole-work') throw invalid(field, 'whole-work-track-requires-one-cue');
+      if (selected.length > 1 && item.connection.mode === 'continuous')
+        throw invalid(field, 'independent-native-tracks-are-not-one-continuous-source');
+      if (item.required && plan.original.muted) throw invalid(field, 'required-native-track-not-retained');
+      for (const { shot } of selected) {
+        const decision = plan.shots.find(row => row.shotId === shot.id).native;
+        if (!decision.enabled || !decision.roles.includes(expected)) throw invalid(field, 'native-role-binding-mismatch');
+        if (['dialogue', 'narration'].includes(item.kind)) {
+          const line = shot.dialogue?.[item.voice.dialogueIndex];
+          if (!line || !item.voice.castId || line.characterId !== item.voice.castId || line.text !== item.voice.text)
+            throw invalid(field, 'saved-voice-line-mismatch');
+        }
+      }
+    } else {
+      const cue = plan.cues.find(row => row.cueId === item.binding.cueId);
+      if (!cue || cue.role !== expected || item.required && !cue.required) throw invalid(field, 'cue-role-or-required-binding-mismatch');
+      if (item.scope === 'whole-work' && (!near(cue.timelineStart, 0) || !near(cue.duration, duration)
+        || item.connection.mode !== 'continuous')) throw invalid(field, 'whole-work-cue-coverage-required');
+      if (selected.some(row => cue.timelineStart >= row.end || cue.timelineStart + cue.duration <= row.start))
+        throw invalid(field, 'cue-does-not-cover-declared-shots');
+      if (item.scope === 'shots' && ranges.some(row => cue.timelineStart < row.end && cue.timelineStart + cue.duration > row.start
+        && !item.shotIds.includes(row.shot.id))) throw invalid(field, 'cue-extends-outside-declared-shots');
+      if (['dialogue', 'narration'].includes(item.kind)) {
+        const line = project.plan.shots.find(row => row.id === cue.shotId)?.dialogue?.[cue.dialogueIndex];
+        if (!line || !item.voice.castId || cue.castId !== item.voice.castId || line.characterId !== item.voice.castId
+          || line.text !== item.voice.text || item.voice.dialogueIndex !== cue.dialogueIndex)
+          throw invalid(field, 'saved-voice-line-mismatch');
+      }
+      if (item.kind === 'song' && cue.route === 'voice-take') throw invalid(field, 'speech-take-is-not-a-song-generation-route');
+    }
+  }
+  for (const { shot } of ranges) for (const requestedRole of plan.shots.find(row => row.shotId === shot.id).native.roles)
+    if (!plan.elements.some(item => item.binding.kind === 'native' && item.shotIds.includes(shot.id) && elementRole[item.kind] === requestedRole))
+      throw invalid('shots.' + shot.id, 'native-role-without-planned-element');
+  for (const cue of plan.cues) if (!plan.elements.some(item => item.binding.kind === 'cue' && item.binding.cueId === cue.cueId))
+    throw invalid('cues.' + cue.cueId, 'cue-without-planned-element');
+}
+
+export function validateDirectorSoundPlan(project, value, { requireElements = false } = {}) {
   const parsed = directorMcpSoundPlanSchema.safeParse(value);
   if (!parsed.success) throw invalid('soundPlan', 'schema');
   const plan = parsed.data, shots = project.plan?.shots;
+  if (requireElements && plan.schemaVersion !== 2) throw invalid('schemaVersion', 'explicit-sound-elements-required');
   if (!shots?.length) throw invalid('shots', 'saved-plan-required');
   if (plan.shots.length !== shots.length || plan.shots.some(row => !shots.some(shot => shot.id === row.shotId)))
     throw invalid('shots', 'exact-shot-coverage-required');
@@ -76,11 +147,47 @@ export function validateDirectorSoundPlan(project, value) {
   }
   if (!plan.original.muted && plan.cues.length
     && (!plan.overlapIntent?.trim() || !plan.transitions?.trim())) throw invalid('overlapIntent', 'mixed-track-intent-required');
+  if (plan.schemaVersion === 2) validateElements(project, plan, ranges, at);
   return copy(plan);
 }
 
 export function directorSoundPlanFingerprint(project) {
   return existing(project) === undefined ? null : digest(validateDirectorSoundPlan(project, existing(project)));
+}
+
+/** Planning readiness is not an audio observation, source binding or quality pass. */
+export function directorSoundPlanPreparation(project, { requireElements = false } = {}) {
+  const result = { schemaVersion: 1, scope: 'authored-sound-routing-not-content-verification', ready: false,
+    requiredPlanVersion: requireElements ? 2 : null, elements: [],
+    contentVerified: false, audioVerified: false, audiovisualVerified: false,
+    mixedNativeTrack: 'Original mute/gain controls the whole mixed native track, not individual sound roles.',
+    repairOptions: [
+      { kind: 'change-native-request', toolName: 'awiw_app_director_plan_save',
+        executionToolName: 'awiw_app_director_shot_generate', instruction: 'Compare the observed defect, change the relevant saved native direction or voice request, preserve good originals and judge the new exact result.' },
+      { kind: 'replace-whole-native-track', toolName: 'awiw_app_director_edit_save',
+        instruction: 'Explicitly plan replacement sources for every required audible role before muting a mixed original. Muting alone does not satisfy a sound request; role separation is not available through this control.' },
+      { kind: 'replace-or-remix-cue', toolName: 'awiw_app_director_edit_save',
+        instruction: 'Use an existing Music generation/Repaint, Voice take or registered source, pin its actual source revision and update only the intended cue range/gain/fades together with the saved sound plan.' },
+      { kind: 'observation-unavailable', instruction: 'Report the unsupported content judgment and its production impact. Signal metrics, ASR text or delegated acceptance cannot establish audible content or suitability.' },
+    ],
+    next: { toolName: 'awiw_app_director_plan_save', arguments: { projectId: project.id, expectedRevision: project.revision },
+      stillRequired: ['soundPlan'], instruction: 'Declare the actual sound elements, scopes, voice language/text and existing native or cue routes before new production.' },
+  };
+  if (existing(project) === undefined) return { ...result, reason: 'sound-plan-missing' };
+  try {
+    const plan = validateDirectorSoundPlan(project, existing(project), { requireElements });
+    return { ...result, ready: true, reason: plan.schemaVersion === 2 ? 'explicit-element-routes-planned' : 'legacy-plan-retained',
+      planVersion: plan.schemaVersion, soundPlanFingerprint: digest(plan), next: null,
+      elements: (plan.elements || []).map(item => ({ ...copy(item), audioRole: elementRole[item.kind],
+        generationOwner: item.binding.kind === 'native' ? 'existing-video-composer' : plan.cues.find(cue => cue.cueId === item.binding.cueId).route,
+        sourceBinding: item.binding.kind === 'native' ? 'native-operation-result-required' : 'exact-registered-audio-source-required',
+        voiceAuthority: item.voice ? 'authored-language-and-content-not-transcription-or-listening' : null })),
+    };
+  } catch (error) {
+    return { ...result, reason: error.soundIssue?.reason || 'sound-plan-invalid',
+      issue: { code: error.code || 'director_sound_plan_invalid', field: error.soundIssue?.field || 'soundPlan',
+        reason: error.soundIssue?.reason || 'schema' } };
+  }
 }
 
 /** The saved sound plan chooses the native audio switch and only its native
@@ -98,19 +205,25 @@ export function prepareDirectorSoundGeneration(project, shotId, executionInput, 
   const audioAvailable = typeof recipe === 'boolean' ? recipe : recipe?.audioSupport?.available === true;
   if (native.enabled && !audioAvailable) throw fail('director_sound_plan_native_unavailable', 'generateAudio', 'native-audio-unavailable');
   let prompt = authoredPrompt;
+  const intentElements = (soundPlan.elements || []).filter(item => item.binding.kind === 'native' && item.shotIds.includes(shotId));
+  const voiceRequests = intentElements.filter(item => item.voice).map(item => ({ elementId: item.id, kind: item.kind,
+    ...copy(item.voice), authority: 'authored-language-and-content-not-verified-speech' }));
   if (native.enabled) {
     const details = [native.direction];
     for (const [field, expected] of Object.entries(soundRole)) if (native.roles.includes(expected) && shot.sound?.[field]?.trim())
       details.push(`${expected}: ${shot.sound[field]}`);
-    if (native.roles.includes('dialogue')) for (const line of shot.dialogue || [])
+    for (const item of intentElements) details.push(`${item.kind}: ${item.direction}`);
+    if (soundPlan.schemaVersion === 2) for (const request of voiceRequests) {
+      const line = shot.dialogue?.[request.dialogueIndex];
+      details.push(`${request.kind === 'song' ? 'Sung' : 'Spoken'} words (${request.language}${request.castId ? ', ' + request.castId : ''}${line?.delivery ? ', ' + line.delivery : ''}): ${request.text}`);
+    }
+    else if (native.roles.includes('dialogue')) for (const line of shot.dialogue || [])
       details.push(`Dialogue (${line.characterId}${line.delivery ? ', ' + line.delivery : ''}): ${line.text}`);
-    const excluded = roles.filter(value => !native.roles.includes(value));
     prompt = authoredPrompt + '\n\n[Director native audio direction]\nRequested native roles: ' + native.roles.join(', ') + '.\n'
-      + details.join('\n') + (excluded.length ? '\nDo not add these roles to the native track: ' + excluded.join(', ') + '.' : '')
-      + '\n[/Director native audio direction]';
+      + details.join('\n') + '\n[/Director native audio direction]';
   }
   return { authoredPrompt, prompt, enabled: native.enabled, soundPlanFingerprint: digest(soundPlan),
-    nativeRoles: copy(native.roles), direction: native.direction,
+    nativeRoles: copy(native.roles), direction: native.direction, intentElements: copy(intentElements), voiceRequests,
     roleAuthority: 'authored-native-role-request-not-measured-stems-or-proven-content' };
 }
 export const assertDirectorSoundGeneration = prepareDirectorSoundGeneration;
@@ -160,5 +273,6 @@ export function assertDirectorSoundMix(project, audioMix, { final = false, durat
   return { applicable: true, ready: !missing.length, missingRequiredCueIds: missing, soundPlanFingerprint: digest(plan),
     plannedDuration, usedDuration, cumulativePreview: !final && usedDuration < plannedDuration,
     finalReady: !missing.length && near(usedDuration, plannedDuration),
+    plannedElementIds: (plan.elements || []).map(item => item.id), contentVerified: false,
     originalControlScope: 'whole-original-mixed-track-not-individual-native-roles', semanticReview: 'not-evaluated' };
 }
