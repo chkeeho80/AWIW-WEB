@@ -119,6 +119,14 @@
 .synavique-message[data-role=assistant][data-provider=claude] .synavique-message-author { color: var(--warning, #956332); }
 .synavique-message-kind { font-size: 9px; color: var(--accent-ink, #326c59); }
 .synavique-message-pass { font-size: 9px; color: var(--muted, #718278); }
+.synavique .synavique-pass-toggle { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 23px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.synavique .synavique-pass-toggle:hover:not(:disabled) { background: transparent; border-color: transparent; }
+.synavique-pass-chevron { margin-left: auto; color: var(--muted, #718278); font-size: 10px; }
+.synavique .synavique-pass-toggle:focus-visible { outline: 2px solid var(--accent, #4b846c); outline-offset: 5px; border-radius: 2px; }
+.synavique-message.is-pass-collapsed { padding-block: 4px; }
+.synavique-message.is-pass-collapsed .synavique-message-heading { margin-bottom: 0; }
+.synavique-message.is-pass-collapsed .synavique-message-heading > :not(.synavique-pass-toggle) { display: none; }
+.synavique-message.is-pass .synavique-pass-toggle .synavique-message-pass { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .synavique-message-time { margin-left: auto; color: var(--subtle, #9da8a1); font-size: 9px; }
 .synavique .synavique-copy { font-family: inherit; font-size: 9px; font-weight: 400; line-height: 1.5; letter-spacing: inherit; padding: 2px 5px; min-height: 22px; background: transparent; border-color: transparent; color: var(--muted, #718278); }
 .synavique-message-content { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.85; font-size: 13px; tab-size: 2; }

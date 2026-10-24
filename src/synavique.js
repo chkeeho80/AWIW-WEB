@@ -597,6 +597,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   function highlightMessage(id) {
     const record = messageNodes.get(id);
     if (!record) return;
+    record.passExpanded = true;
     nearBottom = false; highlightId = id; renderMessages();
     record.article.scrollIntoView({ block: 'center', behavior: 'instant' }); record.article.focus({ preventScroll: true });
     clearTimeout(highlightTimer); highlightTimer = setTimeout(() => { highlightId = ''; messageNodes.get(id)?.article.classList.remove('is-highlighted'); }, 5000);
@@ -748,6 +749,24 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }
     record.bodyContent = content; record.bodyMode = mode;
   }
+  function renderPassDisclosure(record, passed) {
+    const foldable = passed && !record.bodyDeferred;
+    if (foldable) {
+      if (record.author.parentNode !== record.passToggle) record.passToggle.prepend(record.author, record.pass);
+    } else if (record.author.parentNode === record.passToggle) {
+      record.heading.insertBefore(record.author, record.label);
+      record.heading.insertBefore(record.pass, record.time);
+    }
+    const expanded = !foldable || record.passExpanded === true;
+    record.foldablePass = foldable;
+    record.passToggle.hidden = !foldable;
+    record.panel.hidden = !expanded;
+    record.article.classList.toggle('is-pass', foldable);
+    record.article.classList.toggle('is-pass-collapsed', foldable && !expanded);
+    record.passToggle.setAttribute('aria-expanded', String(expanded));
+    record.passToggle.setAttribute('aria-label', `${record.author.textContent} · ${tr('No further comment', '추가 의견 없음')} · ${expanded ? tr('Collapse details', '상세 접기') : tr('Expand details', '상세 펼치기')}`);
+    record.passChevron.textContent = expanded ? '▾' : '▸';
+  }
   function renderMessages({ forceBottom = false } = {}) {
     if (!refs.log) return;
     const scroll = refs.log.scrollTop, selectedBody = [...messageNodes.values()].some(record => bodySelected(record.body));
@@ -773,7 +792,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         const author = node('strong', 'synavique-message-author'), label = node('span', 'synavique-message-kind'), pass = node('span', 'synavique-message-pass'); pass.hidden = true;
         const time = node('time', 'synavique-message-time'), copy = actionButton('copy-message', tr('Copy raw', '원문 복사'), 'synavique-copy');
         copy.dataset.messageId = item.id;
-        heading.append(author, label, pass, time, copy);
+        const passToggle = actionButton('toggle-pass', '', 'synavique-pass-toggle'); passToggle.hidden = true; passToggle.dataset.messageId = item.id;
+        const passChevron = node('span', 'synavique-pass-chevron'); passChevron.setAttribute('aria-hidden', 'true'); passToggle.append(passChevron);
+        const panel = node('div', 'synavique-message-panel'); panel.id = `synavique-pass-${item.id}`; passToggle.setAttribute('aria-controls', panel.id);
+        heading.append(passToggle, author, label, pass, time, copy);
         const body = node('div', 'synavique-message-content'), status = node('span', 'synavique-message-status');
         const attachments = node('ul', 'synavique-message-attachments'); attachments.hidden = true;
         const failure = node('div', 'synavique-message-failure'), failureCode = node('strong'), failureReason = node('span');
@@ -787,8 +809,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         const activities = node('details', 'synavique-message-activities'), activitiesSummary = node('summary'), activitiesList = node('ul', 'synavique-work-list'); activities.hidden = true;
         const copyActivities = actionButton('copy-activities', tr('Copy activity log', '작업 내역 복사'), 'synavique-work-copy'); copyActivities.dataset.messageId = item.id;
         activities.append(activitiesSummary, copyActivities, activitiesList); extras.append(why, activities);
-        article.append(heading, source, body, attachments, failure, status, metrics, contextSummary, extras); refs.messageList.append(article);
-        record = { article, author, label, pass, time, body, attachments, contextSummary, failure, failureCode, failureReason, status, copy, source, sourceLink, sourceLabel, sourceQuote, metrics, extras, why, whyBody, activities, activitiesSummary, activitiesList, activityNodes: new Map() }; messageNodes.set(item.id, record);
+        panel.append(source, body, attachments, failure, status, metrics, contextSummary, extras); article.append(heading, panel); refs.messageList.append(article);
+        record = { article, heading, panel, passToggle, passChevron, passExpanded: false, author, label, pass, time, body, attachments, contextSummary, failure, failureCode, failureReason, status, copy, source, sourceLink, sourceLabel, sourceQuote, metrics, extras, why, whyBody, activities, activitiesSummary, activitiesList, activityNodes: new Map() }; messageNodes.set(item.id, record);
       }
       record.article.dataset.messageId = item.id;
       record.article.dataset.role = item.role;
@@ -801,7 +823,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       record.label.textContent = item.execution?.origin === 'discussion' || item.kind === 'discussion' ? tr('Discussion', '상호 논의') : item.execution?.origin === 'mention' || item.kind === 'mention' ? tr('Automatic mention', '자동 멘션') : reviewing
         ? tr(`Cross-review · round ${round}`, `교차 검토 ${round}회차`) : item.kind === 'notice' ? tr('Notice', '안내') : '';
       record.time.textContent = formatDate(item.createdAt, true); record.time.dateTime = string(item.createdAt);
-      const passed = item.role === 'assistant' && item.execution?.outcome === 'pass';
+      const passed = item.role === 'assistant' && (item.status || 'complete') === 'complete' && item.execution?.outcome === 'pass' && !item.execution?.failure;
       renderMessageBody(record, item, passed);
       const attached = Array.isArray(item.attachments) ? item.attachments : [];
       const attachmentKey = JSON.stringify(attached.map(value => [value.id, value.name, value.kind, value.size]));
@@ -810,7 +832,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         record.attachmentKey = attachmentKey;
       }
       record.attachments.hidden = !attached.length;
-      record.pass.hidden = !passed; record.pass.textContent = passed ? tr('Passed', '추가 의견 없음') : '';
+      record.pass.hidden = !passed; record.pass.textContent = passed ? tr('No further comment', '추가 의견 없음') : '';
       const failure = item.execution?.failure, failureCode = string(failure?.code).slice(0, 120), failureReason = string(failure?.message).slice(0, 1600);
       record.failure.hidden = item.role !== 'assistant' || !failureCode && !failureReason;
       record.failure.dataset.cancelled = String(failure?.cancelled === true);
@@ -819,6 +841,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       record.status.textContent = record.failure.hidden ? messageStatus(item) : '';
       record.copy.disabled = !item.content;
       renderMessageContext(item, record, byId);
+      renderPassDisclosure(record, passed);
       // A live placeholder can arrive before its earlier saved user message.
       // Reuse the article so open details survive, but follow snapshot order.
       const expected = refs.messageList.children[position++];
@@ -1418,6 +1441,11 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   async function handleAction(button) {
     const action = button.dataset.synAction;
+    if (action === 'toggle-pass') {
+      const record = messageNodes.get(button.dataset.messageId);
+      if (record?.foldablePass) { record.passExpanded = !record.passExpanded; renderPassDisclosure(record, true); }
+      return;
+    }
     if (action === 'attach') { if (!busy()) refs.fileInput.click(); return; }
     if (action === 'remove-attachment') {
       if (!busy()) { attachmentDrafts.set(selectedId || '__new__', currentAttachments().filter(item => item.localId !== button.dataset.attachmentId)); renderComposer(); }
