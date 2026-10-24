@@ -1206,6 +1206,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const data = await request(`/rooms/${encodeURIComponent(id)}`, { method: 'PUT', body: { title: draft.title, note: draft.note, settings: draft.settings } });
       if (!mounted(epoch)) return;
       settingDrafts.delete(id);
+      const candidates = commandCandidateDrafts.get(id);
+      if (candidates) candidates.notice = '';
       if (selectedId === id) {
         room = data.room; loadSettingsForm(); renderHeading(); setError('');
         void refreshHealth();
