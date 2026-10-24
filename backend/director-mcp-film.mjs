@@ -205,8 +205,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     const op = generation(value.id, input.operationId);
     if (op.shotId !== input.shotId || !value.plan?.shots?.some(shot => shot.id === input.shotId))
       throw fail(409, 'Present a candidate owned by this exact planned scene.', 'director_production_presentation_invalid');
-    const shot = value.plan.shots.find(shot => shot.id === input.shotId), retainedTrim = retainedDurationTrim(value, op, input, shot);
-    if (op.snapshot.shotFingerprint && (op.snapshot.shotFingerprint !== digest(shot) && !retainedTrim
+    if (op.snapshot.shotFingerprint && (op.snapshot.shotFingerprint !== digest(value.plan.shots.find(shot => shot.id === input.shotId))
       || op.snapshot.storyFingerprint !== directorStoryFingerprint(value.story)
       || op.snapshot.productionBasis && digest(op.snapshot.productionBasis) !== digest(directorProductionGenerationContext(value, input.shotId))))
       throw fail(409, 'This completed candidate belongs to an earlier scene direction. Preserve it without adopting it into the changed plan.', 'director_production_presentation_stale');
@@ -215,10 +214,9 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     if (sourceRevision !== input.sourceRevision || !directorFilmRangeCovers({ start: 0, end: measured.duration }, input.range))
       throw fail(409, 'The shown source revision or range changed. Present its current result.', 'director_production_presentation_stale');
     const resolved = { projectId: value.id, shotId: input.shotId, operationId: op.id, status: op.status,
-      source, sourceRevision, range: copy(input.range), measurement: copy(measured),
-      ...(retainedTrim ? { editedCandidateReuse: retainedTrim } : {}) };
+      source, sourceRevision, range: copy(input.range), measurement: copy(measured) };
     if (choiceAction === 'keep') {
-      await repairs.validate(value, {}, { kind: 'generation', shotId: input.shotId });
+      await repairs.validate(value, {}, { kind: 'selection', operationId: op.id, source, sourceRevision, range: input.range });
       resolved.assessment = await resolveProductionAssessment(value, resolved, reviewId, actor, authority);
     }
     if (input.cumulativeRenderId) {
@@ -235,33 +233,6 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         assetId: actual.assetId };
     }
     return resolved;
-  }
-  function retainedDurationTrim(value, op, input, shot) {
-    // Reusing a physically edited original is distinct from accepting an old
-    // native generation under a new direction. Only a duration-only shortening
-    // with an exact journaled repair and current saved prefix can reach the
-    // existing fresh-range assessment/actor/source checks below.
-    const originalDuration = op.snapshot.requestedDuration, originalRange = op.snapshot.visibleRange, edit = directorFilmEdit(value);
-    if (!Number.isFinite(originalDuration) || !(shot.duration < originalDuration)
-      || digest({ ...shot, duration: originalDuration }) !== op.snapshot.shotFingerprint
-      || !originalRange || !directorFilmRangeCovers(originalRange, input.range)
-      || input.range.end - input.range.start !== shot.duration
-      || input.range.start === originalRange.start && input.range.end === originalRange.end) return null;
-    const placement = edit.placements.find(item => item.operationId === op.id && item.shotId === shot.id
-      && item.sourceRevision === input.sourceRevision && item.sourceIn === input.range.start && item.sourceOut === input.range.end);
-    if (!placement || !input.cumulativeRenderId || edit.currentRenderOperationId !== input.cumulativeRenderId) return null;
-    const row = db.prepare('SELECT input_json FROM director_authoring_requests WHERE project_id=? AND request_id=? AND kind=?')
-      .get(value.id, edit.lastEditImpactId, 'film-edit');
-    const inputEdit = row && JSON.parse(row.input_json);
-    const repair = inputEdit?.repairs?.find(plan => {
-      const observation = db.prepare('SELECT payload FROM director_external_reviews WHERE project_id=? AND id=?').get(value.id, plan.judgmentId);
-      const review = observation && JSON.parse(observation.payload);
-      return review?.target.kind === 'candidate' && review.target.operationId === op.id && review.sourceRevision === input.sourceRevision
-        && digest(review.range) === digest(originalRange) && review.items.some(item => item.result === 'fail' || item.result === 'uncertain' && item.delegationReady !== true)
-        && plan.decisions.some(item => item.chosenAction === 'trim');
-    });
-    return repair ? { scope: 'journaled-duration-only-edited-original-not-current-native-generation', placementId: placement.id,
-      repairRequestId: edit.lastEditImpactId, judgmentId: repair.judgmentId, currentRangeReviewRequired: true, originalJudgmentPreserved: true } : null;
   }
   async function requirementExecutionHistory(value, measurement) {
     const required = (value.authoring.requirements || []).filter(item => item.kind === 'required' && item.evidence?.modalities?.includes('execution-history'));
@@ -1103,7 +1074,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       resolveSource: async (selection, op) => { const source = candidateSource(op), actual = await probeSource(value.environmentId, { source, sourceRevision: selection.sourceRevision });
         await resolveProductionAssessment(value, selection, selection.assessment?.reviewId, selection.actor, selection.authority);
         return { source, sourceRevision: actual.sourceRevision || actual.revision }; } }, input.executionInput);
-    for (const selection of production.continuityContext?.selections || []) await repairs.validate(value, {}, { kind: 'generation', shotId: selection.shotId });
+    for (const selection of production.continuityContext?.selections || []) await repairs.validate(value, {}, { kind: 'selection', operationId: selection.operationId,
+      source: selection.source, sourceRevision: selection.sourceRevision, range: selection.range });
     return production;
   });
   for (const row of db.prepare("SELECT payload FROM director_external_film_operations WHERE status IN ('queued','running','canceling','unknown')").all()) { const op = JSON.parse(row.payload); if (available) schedule(op.id, op.phase === 'accepted' && !op.cancelRequested); }

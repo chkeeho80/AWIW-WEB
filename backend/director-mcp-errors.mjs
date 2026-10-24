@@ -143,7 +143,7 @@ group(['director_film_guidance_required'],
 
 group(['director_film_repair_plan_required'],
   'A compared repair plan for the exact targeted defect is missing or inconsistent.', 'read-current-repair-observations',
-  'Read requiredRepairContext or film_get.candidateRepairContexts and the exact retained judgment. Before corrective execution supply repairs with its exact judgmentId, repair-choice guidance receipt and at least two considered alternatives with a compatible chosen action for each negative item. The client supplies the creative comparison and decision. A technically valid compared trim may save the new edit and render a verification preview before the new used range, actual boundaries and whole output are reviewed. Preserve the original failure; changed plan criteria and preview creation are not a pass or final acceptance. Ordinary unrelated edits remain available; stop is not permission to execute.');
+  'Read requiredRepairContext or film_get.candidateRepairContexts and the exact retained judgment. Before corrective execution supply repairs with its exact judgmentId, repair-choice guidance receipt and at least two considered alternatives with a compatible chosen action for each negative item. Follow the next action for this execution kind: generation prepares a new current-scene request; an edit prepares the selected source ranges and a verification preview; reassessment inspects its exact existing target. The client chooses the creative alternative and then inspects the actual result. Preserve original failures; a changed plan, successful generation or preview is not a quality pass or final acceptance. Ordinary unrelated edits remain available; stop is not permission to execute.');
 
 group(['director_film_repair_unresolved'],
   'An applicable Film defect still lacks a completed repair and current review.', 'read-current-repair-observations',
@@ -393,7 +393,13 @@ export function directorMcpPublicError(value, { path, status } = {}) {
         });
         if (result.requiredRepairs.length !== rows.length) result.detailsTruncated = true;
       }
-      const contexts = own(value, 'requiredRepairContext'), projectId = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})(?:\/|$)/.exec(path)?.[1];
+      const contexts = own(value, 'requiredRepairContext');
+      const routeProjectId = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})(?:\/|$)/.exec(path)?.[1];
+      // Later MCP/receipt hops use the classified route rather than the original
+      // HTTP path. Retain the first projection's bounded work identity so those
+      // hops can rebuild static read references without trusting nested prose.
+      const projectId = routeProjectId || result.projectId;
+      if (projectId) result.projectId = projectId;
       const selectedRange = value => {
         const start = own(value, 'start'), end = own(value, 'end');
         return Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start && end <= 14400 ? { start, end } : null;
@@ -404,6 +410,18 @@ export function directorMcpPublicError(value, { path, status } = {}) {
           if (!uuid(judgmentId) || !projectedTarget || !Array.isArray(ids)) return [];
           const sourceRevision = own(context, 'observedSourceRevision'), range = selectedRange(own(context, 'observedRange'));
           const placements = own(context, 'selectedPlacements');
+          const recovery = {
+            generation: { nextAction: 'compare-exact-defect-repair-then-generate-current-shot',
+              requiredAfterExecution: ['review-new-candidate', 'record-current-scene-decision', 'review-selected-uses-and-output', 'separate-final-artwork-acceptance'] },
+            edit: { nextAction: 'compare-exact-defect-repair-then-save-edit-and-render-verification-preview',
+              requiredAfterExecution: ['render-current-edit', 'review-new-used-range', 'review-actual-boundaries', 'review-new-whole-render', 'separate-final-artwork-acceptance'] },
+            render: { nextAction: 'compare-exact-defect-repair-then-render-current-edit',
+              requiredAfterExecution: ['review-new-whole-render', 'review-actual-boundaries', 'separate-final-artwork-acceptance'] },
+            review: { nextAction: 'compare-exact-defect-repair-then-reassess-current-target',
+              requiredAfterExecution: ['retain-current-target-judgment', 'review-selected-uses-and-output', 'separate-final-artwork-acceptance'] },
+            'not-selected': { nextAction: 'read-exact-observation-and-select-corrective-execution', requiredAfterExecution: [] },
+          };
+          const executionKind = ['generation', 'edit', 'render', 'review'].includes(own(context, 'executionKind')) ? own(context, 'executionKind') : 'not-selected';
           return [{ judgmentId, target: projectedTarget, defectIds: ids.slice(0, 32).filter(itemIdentity),
             observationStatus: 'retained-applicable-observation',
             ...(hash(sourceRevision) ? { observedSourceRevision: sourceRevision } : {}), ...(range ? { observedRange: range } : {}),
@@ -415,8 +433,9 @@ export function directorMcpPublicError(value, { path, status } = {}) {
               const placementId = own(placement, 'placementId'), operationId = own(placement, 'operationId'), revision = own(placement, 'sourceRevision'), range = selectedRange(own(placement, 'range'));
               return identity(placementId) && uuid(operationId) && hash(revision) && range ? [{ placementId, operationId, sourceRevision: revision, range }] : [];
             }) } : {}),
-            nextAction: 'compare-exact-defect-repair-then-save-edit-and-render-verification-preview',
-            requiredAfterEdit: ['review-new-used-range', 'review-actual-boundaries', 'review-new-whole-render', 'separate-final-artwork-acceptance'],
+            executionKind, ...recovery[executionKind],
+            readReferences: ['awiw_app_director_project_get', 'awiw_app_director_film_get'].map(toolName => ({ toolName, arguments: { projectId } })),
+            ...(executionKind === 'edit' ? { requiredAfterEdit: ['review-new-used-range', 'review-actual-boundaries', 'review-new-whole-render', 'separate-final-artwork-acceptance'] } : {}),
             originalJudgmentPreserved: true, creativePassInferred: false }];
         });
         if (result.requiredRepairContext.length !== contexts.length) result.detailsTruncated = true;
