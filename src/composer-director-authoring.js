@@ -59,6 +59,11 @@ export function renderExternalDirectorWork(project, { tr, escape }) {
     : ['no-current-delivery','no-current-render'].includes(outputStatus) ? 'externalOutputNone'
       : outputStatus === 'not-checked' ? 'externalOutputUnchecked' : 'externalOutputInvalid';
   const checkLabel = value => tr(value === true ? 'externalCheckYes' : value === false ? 'externalCheckNo' : 'externalCheckUnknown');
+  const continuation = film?.continuation || film?.workflow?.continuation;
+  const analysisStage = continuation?.phase === 'waiting-original-audio-analysis' ? 'pending'
+    : continuation?.phase === 'audio-analysis-required' ? 'ready'
+      :continuation?.phase==='audio-analysis-recovery-blocked'?'blocked'
+      : continuation?.phase === 'observation-capability-blocked' && continuation.aiWorkRemaining === false ? 'limit' : null;
   const progress = film ? `<section class="cd-summary" data-cd-external-film-state><strong>${escape(tr('externalFilmProgress'))} · ${escape(tr(currentVerified ? 'externalFilmCompleted' : production?.label || 'externalFilmAwaiting'))}</strong>
     ${production && !currentVerified ? `<p data-cd-production-state="${escape(production.kind)}">${escape(tr(production.help))}</p>` : ''}
     <p class="cd-muted">${escape(tr('externalFilmCounts', { edit: count(film.editVersion), placements: count(film.placementCount), renders: count(film.counts?.operations), reviews: count(film.counts?.reviews) }))}</p>
@@ -66,6 +71,7 @@ export function renderExternalDirectorWork(project, { tr, escape }) {
     <p data-cd-current-output>${escape(tr(outputKey))}</p>
     <p data-cd-production-coverage>${escape(tr('externalFileReady'))}: ${escape(checkLabel(film.fileReady))} · ${escape(tr('externalProductionReady'))}: ${escape(checkLabel(film.productionReady))} · ${escape(tr('externalReviewComplete'))}: ${escape(checkLabel(film.reviewComplete))}</p>
     <p class="cd-muted" data-cd-completion-scope>${escape(tr('externalCompletionScope'))}</p>
+    ${analysisStage ? `<p data-cd-analysis-state="${escape(analysisStage)}">${escape(tr('externalAudioAnalysis_' + analysisStage))}</p>` : ''}
     ${isWorking ? '' : `<p class="cd-muted" data-cd-current-output-checks>${escape(tr('externalFileAccessible'))}: ${escape(checkLabel(film.currentOutput?.accessible))} · ${escape(tr('externalRevisionMatches'))}: ${escape(checkLabel(film.currentOutput?.revisionMatches))} · ${escape(tr('externalReviewsMatch'))}: ${escape(checkLabel(film.currentOutput?.reviewsMatch))}</p>`}${assetLink}</section>` : '';
   return `<header class="cd-storybar"><div><h2>${escape(project.name)}</h2><p class="cd-muted">${escape(tr('externalRevision', { revision: project.revision }))}</p></div><span class="cd-state">${escape(tr('externalAuthoring'))}</span></header>
     <p class="cd-message" role="status">${escape(tr('externalAuthoringHelp'))}</p>

@@ -27,6 +27,7 @@ const filmReviewSummary = value => select(value, ['automaticCount', 'userCount',
 const filmProduction = value => select(value, ['enabled', 'mode', 'phase', 'complete', 'nextShotId', 'normalChoiceWait', 'nextAction', 'artworkApproval', 'perceptionVerifiedByServer'], {
   delegation: row => select(row, ['id', 'active', 'shotIds', 'authority', 'finalArtworkApprovalIncluded']),
   planning: filmWorkflow, materialPreparation: filmWorkflow, nextGenerationInput: filmWorkflow, pendingPresentation: filmWorkflow,
+  materialInventory: filmWorkflow, connectionReview: filmWorkflow, connectionAssessment: filmWorkflow,
 });
 
 // Existing owner workflow data is a bounded handoff, not an execution or a
@@ -59,7 +60,16 @@ const workflowKeys = new Set(`schemaVersion scope projectId projectRevision expe
   fingerprint context version targetShotId selections choiceId continuityContext assessment findings storyProgression transitions ending sound
   promptId fileIndex productionNextAction workflowPath preparationPath currentPolicyVersion expectedPolicyVersion todoId purpose executionInput settings
   materials scenesAccepted selectionInvalidations assessmentPending stillRequiredForGeneration supported readyToGenerate originalOutcomePreserved
-  audioVerified audiovisualVerified approvalGranted artworkAcceptanceRequiredForProductionCompletion acceptanceSuppliesObservation`.split(/\s+/));
+  audioVerified audiovisualVerified approvalGranted artworkAcceptanceRequiredForProductionCompletion acceptanceSuppliesObservation
+  materialInventory materialInventoryVersion categories discoveries noRepeatedSubjectsReason semanticCompletenessVerifiedByServer actualAiOmissionDetectionVerified requiresUserAcceptance
+  narrative title synopsisSummary requiredFullFields summaryIsFullBasis fullReadReference shots shotPage registry registryPage descriptionSummary stateCount statesTruncated states boundShotIds intendedStates registryId shotIds characterIds locationId beatId
+  connection connectionReview connectionAssessment connectionObservations connectionObservation requiredDimensions dimension before after intendedChange left right leftSelectionId rightOperationId currentSceneOperationId prepare requiresNewRequestId windowSeconds windowsCoverOnly
+  analysis adapterAvailable models modelId modelReady runtimeReady preparationWouldInstall startOptions pendingReadRefs recoveryReferences recoveryReference recoveryBlocked analyses retainedOriginalRequest supportedWorkRemaining blockedReason analysisIsListening canSupplyCreativePass actualListeningVerified
+  requestedStart requestedEnd gaps overlaps actualDecodedSamples sourceClock sampleCount channels bytes sha256 methodVersion supportedWorkRemaining input bindingDigest
+  inspection installOrDownloadPerformed plannedTextClock expectedTextRangeComplete timingVerified voices elementId language binding voiceExpected expectedText musicExpected
+  findings severity comparison exactOriginalEqual normalizedWholeTextEqual timingLocalized omissionOrSubstitutionConfirmed detectedLanguage reportedInputDuration transcript
+  purpose frameTimes requestedTimes frameIndices times pts width height fullFrameCoverage reviewScope connectionSide childPartIndex requestedRange rangeNormalization
+  appliesOnlyToExactRange nativeFrameDimensions changesSampling claimsPerception exactResultStillRequiresInspection promptPreview compiledPromptReadReference`.split(/\s+/));
 function filmWorkflow(value) {
   let remaining = 24000, nodes = 2000, truncated = false;
   const walk = (item, depth = 0) => {
@@ -185,7 +195,8 @@ export function directorClientProjectSummary(value) {
 export function directorClientProject(value) {
   const result = select(value,
     ['id', 'revision', 'name', 'idea', 'script', 'style', 'targetSeconds', 'language', 'spokenLanguage', 'modelId', 'analysisModelId', 'environmentId', 'recipeId', 'videoSettings', 'references', 'referenceAnalysis', 'story', 'plan', 'comments', 'saveKind', 'savedAt', 'deletedAt', 'materialState', ...dates],
-    { authoring: value => select(value, ['mode', 'genre', 'inputMode', 'originalRequest', 'requirements', 'state', 'planStale', 'production', 'soundPlan']),
+    { authoring: value => select(value, ['mode', 'genre', 'inputMode', 'originalRequest', 'requirements', 'state', 'planStale', 'production', 'soundPlan', 'materialInventoryVersion'], { materialInventory: filmWorkflow }),
+      materialInventory: filmWorkflow,
       externalFilm: film => select(film, ['available', 'editVersion', 'placementCount', 'currentRenderOperationId', 'currentDeliveryId', 'nextActionCount', 'completed', 'fileReady', 'productionReady', 'reviewComplete', 'recordedCompleted', 'recordedCompletionScope', 'retainedCompletedDeliveryCount', 'hasCompletedDeliveryHistory', 'completionScope', 'reviewStage', 'approvalAvailable', 'acceptancePolicy', 'artworkAcceptanceRequired', 'legacyAudioPolicy'], {
         production: filmProduction, preview: filmWorkingPreview,
         completion: filmCompletion, workflow: filmWorkflow, continuation: filmWorkflow,

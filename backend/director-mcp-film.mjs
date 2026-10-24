@@ -21,6 +21,8 @@ import { createDirectorMcpEvidenceIssuance } from './director-mcp-evidence-issua
 import { createDirectorReferenceEvidence } from './director-mcp-reference-evidence.mjs';
 import { readDirectorEvidenceBatch } from './director-evidence-batch.mjs';
 import { directorMcpIdentityComparisonsSchema, directorIdentityComparisonContext, validateDirectorIdentityComparisons } from './director-mcp-identity-comparison.mjs';
+import { directorMcpConnectionObservationsSchema, directorSceneConnectionContext, validateDirectorConnectionObservations } from './director-mcp-scene-connection.mjs';
+import { createDirectorFilmAudioAnalysis, directorAudioAnalysisOptionsSchema, directorAudioAnalysisIntent, directorAudioAnalysisRangePlan } from './director-mcp-film-audio-analysis.mjs';
 import { directorMcpPublicError } from './director-mcp-errors.mjs';
 import { directorFilmVisualReuseCandidate, verifyDirectorFilmVisualReuse } from './director-mcp-film-visual-reuse.mjs';
 import { directorFilmAudioWorkflow } from './director-mcp-film-audio-workflow.mjs';
@@ -45,12 +47,16 @@ export const directorMcpFilmTargetSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('candidate'), operationId: uuid }),
   z.strictObject({ kind: z.literal('placement'), placementId: identity }),
   z.strictObject({ kind: z.literal('render'), operationId: uuid }),
-  z.strictObject({ kind: z.literal('boundary'), renderOperationId: uuid, leftPlacementId: identity, rightPlacementId: identity }),
+  z.strictObject({ kind: z.literal('boundary'), renderOperationId: uuid, leftPlacementId: identity, rightPlacementId: identity,
+    windowSeconds:z.number().finite().positive().max(5).optional() }),
+  z.strictObject({ kind:z.literal('scene-connection'),operationId:uuid,windowSeconds:z.number().finite().positive().max(5).default(1) }),
 ]);
 export const directorMcpFilmEvidenceSchema = z.strictObject({ ...mutation,
   target: z.union([directorMcpFilmTargetSchema, z.strictObject({ kind: z.literal('reference'), referenceId: identity })]),
-  kind: z.enum(['frames', 'temporal', 'audio', 'image']), range: range.optional() })
-  .refine(value => value.target.kind === 'reference' ? value.kind === 'image' && value.range === undefined : value.kind !== 'image',
+  kind: z.enum(['frames', 'temporal', 'audio', 'image']), range: range.optional(),
+  purpose:z.enum(['identity','event','connection','detail']).optional(),frameTimes:z.array(time).min(1).max(8).optional() })
+  .refine(value => value.target.kind === 'reference' ? value.kind === 'image' && value.range === undefined && value.frameTimes===undefined
+    &&(value.purpose===undefined||value.purpose==='identity') : value.kind !== 'image',
     'Reference targets use image evidence without a time range; video targets retain their actual temporal/audio range.');
 export const directorMcpFilmFeedbackResolutionsSchema = z.array(z.strictObject({ feedbackId: uuid, reason: text(4000).min(1) }))
   .min(1).max(64).refine(items => new Set(items.map(item => item.feedbackId)).size === items.length);
@@ -64,6 +70,7 @@ export const directorMcpFilmReviewSchema = z.strictObject({ ...mutation, target:
   feedbackResolutions: directorMcpFilmFeedbackResolutionsSchema.optional(),
   audioObservations: z.array(directorMcpFilmAudioObservationSchema).max(32).optional(),
   identityComparisons: directorMcpIdentityComparisonsSchema.optional(),
+  connectionObservations: directorMcpConnectionObservationsSchema.optional(),
   visualReuse: z.strictObject({ reviewId: uuid }).optional().describe('Optional prior whole visual evidence only. Use the exact same-client workflow candidate; server must prove unchanged criteria, source/edit/output and complete video stream/timing identity. Submit every CURRENT judgment explicitly; this is neither new viewing, an audio/AV pass nor approval inheritance. On rejection use fresh current evidence.'),
   basisFingerprint: hash, profileVersion: z.enum(['external-film-review-v1', 'external-film-review-v2', 'external-film-review-v3', 'external-film-review-v4', DIRECTOR_FILM_REVIEW_PROFILE])
     .describe('Use the current server-provided profile. The retained v1 value is accepted only for exact replay of an already committed request; new v1 judgments are rejected.'), evidenceIds: z.array(uuid).max(64),
@@ -85,6 +92,8 @@ export const directorMcpFilmApprovalSchema = z.strictObject({ ...mutation, deliv
 export const directorMcpFilmFeedbackSchema = z.strictObject({ ...mutation, deliveryId: uuid, text: text(12000).min(1), time: time.optional() });
 export const directorMcpFilmCancelSchema = z.strictObject(mutation);
 export const directorMcpFilmSaveSchema = directorMcpFilmCancelSchema;
+export const directorMcpFilmAudioAnalysisSchema=z.strictObject({...mutation,target:directorMcpFilmTargetSchema,sourceRevision:hash,
+  ...directorAudioAnalysisOptionsSchema.shape});
 export const directorMcpFilmAdoptSchema = z.strictObject({ ...mutation, assetId: identity, sourceRevision: hash, shotId: identity, candidateId: identity, purpose: text(1600).min(1) });
 export const directorMcpFilmReferenceSchema = z.strictObject({ ...mutation, placementId: identity, referenceId: identity, edge: z.enum(['start', 'end']), targetShotId: identity, purpose: text(1600).min(1) });
 export const directorMcpFilmNextActionsSchema = z.strictObject({ ...mutation, items: z.array(z.strictObject({ id: identity,
@@ -103,7 +112,7 @@ const active = new Set(['queued', 'running', 'canceling', 'unknown']);
 const size = (value, maximum = 450000) => { if (Buffer.byteLength(JSON.stringify(value)) > maximum) throw fail(413, 'Read a smaller exact Film page or media part.', 'director_film_response_too_large'); return value; };
 
 /** Film metadata shares the existing Director DB; media remains with its owner. */
-export function createDirectorMcpFilm({ db, persist, stored, assertOpen, execution, media, evidence, readSourceImage, readGuidanceRecipe = async () => undefined, onActivity = () => {}, pollMs = 1500 }) {
+export function createDirectorMcpFilm({ db, persist, stored, assertOpen, execution, media, evidence, voice, readSourceImage, readGuidanceRecipe = async () => undefined, onActivity = () => {}, pollMs = 1500 }) {
   const available = Boolean(execution && ['probeSource', 'compileRender', 'startRender', 'inspectRender', 'cancelRender', 'saveRender', 'readRendered'].every(name => typeof media?.[name] === 'function')
     && ['prepare', 'read', 'capabilities'].every(name => typeof evidence?.[name] === 'function'));
   db.exec(`CREATE TABLE IF NOT EXISTS director_external_evidence(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,payload TEXT NOT NULL);
@@ -121,6 +130,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   const audioMeasurements = createDirectorMcpAudioMeasurementReceipts({ db });
   const evidenceIssuance = createDirectorMcpEvidenceIssuance({ db });
   const referenceEvidence = createDirectorReferenceEvidence({ db, readSourceImage, current, project, mutation, read, save, issuance: evidenceIssuance });
+  const audioAnalysis=createDirectorFilmAudioAnalysis({voice,media});
   const journal = db.prepare('SELECT * FROM director_authoring_requests WHERE request_id=?');
   const insertJournal = db.prepare('INSERT INTO director_authoring_requests(request_id,project_id,kind,intent_digest,applied_revision,created_at,input_json,operation_id) VALUES(?,?,?,?,?,?,?,?)');
   let closing = false; const pending = new Set(), workers = new Map(), timers = new Map();
@@ -152,6 +162,85 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     if (measured.sampleRate !== response.coverage.sampleRate)
       throw fail(409, 'The current audio sample clock does not match the issued measurement.', 'director_film_audio_observation_stale');
     return size(audioMeasurementResponse(value, response));
+  }
+  function analysisBinding(id,requestId){
+    const value=project(id),binding=directorFilmEdit(value).audioAnalyses?.find(item=>item.requestId===requestId);
+    if(!binding)throw fail(404,'This work has no retained analysis with that exact request.','director_film_audio_analysis_missing');
+    return binding;
+  }
+  async function assertAnalysisCurrent(id,binding){
+    const value=project(id),resolved=await resolveTarget(value,binding.target);
+    if(value.environmentId!==binding.environmentId||resolved.sourceRevision!==binding.sourceRevision||digest(resolved.source)!==digest(binding.source)
+      ||!directorFilmRangeCovers(resolved.range,binding.range)||digest(directorAudioAnalysisIntent(value,resolved,binding.range))!==digest(binding.intent))
+      throw fail(409,'The current result or planned sound changed; retain this historical analysis without applying it to the new version.','director_film_audio_analysis_stale');
+    return {value,resolved};
+  }
+  async function audioAnalysisGet(id,requestId){
+    supported();const binding=analysisBinding(id,requestId),result=await audioAnalysis.read(binding);
+    let currentBasis=true;try{await assertAnalysisCurrent(id,binding);}catch{currentBasis=false;}
+    return size({...result,currentBasis,historical:!currentBasis,readReference:{projectId:id,requestId},
+      ...(!currentBasis?{nextAction:'read-current-audio-context-retain-historical-analysis'}:{})});
+  }
+  const missingAnalysisRun=error=>error.statusCode===404&&error.audioAnalysisIssue?.reason==='original-voice-run-missing';
+  const preparedAnalysisSource=binding=>({projectId:binding.projectId,requestId:binding.requestId,voiceSourceId:binding.voiceSource.id,
+    sourceRevision:binding.voiceSource.revision,bytes:binding.input.bytes,preserve:true});
+  function originalAnalysisInput(id,binding,actor){
+    if(binding.actorKey!==directorFilmActorKey(sanitizeMcpActor(actor)||null))throw fail(403,
+      'Preserve this original analysis. Its execution actor cannot be established for this recovery.','director_film_audio_analysis_invalid',
+      {audioAnalysisIssue:{field:'binding',reason:'original-request-actor-mismatch'}});
+    const row=journal.get(binding.requestId);let original,input;
+    try{original=JSON.parse(row?.input_json);input=directorMcpFilmAudioAnalysisSchema.parse(original);}catch{}
+    if(!input||row.project_id!==id||row.kind!=='film-audio-analysis'||input.requestId!==binding.requestId
+      ||row.intent_digest!==digest({kind:'film-audio-analysis',projectId:id,input:original})
+      ||digest(input.target)!==digest(binding.target)||input.sourceRevision!==binding.sourceRevision
+      ||digest(input.range)!==digest(binding.range)||input.modelId!==binding.modelId||input.language!==binding.language)
+      throw fail(409,'Preserve this analysis and its original journal; do not construct replacement execution arguments.','director_film_audio_analysis_invalid',
+        {audioAnalysisIssue:{field:'binding',reason:'original-journal-input-mismatch'}});
+    return original;
+  }
+  async function recoverAnalysis(id,input,actor,response,preparedSource){
+    try{
+      let analysis;
+      try{analysis=await audioAnalysisGet(id,input.requestId);}
+      catch(error){if(!missingAnalysisRun(error))throw error;
+        const originalBinding=analysisBinding(id,input.requestId);originalAnalysisInput(id,originalBinding,actor);
+        analysis=await audioAnalysis.submit(originalBinding,{assertCurrent:()=>assertAnalysisCurrent(id,originalBinding)});}
+      return {...response,analysis,...(preparedSource?{audioAnalysisPreparedSource:preparedSource}:{})};
+    }catch(error){if(preparedSource)error.audioAnalysisPreparedSource=preparedSource;throw error;}
+  }
+  async function audioAnalysisStart(id,body,actor){
+    supported();const{input,original,reused}=parsed(directorMcpFilmAudioAnalysisSchema,id,body,'audio-analysis');
+    if(reused)return recoverAnalysis(id,input,actor,reused);
+    const value=current(id,input.expectedRevision),resolved=await resolveTarget(value,input.target);
+    if(resolved.sourceRevision!==input.sourceRevision)throw fail(409,'Use the exact current audio source revision.','director_film_audio_analysis_stale');
+    if(resolved.target.kind==='scene-connection')throw fail(400,'Analyze each actual source audio separately; a visual pair is not a mixed audio file.','director_film_audio_analysis_invalid');
+    const film=directorFilmEdit(value);
+    const duplicate=film.audioAnalyses?.find(item=>digest(item.target)===digest(resolved.target)&&item.sourceRevision===resolved.sourceRevision
+      &&digest(item.source)===digest(resolved.source)&&digest(item.range)===digest(input.range)&&item.modelId===input.modelId&&item.language===input.language
+      &&digest(item.intent)===digest(directorAudioAnalysisIntent(value,resolved,input.range)));
+    if(duplicate)throw fail(409,'Recover the original exact analysis instead of creating another extraction or model call.','director_film_audio_analysis_duplicate',
+      {projectId:id,audioAnalysisIssue:{field:'requestId',reason:'same-current-input-already-bound',nextAction:'read-original-audio-analysis'},
+        existingRequestId:duplicate.requestId,reuseReference:{toolName:'awiw_app_director_audio_analysis_get',arguments:{projectId:id,requestId:duplicate.requestId}}});
+    if((film.audioAnalyses||[]).length>=64)throw fail(409,'This work retains its bounded analysis history. Recover existing analyses; do not create repeated jobs.','director_film_audio_analysis_limit');
+    const guard=async()=>{current(id,input.expectedRevision);const fresh=await resolveTarget(project(id),input.target);
+      if(fresh.sourceRevision!==input.sourceRevision||digest(fresh.source)!==digest(resolved.source))throw fail(409,'The exact audio source changed.','director_film_audio_analysis_stale');
+      current(id,input.expectedRevision);};
+    let binding;
+    try{binding=await audioAnalysis.prepare({project:value,resolved,requestId:input.requestId,modelId:input.modelId,language:input.language,range:input.range,
+      assertCurrent:guard,actorKey:directorFilmActorKey(sanitizeMcpActor(actor)||null)});}
+    catch(error){let prior;
+      try{prior=replay(input.requestId,digest({kind:'film-audio-analysis',projectId:id,input:JSON.parse(original)}));}
+      catch(conflict){if(error.audioAnalysisPreparedSource)conflict.audioAnalysisPreparedSource=error.audioAnalysisPreparedSource;throw conflict;}
+      if(prior)return recoverAnalysis(id,input,actor,prior,error.audioAnalysisPreparedSource);
+      throw error;}
+    value.authoring.film={...film,audioAnalyses:[...(film.audioAnalyses||[]),binding]};
+    let response;
+    try{if(Buffer.byteLength(JSON.stringify(value.authoring.film.audioAnalyses))>160000)
+      throw fail(409,'Preserve the existing analysis history and recover its exact runs; this work reached its bounded metadata capacity.','director_film_audio_analysis_limit');
+      response=mutation(value,input,'audio-analysis',original,()=>{},actor);}
+    catch(error){error.audioAnalysisPreparedSource=preparedAnalysisSource(binding);throw error;}
+    if(response.reused)return recoverAnalysis(id,input,actor,response,preparedAnalysisSource(binding));
+    return {...response,analysis:await audioAnalysis.submit(binding,{assertCurrent:()=>assertAnalysisCurrent(id,binding)})};
   }
   function read(kind, id, projectId, candidateField = 'candidateOperationId') { if (!uuid.safeParse(id).success) throw fail(400, 'Use the exact Film record ID.'); const row = db.prepare(`SELECT project_id,payload FROM ${tables[kind]} WHERE id=?`).get(id);
     if (!row) throw kind === 'candidates' ? candidateReferenceFailure(404, candidateField) : fail(404, 'This retained Film record was not found.');
@@ -210,7 +299,12 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   function comparisonContext(value, resolved, actor) {
     const context = directorIdentityComparisonContext(value, resolved, { actor });
     if (!context) return null;
-    return { ...context, previousReads: context.subjects.filter(item => item.previous).map(item => ({ subjectId: item.subjectId,
+    const detail=(target,range)=>({toolName:'awiw_app_director_evidence_prepare',arguments:{projectId:value.id,expectedRevision:value.revision,
+      target,kind:'frames',purpose:'identity',range:copy(range),frameTimes:[range.start,(range.start+range.end)/2,Math.max(range.start,range.end-0.001)]},requiresNewRequestId:true});
+    return { ...context, detailComparisons:{current:detail(resolved.target,resolved.range),previous:context.subjects.filter(item=>item.previous).map(item=>({subjectId:item.subjectId,
+      prepare:detail(read('reviews',item.previous.reviewId,value.id).target,item.previous.range)})),
+      display:'Compare exact native image blocks together in reference/current/preceding order. Existing source detail is capped at2048; this is not a new composite or proof of perception.'},
+      previousReads: context.subjects.filter(item => item.previous).map(item => ({ subjectId: item.subjectId,
       parts: item.previous.evidenceIds.map(evidenceId => {
         const record = read('evidence', evidenceId, value.id), last = record.manifest.parts.at(-1);
         return { projectId: value.id, evidenceId, partIndex: last.index,
@@ -219,7 +313,28 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         ...(item.evidenceId ? { projectId: value.id, evidenceId: item.evidenceId, partIndex: 0 } : {
           prepare: { projectId: value.id, target: { kind: 'reference', referenceId: item.referenceId }, kind: 'image', requiresCurrentRevisionAndNewRequestId: true } }) })) };
   }
-  async function resolveProductionAssessment(value, shown, reviewId, actor, authority = 'ai-director') {
+  async function resolveConnectionAssessment(value,shown,reviewId,actor){
+    const invalid=()=>fail(409,'Inspect and judge the exact preceding/current connection before keeping this scene.','director_production_connection_required');
+    if(!uuid.safeParse(reviewId).success)throw invalid();
+    const review=read('reviews',reviewId,value.id);
+    if(review.target.kind!=='scene-connection'||review.target.operationId!==shown.operationId)throw invalid();
+    const resolved=await resolveTarget(value,review.target),expected=basis(value,resolved);
+    const latest=db.prepare("SELECT id FROM director_external_reviews WHERE project_id=? AND json_extract(payload,'$.basisFingerprint')=? ORDER BY rowid DESC LIMIT 1").get(value.id,expected);
+    if(review.basisFingerprint!==expected||review.sourceRevision!==resolved.sourceRevision||digest(review.source)!==digest(resolved.source)
+      ||digest(resolved.rightRange)!==digest(shown.range)||latest?.id!==review.id||directorFilmActorKey(review.actor)!==directorFilmActorKey(actor)
+      ||!directorFilmReviewPrepared(review,expected)||review.items.find(item=>item.id==='edit-continuity')?.result!=='pass'
+      ||!review.connectionObservation)throw invalid();
+    const manifests=review.evidenceIds.map(id=>read('evidence',id,value.id));
+    const ids=manifests.filter(record=>record.basisFingerprint===expected&&record.sourceRevision===resolved.sourceRevision
+      &&digest(record.source)===digest(resolved.source)&&directorFilmEvidenceSupports(record,'temporal',resolved.range)
+      &&evidenceIssuance.inspect({record,actor,expected:{projectId:value.id,target:review.target,basisFingerprint:expected,
+        source:resolved.source,sourceRevision:resolved.sourceRevision,kind:'temporal',range:resolved.range}}).allPartsIssued).map(item=>item.id);
+    if(!ids.length)throw invalid();
+    return {valid:true,reviewId,basisFingerprint:expected,leftSelectionId:resolved.connection.leftSelectionId,rightOperationId:shown.operationId,
+      sourceRevision:resolved.sourceRevision,range:copy(resolved.range),target:copy(review.target),evidenceIds:ids,
+      observation:copy(review.connectionObservation),perceptionVerifiedByServer:false};
+  }
+  async function resolveProductionAssessment(value, shown, reviewId, actor, authority = 'ai-director',connectionReviewId=shown.assessment?.connection?.reviewId) {
     const invalid = () => fail(409, 'Use the same connection exact current scene review with complete issued temporal evidence. Preserve any failed or uncertain judgment.', 'director_production_assessment_required');
     if (!uuid.safeParse(reviewId).success) throw invalid();
     const review = read('reviews', reviewId, value.id);
@@ -243,11 +358,14 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
           && db.prepare('SELECT 1 FROM director_external_evidence_issued WHERE evidence_id=? AND actor_key=? AND part_index=?').get(id, directorFilmActorKey(actor), part.index));
     });
     if (!temporalEvidenceIds.length) throw invalid();
+    const needsConnection=value.authoring.production?.contractVersion===2&&value.authoring.production.connectionReviewVersion===1
+      &&value.plan.shots.findIndex(shot=>shot.id===shown.shotId)>0;
+    const connection=needsConnection?await resolveConnectionAssessment(value,shown,connectionReviewId,actor):null;
     return { valid: true, projectId: value.id, shotId: shown.shotId, operationId: shown.operationId, source: copy(shown.source),
       sourceRevision: shown.sourceRevision, range: copy(shown.range), reviewId, basisFingerprint: expectedBasis,
-      profileVersion: review.profileVersion, temporalEvidenceIds };
+      profileVersion: review.profileVersion, temporalEvidenceIds,...(connection?{connection}:{}) };
   }
-  async function resolveProductionPresentation(value, input, actor, { choiceAction, reviewId, authority } = {}) {
+  async function resolveProductionPresentation(value, input, actor, { choiceAction, reviewId, authority,connectionReviewId } = {}) {
     const op = generation(value.id, input.operationId);
     if (op.shotId !== input.shotId || !value.plan?.shots?.some(shot => shot.id === input.shotId))
       throw fail(409, 'Present a candidate owned by this exact planned scene.', 'director_production_presentation_invalid');
@@ -265,7 +383,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       source, sourceRevision, range: copy(input.range), measurement: copy(measured) };
     if (choiceAction === 'keep') {
       await repairs.validate(value, {}, { kind: 'selection', operationId: op.id, source, sourceRevision, range: input.range });
-      resolved.assessment = await resolveProductionAssessment(value, resolved, reviewId, actor, authority);
+      resolved.assessment = await resolveProductionAssessment(value, resolved, reviewId, actor, authority,connectionReviewId);
     }
     if (input.cumulativeRenderId) {
       const rendered = read('operations', input.cumulativeRenderId, value.id);
@@ -357,6 +475,34 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   }
   async function resolveTarget(value, target) {
     const edit = directorFilmEdit(value);
+    if(target.kind==='scene-connection'){
+      const op=generation(value.id,target.operationId),index=value.plan.shots.findIndex(shot=>shot.id===op.shotId);
+      if(index<1)throw fail(409,'A scene connection needs a current scene and its accepted preceding scene.','director_scene_connection_invalid',
+        {connectionIssue:{field:'target',reason:'preceding-scene-required',nextAction:'read-current-production-connection-reference'}});
+      const previous=directorProductionGenerationContext(value,op.shotId).continuityContext?.selections.at(-1);
+      const selected=value.authoring.production.selections.find(row=>row.id===previous?.choiceId);
+      if(!selected)throw fail(409,'Keep the exact preceding scene before comparing this connection.','director_production_previous_choice_required');
+      const presentation=value.authoring.production.presentations.find(row=>row.operationId===op.id&&row.shotId===op.shotId);
+      const placed=edit.placements.find(row=>row.operationId===op.id&&row.shotId===op.shotId);
+      const rightRange=presentation?.range||(placed?{start:placed.sourceIn,end:placed.sourceOut}:op.snapshot.visibleRange);
+      const rightSource=candidateSource(op),leftMeasured=await probeSource(value.environmentId,{source:selected.source,sourceRevision:selected.sourceRevision});
+      const rightMeasured=await probeSource(value.environmentId,{source:rightSource,...(placed?{sourceRevision:placed.sourceRevision}:op.sourceRevision?{sourceRevision:op.sourceRevision}:{})});
+      const leftRevision=leftMeasured.sourceRevision||leftMeasured.revision,rightRevision=rightMeasured.sourceRevision||rightMeasured.revision;
+      if(leftRevision!==selected.sourceRevision||!directorFilmRangeCovers({start:0,end:rightMeasured.duration},rightRange))
+        throw fail(409,'The selected connection source changed. Preserve its original record and read the current sources.','director_film_source_changed');
+      const window=target.windowSeconds||1,leftRange={start:Math.max(selected.range.start,selected.range.end-window),end:selected.range.end};
+      const rightWindow={start:rightRange.start,end:Math.min(rightRange.end,rightRange.start+window)};
+      const source={kind:'scene-connection',left:{source:copy(selected.source),sourceRevision:leftRevision,range:leftRange},
+        right:{source:rightSource,sourceRevision:rightRevision,range:rightWindow}};
+      const leftShot=value.plan.shots[index-1],rightShot=value.plan.shots[index];
+      return {target:copy(target),source,sourceRevision:digest(source),range:{start:0,end:leftRange.end-leftRange.start+rightWindow.end-rightWindow.start},
+        measurement:{width:rightMeasured.width,height:rightMeasured.height,fps:rightMeasured.fps,duration:leftRange.end-leftRange.start+rightWindow.end-rightWindow.start,
+          hasAudio:leftMeasured.hasAudio||rightMeasured.hasAudio},
+        connection:{leftShot:copy(leftShot),rightShot:copy(rightShot),leftSelectionId:selected.id,rightOperationId:op.id,
+          transitionPlanContext:{leftEnd:leftShot.endState,rightStart:rightShot.startState,rightPurpose:rightShot.purpose,
+            leftUsedRange:copy(selected.range),rightUsedRange:copy(rightRange),
+            leftEventId:leftShot.beatId,rightEventId:rightShot.beatId}},leftSelection:copy(selected),rightRange:copy(rightRange)};
+    }
     if (['candidate', 'placement'].includes(target.kind)) {
       const placement = target.kind === 'placement' ? edit.placements.find(item => item.id === target.placementId) : null;
       if (target.kind === 'placement' && !placement) throw fail(404, 'Choose a current Film placement.');
@@ -371,13 +517,26 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     const render = read('operations', target.kind === 'render' ? target.operationId : target.renderOperationId, value.id);
     if (render.status !== 'succeeded' || !render.result?.assetId) throw fail(409, 'Save this exact rendered Film before requesting its output evidence.');
     const output = await media.readRendered(render), source = output.source || { kind: 'asset', assetId: output.assetId };
-    let selectedRange = { start: 0, end: output.measurement.duration };
+    let selectedRange = { start: 0, end: output.measurement.duration },boundaryContext;
     if (target.kind === 'boundary') {
       const map = render.compiled.timeMap, index = map.findIndex(item => item.placementId === target.leftPlacementId), left = map[index], right = map[index + 1];
       if (!left || !right || right.placementId !== target.rightPlacementId) throw fail(409, 'Choose an actual adjacent pair in this exact render.');
-      selectedRange = { start: left.timelineStart, end: right.timelineEnd };
+      const window=target.windowSeconds||1,cutTime=right.timelineStart;
+      selectedRange = { start: Math.max(left.timelineStart,cutTime-window), end:Math.min(right.timelineEnd,cutTime+window) };
+      const leftClip=render.snapshot.clips.find(item=>item.placementId===left.placementId),rightClip=render.snapshot.clips.find(item=>item.placementId===right.placementId);
+      boundaryContext={cutTime,windowSeconds:window,coverage:'actual-output-cut-window-not-both-whole-scenes',
+        left:{shotId:leftClip?.shotId,placementId:left.placementId,sourceRange:{start:leftClip?.sourceIn,end:leftClip?.sourceOut}},
+        right:{shotId:rightClip?.shotId,placementId:right.placementId,sourceRange:{start:rightClip?.sourceIn,end:rightClip?.sourceOut}},sourceJudgment:null};
+      const selected=value.authoring.production?.selections?.find(item=>item.shotId===rightClip?.shotId&&item.operationId===rightClip?.candidateOperationId);
+      if(selected?.assessment?.connection?.reviewId){
+        try{const proof=await resolveConnectionAssessment(value,selected,selected.assessment.connection.reviewId,selected.actor);
+          boundaryContext.sourceJudgment={reviewId:proof.reviewId,basisFingerprint:proof.basisFingerprint,
+            scope:'retained-source-state-judgment-only-new-output-timing-transition-audio-still-require-review',
+            currentViewingInherited:false,outputBoundaryPassInherited:false};}catch{/* Full current boundary judgment remains required. */}
+      }
     }
     return { target: copy(target), source, sourceRevision: output.sourceRevision, range: selectedRange, measurement: output.measurement, render,
+      ...(boundaryContext?{boundaryContext}:{}),
       ...(target.kind === 'render' ? { executionHistory: await requirementExecutionHistory(value, output.measurement) } : {}) };
   }
   const basis = (value, resolved) => directorFilmBasis(value, resolved);
@@ -556,6 +715,46 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       }
     }
     result.workflow.audio = directorFilmAudioWorkflow({ project: value, currentOperation, output: audioOutput, audioSource });
+    let analysisTarget=null;
+    if(audioAnalysis.available){
+      try{
+        if(audioOutput?.measurement.hasAudio&&currentOperation)analysisTarget=await resolveTarget(value,{kind:'render',operationId:currentOperation.id});
+        else if(result.workflow.production?.pendingPresentation)analysisTarget=await resolveTarget(value,{kind:'candidate',operationId:result.workflow.production.pendingPresentation.operationId});
+        if(analysisTarget?.measurement.hasAudio){
+          const models=await audioAnalysis.models();
+          const retained=directorFilmEdit(value).audioAnalyses||[];
+          const plan=directorAudioAnalysisRangePlan({project:value,resolved:analysisTarget,models,analyses:retained});
+          const statuses=[],recoveryReferences=[];
+          for(const item of retained.filter(item=>item.sourceRevision===analysisTarget.sourceRevision&&digest(item.source)===digest(analysisTarget.source)
+            &&digest(item.target)===digest(analysisTarget.target)&&digest(item.intent)===digest(directorAudioAnalysisIntent(value,analysisTarget,item.range)))){
+            try{const state=await audioAnalysis.read(item);statuses.push({requestId:item.requestId,status:state.status,findings:state.findings,
+              readReference:{toolName:'awiw_app_director_audio_analysis_get',arguments:{projectId:value.id,requestId:item.requestId}}});}
+            catch(error){let recoveryReference=null;
+              if(missingAnalysisRun(error))try{
+                const original=originalAnalysisInput(value.id,item,options.actor);await assertAnalysisCurrent(value.id,item);
+                if(models.some(model=>model.modelId===item.modelId&&model.ready)){
+                  recoveryReference={toolName:'awiw_app_director_audio_analysis_start',arguments:{projectId:value.id,...copy(original)},
+                    originalRequestId:item.requestId,instruction:'Replay this exact original journal request once. Reuse its already cached source; do not create a new request or import audio again.'};
+                  recoveryReferences.push(recoveryReference);
+                }
+              }catch{/* Unknown actor/journal/source is not permission to execute another analysis. */}
+              statuses.push({requestId:item.requestId,status:missingAnalysisRun(error)?'not-admitted-original-request':'unresolved-original-request',
+                readReference:{toolName:'awiw_app_director_audio_analysis_get',arguments:{projectId:value.id,requestId:item.requestId}},
+                ...(recoveryReference?{recoveryReference}:{})});}
+          }
+          const pending=statuses.filter(item=>['queued','running'].includes(item.status));
+          const recoveryBlocked=statuses.some(item=>['failed','cancelled','error','unresolved-original-request'].includes(item.status)
+            ||item.status==='not-admitted-original-request'&&!item.recoveryReference);
+          result.workflow.audio.analysis={...plan,adapterAvailable:true,analyses:statuses,
+            pendingReadRefs:pending.map(item=>item.readReference),recoveryReferences,
+            supportedWorkRemaining:plan.rangePage.items.some(item=>item.startOptions?.length>0)||recoveryReferences.length>0,
+            recoveryBlocked,blockedReason:recoveryBlocked?'inspect-original-analysis-without-blind-retry':plan.blockedReason,
+            actualListeningVerified:false};
+        }
+      }catch{result.workflow.audio.analysis={available:false,supportedWorkRemaining:false,blockedReason:'current-analysis-source-or-existing-asr-readiness-unavailable',actualListeningVerified:false};}
+    }
+    if(!result.workflow.audio.analysis)result.workflow.audio.analysis={available:false,supportedWorkRemaining:false,
+      blockedReason:audioAnalysis.available?'no-current-sounding-analysis-target':'existing-voice-adapter-unavailable',actualListeningVerified:false};
     if (result.workflow.audio.available) {
       const receipts = audioMeasurements.listReferences({ projectId: value.id, environmentId: value.environmentId,
         source: { kind: 'video-audio', assetId: audioOutput.assetId }, sourceRevision: audioOutput.sourceRevision });
@@ -618,7 +817,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     if (input.target.kind === 'reference') return referenceEvidence.prepare(current(id, input.expectedRevision), input, original, actor);
     const value = current(id, input.expectedRevision), resolved = await resolveTarget(value, input.target), requested = input.range || resolved.range;
     if (!directorFilmRangeCovers(resolved.range, requested)) throw fail(400, 'Keep evidence inside its exact target range.');
-    const manifest = await evidence.prepare({ environmentId: value.environmentId, source: resolved.source, sourceRevision: resolved.sourceRevision, range: requested, kind: input.kind });
+    const manifest = await evidence.prepare({ environmentId: value.environmentId, source: resolved.source, sourceRevision: resolved.sourceRevision, range: requested, kind: input.kind,
+      ...(input.purpose?{purpose:input.purpose}:{}),...(input.frameTimes?{frameTimes:input.frameTimes}:{}) });
     if (manifest.sourceRevision !== resolved.sourceRevision || manifest.kind !== input.kind
       || digest(manifest.range) !== digest(normalizeDirectorEvidenceRange(requested, resolved.measurement.duration))
       || digest(manifest.requestedRange ?? manifest.range) !== digest(requested) || !Array.isArray(manifest.parts)
@@ -626,11 +826,15 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     const record = { id: randomUUID(), requestId: input.requestId, projectId: id, target: input.target, basisFingerprint: basis(value, resolved), targetRange: resolved.range,
       source: resolved.source, sourceRevision: resolved.sourceRevision, manifest: copy(manifest), measurement: resolved.measurement,
       profile: directorFilmReviewProfile({ project: value, ...resolved }), createdAt: stamp(), actor: sanitizeMcpActor(actor) || null };
+    if(resolved.connection)record.connectionContext=directorSceneConnectionContext(value,resolved);
+    if(resolved.boundaryContext)record.boundaryContext=copy(resolved.boundaryContext);
     const latest = project(id);
     const response = mutation(latest, input, 'evidence', original, () => save('evidence', record), actor);
     return { ...response, evidence: { id: record.id, target: record.target, basisFingerprint: record.basisFingerprint, partCount: manifest.parts.length,
       profile: directorFilmReviewProfile({ project: latest, ...resolved }), readReference: { projectId: id, evidenceId: record.id },
       comparisonContext: comparisonContext(latest, resolved, actor),
+      ...(record.connectionContext?{connectionContext:copy(record.connectionContext)}:{}),
+      ...(record.boundaryContext?{boundaryContext:copy(record.boundaryContext)}:{}),
       issuance: evidenceIssuance.inspect({ record, actor }) } };
   }
   function evidenceGet(id, evidenceId, { offset = 0, limit = 10, actor } = {}) { const value = project(id), record = read('evidence', evidenceId, id); if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw fail(400, 'Choose a bounded evidence manifest page.');
@@ -739,6 +943,13 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     }
     const identityComparisons = await validateDirectorIdentityComparisons(value, input, { context: identityContext, actor,
       validatePreviousSelection: validateIdentityPredecessor });
+    const connectionObservation=validateDirectorConnectionObservations(input,resolved);
+    if(resolved.connection&&input.items.some(item=>item.id==='edit-continuity'&&item.result==='pass')){
+      const previous=db.prepare("SELECT payload FROM director_external_reviews WHERE project_id=? AND json_extract(payload,'$.basisFingerprint')=? ORDER BY rowid DESC LIMIT 1").get(id,expectedBasis);
+      if(previous&&JSON.parse(previous.payload).items.some(item=>item.id==='edit-continuity'&&item.result==='fail'))
+        throw fail(409,'Preserve the failed connection. Change its actual source, used range, supported edit or explicit plan, then inspect that changed connection; another pass declaration on the same failed pair is not a repair.',
+          'director_scene_connection_invalid',{connectionIssue:{field:'items.edit-continuity',reason:'unchanged-failed-pair',nextAction:'repair-affected-connection-and-inspect-new-basis'}});
+    }
     const declaredGuidance = input.appliedGuidance || value.authoring.appliedGuidance;
     if (!declaredGuidance || !declaredGuidance.topics?.some(item => item.topic === 'film-review')
     ) throw fail(409, 'Apply the current Film review guidance before recording a structured judgment. Failure observation does not require a repair decision.', 'director_film_guidance_required');
@@ -753,6 +964,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       clientCapabilities: copy(capabilities), actor: sanitizeMcpActor(actor) || null, createdAt: stamp(), perceptionVerifiedByServer: false };
     if (identityContext) record.identityComparison = { contextFingerprint: identityContext.fingerprint, items: identityComparisons,
       authority: 'structured-client-comparison-not-server-image-recognition', perceptionVerifiedByServer: false };
+    if(connectionObservation)record.connectionObservation=connectionObservation;
     if (visualReuse) {
       const applied = records.filter(item => reusedVisual(item) && consumed(item));
       record.visualEvidenceReuse = { ...copy(visualReuse), eligibleEvidenceIds: records.filter(reusedVisual).map(item => item.id),
@@ -1050,6 +1262,9 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     return { ...mutation(value, input, 'feedback', original, () => save('feedback', record), actor), feedback: record };
   }
   async function handle({ method, path, body = {}, query, actor, operationExecution }) {
+    const analysisPath=/^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/audio\/analyses\/([a-f0-9-]{36})$/.exec(path);
+    if(analysisPath){if(method!=='GET'||Object.keys(query?.entries?Object.fromEntries(query.entries()):query||{}).length)throw fail(400,'Read this original analysis with GET and its exact work/request.');
+      return {data:await audioAnalysisGet(analysisPath[1],analysisPath[2])};}
     const measurementPath = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/audio\/measurements\/([a-fA-F0-9-]{36})$/.exec(path);
     const match = measurementPath ? [path, measurementPath[1], 'audio', 'measurements', measurementPath[2]]
       : /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(film|narration|audio|evidence|judgments|edit|renders|deliver|feedback|feedback-withdrawals|client-feedback-withdrawal|approval|approval-requests|client-approval|approvals|next-actions|next-action-decisions|film-operations|deliveries|candidates|candidate-sources|references|impacts)(?:\/([^/]+))?(?:\/(parts|cancel|save|locate)(?:\/(\d+))?)?$/.exec(path);
@@ -1084,6 +1299,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     if (method === 'POST' && action === 'narration' && recordId === 'bind' && !sub) {
       checked([]); return { data: await continueResponse(await narrationBind(id, body, actor)) };
     }
+    if(method==='POST'&&action==='audio'&&recordId==='analyses'&&!sub){checked([]);return {data:await continueResponse(await audioAnalysisStart(id,body,actor))};}
     if (method === 'GET') {
       if (action === 'audio' && recordId === 'measurements' && sub && part === undefined) {
         checked([]); return { data: await audioMeasurementGet(id, sub) };
@@ -1183,6 +1399,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   });
   for (const row of db.prepare("SELECT payload FROM director_external_film_operations WHERE status IN ('queued','running','canceling','unknown')").all()) { const op = JSON.parse(row.payload); if (available) schedule(op.id, op.phase === 'accepted' && !op.cancelRequested); }
   return { available, state, resolveProductionPresentation, validateReferenceChecks: referenceEvidence.validateReferenceChecks,
+    audioAnalysisStart:(...args)=>track(audioAnalysisStart(...args)),audioAnalysisGet:(...args)=>track(audioAnalysisGet(...args)),
     currentState: (...args) => track(currentState(...args)), page, impactGet, evidencePrepare: (...args) => track(evidencePrepare(...args)), evidenceGet,
     evidencePart: (...args) => track(evidencePart(...args)), evidenceParts: (...args) => track(evidenceParts(...args)), reviewSave: (...args) => track(reviewSave(...args)),
     editSave: (...args) => track(editSave(...args)), narrationBind: (...args) => track(narrationBind(...args)), render: (...args) => track(render(...args)), operationGet, cancel, deliver: (...args) => track(deliver(...args)), locate, feedback, adopt: (...args) => track(adopt(...args)),

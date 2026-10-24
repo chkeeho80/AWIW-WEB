@@ -36,6 +36,8 @@ export const directorMcpGenerateShotSchema = z.strictObject({ ...mutation, shotI
     continuity: z.strictObject({ context: z.record(z.string(), z.unknown()), fingerprint: z.string().regex(/^[a-f0-9]{64}$/) }).optional() }),
 });
 export const directorMcpOperationCancelSchema = z.strictObject(mutation);
+export const directorMcpPromptPreviewSchema = z.strictObject({ expectedRevision: revision, shotId: identity,
+  executionInput: directorMcpGenerateShotSchema.shape.executionInput });
 
 const ACTIVE = new Set(['queued', 'running', 'canceling', 'unknown']);
 const TERMINAL = new Set(['succeeded', 'failed', 'canceled']);
@@ -370,6 +372,16 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
             nextAction: 'compare-defect-and-change-supported-input-or-select-edit-reuse-stop' } });
     }
   }
+  async function promptPreview(id, body) {
+    assertAvailable(); const input=parseDirectorMcp(directorMcpPromptPreviewSchema,body),project=current(id,input.expectedRevision);
+    const snapshot=await driver.compile(copy(project),{shotId:input.shotId,executionInput:copy(input.executionInput)});
+    current(id,input.expectedRevision); assertAvailable();
+    return bounded({projectId:id,projectRevision:project.revision,shotId:input.shotId,previewOnly:true,
+      reserved:false,dispatched:false,modelExecuted:false,compilerVersion:snapshot.compilerVersion,
+      finalSettings:copy(snapshot.scene.settings),sourceReceipts:copy(snapshot.sourceReceipts),promptAudit:copy(snapshot.promptAudit||null),
+      scope:'Read-only compilation of the current proposed input; random seed is not reserved. The admitted operation snapshot remains authoritative.',
+      nextAction:'inspect-advisories-and-rewrite-supported-input-if-needed-before-shot-generate'},240000,'Read a smaller exact prompt preview.');
+  }
   async function generate(id, body, actor) {
     assertAvailable(); const input = parseDirectorMcp(directorMcpGenerateShotSchema, body), original = JSON.stringify(body);
     const intent = digest({ kind: 'generate-shot', projectId: id, input: JSON.parse(original) }), reused = replay(input.requestId, intent); if (reused) return reused;
@@ -521,7 +533,7 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     if (exact) { checkQuery(['waitMs']); if (method !== 'GET') throw failure(405, 'Use GET for an exact Director operation.', 'director_external_method_invalid');
       return { data: values.waitMs === undefined ? operationGet(exact[1])
         : await waitForDirectorOperation({ read: () => operationGet(exact[1]), waitMs: Number(values.waitMs), closing: () => closing }) }; }
-    const match = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(execution-settings|todos|generate-shot|operations)(?:\/([^/]+)\/cancel)?$/.exec(route);
+    const match = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(execution-settings|todos|generate-shot|generation-preview|operations)(?:\/([^/]+)\/cancel)?$/.exec(route);
     if (!match) return null;
     const [id, action, operationId] = match.slice(1);
     if (method === 'GET' && action === 'operations' && !operationId) {
@@ -533,6 +545,7 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     if (action === 'execution-settings' && !operationId) return { data: settingsSave(id, body) };
     if (action === 'todos' && !operationId) return { data: todosSave(id, body) };
     if (action === 'generate-shot' && !operationId) return { status: 202, data: await generate(id, body, actor) };
+    if (action === 'generation-preview' && !operationId) return { data: await promptPreview(id, body) };
     if (action === 'operations' && operationId) return { data: cancel(id, operationId, body) };
     throw failure(404, 'This exact Director execution action is not supported.', 'director_external_action_unsupported');
   }
@@ -541,7 +554,7 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     if (available) schedule(op.id, op.phase === 'accepted' && !op.cancelRequested);
   }
   for (const row of statements.terminal.all()) settleNative(JSON.parse(row.payload));
-  return { available, settingsSave, todosSave, generate: (id, body, actor) => trackAdmission(generate(id, body, actor)), operationGet, cancel,
+  return { available, settingsSave, todosSave, promptPreview: (id,body)=>trackAdmission(promptPreview(id,body)), generate: (id, body, actor) => trackAdmission(generate(id, body, actor)), operationGet, cancel,
     setFilmRepairGate: gate => { filmRepairGate = gate; },
     setProductionGate: gate => { productionGate = gate; },
     summary, hasActive: id => statements.activeProject.all(id).length > 0,

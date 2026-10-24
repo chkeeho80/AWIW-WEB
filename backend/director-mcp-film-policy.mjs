@@ -66,7 +66,14 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
   const creative = new Set(['intended-action', 'identity-and-cast', 'edit-continuity', 'story-and-edit', 'ending',
     'audio-intent', 'dialogue-and-acting', 'audiovisual-synchrony', 'audio-continuity', 'audio-overall']);
   const row = (id, modality) => ({ id, required: true, blocker: true, modality, range: copy(range),
-    checkKind: creative.has(id) ? 'creative' : 'technical', userAcceptanceEligible: false });
+    checkKind: creative.has(id) ? 'creative' : 'technical', userAcceptanceEligible: false,
+    ...(['pixels', 'temporal'].includes(modality) ? { evidencePlan: { purpose: id === 'identity-and-cast' ? 'identity'
+      : id === 'edit-continuity' ? 'connection' : 'event',
+    range: copy(range), coverage: modality === 'temporal' ? 'all-decoded-frames-in-judged-range' : 'declared-visible-frame-detail',
+    ...(id === 'identity-and-cast' ? { comparison: 'Compare exact shared reference, current native-size detail and applicable preceding detail together. Review chronological scene material separately for transient changes.',
+      detail: 'Use purpose:identity frames with exact frameTimes when geometry/material is too small or ambiguous; a 320px tile cannot substitute for missing detail.' }
+      : { detail: 'Inspect chronological material in this exact range. Request purpose:detail frames or a smaller purpose:event interval when an action/brief defect is unclear.' }),
+    sampledEvidenceEstablishesWholeInterval: false, issuedIsPerception: false } } : {}) });
   const shots = shot ? [shot] : (project.plan?.shots || []).filter(value => directorFilmEdit(project).placements.some(item => item.shotId === value.id));
   const nativeSoundRequired = project.authoring.soundPlan?.original?.muted === false
     && shots.some(shot => project.authoring.soundPlan.shots.some(item => item.shotId === shot.id && item.native.enabled));
@@ -79,7 +86,7 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
     if (measurement.hasAudio || soundingShots) items.push(row('audio-intent', 'audio'));
     if (shot?.dialogue?.length) items.push(row('dialogue-and-acting', 'audio'));
     if (shot?.dialogue?.length && shot.characterIds?.length) items.push(row('audiovisual-synchrony', 'audiovisual'));
-  } else if (target.kind === 'boundary') {
+  } else if (target.kind === 'boundary' || target.kind === 'scene-connection') {
     items = [row('edit-continuity', 'temporal')];
     if (measurement.hasAudio || soundingShots) items.push(row('audio-continuity', 'audio'));
   } else {
@@ -101,9 +108,9 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
     }
   }
   const audioMix = directorFilmEdit(project).audioMix;
-  if (['render', 'boundary'].includes(target.kind) && audioMix) {
+  if (['render', 'boundary', 'scene-connection'].includes(target.kind) && audioMix) {
     if ((audioMix.cues.length || !audioMix.original.muted && measurement.hasAudio)
-      && !items.some(item => item.modality === 'audio')) items.push(row(target.kind === 'boundary' ? 'audio-continuity' : 'audio-overall', 'audio'));
+      && !items.some(item => item.modality === 'audio')) items.push(row(target.kind !== 'render' ? 'audio-continuity' : 'audio-overall', 'audio'));
     if (audioMix.cues.some(cue => cue.role === 'dialogue')) {
       if (target.kind === 'render') items.push(row('dialogue-and-acting', 'audio'), row('audiovisual-synchrony', 'audiovisual'));
     }
@@ -125,7 +132,8 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
       responsibility: 'director-with-supported-observation-tools', unsupportedIsPass: false };
     return automatic.length ? [{ ...item, id: item.id + ':automatic', modality: automatic.length === 1 ? automatic[0] : 'multiple', modalities: automatic, reviewer: 'automatic' }, observedItem] : [observedItem];
   });
-  return { id: DIRECTOR_FILM_REVIEW_PROFILE, items, scope: target.kind === 'render' ? 'assembly-and-explicit-global-requirements' : 'exact-scene-or-boundary',
+  return { id: DIRECTOR_FILM_REVIEW_PROFILE, items, scope: target.kind === 'render' ? 'assembly-and-explicit-global-requirements'
+      : target.kind === 'scene-connection' ? 'prior-end-and-current-start-source-windows-not-final-edit' : 'exact-scene-or-boundary',
     acceptancePolicy: 'production-observations-not-final-acceptance',
     preparationRule: 'Inspect exact scenes and changed assembly boundaries during production. Finish technical checks and repair actual defects. Keep unsupported creative observations unverified; final artwork acceptance is optional and cannot verify them.',
     perceptionClaim: 'Client-declared consumption and judgment; the server validates references, issued parts, coverage and known client capability, not actual perception. Storage, production completion, request fulfillment and verified quality are distinct.' };
@@ -133,8 +141,15 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
 
 export function directorFilmBasis(project, resolved) {
   const { target, source, sourceRevision, range, shot, executionHistory } = resolved;
+  const criteria = target.kind === 'scene-connection' ? {
+    left: directorFilmShotCriteria(project, resolved.connection.leftShot),
+    right: directorFilmShotCriteria(project, resolved.connection.rightShot),
+    leftSelectionId: resolved.connection.leftSelectionId,
+    rightOperationId: resolved.connection.rightOperationId,
+    transitionPlanContext: copy(resolved.connection.transitionPlanContext),
+  } : shot ? directorFilmShotCriteria(project, shot) : directorFilmCriteria(project);
   return digest({ profile: DIRECTOR_FILM_REVIEW_PROFILE, target, source, sourceRevision, range,
-    criteria: shot ? directorFilmShotCriteria(project, shot) : directorFilmCriteria(project),
+    criteria,
     ...(executionHistory ? { executionHistoryFingerprint: digest(executionHistory) } : {}),
     ...(['render', 'boundary'].includes(target.kind) ? { renderPlanFingerprint: directorFilmRenderFingerprint(project) } : {}) });
 }

@@ -4,6 +4,7 @@ import { directorFilmRenderFingerprint } from './director-mcp-film-policy.mjs';
 import { sanitizeMcpActor } from '../mcp/actor.mjs';
 import { assertDirectorMaterialPreparation, directorMaterialPreparation, directorShotMaterials } from './director-mcp-materials.mjs';
 import { directorSoundPlanPreparation } from './director-mcp-sound-plan.mjs';
+import { directorMaterialInventoryPreparation, assertDirectorMaterialInventory } from './director-mcp-material-inventory.mjs';
 
 const identity = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -25,7 +26,7 @@ export const directorMcpProductionUpdateSchema = z.discriminatedUnion('kind', [
     .refine(value => Boolean(value.cumulativeRenderId) === Boolean(value.cumulativeSourceRevision), 'Retain both cumulative render identity and exact source revision.'),
   z.strictObject({ kind: z.literal('choose'), presentationId: identity, action: z.enum(['keep', 'revise', 'stop']),
     authority: z.enum(['ai-director', 'client-user', 'delegated']).default('ai-director'), delegationId: identity.optional(), instruction: text(8000),
-    reviewId: identity.optional(), transition: z.strictObject({ kind: z.enum(['cut', 'continue', 'ending']), reason: text(2000) }).optional(),
+    reviewId: identity.optional(), connectionReviewId: identity.optional(), transition: z.strictObject({ kind: z.enum(['cut', 'continue', 'ending']), reason: text(2000) }).optional(),
     continuity: directorProductionContinuitySchema.optional() })
     .refine(value => value.authority === 'delegated' ? Boolean(value.delegationId) : value.delegationId === undefined, 'Only delegated choices name a current delegation.')
     .refine(value => value.action !== 'keep' || value.continuity !== undefined && value.reviewId !== undefined && value.transition !== undefined,
@@ -48,12 +49,13 @@ const errorCodes = Object.freeze({
   mode_choice_mismatch: 'director_production_mode_choice_mismatch', transition_invalid: 'director_production_transition_invalid',
   attempt_count_required: 'director_production_attempt_count_required', attempt_limit: 'director_production_attempt_limit',
   actor_required: 'director_production_actor_required',
+  connection_required: 'director_production_connection_required',
 });
 const error = (reason, message) => fail(errorCodes[reason] || errorCodes.state_invalid, message);
 const shots = project => project.plan?.shots || [];
 const state = project => project.authoring?.production;
 export const createDirectorProductionState = () => ({ schemaVersion: 1, contractVersion: 2, mode: 'automatic', maxAttemptsPerShot: 3,
-  planning: null, delegation: null, presentations: [], selections: [], stopped: false });
+  connectionReviewVersion: 1, planning: null, delegation: null, presentations: [], selections: [], stopped: false });
 function readState(project) {
   const value = state(project);
   if (value === undefined) return null;
@@ -83,8 +85,10 @@ function structuralPreparation(project, value) {
     try { directorShotMaterials(project, shot); } catch { add('materialIds', 'current-story-material-binding-required'); }
   }
   const sound = directorSoundPlanPreparation(project, { requireElements: true });
+  const inventory = directorMaterialInventoryPreparation(project);
+  if (!inventory.ready) issues.push({field:'materialInventory',reason:'compare-current-story-shot-subjects-against-registry'});
   if (!sound.ready) issues.push({ field: sound.issue?.field || 'soundPlan', reason: sound.issue?.reason || 'explicit-sound-elements-and-bindings-required' });
-  return { required: true, ready: !issues.length, issues, sound,
+  return { required: true, ready: !issues.length, issues, sound, inventory,
     referenceInspectionsRequiredAt: 'generation-admission-for-common-and-current-shot-references', perceptionVerifiedByServer: false };
 }
 export function directorProductionPlanningState(project) {
@@ -161,7 +165,8 @@ function assess(project, value) {
   for (const shot of shots(project)) {
     const presentation = presentationFor(value, shot.id), selection = selectionFor(value, shot.id);
     const currentPresentation = isCurrentPresentation(project, value, presentation, valid);
-    const current = currentPresentation && selection?.action === 'keep' && selection.presentationId === presentation.id
+    const connectionCurrent = value.contractVersion !== 2 || value.connectionReviewVersion !== 1 || rows.length === 0 || selection?.assessment?.connection?.valid === true;
+    const current = currentPresentation && connectionCurrent && selection?.action === 'keep' && selection.presentationId === presentation.id
       && selection.presentationFingerprint === presentation.fingerprint && selection.assessment?.valid === true
       && selection.transition && valid.length === rows.length;
     rows.push({ shotId: shot.id, presentation, selection, currentPresentation, current });
@@ -248,6 +253,10 @@ export function applyDirectorProductionUpdate(project, update, { resolvedPresent
         || !Array.isArray(proof.temporalEvidenceIds) || !proof.temporalEvidenceIds.length || proof.temporalEvidenceIds.some(id => !identity.safeParse(id).success))
         throw error('assessment_required', 'Keep a scene only after the owner resolves its exact current judgment with issued temporal evidence.');
       const last = shots(project).at(-1)?.id === shown.shotId;
+      if (value.contractVersion === 2 && value.connectionReviewVersion === 1 && previous.length && (proof.connection?.valid !== true
+        || proof.connection.reviewId !== input.connectionReviewId || proof.connection.leftSelectionId !== previous.at(-1).id
+        || proof.connection.rightOperationId !== shown.operationId))
+        throw error('connection_required','Inspect the current scene and preceding accepted result together; a scene review or intended-cut explanation alone is not a connection judgment.');
       if (last !== (input.transition.kind === 'ending'))
         throw error('transition_invalid', 'Use ending only for the final planned scene; otherwise choose and explain a cut or continuation.');
     }
@@ -305,6 +314,12 @@ export function directorProductionWorkflow(project) {
       : scenesAccepted ? 'prepare-final-assembly' : waiting ? 'awaiting-scene-choice' : assessmentPending ? 'automatic-scene-assessment' : 'prepare-next-scene', complete,
     nextShotId: next?.shotId || null, pendingPresentation: next?.currentPresentation ? copy(next.presentation) : null,
     normalChoiceWait: Boolean(waiting),
+    connectionReview: next && value.contractVersion === 2 && value.connectionReviewVersion === 1 && shots(project).findIndex(shot=>shot.id===next.shotId)>0 ? {
+      required:true, currentSceneOperationId:next.presentation?.operationId||null,
+      ...(next.presentation ? {prepare:{toolName:'awiw_app_director_evidence_prepare',arguments:{projectId:project.id,
+        expectedRevision:project.revision,target:{kind:'scene-connection',operationId:next.presentation.operationId,windowSeconds:1},kind:'temporal',purpose:'connection'},requiresNewRequestId:true}}:{}),
+      scope:'actual-preceding-end-and-current-start-plus-story-state-not-a-user-approval',
+      nextAction:'inspect-both-current-source-windows-and-save-connection-judgment'} : {required:false},
     nextGenerationInput: planning.ready && materials?.ready && nextContext && !assessmentPending ? { shotId: next.shotId,
       ...(nextContext.continuityContext ? { continuity: { context: nextContext.continuityContext, fingerprint: nextContext.fingerprint } } : {}) } : null,
     delegation: value.delegation ? copy(value.delegation) : null,
@@ -330,6 +345,7 @@ export async function assertDirectorProductionGeneration(project, shotId, ports 
   if (!value) return { enabled: false, continuityContext: null, fingerprint: null };
   if (value.stopped) throw error('stopped', 'The retained stop instruction remains active.');
   assertDirectorProductionPlanning(project);
+  assertDirectorMaterialInventory(project);
   if (value.contractVersion === 2) {
     if (!Object.hasOwn(ports, 'actor')) throw error('actor_required', 'Use the authenticated execution actor to check this client\'s exact issued reference images before generation.');
     assertDirectorMaterialPreparation(project, shotId, { actor });

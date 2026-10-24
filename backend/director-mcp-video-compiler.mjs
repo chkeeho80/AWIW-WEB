@@ -8,6 +8,7 @@ import { DIRECTOR_MCP_RECIPE_RULE_FIELDS, assertDirectorMcpGenerationGuidance, d
 import { prepareDirectorSoundGeneration } from './director-mcp-sound-plan.mjs';
 import { assertDirectorMaterialPreparation } from './director-mcp-materials.mjs';
 import { directorProductionShotBasis } from './director-mcp-production.mjs';
+import { directorFinalPromptAudit } from './director-mcp-prompt-audit.mjs';
 
 const copy = value => structuredClone(value);
 const fail = (statusCode, message, code = 'director_external_execution_invalid') => Object.assign(new Error(message), { statusCode, code });
@@ -138,6 +139,9 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
         subjects: materialPreparation.subjects, selectedReferenceIds: referenceIds,
         consumedSourceIds: sourceIds, referenceChecks: materialPreparation.references.filter(row => referenceIds.includes(row.referenceId)),
         perceptionVerifiedByServer: false, referenceEffectVerifiedByServer: false } } : {}),
+      ...(project.authoring.materialInventory ? { materialInventory: { requestId: project.authoring.materialInventory.requestId,
+        basisFingerprint: project.authoring.materialInventory.basisFingerprint, assessment: project.authoring.materialInventory.assessment,
+        authority: 'retained-ai-authored-comparison-not-semantic-completeness', semanticCompletenessVerifiedByServer: false } } : {}),
       workSettingsFingerprint: digest({ recipeId: project.recipeId, videoSettings: project.videoSettings || {} }),
       requirementsFingerprint: digest(project.authoring.requirements || []),
       appliedGuidance, appliedGuidanceFingerprint: digest(appliedGuidance), recipeRules,
@@ -149,6 +153,8 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
       sourceReceipts, derivedReferenceDependencies: derived.dependencies, derivedReferenceFingerprint: derived.fingerprint,
       requestedDuration: shot.duration, generatedDuration, visibleRange: { start: 0, end: shot.duration },
       seedPolicy: { requestedRandom: random, actualSeed: native.seed }, samplingDefinition, mediaReview: 'not-evaluated' };
+    snapshot.promptAudit = directorFinalPromptAudit(project, shotId, { authoredPrompt: executionInput.prompt,
+      finalPrompt: native.prompt, nativeSettings: native, sourceReceipts });
     await verifyDirectorExternalSources(snapshot, readSourceImage);
     return { ...snapshot, snapshotFingerprint: digest(snapshot) };
   };

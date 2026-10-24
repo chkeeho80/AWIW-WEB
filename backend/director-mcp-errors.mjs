@@ -46,6 +46,18 @@ group(['director_film_narration_invalid'],
 group(['director_material_preparation_required', 'director_material_binding_invalid', 'director_material_inspection_invalid', 'director_material_input_unbound', 'director_material_inspection_unavailable'],
   'The common or current-scene material binding and its exact inspected reference are not ready.', 'read-current-material-preparation',
   'Read the current Film workflow materialPreparation, saved story materials, current shot and registered references. Prepare only the missing required common/current images, read their exact issued pixels and save referenceChecks against the same source revision and actor. Correct the reported authored binding explicitly; never invent a material, copy another work source, silently fall back to text or repeat an uncertain write under a new ID. Issuance and a client observation are not proof of perception or generation effectiveness.');
+
+group(['director_material_inventory_invalid', 'director_material_inventory_required'],
+  'The current AI-authored story, shot and material-registry comparison is incomplete, inconsistent or stale.', 'read-current-material-inventory-comparison',
+  'Read the exact current project story, shot events and materialInventory context. Compare characters, places, objects, props, styles and intended state changes, then save materialInventory through plan_save. Explicitly empty findings are valid when justified. The server checks exact bindings and comparison consistency, not semantic completeness or what the AI perceived. Preserve missing or uncertain findings; do not invent subjects, change user intent or ask for mandatory artwork acceptance.');
+
+group(['director_scene_connection_invalid', 'director_production_connection_required'],
+  'The current preceding/current scene connection lacks a valid exact-scope observation.', 'read-current-scene-connection-context',
+  'Read the current production connectionReview reference and inspect both exact preceding-end/current-start windows. Compare story, time, place, mood and action, including a justified intentional change. Save the connection judgment and carry its exact reviewId into the current AI-director choice. Preserve failed comparisons and repair their affected basis; a scene approval, issued frames or an intentional cut is not a server-verified connection judgment.');
+
+group(['director_film_audio_analysis_invalid', 'director_film_audio_analysis_missing', 'director_film_audio_analysis_stale', 'director_film_audio_analysis_limit','director_film_audio_analysis_duplicate'],
+  'The requested existing-Voice analysis does not match an available exact current source or retained request.', 'recover-current-audio-analysis',
+  'Read film_get.workflow.audio.analysis and use its exact source revision, bounded range and ready existing-model option. Recover the original analysis request after an uncertain response; do not invent timing, retry with fresh IDs, install or switch models automatically. Retain historical and failed results. ASR is auxiliary transcript suspicion, never listening, performance, music, AV, review pass or artwork approval.');
 group(['director_production_actor_required'],
   'The execution owner cannot validate reference issuance without the existing authenticated connection actor.', 'read-current-connection-and-work',
   'Use the existing MCP gateway connection and current Film read so the owner receives its actual sanitized actor. Do not invent actor JSON, alter authorization, re-register a client or copy another actor evidence. If the current owner port cannot supply actor provenance, report that missing integration before generation.');
@@ -296,7 +308,7 @@ export function isDirectorMcpErrorPath(path) {
 function target(value) {
   const kind = own(value, 'kind');
   const types = { candidate: ['operationId'], render: ['operationId'], placement: ['placementId'],
-    boundary: ['renderOperationId', 'leftPlacementId', 'rightPlacementId'] };
+    boundary: ['renderOperationId', 'leftPlacementId', 'rightPlacementId'],'scene-connection':['operationId'] };
   const fields = Object.hasOwn(types, kind) ? types[kind] : null;
   if (!fields || !fields.every(key => (key.endsWith('OperationId') || key === 'operationId' ? uuid : identity)(own(value, key)))) return null;
   return { kind, ...Object.fromEntries(fields.map(key => [key, own(value, key)])) };
@@ -312,6 +324,13 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     const capability = unsupportedCapabilities.get(capabilityReason);
     const definition = capability ? { ...baseDefinition, ...capability } : baseDefinition;
     const result = { code, ...definition, ...(capability ? { capabilityReason } : {}) };
+    const prepared=own(value,'audioAnalysisPreparedSource');
+    if(prepared&&identity(own(prepared,'projectId'))&&uuid(own(prepared,'requestId'))&&uuid(own(prepared,'voiceSourceId'))
+      &&hash(own(prepared,'sourceRevision'))&&Number.isSafeInteger(own(prepared,'bytes'))&&own(prepared,'bytes')>0&&own(prepared,'bytes')<=1400000
+      &&own(prepared,'preserve')===true){
+      result.audioAnalysisPreparedSource=Object.fromEntries(['projectId','requestId','voiceSourceId','sourceRevision','bytes','preserve'].map(key=>[key,own(prepared,key)]));
+      result.audioAnalysisPreparedSource.nextAction='preserve-and-read-exact-prepared-voice-source-do-not-import-again';
+    }
     if (code.startsWith('director_sound_plan_')) {
       const issue = own(value, 'soundIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
       const fields = ['soundPlan', 'schemaVersion', 'elements', 'shots', 'shotId', 'cues', 'overlapIntent', 'generateAudio', 'audioMix', 'original'];
@@ -336,6 +355,42 @@ export function directorMcpPublicError(value, { path, status } = {}) {
       const reason = ({ director_material_preparation_required: 'preparation-incomplete', director_material_binding_invalid: 'invalid-authored-binding',
         director_material_inspection_invalid: 'invalid-reference-inspection', director_material_input_unbound: 'generation-image-not-bound-to-current-scene' })[code];
       if (fields.includes(field)) result.materialIssue = { field, reason, nextAction: 'read-current-material-preparation' };
+    }
+    if (['director_material_inventory_invalid', 'director_material_inventory_required'].includes(code)) {
+      const issue = own(value, 'inventoryIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
+      const fields = ['materialInventory', 'materialInventory.categories', 'materialInventory.discoveries', 'materialInventory.discoveries.shotIds',
+        'materialInventory.discoveries.registryId', 'materialInventory.discoveries.intendedStates', 'materialInventory.noRepeatedSubjectsReason'];
+      const reasons = ['invalid-comparison-shape', 'category-not-reconciled', 'empty-inventory-needs-comparison-reason', 'duplicate-discovery',
+        'unknown-or-duplicate-shot', 'no-subject-claim-contradicts-discovery', 'unknown-registry-binding', 'discovered-subject-not-registered',
+        'discovery-not-bound-to-shot', 'duplicate-state-shot', 'state-outside-discovered-use', 'state-binding-mismatch', 'stateful-use-not-compared',
+        'registered-repeated-use-not-compared', 'current-complete-comparison-required', 'story-plan-registry-comparison-required',
+        'comparison-basis-changed', 'retained-comparison-invalid', 'comparison-needs-revision'];
+      if (fields.includes(field) && reasons.includes(reason)) result.inventoryIssue = { field, reason,
+        nextAction: 'read-current-material-inventory-context-and-save-comparison' };
+    }
+    if (['director_scene_connection_invalid', 'director_production_connection_required'].includes(code)) {
+      const issue = own(value, 'connectionIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
+      const fields = ['target', 'connectionObservations', 'checks', 'items.edit-continuity'];
+      const reasons = ['preceding-scene-required', 'wrong-review-target', 'current-pair-observations-required', 'invalid-fields',
+        'duplicate-dimension', 'pass-contradicts-comparison-or-missing-dimension', 'unchanged-failed-pair'];
+      if (fields.includes(field) && reasons.includes(reason)) result.connectionIssue = { field, reason,
+        nextAction: reason === 'unchanged-failed-pair' ? 'repair-affected-connection-and-inspect-new-basis'
+          : 'read-current-scene-connection-context-and-inspect-both-exact-windows' };
+    }
+    if (code.startsWith('director_film_audio_analysis_')) {
+      const issue = own(value, 'audioAnalysisIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
+      const fields = ['input', 'binding', 'adapter', 'modelId', 'voiceSource', 'run', 'revision', 'result'];
+      const reasons = ['exact-pcm-extraction-mismatch', 'invalid-pcm-wav', 'pcm-sample-metadata-mismatch', 'retained-binding-integrity',
+        'existing-voice-audio-adapter-unavailable', 'exact-owned-target-and-bounded-range-required', 'selected-existing-asr-not-ready-no-install-or-fallback',
+        'cached-voice-source-bytes-mismatch', 'voice-run-owner-input-mismatch', 'current-owner-admission-guard-required', 'voice-result-text-or-model-mismatch',
+        'original-voice-run-missing','original-request-actor-mismatch','original-journal-input-mismatch'];
+      if (fields.includes(field) && reasons.includes(reason)) result.audioAnalysisIssue = { field, reason,
+        nextAction: 'read-current-film-audio-analysis-context-and-recover-original-request' };
+      if(code==='director_film_audio_analysis_duplicate'&&uuid(own(value,'existingRequestId'))&&identity(own(value,'projectId'))){
+        result.existingRequestId=own(value,'existingRequestId');result.projectId=own(value,'projectId');
+        result.audioAnalysisIssue={field:'requestId',reason:'same-current-input-already-bound',nextAction:'read-original-audio-analysis'};
+        result.reuseReference={toolName:'awiw_app_director_audio_analysis_get',arguments:{projectId:result.projectId,requestId:result.existingRequestId}};
+      }
     }
     if (code === 'director_reference_evidence_invalid') {
       const issue = own(value, 'referenceIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');

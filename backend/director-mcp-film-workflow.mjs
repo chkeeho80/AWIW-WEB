@@ -26,8 +26,22 @@ function productionBlocker(item) {
 export function directorFilmWorkflowContinuation(workflow) {
   const resume = tool('film_get', { projectId: workflow.projectId });
   const production = workflow.production;
+  const audio = workflow.audio?.analysis;
+  const audioReads = Array.isArray(audio?.pendingReadRefs) ? audio.pendingReadRefs : [];
+  const audioWaiting = audioReads.length > 0;
+  const audioWork = audio?.available === true && audio.supportedWorkRemaining === true;
+  const audioRecoveryBlocked=audio?.recoveryBlocked===true;
+  const audioRecoveries=Array.isArray(audio?.recoveryReferences)?audio.recoveryReferences:[];
+  const audioOptions = audioRecoveries.concat((audio?.rangePage?.items || []).flatMap(item => item.startOptions || []))
+    .concat((audio?.targets || []).flatMap(target => (target.rangePage?.items || []).flatMap(item => item.startOptions || [])));
+  const audioStart = audioOptions.find(item => item?.toolName === 'awiw_app_director_audio_analysis_start');
+  const audioNext = audioWaiting ? audioReads.map(read => ({ kind: 'recover-original-audio-analysis', execution: 'read', ...copy(read),
+    instruction: 'Read this same retained Voice analysis request. Do not transcribe again or change IDs after a wait or uncertain reply.' }))
+    : audioWork && audioStart ? [{ kind: audioStart.originalRequestId?'recover-not-admitted-original-audio-analysis':'analyze-current-audio-content-assistance', execution: 'separate-explicit-action', ...copy(audioStart),
+      instruction: audioStart.originalRequestId?'Replay only this exact server-journaled original request and cached source after its confirmed missing Voice run. Do not change its ID, import another source, or retry on an unknown transport/source error.'
+        : 'Use one exact ready existing ASR option for this current range, then inspect its original result. Text is auxiliary suspicion, not listening, quality pass or proof of absence. Never run every model alternative automatically.' }] : [];
   if (production?.enabled && !production.complete && workflow.currentSnapshot !== false) {
-    const waiting = (workflow.inProgress?.total || 0) > 0;
+    const waiting = (workflow.inProgress?.total || 0) > 0 || audioWaiting;
     const stopped = production.phase === 'stopped';
     const retained = workflow.productionBlockers;
     const visibleBlockers = (workflow.blockers?.items || []).filter(productionBlocker);
@@ -41,24 +55,26 @@ export function directorFilmWorkflowContinuation(workflow) {
     const preparationPending = workflow.preparation?.ready === false && (selectedSceneAvailable || !Array.isArray(preparationItems) || !preparationItems.length
       || preparationItems.some(item => item.code !== 'placements-missing'));
     const planningPending = production.planning?.ready === false || production.phase === 'planning-check-required';
-    const normalChoiceWait = !stopped && !waiting && !unresolvedBlockers && !pendingFeedback && !preparationPending && !planningPending
+    const normalChoiceWait = !stopped && !waiting && !audioWork && !audioRecoveryBlocked && !unresolvedBlockers && !pendingFeedback && !preparationPending && !planningPending
       && production.mode === 'user-confirmation' && production.normalChoiceWait === true;
-    const phase = stopped ? 'stopped' : waiting ? 'waiting-original-operation' : unresolvedBlockers ? 'blocked'
+    const phase = stopped ? 'stopped' : waiting ? audioWaiting ? 'waiting-original-audio-analysis' : 'waiting-original-operation' : unresolvedBlockers ? 'blocked'
       : pendingFeedback ? 'ai-work-remains' : preparationPending ? 'preparing-current-plan'
-        : planningPending ? 'planning-check-required' : normalChoiceWait ? 'awaiting-scene-choice'
+        : planningPending ? 'planning-check-required' : audioWork ? 'audio-analysis-required' : audioRecoveryBlocked?'audio-analysis-recovery-blocked':normalChoiceWait ? 'awaiting-scene-choice'
           : production.phase === 'awaiting-scene-choice' ? 'automatic-scene-assessment' : production.phase;
     const fullRead = copy(retained?.fullRead || workflow.blockers?.fullRead || resume);
     return { schemaVersion: 1, phase,
-      aiWorkRemaining: !waiting && !normalChoiceWait && !stopped,
+      aiWorkRemaining: !waiting && !normalChoiceWait && !stopped&&(!audioRecoveryBlocked||audioWork||unresolvedBlockers||pendingFeedback||preparationPending||planningPending),
       normalCreativeChoiceWait: normalChoiceWait, production,
       stopReason: stopped ? 'honor-explicit-stop' : waiting ? 'wait-for-original-operation'
         : unresolvedBlockers ? 'inspect-retained-production-blockers-without-approval-override'
-          : normalChoiceWait ? 'explicit-scene-direction-choice-required' : null,
+          : audioRecoveryBlocked?'original-audio-analysis-needs-inspection-without-blind-retry':normalChoiceWait ? 'explicit-scene-direction-choice-required' : null,
       presentationState: production.pendingPresentation ? 'working-preview-not-final' : 'planning-current-scene',
       remainingWork: { productionBlockerCount: retained?.total ?? visibleBlockers.length,
         blockerClassificationComplete: Boolean(retained || workflow.blockers?.truncated !== true && (workflow.blockers?.total || 0) <= (workflow.blockers?.items?.length || 0)),
         unresolvedFeedback: workflow.unresolvedFeedback?.total || 0, planningPending, preparationPending, fullRead },
       resume, guidanceRead: tool('guidance_get', { topic: 'scene-direction' }),
+      ...(audioNext.length && (!stopped || audioWaiting) ? { audioNextTools: copy(audioNext.slice(0, 10)),
+        audioNextTotal: audioNext.length, audioNextTruncated: audioNext.length > 10, audioNextFullRead: resume } : {}),
       finalAcceptanceSeparate: true, finalAcceptanceOptional: true, finalAcceptanceRequiredForCompletion: false, mayAskFinalDecision: false,
       automaticActionsMayBeManuallyResolved: false, unregisteredChatRequestsVerifiedByServer: false,
       hostControl: { automaticTurnContinuationGuaranteed: false, backgroundJudgmentGuaranteed: false },
@@ -68,43 +84,50 @@ export function directorFilmWorkflowContinuation(workflow) {
             : pendingFeedback ? 'Process the pending revision intent and its affected current sources before another scene decision. Preserve unrelated good scenes and late obsolete results; do not hide unresolved feedback behind a keep/accept question.'
               : preparationPending ? 'Finish the current request mapping, plan and explicit edit preparation through their returned references. Do not treat missing preparation as a creative user-choice wait.'
                 : planningPending ? 'Check story progression, actual state continuity, transition reasons, ending and sound for the current saved plan. Correct failed/uncertain findings, then record its five plan-check assessments before generation; do not invent passing checks.'
+                  :audioRecoveryBlocked&&!audioWork?'Preserve the original audio analysis and disclose its recovery blocker. Do not retry inference after an unknown read error or missing original actor/journal/source, and do not request acceptance to hide it. Continue unrelated supported work only.'
                   : normalChoiceWait ? 'This work explicitly requested user-confirmation. Show the exact playable scene/cumulative preview, complete its required current assessment and explain the result, then ask keep or revise. Tool permission and silence are not a user decision or final artwork approval.'
                     : 'Continue the default automatic AI-director loop: inspect actual ordered temporal scene evidence, record its current assessment, keep/revise with observed continuity and a justified cut/continue/ending, show the actual playable scene/prefix and continue without a routine user reply. Correct defects within the actual bounded attempts and STOP policy. Do not batch future scenes or fabricate viewing, user choice or final acceptance. Reuse valid exact stage evidence; final-only whole-Film bookkeeping is not a prerequisite for an unfinished prefix.' };
   }
   const snapshotCurrent = workflow.currentSnapshot !== false;
-  const waiting = (workflow.inProgress?.total || 0) > 0;
+  const waiting = (workflow.inProgress?.total || 0) > 0 || audioWaiting;
   const reviewsMissing = workflow.reviews?.missing?.total || 0;
   const unresolved = workflow.unresolvedActions?.total || 0;
   const blockers = workflow.blockers?.total || 0;
   const next = workflow.next?.items || [];
   const reviewAssessmentComplete = workflow.reviews?.assessmentAvailable === true && workflow.reviews?.missing?.total === 0;
   const unverifiedCount = workflow.unverifiedObservations?.total || 0;
-  const observationLimited = !waiting && !reviewsMissing && !unresolved && !blockers && unverifiedCount > 0;
+  const observationLimited = !waiting && !reviewsMissing && !unresolved && !blockers && unverifiedCount > 0 && !audioWork&&!audioRecoveryBlocked;
   const ready = snapshotCurrent && workflow.fileReady === true && !waiting && !reviewsMissing && !unresolved && !blockers
     && reviewAssessmentComplete && unverifiedCount === 0;
   const completed = snapshotCurrent && workflow.completed === true;
   const presentationPending = Boolean(workflow.currentRender?.saved && !workflow.currentDelivery?.current);
-  const aiWorkRemaining = presentationPending || !completed && !observationLimited;
-  const phase = !snapshotCurrent ? 'blocked' : completed && !presentationPending ? 'completed' : waiting ? 'waiting-original-operation'
-    : presentationPending && ready ? 'presentation-pending' : observationLimited ? 'observation-capability-blocked' : workflow.preparation?.ready === false ? 'preparing-current-plan'
+  const aiWorkRemaining = !waiting && (!snapshotCurrent || presentationPending || !completed && !observationLimited)
+    &&(!audioRecoveryBlocked||audioWork||!snapshotCurrent||presentationPending||reviewsMissing>0||unresolved>0||blockers>0);
+  const phase = !snapshotCurrent ? 'blocked' : completed && !presentationPending ? 'completed' : waiting ? audioWaiting ? 'waiting-original-audio-analysis' : 'waiting-original-operation'
+    : presentationPending && ready ? 'presentation-pending' : audioWork && !blockers && !unresolved ? 'audio-analysis-required'
+      : audioRecoveryBlocked&&!reviewsMissing&&!unresolved&&!blockers?'audio-analysis-recovery-blocked':observationLimited ? 'observation-capability-blocked' : workflow.preparation?.ready === false ? 'preparing-current-plan'
       : !workflow.currentRender?.current ? 'awaiting-current-render'
         : reviewsMissing || unresolved ? 'ai-work-remains' : !workflow.currentDelivery?.current ? 'presentation-pending' : 'blocked';
   const stopReason = !snapshotCurrent ? 'work-changed-during-inspection' : completed ? 'current-exact-result-completed'
-    : waiting ? 'wait-for-original-operation' : observationLimited ? 'required-observation-unverified-not-a-user-approval-wait'
+    : waiting ? 'wait-for-original-operation' :audioRecoveryBlocked?'original-audio-analysis-needs-inspection-without-blind-retry': observationLimited ? 'required-observation-unverified-not-a-user-approval-wait'
       : phase === 'blocked' ? 'inspect-retained-blockers-without-approval-override' : null;
-  const required = next.filter(item => item.kind !== 'ask-exact-result-user-decision');
+  const allRequired = [...audioNext, ...next.filter(item => item.kind !== 'ask-exact-result-user-decision'
+    && !((audioWork || audioWaiting||audioRecoveryBlocked) && item.kind === 'report-observation-capability-limit'))];
+  const required = allRequired.slice(0, 10);
   const nextTools = !snapshotCurrent ? { items: [{ execution: 'read', ...resume }], total: 1, returned: 1, truncated: false, complete: true, fullRead: resume }
-    : { items: copy(required), total: Math.max(required.length, (workflow.next?.total || 0) - Number(next.some(item => item.kind === 'ask-exact-result-user-decision'))),
-      returned: required.length, truncated: workflow.next?.truncated === true, complete: workflow.next?.complete === true, fullRead: copy(workflow.next?.fullRead || resume) };
+    : { items: copy(required), total: Math.max(allRequired.length, (workflow.next?.total || 0) - Number(next.some(item => item.kind === 'ask-exact-result-user-decision'))),
+      returned: required.length, truncated: allRequired.length > required.length || workflow.next?.truncated === true,
+      complete: allRequired.length <= required.length && workflow.next?.complete === true, fullRead: copy(workflow.next?.fullRead || resume) };
   return {
     schemaVersion: 1, phase, aiWorkRemaining, stopReason,
-    presentationState: completed ? 'verified-production-result' : workflow.fileReady ? 'saved-result-with-explicit-coverage'
+    presentationState: completed ? 'verified-production-result' : !snapshotCurrent || reviewsMissing || unresolved ? 'review-in-progress' : workflow.fileReady ? 'saved-result-with-explicit-coverage'
       : workflow.currentRender?.saved ? 'review-in-progress' : 'not-ready',
     basis: { projectId: workflow.projectId, projectRevision: workflow.projectRevision, editVersion: workflow.editVersion,
       renderPlanFingerprint: workflow.renderPlanFingerprint, renderOperationId: workflow.currentRender?.operationId || null,
       deliveryId: workflow.currentDelivery?.deliveryId || null, sourceRevision: workflow.currentRender?.sourceRevision || null },
     remainingWork: { missingReviewTargets: reviewsMissing, unresolvedActions: unresolved,
       unresolvedFeedback: workflow.unresolvedFeedback?.total || 0, blockerCount: blockers, unverifiedObservationCount: unverifiedCount,
+      supportedAudioAnalysisRemaining: audioWork, originalAudioAnalysisPending: audioWaiting,
       instruction: 'Finish known current AI-owned obligations, not merely rendering or preview display. Inspect actual failures instead of weakening them or asking the user to override technical gates.' },
     nextTools, resume,
     guidanceRead: { filmReview: tool('guidance_get', { topic: 'film-review' }), userReview: tool('guidance_get', { topic: 'user-review' }) },
@@ -114,12 +137,16 @@ export function directorFilmWorkflowContinuation(workflow) {
     finalAcceptanceSeparate: true, finalAcceptanceOptional: true, finalAcceptanceRequiredForCompletion: false, mayAskFinalDecision: false,
     userDisclosure: { total: workflow.userJudgments?.total || 0, returned: workflow.userJudgments?.returned || 0,
       truncated: workflow.userJudgments?.truncated === true, fullRead: copy(workflow.userJudgments?.fullRead || resume),
-      instruction: 'Before asking the user, read and explain every exact-current user judgment, following fullRead when truncated. Ready owner checks are not proof that this client already received or disclosed every item.' },
+      instruction: 'Explain the exact remaining current observation limits, following fullRead when truncated. Do not ask for artwork acceptance to replace a missing observation or treat a retained disclosure as verified listening.' },
     automaticActionsMayBeManuallyResolved: false, unregisteredChatRequestsVerifiedByServer: false,
     hostControl: { automaticTurnContinuationGuaranteed: false, backgroundJudgmentGuaranteed: false,
       instruction: 'Continue authorized ordinary AI work within the current host turn and explicit STOP instructions. If a real host limit prevents it, preserve this exact resume reference and disclose the observed limitation. This response cannot force another model turn or authenticate user chat.' },
-    instruction: completed ? 'Present this current saved result and its verified observation scope. No final acceptance is required for production completion and no quality guarantee is implied.'
-      : observationLimited ? 'Present the saved result now and name the exact unsupported or missing observations and supported repair alternatives. Do not call this complete, turn uncertainty into pass, request user acceptance as a substitute, or repeat unchanged visual evidence.'
+    instruction: !snapshotCurrent ? 'Read the current work before any new analysis or change; retain old requests and files without using stale next arguments.'
+      : completed ? 'Present this current saved result and its verified observation scope. No final acceptance is required for production completion and no quality guarantee is implied.'
+      : audioWaiting ? 'Recover this original Voice analysis while preserving the current result. A running or unknown transcription is neither proof of a defect nor permission to submit a duplicate. Do not request artwork acceptance to finish it.'
+        : audioWork ? 'Perform the exact remaining supported audio analysis using one ready existing model option, compare the source-bound transcript with the planned content and retain hallucination/timing limitations. Do not omit possible analysis merely because direct listening is unavailable.'
+      :audioRecoveryBlocked?'Preserve and report this original analysis and its exact recovery blocker. A missing actor/journal/source, failed run or transient read error is not a capability verdict or permission to retry inference. Do not create another request, loop on unchanged reads, or substitute user acceptance; continue unrelated supported obligations only.'
+      : observationLimited ? 'Present the saved result now and name the exact unsupported or missing observations and supported repair alternatives. Available analysis and required technical work have been handled; stop this ordinary flow at its precise capability limit without repeating unchanged lookups, full visual evidence or transcription. Do not call this complete, turn uncertainty into pass, or request user acceptance as a substitute.'
         : 'Continue the current required production and affected review work, then present the saved result with exact coverage. Do not wait for a final approval, fabricate completion, or ask for routine continue messages merely because a preview exists.',
   };
 }

@@ -1826,7 +1826,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     filmState: (id, options) => mcpFilm.state(id, options), changesSince: (id, revision, options) => mcpChanges.since(id, revision, options),
     requestOperation: id => mcpFilm.requestOperation(id) || mcpExecution.requestOperation(id) });
   const mcpExecution = createDirectorMcpExecution({ db, persist, stored, assertOpen, driver: externalExecution, getEnvironment, onActivity, pollMs });
-  const mcpFilm = createDirectorMcpFilm({ db, persist, stored, assertOpen, execution: mcpExecution, media: externalFilm?.media, evidence: externalFilm?.evidence, readSourceImage, onActivity, pollMs,
+  const mcpFilm = createDirectorMcpFilm({ db, persist, stored, assertOpen, execution: mcpExecution, media: externalFilm?.media, evidence: externalFilm?.evidence, voice: externalFilm?.voice, readSourceImage, onActivity, pollMs,
     readGuidanceRecipe: project => externalExecution?.readGuidanceRecipe?.(project) });
   const mcpGuidance = createDirectorMcpGuidance({ getProject: id => stored(id),
     ...(typeof externalExecution?.readGuidanceRecipe === 'function' ? { readRecipe: project => externalExecution.readGuidanceRecipe(project) } : {}) });

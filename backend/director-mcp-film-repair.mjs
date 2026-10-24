@@ -240,6 +240,11 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
   }
   function affects(review, value, action) {
     const target = review.target, edit = directorFilmEdit(value), changed = action.changedPlacementIds || [];
+    if(target.kind==='scene-connection'){
+      if(action.kind==='generation')return generation(value.id,target.operationId).shotId===action.shotId;
+      if(action.kind==='selection')return action.operationId===target.operationId&&review.items.some(item=>item.id==='edit-continuity'&&item.result==='fail');
+      return false; // Pair review does not block making a corrective preview.
+    }
     if (action.kind === 'selection') {
       const selected = generation(value.id, action.operationId);
       const sameSourceRange = review.sourceRevision === action.sourceRevision && same(review.source, action.source) && same(review.range, action.range);
