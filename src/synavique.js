@@ -3,6 +3,7 @@ import { createFolderPicker } from './folder-picker.js';
 import { iconPath } from './icons.js';
 import { resolveTaskPolicy } from './synavique-task-policy.js';
 import { inspectCommandRule } from './synavique-command-policy.js';
+import { renderSynaviqueMarkdown } from './synavique-markdown.js';
 
 const API = '/api/synavique';
 const PROVIDERS = ['codex', 'claude'];
@@ -546,6 +547,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   const knownNumber = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
   const seconds = milliseconds => `${new Intl.NumberFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { maximumFractionDigits: 1 }).format(milliseconds / 1000)}${tr('s', '초')}`;
+  const finalDenialSummary = event => /^claude:permission-(?:summary-|denied-)/.test(string(event?.id));
   function mergeActivities(previous, incoming) {
     const result = new Map(), terminal = status => ['complete', 'completed', 'success', 'error', 'failed', 'cancelled', 'stopped', 'info'].includes(status);
     for (const item of [...(Array.isArray(previous) ? previous : []), ...(Array.isArray(incoming) ? incoming : [])]) {
@@ -660,7 +662,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }
     record.metrics.textContent = metrics.join(' · '); record.metrics.hidden = !metrics.length;
     const activities = mergeActivities([], item.activities); record.activities.hidden = !activities.length;
-    record.activitiesSummary.textContent = tr(`Activity · ${activities.length}`, `작업 내역 · ${activities.length}`);
+    const summaryCount = activities.filter(finalDenialSummary).length;
+    record.activitiesSummary.textContent = summaryCount
+      ? tr(`Activity · ${activities.length - summaryCount} · final summaries ${summaryCount}`, `작업 내역 · ${activities.length - summaryCount} · 최종 요약 ${summaryCount}`)
+      : tr(`Activity · ${activities.length}`, `작업 내역 · ${activities.length}`);
     const activeIds = new Set();
     for (const [index, event] of activities.entries()) {
       activeIds.add(event.id); let activityRecord = record.activityNodes.get(event.id);
@@ -671,7 +676,11 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         activityRecord = { entry, label, status, duration, pre, code }; record.activityNodes.set(event.id, activityRecord);
       }
       const labels = { pending: tr('Pending', '대기'), running: tr('Running', '진행 중'), complete: tr('Complete', '완료'), completed: tr('Complete', '완료'), error: tr('Failed', '실패'), failed: tr('Failed', '실패'), cancelled: tr('Stopped', '중지됨') };
-      activityRecord.label.textContent = string(event.label) || string(event.kind) || tr('CLI activity', 'CLI 작업');
+      const summary = finalDenialSummary(event);
+      activityRecord.entry.dataset.source = summary ? 'final-summary' : 'native-event';
+      activityRecord.label.textContent = /^claude:permission-denied-/.test(event.id)
+        ? tr('Final denial summary · correlation unknown', '최종 거부 요약 · 연결 정보 없음')
+        : string(event.label) || string(event.kind) || tr('CLI activity', 'CLI 작업');
       activityRecord.status.textContent = event.status === 'info' ? event.kind === 'status' ? tr('Info', '안내') : tr('End unconfirmed', '종료 미확인') : labels[event.status] || string(event.status); activityRecord.entry.dataset.status = string(event.status);
       const elapsed = knownNumber(event.durationMs); activityRecord.duration.textContent = elapsed === null ? '' : seconds(elapsed);
       if (activityRecord.code.textContent !== string(event.detail)) activityRecord.code.textContent = string(event.detail);
@@ -681,9 +690,40 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }
     for (const [id, event] of record.activityNodes) if (!activeIds.has(id)) { event.entry.remove(); record.activityNodes.delete(id); }
   }
+  function bodySelected(body) {
+    const selection = window.getSelection?.();
+    if (!selection || selection.isCollapsed || !selection.rangeCount) return false;
+    return body.contains(selection.anchorNode) || body.contains(selection.focusNode) || selection.containsNode?.(body, true);
+  }
+  function renderMessageBody(record, item, passed) {
+    const content = passed ? tr('No further comment.', '추가 의견 없음') : string(item.content);
+    const mode = item.role === 'assistant' && item.status !== 'streaming' && !passed ? 'markdown' : 'plain';
+    if (record.bodyContent === content && record.bodyMode === mode) { record.bodyDeferred = false; return; }
+    // A terminal snapshot may arrive during a drag selection. Keep the visible
+    // nodes until the user releases that selection, then render the latest data.
+    if (bodySelected(record.body)) { record.bodyDeferred = true; return; }
+    record.bodyDeferred = false;
+    record.body.classList.toggle('is-markdown', mode === 'markdown');
+    if (mode === 'markdown') {
+      const rendered = renderSynaviqueMarkdown(content, { copyLabel: tr('Copy code', '코드 복사'), codeLabel: tr('Code', '코드'), tableLabel: tr('Table', '표'), imageLabel: tr('Image', '이미지') });
+      record.body.innerHTML = rendered.html.trimEnd();
+      record.codeBlocks = rendered.codeBlocks;
+    } else {
+      record.body.textContent = content;
+      record.codeBlocks = [];
+    }
+    record.bodyContent = content; record.bodyMode = mode;
+  }
   function renderMessages({ forceBottom = false } = {}) {
     if (!refs.log) return;
-    const scroll = refs.log.scrollTop, follow = forceBottom || nearBottom;
+    const scroll = refs.log.scrollTop, selectedBody = [...messageNodes.values()].some(record => bodySelected(record.body));
+    const selection = selectedBody ? window.getSelection?.() : null;
+    const selectedEndpoints = selection?.rangeCount ? { anchor: selection.anchorNode, anchorOffset: selection.anchorOffset, focus: selection.focusNode, focusOffset: selection.focusOffset,
+      ranges: Array.from({ length: selection.rangeCount }, (_, index) => { const range = selection.getRangeAt(index); return { start: range.startContainer, startOffset: range.startOffset, end: range.endContainer, endOffset: range.endOffset }; }) } : null;
+    const follow = (forceBottom || nearBottom) && !selectedBody;
+    const logTop = refs.log.getBoundingClientRect().top;
+    const anchor = !follow ? [...messageNodes.values()].map(record => ({ article: record.article, top: record.article.getBoundingClientRect().top }))
+      .find(record => record.article.getBoundingClientRect().bottom > logTop) : null;
     const focused = document.activeElement, preserveFocus = refs.messageList.contains(focused);
     let position = 0;
     refs.empty.hidden = messages.length > 0 || loadingRoom;
@@ -697,7 +737,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         const article = node('article', 'synavique-message'); article.tabIndex = -1;
         const heading = node('header', 'synavique-message-heading');
         const author = node('strong', 'synavique-message-author'), label = node('span', 'synavique-message-kind'), pass = node('span', 'synavique-message-pass'); pass.hidden = true;
-        const time = node('time', 'synavique-message-time'), copy = actionButton('copy-message', tr('Copy', '복사'), 'synavique-copy');
+        const time = node('time', 'synavique-message-time'), copy = actionButton('copy-message', tr('Copy raw', '원문 복사'), 'synavique-copy');
         copy.dataset.messageId = item.id;
         heading.append(author, label, pass, time, copy);
         const body = node('div', 'synavique-message-content'), status = node('span', 'synavique-message-status');
@@ -726,8 +766,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         ? tr(`Cross-review · round ${round}`, `교차 검토 ${round}회차`) : item.kind === 'notice' ? tr('Notice', '안내') : '';
       record.time.textContent = formatDate(item.createdAt, true); record.time.dateTime = string(item.createdAt);
       const passed = item.role === 'assistant' && item.execution?.outcome === 'pass';
-      const displayedContent = passed ? tr('No further comment.', '추가 의견 없음') : string(item.content);
-      if (record.body.textContent !== displayedContent) record.body.textContent = displayedContent;
+      renderMessageBody(record, item, passed);
       record.pass.hidden = !passed; record.pass.textContent = passed ? tr('Passed', '추가 의견 없음') : '';
       const failure = item.execution?.failure, failureCode = string(failure?.code).slice(0, 120), failureReason = string(failure?.message).slice(0, 1600);
       record.failure.hidden = item.role !== 'assistant' || !failureCode && !failureReason;
@@ -744,7 +783,21 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }
     for (const [id, record] of messageNodes) if (!seen.has(id)) { record.article.remove(); messageNodes.delete(id); }
     if (preserveFocus && focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
-    if (follow) { refs.log.scrollTop = refs.log.scrollHeight; nearBottom = true; } else refs.log.scrollTop = scroll;
+    // Moving an existing article can collapse a live Range even though its
+    // text nodes survive. Restore immutable endpoints after reconciliation.
+    if (selectedEndpoints?.anchor?.isConnected && selectedEndpoints.focus?.isConnected
+      && (selection.anchorNode !== selectedEndpoints.anchor || selection.anchorOffset !== selectedEndpoints.anchorOffset || selection.focusNode !== selectedEndpoints.focus || selection.focusOffset !== selectedEndpoints.focusOffset)) {
+      if (selectedEndpoints.ranges.length === 1 && typeof selection.setBaseAndExtent === 'function') {
+        selection.setBaseAndExtent(selectedEndpoints.anchor, selectedEndpoints.anchorOffset, selectedEndpoints.focus, selectedEndpoints.focusOffset);
+      } else {
+        selection.removeAllRanges();
+        for (const saved of selectedEndpoints.ranges) if (saved.start.isConnected && saved.end.isConnected) {
+          const range = document.createRange(); range.setStart(saved.start, saved.startOffset); range.setEnd(saved.end, saved.endOffset); selection.addRange(range);
+        }
+      }
+    }
+    if (follow) { refs.log.scrollTop = refs.log.scrollHeight; nearBottom = true; }
+    else refs.log.scrollTop = scroll + (anchor?.article.isConnected ? anchor.article.getBoundingClientRect().top - anchor.top : 0);
     refs.latest.hidden = nearBottom || !messages.length;
     renderHeading();
   }
@@ -1110,6 +1163,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       if (!string(data.messageId) || typeof data.text !== 'string') return;
       deltaRevision++;
       const item = liveMessage(data);
+      if (['complete', 'error', 'cancelled'].includes(item.status) && !['complete', 'error', 'cancelled'].includes(data.status)) return;
       item.content = typeof data.content === 'string' ? data.content : string(item.content) + data.text;
       if (data.usage && typeof data.usage === 'object') item.usage = data.usage;
       item.status = ['complete', 'error', 'cancelled'].includes(data.status) ? data.status : ['complete', 'error', 'cancelled'].includes(item.status) ? item.status : 'streaming'; renderMessages();
@@ -1291,13 +1345,23 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (action === 'jump-message') { highlightMessage(button.dataset.messageId); return; }
     if (action === 'copy-activities') {
       const item = messages.find(message => message.id === button.dataset.messageId);
-      const text = mergeActivities([], item?.activities).map(event => [string(event.label) || string(event.kind), string(event.detail)].filter(Boolean).join('\n')).join('\n\n');
+      const text = mergeActivities([], item?.activities).map(event => [finalDenialSummary(event)
+        ? tr('Final denial summary · correlation unknown', '최종 거부 요약 · 연결 정보 없음')
+        : string(event.label) || string(event.kind), string(event.detail)].filter(Boolean).join('\n')).join('\n\n');
       if (text) try { await navigator.clipboard.writeText(text); notify(tr('Activity log copied.', '작업 내역을 복사했습니다.')); } catch { notify(tr('Could not copy. Select and copy the activity text.', '복사하지 못했습니다. 작업 내역을 선택해 복사하세요.'), 'error'); }
       return;
     }
     if (action === 'copy-message') {
       const item = messages.find(message => message.id === button.dataset.messageId);
       if (item?.content) try { await navigator.clipboard.writeText(item.content); notify(tr('Copied.', '복사했습니다.')); } catch { notify(tr('Could not copy. Select and copy the message text.', '복사하지 못했습니다. 메시지 내용을 선택해 복사하세요.'), 'error'); }
+    }
+    if (action === 'copy-code') {
+      const id = button.closest('.synavique-message')?.dataset.messageId;
+      const index = /^\d+$/.test(string(button.dataset.codeIndex)) ? Number(button.dataset.codeIndex) : -1;
+      const content = messageNodes.get(id)?.codeBlocks?.[index]?.content;
+      if (typeof content === 'string') try { await navigator.clipboard.writeText(content); notify(tr('Code copied.', '코드를 복사했습니다.')); }
+      catch { notify(tr('Could not copy. Select and copy the code.', '복사하지 못했습니다. 코드를 선택해 복사하세요.'), 'error'); }
+      return;
     }
   }
   function buildSettings() {
@@ -1517,6 +1581,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.defaultsDialog.addEventListener('cancel', event => { event.preventDefault(); closeDefaults(); }, options);
     refs.search.addEventListener('input', () => { searchQuery = refs.search.value; clearTimeout(searchTimer); searchController?.abort(); searchRevision++; searching = Boolean(searchQuery.trim()); renderRooms(); searchTimer = setTimeout(() => void search(), 220); }, options);
     refs.log.addEventListener('scroll', () => { nearBottom = refs.log.scrollHeight - refs.log.scrollTop - refs.log.clientHeight < 90; refs.latest.hidden = nearBottom || !messages.length; }, { ...options, passive: true });
+    document.addEventListener('selectionchange', () => {
+      if ([...messageNodes.values()].some(record => record.bodyDeferred && !bodySelected(record.body))) renderMessages();
+    }, options);
     root.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || refs.defaultsDialog.open) return;
       if (quickProvider) { event.preventDefault(); closeQuick(); loadSettingsForm(); }
