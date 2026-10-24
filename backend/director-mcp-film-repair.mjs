@@ -142,12 +142,41 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
   }
   function summary(value, wholeReview) {
     const result = status(value, wholeReview), maximum = 12;
+    const seenCandidates = new Set(), candidateContexts = reviews(value.id).flatMap(review => {
+      if (review.target.kind !== 'candidate' || seenCandidates.has(review.target.operationId)) return [];
+      seenCandidates.add(review.target.operationId);
+      if (!negative(review).length) return [];
+      try {
+        const op = generation(value.id, review.target.operationId), shot = value.plan?.shots?.find(item => item.id === op.shotId);
+        const source = op.origin === 'registered-asset-adoption' ? op.source
+          : { kind: 'job', environmentId: op.snapshot.environmentId, promptId: op.result.promptId, fileIndex: op.result.fileIndex };
+        const sourceRevision = op.sourceRevision || op.result?.measurement?.revision;
+        if (!shot || !same(source, review.source) || sourceRevision && sourceRevision !== review.sourceRevision || !same(op.snapshot.visibleRange, review.range)) return [];
+        const currentBasis = directorFilmBasis(value, { target: review.target, source, sourceRevision: review.sourceRevision, range: review.range, shot });
+        return [repairContext(value, review, { observationStatus: currentBasis === review.basisFingerprint ? 'current-criteria-unverified-source' : 'historical-for-repair-only' })];
+      } catch { return []; } // A record from an unavailable ownership scope is not a repair candidate.
+    });
     return { observationCount: result.observations.length, unresolvedObservationCount: result.unresolvedObservationIds.length,
       observations: result.observations.slice(0, maximum).map(item => ({ ...item, defectIds: item.defectIds.slice(0, 8), defectCount: item.defectIds.length,
         readReference: { projectId: value.id, kind: 'review', recordId: item.judgmentId, offset: 0, limit: 10 } })),
       observationsTruncated: result.observations.length > maximum, unresolvedObservationIds: result.unresolvedObservationIds.slice(0, maximum),
       unresolvedObservationIdsTruncated: result.unresolvedObservationIds.length > maximum,
+      candidateRepairContexts: candidateContexts.slice(0, maximum), candidateRepairContextCount: candidateContexts.length,
+      candidateRepairContextsTruncated: candidateContexts.length > maximum,
       observationHistoryReadReference: { projectId: value.id, kind: 'reviews', offset: 0, limit: 10 } };
+  }
+  function repairContext(value, review, { observationStatus = 'retained-applicable-observation', action } = {}) {
+    return { judgmentId: review.id, target: copy(review.target), defectIds: negative(review).map(item => item.id).slice(0, 32),
+      observationStatus, observedSourceRevision: review.sourceRevision, observedRange: copy(review.range),
+      reviewReadReference: { toolName: 'awiw_app_director_film_record_get', arguments: { projectId: value.id, kind: 'review', recordId: review.id, offset: 0, limit: 10 } },
+      guidanceReadReference: { toolName: 'awiw_app_director_guidance_get', arguments: { topic: 'repair-choice' } },
+      sourceVerification: action?.kind === 'edit' ? 'current-edit-sources-probed-before-repair-validation' : 'pending-current-owner-source-probe',
+      ...(action?.kind === 'edit' ? { selectedPlacements: action.afterPlacements.filter(item => review.target.kind !== 'candidate' || item.operationId === review.target.operationId)
+        .slice(0, 16).map(item => ({ placementId: item.id, operationId: item.operationId, sourceRevision: item.sourceRevision, range: { start: item.sourceIn, end: item.sourceOut } })) } : {}),
+      nextAction: 'compare-exact-defect-repair-then-save-edit-and-render-verification-preview',
+      requiredAfterEdit: ['review-new-used-range', 'review-actual-boundaries', 'review-new-whole-render', 'separate-final-artwork-acceptance'],
+      originalJudgmentPreserved: true, creativePassInferred: false,
+      instruction: 'The client supplies options, assessments, chosenAction and reason for each exact defect. A technically valid compared trim may create a verification preview before its new creative review. Neither the edit nor the preview resolves the original failure or establishes a quality pass.' };
   }
   function affects(review, value, action) {
     const target = review.target, edit = directorFilmEdit(value), changed = action.changedPlacementIds || [];
@@ -166,11 +195,19 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
     return action.kind === 'render' && target.kind === 'render' && edit.currentRenderOperationId === target.operationId;
   }
   async function applicable(value, action) {
-    const found = reviews(value.id), seen = new Set(), current = []; let wholeReview;
+    const found = reviews(value.id), seen = new Set(), candidateSeen = new Set(), current = [], retainedCandidates = []; let wholeReview;
     for (const review of found) {
       const key = digest(review.target); if (seen.has(key)) continue;
       try {
         const resolved = await resolveTarget(value, review.target);
+        // A plan edit changes creative criteria, not the immutable source defect.
+        // Permit a separately compared corrective edit against that exact retained
+        // candidate; it still needs a fresh review of the newly used range.
+        if (action.kind === 'edit' && review.target.kind === 'candidate' && !candidateSeen.has(key)
+          && same(review.source, resolved.source) && review.sourceRevision === resolved.sourceRevision && same(review.range, resolved.range)) {
+          candidateSeen.add(key);
+          if (negative(review).length && affects(review, value, action)) retainedCandidates.push(review);
+        }
         if (directorFilmBasis(value, resolved) !== review.basisFingerprint) continue;
         seen.add(key); if (negative(review).length) current.push(review);
         if (review.target.kind === 'render' && directorFilmEdit(value).currentRenderOperationId === review.target.operationId) wholeReview = review;
@@ -178,14 +215,15 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
     }
     const unresolved = new Set(status(value, wholeReview).unresolvedObservationIds);
     const retained = found.filter(item => unresolved.has(item.id));
-    const relevant = [...new Map([...current, ...retained].map(item => [item.id, item])).values()];
+    const relevant = [...new Map([...current, ...retained, ...retainedCandidates].map(item => [item.id, item])).values()];
     return { all: relevant, required: relevant.filter(item => affects(item, value, action)) };
   }
   async function validate(value, input, action) {
     const known = await applicable(value, action), supplied = input.repairs || [];
     const missing = known.required.filter(item => !supplied.some(plan => plan.judgmentId === item.id));
     if (missing.length) throw fail('Record a compared repair plan for each exact known defect targeted by this execution. Ordinary unrelated edits remain available.',
-      { requiredRepairs: missing.map(item => ({ judgmentId: item.id, target: item.target, defectIds: negative(item).map(row => row.id) })) });
+      { requiredRepairs: missing.map(item => ({ judgmentId: item.id, target: item.target, defectIds: negative(item).map(row => row.id) })),
+        requiredRepairContext: missing.slice(0, 12).map(item => repairContext(value, item, { action })) });
     const recipe = supplied.some(item => item.appliedGuidance.recipeRules) ? await readGuidanceRecipe(value) : undefined;
     const allowed = action.kind === 'generation' ? ['change-seed', 'change-reference', 'change-model', 'permitted-plan-change', 'another-candidate']
       : action.kind === 'review' ? ['reuse', 'request-evidence'] : action.kind === 'render' ? ['reuse'] : ['reuse', 'trim', 'another-candidate', 'permitted-plan-change'];
@@ -202,14 +240,17 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
       if (action.kind === 'edit') {
         const scope = observation.target.kind === 'render' ? null : observation.completionImpact?.placementIds;
         const has = ids => ids.some(id => !scope || scope.includes(id));
-        const observedRange = observation.profile.items[0]?.range;
+        const observedRange = observation.range;
         const trimsCandidate = observation.target.kind === 'candidate' && action.afterPlacements.some(item => item.operationId === observation.target.operationId
-          && observedRange && (item.sourceIn !== observedRange.start || item.sourceOut !== observedRange.end));
+          && item.sourceRevision === observation.sourceRevision && observedRange
+          && item.sourceIn >= observedRange.start && item.sourceOut <= observedRange.end
+          && (item.sourceIn !== observedRange.start || item.sourceOut !== observedRange.end));
         const changedAudio = audioEditTouches(observation, action);
         const trimmedAudio = audioEditTouches(observation, { audioChangedRanges: action.audioTrimRanges });
         const replacedAudio = audioEditTouches(observation, { audioChangedRanges: action.audioSourceChangedRanges });
+        const trimApplied = observation.target.kind === 'candidate' ? trimsCandidate : has(action.rangeChangedPlacementIds) || trimmedAudio;
         if (!has(action.changedPlacementIds) && !action.removedBoundaries.length && !changedAudio
-          || plan.decisions.some(item => item.chosenAction === 'trim' && !has(action.rangeChangedPlacementIds) && !trimsCandidate && !trimmedAudio
+          || plan.decisions.some(item => item.chosenAction === 'trim' && !trimApplied
             || item.chosenAction === 'another-candidate' && !has(action.candidateChangedPlacementIds) && !replacedAudio))
           throw fail('The selected edit repair must perform its declared range or candidate change on the observed scope. A no-op is not a physical repair; use an explicit reassessment for reuse.');
       }

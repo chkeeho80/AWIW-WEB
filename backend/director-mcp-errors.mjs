@@ -143,7 +143,7 @@ group(['director_film_guidance_required'],
 
 group(['director_film_repair_plan_required'],
   'A compared repair plan for the exact targeted defect is missing or inconsistent.', 'read-current-repair-observations',
-  'Read the retained judgment and current unresolvedObservationIds. Before corrective execution supply repairs with its exact judgmentId, repair-choice guidance receipt and at least two considered alternatives with a compatible chosen action for each negative item. Ordinary unrelated edits remain available; stop is not permission to execute.');
+  'Read requiredRepairContext or film_get.candidateRepairContexts and the exact retained judgment. Before corrective execution supply repairs with its exact judgmentId, repair-choice guidance receipt and at least two considered alternatives with a compatible chosen action for each negative item. The client supplies the creative comparison and decision. A technically valid compared trim may save the new edit and render a verification preview before the new used range, actual boundaries and whole output are reviewed. Preserve the original failure; changed plan criteria and preview creation are not a pass or final acceptance. Ordinary unrelated edits remain available; stop is not permission to execute.');
 
 group(['director_film_repair_unresolved'],
   'An applicable Film defect still lacks a completed repair and current review.', 'read-current-repair-observations',
@@ -252,6 +252,7 @@ group(['director_change_history_input_invalid', 'director_external_execution_inp
   'Read app_describe, the current work and its exact target record. Correct the intended fields without inventing authority, replacing originals or repeating unknown execution.');
 
 const identity = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
+const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
 const own = (value, key) => { const descriptor = value && Object.getOwnPropertyDescriptor(value, key); return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined; };
 const approvalBlockerKinds = new Set(['actual-defect', 'technical-evidence', 'ai-review', 'revision-request', 'unclassified']);
@@ -391,6 +392,34 @@ export function directorMcpPublicError(value, { path, status } = {}) {
           return [{ judgmentId, target: projectedTarget, defectIds: ids.slice(0, 32).filter(id => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,239}$/.test(id)) }];
         });
         if (result.requiredRepairs.length !== rows.length) result.detailsTruncated = true;
+      }
+      const contexts = own(value, 'requiredRepairContext'), projectId = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})(?:\/|$)/.exec(path)?.[1];
+      const selectedRange = value => {
+        const start = own(value, 'start'), end = own(value, 'end');
+        return Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start && end <= 14400 ? { start, end } : null;
+      };
+      if (projectId && Array.isArray(contexts)) {
+        result.requiredRepairContext = contexts.slice(0, 12).flatMap(context => {
+          const judgmentId = own(context, 'judgmentId'), projectedTarget = target(own(context, 'target')), ids = own(context, 'defectIds');
+          if (!uuid(judgmentId) || !projectedTarget || !Array.isArray(ids)) return [];
+          const sourceRevision = own(context, 'observedSourceRevision'), range = selectedRange(own(context, 'observedRange'));
+          const placements = own(context, 'selectedPlacements');
+          return [{ judgmentId, target: projectedTarget, defectIds: ids.slice(0, 32).filter(itemIdentity),
+            observationStatus: 'retained-applicable-observation',
+            ...(hash(sourceRevision) ? { observedSourceRevision: sourceRevision } : {}), ...(range ? { observedRange: range } : {}),
+            reviewReadReference: { toolName: 'awiw_app_director_film_record_get', arguments: { projectId, kind: 'review', recordId: judgmentId, offset: 0, limit: 10 } },
+            guidanceReadReference: { toolName: 'awiw_app_director_guidance_get', arguments: { topic: 'repair-choice' } },
+            sourceVerification: own(context, 'sourceVerification') === 'current-edit-sources-probed-before-repair-validation'
+              ? 'current-edit-sources-probed-before-repair-validation' : 'pending-current-owner-source-probe',
+            ...(Array.isArray(placements) ? { selectedPlacements: placements.slice(0, 16).flatMap(placement => {
+              const placementId = own(placement, 'placementId'), operationId = own(placement, 'operationId'), revision = own(placement, 'sourceRevision'), range = selectedRange(own(placement, 'range'));
+              return identity(placementId) && uuid(operationId) && hash(revision) && range ? [{ placementId, operationId, sourceRevision: revision, range }] : [];
+            }) } : {}),
+            nextAction: 'compare-exact-defect-repair-then-save-edit-and-render-verification-preview',
+            requiredAfterEdit: ['review-new-used-range', 'review-actual-boundaries', 'review-new-whole-render', 'separate-final-artwork-acceptance'],
+            originalJudgmentPreserved: true, creativePassInferred: false }];
+        });
+        if (result.requiredRepairContext.length !== contexts.length) result.detailsTruncated = true;
       }
     }
     if (code === 'director_film_repair_unresolved') {
