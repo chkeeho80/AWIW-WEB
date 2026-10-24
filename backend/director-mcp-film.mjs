@@ -22,6 +22,10 @@ import { createDirectorReferenceEvidence } from './director-mcp-reference-eviden
 import { readDirectorEvidenceBatch } from './director-evidence-batch.mjs';
 import { directorMcpIdentityComparisonsSchema, directorIdentityComparisonContext, validateDirectorIdentityComparisons } from './director-mcp-identity-comparison.mjs';
 import { directorMcpConnectionObservationsSchema, directorSceneConnectionContext, validateDirectorConnectionObservations } from './director-mcp-scene-connection.mjs';
+import { directorMcpConnectionResolutionsSchema, directorSceneConnectionFailureScope, directorSceneConnectionUnresolved,
+  directorSceneConnectionFailureContext, validateDirectorConnectionFailureResolutions } from './director-mcp-scene-connection-failures.mjs';
+import { directorAudioInvestigationSchema, validateDirectorAudioInvestigation,
+  directorAudioInvestigationSummary } from './director-mcp-audio-investigation.mjs';
 import { createDirectorFilmAudioAnalysis, directorAudioAnalysisOptionsSchema, directorAudioAnalysisIntent, directorAudioAnalysisRangePlan } from './director-mcp-film-audio-analysis.mjs';
 import { directorMcpPublicError } from './director-mcp-errors.mjs';
 import { directorFilmVisualReuseCandidate, verifyDirectorFilmVisualReuse } from './director-mcp-film-visual-reuse.mjs';
@@ -71,6 +75,7 @@ export const directorMcpFilmReviewSchema = z.strictObject({ ...mutation, target:
   audioObservations: z.array(directorMcpFilmAudioObservationSchema).max(32).optional(),
   identityComparisons: directorMcpIdentityComparisonsSchema.optional(),
   connectionObservations: directorMcpConnectionObservationsSchema.optional(),
+  connectionResolutions: directorMcpConnectionResolutionsSchema.optional(),
   visualReuse: z.strictObject({ reviewId: uuid }).optional().describe('Optional prior whole visual evidence only. Use the exact same-client workflow candidate; server must prove unchanged criteria, source/edit/output and complete video stream/timing identity. Submit every CURRENT judgment explicitly; this is neither new viewing, an audio/AV pass nor approval inheritance. On rejection use fresh current evidence.'),
   basisFingerprint: hash, profileVersion: z.enum(['external-film-review-v1', 'external-film-review-v2', 'external-film-review-v3', 'external-film-review-v4', DIRECTOR_FILM_REVIEW_PROFILE])
     .describe('Use the current server-provided profile. The retained v1 value is accepted only for exact replay of an already committed request; new v1 judgments are rejected.'), evidenceIds: z.array(uuid).max(64),
@@ -94,6 +99,7 @@ export const directorMcpFilmCancelSchema = z.strictObject(mutation);
 export const directorMcpFilmSaveSchema = directorMcpFilmCancelSchema;
 export const directorMcpFilmAudioAnalysisSchema=z.strictObject({...mutation,target:directorMcpFilmTargetSchema,sourceRevision:hash,
   ...directorAudioAnalysisOptionsSchema.shape});
+export const directorMcpFilmAudioInvestigationSchema=directorAudioInvestigationSchema.safeExtend(mutation);
 export const directorMcpFilmAdoptSchema = z.strictObject({ ...mutation, assetId: identity, sourceRevision: hash, shotId: identity, candidateId: identity, purpose: text(1600).min(1) });
 export const directorMcpFilmReferenceSchema = z.strictObject({ ...mutation, placementId: identity, referenceId: identity, edge: z.enum(['start', 'end']), targetShotId: identity, purpose: text(1600).min(1) });
 export const directorMcpFilmNextActionsSchema = z.strictObject({ ...mutation, items: z.array(z.strictObject({ id: identity,
@@ -175,10 +181,69 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       throw fail(409,'The current result or planned sound changed; retain this historical analysis without applying it to the new version.','director_film_audio_analysis_stale');
     return {value,resolved};
   }
-  async function audioAnalysisGet(id,requestId){
+  const investigationError=(field,reason,statusCode=409)=>fail(statusCode,'Read the exact current analysis and its investigation references before changing its disposition.',
+    'director_film_audio_investigation_invalid',{audioInvestigationIssue:{field,reason,nextAction:'read-current-audio-findings-investigation-context'}});
+  const audioNegative=record=>record.items?.some(item=>item.result==='fail'&&record.profile?.items?.some(profile=>profile.id===item.id
+    &&(profile.modalities||[profile.modality]).some(kind=>['audio','audiovisual'].includes(kind))));
+  function audioInvestigationState(value,binding,analysis,actor){
+    const summary=directorAudioInvestigationSummary({binding,analysis,records:directorFilmEdit(value).audioInvestigations||[],
+      actorKey:directorFilmActorKey(sanitizeMcpActor(actor)||null),defectResolution:reviewId=>repairs.resolutionFor(value,reviewId).resolved===true});
+    return {...summary,reviewReference:{toolName:'awiw_app_director_audio_analysis_review',
+      argumentTemplate:{projectId:value.id,expectedRevision:value.revision,...summary.argumentTemplate},
+      stillRequired:['requestId','classification','reason','support',...(summary.repairRequired?['existing defect review and repair result']:[])]},
+      readReference:{toolName:'awiw_app_director_audio_analysis_get',arguments:{projectId:value.id,requestId:binding.requestId}},
+      ...(summary.repairRequired?{repairReference:{toolName:'awiw_app_director_guidance_get',arguments:{topic:'repair-choice'}},
+        defectReadReference:{toolName:'awiw_app_director_film_record_get',arguments:{projectId:value.id,kind:'review',recordId:summary.currentRecord.defectReviewId}}}:{})};
+  }
+  async function audioAnalysisReview(id,body,actor){
+    supported();const{input,original,reused}=parsed(directorMcpFilmAudioInvestigationSchema,id,body,'audio-investigation');
+    if(reused){const retained=directorFilmEdit(project(id)).audioInvestigations?.find(item=>item.requestId===input.requestId);
+      return {...reused,audioInvestigation:copy(retained)};}
+    const value=current(id,input.expectedRevision),binding=analysisBinding(id,input.analysisRequestId);
+    const {resolved}=await assertAnalysisCurrent(id,binding);const analysis=await audioAnalysis.read(binding),actorKey=directorFilmActorKey(sanitizeMcpActor(actor)||null);
+    const film=directorFilmEdit(value),{requestId,expectedRevision,...investigation}=input;
+    const prior=(film.audioInvestigations||[]).find(item=>item.actorKey===actorKey&&Object.keys(investigation).every(key=>digest(item[key])===digest(investigation[key])));
+    if(prior)throw investigationError('analysisRequestId','reuse-current-investigation-record');
+    if((film.audioInvestigations||[]).length>=128)throw investigationError('input','preserve-bounded-investigation-history');
+    const sameNegative=record=>digest(record.target)===digest(binding.target)&&digest(record.source)===digest(binding.source)&&record.sourceRevision===binding.sourceRevision
+      &&directorFilmRangeCovers(record.range,binding.range)&&audioNegative(record)&&!repairs.resolutionFor(value,record.id).resolved;
+    const record=await validateDirectorAudioInvestigation({binding,analysis,input:investigation,actorKey,
+      hasUnresolvedDefect:()=>db.prepare('SELECT payload FROM director_external_reviews WHERE project_id=?').all(id)
+        .some(row=>sameNegative(JSON.parse(row.payload))),
+      validateDefectReview:reviewId=>{const review=read('reviews',reviewId,id);return sameNegative(review)
+        &&digest(review.target)===digest(binding.target)&&review.basisFingerprint===basis(value,resolved)
+        &&directorFilmActorKey(review.actor)===actorKey;},
+      validateSupport:async ref=>{
+        if(ref.kind==='audio-evidence'){
+          const evidenceRecord=read('evidence',ref.evidenceId,id);
+          return digest(evidenceRecord.source)===digest(binding.source)&&evidenceRecord.sourceRevision===binding.sourceRevision
+            &&evidenceRecord.basisFingerprint===basis(value,resolved)
+            &&directorFilmEvidenceSupports(evidenceRecord,'audio',binding.range)
+            &&evidenceIssuance.inspect({record:evidenceRecord,actor,expected:{projectId:id,target:evidenceRecord.target,
+              basisFingerprint:evidenceRecord.basisFingerprint,source:binding.source,sourceRevision:binding.sourceRevision,
+              kind:'audio',range:evidenceRecord.manifest.requestedRange??evidenceRecord.manifest.range}}).allPartsIssued===true;
+        }
+        if(ref.kind==='analysis-crosscheck'){
+          const other=analysisBinding(id,ref.analysisRequestId);await assertAnalysisCurrent(id,other);
+          if(other.actorKey!==actorKey||other.modelId===binding.modelId||digest(other.source)!==digest(binding.source)
+            ||other.sourceRevision!==binding.sourceRevision||digest(other.range)!==digest(binding.range)||digest(other.intent)!==digest(binding.intent))return false;
+          const result=await audioAnalysis.read(other);
+          return result.status==='complete'&&result.transcript!==analysis.transcript
+            &&!result.findings.some(item=>item.severity==='suspected-not-confirmed');
+        }
+        return false;
+      }});
+    await assertAnalysisCurrent(id,binding);current(id,expectedRevision);
+    const saved={...record,id:randomUUID(),requestId,createdAt:stamp()};
+    value.authoring.film={...film,audioInvestigations:[...(film.audioInvestigations||[]),saved]};
+    if(Buffer.byteLength(JSON.stringify(value.authoring.film.audioInvestigations))>500000)throw investigationError('input','preserve-bounded-investigation-history');
+    return {...mutation(value,input,'audio-investigation',original,()=>{},actor),audioInvestigation:saved};
+  }
+  async function audioAnalysisGet(id,requestId,actor){
     supported();const binding=analysisBinding(id,requestId),result=await audioAnalysis.read(binding);
     let currentBasis=true;try{await assertAnalysisCurrent(id,binding);}catch{currentBasis=false;}
     return size({...result,currentBasis,historical:!currentBasis,readReference:{projectId:id,requestId},
+      investigation:audioInvestigationState(project(id),binding,{...result,currentBasis,historical:!currentBasis},actor),
       ...(!currentBasis?{nextAction:'read-current-audio-context-retain-historical-analysis'}:{})});
   }
   const missingAnalysisRun=error=>error.statusCode===404&&error.audioAnalysisIssue?.reason==='original-voice-run-missing';
@@ -201,7 +266,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   async function recoverAnalysis(id,input,actor,response,preparedSource){
     try{
       let analysis;
-      try{analysis=await audioAnalysisGet(id,input.requestId);}
+      try{analysis=await audioAnalysisGet(id,input.requestId,actor);}
       catch(error){if(!missingAnalysisRun(error))throw error;
         const originalBinding=analysisBinding(id,input.requestId);originalAnalysisInput(id,originalBinding,actor);
         analysis=await audioAnalysis.submit(originalBinding,{assertCurrent:()=>assertAnalysisCurrent(id,originalBinding)});}
@@ -324,6 +389,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       ||digest(resolved.rightRange)!==digest(shown.range)||latest?.id!==review.id||directorFilmActorKey(review.actor)!==directorFilmActorKey(actor)
       ||!directorFilmReviewPrepared(review,expected)||review.items.find(item=>item.id==='edit-continuity')?.result!=='pass'
       ||!review.connectionObservation)throw invalid();
+    if(connectionFailureState(value,resolved).failures.length)throw invalid();
     const manifests=review.evidenceIds.map(id=>read('evidence',id,value.id));
     const ids=manifests.filter(record=>record.basisFingerprint===expected&&record.sourceRevision===resolved.sourceRevision
       &&digest(record.source)===digest(resolved.source)&&directorFilmEvidenceSupports(record,'temporal',resolved.range)
@@ -728,6 +794,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
           for(const item of retained.filter(item=>item.sourceRevision===analysisTarget.sourceRevision&&digest(item.source)===digest(analysisTarget.source)
             &&digest(item.target)===digest(analysisTarget.target)&&digest(item.intent)===digest(directorAudioAnalysisIntent(value,analysisTarget,item.range)))){
             try{const state=await audioAnalysis.read(item);statuses.push({requestId:item.requestId,status:state.status,findings:state.findings,
+              bindingDigest:item.bindingDigest,sourceRevision:item.sourceRevision,range:copy(item.range),intentDigest:digest(item.intent),currentBasis:true,
+              investigation:audioInvestigationState(value,item,state,options.actor),
               readReference:{toolName:'awiw_app_director_audio_analysis_get',arguments:{projectId:value.id,requestId:item.requestId}}});}
             catch(error){let recoveryReference=null;
               if(missingAnalysisRun(error))try{
@@ -751,10 +819,26 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
             recoveryBlocked,blockedReason:recoveryBlocked?'inspect-original-analysis-without-blind-retry':plan.blockedReason,
             actualListeningVerified:false};
         }
-      }catch{result.workflow.audio.analysis={available:false,supportedWorkRemaining:false,blockedReason:'current-analysis-source-or-existing-asr-readiness-unavailable',actualListeningVerified:false};}
+      }catch{result.workflow.audio.analysis={available:false,supportedWorkRemaining:false,recoveryBlocked:true,
+        blockedReason:'current-analysis-source-or-existing-asr-readiness-inspection-failed',actualListeningVerified:false};}
     }
     if(!result.workflow.audio.analysis)result.workflow.audio.analysis={available:false,supportedWorkRemaining:false,
       blockedReason:audioAnalysis.available?'no-current-sounding-analysis-target':'existing-voice-adapter-unavailable',actualListeningVerified:false};
+    const retainedAudioDefects=(directorFilmEdit(value).audioInvestigations||[]).filter(item=>item.classification==='actual-defect')
+      .filter(item=>!repairs.resolutionFor(value,item.defectReviewId).resolved)
+      .map(item=>({analysisRequestId:item.analysisRequestId,bindingDigest:item.bindingDigest,sourceRevision:item.sourceRevision,range:copy(item.range),
+        intentDigest:item.intentDigest,findingsDigest:item.findingsDigest,defectReviewId:item.defectReviewId,repairRequired:true,
+        readReference:{toolName:'awiw_app_director_film_record_get',arguments:{projectId:value.id,kind:'review',recordId:item.defectReviewId}},
+        repairReference:{toolName:'awiw_app_director_guidance_get',arguments:{topic:'repair-choice'}}}));
+    result.workflow.audio.analysis.retainedDefects={items:retainedAudioDefects.slice(0,12),total:retainedAudioDefects.length,
+      truncated:retainedAudioDefects.length>12,fullRead:{toolName:'awiw_app_director_project_get',arguments:{projectId:value.id}}};
+    const investigations=result.workflow.audio.analysis.analyses||[];
+    const investigationPending=investigations.some(item=>item.status==='complete'&&item.findings?.some(finding=>finding.severity==='suspected-not-confirmed')
+      &&(!item.investigation||item.investigation.needsInvestigation||item.investigation.repairRequired));
+    if(investigationPending||retainedAudioDefects.length||result.workflow.audio.analysis.recoveryBlocked){
+      result.completed=false;result.approvalAvailable=false;result.workflow.completed=false;
+      result.audioInvestigationComplete=false;result.workflow.audioInvestigationComplete=false;
+    }else{result.audioInvestigationComplete=true;result.workflow.audioInvestigationComplete=true;}
     if (result.workflow.audio.available) {
       const receipts = audioMeasurements.listReferences({ projectId: value.id, environmentId: value.environmentId,
         source: { kind: 'video-audio', assetId: audioOutput.assetId }, sourceRevision: audioOutput.sourceRevision });
@@ -826,7 +910,11 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     const record = { id: randomUUID(), requestId: input.requestId, projectId: id, target: input.target, basisFingerprint: basis(value, resolved), targetRange: resolved.range,
       source: resolved.source, sourceRevision: resolved.sourceRevision, manifest: copy(manifest), measurement: resolved.measurement,
       profile: directorFilmReviewProfile({ project: value, ...resolved }), createdAt: stamp(), actor: sanitizeMcpActor(actor) || null };
-    if(resolved.connection)record.connectionContext=directorSceneConnectionContext(value,resolved);
+    if(resolved.connection){
+      const pending=connectionFailureState(value,resolved);
+      record.connectionContext={...directorSceneConnectionContext(value,resolved),
+        unresolvedFailures:directorSceneConnectionFailureContext(pending.failures,pending.scope)};
+    }
     if(resolved.boundaryContext)record.boundaryContext=copy(resolved.boundaryContext);
     const latest = project(id);
     const response = mutation(latest, input, 'evidence', original, () => save('evidence', record), actor);
@@ -879,6 +967,15 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       ...(record.visualEvidenceReuse ? { visualEvidenceReuse: copy(record.visualEvidenceReuse) } : {}),
       perceptionVerifiedByServer: false, readReference: { projectId: record.projectId, judgmentId: record.id } },
       ...(record.feedbackResolution ? { feedbackResolution: copy(record.feedbackResolution) } : {}) };
+  }
+  function connectionFailureState(value,resolved){
+    const scope=directorSceneConnectionFailureScope(value,resolved);
+    const reviews=db.prepare("SELECT payload FROM director_external_reviews WHERE project_id=? AND json_extract(payload,'$.target.kind')='scene-connection' ORDER BY rowid").all(value.id)
+      .map(row=>JSON.parse(row.payload));
+    const legacyShotId=review=>{try{return generation(value.id,review.target.operationId).shotId;}
+      catch{return review.target.operationId===resolved.target.operationId?scope?.rightShotId:null;}};
+    return {scope,failures:directorSceneConnectionUnresolved({reviews,scope,legacyShotId,
+      current:{basisFingerprint:basis(value,resolved),source:resolved.source,sourceRevision:resolved.sourceRevision}})};
   }
   async function reviewSave(id, body, actor) {
     supported(); const { input, original, reused } = parsed(directorMcpFilmReviewSchema, id, body, 'review'); if (reused) return reviewResponse(reused);
@@ -944,12 +1041,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     const identityComparisons = await validateDirectorIdentityComparisons(value, input, { context: identityContext, actor,
       validatePreviousSelection: validateIdentityPredecessor });
     const connectionObservation=validateDirectorConnectionObservations(input,resolved);
-    if(resolved.connection&&input.items.some(item=>item.id==='edit-continuity'&&item.result==='pass')){
-      const previous=db.prepare("SELECT payload FROM director_external_reviews WHERE project_id=? AND json_extract(payload,'$.basisFingerprint')=? ORDER BY rowid DESC LIMIT 1").get(id,expectedBasis);
-      if(previous&&JSON.parse(previous.payload).items.some(item=>item.id==='edit-continuity'&&item.result==='fail'))
-        throw fail(409,'Preserve the failed connection. Change its actual source, used range, supported edit or explicit plan, then inspect that changed connection; another pass declaration on the same failed pair is not a repair.',
-          'director_scene_connection_invalid',{connectionIssue:{field:'items.edit-continuity',reason:'unchanged-failed-pair',nextAction:'repair-affected-connection-and-inspect-new-basis'}});
-    }
+    const connectionFailures=connectionFailureState(value,resolved);
+    const connectionFailureResolution=validateDirectorConnectionFailureResolutions({input,resolved,...connectionFailures});
     const declaredGuidance = input.appliedGuidance || value.authoring.appliedGuidance;
     if (!declaredGuidance || !declaredGuidance.topics?.some(item => item.topic === 'film-review')
     ) throw fail(409, 'Apply the current Film review guidance before recording a structured judgment. Failure observation does not require a repair decision.', 'director_film_guidance_required');
@@ -965,6 +1058,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     if (identityContext) record.identityComparison = { contextFingerprint: identityContext.fingerprint, items: identityComparisons,
       authority: 'structured-client-comparison-not-server-image-recognition', perceptionVerifiedByServer: false };
     if(connectionObservation)record.connectionObservation=connectionObservation;
+    if(connectionFailures.scope)record.connectionScope=copy(connectionFailures.scope);
+    if(connectionFailureResolution)record.connectionFailureResolution=connectionFailureResolution;
     if (visualReuse) {
       const applied = records.filter(item => reusedVisual(item) && consumed(item));
       record.visualEvidenceReuse = { ...copy(visualReuse), eligibleEvidenceIds: records.filter(reusedVisual).map(item => item.id),
@@ -1262,11 +1357,12 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     return { ...mutation(value, input, 'feedback', original, () => save('feedback', record), actor), feedback: record };
   }
   async function handle({ method, path, body = {}, query, actor, operationExecution }) {
+    const investigationPath=/^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/audio\/analyses\/([a-f0-9-]{36})\/review$/.exec(path);
     const analysisPath=/^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/audio\/analyses\/([a-f0-9-]{36})$/.exec(path);
     if(analysisPath){if(method!=='GET'||Object.keys(query?.entries?Object.fromEntries(query.entries()):query||{}).length)throw fail(400,'Read this original analysis with GET and its exact work/request.');
-      return {data:await audioAnalysisGet(analysisPath[1],analysisPath[2])};}
+      return {data:await audioAnalysisGet(analysisPath[1],analysisPath[2],actor)};}
     const measurementPath = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/audio\/measurements\/([a-fA-F0-9-]{36})$/.exec(path);
-    const match = measurementPath ? [path, measurementPath[1], 'audio', 'measurements', measurementPath[2]]
+    const match = investigationPath ? [path,investigationPath[1],'audio','analyses',investigationPath[2]] : measurementPath ? [path, measurementPath[1], 'audio', 'measurements', measurementPath[2]]
       : /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(film|narration|audio|evidence|judgments|edit|renders|deliver|feedback|feedback-withdrawals|client-feedback-withdrawal|approval|approval-requests|client-approval|approvals|next-actions|next-action-decisions|film-operations|deliveries|candidates|candidate-sources|references|impacts)(?:\/([^/]+))?(?:\/(parts|cancel|save|locate)(?:\/(\d+))?)?$/.exec(path);
     if (!match) return null;
     const [id, action, recordId, sub, part] = match.slice(1), values = query?.entries ? Object.fromEntries(query.entries()) : query || {};
@@ -1296,6 +1392,9 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
           ...(response.operation ? { originalOperationId: response.operation.id } : {}) } });
       }
     };
+    if(investigationPath){checked([]);if(method!=='POST'||body.analysisRequestId!==investigationPath[2])
+      throw investigationError('analysisRequestId','invalid-investigation-route',400);
+      return {data:await continueResponse(await audioAnalysisReview(id,body,actor))};}
     if (method === 'POST' && action === 'narration' && recordId === 'bind' && !sub) {
       checked([]); return { data: await continueResponse(await narrationBind(id, body, actor)) };
     }
@@ -1400,6 +1499,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   for (const row of db.prepare("SELECT payload FROM director_external_film_operations WHERE status IN ('queued','running','canceling','unknown')").all()) { const op = JSON.parse(row.payload); if (available) schedule(op.id, op.phase === 'accepted' && !op.cancelRequested); }
   return { available, state, resolveProductionPresentation, validateReferenceChecks: referenceEvidence.validateReferenceChecks,
     audioAnalysisStart:(...args)=>track(audioAnalysisStart(...args)),audioAnalysisGet:(...args)=>track(audioAnalysisGet(...args)),
+    audioAnalysisReview:(...args)=>track(audioAnalysisReview(...args)),
     currentState: (...args) => track(currentState(...args)), page, impactGet, evidencePrepare: (...args) => track(evidencePrepare(...args)), evidenceGet,
     evidencePart: (...args) => track(evidencePart(...args)), evidenceParts: (...args) => track(evidenceParts(...args)), reviewSave: (...args) => track(reviewSave(...args)),
     editSave: (...args) => track(editSave(...args)), narrationBind: (...args) => track(narrationBind(...args)), render: (...args) => track(render(...args)), operationGet, cancel, deliver: (...args) => track(deliver(...args)), locate, feedback, adopt: (...args) => track(adopt(...args)),

@@ -61,6 +61,8 @@ export function renderExternalDirectorWork(project, { tr, escape }) {
   const checkLabel = value => tr(value === true ? 'externalCheckYes' : value === false ? 'externalCheckNo' : 'externalCheckUnknown');
   const continuation = film?.continuation || film?.workflow?.continuation;
   const analysisStage = continuation?.phase === 'waiting-original-audio-analysis' ? 'pending'
+    : continuation?.phase === 'audio-findings-investigation-required' ? 'investigate'
+    : continuation?.phase === 'audio-defect-repair-required' ? 'repair'
     : continuation?.phase === 'audio-analysis-required' ? 'ready'
       :continuation?.phase==='audio-analysis-recovery-blocked'?'blocked'
       : continuation?.phase === 'observation-capability-blocked' && continuation.aiWorkRemaining === false ? 'limit' : null;

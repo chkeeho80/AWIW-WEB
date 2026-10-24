@@ -161,6 +161,41 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
         : effect.after ? same(audioValue(render.snapshot.audioMix?.cues.find(cue => cue.cueId === effect.id)), audioValue(effect.after))
           : !render.snapshot.audioMix?.cues.some(cue => cue.cueId === effect.id));
   }
+  // Source-bound ASR investigations may identify a candidate defect before it
+  // has a current placement. Reuse the existing repair journal and follow-up
+  // review checks without treating a newer declaration as a physical repair.
+  function resolutionFor(value, judgmentId) {
+    const observation = ownedRecord('director_external_reviews', value.id, judgmentId);
+    if (!observation || !negative(observation).length) return { resolved: false };
+    const observedRevision = revision(observation.requestId);
+    const plans = journalPlans(value.id, judgmentId).filter(plan => plan.revision > observedRevision && plan.kind !== 'film-review');
+    const seen = new Set();
+    const passes = reviews(value.id).filter(review => {
+      const key = digest({ target: review.target, basis: review.basisFingerprint });
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return resolvesObservation(review, observation);
+    });
+    for (const plan of [...plans].reverse()) for (const review of passes) {
+      if (revision(review.requestId) < plan.revision) continue;
+      const changed = review.sourceRevision !== observation.sourceRevision || !same(review.source, observation.source)
+        || !same(review.range, observation.range)
+        || review.completionContext?.renderPlanFingerprint !== observation.completionContext?.renderPlanFingerprint;
+      if (!changed) continue;
+      let applied = effectApplied(value, plan, review, observation);
+      if (!applied && plan.kind === 'generate-shot' && observation.target.kind === 'candidate') {
+        const generated = ownedRecord('director_external_operations', value.id, plan.operationId);
+        const original = generation(value.id, observation.target.operationId);
+        const candidate = review.target.kind === 'candidate' ? review.target.operationId
+          : review.target.kind === 'placement' ? directorFilmEdit(value).placements.find(item => item.id === review.target.placementId)?.operationId : null;
+        applied = generated?.status === 'succeeded' && generated.shotId === original.shotId && candidate === generated.id;
+      }
+      if (applied) return { resolved: true, repairRequestId: plan.requestId, resolutionJudgmentId: review.id,
+        scope: 'retained-repair-execution-and-scoped-reassessment-not-current-file-validity' };
+    }
+    return { resolved: false, ...(plans[0] ? { repairRequestId: plans[0].requestId } : {}),
+      nextAction: plans.length ? 'recheck-actual-repair-result' : 'compare-repair-choice-before-targeted-execution' };
+  }
   function status(value, wholeReview) {
     const retained = reviews(value.id), scopePasses = retained.filter(item => (item.target.kind === 'candidate' || item.completionContext?.currentTargetAtObservation)
       && (directorFilmReviewCurrent(item, item.basisFingerprint) || directorFilmReviewPrepared(item, item.basisFingerprint)));
@@ -290,7 +325,10 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
     }
     const unresolved = new Set(status(value, wholeReview).unresolvedObservationIds);
     const retained = found.filter(item => unresolved.has(item.id));
-    const relevant = [...new Map([...current, ...retained, ...retainedCandidates].map(item => [item.id, item])).values()];
+    const investigated = (directorFilmEdit(value).audioInvestigations || []).filter(item => item.classification === 'actual-defect'
+      && !resolutionFor(value, item.defectReviewId).resolved).map(item => ownedRecord('director_external_reviews', value.id, item.defectReviewId))
+      .filter(item => item && negative(item).length);
+    const relevant = [...new Map([...current, ...retained, ...retainedCandidates, ...investigated].map(item => [item.id, item])).values()];
     return { all: relevant, required: relevant.filter(item => affects(item, value, action)) };
   }
   async function validate(value, input, action) {
@@ -361,5 +399,5 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
       introducedOperations: next.filter(item => !old.some(previous => previous.id === item.id && previous.operationId === item.operationId
         && previous.sourceRevision === item.sourceRevision && previous.sourceIn === item.sourceIn && previous.sourceOut === item.sourceOut)).map(item => item.operationId) };
   }
-  return { context, impact, status, summary, validate, editEffects };
+  return { context, impact, status, summary, validate, editEffects, resolutionFor };
 }

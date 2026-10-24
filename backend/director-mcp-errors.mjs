@@ -5,6 +5,10 @@ const definitions = new Map();
 function group(codes, message, recoveryAction, recovery, retryable = false) {
   for (const code of codes) definitions.set(code, Object.freeze({ message, recoveryAction, recovery, retryable }));
 }
+group(['director_film_audio_investigation_invalid'],
+  'The ASR suspicion investigation does not match its current original analysis or required supporting references.',
+  'read-current-audio-findings-investigation-context',
+  'Read the original audio_analysis_get investigation template and current Film. Preserve exact binding/source/range/intent/findings and actor references. Investigate suspected content without assuming speech existed; an actual defect needs its retained failed review, compared repair and changed-result reassessment. Do not repeat inference, dismiss a defect with an unsupported ASR-error declaration, or ask for mandatory acceptance.');
 group(['director_production_previous_choice_required', 'director_production_scene_choice_required', 'director_production_continuity_required',
   'director_production_presentation_missing', 'director_production_cumulative_preview_required'],
   'The current scene needs its exact presentation, actual assessment and production decision before the next generation.', 'follow-current-scene-checkpoint',
@@ -370,12 +374,25 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     }
     if (['director_scene_connection_invalid', 'director_production_connection_required'].includes(code)) {
       const issue = own(value, 'connectionIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
-      const fields = ['target', 'connectionObservations', 'checks', 'items.edit-continuity'];
+      const fields = ['target', 'connectionObservations', 'checks', 'items.edit-continuity','connectionResolutions','connectionResolutions.planChange'];
       const reasons = ['preceding-scene-required', 'wrong-review-target', 'current-pair-observations-required', 'invalid-fields',
-        'duplicate-dimension', 'pass-contradicts-comparison-or-missing-dimension', 'unchanged-failed-pair'];
+        'duplicate-dimension', 'pass-contradicts-comparison-or-missing-dimension', 'unchanged-failed-pair',
+        'resolution-requires-current-pass','no-matching-unresolved-failure','failure-list-limit','unresolved-failure-links-required',
+        'duplicate-failure-link','failure-reference-mismatch','failed-item-not-reassessed','actual-repair-change-required','unexpected-plan-change',
+        'exact-related-plan-change-required','intended-change-comparison-required','original-observation-mismatch'];
       if (fields.includes(field) && reasons.includes(reason)) result.connectionIssue = { field, reason,
-        nextAction: reason === 'unchanged-failed-pair' ? 'repair-affected-connection-and-inspect-new-basis'
+        nextAction: field.startsWith('connectionResolutions') ? 'read-unresolved-connection-failures-and-submit-exact-reassessment-links'
+          : reason === 'unchanged-failed-pair' ? 'repair-affected-connection-and-inspect-new-basis'
           : 'read-current-scene-connection-context-and-inspect-both-exact-windows' };
+    }
+    if(code==='director_film_audio_investigation_invalid'){
+      const issue=own(value,'audioInvestigationIssue'),field=own(issue,'field'),reason=own(issue,'reason');
+      const fields=['analysis','input','actor','findingCodes','analysisRequestId','bindingDigest','sourceRevision','intentDigest','findingsDigest','range','classification','defectReviewId','support'];
+      const reasons=['invalid-retained-pins','current-complete-exact-analysis-required','invalid-investigation-shape','original-analysis-actor-required',
+        'no-suspected-findings','current-analysis-pins-mismatch','all-current-suspicions-required','existing-defect-cannot-be-dismissed','existing-defect-state-required',
+        'exact-applicable-negative-review-required','independent-analysis-required','exact-owner-verified-reference-required',
+        'reuse-current-investigation-record','preserve-bounded-investigation-history','invalid-investigation-route'];
+      if(fields.includes(field)&&reasons.includes(reason))result.audioInvestigationIssue={field,reason,nextAction:'read-current-audio-findings-investigation-context'};
     }
     if (code.startsWith('director_film_audio_analysis_')) {
       const issue = own(value, 'audioAnalysisIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
