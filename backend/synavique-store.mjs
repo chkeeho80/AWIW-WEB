@@ -11,6 +11,7 @@ export function synaviqueError(message, statusCode = 400, code = 'INVALID_REQUES
 export function defaultSettings(projectPath = '') {
   return {
     projectPath,
+    editAgent: 'auto',
     models: { codex: '', claude: '' },
     reasoning: { codex: '', claude: '' },
     commands: { codex: '', claude: '' },
@@ -43,6 +44,10 @@ export function normalizeSettings(value = {}, previous = defaultSettings()) {
     next.projectPath = shortString(value.projectPath, '프로젝트 폴더', 2000);
     if (next.projectPath && !isAbsolute(next.projectPath)) throw synaviqueError('프로젝트는 절대 경로를 입력해 주세요.');
     if (next.projectPath) next.projectPath = resolve(next.projectPath);
+  }
+  if ('editAgent' in value) {
+    if (!['auto', 'codex', 'claude'].includes(value.editAgent)) throw synaviqueError('수정 담당 AI를 확인해 주세요.');
+    next.editAgent = value.editAgent;
   }
   for (const group of ['models', 'commands', 'reasoning']) {
     if (!(group in value)) continue;
@@ -94,6 +99,21 @@ export function settingsFingerprint(settings, provider) {
 const decode = (value, fallback = null) => { try { return JSON.parse(value); } catch { return fallback; } };
 const escapeLike = value => value.replace(/[\\%_]/g, '\\$&');
 
+export function usesMainSession(execution, kind = 'chat') {
+  // Isolated reviewers and automatic editor turns never replace or resume the
+  // separately saved main conversation, including a reviewer's first chat row.
+  if (execution?.freshSession === true || execution?.sessionMode === 'fresh' || execution?.mainSession === false) return false;
+  if (typeof execution?.sessionIdUsed === 'boolean') return execution.sessionIdUsed;
+  if (execution?.sessionMode === 'resume') return true;
+  if (execution?.sessionMode === 'new') return false;
+  if (execution?.mainSession === true) return true;
+  // Older rows have no session-use metadata. Infer the isolated roles they did
+  // record, while retaining main-chat invalidation for older resumed requests.
+  if (execution?.taskAuthorized === true && execution?.canEdit === false) return false;
+  const automatic = ['review', 'mention', 'discussion'];
+  return !automatic.includes(kind) && !automatic.includes(execution?.origin);
+}
+
 export async function createSynaviqueStore({ directory, appRoot = process.cwd() }) {
   await mkdir(directory, { recursive: true });
   const db = new DatabaseSync(resolve(directory, 'synavique.sqlite'));
@@ -133,6 +153,9 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   if (!db.prepare('PRAGMA table_info(messages)').all().some(column => column.name === 'execution')) {
     db.exec('ALTER TABLE messages ADD COLUMN execution TEXT');
   }
+  if (!db.prepare('PRAGMA table_info(messages)').all().some(column => column.name === 'attachments')) {
+    db.exec('ALTER TABLE messages ADD COLUMN attachments TEXT');
+  }
   if (!db.prepare('PRAGMA table_info(rooms)').all().some(column => column.name === 'deleted_at')) {
     db.exec('ALTER TABLE rooms ADD COLUMN deleted_at TEXT');
   }
@@ -153,7 +176,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     id: row.id, seq: row.seq, roomId: row.room_id, role: row.role,
     provider: row.provider, kind: row.kind, content: row.content,
     status: row.status, parentId: row.parent_id,
-    usage: decode(row.usage), execution: decode(row.execution), activities: activities ?? activitiesFor(row.id),
+    usage: decode(row.usage), execution: decode(row.execution), attachments: decode(row.attachments, []) || [], activities: activities ?? activitiesFor(row.id),
     createdAt: row.created_at, updatedAt: row.updated_at,
   });
   const touch = id => db.prepare('UPDATE rooms SET updated_at=? WHERE id=?').run(new Date().toISOString(), id);
@@ -163,8 +186,8 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   }
   function updateDefaults(settings) {
     if (!settings || typeof settings !== 'object' || Array.isArray(settings)
-      || Object.keys(settings).some(key => !['models', 'reasoning', 'commands'].includes(key))) {
-      throw synaviqueError('기본 AI 설정에는 모델, 추론 단계와 CLI 경로만 저장할 수 있습니다.');
+      || Object.keys(settings).some(key => !['models', 'reasoning', 'commands', 'editAgent'].includes(key))) {
+      throw synaviqueError('기본 AI 설정에는 모델, 추론 단계, CLI 경로와 수정 담당 AI만 저장할 수 있습니다.');
     }
     const next = normalizeSettings(settings, getDefaults());
     db.prepare("INSERT INTO app_settings VALUES('ai-defaults',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at")
@@ -186,10 +209,11 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   function addMessage(roomId, value) {
     getRoom(roomId);
     const id = randomUUID(), now = new Date().toISOString();
-    db.prepare(`INSERT INTO messages(id,room_id,role,provider,kind,content,status,parent_id,usage,execution,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, roomId, value.role, value.provider || null, value.kind || 'chat',
+    db.prepare(`INSERT INTO messages(id,room_id,role,provider,kind,content,status,parent_id,usage,execution,created_at,updated_at,attachments)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, roomId, value.role, value.provider || null, value.kind || 'chat',
       value.content || '', value.status || 'complete', value.parentId || null,
-      value.usage ? JSON.stringify(value.usage) : null, value.execution ? JSON.stringify(value.execution) : null, now, now);
+      value.usage ? JSON.stringify(value.usage) : null, value.execution ? JSON.stringify(value.execution) : null, now, now,
+      value.attachments?.length ? JSON.stringify(value.attachments) : null);
     touch(roomId);
     return messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
   }
@@ -274,15 +298,17 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       const note = 'note' in patch ? shortString(patch.note, '기억할 내용', 12000) : room.note;
       const settings = 'settings' in patch ? normalizeSettings(patch.settings, room.settings) : room.settings;
       const changed = JSON.stringify(settings) !== JSON.stringify(room.settings);
+      let sessionReset = false;
       db.prepare('UPDATE rooms SET title=?,note=?,settings=?,updated_at=? WHERE id=?').run(
         title || '새로운 대화', note, JSON.stringify(settings), new Date().toISOString(), id,
       );
       if (changed) for (const provider of ['codex', 'claude']) {
         if (settingsFingerprint(settings, provider) !== settingsFingerprint(room.settings, provider)) {
+          sessionReset = true;
           db.prepare('DELETE FROM sessions WHERE room_id=? AND provider=?').run(id, provider);
         }
       }
-      return { room: getRoom(id), sessionReset: changed };
+      return { room: getRoom(id), sessionReset };
     },
     getSession(roomId, provider, fingerprint) {
       getRoom(roomId);
@@ -318,11 +344,14 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
         finishActivities(row.id, 'cancelled');
         const execution = decode(row.execution);
         const elapsed = execution?.startedAt ? Date.parse(now) - Date.parse(execution.startedAt) : NaN;
-        db.prepare('UPDATE messages SET status=?,execution=?,updated_at=? WHERE id=?').run('cancelled', execution
-          ? JSON.stringify({ ...execution, finishedAt: now, ...(Number.isFinite(elapsed) && elapsed >= 0 ? { durationMs: elapsed } : {}) }) : null, now, row.id);
-        // Fresh automatic sessions never replace the main conversation. A
-        // restart must preserve those separate, successfully saved sessions.
-        if (!['review', 'mention', 'discussion'].includes(row.kind) && row.provider) db.prepare('DELETE FROM sessions WHERE room_id=? AND provider=?').run(row.room_id, row.provider);
+        const failure = execution?.failure && typeof execution.failure === 'object' && !Array.isArray(execution.failure) ? execution.failure : {
+          code: 'APP_INTERRUPTED', message: '앱 실행이 중단되어 이 응답을 종료했습니다. 완료된 변경은 되돌리지 않았습니다.', cancelled: true,
+        };
+        const recovered = { ...execution, finishedAt: now, failure, ...(Number.isFinite(elapsed) && elapsed >= 0 ? { durationMs: elapsed } : {}) };
+        db.prepare('UPDATE messages SET status=?,execution=?,updated_at=? WHERE id=?').run('cancelled', JSON.stringify(recovered), now, row.id);
+        if (row.role === 'assistant' && row.provider && usesMainSession(execution, row.kind)) {
+          db.prepare('DELETE FROM sessions WHERE room_id=? AND provider=?').run(row.room_id, row.provider);
+        }
       }
       for (const roomId of rooms) {
         addMessage(roomId, { role: 'system', kind: 'notice', content: '웹앱이 다시 시작되었습니다. 중단된 응답은 기록에 보관했고, 다음 요청에서는 저장된 대화로 맥락을 복구합니다.' });

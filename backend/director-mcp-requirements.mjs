@@ -7,23 +7,63 @@ const text = maximum => z.string().max(maximum).regex(/^[^\x00-\x08\x0b\x0c\x0e-
 const integer = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 export const directorMcpRequirementSchema = z.strictObject({ id: identity, text: text(4000).min(1),
   kind: z.enum(['required', 'reference', 'creative', 'uncertain']), sourceIds: z.array(identity).max(9).optional(),
-  evidence: z.strictObject({ modalities: z.array(z.enum(['pixels', 'temporal', 'audio', 'audiovisual', 'execution-history'])).min(1).max(5),
+  verification: z.strictObject({ category: z.enum(['creative', 'execution', 'test-operation']) })
+    .optional().describe('Classify the retained condition. Evidence determines its fixed checking owner; this field cannot assign an execution constraint to user acceptance. Required execution/test conditions need supported server executionChecks before work starts.'),
+  evidence: z.strictObject({ modalities: z.array(z.enum(['pixels', 'temporal', 'audio', 'audiovisual', 'execution-history'])).min(1).max(5)
+    .describe('Required at registration for every new required condition. Name the actual evidence modality; execution-history cannot be established by media frames or final user acceptance.'),
     executionChecks: z.array(z.discriminatedUnion('kind', [
       z.strictObject({ kind: z.literal('audio-stream-absence') }),
       z.strictObject({ kind: z.literal('max-native-submissions'), maximum: integer }),
       z.strictObject({ kind: z.literal('preserve-candidate'), operationId: uuid, sourceRevision: z.string().regex(/^[a-f0-9]{64}$/) }),
       z.strictObject({ kind: z.literal('preserve-reference'), referenceId: identity, sourceRevision: z.string().regex(/^[a-f0-9]{64}$/) }),
-      z.strictObject({ kind: z.literal('budget'), maximum: z.number().finite().min(0), unit: text(120).min(1) }),
-    ])).min(1).max(32).optional(),
+      z.strictObject({ kind: z.literal('budget'), maximum: z.number().finite().min(0), unit: text(120).min(1) })
+        .describe('Retained historical input only: no authoritative budget meter is connected, so new registrations using this check are rejected before work starts.'),
+    ])).min(1).max(32).optional()
+      .describe('Required for mandatory execution-history conditions. Supported owner checks: audio-stream-absence, max-native-submissions, preserve-candidate and preserve-reference. A check is not yet a passing measurement.'),
   }).refine(value => new Set(value.modalities).size === value.modalities.length
     && (!value.executionChecks || value.modalities.includes('execution-history'))).optional(),
 });
+
+const executionCheckKinds = new Set(['audio-stream-absence', 'max-native-submissions', 'preserve-candidate', 'preserve-reference']);
+/** Fixed local capability description, never a client assertion that a check passed. */
+export function directorRequirementVerification(requirement) {
+  const modalities = requirement.evidence?.modalities || [], checks = requirement.evidence?.executionChecks || [];
+  const technical = modalities.includes('execution-history') || checks.length > 0;
+  const declaredCategory = requirement.verification?.category;
+  const category = technical ? declaredCategory === 'test-operation' ? 'test-operation' : 'execution'
+    : declaredCategory || (modalities.length ? 'creative' : 'unclassified');
+  const mandatory = requirement.kind === 'required', reasonCodes = [];
+  if (technical && declaredCategory === 'creative') reasonCodes.push('execution-cannot-be-creative');
+  if (mandatory && !modalities.length) reasonCodes.push('missing-evidence-modalities');
+  if (mandatory && ['execution', 'test-operation'].includes(category) && !technical) reasonCodes.push('missing-server-execution-check');
+  if (mandatory && technical && !checks.length) reasonCodes.push('missing-server-execution-check');
+  if (checks.some(check => !executionCheckKinds.has(check.kind))) reasonCodes.push('unsupported-execution-check');
+  const workflowOnly = category === 'test-operation' && !mandatory && !technical;
+  return { category, checkOwner: technical ? 'server-execution-history' : workflowOnly ? 'client-workflow'
+    : modalities.length ? 'client-media-review-and-user-result' : 'unassigned',
+    method: technical ? 'server-execution-checks' : workflowOnly ? 'retained-workflow-instruction' : modalities.length ? 'current-media-review' : 'unassigned',
+    registrationSupported: reasonCodes.length === 0, reasonCodes,
+    userAcceptanceEligible: category === 'creative' && modalities.length > 0 && !technical,
+    ...(workflowOnly ? { limitation: 'Retained client workflow instruction, not an independently verified execution condition or a user-acceptance override.' } : {}) };
+}
+
+export function assertDirectorRequirementRegistration(requirements) {
+  const issues = requirements.flatMap(requirement => {
+    const verification = directorRequirementVerification(requirement);
+    return verification.registrationSupported ? [] : [{ requirementId: requirement.id, category: verification.category,
+      checkOwner: verification.checkOwner, reasonCodes: verification.reasonCodes,
+      nextAction: verification.reasonCodes.includes('unsupported-execution-check') ? 'explain_missing_authoritative_meter_and_adjust_scope_before_execution'
+        : 'connect_supported_evidence_or_explain_limit_and_adjust_scope_before_execution' }];
+  });
+  if (issues.length) throw Object.assign(Error('Some retained requirements have no supported verification path. Connect their exact evidence/check owner, or explain the limit and agree the scope before starting; user acceptance cannot replace an execution constraint.'),
+    { statusCode: 400, code: 'director_requirement_verification_unavailable', details: { issues } });
+}
 export const directorMcpRequestInterpretationSchema = z.strictObject({ mappings: z.array(z.strictObject({
   sourceRequestId: uuid,
   quote: text(12000).min(1).optional().describe('Exact retained request passage, including punctuation and line endings. Prefer this to calculating character offsets. The server resolves and saves its UTF-16 span without normalizing the text.'),
   occurrence: integer.min(1).optional().describe('One-based occurrence of the exact quote, counted from left to right including overlapping matches. Required when the quote occurs more than once; do not guess an ambiguous match.'),
   start: integer.optional().describe('Legacy inclusive UTF-16 string offset into the exact supplied request text. Supply start and end together. If quote is also supplied, its resolved span must match.'),
-  end: integer.optional().describe('Legacy exclusive UTF-16 string offset; preserve the exact supplied text including line endings.'), kind: z.enum(['required', 'reference', 'creative', 'uncertain']),
+  end: integer.optional().describe('Legacy exclusive UTF-16 string offset; preserve the exact supplied text including line endings.'), kind: z.enum(['required', 'reference', 'creative', 'uncertain', 'test-operation']),
   requirementIds: z.array(identity).max(64),
 }).refine(mapping => (mapping.start === undefined) === (mapping.end === undefined)
   && (mapping.quote !== undefined || mapping.start !== undefined)
@@ -63,6 +103,8 @@ export function validateDirectorRequestInterpretation(project, interpretation) {
       || mapping.requirementIds.some(id => !requirements.some(item => item.id === id))
       || mapping.kind === 'required' && (!mapping.requirementIds.length || mapping.requirementIds.some(id => requirements.find(item => item.id === id)?.kind !== 'required')))
       throw fail('Map exact retained request text spans to existing requirements; required spans must retain required requirement identities.');
+    if (mapping.kind === 'test-operation' && mapping.requirementIds.some(id => requirements.find(item => item.id === id)?.kind === 'required'))
+      throw fail('A required condition cannot be reclassified as a nonverified workflow instruction. Keep its required mapping and exact supported evidence.');
     return { sourceRequestId: mapping.sourceRequestId, start, end, kind: mapping.kind, requirementIds: [...mapping.requirementIds] };
   });
   return { mappings };
@@ -84,9 +126,14 @@ export function directorRequestTrace(project) {
   const uncertainRequirementIds = requirements.filter(item => item.kind === 'uncertain').map(item => item.id);
   const invalidMappings = mappings.filter(mapping => !sources.some(source => source.requestId === mapping.sourceRequestId && mapping.end > mapping.start && mapping.end <= source.text.length)
     || mapping.requirementIds.some(id => !requirements.some(item => item.id === id))
-    || mapping.kind === 'required' && (!mapping.requirementIds.length || mapping.requirementIds.some(id => requirements.find(item => item.id === id)?.kind !== 'required')));
+    || mapping.kind === 'required' && (!mapping.requirementIds.length || mapping.requirementIds.some(id => requirements.find(item => item.id === id)?.kind !== 'required'))
+    || mapping.kind === 'test-operation' && mapping.requirementIds.some(id => requirements.find(item => item.id === id)?.kind === 'required'));
   const content = { sources, mappings, requirements };
   return { schemaVersion: 1, fingerprint: digest(content), sources, mappings, uncovered, unmappedRequiredIds, uncertainRequirementIds, invalidMappingCount: invalidMappings.length,
+    requirementVerification: requirements.map(requirement => ({ requirementId: requirement.id, ...directorRequirementVerification(requirement) })),
+    workflowInstructions: mappings.filter(mapping => mapping.kind === 'test-operation').map(mapping => ({ ...mapping,
+      responsibility: 'client-workflow', independentlyVerifiedByServer: false,
+      limitation: 'Retained operating direction; not an automatic result check or a substitute for a required condition.' })),
     complete: uncovered.length === 0 && unmappedRequiredIds.length === 0 && uncertainMappings.length === 0 && uncertainRequirementIds.length === 0 && invalidMappings.length === 0,
     authority: 'client-declared-interpretation-of-supplied-request', originalChatAuthenticityVerifiedByServer: false,
     semanticCompletenessVerifiedByServer: false,

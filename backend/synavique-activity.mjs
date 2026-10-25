@@ -97,6 +97,20 @@ export function sanitizeActivityText(value, max = 1600) {
   return text;
 }
 
+const commandAssignmentPattern = new RegExp(String.raw`((?:^|[\s;&|])(?:\$env:)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*)${valuePattern}`, 'gi');
+const commandSetxPattern = new RegExp(String.raw`(\bsetx(?:\.exe)?\s+(?:\/[A-Za-z]+\s+)*["']?[A-Za-z_][A-Za-z0-9_]*["']?\s+)${valuePattern}`, 'gi');
+const commandSetEnvPattern = new RegExp(String.raw`(\b(?:Set-Item|Set-Content|New-Item)\s+(?:-(?:Literal)?Path\s+)?["']?Env:[A-Za-z_][A-Za-z0-9_]*["']?\s+(?:-Value\s+)?)${valuePattern}`, 'gi');
+const commandBracedEnvPattern = new RegExp(String.raw`(\$\{env:[A-Za-z_][A-Za-z0-9_]*\}\s*=\s*)${valuePattern}`, 'gi');
+
+/** Command display is deliberately narrower than generic search/path text. */
+export function sanitizeCommandText(value, max = 800) {
+  if (typeof value !== 'string') return '';
+  const text = value.slice(0, 64000).replace(/(\bset(?:\.exe)?\s+"[A-Za-z_][A-Za-z0-9_]*=)[^"\r\n]*("|$)/gi, '$1[redacted]$2')
+    .replace(commandAssignmentPattern, '$1[redacted]').replace(commandBracedEnvPattern, '$1[redacted]')
+    .replace(commandSetxPattern, '$1[redacted]').replace(commandSetEnvPattern, '$1[redacted]');
+  return sanitizeActivityText(text, max);
+}
+
 function fallbackId(value) {
   let hash = 2166136261;
   for (let index = 0; index < value.length; index++) hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
@@ -109,7 +123,7 @@ export function normalizeActivity(value) {
   const kind = KINDS.has(value.kind) ? value.kind : 'tool';
   const status = STATUSES.has(value.status) ? value.status : kind === 'status' ? 'info' : 'running';
   const label = sanitizeActivityText(value.label, 120) || LABELS[kind];
-  const detail = sanitizeActivityText(value.detail);
+  const detail = kind === 'command' ? sanitizeCommandText(value.detail, 1600) : sanitizeActivityText(value.detail);
   const id = typeof value.id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,199}$/.test(value.id)
     ? value.id : fallbackId(`${kind}\n${label}\n${detail}`);
   const result = { id, kind, label, detail, status };
@@ -133,8 +147,13 @@ function durationOf(value) {
 
 function toolDescription(name, input) {
   const lower = name.toLowerCase();
+  if (lower === 'toolsearch') return { kind: 'tool', label: '연결 도구 검색', detail: field(input, 'query') };
+  if (lower === 'waitformcpservers') return { kind: 'status', label: 'MCP 연결 대기', detail: '' };
   if (lower.startsWith('mcp__')) return { kind: 'mcp', label: 'MCP 도구', detail: name };
-  if (['bash', 'powershell', 'shell', 'command', 'exec_command'].includes(lower)) return { kind: 'command', label: LABELS.command, detail: field(input, 'command') };
+  if (['bash', 'powershell', 'shell', 'command', 'exec_command'].includes(lower)) {
+    const command = sanitizeCommandText(field(input, 'command'), 800);
+    return { kind: 'command', label: '명령 요청', detail: command, command };
+  }
   if (['read', 'read_file', 'view_image'].includes(lower)) return { kind: 'read', label: LABELS.read, detail: field(input, 'file_path', 'path') };
   if (lower === 'glob') return { kind: 'glob', label: LABELS.glob, detail: [field(input, 'pattern'), field(input, 'path')].filter(Boolean).join('\n') };
   if (lower === 'grep') return { kind: 'grep', label: LABELS.grep, detail: [field(input, 'pattern', 'query'), field(input, 'path')].filter(Boolean).join('\n') };
@@ -144,14 +163,44 @@ function toolDescription(name, input) {
   return { kind: 'tool', label: name, detail: '' };
 }
 
+function nativeErrorText(raw) {
+  if (typeof raw?.content === 'string') return raw.content.slice(0, 1600);
+  if (Array.isArray(raw?.content)) return raw.content.filter(part => part?.type === 'text' && typeof part.text === 'string').slice(0, 3).map(part => part.text.slice(0, 600)).join('\n').slice(0, 1600);
+  return '';
+}
+
+function commandOutcome(raw) {
+  const integer = value => Number.isInteger(value) && value >= -2147483648 && value <= 2147483647;
+  let exitCode = integer(raw?.exit_code) ? raw.exit_code : integer(raw?.exitCode) ? raw.exitCode : undefined;
+  const text = raw?.is_error ? nativeErrorText(raw) : '';
+  if (exitCode === undefined && raw?.is_error && /^Permission to use (?:Bash|PowerShell) has been denied\b/i.test(text)) {
+    return { label: '명령 승인 거부', reason: 'CLI 승인 규칙에 의해 실행되지 않았습니다.', status: 'error' };
+  }
+  // Recognize only the native error header, never arbitrary stdout numbers or
+  // test summaries. Unrecognized tool errors remain explicitly unconfirmed.
+  if (exitCode === undefined && raw?.is_error) {
+    const match = text.match(/^Exit code:?\s+(-?\d+)\s*(?:\r?\n|$)/i);
+    if (match && integer(Number(match[1]))) exitCode = Number(match[1]);
+  }
+  if (exitCode === 0 && raw?.is_error) return { label: '명령 도구 오류', reason: '종료 코드 0과 함께 도구 오류가 보고되었습니다.', status: 'error' };
+  if (exitCode !== undefined) return { label: exitCode === 0 ? '명령 실행 성공' : '명령 실행 실패',
+    reason: `종료 코드 ${exitCode}${exitCode === 0 ? ' · 명령이 정상 종료됐습니다.' : ' · 실행한 명령이 실패했습니다.'}`, status: exitCode === 0 ? 'complete' : 'error' };
+  return raw?.is_error ? { label: '명령 도구 오류', reason: '실행 여부와 종료 코드를 확인할 수 없습니다.', status: 'error' }
+    : { label: '명령 처리 완료', reason: 'CLI 도구가 완료됐습니다. 종료 코드는 제공되지 않았습니다.', status: 'complete' };
+}
+
+const commandDetail = (command, reason) => [command, reason].filter(Boolean).join('\n');
+
 /** Native tool events only. Raw inputs are inspected through per-tool keys. */
 export function createNativeActivityReporter(provider, emit) {
   const entries = new Map(), blocks = new Map();
-  let generated = 0;
+  let generated = 0, summaryEnvelope = 0;
   const nativeId = value => typeof value === 'string' && /^[A-Za-z0-9_.:/-]{1,160}$/.test(value) ? `${provider}:${value}` : null;
   const upsert = (id, patch) => {
     const prior = entries.get(id);
     if (!prior && entries.size >= 200) return;
+    if (prior && ['complete', 'error', 'cancelled'].includes(prior.activity.status) && patch.status === 'running') return;
+    const command = typeof patch.command === 'string' && patch.command ? sanitizeCommandText(patch.command, 800) : prior?.command || '';
     const merged = { ...(prior?.activity || {}), ...patch, id };
     if (prior && patch.detail === '') merged.detail = prior.activity.detail;
     if (prior && ['complete', 'error', 'cancelled'].includes(prior.activity.status) && merged.status === 'running') merged.status = prior.activity.status;
@@ -161,22 +210,104 @@ export function createNativeActivityReporter(provider, emit) {
     // A malformed stream must not manufacture unbounded intermediate rows.
     // Completion still updates an existing row after this detail-update cap.
     if (prior?.updates >= 20 && activity.status === 'running') return;
-    entries.set(id, { activity, signature, updates: (prior?.updates || 0) + 1 });
+    entries.set(id, { ...prior, activity, signature, command, updates: (prior?.updates || 0) + 1 });
     emit({ type: 'activity', activity, message: activity.label });
   };
   const startTool = (rawId, rawName, input) => {
     const id = nativeId(rawId) || `${provider}:tool-${++generated}`;
     const name = nameOf(rawName);
-    upsert(id, { ...toolDescription(name, input), status: 'running' });
+    const description = toolDescription(name, input), prior = entries.get(id);
+    if (prior?.denialReported && !prior.command && description.command && prior.resultEvidence !== 'executed') {
+      upsert(id, { ...description, label: '명령 승인 거부',
+        detail: commandDetail(description.command, 'CLI 승인 규칙에 의해 실행되지 않았습니다.'), status: 'error' });
+    } else upsert(id, { ...description, status: 'running' });
+    const entry = entries.get(id);
+    if (entry) entry.toolName = name;
     return id;
   };
+  const conflictReason = '승인 거부 보고와 실제 도구 결과가 다릅니다. 확인된 도구 결과를 유지했습니다.';
+  const appendReason = (detail, reason) => detail?.includes(reason) ? detail : commandDetail(detail, reason);
   const finishTool = (rawId, raw) => {
     const id = nativeId(rawId);
     if (!id || !entries.has(id)) return;
     const durationMs = durationOf(raw);
-    upsert(id, { status: raw.is_error ? 'error' : 'complete', ...(durationMs === undefined ? {} : { durationMs }) });
+    const prior = entries.get(id);
+    const outcome = prior.activity.kind === 'command' ? commandOutcome(raw) : null;
+    const denied = outcome ? outcome.label === '명령 승인 거부'
+      : raw.is_error && /^Permission to use [A-Za-z0-9_:./-]+ has been denied\b/i.test(nativeErrorText(raw));
+    const evidence = denied ? 'denied' : !raw.is_error || outcome?.label === '명령 실행 성공' || outcome?.label === '명령 실행 실패' || outcome?.reason.includes('종료 코드 0') ? 'executed' : 'unknown';
+    if (prior.resultEvidence === 'executed' && evidence !== 'executed') {
+      upsert(id, { ...(evidence === 'denied' ? { detail: appendReason(prior.activity.detail, conflictReason) } : {}),
+        ...(prior.activity.durationMs === undefined && durationMs !== undefined ? { durationMs } : {}) });
+      return;
+    }
+    if (prior.denialReported && evidence === 'unknown') {
+      upsert(id, { ...(durationMs === undefined ? {} : { durationMs }) });
+      return;
+    }
+    const detail = outcome ? commandDetail(prior.command, outcome.reason) : prior.activity.detail;
+    upsert(id, { status: raw.is_error ? 'error' : 'complete',
+      ...(outcome ? { label: outcome.label, detail, status: outcome.status } : denied ? { label: '도구 승인 거부' } : {}),
+      ...(prior.denialReported && evidence === 'executed' ? { detail: appendReason(detail, conflictReason) } : {}),
+      ...(durationMs === undefined ? {} : { durationMs }) });
+    const entry = entries.get(id);
+    if (entry) { entry.resultEvidence = evidence; entry.denialReported = prior.denialReported; }
+  };
+  const reportDenial = (denial, unlinkedId, finalSummary = false) => {
+    if (!denial || typeof denial !== 'object' || Array.isArray(denial)) return;
+    const id = nativeId(denial.tool_use_id), prior = id ? entries.get(id) : null;
+    const name = denial.tool_name ? nameOf(denial.tool_name) : prior?.toolName || 'Tool';
+    const shell = /^(?:Bash|PowerShell)$/i.test(name) || prior?.activity.kind === 'command';
+    const suppliedCommand = shell ? sanitizeCommandText(denial.tool_input?.command, 800) : '';
+    const command = prior?.command || suppliedCommand;
+    if (!id) {
+      // No correlation ID means no proof this is the earlier same-command
+      // event. Keep each entry and identify it as a summary, not a tool call.
+      upsert(unlinkedId, { kind: 'status', label: finalSummary ? '최종 거부 요약 · 연결 ID 없음' : '거부 알림 · 연결 ID 없음',
+        detail: [name, command, '도구 ID가 없어 개별 실행 결과와 연결하지 않았습니다.'].filter(Boolean).join('\n'), status: 'error' });
+      return;
+    }
+    if (prior?.resultEvidence === 'executed') {
+      upsert(id, { detail: appendReason(prior.activity.detail, conflictReason) });
+    } else {
+      const changedCommand = prior?.command && suppliedCommand && prior.command !== suppliedCommand;
+      const reason = changedCommand ? '같은 도구 ID의 승인 거부가 보고됐으나 명령 정보가 다릅니다. 기존 명령을 유지했습니다.' : 'CLI 승인 규칙에 의해 실행되지 않았습니다.';
+      upsert(id, { kind: shell && command ? 'command' : prior?.activity.kind || 'status',
+        label: shell && command ? '명령 승인 거부' : '도구 승인 거부',
+        detail: shell && command ? commandDetail(command, reason) : prior?.activity.detail || name,
+        status: 'error', ...(command ? { command } : {}) });
+    }
+    const entry = entries.get(id);
+    if (entry) { entry.denialReported = true; entry.toolName ||= name; entry.resultEvidence ||= prior?.resultEvidence; }
   };
   const handleClaude = data => {
+    if (data.type === 'system' && data.subtype === 'init' && Array.isArray(data.mcp_servers)) {
+      const states = {
+        connected: ['시작 시 연결됨 · 실제 도구 호출에는 별도 승인 규칙이 적용됩니다.', 'info'],
+        pending: ['시작 시 연결 준비 중 · 도구 검색 또는 연결 대기로 확인합니다.', 'info'],
+        failed: ['시작 시 연결 실패 · 원본 CLI의 MCP 연결 상태를 확인하세요.', 'error'],
+        'needs-auth': ['시작 시 인증 필요 · 원본 CLI에서 연결을 인증하세요.', 'error'],
+        disabled: ['시작 시 비활성화 · 원본 CLI 설정을 확인하세요.', 'info'],
+      };
+      for (const [index, server] of data.mcp_servers.slice(0, 30).entries()) {
+        if (typeof server?.name !== 'string' || !server.name.trim()) continue;
+        const [detail, status] = typeof server.status === 'string' && Object.hasOwn(states, server.status)
+          ? states[server.status] : ['시작 시 연결 상태 미확인', 'info'];
+        upsert(`claude:mcp-server-${index}`, { kind: 'status', label: `MCP · ${server.name}`, detail, status });
+      }
+    }
+    if (data.type === 'result' && Array.isArray(data.permission_denials)) {
+      // Stable native result UUIDs make a replay update the same summary rows.
+      // Without an envelope ID, identical text can be a distinct incident;
+      // never infer identity from the tool name or command string.
+      const envelope = nativeId(data.uuid) ? `native-${data.uuid}` : nativeId(data.id) ? `native-${data.id}` : `unlinked-${++summaryEnvelope}`;
+      for (const [index, denial] of data.permission_denials.slice(0, 100).entries()) {
+        reportDenial(denial, `claude:permission-summary-${envelope}-${index}`, true);
+      }
+    }
+    if (data.type === 'system' && data.subtype === 'permission_denied') {
+      reportDenial(data, `claude:permission-event-${++generated}`);
+    }
     const prefix = scalar(data.parent_tool_use_id) || 'main';
     if (data.type === 'stream_event') {
       const ev = data.event;
@@ -217,7 +348,7 @@ export function createNativeActivityReporter(provider, emit) {
     let description;
     if (item.type === 'command_execution') {
       const command = typeof item.command === 'string' ? item.command : Array.isArray(item.command) ? item.command.filter(part => typeof part === 'string').slice(0, 30).join(' ') : '';
-      description = { kind: 'command', label: LABELS.command, detail: command };
+      description = { kind: 'command', label: '명령 실행 중', detail: sanitizeCommandText(command, 800), command };
     } else if (item.type === 'file_change') {
       description = { kind: 'file-change', label: LABELS['file-change'], detail: (Array.isArray(item.changes) ? item.changes : []).slice(0, 15).map(change => scalar(change?.path)).filter(Boolean).join('\n') };
     } else if (item.type === 'mcp_tool_call') {
@@ -232,7 +363,17 @@ export function createNativeActivityReporter(provider, emit) {
     const terminal = data.type === 'item.completed';
     const failed = item.status === 'failed' || item.status === 'declined' || typeof item.exit_code === 'number' && item.exit_code !== 0 || Boolean(item.error);
     const durationMs = durationOf(item);
-    upsert(id, { ...description, status: terminal ? failed ? 'error' : item.status === 'cancelled' ? 'cancelled' : 'complete' : 'running', ...(durationMs === undefined ? {} : { durationMs }) });
+    let commandPatch = null;
+    if (description.kind === 'command' && terminal) {
+      const command = description.command || entries.get(id)?.command || '';
+      if (item.status === 'declined') commandPatch = { label: '명령 승인 거부', detail: commandDetail(sanitizeCommandText(command, 800), 'CLI가 명령 실행을 거부했습니다.') };
+      else if (item.status === 'cancelled') commandPatch = { label: '명령 중단', detail: commandDetail(sanitizeCommandText(command, 800), 'CLI가 명령 중단을 보고했습니다. 완료 여부를 확인하세요.') };
+      else {
+        const outcome = commandOutcome({ exit_code: item.exit_code, is_error: failed });
+        commandPatch = { label: outcome.label, detail: commandDetail(sanitizeCommandText(command, 800), outcome.reason) };
+      }
+    }
+    upsert(id, { ...description, ...(commandPatch || {}), status: terminal ? failed ? 'error' : item.status === 'cancelled' ? 'cancelled' : 'complete' : 'running', ...(durationMs === undefined ? {} : { durationMs }) });
   };
   return { handle(data) { if (data && typeof data === 'object') { if (provider === 'claude') handleClaude(data); else if (provider === 'codex') handleCodex(data); } } };
 }

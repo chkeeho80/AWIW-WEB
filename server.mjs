@@ -89,7 +89,7 @@ import { createComfyExecutionAdapter } from './backend/comfy-execution-adapter.m
 import { createComfyEnvironmentMigration } from './backend/comfy-environment-migration.mjs';
 import { createLocalAiExecutionAdapter } from './backend/local-ai-execution-adapter.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { readMcpRequestActor } from './backend/mcp-request-actor.mjs';
+import { readMcpRequestActor, readMcpOperationLocator } from './backend/mcp-request-actor.mjs';
 import { directorMcpPublicError } from './backend/director-mcp-errors.mjs';
 import { createAppRuntimeSources } from './backend/app-runtime-sources.mjs';
 import { normalizeCivitaiVisitDomain } from './src/civitai-visit-links.js';
@@ -456,8 +456,19 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         if(synaviqueEvents){synavique.attachEvents(request,response,synaviqueEvents[1],securityHeaders);return;}
         for(const service of services){
           signal.throwIfAborted();
+          let directorContext;
+          if(service===director){
+            const actor=readMcpRequestActor(request.headers);directorContext={actor};
+            const finalClientApproval=/^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(client-approval|client-feedback-withdrawal)$/.exec(pathname);
+            if(method==='POST'&&finalClientApproval){
+              const locator=readMcpOperationLocator(request.headers);
+              const protectedTool=finalClientApproval[2]==='client-approval'?'awiw_app_director_approval_submit':'awiw_app_director_feedback_withdraw';
+              if(!locator||locator.toolName!==protectedTool)throw failure(403,'Use the exact protected Film approval or withdrawal tool.');
+              directorContext.operationExecution=mcpOperations.verifyExecution({...locator,actor,input:{...body,projectId:finalClientApproval[1]}});
+            }
+          }
           const result=await service.handle({method,path:pathname,query:url.searchParams,body:body||{},signal,
-            ...(service===director?{actor:readMcpRequestActor(request.headers)}:{})});
+            ...(directorContext||{})});
           if(!result)continue;
           activity.capture(describeActivityRequest(activityContext,result));
           if(result.afterResponse){

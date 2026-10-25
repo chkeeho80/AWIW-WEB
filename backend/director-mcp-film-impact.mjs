@@ -46,6 +46,20 @@ export function directorFilmEditImpact({ before, after, requestId, reason, creat
     items.push(item); totals[kind] = (totals[kind] || 0) + 1;
   }
   const contentChanged = new Map(), common = [...old.keys()].filter(id => next.has(id));
+  const audioChanged = !same(oldEdit.audioMix, newEdit.audioMix);
+  if (audioChanged) {
+    const previous = new Map((oldEdit.audioMix?.cues || []).map(item => [item.cueId, item]));
+    const current = new Map((newEdit.audioMix?.cues || []).map(item => [item.cueId, item]));
+    for (const cueId of new Set([...previous.keys(), ...current.keys()])) {
+      if (same(previous.get(cueId), current.get(cueId))) continue;
+      add('audio-cue', { id: cueId, purpose: 'audio-placement', reasons: [!previous.has(cueId) ? 'audio-cue-added' : !current.has(cueId) ? 'audio-cue-removed' : 'audio-cue-changed'],
+        before: copy(previous.get(cueId) || null), after: copy(current.get(cueId) || null), producerIds: [previous.get(cueId)?.source.assetId, current.get(cueId)?.source.assetId].filter(Boolean),
+        consumerVersion: { before: oldEdit.editVersion, after: newEdit.editVersion }, action: 'retain-source-and-observations-and-review-current-mix-audio-av' });
+    }
+    if (!same(oldEdit.audioMix?.original, newEdit.audioMix?.original)) add('audio-original', { id: 'original-audio', purpose: 'audio-placement',
+      reasons: ['native-original-audio-control-changed'], before: copy(oldEdit.audioMix?.original || null), after: copy(newEdit.audioMix?.original || null),
+      producerIds: [...new Set([...oldEdit.placements, ...newEdit.placements].map(item => item.operationId))], action: 'retain-original-video-sound-and-review-new-mix-audio-av' });
+  }
   for (const id of new Set([...old.keys(), ...next.keys()])) {
     const previous = old.get(id), current = next.get(id), reasons = [];
     if (!previous) reasons.push('placement-inserted');

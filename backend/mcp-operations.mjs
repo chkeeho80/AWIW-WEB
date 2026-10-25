@@ -2,12 +2,19 @@ import { createHash } from 'node:crypto';
 import { appOperationEffect } from '../mcp/app-operation-policy.mjs';
 import { sanitizeMcpActor, mcpActorLabel } from '../mcp/actor.mjs';
 import { createMcpOperationReceiptStore } from './mcp-operation-receipt-store.mjs';
+import { directorMcpPublicError } from './director-mcp-errors.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
 const digest = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
+// These objects are minted only after a currently running owner receipt is
+// rechecked at the local domain boundary. JSON, an actor or a confirmation flag
+// cannot manufacture one; this is existing execution provenance, not a new
+// authentication scheme or evidence of a human gesture.
+const verifiedExecutions = new WeakMap();
+export const isMcpOperationExecution = value => Boolean(value && verifiedExecutions.get(value)?.());
 const privateFields = /(?:key|token|secret|password|credential|authorization|dataUrl|base64)/i;
 function visible(value, key = '', depth = 0) {
   if (privateFields.test(key)) return '[private value supplied]';
@@ -30,7 +37,7 @@ const bounded = value => {
 // durable receipts never contain submitted credentials or shell text.
 export async function createMcpOperations({ directory, getTools, now = Date.now, onChange = () => {}, receiptStorage = {} }) {
   const storage = await createMcpOperationReceiptStore({ ...receiptStorage, directory, now });
-  const records = storage.records, pending = new Map(), running = new Set();
+  const records = storage.records, pending = new Map(), running = new Set(), activeIntents = new Map();
   let closed = false;
   async function persist(record) {
     try {
@@ -56,7 +63,8 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
       nextAction: record.status === 'running' ? 'read_same_operation_until_terminal'
         : record.status === 'completed' ? 'complete' : 'inspect_original_owner_do_not_retry' };
   };
-  const view = async record => ({ ...receiptView(record), ...(record.result !== undefined || record.resultRef ? { result: await storage.result(record) } : {}),
+  const resultView = async record => ({ ...receiptView(record), ...(record.result !== undefined || record.resultRef ? { result: await storage.result(record) } : {}) });
+  const view = async record => ({ ...await resultView(record),
     ...(pending.has(record.id) ? { arguments: visible(pending.get(record.id).input),
     ...(pending.get(record.id).review ? { review: visible(pending.get(record.id).review) } : {}) } : {}) });
   async function expire() {
@@ -137,13 +145,20 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
         const current = await intent.tool.prepareApproval(intent.input);
         if (digest({ intent: record.intentDigest, review: current }) !== record.digest) throw fail(409, 'The reviewed target changed after the approval request.');
       }
-      return intent.tool.execute(intent.input);
+      const operationExecution = Object.freeze({ operationId: record.id, toolName: record.toolName });
+      activeIntents.set(record.id, { record, intent });
+      return intent.tool.execute(intent.input, { ...(record.actor ? { actor: record.actor } : {}), operationExecution });
     }).then(result => ({ status: 'completed', result: bounded(result), message: record.confirmationSource === 'client'
         ? 'The client-requested operation returned. Inspect domain job status for background work.'
         : 'The approved request returned. Inspect domain job status for background work.' })).catch(error => {
-      const status = error?.statusCode || 500;
+      const status = Number.isInteger(error?.statusCode) && error.statusCode >= 400 && error.statusCode <= 599 ? error.statusCode : 500;
       const outcome = [499, 500, 502, 503, 504].includes(status) ? 'uncertain' : 'failed';
-      return { status: outcome, error: { statusCode: status }, message: outcome === 'uncertain'
+      // Keep only the local owner's bounded, allowlisted Director diagnosis.
+      // HTTP transport intentionally drops raw response bodies; unknown errors
+      // remain status-only, including similarly named errors of other tools.
+      const director = record.toolName.startsWith('awiw_app_director_')
+        ? directorMcpPublicError(error?.director || error, { path: '/api/director/mcp', status }) : undefined;
+      return { status: outcome, error: { statusCode: status, ...director }, message: outcome === 'uncertain'
         ? 'Execution may have been accepted. Inspect the original domain state; this operation is never automatically repeated.'
         : 'The original owner rejected the request. Refresh its state before preparing another request.' };
     }).then(async outcome => {
@@ -157,6 +172,7 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
         record.status = 'uncertain'; record.message = 'The receipt could not be persisted. Inspect the original domain state before any new request.';
       }
     }).finally(() => {
+      activeIntents.delete(record.id);
       running.delete(execution); onChange();
     });
     running.add(execution);
@@ -179,9 +195,23 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
     if (match[2] && method === 'POST') return { status: 202, data: await decide(match[1], match[2], body) };
     if (!match[2] && method === 'GET') {
       await expire(); const record = records.get(match[1]); if (!record) throw fail(404, 'The operation receipt is not retained.');
-      return { status: 200, data: query.get('view') === 'summary' ? receiptView(record) : await view(record) };
+      return { status: 200, data: query.get('view') === 'summary' ? receiptView(record) : query.get('view') === 'result' ? await resultView(record) : await view(record) };
     }
     throw fail(405, 'Unsupported operation action.');
   }
-  return { handle, async close() { closed = true; await Promise.allSettled([...running]); await storage.close(); } };
+  function verifyExecution({ operationId, toolName, input, actor } = {}) {
+    const active = activeIntents.get(operationId), suppliedActor = sanitizeMcpActor(actor);
+    if (!active || closed || actor !== undefined && !suppliedActor || active.record.status !== 'running' || active.record.toolName !== toolName
+      || appOperationEffect(active.intent.tool).confirmation !== 'required'
+      || active.record.intentDigest !== digest({ name: toolName, input })
+      || actorIdentity(active.record.actor) !== actorIdentity(suppliedActor)) {
+      throw fail(403, 'Use the exact currently executing protected application operation.');
+    }
+    const context = Object.freeze({ operationId, toolName, intentDigest: active.record.intentDigest,
+      confirmationSource: active.record.confirmationSource === 'client' ? 'client' : 'local',
+      ...(active.record.actor ? { actor: Object.freeze({ ...active.record.actor }) } : {}) });
+    verifiedExecutions.set(context, () => !closed && activeIntents.get(operationId) === active && active.record.status === 'running');
+    return context;
+  }
+  return { handle, verifyExecution, async close() { closed = true; await Promise.allSettled([...running]); await storage.close(); } };
 }

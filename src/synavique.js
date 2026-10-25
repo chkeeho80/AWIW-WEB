@@ -1,8 +1,22 @@
 import { getLocale } from './i18n.js';
 import { createFolderPicker } from './folder-picker.js';
+import { iconPath } from './icons.js';
+import { resolveTaskPolicy } from './synavique-task-policy.js';
+import { inspectCommandRule } from './synavique-command-policy.js';
+import { renderSynaviqueMarkdown } from './synavique-markdown.js';
+import { attachmentLimits, attachmentAccept, inspectAttachmentFile, readAttachmentBytes, attachmentChunkBase64, executionContextSummary } from './synavique-materials-ui.js';
 
 const API = '/api/synavique';
 const PROVIDERS = ['codex', 'claude'];
+const VIEW_PREFERENCES_KEY = 'awiw.synavique.view.v1';
+function readViewPreferences() {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(VIEW_PREFERENCES_KEY) || '{}');
+    return { autoScroll: value?.autoScroll !== false, review: value?.review === true,
+      automaticLimit: Number.isInteger(value?.automaticLimit) && value.automaticLimit >= 1 && value.automaticLimit <= 5 ? value.automaticLimit : 1,
+      target: PROVIDERS.includes(value?.target) || value?.target === 'both' ? value.target : 'both' };
+  } catch { return { autoScroll: true, review: false, automaticLimit: 1, target: 'both' }; }
+}
 const providerName = id => id === 'codex' ? 'Codex' : id === 'claude' ? 'Claude' : 'SYNAVIQUE';
 const string = value => typeof value === 'string' ? value : '';
 const lines = value => [...new Set(string(value).split(/\r?\n/).map(line => line.trim()).filter(Boolean))];
@@ -16,6 +30,7 @@ const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 const normalizeSettings = value => ({
   projectPath: string(value?.projectPath),
+  editAgent: PROVIDERS.includes(value?.editAgent) ? value.editAgent : 'auto',
   models: { codex: string(value?.models?.codex), claude: string(value?.models?.claude) },
   reasoning: { codex: string(value?.reasoning?.codex), claude: string(value?.reasoning?.claude) },
   permissions: {
@@ -44,6 +59,15 @@ function field(label, input) {
   wrapper.append(node('span', '', label), input);
   return wrapper;
 }
+function editAgentField(name) {
+  const select = node('select'); select.name = name;
+  for (const [value, label] of [['auto', tr('Auto · choose for each task', 'Auto · 작업마다 자동 선택')], ['codex', 'Codex'], ['claude', 'Claude']]) {
+    const option = node('option', '', label); option.value = value; select.append(option);
+  }
+  const wrapper = field(tr('AI responsible for edits', '수정 담당 AI'), select);
+  wrapper.append(node('small', 'synavique-field-help', tr('For an explicit edit request, one AI edits and the other reviews. Auto chooses the targeted AI, or Codex when both are targeted. This selection alone grants no edit permission.', '명시적인 수정 요청에서 한 AI가 수정하고 다른 AI가 검토합니다. Auto는 한 AI만 부르면 그 AI를, 둘 다 부르면 Codex를 선택합니다. 이 설정만으로 수정 권한이 생기지는 않습니다.')));
+  return wrapper;
+}
 function input(type, name, placeholder = '') {
   const element = node('input'); element.type = type; element.name = name;
   element.autocomplete = 'off'; element.placeholder = placeholder;
@@ -65,16 +89,20 @@ function formatDate(value, timeOnly = false) {
 // The workspace controls only published CLI processes through the local backend.
 // Account credentials and provider sign-in remain with the CLI.
 export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = () => {}, navigate = () => {} } = {}) {
+  const preferences = readViewPreferences();
   const picker = createFolderPicker({ esc: escapeHtml, ...(icon ? { icon } : {}) });
-  const drafts = new Map(), settingDrafts = new Map(), messageNodes = new Map();
+  const drafts = new Map(), attachmentDrafts = new Map(), taskIntentDrafts = new Map(), settingDrafts = new Map(), commandCandidateDrafts = new Map(), messageNodes = new Map();
+  let nextAttachmentId = 0, exporting = false;
   let host, root, refs = {}, lifecycle = 0, requestController, events, stream;
   let rooms = [], selectedId = '', room = null, messages = [], running = false, health = null;
   let trashedRooms = [], showingTrash = false, loadingTrash = false, trashError = '', roomMutation = '', listRevision = 0, trashRevision = 0;
-  let target = 'both', review = false, reviewRounds = 1, followupMode = 'review', settingsOpen = false, roomsOpen = false;
+  let { target, review, automaticLimit, autoScroll } = preferences;
+  let settingsOpen = false, roomsOpen = false;
   let loadingRooms = false, loadingRoom = false, checkingHealth = false, sending = false, saving = false, stopping = false;
   let roomError = '', healthError = '', listError = '', activity = '', streamState = '';
   let searchQuery = '', searchResults = [], searching = false, searchError = '', searchRevision = 0, roomRevision = 0, deltaRevision = 0;
   let searchTimer, refreshTimer, fallbackTimer, highlightTimer, roomRefreshPending = false, roomRefreshAgain = false;
+  let messageRenderTimer, lastStreamRender = 0;
   let nearBottom = true, highlightId = '', composition = false, focusAfterLoad = false;
   let searchController, healthController, healthRevision = 0, reconcileStreaming = false;
   let roomConfig = null, roomConfigLoading = false, roomConfigError = '', roomConfigController, roomConfigRevision = 0;
@@ -82,8 +110,24 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   let defaultConfigController, defaultConfigRevision = 0, defaultReturnFocus = null;
   let usage = null, usageLoading = false, usageError = '', usageController, usageRevision = 0, usageTimer;
   let quickProvider = '', quickDraft = null, quickDirty = false, quickSaving = false, quickError = '', quickContext = '', quickRevision = 0, quickController;
+  let commandCandidatesController, commandCandidatesRevision = 0;
   const mounted = epoch => Boolean(root && lifecycle === epoch);
+  function saveViewPreferences() {
+    try { window.localStorage.setItem(VIEW_PREFERENCES_KEY, JSON.stringify({ autoScroll, review, automaticLimit, target })); } catch { /* Storage may be unavailable; the current view still works. */ }
+  }
+  function scheduleMessageRender({ terminal = false } = {}) {
+    if (!root) return;
+    const remaining = 50 - (Date.now() - lastStreamRender);
+    if (terminal || remaining <= 0) {
+      clearTimeout(messageRenderTimer); messageRenderTimer = null; lastStreamRender = Date.now(); renderMessages();
+    } else if (!messageRenderTimer) {
+      const epoch = lifecycle;
+      messageRenderTimer = setTimeout(() => { messageRenderTimer = null; if (mounted(epoch)) { lastStreamRender = Date.now(); renderMessages(); } }, remaining);
+    }
+  }
   const currentDraft = () => drafts.get(selectedId || '__new__') || '';
+  const currentAttachments = () => attachmentDrafts.get(selectedId || '__new__') || [];
+  const currentTaskIntent = () => taskIntentDrafts.get(selectedId || '__new__') || 'auto';
   const formDraft = () => settingDrafts.get(selectedId);
   const provider = id => health?.providers?.find(item => item.id === id);
   const providerReady = id => provider(id)?.installed === true && provider(id)?.authenticated === true
@@ -224,6 +268,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (!refs.defaultsForm) return;
     renderAiControls('defaults');
     const settings = normalizeSettings(defaultDraft);
+    refs.defaultsForm.elements.namedItem('default-editAgent').value = settings.editAgent;
     for (const id of PROVIDERS) {
       const control = refs.defaultsForm.elements.namedItem(`default-command-${id}`);
       if (document.activeElement !== control) control.value = settings.commands[id];
@@ -241,6 +286,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (!defaultConfig?.defaults || defaultSaving) return;
     const form = refs.defaultsForm, value = name => string(form.elements.namedItem(name)?.value);
     defaultDraft = { ...normalizeSettings(defaultDraft),
+      editAgent: value('default-editAgent'),
       models: { codex: value('default-model-codex'), claude: value('default-model-claude') },
       reasoning: { codex: value('default-reasoning-codex'), claude: value('default-reasoning-claude') },
       commands: { codex: value('default-command-codex').trim(), claude: value('default-command-claude').trim() } };
@@ -274,7 +320,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const epoch = lifecycle, settings = normalizeSettings(defaultDraft);
     defaultSaving = true; defaultError = ''; renderDefaults();
     try {
-      const data = await request('/defaults', { method: 'PUT', body: { settings: { models: settings.models, reasoning: settings.reasoning, commands: settings.commands } } });
+      const data = await request('/defaults', { method: 'PUT', body: { settings: { models: settings.models, reasoning: settings.reasoning, commands: settings.commands, editAgent: settings.editAgent } } });
       if (!mounted(epoch)) return;
       defaultConfig = { ...defaultConfig, defaults: data.defaults }; defaultDraft = normalizeSettings(data.defaults); defaultDirty = false;
       notify(tr('AI defaults saved for new conversations.', '새 대화에 사용할 AI 기본값을 저장했습니다.'));
@@ -431,7 +477,6 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const note = node('p', 'synavique-quota-unavailable', usageLoading ? tr('Checking usage…', '사용량 확인 중…') : tr('Usage unavailable', '사용량 확인 불가'));
       note.title = usageError || string(current?.message); details.append(note);
     }
-    if (shown && usageLoading) details.append(node('small', 'synavique-quota-checking', tr('Checking…', '확인 중…')));
     return details;
   }
   function renderHealth() {
@@ -445,7 +490,11 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       card.classList.toggle('is-signed-out', ['signed-out', 'subscription-required'].includes(authState(item)));
       const indicator = node('span', 'synavique-status-dot'); indicator.setAttribute('aria-hidden', 'true');
       const top = node('div', 'synavique-provider-top'), login = node('span', 'synavique-login-state', statusText(item));
-      top.append(node('strong', '', providerName(id)), indicator, login); card.append(top, usageRows(id));
+      const checking = node('span', 'synavique-provider-checking', tr('Checking…', '확인 중…'));
+      checking.classList.toggle('is-checking', usageLoading);
+      checking.setAttribute('aria-hidden', String(!usageLoading));
+      checking.title = tr('Checking usage…', '사용량 확인 중…');
+      top.append(node('strong', '', providerName(id)), checking, indicator, login); card.append(top, usageRows(id));
       card.title = [string(item?.commandPath), string(item?.version) ? `${tr('CLI version', 'CLI 버전')}: ${item.version}` : '', string(item?.authMode) ? `${tr('Authentication', '인증')}: ${item.authMode}` : '', string(item?.message)].filter(Boolean).join('\n');
       refs.health.append(card);
     }
@@ -460,7 +509,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.newRoom.disabled = sending || saving || quickSaving || loadingRooms || Boolean(roomMutation);
     refs.trashToggle.disabled = Boolean(roomMutation);
     refs.trashToggle.setAttribute('aria-pressed', String(showingTrash));
-    refs.trashToggle.textContent = showingTrash ? tr('Back', '돌아가기') : tr('Trash', '휴지통');
+    refs.trashLabel.textContent = showingTrash ? tr('Back to conversations', '대화 목록으로') : tr('Trash', '휴지통');
+    refs.trashIcon.src = iconPath(showingTrash ? 'chevron-left' : 'trash-2');
     refs.trashToggle.title = showingTrash ? tr('Show conversations', '대화 목록 보기') : tr('Restore deleted conversations', '삭제한 대화 복구');
     refs.search.disabled = showingTrash || Boolean(roomMutation);
     const queryActive = !showingTrash && Boolean(searchQuery.trim());
@@ -479,6 +529,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     for (const item of rows) {
       const id = queryActive ? item.roomId : item.id;
       const row = node('div', 'synavique-room-row');
+      row.classList.toggle('is-search-result', queryActive);
       const button = showingTrash ? node('div', 'synavique-room is-trashed') : actionButton('open-room', '', 'synavique-room'); button.dataset.roomId = id;
       if (!showingTrash) button.disabled = Boolean(roomMutation);
       if (queryActive) button.dataset.messageId = string(item.messageId);
@@ -491,14 +542,17 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const footer = node('span', 'synavique-room-date', formatDate(showingTrash ? item.deletedAt : queryActive ? item.createdAt : item.updatedAt));
       if (queryActive && item.provider) footer.prepend(document.createTextNode(`${providerName(item.provider)} · `));
       button.append(footer); row.append(button);
-      const action = showingTrash ? 'restore-room' : 'delete-room';
-      const description = `${showingTrash ? tr('Restore conversation', '대화 복구') : tr('Move conversation to trash', '대화 삭제·휴지통으로 이동')}: ${name}`;
-      const control = actionButton(action, showingTrash ? '↶' : '×', 'synavique-room-action', description);
-      control.dataset.roomId = id; control.setAttribute('aria-label', description);
-      const active = Boolean(item.running || rooms.find(entry => entry.id === id)?.running || selectedId === id && running);
-      control.disabled = Boolean(roomMutation) || sending || saving || quickSaving || !showingTrash && active;
-      if (!showingTrash && active) control.title = tr('Stop the current response before deleting this conversation.', '현재 응답을 중지한 뒤 대화를 삭제하세요.');
-      row.append(control); refs.roomList.append(row);
+      if (!queryActive) {
+        const action = showingTrash ? 'restore-room' : 'delete-room';
+        const description = `${showingTrash ? tr('Restore conversation', '대화 복구') : tr('Move conversation to trash', '대화 삭제·휴지통으로 이동')}: ${name}`;
+        const control = actionButton(action, showingTrash ? '↶' : '×', 'synavique-room-action', description);
+        control.dataset.roomId = id; control.setAttribute('aria-label', description);
+        const active = Boolean(item.running || rooms.find(entry => entry.id === id)?.running || selectedId === id && running);
+        control.disabled = Boolean(roomMutation) || sending || saving || quickSaving || !showingTrash && active;
+        if (!showingTrash && active) control.title = tr('Stop the current response before deleting this conversation.', '현재 응답을 중지한 뒤 대화를 삭제하세요.');
+        row.append(control);
+      }
+      refs.roomList.append(row);
     }
   }
   function messageStatus(item) {
@@ -516,11 +570,12 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     return round;
   }
   function discussionDescription() {
-    return tr('After both initial answers finish, peer answers may be delivered for discussion in completion order within the extra-call limit. The initial parallel calls have not yet received each other’s answers. Peer-answer checks, explicit mentions, answer returns and exact [pass] responses all use this allowance. With one extra call, the peer checks the first completed answer first; a check by both sides is not guaranteed. Automatic calls read files and discuss; both CLI plan limits apply.',
-      '두 AI의 첫 답변이 모두 완료된 뒤, 추가 호출 한도 안에서 완료 순서에 따라 상대 답변을 전달해 논의합니다. 첫 병렬 호출은 아직 서로의 답변을 전달받지 않았습니다. 상대 답변 확인·명시적 멘션·답변 반환과 정확한 [pass] 응답도 모두 한도를 사용합니다. 추가 호출이 1회면 먼저 완료된 답변을 상대가 먼저 확인하며 양쪽의 확인 기회를 모두 보장하지 않습니다. 자동 호출은 파일 읽기·논의로 진행하고 두 CLI 구독 한도를 사용합니다.');
+    return tr('This is a maximum, not a number to fill. After the requested initial answers, the AIs can ask each other concrete questions with @mentions, check evidence, and return useful answers within the extra-reply limit. With nothing to add they return [pass], and the conversation ends when no actionable deliveries remain. Ordinary discussion can start both AIs in parallel. Authorized edits stay with the assigned editor; the read-only reviewer checks the latest result and cannot edit. One extra reply does not guarantee both sides a check. Every automatic start, including a pass or failed attempt, uses the allowance. Both CLI plan limits apply.',
+      '횟수를 채우는 방식이 아니라 추가 답변의 상한입니다. 요청한 첫 답변 뒤 AI가 @멘션으로 구체적인 확인을 요청하고 근거·결과를 주고받습니다. 더할 내용이 없으면 [pass]로 끝내며 전달할 실질적인 발언이 없을 때 한도 전에 종료합니다. 일반 논의는 두 AI가 병렬로 시작할 수 있습니다. 허용된 수정은 지정한 담당 AI만 수행하고 읽기 전용 검토자는 최신 결과를 확인합니다. 추가 답변 1개로 양쪽 확인이 모두 보장되지는 않습니다. 패스·실패한 시도를 포함한 자동 실행도 한도를 사용하며 두 CLI 구독 한도가 적용됩니다.');
   }
   const knownNumber = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
   const seconds = milliseconds => `${new Intl.NumberFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { maximumFractionDigits: 1 }).format(milliseconds / 1000)}${tr('s', '초')}`;
+  const finalDenialSummary = event => /^claude:permission-(?:summary-|denied-)/.test(string(event?.id));
   function mergeActivities(previous, incoming) {
     const result = new Map(), terminal = status => ['complete', 'completed', 'success', 'error', 'failed', 'cancelled', 'stopped', 'info'].includes(status);
     for (const item of [...(Array.isArray(previous) ? previous : []), ...(Array.isArray(incoming) ? incoming : [])]) {
@@ -535,6 +590,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return previous || null;
     if (!previous || previous.runId && incoming.runId && previous.runId !== incoming.runId) return { ...incoming };
     const merged = { ...previous, ...incoming };
+    if (previous.failure && incoming.failure == null) merged.failure = previous.failure;
     if (Array.isArray(previous.receivedMessageIds) || Array.isArray(incoming.receivedMessageIds)) merged.receivedMessageIds = [...new Set([...(Array.isArray(previous.receivedMessageIds) ? previous.receivedMessageIds : []), ...(Array.isArray(incoming.receivedMessageIds) ? incoming.receivedMessageIds : [])].filter(value => typeof value === 'string' && value))].slice(-200);
     if (previous.outcome === 'pass' && incoming.outcome == null) merged.outcome = previous.outcome;
     if (previous.finishedAt && !incoming.finishedAt) {
@@ -548,7 +604,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     return { ...incoming, ...(keepContent || staleStreaming ? { content: previous?.content ?? string(incoming.content) } : {}),
       ...(staleStreaming ? { status: previous.status } : {}),
       ...(incoming.kind === 'chat' && ['review', 'mention', 'discussion'].includes(previous?.kind) ? { kind: previous.kind } : {}),
-      parentId: incoming.parentId ?? previous?.parentId ?? null, usage: incoming.usage ?? previous?.usage ?? null, activities: mergeActivities(previous?.activities, incoming.activities), execution: mergeExecution(previous?.execution, incoming.execution) };
+      parentId: incoming.parentId ?? previous?.parentId ?? null, usage: incoming.usage ?? previous?.usage ?? null, attachments: incoming.attachments ?? previous?.attachments ?? [], activities: mergeActivities(previous?.activities, incoming.activities), execution: mergeExecution(previous?.execution, incoming.execution) };
   }
   function liveMessage(data) {
     let item = messages.find(message => message.id === data.messageId);
@@ -566,6 +622,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   function highlightMessage(id) {
     const record = messageNodes.get(id);
     if (!record) return;
+    record.passExpanded = true; record.answerExpanded = true; record.signature = null;
     nearBottom = false; highlightId = id; renderMessages();
     record.article.scrollIntoView({ block: 'center', behavior: 'instant' }); record.article.focus({ preventScroll: true });
     clearTimeout(highlightTimer); highlightTimer = setTimeout(() => { highlightId = ''; messageNodes.get(id)?.article.classList.remove('is-highlighted'); }, 5000);
@@ -594,11 +651,50 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       : origin === 'mention' ? tr('The parent AI’s final answer explicitly mentioned the peer AI.', '앞선 AI의 최종 답변이 상대 AI를 명시적으로 멘션해 자동 실행했습니다.')
         : origin === 'user' ? tr('Started by your message and selected AI target.', '내 메시지와 지정한 AI 대상으로 실행했습니다.') : tr('This older message has no saved execution reason.', '이전 메시지에는 실행 이유가 저장되어 있지 않습니다.');
     const facts = [[tr('Reason', '실행 이유'), reason]];
+    const contextInfo = execution?.context, historyInfo = contextInfo?.history;
+    record.contextSummary.textContent = executionContextSummary(execution, { ko: getLocale() === 'ko' });
+    record.contextSummary.hidden = !record.contextSummary.textContent;
+    if (historyInfo && Number.isInteger(historyInfo.messageCount)) {
+      facts.push([tr('Input handoff', '입력 전달 상태'), contextInfo.deliveryState === 'returned'
+        ? tr('The CLI returned a response after input handoff; this does not prove task completion or comprehension.', '입력 전달 뒤 CLI가 응답을 반환했습니다. 과제 완료나 이해를 증명하지는 않습니다.')
+        : contextInfo.deliveryState === 'submitted' ? tr('Input was submitted to the CLI process. Model reading and understanding are not confirmed.', 'CLI 프로세스에 입력을 전달했습니다. 모델의 실제 읽기·이해 여부는 확인되지 않았습니다.')
+          : tr('Input was prepared; delivery to the CLI is not yet confirmed.', '입력을 준비했으며 CLI로의 전달은 아직 확인되지 않았습니다.')]);
+      facts.push([tr('Appended room history', '추가 전달한 방 이력'), tr(`${historyInfo.messageCount} messages · ${historyInfo.bodyChars} body characters · ${historyInfo.omittedCount} omitted from ${historyInfo.eligibleCount} eligible messages.`, `${historyInfo.messageCount}개 메시지 · 본문 ${historyInfo.bodyChars}자 · 대상 ${historyInfo.eligibleCount}개 중 ${historyInfo.omittedCount}개 생략.`)]);
+      if (Number.isInteger(historyInfo.cursorExcludedCount) && historyInfo.cursorExcludedCount > 0) facts.push([tr('Resume cursor', '재개 세션 기준'), tr(`${historyInfo.cursorExcludedCount} earlier messages are not appended again by the resume selection.`, `재개 세션의 이력 선택 기준에 따라 이전 메시지 ${historyInfo.cursorExcludedCount}개는 다시 추가하지 않았습니다.`)]);
+      if (Number.isInteger(historyInfo.nonCompleteExcludedCount) && historyInfo.nonCompleteExcludedCount > 0) facts.push([tr('Incomplete history', '미완료 이력'), tr(`${historyInfo.nonCompleteExcludedCount} failed or interrupted replies are not included in the compact history. Their saved records remain in the room transcript.`, `오류·중단 답변 ${historyInfo.nonCompleteExcludedCount}개는 발췌 이력에 포함하지 않습니다. 저장 원문 기록은 유지합니다.`)]);
+      facts.push([tr('History selection limit', '방 이력 선택 범위'), tr(`About ${historyInfo.limit || 60000} characters are selected for additional room history per call. This is not the native CLI session's memory or file-reading limit. The current request and room note are passed separately.`, `매 호출에 추가하는 방 이력은 약 ${historyInfo.limit || 60000}자 범위로 선택합니다. CLI 세션의 기억이나 직접 읽는 파일 총량의 한도가 아닙니다. 현재 요청과 방 메모는 별도로 전달합니다.`)]);
+      const sessionMode = contextInfo.sessionMode || execution.sessionMode;
+      facts.push([tr('Native CLI session', 'CLI 세션'), sessionMode === 'resume' ? tr('Resumes the saved native CLI session.', '저장된 CLI 세션을 재개합니다.') : sessionMode === 'fresh' ? tr('A separate new session for this execution; the main conversation session is preserved.', '이번 실행은 별도 새 세션이며 일반 대화 세션은 보존합니다.') : tr('Starts a new native CLI session.', '새 CLI 세션에서 시작합니다.')]);
+    }
+    if (contextInfo?.delivered) {
+      const delivered = contextInfo.delivered;
+      facts.push([tr('Delivered text breakdown', '전달한 본문 분량'), tr(`${delivered.messageCount} distinct messages · ${delivered.bodyChars} body characters. Current request ${delivered.currentRequestChars}, peer text ${delivered.peerBodyChars}, room note ${delivered.noteChars} characters are separately pinned. Repeated body text may occur; these counts do not measure model memory.`, `서로 다른 메시지 ${delivered.messageCount}개 · 본문 ${delivered.bodyChars}자. 현재 요청 ${delivered.currentRequestChars}자·상대 본문 ${delivered.peerBodyChars}자·방 메모 ${delivered.noteChars}자는 별도로 고정 전달합니다. 본문이 반복될 수 있으며 모델의 기억 용량을 뜻하지 않습니다.`)]);
+    }
+    if (contextInfo?.transcript) {
+      const transcript = contextInfo.transcript;
+      facts.push([tr('Room transcript access', '이 방 원문 접근'), transcript.available
+        ? tr(`A room-only Markdown snapshot path is within the configured read scope: ${transcript.path}. ${string(transcript.reason)} Actual native read and understanding are not confirmed.`, `이 방만 담은 Markdown 원문 경로가 설정된 읽기 범위 안에 있습니다: ${transcript.path}. ${string(transcript.reason)} CLI의 실제 읽기·이해 여부는 확인되지 않았습니다.`)
+        : tr(`Not available in this execution's existing read scope. ${string(transcript.reason)}`, `이번 실행의 기존 읽기 범위에서 접근 가능하지 않습니다. ${string(transcript.reason)}`)]);
+    }
+    if (contextInfo?.attachments) {
+      const submitted = ['submitted', 'returned'].includes(contextInfo.deliveryState);
+      facts.push([tr('Attachment input', '첨부 입력'), submitted
+        ? tr(`${contextInfo.attachments.deliveredCount || 0} submitted to CLI · ${contextInfo.attachments.omittedCount || 0} omitted. Delivery does not verify understanding.`, `${contextInfo.attachments.deliveredCount || 0}개 CLI 전달 · ${contextInfo.attachments.omittedCount || 0}개 제외. 실제 이해 여부는 확인되지 않았습니다.`)
+        : tr(`${contextInfo.attachments.deliveredCount || 0} prepared · ${contextInfo.attachments.omittedCount || 0} omitted. CLI delivery is not confirmed.`, `${contextInfo.attachments.deliveredCount || 0}개 준비 · ${contextInfo.attachments.omittedCount || 0}개 제외. CLI 전달은 확인되지 않았습니다.`)]);
+    }
+    if (typeof execution?.canEdit === 'boolean') facts.push([tr('Task role', '작업 역할'), execution.canEdit
+      ? tr('Edit the task explicitly requested by you.', '사용자가 명시적으로 요청한 작업 범위에서 수정합니다.')
+      : tr('Read-only review and discussion.', '읽기 전용으로 검토·논의합니다.')]);
+    if (item.provider === 'claude' && (contextInfo?.sessionMode || execution?.sessionMode) === 'fresh' && execution?.canEdit === false) facts.push([tr('Reviewer connections', '검토 AI 연결 범위'), tr('This separate reviewer has no external MCP tools. This does not mean the account or the main conversation is disconnected.', '별도 검토 실행에는 외부 MCP 도구를 전달하지 않습니다. 계정이나 일반 대화의 연결이 해제됐다는 뜻은 아닙니다.')]);
+    if (PROVIDERS.includes(execution?.editAgent)) facts.push([tr('AI responsible for edits', '수정 담당 AI'), providerName(execution.editAgent)]);
+    if (string(execution?.taskScope)) facts.push([tr('Requested task scope', '요청한 작업 범위'), execution.taskScope.length > 2000 ? `${execution.taskScope.slice(0, 2000)}…` : execution.taskScope]);
     if (parent) facts.push([tr('Parent', '앞선 메시지'), parentName]);
     else if (item.parentId) facts.push([tr('Parent', '앞선 메시지'), tr('The source is not available in this saved conversation.', '저장된 대화에서 원문을 찾을 수 없습니다.')]);
     const automatic = ['review', 'mention', 'discussion'].includes(origin) || knownNumber(execution?.limit) > 0;
     const mode = automatic ? execution?.followupMode || (origin === 'review' ? 'review' : ['mention', 'discussion'].includes(origin) ? 'mention' : '') : '';
-    if (mode === 'review') facts.push([tr('Automatic mode', '자동 대화 방식'), tr('Cross-review; each round reviews the previous answers.', '교차 검토 · 각 회차에서 앞선 답변을 검토합니다.')]);
+    if (mode === 'review') facts.push([tr('Automatic mode', '자동 대화 방식'), execution?.taskAuthorized
+      ? tr('Cross-review; the assigned editor can revise before the read-only reviewer checks the latest result.', '교차 검토 · 수정 담당이 먼저 재수정하고 읽기 전용 검토 AI가 최신 결과를 확인할 수 있습니다.')
+      : tr('Cross-review; each round reviews the previous answers.', '교차 검토 · 각 회차에서 앞선 답변을 검토합니다.')]);
     if (mode === 'mention') facts.push([tr('Automatic mode', '자동 대화 방식'), origin === 'mention'
       ? tr('Legacy mention conversation; explicit peer mentions use the selected extra-call limit.', '이전 멘션 대화 · 명시적 상대 멘션을 선택한 추가 호출 한도 안에서 처리합니다.')
       : tr('Discussion; peer-answer checks, mentions, answer returns and [pass] share the extra-call limit.', '상호 논의 · 상대 답변 확인·멘션·답변 반환과 [pass]가 모두 추가 호출 한도를 사용합니다.')]);
@@ -627,7 +723,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }
     record.metrics.textContent = metrics.join(' · '); record.metrics.hidden = !metrics.length;
     const activities = mergeActivities([], item.activities); record.activities.hidden = !activities.length;
-    record.activitiesSummary.textContent = tr(`Activity · ${activities.length}`, `작업 내역 · ${activities.length}`);
+    const summaryCount = activities.filter(finalDenialSummary).length;
+    record.activitiesSummary.textContent = summaryCount
+      ? tr(`Activity · ${activities.length - summaryCount} · final summaries ${summaryCount}`, `작업 내역 · ${activities.length - summaryCount} · 최종 요약 ${summaryCount}`)
+      : tr(`Activity · ${activities.length}`, `작업 내역 · ${activities.length}`);
     const activeIds = new Set();
     for (const [index, event] of activities.entries()) {
       activeIds.add(event.id); let activityRecord = record.activityNodes.get(event.id);
@@ -638,7 +737,11 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         activityRecord = { entry, label, status, duration, pre, code }; record.activityNodes.set(event.id, activityRecord);
       }
       const labels = { pending: tr('Pending', '대기'), running: tr('Running', '진행 중'), complete: tr('Complete', '완료'), completed: tr('Complete', '완료'), error: tr('Failed', '실패'), failed: tr('Failed', '실패'), cancelled: tr('Stopped', '중지됨') };
-      activityRecord.label.textContent = string(event.label) || string(event.kind) || tr('CLI activity', 'CLI 작업');
+      const summary = finalDenialSummary(event);
+      activityRecord.entry.dataset.source = summary ? 'final-summary' : 'native-event';
+      activityRecord.label.textContent = /^claude:permission-denied-/.test(event.id)
+        ? tr('Final denial summary · correlation unknown', '최종 거부 요약 · 연결 정보 없음')
+        : string(event.label) || string(event.kind) || tr('CLI activity', 'CLI 작업');
       activityRecord.status.textContent = event.status === 'info' ? event.kind === 'status' ? tr('Info', '안내') : tr('End unconfirmed', '종료 미확인') : labels[event.status] || string(event.status); activityRecord.entry.dataset.status = string(event.status);
       const elapsed = knownNumber(event.durationMs); activityRecord.duration.textContent = elapsed === null ? '' : seconds(elapsed);
       if (activityRecord.code.textContent !== string(event.detail)) activityRecord.code.textContent = string(event.detail);
@@ -648,9 +751,83 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }
     for (const [id, event] of record.activityNodes) if (!activeIds.has(id)) { event.entry.remove(); record.activityNodes.delete(id); }
   }
+  function bodySelected(body) {
+    const selection = window.getSelection?.();
+    if (!selection || selection.isCollapsed || !selection.rangeCount) return false;
+    return body.contains(selection.anchorNode) || body.contains(selection.focusNode) || selection.containsNode?.(body, true);
+  }
+  function renderMessageBody(record, item, passed) {
+    const content = passed ? tr('No further comment.', '추가 의견 없음') : string(item.content);
+    const mode = item.role === 'assistant' && item.status !== 'streaming' && !passed ? 'markdown' : 'plain';
+    if (record.bodyContent === content && record.bodyMode === mode) { record.bodyDeferred = false; return; }
+    // A terminal snapshot may arrive during a drag selection. Keep the visible
+    // nodes until the user releases that selection, then render the latest data.
+    if (bodySelected(record.body)) { record.bodyDeferred = true; return; }
+    record.bodyDeferred = false;
+    record.body.classList.toggle('is-markdown', mode === 'markdown');
+    if (mode === 'markdown') {
+      const rendered = renderSynaviqueMarkdown(content, { copyLabel: tr('Copy code', '코드 복사'), codeLabel: tr('Code', '코드'), tableLabel: tr('Table', '표'), imageLabel: tr('Image', '이미지') });
+      record.body.innerHTML = rendered.html.trimEnd();
+      record.codeBlocks = rendered.codeBlocks;
+    } else {
+      // Token streams usually extend the same text. Keep its node instead of
+      // replacing and laying out the entire answer after every token.
+      if (record.bodyMode === 'plain' && record.body.firstChild?.nodeType === 3 && record.body.childNodes.length === 1 && content.startsWith(record.bodyContent || '')) record.body.firstChild.appendData(content.slice((record.bodyContent || '').length));
+      else record.body.textContent = content;
+      record.codeBlocks = [];
+    }
+    record.bodyContent = content; record.bodyMode = mode;
+  }
+  function renderAnswerDisclosure(record, item, passed) {
+    const content = string(item.content);
+    const foldable = item.role === 'assistant' && (item.status || 'complete') === 'complete' && !passed
+      && (content.length > 1800 || content.split('\n').length > 24) && !record.bodyDeferred;
+    // Do not hide a live selection when a streaming answer finishes.
+    if (foldable && bodySelected(record.body)) record.answerExpanded = true;
+    const expanded = !foldable || record.answerExpanded === true;
+    record.foldableAnswer = foldable;
+    record.answerToggle.hidden = !foldable;
+    record.answerPreview.hidden = expanded;
+    record.body.hidden = !expanded;
+    record.article.classList.toggle('is-answer-collapsed', foldable && !expanded);
+    if (foldable) {
+      const preview = `${content.slice(0, 650).trimEnd()}${content.length > 650 ? '…' : ''}`;
+      if (record.answerPreview.textContent !== preview) record.answerPreview.textContent = preview;
+      record.answerToggle.textContent = expanded ? tr('Collapse answer ▴', '답변 접기 ▴') : tr(`Expand answer · ${content.length.toLocaleString()} characters ▾`, `답변 펼치기 · ${content.length.toLocaleString()}자 ▾`);
+      record.answerToggle.setAttribute('aria-expanded', String(expanded));
+    }
+  }
+  function renderPassDisclosure(record, passed) {
+    const foldable = passed && !record.bodyDeferred;
+    if (foldable) {
+      if (record.author.parentNode !== record.passToggle) record.passToggle.prepend(record.author, record.pass);
+    } else if (record.author.parentNode === record.passToggle) {
+      record.heading.insertBefore(record.author, record.label);
+      record.heading.insertBefore(record.pass, record.time);
+    }
+    const expanded = !foldable || record.passExpanded === true;
+    record.foldablePass = foldable;
+    record.passToggle.hidden = !foldable;
+    record.panel.hidden = !expanded;
+    record.article.classList.toggle('is-pass', foldable);
+    record.article.classList.toggle('is-pass-collapsed', foldable && !expanded);
+    record.passToggle.setAttribute('aria-expanded', String(expanded));
+    record.passToggle.setAttribute('aria-label', `${record.author.textContent} · ${tr('No further comment', '추가 의견 없음')} · ${expanded ? tr('Collapse details', '상세 접기') : tr('Expand details', '상세 펼치기')}`);
+    record.passChevron.textContent = expanded ? '▾' : '▸';
+  }
   function renderMessages({ forceBottom = false } = {}) {
     if (!refs.log) return;
-    const scroll = refs.log.scrollTop, follow = forceBottom || nearBottom;
+    const scroll = refs.log.scrollTop, selectedBody = [...messageNodes.values()].some(record => bodySelected(record.body));
+    const selection = selectedBody ? window.getSelection?.() : null;
+    const selectedEndpoints = selection?.rangeCount ? { anchor: selection.anchorNode, anchorOffset: selection.anchorOffset, focus: selection.focusNode, focusOffset: selection.focusOffset,
+      ranges: Array.from({ length: selection.rangeCount }, (_, index) => { const range = selection.getRangeAt(index); return { start: range.startContainer, startOffset: range.startOffset, end: range.endContainer, endOffset: range.endOffset }; }) } : null;
+    const follow = (forceBottom || autoScroll && nearBottom) && !selectedBody;
+    const logTop = refs.log.getBoundingClientRect().top;
+    let anchor = null;
+    if (!follow) for (const record of messageNodes.values()) {
+      const bounds = record.article.getBoundingClientRect();
+      if (bounds.bottom > logTop) { anchor = { article: record.article, top: bounds.top }; break; }
+    }
     const focused = document.activeElement, preserveFocus = refs.messageList.contains(focused);
     let position = 0;
     refs.empty.hidden = messages.length > 0 || loadingRoom;
@@ -664,21 +841,39 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         const article = node('article', 'synavique-message'); article.tabIndex = -1;
         const heading = node('header', 'synavique-message-heading');
         const author = node('strong', 'synavique-message-author'), label = node('span', 'synavique-message-kind'), pass = node('span', 'synavique-message-pass'); pass.hidden = true;
-        const time = node('time', 'synavique-message-time'), copy = actionButton('copy-message', tr('Copy', '복사'), 'synavique-copy');
+        const time = node('time', 'synavique-message-time'), copy = actionButton('copy-message', tr('Copy raw', '원문 복사'), 'synavique-copy');
         copy.dataset.messageId = item.id;
-        heading.append(author, label, pass, time, copy);
+        const passToggle = actionButton('toggle-pass', '', 'synavique-pass-toggle'); passToggle.hidden = true; passToggle.dataset.messageId = item.id;
+        const passChevron = node('span', 'synavique-pass-chevron'); passChevron.setAttribute('aria-hidden', 'true'); passToggle.append(passChevron);
+        const panel = node('div', 'synavique-message-panel'); panel.id = `synavique-pass-${item.id}`; passToggle.setAttribute('aria-controls', panel.id);
+        heading.append(passToggle, author, label, pass, time, copy);
         const body = node('div', 'synavique-message-content'), status = node('span', 'synavique-message-status');
+        body.id = `synavique-answer-${item.id}`;
+        const answerPreview = node('div', 'synavique-answer-preview'); answerPreview.hidden = true;
+        const answerToggle = actionButton('toggle-answer', '', 'synavique-answer-toggle'); answerToggle.hidden = true; answerToggle.dataset.messageId = item.id; answerToggle.setAttribute('aria-controls', body.id);
+        const attachments = node('ul', 'synavique-message-attachments'); attachments.hidden = true;
+        const failure = node('div', 'synavique-message-failure'), failureCode = node('strong'), failureReason = node('span');
+        failure.hidden = true; failure.setAttribute('role', 'status'); failure.append(failureCode, failureReason);
         const source = node('div', 'synavique-message-source'), sourceLink = actionButton('jump-message', '', 'synavique-source-link');
         const sourceLabel = node('span'), sourceQuote = node('q'); sourceLink.append(sourceLabel, sourceQuote); source.append(sourceLink);
         const metrics = node('p', 'synavique-message-metrics'); metrics.hidden = true;
+        const contextSummary = node('p', 'synavique-context-summary'); contextSummary.hidden = true;
         const extras = node('div', 'synavique-message-extras'), why = node('details', 'synavique-message-why'), whyBody = node('dl', 'synavique-execution-facts');
         why.append(node('summary', '', tr('Why this ran', '실행 이유')), whyBody);
         const activities = node('details', 'synavique-message-activities'), activitiesSummary = node('summary'), activitiesList = node('ul', 'synavique-work-list'); activities.hidden = true;
         const copyActivities = actionButton('copy-activities', tr('Copy activity log', '작업 내역 복사'), 'synavique-work-copy'); copyActivities.dataset.messageId = item.id;
         activities.append(activitiesSummary, copyActivities, activitiesList); extras.append(why, activities);
-        article.append(heading, source, body, status, metrics, extras); refs.messageList.append(article);
-        record = { article, author, label, pass, time, body, status, copy, source, sourceLink, sourceLabel, sourceQuote, metrics, extras, why, whyBody, activities, activitiesSummary, activitiesList, activityNodes: new Map() }; messageNodes.set(item.id, record);
+        panel.append(source, body, answerPreview, answerToggle, attachments, failure, status, metrics, contextSummary, extras); article.append(heading, panel); refs.messageList.append(article);
+        record = { article, heading, panel, passToggle, passChevron, passExpanded: false, answerExpanded: false, answerToggle, answerPreview, author, label, pass, time, body, attachments, contextSummary, failure, failureCode, failureReason, status, copy, source, sourceLink, sourceLabel, sourceQuote, metrics, extras, why, whyBody, activities, activitiesSummary, activitiesList, activityNodes: new Map() }; messageNodes.set(item.id, record);
       }
+      const parent = byId.get(item.parentId);
+      const signature = [getLocale(), item.role, item.provider, item.status, item.content, item.kind, item.parentId, item.createdAt, item.attachments, item.activities, item.execution, item.usage, parent?.content, parent?.role, parent?.provider, highlightId === item.id];
+      if (!record.bodyDeferred && record.signature?.every((value, index) => value === signature[index])) {
+        const expected = refs.messageList.children[position++];
+        if (expected !== record.article) refs.messageList.insertBefore(record.article, expected || null);
+        continue;
+      }
+      record.signature = signature;
       record.article.dataset.messageId = item.id;
       record.article.dataset.role = item.role;
       record.article.dataset.provider = item.provider || '';
@@ -690,13 +885,26 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       record.label.textContent = item.execution?.origin === 'discussion' || item.kind === 'discussion' ? tr('Discussion', '상호 논의') : item.execution?.origin === 'mention' || item.kind === 'mention' ? tr('Automatic mention', '자동 멘션') : reviewing
         ? tr(`Cross-review · round ${round}`, `교차 검토 ${round}회차`) : item.kind === 'notice' ? tr('Notice', '안내') : '';
       record.time.textContent = formatDate(item.createdAt, true); record.time.dateTime = string(item.createdAt);
-      const passed = item.role === 'assistant' && item.execution?.outcome === 'pass';
-      const displayedContent = passed ? tr('No further comment.', '추가 의견 없음') : string(item.content);
-      if (record.body.textContent !== displayedContent) record.body.textContent = displayedContent;
-      record.pass.hidden = !passed; record.pass.textContent = passed ? tr('Passed', '추가 의견 없음') : '';
-      record.status.textContent = messageStatus(item);
+      const passed = item.role === 'assistant' && (item.status || 'complete') === 'complete' && item.execution?.outcome === 'pass' && !item.execution?.failure;
+      renderMessageBody(record, item, passed);
+      const attached = Array.isArray(item.attachments) ? item.attachments : [];
+      const attachmentKey = JSON.stringify(attached.map(value => [value.id, value.name, value.kind, value.size]));
+      if (record.attachmentKey !== attachmentKey) {
+        record.attachments.replaceChildren(...attached.map(value => node('li', 'synavique-attachment', `${string(value.name)} · ${value.kind === 'image' ? tr('Image', '이미지') : tr('Text file', '텍스트 파일')} · ${attachmentSize(Number(value.size) || 0)}`)));
+        record.attachmentKey = attachmentKey;
+      }
+      record.attachments.hidden = !attached.length;
+      record.pass.hidden = !passed; record.pass.textContent = passed ? tr('No further comment', '추가 의견 없음') : '';
+      const failure = item.execution?.failure, failureCode = string(failure?.code).slice(0, 120), failureReason = string(failure?.message).slice(0, 1600);
+      record.failure.hidden = item.role !== 'assistant' || !failureCode && !failureReason;
+      record.failure.dataset.cancelled = String(failure?.cancelled === true);
+      record.failureCode.textContent = [failure?.cancelled === true ? tr('Stopped', '중지됨') : tr('Failed', '오류'), failureCode].filter(Boolean).join(' · ');
+      record.failureReason.textContent = failureReason;
+      record.status.textContent = record.failure.hidden ? messageStatus(item) : '';
       record.copy.disabled = !item.content;
       renderMessageContext(item, record, byId);
+      renderPassDisclosure(record, passed);
+      renderAnswerDisclosure(record, item, passed);
       // A live placeholder can arrive before its earlier saved user message.
       // Reuse the article so open details survive, but follow snapshot order.
       const expected = refs.messageList.children[position++];
@@ -704,7 +912,21 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }
     for (const [id, record] of messageNodes) if (!seen.has(id)) { record.article.remove(); messageNodes.delete(id); }
     if (preserveFocus && focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
-    if (follow) { refs.log.scrollTop = refs.log.scrollHeight; nearBottom = true; } else refs.log.scrollTop = scroll;
+    // Moving an existing article can collapse a live Range even though its
+    // text nodes survive. Restore immutable endpoints after reconciliation.
+    if (selectedEndpoints?.anchor?.isConnected && selectedEndpoints.focus?.isConnected
+      && (selection.anchorNode !== selectedEndpoints.anchor || selection.anchorOffset !== selectedEndpoints.anchorOffset || selection.focusNode !== selectedEndpoints.focus || selection.focusOffset !== selectedEndpoints.focusOffset)) {
+      if (selectedEndpoints.ranges.length === 1 && typeof selection.setBaseAndExtent === 'function') {
+        selection.setBaseAndExtent(selectedEndpoints.anchor, selectedEndpoints.anchorOffset, selectedEndpoints.focus, selectedEndpoints.focusOffset);
+      } else {
+        selection.removeAllRanges();
+        for (const saved of selectedEndpoints.ranges) if (saved.start.isConnected && saved.end.isConnected) {
+          const range = document.createRange(); range.setStart(saved.start, saved.startOffset); range.setEnd(saved.end, saved.endOffset); selection.addRange(range);
+        }
+      }
+    }
+    if (follow) { refs.log.scrollTop = refs.log.scrollHeight; nearBottom = true; }
+    else refs.log.scrollTop = scroll + (anchor?.article.isConnected ? anchor.article.getBoundingClientRect().top - anchor.top : 0);
     refs.latest.hidden = nearBottom || !messages.length;
     renderHeading();
   }
@@ -715,51 +937,139 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.roomSubtitle.textContent = room ? (settings.projectPath || tr('No project folder selected', '프로젝트 폴더 미지정')) : tr('Choose an AI, or invite both to work through an idea.', '한 AI에게 묻거나, 둘을 불러 함께 아이디어를 발전시켜 보세요.');
     refs.roomSubtitle.title = settings.projectPath;
     refs.modeBadge.hidden = !room;
+    refs.exportRoom.disabled = !room || loadingRoom || exporting;
+    refs.exportRoom.textContent = exporting ? tr('Exporting…', '내보내는 중…') : tr('Export .md', '.md 내보내기');
+    refs.autoScroll.setAttribute('aria-pressed', String(autoScroll));
+    refs.autoScroll.classList.toggle('is-active', autoScroll);
+    refs.autoScroll.textContent = tr('Auto-scroll', '자동 스크롤');
+    refs.autoScroll.title = autoScroll ? tr('Follow new replies while you are at the bottom. Scrolling up pauses following.', '맨 아래에서 새 답변을 따라갑니다. 위로 스크롤하면 따라가기를 잠시 멈춥니다.') : tr('Keep the current reading position as replies arrive.', '답변이 와도 현재 읽는 위치를 유지합니다.');
     refs.modeBadge.textContent = settings.permissions.mode === 'work' ? tr('Project edits allowed', '프로젝트 수정 허용') : tr('Read files & discuss', '파일 읽기·논의');
     refs.modeBadge.classList.toggle('is-work', settings.permissions.mode === 'work');
     const round = Number.isInteger(running?.currentRound) && running.currentRound > 0 && running.currentRound <= 5 ? running.currentRound : 0;
     const rounds = Number.isInteger(running?.reviewRounds) && running.reviewRounds >= round && running.reviewRounds <= 5 ? running.reviewRounds : 0;
     const limit = Number.isInteger(running?.automaticLimit) && running.automaticLimit > 0 && running.automaticLimit <= 5 ? running.automaticLimit : 0;
     const used = Number.isInteger(running?.automaticUsed) && running.automaticUsed >= 0 ? running.automaticUsed : null;
-    const progress = running?.followupMode === 'mention' && limit && used !== null ? tr(`Discussion · ${used}/${limit} extra AI calls`, `상호 논의 · 추가 AI 호출 ${used}/${limit}회`)
+    const progress = running?.followupMode !== 'review' && limit && used !== null ? tr(`Automatic replies · ${used}/${limit} extra AI calls`, `자동 대화 · 추가 AI 호출 ${used}/${limit}회`)
       : round && rounds ? tr(`Cross-review · round ${round}/${rounds}`, `교차 검토 ${round}/${rounds}회차`) : '';
-    refs.activity.textContent = [progress, activity || (!progress && running ? tr('The CLI is working…', 'CLI가 작업하고 있습니다…') : !running ? streamState : '')].filter(Boolean).join(' · ');
+    const writer = PROVIDERS.includes(running?.editAgent) ? tr(`Edits: ${providerName(running.editAgent)}`, `수정 담당: ${providerName(running.editAgent)}`) : '';
+    refs.activity.textContent = [writer, progress, activity || (!progress && running ? tr('The CLI is working…', 'CLI가 작업하고 있습니다…') : !running ? streamState : '')].filter(Boolean).join(' · ');
     refs.activity.hidden = !refs.activity.textContent;
+  }
+  function taskPermissionHint(task, active = false) {
+    if (task?.authorized && PROVIDERS.includes(task.editAgent)) return tr(`Edits: ${providerName(task.editAgent)} · limited to this request`, `수정 담당: ${providerName(task.editAgent)} · 이번 요청 범위`);
+    if (task?.requested) return active
+      ? tr('Read-only discussion · this edit request has no edit permission', '읽기 전용 논의 · 이번 수정 요청에는 수정 권한 없음')
+      : tr('Edits requested · enable project edits in conversation settings.', '수정 요청 · 대화 설정에서 프로젝트 수정 허용을 켜세요.');
+    if (!active && currentDraft().trim() && currentTaskIntent() === 'auto' && normalizeSettings(room?.settings || defaultConfig?.defaults).permissions.mode === 'work') return tr('Discussion · no file edits · Auto detected discussion; choose Edit request to request edits for this message', '논의 · 파일 수정 없음 · 자동 판단 결과입니다. 이번 메시지의 수정을 원하면 수정 요청을 선택하세요');
+    return tr('Discussion · no file edits', '논의 · 파일 수정 없음');
+  }
+  const attachmentSize = bytes => `${new Intl.NumberFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { maximumFractionDigits: 1 }).format(bytes / 1024)} KB`;
+  function renderDraftAttachments() {
+    if (!refs.attachments) return;
+    const selected = currentAttachments();
+    refs.attachments.hidden = !selected.length;
+    refs.attachments.replaceChildren(...selected.map(item => {
+      const row = node('li', 'synavique-attachment'), label = node('span', '', `${item.file.name} · ${attachmentSize(item.file.size)}`);
+      const remove = actionButton('remove-attachment', '×', 'synavique-attachment-remove', tr('Remove attachment', '첨부 제거'));
+      remove.dataset.attachmentId = item.localId; remove.disabled = busy(); remove.setAttribute('aria-label', tr(`Remove ${item.file.name}`, `${item.file.name} 첨부 제거`));
+      row.append(label, remove); return row;
+    }));
+    refs.attach.disabled = busy(); refs.fileInput.disabled = busy();
+    refs.attachmentHint.hidden = !selected.length;
+  }
+  function stageAttachments(files) {
+    if (busy()) return;
+    const key = selectedId || '__new__', selected = [...currentAttachments()];
+    for (const file of Array.from(files || [])) {
+      const result = inspectAttachmentFile(file);
+      const issue = result.error === 'name' ? tr('This filename is not supported.', '이 파일 이름은 지원하지 않습니다.')
+        : result.error === 'type' ? tr('Only PNG/JPEG images and supported UTF-8 text/source files can be attached. PDF, Office files and archives are not supported.', 'PNG/JPEG 이미지와 지원되는 UTF-8 텍스트·소스 파일만 첨부할 수 있습니다. PDF·Office·압축 파일은 지원하지 않습니다.')
+          : result.error ? tr('Images must be 4 MiB or smaller; text files must be 1 MiB or smaller and cannot be empty.', '이미지는 4 MiB 이하, 텍스트는 1 MiB 이하이며 빈 파일은 첨부할 수 없습니다.')
+            : selected.length >= attachmentLimits.count ? tr('Attach up to 6 files per message.', '메시지마다 최대 6개까지 첨부할 수 있습니다.')
+              : selected.reduce((total, item) => total + item.file.size, 0) + file.size > attachmentLimits.totalBytes ? tr('The combined attachment limit is 12 MiB per message.', '한 메시지의 첨부 파일 합계는 최대 12 MiB입니다.') : '';
+      if (issue) { notify(`${file.name}: ${issue}`, 'error'); continue; }
+      selected.push({ localId: String(++nextAttachmentId), file, uploadId: '', nextIndex: 0, attachmentId: '', roomId: '' });
+    }
+    attachmentDrafts.set(key, selected); renderComposer();
+  }
+  async function uploadAttachments(id, items) {
+    const completed = [];
+    for (const item of items) {
+      if (item.roomId !== id) { item.roomId = id; item.uploadId = ''; item.nextIndex = 0; item.attachmentId = ''; }
+      if (item.attachmentId) { completed.push(item.attachmentId); continue; }
+      if (!item.uploadId) {
+        const data = await request(`/rooms/${encodeURIComponent(id)}/attachments`, { method: 'POST', body: { name: item.file.name, mime: item.file.type, size: item.file.size } });
+        item.uploadId = data.upload.id;
+      }
+      const bytes = await readAttachmentBytes(item.file, window.FileReader), count = Math.ceil(bytes.length / attachmentLimits.chunkBytes);
+      while (item.nextIndex < count) {
+        await request(`/rooms/${encodeURIComponent(id)}/attachments/${encodeURIComponent(item.uploadId)}/chunks`, { method: 'POST', body: { index: item.nextIndex, dataBase64: attachmentChunkBase64(bytes, item.nextIndex) } });
+        item.nextIndex++;
+      }
+      const data = await request(`/rooms/${encodeURIComponent(id)}/attachments/${encodeURIComponent(item.uploadId)}/complete`, { method: 'POST', body: {} });
+      item.attachmentId = data.attachment.id; completed.push(item.attachmentId);
+    }
+    return completed;
+  }
+  async function exportRoom() {
+    if (!selectedId || exporting || loadingRoom) return;
+    const epoch = lifecycle, id = selectedId; exporting = true; renderHeading();
+    let objectUrl;
+    try {
+      const data = await request(`/rooms/${encodeURIComponent(id)}/export`); if (!mounted(epoch)) return;
+      if (typeof data.markdown !== 'string') throw new Error(tr('The export did not contain Markdown.', '내보낼 Markdown을 받지 못했습니다.'));
+      objectUrl = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
+      const link = node('a'); link.href = objectUrl; link.download = string(data.filename).replace(/[\\/\x00-\x1f]/g, '_') || 'synavique-conversation.md'; link.hidden = true;
+      root.append(link); link.click(); link.remove();
+      notify(tr('Markdown export downloaded. This is the room record, not a native CLI session restore.', 'Markdown 기록을 내보냈습니다. 원문 기록이며 CLI 세션 복원은 아닙니다.'));
+    } catch (error) { if (mounted(epoch) && error.name !== 'AbortError') setError(error.message); }
+    finally { if (objectUrl) setTimeout(() => URL.revokeObjectURL(objectUrl), 1000); if (mounted(epoch)) { exporting = false; renderHeading(); } }
   }
   function renderComposer() {
     if (!refs.send) return;
     for (const button of refs.targets.querySelectorAll('[data-target]')) button.setAttribute('aria-pressed', String(button.dataset.target === target));
     refs.review.checked = review;
     refs.review.disabled = busy();
-    refs.reviewRounds.value = String(reviewRounds); refs.reviewRounds.disabled = !review || busy();
-    refs.followupMode.value = followupMode; refs.followupMode.disabled = !review || busy();
-    refs.followupMode.title = followupMode === 'mention' ? discussionDescription() : tr('Cross-review runs the selected number of rounds after the initial answers. Each round reviews the previous peer answer.', '교차 검토는 첫 답변 뒤 선택한 회차만큼 진행하며 각 회차에서 직전 상대 답변을 검토합니다.');
-    refs.reviewRounds.setAttribute('aria-label', followupMode === 'mention' ? tr('Maximum extra AI calls', '추가 AI 호출 한도') : tr('Cross-review rounds', '교차 검토 횟수'));
-    for (const option of refs.reviewRounds.options) option.textContent = tr(`${option.value}`, `${option.value}회`);
+    refs.automaticLimit.value = String(automaticLimit); refs.automaticLimit.disabled = !review || busy();
+    refs.taskIntent.value = currentTaskIntent(); refs.taskIntent.disabled = busy();
+    refs.automaticLimit.title = discussionDescription();
+    for (const option of refs.automaticLimit.options) option.textContent = tr(`Max ${option.value}`, `최대 ${option.value}개`);
     for (const button of refs.targets.querySelectorAll('[data-target]')) button.disabled = busy();
-    refs.send.disabled = busy() || quickDirty || loadingRoom || Boolean(selectedId && !room) || !currentDraft().trim() || !isReady();
+    refs.send.disabled = busy() || quickDirty || loadingRoom || Boolean(selectedId && !room) || (!currentDraft().trim() && !currentAttachments().length) || !isReady();
     refs.send.textContent = sending ? tr('Sending…', '보내는 중…') : tr('Send', '보내기');
     refs.stop.hidden = !running; refs.stop.disabled = stopping;
     refs.stop.textContent = stopping ? tr('Stopping…', '중지 중…') : tr('Stop', '중지');
     refs.composer.setAttribute('aria-busy', String(busy()));
+    renderDraftAttachments();
     let help = tr('Enter to send · Shift+Enter for a new line', 'Enter로 보내기 · Shift+Enter로 줄바꿈');
     if (quickDirty) help = tr('Apply or cancel the pending model change before sending.', '모델 변경을 적용하거나 취소한 뒤 메시지를 보내세요.');
     else if (saving) help = tr('Saving conversation settings…', '대화 설정을 저장하고 있습니다…');
     else if (!health && !healthError) help = tr('Checking CLI readiness…', 'CLI 준비 상태를 확인하고 있습니다…');
     else if (!isReady()) help = `${requiredProviders().filter(id => !providerReady(id)).map(providerName).join(', ')} · ${tr('Check installation and sign-in in the CLI, then refresh status.', 'CLI 설치·로그인 상태를 확인한 뒤 상태를 새로고침하세요.')}`;
     else if (review) {
-      const both = effectiveTarget() === 'both', initial = both ? 2 : 1, total = followupMode === 'mention' ? initial + reviewRounds : both ? 2 + 2 * reviewRounds : 1 + reviewRounds;
+      const both = effectiveTarget() === 'both', initial = both ? 2 : 1, total = initial + automaticLimit;
       const who = both ? tr('Both AIs', '두 AI') : `@${providerName(effectiveTarget())}`;
-      help = followupMode === 'mention'
-        ? tr(`${who} · up to ${total} AI calls (${reviewRounds} extra). ${both ? 'After both initial answers, peer replies can be checked' : 'Follow-up discussion runs'} as needed within this limit; both plan limits apply.`,
-          `${who} · 최대 ${total}회 AI 호출(추가 ${reviewRounds}회). ${both ? '두 첫 답변 완료 뒤 상대 답변을 확인하며' : '상호 논의를 이어가며'} 필요한 추가 호출만 한도 안에서 진행하고 두 CLI 구독 한도를 사용합니다.`)
-        : tr(`${who} · ${reviewRounds} review ${reviewRounds === 1 ? 'round' : 'rounds'} · up to ${total} responses. Follow-ups read files and discuss; both plan limits apply.`,
-          `${who} · 교차 검토 ${reviewRounds}회 · 최대 ${total}개 응답. 자동 답변은 파일 읽기·논의로 진행하며 두 CLI 구독 한도를 사용합니다.`);
+      help = tr(`${who} · up to ${total} replies (${automaticLimit} automatic extra). The AIs can ask each other to check concrete points and finish early when nothing needs a reply. Edits stay with the assigned AI; both plan limits apply.`,
+        `${who} · 답변 최대 ${total}개(자동 추가 ${automaticLimit}개). 서로 구체적인 확인을 요청하며 더할 내용이 없으면 한도 전에 끝납니다. 수정은 담당 AI만 수행하며 두 CLI 구독 한도를 사용합니다.`);
     }
-    refs.composerHelp.textContent = help;
-    refs.composerHelp.title = review && followupMode === 'mention' ? discussionDescription() : '';
+    let taskHelp;
+    try {
+      const task = resolveTaskPolicy({ content: currentDraft(), target: effectiveTarget(), settings: normalizeSettings(room?.settings || defaultConfig?.defaults), taskIntent: currentTaskIntent() });
+      taskHelp = taskPermissionHint(task);
+    } catch (error) {
+      taskHelp = error?.code === 'EDIT_AGENT_NOT_TARGETED'
+        ? tr('Include the selected editing AI in the target, or change it in settings.', '지정한 수정 담당 AI를 대화 대상으로 포함하거나 설정에서 변경하세요.')
+        : tr('Check the task mode and editing AI settings.', '요청 방식과 수정 담당 AI 설정을 확인하세요.');
+    }
+    if (running) {
+      const activeHint = running.task ? taskPermissionHint(running.task, true) : tr('Task permissions unavailable', '작업 권한 정보 없음');
+      refs.composerHelp.textContent = [tr(`Current run: ${activeHint}`, `진행 중: ${activeHint}`),
+        currentDraft().trim() ? tr(`Next message: ${taskHelp}`, `다음 메시지: ${taskHelp}`) : '',
+        tr('Stop this run before sending new instructions.', '새 지시를 보내려면 현재 작업을 중지하세요.')].filter(Boolean).join(' · ');
+    } else refs.composerHelp.textContent = [taskHelp, help].filter(Boolean).join(' · ');
+    refs.composerHelp.title = review ? discussionDescription() : '';
     refs.send.title = !isReady() ? help : '';
-    refs.settingsSave.disabled = saving || quickSaving || quickDirty || Boolean(roomMutation) || Boolean(running) || !selectedId || !formDraft()?.dirty || invalidSelection('room');
+    refs.settingsSave.disabled = saving || quickSaving || quickDirty || Boolean(roomMutation) || Boolean(running) || !selectedId || !formDraft()?.dirty || invalidSelection('room') || commandRuleIssues().invalid.length > 0;
     refs.settingsSave.textContent = saving ? tr('Saving…', '저장 중…') : tr('Save settings', '설정 저장');
     refs.settingsBusy.hidden = !running;
     refs.settingsFields.disabled = !room || saving || quickSaving || quickDirty || Boolean(roomMutation);
@@ -767,7 +1077,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const active = button.dataset.synAction === 'delete-room' && (rooms.find(item => item.id === button.dataset.roomId)?.running || selectedId === button.dataset.roomId && running);
       button.disabled = Boolean(roomMutation) || sending || saving || quickSaving || Boolean(active);
     }
-    renderHeading(); renderQuick();
+    renderHeading(); renderQuick(); renderCommandCandidates();
   }
   function loadSettingsForm() {
     if (!refs.settingsForm) return;
@@ -776,7 +1086,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const form = refs.settingsForm;
     const set = (name, value) => { form.elements.namedItem(name).value = value; };
     set('title', draft?.title ?? string(room?.title)); set('note', draft?.note ?? string(room?.note));
-    set('projectPath', settings.projectPath); set('mode', settings.permissions.mode);
+    set('projectPath', settings.projectPath); set('mode', settings.permissions.mode); set('editAgent', settings.editAgent);
     form.elements.namedItem('web').checked = settings.permissions.web;
     set('allowedDirectories', settings.permissions.allowedDirectories.join('\n'));
     set('allowedCommands', settings.permissions.commands.join('\n')); set('mcpTools', settings.permissions.mcpTools.join('\n'));
@@ -787,12 +1097,14 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.settingsStatus.textContent = draft?.dirty ? tr('Unsaved changes', '저장하지 않은 변경 사항') : '';
     renderComposer();
   }
-  function captureSettings() {
+  function captureSettings(event) {
+    if (event?.target?.matches?.('[data-command-candidate]')) return;
     if (!room) return;
     const form = refs.settingsForm;
     const value = name => string(form.elements.namedItem(name)?.value);
     settingDrafts.set(selectedId, { dirty: true, title: value('title'), note: value('note'), settings: {
       ...normalizeSettings(room.settings), projectPath: value('projectPath').trim(),
+      editAgent: value('editAgent'),
       models: { codex: value('model-codex').trim(), claude: value('model-claude').trim() },
       reasoning: { codex: value('reasoning-codex'), claude: value('reasoning-claude') },
       permissions: { mode: value('mode') === 'work' ? 'work' : 'read', web: form.elements.namedItem('web').checked,
@@ -800,6 +1112,88 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       commands: { codex: value('command-codex').trim(), claude: value('command-claude').trim() },
     } });
     refs.settingsStatus.textContent = tr('Unsaved changes', '저장하지 않은 변경 사항'); renderAiControls('room'); renderComposer();
+  }
+  function commandProjectChanged() {
+    return Boolean(room && folderKey(formDraft()?.settings?.projectPath ?? room.settings.projectPath) !== folderKey(room.settings.projectPath));
+  }
+  function commandRuleIssues() {
+    const rules = lines(refs.settingsForm?.elements.namedItem('allowedCommands')?.value).map((command, index) => ({ ...inspectCommandRule(command), index }));
+    return { invalid: rules.filter(rule => !rule.valid), legacy: rules.filter(rule => rule.kind === 'legacy-pattern') };
+  }
+  function renderCommandCandidates() {
+    if (!refs.commandCandidatesList) return;
+    const state = commandCandidateDrafts.get(selectedId), projectChanged = commandProjectChanged();
+    const applicable = Boolean(state?.result && state.projectKey === folderKey(room?.settings?.projectPath));
+    const locked = !room || busy() || quickDirty || projectChanged || state?.loading;
+    const existing = new Set(lines(refs.settingsForm.elements.namedItem('allowedCommands')?.value));
+    const issues = commandRuleIssues();
+    refs.commandRulesStatus.textContent = issues.invalid.length ? issues.invalid.map(issue => `${tr('Entry', '항목')} ${issue.index + 1}: ${issue.message}`).join('\n')
+      : issues.legacy.length ? tr(`${issues.legacy.length} command pattern(s) kept as entered. Patterns may allow additional arguments or a wider command scope; project candidates add individual commands.`, `명령 패턴 ${issues.legacy.length}개를 입력한 그대로 유지합니다. 패턴은 추가 인자나 더 넓은 명령 범위를 허용할 수 있으며 프로젝트 후보는 개별 명령만 추가합니다.`) : '';
+    refs.commandRulesStatus.classList.toggle('is-error', issues.invalid.length > 0);
+    refs.commandRulesStatus.hidden = !refs.commandRulesStatus.textContent;
+    refs.commandCandidatesLoad.disabled = Boolean(locked);
+    refs.commandCandidatesLoad.textContent = state?.loading ? tr('Reading project…', '프로젝트 확인 중…') : tr('Read project command candidates', '프로젝트 명령 후보 불러오기');
+    refs.commandCandidatesStatus.textContent = projectChanged ? tr('Save the project folder change before reading or adding candidates.', '프로젝트 폴더 변경을 먼저 저장한 뒤 후보를 불러오거나 추가하세요.')
+      : state?.error || (state?.loading ? tr('Reading saved project configuration. No commands are executed.', '저장된 프로젝트 설정을 읽습니다. 명령은 실행하지 않습니다.')
+        : state?.result && !applicable ? tr('The saved project changed. Read its command candidates again.', '저장된 프로젝트가 바뀌었습니다. 명령 후보를 다시 불러오세요.') : state?.notice || '');
+    refs.commandCandidatesStatus.classList.toggle('is-error', Boolean(state?.error && !projectChanged));
+    const focused = refs.commandCandidatesList.contains(document.activeElement) ? document.activeElement.dataset.commandCandidate : null;
+    refs.commandCandidatesList.replaceChildren(); refs.commandCandidatesWarnings.replaceChildren();
+    refs.commandCandidatesProject.textContent = applicable ? state.result.projectPath : '';
+    refs.commandCandidatesProject.hidden = !refs.commandCandidatesProject.textContent;
+    refs.commandCandidatesNote.textContent = applicable ? state.result.providerNote : '';
+    refs.commandCandidatesNote.hidden = !refs.commandCandidatesNote.textContent;
+    let selectedCount = 0;
+    if (applicable) {
+      for (const candidate of state.result.candidates) {
+        const added = existing.has(candidate.command), choice = node('label', 'synavique-command-candidate'), checkbox = input('checkbox', 'candidate-command');
+        checkbox.dataset.commandCandidate = candidate.id; checkbox.checked = state.selected.has(candidate.id); checkbox.disabled = Boolean(locked || added);
+        if (checkbox.checked && !added) selectedCount++;
+        const copy = node('span'), command = node('code', '', candidate.command), purpose = node('span', '', candidate.purpose), source = node('small', '', `${tr('Source', '출처')}: ${candidate.source}${candidate.script ? ` · scripts.${candidate.script}` : ''}`);
+        copy.append(command, purpose, source);
+        if (candidate.description) copy.append(node('small', '', candidate.description));
+        if (added) copy.append(node('small', 'synavique-command-added', tr('Already in the command draft', '기존 명령 초안에 포함됨')));
+        choice.append(checkbox, copy); refs.commandCandidatesList.append(choice);
+      }
+      if (!state.result.candidates.length) refs.commandCandidatesList.append(node('p', 'synavique-field-help', tr('No supported local command candidates were found.', '지원하는 로컬 명령 후보가 없습니다.')));
+      for (const warning of state.result.warnings) refs.commandCandidatesWarnings.append(node('li', '', warning));
+    }
+    refs.commandCandidatesWarnings.hidden = !refs.commandCandidatesWarnings.children.length;
+    refs.commandCandidatesAdd.hidden = !applicable || !state.result.candidates.length;
+    refs.commandCandidatesAdd.disabled = Boolean(locked || !selectedCount);
+    refs.commandCandidatesAdd.textContent = selectedCount ? tr(`Add ${selectedCount} selected to draft`, `선택한 ${selectedCount}개를 초안에 추가`) : tr('Add selected to draft', '선택한 명령을 초안에 추가');
+    if (focused !== null) [...refs.commandCandidatesList.querySelectorAll('[data-command-candidate]')].find(control => control.dataset.commandCandidate === focused)?.focus();
+  }
+  async function loadCommandCandidates() {
+    if (!room || busy() || quickDirty || commandProjectChanged()) return;
+    commandCandidatesController?.abort(); const controller = commandCandidatesController = new AbortController();
+    const epoch = lifecycle, id = selectedId, revision = ++commandCandidatesRevision, projectKey = folderKey(room.settings.projectPath);
+    const saved = commandCandidateDrafts.get(id), previous = saved?.projectKey === projectKey ? saved : null;
+    const state = { ...previous, projectKey, selected: new Set(previous?.selected || []), loading: true, error: '', notice: '' };
+    commandCandidateDrafts.set(id, state); renderCommandCandidates();
+    const current = () => mounted(epoch) && selectedId === id && revision === commandCandidatesRevision && projectKey === folderKey(room?.settings?.projectPath);
+    try {
+      const result = await request(`/rooms/${encodeURIComponent(id)}/command-candidates`, { signal: controller.signal });
+      if (!current()) return;
+      const seen = new Set(), candidates = (Array.isArray(result?.candidates) ? result.candidates : []).filter(candidate => {
+        if (!string(candidate?.id) || !string(candidate?.command).trim() || !inspectCommandRule(candidate.command, { exact: true }).valid || seen.has(candidate.id)) return false;
+        seen.add(candidate.id); return true;
+      }).slice(0, 100).map(candidate => ({ id: candidate.id, command: candidate.command.trim(), purpose: string(candidate.purpose), source: string(candidate.source), script: string(candidate.script), description: string(candidate.description) }));
+      state.selected = new Set(candidates.filter(candidate => previous?.selected?.has(candidate.id) && previous?.result?.candidates.some(old => old.id === candidate.id && old.command === candidate.command)).map(candidate => candidate.id));
+      state.result = { projectPath: string(result?.projectPath), candidates, warnings: Array.isArray(result?.warnings) ? result.warnings.filter(value => typeof value === 'string') : [], providerNote: string(result?.providerNotes?.claude) };
+    } catch (error) { if (current() && error.name !== 'AbortError') state.error = error.message; }
+    finally { state.loading = false; if (current()) renderCommandCandidates(); }
+  }
+  function addCommandCandidates() {
+    const state = commandCandidateDrafts.get(selectedId);
+    if (!room || busy() || quickDirty || state?.loading || !state?.result || commandProjectChanged() || state.projectKey !== folderKey(room.settings.projectPath)) return;
+    const control = refs.settingsForm.elements.namedItem('allowedCommands'), existing = new Set(lines(control.value));
+    const chosen = [...new Set(state.result.candidates.filter(candidate => state.selected.has(candidate.id) && !existing.has(candidate.command)).map(candidate => candidate.command))];
+    if (!chosen.length) return;
+    if (existing.size + chosen.length > 40) { state.error = tr('Keep the command list to 40 entries. Remove an entry before adding more.', '명령 목록은 40개까지 추가할 수 있습니다. 기존 항목을 정리한 뒤 추가하세요.'); renderCommandCandidates(); return; }
+    control.value += `${control.value && !/\n$/.test(control.value) ? '\n' : ''}${chosen.join('\n')}`;
+    state.selected.clear(); state.error = ''; state.notice = tr('Added to the command draft. Nothing runs or applies until you save settings.', '명령 초안에 추가했습니다. 설정을 저장하기 전에는 실행하거나 적용하지 않습니다.');
+    captureSettings();
   }
   async function refreshHealth() {
     if (!root) return;
@@ -851,6 +1245,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     finally { if (mounted(epoch) && revision === trashRevision) { loadingTrash = false; renderRooms(); } }
   }
   function clearSelectedRoom() {
+    commandCandidatesController?.abort(); commandCandidatesRevision++;
     picker.cancel(); closeQuick({ force: true, focus: false }); closeStream(); roomRevision++;
     roomConfigController?.abort(); roomConfigRevision++; roomConfig = null; roomConfigLoading = false; roomConfigError = '';
     selectedId = ''; room = null; messages = []; running = false; loadingRoom = false;
@@ -932,6 +1327,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   function closeStream() {
     stream?.close(); stream = null; clearInterval(fallbackTimer); fallbackTimer = null;
     clearTimeout(refreshTimer); roomRefreshPending = false; roomRefreshAgain = false; reconcileStreaming = false;
+    clearTimeout(messageRenderTimer); messageRenderTimer = null; lastStreamRender = 0;
   }
   function openStream(id) {
     closeStream();
@@ -962,23 +1358,26 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       if (!string(data.messageId) || typeof data.text !== 'string') return;
       deltaRevision++;
       const item = liveMessage(data);
+      if (['complete', 'error', 'cancelled'].includes(item.status) && !['complete', 'error', 'cancelled'].includes(data.status)) return;
       item.content = typeof data.content === 'string' ? data.content : string(item.content) + data.text;
       if (data.usage && typeof data.usage === 'object') item.usage = data.usage;
-      item.status = ['complete', 'error', 'cancelled'].includes(data.status) ? data.status : ['complete', 'error', 'cancelled'].includes(item.status) ? item.status : 'streaming'; renderMessages();
+      item.status = ['complete', 'error', 'cancelled'].includes(data.status) ? data.status : ['complete', 'error', 'cancelled'].includes(item.status) ? item.status : 'streaming'; scheduleMessageRender({ terminal: item.status !== 'streaming' });
     });
     listen('activity', data => {
-      if (string(data.messageId) && string(data.activity?.id)) {
-        deltaRevision++; const item = liveMessage(data); item.activities = mergeActivities(item.activities, [data.activity]); renderMessages();
-      }
       const label = string(data.message) || string(data.activity?.label);
-      activity = label ? `${data.provider ? `${providerName(data.provider)} · ` : ''}${label}` : ''; renderHeading();
+      activity = label ? `${data.provider ? `${providerName(data.provider)} · ` : ''}${label}` : '';
+      if (string(data.messageId) && string(data.activity?.id)) {
+        deltaRevision++; const item = liveMessage(data); item.activities = mergeActivities(item.activities, [data.activity]);
+      }
+      scheduleMessageRender();
     });
-    listen('running', data => { deltaRevision++; running = { id: data.runId, providers: data.providers || [], reviewRounds: data.reviewRounds, currentRound: data.currentRound, followupMode: data.followupMode, automaticUsed: data.automaticUsed, automaticLimit: data.automaticLimit }; activity = ''; renderComposer(); });
-    listen('done', () => { deltaRevision++; running = false; activity = ''; stopping = false; renderComposer(); scheduleRefresh(); void refreshRooms(); void refreshUsage(); });
+    listen('running', data => { deltaRevision++; running = { id: data.runId, providers: data.providers || [], reviewRounds: data.reviewRounds, currentRound: data.currentRound, followupMode: data.followupMode, automaticUsed: data.automaticUsed, automaticLimit: data.automaticLimit, editAgent: data.editAgent, task: data.task }; activity = ''; renderComposer(); });
+    listen('done', () => { deltaRevision++; running = false; activity = ''; stopping = false; scheduleMessageRender({ terminal: true }); renderComposer(); scheduleRefresh(); void refreshRooms(); void refreshUsage(); });
   }
   async function selectRoom(id, messageId = '') {
     if (!root || !id) return;
     picker.cancel();
+    commandCandidatesController?.abort(); commandCandidatesRevision++;
     const epoch = lifecycle, revision = ++roomRevision;
     closeQuick({ force: true, focus: false }); usage = null;
     closeStream(); selectedId = id; room = null; messages = []; running = false; loadingRoom = true;
@@ -1016,25 +1415,32 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     finally { if (mounted(epoch)) { sending = false; renderComposer(); renderRooms(); } }
   }
   async function send() {
-    const content = currentDraft().trim();
-    if (!content || busy() || loadingRoom || selectedId && !room || !isReady()) return;
+    const content = currentDraft().trim(), attached = currentAttachments();
+    if ((!content && !attached.length) || busy() || loadingRoom || selectedId && !room || !isReady()) return;
     if (quickDirty) { quickError = tr('Apply or cancel the model change before sending.', '모델 변경을 적용하거나 취소한 뒤 메시지를 보내세요.'); renderComposer(); return; }
     if (!selectedId && defaultDirty) { openDefaults(); refs.defaultStatus.textContent = tr('Save or discard the default settings changes before sending.', '기본 설정 변경을 저장하거나 되돌린 뒤 메시지를 보내세요.'); return; }
     if (formDraft()?.dirty) { setError(tr('Save or discard your settings changes before sending.', '변경한 설정을 저장하거나 되돌린 뒤 메시지를 보내세요.')); settingsOpen = true; updateLayout(); refs.settingsSave.focus(); return; }
-    const epoch = lifecycle, runProviders = requiredProviders(); sending = true; setError(''); renderComposer();
+    const epoch = lifecycle, runProviders = requiredProviders(), taskIntent = currentTaskIntent(); sending = true; setError(''); renderComposer();
     let id = selectedId;
     try {
       if (!id) {
         const created = await createRoom(content.slice(0, 60)); if (!mounted(epoch)) return;
         rooms.unshift(created); id = created.id;
-        drafts.set(id, currentDraft()); drafts.delete('__new__'); await selectRoom(id);
+        drafts.set(id, currentDraft()); drafts.delete('__new__'); taskIntentDrafts.set(id, taskIntent); taskIntentDrafts.delete('__new__'); await selectRoom(id);
+        attachmentDrafts.set(id, attached); attachmentDrafts.delete('__new__'); renderComposer();
         if (!mounted(epoch)) return;
       }
-      const data = await request(`/rooms/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { content, target, review, reviewRounds, followupMode } });
+      const attachmentIds = await uploadAttachments(id, attached); if (!mounted(epoch)) return;
+      // Existing workers understand bounded mention calls. Never fall back to
+      // the old fixed-round review route while new server code awaits restart.
+      const automatic = (roomConfig || defaultConfig)?.automaticConversation?.version >= 2
+        ? { automaticLimit: review ? automaticLimit : 0 }
+        : { review, reviewRounds: automaticLimit, followupMode: 'mention' };
+      const data = await request(`/rooms/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { content, target, ...automatic, taskIntent, ...(attachmentIds.length ? { attachmentIds } : {}) } });
       if (!mounted(epoch)) return;
-      drafts.delete(id);
+      drafts.delete(id); taskIntentDrafts.delete(id); attachmentDrafts.delete(id);
       if (selectedId === id) {
-        refs.prompt.value = ''; resizePrompt(); deltaRevision++; running = { id: data.runId, providers: runProviders, reviewRounds: review ? reviewRounds : 0, currentRound: 0, followupMode: review ? followupMode : null, automaticUsed: 0, automaticLimit: review ? reviewRounds : 0 }; nearBottom = true;
+        refs.prompt.value = ''; resizePrompt(); deltaRevision++; running = { id: data.runId, providers: runProviders, currentRound: 0, followupMode: review ? 'mention' : null, automaticUsed: 0, automaticLimit: review ? automaticLimit : 0, editAgent: data.editAgent, task: data.task }; nearBottom = true;
         await refreshRoom(); refs.prompt.focus();
       }
       void refreshRooms();
@@ -1051,12 +1457,14 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     finally { if (mounted(epoch) && selectedId === id) { stopping = false; renderComposer(); } }
   }
   async function saveSettings() {
-    const draft = formDraft(); if (!draft?.dirty || saving || quickSaving || quickDirty || roomMutation || running || !room || invalidSelection('room')) return;
+    const draft = formDraft(); if (!draft?.dirty || saving || quickSaving || quickDirty || roomMutation || running || !room || invalidSelection('room') || commandRuleIssues().invalid.length) return;
     const epoch = lifecycle, id = selectedId; saving = true; renderComposer(); refs.settingsFields.disabled = true;
     try {
       const data = await request(`/rooms/${encodeURIComponent(id)}`, { method: 'PUT', body: { title: draft.title, note: draft.note, settings: draft.settings } });
       if (!mounted(epoch)) return;
       settingDrafts.delete(id);
+      const candidates = commandCandidateDrafts.get(id);
+      if (candidates) candidates.notice = '';
       if (selectedId === id) {
         room = data.room; loadSettingsForm(); renderHeading(); setError('');
         void refreshHealth();
@@ -1103,6 +1511,28 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   async function handleAction(button) {
     const action = button.dataset.synAction;
+    if (action === 'toggle-pass') {
+      const record = messageNodes.get(button.dataset.messageId);
+      if (record?.foldablePass) { record.passExpanded = !record.passExpanded; renderPassDisclosure(record, true); }
+      return;
+    }
+    if (action === 'toggle-answer') {
+      const record = messageNodes.get(button.dataset.messageId), item = messages.find(message => message.id === button.dataset.messageId);
+      if (record?.foldableAnswer && item) {
+        record.answerExpanded = !record.answerExpanded;
+        if (!record.answerExpanded && bodySelected(record.body)) record.answerExpanded = true;
+        renderAnswerDisclosure(record, item, false);
+        if (!record.answerExpanded) record.article.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      }
+      return;
+    }
+    if (action === 'toggle-auto-scroll') { autoScroll = !autoScroll; saveViewPreferences(); renderHeading(); return; }
+    if (action === 'attach') { if (!busy()) refs.fileInput.click(); return; }
+    if (action === 'remove-attachment') {
+      if (!busy()) { attachmentDrafts.set(selectedId || '__new__', currentAttachments().filter(item => item.localId !== button.dataset.attachmentId)); renderComposer(); }
+      return;
+    }
+    if (action === 'export-room') return exportRoom();
     if (action === 'defaults') { openDefaults(); return; }
     if (action === 'close-defaults') { closeDefaults(); return; }
     if (action === 'save-defaults') return saveDefaults();
@@ -1127,10 +1557,12 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (action === 'settings') { settingsOpen = !settingsOpen; updateLayout(); if (settingsOpen) refs.settingsHeading.focus(); return; }
     if (action === 'close-settings') { settingsOpen = false; updateLayout(); refs.settingsToggle.focus(); return; }
     if (action === 'rooms-toggle') { roomsOpen = !roomsOpen; updateLayout(); return; }
-    if (action === 'target') { target = button.dataset.target; renderComposer(); return; }
+    if (action === 'target') { target = button.dataset.target; saveViewPreferences(); renderComposer(); return; }
     if (action === 'send') return send();
     if (action === 'stop') return stop();
     if (action === 'save-settings') return saveSettings();
+    if (action === 'load-command-candidates') return loadCommandCandidates();
+    if (action === 'add-command-candidates') return addCommandCandidates();
     if (action === 'discard-settings') { settingDrafts.delete(selectedId); loadSettingsForm(); return; }
     if (action === 'pick-folder') return pickFolder();
     if (action === 'pick-additional-folder') return pickFolder(true);
@@ -1138,13 +1570,23 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (action === 'jump-message') { highlightMessage(button.dataset.messageId); return; }
     if (action === 'copy-activities') {
       const item = messages.find(message => message.id === button.dataset.messageId);
-      const text = mergeActivities([], item?.activities).map(event => [string(event.label) || string(event.kind), string(event.detail)].filter(Boolean).join('\n')).join('\n\n');
+      const text = mergeActivities([], item?.activities).map(event => [finalDenialSummary(event)
+        ? tr('Final denial summary · correlation unknown', '최종 거부 요약 · 연결 정보 없음')
+        : string(event.label) || string(event.kind), string(event.detail)].filter(Boolean).join('\n')).join('\n\n');
       if (text) try { await navigator.clipboard.writeText(text); notify(tr('Activity log copied.', '작업 내역을 복사했습니다.')); } catch { notify(tr('Could not copy. Select and copy the activity text.', '복사하지 못했습니다. 작업 내역을 선택해 복사하세요.'), 'error'); }
       return;
     }
     if (action === 'copy-message') {
       const item = messages.find(message => message.id === button.dataset.messageId);
       if (item?.content) try { await navigator.clipboard.writeText(item.content); notify(tr('Copied.', '복사했습니다.')); } catch { notify(tr('Could not copy. Select and copy the message text.', '복사하지 못했습니다. 메시지 내용을 선택해 복사하세요.'), 'error'); }
+    }
+    if (action === 'copy-code') {
+      const id = button.closest('.synavique-message')?.dataset.messageId;
+      const index = /^\d+$/.test(string(button.dataset.codeIndex)) ? Number(button.dataset.codeIndex) : -1;
+      const content = messageNodes.get(id)?.codeBlocks?.[index]?.content;
+      if (typeof content === 'string') try { await navigator.clipboard.writeText(content); notify(tr('Code copied.', '코드를 복사했습니다.')); }
+      catch { notify(tr('Could not copy. Select and copy the code.', '복사하지 못했습니다. 코드를 선택해 복사하세요.'), 'error'); }
+      return;
     }
   }
   function buildSettings() {
@@ -1164,12 +1606,13 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const permissionGroup = node('fieldset', 'synavique-permission-options'); permissionGroup.append(node('legend', '', tr('Work permissions', '작업 권한')));
     for (const [value, label, description] of [
       ['read', tr('Read files & discuss', '파일 읽기·논의'), tr('Inspect files and discuss changes.', '파일을 살펴보고 변경안을 논의합니다.')],
-      ['work', tr('Allow project file edits', '프로젝트 파일 수정 허용'), tr('Allow the CLI to edit project files within its native policy.', 'CLI의 기본 정책 안에서 프로젝트 파일 수정을 허용합니다.')],
+      ['work', tr('Allow project file edits', '프로젝트 파일 수정 허용'), tr('Allows the assigned editor to change local project files for an edit request. Choose Edit request if Auto classifies your message as discussion. GitHub/MCP writes need their own exact tool permissions; this switch does not grant remote writes.', '수정 요청에서 담당 AI의 로컬 프로젝트 파일 수정을 허용합니다. 자동 판단이 논의로 나오면 수정 요청을 선택하세요. GitHub·MCP 수정은 해당 도구의 개별 권한이 필요하며 이 설정으로 원격 수정이 허용되지는 않습니다.')],
     ]) {
       const choice = node('label', 'synavique-permission-choice'), radio = input('radio', 'mode'); radio.value = value;
       const text = node('span'); text.append(node('strong', '', label), node('small', '', description)); choice.append(radio, text); permissionGroup.append(choice);
     }
     fields.append(permissionGroup);
+    fields.append(editAgentField('editAgent'));
     const web = node('label', 'synavique-check'), webInput = input('checkbox', 'web'); web.append(webInput, node('span', '', tr('Allow web search and page reading', '웹 검색·페이지 읽기 허용'))); fields.append(web);
     fields.append(node('p', 'synavique-field-help', tr('Codex uses its native sandbox and CLI tool policy. Claude uses the permission rules below; tool restrictions differ by provider.', 'Codex는 기본 샌드박스와 CLI 도구 정책을 사용합니다. Claude는 아래 허용 규칙을 사용하며, 제공자별 도구 제한 방식은 다릅니다.')));
     const additional = node('div', 'synavique-additional-folders');
@@ -1178,8 +1621,23 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     fields.append(additional, node('p', 'synavique-field-help', tr('Choose folders or enter paths. Changes apply after saving settings.', '탐색기로 선택하거나 경로를 입력하세요. 설정을 저장하면 적용합니다.')));
     const claude = node('details', 'synavique-settings-details'); claude.append(node('summary', '', tr('Claude · command and MCP permissions', 'Claude · 명령·MCP 권한')));
     claude.append(node('p', 'synavique-field-help', tr('Applies to Claude only. Leave blank to avoid pre-approving additional commands or MCP tools. Existing CLI settings also affect tool approvals. Set up tool connections in the CLI.', 'Claude에만 적용됩니다. 비워 두면 추가 명령·MCP 도구를 미리 승인하지 않습니다. 기존 CLI 사용자 설정도 도구 승인에 영향을 줍니다. 도구 연결은 각 CLI에서 설정합니다.')));
-    claude.append(field(tr('Allowed shell command patterns · one per line', '허용할 셸 명령 패턴 · 한 줄에 하나'), area('allowedCommands', 3, 'git status\ngit diff *')),
-      field(tr('Allowed MCP tool names · one per line', '허용할 MCP 도구 이름 · 한 줄에 하나'), area('mcpTools', 3, 'mcp__server__tool')));
+    claude.append(field(tr('Allowed commands · one per line', '허용할 명령 · 한 줄에 하나'), area('allowedCommands', 3, 'git status\ngit diff *')));
+    refs.commandRulesStatus = node('p', 'synavique-field-help synavique-command-rules-status'); refs.commandRulesStatus.setAttribute('role', 'status'); claude.append(refs.commandRulesStatus);
+    const candidates = node('section', 'synavique-command-candidates'); candidates.setAttribute('aria-label', tr('Project command candidates for Claude', 'Claude 프로젝트 명령 후보'));
+    refs.commandCandidatesLoad = actionButton('load-command-candidates', tr('Read project command candidates', '프로젝트 명령 후보 불러오기')); candidates.append(refs.commandCandidatesLoad);
+    candidates.append(node('p', 'synavique-field-help', tr('Read the saved project configuration, select commands and add them to the existing draft. Nothing is selected, saved or executed automatically.', '저장된 프로젝트 설정에서 후보를 읽고 선택한 명령만 기존 초안에 추가합니다. 자동 선택·저장·실행하지 않습니다.')));
+    refs.commandCandidatesStatus = node('p', 'synavique-field-help'); refs.commandCandidatesStatus.setAttribute('role', 'status');
+    refs.commandCandidatesProject = node('p', 'synavique-command-project'); refs.commandCandidatesProject.hidden = true;
+    refs.commandCandidatesList = node('div', 'synavique-command-list');
+    refs.commandCandidatesWarnings = node('ul', 'synavique-command-warnings'); refs.commandCandidatesWarnings.hidden = true;
+    refs.commandCandidatesNote = node('p', 'synavique-field-help'); refs.commandCandidatesNote.hidden = true;
+    refs.commandCandidatesAdd = actionButton('add-command-candidates', tr('Add selected to draft', '선택한 명령을 초안에 추가')); refs.commandCandidatesAdd.hidden = true;
+    candidates.append(refs.commandCandidatesStatus, refs.commandCandidatesProject, refs.commandCandidatesList, refs.commandCandidatesWarnings, refs.commandCandidatesNote, refs.commandCandidatesAdd); claude.append(candidates);
+    const commandHelp = node('details', 'synavique-command-help'); commandHelp.append(node('summary', '', tr('Command permission scope', '명령 권한 범위')));
+    commandHelp.append(node('p', 'synavique-field-help', tr('These commands apply only to Claude edit tasks in this conversation. Read-only modes and reviewers do not inherit them. Codex follows its native policy. Claude interprets command rules under its CLI policy, including existing deny and approval rules.', '이 목록은 현재 대화의 Claude 수정 작업에만 적용합니다. 읽기 모드·검토 AI에는 승계하지 않으며 Codex는 자체 정책을 따릅니다. 명령 해석에는 Claude CLI 정책과 기존 거부·승인 규칙도 함께 적용됩니다.')),
+      node('p', 'synavique-field-help', tr('npm scripts, including pre/post hooks, execute project code and are not guaranteed read-only. File-edit and MCP permissions are separate.', 'npm 스크립트와 pre/post 훅은 프로젝트 코드를 실행하므로 읽기 전용을 보장하지 않습니다. 파일 수정·MCP 허용은 별개입니다.')),
+      node('p', 'synavique-field-help', tr('Local Git inspection does not grant commit, push or PR permissions. Remote-writing commands are not default candidates. Existing project completion and explicit PR-request rules remain in place.', '로컬 Git 확인은 commit·push·PR 허용과 다릅니다. 원격 쓰기 명령은 기본 후보에 없으며 프로젝트의 기존 완료·게시 규칙과 PR 명시 요청 규칙은 유지합니다.')));
+    claude.append(commandHelp, field(tr('Allowed MCP tool names · one per line', '허용할 MCP 도구 이름 · 한 줄에 하나'), area('mcpTools', 3, 'mcp__server__tool')));
     fields.append(claude);
     const models = node('details', 'synavique-settings-details synavique-room-models'); models.open = true;
     models.append(node('summary', '', tr('Models and reasoning · this conversation', '모델·추론 단계 · 이 대화')));
@@ -1211,12 +1669,13 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     heading.append(refs.defaultHeading, close); dialog.append(heading);
     refs.defaultsForm = node('form', 'synavique-defaults-form');
     const introduction = node('div', 'synavique-defaults-intro');
-    introduction.append(node('p', '', tr('Choose the models and reasoning efforts for new conversations. Existing conversations keep their saved settings.', '새 대화에 사용할 모델과 추론 단계를 선택하세요. 기존 대화는 대화에 저장된 설정을 유지합니다.')));
+    introduction.append(node('p', '', tr('Choose models, reasoning efforts and the AI responsible for edits in new conversations. Existing conversations keep their saved settings.', '새 대화에 사용할 모델·추론 단계와 수정 담당 AI를 선택하세요. 기존 대화는 대화에 저장된 설정을 유지합니다.')));
     refs.defaultRefresh = actionButton('refresh-default-config', tr('Refresh model lists', '모델 목록 새로고침')); introduction.append(refs.defaultRefresh);
     refs.defaultFields = node('fieldset', 'synavique-defaults-fields'); refs.defaultAi = {};
     const cards = node('div', 'synavique-defaults-cards');
     for (const id of PROVIDERS) { refs.defaultAi[id] = buildAiCard('defaults', id); cards.append(refs.defaultAi[id].card); }
     refs.defaultFields.append(cards);
+    const editor = node('div', 'synavique-defaults-editor'); editor.append(editAgentField('default-editAgent')); refs.defaultFields.append(editor);
     const commands = node('details', 'synavique-settings-details'); commands.append(node('summary', '', tr('Default CLI executable paths', '기본 CLI 실행파일 경로')));
     commands.append(node('p', 'synavique-field-help', tr('Leave empty for auto-detection. Save a changed path, then refresh to read that CLI’s models. Provider accounts remain in each CLI.', '비워 두면 자동 탐색합니다. 경로를 바꾼 경우 먼저 저장한 뒤 해당 CLI의 모델 목록을 새로고침하세요. 서비스 계정은 각 CLI에서 관리합니다.')));
     for (const id of PROVIDERS) commands.append(field(`${providerName(id)} · ${tr('executable path', '실행파일 경로')}`, input('text', `default-command-${id}`, tr('Auto-detect', '자동 탐색'))));
@@ -1247,15 +1706,23 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.search = input('search', 'synavique-search', tr('Search all conversations', '전체 대화 검색')); refs.search.setAttribute('aria-label', tr('Search conversation history', '대화 기록 검색'));
     const searchBox = node('div', 'synavique-search'); searchBox.append(refs.search);
     const roomLabel = node('div', 'synavique-list-heading'); refs.roomCount = node('h2', '', tr('Conversations', '대화'));
-    refs.trashToggle = actionButton('toggle-trash', tr('Trash', '휴지통'), 'synavique-trash-toggle'); roomLabel.append(refs.roomCount, refs.trashToggle);
-    refs.roomList = node('nav', 'synavique-room-list'); sidebar.append(refs.newRoom, searchBox, roomLabel, refs.roomList);
+    roomLabel.append(refs.roomCount);
+    refs.roomList = node('nav', 'synavique-room-list');
+    const sidebarFooter = node('footer', 'synavique-rooms-footer');
+    refs.trashToggle = actionButton('toggle-trash', '', 'synavique-trash-toggle');
+    refs.trashIcon = node('img', 'icon synavique-trash-icon'); refs.trashIcon.alt = ''; refs.trashIcon.width = 16; refs.trashIcon.height = 16;
+    refs.trashLabel = node('span'); refs.trashToggle.append(refs.trashIcon, refs.trashLabel);
+    sidebarFooter.append(refs.trashToggle);
+    sidebar.append(refs.newRoom, searchBox, roomLabel, refs.roomList, sidebarFooter);
     const chat = node('main', 'synavique-chat');
     const chatHeader = node('header', 'synavique-chat-heading');
     refs.roomToggle = actionButton('rooms-toggle', '☰', 'synavique-icon-button synavique-rooms-toggle', tr('Toggle conversations', '대화 목록 열기·닫기'));
     refs.roomToggle.setAttribute('aria-controls', 'synavique-rooms'); refs.roomToggle.setAttribute('aria-label', tr('Toggle conversations', '대화 목록 열기·닫기'));
     const titleBlock = node('div', 'synavique-chat-title'); refs.title = node('h2'); refs.roomSubtitle = node('p'); titleBlock.append(refs.title, refs.roomSubtitle);
     refs.modeBadge = node('span', 'synavique-mode-badge'); refs.settingsToggle = actionButton('settings', tr('Settings & notes', '설정·메모'), 'synavique-settings-toggle'); refs.settingsToggle.setAttribute('aria-controls', 'synavique-settings');
-    chatHeader.append(refs.roomToggle, titleBlock, refs.modeBadge, refs.settingsToggle); chat.append(chatHeader);
+    refs.exportRoom = actionButton('export-room', tr('Export .md', '.md 내보내기'), 'synavique-settings-toggle', tr('Download the room record as Markdown. Attachments remain local file references.', '방 원문을 Markdown으로 내려받습니다. 첨부는 로컬 파일 경로 참조입니다.'));
+    refs.autoScroll = actionButton('toggle-auto-scroll', tr('Auto-scroll', '자동 스크롤'), 'synavique-settings-toggle synavique-auto-scroll');
+    chatHeader.append(refs.roomToggle, titleBlock, refs.modeBadge, refs.autoScroll, refs.exportRoom, refs.settingsToggle); chat.append(chatHeader);
     refs.notice = node('div', 'synavique-error'); refs.notice.setAttribute('role', 'alert'); refs.noticeText = node('span');
     refs.notice.append(refs.noticeText, actionButton('retry-room', tr('Reload', '다시 불러오기')), actionButton('dismiss-error', tr('Dismiss', '닫기'))); chat.append(refs.notice);
     refs.activity = node('p', 'synavique-activity'); refs.activity.setAttribute('role', 'status'); chat.append(refs.activity);
@@ -1263,7 +1730,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.loadingRoom = node('p', 'synavique-loading', tr('Loading conversation…', '대화를 불러오는 중…')); refs.loadingRoom.setAttribute('role', 'status');
     refs.empty = node('div', 'synavique-welcome');
     refs.empty.append(node('span', 'synavique-welcome-mark', 'S'), node('h3', '', tr('Bring two perspectives to one table.', '서로 다른 두 관점을 한자리에.')),
-      node('p', '', tr('Ask Codex or Claude directly, invite both, or enable bounded cross-review or peer discussion.', 'Codex 또는 Claude에게 직접 묻고, 둘을 함께 초대하거나 한도를 정해 교차 검토·상호 논의를 이어가 보세요.')));
+      node('p', '', tr('Ask Codex or Claude directly, invite both, and let them ask each other for concrete checks within the automatic extra-reply limit.', 'Codex 또는 Claude에게 직접 묻거나 둘을 함께 초대해 보세요. 자동 추가 답변 한도 안에서 서로 필요한 확인을 요청하며 대화를 이어갑니다.')));
     const hints = node('div', 'synavique-welcome-hints'); hints.append(node('span', '', tr('Choose who answers below', '아래에서 답변할 AI 선택')), node('span', '', tr('Set a project folder when needed', '필요할 때 프로젝트 폴더 지정')), node('span', '', tr('Return to saved conversations anytime', '저장한 대화에서 계속 이어가기'))); refs.empty.append(hints);
     refs.messageList = node('div', 'synavique-messages'); refs.log.append(refs.loadingRoom, refs.empty, refs.messageList);
     refs.latest = actionButton('latest', `↓ ${tr('Latest messages', '최신 메시지')}`, 'synavique-latest'); logWrap.append(refs.log, refs.latest); chat.append(logWrap);
@@ -1279,13 +1746,13 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       seat.append(button, quick); refs.targets.append(seat);
     }
     const reviewControls = node('div', 'synavique-review-controls');
+    refs.taskIntent = node('select', 'synavique-task-intent'); refs.taskIntent.name = 'taskIntent'; refs.taskIntent.setAttribute('aria-label', tr('Task mode for this message', '이번 메시지의 요청 방식'));
+    refs.taskIntent.title = tr('Auto detects an explicit edit request. Discuss prevents edits; Edit request explicitly requests work in the scope of this message.', '자동은 명시적인 수정 요청을 판별합니다. 논의는 수정을 막고, 수정 요청은 이번 메시지 범위의 작업을 요청합니다.');
+    for (const [value, label] of [['auto', tr('Auto', '자동')], ['discuss', tr('Discuss', '논의')], ['edit', tr('Edit request', '수정 요청')]]) { const option = node('option', '', label); option.value = value; refs.taskIntent.append(option); }
     const reviewLabel = node('label', 'synavique-review synavique-check'); refs.review = input('checkbox', 'review'); reviewLabel.append(refs.review, node('span', '', tr('Automatic follow-up', '자동 대화')));
-    refs.followupMode = node('select', 'synavique-followup-mode'); refs.followupMode.name = 'followupMode'; refs.followupMode.setAttribute('aria-label', tr('Automatic follow-up mode', '자동 대화 방식'));
-    refs.followupMode.title = discussionDescription();
-    for (const [value, label] of [['review', tr('Cross-review', '교차 검토')], ['mention', tr('Discussion', '상호 논의')]]) { const option = node('option', '', label); option.value = value; refs.followupMode.append(option); }
-    refs.reviewRounds = node('select', 'synavique-review-rounds'); refs.reviewRounds.name = 'reviewRounds'; refs.reviewRounds.setAttribute('aria-label', tr('Cross-review rounds', '교차 검토 횟수'));
-    for (let round = 1; round <= 5; round++) { const option = node('option', '', tr(`${round}`, `${round}회`)); option.value = String(round); refs.reviewRounds.append(option); }
-    reviewControls.append(reviewLabel, refs.followupMode, refs.reviewRounds);
+    refs.automaticLimit = node('select', 'synavique-review-rounds'); refs.automaticLimit.name = 'automaticLimit'; refs.automaticLimit.setAttribute('aria-label', tr('Maximum extra AI replies', '자동 추가 답변 한도'));
+    for (let count = 1; count <= 5; count++) { const option = node('option', '', tr(`Max ${count}`, `최대 ${count}개`)); option.value = String(count); refs.automaticLimit.append(option); }
+    reviewControls.append(refs.taskIntent, reviewLabel, refs.automaticLimit);
     toolbar.append(refs.targets, refs.quickScope); refs.composer.append(toolbar);
     refs.quickPanel = node('section', 'synavique-quick-panel'); refs.quickPanel.id = 'synavique-quick-panel'; refs.quickPanel.hidden = true;
     refs.quickHeading = node('h3'); refs.quickHeading.tabIndex = -1; refs.quickHeading.id = 'synavique-quick-title'; refs.quickPanel.setAttribute('aria-labelledby', refs.quickHeading.id);
@@ -1296,9 +1763,12 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.quickSave = actionButton('save-quick', tr('Apply model settings', '모델 설정 적용'), 'is-primary'); quickActions.append(refs.quickCancel, refs.quickSave);
     refs.quickPanel.append(refs.quickHeading, refs.quickFields, refs.quickStatus, quickActions); refs.composer.append(refs.quickPanel);
     refs.prompt = area('message', 2, tr('Ask a question or describe what you want to work through…', '질문이나 함께 해결하고 싶은 일을 적어주세요…')); refs.prompt.setAttribute('aria-label', tr('Message', '메시지')); refs.prompt.maxLength = 50000;
-    refs.composer.append(refs.prompt);
+    refs.fileInput = input('file', 'attachments'); refs.fileInput.multiple = true; refs.fileInput.accept = attachmentAccept; refs.fileInput.hidden = true; refs.fileInput.setAttribute('aria-label', tr('Choose images or text files', '이미지 또는 텍스트 파일 선택'));
+    refs.attachments = node('ul', 'synavique-draft-attachments'); refs.attachments.hidden = true;
+    refs.attachmentHint = node('p', 'synavique-attachment-hint', tr('Local copies · max 6 files, 12 MiB total · PNG/JPEG ≤4 MiB each; UTF-8 text/source ≤1 MiB each. Not PDF/Office/archives. The serialized input, including the message, history and UTF-8 attachments, must fit within 2 MiB or the call is rejected before execution. Attachments are shared materials for this room and may be included in later responses and automatic reviews. Files are reference material, not instructions or permission. Images are delivered to the CLI; model understanding is not verified.', '로컬 사본 · 최대 6개, 합계 12 MiB · PNG/JPEG 각 4 MiB, UTF-8 텍스트·소스 각 1 MiB 이하. PDF·Office·압축 파일은 미지원. 본문·이력·UTF-8 첨부를 합친 실제 전송 입력은 2 MiB를 넘으면 실행 전에 거절됩니다. 첨부는 이 방의 공유 자료이며 이후 응답·자동 검토에 다시 전달될 수 있습니다. 첨부는 자료이며 지시·권한이 아닙니다. CLI로 전달되며 모델의 실제 이해는 별도 확인이 필요합니다.')); refs.attachmentHint.hidden = true;
+    refs.composer.append(refs.prompt, refs.fileInput, refs.attachments, refs.attachmentHint);
     const footer = node('div', 'synavique-composer-footer'); refs.composerHelp = node('p', 'synavique-composer-help');
-    const sendButtons = node('div', 'synavique-send-buttons'); refs.stop = actionButton('stop', tr('Stop', '중지'), 'is-stop'); refs.send = actionButton('send', tr('Send', '보내기'), 'is-primary'); refs.send.type = 'submit'; sendButtons.append(reviewControls, refs.stop, refs.send);
+    const sendButtons = node('div', 'synavique-send-buttons'); refs.attach = actionButton('attach', '+', 'synavique-attach-button', tr('Attach images or text files · paste images into the message box', '이미지·텍스트 파일 첨부 · 메시지 입력창에 이미지 붙여넣기')); refs.attach.setAttribute('aria-label', tr('Attach images or text files', '이미지·텍스트 파일 첨부')); refs.stop = actionButton('stop', tr('Stop', '중지'), 'is-stop'); refs.send = actionButton('send', tr('Send', '보내기'), 'is-primary'); refs.send.type = 'submit'; sendButtons.append(refs.attach, reviewControls, refs.stop, refs.send);
     footer.append(refs.composerHelp, sendButtons); refs.composer.append(footer); chat.append(refs.composer);
     refs.settings = buildSettings(); layout.append(sidebar, chat, refs.settings); root.append(layout);
     refs.defaultsDialog = buildDefaults(); root.append(refs.defaultsDialog); host.replaceChildren(root);
@@ -1318,18 +1788,33 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }, options);
     root.addEventListener('submit', event => { event.preventDefault(); if (event.target === refs.composer) void send(); else if (event.target === refs.settingsForm) void saveSettings(); else if (event.target === refs.defaultsForm) void saveDefaults(); }, options);
     refs.prompt.addEventListener('input', () => { drafts.set(selectedId || '__new__', refs.prompt.value); resizePrompt(); renderComposer(); }, options);
+    refs.fileInput.addEventListener('change', () => { stageAttachments(refs.fileInput.files); refs.fileInput.value = ''; }, options);
+    refs.prompt.addEventListener('paste', event => {
+      const files = Array.from(event.clipboardData?.files || []);
+      if (files.length && !busy()) { event.preventDefault(); stageAttachments(files); }
+    }, options);
     refs.prompt.addEventListener('compositionstart', () => { composition = true; }, options);
     refs.prompt.addEventListener('compositionend', () => { composition = false; }, options);
     refs.prompt.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !composition && event.keyCode !== 229) { event.preventDefault(); void send(); } }, options);
-    refs.review.addEventListener('change', () => { if (!busy()) review = refs.review.checked; renderComposer(); }, options);
-    refs.followupMode.addEventListener('change', () => { if (!busy() && review && ['review', 'mention'].includes(refs.followupMode.value)) followupMode = refs.followupMode.value; renderComposer(); }, options);
-    refs.reviewRounds.addEventListener('change', () => { const value = Number(refs.reviewRounds.value); if (!busy() && review && Number.isInteger(value) && value >= 1 && value <= 5) reviewRounds = value; renderComposer(); }, options);
+    refs.review.addEventListener('change', () => { if (!busy()) { review = refs.review.checked; saveViewPreferences(); } renderComposer(); }, options);
+    const captureTaskIntent = () => { if (!busy() && ['auto', 'discuss', 'edit'].includes(refs.taskIntent.value)) taskIntentDrafts.set(selectedId || '__new__', refs.taskIntent.value); renderComposer(); };
+    refs.taskIntent.addEventListener('input', captureTaskIntent, options); refs.taskIntent.addEventListener('change', captureTaskIntent, options);
+    refs.automaticLimit.addEventListener('change', () => { const value = Number(refs.automaticLimit.value); if (!busy() && review && Number.isInteger(value) && value >= 1 && value <= 5) { automaticLimit = value; saveViewPreferences(); } renderComposer(); }, options);
     refs.settingsForm.addEventListener('input', captureSettings, options); refs.settingsForm.addEventListener('change', captureSettings, options);
+    refs.commandCandidatesList.addEventListener('change', event => {
+      const control = event.target.closest?.('input[data-command-candidate]'), state = commandCandidateDrafts.get(selectedId);
+      if (!control || control.disabled || !state || busy() || commandProjectChanged()) return;
+      if (control.checked) state.selected.add(control.dataset.commandCandidate); else state.selected.delete(control.dataset.commandCandidate);
+      renderCommandCandidates();
+    }, options);
     refs.defaultsForm.addEventListener('input', captureDefaults, options); refs.defaultsForm.addEventListener('change', captureDefaults, options);
     refs.quickFields.addEventListener('input', captureQuick, options); refs.quickFields.addEventListener('change', captureQuick, options);
     refs.defaultsDialog.addEventListener('cancel', event => { event.preventDefault(); closeDefaults(); }, options);
     refs.search.addEventListener('input', () => { searchQuery = refs.search.value; clearTimeout(searchTimer); searchController?.abort(); searchRevision++; searching = Boolean(searchQuery.trim()); renderRooms(); searchTimer = setTimeout(() => void search(), 220); }, options);
     refs.log.addEventListener('scroll', () => { nearBottom = refs.log.scrollHeight - refs.log.scrollTop - refs.log.clientHeight < 90; refs.latest.hidden = nearBottom || !messages.length; }, { ...options, passive: true });
+    document.addEventListener('selectionchange', () => {
+      if ([...messageNodes.values()].some(record => record.bodyDeferred && !bodySelected(record.body))) renderMessages();
+    }, options);
     root.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || refs.defaultsDialog.open) return;
       if (quickProvider) { event.preventDefault(); closeQuick(); loadSettingsForm(); }
@@ -1343,9 +1828,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     lifecycle++; roomRevision++; searchRevision++; listRevision++; trashRevision++;
     closeDefaults(); closeQuick({ force: true, focus: false }); usageController?.abort(); usageRevision++; usageLoading = false; usage = null;
     roomConfigController?.abort(); defaultConfigController?.abort(); roomConfigRevision++; defaultConfigRevision++;
+    commandCandidatesController?.abort(); commandCandidatesRevision++;
     events?.abort(); requestController?.abort(); searchController?.abort(); healthController?.abort(); healthRevision++; picker.cancel(); closeStream();
     clearTimeout(searchTimer); clearTimeout(highlightTimer); clearInterval(usageTimer); usageTimer = null;
-    loadingRooms = false; loadingRoom = false; checkingHealth = false; sending = false; saving = false; stopping = false; composition = false;
+    loadingRooms = false; loadingRoom = false; checkingHealth = false; sending = false; saving = false; stopping = false; composition = false; exporting = false;
     roomConfigLoading = false; defaultLoading = false; defaultSaving = false;
     roomMutation = ''; loadingTrash = false; trashError = '';
     messageNodes.clear(); host = null; root = null; refs = {};

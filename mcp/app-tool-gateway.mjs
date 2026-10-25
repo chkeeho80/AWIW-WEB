@@ -19,7 +19,7 @@ const dangerousKey = new Set(['__proto__', 'prototype', 'constructor']);
 const protectedDecision = /^awiw_operations?_(?:approve|deny|decide|execute)$/;
 const toolName = z.string().min(1).max(256).regex(/^[^\x00-\x20\x7f]+$/);
 const modes = ['read', 'action', 'owner_request'];
-const argumentsJson = z.string().max(APP_GATEWAY_ARGUMENT_BYTES).describe('One JSON object containing the exact underlying tool arguments from discover item details or awiw_app_describe. This string is parsed as data only; it is never evaluated as code or an HTTP request.');
+const argumentsJson = z.string().max(APP_GATEWAY_ARGUMENT_BYTES).describe('JSON.stringify(innerArguments) exactly once. innerArguments is ONLY the object described by invocation.gatewayArgumentsSchema. Never put argumentsJson, toolName, approvalRequestId or another {arguments:{...}} gateway wrapper inside this string. For owner_request the stable approvalRequestId is a separate outer field. Parsed as data, never code or an HTTP request.');
 const readonly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 const mutation = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
 const consequential = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true };
@@ -41,12 +41,21 @@ function checkData(value) {
     }
   }
 }
-function parseArguments(value) {
+const argumentShapeHint = Object.freeze({ code: 'AWIW_GATEWAY_ARGUMENTS_SHAPE',
+  message: 'argumentsJson contains a gateway or approval wrapper instead of the selected tool inner arguments. No underlying tool executed.',
+  recoveryAction: 'use-flat-inner-arguments',
+  recovery: 'Read invocation.gatewayArgumentsSchema from discover or describe. Build that inner object directly, then JSON.stringify it exactly once. Keep toolName and approvalRequestId only as outer gateway fields. Do not nest argumentsJson or arguments inside the string. Keep the original intended request identities; a rejected invocation did not admit an operation.' });
+export const gatewayArgumentValidationHint = error => error?.gatewayArgumentError === 'double-wrapper' ? { ...argumentShapeHint } : undefined;
+function parseArguments(value, schema) {
   if (Buffer.byteLength(value, 'utf8') > APP_GATEWAY_ARGUMENT_BYTES) throw fail(413, 'The selected tool arguments exceed the gateway transport budget. The native tool may have a smaller existing limit.');
   let result;
   try { result = JSON.parse(value); } catch { throw fail(400, 'argumentsJson must contain exactly one valid JSON object, without JavaScript or trailing content.'); }
   if (!plain(result)) throw fail(400, 'argumentsJson must contain one JSON object. Read the exact tool schema first.');
-  checkData(result); return result;
+  checkData(result);
+  if (['toolName', 'argumentsJson', 'approvalRequestId', 'arguments'].some(key => Object.hasOwn(result, key) && !Object.hasOwn(schema.properties || {}, key))) {
+    throw Object.assign(fail(400, argumentShapeHint.message), { gatewayArgumentError: 'double-wrapper' });
+  }
+  return result;
 }
 function result(data) {
   const serialized = JSON.stringify({ data });
@@ -125,8 +134,13 @@ export function createAppToolGateway({ entries, dispatch, executionConfirmation 
   }
   function descriptor(tool) {
     const gatewayName = tool.mode === 'owner_request' ? APP_GATEWAY_NAMES.ownerRequest : APP_GATEWAY_NAMES[tool.mode];
+    const innerSchema = tool.mode === 'owner_request' ? tool.inputSchema.properties.arguments : tool.inputSchema;
     return { tool: cloned(tool), invocation: { toolName: tool.name, gatewayName,
-      argumentsField: 'argumentsJson', gatewayArgumentsSchema: cloned(tool.mode === 'owner_request' ? tool.inputSchema.properties.arguments : tool.inputSchema),
+      argumentsField: 'argumentsJson', gatewayArgumentsSchema: cloned(innerSchema),
+      argumentEncoding: { source: 'invocation.gatewayArgumentsSchema', stringifyCount: 1,
+        directToolSchemaIsGatewayInput: false, outerFields: tool.mode === 'owner_request' ? ['toolName', 'approvalRequestId', 'argumentsJson'] : ['toolName', 'argumentsJson'],
+        instructions: 'Encode the inner object only. tool.inputSchema is the original direct-tool schema, not the gateway call schema. Do not encode another gateway call or approval wrapper.' },
+      callShapeExample: `const innerArguments = /* object matching invocation.gatewayArgumentsSchema, using returned current values */; ${gatewayName}({toolName:${JSON.stringify(tool.name)},${tool.mode === 'owner_request' ? 'approvalRequestId: stableOperationReceiptId,' : ''}argumentsJson:JSON.stringify(innerArguments)});`,
       ...(tool.mode === 'owner_request' ? { approvalRequestIdRequired: true, executionConfirmation, approval } : {}),
       recovery: 'Use the original tool description and unchanged request IDs/revisions. A lost gateway reply is not proof the underlying action failed. No retry or fallback is added by this gateway.' } };
   }
@@ -180,7 +194,7 @@ export function createAppToolGateway({ entries, dispatch, executionConfirmation 
         ...(nextOffset < matches.length ? { nextCursor: Buffer.from(JSON.stringify({ version: 1, registry: current.revision, filter: filterRevision, offset: nextOffset })).toString('base64url') } : {}) });
     });
   add(APP_GATEWAY_NAMES.describe, 'Describe one exact AWIW function',
-    'Read the full original advertised schema, annotations, confirmation requirement and recovery instructions for one exact authorized tool. Parameters are data and are never evaluated. For owner_request, gatewayArgumentsSchema describes only the inner argumentsJson object; approvalRequestId is supplied separately. Follow the returned executionConfirmation policy.',
+    'Read the full original advertised schema, annotations, confirmation requirement and recovery instructions for one exact authorized tool. Parameters are data and are never evaluated. invocation.gatewayArgumentsSchema describes only the inner object to JSON.stringify once as argumentsJson. tool.inputSchema is for direct calls and must not be nested into gateway arguments. For owner_request supply approvalRequestId separately, outside argumentsJson. Follow the returned executionConfirmation policy and callShapeExample.',
     z.strictObject({ toolName }), readonly,
     async input => {
       const { current, tool } = selected(input.toolName);
@@ -189,11 +203,11 @@ export function createAppToolGateway({ entries, dispatch, executionConfirmation 
   for (const mode of ['read', 'action']) add(APP_GATEWAY_NAMES[mode], mode === 'read' ? 'Read through an exact AWIW function' : 'Run an ordinary AWIW action',
     `${mode === 'read' ? 'Call one exact read-only' : 'Call one exact ordinary action'} tool from the currently authorized registry using its described JSON arguments. The original registered MCP callback still validates all parameters, scopes, result budgets and recovery behavior. ${mode === 'read' ? 'Mutations and approval requests cannot use this entry.' : 'Actions requiring owner confirmation must use awiw_app_owner_request; no automatic retry is performed.'} Never supply an HTTP route, method or invented tool name.`,
     z.strictObject({ toolName, argumentsJson }), mode === 'read' ? readonly : mutation,
-    async (input, context) => { selected(input.toolName, mode); const args = parseArguments(input.argumentsJson); return dispatch(input.toolName, args, context); });
+    async (input, context) => { const { tool } = selected(input.toolName, mode); const args = parseArguments(input.argumentsJson, tool.inputSchema); return dispatch(input.toolName, args, context); });
   add(APP_GATEWAY_NAMES.ownerRequest, executionConfirmation === 'client' ? 'Confirm and run an AWIW action' : 'Request an owner-confirmed AWIW action',
-    'Use one exact consequential action from the currently authorized registry: deletion, installation, external upload or another protected change. Supply the original tool inner arguments as argumentsJson and one stable approvalRequestId. ' + approval + ' Read awiw_operation_get through awiw_app_read for the receipt. Keep the same ID and intent after uncertain replies; never automatically create a new request.',
+    'Use one exact consequential action from the currently authorized registry: deletion, installation, external upload, final artwork acceptance or another protected change. Supply JSON.stringify(innerArguments) exactly once, using invocation.gatewayArgumentsSchema. Supply one stable approvalRequestId separately outside argumentsJson; never put toolName, approvalRequestId, argumentsJson or an extra arguments wrapper inside it. ' + approval + ' Read awiw_operation_get through awiw_app_read for the receipt, including safe original-owner refusal codes, item identities and recovery instructions. Keep the same ID and intent after uncertain replies; read that receipt and the current work, never automatically create a new request.',
     z.strictObject({ toolName, approvalRequestId: z.uuid(), argumentsJson }), executionConfirmation === 'client' ? consequential : mutation,
-    async (input, context) => { selected(input.toolName, 'owner_request'); const args = parseArguments(input.argumentsJson);
+    async (input, context) => { const { tool } = selected(input.toolName, 'owner_request'); const args = parseArguments(input.argumentsJson, tool.inputSchema.properties.arguments);
       return dispatch(input.toolName, { approvalRequestId: input.approvalRequestId, arguments: args }, context); });
   return tools;
 }

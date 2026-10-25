@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { normalizeDirectorStoryDraft, directorStoryFingerprint } from './director-story.mjs';
 import { normalizeDirectorPlan, normalizeDirectorShotStructure } from './director-plan.mjs';
 import { directorCameraChoices, normalizeDirectorCamera } from './director-shot-contract.mjs';
-import { directorMcpRequirementSchema, directorMcpRequestInterpretationSchema, validateDirectorRequestInterpretation, directorRequestTrace } from './director-mcp-requirements.mjs';
+import { directorMcpRequirementSchema, directorMcpRequestInterpretationSchema, validateDirectorRequestInterpretation, directorRequestTrace, assertDirectorRequirementRegistration } from './director-mcp-requirements.mjs';
 export { directorMcpRequirementSchema, directorMcpRequestInterpretationSchema } from './director-mcp-requirements.mjs';
 import { directorMcpAppliedGuidanceSchema, directorMcpRepairDecisionSchema, assertDirectorMcpAppliedGuidance } from './director-mcp-guidance.mjs';
 
@@ -46,7 +46,7 @@ export const directorMcpCreateSchema = z.strictObject({
 // Detailed domain objects are still normalized by the existing Director
 // normalizers. These schemas describe authored inputs, never server receipts.
 const domainObject = z.record(z.string(), z.unknown());
-const dialogue = z.strictObject({ characterId: text(200), text: text(800).min(1), delivery: text(400).optional() });
+const dialogue = z.strictObject({ id: identity.optional(), characterId: text(200), text: text(800).min(1), delivery: text(400).optional() });
 const entity = extra => z.strictObject({ id: identity, name: text(180).min(1), ...extra, imagePrompt: text(2000).optional(), referenceIds: refIds.optional() });
 const englishEndingPattern = /^(?=[\s\S]*[A-Za-z]{3})[^\u3131-\uD79D\u4e00-\u9fff]*$/u;
 const storyEnding = text(900).min(1).regex(englishEndingPattern)
@@ -148,7 +148,11 @@ export function directorMcpCapabilities({ executionAvailable = false, filmAvaila
     requirementReview: { modalities: ['pixels', 'temporal', 'audio', 'audiovisual', 'execution-history'],
       unclassifiedRequired: 'Cannot pass. Explicitly classify the condition; ordered frames cannot establish an audible sound.',
       executionChecks: ['audio-stream-absence', 'max-native-submissions', 'preserve-candidate', 'preserve-reference', 'budget'],
-      authority: 'Exact retained execution accounting and original candidate revisions are verified by their owners. Budget units without an authoritative meter remain unknown and cannot pass.' },
+      supportedRegistrationExecutionChecks: ['audio-stream-absence', 'max-native-submissions', 'preserve-candidate', 'preserve-reference'],
+      registration: 'New required conditions need explicit evidence modalities and a supported checking method before creation/replacement. execution-history needs concrete supported executionChecks. Budget has no authoritative meter and is rejected for new registration; historical records remain unchanged.',
+      categories: ['creative', 'execution', 'test-operation'],
+      responsibility: 'Evidence fixes checking ownership. Execution constraints cannot be assigned to user acceptance. Nonrequired test-operation instructions remain client-workflow directions, not verified technical checks.',
+      authority: 'Exact retained execution accounting and original candidate revisions are verified by their owners. Unsupported mandatory execution conditions must be explained and their scope agreed before work, never silently discarded or accepted by a final artwork approval.' },
     requestInterpretation: { textBasis: 'Exact client-supplied originalRequest and subsequent userInstruction. Prefer exact quoted passages; the server resolves their UTF-16 spans without normalization. Legacy start/end offsets remain accepted.',
       quoteSelection: 'Use quote with an optional one-based occurrence. Repeated exact quotes require occurrence; overlapping occurrences count from left to right. If quote and start/end are both supplied they must identify the same span.',
       uncoveredText: 'The returned uncovered entries include exact remaining text and its UTF-16 span, including punctuation. The AI must assess semantic omissions; the server does not automatically discard punctuation.',
@@ -250,6 +254,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     assertOpen(); const input = parseDirectorMcp(directorMcpCreateSchema, body), authoredInput = JSON.stringify(body), intent = digest({ kind: 'create', input: JSON.parse(authoredInput) });
     const reused = replay(input.requestId, intent); if (reused) return reused;
     const { requestId: _requestId, originalRequest, inputMode, genre, requirements = [], requestInterpretation, ...settings } = input;
+    assertDirectorRequirementRegistration(requirements);
     const project = newProject({ ...settings, idea: originalRequest });
     const referenceReceipts = await sources(project); assertOpen();
     const concurrent = replay(input.requestId, intent); if (concurrent) return concurrent;
@@ -307,6 +312,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     const reused = replay(input.requestId, intent); if (reused) return reused;
     const project = external(id);
     if (project.revision !== input.expectedRevision) throw fail(409, 'This Director work changed. Read the current revision before replacing its requirements.', 'director_revision_conflict');
+    assertDirectorRequirementRegistration(input.requirements);
     const known = new Set(project.references.map(row => row.id));
     if (input.requirements.some(row => row.sourceIds?.some(sourceId => !known.has(sourceId))))
       throw fail(400, 'Requirement sourceIds must refer to this work’s existing distinct reference IDs.');

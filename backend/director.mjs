@@ -1846,7 +1846,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     // Activity uses current planning metadata, never past production receipts.
     // Opening, saving and production still hydrate and validate the full archive.
     activityJobs() { assertOpen(); return listSelected(ACTIVITY_FIELDS).map(activity).filter(Boolean); },
-    async handle({ method, path: route, query, body = {}, actor }) { return mcpChanges.run(actor, async () => {
+    async handle({ method, path: route, query, body = {}, actor, operationExecution }) { return mcpChanges.run(actor, async () => {
       if (route !== PREFIX && !route.startsWith(PREFIX + '/')) return null;
       assertOpen();
       const guidanceResult = await mcpGuidance.handle({ method, path: route, query });
@@ -1859,7 +1859,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
         return { data: mcpChanges.since(value.id, value.revision, { afterRevision: values.afterRevision === undefined ? 0 : Number(values.afterRevision),
           offset: values.offset === undefined ? 0 : Number(values.offset), limit: values.limit === undefined ? 30 : Number(values.limit) }) };
       }
-      const filmResult = await mcpFilm.handle({ method, path: route, query, body, actor });
+      const filmResult = await mcpFilm.handle({ method, path: route, query, body, actor, operationExecution });
       if (filmResult) return filmResult;
       const externalExecutionResult = await mcpExecution.handle({ method, path: route, query, body });
       if (externalExecutionResult) return externalExecutionResult;
