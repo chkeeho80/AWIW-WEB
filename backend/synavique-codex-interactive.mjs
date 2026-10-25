@@ -32,6 +32,30 @@ function canonical(file) {
   }
 }
 
+// Codex 0.163 emits tool-call approvals as message-only MCP forms. This
+// is not a request to install a tool, log in, or submit arbitrary form data.
+function messageOnlyToolApproval(params) {
+  const schema = params.requestedSchema, meta = params._meta;
+  const empty = schema == null || schema && typeof schema === 'object' && !Array.isArray(schema)
+    && schema.type === 'object' && schema.properties && typeof schema.properties === 'object'
+    && !Array.isArray(schema.properties) && Object.keys(schema.properties).length === 0
+    && (!schema.required || Array.isArray(schema.required) && schema.required.length === 0);
+  if (!['form', 'openai/form', 'openaiForm'].includes(params.mode) || !empty
+    || !meta || typeof meta !== 'object' || Array.isArray(meta)
+    || meta.codex_approval_kind !== 'mcp_tool_call'
+    || meta.codex_request_type !== undefined && meta.codex_request_type !== 'approval_request') return null;
+  if (meta.tool_name !== undefined && !safeId(meta.tool_name)) return null;
+  const details = [clean(params.message, 1200)];
+  const fields = new Set(['repository_full_name', 'repository', 'owner', 'repo', 'branch', 'branch_name', 'base_ref', 'path', 'file_path', 'filename']);
+  if (Array.isArray(meta.tool_params_display)) for (const param of meta.tool_params_display.slice(0, 15)) {
+    if (param && fields.has(param.name) && ['string', 'number', 'boolean'].includes(typeof param.value)) {
+      details.push(clean(param.name, 80) + ': ' + clean(String(param.value), 280));
+    }
+  }
+  return { kind: 'permission', title: 'Codex · MCP 도구 승인',
+    toolName: clean(meta.tool_name || params.serverName, 160), detail: details.filter(Boolean).join('\n') };
+}
+
 function normalizedItem(item) {
   const types = { agentMessage: 'agent_message', commandExecution: 'command_execution', fileChange: 'file_change', mcpToolCall: 'mcp_tool_call', dynamicToolCall: 'dynamic_tool_call', webSearch: 'web_search' };
   const result = { id: item.id, type: types[item.type] || item.type, status: item.status, exit_code: item.exitCode, duration_ms: item.durationMs };
@@ -149,6 +173,13 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
           }
         }
       } else if (method === 'mcpServer/elicitation/request') {
+        const approval = messageOnlyToolApproval(p);
+        if (approval) {
+          const result = await ask(request, approval);
+          // A one-call approval uses only action and null content. Native
+          // session/always persistence metadata is never returned.
+          response = { action: result?.decision === 'allow' ? 'accept' : 'decline', content: null };
+        } else {
         const schema = p.requestedSchema, fields = schema?.properties && Object.entries(schema.properties);
         const supported = ['form', 'openai/form', 'openaiForm'].includes(p.mode) && schema?.type === 'object' && fields?.length > 0 && fields.length <= 3
           && fields.every(([id, field]) => safeId(id) && !sensitive.test(id) && !sensitive.test(field.format || '') && ['string', 'boolean'].includes(field.type)
@@ -170,6 +201,7 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
             }
             if (valid) response = { action: 'accept', content };
           }
+        }
         }
       } else {
         activity('지원하지 않는 네이티브 요청 · ' + clean(method, 120));
