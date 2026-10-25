@@ -82,7 +82,7 @@ function formatDate(value, timeOnly = false) {
 export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = () => {}, navigate = () => {} } = {}) {
   const preferences = readViewPreferences();
   const picker = createFolderPicker({ esc: escapeHtml, ...(icon ? { icon } : {}) });
-  const drafts = new Map(), attachmentDrafts = new Map(), settingDrafts = new Map(), commandCandidateDrafts = new Map(), messageNodes = new Map();
+  const drafts = new Map(), attachmentDrafts = new Map(), settingDrafts = new Map(), commandCandidateDrafts = new Map(), messageNodes = new Map(), interactionNodes = new Map();
   let nextAttachmentId = 0, exporting = false;
   let host, root, refs = {}, lifecycle = 0, requestController, events, stream;
   let rooms = [], selectedId = '', room = null, messages = [], running = false, health = null;
@@ -1014,7 +1014,87 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     } catch (error) { if (mounted(epoch) && error.name !== 'AbortError') setError(error.message); }
     finally { if (objectUrl) setTimeout(() => URL.revokeObjectURL(objectUrl), 1000); if (mounted(epoch)) { exporting = false; renderHeading(); } }
   }
+  function renderInteractions() {
+    if (!refs.interactions) return;
+    const pending = Array.isArray(running?.interactions) ? running.interactions.filter(item => string(item?.id) && item.runId === running.id && ['permission', 'question'].includes(item.kind) && PROVIDERS.includes(item.provider)).slice(0, 8) : [];
+    const active = new Set(pending.map(item => item.id));
+    for (const [id, record] of interactionNodes) if (!active.has(id) || record.roomId !== selectedId) { record.card.remove(); interactionNodes.delete(id); }
+    refs.interactions.hidden = !pending.length;
+    for (const item of pending) {
+      let record = interactionNodes.get(item.id);
+      const signature = JSON.stringify(item);
+      if (record && record.signature !== signature) { record.card.remove(); interactionNodes.delete(item.id); record = null; }
+      if (!record) {
+        const card = node('section', 'synavique-interaction'); card.dataset.interactionId = item.id; card.dataset.provider = item.provider;
+        const heading = node('div', 'synavique-interaction-heading');
+        heading.append(node('strong', 'synavique-interaction-provider', providerName(item.provider)),
+          node('span', '', string(item.title) || (item.kind === 'permission' ? tr('Approval needed', '실행 승인 요청') : tr('Your answer is needed', '사용자 답변 필요'))));
+        const detail = node('p', 'synavique-interaction-detail', string(item.detail)); detail.hidden = !detail.textContent;
+        const tool = node('code', 'synavique-interaction-tool', string(item.toolName)); tool.hidden = !tool.textContent;
+        card.append(heading, tool, detail);
+        record = { card, signature, roomId: selectedId, request: item, fields: [], sending: false, error: '' };
+        if (item.kind === 'question') for (const [index, question] of (Array.isArray(item.questions) ? item.questions : []).slice(0, 4).entries()) {
+          const group = node('div', 'synavique-interaction-question'), label = node('label', '', string(question.question));
+          const fieldId = 'syn-question-' + item.id + '-' + index;
+          const options = Array.isArray(question.options) ? question.options.filter(option => string(option?.label)).slice(0, 20) : [];
+          const answer = node('input'); answer.type = 'text'; answer.id = fieldId; answer.maxLength = 2000; answer.autocomplete = 'off'; answer.spellcheck = false;
+          const allowFreeText = question.allowFreeText !== false; answer.hidden = !allowFreeText;
+          answer.placeholder = options.length ? tr('Or type an answer', '직접 답변 입력') : tr('Type your answer', '답변 입력'); label.htmlFor = fieldId;
+          group.append(label);
+          let choice;
+          if (options.length) {
+            choice = node('select'); choice.setAttribute('aria-label', string(question.header) || string(question.question));
+            if (!allowFreeText) { choice.id = fieldId + '-choice'; label.htmlFor = choice.id; }
+            const empty = node('option', '', tr('Choose an answer…', '답변 선택…')); empty.value = ''; choice.append(empty);
+            for (const option of options) { const entry = node('option', '', string(option.label) + (option.description ? ' — ' + string(option.description) : '')); entry.value = option.label; choice.append(entry); }
+            choice.addEventListener('change', () => { if (choice.value) answer.value = ''; }, { signal: events.signal });
+            answer.addEventListener('input', () => { if (answer.value) choice.value = ''; }, { signal: events.signal });
+            group.append(choice);
+          }
+          group.append(answer); card.append(group); record.fields.push({ id: question.id, answer, choice, allowFreeText });
+        }
+        const actions = node('div', 'synavique-interaction-actions');
+        const allow = actionButton('interaction-reply', item.kind === 'permission' ? tr('Allow once', '이번 호출만 허용') : tr('Send answer', '답변 보내기'), 'is-primary');
+        allow.dataset.interactionId = item.id; allow.dataset.decision = item.kind === 'permission' ? 'allow' : 'answer';
+        const deny = actionButton('interaction-reply', item.kind === 'permission' ? tr('Deny', '거부') : tr('Skip', '건너뛰기'));
+        deny.dataset.interactionId = item.id; deny.dataset.decision = 'deny';
+        const scope = node('span', 'synavique-interaction-scope', item.kind === 'permission' ? tr('This call only · does not save an allow rule', '이번 호출에만 적용 · 영구 허용 규칙은 저장하지 않습니다') : tr('Sent only to this waiting CLI request', '대기 중인 이 CLI 요청에만 전달합니다'));
+        record.status = node('p', 'synavique-interaction-status'); record.status.setAttribute('role', 'status'); record.status.hidden = true;
+        actions.append(allow, deny, scope); card.append(actions, record.status);
+        interactionNodes.set(item.id, record);
+      }
+      for (const control of record.card.querySelectorAll('button,input,select')) control.disabled = record.sending || stopping;
+      record.status.textContent = record.sending ? tr('Sending your decision…', '선택을 전달하고 있습니다…') : record.error;
+      record.status.hidden = !record.status.textContent;
+      if (record.card.parentElement !== refs.interactions) refs.interactions.append(record.card);
+    }
+  }
+  async function replyToInteraction(id, decision) {
+    const record = interactionNodes.get(id), item = record?.request;
+    if (!record || record.sending || stopping || !running || item.runId !== running.id || record.roomId !== selectedId) return;
+    const body = { runId: item.runId, decision };
+    if (decision === 'answer') {
+      body.answers = Object.fromEntries(record.fields.map(field => [field.id, (field.allowFreeText ? field.answer.value.trim() : '') || field.choice?.value || '']));
+      if (!record.fields.length || Object.values(body.answers).some(value => !value)) {
+        record.error = tr('Answer each question or skip this request.', '각 질문에 답하거나 이 요청을 건너뛰세요.'); renderInteractions(); return;
+      }
+    }
+    const epoch = lifecycle, roomId = selectedId, runId = running.id;
+    record.sending = true; record.error = ''; renderInteractions();
+    try {
+      await request('/rooms/' + encodeURIComponent(roomId) + '/interactions/' + encodeURIComponent(id), { method: 'POST', body });
+      if (!mounted(epoch) || selectedId !== roomId || running?.id !== runId) return;
+      deltaRevision++;
+      running = { ...running, interactions: (running.interactions || []).filter(item => item.id !== id) };
+      renderInteractions();
+    } catch (error) {
+      if (mounted(epoch) && selectedId === roomId && running?.id === runId && interactionNodes.get(id) === record) { record.error = error.message; void refreshRoom(); }
+    } finally {
+      if (mounted(epoch) && interactionNodes.get(id) === record) { record.sending = false; renderInteractions(); }
+    }
+  }
   function renderComposer() {
+    renderInteractions();
     if (!refs.send) return;
     for (const button of refs.targets.querySelectorAll('[data-target]')) button.setAttribute('aria-pressed', String(button.dataset.target === target));
     refs.review.checked = review;
@@ -1369,7 +1449,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       }
       scheduleMessageRender();
     });
-    listen('running', data => { deltaRevision++; running = { id: data.runId, providers: data.providers || [], requestedProviders: data.requestedProviders || [], currentProvider: data.currentProvider || null, waitingProviders: data.waitingProviders || [], reviewRounds: data.reviewRounds, currentRound: data.currentRound, followupMode: data.followupMode, automaticUsed: data.automaticUsed, automaticLimit: data.automaticLimit, editAgent: data.editAgent, task: data.task }; activity = ''; renderComposer(); renderNotice(); });
+    listen('running', data => { deltaRevision++; running = { id: data.runId, providers: data.providers || [], requestedProviders: data.requestedProviders || [], currentProvider: data.currentProvider || null, waitingProviders: data.waitingProviders || [], reviewRounds: data.reviewRounds, currentRound: data.currentRound, followupMode: data.followupMode, automaticUsed: data.automaticUsed, automaticLimit: data.automaticLimit, editAgent: data.editAgent, task: data.task, interactions: Array.isArray(data.interactions) ? data.interactions : [] }; activity = ''; renderComposer(); renderNotice(); });
     listen('done', () => { deltaRevision++; running = false; activity = ''; stopping = false; scheduleMessageRender({ terminal: true }); renderComposer(); scheduleRefresh(); void refreshRooms(); void refreshUsage(); });
   }
   async function selectRoom(id, messageId = '') {
@@ -1511,6 +1591,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   async function handleAction(button) {
     const action = button.dataset.synAction;
+    if (action === 'interaction-reply') return replyToInteraction(button.dataset.interactionId, button.dataset.decision);
     if (action === 'toggle-pass') {
       const record = messageNodes.get(button.dataset.messageId);
       if (record?.foldablePass) { record.passExpanded = !record.passExpanded; renderPassDisclosure(record, true); }
@@ -1619,7 +1700,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       actionButton('pick-additional-folder', tr('Add folder…', '폴더 추가…')));
     fields.append(additional, node('p', 'synavique-field-help', tr('Choose folders or enter paths. Changes apply after saving settings.', '탐색기로 선택하거나 경로를 입력하세요. 설정을 저장하면 적용합니다.')));
     const claude = node('details', 'synavique-settings-details'); claude.append(node('summary', '', tr('Claude · command and MCP permissions', 'Claude · 명령·MCP 권한')));
-    claude.append(node('p', 'synavique-field-help', tr('Applies to Claude only. Leave blank to avoid pre-approving additional commands or MCP tools. Existing CLI settings also affect tool approvals. Set up tool connections in the CLI.', 'Claude에만 적용됩니다. 비워 두면 추가 명령·MCP 도구를 미리 승인하지 않습니다. 기존 CLI 사용자 설정도 도구 승인에 영향을 줍니다. 도구 연결은 각 CLI에서 설정합니다.')));
+    claude.append(node('p', 'synavique-field-help', tr('These saved allow lists apply to Claude only. With no saved commands, Bash is not provided. An empty MCP list adds no pre-approval; eligible MCP calls can ask for one-call approval here. Native restrictions still apply. Set up connections in each CLI.', '저장한 허용 목록은 Claude에만 적용됩니다. 명령 목록이 비어 있으면 Bash 도구를 제공하지 않습니다. MCP 목록이 비어 있으면 추가 사전 허용 없이 필요한 MCP 호출마다 일회 승인을 요청할 수 있습니다. 원본 제한은 유지하며 도구 연결은 각 CLI에서 설정합니다.')));
     claude.append(field(tr('Allowed commands · one per line', '허용할 명령 · 한 줄에 하나'), area('allowedCommands', 3, 'git status\ngit diff *')));
     refs.commandRulesStatus = node('p', 'synavique-field-help synavique-command-rules-status'); refs.commandRulesStatus.setAttribute('role', 'status'); claude.append(refs.commandRulesStatus);
     const candidates = node('section', 'synavique-command-candidates'); candidates.setAttribute('aria-label', tr('Project command candidates for Claude', 'Claude 프로젝트 명령 후보'));
@@ -1633,7 +1714,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.commandCandidatesAdd = actionButton('add-command-candidates', tr('Add selected to draft', '선택한 명령을 초안에 추가')); refs.commandCandidatesAdd.hidden = true;
     candidates.append(refs.commandCandidatesStatus, refs.commandCandidatesProject, refs.commandCandidatesList, refs.commandCandidatesWarnings, refs.commandCandidatesNote, refs.commandCandidatesAdd); claude.append(candidates);
     const commandHelp = node('details', 'synavique-command-help'); commandHelp.append(node('summary', '', tr('Command permission scope', '명령 권한 범위')));
-    commandHelp.append(node('p', 'synavique-field-help', tr('These commands apply only to Claude edit tasks in this conversation. Read-only modes and reviewers do not inherit them. Codex follows its native policy. Claude interprets command rules under its CLI policy, including existing deny and approval rules.', '이 목록은 현재 대화의 Claude 수정 작업에만 적용합니다. 읽기 모드·검토 AI에는 승계하지 않으며 Codex는 자체 정책을 따릅니다. 명령 해석에는 Claude CLI 정책과 기존 거부·승인 규칙도 함께 적용됩니다.')),
+    commandHelp.append(node('p', 'synavique-field-help', tr('These saved command rules apply to Claude replies in rooms that allow project file edits, including automatic replies. Read-only rooms do not inherit them. Only matching saved commands may run; unlisted commands and local permission escalations remain denied. Codex follows its native local policy. The new one-call confirmation flow handles MCP tools only.', '이 목록은 프로젝트 파일 수정 허용 방의 Claude 최초·자동 답변에 적용하며 읽기 전용 방에는 승계하지 않습니다. 저장된 규칙과 일치하는 명령만 실행할 수 있고 미허용 명령과 로컬 권한 확대는 계속 거부합니다. Codex는 원본 로컬 정책을 따릅니다. 새 일회 확인 기능은 MCP 도구만 처리합니다.')),
       node('p', 'synavique-field-help', tr('npm scripts, including pre/post hooks, execute project code and are not guaranteed read-only. File-edit and MCP permissions are separate.', 'npm 스크립트와 pre/post 훅은 프로젝트 코드를 실행하므로 읽기 전용을 보장하지 않습니다. 파일 수정·MCP 허용은 별개입니다.')),
       node('p', 'synavique-field-help', tr('Local Git inspection does not grant commit, push or PR permissions. Remote-writing commands are not default candidates. Existing project completion and explicit PR-request rules remain in place.', '로컬 Git 확인은 commit·push·PR 허용과 다릅니다. 원격 쓰기 명령은 기본 후보에 없으며 프로젝트의 기존 완료·게시 규칙과 PR 명시 요청 규칙은 유지합니다.')));
     claude.append(commandHelp, field(tr('Allowed MCP tool names · one per line', '허용할 MCP 도구 이름 · 한 줄에 하나'), area('mcpTools', 3, 'mcp__server__tool')));
@@ -1732,6 +1813,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const hints = node('div', 'synavique-welcome-hints'); hints.append(node('span', '', tr('Choose who answers below', '아래에서 답변할 AI 선택')), node('span', '', tr('Set a project folder when needed', '필요할 때 프로젝트 폴더 지정')), node('span', '', tr('Return to saved conversations anytime', '저장한 대화에서 계속 이어가기'))); refs.empty.append(hints);
     refs.messageList = node('div', 'synavique-messages'); refs.log.append(refs.loadingRoom, refs.empty, refs.messageList);
     refs.latest = actionButton('latest', `↓ ${tr('Latest messages', '최신 메시지')}`, 'synavique-latest'); logWrap.append(refs.log, refs.latest); chat.append(logWrap);
+    refs.interactions = node('div', 'synavique-interactions'); refs.interactions.hidden = true; refs.interactions.setAttribute('role', 'region'); refs.interactions.setAttribute('aria-label', tr('Pending CLI requests', '대기 중인 CLI 요청')); chat.append(refs.interactions);
     refs.composer = node('form', 'synavique-composer');
     const toolbar = node('div', 'synavique-composer-toolbar'); refs.targets = node('div', 'synavique-targets'); refs.targets.setAttribute('role', 'group'); refs.targets.setAttribute('aria-label', tr('Who should answer?', '답변할 AI'));
     refs.quickScope = node('span', 'synavique-quick-scope'); refs.quickScope.id = 'synavique-quick-scope'; refs.quickButtons = {};
@@ -1834,7 +1916,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     loadingRooms = false; loadingRoom = false; checkingHealth = false; sending = false; saving = false; stopping = false; composition = false; exporting = false;
     roomConfigLoading = false; defaultLoading = false; defaultSaving = false;
     roomMutation = ''; loadingTrash = false; trashError = '';
-    messageNodes.clear(); host = null; root = null; refs = {};
+    messageNodes.clear(); interactionNodes.clear(); host = null; root = null; refs = {};
   }
   // Navigation is supplied by the shell for future asset handoffs; this route
   // deliberately does not navigate to account settings or manage provider auth.

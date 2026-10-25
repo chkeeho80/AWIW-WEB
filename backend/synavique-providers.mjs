@@ -7,6 +7,8 @@ import { createHash } from 'node:crypto';
 import { TextDecoder } from 'node:util';
 import { createNativeActivityReporter, sanitizeCommandText } from './synavique-activity.mjs';
 import { inspectCommandRule } from '../src/synavique-command-policy.js';
+import { runInteractiveClaude } from './synavique-claude-interactive.mjs';
+import { runInteractiveCodex } from './synavique-codex-interactive.mjs';
 
 const NAMES = { codex: 'Codex', claude: 'Claude Code' };
 const MAX_OUTPUT = 8 * 1024 * 1024;
@@ -401,7 +403,7 @@ async function codexReviewerOverrides(spec, { cwd, signal }) {
   return args;
 }
 
-export async function runProvider({ provider, settings = {}, sessionId, prompt, attachments = [], onEvent = () => {}, signal, cwd, readOnly = false, freshSession = false }) {
+export async function runProvider({ provider, settings = {}, sessionId, prompt, attachments = [], onEvent = () => {}, signal, cwd, readOnly = false, freshSession = false, onInteraction }) {
   checkProvider(provider);
   if (!path.isAbsolute(cwd || '')) throw error('INVALID_DIRECTORY', 'The workspace folder must be an absolute path.');
   try { if (!fs.statSync(cwd).isDirectory()) throw new Error(); } catch { throw error('INVALID_DIRECTORY', 'The workspace folder is unavailable.'); }
@@ -425,8 +427,30 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
   const reasoning = settings.reasoning?.[provider];
   if (reasoning != null && reasoning !== '' && (typeof reasoning !== 'string' || !/^[a-z][a-z0-9_-]{0,39}$/.test(reasoning))) throw error('INVALID_REASONING', 'Invalid reasoning effort.');
   const parser = eventParser(provider, onEvent);
+  const interactive = typeof onInteraction === 'function' && !readOnly;
   let args, tempDir, input = material.text;
   try {
+    if (provider === 'codex' && interactive) {
+      // Only MCP/user-input prompts reach this host. Filesystem/shell/rule
+      // escalations stay disabled and persisted native settings never change.
+      args = ['-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"',
+        '-c', 'approval_policy={granular={sandbox_approval=false,rules=false,mcp_elicitations=true,request_permissions=false,skill_approval=false}}',
+        '-c', 'approvals_reviewer="user"',
+        '-c', `sandbox_mode="${read ? 'read-only' : 'workspace-write'}"`,
+        '-c', `web_search="${web ? 'live' : 'disabled'}"`];
+      if (reasoning) args.push('-c', `model_reasoning_effort=${JSON.stringify(reasoning)}`);
+      args.push('app-server', '--listen', 'stdio://');
+      tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synavique-codex-'));
+      const images = material.images.map((image, index) => {
+        const file = path.join(tempDir, `attachment-${index}.${image.mime === 'image/png' ? 'png' : 'jpg'}`);
+        fs.writeFileSync(file, image.bytes, { flag: 'wx', mode: 0o600 });
+        return file;
+      });
+      onEvent({type:'activity',message:'Starting Codex with native subscription authentication · per-call MCP approvals'});
+      return await runInteractiveCodex({spec,args,env:subscriptionEnvironment(),cwd,signal,parseLine:parser.parse,
+        onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess,
+        sessionId:sess,prompt:material.text,images,settings,readOnly:read});
+    }
     if (provider === 'codex') {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synavique-codex-'));
       args = ['-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"', '-c', 'approval_policy="never"', '-c', `sandbox_mode="${read ? 'read-only' : 'workspace-write'}"`, '-c', `web_search="${web ? 'live' : 'disabled'}"`];
@@ -484,13 +508,16 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
       const mcpTools = readOnly ? [] : strings(settings.permissions?.mcpTools, 100);
       if (mcpTools.some(v => !/^mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+$/.test(v))) throw error('INVALID_MCP_RULE', 'MCP grants must be exact mcp__server__tool names.');
       grants.push(...mcpTools);
-      args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', read ? 'plan' : 'dontAsk', '--permission-prompts', 'none', '--tools', builtins.join(','), '--allowedTools', grants.join(',')];
+      // The existing tool surface and exact preapproval rules stay unchanged.
+      // The control handler denies non-MCP permission escalations.
+      args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', read ? 'plan' : interactive ? 'manual' : 'dontAsk', '--permission-prompts', interactive ? 'host' : 'none', '--tools', builtins.join(','), '--allowedTools', grants.join(',')];
+      if (interactive) args.push('--input-format', 'stream-json', '--permission-prompt-tool', 'stdio');
       if (readOnly) args.push('--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: {} }));
       if (extraDirs.length) args.push('--add-dir', ...extraDirs);
       if (sess) args.push('--resume', sess);
       if (model) args.push('--model', model);
       if (reasoning) args.push('--effort', reasoning);
-      if (material.images.length) {
+      if (material.images.length && !interactive) {
         // One structured user input, then stdin closes as before. This does
         // not add mid-run input, approval handling or a persistent queue.
         args.push('--input-format', 'stream-json');
@@ -502,7 +529,10 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
       }
     }
     onEvent({ type: 'activity', message: `Starting ${NAMES[provider]} with native subscription authentication` });
-    const result = await execute(spec, args, { cwd, input, signal, onLine: parser.parse, onInput: () => onEvent({ type: 'input-submitted' }) });
+    const result = interactive && provider === 'claude'
+      ? await runInteractiveClaude({spec,args,material,env:subscriptionEnvironment(),cwd,signal,parseLine:parser.parse,
+        onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess})
+      : await execute(spec, args, { cwd, input, signal, onLine: parser.parse, onInput: () => onEvent({ type: 'input-submitted' }) });
     if (result.code !== 0 || parser.state.failed) throw classifyFailure(result.stderr + '\n' + result.stdout + '\n' + parser.state.errorText, Boolean(sess));
     let text = parser.state.finalText || parser.state.text;
     if (tempDir) {

@@ -11,6 +11,7 @@ import { discoverProjectCommands } from './synavique-commands.mjs';
 import { normalizeActivity, sanitizeActivityText } from './synavique-activity.mjs';
 import { resolveTaskPolicy, canEditTask } from '../src/synavique-task-policy.js';
 import { createSynaviqueMaterials, buildRoomMarkdown, validateSynaviqueAttachmentBatch } from './synavique-materials.mjs';
+import { createSynaviqueInteractions } from './synavique-interactions.mjs';
 
 const PROVIDERS = ['codex', 'claude'];
 const textLimit = 24000;
@@ -145,7 +146,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
   const emit = (roomId, type, data = {}) => emitter.emit(roomId, { type, data });
   const publicRun = run => run ? { id: run.id, runId: run.id, providers: [...run.providers], reviewRounds: run.reviewRounds, currentRound: run.currentRound,
     followupMode: run.followupMode, automaticUsed: run.automaticUsed, automaticLimit: run.automaticLimit, task: run.task, editAgent: run.task?.editAgent || null,
-    currentProvider: run.currentProvider || null, waitingProviders: run.waitingProviders || [], requestedProviders: run.requestedProviders || [] } : false;
+    currentProvider: run.currentProvider || null, waitingProviders: run.waitingProviders || [], requestedProviders: run.requestedProviders || [], interactions: run.interactionBroker?.list() || [] } : false;
   const emitRunning = (roomId, run) => emit(roomId, 'running', publicRun(run));
   const notice = (roomId, content) => {
     const message = store.addMessage(roomId, { role: 'system', kind: 'notice', content });
@@ -344,6 +345,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
             prompt: prepared.prompt + (attachmentDelivery.receipt.omittedCount ? `\n\n이번 실행의 첨부: 최근 ${attachmentDelivery.receipt.deliveredCount}개를 전달하며 한도 때문에 이전 첨부 ${attachmentDelivery.receipt.omittedCount}개를 생략했습니다. 생략한 자료를 읽거나 본 것처럼 답하지 마세요.` : ''),
             attachments: attachmentDelivery.selected,
             onEvent, signal: run.controller.signal, cwd: settings.projectPath || appRoot, readOnly, freshSession,
+            onInteraction: (request, options = {}) => run.interactionBroker.ask({ provider, messageId: message.id, request, signal: options.signal }),
           });
           break;
         } catch (error) {
@@ -388,6 +390,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       if (usesMainSession(execution, message.kind)) store.clearSession(room.id, provider);
       return null;
     } finally {
+      run.interactionBroker.cancel(message.id);
       run.providers.delete(provider);
       emit(room.id, 'changed');
       emitRunning(room.id, run);
@@ -435,6 +438,13 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       task, editPaths, completionCounter: 0, completionOrder: new Map(), received: new Map(PROVIDERS.map(provider => [provider, new Set()])) };
     // Reserve before the first await: settings, stop and shutdown must also
     // cover a request still checking the workspace or native login status.
+    run.interactionBroker = createSynaviqueInteractions({runId: run.id, signal: run.controller.signal,
+      onChange: () => emitRunning(roomId, run),
+      onRecord: (messageId, value) => {
+        const activity = store.recordActivity(roomId, messageId, value);
+        if (activity) emit(roomId, 'activity', { messageId, activity });
+      },
+    });
     runs.set(roomId, run);
     emitRunning(roomId, run);
     try {
@@ -644,6 +654,15 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       if (exportRoute && method === 'GET') {
         const room = store.getRoom(exportRoute[1]);
         return { status: 200, data: { filename: `synavique-${room.id}.md`, markdown: buildRoomMarkdown({ room, messages: store.listMessages(room.id) }) } };
+      }
+      const interactionRoute = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)\/interactions\/([a-zA-Z0-9-]+)$/);
+      if (interactionRoute && method === 'POST') {
+        const [, roomId, requestId] = interactionRoute;
+        store.getRoom(roomId);
+        const run = runs.get(roomId);
+        if (!run || !run.interactionBroker) throw synaviqueError('이미 종료된 확인 요청입니다.', 409, 'INTERACTION_EXPIRED');
+        run.interactionBroker.answer(requestId, body);
+        return { status: 200, data: { accepted: true } };
       }
       const match = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)(?:\/(messages|stop|restore|command-candidates))?$/);
       if (!match) return { status: 404, data: { error: '시나비크 경로를 찾을 수 없습니다.' } };
