@@ -32,6 +32,12 @@ const scopedUploadAction = /올려\s*(?:줘|주세요|봐|보자|줄래(?:요)?)
 // generic capability questions (“can you edit files?”) and quoted examples out.
 const politeArtifactRequest = /(?:\breadme(?:\.[a-z]+)?\b|리드미(?:\s*문서|\s*파일)?|[\w-]+\.(?:[cm]?[jt]sx?|json|css|html|md|py|ya?ml)|(?:마크다운|텍스트|설정)\s*파일)[^.!?\n]{0,80}?(?:(?:수정|변경|작성|저장)해|만들어|고쳐)\s*줄\s*수\s*있을까(?:요)?(?:라는\s*거야)?(?=$|[\s.!?,~…])/iu;
 const capabilityFraming = /권한|읽기\s*전용|(?:현재|지금|이|현재의)\s*(?:환경|모드|설정|연결\s*상태)|가능\s*(?:여부|한지)|지원\s*(?:여부|하는지)|할\s*수\s*있(?:는|어)/iu;
+// Asking to perform a bounded file-write trial is different from asking
+// whether writing is possible. Require a local folder, file operation and an
+// execution imperative; “check/tell me if it works” alone is not permission.
+const localTrialFolder = /(?:프로젝트|작업|시험|테스트|격리|임시)(?:\s*(?:전용|시험|테스트))?\s*(?:폴더|디렉터리)/u;
+const fileWriteTrial = /(?:파일|리드미|\breadme\b)[^.!?\n]{0,160}(?:생성|수정|변경|작성|편집|만들|고치)/iu;
+const trialExecution = /(?:^|\s)(?:해|(?:생성|수정|변경|작성|편집|실행|수행|시도)해|만들어|고쳐|테스트(?:를\s*)?해)\s*(?:보고\s*(?:결과(?:를)?\s*)?(?:알려|말해)\s*줘|봐|보자|줘|주세요)(?=$|[\s.!?,~…]|ㅋㅋ|ㅎㅎ)/u;
 const englishAction = /(?:^|[,;:]\s*|\b(?:please|(?:can|could|would)\s+you|i\s+(?:want|need|would\s+like)\s+you\s+to|let['’]s|go\s+ahead\s+and)\s+)(?:(?:okay|ok|yes|now|then|also|next)[,\s]+)*(?:please\s+)?(?:fix|change|update|edit|modify|implement|build|create|add|remove|delete|refactor|apply|revise|repair|improve|resolve|replace|adjust|rename|move|install)\b/iu;
 
 // These describe this request as a whole. A later output-format request must
@@ -68,6 +74,8 @@ export function detectEditRequest(content) {
     // unqualified "don't change A and fix B" into a newly allowed action.
     return sentence.split(/\bbut\b/iu).some(contrast => {
       if (!contrast.trim() || negative.test(contrast) || hypothetical.test(contrast) || future.test(contrast)) return false;
+      if (localTrialFolder.test(contrast) && fileWriteTrial.test(contrast) && trialExecution.test(contrast)
+        && (!answerTarget.test(contrast) || namedArtifact.test(contrast) || projectDestination.test(contrast))) return true;
       if (politeArtifactRequest.test(contrast) && !capabilityFraming.test(request) && !/어떻게|방법|가능한지|알려\s*줘|설명해/iu.test(contrast)) return true;
       if (informational.test(contrast)) return false;
       if (scopedUploadAction.test(contrast) && asksForProjectWork(contrast)) return true;
