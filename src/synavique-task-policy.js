@@ -84,7 +84,43 @@ export function detectEditRequest(content) {
   });
 }
 
-/** Freeze the user's current request and a single writer; peer messages never expand it. */
+function directRoleRequest(scope) {
+  return requestLines(scope).filter(line => !negative.test(line) && !hypothetical.test(line) && !future.test(line) && !reportedInstruction.test(line)).join('\n');
+}
+
+function independentFileTrial(scope) {
+  const text = directRoleRequest(scope);
+  const each = /각자|각각|각\s*AI|\beach\s+(?:AI|agent|assistant)|\bone\s+for\s+each|\bindependently\b/iu.test(text);
+  const local = localTrialFolder.test(text) || /\b(?:project\s+(?:folder|directory)|workspace|test\s+(?:folder|directory))\b/iu.test(text);
+  const trial = /시험|테스트|임시|동작|해보고|\b(?:test|trial|temporary|verify)\b/iu.test(text);
+  const create = /생성|만들|\bcreat\w*\b/iu.test(text);
+  const edit = /수정|변경|편집|\b(?:edit|modif\w*)\b/iu.test(text);
+  const file = /파일|\bfiles?\b/iu.test(text);
+  const shared = /(?:같은|동일한|공통|공유)\s*(?:\S+\s+){0,2}파일|\b(?:same|shared|common)\b[^.!?\n]{0,40}\bfile\b/iu.test(text);
+  return each && local && trial && file && create && edit && !shared && !readOnlyRequest.test(text) && !projectEditBan.test(text);
+}
+
+function requestedWriter(scope) {
+  const text = directRoleRequest(scope);
+  const found = new Set();
+  for (const match of text.matchAll(/(?:\b(codex|claude)\b|(코덱스|클로드))\s*(?:가|는|에게|한테|should|must|will)?\s*/giu)) {
+    const prefix = text.slice(0, match.index);
+    if (/(?:codex|claude|코덱스|클로드)\s*(?:와|과|및|and)\s*$/iu.test(prefix)) continue;
+    const tail = text.slice(match.index + match[0].length).split(/(?:codex|claude|코덱스|클로드)|[!?。\n]|\.(?=\s|$)/iu)[0];
+    if (asksForProjectWork(tail) && !informational.test(tail) && !reportedInstruction.test(tail.trim())) {
+      found.add(/claude|클로드/iu.test(match[0]) ? 'claude' : 'codex');
+    }
+  }
+  return found.size === 1 ? [...found][0] : null;
+}
+
+export function canEditTask(task, provider, automatic = false) {
+  return task?.authorized === true && (task.editMode === 'independent-trials'
+    ? !automatic && task.editAgents?.includes(provider) === true
+    : task.editAgent === provider);
+}
+
+/** Freeze current user scope; independent trials never authorize peer-driven edits. */
 export function resolveTaskPolicy({ content, target = 'both', settings = {}, taskIntent = 'auto' } = {}) {
   if (!intents.includes(taskIntent)) throw policyError('요청 방식을 확인해 주세요.', 'INVALID_TASK_INTENT');
   const scope = typeof content === 'string' ? content : '';
@@ -95,7 +131,10 @@ export function resolveTaskPolicy({ content, target = 'both', settings = {}, tas
     const selected = settings.editAgent || 'auto';
     if (!['auto', ...agents].includes(selected)) throw policyError('수정 담당 AI를 확인해 주세요.', 'INVALID_EDIT_AGENT');
     const targeted = target === 'both' ? agents : agents.includes(target) ? [target] : [];
-    editAgent = selected === 'auto' ? targeted[0] : selected;
+    if (target === 'both' && independentFileTrial(scope)) {
+      return { requested, authorized, editAgent: null, scope, intent: taskIntent, editMode: 'independent-trials', editAgents: [...targeted] };
+    }
+    editAgent = requestedWriter(scope) || (selected === 'auto' ? targeted[0] : selected);
     if (!editAgent || !targeted.includes(editAgent)) {
       throw policyError('설정된 수정 담당 AI를 응답 대상에 포함하거나 수정 담당을 Auto로 바꿔 주세요.', 'EDIT_AGENT_NOT_TARGETED');
     }

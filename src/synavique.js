@@ -104,7 +104,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   let searchTimer, refreshTimer, fallbackTimer, highlightTimer, roomRefreshPending = false, roomRefreshAgain = false;
   let messageRenderTimer, lastStreamRender = 0;
   let nearBottom = true, highlightId = '', composition = false, focusAfterLoad = false;
-  let searchController, healthController, healthRevision = 0, reconcileStreaming = false;
+  let searchController, healthController, healthRevision = 0, healthPending = null, healthCheckedAt = 0, reconcileStreaming = false;
   let roomConfig = null, roomConfigLoading = false, roomConfigError = '', roomConfigController, roomConfigRevision = 0;
   let defaultConfig = null, defaultDraft = null, defaultDirty = false, defaultLoading = false, defaultSaving = false, defaultError = '';
   let defaultConfigController, defaultConfigRevision = 0, defaultReturnFocus = null;
@@ -951,11 +951,21 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const used = Number.isInteger(running?.automaticUsed) && running.automaticUsed >= 0 ? running.automaticUsed : null;
     const progress = running?.followupMode !== 'review' && limit && used !== null ? tr(`Automatic replies · ${used}/${limit} extra AI calls`, `자동 대화 · 추가 AI 호출 ${used}/${limit}회`)
       : round && rounds ? tr(`Cross-review · round ${round}/${rounds}`, `교차 검토 ${round}/${rounds}회차`) : '';
-    const writer = PROVIDERS.includes(running?.editAgent) ? tr(`Edits: ${providerName(running.editAgent)}`, `수정 담당: ${providerName(running.editAgent)}`) : '';
-    refs.activity.textContent = [writer, progress, activity || (!progress && running ? tr('The CLI is working…', 'CLI가 작업하고 있습니다…') : !running ? streamState : '')].filter(Boolean).join(' · ');
+    const writer = running?.task?.authorized && running.task.editMode === 'independent-trials'
+      ? tr('Separate file trials · runs in sequence', '각자 파일 시험 · 순서대로 실행')
+      : PROVIDERS.includes(running?.editAgent) ? tr(`Edits: ${providerName(running.editAgent)}`, `수정 담당: ${providerName(running.editAgent)}`) : '';
+    const currentProvider = PROVIDERS.includes(running?.currentProvider) ? running.currentProvider : null;
+    const waiting = Array.isArray(running?.waitingProviders) ? running.waitingProviders.filter(id => PROVIDERS.includes(id) && id !== currentProvider) : [];
+    const stage = [currentProvider ? tr(`Running: ${providerName(currentProvider)}`, `진행: ${providerName(currentProvider)}`) : '',
+      waiting.length ? tr(`Waiting: ${waiting.map(providerName).join(', ')}`, `대기: ${waiting.map(providerName).join(', ')}`) : ''].filter(Boolean).join(' · ');
+    refs.activity.textContent = [writer, stage, progress, activity || (!stage && !progress && running ? tr('The CLI is working…', 'CLI가 작업하고 있습니다…') : !running ? streamState : '')].filter(Boolean).join(' · ');
     refs.activity.hidden = !refs.activity.textContent;
   }
   function taskPermissionHint(task, active = false) {
+    if (task?.authorized && task.editMode === 'independent-trials') {
+      const agents = Array.isArray(task.editAgents) ? task.editAgents.filter(id => PROVIDERS.includes(id)).map(providerName).join(' + ') : 'Codex + Claude';
+      return tr(`Separate file trials: ${agents} · own files · runs in sequence`, `각자 파일 시험: ${agents} · 각자 파일 · 순서대로 실행`);
+    }
     if (task?.authorized && PROVIDERS.includes(task.editAgent)) return tr(`Edits: ${providerName(task.editAgent)} · limited to this request`, `수정 담당: ${providerName(task.editAgent)} · 이번 요청 범위`);
     if (task?.requested) return active
       ? tr('Read-only discussion · this edit request has no edit permission', '읽기 전용 논의 · 이번 수정 요청에는 수정 권한 없음')
@@ -1202,18 +1212,29 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     state.selected.clear(); state.error = ''; state.notice = tr('Added to the command draft. Nothing runs or applies until you save settings.', '명령 초안에 추가했습니다. 설정을 저장하기 전에는 실행하거나 적용하지 않습니다.');
     captureSettings();
   }
-  async function refreshHealth() {
+  function refreshHealth({ quiet = false, refreshUsage: includeUsage = true } = {}) {
     if (!root) return;
-    void refreshUsage();
+    if (includeUsage) void refreshUsage();
+    if (healthPending?.id === selectedId) return healthPending.promise;
     healthController?.abort(); const controller = healthController = new AbortController();
     const epoch = lifecycle, id = selectedId, revision = ++healthRevision;
     const current = () => mounted(epoch) && id === selectedId && revision === healthRevision;
-    checkingHealth = true; healthError = ''; health = null; renderHealth();
-    try {
-      const data = await request(`/health?${id ? `roomId=${encodeURIComponent(id)}&` : ''}refresh=1`, { signal: controller.signal });
-      if (current()) health = { ...data, providers: Array.isArray(data.providers) ? data.providers : [] };
-    } catch (error) { if (current() && error.name !== 'AbortError') { healthError = error.message; health = null; } }
-    finally { if (current()) { checkingHealth = false; renderHealth(); } }
+    const pending = { id, promise: null }; healthPending = pending; healthCheckedAt = Date.now();
+    checkingHealth = true; healthError = ''; if (!quiet) health = null; renderHealth();
+    pending.promise = (async () => {
+      try {
+        const data = await request(`/health?${id ? `roomId=${encodeURIComponent(id)}&` : ''}refresh=1`, { signal: controller.signal });
+        if (current()) health = { ...data, providers: Array.isArray(data.providers) ? data.providers : [] };
+      } catch (error) { if (current() && error.name !== 'AbortError') { healthError = error.message; health = null; } }
+      finally {
+        if (healthPending === pending) healthPending = null;
+        if (current()) { checkingHealth = false; renderHealth(); }
+      }
+    })();
+    return pending.promise;
+  }
+  function refreshBackgroundHealth() {
+    if (root && !document.hidden && Date.now() - healthCheckedAt >= 30000) void refreshHealth({ quiet: true, refreshUsage: false });
   }
   async function refreshUsage({ refresh = true } = {}) {
     if (!root) return;
@@ -1378,7 +1399,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       }
       scheduleMessageRender();
     });
-    listen('running', data => { deltaRevision++; running = { id: data.runId, providers: data.providers || [], reviewRounds: data.reviewRounds, currentRound: data.currentRound, followupMode: data.followupMode, automaticUsed: data.automaticUsed, automaticLimit: data.automaticLimit, editAgent: data.editAgent, task: data.task }; activity = ''; renderComposer(); });
+    listen('running', data => { deltaRevision++; running = { id: data.runId, providers: data.providers || [], requestedProviders: data.requestedProviders || [], currentProvider: data.currentProvider || null, waitingProviders: data.waitingProviders || [], reviewRounds: data.reviewRounds, currentRound: data.currentRound, followupMode: data.followupMode, automaticUsed: data.automaticUsed, automaticLimit: data.automaticLimit, editAgent: data.editAgent, task: data.task }; activity = ''; renderComposer(); renderNotice(); });
     listen('done', () => { deltaRevision++; running = false; activity = ''; stopping = false; scheduleMessageRender({ terminal: true }); renderComposer(); scheduleRefresh(); void refreshRooms(); void refreshUsage(); });
   }
   async function selectRoom(id, messageId = '') {
@@ -1447,7 +1468,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       if (!mounted(epoch)) return;
       drafts.delete(id); taskIntentDrafts.delete(id); attachmentDrafts.delete(id);
       if (selectedId === id) {
-        refs.prompt.value = ''; resizePrompt(); deltaRevision++; running = { id: data.runId, providers: runProviders, currentRound: 0, followupMode: review ? 'mention' : null, automaticUsed: 0, automaticLimit: review ? automaticLimit : 0, editAgent: data.editAgent, task: data.task }; nearBottom = true;
+        const streamedRun = running?.id === data.runId ? running : null;
+        refs.prompt.value = ''; resizePrompt(); deltaRevision++; running = { id: data.runId, providers: runProviders, requestedProviders: data.requestedProviders || [], currentProvider: data.currentProvider || null, waitingProviders: data.waitingProviders || [], currentRound: 0, followupMode: review ? 'mention' : null, automaticUsed: 0, automaticLimit: review ? automaticLimit : 0, editAgent: data.editAgent, task: data.task, ...streamedRun }; nearBottom = true;
         await refreshRoom(); refs.prompt.focus();
       }
       void refreshRooms();
@@ -1828,15 +1850,22 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       else if (settingsOpen) { settingsOpen = false; updateLayout(); refs.settingsToggle.focus(); }
     }, options);
     window.addEventListener('awiw:languagechange', () => { const nextHost = host; if (nextHost) mount(nextHost); }, options);
+    window.addEventListener('focus', refreshBackgroundHealth, options);
+    document.addEventListener('visibilitychange', refreshBackgroundHealth, options);
     void refreshHealth(); void refreshRooms({ initial: true }); void loadDefaultConfig(); if (showingTrash) void refreshTrash();
-    usageTimer = setInterval(() => { if (root && !document.hidden && !usageLoading) void refreshUsage({ refresh: false }); }, 60000);
+    usageTimer = setInterval(() => {
+      if (root && !document.hidden) {
+        if (!usageLoading) void refreshUsage({ refresh: false });
+        refreshBackgroundHealth();
+      }
+    }, 60000);
   }
   function unmount() {
     lifecycle++; roomRevision++; searchRevision++; listRevision++; trashRevision++;
     closeDefaults(); closeQuick({ force: true, focus: false }); usageController?.abort(); usageRevision++; usageLoading = false; usage = null;
     roomConfigController?.abort(); defaultConfigController?.abort(); roomConfigRevision++; defaultConfigRevision++;
     commandCandidatesController?.abort(); commandCandidatesRevision++;
-    events?.abort(); requestController?.abort(); searchController?.abort(); healthController?.abort(); healthRevision++; picker.cancel(); closeStream();
+    events?.abort(); requestController?.abort(); searchController?.abort(); healthController?.abort(); healthRevision++; healthPending = null; healthCheckedAt = 0; picker.cancel(); closeStream();
     clearTimeout(searchTimer); clearTimeout(highlightTimer); clearInterval(usageTimer); usageTimer = null;
     loadingRooms = false; loadingRoom = false; checkingHealth = false; sending = false; saving = false; stopping = false; composition = false; exporting = false;
     roomConfigLoading = false; defaultLoading = false; defaultSaving = false;
