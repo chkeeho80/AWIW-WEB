@@ -3,6 +3,7 @@ import { t } from './i18n.js';
 import './locales/image-editor.js';
 import './locales/image-editor-guided.js';
 import './locales/image-editor-flux3.js';
+import './locales/image-editor-moss.js';
 import './locales/image-editor-preparation.js';
 import { renderComposerExecution, paintComposerExecution } from './composer-execution.js';
 import { renderComposerIconButton, renderComposerIconLink } from './composer-controls.js';
@@ -18,8 +19,9 @@ const safeUrl = value => typeof value === 'string' && value.startsWith('/api/com
 const copy = value => JSON.parse(JSON.stringify(value));
 const text = (value, max = 4000) => typeof value === 'string' ? value.slice(0, max) : '';
 const editNumber = (value, fallback, min, max, integer = false) => Number.isFinite(value) && value >= min && value <= max && (!integer || Number.isInteger(value)) ? value : fallback;
-const editEngines = ['reference-edit', 'native-inpaint', 'flux3-reference-edit'];
-const defaultSteps = (engine, operation, capability) => engine === 'flux3-reference-edit'
+const editEngines = ['reference-edit', 'native-inpaint', 'flux3-reference-edit', 'moss-reference-edit'];
+const defaultSteps = (engine, operation, capability) => engine === 'moss-reference-edit'
+  ? editNumber(capability?.defaultSteps, 30, 1, 100, true) : engine === 'flux3-reference-edit'
   ? editNumber(capability?.defaultSteps, 16, 1, 100, true) : engine === 'native-inpaint' || operation === 'remove' ? 40 : 20;
 const guideModes = ['canny','pose','depth','grayscale','hed','lineart','mlsd','scribble'];
 
@@ -52,9 +54,12 @@ export function restoreImageEditorDraft(value) {
     prepared:{replacementPrompt:text(value.prepared.prepared.replacementPrompt,8000),scenePrompt:text(value.prepared.prepared.scenePrompt)}
   } : null;
   return {environmentId,executionBinding:composerExecutionBinding(value.executionBinding),source,reference:image(value.reference),candidate:image(value.candidate),accepted:Array.isArray(value.accepted)?value.accepted.map(image).filter(Boolean).slice(-20):[],
-    generationMode:value.generationMode==='guided'?'guided':'masked',generationPrompt:text(value.generationPrompt),guideMode,maskedEngine:editEngines.includes(value.maskedEngine)?value.maskedEngine:editEngines.includes(value.engine)?value.engine:'reference-edit',
+    generationMode:value.engine==='moss-reference-edit'?'whole-image':value.generationMode==='guided'?'guided':'masked',generationPrompt:text(value.generationPrompt),guideMode,maskedEngine:editEngines.includes(value.maskedEngine)?value.maskedEngine:editEngines.includes(value.engine)?value.engine:'reference-edit',
+    mossSettings:restoreMossSettings(value.mossSettings),mossSettingsInvalid:value.mossSettingsInvalid===true||Boolean(value.mossSettings&&!restoreMossSettings(value.mossSettings)),sourceDigest:/^[a-f0-9]{64}$/.test(value.sourceDigest)?value.sourceDigest:'',
+    candidateDraft:value.candidateDraft&&source?restoreImageEditorDraft({...value.candidateDraft,candidateDraft:null,comparisonResults:[]}):null,
+    comparisonResults:Array.isArray(value.comparisonResults)?value.comparisonResults.slice(-8).map(row=>{const result=image(row.result);return result&&row.sourceId===source?.id?{sourceId:source.id,result,engine:editEngines.includes(row.engine)?row.engine:'reference-edit',instruction:text(row.instruction,row.engine==='moss-reference-edit'?8000:4000),mossSettings:restoreMossSettings(row.mossSettings),draft:row.draft?restoreImageEditorDraft({...row.draft,candidateDraft:null,comparisonResults:[]}):null}:null;}).filter(Boolean):[],
     operation:['modify','add','remove'].includes(value.operation)?value.operation:'modify',engine:editEngines.includes(value.engine)?value.engine:'reference-edit',
-    replacementPrompt:text(value.replacementPrompt),scenePrompt:text(value.scenePrompt),manualReplacementPrompt:text(value.manualReplacementPrompt,8000),manualScenePrompt:text(value.manualScenePrompt),prepared,preparedAccepted:Boolean(prepared&&value.preparedAccepted),preparedEdited:Boolean(prepared&&value.preparedEdited),
+    replacementPrompt:text(value.replacementPrompt,value.engine==='moss-reference-edit'?8000:4000),scenePrompt:text(value.scenePrompt),manualReplacementPrompt:text(value.manualReplacementPrompt,8000),manualScenePrompt:text(value.manualScenePrompt),prepared,preparedAccepted:Boolean(prepared&&value.preparedAccepted),preparedEdited:Boolean(prepared&&value.preparedEdited),
     tool:['include','exclude','paint','erase'].includes(value.tool)?value.tool:'include',brushSize:Number.isFinite(value.brushSize)?Math.min(240,Math.max(4,value.brushSize)):32,
     maskDataUrl:source?maskDataUrl:'',maskId:source?text(value.maskId,1024):'',hasMask:Boolean(source&&value.hasMask),points,compare:value.compare===true,
     job:source&&typeof value.job?.promptId==='string'&&value.job.promptId?{promptId:text(value.job.promptId,1024),status:text(value.job.status,64),createdAt:text(value.job.createdAt,128),startedAt:text(value.job.startedAt,128)}:null,
@@ -63,6 +68,14 @@ export function restoreImageEditorDraft(value) {
     maskExpansion:editNumber(value.maskExpansion,3,0,32,true),feather:editNumber(value.feather,1,0,16,true),contextPadding:value.contextPadding===null||value.contextPadding===undefined?null:editNumber(value.contextPadding,null,32,512,true),
     steps:value.steps===null||value.steps===undefined?null:editNumber(value.steps,null,1,100,true),seed:value.seed===null||value.seed===undefined?null:editNumber(value.seed,null,0,Number.MAX_SAFE_INTEGER,true),
     collapsedRegions:{canvas:value.collapsedRegions?.canvas===true,settings:value.collapsedRegions?.settings===true}};
+}
+
+function restoreMossSettings(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const names=['modelName','clipName','vaeName','editLora'];
+  if (!names.every(key=>typeof value[key]==='string'&&value[key]&&value[key].length<=1024&&!/[:\x00-\x1f\x7f]|^[\\/]/.test(value[key])&&!value[key].split(/[\\/]/).some(part=>['.','..'].includes(part)))
+      ||value.loraStrength!==1||value.cfg!==4||value.shift!==5)return null;
+  return Object.fromEntries([...names.map(key=>[key,value[key]]),['loraStrength',1],['cfg',4],['shift',5]]);
 }
 
 /** Convert coordinates on the displayed image, not on its outer letterbox. */
@@ -93,6 +106,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
   let operation = 'modify', replacementPrompt = '', scenePrompt = '', reference = null, referenceRevision = 0, wholeImage = false;
   let generationMode='masked',generationPrompt='',guideMode='canny',maskedEngine='reference-edit';
   let engine = 'reference-edit', tool = 'include', brushSize = 32, compare = false, busy = '', error = '', job = null, jobKind = '', uncertain = false, checking = false;
+  let mossSettings=null,mossSettingsInvalid=false,sourceDigest='',comparisonResults=[],candidateDraft=null;
   let selectionBefore = null, jobPoints = [];
   let preparationStatus = null, prepared = null, preparedAccepted = false, preparedEdited = false, restoredPreparation = false, manualReplacementPrompt = '', manualScenePrompt = '', resourceAssessment = null;
   const disclosures = new Map();
@@ -108,7 +122,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
       exportedMask = source && maskCanvas && hasMask ? maskCanvas.toDataURL('image/png') : '';
       exportedMaskRevision = maskRevision;
     }
-    return restoreImageEditorDraft({environmentId,executionBinding,source,reference,candidate,accepted,operation,engine,generationMode,generationPrompt,guideMode,maskedEngine:guided()?maskedEngine:engine,replacementPrompt,scenePrompt,manualReplacementPrompt,manualScenePrompt,prepared,preparedAccepted,preparedEdited,tool,brushSize,maskDataUrl:exportedMask,maskId,hasMask,points,compare,job,jobKind,jobPoints,uncertain:uncertain||(['generating','segmenting'].includes(busy)&&!job),collapsedRegions,guideEnabled,guide,guideJob,lowThreshold,highThreshold,controlStrength,maskExpansion,feather,contextPadding,steps,seed});
+    return restoreImageEditorDraft({environmentId,executionBinding,source,reference,candidate,accepted,operation,engine,generationMode,generationPrompt,guideMode,maskedEngine:guided()?maskedEngine:engine,replacementPrompt,scenePrompt,manualReplacementPrompt,manualScenePrompt,prepared,preparedAccepted,preparedEdited,tool,brushSize,maskDataUrl:exportedMask,maskId,hasMask,points,compare,job,jobKind,jobPoints,uncertain:uncertain||(['generating','segmenting'].includes(busy)&&!job),collapsedRegions,guideEnabled,guide,guideJob,lowThreshold,highThreshold,controlStrength,maskExpansion,feather,contextPadding,steps,seed,mossSettings,mossSettingsInvalid,sourceDigest,comparisonResults,candidateDraft});
   }
   function getSessionState() {
     return { hasSource: Boolean(source), sourceId: source?.id || '', environmentId,
@@ -134,13 +148,15 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
   const referenceAvailable = () => catalog?.editing?.referenceEdit ? catalog.editing.referenceEdit.available === true
     : catalog?.editing?.flux3ReferenceEdit ? false : catalog?.editing?.available === true;
   const flux3 = () => engine === 'flux3-reference-edit';
+  const moss = () => engine === 'moss-reference-edit';
+  const mossAvailable = () => catalog?.editing?.mossReferenceEdit?.available === true;
   const flux3Available = () => catalog?.editing?.flux3ReferenceEdit?.available === true;
-  const engineCapability = () => flux3() ? catalog?.editing?.flux3ReferenceEdit : engine === 'native-inpaint' ? catalog?.editing?.nativeInpaint : catalog?.editing?.referenceEdit;
-  const engineAvailable = () => flux3() ? flux3Available() : engine === 'native-inpaint' ? nativeAvailable() : referenceAvailable();
+  const engineCapability = () => moss() ? catalog?.editing?.mossReferenceEdit : flux3() ? catalog?.editing?.flux3ReferenceEdit : engine === 'native-inpaint' ? catalog?.editing?.nativeInpaint : catalog?.editing?.referenceEdit;
+  const engineAvailable = () => moss() ? mossAvailable() : flux3() ? flux3Available() : engine === 'native-inpaint' ? nativeAvailable() : referenceAvailable();
   const samplingDefaultSteps = () => defaultSteps(engine, operation, engineCapability());
   // Catalog resource advice is read for its preferred engine. Do not apply a
   // Qwen/Union memory blocker to a restored FLUX.3 work before its own check.
-  const catalogAssessment = () => flux3() && catalog?.resourceAssessment?.engine !== engine ? null : catalog?.resourceAssessment || null;
+  const catalogAssessment = () => (flux3()||moss()) && catalog?.resourceAssessment?.engine !== engine ? null : catalog?.resourceAssessment || null;
   const guided = () => generationMode==='guided';
   const guidedAvailable = () => catalog?.editing?.nativeGuidedGeneration?.available===true;
   const guideCapability = () => catalog?.structureGuide?.modes?.find(row=>row.mode===guideMode) || (guideMode==='canny'?catalog?.structureGuide:null);
@@ -215,7 +231,10 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     if (!source || busy || job || uncertain) return '';
     if (candidate) return 'reviewFirst';
     if (guideBusy||guideJob||guideAdmissions.size||[...guideRetirements.values()].some(row=>row.task)) return 'guideExtracting';
-    if (guided()?!guidedAvailable():!catalog?.editing?.available&&!engineAvailable()) return guided()?'guidedNotReady':flux3()?'flux3NotReady':'editingMissing';
+    if (guided()?!guidedAvailable():!catalog?.editing?.available&&!engineAvailable()) return guided()?'guidedNotReady':moss()?'mossNotReady':flux3()?'flux3NotReady':'editingMissing';
+    if (moss()&&!mossAvailable()) return 'mossNotReady';
+    if (moss()&&mossSettingsInvalid) return 'mossSettingsInvalid';
+    if (moss()&&reference) return 'mossSingleSource';
     if (!guided()&&engine === 'native-inpaint' && !nativeAvailable()) return 'nativeNotReady';
     if (!guided()&&engine === 'reference-edit' && !referenceAvailable()) return 'referenceNotReady';
     if (!guided()&&flux3()&&!flux3Available()) return 'flux3NotReady';
@@ -227,14 +246,15 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     }
     if (referenceConflict()) return 'referenceConflict';
     if (wholeImageConflict()) return operation === 'remove' ? 'removeWholeImageConflict' : 'wholeImageConflict';
-    if (!guided()&&!hasMask) return 'selectionEmpty';
-    if (guided()?!generationPrompt.trim():operation !== 'remove' && !replacementPrompt.trim()) return guided()?'generationPromptEmpty':'instructionEmpty';
+    if (!guided()&&!moss()&&!hasMask) return 'selectionEmpty';
+    if (guided()?!generationPrompt.trim():(moss()||operation !== 'remove') && !replacementPrompt.trim()) return guided()?'generationPromptEmpty':'instructionEmpty';
     if (guided() && imageEditNeedsPreparation(instructionContext()) && (!prepared || !preparedAccepted)) return 'preparationNeeded';
     if (resourceAssessment?.canGenerate === false) return 'memoryBlocked';
     return '';
   }
   const canGenerate = () => Boolean(source && (guided()?guidedAvailable():engineAvailable()) && !disabled() && !generationBlocker());
   function selectionControls() {
+    if(moss())return `<p class="ie-guided-canvas-help" data-ie-moss-scope>${tr('mossWholeImageHelp')}</p>`;
     if(guided())return `<p class="ie-guided-canvas-help">${tr('guidedCanvasHelp')}</p>`;
     const block = disabled(), selection = catalog?.selection;
     return `<div class="ie-selection-row"><div class="ie-tools" role="group" aria-label="${tr('selection')}">${['include','exclude','paint','erase'].map(name => button('tool', name, block || !source || (['include','exclude'].includes(name) && !selection?.available), `data-value="${name}" aria-pressed="${tool === name}"`)).join('')}</div>
@@ -263,7 +283,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
       ${currentGuide()?`<figure class="ie-guide-preview"><img data-ie-guide-preview src="${esc(guide.url)}" alt="${tr(guided()||guideMode!=='canny'?'guideMapPreview':'guidePreview')}"><figcaption>${tr(removing?'guideRemovePreviewHelp':guided()?'guidedPreviewHelp':'guidePreviewHelp')}</figcaption></figure>`:''}`:''}</section>`;
   }
   function regionControls() {
-    if(guided())return '';
+    if(guided()||moss())return '';
     const block=disabled();
     return `<section class="ie-edit-options ie-region-options"><div class="ie-option-row"><h3>${tr('regionTitle')}</h3><label class="ie-check"><input type="checkbox" data-ie-field="contextAutomatic" ${contextPadding===null?'checked':''} ${block?'disabled':''}>${tr('contextAutomatic')}</label></div><div class="ie-numeric-grid"><label class="field"><span>${tr('maskExpansion')}</span><input type="number" data-ie-field="maskExpansion" min="0" max="32" step="1" value="${Number.isFinite(maskExpansion)?maskExpansion:''}" ${block?'disabled':''}></label><label class="field"><span>${tr('feather')}</span><input type="number" data-ie-field="feather" min="0" max="16" step="1" value="${Number.isFinite(feather)?feather:''}" ${block?'disabled':''}></label>${contextPadding!==null?`<label class="field"><span>${tr('contextPadding')}</span><input type="number" data-ie-field="contextPadding" min="32" max="512" step="1" value="${Number.isFinite(contextPadding)?contextPadding:''}" ${block?'disabled':''}></label>`:''}</div><p class="muted small">${tr('regionHelp')}</p><div class="ie-control-actions">${button('preview-region',regionBusy?'regionPreviewing':'regionPreview',block||!source||!hasMask||!validSettings()||regionBusy)}</div><p class="ie-help" data-ie-region-status role="status">${esc(regionError||(regionPreview?tr('regionPreviewReady'):tr('regionPreviewHelp')))}</p></section>`;
   }
@@ -273,6 +293,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
   }
   function controls() {
     const block = disabled(), selection = catalog?.selection;
+    if(moss())return mossControls(block);
     guidance.update({ environmentId, source, catalog, operation, engine, guideEnabled, generationMode, guideMode, blocked:block || guideActivity() || flux3() });
     const modes=flux3()?'':`<div class="ie-generation-mode" role="group" aria-label="${tr('generationModeLabel')}">${['masked','guided'].map(mode=>button('generation-mode',mode==='guided'?'guidedMode':'maskedMode',block||guideBusy||Boolean(guideJob),`data-value="${mode}" aria-pressed="${generationMode===mode}"`)).join('')}</div>`;
     const assistance=`<div data-ie-prompt-assistance>${imageEditPromptAssistance({ context: instructionContext(), status: preparationStatus, prepared, accepted: preparedAccepted, manualReplacementPrompt, manualScenePrompt, busy: block || guideActivity() || !source || !environmentId, canDrainGuidance:guidance.snapshot().state==='analyzing', tr, esc })}</div>`;
@@ -293,6 +314,9 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
       ${engineAvailable() ? imageEditMemoryGuide({ assessment: resourceAssessment, engine, busy: Boolean(busy || uncertain || job), tr, esc }) : ''}
       ${catalog?.editing && !catalog.editing.available&&!engineAvailable()&&!flux3() ? `<p class="ie-help">${esc(catalog.editing.reason || tr('editingMissing'))}</p>${catalog?.action==='openLauncher'?'':button('hub','setup')}${selection?.available?button('refresh','refresh',Boolean(busy||job)):''}` : ''}
       </section>`;
+  }
+  function mossControls(block) {
+    return `<section class="ie-control-section" data-ie-generation-mode="whole-image"><div class="ie-operation" role="group" aria-label="${tr('editingMethod')}">${button('engine','qwenReferenceChoice',block||!referenceAvailable(),'data-value="reference-edit"')}${button('engine','nativeChoice',block||!nativeAvailable(),'data-value="native-inpaint"')}${button('engine','flux3Choice',block||!flux3Available(),'data-value="flux3-reference-edit"')}${button('engine','mossChoice',block,'data-value="moss-reference-edit" aria-pressed="true"')}</div><p class="muted small">${tr('mossWholeImageHelp')}</p>${!mossAvailable()?`<p class="ie-help" data-ie-moss-status>${esc(catalog?.editing?.mossReferenceEdit?.reason||tr('mossNotReady'))}</p><div class="ie-control-actions">${button('hub','setup')}${button('refresh','refresh',block)}</div>`:''}${reference?`<p class="ie-help">${tr('mossSingleSource')}</p>${button('remove-reference','removeReference',block)}`:''}<label class="field ie-instruction"><span>${tr('mossInstruction')}</span><textarea data-ie-field="replacementPrompt" maxlength="4000" rows="4" placeholder="${tr('mossInstructionPlaceholder')}" ${block?'disabled':''}>${esc(replacementPrompt)}</textarea></label><p class="muted small">${tr('mossLanguageHelp')}</p>${samplingControls()}${engineAvailable()?imageEditMemoryGuide({assessment:resourceAssessment,engine,busy:Boolean(busy||uncertain||job),tr,esc}):''}</section>`;
   }
   function actions() {
     return `${renderSaveButton()}${candidate ? `<section class="ie-review"><h3>${tr('review')}</h3><div class="ie-control-actions">${button('compare',compare?'showResult':'showOriginal',false,`aria-pressed="${compare}"`)}${button('apply','apply')}</div><div class="ie-control-actions">${button('retry','retry')}${button('discard','discard')}${renderComposerIconLink({icon:'download',label:tr('download'),href:safeUrl(candidate.downloadUrl)||safeUrl(candidate.url),download:candidate.name || 'Edited.png'})}</div></section>` : ''}<div${candidate ? ' hidden' : ''}><button type="button" class="button primary ie-generate" data-ie-action="generate" ${canGenerate()?'':'disabled'}>${tr(guided()?'generateFromGuide':'generate')}</button></div>${accepted.length ? `<div class="ie-accepted-action">${button('undo-accepted','undoAccepted',Boolean(busy || uncertain || job))}<span class="muted small">${tr('undoAcceptedHelp')}</span></div>` : ''}<div class="ie-dock-recovery">${catalog?.action==='openLauncher'?button('launcher','launcher'):''}${job?.promptId?button('cancel','cancel',checking):''}</div>`;
@@ -319,11 +343,30 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     if (!host) return;
     const slot = host.querySelector('[data-ie-controls]'), scrollTop = slot?.scrollTop || 0;
     captureDisclosures();
-    if (slot) slot.innerHTML = controls();
+    if (slot) slot.innerHTML = (!moss()&&catalog?.editing?.mossReferenceEdit?`<div class="ie-control-actions">${button('engine','mossChoice',disabled(),'data-value="moss-reference-edit"')}</div>`:'')+controls()+(moss()&&(mossSettings||mossSettingsInvalid)?`<p class="muted small">${tr(mossSettingsInvalid?'mossSettingsInvalid':'mossPinnedSettings')}</p>${button('moss-current-models','mossUseCurrentModels',disabled()||!mossAvailable())}`:'')+comparisonControls();
+    if(moss()&&slot?.querySelector('[data-ie-field="replacementPrompt"]'))slot.querySelector('[data-ie-field="replacementPrompt"]').maxLength=8000;
+    const mossStatus=slot?.querySelector('[data-ie-moss-status]'),mossReason=catalog?.editing?.mossReferenceEdit?.reasonCode;
+    if(mossStatus&&['moss_update_required','moss_components_missing','moss_components_ambiguous','moss_model_incompatible','moss_edit_lora_missing','moss_edit_lora_ambiguous'].includes(mossReason))mossStatus.textContent=tr(mossReason);
     const toolbar = host.querySelector('[data-ie-selection-tools]'); if (toolbar) toolbar.innerHTML = selectionControls();
     restoreDisclosures(); if (slot) slot.scrollTop = scrollTop;
-    const hint=host.querySelector('.ie-canvas-heading small');if(hint){hint.hidden=guided();hint.textContent=tr('canvasHelp');}
+    const hint=host.querySelector('.ie-canvas-heading small');if(hint){hint.hidden=guided()||moss();hint.textContent=tr('canvasHelp');}
     paintActions(); paintStatus();
+  }
+  function comparisonControls() {
+    if(!candidate&&!comparisonResults.length)return '';
+    return `<section class="ie-edit-options" data-ie-comparison><h3>${tr('engineComparison')}</h3><p class="muted small">${tr('engineComparisonHelp')}</p>${candidate?button('try-engine','tryAnotherEngine',Boolean(busy||job||uncertain)):''}${comparisonResults.map((row,index)=>`<figure><img src="${esc(row.result.url)}" alt="${esc(row.engine)}"><figcaption>${esc(row.engine)} · ${esc(row.instruction)}</figcaption>${button('comparison-result','viewComparedResult',Boolean(busy||job||uncertain),`data-value="${index}"`)}</figure>`).join('')}</section>`;
+  }
+  function preserveComparisonCandidate() {
+    if(!candidate||comparisonResults.some(row=>row.result.id===candidate.id))return;
+    comparisonResults.push({sourceId:source.id,result:copy(candidate),engine,instruction:replacementPrompt,mossSettings:copy(mossSettings),draft:candidateDraft||restoreImageEditorDraft({...exportState(),candidateDraft:null,comparisonResults:[],job:null})});
+    comparisonResults=comparisonResults.slice(-8);
+  }
+  function retainResolvedSettings(settings) {
+    if(!settings)return;
+    if(Number.isSafeInteger(settings.seed))seed=settings.seed;
+    if(Number.isSafeInteger(settings.steps))steps=settings.steps;
+    if(moss()&&/^[a-f0-9]{64}$/.test(settings.sourceDigest))sourceDigest=settings.sourceDigest;
+    if(moss()&&settings.mossSettings){mossSettings=restoreMossSettings(settings.mossSettings);mossSettingsInvalid=!mossSettings;}
   }
   function paintPreparation() {
     const slot = host?.querySelector('[data-ie-prompt-assistance]'); if (!slot) return;
@@ -526,7 +569,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
   }
   function paintPoints() {
     const slot = host?.querySelector('[data-ie-points]');
-    if (slot) slot.innerHTML = source && !candidate && !guided() ? points.map(point => `<span class="ie-point ${point.label ? 'include' : 'exclude'}" style="left:${point.x / source.width * 100}%;top:${point.y / source.height * 100}%" aria-hidden="true">${point.label ? '+' : '−'}</span>`).join('') : '';
+    if (slot) slot.innerHTML = source && !candidate && !guided() && !moss() ? points.map(point => `<span class="ie-point ${point.label ? 'include' : 'exclude'}" style="left:${point.x / source.width * 100}%;top:${point.y / source.height * 100}%" aria-hidden="true">${point.label ? '+' : '−'}</span>`).join('') : '';
   }
   function paintSource() {
     if (!host) return;
@@ -536,7 +579,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
       stage.style.setProperty('--ie-ratio', source.width / source.height);
       const image = host.querySelector('[data-ie-image]'), url = candidate && !compare ? candidate.url : source.url;
       if (image.getAttribute('src') !== url) image.src = url;
-      ensureCanvas(); host.querySelector('[data-ie-canvas]').hidden = Boolean(candidate||guided());
+      ensureCanvas(); host.querySelector('[data-ie-canvas]').hidden = Boolean(candidate||guided()||moss());
       host.querySelector('[data-ie-footprint]').hidden=Boolean(candidate||!regionPreview);host.querySelector('[data-ie-context]').hidden=Boolean(candidate||!regionPreview);
     }
     paintPoints(); paintStatus();
@@ -558,6 +601,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     paintPoints(); paintControls(); return true;
   }
   function changeSource(next) {
+    comparisonResults=[];candidateDraft=null;sourceDigest='';
     if (!next?.id || !safeUrl(next.url) || !Number.isInteger(next.width) || !Number.isInteger(next.height) || next.width <= 0 || next.height <= 0) throw new Error(tr('sourceError'));
     source = { ...next, environmentId:next.environmentId||environmentId, url: safeUrl(next.url) }; candidate = null; compare = false; history = []; points = []; maskId = ''; maskRevision++; hasMask = false;
     invalidatePreparation(true);invalidateGuide();clearTimeout(guideTimer);guideJob=null;guideBusy=false;guideChecking=false;invalidateRegionPreview();
@@ -581,6 +625,8 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
         } else {
           if (!job.result?.id || !safeUrl(job.result.url) || job.result.width !== source.width || job.result.height !== source.height) throw new Error(tr('sourceError'));
           candidate = { ...job.result, environmentId }; compare = false;
+          retainResolvedSettings(job.settings);
+          candidateDraft=restoreImageEditorDraft({...exportState(),candidateDraft:null,comparisonResults:[],job:null});
         }
         if (!isCurrent(own) || job?.promptId !== id) return;
         busy = ''; error = ''; job = null; paintSource(); paintControls();
@@ -598,6 +644,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
       const data = await request(kind === 'segment' ? '/segment' : '/generate', body);
       const id = data.promptId || data.prompt_id || data.job?.promptId;
       if (!id) throw new Error(tr('requestError'));
+      if(kind==='edit')retainResolvedSettings(data.settings);
       job = { ...(data.job || {}), promptId: id, status: 'queued' }; await pollJob();
     } catch (issue) { if (isCurrent(own) && issue.name !== 'AbortError') { busy = ''; error = issue.message; uncertain = !issue.statusCode || issue.statusCode >= 500;if(selectionBefore&&history.at(-1)===selectionBefore)history.pop();selectionBefore=null;paintControls(); } }
   }
@@ -614,7 +661,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
       if(!await prepareEnglish('manual',{accept:true}))return;
       if(!isCurrent(own)||source?.id!==sourceId||!canGenerate())return;
     }
-    if(!guided()){
+    if(!guided()&&!moss()){
       const context=instructionContext(),needs=imageEditNeedsPreparation(context),manual=preparedEdited||Boolean(prepared&&(restoredPreparation||preparationExpired()))||!prepared&&Boolean(manualReplacementPrompt.trim()||manualScenePrompt.trim());
       const emptyRemoval=operation==='remove'&&!context.replacementPrompt&&!context.scenePrompt;
       if(manual || needs&&(!prepared||preparationExpired()) || emptyRemoval&&!prepared){
@@ -625,6 +672,9 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     }
     if (!await checkResources()) return;
     if (!canGenerate()) return;
+    if(moss()){
+      await submitJob('edit',{sourceId:source.id,generationMode:'whole-image',engine,operation,replacementPrompt:replacementPrompt.trim(),steps:steps??samplingDefaultSteps(),...(seed===null?{}:{seed}),...(sourceDigest?{sourceDigest}:{}),...(mossSettings?{mossSettings:copy(mossSettings)}:{})});return;
+    }
     if(guided()){
       await submitJob('edit',{sourceId:source.id,generationMode:'guided',engine:'native-inpaint',operation:'modify',replacementPrompt:generationPrompt.trim(),structureGuide:{mode:guideMode,guideId:guide.id,...(guideMode==='canny'?{lowThreshold,highThreshold}:{})},controlStrength,steps:steps??40,...(seed===null?{}:{seed}),...(preparedAccepted&&prepared?.preparedId?{preparedId:prepared.preparedId}:{})});return;
     }
@@ -635,7 +685,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     await submitJob('edit', body);
   }
   async function refreshPreparationStatus() {
-    if (!environmentId || !source) return;
+    if (!environmentId || !source || moss()) return;
     const own = epoch;
     try { const data = await request('/prompt-assist/status'); if (!isCurrent(own)) return; preparationStatus = data; paintPreparation(); }
     catch (issue) { if (isCurrent(own) && issue.name !== 'AbortError') { preparationStatus = { available: false, reason: issue.message }; paintPreparation(); } }
@@ -736,7 +786,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     maskRevision++; maskId=''; points=[]; if (tool === 'paint') hasMask=true; paintPoints();
   }
   function pointerDown(event) {
-    if (event.button !== undefined && event.button !== 0 || disabled() || guided() || !source) return;
+    if (event.button !== undefined && event.button !== 0 || disabled() || guided() || moss() || !source) return;
     const canvas=host.querySelector('[data-ie-canvas]'), point=imageEditorPoint(event,canvas.getBoundingClientRect(),source); if(!point)return;
     event.preventDefault();
     if (tool === 'include' || tool === 'exclude') {
@@ -770,7 +820,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
   async function action(name,value) {
     if(name==='toggle-region'){toggleRegion(value);return;}
     if(name==='back'){onBack();return;}
-    if(name==='hub'){const selection=value==='selection';navigate('comfy',modelHubTarget({environmentId,bundleId:selection?'sam3-selection':flux3()?'flux3-image-klein':engine==='native-inpaint'||guided()?'qwen-image-2.1-fun-union':'qwen-image-2.1',returnTo:'composer/image'}));return;}
+    if(name==='hub'){const selection=value==='selection';navigate('comfy',modelHubTarget({environmentId,bundleId:selection?'sam3-selection':moss()?'moss-image-edit':flux3()?'flux3-image-klein':engine==='native-inpaint'||guided()?'qwen-image-2.1-fun-union':'qwen-image-2.1',returnTo:'composer/image'}));return;}
     if(name==='launcher'){navigate('comfy','launcher');return;}
     if(name==='workspace'){navigate('comfy','workspace');return;}
     if(name==='resume'&&uncertain){uncertain=false;busy='';error='';paintControls();return;}
@@ -808,11 +858,21 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     if(name==='check-resources'){await checkResources();return;}
     if(name==='release-models'){await releaseModels();return;}
     if(name==='compare'){compare=!compare;paintSource();paintControls();return;}
+    if(name==='try-engine'&&candidate){
+      preserveComparisonCandidate();candidate=null;compare=false;paintSource();paintControls();return;
+    }
+    if(name==='comparison-result'&&comparisonResults[Number(value)]?.sourceId===source?.id){
+      const row=comparisonResults[Number(value)];
+      preserveComparisonCandidate();
+      if(row.draft){await restoreState({...row.draft,candidate:row.result,candidateDraft:row.draft,comparisonResults:copy(comparisonResults),job:null,uncertain:false});return;}
+      candidate=copy(row.result);engine=row.engine;mossSettings=copy(row.mossSettings);replacementPrompt=row.instruction;generationMode=moss()?'whole-image':'masked';compare=false;paintSource();paintControls();return;
+    }
     if(name==='apply'&&candidate){const next=(candidate.environmentId||environmentId)===environmentId?candidate:await reusableSource(candidate);accepted.push(source);if(accepted.length>20)accepted.shift();changeSource(next);return;}
     if(name==='discard'){candidate=null;compare=false;paintSource();paintControls();return;}
     if(name==='retry'){candidate=null;compare=false;paintSource();paintControls();await generate();return;}
     if(name==='undo-accepted'&&accepted.length){const row=accepted.at(-1),next=(row.environmentId||environmentId)===environmentId?row:await reusableSource(row);accepted.pop();changeSource(next);return;}
     if(candidate)return;
+    if(name==='moss-current-models'&&moss()){mossSettings=null;mossSettingsInvalid=false;paintControls();return;}
     if(name==='extract-guide'){await extractGuide();return;}
     if(name==='preview-region'){await previewRegion();return;}
     if(name==='reset-steps'){steps=null;paintControls();return;}
@@ -821,7 +881,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     if(name==='use-prepared'&&prepared){if(preparedEdited)await prepareEnglish('manual',{accept:true});else preparedAccepted=true;paintControls();return;}
     if(name==='tool'&&['include','exclude','paint','erase'].includes(value)){tool=value;paintControls();return;}
     if(name==='operation'&&['modify','add','remove'].includes(value)){if(operation!==value){invalidatePreparation();invalidateRegionPreview();}operation=value;paintControls();return;}
-    if(name==='engine'&&editEngines.includes(value)&&(value==='flux3-reference-edit'||(value==='reference-edit'?referenceAvailable():nativeAvailable()))){if(guideBusy||guideJob)return;if(engine!==value){invalidatePreparation();resourceAssessment=null;invalidateRegionPreview();}engine=value;paintControls();return;}
+    if(name==='engine'&&editEngines.includes(value)&&(['flux3-reference-edit','moss-reference-edit'].includes(value)||(value==='reference-edit'?referenceAvailable():nativeAvailable()))){if(guideBusy||guideJob)return;if(engine!==value){invalidatePreparation();resourceAssessment=null;invalidateRegionPreview();}engine=value;generationMode=moss()?'whole-image':'masked';paintSource();paintControls();return;}
     if(name==='remove-reference'){referenceRevision++;reference=null;invalidatePreparation(true);paintControls();return;}
     if(name==='select-all'&&source){invalidatePreparation(true);invalidateRegionPreview();rememberMask();const ctx=maskCanvas.getContext('2d');ctx.globalCompositeOperation='source-over';ctx.fillStyle='#fff';ctx.fillRect(0,0,source.width,source.height);maskRevision++;maskId='';points=[];hasMask=drawOverlay();paintPoints();paintControls();return;}
     if(name==='clear'){invalidatePreparation(true);rememberMask();clearMask();paintPoints();paintControls();return;}
@@ -878,7 +938,8 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
       if(!isCurrent(own))return false;catalog=capabilities;
       // New sources retain the Qwen preference. A FLUX-only installation can
       // still edit, while restoring a saved work never replaces its engine.
-      engine=catalog.editing?.preferredEngine==='native-inpaint'&&nativeAvailable()?'native-inpaint':referenceAvailable()?'reference-edit':nativeAvailable()?'native-inpaint':flux3Available()?'flux3-reference-edit':'reference-edit';
+      engine=catalog.editing?.preferredEngine==='native-inpaint'&&nativeAvailable()?'native-inpaint':referenceAvailable()?'reference-edit':nativeAvailable()?'native-inpaint':flux3Available()?'flux3-reference-edit':mossAvailable()?'moss-reference-edit':'reference-edit';
+      generationMode=moss()?'whole-image':generationMode;mossSettings=null;mossSettingsInvalid=false;sourceDigest='';comparisonResults=[];candidateDraft=null;
       resourceAssessment=catalogAssessment();
       tool=catalog.selection?.available?'include':'paint';busy='';changeSource(image.source||image);void refreshPreparationStatus();return true;
     } catch(issue){if(isCurrent(own)&&issue.name!=='AbortError'){busy='';error=issue.message;paintControls();}return false;}
@@ -890,6 +951,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     const element=host;
     unmount();
     environmentId=restored.environmentId;executionBinding=composerExecutionBinding(restored.executionBinding);source=restored.source;reference=restored.reference;candidate=restored.candidate;accepted=restored.accepted;
+    mossSettings=restored.mossSettings;mossSettingsInvalid=restored.mossSettingsInvalid;sourceDigest=restored.sourceDigest;comparisonResults=restored.comparisonResults;candidateDraft=restored.candidateDraft;
     operation=restored.operation;engine=restored.generationMode==='guided'?'native-inpaint':restored.engine;generationMode=restored.generationMode;generationPrompt=restored.generationPrompt;guideMode=restored.guideMode;maskedEngine=restored.maskedEngine;replacementPrompt=restored.replacementPrompt;scenePrompt=restored.scenePrompt;manualReplacementPrompt=restored.manualReplacementPrompt;manualScenePrompt=restored.manualScenePrompt;
     prepared=restored.prepared;preparedAccepted=restored.preparedAccepted;preparedEdited=restored.preparedEdited;restoredPreparation=Boolean(prepared);tool=restored.tool;brushSize=restored.brushSize;compare=restored.compare;
     guideEnabled=restored.guideEnabled;guide=restored.guide;guideJob=restored.guideJob;guideBusy=Boolean(guideJob);guideError='';lowThreshold=restored.lowThreshold;highThreshold=restored.highThreshold;controlStrength=restored.controlStrength;guideRevision++;

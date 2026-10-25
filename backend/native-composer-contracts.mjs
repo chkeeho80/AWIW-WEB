@@ -32,13 +32,21 @@ export const nativeEditSourceSchema=z.union([
 export const nativeStructureGuideSchema=z.strictObject({mode:z.enum(['canny','pose','depth','grayscale','hed','lineart','mlsd','scribble']),guideId:nativeId,
   lowThreshold:z.number().min(0).max(1).optional(),highThreshold:z.number().min(0).max(1).optional()}).superRefine((value,ctx)=>{try{normalizeStructureGuide(value);}catch{ctx.addIssue({code:'custom',message:'Use the existing guide thresholds; Canny low must be below high.'});}});
 export const nativeEditSettingsSchema=z.strictObject({
-  sourceId:nativeId,engine:z.enum(['reference-edit','native-inpaint','flux3-reference-edit']).optional(),generationMode:z.enum(['masked','guided']).optional(),operation:z.enum(['remove','add','modify']),
+  sourceId:nativeId,engine:z.enum(['reference-edit','native-inpaint','flux3-reference-edit','moss-reference-edit']).optional(),generationMode:z.enum(['masked','guided','whole-image']).optional(),operation:z.enum(['remove','add','modify']),
+  mossSettings:z.strictObject({modelName:nativeChoice.min(1),clipName:nativeChoice.min(1),vaeName:nativeChoice.min(1),editLora:nativeChoice.min(1),loraStrength:z.literal(1),cfg:z.literal(4),shift:z.literal(5)}).optional(),
+  sourceDigest:z.string().regex(/^[a-f0-9]{64}$/).optional(),
   maskId:nativeId.optional(),maskDataUrl:text(2_700_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/).optional(),referenceSourceId:nativeId.optional(),
   replacementPrompt:text(8000).optional(),scenePrompt:text(4000).optional(),preparedId:nativeId.optional(),
   structureGuide:nativeStructureGuideSchema.optional(),controlStrength:z.number().finite().min(0).max(10).optional(),seed:integer.optional(),steps:integer.min(1).max(100).optional(),...regionFields,
 }).superRefine((value,ctx)=>{
   const engine=value.engine??'reference-edit',strength=value.controlStrength??1;
   const issue=message=>ctx.addIssue({code:'custom',message});
+  if(engine==='moss-reference-edit'){
+    if(value.generationMode!=='whole-image'||!value.replacementPrompt?.trim()||value.scenePrompt
+      ||['maskId','maskDataUrl','referenceSourceId','preparedId','structureGuide','maskExpansion','feather','contextPadding','controlStrength'].some(key=>value[key]!==undefined))issue('MOSS editing requires one original and a literal instruction in whole-image mode without mask, reference, guide or prepared translation fields.');
+    return;
+  }
+  if(value.mossSettings||value.generationMode==='whole-image')issue('MOSS whole-image settings require the MOSS editing engine.');
   if(value.operation!=='remove'&&!value.replacementPrompt?.trim())issue('Describe the completed target image or edit.');
   if(value.referenceSourceId&&(engine==='native-inpaint'||value.operation==='remove'))issue('Use Qwen or FLUX.3 reference editing for an add/modify reference image.');
   if(engine==='native-inpaint'&&strength<=0||engine!=='native-inpaint'&&(strength!==1||value.structureGuide))issue('Only Union supports a prepared structure guide and custom positive control strength.');

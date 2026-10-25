@@ -292,7 +292,7 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
     // A retained, exact save receipt can supply authoring settings when the
     // materialized PNG predates asset-side recipe metadata. This is a pure
     // copy: no file rewrite, job refresh, admission or catalog mutation.
-    return { kind: 'image-edit', settings: composerSettings(record.settings) };
+    return { kind: 'image-edit', settings: record.nativeInterface?nativeComposerSettings(record.settings):composerSettings(record.settings) };
   }
   return { catalog, generate, get, save, saveNativeResult, recordedAssetSettings, async handle({ method, path: route, query = {}, body = {} }) {
     const match = /^\/api\/mcp-composers\/(video|music|image-edit|voice)(-native)?\/(catalog|generate|save|result-save|jobs\/([^/]+))$/.exec(route);

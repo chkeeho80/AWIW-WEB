@@ -1,7 +1,7 @@
 import { randomUUID, randomInt, createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { createImageEditAssets, decodeEditMaskData, decodeEditImageData, normalizeEditRegionOptions, EDIT_MAX_BYTES } from './comfy-image-edit-assets.mjs';
-import { inspectEditCapabilities, compileSelectionWorkflow, compileStructureGuideWorkflow, compileEditWorkflow, compileGuidedGenerationWorkflow } from './comfy-image-edit-workflow.mjs';
+import { inspectEditCapabilities, compileSelectionWorkflow, compileStructureGuideWorkflow, compileEditWorkflow, compileGuidedGenerationWorkflow, MOSS_EDIT_ENGINE } from './comfy-image-edit-workflow.mjs';
 import { normalizeStructureGuide, inspectStructureGuideModes } from './comfy-image-edit-engine.mjs';
 import { IMAGE_EDIT_OPERATIONS, isDirectorOpeningCompositionRequest } from './comfy-image-edit-prompts.mjs';
 import { needsImageEditTranslation } from './image-edit-prompt-assist.mjs';
@@ -27,6 +27,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
       selection: { available: false, reason: offlineReason }, structureGuide: { ...inspectStructureGuideModes({}), available: false, reason: offlineReason },
       editing: { available: false, reason: offlineReason, referenceEdit: { available: false, reason: offlineReason },
         nativeInpaint: { available: false, reason: offlineReason }, flux3ReferenceEdit: { available: false, reason: offlineReason },
+        mossReferenceEdit: { available: false, reason: offlineReason, modelBundleId: 'moss-image-sft', editBundleId: 'moss-image-edit', generationMode: 'whole-image', maskSupported: false, multiReferenceSupported: false },
         nativeGuidedGeneration: { available: false, reason: offlineReason } }, action: 'openLauncher',
     } };
     const schemas = await request(environment, 'object_info');
@@ -43,7 +44,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
   async function resources(environmentId, body = {}, connection) {
     getEnvironment(environmentId);
     const engine = body?.engine === undefined ? 'reference-edit' : body.engine;
-    if (!plain(body) || !['reference-edit', 'native-inpaint', 'flux3-reference-edit'].includes(engine)) throw fail(400, 'Choose Reference edit, Fun Union or FLUX.3 reference edit.');
+    if (!plain(body) || !['reference-edit', 'native-inpaint', 'flux3-reference-edit', MOSS_EDIT_ENGINE].includes(engine)) throw fail(400, 'Choose Reference edit, Fun Union, FLUX.3 reference edit or MOSS edit.');
     if (!readResourceAssessment) return { canGenerate: true, status: 'unknown', issues: [], hardware: {}, checkedAt: new Date().toISOString() };
     return readResourceAssessment(environmentId, engine, connection);
   }
@@ -185,6 +186,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     return { sourceId: body.sourceId, mask, crop: region.crop, selectionBounds: region.selectionBounds, effectiveBounds: region.effectiveBounds, controls: region.controls };
   }
   async function generate(environmentId, body, admission) {
+    if (body?.engine === MOSS_EDIT_ENGINE) return generateMoss(environmentId, body, admission);
     if (body?.generationMode === 'guided') return generateGuided(environmentId, body,admission);
     if (body?.generationMode !== undefined && body.generationMode !== 'masked') throw Object.assign(fail(400, 'Choose masked editing or independent guided generation.'), { code: 'invalid_generation_mode' });
     if (!plain(body) || !IMAGE_EDIT_OPERATIONS.includes(body.operation)) throw fail(400, 'Choose Modify, Add or Remove.');
@@ -265,6 +267,34 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
       controls: regionControls, ...(preparedGuide ? { guideId: preparedGuide.id, structureGuide, controlStrength } : {}),
       ...(reference ? { referenceSourceId: body.referenceSourceId } : {}) }, admission);
   }
+  async function generateMoss(environmentId, body, admission) {
+    if (!plain(body) || body.generationMode !== 'whole-image') throw Object.assign(fail(400, 'Choose whole-image mode for MOSS editing.'), { code: 'invalid_generation_mode' });
+    if (['maskId', 'maskDataUrl', 'referenceSourceId', 'maskExpansion', 'feather', 'contextPadding', 'preparedId', 'promptPreparation'].some(key => body[key] !== undefined)
+      || body.structureGuide != null || body.controlStrength !== undefined && body.controlStrength !== 1)
+      throw Object.assign(fail(409, 'MOSS edit supports one whole source image without masks, extra references, region controls or prepared prompts.'), { code: 'moss_edit_scope_unsupported' });
+    if (!IMAGE_EDIT_OPERATIONS.includes(body.operation) || typeof body.replacementPrompt !== 'string' || !body.replacementPrompt.trim()
+      || body.replacementPrompt.length > 8000 || body.scenePrompt !== undefined && body.scenePrompt !== '')
+      throw Object.assign(fail(400, 'Provide the complete MOSS editing instruction without a separate scene prompt.'), { code: 'invalid_prompt' });
+    const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
+    const original = await assets.read(environmentId, body.sourceId, 'source');
+    if (body.sourceDigest !== undefined && body.sourceDigest !== original.digest)
+      throw Object.assign(fail(409, 'The saved editing source changed. Select the original image again.'), { code: 'source_changed' });
+    const inspected = await inspect(environmentId), capability = inspected.capabilities.editing?.mossReferenceEdit;
+    if (!capability?.available) throw Object.assign(fail(409, capability?.reason || offlineReason), { code: 'editing_unavailable' });
+    const resourceAssessment = await resources(environmentId, { engine: MOSS_EDIT_ENGINE }, inspected.connection);
+    if (resourceAssessment.canGenerate === false) throw Object.assign(fail(409, resourceAssessment.issues?.find(issue => issue.severity === 'error')?.message || 'Resolve the memory warning before editing.'), { code: 'image_edit_memory_blocked', details: { resourceAssessment } });
+    const seed = body.seed === undefined ? randomInt(0, 2 ** 32) : body.seed, steps = body.steps === undefined ? 30 : body.steps;
+    const options = { schemas: inspected.schemas, snapshot: inspected.snapshot, generationMode: 'whole-image', engine: MOSS_EDIT_ENGINE,
+      operation: body.operation, replacementPrompt: body.replacementPrompt, scenePrompt: body.scenePrompt ?? '',
+      width: original.width, height: original.height, mossSettings: body.mossSettings, seed, steps,
+      filenamePrefix: `AWIW/Edits/MOSS-${randomUUID()}` };
+    // Do not upload source bytes before the exact native contract is valid.
+    compileEditWorkflow({ ...options, sourceFile: 'awiw_edits/source.png' });
+    const sourceFile = await upload(inspected.environment, original.buffer, binding);
+    const prepared = rememberSettings(compileEditWorkflow({ ...options, sourceFile }), { sourceId: original.id, sourceDigest: original.digest });
+    return enqueue(inspected, withComfyExecutionBinding(prepared, binding), 'edit', { generationMode: 'whole-image', engine: MOSS_EDIT_ENGINE,
+      sourceId: original.id, sourceDigest: original.digest, resourceAssessment }, admission);
+  }
   async function generateGuided(environmentId, body,admission) {
     if (!plain(body) || body.engine !== 'native-inpaint' || body.operation !== 'modify'
       || typeof body.replacementPrompt !== 'string' || !body.replacementPrompt.trim() || body.replacementPrompt.length > 8000
@@ -307,7 +337,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     const kind = job.purpose === 'segment' ? 'mask' : job.purpose === 'guide' ? 'guide' : 'result', key = `${job.promptId}:${kind}`;
     const index = job.files.findIndex(file => /\.(png|jpe?g|webp|avif)$/i.test(file.filename) && (kind !== 'result' || file.type === 'output'));
     if (index < 0) throw fail(502, 'ComfyUI finished without returning the expected editing image.');
-    const guided = job.purpose === 'guided', ownedDownload = guided || Boolean(job.edit.effectiveMaskId);
+    const guided = job.purpose === 'guided', wholeImage = job.edit.generationMode === 'whole-image', ownedDownload = guided || wholeImage || Boolean(job.edit.effectiveMaskId);
     const download = kind === 'result' && !ownedDownload ? { downloadUrl: `/api/comfy/environments/${encodeURIComponent(environmentId)}/output?promptId=${encodeURIComponent(job.promptId)}&index=${index}` } : {};
     const resultDto = asset => { const dto = assets.dto(environmentId, asset); return { [kind]: { ...dto, ...download, ...(kind === 'result' && ownedDownload ? { downloadUrl: dto.url } : {}) } }; };
     const existing = assets.artifact(environmentId, key);
@@ -318,7 +348,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
       extractor: job.edit.extractor || 'native-canny', extractorModel: job.edit.extractorModel, extractorVae: job.edit.extractorVae, artifactKey: key }) };
     const original = assets.get(environmentId, job.edit.sourceId, 'source');
     const result = await assets.source(environmentId, image.buffer, { name: image.name, artifactKey: key, expectedDimensions: original,
-      ...(guided ? {} : { preserveAlphaFrom: original.id, preserveOutsideMaskId: job.edit.effectiveMaskId }), preserveGenerationText: ownedDownload });
+      ...(guided || wholeImage ? {} : { preserveAlphaFrom: original.id, preserveOutsideMaskId: job.edit.effectiveMaskId }), preserveGenerationText: ownedDownload });
     return { result: { ...result, ...download, ...(ownedDownload ? { downloadUrl: result.url } : {}) } };
   }
   async function job(environmentId, promptId) {
