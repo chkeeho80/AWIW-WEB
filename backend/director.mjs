@@ -1819,12 +1819,14 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
   // own job recovery and is re-observed without adopting unrelated projects.
   const mcpAuthoring = createDirectorMcpAuthoring({ db, newProject, persist, stored,
     listStored: options => listSelected(SUMMARY_FIELDS, options), readSourceImage, assertOpen,
+    validateReferenceChecks: input => mcpFilm.validateReferenceChecks(input),
     readGuidanceRecipe: project => externalExecution?.readGuidanceRecipe?.(project),
+    resolveProductionPresentation: (...args) => mcpFilm.resolveProductionPresentation(...args),
     executionAvailable: () => mcpExecution.available, executionState: (id, options) => mcpExecution.summary(id, options), filmAvailable: () => mcpFilm.available,
     filmState: (id, options) => mcpFilm.state(id, options), changesSince: (id, revision, options) => mcpChanges.since(id, revision, options),
     requestOperation: id => mcpFilm.requestOperation(id) || mcpExecution.requestOperation(id) });
   const mcpExecution = createDirectorMcpExecution({ db, persist, stored, assertOpen, driver: externalExecution, getEnvironment, onActivity, pollMs });
-  const mcpFilm = createDirectorMcpFilm({ db, persist, stored, assertOpen, execution: mcpExecution, media: externalFilm?.media, evidence: externalFilm?.evidence, readSourceImage, onActivity, pollMs,
+  const mcpFilm = createDirectorMcpFilm({ db, persist, stored, assertOpen, execution: mcpExecution, media: externalFilm?.media, evidence: externalFilm?.evidence, voice: externalFilm?.voice, readSourceImage, onActivity, pollMs,
     readGuidanceRecipe: project => externalExecution?.readGuidanceRecipe?.(project) });
   const mcpGuidance = createDirectorMcpGuidance({ getProject: id => stored(id),
     ...(typeof externalExecution?.readGuidanceRecipe === 'function' ? { readRecipe: project => externalExecution.readGuidanceRecipe(project) } : {}) });
@@ -1863,7 +1865,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
       if (filmResult) return filmResult;
       const externalExecutionResult = await mcpExecution.handle({ method, path: route, query, body });
       if (externalExecutionResult) return externalExecutionResult;
-      const external = await mcpAuthoring.handle({ method, path: route, query, body });
+      const external = await mcpAuthoring.handle({ method, path: route, query, body, actor });
       if (external) return external;
       if (route === PREFIX + '/status' && method === 'GET') return { data: await status(query?.get?.('environmentId') ?? query?.environmentId) };
       if (route === PREFIX + '/projects' && method === 'GET') {

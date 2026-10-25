@@ -20,7 +20,8 @@ export function directorGeneratedStorySourceCurrent(project, story = project?.st
     && source.scriptDigest === directorGeneratedStoryScriptDigest(story.script)
     && source.inputAuthorityDigest === directorGeneratedStoryInputAuthorityDigest(project);
 }
-export const storyContent = story => Object.fromEntries(['mode', 'title', 'synopsis', 'bible', 'script', 'endingPrompt', 'characters', 'locations', 'beats', 'continuity'].map(key => [key, story?.[key]]));
+export const storyContent = story => ({ ...Object.fromEntries(['mode', 'title', 'synopsis', 'bible', 'script', 'endingPrompt', 'characters', 'locations', 'beats', 'continuity'].map(key => [key, story?.[key]])),
+  ...(story?.materials === undefined ? {} : { materials: story.materials }) });
 export const directorStoryFingerprint = story => hash(storyContent(story));
 export const directorStoryInputFingerprint = project => hash({ idea: project.idea, script: project.script, style: project.style, targetSeconds: project.targetSeconds, language: project.language, spokenLanguage: project.spokenLanguage || 'English',
   references: project.references, analysis: (project.referenceAnalysis || []).map(item => ({ referenceId: item.referenceId, sourceId: item.sourceId, sha256: item.sha256 })) });

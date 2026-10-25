@@ -1,7 +1,22 @@
 import { normalizeCivitaiVisitDomain } from '../src/civitai-visit-links.js';
 import { sanitizeMcpActor } from './actor.mjs';
+import { randomUUID } from 'node:crypto';
 import { directorMcpPublicError, isDirectorMcpErrorPath, DIRECTOR_MCP_ERROR_MAX_BYTES } from '../backend/director-mcp-errors.mjs';
+import { directorTimingContext } from '../backend/director-timing.mjs';
 const internalErrors = new WeakSet();
+const timingUuid = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
+const timingCallId = new RegExp('^' + timingUuid + '$');
+const timingOperationPath = new RegExp('^/api/mcp/operations/(?:request|host-request|' + timingUuid + ')$');
+function directorTimingHeaders(path) {
+  // Correlation only, minted inside an existing Director callback context.
+  // No caller option, body, query, raw SDK session or arbitrary header is read.
+  try {
+    const context = directorTimingContext();
+    if (!timingCallId.test(context.callId || '') || !isDirectorMcpErrorPath(path) && !timingOperationPath.test(path)) return {};
+    return { 'x-awiw-timing-call': context.callId, 'x-awiw-timing-request': randomUUID(),
+      ...(/^[a-f0-9]{64}$/.test(context.transportId || '') ? { 'x-awiw-timing-transport': context.transportId } : {}) };
+  } catch { return {}; } // Diagnostic failure must not change the original call.
+}
 // Public validation guidance is authored here, never copied from provider text.
 export const composerValidationHint = code => code === 'invalid_video_prompt' ? {
   code,
@@ -123,6 +138,7 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
     if (target.href.length > 8192) throw fail(400, 'The API request URL is too long.');
     const body = requestFields.body?.value === undefined ? undefined : jsonBody(requestFields.body.value);
     if (body !== undefined && method === 'GET') throw fail(400, 'GET requests cannot contain a body.');
+    const timingHeaders = directorTimingHeaders(path);
     const controller = new AbortController(); controllers.add(controller);
     const abort = (status, message) => { if (!controller.signal.aborted) controller.abort(fail(status, message)); };
     const callerAbort = () => abort(499, 'The AWIW request was cancelled.');
@@ -139,6 +155,7 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
         if (controller.signal.aborted) throw controller.signal.reason;
         return fetchImpl(target.href, { method, redirect: 'manual', signal: controller.signal,
           headers: { Accept: 'application/json', 'x-awiw-request': '1',
+            ...timingHeaders,
             ...(actor ? { 'x-awiw-mcp-actor': Buffer.from(JSON.stringify(actor)).toString('base64url') } : {}),
             ...(execution ? { 'x-awiw-mcp-operation': Buffer.from(JSON.stringify(execution)).toString('base64url') } : {}),
             ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body }) });

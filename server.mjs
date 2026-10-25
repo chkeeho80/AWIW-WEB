@@ -83,6 +83,7 @@ import { createHashEnrichment } from './backend/hash-enrichment.mjs';
 import { singleByteRange } from './backend/http-range.mjs';
 import { createServiceLifecycle } from './backend/service-lifecycle.mjs';
 import { createHttpLifecycle } from './backend/http-lifecycle.mjs';
+import { directorTimingHttpObserver, directorTimingSnapshot } from './backend/director-timing.mjs';
 import { createAppRuntime } from './backend/app-runtime.mjs';
 import { createExecutionEnvironmentManager } from './backend/execution-environments.mjs';
 import { createComfyExecutionAdapter } from './backend/comfy-execution-adapter.mjs';
@@ -323,7 +324,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const directorOpeningDepictionRevision=createDirectorOpeningDepictionRevision({runtime:promptAi.runtime,modelState:managedDirectorModelState});
   const directorProduction=createDirectorProduction({images:comfy.images,conditionedImages:directorMaterialReferences,materialInspector:directorMaterialInspector,openingDepictionRevision:directorOpeningDepictionRevision,prepareMaterialInspection:comfy.prepareDirectorInspection,music:comfy.music,sources:comfy.videoSources,importSoundtrack:comfy.videos.importSoundtrack,cancelJob:(id,promptId)=>comfy.execution.cancel(id,{promptId})});
   const director=await start('director',createDirectorService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.videoIdeasRuntime,modelState:id=>videoIdeas.status(id),getEnvironment:id=>comfy.environments.get(id),readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),cloneSourceImage:(from,sourceId,to)=>comfy.videoSources.clone(from,sourceId,to),production:directorProduction,validateExecutionBinding:comfy.validateExecutionBinding,execution:directorExecution,simpleExecution:directorSimpleExecution,externalExecution:directorExternalExecution,
-    externalFilm:{media:comfy.videos.directorFilmMedia,evidence:createDirectorMcpEvidence({media:comfy.videos.directorFilmMedia})},onActivity});
+    externalFilm:{media:comfy.videos.directorFilmMedia,evidence:createDirectorMcpEvidence({media:comfy.videos.directorFilmMedia}),
+      voice:{catalog:voice.catalog,putSource:voice.putSource,submit:voice.submit,get:voice.get}},onActivity});
   imageRemix=await start('imageRemix',createImageRemixService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.imageRemixRuntime,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),onActivity});
   const promptReferences=await start('promptReferences',createPromptReferencesService,{dataDir:resolve(dataDir),runtime:promptAi.runtime,onActivity});
   const studio=await start('studio',createCivitaiStudioService,{dataDir:resolve(dataDir),client:civitai.client,civitai,tokenProvider:civitai.tokenProvider,galleryProvider:()=>gallery,onActivity});
@@ -416,6 +418,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         if(!['GET','HEAD','POST','PUT','DELETE'].includes(method))throw failure(405,'Method not allowed');
         const mutation=['POST','PUT','DELETE'].includes(method);
         if(mutation&&request.headers['x-awiw-request']!=='1')throw failure(403,'The AWIW request header is required.');
+        // Local bounded metadata only; no workflow state or permission change.
+        if(pathname==='/api/director/mcp/timing'&&method==='GET'){send(request,response,200,directorTimingSnapshot());return;}
         if(mutation&&runtimeControl.state!=='running'&&!pathname.startsWith('/api/app/runtime'))throw failure(503,'The local server is preparing to stop or restart.');
         // Cover uploads and generation preparation before their owner has a job.
         if(mutation&&!pathname.startsWith('/api/app/runtime')){activeMutations++;activeMutation=true;}
@@ -611,7 +615,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       send(request,response,code,{error:detail});
     }finally{if(activeMutation)activeMutations--;}
   }));
-  const httpLifecycle=createHttpLifecycle(server,httpShutdownOptions);
+  const httpLifecycle=createHttpLifecycle(server,{...httpShutdownOptions,observeRequest:directorTimingHttpObserver});
   lifecycle.register('httpStop',()=>httpLifecycle.stop());
   lifecycle.register('requestProducersStop',async()=>{
     // Signal request-producing workers without disposing their stores. An

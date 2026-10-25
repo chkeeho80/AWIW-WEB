@@ -6,6 +6,11 @@ import { directorCameraChoices, normalizeDirectorCamera } from './director-shot-
 import { directorMcpRequirementSchema, directorMcpRequestInterpretationSchema, validateDirectorRequestInterpretation, directorRequestTrace, assertDirectorRequirementRegistration } from './director-mcp-requirements.mjs';
 export { directorMcpRequirementSchema, directorMcpRequestInterpretationSchema } from './director-mcp-requirements.mjs';
 import { directorMcpAppliedGuidanceSchema, directorMcpRepairDecisionSchema, assertDirectorMcpAppliedGuidance } from './director-mcp-guidance.mjs';
+import { directorMcpProductionUpdateSchema, createDirectorProductionState, applyDirectorProductionUpdate } from './director-mcp-production.mjs';
+import { directorMcpSoundPlanSchema, validateDirectorSoundPlan } from './director-mcp-sound-plan.mjs';
+import { directorMaterialReferencePolicyFields, directorMcpMaterialSchema, directorMcpMaterialStateUseSchema, directorMcpReferenceCheckSchema,
+  applyDirectorAuthoredStoryMaterials, applyDirectorAuthoredPlanMaterials, directorMaterialPreparation, directorReferenceCheckRecords } from './director-mcp-materials.mjs';
+import { directorMcpMaterialInventorySchema, directorMaterialInventoryRecord, directorMaterialInventoryPreparation } from './director-mcp-material-inventory.mjs';
 
 const fail = (statusCode, message, code = 'director_mcp_input_invalid') => Object.assign(new Error(message), { statusCode, code });
 const identity = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
@@ -47,7 +52,7 @@ export const directorMcpCreateSchema = z.strictObject({
 // normalizers. These schemas describe authored inputs, never server receipts.
 const domainObject = z.record(z.string(), z.unknown());
 const dialogue = z.strictObject({ id: identity.optional(), characterId: text(200), text: text(800).min(1), delivery: text(400).optional() });
-const entity = extra => z.strictObject({ id: identity, name: text(180).min(1), ...extra, imagePrompt: text(2000).optional(), referenceIds: refIds.optional() });
+const entity = extra => z.strictObject({ id: identity, name: text(180).min(1), ...extra, imagePrompt: text(2000).optional(), referenceIds: refIds.optional(), ...directorMaterialReferencePolicyFields });
 const englishEndingPattern = /^(?=[\s\S]*[A-Za-z]{3})[^\u3131-\uD79D\u4e00-\u9fff]*$/u;
 const storyEnding = text(900).min(1).regex(englishEndingPattern)
   .describe('Write the concrete visible final story outcome in English, even for a Korean story. The existing story format requires at least three consecutive Latin letters and no Hangul or CJK characters.');
@@ -61,6 +66,8 @@ export const directorMcpStorySchema = z.strictObject({
   title: text(180).min(1), synopsis: text(2000).min(1), bible: text(5000).min(1), script: text(12000).min(1), endingPrompt: storyEnding,
   characters: z.array(entity({ appearance: text(1800).min(1) })).max(16).describe('Use an empty array for a story without living participants; do not invent a cast to satisfy the format.'),
   locations: z.array(entity({ description: text(1800).min(1) })).max(16),
+  materials: z.array(directorMcpMaterialSchema).max(32).optional()
+    .describe('Explicit repeated object/prop/style registry; characters and locations keep their existing registries. New Film work requires an explicit array, including [] when no additional materials are needed.'),
   beats: z.array(z.strictObject({ id: identity, title: text(180).min(1), description: text(1800).min(1), cause: text(1000).min(1), result: text(1000).min(1),
     weight: z.number().finite().min(1).max(8), characterIds: z.array(identity).max(16), locationId: text(200), groupId: identity.optional(), referenceIds: refIds.optional(), dialogue: z.array(dialogue).max(12).optional() })).min(1).max(32),
   continuity: domainObject.optional(),
@@ -69,10 +76,12 @@ export const directorMcpPlanSchema = z.strictObject({
   title: text(180).optional(), synopsis: text(2000).optional(), bible: text(6000).optional(), script: text(12000).optional(),
   endingPrompt: text(900).optional().describe('Optional retained plan text; empty or Korean text remains valid in the existing plan format. The bound story.endingPrompt separately requires an English visible outcome.'),
   shots: z.array(z.strictObject({ id: identity, scene: z.number().int().min(1).max(96).optional(), title: text(180).optional(), description: text(1400).optional(),
+    purpose: text(1600).optional(),
     prompt: text(4000), duration: z.number().finite().positive().max(1440)
       .describe('Positive editorial shot length in seconds, including reused media shorter than four seconds. Saving a plan does not promise native model generation; live recipe frame limits are checked separately on candidate admission.'), connection: z.enum(['cut', 'continue']).optional(),
     sourceId: text(200).optional(), lastSourceId: text(200).optional(), referenceIds: refIds.optional(),
     beatId: identity, characterIds: z.array(identity).max(16), locationId: text(200).optional(),
+    materialIds: z.array(identity).max(32).optional(), materialStates: z.array(directorMcpMaterialStateUseSchema).max(32).optional(),
     startState: text(1200), action: text(1600), endState: text(1200), dialogue: z.array(dialogue).max(12),
     sound: z.strictObject({ ambience: text(600).optional(), effects: text(600).optional(), music: text(600).optional() })
       .describe('Every nonempty sound value declares an intended sound, including prose such as none or 없음(무성); no natural-language absence parser runs. For an intentionally silent shot use sound={} or empty string values, dialogue=[], and videoSettings.generateAudio=false. Actual source audio still requires its applicable review. Do not remove an existing sound or dialogue requirement.'),
@@ -81,9 +90,12 @@ export const directorMcpPlanSchema = z.strictObject({
 });
 export const directorMcpPlanSaveSchema = z.strictObject({ requestId, expectedRevision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   story: directorMcpStorySchema.optional(), plan: directorMcpPlanSchema.optional(),
+  productionUpdate: directorMcpProductionUpdateSchema.optional(), soundPlan: directorMcpSoundPlanSchema.optional(),
+  referenceChecks: z.array(directorMcpReferenceCheckSchema).min(1).max(64).optional(),
+  materialInventory: directorMcpMaterialInventorySchema.optional(),
   requestInterpretation: directorMcpRequestInterpretationSchema.optional(),
   appliedGuidance: directorMcpAppliedGuidanceSchema.optional(), repairDecisions: z.array(directorMcpRepairDecisionSchema).min(1).max(64).optional(),
-}).refine(value => value.story !== undefined || value.plan !== undefined || value.requestInterpretation !== undefined || value.appliedGuidance !== undefined || value.repairDecisions !== undefined, 'Supply authored story, plan, interpretation or guidance decisions.');
+}).refine(value => value.story !== undefined || value.plan !== undefined || value.requestInterpretation !== undefined || value.appliedGuidance !== undefined || value.repairDecisions !== undefined || value.productionUpdate !== undefined || value.soundPlan !== undefined || value.referenceChecks !== undefined || value.materialInventory !== undefined, 'Supply authored story, plan, interpretation, sound direction, production choice, reference image observations, inventory comparison or guidance decisions.');
 export const directorMcpRequirementsSaveSchema = z.strictObject({ requestId,
   expectedRevision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   userInstruction: text(12000).min(1).refine(value => value.trim().length > 0, 'Keep the exact nonempty subsequent user instruction.'),
@@ -102,12 +114,14 @@ export const directorMcpReferencesAddSchema = z.strictObject({ requestId,
   'Add distinct new reference IDs and distinct prepared source IDs.');
 
 const forbidden = /^(?:__proto__|prototype|constructor|review|progressReview|directionReview|planSemanticReview|qualityReview|generatedSource|pipeline|worldPrepared|storyboard|productionScript|confirmedAt|fingerprint|simplePlan|timelineProvenance|promptProvenance|cameraAuthority|execution|production|materials|delivery|completed|passed|ownerId|automaticTimelineAuthority|serverIssuedSimple)$/i;
-function assertAuthored(value, depth = 0) {
+function assertAuthored(value, depth = 0, path = []) {
   if (depth > 30) throw fail(400, 'The authored Director document is too deeply nested.');
-  if (Array.isArray(value)) { for (const row of value) assertAuthored(row, depth + 1); }
+  if (Array.isArray(value)) { for (const [index, row] of value.entries()) assertAuthored(row, depth + 1, [...path, String(index)]); }
   else if (value && typeof value === 'object') for (const [key, child] of Object.entries(value)) {
-    if (forbidden.test(key)) throw fail(400, 'Provide authored Director fields, not server-generated authority or approval receipts.');
-    assertAuthored(child, depth + 1);
+    const continuityReference = key === 'fingerprint' && path.join('.') === 'executionInput.continuity';
+    const authoredMaterials = key === 'materials' && path.join('.') === 'story';
+    if (forbidden.test(key) && !continuityReference && !authoredMaterials) throw fail(400, 'Provide authored Director fields, not server-generated authority or approval receipts.');
+    assertAuthored(child, depth + 1, [...path, key]);
   }
   else if (value !== null && (!['string', 'boolean', 'number'].includes(typeof value) || typeof value === 'number' && !Number.isFinite(value)))
     throw fail(400, 'Use serializable authored Director values.');
@@ -133,6 +147,12 @@ export function assertDirectorLocalAuthoring(project) {
 }
 export function directorMcpCapabilities({ executionAvailable = false, filmAvailable = false } = {}) {
   return { schemaVersion: 1, genre: 'film', experimental: true, stage: filmAvailable ? 'B-3-film-review-delivery' : executionAvailable ? 'B-2-shot-execution' : 'B-1-authoring',
+    productionWorkflow: { newWorkDefault: 'automatic', stateOwner: 'existing-authoring-project-and-request-journal',
+      updateTool: 'awiw_app_director_plan_save', updateFields: ['productionUpdate', 'soundPlan', 'materialInventory'],
+      read: 'film_get.workflow.production', supportedChoices: ['keep', 'revise', 'stop'],
+      legacyWorksRequireExplicitOptIn: true, normalChoiceWaitIsError: false,
+      sceneChoiceIsFinalApproval: false, observedMediaConsumptionVerifiedByServer: false,
+      materialInventory: 'New works need a current AI-authored story/shot/registry comparison before generation; missing discoveries remain needs-revision. Empty discoveries are allowed with a concrete no-repetition finding. Structural validation is not semantic completeness or actual AI omission detection.' },
     create: true, authoredStoryPlanSave: true, requirementsSave: true, referencesAdd: true, read: true, resume: true, requestRecovery: true,
     generation: executionAvailable ? 'scoped' : false, reviewSave: filmAvailable, assembly: filmAvailable, delivery: filmAvailable, completed: false,
     completionRecording: filmAvailable, ...(filmAvailable ? { completion: 'gated' } : {}), requiresLocalWriter: false,
@@ -194,11 +214,32 @@ const copy = value => structuredClone(value);
 function authoringProjectView(project, capabilities = directorMcpCapabilities()) {
   return { ...Object.fromEntries(['id', 'revision', 'name', 'idea', 'script', 'style', 'targetSeconds', 'language', 'spokenLanguage', 'environmentId', 'recipeId', 'videoSettings',
     'references', 'story', 'plan', 'saveKind', 'savedAt', 'deletedAt', 'createdAt', 'updatedAt', 'authoring'].map(key => [key, copy(project[key])])), requestTrace: directorRequestTrace(project),
-    capabilities };
+    capabilities, materialPreparation: directorMaterialPreparation(project), materialInventory: directorMaterialInventoryPreparation(project, { includeContext: false }) };
+}
+
+export async function verifyDirectorMcpReferenceSources(project, readSourceImage) {
+  const knownSources = new Set(project.references.map(row => row.sourceId));
+  const requested = [...['sourceId', 'lastSourceId', 'guideSourceId'].map(key => project.videoSettings?.[key]), ...(project.videoSettings?.referenceSourceIds || []),
+    ...(project.plan?.shots || []).flatMap(shot => [shot.sourceId, shot.lastSourceId])].filter(Boolean);
+  if (requested.some(id => !knownSources.has(id))) throw fail(400, 'Generation image sources must be among this external work’s verified cached references.');
+  const receipts = [];
+  for (const reference of project.references) {
+    if (typeof readSourceImage !== 'function') throw fail(503, 'The owned Director reference reader is unavailable.');
+    const image = await readSourceImage(project.environmentId, reference.sourceId);
+    if (!Buffer.isBuffer(image?.buffer) || !image.buffer.length || image.id !== reference.sourceId || image.kind !== 'source'
+      || !Number.isSafeInteger(image.width) || image.width < 1 || !Number.isSafeInteger(image.height) || image.height < 1 || image.size !== image.buffer.length)
+      throw fail(409, 'This Director reference has no matching owned source image metadata and bytes.');
+    const revision = createHash('sha256').update(image.buffer).digest('hex');
+    if (image.digest !== revision) throw fail(409, 'This Director reference changed from its recorded source digest.');
+    receipts.push({ referenceId: reference.id, sourceId: reference.sourceId, environmentId: project.environmentId, revision, width: image.width, height: image.height, origin: 'cached-source' });
+  }
+  return receipts;
 }
 
 export function createDirectorMcpAuthoring({ db, newProject, persist, stored, listStored, readSourceImage, assertOpen,
   readGuidanceRecipe = async () => undefined,
+  validateReferenceChecks,
+  resolveProductionPresentation = async () => { throw fail(503, 'The existing media owner is required for a production presentation.', 'director_production_media_unavailable'); },
   executionAvailable = () => false, executionState = () => undefined, filmAvailable = () => false, filmState = () => undefined, changesSince = () => undefined, requestOperation = () => undefined }) {
   db.exec('CREATE TABLE IF NOT EXISTS director_authoring_requests (request_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, kind TEXT NOT NULL, intent_digest TEXT NOT NULL, applied_revision INTEGER NOT NULL, created_at TEXT NOT NULL, input_json TEXT NOT NULL);');
   const find = db.prepare('SELECT * FROM director_authoring_requests WHERE request_id=?');
@@ -233,22 +274,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     return { project: projectView(saved), receipt: receipt(row), reused: false };
   }
   async function sources(project) {
-    const knownSources = new Set(project.references.map(row => row.sourceId));
-    const requested = [...['sourceId', 'lastSourceId', 'guideSourceId'].map(key => project.videoSettings?.[key]), ...(project.videoSettings?.referenceSourceIds || []),
-      ...(project.plan?.shots || []).flatMap(shot => [shot.sourceId, shot.lastSourceId])].filter(Boolean);
-    if (requested.some(id => !knownSources.has(id))) throw fail(400, 'Generation image sources must be among this external work’s verified cached references.');
-    const receipts = [];
-    for (const reference of project.references) {
-      if (typeof readSourceImage !== 'function') throw fail(503, 'The owned Director reference reader is unavailable.');
-      const image = await readSourceImage(project.environmentId, reference.sourceId);
-      if (!Buffer.isBuffer(image?.buffer) || !image.buffer.length || image.id !== reference.sourceId || image.kind !== 'source'
-        || !Number.isSafeInteger(image.width) || image.width < 1 || !Number.isSafeInteger(image.height) || image.height < 1 || image.size !== image.buffer.length)
-        throw fail(409, 'This Director reference has no matching owned source image metadata and bytes.');
-      const revision = createHash('sha256').update(image.buffer).digest('hex');
-      if (image.digest !== revision) throw fail(409, 'This Director reference changed from its recorded source digest.');
-      receipts.push({ referenceId: reference.id, sourceId: reference.sourceId, environmentId: project.environmentId, revision, width: image.width, height: image.height, origin: 'cached-source' });
-    }
-    return receipts;
+    return verifyDirectorMcpReferenceSources(project, readSourceImage);
   }
   async function create(body) {
     assertOpen(); const input = parseDirectorMcp(directorMcpCreateSchema, body), authoredInput = JSON.stringify(body), intent = digest({ kind: 'create', input: JSON.parse(authoredInput) });
@@ -259,21 +285,30 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     const referenceReceipts = await sources(project); assertOpen();
     const concurrent = replay(input.requestId, intent); if (concurrent) return concurrent;
     if (listStored().length >= 300) throw fail(409, 'The Director project limit has been reached.');
-    project.authoring = { schemaVersion: 1, mode: 'external-mcp', genre, inputMode, originalRequest, requirements: copy(requirements), requirementsVersion: 0, referenceReceipts, state: 'awaiting-ai' };
+    project.authoring = { schemaVersion: 1, mode: 'external-mcp', genre, inputMode, originalRequest, requirements: copy(requirements), requirementsVersion: 0, referenceReceipts,
+      materialPreparationVersion: 1, materialInventoryVersion: 1, state: 'awaiting-ai', production: createDirectorProductionState() };
     project.authoring.requestSources = [{ requestId: input.requestId, kind: 'create', text: originalRequest }];
     if (requestInterpretation) project.authoring.requestInterpretation = validateDirectorRequestInterpretation(project, requestInterpretation);
     return commit(project, input, 'create', intent, authoredInput);
   }
-  async function save(id, body) {
+  async function save(id, body, actor) {
     assertOpen(); const input = parseDirectorMcp(directorMcpPlanSaveSchema, body), authoredInput = JSON.stringify(body), intent = digest({ kind: 'plan-save', projectId: id, input: JSON.parse(authoredInput) });
     const reused = replay(input.requestId, intent); if (reused) return reused;
-    const project = external(id);
+    let project = external(id);
     if (project.revision !== input.expectedRevision) throw fail(409, 'This Director work changed. Read the current revision before applying authored changes.', 'director_revision_conflict');
     if (project.execution || project.production || project.ai) throw fail(409, 'This external work has production state outside the authoring-only contract. It was preserved.');
     try {
       if (input.story) {
-        project.story = normalizeDirectorStoryDraft(input.story, project, { output: false, previous: project.story || undefined, externalEditorial: true,
-          mode: input.story.mode || (project.authoring.inputMode === 'blank' ? 'random' : 'references') });
+        const previousStory = project.story;
+        const nextStory = applyDirectorAuthoredStoryMaterials(project, normalizeDirectorStoryDraft(input.story, project, { output: false, previous: previousStory || undefined, externalEditorial: true,
+          mode: input.story.mode || (project.authoring.inputMode === 'blank' ? 'random' : 'references') }), input.story);
+        nextStory.fingerprint = directorStoryFingerprint(nextStory);
+        if (input.story.materials !== undefined) project.authoring.materialPreparationVersion = 1;
+        // Keep a semantic no-op from invalidating exact retained scene/review
+        // bases solely through a fresh normalization timestamp. Every other
+        // normalized field, including source/authority receipts, must match.
+        project.story = previousStory && digest({ ...previousStory, updatedAt: null }) === digest({ ...nextStory, updatedAt: null })
+          ? previousStory : nextStory;
       }
       if (input.plan) {
         if (!project.story) throw fail(409, 'Save the external story before its shot plan, or provide both in the same authored write.');
@@ -282,7 +317,8 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
           if (shot.camera !== undefined) try { normalizeDirectorCamera(shot.camera, shot, project.story); }
           catch { throw fail(400, 'Use supported camera choices and story-bound focus or visible cast.', 'director_mcp_camera_invalid'); }
         }
-        project.plan = normalizeDirectorPlan({ ...input.plan, storyId: project.story.id, storyFingerprint: directorStoryFingerprint(project.story) }, project.references, project.materials, project, { externalEditorial: true });
+        project.plan = applyDirectorAuthoredPlanMaterials(project, normalizeDirectorPlan({ ...input.plan, storyId: project.story.id,
+          storyFingerprint: directorStoryFingerprint(project.story) }, project.references, project.materials, project, { externalEditorial: true }), input.plan);
       } else if (input.story && project.plan) {
         // Preserve the prior plan and its original story binding. A new story is
         // never permission to silently adopt old directions as a current plan.
@@ -293,6 +329,30 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
       throw error;
     }
     if (input.plan) project.authoring.planStale = false;
+    if (input.soundPlan) project.authoring.soundPlan = validateDirectorSoundPlan(project, input.soundPlan);
+    if (input.referenceChecks) {
+      if (typeof validateReferenceChecks !== 'function') throw fail(503, 'The owned reference-image evidence validator is unavailable.', 'director_material_inspection_unavailable');
+      await validateReferenceChecks({ project, checks: input.referenceChecks, actor });
+      project.authoring.referenceChecks = [...(project.authoring.referenceChecks || []), ...directorReferenceCheckRecords(project, input.referenceChecks, actor)];
+    }
+    if (input.materialInventory) {
+      project.authoring.materialInventoryVersion = 1;
+      project.authoring.materialInventory = directorMaterialInventoryRecord(project, input.materialInventory, actor, input.requestId);
+    }
+    if (input.productionUpdate) {
+      let resolvedAssessment;
+      if (input.productionUpdate.kind === 'choose') {
+        const shown = project.authoring.production?.presentations?.find(item => item.id === input.productionUpdate.presentationId);
+        if (shown) resolvedAssessment = (await resolveProductionPresentation(project, { kind: 'present', presentationId: shown.id, shotId: shown.shotId,
+          operationId: shown.operationId, sourceRevision: shown.sourceRevision, range: shown.range,
+          ...(shown.cumulativeRender ? { cumulativeRenderId: shown.cumulativeRender.id, cumulativeSourceRevision: shown.cumulativeRender.sourceRevision } : {}) }, actor,
+        { choiceAction: input.productionUpdate.action, reviewId: input.productionUpdate.reviewId,
+          authority: input.productionUpdate.authority, connectionReviewId: input.productionUpdate.connectionReviewId })).assessment;
+      }
+      const resolvedPresentation = input.productionUpdate.kind === 'present'
+        ? await resolveProductionPresentation(project, input.productionUpdate, actor) : undefined;
+      project = applyDirectorProductionUpdate(project, input.productionUpdate, { resolvedPresentation, resolvedAssessment, actor });
+    }
     if (input.appliedGuidance) project.authoring.appliedGuidance = assertDirectorMcpAppliedGuidance(input.appliedGuidance,
       { recipe: input.appliedGuidance.recipeRules ? await readGuidanceRecipe(project) : undefined });
     if (input.repairDecisions) project.authoring.repairDecisions = [...(project.authoring.repairDecisions || []),
@@ -397,7 +457,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
       readReference: { projectId: id, afterRevision: changes.afterRevision, offset: 0, limit: 30 } };
     return response;
   }
-  async function handle({ method, path, body = {}, query }) {
+  async function handle({ method, path, body = {}, query, actor }) {
     const prefix = '/api/director/mcp';
     if (path !== prefix && !path.startsWith(prefix + '/')) return null;
     const values = query?.entries ? Object.fromEntries(query.entries()) : query || {};
@@ -414,12 +474,12 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
       return { data: request(exactRequest[1], { includeInput: values.includeInput === 'true' }) }; }
     const match = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})(?:\/(plan|requirements|references-add|resume))?$/.exec(path);
     if (match && method === 'GET' && !match[2]) { getQuery([]); return { data: get(match[1]) }; }
-    if (match?.[2] === 'plan' && method === 'POST') return { data: await save(match[1], body) };
+    if (match?.[2] === 'plan' && method === 'POST') return { data: await save(match[1], body, actor) };
     if (match?.[2] === 'requirements' && method === 'POST') { getQuery([]); return { data: await requirementsSave(match[1], body) }; }
     if (match?.[2] === 'references-add' && method === 'POST') { getQuery([]); return { data: await referencesAdd(match[1], body) }; }
     if (match?.[2] === 'resume' && method === 'GET') { getQuery(['lastSeenRevision']); return { data: resume(match[1], values.lastSeenRevision === undefined ? undefined : Number(values.lastSeenRevision)) }; }
     throw fail(match || exactRequest ? 405 : 404, 'This external Director action is not implemented in the authoring-only slice.');
   }
-  return { create: body => track(create(body)), save: (id, body) => track(save(id, body)), requirementsSave: (id, body) => track(requirementsSave(id, body)), referencesAdd: (id, body) => track(referencesAdd(id, body)), get, list, request, resume,
+  return { create: body => track(create(body)), save: (id, body, actor) => track(save(id, body, actor)), requirementsSave: (id, body) => track(requirementsSave(id, body)), referencesAdd: (id, body) => track(referencesAdd(id, body)), get, list, request, resume,
     handle: value => track(handle(value)), drain: () => Promise.allSettled([...pending]), capabilities };
 }

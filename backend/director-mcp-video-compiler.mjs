@@ -5,6 +5,10 @@ import { directorVideoSettings, compileDirectorReferencePrompt } from './directo
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 import { directorDerivedReferenceDependencies, assertDirectorDerivedReferenceSnapshotIntegrity } from './director-mcp-derived-references.mjs';
 import { DIRECTOR_MCP_RECIPE_RULE_FIELDS, assertDirectorMcpGenerationGuidance, directorMcpRecipeRules } from './director-mcp-guidance.mjs';
+import { prepareDirectorSoundGeneration } from './director-mcp-sound-plan.mjs';
+import { assertDirectorMaterialPreparation } from './director-mcp-materials.mjs';
+import { directorProductionShotBasis } from './director-mcp-production.mjs';
+import { directorFinalPromptAudit } from './director-mcp-prompt-audit.mjs';
 
 const copy = value => structuredClone(value);
 const fail = (statusCode, message, code = 'director_external_execution_invalid') => Object.assign(new Error(message), { statusCode, code });
@@ -34,6 +38,7 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
       throw fail(409, 'Save a plan bound to the current authored story.', 'director_external_plan_stale');
     const index = project.plan.shots.findIndex(shot => shot.id === shotId), shot = project.plan.shots[index];
     if (!shot) throw fail(404, 'Choose a current saved shot.');
+    const materialPreparation = assertDirectorMaterialPreparation(project, shotId);
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(shot.id)) throw unsupported('This saved shot identity exceeds the shared Video execution format; preserve the authored work and use a supported shot identity before admission.', 'shot-identity');
     if (shot.connection !== 'cut') throw unsupported('This execution slice supports independent cuts only; continuation is not silently converted.', 'noncut-connection');
     if (!plain(executionInput) || typeof executionInput.prompt !== 'string' || !executionInput.prompt.trim())
@@ -42,25 +47,27 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
     const recipe = (await videoCatalog(project.environmentId)).recipes?.find(row => row.id === project.recipeId);
     if (!recipe?.available) throw fail(409, recipe?.reason || 'Prepare the selected live video profile.', 'director_video_setup_required');
     const appliedGuidance = assertDirectorMcpGenerationGuidance(project.authoring.appliedGuidance, { recipe });
+    const sound = prepareDirectorSoundGeneration(project, shotId, executionInput, recipe);
     const recipeRules = directorMcpRecipeRules(recipe);
     const overrides = executionInput.settings || {};
     if (overrides.recipeId && overrides.recipeId !== project.recipeId) throw fail(409, 'Save a work with the intended recipe before executing it.');
     const configured = { ...project, videoSettings: { ...copy(project.videoSettings || {}), ...copy(overrides),
       models: { ...copy(project.videoSettings?.models || {}), ...copy(overrides.models || {}) },
-      output: { ...copy(project.videoSettings?.output || {}), ...copy(overrides.output || {}) } } };
+      output: { ...copy(project.videoSettings?.output || {}), ...copy(overrides.output || {}) },
+      ...(sound.enabled === undefined ? {} : { generateAudio: sound.enabled }) } };
     const { base, random, fps, grid, offset, lowest, highest, samplingDefinition } = directorVideoSettings(configured, recipe);
     if (base.output?.format && !['mp4', 'webm', 'avi'].includes(base.output.format))
       throw unsupported('Choose a video-file output format for this Film candidate; animated image output is not silently treated as video.', 'output-format');
     if (!Number.isFinite(shot.duration) || shot.duration <= 0 || shot.duration * fps > highest + .001)
       throw fail(409, 'Split this authored shot to fit the live recipe frame limit.', 'director_duration_requires_split');
     const frames = Math.max(lowest, offset + Math.ceil((shot.duration * fps - offset) / grid.step) * grid.step);
-    const references = project.references || [], referenceIds = shot.referenceIds || [];
+    const references = project.references || [], referenceIds = materialPreparation.enabled ? materialPreparation.selectedReferenceIds : shot.referenceIds || [];
     const selected = referenceIds.map(id => {
       const reference = references.find(row => row.id === id);
       if (!reference) throw fail(409, 'A selected reference no longer belongs to the work.');
       return reference;
     });
-    const settings = { ...base, frames, prompt: executionInput.prompt };
+    const settings = { ...base, frames, prompt: sound.prompt };
     if (random) settings.seed = randomInt(0, 2147483647);
     const explicitSource = overrides.sourceId || shot.sourceId || base.sourceId;
     const endingSource = overrides.lastSourceId || shot.lastSourceId || base.lastSourceId;
@@ -78,7 +85,7 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
       settings.referenceSourceIds = copy(ids);
       const ordered = ids.map(id => references.find(row => row.sourceId === id)?.id);
       if (ordered.some(id => !id) || selected.some(row => !ids.includes(row.sourceId))) throw fail(409, 'Keep every selected reference in the exact native input order.');
-      settings.prompt = compileDirectorReferencePrompt(executionInput.prompt, references, ordered, true);
+      settings.prompt = compileDirectorReferencePrompt(settings.prompt, references, ordered, true);
       delete settings.sourceId; delete settings.lastSourceId;
       settings.refImageSize ??= 'match';
     } else {
@@ -95,9 +102,12 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
           throw unsupported('Text mode cannot silently discard this shot’s authored image inputs.', 'text-mode-has-image-inputs');
         delete settings.sourceId; delete settings.lastSourceId;
       }
-      settings.prompt = compileDirectorReferencePrompt(executionInput.prompt, references, [], false);
+      settings.prompt = compileDirectorReferencePrompt(settings.prompt, references, [], false);
     }
     const sourceIds = [...new Set([settings.sourceId, settings.lastSourceId, settings.guideSourceId, ...(settings.referenceSourceIds || [])].filter(Boolean))];
+    if (materialPreparation.enabled && sourceIds.some(sourceId => !selected.some(reference => reference.sourceId === sourceId)))
+      throw Object.assign(fail(409, 'Bind every actual generation image to this shot or its declared materials and inspect it before admission.', 'director_material_input_unbound'),
+        { materialIssue: { field: 'plan.shots.referenceIds', nextAction: 'Save the exact intended image binding, read its current image evidence and record referenceChecks before generation. No text fallback was made.' } });
     const derived = directorDerivedReferenceDependencies(project, { shotId, sourceIds });
     const sourceReceipts = sourceIds.map(id => {
       const receipt = (project.authoring.referenceReceipts || []).find(row => row.sourceId === id && row.environmentId === project.environmentId);
@@ -113,12 +123,25 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
     if (!plain(native) || ['width', 'height', 'frames', 'fps', 'steps', 'cfg', 'seed'].some(key => !Number.isFinite(native[key]))
       || !native.models?.primary || native.prompt !== settings.prompt || native.mode !== mode)
       throw fail(502, 'The native profile did not return the complete exact authored settings.', 'director_settings_incomplete');
+    if (sound.enabled !== undefined && native.generateAudio !== sound.enabled)
+      throw fail(409, 'The native profile changed the planned audio switch.', 'director_sound_plan_conflict');
     for (const key of ['sourceId', 'lastSourceId', 'guideSourceId', 'referenceSourceIds'])
       if (digest(native[key] ?? null) !== digest(settings[key] ?? null)) throw fail(409, 'Native validation changed an owned input identity.');
     const generatedDuration = native.frames / native.fps;
     if (!(generatedDuration >= shot.duration - 1e-6)) throw fail(409, 'The native frame grid cannot cover the requested visible range.');
     const snapshot = { schemaVersion: 1, compilerVersion: 'director-external-cut-v1', projectId: project.id, authoringRevision: project.revision,
       shotId, originalShotIndex: index, storyFingerprint: directorStoryFingerprint(project.story), planFingerprint: directorPlanFingerprint(project.plan),
+      ...(project.authoring.production?.contractVersion === 2 ? { productionContractVersion: 2, productionShotBasis: directorProductionShotBasis(project, shotId) } : {}),
+      ...(sound.soundPlanFingerprint ? { authoredPrompt: sound.authoredPrompt, soundPlanFingerprint: sound.soundPlanFingerprint,
+        nativeSound: { generateAudio: sound.enabled, roles: sound.nativeRoles, direction: sound.direction, authority: sound.roleAuthority,
+          ...(sound.intentElements ? { intentElements: sound.intentElements } : {}), ...(sound.voiceRequests ? { voiceRequests: sound.voiceRequests } : {}) } } : {}),
+      ...(materialPreparation.enabled ? { materialPreparation: { basisFingerprint: materialPreparation.basisFingerprint,
+        subjects: materialPreparation.subjects, selectedReferenceIds: referenceIds,
+        consumedSourceIds: sourceIds, referenceChecks: materialPreparation.references.filter(row => referenceIds.includes(row.referenceId)),
+        perceptionVerifiedByServer: false, referenceEffectVerifiedByServer: false } } : {}),
+      ...(project.authoring.materialInventory ? { materialInventory: { requestId: project.authoring.materialInventory.requestId,
+        basisFingerprint: project.authoring.materialInventory.basisFingerprint, assessment: project.authoring.materialInventory.assessment,
+        authority: 'retained-ai-authored-comparison-not-semantic-completeness', semanticCompletenessVerifiedByServer: false } } : {}),
       workSettingsFingerprint: digest({ recipeId: project.recipeId, videoSettings: project.videoSettings || {} }),
       requirementsFingerprint: digest(project.authoring.requirements || []),
       appliedGuidance, appliedGuidanceFingerprint: digest(appliedGuidance), recipeRules,
@@ -130,6 +153,8 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
       sourceReceipts, derivedReferenceDependencies: derived.dependencies, derivedReferenceFingerprint: derived.fingerprint,
       requestedDuration: shot.duration, generatedDuration, visibleRange: { start: 0, end: shot.duration },
       seedPolicy: { requestedRandom: random, actualSeed: native.seed }, samplingDefinition, mediaReview: 'not-evaluated' };
+    snapshot.promptAudit = directorFinalPromptAudit(project, shotId, { authoredPrompt: executionInput.prompt,
+      finalPrompt: native.prompt, nativeSettings: native, sourceReceipts });
     await verifyDirectorExternalSources(snapshot, readSourceImage);
     return { ...snapshot, snapshotFingerprint: digest(snapshot) };
   };

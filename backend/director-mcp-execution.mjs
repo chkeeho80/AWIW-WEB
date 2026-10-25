@@ -1,5 +1,7 @@
 import * as z from 'zod/v4';
 import { randomUUID } from 'node:crypto';
+import { sanitizeMcpActor } from '../mcp/actor.mjs';
+import { waitForDirectorOperation } from './director-operation-wait.mjs';
 import { directorStoryFingerprint } from './director-story.mjs';
 import { directorPlanFingerprint } from './director-review.mjs';
 import { directorMcpVideoSettingsSchema, isExternalDirector, parseDirectorMcp } from './director-mcp-authoring.mjs';
@@ -7,6 +9,8 @@ import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint
 import { directorDerivedReferenceSnapshotCurrent, assertDirectorDerivedReferenceSnapshotCurrent, directorDerivedReferenceReviewsCurrent } from './director-mcp-derived-references.mjs';
 import { assertDirectorMcpGenerationGuidance } from './director-mcp-guidance.mjs';
 import { directorMcpFilmRepairsSchema } from './director-mcp-film-repair.mjs';
+import { directorSoundPlanFingerprint } from './director-mcp-sound-plan.mjs';
+import { directorProductionShotBasis } from './director-mcp-production.mjs';
 
 const identity = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
 const requestId = z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/);
@@ -28,9 +32,12 @@ export const directorMcpTodosSchema = z.strictObject({ ...mutation, items: z.arr
 export const directorMcpGenerateShotSchema = z.strictObject({ ...mutation, shotId: identity, candidateId: identity,
   purpose: text(1600), todoId: identity, expectedPolicyVersion: revision,
   repairs: directorMcpFilmRepairsSchema.optional(),
-  executionInput: z.strictObject({ prompt: text(24000), settings: directorMcpVideoSettingsSchema.optional() }),
+  executionInput: z.strictObject({ prompt: text(24000), settings: directorMcpVideoSettingsSchema.optional(),
+    continuity: z.strictObject({ context: z.record(z.string(), z.unknown()), fingerprint: z.string().regex(/^[a-f0-9]{64}$/) }).optional() }),
 });
 export const directorMcpOperationCancelSchema = z.strictObject(mutation);
+export const directorMcpPromptPreviewSchema = z.strictObject({ expectedRevision: revision, shotId: identity,
+  executionInput: directorMcpGenerateShotSchema.shape.executionInput });
 
 const ACTIVE = new Set(['queued', 'running', 'canceling', 'unknown']);
 const TERMINAL = new Set(['succeeded', 'failed', 'canceled']);
@@ -93,7 +100,7 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     unsettled: db.prepare("SELECT payload FROM director_external_operations WHERE status IN ('queued','running','canceling','unknown')"),
     terminal: db.prepare("SELECT payload FROM director_external_operations WHERE status IN ('succeeded','failed','canceled')"),
   };
-  let closing = false, filmRepairGate = async () => {};
+  let closing = false, filmRepairGate = async () => {}, productionGate = async () => ({ enabled: false });
   const timers = new Map(), workers = new Map(), admissions = new Set(), settling = new Map();
   const trackAdmission = promise => { admissions.add(promise); promise.then(() => admissions.delete(promise), () => admissions.delete(promise)); return promise; };
   const assertAccepting = () => { assertOpen(); if (closing) throw failure(503, 'Director execution is stopping.', 'director_external_execution_stopping'); };
@@ -208,15 +215,18 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
   });
   function stale(op) {
     const project = external(op.projectId, { includeDeleted: true }), shot = project.plan?.shots?.find(item => item.id === op.shotId);
+    const scoped = op.snapshot.productionContractVersion === 2 && /^[a-f0-9]{64}$/.test(op.snapshot.productionShotBasis || '');
     return project.deletedAt !== null || !shot || project.authoring.planStale === true
       || !directorDerivedReferenceSnapshotCurrent(project, op.snapshot)
       || !derivedReviewsCurrent(project, op.snapshot)
       || !requirementsCurrent(project, op.snapshot)
       || !guidanceCurrent(project, op.snapshot)
+      || !scoped && (op.snapshot.soundPlanFingerprint ?? null) !== directorSoundPlanFingerprint(project)
       || (op.snapshot.workSettingsFingerprint ? digest({ recipeId: project.recipeId, videoSettings: project.videoSettings || {} }) !== op.snapshot.workSettingsFingerprint
         : project.recipeId !== op.snapshot.recipeId)
-      || directorStoryFingerprint(project.story) !== op.snapshot.storyFingerprint
-      || directorPlanFingerprint(project.plan) !== op.snapshot.planFingerprint || digest(shot) !== op.snapshot.shotFingerprint;
+      || (scoped ? directorProductionShotBasis(project, op.shotId) !== op.snapshot.productionShotBasis
+        : directorStoryFingerprint(project.story) !== op.snapshot.storyFingerprint
+          || directorPlanFingerprint(project.plan) !== op.snapshot.planFingerprint || digest(shot) !== op.snapshot.shotFingerprint);
   }
   function view(op) {
     return bounded({ ...copy(op), stale: stale(op), reviewStatus: 'not-evaluated', filmStatus: 'awaiting-ai',
@@ -336,23 +346,70 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
       || snapshot.workSettingsFingerprint !== digest({ recipeId: project.recipeId, videoSettings: project.videoSettings || {} })
       || !requirementsCurrent(project, snapshot)
       || !guidanceCurrent(project, snapshot)
+      || (snapshot.soundPlanFingerprint ?? null) !== directorSoundPlanFingerprint(project)
       || digest(snapshot.recipeRules ?? null) !== digest(snapshot.appliedGuidance.recipeRules)
       || !derivedReviewsCurrent(project, snapshot)
       || snapshot.storyFingerprint !== directorStoryFingerprint(project.story) || snapshot.planFingerprint !== directorPlanFingerprint(project.plan)
       || snapshot.shotFingerprint !== digest(shot)) throw failure(409, 'The compiled snapshot does not match this exact authored shot.', 'director_external_snapshot_invalid');
     bounded(snapshot, 240000, 'The exact execution snapshot exceeds its retained limit.');
   }
-  async function generate(id, body) {
+  function assertCorrectiveInputChanged(project, input, snapshot) {
+    if (!input.repairs?.length || !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='director_external_reviews'").get()) return;
+    const effective = value => digest({ environmentId: value.environmentId, recipeId: value.recipeId, recipeVersion: value.recipeVersion,
+      settings: value.scene.settings, sourceReceipts: value.sourceReceipts || [] });
+    for (const repair of input.repairs) {
+      const row = db.prepare('SELECT payload FROM director_external_reviews WHERE project_id=? AND id=?').get(project.id, repair.judgmentId);
+      if (!row) continue; // The repair owner rejects missing/foreign judgments.
+      const review = JSON.parse(row.payload);
+      const priorRow = review.target.kind === 'candidate'
+        ? db.prepare('SELECT payload FROM director_external_operations WHERE project_id=? AND shot_id=? AND id=?').get(project.id, input.shotId, review.target.operationId)
+        : review.source?.kind === 'job' ? db.prepare("SELECT payload FROM director_external_operations WHERE project_id=? AND shot_id=? AND json_extract(payload,'$.result.promptId')=? AND json_extract(payload,'$.result.fileIndex')=? LIMIT 1")
+          .get(project.id, input.shotId, review.source.promptId, review.source.fileIndex) : null;
+      const prior = priorRow && JSON.parse(priorRow.payload);
+      if (prior?.snapshot?.scene?.settings && effective(prior.snapshot) === effective(snapshot))
+        throw failure(409, 'A corrective generation must change the effective model prompt, seed, supported settings, reference bytes or recipe. Changing only IDs, observations or repair prose does not repair the known result.',
+          'director_corrective_input_unchanged', { correctiveIssue: { field: 'executionInput', reason: 'effective-model-input-unchanged',
+            nextAction: 'compare-defect-and-change-supported-input-or-select-edit-reuse-stop' } });
+    }
+  }
+  async function promptPreview(id, body) {
+    assertAvailable(); const input=parseDirectorMcp(directorMcpPromptPreviewSchema,body),project=current(id,input.expectedRevision);
+    const snapshot=await driver.compile(copy(project),{shotId:input.shotId,executionInput:copy(input.executionInput)});
+    current(id,input.expectedRevision); assertAvailable();
+    return bounded({projectId:id,projectRevision:project.revision,shotId:input.shotId,previewOnly:true,
+      reserved:false,dispatched:false,modelExecuted:false,compilerVersion:snapshot.compilerVersion,
+      finalSettings:copy(snapshot.scene.settings),sourceReceipts:copy(snapshot.sourceReceipts),promptAudit:copy(snapshot.promptAudit||null),
+      scope:'Read-only compilation of the current proposed input; random seed is not reserved. The admitted operation snapshot remains authoritative.',
+      nextAction:'inspect-advisories-and-rewrite-supported-input-if-needed-before-shot-generate'},240000,'Read a smaller exact prompt preview.');
+  }
+  async function generate(id, body, actor) {
     assertAvailable(); const input = parseDirectorMcp(directorMcpGenerateShotSchema, body), original = JSON.stringify(body);
     const intent = digest({ kind: 'generate-shot', projectId: id, input: JSON.parse(original) }), reused = replay(input.requestId, intent); if (reused) return reused;
     const project = current(id, input.expectedRevision); checkTarget(project, input);
+    const production = await productionGate(project, input, sanitizeMcpActor(actor));
     await filmRepairGate(project, input);
-    const snapshot = copy(await driver.compile(copy(project), { shotId: input.shotId, executionInput: copy(input.executionInput) }));
+    const executionInput = copy(input.executionInput);
+    // The Director turns accepted observations into this shot's authored visual
+    // direction. Keep its complete prior-scene context in the bound snapshot,
+    // rather than feeding historical locations, IDs or rationale to the model
+    // as if every mentioned object belonged in the current frame.
+    const snapshot = copy(await driver.compile(copy(project), { shotId: input.shotId, executionInput }));
+    if (production.enabled) {
+      const { snapshotFingerprint: _fingerprint, ...content } = snapshot;
+      content.productionBasis = copy(production);
+      content.clientAuthoredPrompt = input.executionInput.prompt;
+      content.productionContextDelivery = 'retained-basis-not-appended-to-model-prompt';
+      Object.assign(snapshot, content, { snapshotFingerprint: digest(content) });
+    }
     assertAvailable(); const concurrent = replay(input.requestId, intent); if (concurrent) return concurrent;
+    const productionAfter = await productionGate(current(id, input.expectedRevision), input, sanitizeMcpActor(actor));
+    const replayAfterGate = replay(input.requestId, intent); if (replayAfterGate) return replayAfterGate;
+    if (digest(productionAfter) !== digest(production)) throw failure(409, 'The selected prior scene changed while preparing generation.', 'director_production_selection_stale');
     const latest = current(id, input.expectedRevision); checkTarget(latest, input); checkSnapshot(latest, input, snapshot);
+    assertCorrectiveInputChanged(latest, input, snapshot);
     const now = stamp(), op = { id: randomUUID(), projectId: id, requestId: input.requestId, shotId: input.shotId,
       candidateId: input.candidateId, todoId: input.todoId, purpose: input.purpose, title: latest.name,
-      snapshot, snapshotFingerprint: snapshot.snapshotFingerprint, status: 'queued', phase: 'accepted', statusVersion: 1,
+      snapshot, snapshotFingerprint: snapshot.snapshotFingerprint, actor: sanitizeMcpActor(actor) || null, status: 'queued', phase: 'accepted', statusVersion: 1,
       accounting: 'reserved', policyVersion: input.expectedPolicyVersion, dispatchPrepared: false, cancelRequested: false,
       receipt: null, result: null, error: null, createdAt: now, updatedAt: now, finishedAt: null,
       ...(input.repairs ? { repairs: copy(input.repairs) } : {}) };
@@ -411,12 +468,17 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
           const received = await driver.start(copy(op), {
             onPrepared: async () => { assertAvailable();
               const repairProject = external(op.projectId);
+              const currentProduction = await productionGate(repairProject, { shotId: op.shotId, operationId: op.id, executionInput: { prompt: op.snapshot.clientAuthoredPrompt || op.snapshot.authoredPrompt || '',
+                ...(op.snapshot.productionBasis?.continuityContext ? { continuity: { context: op.snapshot.productionBasis.continuityContext, fingerprint: op.snapshot.productionBasis.fingerprint } } : {}) } }, op.actor);
+              if (op.snapshot.productionBasis && digest(currentProduction) !== digest(op.snapshot.productionBasis))
+                throw failure(409, 'The selected scene or source changed before native dispatch.', 'director_production_selection_stale');
               await filmRepairGate(repairProject, { shotId: op.shotId, repairs: op.repairs });
               return update(id, next => {
               const currentProject = external(next.projectId);
               if (currentProject.revision !== repairProject.revision) throw failure(409, 'The work changed while checking its retained defect repair plans.', 'director_external_snapshot_changed');
               if (!requirementsCurrent(currentProject, next.snapshot)) throw failure(409, 'The saved requirements changed before native dispatch. Preserve this exact operation and snapshot.', 'director_external_snapshot_changed');
               if (!guidanceCurrent(currentProject, next.snapshot)) throw failure(409, 'The applied guidance changed before native dispatch. Preserve this exact operation and snapshot.', 'director_external_snapshot_changed');
+              if ((next.snapshot.soundPlanFingerprint ?? null) !== directorSoundPlanFingerprint(currentProject)) throw failure(409, 'The sound direction changed before native dispatch.', 'director_sound_plan_conflict');
               assertDirectorMcpGenerationGuidance(next.snapshot.appliedGuidance, { recipe: next.snapshot.recipe });
               assertDirectorDerivedReferenceSnapshotCurrent(currentProject, next.snapshot);
               if (!derivedReviewsCurrent(currentProject, next.snapshot)) throw failure(409, 'A used source no longer has current required visual pass judgments. Preserve its cache and prior judgments.', 'director_external_derived_reference_stale');
@@ -464,12 +526,14 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     emit(op); if (TERMINAL.has(op.status)) settleNative(op); schedule(op.id); return { ...result, operation: view(operation(op.id)), execution: summary(id, { includeItems: false }) };
   }
   const pathPrefix = '/api/director/mcp';
-  async function handle({ method, path: route, body = {}, query }) {
+  async function handle({ method, path: route, body = {}, query, actor }) {
     const values = query?.entries ? Object.fromEntries(query.entries()) : query || {};
     const checkQuery = allowed => { if (Object.keys(values).some(key => !allowed.includes(key))) throw invalid(); };
     const exact = /^\/api\/director\/mcp\/operations\/([^/]+)$/.exec(route);
-    if (exact) { checkQuery([]); if (method !== 'GET') throw failure(405, 'Use GET for an exact Director operation.', 'director_external_method_invalid'); return { data: operationGet(exact[1]) }; }
-    const match = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(execution-settings|todos|generate-shot|operations)(?:\/([^/]+)\/cancel)?$/.exec(route);
+    if (exact) { checkQuery(['waitMs']); if (method !== 'GET') throw failure(405, 'Use GET for an exact Director operation.', 'director_external_method_invalid');
+      return { data: values.waitMs === undefined ? operationGet(exact[1])
+        : await waitForDirectorOperation({ read: () => operationGet(exact[1]), waitMs: Number(values.waitMs), closing: () => closing }) }; }
+    const match = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(execution-settings|todos|generate-shot|generation-preview|operations)(?:\/([^/]+)\/cancel)?$/.exec(route);
     if (!match) return null;
     const [id, action, operationId] = match.slice(1);
     if (method === 'GET' && action === 'operations' && !operationId) {
@@ -480,7 +544,8 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     if (method !== 'POST') throw failure(405, 'Use POST for this exact Director execution change.', 'director_external_method_invalid');
     if (action === 'execution-settings' && !operationId) return { data: settingsSave(id, body) };
     if (action === 'todos' && !operationId) return { data: todosSave(id, body) };
-    if (action === 'generate-shot' && !operationId) return { status: 202, data: await generate(id, body) };
+    if (action === 'generate-shot' && !operationId) return { status: 202, data: await generate(id, body, actor) };
+    if (action === 'generation-preview' && !operationId) return { data: await promptPreview(id, body) };
     if (action === 'operations' && operationId) return { data: cancel(id, operationId, body) };
     throw failure(404, 'This exact Director execution action is not supported.', 'director_external_action_unsupported');
   }
@@ -489,8 +554,9 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     if (available) schedule(op.id, op.phase === 'accepted' && !op.cancelRequested);
   }
   for (const row of statements.terminal.all()) settleNative(JSON.parse(row.payload));
-  return { available, settingsSave, todosSave, generate: (id, body) => trackAdmission(generate(id, body)), operationGet, cancel,
+  return { available, settingsSave, todosSave, promptPreview: (id,body)=>trackAdmission(promptPreview(id,body)), generate: (id, body, actor) => trackAdmission(generate(id, body, actor)), operationGet, cancel,
     setFilmRepairGate: gate => { filmRepairGate = gate; },
+    setProductionGate: gate => { productionGate = gate; },
     summary, hasActive: id => statements.activeProject.all(id).length > 0,
     requestOperation: id => { const row = statements.request.get(id); return row?.operation_id ? operationReference(operation(row.operation_id)) : undefined; },
     activityJobs: () => statements.unsettled.all().map(row => { const op = JSON.parse(row.payload); return { id: op.id, projectId: op.projectId, shotId: op.shotId, status: op.status, phase: op.phase, title: op.title,
