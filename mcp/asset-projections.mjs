@@ -72,8 +72,26 @@ export function assetSettings(value, kind) {
 // Explicit typed authoring records and retained save receipts may restore edit
 // intent. Node titles, raw graphs and file paths never imply an edit recipe.
 export function recordedImageEditSettings(value) {
-  if (!object(value) || !['reference-edit', 'native-inpaint', 'flux3-reference-edit'].includes(value.engine)
+  if (!object(value) || !['reference-edit', 'native-inpaint', 'flux3-reference-edit', 'moss-reference-edit'].includes(value.engine)
     || !['modify', 'add', 'remove'].includes(value.operation)) return null;
+  if (value.engine === 'moss-reference-edit') {
+    const pins = value.mossSettings, names = ['modelName', 'clipName', 'vaeName', 'editLora'];
+    if (value.generationMode !== 'whole-image' || typeof value.sourceId !== 'string' || !/^edit_[a-f0-9-]{36}$/.test(value.sourceId)
+      || typeof value.sourceDigest !== 'string' || !/^[a-f0-9]{64}$/.test(value.sourceDigest) || !object(pins)
+      || Object.keys(pins).some(key => ![...names, 'loraStrength', 'cfg', 'shift'].includes(key))
+      || !names.every(key => typeof model(pins[key]) === 'string' && pins[key].length > 0)
+      || pins.loraStrength !== 1 || pins.cfg !== 4 || pins.shift !== 5
+      || typeof value.replacementPrompt !== 'string' || !value.replacementPrompt.trim()
+      || value.replacementPrompt.length > 8000 || value.replacementPrompt.includes('\0')
+      || value.scenePrompt !== undefined && value.scenePrompt !== ''
+      || !Number.isSafeInteger(value.seed) || value.seed < 0 || !Number.isSafeInteger(value.steps) || value.steps < 1 || value.steps > 100
+      || ['maskId', 'maskDataUrl', 'effectiveMaskId', 'maskFile', 'crop', 'cropFile', 'selectionBounds', 'referenceSourceId',
+        'referenceFile', 'structureGuide', 'preparedId', 'promptPreparation', 'maskExpansion', 'feather', 'contextPadding', 'controlStrength']
+        .some(key => value[key] !== undefined)) return null;
+    return { engine: value.engine, generationMode: 'whole-image', operation: value.operation, replacementPrompt: value.replacementPrompt,
+      sourceId: value.sourceId, sourceDigest: value.sourceDigest, seed: value.seed, steps: value.steps,
+      mossSettings: { ...Object.fromEntries(names.map(key => [key, pins[key]])), loraStrength: 1, cfg: 4, shift: 5 } };
+  }
   const result = { engine: value.engine, operation: value.operation };
   for (const [key, max] of [['replacementPrompt', 8000], ['scenePrompt', 4000]]) {
     if (value[key] === undefined) continue;
@@ -105,7 +123,7 @@ export function assetReuse(value) {
     ...(missingVoiceReference ? { reasonCode: 'voice-reference-unavailable' } : typeof value?.reasonCode === 'string' ? { reasonCode: text(value.reasonCode, 100) } : {}),
     inputReference: { assetId: asset.assetId, mediaType: asset.mediaType },
     settingsEvidence: value.settingsEvidence === 'retained-composer-save-receipt' ? value.settingsEvidence : 'recorded-authoring-settings', settingsScope: 'bounded-authoring-fields',
-    ...(kind === 'image-edit' ? { selectionRequired: true } : {}),
+    ...(kind === 'image-edit' ? { selectionRequired: settings?.engine !== 'moss-reference-edit' } : {}),
     omittedSettings: ['output destinations', 'file-backed source references', 'LoRA/refiner/upscale controls'],
     readiness: 'Check the current composer catalog before generation; a recorded model does not prove it is still installed. These bounded fields are not a complete composer backup.' };
 }
