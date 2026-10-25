@@ -27,6 +27,11 @@ const negative = /(?:수정|변경|개선|구현|개발|생성|추가|삭제|제
 const hypothetical = /(?:예를\s*들(?:어|면)|가령|만약|(?:라고|라며|라는\s*(?:말|문장|요청))\s*(?:말|하|했|적|보내)|(?:수정|변경|추가|삭제|반영|고쳐|바꿔|만들어|넣어)[^.!?]*(?:면\s*(?:어떻|어떨|되|될|가능)|(?:라는|란)\s*(?:뜻|의미))|\b(?:if\s+(?:i|we|the\s+user|a\s+user|someone|you)\b|for\s+example|suppose\b|hypothetically\b|what\s+if\b))/iu;
 const informational = /(?:어떻게|방법|가능(?:한지|해|하니|할까|할지)|할\s*수\s*있|권한(?:이|은)?\s*(?:있|없)|지원(?:해|하니|하는지)|(?:어떤|무슨)\s*뜻|차이(?:가|는)?\s*(?:뭐|무엇))|\b(?:how\s+(?:would|could|can|do|to)|what\s+(?:would|happens|is|are)|(?:are\s+you\s+)?(?:able|capable)\s+(?:to|of)|(?:have|need)\s+(?:the\s+)?permission|can\s+you\s+(?:edit|modify|change|write|create|delete)\s+(?:files?|code|projects?)[?.!\s]*$)/iu;
 const koreanAction = /(?:(?:수정|변경|개선|구현|개발|생성|추가|삭제|제거|설치|적용|반영|교체|이동|정리|업데이트|리팩터링|저장|복구|연결)(?:을?\s*)?(?:해\s*(?:줘|주(?:세요|라|실래(?:요)?|시겠(?:어|어요)|면\s*좋겠(?:어|어요))|줄래(?:요)?|줄\s*수\s*있|보자|봐|주세요|(?=[.!?…~]|ㅋㅋ|ㅎㅎ|$))|하(?:자|세요|도록\s*해))|(?:고쳐|만들어|바꿔|넣어|옮겨|붙여)\s*(?:줘|주(?:세요|라|실래(?:요)?|시겠(?:어|어요)|면\s*좋겠(?:어|어요))|줄래(?:요)?|줄\s*수\s*있|보자|봐|주세요|(?=[.!?…~]|ㅋㅋ|ㅎㅎ|$)))(?=$|[\s.!?,~…]|ㅋㅋ|ㅎㅎ)/u;
+const scopedUploadAction = /올려\s*(?:줘|주세요|봐|보자|줄래(?:요)?)(?=$|[\s.!?,~…]|ㅋㅋ|ㅎㅎ)/u;
+// A named file plus “make/edit it for me?” is a polite action request. Keep
+// generic capability questions (“can you edit files?”) and quoted examples out.
+const politeArtifactRequest = /(?:\breadme(?:\.[a-z]+)?\b|리드미(?:\s*문서|\s*파일)?|[\w-]+\.(?:[cm]?[jt]sx?|json|css|html|md|py|ya?ml)|(?:마크다운|텍스트|설정)\s*파일)[^.!?\n]{0,80}?(?:(?:수정|변경|작성|저장)해|만들어|고쳐)\s*줄\s*수\s*있을까(?:요)?(?:라는\s*거야)?(?=$|[\s.!?,~…])/iu;
+const capabilityFraming = /권한|읽기\s*전용|(?:현재|지금|이|현재의)\s*(?:환경|모드|설정|연결\s*상태)|가능\s*(?:여부|한지)|지원\s*(?:여부|하는지)|할\s*수\s*있(?:는|어)/iu;
 const englishAction = /(?:^|[,;:]\s*|\b(?:please|(?:can|could|would)\s+you|i\s+(?:want|need|would\s+like)\s+you\s+to|let['’]s|go\s+ahead\s+and)\s+)(?:(?:okay|ok|yes|now|then|also|next)[,\s]+)*(?:please\s+)?(?:fix|change|update|edit|modify|implement|build|create|add|remove|delete|refactor|apply|revise|repair|improve|resolve|replace|adjust|rename|move|install)\b/iu;
 
 // These describe this request as a whole. A later output-format request must
@@ -47,7 +52,7 @@ function asksForProjectWork(sentence) {
   // project files. A named project artifact (e.g. README.md) is different.
   if (answerTarget.test(sentence) && !namedArtifact.test(sentence) && !projectDestination.test(sentence)) return false;
   if (/정리\s*해/u.test(sentence) && !projectTarget.test(sentence)) return false;
-  return koreanAction.test(sentence) || englishAction.test(sentence);
+  return koreanAction.test(sentence) || englishAction.test(sentence) || projectTarget.test(sentence) && scopedUploadAction.test(sentence);
 }
 
 /** A conservative convenience detector; explicit per-message intent remains authoritative. */
@@ -62,7 +67,10 @@ export function detectEditRequest(content) {
     // A contrast can limit a prohibition to one target. Do not split an
     // unqualified "don't change A and fix B" into a newly allowed action.
     return sentence.split(/\bbut\b/iu).some(contrast => {
-      if (!contrast.trim() || negative.test(contrast) || hypothetical.test(contrast) || informational.test(contrast) || future.test(contrast)) return false;
+      if (!contrast.trim() || negative.test(contrast) || hypothetical.test(contrast) || future.test(contrast)) return false;
+      if (politeArtifactRequest.test(contrast) && !capabilityFraming.test(request) && !/어떻게|방법|가능한지|알려\s*줘|설명해/iu.test(contrast)) return true;
+      if (informational.test(contrast)) return false;
+      if (scopedUploadAction.test(contrast) && asksForProjectWork(contrast)) return true;
       return contrast.split(/\b(?:and(?:\s+then)?|then)\s+|(?:하고|하면서|그리고)\s*/iu).some(clause => asksForProjectWork(clause.trim()));
     });
   });

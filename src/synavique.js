@@ -8,6 +8,15 @@ import { attachmentLimits, attachmentAccept, inspectAttachmentFile, readAttachme
 
 const API = '/api/synavique';
 const PROVIDERS = ['codex', 'claude'];
+const VIEW_PREFERENCES_KEY = 'awiw.synavique.view.v1';
+function readViewPreferences() {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(VIEW_PREFERENCES_KEY) || '{}');
+    return { autoScroll: value?.autoScroll !== false, review: value?.review === true,
+      automaticLimit: Number.isInteger(value?.automaticLimit) && value.automaticLimit >= 1 && value.automaticLimit <= 5 ? value.automaticLimit : 1,
+      target: PROVIDERS.includes(value?.target) || value?.target === 'both' ? value.target : 'both' };
+  } catch { return { autoScroll: true, review: false, automaticLimit: 1, target: 'both' }; }
+}
 const providerName = id => id === 'codex' ? 'Codex' : id === 'claude' ? 'Claude' : 'SYNAVIQUE';
 const string = value => typeof value === 'string' ? value : '';
 const lines = value => [...new Set(string(value).split(/\r?\n/).map(line => line.trim()).filter(Boolean))];
@@ -80,17 +89,20 @@ function formatDate(value, timeOnly = false) {
 // The workspace controls only published CLI processes through the local backend.
 // Account credentials and provider sign-in remain with the CLI.
 export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = () => {}, navigate = () => {} } = {}) {
+  const preferences = readViewPreferences();
   const picker = createFolderPicker({ esc: escapeHtml, ...(icon ? { icon } : {}) });
   const drafts = new Map(), attachmentDrafts = new Map(), taskIntentDrafts = new Map(), settingDrafts = new Map(), commandCandidateDrafts = new Map(), messageNodes = new Map();
   let nextAttachmentId = 0, exporting = false;
   let host, root, refs = {}, lifecycle = 0, requestController, events, stream;
   let rooms = [], selectedId = '', room = null, messages = [], running = false, health = null;
   let trashedRooms = [], showingTrash = false, loadingTrash = false, trashError = '', roomMutation = '', listRevision = 0, trashRevision = 0;
-  let target = 'both', review = false, automaticLimit = 1, settingsOpen = false, roomsOpen = false;
+  let { target, review, automaticLimit, autoScroll } = preferences;
+  let settingsOpen = false, roomsOpen = false;
   let loadingRooms = false, loadingRoom = false, checkingHealth = false, sending = false, saving = false, stopping = false;
   let roomError = '', healthError = '', listError = '', activity = '', streamState = '';
   let searchQuery = '', searchResults = [], searching = false, searchError = '', searchRevision = 0, roomRevision = 0, deltaRevision = 0;
   let searchTimer, refreshTimer, fallbackTimer, highlightTimer, roomRefreshPending = false, roomRefreshAgain = false;
+  let messageRenderTimer, lastStreamRender = 0;
   let nearBottom = true, highlightId = '', composition = false, focusAfterLoad = false;
   let searchController, healthController, healthRevision = 0, reconcileStreaming = false;
   let roomConfig = null, roomConfigLoading = false, roomConfigError = '', roomConfigController, roomConfigRevision = 0;
@@ -100,6 +112,19 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   let quickProvider = '', quickDraft = null, quickDirty = false, quickSaving = false, quickError = '', quickContext = '', quickRevision = 0, quickController;
   let commandCandidatesController, commandCandidatesRevision = 0;
   const mounted = epoch => Boolean(root && lifecycle === epoch);
+  function saveViewPreferences() {
+    try { window.localStorage.setItem(VIEW_PREFERENCES_KEY, JSON.stringify({ autoScroll, review, automaticLimit, target })); } catch { /* Storage may be unavailable; the current view still works. */ }
+  }
+  function scheduleMessageRender({ terminal = false } = {}) {
+    if (!root) return;
+    const remaining = 50 - (Date.now() - lastStreamRender);
+    if (terminal || remaining <= 0) {
+      clearTimeout(messageRenderTimer); messageRenderTimer = null; lastStreamRender = Date.now(); renderMessages();
+    } else if (!messageRenderTimer) {
+      const epoch = lifecycle;
+      messageRenderTimer = setTimeout(() => { messageRenderTimer = null; if (mounted(epoch)) { lastStreamRender = Date.now(); renderMessages(); } }, remaining);
+    }
+  }
   const currentDraft = () => drafts.get(selectedId || '__new__') || '';
   const currentAttachments = () => attachmentDrafts.get(selectedId || '__new__') || [];
   const currentTaskIntent = () => taskIntentDrafts.get(selectedId || '__new__') || 'auto';
@@ -597,7 +622,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   function highlightMessage(id) {
     const record = messageNodes.get(id);
     if (!record) return;
-    record.passExpanded = true;
+    record.passExpanded = true; record.answerExpanded = true; record.signature = null;
     nearBottom = false; highlightId = id; renderMessages();
     record.article.scrollIntoView({ block: 'center', behavior: 'instant' }); record.article.focus({ preventScroll: true });
     clearTimeout(highlightTimer); highlightTimer = setTimeout(() => { highlightId = ''; messageNodes.get(id)?.article.classList.remove('is-highlighted'); }, 5000);
@@ -660,6 +685,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (typeof execution?.canEdit === 'boolean') facts.push([tr('Task role', '작업 역할'), execution.canEdit
       ? tr('Edit the task explicitly requested by you.', '사용자가 명시적으로 요청한 작업 범위에서 수정합니다.')
       : tr('Read-only review and discussion.', '읽기 전용으로 검토·논의합니다.')]);
+    if (item.provider === 'claude' && (contextInfo?.sessionMode || execution?.sessionMode) === 'fresh' && execution?.canEdit === false) facts.push([tr('Reviewer connections', '검토 AI 연결 범위'), tr('This separate reviewer has no external MCP tools. This does not mean the account or the main conversation is disconnected.', '별도 검토 실행에는 외부 MCP 도구를 전달하지 않습니다. 계정이나 일반 대화의 연결이 해제됐다는 뜻은 아닙니다.')]);
     if (PROVIDERS.includes(execution?.editAgent)) facts.push([tr('AI responsible for edits', '수정 담당 AI'), providerName(execution.editAgent)]);
     if (string(execution?.taskScope)) facts.push([tr('Requested task scope', '요청한 작업 범위'), execution.taskScope.length > 2000 ? `${execution.taskScope.slice(0, 2000)}…` : execution.taskScope]);
     if (parent) facts.push([tr('Parent', '앞선 메시지'), parentName]);
@@ -744,10 +770,32 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       record.body.innerHTML = rendered.html.trimEnd();
       record.codeBlocks = rendered.codeBlocks;
     } else {
-      record.body.textContent = content;
+      // Token streams usually extend the same text. Keep its node instead of
+      // replacing and laying out the entire answer after every token.
+      if (record.bodyMode === 'plain' && record.body.firstChild?.nodeType === 3 && record.body.childNodes.length === 1 && content.startsWith(record.bodyContent || '')) record.body.firstChild.appendData(content.slice((record.bodyContent || '').length));
+      else record.body.textContent = content;
       record.codeBlocks = [];
     }
     record.bodyContent = content; record.bodyMode = mode;
+  }
+  function renderAnswerDisclosure(record, item, passed) {
+    const content = string(item.content);
+    const foldable = item.role === 'assistant' && (item.status || 'complete') === 'complete' && !passed
+      && (content.length > 1800 || content.split('\n').length > 24) && !record.bodyDeferred;
+    // Do not hide a live selection when a streaming answer finishes.
+    if (foldable && bodySelected(record.body)) record.answerExpanded = true;
+    const expanded = !foldable || record.answerExpanded === true;
+    record.foldableAnswer = foldable;
+    record.answerToggle.hidden = !foldable;
+    record.answerPreview.hidden = expanded;
+    record.body.hidden = !expanded;
+    record.article.classList.toggle('is-answer-collapsed', foldable && !expanded);
+    if (foldable) {
+      const preview = `${content.slice(0, 650).trimEnd()}${content.length > 650 ? '…' : ''}`;
+      if (record.answerPreview.textContent !== preview) record.answerPreview.textContent = preview;
+      record.answerToggle.textContent = expanded ? tr('Collapse answer ▴', '답변 접기 ▴') : tr(`Expand answer · ${content.length.toLocaleString()} characters ▾`, `답변 펼치기 · ${content.length.toLocaleString()}자 ▾`);
+      record.answerToggle.setAttribute('aria-expanded', String(expanded));
+    }
   }
   function renderPassDisclosure(record, passed) {
     const foldable = passed && !record.bodyDeferred;
@@ -773,10 +821,13 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const selection = selectedBody ? window.getSelection?.() : null;
     const selectedEndpoints = selection?.rangeCount ? { anchor: selection.anchorNode, anchorOffset: selection.anchorOffset, focus: selection.focusNode, focusOffset: selection.focusOffset,
       ranges: Array.from({ length: selection.rangeCount }, (_, index) => { const range = selection.getRangeAt(index); return { start: range.startContainer, startOffset: range.startOffset, end: range.endContainer, endOffset: range.endOffset }; }) } : null;
-    const follow = (forceBottom || nearBottom) && !selectedBody;
+    const follow = (forceBottom || autoScroll && nearBottom) && !selectedBody;
     const logTop = refs.log.getBoundingClientRect().top;
-    const anchor = !follow ? [...messageNodes.values()].map(record => ({ article: record.article, top: record.article.getBoundingClientRect().top }))
-      .find(record => record.article.getBoundingClientRect().bottom > logTop) : null;
+    let anchor = null;
+    if (!follow) for (const record of messageNodes.values()) {
+      const bounds = record.article.getBoundingClientRect();
+      if (bounds.bottom > logTop) { anchor = { article: record.article, top: bounds.top }; break; }
+    }
     const focused = document.activeElement, preserveFocus = refs.messageList.contains(focused);
     let position = 0;
     refs.empty.hidden = messages.length > 0 || loadingRoom;
@@ -797,6 +848,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         const panel = node('div', 'synavique-message-panel'); panel.id = `synavique-pass-${item.id}`; passToggle.setAttribute('aria-controls', panel.id);
         heading.append(passToggle, author, label, pass, time, copy);
         const body = node('div', 'synavique-message-content'), status = node('span', 'synavique-message-status');
+        body.id = `synavique-answer-${item.id}`;
+        const answerPreview = node('div', 'synavique-answer-preview'); answerPreview.hidden = true;
+        const answerToggle = actionButton('toggle-answer', '', 'synavique-answer-toggle'); answerToggle.hidden = true; answerToggle.dataset.messageId = item.id; answerToggle.setAttribute('aria-controls', body.id);
         const attachments = node('ul', 'synavique-message-attachments'); attachments.hidden = true;
         const failure = node('div', 'synavique-message-failure'), failureCode = node('strong'), failureReason = node('span');
         failure.hidden = true; failure.setAttribute('role', 'status'); failure.append(failureCode, failureReason);
@@ -809,9 +863,17 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         const activities = node('details', 'synavique-message-activities'), activitiesSummary = node('summary'), activitiesList = node('ul', 'synavique-work-list'); activities.hidden = true;
         const copyActivities = actionButton('copy-activities', tr('Copy activity log', '작업 내역 복사'), 'synavique-work-copy'); copyActivities.dataset.messageId = item.id;
         activities.append(activitiesSummary, copyActivities, activitiesList); extras.append(why, activities);
-        panel.append(source, body, attachments, failure, status, metrics, contextSummary, extras); article.append(heading, panel); refs.messageList.append(article);
-        record = { article, heading, panel, passToggle, passChevron, passExpanded: false, author, label, pass, time, body, attachments, contextSummary, failure, failureCode, failureReason, status, copy, source, sourceLink, sourceLabel, sourceQuote, metrics, extras, why, whyBody, activities, activitiesSummary, activitiesList, activityNodes: new Map() }; messageNodes.set(item.id, record);
+        panel.append(source, body, answerPreview, answerToggle, attachments, failure, status, metrics, contextSummary, extras); article.append(heading, panel); refs.messageList.append(article);
+        record = { article, heading, panel, passToggle, passChevron, passExpanded: false, answerExpanded: false, answerToggle, answerPreview, author, label, pass, time, body, attachments, contextSummary, failure, failureCode, failureReason, status, copy, source, sourceLink, sourceLabel, sourceQuote, metrics, extras, why, whyBody, activities, activitiesSummary, activitiesList, activityNodes: new Map() }; messageNodes.set(item.id, record);
       }
+      const parent = byId.get(item.parentId);
+      const signature = [getLocale(), item.role, item.provider, item.status, item.content, item.kind, item.parentId, item.createdAt, item.attachments, item.activities, item.execution, item.usage, parent?.content, parent?.role, parent?.provider, highlightId === item.id];
+      if (!record.bodyDeferred && record.signature?.every((value, index) => value === signature[index])) {
+        const expected = refs.messageList.children[position++];
+        if (expected !== record.article) refs.messageList.insertBefore(record.article, expected || null);
+        continue;
+      }
+      record.signature = signature;
       record.article.dataset.messageId = item.id;
       record.article.dataset.role = item.role;
       record.article.dataset.provider = item.provider || '';
@@ -842,6 +904,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       record.copy.disabled = !item.content;
       renderMessageContext(item, record, byId);
       renderPassDisclosure(record, passed);
+      renderAnswerDisclosure(record, item, passed);
       // A live placeholder can arrive before its earlier saved user message.
       // Reuse the article so open details survive, but follow snapshot order.
       const expected = refs.messageList.children[position++];
@@ -876,6 +939,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.modeBadge.hidden = !room;
     refs.exportRoom.disabled = !room || loadingRoom || exporting;
     refs.exportRoom.textContent = exporting ? tr('Exporting…', '내보내는 중…') : tr('Export .md', '.md 내보내기');
+    refs.autoScroll.setAttribute('aria-pressed', String(autoScroll));
+    refs.autoScroll.classList.toggle('is-active', autoScroll);
+    refs.autoScroll.textContent = tr('Auto-scroll', '자동 스크롤');
+    refs.autoScroll.title = autoScroll ? tr('Follow new replies while you are at the bottom. Scrolling up pauses following.', '맨 아래에서 새 답변을 따라갑니다. 위로 스크롤하면 따라가기를 잠시 멈춥니다.') : tr('Keep the current reading position as replies arrive.', '답변이 와도 현재 읽는 위치를 유지합니다.');
     refs.modeBadge.textContent = settings.permissions.mode === 'work' ? tr('Project edits allowed', '프로젝트 수정 허용') : tr('Read files & discuss', '파일 읽기·논의');
     refs.modeBadge.classList.toggle('is-work', settings.permissions.mode === 'work');
     const round = Number.isInteger(running?.currentRound) && running.currentRound > 0 && running.currentRound <= 5 ? running.currentRound : 0;
@@ -893,6 +960,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (task?.requested) return active
       ? tr('Read-only discussion · this edit request has no edit permission', '읽기 전용 논의 · 이번 수정 요청에는 수정 권한 없음')
       : tr('Edits requested · enable project edits in conversation settings.', '수정 요청 · 대화 설정에서 프로젝트 수정 허용을 켜세요.');
+    if (!active && currentDraft().trim() && currentTaskIntent() === 'auto' && normalizeSettings(room?.settings || defaultConfig?.defaults).permissions.mode === 'work') return tr('Discussion · no file edits · Auto detected discussion; choose Edit request to request edits for this message', '논의 · 파일 수정 없음 · 자동 판단 결과입니다. 이번 메시지의 수정을 원하면 수정 요청을 선택하세요');
     return tr('Discussion · no file edits', '논의 · 파일 수정 없음');
   }
   const attachmentSize = bytes => `${new Intl.NumberFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { maximumFractionDigits: 1 }).format(bytes / 1024)} KB`;
@@ -1259,6 +1327,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   function closeStream() {
     stream?.close(); stream = null; clearInterval(fallbackTimer); fallbackTimer = null;
     clearTimeout(refreshTimer); roomRefreshPending = false; roomRefreshAgain = false; reconcileStreaming = false;
+    clearTimeout(messageRenderTimer); messageRenderTimer = null; lastStreamRender = 0;
   }
   function openStream(id) {
     closeStream();
@@ -1292,17 +1361,18 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       if (['complete', 'error', 'cancelled'].includes(item.status) && !['complete', 'error', 'cancelled'].includes(data.status)) return;
       item.content = typeof data.content === 'string' ? data.content : string(item.content) + data.text;
       if (data.usage && typeof data.usage === 'object') item.usage = data.usage;
-      item.status = ['complete', 'error', 'cancelled'].includes(data.status) ? data.status : ['complete', 'error', 'cancelled'].includes(item.status) ? item.status : 'streaming'; renderMessages();
+      item.status = ['complete', 'error', 'cancelled'].includes(data.status) ? data.status : ['complete', 'error', 'cancelled'].includes(item.status) ? item.status : 'streaming'; scheduleMessageRender({ terminal: item.status !== 'streaming' });
     });
     listen('activity', data => {
-      if (string(data.messageId) && string(data.activity?.id)) {
-        deltaRevision++; const item = liveMessage(data); item.activities = mergeActivities(item.activities, [data.activity]); renderMessages();
-      }
       const label = string(data.message) || string(data.activity?.label);
-      activity = label ? `${data.provider ? `${providerName(data.provider)} · ` : ''}${label}` : ''; renderHeading();
+      activity = label ? `${data.provider ? `${providerName(data.provider)} · ` : ''}${label}` : '';
+      if (string(data.messageId) && string(data.activity?.id)) {
+        deltaRevision++; const item = liveMessage(data); item.activities = mergeActivities(item.activities, [data.activity]);
+      }
+      scheduleMessageRender();
     });
     listen('running', data => { deltaRevision++; running = { id: data.runId, providers: data.providers || [], reviewRounds: data.reviewRounds, currentRound: data.currentRound, followupMode: data.followupMode, automaticUsed: data.automaticUsed, automaticLimit: data.automaticLimit, editAgent: data.editAgent, task: data.task }; activity = ''; renderComposer(); });
-    listen('done', () => { deltaRevision++; running = false; activity = ''; stopping = false; renderComposer(); scheduleRefresh(); void refreshRooms(); void refreshUsage(); });
+    listen('done', () => { deltaRevision++; running = false; activity = ''; stopping = false; scheduleMessageRender({ terminal: true }); renderComposer(); scheduleRefresh(); void refreshRooms(); void refreshUsage(); });
   }
   async function selectRoom(id, messageId = '') {
     if (!root || !id) return;
@@ -1446,6 +1516,17 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       if (record?.foldablePass) { record.passExpanded = !record.passExpanded; renderPassDisclosure(record, true); }
       return;
     }
+    if (action === 'toggle-answer') {
+      const record = messageNodes.get(button.dataset.messageId), item = messages.find(message => message.id === button.dataset.messageId);
+      if (record?.foldableAnswer && item) {
+        record.answerExpanded = !record.answerExpanded;
+        if (!record.answerExpanded && bodySelected(record.body)) record.answerExpanded = true;
+        renderAnswerDisclosure(record, item, false);
+        if (!record.answerExpanded) record.article.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      }
+      return;
+    }
+    if (action === 'toggle-auto-scroll') { autoScroll = !autoScroll; saveViewPreferences(); renderHeading(); return; }
     if (action === 'attach') { if (!busy()) refs.fileInput.click(); return; }
     if (action === 'remove-attachment') {
       if (!busy()) { attachmentDrafts.set(selectedId || '__new__', currentAttachments().filter(item => item.localId !== button.dataset.attachmentId)); renderComposer(); }
@@ -1476,7 +1557,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (action === 'settings') { settingsOpen = !settingsOpen; updateLayout(); if (settingsOpen) refs.settingsHeading.focus(); return; }
     if (action === 'close-settings') { settingsOpen = false; updateLayout(); refs.settingsToggle.focus(); return; }
     if (action === 'rooms-toggle') { roomsOpen = !roomsOpen; updateLayout(); return; }
-    if (action === 'target') { target = button.dataset.target; renderComposer(); return; }
+    if (action === 'target') { target = button.dataset.target; saveViewPreferences(); renderComposer(); return; }
     if (action === 'send') return send();
     if (action === 'stop') return stop();
     if (action === 'save-settings') return saveSettings();
@@ -1525,7 +1606,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const permissionGroup = node('fieldset', 'synavique-permission-options'); permissionGroup.append(node('legend', '', tr('Work permissions', '작업 권한')));
     for (const [value, label, description] of [
       ['read', tr('Read files & discuss', '파일 읽기·논의'), tr('Inspect files and discuss changes.', '파일을 살펴보고 변경안을 논의합니다.')],
-      ['work', tr('Allow project file edits', '프로젝트 파일 수정 허용'), tr('Allow the CLI to edit project files within its native policy.', 'CLI의 기본 정책 안에서 프로젝트 파일 수정을 허용합니다.')],
+      ['work', tr('Allow project file edits', '프로젝트 파일 수정 허용'), tr('Allows the assigned editor to change local project files for an edit request. Choose Edit request if Auto classifies your message as discussion. GitHub/MCP writes need their own exact tool permissions; this switch does not grant remote writes.', '수정 요청에서 담당 AI의 로컬 프로젝트 파일 수정을 허용합니다. 자동 판단이 논의로 나오면 수정 요청을 선택하세요. GitHub·MCP 수정은 해당 도구의 개별 권한이 필요하며 이 설정으로 원격 수정이 허용되지는 않습니다.')],
     ]) {
       const choice = node('label', 'synavique-permission-choice'), radio = input('radio', 'mode'); radio.value = value;
       const text = node('span'); text.append(node('strong', '', label), node('small', '', description)); choice.append(radio, text); permissionGroup.append(choice);
@@ -1640,7 +1721,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const titleBlock = node('div', 'synavique-chat-title'); refs.title = node('h2'); refs.roomSubtitle = node('p'); titleBlock.append(refs.title, refs.roomSubtitle);
     refs.modeBadge = node('span', 'synavique-mode-badge'); refs.settingsToggle = actionButton('settings', tr('Settings & notes', '설정·메모'), 'synavique-settings-toggle'); refs.settingsToggle.setAttribute('aria-controls', 'synavique-settings');
     refs.exportRoom = actionButton('export-room', tr('Export .md', '.md 내보내기'), 'synavique-settings-toggle', tr('Download the room record as Markdown. Attachments remain local file references.', '방 원문을 Markdown으로 내려받습니다. 첨부는 로컬 파일 경로 참조입니다.'));
-    chatHeader.append(refs.roomToggle, titleBlock, refs.modeBadge, refs.exportRoom, refs.settingsToggle); chat.append(chatHeader);
+    refs.autoScroll = actionButton('toggle-auto-scroll', tr('Auto-scroll', '자동 스크롤'), 'synavique-settings-toggle synavique-auto-scroll');
+    chatHeader.append(refs.roomToggle, titleBlock, refs.modeBadge, refs.autoScroll, refs.exportRoom, refs.settingsToggle); chat.append(chatHeader);
     refs.notice = node('div', 'synavique-error'); refs.notice.setAttribute('role', 'alert'); refs.noticeText = node('span');
     refs.notice.append(refs.noticeText, actionButton('retry-room', tr('Reload', '다시 불러오기')), actionButton('dismiss-error', tr('Dismiss', '닫기'))); chat.append(refs.notice);
     refs.activity = node('p', 'synavique-activity'); refs.activity.setAttribute('role', 'status'); chat.append(refs.activity);
@@ -1714,10 +1796,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.prompt.addEventListener('compositionstart', () => { composition = true; }, options);
     refs.prompt.addEventListener('compositionend', () => { composition = false; }, options);
     refs.prompt.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !composition && event.keyCode !== 229) { event.preventDefault(); void send(); } }, options);
-    refs.review.addEventListener('change', () => { if (!busy()) review = refs.review.checked; renderComposer(); }, options);
+    refs.review.addEventListener('change', () => { if (!busy()) { review = refs.review.checked; saveViewPreferences(); } renderComposer(); }, options);
     const captureTaskIntent = () => { if (!busy() && ['auto', 'discuss', 'edit'].includes(refs.taskIntent.value)) taskIntentDrafts.set(selectedId || '__new__', refs.taskIntent.value); renderComposer(); };
     refs.taskIntent.addEventListener('input', captureTaskIntent, options); refs.taskIntent.addEventListener('change', captureTaskIntent, options);
-    refs.automaticLimit.addEventListener('change', () => { const value = Number(refs.automaticLimit.value); if (!busy() && review && Number.isInteger(value) && value >= 1 && value <= 5) automaticLimit = value; renderComposer(); }, options);
+    refs.automaticLimit.addEventListener('change', () => { const value = Number(refs.automaticLimit.value); if (!busy() && review && Number.isInteger(value) && value >= 1 && value <= 5) { automaticLimit = value; saveViewPreferences(); } renderComposer(); }, options);
     refs.settingsForm.addEventListener('input', captureSettings, options); refs.settingsForm.addEventListener('change', captureSettings, options);
     refs.commandCandidatesList.addEventListener('change', event => {
       const control = event.target.closest?.('input[data-command-candidate]'), state = commandCandidateDrafts.get(selectedId);
