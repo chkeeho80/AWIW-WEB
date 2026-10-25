@@ -53,10 +53,26 @@ const projectTarget = /(?:파일|프로젝트|레이아웃|사이드바|버튼|�
 const namedArtifact = /(?:답변|요약|개선안|보고서|제안서)\s*파일|\b(?:readme|(?:answer|summary|proposal|report)\s+file)\b|(?:[\w-]+\.(?:[cm]?[jt]sx?|json|css|html|md|py|ya?ml))\b/iu;
 const projectDestination = /(?:사이드바|화면|버튼|설정|컴포넌트|레이아웃|UI)(?:에서|에)(?!\s*(?:대한|관한|대해))\s*|\b(?:in|to|within|on)\s+(?:the\s+)?(?:sidebar|layout|page|settings|component|UI)\b/iu;
 
+function linkedLocalFileWork(sentence) {
+  // "Create/edit the file, then tell me its content/path" is an execution
+  // request even when only the final reporting verb has an imperative ending.
+  // Keep capability/method questions and reports about already finished work out.
+  if (!localTrialFolder.test(sentence) || informational.test(sentence) || /해도\s*(?:되|돼|괜찮)/u.test(sentence)
+    || /(?:생성|수정|편집|변경|작성)(?:했|시켰)|만들었|고쳤|바꿨|이미|완료(?:했|된|한)|기록돼|했다(?:고|는)|(?:라면|한다면)|(?:생성|수정|변경|편집)(?:하|시키)면/u.test(sentence)) return false;
+  if (/(?:내가|제가|사용자가)[^.!?]{0,100}(?:파일|리드미)[^.!?]{0,60}(?:생성|수정|만들)/u.test(sentence)) return false;
+  if (/(?:내가|제가|사용자가)\s*(?:직접\s*)?(?:할|하겠|하니|수행할|만들|생성|수정)/u.test(sentence)
+    || /(?:생성|작성|수정|편집|변경|저장)(?:하는|한다는|하라는|시키는|시킨다는|하던|할)\s*(?:절차|설명|예시|문장|답변|방법|과정|원리)/u.test(sentence)) return false;
+  const operation = /(?:파일|리드미)[^.!?\n]{0,120}?(?:(?:생성|작성|수정|편집|변경|저장)(?:하(?:고|면서|여)|해(?:서|놓고|두고)|시(?:키(?:고|면서)|켜서))|(?:만들|고치|바꾸)(?:고|면서))/u;
+  const report = /(?:결과|내용|문구|경로|주소|파일|상태)[^.!?\n]{0,120}?(?:알려|말해|보여|보고해|공유해|올려)\s*(?:줘|주세요|주라|줄래(?:요)?|봐)(?=$|[\s.!?,~…]|ㅋㅋ|ㅎㅎ)/u;
+  const action = operation.exec(sentence);
+  return Boolean(action && report.test(sentence.slice(action.index + action[0].length)));
+}
+
 function asksForProjectWork(sentence) {
   // Explicitly changing an answer/table/proposal isn't permission to change
   // project files. A named project artifact (e.g. README.md) is different.
   if (answerTarget.test(sentence) && !namedArtifact.test(sentence) && !projectDestination.test(sentence)) return false;
+  if (/(?:경로|주소|링크)[^.!?\n]{0,35}올려/u.test(sentence) && !koreanAction.test(sentence) && !englishAction.test(sentence)) return false;
   if (/정리\s*해/u.test(sentence) && !projectTarget.test(sentence)) return false;
   return koreanAction.test(sentence) || englishAction.test(sentence) || projectTarget.test(sentence) && scopedUploadAction.test(sentence);
 }
@@ -74,6 +90,7 @@ export function detectEditRequest(content) {
     // unqualified "don't change A and fix B" into a newly allowed action.
     return sentence.split(/\bbut\b/iu).some(contrast => {
       if (!contrast.trim() || negative.test(contrast) || hypothetical.test(contrast) || future.test(contrast)) return false;
+      if (linkedLocalFileWork(contrast)) return true;
       if (localTrialFolder.test(contrast) && fileWriteTrial.test(contrast) && trialExecution.test(contrast)
         && (!answerTarget.test(contrast) || namedArtifact.test(contrast) || projectDestination.test(contrast))) return true;
       if (politeArtifactRequest.test(contrast) && !capabilityFraming.test(request) && !/어떻게|방법|가능한지|알려\s*줘|설명해/iu.test(contrast)) return true;
