@@ -85,6 +85,7 @@ SINGLE_CLIP_TYPES = (
     "ideogram4",
     "boogu",
     "krea2",
+    "moss_image",
 )
 DUAL_CLIP_TYPES = (
     "sdxl",
@@ -150,6 +151,30 @@ def _exact_filename_patterns(*filenames: str) -> list[str]:
 
 
 BUILTIN_PROFILE_SPECS: tuple[dict[str, Any], ...] = (
+    *(
+        {
+            "id": f"builtin:{identity}",
+            "name": label,
+            "family_hint": "MOSS-Image",
+            "runtime_module": "comfy.ldm.moss_image.model",
+            "source_kind": "diffusion",
+            "model": {
+                "asset": "diffusion_models",
+                "patterns": _exact_filename_patterns(*filenames),
+                "pattern_groups": [_exact_filename_patterns(filename) for filename in filenames],
+            },
+            "clip": {
+                "mode": "single", "type": "moss_image",
+                "encoders": [{"patterns": _exact_filename_patterns("qwen3.5_9b_bf16.safetensors")}],
+            },
+            "vae": {"mode": "external", "patterns": _exact_filename_patterns("flux2-vae_small.safetensors")},
+            "description": "Native MOSS-Image bundle: BF16 or INT8 diffusion, separate Qwen3.5 9B BF16 encoder and FLUX.2 small VAE. File size is not a VRAM requirement; other formats need separate validation.",
+        }
+        for identity, label, filenames in (
+            ("moss-image-sft", "MOSS-Image SFT", ("moss_image_sft_bf16.safetensors", "moss_image_sft_int8_convrot.safetensors")),
+            ("kromoss", "Kromoss", ("kromoss_bf16.safetensors", "kromoss_int8_convrot.safetensors")),
+        )
+    ),
     {
         "id": "builtin:generic-checkpoint",
         "name": "Generic Checkpoint",
@@ -1391,6 +1416,8 @@ def _family_hint(settings: dict[str, Any], preset_id: str, preset_name: str) -> 
         else settings["diffusion_name"]
     )
     probe = f"{source} {settings['clip_type']} {preset_name}".casefold()
+    if "moss_image" in probe or "moss-image" in probe or "kromoss" in probe:
+        return "MOSS-Image", preset_id or ("builtin:kromoss" if "kromoss" in probe else "builtin:moss-image-sft")
     if "ideogram4" in probe or "ideogram 4" in probe:
         return "Ideogram 4", preset_id or "builtin:ideogram4"
     if "anima-base" in probe or "anima base" in probe:

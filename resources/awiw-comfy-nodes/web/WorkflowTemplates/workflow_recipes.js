@@ -27,7 +27,30 @@ const CHECKPOINT_RECIPES = Object.freeze([
 // 73c9bad4d21e7addbe1d13bc92eee0f1431b017d. Only existing Model Studio bundles
 // are admitted here. Qwen's non-Lightning branch is used; no LoRA is implied.
 const BLUEPRINT_ROOT = "https://github.com/comfyanonymous/ComfyUI/blob/73c9bad4d21e7addbe1d13bc92eee0f1431b017d/blueprints/";
+const MOSS_WORKFLOW = "https://github.com/Comfy-Org/workflow_templates/blob/67984637eefcd4825dcf5c134e39034785be1682/templates/image_moss_image_t2i.json";
+const MOSS_ENCODERS = Object.freeze(["qwen3.5_9b_bf16.safetensors"]);
+const MOSS_VAES = Object.freeze(["flux2-vae_small.safetensors"]);
+const MOSS_ACCELERATORS = Object.freeze(["8-steps-dmd-lora.safetensors", "8-steps-dmd2-lora.safetensors"]);
+const basename = (name) => String(name ?? "").replace(/\\/g, "/").split("/").at(-1);
 const DIFFUSION_RECIPES = Object.freeze([
+    { id: "moss-image-sft", name: "MOSS-Image SFT", profileId: "builtin:moss-image-sft", folder: "MOSSImage",
+        clipMode: "single", clipType: "moss_image", steps: 25, cfg: 2.5, sampler: "er_sde", scheduler: "simple",
+        negativeMode: "normal", latentFamily: "flux2", latentMode: "manual", shift: 5,
+        samplerPreset: "builtin:comfyui-native-moss-image-sft", sourceUrl: MOSS_WORKFLOW,
+        modelFiles: ["moss_image_sft_bf16.safetensors", "moss_image_sft_int8_convrot.safetensors"],
+        description: "Native ComfyUI MOSS-Image SFT baseline: 25 steps, CFG 2.5, ER-SDE/simple, shift 5, SLG off. A separate 9B encoder is required. Layout JSON is passed unchanged; Korean text quality is unverified." },
+    ...[null, "8-steps-dmd-lora.safetensors", "8-steps-dmd2-lora.safetensors"].map((accelerator) => ({
+        id: accelerator ? accelerator.includes("dmd2") ? "kromoss-dmd2" : "kromoss-dmd" : "kromoss",
+        name: accelerator ? accelerator.includes("dmd2") ? "Kromoss + DMD2 (8 steps)" : "Kromoss + DMD (8 steps)" : "Kromoss",
+        profileId: "builtin:kromoss", folder: accelerator ? accelerator.includes("dmd2") ? "KromossDMD2" : "KromossDMD" : "Kromoss",
+        clipMode: "single", clipType: "moss_image", steps: accelerator ? 8 : 50, cfg: accelerator ? 1 : 3,
+        sampler: "euler", scheduler: "simple", negativeMode: accelerator ? "zero_out" : "normal",
+        latentFamily: "flux2", latentMode: "manual", shift: 5,
+        sourceUrl: "https://huggingface.co/lodestones/Kromoss",
+        modelFiles: ["kromoss_bf16.safetensors", "kromoss_int8_convrot.safetensors"], accelerator,
+        description: accelerator ? "Separate experimental Kromoss accelerator recipe. Requires its exact model-only LoRA at strength 1 with 8 steps, CFG 1, Euler/simple; no automatic stacking. Local generation quality is unverified."
+            : "Kromoss native-file generation with the creator's 50-step CFG 3 Euler/simple baseline. Local quality and Edit LoRA compatibility are unverified.",
+    })),
     { id: "flux1-dev", name: "FLUX.1 Dev", profileId: "builtin:flux1-dev", folder: "Flux1Dev",
         clipMode: "dual", clipType: "flux", steps: 20, cfg: 1, sampler: "euler", scheduler: "simple",
         negativeMode: "zero_out", latentFamily: "sd3_flux1", samplerPreset: "builtin:comfyui-official-flux1-dev",
@@ -168,6 +191,13 @@ function bundleFields(snapshot, profile, loader) {
             "text_encoders", "clip2", components[2], model?.clip_name2);
     }
     fields.vaeName = field("vae", "VAE", "external", "vae", "vae", components.at(-1), model?.vae_name);
+    if (loader.clipType === "moss_image") {
+        for (const [key, allowed] of [["modelName", loader.modelFiles], ["clipName1", MOSS_ENCODERS], ["vaeName", MOSS_VAES]]) {
+            fields[key].choices = fields[key].choices.filter((name) => allowed.includes(basename(name)));
+            fields[key].recommended = fields[key].recommended.filter((name) => allowed.includes(basename(name)));
+            if (!fields[key].choices.includes(fields[key].selected)) fields[key].selected = "";
+        }
+    }
     return fields;
 }
 
@@ -274,7 +304,9 @@ export function listRecipes(snapshot) {
         const profile = profileFor(snapshot, definition.profileId), components = profileComponents(profile);
         const compatible = Boolean(modelSettings(profile));
         const samplingAvailable = (!options.samplers.length || options.samplers.includes(definition.sampler))
-            && (!options.schedulers.length || options.schedulers.includes(definition.scheduler));
+            && (!options.schedulers.length || options.schedulers.includes(definition.scheduler))
+            && (definition.clipType !== "moss_image" || !definition.samplerPreset || !snapshot?.workflowOptions?.samplerPresets
+                || snapshot.workflowOptions.samplerPresets.includes(definition.samplerPreset));
         const available = compatible && samplingAvailable;
         const reasonCode = available ? "" : !profile ? "catalog_unavailable"
             : profile.runtime_supported === false ? "unsupported_runtime"
@@ -304,13 +336,22 @@ export function listRecipes(snapshot) {
             && capability.clipTypes.includes(recipe.modelSelection ? "stable_diffusion" : loader.clipType)
             && capability.vaeModes.includes(recipe.modelSelection ? "embedded" : "external"));
         const profile = profileFor(snapshot, recipe.profileId);
+        const definition = DIFFUSION_RECIPES.find((entry) => entry.id === recipe.id);
         const samplingReady = (!options.samplers.length || options.samplers.includes(recipe.defaults.sampler))
             && (!options.schedulers.length || options.schedulers.includes(recipe.defaults.scheduler));
-        const manualReady = loaderReady && samplingReady && profile?.runtime_supported !== false
+        const presetReady = definition?.clipType !== "moss_image" || !definition.samplerPreset || !snapshot?.workflowOptions?.samplerPresets
+            || snapshot.workflowOptions.samplerPresets.includes(definition.samplerPreset);
+        const acceleratorNames = definition?.accelerator ? options.loras.filter((name) => basename(name) === definition.accelerator) : [];
+        const accelerationReady = !definition?.accelerator || acceleratorNames.length === 1;
+        const manualReady = loaderReady && samplingReady && presetReady && accelerationReady && profile?.runtime_supported !== false
             && fields.every((field) => field.choices.length > 0 || field.type === "embedded");
-        const defaultReady = recipe.available && loaderReady && (recipe.modelSelection
+        const defaultReady = recipe.available && loaderReady && accelerationReady && (recipe.modelSelection
             || fields.every((field) => field.selected && field.choices.includes(field.selected)));
         return { ...recipe, manualReady, defaultReady,
+            ...(definition?.accelerator ? { requiredLoras: [{ name: acceleratorNames.length === 1 ? acceleratorNames[0] : definition.accelerator, strengthModel: 1, strengthClip: 0 }],
+                accelerator: { file: definition.accelerator, available: accelerationReady, status: "local-execution-unverified" },
+                ...(!accelerationReady ? { available: false, reasonCode: acceleratorNames.length ? "ambiguous_files" : "missing_files",
+                    reason: `Install exactly one ${definition.accelerator} in the ComfyUI LoRA catalog, then refresh. This accelerator is not substituted or stacked automatically.` } : {}) } : {}),
             setupRequired: !recipe.modelSelection && !defaultReady,
             setupReason: !recipe.modelSelection && !defaultReady
                 ? "The preset bundle is incomplete. Choose every model, text encoder and VAE file for a compatible manual bundle." : "" };
@@ -569,6 +610,23 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
     const model = bundleSettings(recipe, snapshot, selections);
     const options = workflowOptions(snapshot);
     const settings = { ...recipe.defaults, ...generation };
+    const definition = DIFFUSION_RECIPES.find((entry) => entry.id === recipeId);
+    const requiredLora = recipe.requiredLoras?.[0];
+    let resolvedLoras = loras.map((row) => ({ ...row }));
+    if (definition?.clipType === "moss_image") {
+        const suppliedAccelerators = resolvedLoras.filter((row) => MOSS_ACCELERATORS.includes(basename(row.name)));
+        if (requiredLora) {
+            if (Object.entries(recipe.defaults).some(([key, value]) => key !== "seed" && Object.hasOwn(generation, key) && generation[key] !== value)) {
+                throw failure("invalid_generation", "The accelerator recipe requires its recorded 8-step, CFG 1, Euler/simple sampling contract. Choose ordinary Kromoss for custom sampling.");
+            }
+            if (suppliedAccelerators.length > 1 || suppliedAccelerators.some((row) => row.name !== requiredLora.name
+                || (row.strengthModel ?? 1) !== 1 || (row.strengthClip ?? 1) !== 0)) {
+                throw failure("invalid_loras", "Use only this recipe's exact accelerator at model strength 1 and text strength 0; do not stack DMD and DMD2.");
+            }
+            if (!suppliedAccelerators.length) resolvedLoras.unshift({ ...requiredLora });
+        } else if (suppliedAccelerators.length) throw failure("invalid_loras", "Choose the separate Kromoss DMD or DMD2 recipe to use an acceleration LoRA. It is not an ordinary style LoRA.");
+    }
+    if (resolvedLoras.length > 64) throw failure("invalid_loras", "Choose at most 64 LoRAs including the recipe's accelerator.");
     for (const [key, choices] of [["sampler", options.samplers], ["scheduler", options.schedulers]]) {
         // Older direct callers lack a schema snapshot; only the known recipe
         // defaults remain allowed, with native widgets checked below.
@@ -576,7 +634,7 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
             throw failure("invalid_generation", `The selected ${key} is unavailable in this ComfyUI runtime.`);
         }
     }
-    const rows = loras.map((row, index) => {
+    const rows = resolvedLoras.map((row, index) => {
         if (!options.loras.includes(row.name)) throw failure("invalid_loras", `The LoRA ${row.name} is no longer installed. Refresh the catalog.`);
         return { id: `recipe-lora-${index + 1}`, name: row.name, enabled: true,
             strength_model: row.strengthModel ?? 1, strength_clip: row.strengthClip ?? 1,
@@ -585,7 +643,6 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
     const customSampling = Object.keys(generation).some((key) => key !== "seed" && generation[key] !== recipe.defaults[key]);
     const krea = recipeId === RECIPE_ID;
     const qwen21 = recipeId === QWEN21_ID;
-    const definition = DIFFUSION_RECIPES.find((entry) => entry.id === recipeId);
     const samplerPreset = definition?.samplerPreset ?? (krea ? "builtin:comfyui-official-krea2-turbo"
         : qwen21 ? "builtin:comfyui-official-qwen-image-2.1"
         : recipeId === "sd15-checkpoint" ? "builtin:comfyui-official-sd15" : "builtin:comfy-default");
@@ -708,6 +765,7 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
         const id = globalThis.crypto.randomUUID();
         const committedSettings = {
             settingsVersion: 1, output: { ...workflowSettings.output },
+            loras: resolvedLoras.map((row) => ({ ...row })),
             modelName: model.source_kind === "checkpoint" ? model.checkpoint_name : model.diffusion_name,
             clipName1: model.clip_name1, clipName2: model.clip_name2, vaeName: model.vae_name,
             refiner: useRefiner ? { ...workflowSettings.refiner } : null,

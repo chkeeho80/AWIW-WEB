@@ -267,8 +267,8 @@
     },
     {
       "path": "features/ModelStudio/__init__.py",
-      "bytes": 60314,
-      "sha256": "520c0765c2011b56f0538e94880c0802fb9c81e1dc26fe16ba346808ef85ba51"
+      "bytes": 61815,
+      "sha256": "9594ede1bcd6889b50d02d268689e923fb7bd7105ed7accb09c5ea732b42b4ef"
     },
     {
       "path": "features/MultilineText/__init__.py",
@@ -322,8 +322,8 @@
     },
     {
       "path": "features/SamplerStudio/__init__.py",
-      "bytes": 58619,
-      "sha256": "597c872694a95e66e9f3384408f877d1ce5984b52d1467310ba5fccaa05e7a8d"
+      "bytes": 59368,
+      "sha256": "b584c7c8328366356789342aa0cde2ea36c4b37485e5ac82f473d4ef04926938"
     },
     {
       "path": "features/SeedMemory/__init__.py",
@@ -642,8 +642,8 @@
     },
     {
       "path": "web/WorkflowTemplates/workflow_recipes.js",
-      "bytes": 48506,
-      "sha256": "b2c5bdfeaa4d73a270ca5173a9d442f336262e1f73d17f96755bc5c22ee77bb8"
+      "bytes": 54524,
+      "sha256": "6c342adafea236980ab2ea21ef553a71989f63e941b6e207e673e8f2efc725ac"
     },
     {
       "path": "web/WorkflowTemplates/workflow_templates.js",

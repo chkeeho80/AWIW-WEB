@@ -80,6 +80,7 @@ export function imageWorkflowSnapshot(snapshot, schemas) {
     loras: schemaChoices(schemas, 'LoRAStudio', 'lora_name'),
     samplers: schemaChoices(schemas, 'SamplerStudio', 'sampler_name'),
     schedulers: schemaChoices(schemas, 'SamplerStudio', 'scheduler'),
+    samplerPresets: schemaChoices(schemas, 'SamplerStudio', 'preset'),
     vaes: [...(snapshot?.assets?.vae ?? [])],
     modelSlots: Object.fromEntries([['checkpoint', 'checkpoint_name'], ['diffusion', 'diffusion_name'],
       ['clip1', 'clip_name1'], ['clip2', 'clip_name2'], ['vae', 'vae_name']]
@@ -303,6 +304,7 @@ export function compileImageWorkflow({ settings, schemas, snapshot } = {}) {
     rememberWirelessSources(graph, patched);
     const normalized = { ...prepared, modelName: built.settings.modelName, clipName1: built.settings.clipName1,
       clipName2: built.settings.clipName2, vaeName: built.settings.vaeName, output: built.settings.output,
+      loras: structuredClone(built.settings.loras),
       refiner: built.settings.refiner ?? undefined,
       upscale: built.settings.upscale ? { target: built.settings.upscale.target,
         tileSize: built.settings.upscale.tileSize, tileOverlap: built.settings.upscale.tileOverlap } : undefined };
