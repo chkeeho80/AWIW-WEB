@@ -1045,7 +1045,14 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (quickDirty) help = tr('Apply or cancel the pending model change before sending.', '모델 변경을 적용하거나 취소한 뒤 메시지를 보내세요.');
     else if (saving) help = tr('Saving conversation settings…', '대화 설정을 저장하고 있습니다…');
     else if (!health && !healthError) help = tr('Checking CLI readiness…', 'CLI 준비 상태를 확인하고 있습니다…');
-    else if (!isReady()) help = `${requiredProviders().filter(id => !providerReady(id)).map(providerName).join(', ')} · ${tr('Check installation and sign-in in the CLI, then refresh status.', 'CLI 설치·로그인 상태를 확인한 뒤 상태를 새로고침하세요.')}`;
+    else if (!isReady()) {
+      const missing = requiredProviders().filter(id => !providerReady(id)).map(providerName).join(', ');
+      const selected = effectiveTarget();
+      help = review && selected !== 'both' && providerReady(selected)
+        ? tr(`Automatic follow-up needs both AIs. ${missing} is not ready. Turn off Automatic follow-up to use ${providerName(selected)} only, or check ${missing} CLI sign-in and refresh status.`,
+          `자동 대화에는 두 AI가 모두 필요합니다. ${missing} 연결이 준비되지 않았습니다. ${providerName(selected)}만 사용하려면 자동 대화를 끄거나, ${missing} CLI 로그인 확인 후 상태를 새로고침하세요.`)
+        : `${missing} · ${tr('Check installation and sign-in in the CLI, then refresh status.', 'CLI 설치·로그인 상태를 확인한 뒤 상태를 새로고침하세요.')}`;
+    }
     else if (review) {
       const both = effectiveTarget() === 'both', initial = both ? 2 : 1, total = initial + automaticLimit;
       const who = both ? tr('Both AIs', '두 AI') : `@${providerName(effectiveTarget())}`;
