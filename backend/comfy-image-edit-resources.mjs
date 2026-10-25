@@ -18,6 +18,12 @@ const FLUX3_GUIDANCE = Object.freeze({
   samplingResolution: 1024, samplingMegapixels: 1,
   note: 'FLUX.3 reference editing uses the installed FLUX.3 model, Qwen3-VL encoder and Flux.2 VAE, without the Qwen Fun Union control branch. The distilled example resizes references to about one megapixel. This live memory check is not a benchmark or a guaranteed minimum hardware requirement; model precision, image size and the running ComfyUI memory mode affect runtime memory.',
 });
+const MOSS_GUIDANCE = Object.freeze({
+  sourceUrl: 'https://github.com/Chenkin-x/ComfyUI-Moss-Image-Edit/blob/main/README.en.md',
+  officialMinimumVramGiB: null, officialMinimumRamGiB: null, controlBranchApproxBytes: 0,
+  offloadRecommended: null, samplingResolution: 1024, samplingMegapixels: 1,
+  note: 'MOSS instruction editing loads the MOSS-Image-SFT diffusion model, separate Qwen3.5-9B encoder, Flux.2 VAE and Edit LoRA. The 5B diffusion backbone is not the whole runtime memory requirement. The source reference is limited to a 512px long edge while sampling is about one megapixel; the final image is restored to the source dimensions. This live pressure check cannot guarantee that inference fits or that image contents stay unchanged.',
+});
 const bytes = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 const percent = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
 const text = value => typeof value === 'string' ? value.slice(0, 240) : '';
@@ -132,5 +138,5 @@ export function assessImageEditResources({ engine = 'reference-edit', connection
     || memoryMode.id !== 'cpu' && !gpu.fresh ? 'unknown' : issues.length ? 'caution' : 'ready';
   return { canGenerate, status, engine, checkedAt: new Date(now).toISOString(), issues,
     hardware: { ram, gpu, cpu }, memoryMode,
-    guidance: { ...(engine === 'flux3-reference-edit' ? FLUX3_GUIDANCE : GUIDANCE) }, policy: { ...POLICY } };
+    guidance: { ...(engine === 'moss-reference-edit' ? MOSS_GUIDANCE : engine === 'flux3-reference-edit' ? FLUX3_GUIDANCE : GUIDANCE) }, policy: { ...POLICY } };
 }

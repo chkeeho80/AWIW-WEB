@@ -45,9 +45,10 @@ export function imageEditMemoryGuide({ assessment, engine, busy, tr, esc }) {
   const ram = assessment?.hardware?.ram, gpu = assessment?.hardware?.gpu;
   const status = ['ready', 'caution', 'blocked', 'unknown'].includes(assessment?.status) ? assessment.status : 'unknown';
   const reading = (value, name) => `<div><dt>${esc(name)}</dt><dd>${esc(gib(value?.freeBytes))} ${esc(tr('memoryFree'))} / ${esc(gib(value?.totalBytes))}${value?.fresh === false ? `<small>${esc(tr('memoryStale'))}</small>` : ''}</dd></div>`;
-  const isUnion = engine === 'native-inpaint', isFlux3 = engine === 'flux3-reference-edit';
-  const sources = `<a href="${isFlux3?'https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy':officialUnionUrl}" target="_blank" rel="noopener noreferrer">${esc(tr(isFlux3?'flux3Official':'unionOfficial'))}</a> · <a href="https://github.com/Comfy-Org/ComfyUI/blob/master/comfy/cli_args.py" target="_blank" rel="noopener noreferrer">${esc(tr('comfyMemoryGuide'))}</a>`;
+  const isUnion = engine === 'native-inpaint', isFlux3 = engine === 'flux3-reference-edit', isMoss=engine==='moss-reference-edit';
+  const sources = `<a href="${isMoss?'https://github.com/Chenkin-x/ComfyUI-Moss-Image-Edit':isFlux3?'https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy':officialUnionUrl}" target="_blank" rel="noopener noreferrer">${esc(tr(isMoss?'mossOfficial':isFlux3?'flux3Official':'unionOfficial'))}</a> · <a href="https://github.com/Comfy-Org/ComfyUI/blob/master/comfy/cli_args.py" target="_blank" rel="noopener noreferrer">${esc(tr('comfyMemoryGuide'))}</a>`;
   const mode = assessment?.memoryMode?.id;
+  if(isMoss){const originalTr=tr;tr=(key,values)=>originalTr(key==='referenceMemoryHelp'?'mossMemoryHelp':key,values);}
   return `<section class="ie-memory-guide" data-ie-memory-guide data-status="${status}" aria-label="${esc(tr('memoryTitle'))}"><h4>${esc(tr('memoryTitle'))}</h4>
     <p class="ie-mask-summary" data-ie-memory-status role="status">${esc(tr(`memoryStatus${status[0].toUpperCase()}${status.slice(1)}`))}</p>
     ${mode ? `<p class="muted small ie-memory-mode">${esc(tr('memoryMode'))}: ${esc(modeIds.has(mode) ? tr(`memoryMode_${mode}`) : mode)}</p>` : ''}

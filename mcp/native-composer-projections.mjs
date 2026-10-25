@@ -51,7 +51,14 @@ export const nativeImageJob = (value, input) => ({ ...imageJob(value, input), ..
 export const nativeImagePrepared = value => ({ ...select(value, ['recipeId'], [], ['prepared']), settings: nativeImageSettings(value?.settings) });
 export function nativeComposerSettings(value) {
   return { ...composerSettings(value),...controls(value), ...select(value, ['sourceId', 'generationMode', 'referenceSourceId', 'maskId', 'effectiveMaskId', 'preparedId']),
+    ...(nativeMossSettings(value?.mossSettings)?{mossSettings:nativeMossSettings(value.mossSettings)}:{}),
+    ...(/^[a-f0-9]{64}$/.test(value?.sourceDigest)?{sourceDigest:value.sourceDigest}:{}),
     ...(value?.structureGuide ? { structureGuide: select(value.structureGuide, ['mode', 'guideId'], ['lowThreshold', 'highThreshold']) } : {}) };
+}
+function nativeMossSettings(value) {
+  const names=['modelName','clipName','vaeName','editLora'];
+  if(!value||!names.every(key=>nativeChoice.safeParse(value[key]).success)||value.loraStrength!==1||value.cfg!==4||value.shift!==5)return undefined;
+  return {...Object.fromEntries(names.map(key=>[key,value[key]])),loraStrength:1,cfg:4,shift:5};
 }
 export function nativeComposerJob(value, input) {
   return { ...composerJob(value, input), ...select(value, ['purpose', 'sourceId', 'referenceSourceId'],[],['saveConflict']), settings: nativeComposerSettings(value?.settings) };
@@ -80,18 +87,17 @@ export function nativeResources(value) {
   };
 }
 export function nativeEditCatalog(value, input) {
-  const capability = row => ({ ...select(row, ['engine', 'model', 'preferredEngine'], [], ['available', 'importAvailable']),
+  const capability = row => ({ ...select(row, ['engine', 'model', 'preferredEngine', 'reasonCode', 'modelBundleId', 'editBundleId', 'generationMode'], ['defaultSteps'], ['available', 'importAvailable', 'maskSupported', 'multiReferenceSupported']),
     ...(Array.isArray(row?.missingNodes) ? { missingNodes: choices(row.missingNodes) } : {}),
     ...(Array.isArray(row?.modes) ? { modes: list(row.modes, item => select(item, ['mode', 'label'], [], ['available', 'importAvailable']), 16) } : {}) });
   return { environmentId: input.environmentId, environment: select(value?.environment, ['id', 'name', 'connection']),
     selection: capability(value?.selection), structureGuide: capability(value?.structureGuide),
-    editing: { ...capability(value?.editing), ...Object.fromEntries(['referenceEdit', 'nativeInpaint', 'flux3ReferenceEdit', 'nativeGuidedGeneration'].filter(key => value?.editing?.[key]).map(key => [key, capability(value.editing[key])])) },
+    editing: { ...capability(value?.editing), ...Object.fromEntries(['referenceEdit', 'nativeInpaint', 'flux3ReferenceEdit', 'mossReferenceEdit', 'nativeGuidedGeneration'].filter(key => value?.editing?.[key]).map(key => [key, capability(value.editing[key])])) },
     resourceAssessment: nativeResources(value?.resourceAssessment) };
 }
 export function nativeEditJob(value, input) {
   return { environmentId: input.environmentId, ...select(value, ['promptId', 'purpose', 'status', 'phase'], [], ['outputsFinalized']),
-    ...nativeArtifacts(value, input), settings: { ...composerSettings(value?.settings), ...select(value?.settings, ['sourceId', 'generationMode', 'referenceSourceId', 'maskId', 'effectiveMaskId', 'preparedId']),
-      ...(value?.settings?.structureGuide ? { structureGuide: select(value.settings.structureGuide, ['mode', 'guideId'], ['lowThreshold', 'highThreshold']) } : {}) } };
+    ...nativeArtifacts(value, input), settings: nativeComposerSettings(value?.settings) };
 }
 export function nativeAiStatus(value, input = {}) {
   return { ...select(value, ['code', 'execution', 'runtimeStatus', 'analysisModelId', 'remixModelId', 'modelId'], [], ['available', 'manualAvailable', 'analysisReady', 'remixReady', 'runtimeBusy']),

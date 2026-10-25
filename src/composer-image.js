@@ -229,6 +229,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }});
   const environment=()=>state.environments.find(item=>item.id===state.environmentId);
   const recipe=()=>state.catalog?.recipes?.find(item=>item.id===state.draft.recipeId);
+  const requiredLora=row=>recipe()?.requiredLoras?.some(required=>required.name.replaceAll('\\','/')===row.name.replaceAll('\\','/'))===true;
   const path=(suffix,environmentId=state.environmentId)=>`/environments/${encodeURIComponent(environmentId)}${suffix}`;
   function executionBusy(){return state.submitting||state.uncertain||state.canceling||state.jobs.some(active)||remix.busy()||!editor.getSessionState().canChangeSource;}
   const api=async(route,body)=>{
@@ -269,6 +270,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   const options=()=>state.catalog?.options||{};
   function isLoraAdvanced(row){return loraAdvancedByName[loraKey(row.name)]??(loraViewPreference===false?false:row.strengthModel!==row.strengthClip);}
   function loraWeights(row,index){
+    if(requiredLora(row))return `<div id="ci-lora-weights-${index}" class="ci-lora-weights"><span class="muted small">${esc(tr('requiredLoraWeights',{model:row.strengthModel,text:row.strengthClip}))}</span></div>`;
     if(isLoraAdvanced(row))return `<div id="ci-lora-weights-${index}" class="ci-lora-weights">${number(`loras.${index}.strengthModel`,tr('loraModel'),row.strengthModel,-20,20,.05,tr('strengthModel'))}${number(`loras.${index}.strengthClip`,tr('loraText'),row.strengthClip,-20,20,.05,tr('strengthClip'))}</div>`;
     const mixed=row.strengthModel!==row.strengthClip;
     return `<div id="ci-lora-weights-${index}" class="ci-lora-weights is-linked"><label class="field"><span>${tr('loraWeight')}</span><input type="number" data-ci-field="loras.${index}.weight" form="ci-generation-form" value="${esc(row.strengthModel)}" min="-20" max="20" step="0.05" title="${tr('loraLinkedHelp')}" required ${mixed?`aria-describedby="ci-lora-mixed-${index}"`:''}></label></div>`;
@@ -323,7 +325,8 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   function loraFields(){
     const d=state.draft;
     return `<section class="ci-section ci-loras ${d.loras.length?'has-loras':'is-empty'}"><div class="ci-section-heading"><h2>${tr('loras')} <span class="ci-count">${tr('loraCount',{count:d.loras.length})}</span></h2><div class="ci-lora-actions">${iconButton('add-lora',tr('addLora'),'plus',{className:'composer-control-bare',disabled:!state.catalog||state.submitting||d.loras.length>=64})}</div></div>
-      ${d.loras.length?`<div class="ci-lora-list" aria-label="${tr('loras')}">${d.loras.map((row,index)=>`<div class="ci-lora"><div class="ci-lora-identity" data-ci-lora-name="${esc(row.name)}">${loraIdentity(row.name)}</div>${loraWeights(row,index)}${iconButton('lora-advanced',tr('loraAdvanced')+' '+row.name,'sliders-horizontal',{value:index,className:'ci-lora-advanced composer-control-bare',attributes:`aria-pressed="${isLoraAdvanced(row)}" aria-controls="ci-lora-weights-${index}"`,disabled:state.submitting})}${iconButton('remove-lora',tr('remove')+' '+row.name,'x',{value:index,className:'ci-remove composer-control-bare'})}<div class="ci-lora-triggers" data-ci-triggers="${index}">${triggerView(row,index)}</div></div>`).join('')}</div>`:''}
+      ${(recipe()?.requiredLoras||[]).map(row=>`<p class="muted small" data-ci-required-lora>${esc(tr('requiredLora',{name:row.name}))}</p>`).join('')}
+      ${d.loras.length?`<div class="ci-lora-list" aria-label="${tr('loras')}">${d.loras.map((row,index)=>`<div class="ci-lora"><div class="ci-lora-identity" data-ci-lora-name="${esc(row.name)}">${loraIdentity(row.name)}</div>${loraWeights(row,index)}${iconButton('lora-advanced',tr('loraAdvanced')+' '+row.name,'sliders-horizontal',{value:index,className:'ci-lora-advanced composer-control-bare',attributes:`aria-pressed="${isLoraAdvanced(row)}" aria-controls="ci-lora-weights-${index}"`,disabled:state.submitting||requiredLora(row)})}${iconButton('remove-lora',tr('remove')+' '+row.name,'x',{value:index,className:'ci-remove composer-control-bare',disabled:requiredLora(row)})}<div class="ci-lora-triggers" data-ci-triggers="${index}">${triggerView(row,index)}</div></div>`).join('')}</div>`:''}
     </section>`;
   }
   const modelKeys=['modelName','clipName1','clipName2','vaeName'];
@@ -584,7 +587,19 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(slot.querySelector('.ci-run-list'))slot.querySelector('.ci-run-list').scrollLeft=left;
     paintLayout();
   }
-  function applyRecipe(id){const r=state.catalog?.recipes.find(item=>item.id===id);preserveModelSelection=false;state.draft.recipeId=id;if(r){const d=r.defaults||{};state.draft.width=d.width||1024;state.draft.height=d.height||1024;Object.assign(state.draft.generation,d);delete state.draft.generation.width;delete state.draft.generation.height;for(const key of modelKeys)state.draft[key]=r.modelFields?.[key]?.selected||'';}persist();paintForm();}
+  function applyRecipe(id){
+    const previous=recipe(),r=state.catalog?.recipes.find(item=>item.id===id);
+    const normalized=name=>String(name).replaceAll('\\','/');
+    const previousRequired=new Set((previous?.requiredLoras||[]).map(row=>normalized(row.name)));
+    const nextRequired=new Set((r?.requiredLoras||[]).map(row=>normalized(row.name)));
+    // Selecting a different recipe replaces only the recipe-bound accelerator.
+    // User styles remain; reopening saved work never calls this conversion.
+    if(previous?.id!==id)state.draft.loras=state.draft.loras.filter(row=>!previousRequired.has(normalized(row.name)));
+    if(r?.requiredLoras?.length)state.draft.loras=[...r.requiredLoras.map(row=>({...row})),...state.draft.loras.filter(row=>!nextRequired.has(normalized(row.name)))];
+    preserveModelSelection=false;state.draft.recipeId=id;
+    if(r){const d=r.defaults||{};state.draft.width=d.width||1024;state.draft.height=d.height||1024;Object.assign(state.draft.generation,d);delete state.draft.generation.width;delete state.draft.generation.height;for(const key of modelKeys)state.draft[key]=r.modelFields?.[key]?.selected||'';}
+    persist();paintForm();
+  }
   function resetEnvironment(id){Object.assign(state,{environmentId:id,executionBinding:composerEnvironmentBinding(state.environments,id),catalog:null,loading:true,starting:false,canceling:false,jobs:[],selected:null,selectedId:'',file:0,uncertain:false,error:'',connectionError:'',historyError:''});}
   const environmentFingerprint=rows=>JSON.stringify(rows.map(row=>[row.id,row.defaultForNewWork,row.currentForNewWork,row.runtimeState,row.executionBinding?.identity,row.executionBinding?.registryId,row.executionBinding?.profileRevision,row.connection]));
   async function syncEditorEnvironment({force=false}={}){

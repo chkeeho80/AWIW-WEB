@@ -6,6 +6,10 @@ import { expandAutogrowInputs } from './comfy-autogrow-inputs.mjs';
 
 const EDIT_RECIPE = 'qwen-image-2.1-edit';
 const FLUX3_EDIT_RECIPE = 'flux3-reference-edit';
+const MOSS_EDIT_RECIPE = 'moss-image-edit';
+export const MOSS_EDIT_ENGINE = 'moss-reference-edit';
+const mossEditingNodes = ['LoadImage', 'UNETLoader', 'CLIPLoader', 'VAELoader', 'LoraLoaderModelOnly',
+  'TextEncodeMOSSImageEdit', 'EmptyFlux2LatentImage', 'ModelSamplingAuraFlow', 'SkipLayerGuidanceDiTSimple', 'KSampler', 'VAEDecode', 'ImageScale', 'SaveImage'];
 const SELECT_RECIPE = 'sam3-selection';
 const scalarTypes = new Set(['STRING', 'INT', 'FLOAT', 'BOOLEAN', 'COMBO']);
 const selectionNodes = ['CheckpointLoaderSimple', 'LoadImage', 'PrimitiveString', 'SAM3_Detect', 'MaskToImage', 'PreviewImage'];
@@ -137,6 +141,7 @@ function samModel(schemas) {
 }
 
 function editComponents(schemas, snapshot, { engine = 'reference-edit' } = {}) {
+  if (engine === MOSS_EDIT_ENGINE) return mossEditComponents(schemas, snapshot);
   const flux3 = engine === 'flux3-reference-edit';
   const recipe = listRecipes(snapshot).find(recipe => recipe.id === (flux3 ? 'flux3-image-klein' : 'qwen-image-2.1'));
   if (!recipe?.available) throw fail('editing_unavailable', recipe?.reason || `Refresh Model Studio to check the ${flux3 ? 'FLUX.3 Image Klein' : 'Qwen Image 2.1'} files.`);
@@ -167,6 +172,66 @@ function editComponents(schemas, snapshot, { engine = 'reference-edit' } = {}) {
     }
   }
   return byKind;
+}
+
+// Native MOSS Edit is a whole-image reference edit, not masked inpainting.
+// Resolve the catalog's pinned SFT bundle and one explicitly identified edit
+// adapter; a random adapter_model.safetensors is not an edit-model match.
+function mossEditComponents(schemas, snapshot) {
+  const unavailable = (reasonCode, message) => Object.assign(fail('editing_unavailable', message), { reasonCode });
+  // A missing download cannot cure an old core. Inspect the actual native
+  // input/output contracts before considering model-file readiness.
+  for (const [type, input, value] of [['UNETLoader', 'weight_dtype', 'default'], ['CLIPLoader', 'type', 'moss_image'],
+    ['KSampler', 'sampler_name', 'euler'], ['KSampler', 'scheduler', 'normal']]) {
+    if (!choices(schemas, type, input).includes(value)) throw unavailable('moss_update_required', `Update ComfyUI: ${type}.${input} does not provide the native MOSS editing contract.`);
+  }
+  const fields = definitionsOf(schemas.TextEncodeMOSSImageEdit), output = schemas.TextEncodeMOSSImageEdit?.output;
+  if (fields.clip?.[0] !== 'CLIP' || fields.prompt?.[0] !== 'STRING' || fields.vae?.[0] !== 'VAE'
+    || fields.image_strength?.[0] !== 'FLOAT'
+    || !choices(schemas, 'TextEncodeMOSSImageEdit', 'edit_format').includes('Moss-Image-Edit') || output?.[0] !== 'CONDITIONING')
+    throw unavailable('moss_update_required', 'Update ComfyUI to provide the native MOSS-Image Edit instruction and reference-image inputs.');
+  try { expandAutogrowInputs('images', fields.images, ['images.image_0']); }
+  catch { throw unavailable('moss_update_required', 'Update ComfyUI to provide native MOSS-Image Edit reference-image conditioning.'); }
+  for (const [type, expected, result] of [
+    ['LoraLoaderModelOnly', { model: 'MODEL', strength_model: 'FLOAT' }, 'MODEL'],
+    ['ModelSamplingAuraFlow', { model: 'MODEL', shift: 'FLOAT' }, 'MODEL'],
+    ['SkipLayerGuidanceDiTSimple', { model: 'MODEL', single_layers: 'STRING', double_layers: 'STRING', start_percent: 'FLOAT', end_percent: 'FLOAT' }, 'MODEL'],
+    ['EmptyFlux2LatentImage', { width: 'INT', height: 'INT', batch_size: 'INT' }, 'LATENT'],
+  ]) {
+    const definitions = definitionsOf(schemas[type]);
+    if (schemas[type]?.output?.[0] !== result || Object.entries(expected).some(([name, kind]) => definitions[name]?.[0] !== kind))
+      throw unavailable('moss_update_required', `Update ComfyUI to provide the native MOSS editing contract for ${type}.`);
+  }
+  const recipe = listRecipes(snapshot).find(recipe => recipe.id === 'moss-image-sft');
+  if (!recipe?.available) {
+    const reasonCode = recipe?.reasonCode === 'unsupported_runtime' ? 'moss_update_required'
+      : recipe?.reasonCode === 'ambiguous_files' ? 'moss_components_ambiguous'
+        : recipe?.reasonCode === 'incompatible_profile' ? 'moss_model_incompatible' : 'moss_components_missing';
+    throw unavailable(reasonCode, recipe?.reason || 'Add the MOSS-Image-SFT model, Qwen3.5 encoder and Flux.2 VAE through Model Hub.');
+  }
+  const components = Object.fromEntries(recipe.components.map(component => [component.kind, component.name]));
+  if (!recipe.defaultReady) throw unavailable('moss_model_incompatible', 'The selected MOSS files do not match the supported SFT, encoder and VAE formats. Refresh Model Studio and choose the supported bundle.');
+  for (const [type, input, value] of [['UNETLoader', 'unet_name', components.model], ['CLIPLoader', 'clip_name', components.clip], ['VAELoader', 'vae_name', components.vae]]) {
+    if (!choices(schemas, type, input).includes(value)) throw unavailable('moss_components_missing', `Refresh the ComfyUI model catalog: the recorded ${type}.${input} file is no longer available.`);
+  }
+  const loras = [...new Set(choices(schemas, 'LoraLoaderModelOnly', 'lora_name').filter(name => typeof name === 'string'
+    && /(?:^|\/)(?:moss-image-edit\/adapter_model|moss_image_edit)\.safetensors$/i.test(name.replaceAll('\\', '/'))))];
+  if (!loras.length) throw unavailable('moss_edit_lora_missing', 'Add the MOSS Image Edit LoRA through Model Hub (moss-image-edit/adapter_model.safetensors), then refresh.');
+  if (loras.length !== 1) throw unavailable('moss_edit_lora_ambiguous', 'More than one MOSS Edit LoRA matches. Resolve the duplicate adapter files before editing.');
+  return { ...components, lora: loras[0] };
+}
+
+function mossEditCapability(schemas, snapshot) {
+  try {
+    const missing = mossEditingNodes.filter(type => !schemas[type]?.input || !Array.isArray(schemas[type]?.output));
+    if (missing.length) throw Object.assign(fail('editing_unavailable', `Update ComfyUI to provide ${missing.join(', ')}.`), { reasonCode: 'moss_update_required' });
+    const components = mossEditComponents(schemas, snapshot);
+    return { available: true, reason: '', recipeId: MOSS_EDIT_RECIPE, modelBundleId: 'moss-image-sft', editBundleId: 'moss-image-edit',
+      defaultSteps: 30, generationMode: 'whole-image', maskSupported: false, multiReferenceSupported: false, components };
+  } catch (error) {
+    return { available: false, reasonCode: error.reasonCode || 'moss_model_incompatible', reason: error.message, recipeId: MOSS_EDIT_RECIPE,
+      modelBundleId: 'moss-image-sft', editBundleId: 'moss-image-edit', defaultSteps: 30, generationMode: 'whole-image', maskSupported: false, multiReferenceSupported: false };
+  }
 }
 
 export function inspectEditCapabilities({ schemas = {}, snapshot } = {}) {
@@ -201,12 +266,13 @@ export function inspectEditCapabilities({ schemas = {}, snapshot } = {}) {
   }
   const nativeInpaint = nativeCapability(inspectUnionInpaint(schemas), nativeEditingNodes);
   const guided = nativeCapability(inspectUnionInpaint(schemas, { guided: true }), guidedGenerationNodes);
+  const mossReferenceEdit = mossEditCapability(schemas, snapshot);
   return { selection: { available: !selectionReason, model, reason: selectionReason }, structureGuide: inspectStructureGuideModes(schemas),
-    editing: { available: !editingReason || nativeInpaint.available || !flux3Reason, recipeId: EDIT_RECIPE,
-      engine: 'reference-edit', preferredEngine: nativeInpaint.available ? 'native-inpaint' : !editingReason ? 'reference-edit' : !flux3Reason ? 'flux3-reference-edit' : 'reference-edit', nativeInpaint,
+    editing: { available: !editingReason || nativeInpaint.available || !flux3Reason || mossReferenceEdit.available, recipeId: EDIT_RECIPE,
+      engine: 'reference-edit', preferredEngine: nativeInpaint.available ? 'native-inpaint' : !editingReason ? 'reference-edit' : !flux3Reason ? 'flux3-reference-edit' : mossReferenceEdit.available ? MOSS_EDIT_ENGINE : 'reference-edit', nativeInpaint,
       referenceEdit: { available: !editingReason, reason: editingReason }, nativeGuidedGeneration: guided,
       flux3ReferenceEdit: { available: !flux3Reason, reason: flux3Reason, recipeId: FLUX3_EDIT_RECIPE, modelBundleId: 'flux3-image-klein', defaultSteps: 16 },
-      reason: nativeInpaint.available || !flux3Reason ? '' : editingReason } };
+      mossReferenceEdit, reason: nativeInpaint.available || !flux3Reason || mossReferenceEdit.available ? '' : editingReason } };
 }
 
 function relativePath(value, label) {
@@ -289,10 +355,16 @@ export function compileStructureGuideWorkflow({ schemas, sourceFile, mode = 'can
 
 export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, maskFile, crop, operation,
   replacementPrompt = '', scenePrompt = '', referenceFile = '', selectionBounds, promptPreparation, engine = 'reference-edit', seed,
-  directorOpeningCompositionRequest,
+  directorOpeningCompositionRequest, generationMode, width, height, mossSettings,
   structureGuide = null, guideFile = '', controlStrength = 1,
   maskExpansion = 3, feather = 1, contextPadding = null,
-  steps = engine === 'flux3-reference-edit' ? 16 : engine === 'native-inpaint' || operation === 'remove' ? 40 : 20, filenamePrefix } = {}) {
+  steps = engine === MOSS_EDIT_ENGINE ? 30 : engine === 'flux3-reference-edit' ? 16 : engine === 'native-inpaint' || operation === 'remove' ? 40 : 20, filenamePrefix } = {}) {
+  if (engine === MOSS_EDIT_ENGINE) {
+    if (cropFile || maskFile || crop || selectionBounds || referenceFile || structureGuide || guideFile || promptPreparation)
+      throw Object.assign(fail('moss_edit_scope_unsupported', 'MOSS editing supports one whole source image, without masks, crop regions, structure guides or extra references.'), { statusCode: 409 });
+    return compileMossEditWorkflow({ schemas, snapshot, sourceFile, operation, replacementPrompt, scenePrompt, generationMode,
+      width, height, mossSettings, seed, steps, filenamePrefix });
+  }
   if (!['reference-edit', 'native-inpaint', 'flux3-reference-edit'].includes(engine)) throw fail('invalid_engine', 'Choose Reference edit, Fun Union or FLUX.3 reference edit.');
   const guide = normalizeStructureGuide(structureGuide);
   if (typeof controlStrength !== 'number' || !Number.isFinite(controlStrength) || engine === 'native-inpaint' && controlStrength <= 0) throw fail('invalid_control_strength', 'Use a positive Union control strength to retain the source context.');
@@ -413,6 +485,55 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   // the full original alpha, independently of the crop and generated pixels.
   const withAlpha = workflow.add('JoinImageWithAlpha', { image: composite(), alpha: source(1) }, 'Preserve original transparency');
   workflow.add('SaveImage', { images: withAlpha(), filename_prefix: settings.filenamePrefix }, 'Save edited image');
+  return workflow.finish();
+}
+
+export function compileMossEditWorkflow({ schemas, snapshot, sourceFile, operation = 'modify', replacementPrompt,
+  scenePrompt = '', generationMode = 'whole-image', width, height, mossSettings, seed, steps = 30, filenamePrefix } = {}) {
+  if (generationMode !== 'whole-image') throw fail('invalid_generation_mode', 'MOSS editing requires whole-image mode. Masked editing is not supported.');
+  if (!IMAGE_EDIT_OPERATIONS.includes(operation)) throw fail('invalid_operation', 'Choose Modify, Add, Remove or Replace.');
+  if (typeof replacementPrompt !== 'string' || !replacementPrompt.trim() || replacementPrompt.length > 8000 || scenePrompt !== '')
+    throw fail('invalid_prompt', 'Provide the complete MOSS editing instruction without a separate scene prompt.');
+  if (![width, height].every(value => Number.isInteger(value) && value >= 16 && value <= 16384) || width * height > 40000000)
+    throw fail('invalid_generation_size', 'Choose a source image between 16 pixels and 40 megapixels.');
+  if (!Number.isSafeInteger(seed) || seed < 0 || !Number.isInteger(steps) || steps < 1 || steps > 100)
+    throw fail('invalid_generation', 'Use a valid seed and between 1 and 100 editing steps.');
+  const capability = mossEditCapability(schemas, snapshot);
+  if (!capability.available) throw Object.assign(fail('editing_unavailable', capability.reason), { statusCode: 409 });
+  const components = capability.components;
+  const pins = { modelName: components.model, clipName: components.clip, vaeName: components.vae,
+    editLora: components.lora, loraStrength: 1, cfg: 4, shift: 5 };
+  if (mossSettings !== undefined && (!mossSettings || typeof mossSettings !== 'object' || Array.isArray(mossSettings)
+    || Object.keys(mossSettings).some(key => !Object.hasOwn(pins, key))
+    || Object.entries(pins).some(([key, value]) => mossSettings[key] !== value)))
+    throw Object.assign(fail('moss_settings_stale', 'The saved MOSS model or edit settings do not match the current supported bundle. Refresh the catalog and choose the intended bundle again.'), { statusCode: 409 });
+  const aligned = (scale, round = Math.round) => ({ width: Math.max(16, round(width * scale / 16) * 16), height: Math.max(16, round(height * scale / 16) * 16) });
+  const referenceSize = aligned(Math.min(1, 512 / Math.max(width, height)), Math.floor);
+  const samplingSize = aligned(Math.sqrt(1024 * 1024 / (width * height)));
+  const settings = { generationMode: 'whole-image', engine: MOSS_EDIT_ENGINE, modelBundleId: 'moss-image-sft', editBundleId: 'moss-image-edit',
+    ...pins, mossSettings: pins, sourceFile: relativePath(sourceFile, 'Source image'), operation, replacementPrompt, scenePrompt: '',
+    width, height, referenceSize, samplingSize, conditioning: 'moss-image-edit-single-reference',
+    sampling: { cfg: 4, shift: 5, sampler: 'euler', scheduler: 'normal', denoise: 1, editFormat: 'Moss-Image-Edit',
+      referenceMaxEdge: 512, outputMegapixels: 1, slg: { singleLayers: '22', doubleLayers: '', startPercent: 0, endPercent: 1 } },
+    maskSupported: false, multiReferenceSupported: false, seed, steps, filenamePrefix: relativePath(filenamePrefix, 'Output prefix') };
+  const workflow = workflowBuilder(schemas, { name: 'MOSS whole-image instruction edit', recipeId: MOSS_EDIT_RECIPE, settings, kind: 'image-edit' });
+  const source = workflow.add('LoadImage', { image: settings.sourceFile }, 'Original image');
+  const reference = workflow.add('ImageScale', { image: source(), upscale_method: 'lanczos', ...referenceSize, crop: 'disabled' }, 'MOSS source reference (up to 512px)');
+  const model = workflow.add('UNETLoader', { unet_name: components.model, weight_dtype: 'default' });
+  const clip = workflow.add('CLIPLoader', { clip_name: components.clip, type: 'moss_image', device: 'default' });
+  const vae = workflow.add('VAELoader', { vae_name: components.vae });
+  const adapted = workflow.add('LoraLoaderModelOnly', { model: model(), lora_name: components.lora, strength_model: 1 }, 'MOSS Image Edit LoRA');
+  const shifted = workflow.add('ModelSamplingAuraFlow', { model: adapted(), shift: 5 });
+  const guided = workflow.add('SkipLayerGuidanceDiTSimple', { model: shifted(), single_layers: '22', double_layers: '', start_percent: 0, end_percent: 1 });
+  const condition = prompt => workflow.add('TextEncodeMOSSImageEdit', { clip: clip(), prompt, vae: vae(), edit_format: 'Moss-Image-Edit',
+    'images.image_0': reference(), image_strength: 1 });
+  const positive = condition(replacementPrompt), negative = condition('');
+  const latent = workflow.add('EmptyFlux2LatentImage', { ...samplingSize, batch_size: 1 });
+  const sampled = workflow.add('KSampler', { model: guided(), seed, steps, cfg: 4, sampler_name: 'euler', scheduler: 'normal',
+    positive: positive(), negative: negative(), latent_image: latent(), denoise: 1 });
+  const decoded = workflow.add('VAEDecode', { samples: sampled(), vae: vae() });
+  const restored = workflow.add('ImageScale', { image: decoded(), upscale_method: 'lanczos', width, height, crop: 'disabled' }, 'Restore source image dimensions');
+  workflow.add('SaveImage', { images: restored(), filename_prefix: settings.filenamePrefix }, 'Save a new edited image');
   return workflow.finish();
 }
 

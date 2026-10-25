@@ -46,6 +46,14 @@ _RUNTIME_UNAVAILABLE_CHOICE = "__comfyui_runtime_unavailable__"
 
 OFFICIAL_BUILTIN_SPECS = (
     {
+        "id": "builtin:comfyui-native-moss-image-sft",
+        "name": "ComfyUI Native - MOSS-Image SFT",
+        "settings": {"steps": 25, "cfg": 2.5, "sampler_name": "er_sde", "scheduler": "simple", "denoise": 1.0},
+        "match": {"exact_sources": ["moss_image_sft_bf16.safetensors", "moss_image_sft_int8_convrot.safetensors"], "families": []},
+        "source_url": "https://github.com/Comfy-Org/workflow_templates/blob/67984637eefcd4825dcf5c134e39034785be1682/templates/image_moss_image_t2i.json",
+        "notes": "Current native Comfy template baseline with SLG disabled. It differs from OpenMOSS's 50-step CFG 3 Euler plugin example. Native MOSS shift defaults to 5; never substitute the plugin ModelSamplingSD3 multiplier.",
+    },
+    {
         "id": "builtin:comfyui-official-flux3-image-klein",
         "name": "ComfyUI Official - FLUX.3 Image Klein",
         "settings": {"steps": 16, "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0},
