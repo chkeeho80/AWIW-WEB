@@ -418,7 +418,8 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
   const spec = resolveProviderCommand(provider, command);
   // Starting with saved conversation context must not silently reuse a native
   // session whose previous turn had a different editor/reviewer role.
-  const sess = readOnly || freshSession ? null : safeSession(sessionId);
+  const disposable = readOnly || freshSession;
+  const sess = disposable ? null : safeSession(sessionId);
   const read = readOnly || settings.permissions?.mode !== 'work';
   const web = settings.permissions?.web !== false;
   const extraDirs = directories(settings.permissions?.allowedDirectories);
@@ -449,7 +450,7 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
       onEvent({type:'activity',message:'Starting Codex with native subscription authentication · per-call MCP approvals'});
       return await runInteractiveCodex({spec,args,env:subscriptionEnvironment(),cwd,signal,parseLine:parser.parse,
         onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess,
-        sessionId:sess,prompt:material.text,images,settings,readOnly:read});
+        sessionId:sess,prompt:material.text,images,settings,readOnly:read,ephemeral:disposable});
     }
     if (provider === 'codex') {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synavique-codex-'));
@@ -460,6 +461,9 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
       // grant write access, so omit them on read-only review invocations.
       if (!read) for (const dir of extraDirs) args.push('--add-dir', dir);
       args.push('exec');
+      // Automated fresh turns keep room history in SYNAVIQUE, not another
+      // durable Codex desktop thread. Ordinary new/resume sessions persist.
+      if (disposable) args.push('--ephemeral');
       if (sess) args.push('resume', sess); else args.push('--sandbox', read ? 'read-only' : 'workspace-write', '-C', cwd);
       args.push('--json', '--skip-git-repo-check', '--output-last-message', path.join(tempDir, 'last-message.txt'));
       if (model) args.push('--model', model);

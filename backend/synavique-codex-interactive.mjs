@@ -74,7 +74,8 @@ function normalizedItem(item) {
 
 /** One app-server process and native turn; decisions never persist permission rules. */
 export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = () => {}, onInput = () => {}, onInteraction,
-  terminate = child => { try { child.kill(); } catch {} }, timeout = 600000, sessionId = null, prompt, images = [], settings = {}, readOnly = false }) {
+  terminate = child => { try { child.kill(); } catch {} }, timeout = 600000, sessionId = null, prompt, images = [], settings = {}, readOnly = false, ephemeral = false }) {
+  if (ephemeral && sessionId) return Promise.reject(failure('INVALID_SESSION_MODE', 'A disposable Codex turn cannot resume a persistent thread.'));
   if (signal?.aborted) return Promise.reject(failure('CANCELLED', 'AI request was cancelled.'));
   const read = readOnly || settings.permissions?.mode !== 'work';
   const roots = [cwd, ...(read ? [] : settings.permissions?.allowedDirectories || [])].map(canonical);
@@ -302,8 +303,11 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
       send({ jsonrpc: '2.0', method: 'initialized' });
       const options = { cwd, approvalPolicy, approvalsReviewer: 'user', sandbox: read ? 'read-only' : 'workspace-write', runtimeWorkspaceRoots: roots,
         ...(settings.models?.codex ? { model: settings.models.codex } : {}) };
-      const thread = await call(sessionId ? 'thread/resume' : 'thread/start', { ...options, ...(sessionId ? { threadId: sessionId, excludeTurns: true } : {}) });
+      const thread = await call(sessionId ? 'thread/resume' : 'thread/start', { ...options, ...(sessionId ? { threadId: sessionId, excludeTurns: true } : ephemeral ? { ephemeral: true } : {}) });
       if (!safeId(thread?.thread?.id) || sessionId && thread.thread.id !== sessionId) throw failure('CLI_PROTOCOL_ERROR', 'Codex returned an unexpected native thread.');
+      // Fail before model input if the native server ignored the disposable
+      // session request. Do not silently fall back to a durable thread.
+      if (ephemeral && thread.thread.ephemeral !== true) throw failure('EPHEMERAL_SESSION_REQUIRED', 'Codex did not confirm a temporary thread for this automatic reply. Update the CLI before retrying; no model input was sent.');
       threadId = thread.thread.id;
       parseLine(JSON.stringify({ type: 'thread.started', thread_id: threadId }));
       const result = await call('turn/start', { threadId, cwd, input: [{ type: 'text', text: prompt }, ...images.map(image => ({ type: 'localImage', path: typeof image === 'string' ? image : image.path }))],
