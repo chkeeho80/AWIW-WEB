@@ -28,6 +28,10 @@
 .model-onboarding p { font-size: 14px; color: var(--muted); line-height: 1.9; }
 .model-onboarding .primary { margin: 13px 0 4px; }
 .model-onboarding p.small { font-size: 11px; }
+.model-empty-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 8px 0; }
+.model-empty-actions .primary { margin: 0; }
+.model-registration-help { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 0 16px 12px; }
+.model-registration-help p { flex: 1 1 420px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
 .model-notice { border: 1px solid var(--line, #dbe4d1); background: var(--surface-2, #f0f5e9); border-radius: 8px; padding: 13px 15px; margin: 0 0 16px; color: var(--accent-ink, #4d6342); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
 .model-notice p { margin: 5px 0; }
 .model-notice.error { border-color: var(--warning-border, #ead8c3); background: var(--warning-bg, #fcf6ed); color: var(--warning, #795735); }

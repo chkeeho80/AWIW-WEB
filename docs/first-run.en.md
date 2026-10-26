@@ -2,7 +2,7 @@
 
 [AWIW](../README.md) · [한국어](first-run.md) · [Support](current-support.en.md)
 
-This guide describes normal Windows x64 startup. **Starting the app, preparing its built-in generation environment, downloading models, and checking a composer** are separate steps. Asset browsing and manual prompt writing do not need a generation engine.
+This guide describes normal Windows x64 startup. Begin with **Start the app → Register folders containing your assets → Check preparation in the composer you need**. If you have no assets, you can register them later and explore Composer first. The required built-in generation environment prepares automatically in parallel; asset browsing and manual prompt writing do not need a generation engine.
 
 ## 1. Start the type of package you received
 
@@ -17,7 +17,19 @@ For source setup, use the [official Node.js download](https://nodejs.org/en/down
 
 The default app address is `http://127.0.0.1:4173`. Keep the server running while using the browser. A startup failure dialog identifies the problem and log location.
 
-## 2. Follow built-in ComfyUI preparation
+## 2. Register the assets you already have
+
+In **Assets → Images, Videos, or Music**, choose **Add folders** and register a folder containing your files. Subfolders are included, and originals stay in their existing locations.
+
+- Images, videos, and audio share the same media-folder registrations. Each screen shows the matching file types, so you do not need to register one folder three times.
+- Register model folders separately in **Assets → Models**. Adding a model to the asset library and preparing the files and paths ComfyUI uses for generation are separate operations.
+- If you have no media yet, choose **No assets yet? Explore Composer**. In Models, choose **No models yet? Explore Composer**. You can register folders later; choosing this link does not download models or start generation.
+
+Large folders can take time to index and prepare previews and metadata. **Registration continues while the AWIW server runs, even when you change screens or close the browser tab.** Browse assets already registered, use other screens, or check Composer preparation while the rest continues. Use **View progress in Tasks** to see the current work.
+
+Changing screens is different from closing the app. Stopping the local AWIW server also stops background preparation. Starting it again resumes the saved remaining work; folders you paused yourself need to be resumed. Files, previews, and metadata become available progressively, so an empty search result does not by itself prove that the original is missing. See [Background asset preparation](background-assets.md) for details.
+
+## 3. Follow built-in ComfyUI preparation
 
 After the server is ready, normal startup automatically prepares the required built-in ComfyUI through its **Git installation path**. It does not ask whether to install it or choose a Git/ZIP method. Opening a browser page is not the trigger.
 
@@ -34,7 +46,9 @@ The displayed minimum free-space threshold covers the execution environment, not
 
 An existing external ComfyUI can be connected separately. It does not replace required built-in preparation. Its nodes and models are checked independently, and existing installations and models are preserved.
 
-## 3. Prepare only the models you need
+## 4. Check preparation in the composer you need
+
+Open the image, video, music, or Voice composer to see what that task needs. Its **runtime**, **required nodes**, and **model files** are separate requirements. Follow Launcher when ComfyUI preparation is incomplete, or the reported preparation/update action when nodes or versions are missing. After preparing the needed items, return to your work and refresh its status. You do not need to download every feature's models at once.
 
 ComfyUI installation does not include generation model weights. If a composer needs model files, open **Find models / Model Hub**. Its environment and model bundle are carried into that view.
 
@@ -44,7 +58,7 @@ ComfyUI installation does not include generation model weights. If a composer ne
 
 Files requiring access approval or an agreement link to their distribution page. Complete files still need compatible nodes and runtime support; follow the reported installation or update action when those are missing. Download completion is not a successful-generation or creative-quality result.
 
-## 4. Prepare optional features separately
+## 5. Prepare optional features separately
 
 | Feature | Preparation |
 | --- | --- |

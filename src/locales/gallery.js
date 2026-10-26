@@ -281,3 +281,26 @@ Object.assign(galleryMessages.ko,{createMusicVideo:'뮤직비디오 만들기',o
 
 Object.assign(galleryMessages.en,{voiceInspection:"Explore speech",voiceRecipe:"Speech generation settings",openVoice:"Use speech settings",transcribeVoice:"Transcribe in Voice"});
 Object.assign(galleryMessages.ko,{voiceInspection:"음성 살펴보기",voiceRecipe:"음성 생성 설정",openVoice:"음성 설정 다시 사용",transcribeVoice:"음성에서 받아쓰기"});
+
+Object.assign(galleryMessages.en, {
+ libraryReadFailed:'Your library could not be checked.',libraryReadFailedHelp:'Retry to check the registered folders and files. This does not mean your library is empty.',
+ noResultsHelp:'Try another search, or reset this view to show all items in this category.',resetView:'Reset this view',
+ registerLater:'No assets yet? Explore Composer',exploreComposer:'Explore Composer',registerLaterHelp:'You can register folders later. Composer will explain any models or setup needed before creating.',viewTasks:'View progress in Tasks',
+ backgroundNavigationHelp:'You can switch screens, browse assets already added, or prepare a Composer while the rest are indexed. Tasks shows the progress. Keep AWIW running: closing a browser tab does not stop this work, but stopping the local AWIW server does.',
+ backgroundScanHelp:'Subfolders are included automatically. Close this dialog and keep using AWIW while scanning continues. See Tasks for progress; keep the local AWIW server running.',
+ 'image.empty':'Start with your image folders.','image.emptyCategory':'No images are indexed in these folders yet.','image.emptyHelp':'Register a folder containing your images. AWIW includes its subfolders and prepares previews and generation information for browsing.',
+ 'video.empty':'Start with your video folders.','video.emptyCategory':'No videos are indexed in these folders yet.','video.emptyHelp':'Register a folder containing your videos to browse and reuse them. Image and video folders share the same registration.',
+ 'audio.empty':'Start with your music and audio folders.','audio.emptyCategory':'No music or audio is indexed in these folders yet.','audio.emptyHelp':'Register a folder containing FLAC, MP3, WAV, OGG, Opus, M4A or AAC files to organize and reuse your audio.',
+ emptyCategory:'No media are indexed in these folders yet.',
+});
+Object.assign(galleryMessages.ko, {
+ libraryReadFailed:'라이브러리를 확인하지 못했습니다.',libraryReadFailedHelp:'등록된 폴더와 파일을 다시 확인해 주세요. 자산이 없다는 뜻은 아닙니다.',
+ noResultsHelp:'검색어나 필터를 바꾸거나, 이 화면의 조건을 초기화해 현재 종류의 자산을 모두 확인하세요.',resetView:'검색·필터 초기화',
+ registerLater:'자산이 없다면 컴포저 둘러보기',exploreComposer:'컴포저 둘러보기',registerLaterHelp:'폴더는 나중에 등록해도 됩니다. 컴포저에서 제작에 필요한 모델과 준비 사항을 안내합니다.',viewTasks:'Tasks에서 진행 확인',
+ backgroundNavigationHelp:'등록된 자산부터 살펴보거나 다른 화면과 컴포저 준비를 둘러봐도 색인은 계속됩니다. 진행 상황은 Tasks에서 확인하세요. 브라우저 탭을 닫아도 계속되지만, 로컬 AWIW 서버를 종료하면 작업도 멈춥니다.',
+ backgroundScanHelp:'하위 폴더도 함께 등록합니다. 이 창을 닫고 다른 화면을 사용해도 스캔은 계속됩니다. 진행 상황은 Tasks에서 확인하고 로컬 AWIW 서버는 켜 두세요.',
+ 'image.empty':'내 이미지 폴더부터 등록해 보세요.','image.emptyCategory':'이 폴더에서 아직 색인된 이미지가 없습니다.','image.emptyHelp':'이미지가 있는 폴더를 등록하세요. 하위 폴더도 함께 살펴보고 미리보기와 생성 정보를 준비합니다.',
+ 'video.empty':'내 영상 폴더부터 등록해 보세요.','video.emptyCategory':'이 폴더에서 아직 색인된 영상이 없습니다.','video.emptyHelp':'영상이 있는 폴더를 등록하면 살펴보고 재사용할 수 있습니다. 이미지와 영상은 폴더 등록을 공유합니다.',
+ 'audio.empty':'내 음악·오디오 폴더부터 등록해 보세요.','audio.emptyCategory':'이 폴더에서 아직 색인된 음악·오디오가 없습니다.','audio.emptyHelp':'FLAC, MP3, WAV, OGG, Opus, M4A, AAC 파일이 있는 폴더를 등록해 오디오를 모아 보세요.',
+ emptyCategory:'이 폴더에서 아직 색인된 미디어가 없습니다.',
+});

@@ -103,7 +103,9 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
     return `<div class="comfy-live" data-comfy-leaf="${esc(leaf)}" ${setupVisible?'data-comfy-setup':''}>${heading}${state.error?`<p class="comfy-error panel" role="alert">${esc(state.error)}</p>`:''}${['launcher','model-hub','updates'].includes(leaf)?`<div data-comfy-metadata-resume>${metadataResume()}</div>`:''}${setupVisible?setupView():!state.loaded?`<p class="muted">${tr('loading')}</p>`:'<div data-comfy-component></div>'}</div>`;
   }
   function setupView(){
-    return (state.editing&&current()?`<div class="comfy-setup-navigation">${button(tr('backToEnvironment'),'cancel-setup')}</div>`:'')+setup.render();
+    const back=state.editing&&current()?button(tr('backToEnvironment'),'cancel-setup'):'';
+    const returnToWork=hubTarget.returnTo?`<a class="button" data-hub-return href="#${esc(hubTarget.returnTo)}">${esc(t('comfyModelHub.returnToWork'))}</a>`:'';
+    return (back||returnToWork?`<div class="comfy-setup-navigation">${back}${returnToWork}</div>`:'')+setup.render();
   }
   function paint() {
     if(!host?.isConnected)return;
@@ -118,7 +120,7 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
       if(setupSlot){setupSlot.remove();component.hidden=false;live.removeAttribute('data-comfy-setup');choicePickers?.sync();return;}
     }
     active?.unmount();active=null;host.innerHTML=render();choicePickers?.sync();
-    if((leaf==='model-hub'||hubTarget.environmentId)&&state.error&&hubTarget.returnTo)host.querySelector('.comfy-live')?.insertAdjacentHTML('beforeend',`<a class="button" data-hub-return href="#${esc(hubTarget.returnTo)}">${esc(t('comfyModelHub.returnToWork'))}</a>`);
+    if((leaf==='model-hub'||hubTarget.environmentId)&&state.error&&hubTarget.returnTo&&!host.querySelector('[data-hub-return]'))host.querySelector('.comfy-live')?.insertAdjacentHTML('beforeend',`<a class="button" data-hub-return href="#${esc(hubTarget.returnTo)}">${esc(t('comfyModelHub.returnToWork'))}</a>`);
     if(!state.loaded||state.editing||!current())return;
     const slot=host.querySelector('[data-comfy-component]');if(!slot)return;
     active=leaf==='launcher'?launcher:leaf==='workspace'?workspace:leaf==='console'?terminal:leaf==='model-hub'?modelHub:manager;

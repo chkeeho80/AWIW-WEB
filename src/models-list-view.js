@@ -128,22 +128,26 @@ export function createModelsListView({
       </div>${listFacts}</article>`;
   }
 
+  const viewFiltered = () => Boolean(state.query || state.purpose !== 'all' || state.group !== 'all'
+    || state.sourceId !== 'all' || state.folder || state.status !== 'all' || state.metadata !== 'all' || state.base !== 'all');
+
   function cards() {
     if (state.listLoading && !state.items.length) {
       return `<div class="empty-state" role="status">${icon('rotate-ccw')}<h2>${text('loadingModels')}</h2></div>`;
     }
-    if (state.listError && !state.items.length) {
+    if ((state.listError || state.sourceError) && !state.items.length) {
       return `<div class="empty-state">${icon('box')}<h2>${text('failedModels')}</h2>
-        <p>${esc(state.listError)}</p>${button(tr('retry'), 'refresh')}</div>`;
+        <p>${esc(state.listError || state.sourceError)}</p>${button(tr('retry'), 'refresh')}</div>`;
     }
     if (!state.items.length) {
-      const filtered = state.query || state.group !== 'all' || state.sourceId !== 'all'
-        || state.status !== 'all' || state.metadata !== 'all' || state.base !== 'all';
+      const filtered = viewFiltered();
       const scanning = state.sources.some(isSourceRunning);
       return `<div class="empty-state">${icon(scanning ? 'rotate-ccw' : 'search')}
-        <h2>${text(scanning ? 'scanningTitle' : filtered ? 'noMatches' : 'emptyModels')}</h2>
-        <p>${text(scanning ? 'scanningHint' : filtered ? 'noMatchesHint' : 'emptyModelsHint')}</p>
-        ${button(tr(filtered ? 'resetFilters' : 'manageFolders'), filtered ? 'reset-filters' : 'manage')}</div>`;
+        <h2>${text(filtered ? 'noMatches' : scanning ? 'scanningTitle' : 'emptyModels')}</h2>
+        <p>${text(filtered ? 'noMatchesHint' : scanning ? 'scanningHint' : 'emptyModelsHint')}</p>
+        <div class="model-empty-actions">${button(tr(filtered ? 'resetFilters' : 'manageFolders'), filtered ? 'reset-filters' : 'manage')}
+        ${filtered ? '' : button(tr(scanning ? 'exploreComposer' : 'registerLater'), 'open-composer')}</div>
+        ${filtered || scanning ? '' : `<p class="small muted">${text('registerLaterHelp')}</p>`}</div>`;
     }
     return state.items.map(card).join('');
   }
@@ -180,7 +184,8 @@ export function createModelsListView({
       remoteDismissed: syncSummary.isDismissed(state.sources),
       dismissRemoteAction: button(tr('closeSyncSummary'), 'dismiss-civitai-summary', '', 'small-button subtle', false, tr('closeSyncSummaryLabel')),
     });
-    return `<div class="model-source-status">${alert(state.sourceError)}${stale}${progress}</div>`;
+    const backgroundHelp = state.sources.some(isSourceRunning) ? `<div class="model-registration-help"><p>${text('backgroundNavigationHelp')}</p>${button(tr('viewTasks'), 'open-tasks', '', 'small-button')}</div>` : '';
+    return `<div class="model-source-status">${alert(state.sourceError)}${stale}${progress}${backgroundHelp}</div>`;
   }
 
   function filters() {
@@ -225,11 +230,11 @@ export function createModelsListView({
     let contents;
     if (!state.sourcesLoaded && !state.items.length) {
       contents = `<div class="empty-state" role="status">${icon('rotate-ccw')}<h2>${text('checkingFolders')}</h2></div>`;
-    } else if (!state.sources.length && !state.items.length) {
+    } else if (!state.sourceError && !state.listError && !state.listLoading && !viewFiltered() && !state.sources.length && !state.items.length) {
       contents = `<section class="model-onboarding"><div class="model-onboarding-icon">${icon('folder')}</div>
           <span class="eyebrow">AWIW / MODELS</span><h2>${text('onboardingTitle')}</h2><p>${text('onboardingHint')}</p>
-          ${button(icon('plus') + text('registerFolder'), 'manage', '', 'primary')}
-          <p class="small muted">${text('originalsSafe')}</p></section>`;
+          <div class="model-empty-actions">${button(icon('plus') + text('registerFolder'), 'manage', '', 'primary')}${button(tr('registerLater'), 'open-composer')}</div>
+          <p class="small muted">${text('originalsSafe')}</p><p class="small muted">${text('registerLaterHelp')}</p></section>`;
     } else {
       contents = cards();
     }

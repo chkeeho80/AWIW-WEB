@@ -776,6 +776,8 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         case 'more-sync-failures': loadFailures({ append: true }); break;
         case 'review-sync-model': closeDialog('failures'); if(state.manageOpen)closeDialog('sources');selectModel(d.value);break;
         case 'failure-sync-controls': closeDialog('failures');openSyncStatus();break;
+        case 'open-composer': navigate('composer', 'image'); break;
+        case 'open-tasks': navigate('tasks', 'all'); break;
         case 'manage': state.manageOpen = true; state.sourceActionError = ''; refresh(); root.querySelector(state.sources.length ? '[data-m-registered-heading]' : '[data-m-field="folderPath"]')?.focus(); break;
         case 'toggle-source-details': state.expandedSources.has(d.value) ? state.expandedSources.delete(d.value) : state.expandedSources.add(d.value); refresh(); break;
         case 'manage-civitai': openSyncStatus(); break;
