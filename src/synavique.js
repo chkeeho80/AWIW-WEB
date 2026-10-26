@@ -4,7 +4,7 @@ import { iconPath } from './icons.js';
 import { resolveTaskPolicy } from './synavique-task-policy.js';
 import { inspectCommandRule } from './synavique-command-policy.js';
 import { renderSynaviqueMarkdown } from './synavique-markdown.js';
-import { attachmentLimits, attachmentAccept, inspectAttachmentFile, readAttachmentBytes, attachmentChunkBase64, executionContextSummary } from './synavique-materials-ui.js';
+import { attachmentLimits, attachmentAccept, inspectAttachmentFile, readAttachmentBytes, attachmentChunkBase64, executionContextSummary, isRoomHistoryContinuation } from './synavique-materials-ui.js';
 
 const API = '/api/synavique';
 const PROVIDERS = ['codex', 'claude'];
@@ -571,6 +571,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }
     return null;
   }
+  function codexHistoryDescription() {
+    return tr('Codex starts a temporary native context for each reply and continues from selected SYNAVIQUE room history. No new durable Codex desktop chat is saved. About 60,000 characters of room history, your current request and the room note are supplied; an available room transcript can be read within existing permissions. Earlier native hidden reasoning, tool/session state and compaction checkpoints are not restored. Delivery does not prove reading or understanding.',
+      'Codex는 답변마다 임시 네이티브 컨텍스트를 시작하고 선택된 시나비크 방 이력으로 이어갑니다. 새 Codex 데스크톱 대화는 영구 저장하지 않습니다. 방 이력 약 60,000자와 현재 요청·방 메모를 전달하며, 제공된 방 원문 경로가 있으면 기존 권한 안에서 읽을 수 있습니다. 이전 네이티브 세션의 숨은 추론·도구 상태·압축 체크포인트는 복원하지 않습니다. 전달이 실제 읽기나 이해를 증명하지는 않습니다.');
+  }
   function discussionDescription() {
     return tr('This is a maximum, not a number to fill. After the requested initial answers, the AIs can ask each other concrete questions with @mentions, check evidence, and return useful answers within the extra-reply limit. With nothing to add they return [pass]. Project file edits allowed applies to initial and automatic replies alike; an AI follows your request and its native tool policy. Both initial replies start together from the same history snapshot. Later automatic replies follow completed peer answers without a fixed AI priority. Read-only rooms stay read-only. One extra reply does not guarantee both sides a check. Every automatic start, including a pass or failed attempt, uses the allowance. Both CLI plan limits apply.',
       '횟수를 채우는 방식이 아니라 추가 답변의 상한입니다. 요청한 첫 답변 뒤 AI가 @멘션으로 구체적인 확인을 요청하고 근거·결과를 주고받습니다. 더할 내용이 없으면 [pass]로 끝냅니다. 프로젝트 파일 수정 허용은 최초·자동 후속 답변에 동일하게 적용하며, 실제 수정은 사용자 요청과 원본 CLI 도구 정책을 따릅니다. 두 AI의 최초 답변은 같은 시점의 이력으로 동시에 시작합니다. 이후에는 고정 AI 순서 없이 완료된 상대 답변을 따라 추가 논의를 이어가며, 읽기 전용 방은 계속 읽기 전용입니다. 추가 답변 1개로 양쪽 확인이 모두 보장되지는 않습니다. 패스·실패한 자동 실행도 한도를 사용하며 두 CLI 구독 한도가 적용됩니다.');
@@ -656,7 +660,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const turnInfo = messageTurn(item);
     if (turnInfo) facts.push([tr('Reply position', '답변 순서'), `${turnInfo.label}. ${turnInfo.description}`]);
     const contextInfo = execution?.context, historyInfo = contextInfo?.history;
+    const roomHistory = isRoomHistoryContinuation(execution);
     record.contextSummary.textContent = executionContextSummary(execution, { ko: getLocale() === 'ko' });
+    record.contextSummary.title = roomHistory ? codexHistoryDescription() : '';
+    if (roomHistory) facts.push([tr('Conversation continuation', '대화 이어가기'), codexHistoryDescription()]);
     record.contextSummary.hidden = !record.contextSummary.textContent;
     if (historyInfo && Number.isInteger(historyInfo.messageCount)) {
       facts.push([tr('Input handoff', '입력 전달 상태'), contextInfo.deliveryState === 'returned'
@@ -668,7 +675,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       if (Number.isInteger(historyInfo.nonCompleteExcludedCount) && historyInfo.nonCompleteExcludedCount > 0) facts.push([tr('Incomplete history', '미완료 이력'), tr(`${historyInfo.nonCompleteExcludedCount} failed or interrupted replies are not included in the compact history. Their saved records remain in the room transcript.`, `오류·중단 답변 ${historyInfo.nonCompleteExcludedCount}개는 발췌 이력에 포함하지 않습니다. 저장 원문 기록은 유지합니다.`)]);
       facts.push([tr('History selection limit', '방 이력 선택 범위'), tr(`About ${historyInfo.limit || 60000} characters are selected for additional room history per call. This is not the native CLI session's memory or file-reading limit. The current request and room note are passed separately.`, `매 호출에 추가하는 방 이력은 약 ${historyInfo.limit || 60000}자 범위로 선택합니다. CLI 세션의 기억이나 직접 읽는 파일 총량의 한도가 아닙니다. 현재 요청과 방 메모는 별도로 전달합니다.`)]);
       const sessionMode = contextInfo.sessionMode || execution.sessionMode;
-      facts.push([tr('Native CLI session', 'CLI 세션'), sessionMode === 'resume' ? tr('Resumes the saved native CLI session.', '저장된 CLI 세션을 재개합니다.') : sessionMode === 'fresh' ? tr('A separate new session for this execution; the main conversation session is preserved.', '이번 실행은 별도 새 세션이며 일반 대화 세션은 보존합니다.') : tr('Starts a new native CLI session.', '새 CLI 세션에서 시작합니다.')]);
+      if (!roomHistory) facts.push([tr('Native CLI session', 'CLI 세션'), sessionMode === 'resume' ? tr('Resumes the saved native CLI session.', '저장된 CLI 세션을 재개합니다.') : sessionMode === 'fresh' ? tr('A separate new session for this execution; the main conversation session is preserved.', '이번 실행은 별도 새 세션이며 일반 대화 세션은 보존합니다.') : tr('Starts a new native CLI session.', '새 CLI 세션에서 시작합니다.')]);
     }
     if (contextInfo?.delivered) {
       const delivered = contextInfo.delivered;
@@ -1157,7 +1164,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         currentDraft().trim() ? tr(`Next message: ${taskHelp}`, `다음 메시지: ${taskHelp}`) : '',
         tr('Stop this run before sending new instructions.', '새 지시를 보내려면 현재 작업을 중지하세요.')].filter(Boolean).join(' · ');
     } else refs.composerHelp.textContent = [taskHelp, help].filter(Boolean).join(' · ');
-    refs.composerHelp.title = review ? discussionDescription() : '';
+    refs.composerHelp.title = [review ? discussionDescription() : '', review || effectiveTarget() !== 'claude' ? codexHistoryDescription() : ''].filter(Boolean).join(' ');
     refs.send.title = !isReady() ? help : '';
     refs.settingsSave.disabled = saving || quickSaving || quickDirty || Boolean(roomMutation) || Boolean(running) || !selectedId || !formDraft()?.dirty || invalidSelection('room') || commandRuleIssues().invalid.length > 0;
     refs.settingsSave.textContent = saving ? tr('Saving…', '저장 중…') : tr('Save settings', '설정 저장');

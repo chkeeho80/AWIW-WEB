@@ -32,11 +32,17 @@ export function attachmentChunkBase64(bytes, index, encode = globalThis.btoa) {
   return encode(binary);
 }
 
+export function isRoomHistoryContinuation(execution) {
+  return execution?.continuation === 'room-history' || execution?.context?.continuation === 'room-history';
+}
+
 export function executionContextSummary(execution, { ko = false } = {}) {
   const context = execution?.context, history = context?.history;
-  if (!history || !Number.isInteger(history.messageCount)) return '';
+  const roomHistory = isRoomHistoryContinuation(execution);
+  const historyLabel = ko ? '웹앱 이력으로 이어가기' : 'Web-app history';
+  if (!history || !Number.isInteger(history.messageCount)) return roomHistory ? historyLabel : '';
   const mode = context.sessionMode || execution.sessionMode;
-  const session = mode === 'resume' ? ko ? '세션 재개' : 'Resumed session' : mode === 'fresh' ? ko ? '별도 새 세션' : 'Separate new session' : ko ? '새 세션' : 'New session';
+  const session = roomHistory ? historyLabel : mode === 'resume' ? ko ? '세션 재개' : 'Resumed session' : mode === 'fresh' ? ko ? '별도 새 세션' : 'Separate new session' : ko ? '새 세션' : 'New session';
   const omitted = Number.isInteger(history.omittedCount) && history.omittedCount > 0 ? ko ? ` · ${history.omittedCount}개 생략` : ` · ${history.omittedCount} omitted` : '';
   const submitted = ['submitted', 'returned'].includes(context.deliveryState);
   return ko ? `${session} · 방 이력 ${history.messageCount}개 ${submitted ? 'CLI 전달' : '준비'}${omitted}` : `${session} · ${history.messageCount} room messages ${submitted ? 'submitted to CLI' : 'prepared'}${omitted}`;

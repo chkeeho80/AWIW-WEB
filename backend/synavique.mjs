@@ -76,14 +76,16 @@ export function selectSynaviquePromptContext({ messages, provider, session }) {
   } };
 }
 
-export function buildSynaviquePrompt({ room, messages, provider, session, review = null, reviewRound = 0, reviewRounds = 0, mention = null, discussion = null, followupMode = 'mention', automaticEnabled = false, context = null, runId = null, task = null, canEdit = false, readOnly = null, transcript = null, automaticRemaining = null, trigger = null, executionDirectory = null }) {
+export function buildSynaviquePrompt({ room, messages, provider, session, review = null, reviewRound = 0, reviewRounds = 0, mention = null, discussion = null, followupMode = 'mention', automaticEnabled = false, context = null, runId = null, task = null, canEdit = false, readOnly = null, transcript = null, automaticRemaining = null, trigger = null, executionDirectory = null, continuation = null }) {
   const snapshot = context || selectSynaviquePromptContext({ messages, provider, session });
   const { selected, latestUser } = snapshot;
   const peerDiscussion = discussion || mention;
   const editing = canEdit && canEditTask(task, provider, Boolean(peerDiscussion || review));
   const isolatedReviewer = readOnly ?? (!editing && Boolean(review || peerDiscussion));
   const turns = selected.map(message => `<entry author="${message.provider || message.role}" kind="${message.kind}"${runId && message.execution?.runId === runId && message.role === 'assistant' && message.provider !== provider ? ' current_run_peer="true"' : ''}>\n${message.content}${message.attachments?.length ? '\n첨부 참조(실제 입력 제공 여부는 별도 첨부 전달 기록): ' + JSON.stringify(message.attachments.map(({ id, name, mime }) => ({ id, name, mime }))) : ''}\n</entry>`).join('\n\n');
-  const framing = session
+  const framing = continuation === 'room-history' && provider === 'codex'
+    ? '이번 Codex 실행은 저장되지 않는 임시 네이티브 실행입니다. 시나비크 웹앱의 아래 대화 이력·방 메모·현재 요청으로 대화를 이어갑니다. 이전 Codex 앱 실행 세션이나 그 내부 압축 맥락·캐시를 복원한 것이 아닙니다. 전달되지 않은 과거 내용을 기억한다고 주장하지 말고 필요하면 허용된 방 원문을 확인하세요.'
+    : session
     ? '기존 네이티브 세션을 이어갑니다. 아래는 추가된 대화와 놓치지 말아야 할 상대 AI의 발언입니다. 이미 처리한 요청에는 중복 답변하지 마세요.'
     : '새 네이티브 세션입니다. 아래 DB 기록을 바탕으로 같은 시나비크 대화를 이어가세요. 이미 합의한 결정을 사용자에게 다시 설명하도록 요구하지 마세요.';
   return [
@@ -120,6 +122,7 @@ export function prepareSynaviquePrompt(options) {
   const unique = [...new Map([...context.selected, ...(context.latestUser ? [context.latestUser] : []), ...(pinned ? [pinned] : [])].map(message => [message.id, message])).values()];
   return { prompt: buildSynaviquePrompt({ ...options, context }), receivedMessageIds, context: {
     sessionMode: options.freshSession ? 'fresh' : options.session ? 'resume' : 'new', deliveryState: 'prepared', history: context.history,
+    ...(options.continuation ? { continuation: options.continuation, nativePersistence: options.nativePersistence } : {}),
     delivered: { messageCount: unique.length, bodyChars: unique.reduce((sum, message) => sum + message.content.length, 0),
       historyBodyChars: context.history.bodyChars, currentRequestChars: context.latestUser?.content.length || 0,
       peerBodyChars: (options.discussion || options.review || '').length, noteChars: options.room.note?.length || 0 },
@@ -277,15 +280,18 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     room = inputSnapshot?.room || room;
     const canEdit = canEditTask(run.task, provider, automatic);
     const readOnly = automatic && !canEdit;
-    // Automatic turns use a separate session and never replace the ordinary
-    // conversation session. The room switch also governs their capability.
-    const freshSession = automatic;
+    // Codex continues from room history in temporary native contexts. Keep
+    // old native pointers untouched; Claude ordinary sessions still resume.
+    // This changes persistence, not whether the room permits file edits.
+    const roomHistoryContinuation = provider === 'codex';
+    const freshSession = automatic || roomHistoryContinuation;
     const settings = room.settings;
     const fingerprint = settingsFingerprint(settings, provider);
     let session = freshSession ? null : store.getSession(room.id, provider, fingerprint);
     const execution = { runId: run.id, origin: source ? 'discussion' : 'user', round: reviewRound,
       turn: { kind: automatic ? 'automatic' : 'initial', index: automatic ? reviewRound : 1, limit: run.automaticLimit, initialCount: run.requestedProviders.length },
       limit: run.automaticLimit, followupMode: run.automaticLimit > 0 ? run.followupMode : null, startedAt: new Date(started).toISOString(), receivedMessageIds: [],
+      ...(roomHistoryContinuation ? { continuation: 'room-history', nativePersistence: 'ephemeral' } : {}),
       freshSession, mainSession: !freshSession, sessionMode: freshSession ? 'fresh' : session ? 'resume' : 'new', sessionIdUsed: Boolean(session),
       editAgent: null, canEdit, taskScope: run.task.scope, taskIntent: run.task.intent, taskRequested: run.task.requested, taskAuthorized: run.task.authorized,
       authorizationSource: run.task.authorizationSource, editMode: run.task.editMode, requestedProviders: run.requestedProviders,
@@ -339,7 +345,8 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
             source, discussion: source?.content,
             followupMode: run.followupMode, automaticEnabled: run.automaticLimit > 0,
             automaticRemaining: Math.max(0, run.automaticLimit - run.automaticUsed), trigger,
-            task: run.task, canEdit, readOnly, freshSession, transcript, executionDirectory: settings.projectPath || appRoot });
+            task: run.task, canEdit, readOnly, freshSession, transcript, executionDirectory: settings.projectPath || appRoot,
+            ...(roomHistoryContinuation ? { continuation: 'room-history', nativePersistence: 'ephemeral' } : {}) });
           prepared.context.attachments = attachmentDelivery.receipt;
           if (inputSnapshot) prepared.context.snapshot = inputSnapshot.receipt;
           Object.assign(execution, { context: prepared.context });
@@ -392,8 +399,8 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       publishActivity({ id: 'cli-execution-failure', kind: 'status', label: cancelled ? '실행 중지' : '실행 실패', detail: `${failure.code} · ${failure.message}`, status: cancelled ? 'cancelled' : 'error' });
       const failed = store.updateMessage(message.id, { content: streamed || failure.message, status: cancelled ? 'cancelled' : 'error', execution: { ...finishExecution(), failure } });
       emit(room.id, 'delta', { messageId: message.id, provider, text: '', content: failed.content, status: failed.status, kind: message.kind, parentId: message.parentId, execution: failed.execution });
-      // Automatic turns use fresh isolated native sessions; failures must not
-      // invalidate the provider's separate main conversation.
+      // Temporary Codex and automatic turns never invalidate a preserved
+      // ordinary native pointer that this execution did not resume.
       if (usesMainSession(execution, message.kind)) store.clearSession(room.id, provider);
       return null;
     } finally {

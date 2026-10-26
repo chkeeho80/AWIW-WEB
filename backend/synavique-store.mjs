@@ -303,7 +303,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
         title || '새로운 대화', note, JSON.stringify(settings), new Date().toISOString(), id,
       );
       if (changed) for (const provider of ['codex', 'claude']) {
-        if (settingsFingerprint(settings, provider) !== settingsFingerprint(room.settings, provider)) {
+        if (provider !== 'codex' && settingsFingerprint(settings, provider) !== settingsFingerprint(room.settings, provider)) {
           sessionReset = true;
           db.prepare('DELETE FROM sessions WHERE room_id=? AND provider=?').run(id, provider);
         }
@@ -349,7 +349,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
         };
         const recovered = { ...execution, finishedAt: now, failure, ...(Number.isFinite(elapsed) && elapsed >= 0 ? { durationMs: elapsed } : {}) };
         db.prepare('UPDATE messages SET status=?,execution=?,updated_at=? WHERE id=?').run('cancelled', JSON.stringify(recovered), now, row.id);
-        if (row.role === 'assistant' && row.provider && usesMainSession(execution, row.kind)) {
+        if (row.role === 'assistant' && row.provider && row.provider !== 'codex' && usesMainSession(execution, row.kind)) {
           db.prepare('DELETE FROM sessions WHERE room_id=? AND provider=?').run(row.room_id, row.provider);
         }
       }

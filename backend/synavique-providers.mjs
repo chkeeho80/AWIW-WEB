@@ -418,7 +418,9 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
   const spec = resolveProviderCommand(provider, command);
   // Starting with saved conversation context must not silently reuse a native
   // session whose previous turn had a different editor/reviewer role.
-  const disposable = readOnly || freshSession;
+  // SYNAVIQUE Codex conversations use the web app's saved history. Never
+  // create or resume a durable Codex desktop thread, even for the first reply.
+  const disposable = provider === 'codex' || readOnly || freshSession;
   const sess = disposable ? null : safeSession(sessionId);
   const read = readOnly || settings.permissions?.mode !== 'work';
   const web = settings.permissions?.web !== false;
@@ -461,8 +463,8 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
       // grant write access, so omit them on read-only review invocations.
       if (!read) for (const dir of extraDirs) args.push('--add-dir', dir);
       args.push('exec');
-      // Automated fresh turns keep room history in SYNAVIQUE, not another
-      // durable Codex desktop thread. Ordinary new/resume sessions persist.
+      // Every Codex call is temporary; conversation history stays in SYNAVIQUE.
+      // The same native login, settings and permission policy remain in use.
       if (disposable) args.push('--ephemeral');
       if (sess) args.push('resume', sess); else args.push('--sandbox', read ? 'read-only' : 'workspace-write', '-C', cwd);
       args.push('--json', '--skip-git-repo-check', '--output-last-message', path.join(tempDir, 'last-message.txt'));
