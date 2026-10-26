@@ -8,6 +8,11 @@ const phases={
   downloading:['Downloading','다운로드 중'],scanning:['Scanning','스캔 중'],indexing:['Indexing','등록 중'],
   metadata:['Reading metadata','메타데이터 읽는 중'],thumbnails:['Preparing thumbnails','썸네일 준비 중'],
   syncing:['Syncing','동기화 중'],waiting:['Waiting','대기 중'],exporting:['Exporting','내보내는 중'],
+  preparation:['Checking installation prerequisites','설치 조건 확인 중'],tools:['Preparing installation tools','설치 도구 준비 중'],
+  source:['Preparing source files','소스 파일 준비 중'],python:['Preparing isolated Python','독립 Python 준비 중'],
+  dependencies:['Installing runtime packages','실행 패키지 설치 중'],nodes:['Installing AWIW nodes','AWIW 노드 설치 중'],
+  verify:['Checking installation','설치 확인 중'],register:['Registering the environment','실행 환경 등록 중'],
+  start:['Starting the environment','실행 환경 시작 중'],accelerators:['Preparing acceleration','가속 기능 준비 중'],
 };
 const finite=value=>value!==null&&value!==undefined&&Number.isFinite(Number(value));
 

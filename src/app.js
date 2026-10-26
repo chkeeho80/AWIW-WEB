@@ -104,7 +104,7 @@ const localModels = createModels({icon,escapeHtml,toast,navigate,openPrompt: dra
 const localComponents = createComponents({icon,escapeHtml,toast,navigate,openModel:showModel,onVisibilityChanged:settings=>componentPreferences.accept(settings)});
 const civitai = createCivitai({icon,escapeHtml,toast,navigate,openContentRatings:()=>contentRatings.open(),openPrompt:draft=>prompts.openFromAsset(draft),openModel:showModel,openGallery:()=>navigate('assets/images')});
 const studio = createCivitaiStudio({icon,escapeHtml,toast,navigate,openGallery:id=>id?showImage(id,{mediaType:'image'}):navigate('assets/images')});
-const comfy = createComfy({icon,escapeHtml,toast,navigate,openPrompt:draft=>prompts.openFromAsset(draft),openGallery:data=>{if(data?.id)showImage(data.id,{mediaType:data.mediaType});else navigate('assets/images');},onEnvironmentsChanged:()=>void componentPreferences.refresh({force:true}),onEnvironmentSelected:(id,name)=>comfyStatus.setEnvironment(id,name)});
+const comfy = createComfy({icon,escapeHtml,toast,navigate,openPrompt:draft=>prompts.openFromAsset(draft),openGallery:data=>{if(data?.id)showImage(data.id,{mediaType:data.mediaType});else navigate('assets/images');},onEnvironmentsChanged:()=>void componentPreferences.refresh({force:true}),onEnvironmentSelected:(id,name)=>comfyStatus.setEnvironment(id,name,{followDefault:!id})});
 const utilities = createUtilities({escapeHtml,toast,navigate,openModel:showModel,openMedia:showImage,componentPreferences});
 const updates = createCivitaiUpdates({icon,escapeHtml,toast});
 const curate = createCivitaiCurate({icon,escapeHtml,toast,navigate,openContentRatings:()=>contentRatings.open(),openPrompt:draft=>prompts.openFromAsset(draft),openSearch:q=>civitai.openSearch(q),openModel:showModel});

@@ -12,7 +12,7 @@ import { installAceEditNodes, ACE_EDIT_PROFILE } from '../tools/install-ace-edit
 
 const exec = promisify(execFile);
 const processGuardSource = fileURLToPath(new URL('../resources/comfy-managed-process.ps1', import.meta.url));
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 export const MANAGED_COMFY_PROFILE = Object.freeze({
   comfyVersion: '0.38.0', comfyTag: 'v0.38.0', comfyCommit: '6b747c0428c343e1417219641db93a4fb7cb69ae',
   repository: 'https://github.com/Comfy-Org/ComfyUI.git',
@@ -27,6 +27,56 @@ export const MANAGED_ACE_EDIT_NODES = ['AWIWACEStep15RepaintTextEncode', 'AWIWAC
 const flags = ['-c', 'core.autocrlf=false', '-c', 'protocol.file.allow=never'];
 const present = path => lstat(path).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
 const canceled = control => { if (control.signal.aborted) throw fail(409, 'Installation canceled.'); };
+
+export const managedInstallMinimumFreeBytes = profile => (profile === 'cpu' ? 8 : 20) * 1024 ** 3;
+
+// A storage reading is a dated observation, not a download-size estimate or a
+// promise that generation models will fit. Failure to read it is never hidden.
+export async function inspectManagedInstallStorage(target, profile, { statfsImpl = statfs, now = Date.now } = {}) {
+  const result = { target, profile, minimumFreeBytes: managedInstallMinimumFreeBytes(profile), freeBytes: null,
+    checkedPath: null, checkedAt: new Date(now()).toISOString(), status: 'unavailable',
+    scope: 'execution-environment-only', modelsIncluded: false };
+  try {
+    let parent = target;
+    while (!await present(parent)) { const next = dirname(parent); if (next === parent) return result; parent = next; }
+    const disk = await statfsImpl(parent, { bigint: true });
+    const freeBytes = Number(disk.bavail * disk.bsize);
+    if (!Number.isSafeInteger(freeBytes) || freeBytes < 0) return result;
+    return { ...result, checkedPath: parent, freeBytes, status: 'measured' };
+  } catch (error) { return { ...result, issue: ['EACCES', 'EPERM'].includes(error.code) ? 'permission-denied' : 'storage-unavailable' }; }
+}
+
+// Fixed categories describe known failure boundaries. In particular, a pip or
+// runtime-check failure does not establish a network, driver, or GPU cause.
+export function managedInstallFailure(error, stage) {
+  const known = {
+    'managed-install-disk-space': 'free-disk-space',
+    'managed-install-space-unavailable': 'check-installation-folder',
+    'managed-install-permission': 'check-folder-permission',
+    'managed-install-network': 'check-network-and-resume',
+    'managed-install-download-response': 'check-download-source',
+    'managed-install-integrity': 'resume-verified-download',
+    'managed-install-tool-missing': 'check-windows-tools',
+    'managed-install-port-in-use': 'check-local-port',
+    'managed-install-target-conflict': 'check-installation-folder',
+    'managed-install-ownership': 'check-installation-record',
+    'managed-install-timeout': 'check-log-and-resume',
+    'managed-install-runtime-check': 'check-runtime-log',
+    'managed-install-dependencies': 'check-dependency-log',
+    'managed-install-command': 'check-installation-log',
+    'managed-install-canceled': 'resume-installation',
+    'managed-install-interrupted': 'resume-installation',
+  };
+  let code = error?.code;
+  if (!Object.hasOwn(known, code) && ['ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT'].includes(error?.cause?.code)) code = 'managed-install-network';
+  if (['EACCES', 'EPERM'].includes(code)) code = 'managed-install-permission';
+  else if (code === 'ENOSPC') code = 'managed-install-disk-space';
+  else if (['ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT'].includes(code)) code = 'managed-install-network';
+  else if (code === 'ENOENT' && error?.spawnargs) code = 'managed-install-tool-missing';
+  if (code === 'managed-install-command' && stage === 'dependencies') code = 'managed-install-dependencies';
+  if (!Object.hasOwn(known, code)) code = 'managed-install-unknown';
+  return { code, nextAction: known[code] || 'check-installation-log', retryable: true };
+}
 
 async function plainTree(path) {
   const info = await present(path); if (!info) return;
@@ -55,7 +105,7 @@ function spawnManaged(job, file, args, cwd) {
   child.stdin?.on('error', () => {});
   return child;
 }
-function command(job, control, file, args, cwd, { timeout = 30 * 60_000, capture = false, logOutput = true } = {}) {
+function command(job, control, file, args, cwd, { timeout = 30 * 60_000, capture = false, logOutput = true, failureCode = 'managed-install-command' } = {}) {
   canceled(control);
   control.append(`$ ${[file, ...args].map(value => /\s/.test(value) ? JSON.stringify(value) : value).join(' ')}\n`);
   return new Promise((resolve, reject) => {
@@ -77,11 +127,11 @@ function command(job, control, file, args, cwd, { timeout = 30 * 60_000, capture
     child.on('error', error => { spawnError = error; });
     child.on('close', (code, signal) => {
       clearTimeout(timer); control.signal.removeEventListener('abort', abort); control.setPid(null);
-      if (control.signal.aborted) reject(fail(409, 'Installation canceled.'));
+      if (control.signal.aborted) reject(fail(409, 'Installation canceled.', 'managed-install-canceled'));
       else if (spawnError) reject(spawnError);
-      else if (timedOut) reject(fail(504, 'The installation command timed out. Resume to continue.'));
+      else if (timedOut) reject(fail(504, 'The installation command timed out. Resume to continue.', 'managed-install-timeout'));
       else if (overflow) reject(fail(413, 'The installation command produced too much validation output.'));
-      else if (code !== 0 || signal) reject(Object.assign(fail(409, 'Installation command failed. Check the recorded output.'), { diagnostic: capture ? output.slice(-12000) : '' }));
+      else if (code !== 0 || signal) reject(Object.assign(fail(409, 'Installation command failed. Check the recorded output.', failureCode), { diagnostic: capture ? output.slice(-12000) : '' }));
       else resolve(output.trim());
     });
   });
@@ -103,41 +153,50 @@ export async function downloadManagedArchive(asset, destination, control, fetchI
   if (info && (!asset.bytes || offset === asset.bytes) && await hashFile(partial) === asset.sha256) {
     await rename(partial, destination); return destination;
   }
-  const response = await fetchImpl(asset.url, { signal: AbortSignal.any([control.signal, AbortSignal.timeout(30 * 60_000)]), headers: offset ? { Range: `bytes=${offset}-` } : {}, redirect: 'follow' });
-  if (!response.ok || !response.body) throw fail(502, `Runtime download failed (${response.status}).`);
+  let response;
+  try { response = await fetchImpl(asset.url, { signal: AbortSignal.any([control.signal, AbortSignal.timeout(30 * 60_000)]), headers: offset ? { Range: `bytes=${offset}-` } : {}, redirect: 'follow' }); }
+  catch (error) {
+    if (control.signal.aborted) throw error;
+    const cause = error.cause?.code || error.code;
+    if (['ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT'].includes(cause) || error.name === 'TimeoutError')
+      throw fail(502, 'The runtime download could not reach its source. Check the connection and resume.', 'managed-install-network');
+    throw error;
+  }
+  if (!response.ok || !response.body) throw fail(502, `Runtime download failed (${response.status}).`, 'managed-install-download-response');
   const range = response.headers.get('content-range');
   const append = response.status === 206 && range?.startsWith(`bytes ${offset}-`);
-  if (response.status === 206 && !append) throw fail(502, 'The download server returned an unexpected range.');
+  if (response.status === 206 && !append) throw fail(502, 'The download server returned an unexpected range.', 'managed-install-integrity');
   const file = await open(partial, append ? 'a' : 'w');
   let bytes = append ? offset : 0, last = 0;
   try {
     for await (const chunk of response.body) {
       canceled(control); bytes += chunk.length;
-      if (bytes > (asset.bytes || 512 * 1024 ** 2)) throw fail(413, 'The runtime download exceeds its expected size.');
+      if (bytes > (asset.bytes || 512 * 1024 ** 2)) throw fail(413, 'The runtime download exceeds its expected size.', 'managed-install-integrity');
       await file.writeFile(chunk);
       if (Date.now() - last > 2000) { last = Date.now(); control.append(`Downloading ${destination.split(/[\\/]/).at(-1)} · ${(bytes / 1024 ** 2).toFixed(1)} MiB\n`); }
     }
   } finally { await file.close(); }
   await control.guard();
   if (asset.bytes && bytes !== asset.bytes || await hashFile(partial) !== asset.sha256) {
-    await rename(partial, partial + '.invalid-' + randomUUID()); throw fail(502, 'Runtime archive checksum verification failed.');
+    await rename(partial, partial + '.invalid-' + randomUUID()); throw fail(502, 'Runtime archive checksum verification failed.', 'managed-install-integrity');
   }
   await rename(partial, destination); return destination;
 }
 
-export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = command, readinessTimeout = 180000, installAceEdit = installAceEditNodes } = {}) {
+export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = command, readinessTimeout = 180000, installAceEdit = installAceEditNodes, inspectStorage = inspectManagedInstallStorage } = {}) {
   const sage = createManagedSageProvision({ run, downloadArchive: downloadManagedArchive, fetchImpl });
   const software = job => validateManagedSoftware(job.software || MANAGED_COMFY_PROFILE, MANAGED_COMFY_PROFILE);
   const checkPort = port => new Promise((resolve, reject) => {
     const server = createServer(); server.unref();
-    server.once('error', () => reject(fail(409, 'This local port is already in use. Choose another port.')));
+    server.once('error', error => reject(error.code === 'EADDRINUSE'
+      ? fail(409, 'This local port is already in use. Choose another port.', 'managed-install-port-in-use') : error));
     server.listen({ host: '127.0.0.1', port, exclusive: true }, () => server.close(error => error ? reject(error) : resolve()));
   });
   async function extract(job, control, archive, destination) {
     await control.guard(); await plainTree(destination); await mkdir(destination, { recursive: true });
     const listing = await run(job, control, 'tar.exe', ['-tf', archive], job.target, { capture: true, logOutput: false });
     for (const name of listing.split(/\r?\n/).filter(Boolean)) {
-      if (/^[\\/]|^[a-z]:|(^|[\\/])\.\.([\\/]|$)/i.test(name)) throw fail(502, 'Runtime archive contains an unsafe path.');
+      if (/^[\\/]|^[a-z]:|(^|[\\/])\.\.([\\/]|$)/i.test(name)) throw fail(502, 'Runtime archive contains an unsafe path.', 'managed-install-integrity');
     }
     await run(job, control, 'tar.exe', ['-xf', archive, '-C', destination], job.target);
     await plainTree(destination);
@@ -176,7 +235,7 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
     throw fail(504, 'ComfyUI did not become ready. Check the startup log and resume.');
   }
   return {
-    checkPort, ready,
+    checkPort, ready, requirements: job => inspectStorage(job.target, job.profile),
     accelerators: (job, control) => sage.ensure(job, control),
     async prepareFallback(job, control) {
       await control.guard();
@@ -196,9 +255,10 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
       const guardFile = await present(job.processGuard);
       if (guardFile && (!guardFile.isFile() || guardFile.isSymbolicLink())) throw fail(409, 'The process supervisor was redirected.');
       await writeFile(job.processGuard, await readFile(processGuardSource));
-      let parent = dirname(job.target); while (!await present(parent)) parent = dirname(parent);
-      const disk = await statfs(parent, { bigint: true });
-      if (disk.bavail * disk.bsize < BigInt(job.profile === 'cpu' ? 8 : 20) * 1024n ** 3n) throw fail(409, 'There is not enough free disk space for this execution environment.');
+      job.requirements = await inspectStorage(job.target, job.profile);
+      if (job.requirements.status !== 'measured') throw fail(409, 'Available disk space could not be checked for this installation folder.',
+        job.requirements.issue === 'permission-denied' ? 'managed-install-permission' : 'managed-install-space-unavailable');
+      if (job.requirements.freeBytes < job.requirements.minimumFreeBytes) throw fail(409, 'There is not enough free disk space for this execution environment.', 'managed-install-disk-space');
       const archive = await downloadManagedArchive(MANAGED_COMFY_PROFILE.git, join(job.target, 'downloads', 'mingit.zip'), control, fetchImpl);
       await extract(job, control, archive, join(job.target, 'tools', 'git'));
       job.git = join(job.target, 'tools', 'git', 'cmd', 'git.exe');
@@ -219,7 +279,7 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
       const head = await run(job, control, job.git, [...gitArgs, 'rev-parse', 'HEAD'], job.root, { capture: true });
       const tag = await run(job, control, job.git, [...gitArgs, 'rev-parse', selected.comfyTag + '^{commit}'], job.root, { capture: true });
       const remote = await run(job, control, job.git, [...gitArgs, 'remote', 'get-url', 'origin'], job.root, { capture: true });
-      if (head !== tag || head !== selected.comfyCommit || remote !== selected.repository) throw fail(409, 'The managed ComfyUI source revision changed.');
+      if (head !== tag || head !== selected.comfyCommit || remote !== selected.repository) throw fail(409, 'The managed ComfyUI source revision changed.', 'managed-install-ownership');
       await run(job, control, job.git, [...gitArgs, 'diff', '--quiet', 'HEAD'], job.root);
       job.comfyCommit = head;
     },
@@ -259,7 +319,7 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
       await run(job, control, job.python, ['-I', '-m', 'pip', '--isolated', 'check'], job.root);
       const test = job.profile === 'cpu' ? 'import torch; print(torch.__version__); assert torch.version.cuda is None' :
         'import torch; print(torch.__version__,torch.version.cuda); assert torch.cuda.is_available(), "NVIDIA runtime or driver unavailable"; print((torch.ones(1,device="cuda")+1).item())';
-      await run(job, control, job.python, ['-I', '-c', test], job.root);
+      await run(job, control, job.python, ['-I', '-c', test], job.root, { failureCode: 'managed-install-runtime-check' });
     },
     async nodes(job, control) {
       await control.guard();

@@ -4,6 +4,7 @@ import { createSingleVideoControls } from './composer-video-single.js';
 import { isReadOnlyVideoProject, videoArchiveItems, renderVideoArchive } from './composer-video-archive.js';
 import { renderVideoComposerShell } from './composer-video-shell.js';
 export { restoreVideoDraft, videoFrameCount } from './composer-video-settings.js';
+import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
 import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest } from './composer-execution-environment.js';
 import { t, getLocale } from './i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
@@ -128,7 +129,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function emptyWorkspaceView(){
     const recipes=videoComposerModelRecipes(state.catalog),disabled=state.loading||state.projectTransition||noticeTransition;
     const configurations=videoStartConfigurations(state.catalog,{existingWork:Boolean(state.project)});
-    const statusHtml=!recipes.length?esc(tr(state.loading?'checking':state.environments.length?'offlineHelp':'registerHelp')):configurations.length?`<p class="cv-muted cv-small">${tr('installedConfigurations')}</p><div class="cv-actions">${configurations.map(item=>button('start-video-configuration',tr('startWithConfiguration',{name:item.name}),{value:item.id,disabled})).join('')}</div>`:'';
+    const preparation=preparationHint();
+    const statusHtml=!recipes.length?esc(!state.loading&&preparation?preparation.title+' · '+preparation.detail:tr(state.loading?'checking':state.environments.length?'offlineHelp':'registerHelp')):configurations.length?`<p class="cv-muted cv-small">${tr('installedConfigurations')}</p><div class="cv-actions">${configurations.map(item=>button('start-video-configuration',tr('startWithConfiguration',{name:item.name}),{value:item.id,disabled})).join('')}</div>`:'';
     return renderComposerStart({kind:'video',title:tr('chooseVideoModel'),description:tr('chooseVideoModelHelp'),choices:recipes.map(item=>({label:item.name,description:(item.modes||[]).map(mode=>tr(mode==='image'?'i2v':'t2v')).join(' · '),status:tr(item.available?'available':'setup'),attributes:`data-cv-action="choose-video-model" data-value="${esc(item.id)}"`,disabled})),openAttributes:'data-cv-action="open-projects"',toolsHtml:`${!state.catalog?button('launcher',tr('launcher')):''}${button('refresh',tr('refresh'),{disabled:state.loading||state.projectTransition})}`,statusHtml});
   }
   const cancelingExports=new Set();
@@ -639,9 +641,12 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(selected.limits?.maxPixels&&settings.width*settings.height>selected.limits.maxPixels)return tr('resolutionLimit',{grid:selected.limits.width.step,pixels:selected.limits.maxPixels.toLocaleString(),edge:selected.limits.width.max});
     return '';
   }
+  let builtinPreparation = null;
+  function preparationHint(){ return !state.environments.length && !state.catalog && !state.error ? builtinPreparationHint(builtinPreparation) : null; }
   function generationReason(){
     if(readOnlyProject())return tr('legacyReadOnlyHelp');
     if(noticeBlocked())return noticeText('blocked');
+    const preparation=preparationHint();if(preparation&&!state.loading)return preparation.title+' · '+preparation.detail;
     if(!state.project)return tr('noProjectGeneration');
     if(state.loading)return tr('checking');
     if(!state.catalog)return state.error||tr(state.environments.length?'offlineHelp':'registerHelp');
@@ -1020,7 +1025,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   }
   async function checkLiveEnvironment(){
     if(!host||checking||liveChecking)return;liveChecking=true;const own=epoch;
-    try{const data=await api('/environments'),rows=data.items||[],target={environments:rows,environmentId:state.generationEnvironmentId||state.environmentId,executionBinding:state.executionBinding};retainComposerEnvironment(target,{busy:executionBusy()});if(own===epoch&&(target.environmentId!==state.generationEnvironmentId||environmentFingerprint(rows)!==environmentStamp||!state.catalog))await refresh({silent:true,environments:rows});}
+    try{const data=await api('/environments');if(own!==epoch)return;builtinPreparation=readBuiltinPreparation(data.builtin);const rows=data.items||[],target={environments:rows,environmentId:state.generationEnvironmentId||state.environmentId,executionBinding:state.executionBinding};retainComposerEnvironment(target,{busy:executionBusy()});if(own===epoch&&(target.environmentId!==state.generationEnvironmentId||environmentFingerprint(rows)!==environmentStamp||!state.catalog))await refresh({silent:true,environments:rows});}
     catch(error){if(own===epoch&&error.name!=='AbortError')state.error=error.message;}
     finally{if(own===epoch)liveChecking=false;}
   }
@@ -1028,7 +1033,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if (checking || !host) return; checking = true; const own = epoch;
     if(!silent)state.loading = true; state.error = ''; if(!silent)paintToolbar();
     try {
-      const data = environments?{items:environments}:await api('/environments'); state.environments = data.items || [];environmentStamp=environmentFingerprint(state.environments);
+      const data = environments?{items:environments}:await api('/environments'); if(own!==epoch)return;state.environments = data.items || [];if(!environments)builtinPreparation=readBuiltinPreparation(data.builtin);environmentStamp=environmentFingerprint(state.environments);
       selectCurrentExecution();
       if (!state.generationEnvironmentId) { state.catalog = null; return; }
       persist();
@@ -1046,7 +1051,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       if(pendingVideo){const asset=pendingVideo;pendingVideo=null;await importVideo(asset);}
       if (pendingImage) await openPendingImage();
     } catch (error) {
-      if (error.name !== 'AbortError') { state.catalog = null; state.error = error.message; if (state.environmentId){try{await ensureProject();await poll();if(pendingVideo){const asset=pendingVideo;pendingVideo=null;await importVideo(asset);}if(pendingImage)await openPendingImage();}catch(projectError){state.saveError=projectError.message;}} }
+      if (own===epoch && error.name !== 'AbortError') { builtinPreparation=null;state.catalog = null; state.error = error.message; if (state.environmentId){try{await ensureProject();await poll();if(pendingVideo){const asset=pendingVideo;pendingVideo=null;await importVideo(asset);}if(pendingImage)await openPendingImage();}catch(projectError){state.saveError=projectError.message;}} }
     } finally { if (own === epoch) { checking = false; state.loading = false; paintToolbar(); paintForm(); paintResults();paintClipTools();paintProjectHeader(); if(pendingSettings)void openPendingSettings(); } }
   }
   async function loadJob(id) {

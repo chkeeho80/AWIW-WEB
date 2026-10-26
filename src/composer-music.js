@@ -1,3 +1,4 @@
+import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
 import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest } from './composer-execution-environment.js';
 import { restoreComposerJobEnvironments, rememberComposerJobEnvironment, composerJobEnvironment, composerJobEnvironmentGroups } from './composer-job-environments.js';
 import { t, getLocale } from './i18n.js';
@@ -315,6 +316,8 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
       control.scrollIntoView?.({block:'nearest'}); control.focus({preventScroll:true});
     }
   }
+  let builtinPreparation = null;
+  function preparationHint(){ return !state.environments.length && !state.catalog && !state.error && !state.uncertain ? builtinPreparationHint(builtinPreparation) : null; }
   function paintToolbar() {
     if (!host) return;
     paintRepaint();
@@ -380,9 +383,10 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     const stage = running?.stage?.id || (typeof progress?.stage === 'string' ? progress.stage : progress?.stage?.kind || progress?.stage?.id || '');
     const knownStages = ['queued','loading','planning','music-tokens','encoding','preparing-sampling','sampling','decoding','saving','preparing','running'];
     const requirement = firstRequirement(), blocked = !ready(), offline = !state.loading && !state.catalog, disconnected = offline || state.uncertain;
-    const title = disconnected ? tr(state.uncertain ? 'connectionError' : state.environmentId ? 'offline' : 'noEnvironment') : running ? tr(knownStages.includes(stage) ? `stage_${stage}` : running.status === 'queued' ? 'stage_queued' : 'stage_running') : state.loading ? tr('checking') : state.submitting ? tr('submitting') : !recipe()?.ready ? tr('engineSetup', {engine: musicRecipeName(state.draft.recipeId)}) : requirement?.label || tr('ready');
+    const preparation=preparationHint();
+    const title = disconnected ? preparation?.title || tr(state.uncertain ? 'connectionError' : state.environmentId ? 'offline' : 'noEnvironment') : running ? tr(knownStages.includes(stage) ? `stage_${stage}` : running.status === 'queued' ? 'stage_queued' : 'stage_running') : state.loading ? tr('checking') : state.submitting ? tr('submitting') : !recipe()?.ready ? tr('engineSetup', {engine: musicRecipeName(state.draft.recipeId)}) : requirement?.label || tr('ready');
     const nodeName = progress?.node?.label || progress?.currentNode?.title || progress?.nodeTitle || progress?.nodeName;
-    const detail = state.uncertain ? tr('networkHelp') : state.error || (running ? nodeName ? tr('runningNode', {node: nodeName}) : tr('background') : offline ? tr(state.environmentId ? 'offlineHelp' : 'registerHelp') : !recipe()?.ready ? composerHint(recipe()) || tr('engineSetupHelp') : '');
+    const detail = state.uncertain ? tr('networkHelp') : state.error || preparation?.detail || (running ? nodeName ? tr('runningNode', {node: nodeName}) : tr('background') : offline ? tr(state.environmentId ? 'offlineHelp' : 'registerHelp') : !recipe()?.ready ? composerHint(recipe()) || tr('engineSetupHelp') : '');
     const started = Date.parse(running?.startedAt || '');
     const elapsedMs = Number.isFinite(started) ? Math.max(0, Date.now() - started) : null;
     paintComposerExecution(host, {state: disconnected ? 'disconnected' : running ? running.status : state.loading ? 'blocked' : state.submitting ? 'running' : state.error ? 'failed' : blocked ? 'blocked' : 'ready', active: !disconnected && (!!running || state.submitting), title, detail, value: step?.value, max: step?.max, elapsedMs: disconnected ? null : elapsedMs, progressLabel: tr('progress'), elapsedLabel: tr('elapsed', {time: ''}).trim()});
@@ -500,7 +504,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   async function checkLiveEnvironment() {
     if(!host||!hasWork()||checking||liveChecking)return;
     liveChecking=true;const own=epoch;
-    try{const value=await api('/environments'),rows=value.items||[],target={...state,environments:rows};retainComposerEnvironment(target,{busy:state.submitting||state.uncertain||state.jobs.some(active)});if(own===epoch&&(target.environmentId!==state.environmentId||environmentFingerprint(rows)!==environmentStamp||!state.catalog))await refresh({silent:true,environments:rows});}
+    try{const value=await api('/environments');if(own!==epoch)return;builtinPreparation=readBuiltinPreparation(value.builtin);const rows=value.items||[],target={...state,environments:rows};retainComposerEnvironment(target,{busy:state.submitting||state.uncertain||state.jobs.some(active)});if(own===epoch&&(target.environmentId!==state.environmentId||environmentFingerprint(rows)!==environmentStamp||!state.catalog))await refresh({silent:true,environments:rows});}
     catch(error){if(own===epoch&&error.name!=='AbortError')state.error=error.message;}
     finally{if(own===epoch)liveChecking=false;}
   }
@@ -508,7 +512,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     if (checking || !host || !hasWork()) return;
     checking = true; const own = epoch; if(!silent)state.loading = true; state.error = ''; if(!silent)paintToolbar();
     try {
-      const value = environments?{items:environments}:await api('/environments'); state.environments = value.items || [];environmentStamp=environmentFingerprint(state.environments);
+      const value = environments?{items:environments}:await api('/environments'); if(own!==epoch)return;state.environments = value.items || [];if(!environments)builtinPreparation=readBuiltinPreparation(value.builtin);environmentStamp=environmentFingerprint(state.environments);
       retainComposerEnvironment(state,{busy:state.submitting||state.uncertain||state.jobs.some(active)});persist();
       if (!state.environmentId) {state.catalog=null;return;}
       state.catalog = await api(route('/music/catalog')); state.starting = false;
@@ -517,7 +521,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
       if(repaint()&&state.draft.sourceAssetId&&!state.sourceLoading)await resolveSource(state.draft.sourceAssetId);
       await poll();
     } catch (error) {
-      if (own === epoch && error.name !== 'AbortError') { state.catalog = null; state.error = error.message; if (state.environmentId) await poll(); }
+      if (own === epoch && error.name !== 'AbortError') { builtinPreparation=null;state.catalog = null; state.error = error.message; if (state.environmentId) await poll(); }
     } finally { if (own === epoch) { checking = false; state.loading = false; paintChoices(); paintToolbar(); paintResults(); } }
   }
   function setField(field) {

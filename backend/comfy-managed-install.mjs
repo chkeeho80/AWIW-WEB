@@ -2,12 +2,12 @@ import { mkdir, readFile, writeFile, rename, lstat, realpath } from 'node:fs/pro
 import { resolve, join, dirname, parse, relative, isAbsolute, sep } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
-import { createComfyManagedProvision, MANAGED_COMFY_PROFILE } from './comfy-managed-provision.mjs';
+import { createComfyManagedProvision, MANAGED_COMFY_PROFILE, managedInstallFailure, managedInstallMinimumFreeBytes } from './comfy-managed-provision.mjs';
 import { resolveManagedComfyRelease, managedFallbackSelection, validateManagedSoftware } from './comfy-managed-release.mjs';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
 import { MANAGED_SAGE_REVISION } from './comfy-managed-sage.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const active = job => ['queued', 'running'].includes(job.status);
 const retryable = job => ['failed', 'canceled', 'interrupted'].includes(job.status);
 const acceleratorActive = job => job.status === 'complete' && ['queued', 'running'].includes(job.accelerators?.status);
@@ -29,7 +29,7 @@ export async function managedInstallPath(value) {
     const info = await lstat(current).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
     if (!info) break;
     if (!info.isDirectory() || info.isSymbolicLink() || key(await realpath(current)) !== key(current))
-      throw fail(409, 'Installation folders cannot contain links or redirected directories.');
+      throw fail(409, 'Installation folders cannot contain links or redirected directories.', 'managed-install-target-conflict');
   }
   return target;
 }
@@ -57,6 +57,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
   const persist = () => store.save({ jobs: snapshot(jobs) });
   for (const job of jobs) if (active(job)) {
     job.status = 'interrupted'; job.error = 'Installation was interrupted. Resume it to check the saved files and continue.';
+    job.failure = managedInstallFailure({ code: 'managed-install-interrupted' }, job.stage);
     delete job.pid;
   }
   for (const job of jobs) if (acceleratorActive(job)) {
@@ -70,13 +71,35 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
   const find = id => { const job = jobs.find(item => item.id === id); if (!job) throw fail(404, 'Installation record not found.'); return job; };
   const publicJob = job => { const { ownerToken, ...value } = job; return snapshot({ ...value, outputDirectory: managedComfyPaths(appRoot).outputDirectory }); };
   const checkCanceled = job => { if (controllers.get(job.id)?.signal.aborted) throw fail(409, 'Installation canceled.'); };
-  const profiles = [{ id: 'nvidia-cu130', label: 'NVIDIA · CUDA 13.0' }, { id: 'nvidia-cu128', label: 'NVIDIA · CUDA 12.8' }, { id: 'cpu', label: 'CPU' }];
+  const profiles = [{ id: 'nvidia-cu130', label: 'NVIDIA · CUDA 13.0' }, { id: 'nvidia-cu128', label: 'NVIDIA · CUDA 12.8' }, { id: 'cpu', label: 'CPU' }]
+    .map(profile => ({ ...profile, minimumFreeBytes: managedInstallMinimumFreeBytes(profile.id) }));
+  const canonicalJob = () => jobs.filter(job => typeof job.target === 'string' && key(job.target) === key(managedComfyPaths(appRoot).target)
+    && !(job.preparationOnly && job.supersededBy)).at(-1);
+  function preparationStatus() {
+    available();
+    const job = canonicalJob();
+    const environment = job?.environmentId && getEnvironments().find(item => item.id === job.environmentId
+      && typeof item.root === 'string' && typeof item.python === 'string'
+      && key(resolve(item.root)) === key(job.root) && key(resolve(item.python)) === key(job.python));
+    const status = !supported ? 'unsupported' : !job ? 'not-prepared' : job.status === 'complete' && !environment ? 'registration-missing' : job.status;
+    const recovery = { action: status === 'complete' ? 'open-environment' : status === 'unsupported' ? 'open-manual-guide'
+      : !job || status === 'registration-missing' || active(job) ? 'refresh-status'
+        : job.preparationOnly ? 'retry-preparation' : retryable(job) ? 'resume-installation' : 'refresh-status', ...(job ? { jobId: job.id } : {}) };
+    return snapshot({ required: true, status, jobId: job?.id || null, environmentId: environment?.id || null,
+      stage: job?.stage || null, error: job?.error ? managedInstallFailure(job.failure || {}, job.stage) : null,
+      recovery, modelsIncluded: false });
+  }
+  async function requirementsFor(target, profile) {
+    try { if (provision.requirements) return await provision.requirements({ target, profile }); } catch {}
+    return { target, profile, minimumFreeBytes: managedInstallMinimumFreeBytes(profile), freeBytes: null, checkedPath: null,
+      checkedAt: new Date(now()).toISOString(), status: 'unavailable', scope: 'execution-environment-only', modelsIncluded: false };
+  }
   const owned = async job => {
     await managedInstallPath(job.target);
     const record = JSON.parse(await readFile(join(job.target, ownershipFile), 'utf8'));
     if (record.id !== job.id || record.ownerToken !== job.ownerToken || key(record.target) !== key(job.target)
       || record.root !== job.root || record.profile !== job.profile)
-      throw fail(409, 'The installation ownership record changed. Choose another new folder.');
+      throw fail(409, 'The installation ownership record changed. Choose another new folder.', 'managed-install-ownership');
     if (record.software && JSON.stringify(record.software) !== JSON.stringify(job.software || MANAGED_COMFY_PROFILE))
       throw fail(409, 'The owned installation release selection changed.');
     for (const child of ['tools', 'ComfyUI', 'downloads', 'source-stage']) await managedInstallPath(join(job.target, child));
@@ -126,9 +149,11 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     const file = join(job.target, ownershipFile);
     await writeFile(file + '.tmp', JSON.stringify(record, null, 2)); await rename(file + '.tmp', file);
   };
-  async function info() {
+  async function info({ strictSystem = false } = {}) {
     available();
-    const system = supported ? await systemInspector({ path: appRoot }) : null;
+    let system = null;
+    if (supported) try { system = await systemInspector({ path: appRoot }); }
+    catch (error) { if (strictSystem) throw error; }
     const nvidia = system?.gpus?.find(item => item.vendor === 'nvidia');
     const driverMajor = Number(String(nvidia?.driverVersion || '').split('.')[0]);
     const modernGpu = /RTX\s*(?:[2-5]\d{3}|[A-Z]?\d+)|GTX\s*16\d{2}|\b(?:[AHL]\d{2,3}|L4|T4)\b/i.test(nvidia?.name || '');
@@ -136,17 +161,12 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     const taken = new Set(getEnvironments().map(item => { try { return Number(new URL(item.url).port || 80); } catch { return 0; } }));
     while (taken.has(port)) port++;
     const paths = managedComfyPaths(appRoot);
-    const builtinJob = jobs.filter(job => typeof job.target === 'string' && key(job.target) === key(paths.target)).at(-1);
-    const builtinEnvironment = builtinJob?.environmentId && getEnvironments().find(item => item.id === builtinJob.environmentId
-      && typeof item.root === 'string' && typeof item.python === 'string'
-      && key(resolve(item.root)) === key(builtinJob.root) && key(resolve(item.python)) === key(builtinJob.python));
+    const profile = nvidia ? driverMajor >= 580 && modernGpu ? 'nvidia-cu130' : 'nvidia-cu128' : 'cpu';
     return { supported, ...(supported ? {} : { reason: 'Automatic installation currently supports Windows x64. Existing installations can still be connected.' }),
       defaults: { target: paths.target, name: 'AWIW built-in ComfyUI', port, outputDirectory: paths.outputDirectory,
-        profile: nvidia ? driverMajor >= 580 && modernGpu ? 'nvidia-cu130' : 'nvidia-cu128' : 'cpu' }, profiles,
+        profile }, profiles, requirements: await requirementsFor(paths.target, profile),
       policy: { builtinRequired: true, externalOptional: true, release: 'latest-official-stable-with-verified-fallback', modelsIncluded: false },
-      builtin: { status: !supported ? 'unsupported' : !builtinJob ? 'not-prepared' : builtinJob.status === 'complete' && !builtinEnvironment ? 'registration-missing' : builtinJob.status,
-        environmentId: builtinEnvironment?.id || null, jobId: builtinJob?.id || null, required: true,
-        compatibility: builtinJob?.compatibility || null, accelerators: builtinJob?.accelerators || null },
+      builtin: { ...preparationStatus(), compatibility: canonicalJob()?.compatibility || null, accelerators: canonicalJob()?.accelerators || null },
       comfyVersion: MANAGED_COMFY_PROFILE.comfyVersion, pythonVersion: MANAGED_COMFY_PROFILE.pythonVersion,
       system, jobs: jobs.slice(-20).reverse().map(publicJob) };
   }
@@ -156,11 +176,12 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail(400, 'Provide installation settings.');
     if (admitting || jobs.some(job => active(job) || acceleratorActive(job))) throw fail(409, 'An installation is already running.');
     const prior = body.resumeJobId ? find(body.resumeJobId) : null;
+    if (prior?.preparationOnly) throw fail(409, 'Refresh the built-in preparation and retry it. This record does not own an installation folder.', 'managed-install-ownership');
     if (prior && !retryable(prior)) throw fail(409, 'Only an interrupted or failed installation can be resumed.');
     const target = await managedInstallPath(prior?.target || body.target);
     if (prior) registeredEnvironment(prior, await owned(prior), true);
     else if (await lstat(target).catch(error => { if (error.code === 'ENOENT') return null; throw error; }))
-      throw fail(409, 'Choose a new installation folder. Existing folders are preserved.');
+      throw fail(409, 'Choose a new installation folder. Existing folders are preserved.', 'managed-install-target-conflict');
     const root = join(target, 'ComfyUI');
     for (const env of prior ? [] : getEnvironments()) if (env.root && key(resolve(env.root)) === key(root))
       throw fail(409, 'This ComfyUI folder is already registered.');
@@ -181,7 +202,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     available(); signal?.throwIfAborted();
     validateManagedSoftware(selection.software, MANAGED_COMFY_PROFILE);
     const result = { reviewId: randomUUID(), target, root, python: join(root, 'venv', 'Scripts', 'python.exe'), name, port, profile,
-      outputDirectory: managedComfyPaths(appRoot).outputDirectory,
+      outputDirectory: managedComfyPaths(appRoot).outputDirectory, requirements: await requirementsFor(target, profile),
       comfyVersion: selection.software.comfyVersion, software: selection.software, release: selection.release, steps: stages.map(id => ({ id, label: id })),
       expiresAt: now() + 10 * 60_000, ...(prior ? { resumeJobId: prior.id } : {}) };
     reviews.set(result.reviewId, result);
@@ -266,6 +287,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
         await writeReceipt(job); await persist();
       }
       job.status = 'complete'; job.finishedAt = new Date(now()).toISOString(); job.error = '';
+      job.failure = null;
       if (job.release) job.release.compatibility = job.compatibility?.status === 'ready' ? 'api-and-node-schemas-ready' : 'provisioner-check-complete';
       await writeReceipt(job); await persist();
     } catch (error) {
@@ -273,6 +295,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
       const step = job.steps.find(item => item.id === job.stage); if (step) step.status = 'failed';
       job.status = controller.signal.aborted ? closed ? 'interrupted' : 'canceled' : 'failed';
       job.error = error.message; job.finishedAt = new Date(now()).toISOString(); delete job.pid;
+      job.failure = managedInstallFailure(controller.signal.aborted ? { code: closed ? 'managed-install-interrupted' : 'managed-install-canceled' } : error, job.stage);
       // A target may have appeared between review and exclusive mkdir. Never
       // publish even a failure receipt into a directory we did not acquire.
       await owned(job).then(() => writeReceipt(job)).catch(() => {}); await persist();
@@ -297,10 +320,11 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
       createdAt: new Date(now()).toISOString(), output: '', steps: stages.map(id => ({ id, status: 'pending' })) };
     for (const id of stages) if (!job.steps.some(step => step.id === id)) job.steps.splice(stages.indexOf(id), 0, { id, status: 'pending' });
     if (!previous) { job.software = plan.software; job.release = plan.release; }
+    job.requirements = plan.requirements;
     // Verification and the final AWIW-managed runtime use the same node data
     // root. A resumed older job receives the current app-owned location too.
     job.nodeDataDir = resolve(dir, '..', 'node-data');
-    job.status = 'queued'; job.error = ''; delete job.finishedAt;
+    job.status = 'queued'; job.error = ''; job.failure = null; delete job.finishedAt;
     if (!previous) jobs.push(job);
     controllers.set(job.id, new AbortController());
     try { await persist(); } catch (error) { controllers.delete(job.id); job.status = 'failed'; if (!previous) jobs.splice(jobs.indexOf(job), 1); throw error; }
@@ -400,14 +424,40 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
   }
   async function prepareDefault({ retryAccelerators = false } = {}) {
     available();
-    const current = await info();
-    if (!current.supported) throw fail(400, current.reason);
-    if (current.builtin.status === 'complete') return prepareInstalledAccelerators(find(current.builtin.jobId), retryAccelerators);
-    const saved = current.builtin.jobId && find(current.builtin.jobId);
-    if (saved && active(saved)) return publicJob(saved);
-    if (saved && !retryable(saved)) throw fail(409, 'The built-in registration is missing. Restore its registration before reinstalling.');
-    const plan = await review(saved ? { resumeJobId: saved.id } : current.defaults);
-    return start({ reviewId: plan.reviewId });
+    let current, saved, resumeJobId;
+    try {
+      current = await info({ strictSystem: true });
+      if (!current.supported) throw fail(400, current.reason);
+      if (current.builtin.status === 'complete') return await prepareInstalledAccelerators(find(current.builtin.jobId), retryAccelerators);
+      saved = current.builtin.jobId && find(current.builtin.jobId);
+      if (saved && active(saved)) return publicJob(saved);
+      if (saved && !retryable(saved)) throw fail(409, 'The built-in registration is missing. Restore its registration before reinstalling.', 'managed-install-ownership');
+      resumeJobId = saved?.preparationOnly ? saved.resumeJobId : saved?.id;
+      const plan = await review(resumeJobId ? { resumeJobId } : current.defaults);
+      const result = await start({ reviewId: plan.reviewId });
+      if (saved?.preparationOnly) { saved.supersededBy = result.id; await persist(); }
+      return result;
+    } catch (error) {
+      // Admission may fail before an owned directory/receipt exists. Keep the
+      // failure in this journal; never advertise it as an owned resume target.
+      const latest = saved || canonicalJob();
+      if (supported && !closed && !jobs.some(active) && latest?.status !== 'complete' && !['complete', 'registration-missing'].includes(current?.builtin?.status)) {
+        const paths = managedComfyPaths(appRoot);
+        const originalResumeId = resumeJobId || (latest?.preparationOnly ? latest.resumeJobId : latest && retryable(latest) ? latest.id : null);
+        const resumeSource = originalResumeId && jobs.find(job => job.id === originalResumeId);
+        const profile = resumeSource?.profile || current?.defaults?.profile || latest?.profile || null;
+        const record = latest?.preparationOnly ? latest : { id: randomUUID(), preparationOnly: true, target: paths.target,
+          root: paths.comfyRoot || join(paths.target, 'ComfyUI'), name: 'AWIW built-in ComfyUI',
+          createdAt: new Date(now()).toISOString(), output: '', steps: [] };
+        Object.assign(record, { status: 'failed', stage: 'preparation', profile,
+          requirements: profile ? await requirementsFor(paths.target, profile) : null, error: error.message, failure: managedInstallFailure(error, 'preparation'),
+          finishedAt: new Date(now()).toISOString(), ...(originalResumeId ? { resumeJobId: originalResumeId } : {}) });
+        record.output = (record.output + `Preparation check: ${error.message}\n`).slice(-60_000);
+        if (!jobs.includes(record)) jobs.push(record);
+        await persist();
+      }
+      throw error;
+    }
   }
   async function handle({ method, path, body, signal }) {
     const base = '/api/comfy/setup/managed';
@@ -447,7 +497,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     }
     return closing;
   }
-  return { handle, close, info, review, start, cancel, prepareDefault, job: id => publicJob(find(id)),
+  return { handle, close, info, review, start, cancel, prepareDefault, preparationStatus, job: id => publicJob(find(id)),
     isEnvironmentBusy: id => jobs.some(job => (active(job) || acceleratorActive(job)) && job.environmentId === id),
     isAcceleratorBusy: id => jobs.some(job => acceleratorActive(job) && job.environmentId === id),
     activityJobs: () => jobs.map(job => ({ ...publicJob(job), kind: 'managed-install', action: 'managed-install',

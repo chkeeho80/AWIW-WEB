@@ -33,6 +33,16 @@ const runtimeKind = kind => kind==='cosy'?'cosyvoice3':kind==='tts06'?'tts':kind
 export const COSY_SOURCE_COMMIT = '074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc';
 export const COSY_MATCHA_COMMIT = 'dd9105b34bf2be2230f4aa1e4769fb586a3c824e';
 const fail = (message,statusCode=400) => Object.assign(new Error(message),{statusCode});
+const prerequisiteCode = 'voice-comfy-python-required';
+const comfyPreparationStatuses = new Set(['not-prepared','queued','running','complete','failed','canceled','interrupted','registration-missing','unsupported']);
+const prerequisiteMessages = {
+  preparing: 'The built-in ComfyUI environment is being prepared. Wait for its Python runtime, then prepare Voice.',
+  failed: 'ComfyUI preparation needs attention before Voice can be prepared. Open Launcher to review or retry it.',
+  missing: 'Voice needs the local ComfyUI Python runtime first. Open Launcher to prepare the built-in environment.',
+  incomplete: 'ComfyUI preparation is recorded as complete, but a local Python runtime was not found. Open Launcher to check the installation.',
+  unsupported: 'Automatic ComfyUI preparation is unavailable on this platform. Open Launcher to connect a compatible local Python environment.',
+  unknown: 'A local ComfyUI Python runtime is needed before preparing Voice. Open Launcher to check its preparation status.',
+};
 const exists = async name => { try { return (await fs.stat(name)).isFile(); } catch { return false; } };
 const readJson = async name => { try { return JSON.parse(await fs.readFile(name,'utf8')); } catch { return null; } };
 const pythonAt = directory => path.join(directory,process.platform==='win32'?'Scripts/python.exe':'bin/python');
@@ -127,7 +137,7 @@ function childRun(executable,args,{signal,onLine,timeoutMs=30*60*1000,env={}}={}
   });
 }
 
-export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],runProcess=childRun}={}) {
+export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComfySetupStatus=()=>null,runProcess=childRun}={}) {
   if (!appRoot || !dataDir) throw new TypeError('Voice runtime requires appRoot and dataDir.');
   const app=path.resolve(appRoot),data=path.resolve(dataDir),source=path.join(app,'resources/awiw-voice-runtime'),runtimeRoot=path.join(app,'runtimes/voice');
   let settingUp=false;
@@ -136,6 +146,22 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],runProc
     const values=Array.isArray(provided)?provided:[];
     return [...new Set([path.join(app,'runtimes/native/ComfyUI/models'),...values.map(item=>typeof item==='string'?item:item?.path??item?.root).filter(item=>typeof item==='string'&&path.isAbsolute(item))].map(item=>path.resolve(item)))];
   }
+  async function comfyPython(registered) {
+    for(const root of registered){
+      const parent=path.basename(root).toLowerCase()==='models'?path.dirname(root):null;
+      if(parent){const candidate=pythonAt(path.join(parent,'venv'));if(await exists(candidate))return candidate;}
+    }
+    return '';
+  }
+  async function preparationPrerequisite(basePython) {
+    if(basePython)return {id:'comfy-python',required:true,ready:true,status:'ready',code:'',action:'prepareVoiceRuntime',message:''};
+    let value;try{value=await getComfySetupStatus();}catch{/* Status reads must not prevent inventory inspection. */}
+    const supplied=value?.builtin||value,managedStatus=comfyPreparationStatuses.has(supplied?.status)?supplied.status:'unknown';
+    const status=['queued','running'].includes(managedStatus)?'preparing':['failed','canceled','interrupted','registration-missing'].includes(managedStatus)?'failed'
+      :managedStatus==='not-prepared'?'missing':managedStatus==='complete'?'incomplete':managedStatus==='unsupported'?'unsupported':'unknown';
+    return {id:'comfy-python',required:true,ready:false,status,managedStatus,code:prerequisiteCode,action:'openLauncher',message:prerequisiteMessages[status]};
+  }
+  const prerequisiteFailure = prerequisite => Object.assign(fail(prerequisite.message,409),{code:prerequisiteCode,action:'openLauncher',prerequisite:{...prerequisite}});
   async function findModels(kind,registered) {
     const folderKind=speechKind(kind)?'tts':'asr';
     const found=[],visited=new Set();
@@ -191,14 +217,17 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],runProc
     return true;
   }
   async function inspect() {
-    const registered=await roots(), result={};
+    const registered=await roots(), prerequisite=await preparationPrerequisite(await comfyPython(registered)),result={};
     for (const kind of Object.keys(modelIds)) {
       const candidates=await runtimeCandidates(kind,registered);
       let pythonPath=''; for (const candidate of candidates) if(await runtimeReady(candidate,kind)&&(kind!=='cosy'||await cosySourceReady())){pythonPath=candidate;break;}
       const locations=await findModels(kind,registered),selected=locations[0],modelPath=selected?.modelPath||'',ready=!!pythonPath&&!!modelPath;
       const languages=kind==='cosy'?VOICE_COSY_LANGUAGES:speechKind(kind)?VOICE_TTS_LANGUAGES:VOICE_ASR_LANGUAGES;
       result[kind]={id:modelIds[kind],label:labels[kind],ready,modelId:modelIds[kind],modelPath,pythonPath,runtimeReady:!!pythonPath,modelReady:!!modelPath,hardware:{selection:'auto',cpuSupported:true,cudaSupported:true},languages:[...languages],models:[{id:modelIds[kind],label:labels[kind],ready,modelReady:!!modelPath,runtimeReady:!!pythonPath}],...(speechKind(kind)?{voices:kind==='cosy'?[]:VOICE_SPEAKER_METADATA.map(item=>({...item})),supportsInstruction:kind==='tts',requiresReference:kind==='cosy',...(kind==='cosy'?{reference:{minSeconds:3,maxSeconds:30,maxBytes:32*1024*1024,requiresTranscript:true},sourcePath:cosySource}:{})}:{}),reason:!pythonPath?'Set up the local Voice runtime.':!modelPath?'Download the complete model in Model Hub.':''};
-      Object.assign(result[kind],{bundleId:bundleIds[kind],modelRoot:selected?.modelRoot||'',modelFiles:selected?.files||[],locations,modelScope:{type:'registered-voice-models',roots:[...registered]},compatibility:!!modelPath?kind==='cosy'?'pinned-layout':'local-structure':'missing'});
+      const canPrepareRuntime=!pythonPath&&prerequisite.ready;
+      Object.assign(result[kind],{bundleId:bundleIds[kind],modelRoot:selected?.modelRoot||'',modelFiles:selected?.files||[],locations,modelScope:{type:'registered-voice-models',roots:[...registered]},compatibility:!!modelPath?kind==='cosy'?'pinned-layout':'local-structure':'missing',
+        canPrepareRuntime,...(!pythonPath?{runtimePrerequisite:{...prerequisite}}:{}),nextAction:ready?null:pythonPath?{action:'openModelHub',bundleId:bundleIds[kind]}:canPrepareRuntime?{action:'prepareVoiceRuntime'}:{action:'openLauncher'}});
+      if(!pythonPath&&!prerequisite.ready)result[kind].reason=prerequisite.message;
     }
     result.stt=result.asr;
     result.ttsModels=['tts','tts06','cosy'].map(kind=>({...result[kind]}));
@@ -214,10 +243,8 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],runProc
     try {
       const current=(await inspect())[kind];
       if(current.runtimeReady)return current;
-      const registered=await roots(),baseCandidates=[];
-      for(const root of registered){const parent=path.basename(root).toLowerCase()==='models'?path.dirname(root):null;if(parent)baseCandidates.push(pythonAt(path.join(parent,'venv')));}
-      let basePython='';for(const candidate of baseCandidates)if(await exists(candidate)){basePython=candidate;break;}
-      if(!basePython)throw fail('Install a local ComfyUI Python runtime before setting up Voice.',409);
+      const registered=await roots(),basePython=await comfyPython(registered);
+      if(!basePython)throw prerequisiteFailure(current.runtimePrerequisite?.ready===false?current.runtimePrerequisite:await preparationPrerequisite(basePython));
       const target=path.join(runtimeRoot,runtimeKind(kind));await fs.mkdir(runtimeRoot,{recursive:true});
       onProgress?.({phase:'creating',message:'Creating isolated Voice environment'});
       await runProcess(basePython,['-m','venv',target],{signal,timeoutMs:120000});

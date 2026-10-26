@@ -1111,7 +1111,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     if(method==='GET' && path==='/api/comfy/environments') {
       assertReady();
       await executionManager?.refresh();
-      return { data: { items: await readRuntimeEnvironments() } };
+      return { data: { items: await readRuntimeEnvironments(), builtin: managedSetup.preparationStatus?.() || null } };
     }
     const healthRoute = /^\/api\/comfy\/environments\/([^/]+)\/health$/.exec(path);
     if (healthRoute) {
@@ -1220,6 +1220,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     validateExecutionBinding,
     prepareDefault: () => managedSetup.prepareDefault(),
     managedSetupInfo: () => managedSetup.info(),
+    managedSetupStatus: () => managedSetup.preparationStatus?.() || null,
     executionAdmissionBusy: (id, kind='environment-mutation') => kind==='generation' ? maintenanceBusy(id) : environmentBusy(id),
     environments, workflows, execution, inspection, jobs, runtime: runtime.operations, resources,
     management: management.operations, terminal: terminal.operations,

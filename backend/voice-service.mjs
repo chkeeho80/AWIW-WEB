@@ -10,6 +10,14 @@ import { voiceTranscriptionTiming } from './voice-transcription-timing.mjs';
 
 export const VOICE_SOURCE_JSON_LIMIT = VIDEO_AUDIO_UPLOAD_JSON_LIMIT;
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+const prerequisiteCode = 'voice-comfy-python-required';
+const prerequisiteStates = new Set(['preparing','failed','missing','incomplete','unsupported','unknown']);
+function publicSetupPrerequisite(error) {
+  if(error?.code!==prerequisiteCode||error?.action!=='openLauncher')return null;
+  const status=prerequisiteStates.has(error.prerequisite?.status)?error.prerequisite.status:'unknown';
+  return {code:prerequisiteCode,action:'openLauncher',message:'Voice preparation needs a local ComfyUI Python runtime. Open Launcher to check ComfyUI preparation.',
+    prerequisite:{id:'comfy-python',required:true,ready:false,status,code:prerequisiteCode,action:'openLauncher'}};
+}
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
 const fold = value => process.platform === 'win32' ? value.toLowerCase() : value;
@@ -294,6 +302,17 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     if (typeof runtime.setup !== 'function') throw fail(503, 'Voice runtime installation is unavailable.');
     if (setupTask) { if (setupState.kind !== body.kind || setupState.settings.modelId !== modelId) throw fail(409, 'Wait for the current Voice runtime setup to finish.'); return structuredClone(setupState); }
     if (state.runs.some(active)) throw fail(409, 'Wait for Voice generation to finish before preparing its runtime.');
+    const inventory=await runtime.inspect(),profile=body.kind==='tts'
+      ? (Array.isArray(inventory.ttsModels)?inventory.ttsModels.find(item=>item.modelId===modelId||item.id===modelId):null)||inventory[modelId==='cosyvoice3-0.5b'?'cosy':modelId==='qwen3-tts-0.6b-custom-voice'?'tts06':'tts']
+      : inventory[modelId==='whisper-large-v3-turbo'?'whisper':'stt']||inventory.asr;
+    // Recheck admission after the read: two simultaneous preparation requests
+    // must still share one operation, and new generation cannot be overlooked.
+    if(closed)throw fail(503,'Voice is shutting down.');
+    if(setupTask){if(setupState.kind!==body.kind||setupState.settings.modelId!==modelId)throw fail(409,'Wait for the current Voice runtime setup to finish.');return structuredClone(setupState);}
+    if(state.runs.some(active))throw fail(409,'Wait for Voice generation to finish before preparing its runtime.');
+    const prerequisite=profile?.runtimePrerequisite;
+    if(profile?.runtimeReady!==true&&prerequisite?.ready===false&&prerequisite.code===prerequisiteCode&&prerequisite.action==='openLauncher')
+      throw Object.assign(fail(409,'Voice preparation needs a local ComfyUI Python runtime. Open Launcher to check ComfyUI preparation.'),{code:prerequisiteCode,action:'openLauncher',prerequisite});
     setupController = new AbortController();
     setupState = { id: randomUUID(), status: 'running', kind: body.kind, operation: 'setup', settings: { modelId }, phase: 'preparing', createdAt: stamp(), updatedAt: stamp() };
     observe(setupState);
@@ -308,7 +327,12 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
         } });
         setupController.signal.throwIfAborted();
         setupState.status = 'complete'; setupState.phase = 'complete';
-      } catch (error) { setupState.status = setupController.signal.aborted ? 'cancelled' : 'failed'; setupState.phase = setupState.status; setupState.error = setupController.signal.aborted ? '' : String(error.message || 'Voice runtime setup failed.').slice(0, 4000); }
+      } catch (error) {
+        setupState.status = setupController.signal.aborted ? 'cancelled' : 'failed'; setupState.phase = setupState.status;
+        const prerequisite=!setupController.signal.aborted&&publicSetupPrerequisite(error);
+        setupState.error=setupController.signal.aborted?'':prerequisite?.message||String(error.message||'Voice runtime setup failed.').slice(0,4000);
+        if(prerequisite)Object.assign(setupState,{errorCode:prerequisite.code,errorAction:prerequisite.action,runtimePrerequisite:prerequisite.prerequisite});
+      }
       finally { setupState.updatedAt = stamp(); setupState.finishedAt = stamp(); observe(setupState); setupTask = null; setupController = null; }
     });
     return structuredClone(setupState);
@@ -317,7 +341,10 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
   async function handle({ method, path: route, body = {},query = {} }) {
     if (!route.startsWith('/api/voice/')) return null;
     if (route === '/api/voice/catalog' && method === 'GET') return { data: await track(catalog) };
-    if (route === '/api/voice/setup' && method === 'POST') return { status: 202, data: { setup: await track(() => setup(body)) } };
+    if (route === '/api/voice/setup' && method === 'POST') {
+      try{return {status:202,data:{setup:await track(()=>setup(body))}};}
+      catch(error){const detail=publicSetupPrerequisite(error);if(detail)return {status:409,data:{error:detail}};throw error;}
+    }
     if (route === '/api/voice/setup' && method === 'GET') return { data: { setup: structuredClone(setupState) } };
     if (route === '/api/voice/sources' && method === 'POST') return { status: 201, data: { source: await track(() => putSource(structuredClone(body))) } };
     if(route==='/api/voice/sources'&&method==='GET'){

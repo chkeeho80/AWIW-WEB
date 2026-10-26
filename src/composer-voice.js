@@ -99,6 +99,16 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     return entries.find(item=>item.modelId===state.draft.model||item.id===state.draft.model)||(state.draft.model===TTS_MODEL?state.catalog?.tts:state.draft.model===TTS_SMALL_MODEL?state.catalog?.tts06:state.catalog?.cosy);
   };
   const model=()=>state.mode==='tts'?ttsRuntime():state.draft.sttModel===WHISPER_MODEL?state.catalog?.whisper:state.catalog?.stt||state.catalog?.asr;
+  const prerequisiteStates=new Set(['preparing','failed','missing','incomplete','unsupported','unknown']);
+  const runtimePrerequisite=runtime=>runtime?.runtimeReady!==true&&runtime?.runtimePrerequisite?.id==='comfy-python'&&runtime.runtimePrerequisite.ready===false&&runtime.runtimePrerequisite.action==='openLauncher'?runtime.runtimePrerequisite:null;
+  const canPrepareRuntime=runtime=>Boolean(runtime&&runtime.ready!==true&&runtime.runtimeReady!==true&&!runtimePrerequisite(runtime)&&runtime.canPrepareRuntime!==false);
+  function preparationReason(runtime=model()) {
+    const prerequisite=runtimePrerequisite(runtime);
+    if(prerequisite)return tr('comfyPython_'+(prerequisiteStates.has(prerequisite.status)?prerequisite.status:'unknown'));
+    if(runtime?.runtimeReady===true&&runtime?.modelReady===false)return tr('modelFilesMissing');
+    if(runtime?.runtimeReady===false)return tr('runtimeMissingHelp');
+    return runtime?.reason||tr('setup');
+  }
   const textLimit=()=>Number(model()?.maxTextLength)||3000;
   const phase=job=>tr(({loading:'loading_model',decoding:'preparing'}[job?.phase]) || (job?.phase && ['loading_model','generating','transcribing','preparing','saving','normalizing'].includes(job.phase) ? job.phase : job?.status || 'ready'));
   const button=(action,label,{disabled=false,value='',icon=''}={})=>icon ? renderComposerIconButton({icon,label,disabled,attributes:`data-voice-action="${action}"${value?` data-value="${esc(value)}"`:''}`}) : `<button type="button" class="button" data-voice-action="${action}"${value?` data-value="${esc(value)}"`:''}${disabled?' disabled':''}>${esc(label)}</button>`;
@@ -109,7 +119,11 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     const own=epoch,response=await fetcher(url,{signal,method:method||(body===undefined?'GET':'POST'),headers:body===undefined?{}:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
     const data=await response.json();
     if(own!==epoch)throw new DOMException('Voice work changed.','AbortError');
-    if(!response.ok)throw Object.assign(new Error(data.error?.message || (typeof data.error==='string'?data.error:'') || tr('error')),{status:response.status});
+    if(!response.ok){
+      const detail=data.error,prerequisite=detail?.code==='voice-comfy-python-required'&&detail.action==='openLauncher'
+        ? {id:'comfy-python',ready:false,status:prerequisiteStates.has(detail.prerequisite?.status)?detail.prerequisite.status:'unknown',action:'openLauncher'}:null;
+      throw Object.assign(new Error(detail?.message||(typeof detail==='string'?detail:'')||tr('error')),{status:response.status,...(prerequisite?{code:'voice-comfy-python-required',action:'openLauncher',prerequisite}:{})});
+    }
     return data;
   }
   function persist() {
@@ -204,7 +218,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     if(state.settingUp||setup()?.status==='running')return tr('installing');
     if(state.jobs.some(active))return phase(state.jobs.find(active));
     if(state.loading)return tr('refreshing');
-    if(!model()?.ready)return model()?.reason || tr('setup');
+    if(!model()?.ready)return preparationReason();
     const supportedLanguages=Array.isArray(model()?.languages)?model().languages.map(value=>typeof value==='string'?value:value.id):[];
     if(supportedLanguages.length&&!supportedLanguages.includes(state.mode==='tts'?state.draft.language:state.draft.sttLanguage)&&(state.mode!=='stt'||state.draft.sttLanguage!=='Auto'))return tr('unsupportedLanguage');
     if(state.mode==='tts') {
@@ -293,7 +307,9 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     const key=JSON.stringify([state.mode,state.draft.model,state.draft.sttModel,runtime,state.loading,setupRun,state.settingUp]);if(key===modelKey)return;modelKey=key;
     const detailsOpen=host.querySelector('[data-voice-runtime-details]')?.open===true;
     const environment=bounded(runtime?.environmentName,300),location=bounded(runtime?.modelPath||runtime?.modelRoot,2000),python=bounded(runtime?.pythonPath,2000);
-    host.querySelector('[data-voice-model]').innerHTML=`<span class="cvoice-muted">${esc(tr('model'))}</span><strong>${esc(name)}</strong><span class="cvoice-readiness" data-ready="${!!runtime?.ready&&!state.loading}">${esc(tr(state.loading?'refreshing':runtime?.ready?'ready':'setup'))}</span>${!runtime?.ready&&runtime?.reason?`<p class="cvoice-muted">${esc(runtime.reason)}</p>`:''}${environment?`<p class="cvoice-muted" data-voice-environment>${esc(tr('executionEnvironment'))}: ${esc(environment)}</p>`:''}${installing?`<p class="cvoice-muted" role="status">${esc(setupRun?.message||tr('installing'))}</p>`:''}<div class="cvoice-actions">${!runtime?.ready?button('setup',tr(installing?'installing':'prepareRuntime'),{disabled:state.loading||busy()||installing}):''}${button('hub',tr('modelHub'),{icon:'box',disabled:state.loading||installing})}</div><details class="cvoice-runtime-details" data-voice-runtime-details${detailsOpen?' open':''}><summary>${esc(tr('runtimeDetails'))}</summary><p class="cvoice-muted">${esc(tr('runtimeHelp'))}</p>${location||python?`<dl>${location?`<dt>${esc(tr('modelLocation'))}</dt><dd>${esc(location)}</dd>`:''}${python?`<dt>${esc(tr('runtimeLocation'))}</dt><dd>${esc(python)}</dd>`:''}</dl>`:''}</details>`;
+    const prerequisite=runtimePrerequisite(runtime),statusRows=runtime&&typeof runtime.runtimeReady==='boolean'&&typeof runtime.modelReady==='boolean'
+      ? `<p class="cvoice-muted" data-voice-runtime-readiness>${esc(tr('runtimeReadiness'))}: ${esc(tr(runtime.runtimeReady?'ready':'preparationNeeded'))}</p><p class="cvoice-muted" data-voice-model-readiness>${esc(tr('modelFilesReadiness'))}: ${esc(tr(runtime.modelReady?'ready':'modelFilesNeeded'))}</p>`:'';
+    host.querySelector('[data-voice-model]').innerHTML=`<span class="cvoice-muted">${esc(tr('model'))}</span><strong>${esc(name)}</strong><span class="cvoice-readiness" data-ready="${!!runtime?.ready&&!state.loading}">${esc(tr(state.loading?'refreshing':runtime?.ready?'ready':'setup'))}</span>${!runtime?.ready?`<p class="cvoice-muted" role="status" data-voice-preparation-reason>${esc(preparationReason(runtime))}</p>`:''}${statusRows}${runtime?.runtimeReady===false&&runtime.modelReady===false&&!prerequisite?`<p class="cvoice-muted">${esc(tr('modelFilesMissing'))}</p>`:''}${environment?`<p class="cvoice-muted" data-voice-environment>${esc(tr('executionEnvironment'))}: ${esc(environment)}</p>`:''}${installing?`<p class="cvoice-muted" role="status">${esc(setupRun?.message||tr('installing'))}</p>`:''}<div class="cvoice-actions">${prerequisite?button('launcher',tr('openLauncher'),{disabled:state.loading||busy()}):canPrepareRuntime(runtime)?button('setup',tr(installing?'installing':'prepareRuntime'),{disabled:state.loading||busy()||installing}):''}${button('hub',tr('modelHub'),{icon:'box',disabled:state.loading||installing})}</div><details class="cvoice-runtime-details" data-voice-runtime-details${detailsOpen?' open':''}><summary>${esc(tr('runtimeDetails'))}</summary><p class="cvoice-muted">${esc(tr('runtimeHelp'))}</p>${location||python?`<dl>${location?`<dt>${esc(tr('modelLocation'))}</dt><dd>${esc(location)}</dd>`:''}${python?`<dt>${esc(tr('runtimeLocation'))}</dt><dd>${esc(python)}</dd>`:''}</dl>`:''}</details>`;
     const languages=Array.isArray(runtime?.languages)&&runtime.languages.length?runtime.languages:LANGUAGES;
     const normalized=languages.map(value=>typeof value==='string'?value:value.id).filter(Boolean);
     if(state.mode==='stt'&&!normalized.includes('Auto'))normalized.unshift('Auto');
@@ -416,10 +432,11 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   }
   function paintReferenceAsr() {
     const slot=host.querySelector('[data-voice-reference-asr]'),tracker=state.referenceAsr;
-    const key=JSON.stringify([state.reference?.id,tracker,busy(),state.loading,setup()?.status]);if(key===referenceAsrKey)return;referenceAsrKey=key;
+    const runtime=asrRuntime(tracker?.modelId||state.draft.sttModel),prerequisite=runtimePrerequisite(runtime);
+    const key=JSON.stringify([state.reference?.id,tracker,runtime,busy(),state.loading,setup()?.status]);if(key===referenceAsrKey)return;referenceAsrKey=key;
     if(!state.reference||state.reference.presetId){slot.replaceChildren();return;}
-    const running=referenceActive(tracker),missing=tracker?.status==='unavailable',candidate=tracker?.status==='complete'&&tracker.recognizedText&&!tracker.applied;
-    slot.innerHTML=`<p class="cvoice-muted">${esc(tr(running?'referenceAsrRunning':missing?'referenceAsrMissing':tracker?.applied?'referenceAsrApplied':candidate?'referenceAsrEdited':tracker?.status==='cancelled'?'referenceAsrCancelled':tracker?.status==='failed'?'referenceAsrFailed':'referenceAsrHelp'))}${tracker&&!missing?' · '+esc(asrName(tracker.modelId)):''}</p>${tracker?.fallback?`<p class="cvoice-muted">${esc(tr('referenceAsrFallback',{model:asrName(tracker.modelId)}))}</p>`:''}${running?`<progress aria-label="${esc(tr('referenceAsrRunning'))}"${Number.isFinite(tracker.progress)?` max="1" value="${Math.max(0,Math.min(1,tracker.progress))}"`:''}></progress><p class="cvoice-muted">${esc(phase(tracker))}</p>`:''}${tracker?.error?`<p class="cvoice-error">${esc(tracker.error)}</p>`:''}${candidate?`<label class="field"><span>${esc(tr('referenceAsrCandidate'))}</span><textarea readonly rows="3" data-voice-reference-recognized>${esc(tracker.recognizedText)}</textarea></label>`:''}<div class="cvoice-actions">${running?button('reference-asr-cancel',tr('cancel')):button('reference-asr-retry',tr('referenceAsrRetry'),{disabled:busy()||state.loading})}${candidate?button('reference-asr-apply',tr('referenceAsrApply'),{disabled:tracker.recognizedText.length>3000}):''}${missing?button('reference-asr-hub',tr('modelHub'),{disabled:state.loading||busy()} )+button('reference-asr-setup',tr('prepareRuntime'),{disabled:state.loading||busy()}):''}</div>`;
+    const running=referenceActive(tracker),missing=tracker?.status==='unavailable'&&runtime?.ready!==true,candidate=tracker?.status==='complete'&&tracker.recognizedText&&!tracker.applied;
+    slot.innerHTML=`<p class="cvoice-muted">${esc(tr(running?'referenceAsrRunning':missing?'referenceAsrMissing':tracker?.applied?'referenceAsrApplied':candidate?'referenceAsrEdited':tracker?.status==='cancelled'?'referenceAsrCancelled':tracker?.status==='failed'?'referenceAsrFailed':'referenceAsrHelp'))}${tracker&&!missing?' · '+esc(asrName(tracker.modelId)):''}</p>${missing?`<p class="cvoice-muted">${esc(preparationReason(runtime))}</p>`:''}${tracker?.fallback?`<p class="cvoice-muted">${esc(tr('referenceAsrFallback',{model:asrName(tracker.modelId)}))}</p>`:''}${running?`<progress aria-label="${esc(tr('referenceAsrRunning'))}"${Number.isFinite(tracker.progress)?` max="1" value="${Math.max(0,Math.min(1,tracker.progress))}"`:''}></progress><p class="cvoice-muted">${esc(phase(tracker))}</p>`:''}${tracker?.error?`<p class="cvoice-error">${esc(tracker.error)}</p>`:''}${candidate?`<label class="field"><span>${esc(tr('referenceAsrCandidate'))}</span><textarea readonly rows="3" data-voice-reference-recognized>${esc(tracker.recognizedText)}</textarea></label>`:''}<div class="cvoice-actions">${running?button('reference-asr-cancel',tr('cancel')):button('reference-asr-retry',tr('referenceAsrRetry'),{disabled:busy()||state.loading||missing})}${candidate?button('reference-asr-apply',tr('referenceAsrApply'),{disabled:tracker.recognizedText.length>3000}):''}${missing?button('reference-asr-hub',tr('modelHub'),{disabled:state.loading||busy()})+(prerequisite?button('launcher',tr('openLauncher'),{disabled:state.loading||busy()}):canPrepareRuntime(runtime)?button('reference-asr-setup',tr('prepareRuntime'),{disabled:state.loading||busy()}):''):''}</div>`;
   }
   function paintResult() {
     const job=current(),slot=host.querySelector('[data-voice-result]');
@@ -524,6 +541,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     if(name==='microphone-cancel'){if(state.uploading)return;micEpoch++;micHandling=false;microphone?.cancel();paint();return;}
     if(micBusy())return;
     if(name==='new-tts'||name==='new-stt')return workSession.createWork({snapshot:createSnapshot(name==='new-stt'?'stt':'tts')});
+    if(name==='launcher')return navigate('comfy','launcher');
     if(name==='hub'){if(state.loading||state.settingUp||setup()?.status==='running')return;return navigate('comfy',`model-hub?intent=voice&environmentId=${encodeURIComponent(model()?.environmentId||'')}&bundle=${state.mode==='tts'?state.draft.model:state.draft.sttModel===WHISPER_MODEL?WHISPER_MODEL:'qwen3-asr-06b'}&returnTo=${encodeURIComponent('composer/voice')}`);}
     if(name==='library'){if(state.mode==='stt')return host.querySelector('[data-work-action=open]')?.click();return navigate('assets','music');}
     if(!hasWork())return;
@@ -535,10 +553,10 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     if(name==='reference-asr-cancel'){if(!referenceOwned&&referenceActive(state.referenceAsr))cancelReferenceRun(state.referenceAsr.runId);stopReferenceAsr();if(state.referenceAsr)state.referenceAsr.status='cancelled';persist();paint();return;}
     if(name==='reference-asr-apply')return applyReferenceText();
     if(name==='reference-asr-hub'){const id=state.referenceAsr?.modelId||state.draft.sttModel;return navigate('comfy',`model-hub?intent=voice&environmentId=${encodeURIComponent(asrRuntime(id)?.environmentId||'')}&bundle=${id===WHISPER_MODEL?WHISPER_MODEL:'qwen3-asr-06b'}&returnTo=${encodeURIComponent('composer/voice')}`);}
-    if(name==='reference-asr-setup'&&!busy()){state.settingUp=true;paint();try{const response=await request('/api/voice/setup',{kind:'stt'});state.catalog={...state.catalog,setupStatus:response.setup};await refresh();}finally{state.settingUp=false;paint();}return;}
+    if(name==='reference-asr-setup'&&!busy()){if(!canPrepareRuntime(asrRuntime(state.referenceAsr?.modelId||state.draft.sttModel)))return;state.settingUp=true;paint();try{const response=await request('/api/voice/setup',{kind:'stt'});state.catalog={...state.catalog,setupStatus:response.setup};await refresh();}finally{state.settingUp=false;paint();}return;}
     if(name==='mode'&&!busy()){state.mode=value==='stt'?'stt':'tts';state.error='';modelKey='';persist();paint();void ensureDefaultReference();return;}
     if(name==='refresh')return Promise.allSettled([refresh(),poll()]);
-    if(name==='setup'&&!busy()){state.settingUp=true;state.error='';paint();try{const response=await request('/api/voice/setup',{kind:state.mode,...(state.mode==='tts'?{modelId:state.draft.model}:{})});state.catalog={...state.catalog,setupStatus:response.setup};await refresh();}finally{state.settingUp=false;paint();}return;}
+    if(name==='setup'&&!busy()){if(!canPrepareRuntime(model()))return;state.settingUp=true;state.error='';paint();try{const response=await request('/api/voice/setup',{kind:state.mode,...(state.mode==='tts'?{modelId:state.draft.model}:{})});state.catalog={...state.catalog,setupStatus:response.setup};await refresh();}finally{state.settingUp=false;paint();}return;}
     if(name==='generate')return generate();
     if(name==='cancel'){const job=state.jobs.find(active);if(!job||state.cancelling)return;state.cancelling=true;paint();try{const value=await request('/api/voice/runs/'+encodeURIComponent(job.id),{}, {method:'DELETE'});acceptRun(value.run||value);persist();}finally{state.cancelling=false;paint();}return;}
     if((name==='upload'||name==='reference-upload')&&!busy()){host.querySelector(name==='reference-upload'?'[data-voice-reference-file]':'[data-voice-file]').click();return;}
@@ -558,7 +576,10 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     if(name==='copy'){try{await host.ownerDocument.defaultView.navigator.clipboard.writeText(state.transcript);toast(tr('copied'),{kind:'success'});}catch{toast(tr('copyFailed'),{kind:'error'});host.querySelector('[data-voice-transcript]').select();}return;}
     if(name==='restore-transcript'){const job=current();if(job?.kind==='stt'&&typeof job.result?.text==='string'){state.transcript=job.result.text;state.transcriptEdited=false;delete state.transcripts[job.id];host.querySelector('[data-voice-transcript]').value=state.transcript;persist();paint();}return;}
   }
-  function fail(error) {if(host&&error?.name!=='AbortError'){state.error=error.message||tr('error');paint();}}
+  function fail(error) {if(host&&error?.name!=='AbortError'){
+    if(error?.code==='voice-comfy-python-required'&&error.action==='openLauncher'&&error.prerequisite){const runtime=model();if(runtime&&runtime.runtimeReady!==true){runtime.runtimePrerequisite=error.prerequisite;runtime.canPrepareRuntime=false;}}
+    state.error=error?.code==='voice-comfy-python-required'?preparationReason():error.message||tr('error');paint();
+  }}
   function mount(element) {
     unmount();mediaKey=resultKey=historyKey=modelKey=sourceKey=referenceKey=referenceAsrKey=referencePresetKey='';
     host=element;controller=new (host.ownerDocument.defaultView.AbortController)();
@@ -580,7 +601,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     host.addEventListener('change',event=>{if(event.target.matches('[data-voice-file],[data-voice-reference-file]')){void readFile(event.target.files?.[0],event.target.matches('[data-voice-reference-file]')?'reference':'source').catch(fail);event.target.value='';}else changed(event);},options);
     host.addEventListener('play',event=>{if(event.target.tagName==='AUDIO')for(const audio of host.querySelectorAll('audio'))if(audio!==event.target)audio.pause();},{...options,capture:true});
     paint();void workSession.mount(host).then(async()=>{if(host!==element)return;sessionReady=true;resumeAsset();if(hasWork())await Promise.allSettled([refresh(),poll(),pollReferenceAsr()]);});
-    timer=setInterval(()=>{if(host&&!host.ownerDocument.hidden){void poll();void pollReferenceAsr();if(setup()?.status==='running')void refresh();}},pollMs);
+    timer=setInterval(()=>{if(host&&!host.ownerDocument.hidden){void poll();void pollReferenceAsr();if(setup()?.status==='running'||runtimePrerequisite(model())?.status==='preparing')void refresh();}},pollMs);
   }
   function unmount() {
     micEpoch++;micHandling=false;microphone?.cancel();microphone=null;micState={status:'idle',supported:false,elapsedSeconds:0};

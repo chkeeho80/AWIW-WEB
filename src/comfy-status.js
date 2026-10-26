@@ -1,6 +1,7 @@
 import { registerMessages, t } from './i18n.js';
 import { iconPath, renderIcon } from './icons.js';
 import { newComposerEnvironment } from './composer-execution-environment.js';
+import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
 
 registerMessages('comfyStatus', {
   en: { title: 'ComfyUI', online: 'Online', offline: 'Offline', unknown: 'No registered environment', checking: 'Checking connection', stale: 'Waiting to refresh', unavailable: 'Status unavailable', open: 'Open ComfyUI Launcher · {status}' },
@@ -15,19 +16,21 @@ export function createComfyStatus({ element, environmentId = '', fetchImpl = glo
   if (!element?.ownerDocument) throw new TypeError('ComfyUI status needs a sidebar element.');
   mounted.get(element)?.dispose();
   const doc = element.ownerDocument, win = doc.defaultView;
-  let selected = String(environmentId || ''), environmentName = '', status = 'unknown', reason = selected ? 'checking' : 'unknown', checkedAt = null;
+  let selected = String(environmentId || ''), environmentName = '', status = 'unknown', reason = selected ? 'checking' : 'unknown', checkedAt = null, preparation = null;
   let followRuntime = autoDiscover && !selected;
   let discovering = followRuntime, disposed = false, revision = 0, failures = 0, timer = null, request = null, published = '';
   element.classList.add('comfy-status');
   element.innerHTML = `<a class="nav-item comfy-status-link" href="#comfy/launcher"><span class="comfy-status-icon" style="--comfy-status-icon:url('${iconPath('plug-zap')}')">${renderIcon('plug-zap')}<i class="comfy-status-signal" aria-hidden="true"></i></span><span class="nav-name"><strong data-comfy-status-title></strong><small data-comfy-status-text role="status" aria-live="polite"></small></span></a>`;
   const link = element.querySelector('a'), title = element.querySelector('[data-comfy-status-title]'), text = element.querySelector('[data-comfy-status-text]');
-  const snapshot = () => ({ environmentId: selected, environmentName, status, checkedAt });
+  const snapshot = () => ({ environmentId: selected, environmentName, status, checkedAt, ...(preparation ? { preparation: { ...preparation } } : {}) });
   function paint(notify = true) {
     if (disposed) return;
-    const label = tr(status === 'unknown' ? reason : status);
+    const setup = status === 'unknown' && preparation ? builtinPreparationHint(preparation) : null;
+    const label = setup?.title || tr(status === 'unknown' ? reason : status);
     element.dataset.state = status; element.dataset.environmentId = selected;
+    element.dataset.preparation = preparation?.status || '';
     title.textContent = tr('title'); text.textContent = label;
-    const description = t('comfyStatus.open', { status: [environmentName, label].filter(Boolean).join(' · ') });
+    const description = t('comfyStatus.open', { status: [environmentName, label, setup?.stage].filter(Boolean).join(' · ') });
     link.setAttribute('aria-label', description); link.setAttribute('title', description);
     const signature = JSON.stringify(snapshot());
     if (notify && signature !== published) { published = signature; try { onChange(snapshot()); } catch { /* A shell observer cannot stop status polling. */ } }
@@ -56,8 +59,8 @@ export function createComfyStatus({ element, environmentId = '', fetchImpl = glo
       const rows = data.items.filter(item => typeof item?.id === 'string' && item.id);
       const choice = newComposerEnvironment(rows);
       const first = rows.find(item => item.id === choice.environmentId);
-      if (!first) { selected = ''; environmentName = ''; checkedAt = null; status = 'unknown'; reason = 'unknown'; failures = 0; discovering = followRuntime; paint(); return; }
-      selected = first.id; environmentName = String(first.name || ''); discovering = false;
+      if (!first) { selected = ''; environmentName = ''; checkedAt = null; preparation = readBuiltinPreparation(data.builtin); status = 'unknown'; reason = 'unknown'; failures = 0; discovering = followRuntime; paint(); return; }
+      preparation = null; selected = first.id; environmentName = String(first.name || ''); discovering = false;
       // The common catalog already contains a fresh, bounded endpoint health
       // observation. Follow it on every poll rather than pinning the shell to
       // whichever saved default happened to exist when the app was mounted.
@@ -83,24 +86,32 @@ export function createComfyStatus({ element, environmentId = '', fetchImpl = glo
     // The timeout also releases a fetch implementation that ignores abort.
     record.promise = Promise.race([probe(record), aborted]).catch(error => {
       if (disposed || doc.hidden || revision !== record.revision || request !== record) return;
-      status = 'unknown'; reason = error.status === 404 ? 'unknown' : 'unavailable'; checkedAt = null; failures++; paint();
+      preparation = null; status = 'unknown'; reason = error.status === 404 ? 'unknown' : 'unavailable'; checkedAt = null; failures++; paint();
     }).finally(() => {
       clearTimeout(record.deadline);
       if (request === record) { request = null; schedule(); }
     }).then(snapshot);
     return record.promise;
   }
-  function setEnvironment(id, name = '') {
+  function setEnvironment(id, name = '', { followDefault = false } = {}) {
     if (disposed) return Promise.resolve(snapshot());
-    const next = String(id || '');
+    const next = String(id || ''), nextFollowRuntime = Boolean(followDefault && autoDiscover);
     if (!next) {
-      revision++; cancelRequest(); clearTimeout(timer); timer = null; discovering = false; followRuntime = false;
-      selected = ''; environmentName = ''; status = 'unknown'; reason = 'unknown'; checkedAt = null; failures = 0; paint();
-      return Promise.resolve(snapshot());
+      revision++; cancelRequest(); clearTimeout(timer); timer = null; discovering = Boolean(followDefault && autoDiscover); followRuntime = discovering;
+      selected = ''; environmentName = ''; preparation = null; status = 'unknown'; reason = 'unknown'; checkedAt = null; failures = 0; paint();
+      return discovering ? refresh() : Promise.resolve(snapshot());
     }
-    if (next === selected) { if (name && environmentName !== name) { environmentName = String(name); paint(); } return refresh(); }
+    if (next === selected) {
+      if (followRuntime !== nextFollowRuntime) {
+        revision++; cancelRequest(); clearTimeout(timer); timer = null; followRuntime = nextFollowRuntime; discovering = false;
+        preparation = null; status = 'unknown'; reason = 'checking'; checkedAt = null; failures = 0;
+      }
+      if (name && environmentName !== name) environmentName = String(name);
+      paint();return refresh();
+    }
     revision++; cancelRequest(); clearTimeout(timer); timer = null; discovering = false;
-    selected = next; environmentName = String(name || ''); status = 'unknown'; reason = next ? 'checking' : 'unknown'; checkedAt = null; failures = 0; paint();
+    followRuntime = nextFollowRuntime;
+    preparation = null; selected = next; environmentName = String(name || ''); status = 'unknown'; reason = next ? 'checking' : 'unknown'; checkedAt = null; failures = 0; paint();
     return refresh();
   }
   function visibility() {

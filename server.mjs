@@ -270,7 +270,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     const results=await Promise.allSettled(environments.map(async item=>resolveHubModelPaths(await comfy.getModelHubEnvironment(item.id))));
     return results.flatMap((result,index)=>result.status==='fulfilled'?[{...result.value,environment:environments[index]}]:[{environment:environments[index],folders:{}}]);
   };
-  const voiceRuntime=createVoiceRuntime({appRoot:resolve(appRoot),dataDir:resolve(dataDir),getModelRoots:async()=>{
+  const voiceRuntime=createVoiceRuntime({appRoot:resolve(appRoot),dataDir:resolve(dataDir),getComfySetupStatus:()=>comfy.managedSetupStatus?.() || null,getModelRoots:async()=>{
     const contexts=await voiceModelContexts(),roots=contexts.map(item=>resolve(item.environment.root,'models'));
     for(const context of contexts)for(const role of ['tts','asr'])for(const folder of context.folders[role]||[])roots.push(folder.path);
     return [...new Set(roots)];

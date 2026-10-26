@@ -13,12 +13,14 @@ const managedRetryable = job => ['failed','canceled','interrupted'].includes(job
 const acceleratorActive = value => ['queued','running'].includes(value?.status);
 const acceleratorRetryable = value => ['failed','interrupted'].includes(value?.status);
 const managedPolling = job => managedActive(job) || acceleratorActive(job?.accelerators);
+const managedFailureCodes = new Set(['disk-space','space-unavailable','permission','network','download-response','integrity','tool-missing','port-in-use','target-conflict','ownership','timeout','runtime-check','dependencies','command','canceled','interrupted','unknown'].map(value=>'managed-install-'+value));
 const safeGuide = (value, method) => {
   try { const url = new URL(value); if(url.protocol === 'https:' && url.hostname === 'docs.comfy.org' && !url.username && !url.password) return url.href; } catch {}
   return guides[method] || guides.review;
 };
 
-// Setup is passive until a user asks to inspect a folder or check hardware.
+// This screen observes the automatic built-in preparation. Merely opening it
+// never starts another install or changes an existing installation.
 export function createComfySetup({ api, esc = escape, icon = () => '', toast = () => {}, onRegister, onInstalled, onChange = () => {}, chooseFolder, folderPicker, pollIntervalMs = 1500, setTimeoutImpl = setTimeout, clearTimeoutImpl = clearTimeout, now = Date.now } = {}) {
   let state = initial(), generation = 0, pickerSequence = 0, pickerController, boundHost = null, boundSignal = null;
   let pollTimer, reviewTimer, pollSequence = 0, pollPending = false, managedLoadTask;
@@ -90,6 +92,23 @@ export function createComfySetup({ api, esc = escape, icon = () => '', toast = (
   function managedScope() {
     return `<ul class="comfy-managed-scope"><li><a href="https://github.com/Comfy-Org/ComfyUI" target="_blank" rel="noopener noreferrer">${esc(tr('managedSource'))}</a></li><li>${esc(tr('managedRuntime'))}</li><li>${esc(tr('managedNodes'))}</li><li>${esc(tr('managedAcceleratorScope'))}</li><li>${esc(tr('managedNoModels'))}</li><li>${esc(tr('managedAssetPaths'))}</li></ul>`;
   }
+  function requirementsView(info, basis) {
+    const target=basis?.target || state.managedTarget || info.defaults?.target || '',profile=basis?.preparationOnly&&basis.profile===null?null:basis?.profile || state.managedProfile;
+    const source=basis?.requirements || (info.requirements?.target===target?info.requirements:null);
+    const minimum=info.profiles?.find(item=>item.id===profile)?.minimumFreeBytes ?? (source?.profile===profile?source.minimumFreeBytes:null);
+    const measured=source?.target===target && source.status==='measured' && Number.isFinite(source.freeBytes);
+    return `<section data-csetup-requirements data-csetup-requirements-target="${esc(target)}" aria-label="${esc(tr('managedStorageTitle'))}"><h3>${esc(tr('managedStorageTitle'))}</h3><dl class="comfy-facts">${fact('managedTarget',target)}${fact('managedMinimumFree',bytes(minimum))}${fact('managedMeasuredFree',measured?bytes(source.freeBytes):tr('unknown'))}${measured?fact('managedMeasuredPath',source.checkedPath)+fact('managedMeasuredAt',source.checkedAt):''}</dl><p class="small muted">${esc(tr('managedStorageScope'))}</p>${!measured?`<p role="status">${esc(tr('managedStorageUnknown'))}</p>`:''}</section><p class="comfy-setup-notice" data-csetup-requirements-stale hidden>${esc(tr('managedStorageUnknown'))}</p>`;
+  }
+  function managedHardwareView(info) {
+    const gpus=info.system?.gpus;
+    return `<section aria-label="${esc(tr('managedHardwareTitle'))}"><h3>${esc(tr('managedHardwareTitle'))}</h3>${gpus?.length?gpus.map(gpu=>`<dl class="comfy-facts">${fact('gpus',gpu.name)}${fact('driver',gpu.driverVersion || tr('unknown'))}${fact('vram',bytes(gpu.vramBytes))}</dl>`).join(''):`<p class="small muted">${esc(tr('managedHardwareUnknown'))}</p>`}<p class="small muted">${esc(tr('managedHardwareScope'))}</p><div class="toolbar">${link(guides.review,'managedGpuGuide')}${link(guides.manual+'#install-gpu-and-comfyui-dependencies','managedDependencyGuide')}</div></section>`;
+  }
+  function managedFailureView(job) {
+    if(!job.error)return '';
+    const actions=['free-disk-space','check-installation-folder','check-folder-permission','check-network-and-resume','check-download-source','resume-verified-download','check-windows-tools','check-local-port','check-installation-record','check-runtime-log','check-dependency-log','check-log-and-resume','check-installation-log','resume-installation'];
+    const action=actions.includes(job.failure?.nextAction)?job.failure.nextAction:'check-installation-log';
+    return `<section class="comfy-setup-notice" data-csetup-failure aria-label="${esc(tr('managedFailureTitle'))}"><strong>${esc(tr('managedFailureTitle'))}</strong><p>${esc(tr('managedFailure-'+action))}</p>${disclosure('managed-failure-code','details',`<code>${esc(managedFailureCodes.has(job.failure?.code)?job.failure.code:'managed-install-unknown')}</code>`)}</section>`;
+  }
   function builtinJob(job) {
     const builtin=state.managed.info?.builtin;
     return Boolean(builtin && (job?.id===builtin.jobId || job?.environmentId && job.environmentId===builtin.environmentId));
@@ -116,35 +135,39 @@ export function createComfySetup({ api, esc = escape, icon = () => '', toast = (
   }
   function managedReviewView() {
     const review=state.managed.review;if(!review)return '';
-    return `<section class="comfy-managed-review" aria-label="${esc(tr('managedReviewTitle'))}"><h3>${esc(tr('managedReviewTitle'))}</h3><dl class="comfy-facts">${fact('managedTarget',review.target)}${fact('root',review.root)}${fact('python',review.python)}${review.outputDirectory?fact('output',review.outputDirectory):''}${fact('version',review.comfyVersion)}${fact('managedProfile',state.managed.info?.profiles?.find(profile=>profile.id===review.profile)?.label || review.profile)}</dl>${releaseView(review)}${managedScope()}${review.steps?.length?disclosure('managed-plan','managedPlan',`<ol class="comfy-managed-plan">${review.steps.map(step=>`<li>${esc(managedLabel(step.id,step.label))}</li>`).join('')}</ol>`):''}<p class="comfy-setup-notice" data-csetup-review-warning${reviewFresh()?' hidden':''}>${esc(tr('managedReviewStale'))}</p><p class="small muted">${esc(tr('managedConsent'))}</p><div class="toolbar comfy-managed-actions">${button('managed-start',state.busy==='managed-start'?'managedStarting':review.resumeJobId?'managedResumeInstall':'managedInstall','',{primary:true,disabled:!reviewFresh()})}${review.resumeJobId?button('managed-resume','managedReview',review.resumeJobId):''}</div></section>`;
+    return `<section class="comfy-managed-review" aria-label="${esc(tr('managedReviewTitle'))}"><h3>${esc(tr('managedReviewTitle'))}</h3><dl class="comfy-facts">${fact('managedTarget',review.target)}${fact('root',review.root)}${fact('python',review.python)}${review.outputDirectory?fact('output',review.outputDirectory):''}${fact('version',review.comfyVersion)}${fact('managedProfile',state.managed.info?.profiles?.find(profile=>profile.id===review.profile)?.label || review.profile)}</dl>${releaseView(review)}${review.steps?.length?disclosure('managed-plan','managedPlan',`<ol class="comfy-managed-plan">${review.steps.map(step=>`<li>${esc(managedLabel(step.id,step.label))}</li>`).join('')}</ol>`):''}<p class="comfy-setup-notice" data-csetup-review-warning${reviewFresh()?' hidden':''}>${esc(tr('managedReviewStale'))}</p><p class="small muted">${esc(tr('managedConsent'))}</p><div class="toolbar comfy-managed-actions">${button('managed-start',state.busy==='managed-start'?'managedStarting':review.resumeJobId?'managedResumeInstall':'managedInstall','',{primary:true,disabled:!reviewFresh()})}${review.resumeJobId?button('managed-resume','managedReview',review.resumeJobId):''}</div></section>`;
   }
   function managedJobView(job, history = '') {
     const steps=Array.isArray(job.steps)?job.steps:[],complete=steps.filter(step=>step.status==='complete').length;
     const active=managedActive(job),error=job.error?.message || job.error;
+    const registrationMissing=builtinJob(job)&&state.managed.info?.builtin?.status==='registration-missing';
+    const displayedStatus=registrationMissing?'registration-missing':job.status;
     const profile=state.managed.info?.profiles?.find(item=>item.id===job.profile)?.label || job.profile;
     const version=job.software?.comfyTag || job.comfyVersion || job.release?.tag;
-    const help=job.status==='complete'?'managedCompleteHelp':active?'managedBackground':managedRetryable(job)?'managedRetryHelp':'';
+    const help=registrationMissing?'managedRegistrationMissingHelp':job.status==='complete'?'managedCompleteHelp':active?'managedBackground':managedRetryable(job)?'managedRetryHelp':'';
     const details=`${releaseView(job)}${steps.length?`<ol class="comfy-managed-steps">${steps.map(step=>`<li data-status="${esc(step.status || 'pending')}"><span aria-hidden="true">${step.status==='complete'?'✓':step.status==='running'?'…':step.status==='failed'?'!':'·'}</span><span>${esc(managedLabel(step.id,step.label))}</span><small>${esc(managedStatus(step.status || 'pending'))}</small></li>`).join('')}</ol>`:''}`;
     return `<section class="comfy-managed-job" data-csetup-job="${esc(job.id)}">
-      <header class="comfy-managed-job-heading"><div><h2>${esc(job.name || tr('managedTitle'))}</h2>${help?`<p class="muted">${esc(tr(help))}</p>`:''}</div><span class="status-pill${job.status==='complete'?' success':''}">${esc(managedStatus(job.status))}</span></header>
+      <header class="comfy-managed-job-heading"><div><h2>${esc(job.name || tr('managedTitle'))}</h2>${help?`<p class="muted">${esc(tr(help))}</p>`:''}</div><span class="status-pill${displayedStatus==='complete'?' success':''}">${esc(managedStatus(displayedStatus))}</span></header>
       ${active?`<div class="comfy-managed-progress" role="status" aria-live="polite"><strong>${esc(managedLabel(job.stage,tr('managedInstalling')))}</strong>${steps.length?`<span class="small muted">${esc(tr('managedStepCount',{done:complete,total:steps.length}))}</span>`:''}</div>${steps.length?`<progress max="${steps.length}" value="${complete}" aria-label="${esc(tr('managedProgress'))}"></progress>`:''}`:''}
       <dl class="comfy-facts comfy-managed-summary">${fact('root',job.root || job.target)}${fact('python',job.python)}${job.outputDirectory?fact('output',job.outputDirectory):''}${fact('version',version)}${fact('managedProfile',profile)}${fact('port',job.port && String(job.port))}</dl>
       ${acceleratorView(job)}
-      ${error?`<p class="comfy-error" role="alert">${esc(error)}</p>`:''}${state.managed.pollError?`<p class="comfy-setup-notice" role="status">${esc(tr('managedPollFailed'))} ${esc(state.managed.pollError)}</p>`:''}
-      <div class="toolbar comfy-managed-actions">${active?button('managed-cancel','managedCancel','',{disabled:['register','start'].includes(job.stage)}):managedRetryable(job)?button('managed-resume','managedRetry',job.id,{primary:true}):job.environmentId?button('managed-open','managedOpen',job.id,{primary:true}):''}${button('managed-refresh','managedRefresh')}${!active&&state.managed.info?.supported?button('managed-new','managedNew','',{disabled:acceleratorActive(acceleratorsFor(job))}):''}</div>
+      ${error?`<p class="comfy-error" role="alert">${esc(error)}</p>${managedFailureView(job)}`:''}${job.preparationOnly?`<p class="small muted">${esc(tr('managedPreparationHelp'))}</p>`:''}${state.managed.pollError?`<p class="comfy-setup-notice" role="status">${esc(tr('managedPollFailed'))} ${esc(state.managed.pollError)}</p>`:''}
+      <div class="toolbar comfy-managed-actions">${active?button('managed-cancel','managedCancel','',{disabled:['register','start'].includes(job.stage)}):job.supersededBy?button('managed-job','managedPreparationSuperseded',job.supersededBy):managedRetryable(job)?job.preparationOnly?button('managed-default','managedPreparationRetry','',{primary:true}):button('managed-resume','managedRetry',job.id,{primary:true}):job.environmentId&&!registrationMissing?button('managed-open','managedOpen',job.id,{primary:true}):''}${button('managed-refresh','managedRefresh')}${!active&&state.managed.info?.supported?button('managed-new','managedNew','',{disabled:acceleratorActive(acceleratorsFor(job))}):''}</div>
       ${['register','start'].includes(job.stage)&&active?`<p class="small muted">${esc(tr('managedFinalizing'))}</p>`:''}
       <div class="comfy-managed-details">${details?disclosure('managed-details','details',details):''}${disclosure('managed-log','managedLogs',`<pre class="comfy-managed-log">${esc(typeof job.output==='string'?job.output:tr('managedNoLogs'))}</pre>`)}${history}</div>
     </section>`;
   }
   function managedView() {
     const managed=state.managed,info=managed.info,job=selectedJob();
-    const header=`<header><h2>${esc(tr('managedTitle'))}</h2><p class="muted">${esc(tr('managedIntro'))}</p></header>`;
-    if(!info)return `${header}<p role="status">${esc(tr(state.error?'managedLoadRetry':'managedLoading'))}</p>${state.error?`<div class="toolbar comfy-managed-actions">${button('managed-load','managedRefresh')}</div>`:''}`;
+    const header=`<header><h2>${esc(tr('managedTitle'))}</h2><p class="muted">${esc(tr('managedIntro'))}</p></header>`,scope=`<section aria-label="${esc(tr('managedScopeTitle'))}"><h3>${esc(tr('managedScopeTitle'))}</h3>${managedScope()}</section>`;
+    if(!info)return `${header}${scope}<p role="status">${esc(tr(state.error?'managedLoadRetry':'managedLoading'))}</p>${state.error?`<div class="toolbar comfy-managed-actions">${button('managed-load','managedRefresh')}</div>`:''}`;
     if(!info.supported&&!job)return `${header}<p class="comfy-setup-notice">${esc(info.reason || tr('managedUnavailable'))}</p><div class="toolbar comfy-managed-actions">${button('mode','guide','guide')}${button('mode','existing','existing')}</div>`;
     const builtinAction=info.builtin?.status==='not-prepared'?`<div class="toolbar comfy-managed-actions">${button('managed-default','prepareBuiltin','',{primary:true})}</div>`:'';
     const form=managed.review?.resumeJobId?managedReviewView():job&&!managed.review?'':`<section class="comfy-managed-form" aria-label="${esc(tr('managedReviewTitle'))}"><div class="comfy-setup-path">${field('managedTarget','managedTarget',state.managedTarget,'autocomplete="off" spellcheck="false" placeholder="'+esc(tr('pathPlaceholder'))+'"')}${button('browse','browse','managedTarget')}</div><p class="small muted comfy-managed-target-help">${esc(tr('managedTargetHelp'))}</p><div class="comfy-managed-options">${field('managedName','name',state.managedName,'maxlength="160" autocomplete="off"')}<label class="field"><span>${esc(tr('managedProfile'))}</span><select data-csetup-field="managedProfile"${busy()?' disabled':''}>${(info.profiles || []).map(profile=>`<option value="${esc(profile.id)}"${profile.id===state.managedProfile?' selected':''}>${esc(profile.label)}</option>`).join('')}</select></label>${field('managedPort','port',state.managedPort,'type="number" min="1024" max="65535" step="1"')}</div><p class="small muted">${esc(tr(state.managedProfile==='cpu'?'managedCpuHelp':'managedGpuHelp'))}</p><div class="toolbar comfy-managed-actions">${button('managed-review',state.busy==='managed-review'?'managedReviewing':'managedReview','',{primary:!managed.review,disabled:!canReviewManaged()})}</div>${managedReviewView()}</section>`;
     const history=managed.jobs.length?disclosure('managed-history','managedHistory',`<div class="comfy-managed-history">${managed.jobs.map(item=>`<button type="button" class="comfy-managed-history-item" data-csetup-action="managed-job" data-value="${esc(item.id)}"${busy()?' disabled':''}><span><strong>${esc(item.name || item.target || item.id)}</strong><small>${esc(item.target || item.root || '')}</small></span><small>${esc(managedStatus(item.status))}</small></button>`).join('')}</div>`):'';
-    return `${job&&!managed.review?'':header}${builtinAction}${job&&!managed.review?managedJobView(job,history):''}${form}${job&&!managed.review?'':history}`;
+    const basis=managed.review || job || {target:state.managedTarget,profile:state.managedProfile};
+    const measuredBasis={...basis,requirements:info.requirements?.target===basis.target?info.requirements:basis.requirements};
+    return `${header}${builtinAction}${job&&!managed.review?managedJobView(job,history):''}${scope}${requirementsView(info,measuredBasis)}${managedHardwareView(info)}${form}${job&&!managed.review?'':history}`;
   }
   function render() {
     return `<section class="panel comfy-setup" data-comfy-setup aria-busy="${busy()}">${state.mode!=='choice'&&!(state.mode==='managed'&&state.managed.fromLauncher)&&!(state.mode==='existing'&&state.id)?`<div class="comfy-setup-back">${button('mode','back','choice')}</div>`:''}${state.error?`<p class="comfy-error" role="alert">${esc(state.error)}</p>`:''}${state.mode==='choice'?choices():state.mode==='guide'?guideView():state.mode==='managed'?managedView():existingView()}</section>`;
@@ -155,6 +178,8 @@ export function createComfySetup({ api, esc = escape, icon = () => '', toast = (
     const warning = boundHost?.querySelector?.('[data-csetup-analysis-warning]'); if(warning)warning.hidden=Boolean(fresh());
     const install=boundHost?.querySelector?.('[data-csetup-action="managed-start"]');if(install)install.disabled=busy() || !reviewFresh();
     const reviewWarning=boundHost?.querySelector?.('[data-csetup-review-warning]');if(reviewWarning)reviewWarning.hidden=reviewFresh();
+    const requirement=boundHost?.querySelector?.('[data-csetup-requirements]'),requirementWarning=boundHost?.querySelector?.('[data-csetup-requirements-stale]');
+    if(requirement&&requirementWarning&&!selectedJob()&&!state.managed.review){const stale=requirement.dataset.csetupRequirementsTarget!==state.managedTarget.trim();requirement.hidden=stale;requirementWarning.hidden=!stale;}
   }
   function cancelPicker() { pickerSequence++;pickerController?.abort();pickerController=null;picker.cancel(); }
   async function browse(target = 'path') {
@@ -241,7 +266,7 @@ export function createComfySetup({ api, esc = escape, icon = () => '', toast = (
       const info=await api('/setup/managed');if(token!==generation)return;
       const previous=selectedJob();state.managed.info=info;state.managed.jobs=Array.isArray(info.jobs)?info.jobs.slice(0,30):[];
       if(!state.managedTarget){const defaults=info.defaults || {};state.managedTarget=defaults.target || '';state.managedName=defaults.name || 'AWIW ComfyUI';state.managedPort=String(defaults.port || 8189);state.managedProfile=defaults.profile || info.profiles?.[0]?.id || '';}
-      const job=state.managed.jobs.find(item=>item.id===state.managed.jobId) || state.managed.jobs.find(item=>state.managed.environmentId&&item.environmentId===state.managed.environmentId) || (state.managed.fromLauncher&&state.managed.jobs.find(item=>item.id===info.builtin?.jobId)) || state.managed.jobs.find(managedPolling) || state.managed.jobs[0];state.managed.jobId=job?.id || '';
+      const job=state.managed.jobs.find(item=>item.id===state.managed.jobId) || state.managed.jobs.find(item=>state.managed.environmentId&&item.environmentId===state.managed.environmentId) || (state.managed.fromLauncher&&state.managed.jobs.find(item=>item.id===info.builtin?.jobId)) || state.managed.jobs.find(managedPolling) || state.managed.jobs.find(item=>!item.supersededBy);state.managed.jobId=job?.id || '';
       if(managedActive(previous)&&job?.id===previous.id&&job.status==='complete')await notifyInstalled(job);
     });managedLoadTask=request;
     try{await request;}finally{if(managedLoadTask===request)managedLoadTask=null;}
