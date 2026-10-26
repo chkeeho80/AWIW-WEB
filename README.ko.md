@@ -1,8 +1,6 @@
 <h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/brand/awiw-wordmark-light.png">
-    <img src="public/brand/awiw-wordmark.png" alt="AWIW" width="300">
-  </picture>
+  <img src="public/brand/awiw-wordmark.png#gh-light-mode-only" alt="AWIW" width="300">
+  <img src="public/brand/awiw-wordmark-light.png#gh-dark-mode-only" alt="AWIW" width="300">
 </h1>
 
 <div align="center">
