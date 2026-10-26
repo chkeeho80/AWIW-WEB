@@ -50,22 +50,30 @@ Wide image: the asset library as the main view, showing registered creative file
 | **[SYNAVIQUE](#synavique)** | Talk with Codex and Claude together |
 | **[MCP](#mcp)** | Use AWIW from an external AI chat |
 
-### From assets to new work
+### Start with your collection, then create more
 
-Start by registering folders you already use. Find an existing image, send it to a supported composer, and keep the result available for the next step. You can also start from a new prompt and create something from scratch.
+If you already have models, images, videos, or audio scattered across folders, register those folders in Assets first. Browse, filter, and inspect what you've collected in one place. Choose a supported asset when you want to build on it: a model for generation, an image for editing or video, or generation settings to carry into another workflow. New results can become part of the collection you return to.
+
+If you're new to local AI and don't have models yet, ComfyUI's Model Hub can help you prepare them. It is an optional starting path, not a prerequisite for organizing existing files.
 
 ```mermaid
-flowchart LR
-    A["Assets · Register and find"] --> I["Image · Create or edit"]
-    A --> V["Video · Animate"]
-    P["Prompt · Draft"] --> I
-    I --> R["Result · Save and reuse"]
+flowchart TB
+    F["Existing folders · Models, images, video, audio"] --> A["Assets · Register, browse, organize, inspect"]
+    H["New to local AI? · Model Hub"] -.-> A
+    A --> M["Registered models · Choose for generation"]
+    A --> X["Existing images · Reuse or edit"]
+    M --> I["Image Composer"]
+    X --> I
+    X --> V["Video Composer"]
+    I --> R["New results · Return to Assets"]
     V --> R
     R --> A
     classDef library fill:#dbeafe,stroke:#2563eb,color:#172554
     classDef create fill:#ede9fe,stroke:#7c3aed,color:#2e1065
-    class A,R library
-    class I,V,P create
+    classDef optional fill:#f3f4f6,stroke:#6b7280,color:#374151
+    class F,A,M,X,R library
+    class I,V create
+    class H optional
 ```
 
 ## Assets
