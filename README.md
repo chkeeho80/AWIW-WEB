@@ -14,32 +14,31 @@
 
 </div>
 
-**AWIW is an app you run on your own PC and use through your browser to create AI images, videos, music, and speech.**
+**Start with what you have.** AWIW is a local-first creative workspace you run on your own PC and use through your browser. Register folders of models, images, videos, and audio, explore what you already have, and build on it.
 
-Choose models and create through dedicated composer screens, organize files across your folders, and reopen saved drafts and settings to continue working.
+You don't need to generate anything to begin. Browse and organize existing assets first; when you're ready, use dedicated composers to create AI images, videos, music, and speech. Reuse supported assets across workflows, and reopen saved drafts and settings to continue working.
 
-Image, video, and music generation integrate with ComfyUI; Voice uses a separate runtime.
+Image, video, and music generation integrate with ComfyUI; Voice uses a separate runtime. Optional SYNAVIQUE and MCP connections bring AI-assisted collaboration and external chat control into the workspace.
 
-SYNAVIQUE brings Codex and Claude into a shared conversation for discussing ideas, reviewing project materials, and carrying out requested work within your permissions.
+AWIW is for people with collections to manage as well as people exploring local AI creation for the first time.
 
-It suits people who already collect models and images, or who want to try local AI creation without assembling every piece by hand.
-
+[Start with your assets](#assets) ·
 [What you can do](#what-you-can-do) ·
-[Two ways to bring AI in](#two-ways-to-bring-ai-in) ·
-[Get started](#get-started)
+[Get started](#get-started) ·
+[Two ways to bring AI in](#two-ways-to-bring-ai-in)
 
 > [!NOTE]
 > **In active development.** Managed runtime setup targets Windows x64.
 > Generation needs compatible models and runtimes; model weights are downloaded separately.
 
 <!-- MEDIA 01 — HERO (to be added)
-Wide image: a large Image Composer result, with small views of the asset library and a SYNAVIQUE conversation. Current English UI, one example project. -->
+Wide image: the asset library as the main view, showing registered creative files; smaller views of Image Composer and a result being reused. Current English UI, one example project. -->
 
 ## What you can do
 
 | Area | What it does |
 | --- | --- |
-| **[Assets](#assets)** | Browse models, images, video, and audio across folders you register |
+| **[Assets](#assets)** | Register folders, find and organize existing creative files, and reuse them across workflows |
 | **[Prompt](#prompt)** | Write and refine prompts |
 | **[Image](#image)** | Generate, remix, and edit |
 | **[Video](#video)** | Generate a single video |
@@ -51,21 +50,41 @@ Wide image: a large Image Composer result, with small views of the asset library
 | **[SYNAVIQUE](#synavique)** | Talk with Codex and Claude together |
 | **[MCP](#mcp)** | Use AWIW from an external AI chat |
 
-### An example of connected work
+### Start with your collection, then create more
 
-Prepare a prompt, generate an image, then send the result to Video Composer as a starting image. You can also start with an existing image from Assets.
+If you already have models, images, videos, or audio scattered across folders, register those folders in Assets first. Browse, filter, and inspect what you've collected in one place. Choose a supported asset when you want to build on it: a model for generation, an image for editing or video, or generation settings to carry into another workflow. New results can become part of the collection you return to.
+
+If you're new to local AI and don't have models yet, ComfyUI's Model Hub can help you prepare them. It is an optional starting path, not a prerequisite for organizing existing files.
 
 ```mermaid
-flowchart LR
-    P["Prompt · Draft"] --> I["Image · Generate"]
-    A["Assets · Image"] --> I
-    I --> V["Video · Animate"]
-    A --> V
-    classDef source fill:#dbeafe,stroke:#2563eb,color:#172554
+flowchart TB
+    F["Existing folders · Models, images, video, audio"] --> A["Assets · Register, browse, organize, inspect"]
+    H["New to local AI? · Model Hub"] -.-> A
+    A --> M["Registered models · Choose for generation"]
+    A --> X["Existing images · Reuse or edit"]
+    M --> I["Image Composer"]
+    X --> I
+    X --> V["Video Composer"]
+    I --> R["New results · Return to Assets"]
+    V --> R
+    R --> A
+    classDef library fill:#dbeafe,stroke:#2563eb,color:#172554
     classDef create fill:#ede9fe,stroke:#7c3aed,color:#2e1065
-    class P,A source
+    classDef optional fill:#f3f4f6,stroke:#6b7280,color:#374151
+    class F,A,M,X,R library
     class I,V create
+    class H optional
 ```
+
+## Assets
+
+Your existing files are the starting point. Register the folders you already use, then find, inspect, and reuse creative assets without running a generation model.
+
+- **Organize.** Register folders for indexing, then search, filter, mark favorites, and group items into collections.
+- **Inspect.** Open details and generation information, or compare images.
+- **Continue.** Send a supported asset to image editing, generation, or video, or bring its generation settings into a Comfy workflow.
+
+Saved **results** are files in your library. Saved **work** contains the settings and drafts you can reopen and continue.
 
 ## Image
 
@@ -115,16 +134,6 @@ Generate speech from text or turn recorded audio into editable text.
 - **Transcribe.** Use an audio file, a library asset, or a microphone recording. Edit the transcript and save it as Voice work you can reopen.
 
 <!-- MEDIA 05 — Prompt candidates; Music lyrics and result; a short audio example (to be added) -->
-
-## Assets
-
-Find and reuse creative files across your registered folders.
-
-- **Organize.** Register folders for indexing, then search, filter, mark favorites, and group items into collections.
-- **Inspect.** Open details and generation information, or compare images.
-- **Continue.** Send a supported asset to image editing, generation, or video, or bring its generation settings into a Comfy workflow.
-
-Saved **results** are files in your library. Saved **work** contains the settings and drafts you can reopen and continue.
 
 ## ComfyUI
 
@@ -202,7 +211,7 @@ npm start
 Open **http://127.0.0.1:4173**. The interface defaults to English; Korean is available in **Settings → General**.
 
 > [!TIP]
-> **Start with what you have.** Register existing folders or open Prompt Composer.
+> **Start with what you have.** Register your existing folders in Assets. You can browse and organize files before setting up a generation model, or open Prompt Composer to begin with an idea.
 > Browsing assets and writing prompts need no generation engine.
 
 ### Prepare local generation
@@ -240,7 +249,7 @@ Engines differ in editing capability, hardware needs, and output quality. Review
 
 ## Why I built it
 
-I started AWIW as a tool for myself: a place to try ideas and keep making something from the things I had collected. I am sharing it so others can try it while it grows. If it helps you, I would love to hear. If it gets in your way, that is useful too.
+I started AWIW as a tool for myself. I wanted to begin with the models and creative files I already had, keep them organized, and make new things without having to start over each time. I am sharing it so others can try it while it grows. If it helps you, I would love to hear. If it gets in your way, that is useful too.
 
 [Share feedback or report a problem](https://github.com/chkeeho80/AWIW-WEB/issues)
 
