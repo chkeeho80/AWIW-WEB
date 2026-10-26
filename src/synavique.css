@@ -113,6 +113,17 @@
 .synavique-message[data-provider=codex] { border-left-color: var(--syn-provider-codex); }
 .synavique-message[data-provider=claude] { border-left-color: var(--syn-provider-claude); }
 .synavique-message[data-role=system] { color: var(--muted, #718278); border: 1px dashed var(--line, #dce2dc); padding: 11px 13px; }
+/* Provider reply surfaces belong only to resolved light mode. Keep the
+   original highlight surface and all native failure/cancellation colors. */
+:root[data-theme=light] .synavique-message[data-role=assistant][data-provider=codex] { --syn-reply-background: #f1f8f3; --syn-reply-surface: #fbfefc; }
+:root[data-theme=light] .synavique-message[data-role=assistant][data-provider=claude] { --syn-reply-background: #fff5ec; --syn-reply-surface: #fffdfa; }
+:root[data-theme=light] .synavique-message[data-role=assistant]:is([data-provider=codex],[data-provider=claude]) { color: #26342d; }
+:root[data-theme=light] .synavique-message[data-role=assistant]:is([data-provider=codex],[data-provider=claude]):not(.is-highlighted) { background: var(--syn-reply-background); }
+:root[data-theme=light] .synavique-message[data-role=assistant]:is([data-provider=codex],[data-provider=claude]) :is(.synavique-source-link,.synavique-code-block,.synavique-table-scroll th) { background: var(--syn-reply-surface); }
+:root[data-theme=light] .synavique-message[data-role=assistant]:is([data-provider=codex],[data-provider=claude]) .synavique-message-content.is-markdown :not(pre) > code { background: var(--syn-reply-surface); }
+:root[data-theme=light] .synavique-message[data-role=assistant]:is([data-provider=codex],[data-provider=claude]) :is(.synavique-message-time,.synavique-message-metrics,.synavique-context-summary,.synavique-message-pass,.synavique-message-turn,.synavique-pass-chevron,.synavique-copy,.synavique-code-header,.synavique-code-copy,.synavique-work-copy,.synavique-work-duration,.synavique-attachment) { color: #54655b; }
+:root[data-theme=light] .synavique-message[data-role=assistant]:is([data-provider=codex],[data-provider=claude]) :is(.synavique-source-link > q,.synavique-message-extras summary,.synavique-execution-facts dt,.synavique-message-content.is-markdown blockquote) { color: #54655b; }
+:root[data-theme=light] .synavique-message[data-role=assistant]:is([data-provider=codex],[data-provider=claude]):not([data-status=error]) .synavique-message-status { color: #54655b; }
 .synavique-message.is-highlighted { background: var(--accent-soft, #edf5f0); box-shadow: 0 0 0 5px var(--accent-soft, #edf5f0); }
 .synavique-message-heading { display: flex; align-items: center; gap: 8px; min-height: 23px; margin-bottom: 7px; }
 .synavique-message-author { font-size: 11px; font-weight: 650; }
