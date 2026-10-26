@@ -1,4 +1,11 @@
-# AWIW
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/brand/awiw-wordmark-light.png">
+    <img src="public/brand/awiw-wordmark.png" alt="AWIW" width="300">
+  </picture>
+</h1>
+
+<div align="center">
 
 ![Managed setup: Windows x64](https://img.shields.io/badge/managed_setup-Windows_x64-0078D6)
 ![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933)
@@ -6,6 +13,8 @@
 ![In development](https://img.shields.io/badge/status-in_development-F59E0B)
 
 **English** · [한국어](README.ko.md)
+
+</div>
 
 **AWIW is an app you run on your own PC and use through your browser to create AI images, videos, music, and speech.**
 
