@@ -13,7 +13,7 @@ function readViewPreferences() {
   try {
     const value = JSON.parse(window.localStorage.getItem(VIEW_PREFERENCES_KEY) || '{}');
     return { autoScroll: value?.autoScroll !== false, review: value?.review === true,
-      automaticLimit: Number.isInteger(value?.automaticLimit) && value.automaticLimit >= 1 && value.automaticLimit <= 5 ? value.automaticLimit : 1,
+      automaticLimit: Number.isInteger(value?.automaticLimit) && value.automaticLimit >= 1 && value.automaticLimit <= 8 ? value.automaticLimit : 1,
       target: PROVIDERS.includes(value?.target) || value?.target === 'both' ? value.target : 'both' };
   } catch { return { autoScroll: true, review: false, automaticLimit: 1, target: 'both' }; }
 }
@@ -557,9 +557,23 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }
     return round;
   }
+  function messageTurn(item) {
+    if (item.role !== 'assistant') return null;
+    const execution = item.execution, turn = execution?.turn;
+    const automatic = turn?.kind === 'automatic' ? turn : execution?.followupMode === 'mention' && ['discussion', 'mention'].includes(execution?.origin)
+      ? { kind: 'automatic', index: execution.round, limit: execution.limit } : null;
+    if (automatic && Number.isInteger(automatic.index) && automatic.index > 0 && Number.isInteger(automatic.limit) && automatic.limit >= automatic.index && automatic.limit <= 8) {
+      return { kind: 'automatic', label: tr(`Extra ${automatic.index}/${automatic.limit}`, `추가 ${automatic.index}/${automatic.limit}`),
+        description: tr('Automatic reply number for this request. Initial replies do not use this limit; pass and failed automatic attempts do.', '이번 요청의 자동 추가 답변 번호입니다. 최초 답변은 한도에 포함되지 않으며 패스·실패한 자동 실행도 포함됩니다.') };
+    }
+    if (turn?.kind === 'initial' && turn.index === 1 || !turn && execution?.origin === 'user' && execution?.round === 0) {
+      return { kind: 'initial', label: tr('Initial reply', '최초 답변'), description: turn?.initialCount === 2 ? tr('Initial requested reply; not counted against the automatic extra-reply limit. Both AIs start from the same room-history snapshot.', '직접 요청한 최초 답변이며 자동 추가 답변 한도에 포함되지 않습니다. 두 AI는 같은 시점의 방 이력으로 시작합니다.') : tr('Initial requested reply; not counted against the automatic extra-reply limit.', '직접 요청한 최초 답변이며 자동 추가 답변 한도에 포함되지 않습니다.') };
+    }
+    return null;
+  }
   function discussionDescription() {
-    return tr('This is a maximum, not a number to fill. After the requested initial answers, the AIs can ask each other concrete questions with @mentions, check evidence, and return useful answers within the extra-reply limit. With nothing to add they return [pass]. Project file edits allowed applies to initial and automatic replies alike; an AI follows your request and its native tool policy. Writable replies run one at a time. Read-only rooms stay read-only. One extra reply does not guarantee both sides a check. Every automatic start, including a pass or failed attempt, uses the allowance. Both CLI plan limits apply.',
-      '횟수를 채우는 방식이 아니라 추가 답변의 상한입니다. 요청한 첫 답변 뒤 AI가 @멘션으로 구체적인 확인을 요청하고 근거·결과를 주고받습니다. 더할 내용이 없으면 [pass]로 끝냅니다. 프로젝트 파일 수정 허용은 최초·자동 후속 답변에 동일하게 적용하며, 실제 수정은 사용자 요청과 원본 CLI 도구 정책을 따릅니다. 수정 가능한 답변은 한 번에 하나씩 실행하고, 읽기 전용 방은 계속 읽기 전용입니다. 추가 답변 1개로 양쪽 확인이 모두 보장되지는 않습니다. 패스·실패한 자동 실행도 한도를 사용하며 두 CLI 구독 한도가 적용됩니다.');
+    return tr('This is a maximum, not a number to fill. After the requested initial answers, the AIs can ask each other concrete questions with @mentions, check evidence, and return useful answers within the extra-reply limit. With nothing to add they return [pass]. Project file edits allowed applies to initial and automatic replies alike; an AI follows your request and its native tool policy. Both initial replies start together from the same history snapshot. Later automatic replies follow completed peer answers without a fixed AI priority. Read-only rooms stay read-only. One extra reply does not guarantee both sides a check. Every automatic start, including a pass or failed attempt, uses the allowance. Both CLI plan limits apply.',
+      '횟수를 채우는 방식이 아니라 추가 답변의 상한입니다. 요청한 첫 답변 뒤 AI가 @멘션으로 구체적인 확인을 요청하고 근거·결과를 주고받습니다. 더할 내용이 없으면 [pass]로 끝냅니다. 프로젝트 파일 수정 허용은 최초·자동 후속 답변에 동일하게 적용하며, 실제 수정은 사용자 요청과 원본 CLI 도구 정책을 따릅니다. 두 AI의 최초 답변은 같은 시점의 이력으로 동시에 시작합니다. 이후에는 고정 AI 순서 없이 완료된 상대 답변을 따라 추가 논의를 이어가며, 읽기 전용 방은 계속 읽기 전용입니다. 추가 답변 1개로 양쪽 확인이 모두 보장되지는 않습니다. 패스·실패한 자동 실행도 한도를 사용하며 두 CLI 구독 한도가 적용됩니다.');
   }
   const knownNumber = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
   const seconds = milliseconds => `${new Intl.NumberFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { maximumFractionDigits: 1 }).format(milliseconds / 1000)}${tr('s', '초')}`;
@@ -639,6 +653,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       : origin === 'mention' ? tr('The parent AI’s final answer explicitly mentioned the peer AI.', '앞선 AI의 최종 답변이 상대 AI를 명시적으로 멘션해 자동 실행했습니다.')
         : origin === 'user' ? tr('Started by your message and selected AI target.', '내 메시지와 지정한 AI 대상으로 실행했습니다.') : tr('This older message has no saved execution reason.', '이전 메시지에는 실행 이유가 저장되어 있지 않습니다.');
     const facts = [[tr('Reason', '실행 이유'), reason]];
+    const turnInfo = messageTurn(item);
+    if (turnInfo) facts.push([tr('Reply position', '답변 순서'), `${turnInfo.label}. ${turnInfo.description}`]);
     const contextInfo = execution?.context, historyInfo = contextInfo?.history;
     record.contextSummary.textContent = executionContextSummary(execution, { ko: getLocale() === 'ko' });
     record.contextSummary.hidden = !record.contextSummary.textContent;
@@ -789,10 +805,11 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   function renderPassDisclosure(record, passed) {
     const foldable = passed && !record.bodyDeferred;
     if (foldable) {
-      if (record.author.parentNode !== record.passToggle) record.passToggle.prepend(record.author, record.pass);
+      if (record.author.parentNode !== record.passToggle) record.passToggle.prepend(record.author, record.turn, record.pass);
     } else if (record.author.parentNode === record.passToggle) {
       record.heading.insertBefore(record.author, record.label);
       record.heading.insertBefore(record.pass, record.time);
+      record.heading.insertBefore(record.turn, record.pass);
     }
     const expanded = !foldable || record.passExpanded === true;
     record.foldablePass = foldable;
@@ -801,7 +818,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     record.article.classList.toggle('is-pass', foldable);
     record.article.classList.toggle('is-pass-collapsed', foldable && !expanded);
     record.passToggle.setAttribute('aria-expanded', String(expanded));
-    record.passToggle.setAttribute('aria-label', `${record.author.textContent} · ${tr('No further comment', '추가 의견 없음')} · ${expanded ? tr('Collapse details', '상세 접기') : tr('Expand details', '상세 펼치기')}`);
+    record.passToggle.setAttribute('aria-label', `${record.author.textContent}${record.turn.hidden ? '' : ' · ' + record.turn.textContent} · ${tr('No further comment', '추가 의견 없음')} · ${expanded ? tr('Collapse details', '상세 접기') : tr('Expand details', '상세 펼치기')}`);
     record.passChevron.textContent = expanded ? '▾' : '▸';
   }
   function renderMessages({ forceBottom = false } = {}) {
@@ -830,12 +847,13 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         const article = node('article', 'synavique-message'); article.tabIndex = -1;
         const heading = node('header', 'synavique-message-heading');
         const author = node('strong', 'synavique-message-author'), label = node('span', 'synavique-message-kind'), pass = node('span', 'synavique-message-pass'); pass.hidden = true;
+        const turn = node('span', 'synavique-message-turn'); turn.hidden = true;
         const time = node('time', 'synavique-message-time'), copy = actionButton('copy-message', tr('Copy raw', '원문 복사'), 'synavique-copy');
         copy.dataset.messageId = item.id;
         const passToggle = actionButton('toggle-pass', '', 'synavique-pass-toggle'); passToggle.hidden = true; passToggle.dataset.messageId = item.id;
         const passChevron = node('span', 'synavique-pass-chevron'); passChevron.setAttribute('aria-hidden', 'true'); passToggle.append(passChevron);
         const panel = node('div', 'synavique-message-panel'); panel.id = `synavique-pass-${item.id}`; passToggle.setAttribute('aria-controls', panel.id);
-        heading.append(passToggle, author, label, pass, time, copy);
+        heading.append(passToggle, author, label, turn, pass, time, copy);
         const body = node('div', 'synavique-message-content'), status = node('span', 'synavique-message-status');
         body.id = `synavique-answer-${item.id}`;
         const answerPreview = node('div', 'synavique-answer-preview'); answerPreview.hidden = true;
@@ -853,7 +871,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         const copyActivities = actionButton('copy-activities', tr('Copy activity log', '작업 내역 복사'), 'synavique-work-copy'); copyActivities.dataset.messageId = item.id;
         activities.append(activitiesSummary, copyActivities, activitiesList); extras.append(why, activities);
         panel.append(source, body, answerPreview, answerToggle, attachments, failure, status, metrics, contextSummary, extras); article.append(heading, panel); refs.messageList.append(article);
-        record = { article, heading, panel, passToggle, passChevron, passExpanded: false, answerExpanded: false, answerToggle, answerPreview, author, label, pass, time, body, attachments, contextSummary, failure, failureCode, failureReason, status, copy, source, sourceLink, sourceLabel, sourceQuote, metrics, extras, why, whyBody, activities, activitiesSummary, activitiesList, activityNodes: new Map() }; messageNodes.set(item.id, record);
+        record = { article, heading, panel, passToggle, passChevron, passExpanded: false, answerExpanded: false, answerToggle, answerPreview, author, label, turn, pass, time, body, attachments, contextSummary, failure, failureCode, failureReason, status, copy, source, sourceLink, sourceLabel, sourceQuote, metrics, extras, why, whyBody, activities, activitiesSummary, activitiesList, activityNodes: new Map() }; messageNodes.set(item.id, record);
       }
       const parent = byId.get(item.parentId);
       const signature = [getLocale(), item.role, item.provider, item.status, item.content, item.kind, item.parentId, item.createdAt, item.attachments, item.activities, item.execution, item.usage, parent?.content, parent?.role, parent?.provider, highlightId === item.id];
@@ -873,6 +891,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const round = reviewing ? Number.isInteger(item.execution?.round) && item.execution.round > 0 ? item.execution.round : reviewRound(item, byId) : 0;
       record.label.textContent = item.execution?.origin === 'discussion' || item.kind === 'discussion' ? tr('Discussion', '상호 논의') : item.execution?.origin === 'mention' || item.kind === 'mention' ? tr('Automatic mention', '자동 멘션') : reviewing
         ? tr(`Cross-review · round ${round}`, `교차 검토 ${round}회차`) : item.kind === 'notice' ? tr('Notice', '안내') : '';
+      const turnInfo = messageTurn(item);
+      record.turn.hidden = !turnInfo; record.turn.textContent = turnInfo?.label || ''; record.turn.title = turnInfo?.description || '';
+      record.turn.dataset.kind = turnInfo?.kind || '';
       record.time.textContent = formatDate(item.createdAt, true); record.time.dateTime = string(item.createdAt);
       const passed = item.role === 'assistant' && (item.status || 'complete') === 'complete' && item.execution?.outcome === 'pass' && !item.execution?.failure;
       renderMessageBody(record, item, passed);
@@ -934,15 +955,16 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.autoScroll.title = autoScroll ? tr('Follow new replies while you are at the bottom. Scrolling up pauses following.', '맨 아래에서 새 답변을 따라갑니다. 위로 스크롤하면 따라가기를 잠시 멈춥니다.') : tr('Keep the current reading position as replies arrive.', '답변이 와도 현재 읽는 위치를 유지합니다.');
     refs.modeBadge.textContent = settings.permissions.mode === 'work' ? tr('Project file edits allowed', '프로젝트 파일 수정 허용') : tr('Read-only', '읽기 전용');
     refs.modeBadge.classList.toggle('is-work', settings.permissions.mode === 'work');
-    const round = Number.isInteger(running?.currentRound) && running.currentRound > 0 && running.currentRound <= 5 ? running.currentRound : 0;
-    const rounds = Number.isInteger(running?.reviewRounds) && running.reviewRounds >= round && running.reviewRounds <= 5 ? running.reviewRounds : 0;
-    const limit = Number.isInteger(running?.automaticLimit) && running.automaticLimit > 0 && running.automaticLimit <= 5 ? running.automaticLimit : 0;
+    const round = Number.isInteger(running?.currentRound) && running.currentRound > 0 && running.currentRound <= 8 ? running.currentRound : 0;
+    const rounds = Number.isInteger(running?.reviewRounds) && running.reviewRounds >= round && running.reviewRounds <= 8 ? running.reviewRounds : 0;
+    const limit = Number.isInteger(running?.automaticLimit) && running.automaticLimit > 0 && running.automaticLimit <= 8 ? running.automaticLimit : 0;
     const used = Number.isInteger(running?.automaticUsed) && running.automaticUsed >= 0 ? running.automaticUsed : null;
     const progress = running?.followupMode !== 'review' && limit && used !== null ? tr(`Automatic replies · ${used}/${limit} extra AI calls`, `자동 대화 · 추가 AI 호출 ${used}/${limit}회`)
       : round && rounds ? tr(`Cross-review · round ${round}/${rounds}`, `교차 검토 ${round}/${rounds}회차`) : '';
     const currentProvider = PROVIDERS.includes(running?.currentProvider) ? running.currentProvider : null;
     const waiting = Array.isArray(running?.waitingProviders) ? running.waitingProviders.filter(id => PROVIDERS.includes(id) && id !== currentProvider) : [];
-    const stage = [currentProvider ? tr(`Running: ${providerName(currentProvider)}`, `진행: ${providerName(currentProvider)}`) : '',
+    const activeProviders = currentProvider ? [currentProvider] : Array.isArray(running?.providers) ? running.providers.filter(id => PROVIDERS.includes(id)) : [];
+    const stage = [activeProviders.length ? tr(`Running: ${activeProviders.map(providerName).join(', ')}`, `진행: ${activeProviders.map(providerName).join(', ')}`) : '',
       waiting.length ? tr(`Waiting: ${waiting.map(providerName).join(', ')}`, `대기: ${waiting.map(providerName).join(', ')}`) : ''].filter(Boolean).join(' · ');
     refs.activity.textContent = [stage, progress, activity || (!stage && !progress && running ? tr('The CLI is working…', 'CLI가 작업하고 있습니다…') : !running ? streamState : '')].filter(Boolean).join(' · ');
     refs.activity.hidden = !refs.activity.textContent;
@@ -1687,7 +1709,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const permissionGroup = node('fieldset', 'synavique-permission-options'); permissionGroup.append(node('legend', '', tr('Work permissions', '작업 권한')));
     for (const [value, label, description] of [
       ['read', tr('Read-only', '읽기 전용'), tr('All initial and automatic replies remain unable to edit project files.', '최초·자동 후속 답변 모두 프로젝트 파일을 수정할 수 없습니다.')],
-      ['work', tr('Allow project file edits', '프로젝트 파일 수정 허용'), tr('Every initial and automatic reply can edit within the configured project and additional folders, subject to native tool permissions. Each AI follows your request to decide whether to write; a question is not itself an edit instruction. Writable replies run one at a time. This switch does not grant remote GitHub/MCP writes.', '최초·자동 후속 답변 모두 프로젝트·추가 폴더와 원본 도구 권한 안에서 수정할 수 있습니다. 실제 수정 여부는 각 AI가 사용자 요청에 따라 판단하며, 질문 자체가 수정 지시는 아닙니다. 수정 가능한 답변은 한 번에 하나씩 실행합니다. 이 설정으로 GitHub·MCP 원격 쓰기 권한이 추가되지는 않습니다.')],
+      ['work', tr('Allow project file edits', '프로젝트 파일 수정 허용'), tr('Every initial and automatic reply can edit within the configured project and additional folders, subject to native tool permissions. Each AI follows your request to decide whether to write; a question is not itself an edit instruction. Both initial replies can run together; automatic peer replies follow after them. This switch does not grant remote GitHub/MCP writes.', '최초·자동 후속 답변 모두 프로젝트·추가 폴더와 원본 도구 권한 안에서 수정할 수 있습니다. 실제 수정 여부는 각 AI가 사용자 요청에 따라 판단하며, 질문 자체가 수정 지시는 아닙니다. 두 AI의 최초 답변은 동시에 실행할 수 있고 이후 자동 논의를 이어갑니다. 이 설정으로 GitHub·MCP 원격 쓰기 권한이 추가되지는 않습니다.')],
     ]) {
       const choice = node('label', 'synavique-permission-choice'), radio = input('radio', 'mode'); radio.value = value;
       const text = node('span'); text.append(node('strong', '', label), node('small', '', description)); choice.append(radio, text); permissionGroup.append(choice);
@@ -1828,7 +1850,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const reviewControls = node('div', 'synavique-review-controls');
     const reviewLabel = node('label', 'synavique-review synavique-check'); refs.review = input('checkbox', 'review'); reviewLabel.append(refs.review, node('span', '', tr('Automatic follow-up', '자동 대화')));
     refs.automaticLimit = node('select', 'synavique-review-rounds'); refs.automaticLimit.name = 'automaticLimit'; refs.automaticLimit.setAttribute('aria-label', tr('Maximum extra AI replies', '자동 추가 답변 한도'));
-    for (let count = 1; count <= 5; count++) { const option = node('option', '', tr(`Max ${count}`, `최대 ${count}개`)); option.value = String(count); refs.automaticLimit.append(option); }
+    for (let count = 1; count <= 8; count++) { const option = node('option', '', tr(`Max ${count}`, `최대 ${count}개`)); option.value = String(count); refs.automaticLimit.append(option); }
     reviewControls.append(reviewLabel, refs.automaticLimit);
     toolbar.append(refs.targets, refs.quickScope); refs.composer.append(toolbar);
     refs.quickPanel = node('section', 'synavique-quick-panel'); refs.quickPanel.id = 'synavique-quick-panel'; refs.quickPanel.hidden = true;
@@ -1874,7 +1896,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.prompt.addEventListener('compositionend', () => { composition = false; }, options);
     refs.prompt.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !composition && event.keyCode !== 229) { event.preventDefault(); void send(); } }, options);
     refs.review.addEventListener('change', () => { if (!busy()) { review = refs.review.checked; saveViewPreferences(); } renderComposer(); }, options);
-    refs.automaticLimit.addEventListener('change', () => { const value = Number(refs.automaticLimit.value); if (!busy() && review && Number.isInteger(value) && value >= 1 && value <= 5) { automaticLimit = value; saveViewPreferences(); } renderComposer(); }, options);
+    refs.automaticLimit.addEventListener('change', () => { const value = Number(refs.automaticLimit.value); if (!busy() && review && Number.isInteger(value) && value >= 1 && value <= 8) { automaticLimit = value; saveViewPreferences(); } renderComposer(); }, options);
     refs.settingsForm.addEventListener('input', captureSettings, options); refs.settingsForm.addEventListener('change', captureSettings, options);
     refs.commandCandidatesList.addEventListener('change', event => {
       const control = event.target.closest?.('input[data-command-candidate]'), state = commandCandidateDrafts.get(selectedId);

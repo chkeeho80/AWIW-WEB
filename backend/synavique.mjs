@@ -16,6 +16,7 @@ import { createSynaviqueInteractions } from './synavique-interactions.mjs';
 const PROVIDERS = ['codex', 'claude'];
 const textLimit = 24000;
 const historyLimit = 60000;
+const maximumAutomaticReplies = 8;
 
 export function addressedPeerMentions(content, provider) {
   const targets = new Set();
@@ -115,7 +116,7 @@ export function prepareSynaviquePrompt(options) {
   const pinned = options.source || (options.review ? context.complete.find(message => message.id === options.parentId) : null);
   const delivered = [...context.selected, ...(pinned ? [pinned] : [])];
   const receivedMessageIds = [...new Set(delivered.filter(message => options.runId && message.id && message.role === 'assistant'
-    && message.provider !== options.provider && message.execution?.runId === options.runId).map(message => message.id))].slice(0, 7);
+    && message.provider !== options.provider && message.execution?.runId === options.runId).map(message => message.id))].slice(0, maximumAutomaticReplies + PROVIDERS.length);
   const unique = [...new Map([...context.selected, ...(context.latestUser ? [context.latestUser] : []), ...(pinned ? [pinned] : [])].map(message => [message.id, message])).values()];
   return { prompt: buildSynaviquePrompt({ ...options, context }), receivedMessageIds, context: {
     sessionMode: options.freshSession ? 'fresh' : options.session ? 'resume' : 'new', deliveryState: 'prepared', history: context.history,
@@ -268,9 +269,12 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     return task;
   }
 
-  async function executeTurn(run, room, provider, { parentId, reviewRound = 0, source = null, trigger = null } = {}) {
+  async function executeTurn(run, room, provider, { parentId, reviewRound = 0, source = null, trigger = null, inputSnapshot = null } = {}) {
     if (run.controller.signal.aborted) return null;
     const automatic = Boolean(source), started = Date.now();
+    // Initial peers share the captured room, note, settings and history even if
+    // one CLI finishes while the other is preparing or retrying a lost session.
+    room = inputSnapshot?.room || room;
     const canEdit = canEditTask(run.task, provider, automatic);
     const readOnly = automatic && !canEdit;
     // Automatic turns use a separate session and never replace the ordinary
@@ -280,6 +284,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     const fingerprint = settingsFingerprint(settings, provider);
     let session = freshSession ? null : store.getSession(room.id, provider, fingerprint);
     const execution = { runId: run.id, origin: source ? 'discussion' : 'user', round: reviewRound,
+      turn: { kind: automatic ? 'automatic' : 'initial', index: automatic ? reviewRound : 1, limit: run.automaticLimit, initialCount: run.requestedProviders.length },
       limit: run.automaticLimit, followupMode: run.automaticLimit > 0 ? run.followupMode : null, startedAt: new Date(started).toISOString(), receivedMessageIds: [],
       freshSession, mainSession: !freshSession, sessionMode: freshSession ? 'fresh' : session ? 'resume' : 'new', sessionIdUsed: Boolean(session),
       editAgent: null, canEdit, taskScope: run.task.scope, taskIntent: run.task.intent, taskRequested: run.task.requested, taskAuthorized: run.task.authorized,
@@ -324,17 +329,19 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       let result, receivedMessageIds = [];
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          // Build the prompt and its delivery receipt from one immutable DB
-          // snapshot per attempt. A failed resume must not commit its receipt.
-          const messages = store.listMessages(room.id);
-          const transcript = await transcriptFor(room, messages);
-          const attachmentDelivery = await deliveredAttachments(room.id, messages);
+          // Automatic follow-ups see current completed replies. Initial turns
+          // (including resume fallback) reuse their one pre-launch snapshot.
+          // A failed resume must not commit its delivery receipt.
+          const messages = inputSnapshot?.messages || store.listMessages(room.id);
+          const transcript = inputSnapshot?.transcript || await transcriptFor(room, messages);
+          const attachmentDelivery = inputSnapshot?.attachmentDelivery || await deliveredAttachments(room.id, messages);
           const prepared = prepareSynaviquePrompt({ room, messages, provider, session, runId: run.id, parentId,
             source, discussion: source?.content,
             followupMode: run.followupMode, automaticEnabled: run.automaticLimit > 0,
             automaticRemaining: Math.max(0, run.automaticLimit - run.automaticUsed), trigger,
             task: run.task, canEdit, readOnly, freshSession, transcript, executionDirectory: settings.projectPath || appRoot });
           prepared.context.attachments = attachmentDelivery.receipt;
+          if (inputSnapshot) prepared.context.snapshot = inputSnapshot.receipt;
           Object.assign(execution, { context: prepared.context });
           store.updateMessage(message.id, { execution: { context: prepared.context } });
           emit(room.id, 'changed');
@@ -411,9 +418,9 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     if (mention) { target = /^둘/.test(mention[1]) ? 'both' : mention[1].toLowerCase(); content = content.slice(mention[0].length).trim(); }
     if (!['codex', 'claude', 'both'].includes(target) || !content && !attachmentIds.length) throw synaviqueError('응답할 AI와 메시지를 확인해 주세요.');
     if ('review' in body && typeof body.review !== 'boolean') throw synaviqueError('상호 검토 설정을 확인해 주세요.');
-    if ('reviewRounds' in body && (!Number.isInteger(body.reviewRounds) || body.reviewRounds < 1 || body.reviewRounds > 5)) throw synaviqueError('기존 추가 답변 한도는 1~5 사이의 정수로 선택해 주세요.');
+    if ('reviewRounds' in body && (!Number.isInteger(body.reviewRounds) || body.reviewRounds < 1 || body.reviewRounds > maximumAutomaticReplies)) throw synaviqueError('기존 추가 답변 한도는 1~8 사이의 정수로 선택해 주세요.');
     if ('followupMode' in body && !['review', 'mention'].includes(body.followupMode)) throw synaviqueError('자동 대화 방식을 확인해 주세요.');
-    if ('automaticLimit' in body && (!Number.isInteger(body.automaticLimit) || body.automaticLimit < 0 || body.automaticLimit > 5)) throw synaviqueError('자동 추가 답변 한도는 0~5 사이의 정수로 선택해 주세요.');
+    if ('automaticLimit' in body && (!Number.isInteger(body.automaticLimit) || body.automaticLimit < 0 || body.automaticLimit > maximumAutomaticReplies)) throw synaviqueError('자동 추가 답변 한도는 0~8 사이의 정수로 선택해 주세요.');
     // Old clients are accepted, but their old rounds now mean a cap on extra
     // replies. Never multiply by the number of initial providers or fill rounds.
     const automaticLimit = 'automaticLimit' in body ? body.automaticLimit : body.review ? (body.reviewRounds ?? 1) : 0;
@@ -466,32 +473,30 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     emit(roomId, 'changed');
     emitRunning(roomId, run);
     run.promise = (async () => {
-      // Initial answers settle before automatic handoffs. Failures and stop
-      // prevent downstream calls, including a still-pending parallel sibling.
+      // Capture all shared inputs before either initial native call can start.
+      // The transcript is content-addressed, so later snapshots cannot replace
+      // the first-stage source while either provider is reading it.
+      const initialRoom = structuredClone(room);
+      const initialMessages = store.listMessages(roomId);
+      const initialSnapshot = { room: initialRoom, messages: initialMessages,
+        transcript: await transcriptFor(initialRoom, initialMessages),
+        attachmentDelivery: await deliveredAttachments(roomId, initialMessages),
+        receipt: { kind: 'initial', capturedAt: new Date().toISOString(), throughSeq: initialMessages.at(-1)?.seq || 0 } };
+      // Initial replies launch together with unchanged native capabilities.
+      // Wait for both before causal automatic delivery; stop/failure prevents
+      // downstream calls, not work the already-running peer has performed.
       const stage = async turns => {
-        if (task.authorized) {
-          const answers = [];
-          // Every work-capable turn is serialized to prevent simultaneous
-          // writes, including questions where the model makes no changes.
-          const ordered = turns;
-          try {
-            for (const [index, turn] of ordered.entries()) {
-              if (run.controller.signal.aborted) return null;
-              run.currentProvider = turn.provider; run.waitingProviders = ordered.slice(index + 1).map(item => item.provider); emitRunning(roomId, run);
-              const answer = await executeTurn(run, room, turn.provider, turn);
-              if (run.controller.signal.aborted || !answer) return null;
-              if (answer) answers.push(answer);
-            }
-          } finally { run.currentProvider = null; run.waitingProviders = []; emitRunning(roomId, run); }
-          return answers;
-        }
-        const results = await Promise.allSettled(turns.map(turn => executeTurn(run, room, turn.provider, turn)));
-        const rejected = results.find(result => result.status === 'rejected');
-        if (rejected) throw rejected.reason;
-        const answers = results.map(result => result.value);
-        return run.controller.signal.aborted || answers.some(answer => !answer) ? null : answers;
+        run.currentProvider = turns.length === 1 ? turns[0].provider : null;
+        run.waitingProviders = []; emitRunning(roomId, run);
+        try {
+          const results = await Promise.allSettled(turns.map(turn => executeTurn(run, room, turn.provider, turn)));
+          const rejected = results.find(result => result.status === 'rejected');
+          if (rejected) throw rejected.reason;
+          const answers = results.map(result => result.value);
+          return run.controller.signal.aborted || answers.some(answer => !answer) ? null : answers;
+        } finally { run.currentProvider = null; emitRunning(roomId, run); }
       };
-      let answers = await stage(requested.map(provider => ({ provider, parentId: user.id })));
+      let answers = await stage(requested.map(provider => ({ provider, parentId: user.id, inputSnapshot: initialSnapshot })));
       const stoppedNotice = () => {
         if (!closed) notice(roomId, run.controller.signal.aborted ? '응답 중단 요청으로 자동 대화를 마쳤습니다.' : '답변 중 오류가 발생해 남은 자동 대화를 중단했습니다.');
       };
@@ -610,7 +615,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         const roomId = query.get('roomId'), settings = roomId ? store.getRoom(roomId).settings : defaults;
         const inventory = await catalog(settings, query.get('refresh') === '1');
         if (roomId) store.getRoom(roomId);
-        return { status: 200, data: { defaults, ...inventory, automaticConversation: { version: 2, maxExtraReplies: 5 } } };
+        return { status: 200, data: { defaults, ...inventory, automaticConversation: { version: 2, maxExtraReplies: maximumAutomaticReplies } } };
       }
       if (method === 'PUT' && path === '/api/synavique/defaults') return updateConfiguration('defaults', async () => {
         const previous = store.getDefaults();

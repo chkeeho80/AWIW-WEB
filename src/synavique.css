@@ -120,6 +120,7 @@
 .synavique-message[data-role=assistant][data-provider=claude] .synavique-message-author { color: var(--warning, #956332); }
 .synavique-message-kind { font-size: 9px; color: var(--accent-ink, #326c59); }
 .synavique-message-pass { font-size: 9px; color: var(--muted, #718278); }
+.synavique-message-turn { flex-shrink: 0; padding: 1px 5px; border: 1px solid var(--line, #dce2dc); border-radius: 4px; color: var(--muted, #718278); font-size: 10px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
 .synavique .synavique-pass-toggle { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 23px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .synavique .synavique-pass-toggle:hover:not(:disabled) { background: transparent; border-color: transparent; }
 .synavique-pass-chevron { margin-left: auto; color: var(--muted, #718278); font-size: 10px; }
