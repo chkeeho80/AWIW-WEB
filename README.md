@@ -1,87 +1,190 @@
+<div align="center">
+
 # AWIW
+
+### Create locally. Keep your ideas connected.
+
+A workspace for AI images, video, music, and voice —
+with your model library, creative drafts, and AI conversations close at hand.
 
 **English** · [한국어](README.ko.md)
 
-<h3 align="center">Turn your AI collection into your next creation.</h3>
+[Explore](#one-image-many-possibilities) ·
+[Meet SYNAVIQUE](#two-ais-one-conversation) ·
+[Get started](#get-started)
 
-<p align="center">
-  Organize models and media on your PC.<br>
-  Bring them into prompts, images, videos, and music in a local creative workspace.
-</p>
+</div>
 
-<p align="center">
-  <a href="#find-create-and-pick-up-where-you-left-off">Explore</a> ·
-  <a href="#synavique-think-together">SYNAVIQUE</a> ·
-  <a href="#get-started">Get started</a> ·
-  <a href="docs/README.md">Guides</a>
-</p>
+<!-- MEDIA 01 — HERO (to be added)
+Wide image: a large Image Composer result, with smaller views of the
+asset library and a SYNAVIQUE conversation. Current English UI, one example project. -->
 
-![AWIW Image Composer showing model, LoRA, prompt, generation settings, and results](docs/images/awiw-image-en.jpg)
+Your next project might begin with a sentence, an image you saved,
+a model you want to try, or a result worth revisiting.
 
-<p align="center">
-  <sub>Asset library · Creative composers · ComfyUI · Shared AI conversations</sub>
-</p>
+AWIW connects those starting points. Write a prompt, generate or edit an
+image, put it in motion, compose music, or work with speech. Save your work
+and return to it without rebuilding every choice from memory.
 
-AWIW connects the models and results you have collected across folders
-with the work you want to make next.
-Generate through ComfyUI, reuse images and settings, and return to saved work.
+Use composer controls for everyday creation, open ComfyUI workflows when you
+want more control, and bring AI into the conversation when you want another
+perspective.
 
-> In active development. Managed installation targets Windows x64.
-> Asset management and manual prompt writing work without a running generation engine.
+> **In active development.** Managed runtime setup targets Windows x64.
+> Generation needs compatible models and runtimes; model weights are
+> downloaded separately.
 
-## Find, create, and pick up where you left off
+## One image. Many possibilities.
 
-### Start with what you have
+### Find something worth working with
 
-Browse models and media from multiple drives in one library.
-Organize folders and collections, search your assets, and keep favorites close.
+Browse models, images, videos, and audio across your registered folders.
+Search, organize collections, mark favorites, and inspect the generation
+information stored with an asset.
 
-Use an image as an editing source, a remix reference,
-or the first frame of a video.
+An image can become an editing source, a prompt reference, or the first
+frame of a video.
 
-![AWIW asset library with folder navigation, search, and image previews](docs/images/awiw-library-en.jpg)
+<!-- MEDIA 02 — LIBRARY TO CREATION (to be added)
+Short recording or two-frame strip: select an image in Assets, open its
+details, send it to a composer. -->
 
-### Turn an idea into work
+### Explore a different direction
 
-| Workspace | What you can do |
-| --- | --- |
-| **Prompts** | Combine natural language, tags, and creative ingredients. Save drafts and use a prepared local AI model to analyze references or explore alternatives. |
-| **Images** | Generate with selected models and LoRAs. Get three new prompt suggestions through AI Remix. Use supported AI editing engines, cropping, resizing, color adjustments, and LUTs. |
-| **Video** | Bring an image into motion. Use local AI to compare three video concepts, refine one, and generate a single video. |
-| **Music** | Develop style and lyric ideas, then generate music. |
-| **Voice** | Generate speech from text and transcribe audio. Save generated speech as audio assets and transcripts as editable Voice work. |
-| **Civitai** | Browse models and curated feeds, review downloads, and prepare image posts and articles as unpublished drafts. |
+**AI Remix** analyzes a reference image. You mark what to keep or change —
+subject, composition, background, lighting, color, style, mood — and compare
+three proposed prompts. Apply one, edit it if you like, then generate.
+Remix writes new prompts; it does not edit the source pixels.
 
-Work through composer controls for everyday creation,
-or open the Comfy workspace to edit and run workflows directly.
+To change the image itself, use a supported AI editing engine. Approaches
+include instruction editing, masked editing, and structure guides;
+capabilities depend on the engine.
 
-### Return to a result you liked
+Crop, resize, adjust color, apply a LUT, or use supported upscaling afterwards.
 
-Reopen saved work and reuse its settings.
-Move between ideas with tabs and drafts.
-Follow generation progress, supported live previews, and task history.
+<!-- MEDIA 03 — EXPLORE AND EDIT (to be added)
+Source and edited result side by side with the actual edit instruction.
+If AI Remix is shown, label it separately (new prompts, not pixel editing). -->
 
-Your asset catalog, saved work, and settings are stored locally.
-Optional external-AI and Civitai integrations are separate from local storage.
+### Put it in motion
 
-## SYNAVIQUE: think together
+Send an image to Video Composer, describe the movement, and choose a
+compatible video model. Where supported, add an ending image, reference
+images, and audio.
 
-Bring Codex and Claude into one conversation
-to explore ideas and review project materials.
+Not sure where to start? Compare three AI-assisted video concepts first.
 
-Ask either AI individually or invite both.
-Compare their perspectives, choose project folders and work permissions,
-and inspect answer sources and tool activity as the discussion develops.
+Preview the result, trim the selected video, add or adjust an audio track,
+and export. Reuse its settings for another attempt. Work is saved and can be
+reopened.
 
-Each AI you use requires its official CLI and subscription sign-in.
-AI requests are sent to the respective provider and follow its usage limits and policies.
+<!-- MEDIA 04 — STILL TO MOTION (to be added)
+Source image beside a playable video example. Same subject as MEDIA 02–03
+so the three sections read as one story. -->
 
-[Setup and usage guide →](docs/synavique.md)
+## Start with words. Add sound.
+
+### Give an idea room to develop
+
+Prompt Composer is a workspace of its own. Combine natural language, tags, and
+reusable creative materials. Switch between text and block editing, keep
+several drafts, and send a prompt to Image Composer or Comfy.
+
+Optional local AI can propose three candidates, have a second model review
+them, and refine a draft from your feedback. Reviews are advisory;
+you decide what to apply.
+
+Writing, saving, and copying work without a generation engine.
+
+### Write a song, then revisit a section
+
+Develop a style and lyrics, optionally with local AI help, and generate with a
+supported music model. With a compatible ACE-Step Repaint setup, pick an
+existing music asset and regenerate a section or extend its ending.
+The result is saved as a new file; the source is never overwritten.
+
+### Text to speech, and speech to text
+
+Generate speech from text, or transcribe an audio file, a library asset, or a
+microphone recording. Save generated speech as an audio asset. Edit a
+transcript and keep it as Voice work you can reopen.
+
+Voice runs in its own environment, separate from ComfyUI.
+
+<!-- MEDIA 05 — WORDS AND SOUND (to be added)
+Two panels: Prompt Composer with candidates, and Music Composer with lyrics
+and a result. Link a short playable music or speech example. -->
+
+## Two AIs. One conversation.
+
+### SYNAVIQUE
+
+Bring Codex and Claude into the same room.
+
+Ask either one, invite both to discuss an idea, or have them check each other's
+proposals. Attach images and files, and keep the conversation, room notes, and
+reported tool activity together. Choose models, see reported usage limits, stop
+a reply, and export the conversation as Markdown.
+
+It covers creative decisions, project research, file review, and requested
+work within the permissions you allow — not only prompt advice.
+
+**You make the final decisions.** An AI's reply is material to review,
+not permission to act.
+
+SYNAVIQUE runs the official Codex and Claude CLIs already installed and signed
+in on your PC with your own subscriptions. Requests go to those providers and
+use their limits. Attachment delivery is implemented; image interpretation and
+attachment comprehension have not been comprehensively validated with live
+models.
+
+<!-- MEDIA 06 — A USEFUL CONVERSATION (to be added)
+Current English UI, short fictional project discussion: one concrete proposal
+and a meaningful second opinion, model selection, one expanded tool-activity
+entry. No private chats, credentials, or personal paths. -->
+
+## Use AWIW from your AI chat, too
+
+Through **MCP**, compatible external AI clients can work with AWIW's assets,
+composers, saved work, and management tools, within the permissions you grant.
+
+- **SYNAVIQUE** brings AI conversations into AWIW.
+- **MCP** makes AWIW's tools available inside an external AI conversation.
+
+Set up connections in **Settings → AI connections**. AWIW must be running;
+generation also needs the relevant runtime and models.
+
+[Connection guide — Korean](docs/local-mcp.md)
+
+## Supported models
+
+- Image: Krea2 Turbo, Qwen Image, SD/SDXL, FLUX.1 Dev, FLUX.3 Image Klein, Anima, Z-Image
+- Video: Wan 2.2, LTX 2.3, MiniMax H3
+- Music: YuE2, ACE-Step 1.5 Turbo
+- Voice: Qwen3-TTS, CosyVoice3, Qwen3-ASR, Whisper
+
+Speed and quality depend on the model, settings, and hardware.
+Each model follows its provider's terms.
+
+## Keep the tools within reach
+
+**ComfyUI, integrated.** Use the composers, or open workflows directly. The
+Launcher manages ComfyUI environments, Model Hub helps you prepare required
+model components, and updates, custom nodes, and console output are in the same app.
+
+**Civitai, connected.** Explore models and feeds, review downloads, check for
+updates, and prepare image posts or articles in Studio. Remote Studio
+submissions are unpublished drafts.
+
+**Work you can return to.** Save and reopen composer work, reuse settings
+from results, and follow running tasks and recorded activity.
+
+<!-- MEDIA 07 — SUPPORTING STRIP (to be added)
+Model Hub status, a Civitai Studio draft, a saved-work picker. Keep it small. -->
 
 ## Get started
 
-**Requirements:** Node.js 24 or later and Git.
-Managed ComfyUI and local AI installation targets Windows x64.
+Install **Node.js 24 or later** and **Git**, then:
 
 ```powershell
 git clone https://github.com/chkeeho80/AWIW-WEB.git
@@ -90,60 +193,63 @@ npm ci
 npm start
 ```
 
-Open **http://127.0.0.1:4173** in your browser.
-The UI defaults to English; Korean is available in Settings → General.
+Open **http://127.0.0.1:4173** if the browser does not open. The interface
+defaults to English; Korean is available in **Settings → General**.
 
-1. **Prepare the runtime**
-   The first normal Windows x64 launch prepares the built-in ComfyUI environment and dependencies.
-   Allow time and an internet connection. Follow setup in Comfy → Launcher.
-   You can also register an existing ComfyUI installation.
-2. **Prepare models**
-   Generation model weights are separate. Check Model Hub for required components,
-   or connect model folders you already have.
-3. **Start creating**
-   Start ComfyUI from the Launcher when you want to generate.
-   Optional local AI assistance is prepared separately in the shared AI settings.
+**Organize or write first.** Register existing folders or open Prompt Composer.
+Browsing assets and writing prompts need no generation engine.
 
-The built-in ComfyUI installer provides NVIDIA CUDA or CPU profiles.
-It does not provide dedicated AMD or Intel GPU installation profiles.
-Local AI assistance uses a separate Vulkan/CPU runtime.
+**Prepare local generation.** On a normal Windows x64 first launch, AWIW starts
+preparing its built-in ComfyUI. This needs internet, disk space, and time;
+follow progress in **Comfy → Launcher**. You can register an existing ComfyUI
+instead. Use **Model Hub** to prepare the components your model needs.
 
-Memory requirements and useful execution speed depend on the selected model.
-See the [current support guide](docs/current-support.md) for environment-specific details.
+**Add optional help.** Prepare local writing and image-analysis models from the
+composer AI settings, Voice's runtime from Voice Composer, and signed-in CLIs
+for SYNAVIQUE. You don't need everything to begin.
 
-## Development status and documentation
+<details>
+<summary><strong>Hardware and runtime notes</strong></summary>
 
-Image, video, music, and voice features depend on the nodes and models
-available in your selected runtime. Consult the guides for model support and terms.
+- Managed ComfyUI install offers NVIDIA CUDA and CPU profiles on Windows x64.
+- There is no dedicated AMD or Intel GPU install profile.
+- Local AI assistance uses a separate Vulkan/CPU runtime; Voice has its own runtime.
+- Memory needs and speed depend on model, resolution, duration, and settings.
+- An existing ComfyUI must have the nodes and models your workflow needs.
+- A model appearing in a file list does not mean it works for every operation.
 
-Director's external-AI video production and the legacy Film, Music Video,
-and Radio Drama paths include experimental or paused development.
-They are distinct from ordinary composer features.
-Detailed documentation records their supported scope and validation.
+</details>
 
-[Guides](docs/README.md) ·
-[Current support](docs/current-support.md) ·
-[Data and backups](docs/user-data-backup.md) ·
-[Local API and MCP](docs/local-mcp.md) ·
-[Verification](docs/verification.md)
+<details>
+<summary><strong>Local storage and online services</strong></summary>
 
-Most detailed guides are currently in Korean; some technical documents are in English.
+The asset catalog, saved work, and settings are stored locally. Source files and
+output folders may live elsewhere on your PC. Model downloads, Civitai,
+SYNAVIQUE provider requests, and connected AI services use the network.
+Back up both the app data and the folders you use.
 
-## Why I am making AWIW
+</details>
 
-AWIW began as a hobby project: a tool I wanted to use myself.
+## Still being built
 
-I want to make it more convenient to create something from collected materials,
-then carry a result I like into the next idea.
+AWIW is a hobby project in active development. Director's external-AI Film
+workflow is experimental, and the older local Film, Music Video, and Radio Drama
+paths include paused work — don't treat them as finished production features.
+Engines differ in editing capability, hardware needs, and output quality.
+Review what you make before sharing it.
 
-I would love to hear what felt useful and where you got stuck.
-Those experiences help shape what I work on next
-and give me another reason to keep building.
+## Built because I wanted to use it
+
+I started AWIW as a tool for myself: a place to try ideas and keep making
+something from the things I'd collected. I'm sharing it so others can try it
+while it grows. If it helps you, I'd love to hear. If it gets in your way,
+that's useful too.
+
+[Share feedback or report a problem](https://github.com/chkeeho80/AWIW-WEB/issues)
 
 ---
 
-<sub>
-Screenshots show the real UI with isolated example data and simulated generation responses.
-The example results do not demonstrate model quality or speed.
-<a href="docs/images/README.md">Screenshot sources</a>
-</sub>
+More: [Guides — mostly Korean](docs/README.md) ·
+[Support notes — Korean](docs/current-support.md) ·
+[Data and backups — Korean](docs/user-data-backup.md) ·
+[SYNAVIQUE guide — Korean](docs/synavique.md)
