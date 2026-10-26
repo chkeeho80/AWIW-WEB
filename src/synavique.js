@@ -48,6 +48,7 @@ function node(tag, className, text) {
   if (text !== undefined) element.textContent = text;
   return element;
 }
+function setText(element, text) { if (element.textContent !== text) element.textContent = text; }
 function actionButton(action, text, className = '', title = '') {
   const button = node('button', `synavique-button ${className}`.trim(), text);
   button.type = 'button'; button.dataset.synAction = action;
@@ -69,12 +70,19 @@ function area(name, rows, placeholder = '') {
   element.placeholder = placeholder; element.spellcheck = false;
   return element;
 }
+const dateFormatters = new Map(), numberFormatters = new Map();
+function formatNumber(value, decimals = null) {
+  const locale = getLocale() === 'ko' ? 'ko-KR' : 'en-US', key = locale + ':' + decimals;
+  if (!numberFormatters.has(key)) numberFormatters.set(key, new Intl.NumberFormat(locale, decimals === null ? {} : { maximumFractionDigits: decimals }));
+  return numberFormatters.get(key).format(value);
+}
 function formatDate(value, timeOnly = false) {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return '';
-  return new Intl.DateTimeFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', timeOnly
-    ? { hour: '2-digit', minute: '2-digit' }
-    : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(date);
+  const locale = getLocale() === 'ko' ? 'ko-KR' : 'en-US', key = locale + ':' + timeOnly;
+  if (!dateFormatters.has(key)) dateFormatters.set(key, new Intl.DateTimeFormat(locale, timeOnly
+    ? { hour: '2-digit', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }));
+  return dateFormatters.get(key).format(date);
 }
 
 // The workspace controls only published CLI processes through the local backend.
@@ -93,7 +101,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   let roomError = '', healthError = '', listError = '', activity = '', streamState = '';
   let searchQuery = '', searchResults = [], searching = false, searchError = '', searchRevision = 0, roomRevision = 0, deltaRevision = 0;
   let searchTimer, refreshTimer, fallbackTimer, highlightTimer, roomRefreshPending = false, roomRefreshAgain = false;
-  let messageRenderTimer, lastStreamRender = 0;
+  let messageRenderTimer, lastStreamRender = 0, pendingFullRender = false;
+  const dirtyMessageIds = new Set(), parentMessages = new Map(), detailRequests = new Map();
+  let timelinePage = null, timelineAnchor = '', loadingEarlier = false, timelineRangeRevision = 0;
   let nearBottom = true, highlightId = '', composition = false, focusAfterLoad = false;
   let searchController, healthController, healthRevision = 0, healthPending = null, healthCheckedAt = 0, reconcileStreaming = false;
   let roomConfig = null, roomConfigLoading = false, roomConfigError = '', roomConfigController, roomConfigRevision = 0;
@@ -106,15 +116,17 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   function saveViewPreferences() {
     try { window.localStorage.setItem(VIEW_PREFERENCES_KEY, JSON.stringify({ autoScroll, review, automaticLimit, target })); } catch { /* Storage may be unavailable; the current view still works. */ }
   }
-  function scheduleMessageRender({ terminal = false } = {}) {
+  function scheduleMessageRender({ terminal = false, messageId = null } = {}) {
     if (!root) return;
+    if (messageId) dirtyMessageIds.add(messageId); else pendingFullRender = true;
+    const flush = () => {
+      clearTimeout(messageRenderTimer); messageRenderTimer = null; lastStreamRender = Date.now();
+      const ids = pendingFullRender ? null : new Set(dirtyMessageIds); pendingFullRender = false; dirtyMessageIds.clear();
+      renderMessages({ dirtyIds: ids });
+    };
     const remaining = 50 - (Date.now() - lastStreamRender);
-    if (terminal || remaining <= 0) {
-      clearTimeout(messageRenderTimer); messageRenderTimer = null; lastStreamRender = Date.now(); renderMessages();
-    } else if (!messageRenderTimer) {
-      const epoch = lifecycle;
-      messageRenderTimer = setTimeout(() => { messageRenderTimer = null; if (mounted(epoch)) { lastStreamRender = Date.now(); renderMessages(); } }, remaining);
-    }
+    if (terminal || remaining <= 0) flush();
+    else if (!messageRenderTimer) { const epoch = lifecycle; messageRenderTimer = setTimeout(() => { if (mounted(epoch)) flush(); }, remaining); }
   }
   const currentDraft = () => drafts.get(selectedId || '__new__') || '';
   const currentAttachments = () => attachmentDrafts.get(selectedId || '__new__') || [];
@@ -548,14 +560,16 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   function reviewRound(item, byId) {
     if (item.kind !== 'review' && item.execution?.origin !== 'review') return 0;
+    if (Number.isInteger(item.execution?.round) && item.execution.round > 0) return item.execution.round;
     let round = 1, current = item;
     const seen = new Set([item.id]);
-    while (current.parentId && !seen.has(current.parentId)) {
+    for (;;) {
+      if (!current.parentId || seen.has(current.parentId)) return null;
       const parent = byId.get(current.parentId);
-      if (!parent || parent.kind !== 'review') break;
+      if (!parent || parent.partial || parent.contextOnly) return null;
+      if (parent.kind !== 'review' && parent.execution?.origin !== 'review') return round;
       seen.add(parent.id); round++; current = parent;
     }
-    return round;
   }
   function messageTurn(item) {
     if (item.role !== 'assistant') return null;
@@ -580,17 +594,30 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       '횟수를 채우는 방식이 아니라 추가 답변의 상한입니다. 요청한 첫 답변 뒤 AI가 @멘션으로 구체적인 확인을 요청하고 근거·결과를 주고받습니다. 더할 내용이 없으면 [pass]로 끝냅니다. 프로젝트 파일 수정 허용은 최초·자동 후속 답변에 동일하게 적용하며, 실제 수정은 사용자 요청과 원본 CLI 도구 정책을 따릅니다. 두 AI의 최초 답변은 같은 시점의 이력으로 동시에 시작합니다. 이후에는 고정 AI 순서 없이 완료된 상대 답변을 따라 추가 논의를 이어가며, 읽기 전용 방은 계속 읽기 전용입니다. 추가 답변 1개로 양쪽 확인이 모두 보장되지는 않습니다. 패스·실패한 자동 실행도 한도를 사용하며 두 CLI 구독 한도가 적용됩니다.');
   }
   const knownNumber = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
-  const seconds = milliseconds => `${new Intl.NumberFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { maximumFractionDigits: 1 }).format(milliseconds / 1000)}${tr('s', '초')}`;
+  const seconds = milliseconds => `${formatNumber(milliseconds / 1000, 1)}${tr('s', '초')}`;
   const finalDenialSummary = event => /^claude:permission-(?:summary-|denied-)/.test(string(event?.id));
+  function reuseJson(previous, incoming) {
+    if (previous === incoming) return previous;
+    if (!previous || !incoming || typeof previous !== 'object' || typeof incoming !== 'object' || Array.isArray(previous) !== Array.isArray(incoming)) return incoming;
+    const keys = Object.keys(incoming); let changed = Object.keys(previous).length !== keys.length;
+    const result = Array.isArray(incoming) ? [] : {};
+    for (const key of keys) {
+      const value = reuseJson(previous[key], incoming[key]);
+      if (key === '__proto__') Object.defineProperty(result, key, { value, enumerable: true, writable: true, configurable: true }); else result[key] = value;
+      if (!Object.hasOwn(previous, key) || value !== previous[key]) changed = true;
+    }
+    return changed ? result : previous;
+  }
   function mergeActivities(previous, incoming) {
+    if (previous === incoming && Array.isArray(previous)) return previous;
     const result = new Map(), terminal = status => ['complete', 'completed', 'success', 'error', 'failed', 'cancelled', 'stopped', 'info'].includes(status);
     for (const item of [...(Array.isArray(previous) ? previous : []), ...(Array.isArray(incoming) ? incoming : [])]) {
       if (!item || typeof item.id !== 'string' || !item.id) continue;
       const old = result.get(item.id), oldAt = Date.parse(old?.updatedAt || old?.createdAt), nextAt = Date.parse(item.updatedAt || item.createdAt);
       if (old && (terminal(old.status) && !terminal(item.status) || Number.isFinite(oldAt) && Number.isFinite(nextAt) && nextAt < oldAt)) continue;
-      result.set(item.id, { ...old, ...item });
+      result.set(item.id, reuseJson(old, { ...old, ...item }));
     }
-    return [...result.values()].sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0)).slice(-200);
+    return reuseJson(previous, [...result.values()].sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0)).slice(-200));
   }
   function mergeExecution(previous, incoming) {
     if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return previous || null;
@@ -603,20 +630,22 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       merged.finishedAt = previous.finishedAt;
       if (knownNumber(previous.durationMs) !== null) merged.durationMs = previous.durationMs;
     }
-    return merged;
+    return reuseJson(previous, merged);
   }
   function mergeMessage(previous, incoming, keepContent = false) {
     const staleStreaming = incoming.status === 'streaming' && ['complete', 'error', 'cancelled'].includes(previous?.status);
-    return { ...incoming, ...(keepContent || staleStreaming ? { content: previous?.content ?? string(incoming.content) } : {}),
+    const activities = incoming.detailsLoaded === false && incoming.activityCount !== 0 ? previous?.activities || [] : mergeActivities(previous?.activities, incoming.activities);
+    return reuseJson(previous, { ...incoming, ...(keepContent || staleStreaming ? { content: previous?.content ?? string(incoming.content) } : {}),
       ...(staleStreaming ? { status: previous.status } : {}),
       ...(incoming.kind === 'chat' && ['review', 'mention', 'discussion'].includes(previous?.kind) ? { kind: previous.kind } : {}),
-      parentId: incoming.parentId ?? previous?.parentId ?? null, usage: incoming.usage ?? previous?.usage ?? null, attachments: incoming.attachments ?? previous?.attachments ?? [], activities: mergeActivities(previous?.activities, incoming.activities), execution: mergeExecution(previous?.execution, incoming.execution) };
+      parentId: incoming.parentId ?? previous?.parentId ?? null, usage: incoming.usage ?? previous?.usage ?? null,
+      attachments: incoming.attachments ?? previous?.attachments ?? [], activities, execution: mergeExecution(previous?.execution, incoming.execution) });
   }
   function liveMessage(data) {
     let item = messages.find(message => message.id === data.messageId);
     if (!item) {
       item = { id: data.messageId, roomId: selectedId, role: 'assistant', provider: null, kind: 'chat', parentId: null,
-        content: '', status: 'streaming', createdAt: string(data.execution?.startedAt) || new Date().toISOString(), usage: null, activities: [], execution: null };
+        content: '', status: 'streaming', live: true, createdAt: string(data.execution?.startedAt) || new Date().toISOString(), usage: null, activities: [], execution: null };
       messages.push(item);
     }
     if (PROVIDERS.includes(data.provider)) item.provider = data.provider;
@@ -624,6 +653,81 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (typeof data.parentId === 'string') item.parentId = data.parentId;
     item.execution = mergeExecution(item.execution, data.execution);
     return item;
+  }
+  function messageIndex() { return new Map([...parentMessages, ...messages.map(item => [item.id, item])]); }
+  function timelineQuery({ beforeSeq = null, aroundId = '', fromSeq = null, toSeq = null } = {}) {
+    const query = new URLSearchParams({ view: 'timeline', limit: '40' });
+    if (beforeSeq) query.set('beforeSeq', String(beforeSeq));
+    if (aroundId) query.set('aroundId', aroundId);
+    if (fromSeq) query.set('fromSeq', String(fromSeq));
+    if (toSeq) query.set('toSeq', String(toSeq));
+    return '?' + query;
+  }
+  function applyTimeline(data, { prepend = false, keepStreaming = false } = {}) {
+    const previous = new Map(messages.map(item => [item.id, item]));
+    const incoming = (Array.isArray(data.messages) ? data.messages : []).filter(item => item?.id)
+      .map(item => mergeMessage(previous.get(item.id), item, keepStreaming && item.status === 'streaming'));
+    if (prepend && data.page) {
+      timelineRangeRevision++;
+      const incomingIds = new Set(incoming.map(item => item.id));
+      messages = [...incoming, ...messages.filter(item => !incomingIds.has(item.id))];
+      timelinePage = { ...data.page, lastSeq: timelinePage?.lastSeq || data.page.lastSeq, hasMoreAfter: timelinePage?.hasMoreAfter === true };
+    } else { messages = incoming; timelinePage = data.page || null; }
+    if (!prepend) parentMessages.clear();
+    for (const parent of data.parents || []) if (parent?.id) parentMessages.set(parent.id, reuseJson(parentMessages.get(parent.id), parent));
+    renderTimelineControls();
+  }
+  function renderTimelineControls() {
+    if (!refs.earlier) return;
+    refs.earlier.hidden = !timelinePage?.hasMoreBefore;
+    refs.earlier.disabled = loadingEarlier || loadingRoom;
+    refs.earlier.textContent = loadingEarlier ? tr('Loading earlier messages…', '이전 메시지를 불러오는 중…') : tr('Load earlier messages', '이전 메시지 더 보기');
+  }
+  async function loadEarlier() {
+    if (!room || loadingEarlier || !timelinePage?.hasMoreBefore || !timelinePage.firstSeq) return;
+    const epoch = lifecycle, revision = roomRevision, rangeRevision = timelineRangeRevision, id = selectedId, firstSeq = timelinePage.firstSeq;
+    loadingEarlier = true; renderTimelineControls();
+    try {
+      const data = await request('/rooms/' + encodeURIComponent(id) + timelineQuery({ beforeSeq: firstSeq }));
+      if (!mounted(epoch) || revision !== roomRevision || id !== selectedId || rangeRevision !== timelineRangeRevision) return;
+      applyTimeline(data, { prepend: true }); nearBottom = false; renderMessages();
+    } catch (error) { if (mounted(epoch) && revision === roomRevision && error.name !== 'AbortError') setError(error.message); }
+    finally { if (mounted(epoch) && revision === roomRevision) { loadingEarlier = false; renderTimelineControls(); } }
+  }
+  async function ensureMessageDetails(id) {
+    const item = messages.find(value => value.id === id);
+    if (!item || item.detailsLoaded !== false) return item;
+    if (detailRequests.has(id)) return detailRequests.get(id).promise;
+    const controller = new AbortController(), epoch = lifecycle, revision = roomRevision, roomId = selectedId;
+    const record = messageNodes.get(id); if (record) record.detailError = '';
+    const promise = (async () => {
+      try {
+        const data = await request('/rooms/' + encodeURIComponent(roomId) + '/messages/' + encodeURIComponent(id), { signal: controller.signal });
+        if (!mounted(epoch) || revision !== roomRevision || roomId !== selectedId) return null;
+        if (!data.message || data.message.id !== id || data.message.roomId && data.message.roomId !== roomId) throw new Error(tr('The message detail does not match this conversation.', '이 대화의 메시지 상세가 아닙니다.'));
+        const index = messages.findIndex(value => value.id === id); if (index < 0) return null;
+        const current = messages[index]; messages[index] = mergeMessage(current, { ...data.message, detailsLoaded: true }, current.status === 'streaming');
+        if (record) { record.context = null; renderMessageContext(messages[index], record, messageIndex()); }
+        return messages[index];
+      } catch (error) {
+        if (mounted(epoch) && revision === roomRevision && error.name !== 'AbortError' && record) {
+          record.detailError = error.message; record.context = null; renderMessageContext(messages.find(value => value.id === id) || item, record, messageIndex());
+        }
+        return null;
+      } finally { if (detailRequests.get(id)?.controller === controller) detailRequests.delete(id); }
+    })();
+    detailRequests.set(id, { controller, promise }); return promise;
+  }
+  function handleDisclosure(event) {
+    const element = event.target;
+    if (!element?.matches?.('.synavique-message-why,.synavique-message-activities')) return;
+    const id = element.closest('.synavique-message')?.dataset.messageId, record = messageNodes.get(id), item = messages.find(value => value.id === id);
+    if (!record || !item) return;
+    if (!element.open) {
+      if (element === record.why) record.whyBody.replaceChildren();
+      else { record.activitiesList.replaceChildren(); record.activityNodes.clear(); }
+    } else if (element === record.activities) record.detailError = '';
+    record.context = null; renderMessageContext(item, record, messageIndex());
   }
   function highlightMessage(id) {
     const record = messageNodes.get(id);
@@ -635,15 +739,16 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   function renderMessageContext(item, record, byId) {
     const assistant = item.role === 'assistant', parent = byId.get(item.parentId);
-    const context = [item.role, item.kind, item.parentId, parent?.role, parent?.provider, parent?.content, reviewRound(item, byId), JSON.stringify(item.execution || null), JSON.stringify(item.usage || null), item.activities];
+    const context = [item.role, item.kind, item.parentId, parent?.role, parent?.provider, parent?.content, reviewRound(item, byId), JSON.stringify(item.execution || null), JSON.stringify(item.usage || null), item.activities, item.activityCount, item.detailsLoaded, getLocale(), record.why.open, record.activities.open, record.detailError];
     if (record.context?.every((value, index) => value === context[index])) return;
     record.context = context; record.extras.hidden = !assistant;
     record.source.hidden = !assistant || !item.parentId;
     const parentName = parent?.role === 'user' ? tr('your message', '내 메시지') : parent?.provider ? providerName(parent.provider) : tr('an earlier message', '이전 메시지');
     record.sourceLink.dataset.messageId = string(item.parentId); record.sourceLink.disabled = !parent;
-    record.sourceLabel.textContent = parent ? tr(`Triggered by ${parentName}`, `${parentName}${parent.role === 'assistant' ? ' 답변' : ''}에서 이어짐`) : tr('Source message unavailable', '원문 메시지를 찾을 수 없습니다');
+    record.sourceLink.title = parent?.contextOnly || parent?.partial ? tr('Excerpt of an earlier message; open the original.', '이전 메시지의 발췌입니다. 눌러 원문을 확인하세요.') : '';
+    setText(record.sourceLabel, parent ? tr(`Triggered by ${parentName}`, `${parentName}${parent.role === 'assistant' ? ' 답변' : ''}에서 이어짐`) : tr('Source message unavailable', '원문 메시지를 찾을 수 없습니다'));
     const excerpt = string(parent?.content).replace(/\s+/g, ' ').trim();
-    record.sourceQuote.textContent = excerpt ? `${excerpt.slice(0, 140)}${excerpt.length > 140 ? '…' : ''}` : parent ? tr('No source text was saved.', '저장된 원문 내용이 없습니다.') : '';
+    setText(record.sourceQuote, excerpt ? `${excerpt.slice(0, 140)}${excerpt.length > 140 ? '…' : ''}` : parent ? tr('No source text was saved.', '저장된 원문 내용이 없습니다.') : '');
     record.why.hidden = !assistant;
     if (!assistant) return;
     const execution = item.execution, origin = ['user', 'review', 'mention', 'discussion'].includes(execution?.origin) ? execution.origin : ['review', 'mention', 'discussion'].includes(item.kind) ? item.kind : parent?.role === 'user' ? 'user' : '';
@@ -656,15 +761,16 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       : origin === 'discussion' ? discussionReasons[execution?.trigger] || tr('A peer answer was delivered for automatic discussion.', '상대 답변을 전달받아 상호 논의를 이어가도록 실행했습니다.')
       : origin === 'mention' ? tr('The parent AI’s final answer explicitly mentioned the peer AI.', '앞선 AI의 최종 답변이 상대 AI를 명시적으로 멘션해 자동 실행했습니다.')
         : origin === 'user' ? tr('Started by your message and selected AI target.', '내 메시지와 지정한 AI 대상으로 실행했습니다.') : tr('This older message has no saved execution reason.', '이전 메시지에는 실행 이유가 저장되어 있지 않습니다.');
-    const facts = [[tr('Reason', '실행 이유'), reason]];
-    const turnInfo = messageTurn(item);
-    if (turnInfo) facts.push([tr('Reply position', '답변 순서'), `${turnInfo.label}. ${turnInfo.description}`]);
     const contextInfo = execution?.context, historyInfo = contextInfo?.history;
     const roomHistory = isRoomHistoryContinuation(execution);
     record.contextSummary.textContent = executionContextSummary(execution, { ko: getLocale() === 'ko' });
     record.contextSummary.title = roomHistory ? codexHistoryDescription() : '';
-    if (roomHistory) facts.push([tr('Conversation continuation', '대화 이어가기'), codexHistoryDescription()]);
     record.contextSummary.hidden = !record.contextSummary.textContent;
+    if (record.why.open) {
+      const facts = [[tr('Reason', '실행 이유'), reason]];
+      const turnInfo = messageTurn(item);
+      if (turnInfo) facts.push([tr('Reply position', '답변 순서'), turnInfo.label + '. ' + turnInfo.description]);
+      if (roomHistory) facts.push([tr('Conversation continuation', '대화 이어가기'), codexHistoryDescription()]);
     if (historyInfo && Number.isInteger(historyInfo.messageCount)) {
       facts.push([tr('Input handoff', '입력 전달 상태'), contextInfo.deliveryState === 'returned'
         ? tr('The CLI returned a response after input handoff; this does not prove task completion or comprehension.', '입력 전달 뒤 CLI가 응답을 반환했습니다. 과제 완료나 이해를 증명하지는 않습니다.')
@@ -721,7 +827,11 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (execution?.outcome === 'pass') facts.push([tr('Outcome', '결과'), tr('The provider returned exactly [pass]: no further comment. This call still uses the allowance.', 'AI가 정확히 [pass]를 반환했습니다. 추가 의견이 없으며 이 호출도 한도를 사용합니다.')]);
     const leadingMention = parent?.role === 'user' && string(parent.content).trim().match(/^@(codex|claude|both|둘다|둘\s*다)\s+/i);
     if (leadingMention) facts.push([tr('Target', '대상 지정'), tr('The leading mention in your message selected the AI target.', '내 메시지 맨 앞의 멘션으로 응답할 AI를 지정했습니다.')]);
-    record.whyBody.replaceChildren(...facts.flatMap(([label, value]) => [node('dt', '', label), node('dd', '', value)]));
+    const whySignature = JSON.stringify(facts);
+    if (record.whySignature !== whySignature || !record.whyBody.childNodes.length) {
+      record.whyBody.replaceChildren(...facts.flatMap(([label, value]) => [node('dt', '', label), node('dd', '', value)])); record.whySignature = whySignature;
+    }
+    }
     let duration = knownNumber(execution?.durationMs);
     if (duration === null && execution?.startedAt && execution?.finishedAt) {
       const difference = new Date(execution.finishedAt).getTime() - new Date(execution.startedAt).getTime();
@@ -731,14 +841,21 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (duration !== null) metrics.push(tr(`Elapsed ${seconds(duration)}`, `소요 ${seconds(duration)}`));
     for (const [key, en, ko] of [['input_tokens', 'Input', '입력'], ['output_tokens', 'Output', '출력']]) {
       const value = knownNumber(item.usage?.[key]);
-      if (value !== null) metrics.push(`${tr(en, ko)} ${new Intl.NumberFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US').format(value)} ${tr('tokens', '토큰')}`);
+      if (value !== null) metrics.push(`${tr(en, ko)} ${formatNumber(value)} ${tr('tokens', '토큰')}`);
     }
-    record.metrics.textContent = metrics.join(' · '); record.metrics.hidden = !metrics.length;
-    const activities = mergeActivities([], item.activities); record.activities.hidden = !activities.length;
+    setText(record.metrics, metrics.join(' · ')); record.metrics.hidden = !metrics.length;
+    const activities = Array.isArray(item.activities) ? item.activities : [];
+    const activityCount = item.detailsLoaded === false && Number.isInteger(item.activityCount) ? Math.max(item.activityCount, activities.length) : activities.length;
+    record.activities.hidden = !activityCount;
     const summaryCount = activities.filter(finalDenialSummary).length;
-    record.activitiesSummary.textContent = summaryCount
-      ? tr(`Activity · ${activities.length - summaryCount} · final summaries ${summaryCount}`, `작업 내역 · ${activities.length - summaryCount} · 최종 요약 ${summaryCount}`)
-      : tr(`Activity · ${activities.length}`, `작업 내역 · ${activities.length}`);
+    record.activitiesSummary.textContent = item.detailsLoaded === false
+      ? tr(`Activity · ${activityCount} saved entries`, `작업 내역 · 저장 항목 ${activityCount}개`)
+      : summaryCount ? tr(`Activity · ${activityCount - summaryCount} · final summaries ${summaryCount}`, `작업 내역 · ${activityCount - summaryCount} · 최종 요약 ${summaryCount}`)
+        : tr(`Activity · ${activityCount}`, `작업 내역 · ${activityCount}`);
+    record.activityNotice.textContent = record.detailError || (record.activities.open && item.detailsLoaded === false ? tr('Loading activity details…', '작업 내역을 불러오는 중…') : '');
+    record.activityNotice.hidden = !record.activityNotice.textContent; record.activityRetry.hidden = !record.detailError;
+    if (!record.activities.open) return;
+    if (item.detailsLoaded === false && !record.detailError) void ensureMessageDetails(item.id);
     const activeIds = new Set();
     for (const [index, event] of activities.entries()) {
       activeIds.add(event.id); let activityRecord = record.activityNodes.get(event.id);
@@ -751,11 +868,12 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const labels = { pending: tr('Pending', '대기'), running: tr('Running', '진행 중'), complete: tr('Complete', '완료'), completed: tr('Complete', '완료'), error: tr('Failed', '실패'), failed: tr('Failed', '실패'), cancelled: tr('Stopped', '중지됨') };
       const summary = finalDenialSummary(event);
       activityRecord.entry.dataset.source = summary ? 'final-summary' : 'native-event';
-      activityRecord.label.textContent = /^claude:permission-denied-/.test(event.id)
+      const labelText = /^claude:permission-denied-/.test(event.id)
         ? tr('Final denial summary · correlation unknown', '최종 거부 요약 · 연결 정보 없음')
         : string(event.label) || string(event.kind) || tr('CLI activity', 'CLI 작업');
-      activityRecord.status.textContent = event.status === 'info' ? event.kind === 'status' ? tr('Info', '안내') : tr('End unconfirmed', '종료 미확인') : labels[event.status] || string(event.status); activityRecord.entry.dataset.status = string(event.status);
-      const elapsed = knownNumber(event.durationMs); activityRecord.duration.textContent = elapsed === null ? '' : seconds(elapsed);
+      setText(activityRecord.label, labelText);
+      setText(activityRecord.status, event.status === 'info' ? event.kind === 'status' ? tr('Info', '안내') : tr('End unconfirmed', '종료 미확인') : labels[event.status] || string(event.status)); activityRecord.entry.dataset.status = string(event.status);
+      const elapsed = knownNumber(event.durationMs); setText(activityRecord.duration, elapsed === null ? '' : seconds(elapsed));
       if (activityRecord.code.textContent !== string(event.detail)) activityRecord.code.textContent = string(event.detail);
       activityRecord.pre.hidden = !event.detail;
       activityRecord.entry.title = formatDate(event.updatedAt || event.createdAt);
@@ -769,6 +887,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     return body.contains(selection.anchorNode) || body.contains(selection.focusNode) || selection.containsNode?.(body, true);
   }
   function renderMessageBody(record, item, passed) {
+    if (record.foldableAnswer && !record.answerExpanded && !record.bodyDeferred) {
+      if (record.bodyMode !== 'unloaded') record.body.replaceChildren();
+      record.bodyMode = 'unloaded'; record.bodyContent = null; record.codeBlocks = []; return;
+    }
     const content = passed ? tr('No further comment.', '추가 의견 없음') : string(item.content);
     const mode = item.role === 'assistant' && item.status !== 'streaming' && !passed ? 'markdown' : 'plain';
     if (record.bodyContent === content && record.bodyMode === mode) { record.bodyDeferred = false; return; }
@@ -828,7 +950,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     record.passToggle.setAttribute('aria-label', `${record.author.textContent}${record.turn.hidden ? '' : ' · ' + record.turn.textContent} · ${tr('No further comment', '추가 의견 없음')} · ${expanded ? tr('Collapse details', '상세 접기') : tr('Expand details', '상세 펼치기')}`);
     record.passChevron.textContent = expanded ? '▾' : '▸';
   }
-  function renderMessages({ forceBottom = false } = {}) {
+  function renderMessages({ forceBottom = false, dirtyIds = null } = {}) {
     if (!refs.log) return;
     const scroll = refs.log.scrollTop, selectedBody = [...messageNodes.values()].some(record => bodySelected(record.body));
     const selection = selectedBody ? window.getSelection?.() : null;
@@ -845,7 +967,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     let position = 0;
     refs.empty.hidden = messages.length > 0 || loadingRoom;
     refs.loadingRoom.hidden = !loadingRoom;
-    const seen = new Set(), byId = new Map(messages.filter(item => item?.id).map(item => [item.id, item]));
+    const seen = new Set(), byId = messageIndex();
+    if (dirtyIds) for (const item of messages) if (dirtyIds.has(item.parentId)) dirtyIds.add(item.id);
+    renderTimelineControls();
     for (const item of messages) {
       if (!item?.id) continue;
       seen.add(item.id);
@@ -875,14 +999,16 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         const extras = node('div', 'synavique-message-extras'), why = node('details', 'synavique-message-why'), whyBody = node('dl', 'synavique-execution-facts');
         why.append(node('summary', '', tr('Why this ran', '실행 이유')), whyBody);
         const activities = node('details', 'synavique-message-activities'), activitiesSummary = node('summary'), activitiesList = node('ul', 'synavique-work-list'); activities.hidden = true;
+        const activityNotice = node('p', 'synavique-detail-status'); activityNotice.hidden = true;
+        const activityRetry = actionButton('retry-details', tr('Retry', '다시 시도')); activityRetry.hidden = true; activityRetry.dataset.messageId = item.id;
         const copyActivities = actionButton('copy-activities', tr('Copy activity log', '작업 내역 복사'), 'synavique-work-copy'); copyActivities.dataset.messageId = item.id;
-        activities.append(activitiesSummary, copyActivities, activitiesList); extras.append(why, activities);
+        activities.append(activitiesSummary, activityNotice, activityRetry, copyActivities, activitiesList); extras.append(why, activities);
         panel.append(source, body, answerPreview, answerToggle, attachments, failure, status, metrics, contextSummary, extras); article.append(heading, panel); refs.messageList.append(article);
-        record = { article, heading, panel, passToggle, passChevron, passExpanded: false, answerExpanded: false, answerToggle, answerPreview, author, label, turn, pass, time, body, attachments, contextSummary, failure, failureCode, failureReason, status, copy, source, sourceLink, sourceLabel, sourceQuote, metrics, extras, why, whyBody, activities, activitiesSummary, activitiesList, activityNodes: new Map() }; messageNodes.set(item.id, record);
+        record = { article, heading, panel, passToggle, passChevron, passExpanded: false, answerExpanded: false, answerToggle, answerPreview, author, label, turn, pass, time, body, attachments, contextSummary, failure, failureCode, failureReason, status, copy, source, sourceLink, sourceLabel, sourceQuote, metrics, extras, why, whyBody, activities, activitiesSummary, activitiesList, activityNotice, activityRetry, detailError: '', activityNodes: new Map() }; messageNodes.set(item.id, record);
       }
       const parent = byId.get(item.parentId);
-      const signature = [getLocale(), item.role, item.provider, item.status, item.content, item.kind, item.parentId, item.createdAt, item.attachments, item.activities, item.execution, item.usage, parent?.content, parent?.role, parent?.provider, highlightId === item.id];
-      if (!record.bodyDeferred && record.signature?.every((value, index) => value === signature[index])) {
+      const signature = [getLocale(), item.role, item.provider, item.status, item.content, item.kind, item.parentId, item.createdAt, item.attachments, item.activities, item.activityCount, item.detailsLoaded, item.execution, item.usage, parent?.partial, parent?.contextOnly, parent?.content, parent?.role, parent?.provider, highlightId === item.id];
+      if (!record.bodyDeferred && (dirtyIds && !dirtyIds.has(item.id) || record.signature?.every((value, index) => value === signature[index]))) {
         const expected = refs.messageList.children[position++];
         if (expected !== record.article) refs.messageList.insertBefore(record.article, expected || null);
         continue;
@@ -897,12 +1023,13 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const reviewing = item.kind === 'review' || item.execution?.origin === 'review';
       const round = reviewing ? Number.isInteger(item.execution?.round) && item.execution.round > 0 ? item.execution.round : reviewRound(item, byId) : 0;
       record.label.textContent = item.execution?.origin === 'discussion' || item.kind === 'discussion' ? tr('Discussion', '상호 논의') : item.execution?.origin === 'mention' || item.kind === 'mention' ? tr('Automatic mention', '자동 멘션') : reviewing
-        ? tr(`Cross-review · round ${round}`, `교차 검토 ${round}회차`) : item.kind === 'notice' ? tr('Notice', '안내') : '';
+        ? round ? tr(`Cross-review · round ${round}`, `교차 검토 ${round}회차`) : tr('Cross-review', '교차 검토') : item.kind === 'notice' ? tr('Notice', '안내') : '';
       const turnInfo = messageTurn(item);
       record.turn.hidden = !turnInfo; record.turn.textContent = turnInfo?.label || ''; record.turn.title = turnInfo?.description || '';
       record.turn.dataset.kind = turnInfo?.kind || '';
       record.time.textContent = formatDate(item.createdAt, true); record.time.dateTime = string(item.createdAt);
       const passed = item.role === 'assistant' && (item.status || 'complete') === 'complete' && item.execution?.outcome === 'pass' && !item.execution?.failure;
+      renderAnswerDisclosure(record, item, passed);
       renderMessageBody(record, item, passed);
       const attached = Array.isArray(item.attachments) ? item.attachments : [];
       const attachmentKey = JSON.stringify(attached.map(value => [value.id, value.name, value.kind, value.size]));
@@ -944,7 +1071,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }
     if (follow) { refs.log.scrollTop = refs.log.scrollHeight; nearBottom = true; }
     else refs.log.scrollTop = scroll + (anchor?.article.isConnected ? anchor.article.getBoundingClientRect().top - anchor.top : 0);
-    refs.latest.hidden = nearBottom || !messages.length;
+    refs.latest.hidden = !timelinePage?.hasMoreAfter && (nearBottom || !messages.length);
     renderHeading();
   }
   function renderHeading() {
@@ -1355,6 +1482,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     commandCandidatesController?.abort(); commandCandidatesRevision++;
     picker.cancel(); closeQuick({ force: true, focus: false }); closeStream(); roomRevision++;
     roomConfigController?.abort(); roomConfigRevision++; roomConfig = null; roomConfigLoading = false; roomConfigError = '';
+    for (const task of detailRequests.values()) task.controller.abort(); detailRequests.clear(); parentMessages.clear();
+    timelineRangeRevision++; timelinePage = null; timelineAnchor = ''; loadingEarlier = false;
     selectedId = ''; room = null; messages = []; running = false; loadingRoom = false;
     activity = ''; roomError = ''; streamState = ''; highlightId = ''; deltaRevision = 0;
     messageNodes.clear(); refs.messageList.replaceChildren(); refs.prompt.value = currentDraft(); resizePrompt();
@@ -1401,40 +1530,36 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     reconcileStreaming ||= reconcile;
     clearTimeout(refreshTimer); refreshTimer = setTimeout(() => void refreshRoom(), 140);
   }
-  async function refreshRoom() {
+  async function refreshRoom({ latest = false } = {}) {
     if (!selectedId || !root) return;
+    if (latest) { timelineRangeRevision++; timelineAnchor = ''; timelinePage = null; }
     if (roomRefreshPending) { roomRefreshAgain = true; return; }
-    const epoch = lifecycle, id = selectedId, revision = roomRevision, atDelta = deltaRevision, reconcile = reconcileStreaming;
-    reconcileStreaming = false;
-    roomRefreshPending = true;
+    const epoch = lifecycle, id = selectedId, revision = roomRevision, rangeRevision = timelineRangeRevision, atDelta = deltaRevision, reconcile = reconcileStreaming;
+    reconcileStreaming = false; roomRefreshPending = true;
+    const window = timelinePage?.firstSeq ? { fromSeq: timelinePage.firstSeq, ...(timelinePage.hasMoreAfter ? { toSeq: timelinePage.lastSeq } : {}) } : timelineAnchor ? { aroundId: timelineAnchor } : {};
     try {
-      const data = await request(`/rooms/${encodeURIComponent(id)}`);
+      const data = await request('/rooms/' + encodeURIComponent(id) + timelineQuery(window));
       if (!mounted(epoch) || selectedId !== id || revision !== roomRevision) return;
+      if (rangeRevision !== timelineRangeRevision) { roomRefreshAgain = true; reconcileStreaming ||= reconcile; return; }
       room = data.room;
-      if (atDelta === deltaRevision) {
-        running = data.running || false;
-        const saved = Array.isArray(data.messages) ? data.messages : [];
-        // While a response streams, its text has one writer: the delta stream.
-        // A concurrent snapshot can already contain a delta still in transit.
-        // Final snapshots replace the stream with the authoritative saved text.
-        const previous = new Map(messages.map(item => [item.id, item]));
-        messages = saved.map(item => mergeMessage(previous.get(item.id), item, Boolean(running && !reconcile && item.status === 'streaming')));
-      } else { roomRefreshAgain = true; reconcileStreaming ||= reconcile; }
+      const stale = atDelta !== deltaRevision, live = stale ? messages.filter(item => item.live) : [];
+      if (!stale) running = data.running || false;
+      applyTimeline(data, { keepStreaming: Boolean(running && (!reconcile || stale)) });
+      if (stale && !timelinePage?.hasMoreAfter) {
+        const ids = new Set(messages.map(item => item.id)); messages.push(...live.filter(item => !ids.has(item.id)));
+      }
       const index = rooms.findIndex(item => item.id === id);
       if (index >= 0) rooms[index] = { ...rooms[index], ...room, running: Boolean(running) };
       renderMessages(); renderRooms(); renderComposer();
     } catch (error) { if (mounted(epoch) && selectedId === id && error.name !== 'AbortError') setError(error.message); }
     finally {
-      if (mounted(epoch) && revision === roomRevision) {
-        roomRefreshPending = false;
-        if (roomRefreshAgain) { roomRefreshAgain = false; scheduleRefresh(); }
-      }
+      if (mounted(epoch) && revision === roomRevision) { roomRefreshPending = false; if (roomRefreshAgain) { roomRefreshAgain = false; scheduleRefresh(); } }
     }
   }
   function closeStream() {
     stream?.close(); stream = null; clearInterval(fallbackTimer); fallbackTimer = null;
     clearTimeout(refreshTimer); roomRefreshPending = false; roomRefreshAgain = false; reconcileStreaming = false;
-    clearTimeout(messageRenderTimer); messageRenderTimer = null; lastStreamRender = 0;
+    clearTimeout(messageRenderTimer); messageRenderTimer = null; lastStreamRender = 0; dirtyMessageIds.clear(); pendingFullRender = false;
   }
   function openStream(id) {
     closeStream();
@@ -1463,20 +1588,29 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     });
     listen('delta', data => {
       if (!string(data.messageId) || typeof data.text !== 'string') return;
-      deltaRevision++;
+      if (timelinePage?.hasMoreAfter && !messages.some(item => item.id === data.messageId)) { refs.latest.hidden = false; return; }
       const item = liveMessage(data);
       if (['complete', 'error', 'cancelled'].includes(item.status) && !['complete', 'error', 'cancelled'].includes(data.status)) return;
-      item.content = typeof data.content === 'string' ? data.content : string(item.content) + data.text;
+      if (typeof data.content === 'string') item.content = data.content;
+      else if (Number.isInteger(data.offset) && Number.isInteger(data.endOffset)) {
+        const current = string(item.content), valid = data.offset >= 0 && data.endOffset === data.offset + data.text.length;
+        if (!valid || data.offset > current.length) { scheduleRefresh(true); return; }
+        if (data.endOffset <= current.length) return;
+        item.content = current + data.text.slice(Math.max(0, current.length - data.offset));
+      } else item.content = string(item.content) + data.text;
+      deltaRevision++;
       if (data.usage && typeof data.usage === 'object') item.usage = data.usage;
-      item.status = ['complete', 'error', 'cancelled'].includes(data.status) ? data.status : ['complete', 'error', 'cancelled'].includes(item.status) ? item.status : 'streaming'; scheduleMessageRender({ terminal: item.status !== 'streaming' });
+      item.status = ['complete', 'error', 'cancelled'].includes(data.status) ? data.status : ['complete', 'error', 'cancelled'].includes(item.status) ? item.status : 'streaming';
+      scheduleMessageRender({ terminal: item.status !== 'streaming', messageId: item.id });
     });
     listen('activity', data => {
       const label = string(data.message) || string(data.activity?.label);
       activity = label ? `${data.provider ? `${providerName(data.provider)} · ` : ''}${label}` : '';
+      if (timelinePage?.hasMoreAfter && !messages.some(item => item.id === data.messageId)) { refs.latest.hidden = false; renderHeading(); return; }
       if (string(data.messageId) && string(data.activity?.id)) {
         deltaRevision++; const item = liveMessage(data); item.activities = mergeActivities(item.activities, [data.activity]);
       }
-      scheduleMessageRender();
+      scheduleMessageRender({ messageId: data.messageId || null });
     });
     listen('running', data => { deltaRevision++; running = { id: data.runId, providers: data.providers || [], requestedProviders: data.requestedProviders || [], currentProvider: data.currentProvider || null, waitingProviders: data.waitingProviders || [], reviewRounds: data.reviewRounds, currentRound: data.currentRound, followupMode: data.followupMode, automaticUsed: data.automaticUsed, automaticLimit: data.automaticLimit, editAgent: data.editAgent, task: data.task, interactions: Array.isArray(data.interactions) ? data.interactions : [] }; activity = ''; renderComposer(); renderNotice(); });
     listen('done', () => { deltaRevision++; running = false; activity = ''; stopping = false; scheduleMessageRender({ terminal: true }); renderComposer(); scheduleRefresh(); void refreshRooms(); void refreshUsage(); });
@@ -1487,7 +1621,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     commandCandidatesController?.abort(); commandCandidatesRevision++;
     const epoch = lifecycle, revision = ++roomRevision;
     closeQuick({ force: true, focus: false }); usage = null;
-    closeStream(); selectedId = id; room = null; messages = []; running = false; loadingRoom = true;
+    closeStream(); for (const task of detailRequests.values()) task.controller.abort(); detailRequests.clear(); parentMessages.clear();
+    timelineRangeRevision++; timelinePage = null; timelineAnchor = messageId; loadingEarlier = false;
+    selectedId = id; room = null; messages = []; running = false; loadingRoom = true;
     roomConfigController?.abort(); roomConfigRevision++; roomConfig = null; roomConfigLoading = true; roomConfigError = '';
     activity = ''; roomError = ''; streamState = ''; nearBottom = true; highlightId = messageId; deltaRevision = 0;
     void refreshHealth();
@@ -1495,9 +1631,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.settingsFields.disabled = true; refs.settingsEmpty.hidden = true;
     messageNodes.clear(); refs.messageList.replaceChildren(); renderNotice(); renderMessages(); renderRooms(); renderComposer();
     try {
-      const data = await request(`/rooms/${encodeURIComponent(id)}`);
+      const data = await request('/rooms/' + encodeURIComponent(id) + timelineQuery(messageId ? { aroundId: messageId } : {}));
       if (!mounted(epoch) || revision !== roomRevision) return;
-      room = data.room; messages = Array.isArray(data.messages) ? data.messages.filter(item => item?.id).map(item => mergeMessage(null, item)) : []; running = data.running || false;
+      room = data.room; applyTimeline(data); running = data.running || false;
       const index = rooms.findIndex(item => item.id === id);
       if (index >= 0) rooms[index] = { ...rooms[index], ...room, running: Boolean(running) };
       loadingRoom = false; renderMessages({ forceBottom: !messageId }); loadSettingsForm(); renderComposer(); openStream(id); void loadRoomConfig({ refresh: true });
@@ -1549,7 +1685,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       if (selectedId === id) {
         const streamedRun = running?.id === data.runId ? running : null;
         refs.prompt.value = ''; resizePrompt(); deltaRevision++; running = { id: data.runId, providers: runProviders, requestedProviders: data.requestedProviders || [], currentProvider: data.currentProvider || null, waitingProviders: data.waitingProviders || [], currentRound: 0, followupMode: review ? 'mention' : null, automaticUsed: 0, automaticLimit: review ? automaticLimit : 0, editAgent: data.editAgent, task: data.task, ...streamedRun }; nearBottom = true;
-        await refreshRoom(); refs.prompt.focus();
+        await refreshRoom({ latest: true }); refs.prompt.focus();
       }
       void refreshRooms();
     } catch (error) { if (mounted(epoch) && error.name !== 'AbortError') setError(error.message); }
@@ -1620,6 +1756,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   async function handleAction(button) {
     const action = button.dataset.synAction;
+    if (action === 'load-earlier') return loadEarlier();
+    if (action === 'retry-details') { const record = messageNodes.get(button.dataset.messageId); if (record) record.detailError = ''; return ensureMessageDetails(button.dataset.messageId); }
     if (action === 'interaction-reply') return replyToInteraction(button.dataset.interactionId, button.dataset.decision);
     if (action === 'toggle-pass') {
       const record = messageNodes.get(button.dataset.messageId);
@@ -1631,7 +1769,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       if (record?.foldableAnswer && item) {
         record.answerExpanded = !record.answerExpanded;
         if (!record.answerExpanded && bodySelected(record.body)) record.answerExpanded = true;
-        renderAnswerDisclosure(record, item, false);
+        renderAnswerDisclosure(record, item, false); renderMessageBody(record, item, false);
         if (!record.answerExpanded) record.article.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       }
       return;
@@ -1676,10 +1814,12 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (action === 'discard-settings') { settingDrafts.delete(selectedId); loadSettingsForm(); return; }
     if (action === 'pick-folder') return pickFolder();
     if (action === 'pick-additional-folder') return pickFolder(true);
-    if (action === 'latest') { nearBottom = true; refs.log.scrollTop = refs.log.scrollHeight; refs.latest.hidden = true; return; }
-    if (action === 'jump-message') { highlightMessage(button.dataset.messageId); return; }
+    if (action === 'latest') { if (timelinePage?.hasMoreAfter) return selectRoom(selectedId); nearBottom = true; refs.log.scrollTop = refs.log.scrollHeight; refs.latest.hidden = true; return; }
+    if (action === 'jump-message') { if (!messageNodes.has(button.dataset.messageId)) return selectRoom(selectedId, button.dataset.messageId); highlightMessage(button.dataset.messageId); return; }
     if (action === 'copy-activities') {
-      const item = messages.find(message => message.id === button.dataset.messageId);
+      const epoch = lifecycle, revision = roomRevision, roomId = selectedId;
+      const item = await ensureMessageDetails(button.dataset.messageId);
+      if (!item || !mounted(epoch) || revision !== roomRevision || roomId !== selectedId) return;
       const text = mergeActivities([], item?.activities).map(event => [finalDenialSummary(event)
         ? tr('Final denial summary · correlation unknown', '최종 거부 요약 · 연결 정보 없음')
         : string(event.label) || string(event.kind), string(event.detail)].filter(Boolean).join('\n')).join('\n\n');
@@ -1840,7 +1980,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.empty.append(node('span', 'synavique-welcome-mark', 'S'), node('h3', '', tr('Bring two perspectives to one table.', '서로 다른 두 관점을 한자리에.')),
       node('p', '', tr('Ask Codex or Claude directly, invite both, and let them ask each other for concrete checks within the automatic extra-reply limit.', 'Codex 또는 Claude에게 직접 묻거나 둘을 함께 초대해 보세요. 자동 추가 답변 한도 안에서 서로 필요한 확인을 요청하며 대화를 이어갑니다.')));
     const hints = node('div', 'synavique-welcome-hints'); hints.append(node('span', '', tr('Choose who answers below', '아래에서 답변할 AI 선택')), node('span', '', tr('Set a project folder when needed', '필요할 때 프로젝트 폴더 지정')), node('span', '', tr('Return to saved conversations anytime', '저장한 대화에서 계속 이어가기'))); refs.empty.append(hints);
-    refs.messageList = node('div', 'synavique-messages'); refs.log.append(refs.loadingRoom, refs.empty, refs.messageList);
+    refs.earlier = actionButton('load-earlier', tr('Load earlier messages', '이전 메시지 더 보기'), 'synavique-earlier'); refs.earlier.hidden = true;
+    refs.messageList = node('div', 'synavique-messages'); refs.log.append(refs.loadingRoom, refs.empty, refs.earlier, refs.messageList);
     refs.latest = actionButton('latest', `↓ ${tr('Latest messages', '최신 메시지')}`, 'synavique-latest'); logWrap.append(refs.log, refs.latest); chat.append(logWrap);
     refs.interactions = node('div', 'synavique-interactions'); refs.interactions.hidden = true; refs.interactions.setAttribute('role', 'region'); refs.interactions.setAttribute('aria-label', tr('Pending CLI requests', '대기 중인 CLI 요청')); chat.append(refs.interactions);
     refs.composer = node('form', 'synavique-composer');
@@ -1915,7 +2056,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.quickFields.addEventListener('input', captureQuick, options); refs.quickFields.addEventListener('change', captureQuick, options);
     refs.defaultsDialog.addEventListener('cancel', event => { event.preventDefault(); closeDefaults(); }, options);
     refs.search.addEventListener('input', () => { searchQuery = refs.search.value; clearTimeout(searchTimer); searchController?.abort(); searchRevision++; searching = Boolean(searchQuery.trim()); renderRooms(); searchTimer = setTimeout(() => void search(), 220); }, options);
-    refs.log.addEventListener('scroll', () => { nearBottom = refs.log.scrollHeight - refs.log.scrollTop - refs.log.clientHeight < 90; refs.latest.hidden = nearBottom || !messages.length; }, { ...options, passive: true });
+    refs.messageList.addEventListener('toggle', handleDisclosure, { ...options, capture: true });
+    refs.log.addEventListener('scroll', () => { nearBottom = refs.log.scrollHeight - refs.log.scrollTop - refs.log.clientHeight < 90; refs.latest.hidden = !timelinePage?.hasMoreAfter && (nearBottom || !messages.length); }, { ...options, passive: true });
     document.addEventListener('selectionchange', () => {
       if ([...messageNodes.values()].some(record => record.bodyDeferred && !bodySelected(record.body))) renderMessages();
     }, options);
@@ -1945,6 +2087,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     loadingRooms = false; loadingRoom = false; checkingHealth = false; sending = false; saving = false; stopping = false; composition = false; exporting = false;
     roomConfigLoading = false; defaultLoading = false; defaultSaving = false;
     roomMutation = ''; loadingTrash = false; trashError = '';
+    for (const task of detailRequests.values()) task.controller.abort(); detailRequests.clear(); parentMessages.clear(); timelinePage = null; timelineAnchor = '';
     messageNodes.clear(); interactionNodes.clear(); host = null; root = null; refs = {};
   }
   // Navigation is supplied by the shell for future asset handoffs; this route

@@ -3,6 +3,7 @@ import { constants } from 'node:fs';
 import { chmod, lstat, mkdir, open, realpath, rename, writeFile } from 'node:fs/promises';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import sharp from 'sharp';
+import { isDeepStrictEqual } from 'node:util';
 import { synaviqueError } from './synavique-store.mjs';
 
 const textExtensions = ['.txt', '.md', '.markdown', '.json', '.csv', '.tsv', '.log', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.py', '.css', '.html', '.htm', '.xml', '.yaml', '.yml', '.toml', '.ini', '.cfg', '.sql', '.sh', '.ps1', '.bat', '.cmd', '.rs', '.go', '.java', '.c', '.h', '.cpp', '.hpp', '.svelte', '.vue', '.rb', '.php'];
@@ -110,30 +111,61 @@ export function validateSynaviqueAttachmentBatch(attachments = []) {
 }
 
 const inline = value => JSON.stringify(String(value ?? ''));
-export function buildRoomMarkdown({ room, messages = [] }) {
-  const lines = ['# SYNAVIQUE room transcript', '', `Title: ${inline(room.title)}`, `Room ID: ${inline(room.id)}`, '',
+// Keep the comparison input identical to what the renderer actually writes.
+// Timestamps/revisions alone cannot detect an edited body, failure or attachment.
+function transcriptSource({ room, messages = [] }) {
+  return { title: `Title: ${inline(room.title)}`, roomId: `Room ID: ${inline(room.id)}`,
+    note: room.note ? String(room.note) : null,
+    messages: messages.map((item, index) => {
+      const content = String(item.content ?? ''), failure = item.execution?.failure;
+      return { heading: `## ${index + 1}. ${item.provider || item.role || 'unknown'}`,
+        metadata: `Message ID: ${inline(item.id)} | Order: ${inline(item.seq ?? index + 1)} | Role: ${inline(item.role)} | Kind: ${inline(item.kind)} | Status: ${inline(item.status)}`,
+        created: `Created: ${inline(item.createdAt)} | Body characters: ${content.length}`,
+        state: item.status === 'complete' ? null : `Recorded state: ${item.status === 'cancelled' ? 'interrupted / partial; completed file changes were not rolled back' : item.status === 'error' ? 'failed / possibly partial' : 'in progress / incomplete'}.`,
+        failure: failure ? `Failure code: ${inline(failure.code)} | Reason: ${inline(failure.message)}` : null,
+        attachments: (item.attachments || []).map(attachment => `Attachment (local path reference, not embedded): name=${inline(attachment.name)}; type=${inline(attachment.mime)}; bytes=${inline(attachment.size)}; id=${inline(attachment.id)}; path=${inline(attachment.path || 'unavailable')}`), content };
+    }) };
+}
+function renderRoomMarkdown(source) {
+  const lines = ['# SYNAVIQUE room transcript', '', source.title, source.roomId, '',
     'This is the recorded source, not a summary, an agreement judgment, or a restored CLI session.',
     'Attachment files are local path references, not embedded files. Tool settings and authentication are not added.', ''];
-  if (room.note) lines.push('## Room note (source)', '', room.note, '');
-  for (const [index, item] of messages.entries()) {
-    lines.push(`## ${index + 1}. ${item.provider || item.role || 'unknown'}`, '',
-      `Message ID: ${inline(item.id)} | Order: ${inline(item.seq ?? index + 1)} | Role: ${inline(item.role)} | Kind: ${inline(item.kind)} | Status: ${inline(item.status)}`,
-      `Created: ${inline(item.createdAt)} | Body characters: ${String(item.content ?? '').length}`, '');
-    if (item.status !== 'complete') lines.push(`Recorded state: ${item.status === 'cancelled' ? 'interrupted / partial; completed file changes were not rolled back' : item.status === 'error' ? 'failed / possibly partial' : 'in progress / incomplete'}.`, '');
-    const failure = item.execution?.failure;
-    if (failure) lines.push(`Failure code: ${inline(failure.code)} | Reason: ${inline(failure.message)}`, '');
-    for (const attachment of item.attachments || []) lines.push(`Attachment (local path reference, not embedded): name=${inline(attachment.name)}; type=${inline(attachment.mime)}; bytes=${inline(attachment.size)}; id=${inline(attachment.id)}; path=${inline(attachment.path || 'unavailable')}`);
-    if (item.attachments?.length) lines.push('');
-    lines.push(String(item.content ?? ''), '', '---', '');
+  if (source.note !== null) lines.push('## Room note (source)', '', source.note, '');
+  for (const item of source.messages) {
+    lines.push(item.heading, '', item.metadata, item.created, '');
+    if (item.state !== null) lines.push(item.state, '');
+    if (item.failure !== null) lines.push(item.failure, '');
+    lines.push(...item.attachments);
+    if (item.attachments.length) lines.push('');
+    lines.push(item.content, '', '---', '');
   }
   return lines.join('\n');
+}
+export function buildRoomMarkdown(input) { return renderRoomMarkdown(transcriptSource(input)); }
+const transcriptCacheLimits = { rooms: 4, messages: 2000, chars: 2 * 1024 * 1024 };
+function sourceChars(value) {
+  if (typeof value === 'string') return value.length;
+  if (!value || typeof value !== 'object') return 0;
+  return Object.values(value).reduce((sum, item) => sum + sourceChars(item), 0);
 }
 
 export async function createSynaviqueMaterials({ directory }) {
   const base = resolve(directory);
   await mkdir(base, { recursive: true });
   if ((await lstat(base)).isSymbolicLink() || !samePath(await realpath(base), base)) throw error('첨부 보관 경로에는 연결 폴더를 사용할 수 없습니다.');
-  const root = resolve(base, 'materials'), locks = new Map();
+  const root = resolve(base, 'materials'), locks = new Map(), transcriptCache = new Map();
+  let cachedMessages = 0, cachedChars = 0;
+  const forgetTranscript = key => {
+    const previous = transcriptCache.get(key);
+    if (previous) { cachedMessages -= previous.source.messages.length; cachedChars -= previous.chars; transcriptCache.delete(key); }
+  };
+  const rememberTranscript = (key, source, result) => {
+    forgetTranscript(key);
+    const chars = sourceChars(source);
+    if (source.messages.length > transcriptCacheLimits.messages || chars > transcriptCacheLimits.chars) return;
+    transcriptCache.set(key, { source, result, chars }); cachedMessages += source.messages.length; cachedChars += chars;
+    while (transcriptCache.size > transcriptCacheLimits.rooms || cachedMessages > transcriptCacheLimits.messages || cachedChars > transcriptCacheLimits.chars) forgetTranscript(transcriptCache.keys().next().value);
+  };
   async function safePath(...parts) {
     const target = resolve(root, ...parts), local = relative(base, target);
     if (!local || isAbsolute(local) || local === '..' || local.startsWith('..' + sep)) throw error('첨부 보관 범위를 벗어났습니다.');
@@ -250,12 +282,26 @@ export async function createSynaviqueMaterials({ directory }) {
     });
   }
   async function writeTranscript({ room, messages }) {
-    const markdown = buildRoomMarkdown({ room, messages }), bytes = Buffer.from(markdown, 'utf8'), sha256 = digest(bytes);
-    await ensure(idValue(room.id), 'transcripts');
-    const path = await safePath(idValue(room.id), 'transcripts', `${sha256}.md`);
+    const key = idValue(room.id), source = transcriptSource({ room, messages }), cached = transcriptCache.get(key);
+    if (cached && isDeepStrictEqual(cached.source, source)) {
+      // A source hit avoids assembly/encoding/source hashing, never path or
+      // content-integrity checks on the immutable host-owned transcript file.
+      await ensure(key, 'transcripts');
+      const path = await safePath(key, 'transcripts', `${cached.result.sha256}.md`);
+      try {
+        if (digest(await boundedRead(path, cached.result.bytes)) !== cached.result.sha256) throw error('방 원문 사본의 무결성이 다릅니다.');
+        rememberTranscript(key, cached.source, cached.result);
+        return { ...cached.result };
+      } catch (caught) { if (caught.code !== 'ENOENT') throw caught; forgetTranscript(key); }
+    }
+    const markdown = renderRoomMarkdown(source), bytes = Buffer.from(markdown, 'utf8'), sha256 = digest(bytes);
+    await ensure(key, 'transcripts');
+    const path = await safePath(key, 'transcripts', `${sha256}.md`);
     try { await writeFile(path, bytes, { flag: 'wx', mode: 0o400 }); }
     catch (caught) { if (caught.code !== 'EEXIST') throw caught; if (digest(await boundedRead(path, bytes.length)) !== sha256) throw error('방 원문 사본의 무결성이 다릅니다.'); }
-    return { path, bytes: bytes.length, sha256 };
+    const result = { path, bytes: bytes.length, sha256 }; rememberTranscript(key, source, result);
+    return { ...result };
   }
+
   return { begin, append, finish, get, read, writeTranscript, limits: SYNAVIQUE_ATTACHMENT_LIMITS };
 }

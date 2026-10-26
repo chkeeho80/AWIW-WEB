@@ -64,10 +64,13 @@ The gauges on the status cards show the **remaining share of your account-wide s
 
 ## Reading replies
 
+- A room opens with its latest 40 messages. Load earlier messages when needed; search results and source links can open the matching part of the conversation. This display window does not delete records or restrict the history supplied to the AIs. Full-room Markdown export and raw message copying preserve the stored source.
 - Long replies (over about 1,800 characters or 24 lines) are folded into a preview. Use **Expand answer** to read all of it; **Copy** always copies the full text.
 - Above each reply you can see **why it ran** (your request, a mention, or a follow-up) and jump to the original message.
 - **Activity** is collapsed by default. It lists the commands, file paths, searches, and tool names the CLI reported, with their status. Common secrets are masked before saving, but this is not a guarantee that every secret string is recognized.
 - If a reply fails or times out, the partial reply and the error reason are kept.
+
+Folded answer bodies and closed execution/activity details are prepared when opened. While a reply streams, new text is delivered in batches; reconnection and completion reconcile the full answer. These display changes preserve room notes, Codex web-app history continuation, Claude session resume, and existing transcript access permissions.
 
 ## Stop
 

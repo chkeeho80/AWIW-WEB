@@ -152,6 +152,10 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     followupMode: run.followupMode, automaticUsed: run.automaticUsed, automaticLimit: run.automaticLimit, task: run.task, editAgent: run.task?.editAgent || null,
     currentProvider: run.currentProvider || null, waitingProviders: run.waitingProviders || [], requestedProviders: run.requestedProviders || [], interactions: run.interactionBroker?.list() || [] } : false;
   const emitRunning = (roomId, run) => emit(roomId, 'running', publicRun(run));
+  const liveMessageView = (roomId, message) => {
+    const snapshot = message.status === 'streaming' && runs.get(roomId)?.streamSnapshots?.get(message.id)?.();
+    return snapshot ? { ...message, content: snapshot.content, execution: { ...message.execution, ...snapshot.execution } } : message;
+  };
   const notice = (roomId, content) => {
     const message = store.addMessage(roomId, { role: 'system', kind: 'notice', content });
     emit(roomId, 'changed');
@@ -301,8 +305,22 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     emitRunning(room.id, run);
     const message = store.addMessage(room.id, { role: 'assistant', provider, kind: execution.origin === 'user' ? 'chat' : execution.origin, content: '', status: 'streaming', parentId, execution });
     emit(room.id, 'changed');
-    let streamed = '', lastSaved = 0;
+    let streamed = '', lastSaved = 0, publishedLength = 0, textTimer = null, publishedMetadata = false;
+    let pendingText = [];
     let acceptingEvents = true;
+    const streamSnapshot = () => ({ messageId: message.id, provider, text: '', content: streamed,
+      status: 'streaming', kind: message.kind, parentId: message.parentId, execution });
+    run.streamSnapshots ||= new Map();
+    run.streamSnapshots.set(message.id, streamSnapshot);
+    const flushText = () => {
+      clearTimeout(textTimer); textTimer = null;
+      if (!pendingText.length || closed) return;
+      const text = pendingText.join(''); pendingText = [];
+      const offset = publishedLength; publishedLength += text.length;
+      emit(room.id, 'delta', { messageId: message.id, provider, text, offset, endOffset: publishedLength,
+        kind: message.kind, parentId: message.parentId, ...(!publishedMetadata ? { execution } : {}) });
+      publishedMetadata = true;
+    };
     const publishActivity = value => {
       const normalized = normalizeActivity(value);
       if (!normalized) return;
@@ -323,7 +341,8 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         streamed += event.text;
         if (streamed.length > 1000000) { run.controller.abort(); return; }
         if (Date.now() - lastSaved > 250) { store.updateMessage(message.id, { content: streamed }); lastSaved = Date.now(); }
-        emit(room.id, 'delta', { messageId: message.id, provider, text: event.text, content: streamed, kind: message.kind, parentId: message.parentId, execution });
+        pendingText.push(event.text);
+        if (!textTimer) { textTimer = setTimeout(flushText, 50); textTimer.unref(); }
       } else if (event.type === 'activity') {
         if (event.activity) publishActivity(event.activity);
         else if (typeof event.message === 'string' && event.message.trim()) publishActivity({ kind: 'status', label: event.message, status: 'info' });
@@ -338,7 +357,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
           // Automatic follow-ups see current completed replies. Initial turns
           // (including resume fallback) reuse their one pre-launch snapshot.
           // A failed resume must not commit its delivery receipt.
-          const messages = inputSnapshot?.messages || store.listMessages(room.id);
+          const messages = inputSnapshot?.messages || store.listPromptMessages(room.id);
           const transcript = inputSnapshot?.transcript || await transcriptFor(room, messages);
           const attachmentDelivery = inputSnapshot?.attachmentDelivery || await deliveredAttachments(room.id, messages);
           const prepared = prepareSynaviquePrompt({ room, messages, provider, session, runId: run.id, parentId,
@@ -364,9 +383,11 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
           break;
         } catch (error) {
           if (attempt === 0 && session && error.code === 'SESSION_NOT_FOUND' && !run.controller.signal.aborted) {
+            clearTimeout(textTimer); textTimer = null; pendingText = []; publishedLength = 0; publishedMetadata = false;
             store.clearSession(room.id, provider); session = null; streamed = '';
             Object.assign(execution, { sessionMode: 'new', sessionIdUsed: false });
             store.updateMessage(message.id, { content: '', execution: { sessionMode: 'new', sessionIdUsed: false } });
+            emit(room.id, 'delta', streamSnapshot());
             notice(room.id, `${provider === 'codex' ? 'Codex' : 'Claude'} 실행 세션을 찾지 못해 DB의 대화 기록으로 다시 연결합니다.`);
             continue;
           }
@@ -376,6 +397,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       if (run.controller.signal.aborted) throw Object.assign(new Error('응답을 중단했습니다.'), { code: 'ABORT_ERR' });
       if (!result?.text?.trim()) throw new Error('CLI가 최종 답변을 반환하지 않았습니다. 연결 상태와 도구 권한을 확인해 주세요.');
       execution.context.deliveryState = 'returned';
+      flushText();
       acceptingEvents = false;
       finishActivities('info');
       const completionOrder = ++run.completionCounter;
@@ -394,6 +416,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         message: cancelled ? '사용자가 응답을 중단했습니다.' : sanitizeActivityText(error.message, 1600) || 'CLI 실행에 실패했습니다.',
         cancelled,
       };
+      flushText();
       acceptingEvents = false;
       finishActivities(cancelled ? 'cancelled' : 'error');
       publishActivity({ id: 'cli-execution-failure', kind: 'status', label: cancelled ? '실행 중지' : '실행 실패', detail: `${failure.code} · ${failure.message}`, status: cancelled ? 'cancelled' : 'error' });
@@ -404,6 +427,8 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       if (usesMainSession(execution, message.kind)) store.clearSession(room.id, provider);
       return null;
     } finally {
+      clearTimeout(textTimer); pendingText = [];
+      run.streamSnapshots.delete(message.id);
       run.interactionBroker.cancel(message.id);
       run.providers.delete(provider);
       emit(room.id, 'changed');
@@ -476,7 +501,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     const user = store.addMessage(roomId, { role: 'user', content, attachments,
       execution: { runId: run.id, target, requestedProviders: requested, automaticLimit, taskIntent: task.intent, taskRequested: task.requested, taskAuthorized: task.authorized, editAgent: task.editAgent, taskScope: task.scope,
         editMode: task.editMode, authorizationSource: task.authorizationSource, editAgents: task.editAgents, automaticAgents: task.automaticAgents } });
-    if (store.listMessages(roomId).filter(message => message.role === 'user').length === 1 && room.title === '새로운 대화') store.updateRoom(roomId, { title: (content || attachments[0]?.name || '새로운 대화').replace(/\s+/g, ' ').slice(0, 42) });
+    if (room.title === '새로운 대화' && store.listPromptMessages(roomId).filter(message => message.role === 'user').length === 1) store.updateRoom(roomId, { title: (content || attachments[0]?.name || '새로운 대화').replace(/\s+/g, ' ').slice(0, 42) });
     emit(roomId, 'changed');
     emitRunning(roomId, run);
     run.promise = (async () => {
@@ -484,7 +509,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       // The transcript is content-addressed, so later snapshots cannot replace
       // the first-stage source while either provider is reading it.
       const initialRoom = structuredClone(room);
-      const initialMessages = store.listMessages(roomId);
+      const initialMessages = store.listPromptMessages(roomId);
       const initialSnapshot = { room: initialRoom, messages: initialMessages,
         transcript: await transcriptFor(initialRoom, initialMessages),
         attachmentDelivery: await deliveredAttachments(roomId, initialMessages),
@@ -584,7 +609,13 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
   const service = {
     health, sendMessage,
     activeCount() { return runs.size; },
-    getRoom(id) { return { room: store.getRoom(id), messages: store.listMessages(id), running: publicRun(runs.get(id)) }; },
+    getRoom(id, options = null) {
+      const room = store.getRoom(id), running = publicRun(runs.get(id));
+      const result = options?.view === 'timeline' ? store.listTimeline(id, options) : { messages: store.listMessages(id) };
+      // Persisted text is checkpointed, so it can trail the reconnect snapshot.
+      // A read must never roll a live answer back to that older DB prefix.
+      return { room, ...result, messages: result.messages.map(message => liveMessageView(id, message)), running };
+    },
     async waitForIdle(id) { await runs.get(id)?.promise; },
     subscribe(id, listener) { store.getRoom(id); emitter.on(id, listener); return () => emitter.off(id, listener); },
     attachEvents(request, response, id, headers = {}) {
@@ -607,6 +638,9 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       linked.add(client);
       response.on('close', cleanup);
       push({ type: 'changed', data: {} });
+      // Each new connection receives the current live answer once. Ordinary
+      // updates contain only offset-checked additions, not repeated full text.
+      for (const snapshot of runs.get(id)?.streamSnapshots?.values() || []) push({ type: 'delta', data: snapshot() });
     },
     async handle({ method, path, query = new URLSearchParams(), body = {} }) {
       if (!path.startsWith('/api/synavique')) return null;
@@ -667,6 +701,9 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         const room = store.getRoom(exportRoute[1]);
         return { status: 200, data: { filename: `synavique-${room.id}.md`, markdown: buildRoomMarkdown({ room, messages: store.listMessages(room.id) }) } };
       }
+      const detailRoute = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)\/messages\/([a-zA-Z0-9_-]+)$/);
+      if (detailRoute) return method === 'GET' ? { status: 200, data: { message: liveMessageView(detailRoute[1], store.getMessage(detailRoute[1], detailRoute[2])) } }
+        : { status: 405, data: { error: '지원하지 않는 요청입니다.' } };
       const interactionRoute = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)\/interactions\/([a-zA-Z0-9-]+)$/);
       if (interactionRoute && method === 'POST') {
         const [, roomId, requestId] = interactionRoute;
@@ -679,7 +716,17 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       const match = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)(?:\/(messages|stop|restore|command-candidates))?$/);
       if (!match) return { status: 404, data: { error: '시나비크 경로를 찾을 수 없습니다.' } };
       const [, id, action] = match;
-      if (!action && method === 'GET') return { status: 200, data: service.getRoom(id) };
+      if (!action && method === 'GET') {
+        if (query.get('view') !== 'timeline') return { status: 200, data: service.getRoom(id) };
+        const number = key => {
+          if (!query.has(key)) return null;
+          const value = query.get(key);
+          if (!/^[1-9][0-9]*$/.test(value || '') || !Number.isSafeInteger(Number(value))) throw synaviqueError('대화 표시 범위를 확인해 주세요.', 400, 'INVALID_TIMELINE_QUERY');
+          return Number(value);
+        };
+        return { status: 200, data: service.getRoom(id, { view: 'timeline', limit: number('limit') ?? 40,
+          beforeSeq: number('beforeSeq'), fromSeq: number('fromSeq'), toSeq: number('toSeq'), aroundId: query.has('aroundId') ? query.get('aroundId') : null }) };
+      }
       if (action === 'command-candidates' && method === 'GET') {
         const project = store.getRoom(id).settings.projectPath;
         const data = await discoverProjectCommands(project || appRoot);
