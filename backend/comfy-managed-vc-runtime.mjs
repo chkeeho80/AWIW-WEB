@@ -142,9 +142,24 @@ export function createManagedVcRuntime({ run, fetchImpl = fetch, platform = proc
   const powershell = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   async function invoke(job, control, mode, args = []) {
     await scope(job, control);
-    return result(await run(job, control, powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-Mode', mode, ...args],
-      job.target, { capture: true, logOutput: false, systemInstaller: mode === 'Install',
-        timeout: mode === 'Install' ? 12 * 60_000 : 60_000, failureCode: 'managed-install-vc-runtime-check' }), mode);
+    try {
+      return result(await run(job, control, powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-Mode', mode, ...args],
+        job.target, { capture: true, logOutput: false, systemInstaller: mode === 'Install',
+          timeout: mode === 'Install' ? 12 * 60_000 : 60_000, failureCode: 'managed-install-vc-runtime-check' }), mode);
+    } catch (error) {
+      // Retain a bounded category from the captured helper failure, never its
+      // command, arbitrary message, local paths or unfiltered stderr.
+      const diagnostic = String(error.diagnostic || '');
+      const category = /Write-VcState|\[IO\.File\]::Replace/.test(diagnostic) ? 'state-save'
+        : /Read-VcState/.test(diagnostic) ? 'state-read'
+          : /Test-VcInstaller|Get-AuthenticodeSignature/.test(diagnostic) ? 'installer-verification'
+            : /Start-Process/.test(diagnostic) ? 'process-start' : 'unknown';
+      const exception = ['ArgumentException', 'IOException', 'UnauthorizedAccessException', 'CommandNotFoundException', 'MethodInvocationException']
+        .find(name => diagnostic.includes(name)) || 'unknown';
+      error.vcRuntimeHelper = { mode, category, exception };
+      control.append(`Microsoft runtime helper failed: mode=${mode}; category=${category}; exception=${exception}. Check the runtime installation state before retrying.\n`);
+      throw error;
+    }
   }
   return {
     async ensure(job, control) {
@@ -234,6 +249,7 @@ export function createManagedVcRuntime({ run, fetchImpl = fetch, platform = proc
         const unknown = installStarted && (!execution || control.signal.aborted);
         const details = error.vcRuntime || record({ status: unknown || error.code === 'managed-install-vc-runtime-unknown' ? 'installation-state-unknown' : control.signal.aborted ? 'canceled' : 'failed',
           ...(execution ? { exitCode: execution.exitCode, rebootRequired: execution.exitCode === 3010 } : {}) });
+        if (error.vcRuntimeHelper) details.helperFailure = error.vcRuntimeHelper;
         job.vcRuntime = details;
         error.vcRuntime = details;
         if (unknown) {

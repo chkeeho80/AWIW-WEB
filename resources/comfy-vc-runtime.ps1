@@ -59,7 +59,9 @@ function Write-VcState($changes) {
     foreach ($name in $changes.Keys) { $script:vcState | Add-Member -NotePropertyName $name -NotePropertyValue $changes[$name] -Force }
     $temporary = $StatePath + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
     [IO.File]::WriteAllText($temporary, ($script:vcState | ConvertTo-Json -Depth 6 -Compress), [Text.UTF8Encoding]::new($false))
-    try { [IO.File]::Replace($temporary, $StatePath, $null) }
+    # Windows PowerShell 5 converts $null to an empty string for this .NET
+    # string parameter. NullString passes an actual null backup-file path.
+    try { [IO.File]::Replace($temporary, $StatePath, [NullString]::Value) }
     finally { if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) } }
 }
 function Write-InstallResult($value) {
