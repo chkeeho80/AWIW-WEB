@@ -115,6 +115,10 @@ Object.assign(modelsMessages.ko, {
 });
 
 Object.assign(modelsMessages.en, {
+  civitaiConnectionTitle:'Civitai connection',civitaiRegistrationKeyHelp:'Folder registration and local scanning work without an API key. Public metadata can be available without a key; restricted resources require your personal key and the right access.',
+  civitaiKeyChecking:'Checking whether a Civitai API key is configured…',civitaiKeySaved:'An API key is configured. This does not verify access to every resource.',civitaiKeyMissing:'No Civitai API key is configured. You can still register and scan your folders.',civitaiKeyUnknown:'Civitai key status has not been checked.',civitaiKeyCheckFailed:'The key configuration status could not be checked. Folder registration and local scanning remain available.',
+  civitaiAccessHelp:'Civitai refused access. Check your API key and permission for the resource in Civitai settings. Local assets remain available; fixing the key does not retry this queue automatically.',
+  civitaiOpenSettings:'Open Civitai settings',civitaiRetryStatus:'Check key status again',civitaiReturnHelp:'Back from Civitai settings. Review the current key status, then use Retry Civitai sync for the affected folder when the access issue is resolved. Nothing is retried automatically.',
   autoSync: 'Automatically sync with Civitai', autoSyncForFolder: 'Automatically sync {name} with Civitai',
   autoSyncHelp: 'Sends model identifiers and file hashes to Civitai to fetch metadata and previews. Original model files are not uploaded.',
   folderSyncHelp: 'New folders sync automatically by default. You can change this setting for each folder below.',
@@ -123,6 +127,10 @@ Object.assign(modelsMessages.en, {
   autoSyncEnabled: 'Civitai auto sync enabled.', autoSyncDisabled: 'Civitai auto sync disabled.', civitaiSyncPaused: 'Civitai sync paused. Local browsing remains available.', civitaiSyncResumed: 'Civitai sync resumed.', civitaiSyncRetrying: 'Civitai sync retry requested.',
 });
 Object.assign(modelsMessages.ko, {
+  civitaiConnectionTitle:'Civitai 연결',civitaiRegistrationKeyHelp:'폴더 등록과 로컬 스캔은 API 키 없이도 가능합니다. 공개 메타데이터는 키 없이 조회될 수 있지만, 접근이 제한된 자료에는 개인 키와 해당 자료의 권한이 필요합니다.',
+  civitaiKeyChecking:'Civitai API 키 설정 여부를 확인하는 중…',civitaiKeySaved:'API 키가 설정되어 있습니다. 모든 자료의 접근 권한을 확인했다는 뜻은 아닙니다.',civitaiKeyMissing:'설정된 Civitai API 키가 없습니다. 폴더 등록과 로컬 스캔은 계속할 수 있습니다.',civitaiKeyUnknown:'아직 Civitai 키 설정 상태를 확인하지 않았습니다.',civitaiKeyCheckFailed:'키 설정 상태를 확인하지 못했습니다. 폴더 등록과 로컬 스캔은 계속할 수 있습니다.',
+  civitaiAccessHelp:'Civitai가 접근을 거절했습니다. Civitai 설정에서 API 키와 해당 자료의 접근 권한을 확인하세요. 로컬 자산은 계속 사용할 수 있으며, 키를 수정해도 이 동기화 대기열은 자동 재시도되지 않습니다.',
+  civitaiOpenSettings:'Civitai 설정 열기',civitaiRetryStatus:'키 상태 다시 확인',civitaiReturnHelp:'Civitai 설정에서 돌아왔습니다. 현재 키 상태를 확인하고 접근 문제를 해결한 뒤 해당 폴더의 ‘Civitai 동기화 재시도’를 누르세요. 자동으로 재시도하지 않습니다.',
   autoSync: 'Civitai와 자동 동기화', autoSyncForFolder: '{name} 폴더를 Civitai와 자동 동기화',
   autoSyncHelp: '메타데이터와 미리보기를 가져오기 위해 모델 식별 정보와 파일 해시를 Civitai에 보냅니다. 원본 모델 파일은 업로드하지 않습니다.',
   folderSyncHelp: '새 폴더는 기본적으로 자동 동기화됩니다. 아래에서 폴더별로 이 설정을 바꿀 수 있습니다.',

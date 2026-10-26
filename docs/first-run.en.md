@@ -29,6 +29,12 @@ Large folders can take time to index and prepare previews and metadata. **Regist
 
 Changing screens is different from closing the app. Stopping the local AWIW server also stops background preparation. Starting it again resumes the saved remaining work; folders you paused yourself need to be resumed. Files, previews, and metadata become available progressively, so an empty search result does not by itself prove that the original is missing. See [Background asset preparation](background-assets.md) for details.
 
+### Civitai synchronization for model information
+
+Check the Civitai key status in the folder registration screen. Local registration and scanning work without a key, and public information can be requested anonymously. If access is refused, follow the Civitai settings guidance to check your personal key and resource permissions. Create a key under API Keys in your [Civitai account settings](https://civitai.com/user/account).
+
+Save the key in **Settings → Civitai**, then use **Return to model folders** and retry the affected folder's synchronization. Saving a key does not automatically restart blocked external synchronization or establish successful access. An existing saved key does not need to be entered again.
+
 ## 3. Follow built-in ComfyUI preparation
 
 After the server is ready, normal startup automatically prepares the required built-in ComfyUI through its **Git installation path**. It does not ask whether to install it or choose a Git/ZIP method. Opening a browser page is not the trigger.

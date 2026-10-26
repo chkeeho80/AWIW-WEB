@@ -18,7 +18,7 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},openMod
   const componentSettings=createComponentSettings({preferences:componentPreferences,tr,escapeHtml:esc,navigate});
   let root=null,category='',leaf='';
   const isActivity=()=>category==='tasks'||category==='activity';
-  function settings(){if(leaf==='general')return `<section class="settings-workspace settings-general-workspace">
+  function settings(params){if(leaf==='general')return `<section class="settings-workspace settings-general-workspace">
       <header class="studio-heading settings-studio-heading"><div><span class="studio-kicker">${tr('Settings / General','설정 / 일반')}</span><h1>${tr('General settings','일반 설정')}</h1></div><p>${tr('Choose how AWIW looks and behaves on this PC.','이 PC에서 AWIW의 화면과 동작을 설정합니다.')}</p></header>
       <div class="settings-general-regions">
         <section class="settings-region settings-appearance-region" aria-labelledby="settings-appearance-title">
@@ -45,19 +45,19 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},openMod
     </section>`;
     if(leaf==='downloads')return downloads.render();
     if(leaf==='ai-connections')return aiConnections.render();
-    return connections.render();
+    return connections.render(params || new URLSearchParams());
   }
   function render(c=category,l=leaf,params) {
     category=c;leaf=l;
     if(isActivity())return activity.render(c==='activity'?'history':'tasks',params);
-    return `<div class="live-utilities">${settings()}</div>`;
+    return `<div class="live-utilities">${settings(params)}</div>`;
   }
   function mount(element,c,l,params) {
     unmount();root=element;category=c;leaf=l;
     if(isActivity()){activity.mount(element,c==='activity'?'history':'tasks',params);return;}
     if(l==='downloads'){downloads.mount(element);return;}
     if(l==='ai-connections'){aiConnections.mount(element);return;}
-    if(l!=='general')connections.mount(element);else{
+    if(l!=='general')connections.mount(element,params);else{
       root.onclick=event=>{
         if(!event.target.closest('[data-u-action="reset-panel-sizes"]'))return;
         const {persisted}=resetPanelSizes();

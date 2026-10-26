@@ -4,7 +4,7 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
   const e = value => escapeHtml ? escapeHtml(String(value ?? '')) : String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
   const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
   let root = null, epoch = 0, sequence = 0, loaded = false, loading = false, busy = false;
-  let settings = {}, error = '', keyDraft = '';
+  let settings = {}, error = '', keyDraft = '', returnTo = '', keySaved = false;
   const requests = new Set();
   const current = token => root && token === epoch;
   async function api(url, body) {
@@ -17,7 +17,9 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
     } finally { requests.delete(controller); }
   }
   const button = (label, action, extra = '') => `<button type="button" class="button ${extra}" data-u-action="${action}" ${busy || !loaded ? 'disabled' : ''}>${e(label)}</button>`;
-  function render() {
+  function readReturnTarget(params) { returnTo = params?.get?.('returnTo') === 'assets/models' ? '#assets/models?civitai=sync' : ''; }
+  function render(params) {
+    if (params !== undefined) readReturnTarget(params);
     const s = settings;
     const source = s.source === 'environment' ? tr('Environment variable', '환경 변수') : s.source === 'local' ? tr('Saved on this PC', '이 PC에 저장됨') : '';
     const check = s.lastCheck;
@@ -38,12 +40,15 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
             <div class="settings-section">
               <h3>${tr('When a key is needed', '키가 필요한 경우')}</h3>
               <p class="settings-field-note muted">${tr('Public catalog browsing can work without a key. Your personal key provides access to protected resources and explicit draft submissions.', '공개 카탈로그는 키 없이도 조회할 수 있습니다. 개인 키는 권한이 필요한 리소스와 명시적인 초안 전송에 사용합니다.')}</p>
+              <p class="settings-field-note muted">${tr('Sign in to Civitai and create a personal key under API Keys in your account settings, then paste it here.', 'Civitai에 로그인한 뒤 계정 설정의 API Keys에서 개인 키를 발급받아 여기에 입력하세요.')}</p>
+              <a class="button" data-u-civitai-key-link href="https://civitai.com/user/account" target="_blank" rel="noopener noreferrer">${tr('Open Civitai API key settings', 'Civitai API 키 발급 페이지 열기')} ↗</a>
             </div>
+            ${returnTo ? `<div class="settings-section"><h3>${tr('Continue in model folders', '모델 폴더에서 계속')}</h3><p class="settings-field-note muted">${tr('Saving a key does not start synchronization or verify access. Return to your model folders and retry Civitai synchronization yourself.', '키 저장만으로 동기화가 시작되거나 접근 권한이 확인되지는 않습니다. 모델 폴더로 돌아가 Civitai 동기화를 다시 시도하세요.')}</p><a class="button" data-u-civitai-return href="${returnTo}">${tr('Return to model folders', '모델 폴더로 돌아가기')}</a></div>` : ''}
           </div>
         </section>
         <section class="settings-region settings-connection-status" aria-labelledby="settings-connection-title">
           <header class="settings-region-header"><div class="settings-region-heading"><h2 id="settings-connection-title">${tr('Connection & previews', '연결 및 미리보기')}</h2><p>${tr('Catalog access and remote media','카탈로그 접근 및 원격 미디어')}</p></div></header>
-          ${error || loading ? `<div class="settings-region-feedback">${error ? `<p class="notice warning" role="alert">${e(error)}</p>` : ''}${loading ? `<p class="muted" role="status">${tr('Loading connection settings…', '연결 설정 불러오는 중…')}</p>` : ''}</div>` : ''}
+          ${error || loading || keySaved ? `<div class="settings-region-feedback">${error ? `<p class="notice warning" role="alert">${e(error)}</p>` : ''}${loading ? `<p class="muted" role="status">${tr('Loading connection settings…', '연결 설정 불러오는 중…')}</p>` : ''}${keySaved ? `<p data-u-key-saved role="status">${returnTo ? tr('API key saved. Access is not verified yet. Return to model folders and retry Civitai synchronization.', 'API 키를 저장했습니다. 접근 권한은 아직 확인하지 않았습니다. 모델 폴더로 돌아가 Civitai 동기화를 다시 시도하세요.') : tr('API key saved. Saving a key is separate from verifying access.', 'API 키를 저장했습니다. 키 저장과 접근 권한 확인은 별개입니다.')}</p>` : ''}</div>` : ''}
           <div class="settings-region-body" data-u-scroll="status">
             <div class="settings-section">
               <label class="settings-row"><span>${tr('Civitai website', 'Civitai 방문 주소')}</span><select id="u-civitai-domain" ${busy || !loaded ? 'disabled' : ''}><option value="civitai.com" ${s.preferredDomain !== 'civitai.red' ? 'selected' : ''}>civitai.com</option><option value="civitai.red" ${s.preferredDomain === 'civitai.red' ? 'selected' : ''}>civitai.red</option></select></label>
@@ -77,7 +82,7 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
   }
   async function load() {
     const token = epoch, request = ++sequence;
-    loading = true; loaded = false; error = ''; refresh();
+    loading = true; loaded = false; error = ''; keySaved = false; refresh();
     try {
       const result = await api('/api/settings/civitai');
       if (!current(token) || request !== sequence) return;
@@ -88,12 +93,14 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
   async function mutate(action, changes) {
     if (busy || !loaded) return;
     keyDraft = root.querySelector('#u-api-key')?.value ?? keyDraft;
+    keySaved = false;
     if (action === 'save-key' && !keyDraft.trim()) { error = tr('Enter a key first.', '키를 먼저 입력하세요.'); refresh(); toast(error,{kind:'error'}); return; }
     const token = epoch; busy = true; error = ''; refresh();
     try {
       const result = await api(action === 'check' ? '/api/settings/civitai/check' : '/api/settings/civitai', action === 'save-key' ? { apiKey: keyDraft } : action === 'remove-key' ? { apiKey: '' } : changes || {});
       if (!current(token)) return;
       settings = action === 'check' ? { ...settings, lastCheck: result } : { ...settings, ...result };
+      if (action === 'save-key') keySaved = true;
       if (action === 'domain') document.dispatchEvent(new CustomEvent('awiw:civitai-settings-changed', { detail: { preferredDomain: settings.preferredDomain } }));
       if (action === 'save-key' || action === 'remove-key') keyDraft = '';
       if (action === 'check') {
@@ -128,15 +135,15 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
       return mutate('media', { mediaEnabled: event.target.checked });
     };
   }
-  function mount(element) {
-    unmount(); root = element; settings = {}; error = ''; keyDraft = ''; busy = false; loaded = false; loading = false;
+  function mount(element, params) {
+    unmount(); root = element; settings = {}; error = ''; keyDraft = ''; keySaved = false; busy = false; loaded = false; loading = false; readReturnTarget(params);
     return load();
   }
   function unmount() {
     epoch++; sequence++;
     for (const request of requests) request.abort(); requests.clear();
     if (root) { root.onclick = null; root.oninput = null; root.onchange = null; }
-    root = null; keyDraft = '';
+    root = null; keyDraft = ''; keySaved = false; returnTo = '';
   }
   return { render, mount, unmount };
 }

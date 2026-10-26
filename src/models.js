@@ -32,6 +32,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     removeRecord: '', recordBusy: false, recordError: '',
     related: null, relatedLoading: false, relatedError: '', previewChoice: null, openingPreview: null,
     manageOpen: false, folderPath: '', selectedFolders: [], folderResults: [], registerAutoSync: true, sourceBusy: false, sourceActionError: '', removeSource: '', expandedSources: new Set(),
+    civitaiConfigured: null, civitaiStatusLoading: false, civitaiStatusError: false, civitaiReturned: false,
     browserOpen: false, browseInput: '', directory: null, directoryLoading: false, directoryError: '',
     failuresOpen: false, failuresLoading: false, failureItems: [], failureTotal: 0, failureSource: '', failureError: '',
     hashPending: new Set(), brokenPreviews: new Set(), originalPreviewFailed: new Set(),
@@ -42,6 +43,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   let events = null;
   let epoch = 0;
   let sourceSequence = 0;
+  let civitaiStatusSequence = 0;
   let listSequence = 0;
   let listRequest = null;
   let appendRequest = null;
@@ -194,9 +196,32 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     ++failureSequence; Object.assign(state, { failuresOpen: true, failuresLoading: false, failureItems: [], failureTotal: 0, failureSource: sourceId, failureError: '' });
     return loadFailures();
   }
-  function openSyncStatus(){if(!root)return;state.manageOpen=true;state.sourceActionError='';refresh();root.querySelector('[data-m-sync-heading]')?.focus();}
+  const civitaiAccessFailure = () => state.sources.some(source => isCivitaiAccessFailure(civitaiSourceProgress(source)));
+  function isCivitaiAccessFailure(progress) {
+    return [401,403].includes(progress?.errorCode) || progress?.error === 'Civitai refused this request. Check the API key and resource access.';
+  }
+  function civitaiConnectionGuidance({accessFailure=civitaiAccessFailure()}={}) {
+    const status = state.civitaiStatusLoading ? 'civitaiKeyChecking' : state.civitaiStatusError ? 'civitaiKeyCheckFailed' : state.civitaiConfigured === true ? 'civitaiKeySaved' : state.civitaiConfigured === false ? 'civitaiKeyMissing' : 'civitaiKeyUnknown';
+    return `<section class="model-notice model-civitai-guidance" aria-label="${text('civitaiConnectionTitle')}"><h4>${text('civitaiConnectionTitle')}</h4><p>${text('civitaiRegistrationKeyHelp')}</p><p role="status">${text(status)}</p>${accessFailure?`<p class="warning">${text('civitaiAccessHelp')}</p>`:''}${state.civitaiReturned?`<p>${text('civitaiReturnHelp')}</p>`:''}<div class="toolbar">${button(tr('civitaiOpenSettings'),'civitai-settings','','small-button',state.sourceBusy)}${state.civitaiStatusError?button(tr('civitaiRetryStatus'),'civitai-key-status','','small-button',state.civitaiStatusLoading||state.sourceBusy):''}</div></section>`;
+  }
+  async function loadCivitaiStatus() {
+    if(state.civitaiStatusLoading)return;
+    const token=epoch,sequence=++civitaiStatusSequence;
+    state.civitaiConfigured=null;state.civitaiStatusLoading=true;state.civitaiStatusError=false;refresh();
+    try {
+      const result=await api('/api/settings/civitai');
+      if(!active(token)||sequence!==civitaiStatusSequence)return;
+      if(typeof result?.configured!=='boolean')throw new Error();
+      state.civitaiConfigured=result.configured;
+    } catch(error) {
+      if(active(token)&&sequence===civitaiStatusSequence&&!isAbort(error))state.civitaiStatusError=true;
+    } finally {
+      if(active(token)&&sequence===civitaiStatusSequence){state.civitaiStatusLoading=false;refresh();}
+    }
+  }
+  function openSyncStatus(){if(!root)return;state.manageOpen=true;state.sourceActionError='';refresh();void loadCivitaiStatus();root.querySelector('[data-m-sync-heading]')?.focus();}
   function folderSyncSettings() {
-    return `<section class="model-sync-settings" aria-label="${text('folderCivitaiSync')}"><div><h3 tabindex="-1" data-m-sync-heading>${text('folderCivitaiSync')}</h3><p class="muted small">${text('folderSyncHelp')}</p></div><div class="toolbar">${button(tr('syncVisiblePage'), 'sync-page', '', 'subtle small-button', !!state.syncJob || !state.items.length)}${failureButton()}</div></section>`;
+    return `<section class="model-sync-settings" aria-label="${text('folderCivitaiSync')}"><div><h3 tabindex="-1" data-m-sync-heading>${text('folderCivitaiSync')}</h3><p class="muted small">${text('folderSyncHelp')}</p></div><div class="toolbar">${button(tr('syncVisiblePage'), 'sync-page', '', 'subtle small-button', !!state.syncJob || !state.items.length)}${failureButton()}</div></section>${civitaiConnectionGuidance()}`;
   }
   function folderSummary() {
     return `<span>${text('localLibrary', { count: state.sources.length })}</span><span>${text('modelCount', { count: state.sources.reduce((sum, source) => sum + Number(source.modelCount || 0), 0).toLocaleString(locale()) })}</span><span>${text('folderAutoEnabled', { count: state.sources.filter(sourceAutoSync).length })}</span>`;
@@ -232,7 +257,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     <dialog class="model-directory-dialog" data-m-dialog="directories" aria-labelledby="model-directory-title"><div class="panel-title"><h2 id="model-directory-title">${text('browseTitle')}</h2><button type="button" class="icon-button" data-m-action="close-browser" aria-label="${text('closeBrowser')}">${icon('x')}</button></div><p class="muted small">${text('browseHint')}</p><form class="model-directory-form" data-m-form="browse"><label class="field"><span>${text('browsePath')}</span><input data-m-field="browseInput" value="${esc(state.browseInput)}" placeholder="${text('browsePlaceholder')}" autocomplete="off" ${state.sourceBusy ? 'disabled' : ''}></label><button type="submit" class="button" ${state.directoryLoading || state.sourceBusy ? 'disabled' : ''}>${text('go')}</button></form><div class="toolbar" data-m-directory-nav>${button(tr('drives'), 'browse-path', '', '', state.sourceBusy)}${directory?.parent ? button(tr('parentFolder'), 'browse-path', directory.parent, '', state.sourceBusy) : ''}</div><div data-m-directory-error>${alert(state.directoryError)}</div><div class="model-directory-list folder-directory-list" aria-busy="${state.directoryLoading}">${state.directoryLoading ? `<p class="muted" role="status">${text('loadingFolders')}</p>` : !directory ? `<p class="muted">${text('chooseLocation')}</p>` : ((directory.path ? directory.items || [] : directory.roots || []).map(item => renderFolderBrowserEntry({ checkboxHtml: folderCheckbox(item.path, item.name || item.path), nameHtml: esc(item.name || item.path), browseAttributes: `data-m-browse="${esc(item.path)}"`, disabled: state.sourceBusy, icon })).join('') || `<p class="muted">${text('noChildren')}</p>`)}</div><div class="model-directory-footer"><p class="model-path folder-source-path">${esc(directory?.path || tr('chooseDrive'))}</p>${directory?.path && !state.directoryLoading && !state.directoryError ? folderCheckbox(directory.path, tr('selectCurrentFolder'), true) : ''}${selectedFolders()}<div class="toolbar">${button(tr('closeBrowser'), 'close-browser')}${button(text('reviewSelected', { count: state.selectedFolders.length }), 'choose-directory', '', 'primary', !state.selectedFolders.length || state.sourceBusy)}</div></div></dialog>`;
   }
 
-  function render(){return '<div class="real-models"><header class="studio-assets-heading"><div><span class="studio-kicker">'+text('studioKicker')+'</span><h1>'+text('studioTitle')+'</h1></div><p>'+text('studioDescription')+'</p></header>'+renderBrowser()+(state.selected?detailContent():'')+dialogs()+'</div>';}
+  function render(){const showConnectionGuidance=!state.manageOpen&&civitaiAccessFailure();return '<div class="real-models"><header class="studio-assets-heading"><div><span class="studio-kicker">'+text('studioKicker')+'</span><h1>'+text('studioTitle')+'</h1></div><p>'+text('studioDescription')+'</p></header><div data-model-civitai-guidance'+(showConnectionGuidance?'':' hidden')+'>'+(showConnectionGuidance?civitaiConnectionGuidance({accessFailure:true}):'')+'</div>'+renderBrowser()+(state.selected?detailContent():'')+dialogs()+'</div>';}
 
   function refresh() {
     if (!root || !root.isConnected) return;
@@ -269,7 +294,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     else {
       const template = document.createElement('template'); template.innerHTML = render();
       const next = template.content.querySelector('.real-models');
-      for(const selector of ['.studio-assets-heading','.model-browser-view','[data-asset-detail]']){
+      for(const selector of ['.studio-assets-heading','[data-model-civitai-guidance]','.model-browser-view','[data-asset-detail]']){
         const oldNode=current.querySelector(selector),newNode=next.querySelector(selector);
         if(oldNode&&newNode){
           if(selector==='.model-browser-view'){
@@ -570,7 +595,8 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     finally { if (active(token) && sequence === directorySequence) { state.directoryLoading = false; refresh(); } }
   }
   async function sourceCivitaiAction(action, id = '') {
-    if(id&&state.sources.find(source=>source.id===id)?.readOnly)return;
+    const source=state.sources.find(source=>source.id===id);
+    if(!source||source.readOnly)return;
     if (state.sourceBusy || !id) return;
     const token = epoch; state.sourceBusy = true; state.sourceActionError = ''; refresh();
     try {
@@ -691,6 +717,8 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   }
   function mount(element) {
     unmount(); root = element; ++epoch; events = new AbortController(); const signal = events.signal;
+    state.civitaiReturned=(globalThis.location?.hash||window.location?.hash)==='#assets/models?civitai=sync';
+    if(state.civitaiReturned){state.manageOpen=true;void loadCivitaiStatus();}
     navigation.mount(root, { signal });
     provenance.mount(root,signal);
     bindAssetMoveDrag(root,{signal,cardSelector:'[data-model-card]',idAttribute:'data-model-card',getItems:()=>state.items.filter(canManageModelFile),getSelection:()=>state.selectedIds,kind:'model',openMove:(items,destination)=>{if(state.sources.find(source=>source.id===destination.sourceId)?.readOnly)return;assetMove.open(items,destination);}});
@@ -778,7 +806,9 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         case 'failure-sync-controls': closeDialog('failures');openSyncStatus();break;
         case 'open-composer': navigate('composer', 'image'); break;
         case 'open-tasks': navigate('tasks', 'all'); break;
-        case 'manage': state.manageOpen = true; state.sourceActionError = ''; refresh(); root.querySelector(state.sources.length ? '[data-m-registered-heading]' : '[data-m-field="folderPath"]')?.focus(); break;
+        case 'civitai-settings': if(!state.sourceBusy)navigate('settings','civitai?returnTo=assets%2Fmodels'); break;
+        case 'civitai-key-status': if(!state.sourceBusy&&!state.civitaiStatusLoading)void loadCivitaiStatus(); break;
+        case 'manage': state.manageOpen = true; state.sourceActionError = ''; refresh(); void loadCivitaiStatus();root.querySelector(state.sources.length ? '[data-m-registered-heading]' : '[data-m-field="folderPath"]')?.focus(); break;
         case 'toggle-source-details': state.expandedSources.has(d.value) ? state.expandedSources.delete(d.value) : state.expandedSources.add(d.value); refresh(); break;
         case 'manage-civitai': openSyncStatus(); break;
         case 'focus-add-folder': root.querySelector('[data-m-field="folderPath"]')?.focus(); break;
@@ -815,7 +845,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         case 'delete-asset': if(canManageModelFile(state.detail)&&state.detail.availability==='available')assetDelete.open({...state.detail,kind:'model'}); break;
         case 'file-actions': if(canManageModelFile(state.detail))fileActions.open(state.detail,state.sources); break;
         case 'file-recovery': fileActions.recovery(); break;
-        case 'watch-folders': state.manageOpen = true; refresh(); break;
+        case 'watch-folders': state.manageOpen = true; refresh(); void loadCivitaiStatus();break;
         case 'hash': startHash(d.value); break;
         case 'sync': startSync([d.value]); break;
         case 'sync-page': startSync(state.items.filter(m=>canManageModelFile(m)&&m.availability==='available').map(m=>m.id)); break;
@@ -843,6 +873,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     assetDelete.close();assetMove.close();assetRecordRemoval.close();provenance.dispose();fileActions.close();if(!pendingEnter)motion.dispose();
     if(!pendingEnter){state.selected='';state.detail=null;state.detailError='';state.related=null;state.relatedError='';state.previewChoice=null;state.openingPreview=null;++detailSequence;++relatedSequence;}
     ++epoch; events?.abort(); events = null;
+    ++civitaiStatusSequence;state.civitaiStatusLoading=false;
     clearTimeout(pollTimer); clearTimeout(queryTimer); pollTimer = null; queryTimer = null; polling = false;
     clearTimeout(relatedTimer);relatedTimer=null;relatedRequest=null;
     for (const controller of requests) controller.abort(); requests.clear();
