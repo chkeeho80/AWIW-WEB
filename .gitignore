@@ -14,6 +14,11 @@ node_modules/
 /docs/screenshots/
 /docs/verification/
 
+# Past QA and implementation diaries are retained locally after source cleanup.
+# Keep docs/archive/README.md as the public guide to the current documentation.
+/docs/archive/2026-09/
+/docs/archive/2026-10/
+
 # Python execution caches
 __pycache__/
 *.py[cod]

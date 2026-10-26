@@ -3,9 +3,10 @@
 [AWIW](../README.md) · [English guides](README.en.md) · [한국어](current-support.md)
 
 This guide describes the available paths and their limits. It is based on the
-current source and the existing support notes (baseline: October 18, 2026;
-external Director Film records: October 22). It is not a new test of every
-model, GPU, or installation.
+current source, existing verification records, and the Director Film v5 contract
+as of October 26, 2026. MOSS execution checks and source-preservation limits are
+distinguished below. This update is not a new test of every model, GPU, or
+installation and does not change historical test outcomes.
 
 > [!IMPORTANT]
 > An implemented feature, a successful generation, and an acceptable creative
@@ -74,14 +75,22 @@ compatibility. A filename match alone is insufficient.
 ### Images and editing
 
 - Image generation connects Krea2 Turbo, Qwen Image, SD/SDXL, FLUX.1 Dev,
-  FLUX.3 Image Klein, Anima, and Z-Image, with optional SeedVR2 upscaling.
+  FLUX.3 Image Klein, Anima, Z-Image, and MOSS-Image, with optional SeedVR2 upscaling.
 - AI editing includes Qwen, FLUX.3 reference editing, and Fun Union masked
-  editing and guides. Supported editing methods depend on the engine.
+  editing and guides, plus MOSS single-image natural-language editing without
+  a mask. Supported editing methods depend on the engine.
 - Basic tools include crop, resize, color adjustment, LUTs, and HDR output.
   HDR-preserving editing is paused: reopening through the ordinary editor uses
   an SDR editing and saving path.
 - Mask boundaries, source preservation, and instruction following are not
   guaranteed to be perfect.
+
+[MOSS generation and natural-language editing](moss-image.md) have been checked
+through actual generation, single-image editing, comparison, saving, and reuse.
+The editing path uses the SFT model and an Edit LoRA. Tested edits changed faces,
+poses, composition, or props beyond the requested change. Identity, body shape,
+and unrequested regions are not guaranteed to be preserved. Further quality
+experiments and tuning are paused.
 
 ### Video
 
@@ -126,25 +135,30 @@ generation, voice preview, and asset reuse remain, but require separate radio
 nodes and TTS models in the selected ComfyUI. Those nodes are not automatically
 included in a fresh built-in installation.
 
-The external-AI Film path connects authoring, shot execution, selection,
-assembly, review, feedback, and final approval. Actual tool capabilities and
-the client's review abilities determine what is available. Existing records
-confirm ordered, labeled frame-image inspection in ChatGPT and Claude, and
-delivery, revision, and restart recovery of a separate silent four-second
-technical work in ChatGPT. They do not establish continuous video, audio, or
-audiovisual understanding. The original twelve-second creative work remained
-incomplete due to quality failures; Claude's final delivery and state re-query
-were not validated after usage limits were reached.
+The [external-AI Film path](director-mcp-film.md) connects authoring, shot
+execution, scene and connection review, selection, assembly, and feedback.
+Actual tool capabilities and the client's review abilities determine what is
+available. The v5 contract checks actual scene evidence and connections during
+production, and reuses evidence only when its exact source, version, range, and
+criteria remain valid.
 
-A render or file success is not a completed creative work. Preview and feedback
-are separate from explicit final approval of the exact version. Checks for
-file errors, required visual/history evidence, and unresolved defects cannot
-be bypassed by approval. Review that cannot be performed automatically is
-assigned to the user. Local automatic writing, Music Video, Radio, chat-attachment
-import, and long-running automatic AI resumption are outside this Film scope.
-Do not enable blanket approval for a final-work approval tool. The client
-determines how user confirmation is obtained; the server cannot independently
-prove that a person watched or listened.
+Ordinary production completion does not require the user to listen or submit
+separate final acceptance. Optional artwork acceptance remains tied to the exact
+result version through the existing protected path. It does not turn unverified
+sound, acting, music, or audiovisual observations into a pass. If supported
+investigation, technical work, and repairs are finished but required observations
+remain unavailable, the saved file can be presented with a precise explanation
+of the limits, while `reviewComplete` and `completed` remain `false`.
+
+File, stream, duration, source/revision, and ownership errors, unresolved actual
+defects, and pending revision requests remain blockers. `completed:true`
+describes the current file and required observation scope; it is not a guarantee
+of request fulfillment or creative quality. Frame-image inspection records do
+not establish native continuous-video, audio, or audiovisual consumption.
+Playback, measurements, transcripts, and optional acceptance do not prove
+listening. The server cannot independently verify a person's chat text, clicks,
+full viewing, or listening. Stage C and later development, and resumption of the
+older local automatic writing, Music Video, and Radio paths, remain on hold.
 
 ## Saved work, assets, and browser state
 

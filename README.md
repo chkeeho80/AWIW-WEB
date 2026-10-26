@@ -179,10 +179,12 @@ Use AWIW's tools from a compatible external AI client.
 
 ## Supported models
 
-- Image: Krea2 Turbo, Qwen Image, SD/SDXL, FLUX.1 Dev, FLUX.3 Image Klein, Anima, Z-Image
+- Image: Krea2 Turbo, Qwen Image, SD/SDXL, FLUX.1 Dev, FLUX.3 Image Klein, Anima, Z-Image, MOSS-Image
 - Video: Wan 2.2, LTX 2.3, MiniMax H3
 - Music: YuE2, ACE-Step 1.5 Turbo
 - Voice: Qwen3-TTS, CosyVoice3, Qwen3-ASR, Whisper
+
+[MOSS-Image](docs/moss-image.md) also offers mask-free natural-language editing of one source image, but preserving a person's identity and unrequested parts of the source is not guaranteed.
 
 Speed and quality depend on the model, settings, and hardware. Each model follows its provider's terms.
 

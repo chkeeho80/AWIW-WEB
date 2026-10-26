@@ -1,8 +1,9 @@
-# Prototype asset credits
+# AWIW interface asset credits
 
-These assets are sample material for the AWIW-WEB interface prototype. They are
-not user files, generated outputs, model previews, or evidence of a connected
-Civitai or Comfy service. Downloaded on 2026-09-22.
+The sample photographs and icons below are interface demonstration material.
+They are not user files or evidence of a connected Civitai or Comfy service.
+The sample photographs were downloaded on 2026-09-22. The prompt style previews
+have a separate creation history described below.
 
 ## Sample photographs
 
@@ -23,6 +24,17 @@ The Unsplash license permits free commercial and noncommercial use. Its
 restrictions include selling unmodified images and compiling them to replicate
 a competing image service. These six photographs are interface demonstration
 content only.
+
+## Prompt style catalog and previews
+
+The 286 WebP previews in `prompts/previews/` are product assets paired with the
+286 entries in `prompts/styles.json`. The project owner confirmed on 2026-10-26
+that the previews were created with AI assistance at their request for the
+earlier ComfyUI-dependent AWIW web interface, before AWIW Desktop. They were
+later reused in Desktop and carried forward into this web application.
+
+This creation history is based on the owner's confirmation. The previews are
+maintained as part of the prompt style catalog.
 
 ## Icons
 
