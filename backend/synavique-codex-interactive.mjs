@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import fs from 'node:fs';
 import path from 'node:path';
-import { sanitizeActivityText } from './synavique-activity.mjs';
+import { sanitizeActivityText, classifyMcpFailure } from './synavique-activity.mjs';
 
 const MAX_OUTPUT = 8 * 1024 * 1024, MAX_LINE = 1024 * 1024, MAX_TEXT = 2 * 1024 * 1024;
 const approvalPolicy = { granular: { sandbox_approval: false, rules: false, mcp_elicitations: true, request_permissions: false, skill_approval: false } };
@@ -62,7 +62,12 @@ function normalizedItem(item) {
   if (item.type === 'agentMessage') result.text = item.text;
   if (item.type === 'commandExecution') result.command = item.command;
   if (item.type === 'fileChange') result.changes = Array.isArray(item.changes) ? item.changes.map(change => ({ path: change.path })) : [];
-  if (['mcpToolCall', 'dynamicToolCall'].includes(item.type)) { result.server = item.server; result.tool = item.tool; result.error = Boolean(item.error) || item.success === false; }
+  if (['mcpToolCall', 'dynamicToolCall'].includes(item.type)) {
+    result.server = item.server; result.tool = item.tool; result.error = Boolean(item.error) || item.success === false;
+    if (item.type === 'mcpToolCall' && (result.error || item.status === 'failed' || item.status === 'declined')) {
+      result.mcp_failure = item.status === 'declined' ? 'approval-denied' : classifyMcpFailure(item.error);
+    }
+  }
   if (item.type === 'webSearch') { result.query = item.query; result.action = item.action && { query: item.action.query, url: item.action.url }; }
   return result;
 }

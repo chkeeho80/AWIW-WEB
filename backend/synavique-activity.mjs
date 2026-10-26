@@ -169,6 +169,32 @@ function nativeErrorText(raw) {
   return '';
 }
 
+// Classify only reported MCP failures, never successful tool output. Return a
+// fixed category so result bodies, URLs and credentials cannot enter activity.
+export function classifyMcpFailure(value) {
+  const parts = [];
+  if (typeof value === 'string') parts.push(value.slice(0, 1600));
+  else if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const key of ['message', 'error']) if (typeof value[key] === 'string') parts.push(value[key].slice(0, 1600));
+    for (const key of ['status', 'statusCode', 'status_code', 'code']) if (value[key] === 401 || value[key] === 403) parts.push('HTTP ' + value[key]);
+  }
+  const text = parts.join('\n').slice(0, 3200);
+  if (/^(?:user rejected MCP tool call|MCP tool call requires approval, but approval policy is never)[.!]?$/i.test(text.trim())) return 'approval-denied';
+  if (/^Permission to use [A-Za-z0-9_:./-]+ has been denied\b/i.test(text)) return 'approval-denied';
+  if (/\b(?:HTTP(?:\/[0-9.]+)?(?:\s+status)?|status(?:[_ ]?code)?)[\s:=]+401\b|\b401\s+Unauthorized\b/i.test(text)
+      || /^(?:Error:\s*)?(?:authentication (?:failed|required)|not authenticated|unauthorized)(?:[.:!\s]|$)/i.test(text)) return 'remote-auth';
+  if (/\b(?:HTTP(?:\/[0-9.]+)?(?:\s+status)?|status(?:[_ ]?code)?)[\s:=]+403\b|\b403\s+(?:Forbidden|Resource not accessible)\b/i.test(text)
+      || /\bResource not accessible by personal access token\b/i.test(text)) return 'remote-forbidden';
+  return 'unknown';
+}
+
+function mcpFailureOutcome(category) {
+  if (category === 'approval-denied') return { label: '도구 승인 거부', reason: '원본 CLI 또는 사용자의 승인 정책으로 실행되지 않았습니다. 앱의 승인 상태와 원본 도구 규칙을 확인하세요.' };
+  if (category === 'remote-auth') return { label: '원격 도구 인증 필요', reason: '원격 서비스가 연결 인증을 거부하거나 인증을 요구했습니다. 해당 서비스의 기존 연결 인증을 확인하세요. AI 구독 로그인과는 별개입니다.' };
+  if (category === 'remote-forbidden') return { label: '원격 도구 접근 거부', reason: '원격 서비스가 접근을 거부했습니다. 해당 연결 계정과 대상 저장소·리소스 권한을 확인하세요. 정확한 제한 원인은 이 기록만으로 확정할 수 없으며 앱의 일회 승인은 서비스 권한을 추가하지 않습니다.' };
+  return { label: 'MCP 도구 오류', reason: '네이티브 MCP 도구가 오류를 보고했습니다. 정확한 원인은 확인되지 않았습니다. 원본 CLI의 연결 상태와 해당 서비스 권한을 확인하세요.' };
+}
+
 function commandOutcome(raw) {
   const integer = value => Number.isInteger(value) && value >= -2147483648 && value <= 2147483647;
   let exitCode = integer(raw?.exit_code) ? raw.exit_code : integer(raw?.exitCode) ? raw.exitCode : undefined;
@@ -233,6 +259,7 @@ export function createNativeActivityReporter(provider, emit) {
     const durationMs = durationOf(raw);
     const prior = entries.get(id);
     const outcome = prior.activity.kind === 'command' ? commandOutcome(raw) : null;
+    const mcpOutcome = prior.activity.kind === 'mcp' && raw.is_error ? mcpFailureOutcome(classifyMcpFailure(nativeErrorText(raw))) : null;
     const denied = outcome ? outcome.label === '명령 승인 거부'
       : raw.is_error && /^Permission to use [A-Za-z0-9_:./-]+ has been denied\b/i.test(nativeErrorText(raw));
     const evidence = denied ? 'denied' : !raw.is_error || outcome?.label === '명령 실행 성공' || outcome?.label === '명령 실행 실패' || outcome?.reason.includes('종료 코드 0') ? 'executed' : 'unknown';
@@ -245,9 +272,9 @@ export function createNativeActivityReporter(provider, emit) {
       upsert(id, { ...(durationMs === undefined ? {} : { durationMs }) });
       return;
     }
-    const detail = outcome ? commandDetail(prior.command, outcome.reason) : prior.activity.detail;
+    const detail = outcome ? commandDetail(prior.command, outcome.reason) : mcpOutcome ? appendReason(prior.activity.detail, mcpOutcome.reason) : prior.activity.detail;
     upsert(id, { status: raw.is_error ? 'error' : 'complete',
-      ...(outcome ? { label: outcome.label, detail, status: outcome.status } : denied ? { label: '도구 승인 거부' } : {}),
+      ...(outcome ? { label: outcome.label, detail, status: outcome.status } : mcpOutcome ? { label: mcpOutcome.label, detail } : denied ? { label: '도구 승인 거부' } : {}),
       ...(prior.denialReported && evidence === 'executed' ? { detail: appendReason(detail, conflictReason) } : {}),
       ...(durationMs === undefined ? {} : { durationMs }) });
     const entry = entries.get(id);
@@ -373,7 +400,10 @@ export function createNativeActivityReporter(provider, emit) {
         commandPatch = { label: outcome.label, detail: commandDetail(sanitizeCommandText(command, 800), outcome.reason) };
       }
     }
-    upsert(id, { ...description, ...(commandPatch || {}), status: terminal ? failed ? 'error' : item.status === 'cancelled' ? 'cancelled' : 'complete' : 'running', ...(durationMs === undefined ? {} : { durationMs }) });
+    const mcpOutcome = description.kind === 'mcp' && terminal && failed
+      ? mcpFailureOutcome(item.status === 'declined' ? 'approval-denied' : typeof item.mcp_failure === 'string' ? item.mcp_failure : classifyMcpFailure(item.error)) : null;
+    const mcpPatch = mcpOutcome ? { label: mcpOutcome.label, detail: appendReason(description.detail, mcpOutcome.reason) } : null;
+    upsert(id, { ...description, ...(commandPatch || mcpPatch || {}), status: terminal ? failed ? 'error' : item.status === 'cancelled' ? 'cancelled' : 'complete' : 'running', ...(durationMs === undefined ? {} : { durationMs }) });
   };
   return { handle(data) { if (data && typeof data === 'object') { if (provider === 'claude') handleClaude(data); else if (provider === 'codex') handleCodex(data); } } };
 }
