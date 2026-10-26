@@ -288,13 +288,33 @@ function cleanUsage(value) {
 }
 function toolName(value) { return typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_:./-]{0,159}$/.test(value) ? value : null; }
 
+export function createSynaviqueTextBudget() {
+  let bytes = 0, trailingHighSurrogate = false;
+  const accept = (text, size) => {
+    if (size > MAX_TEXT) throw error('OUTPUT_LIMIT', 'AI response exceeded the allowed size.');
+    bytes = size;
+    const last = text.charCodeAt(text.length - 1); trailingHighSurrogate = last >= 0xd800 && last <= 0xdbff;
+    return bytes;
+  };
+  return {
+    append(delta) {
+      if (!delta) return bytes;
+      // Split UTF-16 surrogate halves join into four UTF-8 bytes rather than
+      // two three-byte replacement characters; only the boundary needs repair.
+      const joinsPair = trailingHighSurrogate && delta.charCodeAt(0) >= 0xdc00 && delta.charCodeAt(0) <= 0xdfff;
+      return accept(delta, bytes + Buffer.byteLength(delta) - (joinsPair ? 2 : 0));
+    },
+    replace(text) { return accept(text, Buffer.byteLength(text)); },
+  };
+}
+
 function eventParser(provider, emit) {
   const state = { text: '', sessionId: null, usage: null, tools: [], permissionDenials: [], rateLimits: null, failed: false, errorText: '', streamed: false };
-  const itemText = new Map();
+  const textBudget = createSynaviqueTextBudget(), itemText = new Map();
   const activities = createNativeActivityReporter(provider, emit);
   const add = delta => {
     if (typeof delta !== 'string' || !delta) return;
-    if (Buffer.byteLength(state.text) + Buffer.byteLength(delta) > MAX_TEXT) throw error('OUTPUT_LIMIT', 'AI response exceeded the allowed size.');
+    textBudget.append(delta);
     state.text += delta; emit({ type: 'text', text: delta });
   };
   const session = id => { if (typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/.test(id) && state.sessionId !== id) { state.sessionId = id; emit({ type: 'session', sessionId: id }); } };
@@ -324,6 +344,7 @@ function eventParser(provider, emit) {
         state.failed = Boolean(data.is_error); state.errorText = [data.subtype, ...(Array.isArray(data.errors) ? data.errors.filter(v => typeof v === 'string') : [])].join(' ');
         if (typeof data.result === 'string') {
           if (!state.text) add(data.result);
+          textBudget.replace(data.result);
           state.text = data.result;
         }
         usage(data.usage);

@@ -244,6 +244,68 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     return db.prepare("SELECT * FROM message_activities WHERE message_id=? AND status='running' ORDER BY seq").all(messageId)
       .map(row => recordActivity(message.room_id, messageId, { ...activityFrom(row), status }));
   }
+  function listMessages(roomId, { includeActivities = true } = {}) {
+    getRoom(roomId);
+    if (!includeActivities) return db.prepare('SELECT * FROM messages WHERE room_id=? ORDER BY seq').all(roomId).map(row => messageFrom(row, []));
+    const activities = new Map();
+    for (const row of db.prepare(`SELECT a.* FROM message_activities a JOIN messages m ON m.id=a.message_id
+      WHERE m.room_id=? ORDER BY a.seq`).all(roomId)) {
+      if (!activities.has(row.message_id)) activities.set(row.message_id, []);
+      activities.get(row.message_id).push(activityFrom(row));
+    }
+    return db.prepare('SELECT * FROM messages WHERE room_id=? ORDER BY seq').all(roomId).map(row => messageFrom(row, activities.get(row.id) || []));
+  }
+  function getMessage(roomId, messageId) {
+    getRoom(roomId);
+    const row = db.prepare('SELECT * FROM messages WHERE room_id=? AND id=?').get(roomId, messageId);
+    if (!row) throw synaviqueError('메시지를 찾을 수 없습니다.', 404, 'MESSAGE_NOT_FOUND');
+    const message = messageFrom(row);
+    return { ...message, activityCount: message.activities.length, detailsLoaded: true };
+  }
+  function listTimeline(roomId, { limit = 40, beforeSeq = null, fromSeq = null, toSeq = null, aroundId = null } = {}) {
+    getRoom(roomId);
+    const cursorValid = value => value === null || Number.isSafeInteger(value) && value > 0;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !cursorValid(beforeSeq) || !cursorValid(fromSeq) || !cursorValid(toSeq)
+      || toSeq !== null && (fromSeq === null || toSeq < fromSeq)
+      || aroundId !== null && (typeof aroundId !== 'string' || !/^[a-zA-Z0-9_-]{1,160}$/.test(aroundId))
+      || [beforeSeq, fromSeq, aroundId].filter(value => value !== null).length > 1) {
+      throw synaviqueError('대화 표시 범위를 확인해 주세요.', 400, 'INVALID_TIMELINE_QUERY');
+    }
+    const select = 'SELECT m.*, (SELECT COUNT(*) FROM message_activities a WHERE a.message_id=m.id) activity_count FROM messages m WHERE m.room_id=?';
+    let rows;
+    if (fromSeq !== null) {
+      // A resync covers the already-loaded contiguous window, including edits
+      // to older rows. It is intentionally not capped to one new page.
+      rows = toSeq === null ? db.prepare(select + ' AND m.seq>=? ORDER BY m.seq').all(roomId, fromSeq)
+        : db.prepare(select + ' AND m.seq>=? AND m.seq<=? ORDER BY m.seq').all(roomId, fromSeq, toSeq);
+    } else if (aroundId !== null) {
+      const target = db.prepare('SELECT seq FROM messages WHERE room_id=? AND id=?').get(roomId, aroundId);
+      if (!target) throw synaviqueError('메시지를 찾을 수 없습니다.', 404, 'MESSAGE_NOT_FOUND');
+      const left = db.prepare(select + ' AND m.seq<=? ORDER BY m.seq DESC LIMIT ?').all(roomId, target.seq, Math.floor(limit / 2) + 1).reverse();
+      const right = db.prepare(select + ' AND m.seq>? ORDER BY m.seq LIMIT ?').all(roomId, target.seq, limit - left.length);
+      rows = [...left, ...right];
+      if (rows.length < limit && left.length) {
+        const earlier = db.prepare(select + ' AND m.seq<? ORDER BY m.seq DESC LIMIT ?').all(roomId, left[0].seq, limit - rows.length).reverse();
+        rows = [...earlier, ...rows];
+      }
+    } else {
+      rows = beforeSeq === null
+        ? db.prepare(select + ' ORDER BY m.seq DESC LIMIT ?').all(roomId, limit).reverse()
+        : db.prepare(select + ' AND m.seq<? ORDER BY m.seq DESC LIMIT ?').all(roomId, beforeSeq, limit).reverse();
+    }
+    const firstSeq = rows[0]?.seq ?? null, lastSeq = rows.at(-1)?.seq ?? null;
+    const included = new Set(rows.map(row => row.id));
+    const parentIds = [...new Set(rows.map(row => row.parent_id).filter(id => id && !included.has(id)))];
+    const parents = parentIds.length ? db.prepare('SELECT id,role,provider,substr(content,1,160) content FROM messages WHERE room_id=? AND id IN (' + parentIds.map(() => '?').join(',') + ')')
+      .all(roomId, ...parentIds).map(parent => ({ ...parent, partial: true, contextOnly: true })) : [];
+    return {
+      messages: rows.map(row => ({ ...messageFrom(row, []), activityCount: row.activity_count, detailsLoaded: false })),
+      page: { hasMoreBefore: firstSeq !== null && Boolean(db.prepare('SELECT 1 FROM messages WHERE room_id=? AND seq<? LIMIT 1').get(roomId, firstSeq)),
+        hasMoreAfter: lastSeq !== null && Boolean(db.prepare('SELECT 1 FROM messages WHERE room_id=? AND seq>? LIMIT 1').get(roomId, lastSeq)),
+        firstSeq, lastSeq, totalCount: db.prepare('SELECT COUNT(*) count FROM messages WHERE room_id=?').get(roomId).count },
+      parents,
+    };
+  }
   return {
     getRoom, createRoom, addMessage, getDefaults, updateDefaults, recordActivity, finishActivities,
     listRooms() {
@@ -267,17 +329,8 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       if (room.deletedAt) db.prepare('UPDATE rooms SET deleted_at=NULL,updated_at=? WHERE id=?').run(new Date().toISOString(), id);
       return getRoom(id);
     },
-    listMessages(roomId) {
-      getRoom(roomId);
-      const activities = new Map();
-      for (const row of db.prepare(`SELECT a.* FROM message_activities a JOIN messages m ON m.id=a.message_id
-        WHERE m.room_id=? ORDER BY a.seq`).all(roomId)) {
-        if (!activities.has(row.message_id)) activities.set(row.message_id, []);
-        activities.get(row.message_id).push(activityFrom(row));
-      }
-      return db.prepare('SELECT * FROM messages WHERE room_id=? ORDER BY seq').all(roomId)
-        .map(row => messageFrom(row, activities.get(row.id) || []));
-    },
+    listMessages, listTimeline, getMessage,
+    listPromptMessages(roomId) { return listMessages(roomId, { includeActivities: false }); },
     updateMessage(id, patch) {
       const previous = db.prepare('SELECT * FROM messages WHERE id=?').get(id);
       if (!previous) throw synaviqueError('메시지를 찾을 수 없습니다.', 404);
