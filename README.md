@@ -199,7 +199,15 @@ Speed and quality depend on the model, settings, and hardware. Each model follow
 
 ## Get started
 
-Install **Node.js 24 or later** and **Git**, then:
+### If you have a prepared Windows build
+
+Extract the complete build into a writable folder and run **`start.cmd`**. It creates **`AWIW.lnk`** for later starts. A prepared build includes Node.js and uses that bundled executable; you do not need to install system Node.js or npm. If a bundled file is missing or damaged, extract a complete build into a new folder rather than replacing its runtime with another Node.js installation.
+
+GitHub's **Code → Download ZIP** is a source archive, not that prepared build. This page currently provides the source setup below; it does not link to a published application release.
+
+### Run the development source
+
+Install **[Node.js 24 or later](https://nodejs.org/en/download)**. The clone commands also require **[Git](https://git-scm.com/install/windows)**:
 
 ```powershell
 git clone https://github.com/chkeeho80/AWIW-WEB.git
@@ -208,7 +216,11 @@ npm ci
 npm start
 ```
 
+Alternatively, extract **Code → Download ZIP**, open a terminal in that folder, and run `npm ci` followed by `npm start`; cloning is unnecessary for that route.
+
 Open **http://127.0.0.1:4173**. The interface defaults to English; Korean is available in **Settings → General**.
+
+[First-run preparation and recovery](docs/first-run.en.md) explains the difference between app startup, the generation environment, and model downloads.
 
 > [!TIP]
 > **Start with what you have.** Register your existing folders in Assets. You can browse and organize files before setting up a generation model, or open Prompt Composer to begin with an idea.
@@ -216,11 +228,13 @@ Open **http://127.0.0.1:4173**. The interface defaults to English; Korean is ava
 
 ### Prepare local generation
 
-On a normal Windows x64 first launch, AWIW starts preparing its built-in ComfyUI. This needs internet, disk space, and time; follow progress in **Comfy → Launcher**. You can register an existing ComfyUI instead. Use **Model Hub** to prepare the components your model needs.
+After the server starts on a normal Windows x64 first launch, AWIW automatically prepares its required built-in ComfyUI through the Git installation path, including its Python environment and bundled nodes. Opening a browser page is not the trigger. This needs internet, disk space, and time; follow progress and recovery actions in **Comfy → Launcher**. An existing external ComfyUI can be added separately.
+
+**Models are separate downloads.** Use **Model Hub** for the selected model's required files, then return to its composer and refresh readiness. A prepared ComfyUI environment does not mean every model or creation feature is ready.
 
 ### Add optional help
 
-Prepare local writing and image-analysis models from the composer AI settings, Voice's runtime from Voice Composer, and signed-in CLIs for SYNAVIQUE. You do not need everything to begin.
+Prepare local writing and image-analysis models from the composer AI settings. Voice checks its own runtime and model files separately: its initial runtime preparation reuses an installed local ComfyUI Python environment, while its models come from Model Hub. ComfyUI does not need to stay running for Voice. SYNAVIQUE requires separately installed, signed-in CLIs. You do not need every optional feature to browse assets and write.
 
 <details>
 <summary><strong>Hardware and runtime notes</strong></summary>

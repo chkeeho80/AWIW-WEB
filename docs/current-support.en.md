@@ -3,8 +3,8 @@
 [AWIW](../README.md) · [English guides](README.en.md) · [한국어](current-support.md)
 
 This guide describes the available paths and their limits. It is based on the
-current source, existing verification records, and the Director Film v5 contract
-as of October 26, 2026. MOSS execution checks and source-preservation limits are
+current source, existing verification records, and the Director Film v5 contract.
+First-run guidance was updated on October 27, 2026. MOSS execution checks and source-preservation limits are
 distinguished below. This update is not a new test of every model, GPU, or
 installation and does not change historical test outcomes.
 
@@ -17,11 +17,13 @@ installation and does not change historical test outcomes.
 
 - **Browse and write:** asset browsing and manual prompt writing do not need a
   running generation engine. Source installations need Node.js 24 or later and
-  the installed npm dependencies; see [Get started](../README.md#get-started).
+  the installed npm dependencies. Prepared Windows builds include and verify their
+  own Node.js; see [First-run preparation](first-run.en.md).
 - **Generate images, video, or music:** prepare a ComfyUI environment, its nodes,
   and the model components required by your chosen workflow.
 - **Generate or transcribe speech:** prepare the separate Voice runtime and its
-  models. ComfyUI does not need to be running for Voice.
+  models. Initial preparation reuses an installed local ComfyUI Python runtime;
+  ComfyUI does not need to stay running for Voice.
 - **Use local AI assistance:** prepare its separate runtime, text model, and,
   for image analysis, the matching projector.
 - **Use provider conversations:** follow the [SYNAVIQUE guide](synavique.en.md).
@@ -31,14 +33,14 @@ installation and does not change historical test outcomes.
 
 | Component | Available setup | Limits |
 | --- | --- | --- |
-| AWIW server | Node.js 24+, normally at `http://127.0.0.1:4173` | Managed installation and startup target Windows x64. Other systems are not represented as fully validated managed installations. |
-| Built-in ComfyUI | Prepared in the background on a normal first launch, under `runtimes/native/ComfyUI` | System checks choose NVIDIA CUDA 13.0, CUDA 12.8, or CPU. Model weights are separate downloads. |
-| Existing ComfyUI | Register and select it in Launcher | Readiness depends on that environment's actual version, nodes, models, and responses. Registration does not install every required component. |
+| AWIW server | Bundled Node.js in prepared builds, or Node.js 24+ for source setup; normally at `http://127.0.0.1:4173` | Prepared Windows builds validate and use their bundled executable instead of system Node.js/npm. Source setup needs separate Node.js and installed npm dependencies. Managed startup targets Windows x64. |
+| Built-in ComfyUI | Required Git-based preparation after normal first server startup, under `runtimes/native/ComfyUI` | Opening a browser page is not the trigger. System checks choose NVIDIA CUDA 13.0, CUDA 12.8, or CPU. Follow progress/recovery in Launcher; model weights are separate downloads. |
+| Existing ComfyUI | Register an additional environment and select it in Launcher | This does not replace required built-in preparation. Readiness depends on its actual version, nodes, models, and responses. Registration does not install every required component. |
 | NVIDIA | Managed CUDA installation and a SageAttention preparation path | Compatible drivers, PyTorch, and hardware are required. Standard attention can be used when SageAttention is unavailable. Success on one PC is not validation of every NVIDIA GPU. |
 | CPU | Managed ComfyUI CPU profile | Installation support does not establish practical speed or memory requirements for large models. All models have not been tested on CPU. |
 | AMD / Intel GPU | No dedicated managed ComfyUI GPU installation profile | GPU generation has not been validated in this app on these devices. A separately configured external ComfyUI still needs model and node compatibility checks. |
 | Local AI assistance | Separate Windows x64 llama.cpp Vulkan runtime, with CPU fallback | Vulkan support does not establish validation of every AMD or Intel card. This runtime is separate from ComfyUI. |
-| Voice | Separate isolated Python environment | Runtime readiness and model readiness are checked separately. Installing one does not prepare the other. |
+| Voice | Separate isolated Python environment, initially prepared using installed local ComfyUI Python | Runtime and model readiness are checked separately. A missing/preparing/failed Comfy prerequisite points to Launcher; missing model files with an already prepared Voice runtime point to the matching Model Hub package. |
 
 There is no single GPU memory requirement for all features. Model, resolution,
 duration, frame rate, quantization, audio, and memory settings change the resources
@@ -53,8 +55,9 @@ matching recommendation or completion record is unavailable.
 
 ## Prepare the engine and model files
 
-1. Open **Comfy → Launcher**. Follow built-in preparation progress, or analyze
-   and register an existing installation. Select the environment you intend to use.
+1. Open **Comfy → Launcher**. Follow the required built-in preparation progress
+   and its recovery action. An existing installation can be added separately.
+   Select the environment you intend to use.
 2. Open **Model Hub**, choose a model bundle, and review required components,
    download sources, and destinations. Some workflows need text encoders, a VAE,
    an audio VAE, or a particular LoRA in addition to the main model.
