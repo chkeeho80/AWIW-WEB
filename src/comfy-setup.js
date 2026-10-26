@@ -10,10 +10,14 @@ const bytes = value => Number.isFinite(value) && value >= 0 ? `${(value / 1024 *
 const initial = () => ({ mode:'choice',id:'',editingOwnership:'external',path:'',name:'',python:'',pythonScope:'',port:'8188',inspection:null,inspectedPath:'',inspectedPython:'',diskPath:'',system:null,busy:'',error:'',open:new Set(),managedTarget:'',managedName:'AWIW ComfyUI',managedPort:'8189',managedProfile:'',managed:{info:null,review:null,reviewForm:null,jobs:[],jobId:'',pollError:'',fromLauncher:false,environmentId:''} });
 const managedActive = job => ['queued','running'].includes(job?.status);
 const managedRetryable = job => ['failed','canceled','interrupted'].includes(job?.status);
+const managedRecoveryBlocked = job => job?.failure?.retryable===false || ['installing','installation-running','installation-state-unknown'].includes(job?.vcRuntime?.status);
+const managedVcRecheck = job => !job?.preparationOnly && managedRetryable(job) && ['installation-running','installation-state-unknown'].includes(job?.vcRuntime?.status)
+  && ['managed-install-vc-runtime-running','managed-install-vc-runtime-unknown'].includes(job?.failure?.code);
 const acceleratorActive = value => ['queued','running'].includes(value?.status);
 const acceleratorRetryable = value => ['failed','interrupted'].includes(value?.status);
 const managedPolling = job => managedActive(job) || acceleratorActive(job?.accelerators);
-const managedFailureCodes = new Set(['disk-space','space-unavailable','permission','network','download-response','integrity','tool-missing','port-in-use','target-conflict','ownership','timeout','runtime-check','dependencies','command','canceled','interrupted','unknown'].map(value=>'managed-install-'+value));
+const managedFailureCodes = new Set(['disk-space','space-unavailable','permission','network','download-response','integrity','tool-missing','port-in-use','target-conflict','ownership','timeout','runtime-check','dependencies','command','canceled','interrupted','unknown',
+  'vc-runtime-check','vc-runtime-download','vc-runtime-integrity','vc-runtime-newer','vc-runtime-canceled','vc-runtime-running','vc-runtime-unknown','vc-runtime-reboot','vc-runtime-install','vc-runtime-unsupported'].map(value=>'managed-install-'+value));
 const safeGuide = (value, method) => {
   try { const url = new URL(value); if(url.protocol === 'https:' && url.hostname === 'docs.comfy.org' && !url.username && !url.password) return url.href; } catch {}
   return guides[method] || guides.review;
@@ -78,7 +82,8 @@ export function createComfySetup({ api, esc = escape, icon = () => '', toast = (
   const selectedJob = () => state.managed.jobs.find(job=>job.id===state.managed.jobId);
   const managedForm = () => ({target:state.managedTarget.trim(),name:state.managedName.trim(),port:Number(state.managedPort),profile:state.managedProfile});
   const validManagedPort = () => /^\d+$/.test(state.managedPort) && Number(state.managedPort)>=1024 && Number(state.managedPort)<=65535;
-  const canReviewManaged = () => Boolean(state.managed.info?.supported && !state.managed.jobs.some(managedPolling) && state.managedTarget.trim() && state.managedName.trim() && validManagedPort() && state.managed.info.profiles?.some(profile=>profile.id===state.managedProfile));
+  const canReviewManaged = () => Boolean(state.managed.info?.supported && !state.managed.jobs.some(job=>managedPolling(job)||managedRecoveryBlocked(job)) && state.managedTarget.trim() && state.managedName.trim() && validManagedPort() && state.managed.info.profiles?.some(profile=>profile.id===state.managedProfile));
+  const recoveryBlocksResume = id => state.managed.jobs.some(job=>managedRecoveryBlocked(job) && !(job.id===id&&managedVcRecheck(job)));
   const reviewFresh = () => {
     const review=state.managed.review, expires=typeof review?.expiresAt==='number'?review.expiresAt:Date.parse(review?.expiresAt || '');
     return Boolean(review?.reviewId && Number.isFinite(expires) && now()<expires && JSON.stringify(state.managed.reviewForm)===JSON.stringify(managedForm()));
@@ -90,7 +95,7 @@ export function createComfySetup({ api, esc = escape, icon = () => '', toast = (
     const key=`managedStatus-${status}`,label=tr(key);return label===`comfySetup.${key}`?tr('unknown'):label;
   }
   function managedScope() {
-    return `<ul class="comfy-managed-scope"><li><a href="https://github.com/Comfy-Org/ComfyUI" target="_blank" rel="noopener noreferrer">${esc(tr('managedSource'))}</a></li><li>${esc(tr('managedRuntime'))}</li><li>${esc(tr('managedNodes'))}</li><li>${esc(tr('managedAcceleratorScope'))}</li><li>${esc(tr('managedNoModels'))}</li><li>${esc(tr('managedAssetPaths'))}</li></ul>`;
+    return `<ul class="comfy-managed-scope"><li><a href="https://github.com/Comfy-Org/ComfyUI" target="_blank" rel="noopener noreferrer">${esc(tr('managedSource'))}</a></li><li>${esc(tr('managedRuntime'))}</li><li>${esc(tr('managedVcScope'))}</li><li>${esc(tr('managedNodes'))}</li><li>${esc(tr('managedAcceleratorScope'))}</li><li>${esc(tr('managedNoModels'))}</li><li>${esc(tr('managedAssetPaths'))}</li></ul>`;
   }
   function requirementsView(info, basis) {
     const target=basis?.target || state.managedTarget || info.defaults?.target || '',profile=basis?.preparationOnly&&basis.profile===null?null:basis?.profile || state.managedProfile;
@@ -105,9 +110,19 @@ export function createComfySetup({ api, esc = escape, icon = () => '', toast = (
   }
   function managedFailureView(job) {
     if(!job.error)return '';
-    const actions=['free-disk-space','check-installation-folder','check-folder-permission','check-network-and-resume','check-download-source','resume-verified-download','check-windows-tools','check-local-port','check-installation-record','check-runtime-log','check-dependency-log','check-log-and-resume','check-installation-log','resume-installation'];
+    const actions=['free-disk-space','check-installation-folder','check-folder-permission','check-network-and-resume','check-download-source','resume-verified-download','check-windows-tools','check-local-port','check-installation-record','check-runtime-log','check-dependency-log','check-log-and-resume','check-installation-log','resume-installation',
+      'check-vc-runtime-log','check-vc-runtime-installer','repair-newer-vc-runtime','allow-vc-runtime-installation','wait-for-vc-runtime-installer','restart-windows-and-resume','check-vc-runtime-install-log','check-vc-runtime-installation-state','open-vc-runtime-guide'];
     const action=actions.includes(job.failure?.nextAction)?job.failure.nextAction:'check-installation-log';
     return `<section class="comfy-setup-notice" data-csetup-failure aria-label="${esc(tr('managedFailureTitle'))}"><strong>${esc(tr('managedFailureTitle'))}</strong><p>${esc(tr('managedFailure-'+action))}</p>${disclosure('managed-failure-code','details',`<code>${esc(managedFailureCodes.has(job.failure?.code)?job.failure.code:'managed-install-unknown')}</code>`)}</section>`;
+  }
+  function vcRuntimeView(job) {
+    const value=job.vcRuntime;
+    const labels={checking:'managedVcChecking',downloading:'managedVcDownloading','verifying-installer':'managedVcVerifying',installing:'managedVcInstalling',ready:value?.installed===true?'managedVcInstalled':'managedVcReady',
+      'newer-runtime-unloadable':'managedVcNeedsAttention',canceled:'managedVcNeedsAttention',
+      'installation-running':'managedVcPending','installation-state-unknown':'managedVcUnknown','restart-required':'managedVcRestart',failed:'managedVcNeedsAttention','dll-load-failed':'managedVcNeedsAttention'};
+    if(!value || !Object.hasOwn(labels,value.status))return '';
+    const version=value.after?.installedVersion || value.before?.installedVersion;
+    return `<section class="comfy-setup-notice" data-csetup-vc-runtime="${esc(value.status)}" aria-label="${esc(tr('managedVcTitle'))}"><strong>${esc(tr('managedVcTitle'))}</strong><p role="status">${esc(tr(labels[value.status]))}</p>${typeof version==='string'&&/^\d+\.\d+\.\d+\.\d+$/.test(version)?`<p class="small">${esc(tr('version'))}: ${esc(version)}</p>`:''}<p class="small muted">${esc(tr('managedVcScope'))}</p></section>`;
   }
   function builtinJob(job) {
     const builtin=state.managed.info?.builtin;
@@ -135,7 +150,8 @@ export function createComfySetup({ api, esc = escape, icon = () => '', toast = (
   }
   function managedReviewView() {
     const review=state.managed.review;if(!review)return '';
-    return `<section class="comfy-managed-review" aria-label="${esc(tr('managedReviewTitle'))}"><h3>${esc(tr('managedReviewTitle'))}</h3><dl class="comfy-facts">${fact('managedTarget',review.target)}${fact('root',review.root)}${fact('python',review.python)}${review.outputDirectory?fact('output',review.outputDirectory):''}${fact('version',review.comfyVersion)}${fact('managedProfile',state.managed.info?.profiles?.find(profile=>profile.id===review.profile)?.label || review.profile)}</dl>${releaseView(review)}${review.steps?.length?disclosure('managed-plan','managedPlan',`<ol class="comfy-managed-plan">${review.steps.map(step=>`<li>${esc(managedLabel(step.id,step.label))}</li>`).join('')}</ol>`):''}<p class="comfy-setup-notice" data-csetup-review-warning${reviewFresh()?' hidden':''}>${esc(tr('managedReviewStale'))}</p><p class="small muted">${esc(tr('managedConsent'))}</p><div class="toolbar comfy-managed-actions">${button('managed-start',state.busy==='managed-start'?'managedStarting':review.resumeJobId?'managedResumeInstall':'managedInstall','',{primary:true,disabled:!reviewFresh()})}${review.resumeJobId?button('managed-resume','managedReview',review.resumeJobId):''}</div></section>`;
+    const recheck=managedVcRecheck(state.managed.jobs.find(job=>job.id===review.resumeJobId));
+    return `<section class="comfy-managed-review" aria-label="${esc(tr('managedReviewTitle'))}"><h3>${esc(tr('managedReviewTitle'))}</h3><dl class="comfy-facts">${fact('managedTarget',review.target)}${fact('root',review.root)}${fact('python',review.python)}${review.outputDirectory?fact('output',review.outputDirectory):''}${fact('version',review.comfyVersion)}${fact('managedProfile',state.managed.info?.profiles?.find(profile=>profile.id===review.profile)?.label || review.profile)}</dl>${releaseView(review)}${review.steps?.length?disclosure('managed-plan','managedPlan',`<ol class="comfy-managed-plan">${review.steps.map(step=>`<li>${esc(managedLabel(step.id,step.label))}</li>`).join('')}</ol>`):''}<p class="comfy-setup-notice" data-csetup-review-warning${reviewFresh()?' hidden':''}>${esc(tr('managedReviewStale'))}</p><p class="small muted">${esc(tr(recheck?'managedVcRecheckHelp':'managedConsent'))}</p><div class="toolbar comfy-managed-actions">${button('managed-start',state.busy==='managed-start'?'managedStarting':recheck?'managedVcRecheck':review.resumeJobId?'managedResumeInstall':'managedInstall','',{primary:true,disabled:!reviewFresh()})}${review.resumeJobId?button('managed-resume','managedReview',review.resumeJobId):''}</div></section>`;
   }
   function managedJobView(job, history = '') {
     const steps=Array.isArray(job.steps)?job.steps:[],complete=steps.filter(step=>step.status==='complete').length;
@@ -144,15 +160,15 @@ export function createComfySetup({ api, esc = escape, icon = () => '', toast = (
     const displayedStatus=registrationMissing?'registration-missing':job.status;
     const profile=state.managed.info?.profiles?.find(item=>item.id===job.profile)?.label || job.profile;
     const version=job.software?.comfyTag || job.comfyVersion || job.release?.tag;
-    const help=registrationMissing?'managedRegistrationMissingHelp':job.status==='complete'?'managedCompleteHelp':active?'managedBackground':managedRetryable(job)?'managedRetryHelp':'';
+    const help=registrationMissing?'managedRegistrationMissingHelp':job.status==='complete'?'managedCompleteHelp':active?'managedBackground':managedVcRecheck(job)?'managedVcRecheckHelp':managedRetryable(job)?'managedRetryHelp':'';
     const details=`${releaseView(job)}${steps.length?`<ol class="comfy-managed-steps">${steps.map(step=>`<li data-status="${esc(step.status || 'pending')}"><span aria-hidden="true">${step.status==='complete'?'✓':step.status==='running'?'…':step.status==='failed'?'!':'·'}</span><span>${esc(managedLabel(step.id,step.label))}</span><small>${esc(managedStatus(step.status || 'pending'))}</small></li>`).join('')}</ol>`:''}`;
     return `<section class="comfy-managed-job" data-csetup-job="${esc(job.id)}">
       <header class="comfy-managed-job-heading"><div><h2>${esc(job.name || tr('managedTitle'))}</h2>${help?`<p class="muted">${esc(tr(help))}</p>`:''}</div><span class="status-pill${displayedStatus==='complete'?' success':''}">${esc(managedStatus(displayedStatus))}</span></header>
       ${active?`<div class="comfy-managed-progress" role="status" aria-live="polite"><strong>${esc(managedLabel(job.stage,tr('managedInstalling')))}</strong>${steps.length?`<span class="small muted">${esc(tr('managedStepCount',{done:complete,total:steps.length}))}</span>`:''}</div>${steps.length?`<progress max="${steps.length}" value="${complete}" aria-label="${esc(tr('managedProgress'))}"></progress>`:''}`:''}
       <dl class="comfy-facts comfy-managed-summary">${fact('root',job.root || job.target)}${fact('python',job.python)}${job.outputDirectory?fact('output',job.outputDirectory):''}${fact('version',version)}${fact('managedProfile',profile)}${fact('port',job.port && String(job.port))}</dl>
-      ${acceleratorView(job)}
+      ${vcRuntimeView(job)}${acceleratorView(job)}
       ${error?`<p class="comfy-error" role="alert">${esc(error)}</p>${managedFailureView(job)}`:''}${job.preparationOnly?`<p class="small muted">${esc(tr('managedPreparationHelp'))}</p>`:''}${state.managed.pollError?`<p class="comfy-setup-notice" role="status">${esc(tr('managedPollFailed'))} ${esc(state.managed.pollError)}</p>`:''}
-      <div class="toolbar comfy-managed-actions">${active?button('managed-cancel','managedCancel','',{disabled:['register','start'].includes(job.stage)}):job.supersededBy?button('managed-job','managedPreparationSuperseded',job.supersededBy):managedRetryable(job)?job.preparationOnly?button('managed-default','managedPreparationRetry','',{primary:true}):button('managed-resume','managedRetry',job.id,{primary:true}):job.environmentId&&!registrationMissing?button('managed-open','managedOpen',job.id,{primary:true}):''}${button('managed-refresh','managedRefresh')}${!active&&state.managed.info?.supported?button('managed-new','managedNew','',{disabled:acceleratorActive(acceleratorsFor(job))}):''}</div>
+      <div class="toolbar comfy-managed-actions">${active?button('managed-cancel','managedCancel','',{disabled:['register','start'].includes(job.stage)||job.vcRuntime?.status==='installing'}):job.supersededBy?button('managed-job','managedPreparationSuperseded',job.supersededBy):managedRetryable(job)?job.preparationOnly?button('managed-default','managedPreparationRetry','',{primary:true,disabled:job.failure?.retryable===false}):button('managed-resume',managedVcRecheck(job)?'managedVcRecheck':'managedRetry',job.id,{primary:true,disabled:job.failure?.retryable===false&&!managedVcRecheck(job)}):job.environmentId&&!registrationMissing?button('managed-open','managedOpen',job.id,{primary:true}):''}${button('managed-refresh','managedRefresh')}${!active&&state.managed.info?.supported?button('managed-new','managedNew','',{disabled:acceleratorActive(acceleratorsFor(job))||job.failure?.retryable===false}):''}</div>
       ${['register','start'].includes(job.stage)&&active?`<p class="small muted">${esc(tr('managedFinalizing'))}</p>`:''}
       <div class="comfy-managed-details">${details?disclosure('managed-details','details',details):''}${disclosure('managed-log','managedLogs',`<pre class="comfy-managed-log">${esc(typeof job.output==='string'?job.output:tr('managedNoLogs'))}</pre>`)}${history}</div>
     </section>`;
@@ -274,6 +290,7 @@ export function createComfySetup({ api, esc = escape, icon = () => '', toast = (
   }
   async function reviewManaged(resumeJobId) {
     if(!state.managed.info?.supported)throw new Error(tr('managedUnavailable'));
+    if(recoveryBlocksResume(resumeJobId))throw new Error(tr('managedFailure-check-vc-runtime-installation-state'));
     if(state.managed.jobs.some(managedPolling))throw new Error(tr('managedAlreadyRunning'));
     if(!resumeJobId){if(!state.managedTarget.trim())throw new Error(tr('managedNeedsTarget'));if(!state.managedName.trim())throw new Error(tr('needsName'));if(!validManagedPort())throw new Error(tr('managedPortInvalid'));if(!state.managed.info.profiles?.some(profile=>profile.id===state.managedProfile))throw new Error(tr('managedNeedsProfile'));}
     else {const job=state.managed.jobs.find(item=>item.id===resumeJobId);if(!managedRetryable(job))throw new Error(tr('managedRetryUnavailable'));state.managedTarget=job.target || '';state.managedName=job.name || 'AWIW ComfyUI';state.managedProfile=job.profile || '';state.managedPort=String(job.port || 8189);}
@@ -285,6 +302,7 @@ export function createComfySetup({ api, esc = escape, icon = () => '', toast = (
   }
   async function startManaged() {
     if(!reviewFresh())throw new Error(tr('managedReviewStale'));
+    if(recoveryBlocksResume(state.managed.review.resumeJobId))throw new Error(tr('managedFailure-check-vc-runtime-installation-state'));
     if(state.managed.jobs.some(managedPolling))throw new Error(tr('managedAlreadyRunning'));
     const reviewId=state.managed.review.reviewId;
     await task('managed-start',async token=>{
@@ -293,7 +311,7 @@ export function createComfySetup({ api, esc = escape, icon = () => '', toast = (
     });scheduleManagedPoll();
   }
   async function cancelManaged() {
-    const job=selectedJob();if(!managedActive(job)||['register','start'].includes(job.stage))return;
+    const job=selectedJob();if(!managedActive(job)||['register','start'].includes(job.stage)||job.vcRuntime?.status==='installing')return;
     stopManagedPolling();
     await task('managed-cancel',async token=>{const result=await api(`/setup/managed/jobs/${encodeURIComponent(job.id)}/cancel`,{});if(token===generation&&(result?.id || result?.job?.id))acceptJob(result);});scheduleManagedPoll();
   }
@@ -321,7 +339,7 @@ export function createComfySetup({ api, esc = escape, icon = () => '', toast = (
       else if(name==='managed-cancel')await cancelManaged();
       else if(name==='managed-resume')await reviewManaged(value);
       else if(name==='managed-open')await notifyInstalled(state.managed.jobs.find(job=>job.id===value));
-      else if(name==='managed-new'){if(state.managed.jobs.some(managedPolling))throw new Error(tr('managedAlreadyRunning'));stopManagedPolling();state.managed.jobId='';state.managed.review=null;state.managed.reviewForm=null;state.managedTarget='';state.managedName='AWIW ComfyUI';changed();}
+      else if(name==='managed-new'){if(state.managed.jobs.some(managedRecoveryBlocked))throw new Error(tr('managedFailure-check-vc-runtime-installation-state'));if(state.managed.jobs.some(managedPolling))throw new Error(tr('managedAlreadyRunning'));stopManagedPolling();state.managed.jobId='';state.managed.review=null;state.managed.reviewForm=null;state.managedTarget='';state.managedName='AWIW ComfyUI';changed();}
       else if(name==='managed-job'){if(!state.managed.jobs.some(job=>job.id===value))return;stopManagedPolling();state.managed.review=null;await task('managed-job',async token=>{const result=await api(`/setup/managed/jobs/${encodeURIComponent(value)}`);if(token===generation)acceptJob(result);});scheduleManagedPoll();}
     } catch(error) {state.error=error.message || tr('requestFailed');changed();}
   }

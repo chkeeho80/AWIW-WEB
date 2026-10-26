@@ -145,7 +145,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
       profile: job.profile, python: job.python, software: job.software || MANAGED_COMFY_PROFILE, release: job.release || null,
       compatibility: job.compatibility || null, packageManifest: job.packageManifest || null, retainedCandidates: job.retainedCandidates || [], environmentId: job.environmentId || null,
       status: job.status, updatedAt: new Date(now()).toISOString(), installedNodes: job.installedNodes || null,
-      modelPathsDigest: job.modelPathsDigest || null, accelerators: job.accelerators || null };
+      modelPathsDigest: job.modelPathsDigest || null, accelerators: job.accelerators || null, vcRuntime: job.vcRuntime || null };
     const file = join(job.target, ownershipFile);
     await writeFile(file + '.tmp', JSON.stringify(record, null, 2)); await rename(file + '.tmp', file);
   };
@@ -213,6 +213,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     const controller = controllers.get(job.id);
     const append = text => { job.output = (job.output + text).slice(-60_000); };
     const control = { signal: controller.signal, append, guard: async () => { checkCanceled(job); await owned(job); },
+      checkpoint: async () => { await owned(job); await writeReceipt(job); await persist(); },
       setPid: pid => { if (pid) job.pid = pid; else delete job.pid; } };
     try {
       if (resumed) {
@@ -295,7 +296,8 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
       const step = job.steps.find(item => item.id === job.stage); if (step) step.status = 'failed';
       job.status = controller.signal.aborted ? closed ? 'interrupted' : 'canceled' : 'failed';
       job.error = error.message; job.finishedAt = new Date(now()).toISOString(); delete job.pid;
-      job.failure = managedInstallFailure(controller.signal.aborted ? { code: closed ? 'managed-install-interrupted' : 'managed-install-canceled' } : error, job.stage);
+      job.failure = managedInstallFailure(controller.signal.aborted && error.code !== 'managed-install-vc-runtime-unknown'
+        ? { code: closed ? 'managed-install-interrupted' : 'managed-install-canceled' } : error, job.stage);
       // A target may have appeared between review and exclusive mkdir. Never
       // publish even a failure receipt into a directory we did not acquire.
       await owned(job).then(() => writeReceipt(job)).catch(() => {}); await persist();
@@ -336,6 +338,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
   async function cancel(id) {
     available(); const job = find(id);
     if (!active(job) && !acceleratorActive(job)) return publicJob(job);
+    if (job.vcRuntime?.status === 'installing') throw fail(409, 'The shared Windows runtime installer is running. Wait for it to finish; AWIW will not force-stop the Windows installation.', 'managed-install-vc-runtime-running');
     if (!acceleratorActive(job) && ['register', 'start'].includes(job.stage)) throw fail(409, 'Installation is finishing registration. Wait for it to finish.');
     controllers.get(id)?.abort(); return publicJob(job);
   }

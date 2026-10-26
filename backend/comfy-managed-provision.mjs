@@ -8,6 +8,7 @@ import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { validateManagedSoftware } from './comfy-managed-release.mjs';
 import { createManagedSageProvision } from './comfy-managed-sage.mjs';
+import { createManagedVcRuntime } from './comfy-managed-vc-runtime.mjs';
 import { installAceEditNodes, ACE_EDIT_PROFILE } from '../tools/install-ace-edit-nodes.mjs';
 
 const exec = promisify(execFile);
@@ -62,6 +63,16 @@ export function managedInstallFailure(error, stage) {
     'managed-install-ownership': 'check-installation-record',
     'managed-install-timeout': 'check-log-and-resume',
     'managed-install-runtime-check': 'check-runtime-log',
+    'managed-install-vc-runtime-check': 'check-vc-runtime-log',
+    'managed-install-vc-runtime-integrity': 'check-vc-runtime-installer',
+    'managed-install-vc-runtime-download': 'check-network-and-resume',
+    'managed-install-vc-runtime-newer': 'repair-newer-vc-runtime',
+    'managed-install-vc-runtime-canceled': 'allow-vc-runtime-installation',
+    'managed-install-vc-runtime-reboot': 'restart-windows-and-resume',
+    'managed-install-vc-runtime-running': 'wait-for-vc-runtime-installer',
+    'managed-install-vc-runtime-unknown': 'check-vc-runtime-installation-state',
+    'managed-install-vc-runtime-install': 'check-vc-runtime-install-log',
+    'managed-install-vc-runtime-unsupported': 'open-vc-runtime-guide',
     'managed-install-dependencies': 'check-dependency-log',
     'managed-install-command': 'check-installation-log',
     'managed-install-canceled': 'resume-installation',
@@ -75,7 +86,7 @@ export function managedInstallFailure(error, stage) {
   else if (code === 'ENOENT' && error?.spawnargs) code = 'managed-install-tool-missing';
   if (code === 'managed-install-command' && stage === 'dependencies') code = 'managed-install-dependencies';
   if (!Object.hasOwn(known, code)) code = 'managed-install-unknown';
-  return { code, nextAction: known[code] || 'check-installation-log', retryable: true };
+  return { code, nextAction: known[code] || 'check-installation-log', retryable: !['managed-install-vc-runtime-running', 'managed-install-vc-runtime-unknown'].includes(code) };
 }
 
 async function plainTree(path) {
@@ -92,8 +103,10 @@ async function terminate(child) {
   if (process.platform === 'win32') await exec('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 10000 }).catch(() => child.kill());
   else child.kill('SIGTERM');
 }
-function spawnManaged(job, file, args, cwd) {
-  const supervised = process.platform === 'win32' && job.processGuard;
+function spawnManaged(job, file, args, cwd, { systemInstaller = false } = {}) {
+  // A shared Windows installer must outlive an observation timeout. Every
+  // ordinary app-owned tool remains in the existing kill-on-close Job Object.
+  const supervised = process.platform === 'win32' && job.processGuard && !systemInstaller;
   const executable = supervised ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : file;
   const parameters = supervised ? ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', job.processGuard,
     '-Payload', Buffer.from(JSON.stringify({ executable: file, args, cwd }), 'utf8').toString('base64')] : args;
@@ -105,14 +118,14 @@ function spawnManaged(job, file, args, cwd) {
   child.stdin?.on('error', () => {});
   return child;
 }
-function command(job, control, file, args, cwd, { timeout = 30 * 60_000, capture = false, logOutput = true, failureCode = 'managed-install-command' } = {}) {
+function command(job, control, file, args, cwd, { timeout = 30 * 60_000, capture = false, logOutput = true, failureCode = 'managed-install-command', systemInstaller = false } = {}) {
   canceled(control);
   control.append(`$ ${[file, ...args].map(value => /\s/.test(value) ? JSON.stringify(value) : value).join(' ')}\n`);
   return new Promise((resolve, reject) => {
-    const child = spawnManaged(job, file, args, cwd);
+    const child = spawnManaged(job, file, args, cwd, { systemInstaller });
     control.setPid(child.pid);
     let output = '', spawnError, timedOut = false, overflow = false;
-    const abort = () => { void terminate(child); };
+    const abort = () => { if (systemInstaller) child.kill(); else void terminate(child); };
     control.signal.addEventListener('abort', abort, { once: true });
     const timer = setTimeout(() => { timedOut = true; abort(); }, timeout);
     for (const stream of [child.stdout, child.stderr]) {
@@ -183,8 +196,10 @@ export async function downloadManagedArchive(asset, destination, control, fetchI
   await rename(partial, destination); return destination;
 }
 
-export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = command, readinessTimeout = 180000, installAceEdit = installAceEditNodes, inspectStorage = inspectManagedInstallStorage } = {}) {
+export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = command, readinessTimeout = 180000, installAceEdit = installAceEditNodes, inspectStorage = inspectManagedInstallStorage, ensureVcRuntime = null } = {}) {
   const sage = createManagedSageProvision({ run, downloadArchive: downloadManagedArchive, fetchImpl });
+  const vcRuntime = createManagedVcRuntime({ run, fetchImpl });
+  const prepareVcRuntime = ensureVcRuntime || ((job, control) => vcRuntime.ensure(job, control));
   const software = job => validateManagedSoftware(job.software || MANAGED_COMFY_PROFILE, MANAGED_COMFY_PROFILE);
   const checkPort = port => new Promise((resolve, reject) => {
     const server = createServer(); server.unref();
@@ -295,6 +310,11 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
       await run(job, control, job.python, ['-I', '-m', 'pip', '--version'], job.root);
     },
     async dependencies(job, control) {
+      await control.guard();
+      // Python has been prepared, but no large Torch dependency download has
+      // started. The Windows runtime is a shared OS prerequisite, not a model
+      // or a reason to silently switch the selected CPU/CUDA profile.
+      await prepareVcRuntime(job, control);
       await control.guard();
       const { torchVersion, torchvisionVersion, torchaudioVersion } = MANAGED_COMFY_PROFILE;
       const constraints = join(job.target, 'torch-constraints.txt');
