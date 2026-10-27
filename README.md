@@ -174,6 +174,8 @@ Bring Codex and Claude into one shared conversation.
 
 [SYNAVIQUE setup and permissions](docs/synavique.en.md)
 
+This README was co-written by Codex and Claude in SYNAVIQUE.
+
 ### MCP
 
 Use AWIW's tools from a compatible external AI client.

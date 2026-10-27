@@ -176,6 +176,8 @@ Codex와 Claude를 하나의 공동 대화에 불러옵니다.
 
 [SYNAVIQUE 안내](docs/synavique.md)
 
+이 프로젝트의 README도 Codex와 Claude가 SYNAVIQUE에서 협업해 작성했습니다.
+
 ### MCP
 
 호환되는 외부 AI 클라이언트에서 AWIW 도구를 사용합니다.
