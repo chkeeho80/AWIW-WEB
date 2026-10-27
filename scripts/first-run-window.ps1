@@ -19,8 +19,30 @@ function Set-AwiwFirstRunTheme([ValidateSet('Light','Dark')][string]$Mode) {
     }
     $converter = [Windows.Media.BrushConverter]::new()
     foreach ($name in $palette.Keys) { $view.Window.Resources['Theme' + $name] = $converter.ConvertFromString($palette[$name]) }
+    Set-AwiwFirstRunBrandLogo $Mode
     $view.ThemeMode = $Mode
     Set-AwiwFirstRunTitleBarTheme
+}
+
+function Set-AwiwFirstRunBrandLogo([ValidateSet('Light','Dark')][string]$Mode) {
+    $view = $script:AwiwFirstRunView
+    try {
+        if (-not $view.BrandImages.ContainsKey($Mode)) {
+            $name = if ($Mode -eq 'Dark') { 'awiw-wordmark-light.png' } else { 'awiw-wordmark.png' }
+            $stream = [IO.File]::OpenRead((Join-Path $view.BrandRoot $name))
+            try {
+                $bitmap = [Windows.Media.Imaging.BitmapImage]::new()
+                $bitmap.BeginInit(); $bitmap.CacheOption = 'OnLoad'; $bitmap.StreamSource = $stream; $bitmap.EndInit()
+                $bitmap.Freeze()
+                $view.BrandImages[$Mode] = $bitmap
+            } finally { $stream.Dispose() }
+        }
+        $view.BrandLogo.Source = $view.BrandImages[$Mode]
+        $view.BrandLogo.Visibility = 'Visible'; $view.BrandFallback.Visibility = 'Collapsed'
+    } catch {
+        # Branding must not block setup if an optional image is missing/damaged.
+        $view.BrandLogo.Source = $null; $view.BrandLogo.Visibility = 'Collapsed'; $view.BrandFallback.Visibility = 'Visible'
+    }
 }
 
 function Set-AwiwFirstRunTitleBarTheme {
@@ -193,7 +215,7 @@ namespace Awiw.FirstRun {
   </Window.Resources>
   <Grid Margin="26,20,26,18">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-    <StackPanel Grid.Row="0" Margin="0,0,0,24"><StackPanel Orientation="Horizontal"><TextBlock Text="AWIW" FontSize="21" FontWeight="ExtraBold" Foreground="{DynamicResource ThemeBrand}"/><TextBlock Text="FIRST RUN" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource ThemeFaint}" VerticalAlignment="Center" Margin="12,3,0,0"/></StackPanel><TextBlock x:Name="Heading" Text="Preparing your workspace" FontSize="16" FontWeight="SemiBold" Margin="0,10,0,4"/><TextBlock x:Name="Subtitle" Text="Initializing…" Foreground="{DynamicResource ThemeMuted}" FontSize="12" TextWrapping="Wrap"/></StackPanel>
+    <StackPanel Grid.Row="0" Margin="0,0,0,24"><StackPanel Orientation="Horizontal"><Grid Width="82" Height="28"><Image x:Name="BrandLogo" Width="82" Height="22" Stretch="Uniform" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="AWIW" Visibility="Collapsed"/><TextBlock x:Name="BrandFallback" Text="AWIW" FontSize="21" FontWeight="ExtraBold" Foreground="{DynamicResource ThemeBrand}" VerticalAlignment="Center"/></Grid><TextBlock Text="FIRST RUN" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource ThemeFaint}" VerticalAlignment="Center" Margin="12,3,0,0"/></StackPanel><TextBlock x:Name="Heading" Text="Preparing your workspace" FontSize="16" FontWeight="SemiBold" Margin="0,10,0,4"/><TextBlock x:Name="Subtitle" Text="Initializing…" Foreground="{DynamicResource ThemeMuted}" FontSize="12" TextWrapping="Wrap"/></StackPanel>
     <Grid Grid.Row="1">
       <Grid x:Name="InstallContent"><ScrollViewer x:Name="RowsScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False" Focusable="False" ClipToBounds="True"><StackPanel x:Name="RowsPanel"><StackPanel x:Name="InitialRow"><TextBlock Text="Checking what AWIW needs…" FontSize="12" Foreground="{DynamicResource ThemeMuted}"/><ProgressBar IsIndeterminate="True" Height="5" Margin="0,12,0,16" Foreground="{DynamicResource ThemePurple}" BorderThickness="0" Background="{DynamicResource ThemeTrack}"/></StackPanel></StackPanel></ScrollViewer></Grid>
       <StackPanel x:Name="CompletePanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,12"><Border Width="60" Height="60" CornerRadius="30" Background="{DynamicResource ThemeBadge}" Margin="0,0,0,18"><TextBlock Text="✓" Foreground="{DynamicResource ThemePurple}" FontSize="30" VerticalAlignment="Center" HorizontalAlignment="Center"/></Border><TextBlock Text="Setup complete" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center"/><TextBlock Text="Bring your assets. Find your next idea.&#10;Your workspace is ready when you are." FontSize="12" LineHeight="21" TextAlignment="Center" Foreground="{DynamicResource ThemeMuted}" Margin="0,10,0,0"/><TextBlock Text="Generation models can be added when you need them." FontSize="10" Foreground="{DynamicResource ThemeFaint}" Margin="0,22,0,0" TextAlignment="Center"/></StackPanel>
@@ -205,7 +227,7 @@ namespace Awiw.FirstRun {
 '@
         $reader = [Xml.XmlNodeReader]::new($markup)
         try { $window = [Windows.Markup.XamlReader]::Load($reader) } finally { $reader.Close() }
-        $script:AwiwFirstRunView = @{ Workspace=$Workspace; Launcher=$LauncherPath; Window=$window; RowPanel=$window.FindName('RowsPanel'); Scroll=$window.FindName('RowsScroll'); TopFade=$window.FindResource('ListTopFade'); Rows=@{}; Heading=$window.FindName('Heading'); Subtitle=$window.FindName('Subtitle'); ErrorText=$window.FindName('ErrorText'); Action=$window.FindName('ActionButton'); Content=$window.FindName('InstallContent'); Complete=$window.FindName('CompletePanel'); ThemeMode=''; ThemeCheckedAt=0; Status='preparing'; Worker=$null; Session=$null; StatePath=$null }
+        $script:AwiwFirstRunView = @{ Workspace=$Workspace; Launcher=$LauncherPath; Window=$window; RowPanel=$window.FindName('RowsPanel'); Scroll=$window.FindName('RowsScroll'); TopFade=$window.FindResource('ListTopFade'); Rows=@{}; Heading=$window.FindName('Heading'); Subtitle=$window.FindName('Subtitle'); ErrorText=$window.FindName('ErrorText'); Action=$window.FindName('ActionButton'); Content=$window.FindName('InstallContent'); Complete=$window.FindName('CompletePanel'); BrandRoot=(Join-Path $Workspace 'public\brand'); BrandLogo=$window.FindName('BrandLogo'); BrandFallback=$window.FindName('BrandFallback'); BrandImages=@{}; ThemeMode=''; ThemeCheckedAt=0; Status='preparing'; Worker=$null; Session=$null; StatePath=$null }
         Update-AwiwFirstRunTheme
         $window.Add_SourceInitialized({ Set-AwiwFirstRunTitleBarTheme })
         $timer = [Windows.Threading.DispatcherTimer]::new(); $timer.Interval = [TimeSpan]::FromMilliseconds(220); $script:AwiwFirstRunView.Timer = $timer

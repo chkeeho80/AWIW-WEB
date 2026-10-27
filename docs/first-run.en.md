@@ -21,7 +21,7 @@ Developers who choose to run `npm ci` and `npm start` directly need their own No
 
 Running `start.cmd` shows a small English setup window made with Windows' built-in UI before Node.js is installed. It follows the existing automatic preparation of app dependencies and the required built-in ComfyUI. A prepared application build checks and reuses the parts it already includes.
 
-The window automatically follows the Windows default app mode, using light or dark colors and updating if you change that setting during preparation. It does not change Windows settings or install extra components. If the preference cannot be read, it uses light colors.
+The window automatically follows the Windows default app mode, using light or dark colors and updating if you change that setting during preparation. It does not change Windows settings or install extra components. If the preference cannot be read, it uses light colors. The header reuses the web app's AWIW wordmark and switches between its dark-ink and light-ink versions with the theme.
 
 - The current item has a progress gauge. Once verified, its gauge and status text collapse, leaving only a check and name. Items stack directly on the window background. As the list grows, older completed items move upward and fade at the top without a visible scrollbar.
 - Downloads with a known total show actual bytes received. Installation and validation steps without a reliable percentage use an animated gauge and a status message; AWIW does not invent a percentage.
