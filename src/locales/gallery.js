@@ -6,10 +6,12 @@ ko:{all:'모든 이미지',favorites:'즐겨찾기',folders:'폴더',manage:'폴
 Object.assign(galleryMessages.en, { studioKicker: 'ASSETS / IMAGES', studioTitle: 'Image library', studioDescription: 'Find an image. Follow its prompt, models and next idea.' });
 Object.assign(galleryMessages.ko, { studioKicker: '자산 / 이미지', studioTitle: '이미지 라이브러리', studioDescription: '이미지를 찾고 프롬프트와 모델, 다음 아이디어로 이어가세요.' });
 Object.assign(galleryMessages.en, {
+ titleSort:'Title',filenameSort:'Filename',nameSort:'Name',recent:'Recently modified',oldest:'Oldest modified',
  videoStudioKicker:'ASSETS / VIDEOS', videoStudioTitle:'Video library', videoStudioDescription:'Preview a clip. Revisit its motion, prompt and workflow.',
  audioStudioKicker:'ASSETS / MUSIC', audioStudioTitle:'Music library', audioStudioDescription:'Listen to your tracks. Keep their lyrics and recipes close.'
 });
 Object.assign(galleryMessages.ko, {
+ titleSort:'제목순',filenameSort:'파일명순',nameSort:'이름순',recent:'최근 수정순',oldest:'오래된 수정순',
  videoStudioKicker:'자산 / 영상', videoStudioTitle:'영상 라이브러리', videoStudioDescription:'영상을 미리 보고 동작, 프롬프트와 워크플로를 살펴보세요.',
  audioStudioKicker:'자산 / 음악', audioStudioTitle:'음악 라이브러리', audioStudioDescription:'음악을 들으며 가사와 생성 설정을 함께 살펴보세요.'
 });

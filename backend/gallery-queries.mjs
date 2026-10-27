@@ -59,6 +59,10 @@ function scopedProgress(shared, mediaType, source, scanning) {
 // preparation, watches and mutations remain in the Gallery service.
 export function createGalleryQueries({ db, searchIndex, presenceIndex, isScanning = () => false, isWatching = () => false }) {
   let folderCache = Object.create(null);
+  // Music cards show the cached audio title, falling back to the filename stem.
+  // Match that exact presentation without opening or decoding source media.
+  db.function('awiw_gallery_audio_name', { deterministic: true }, (file, summary) =>
+    String(String(parse(summary)?.audio?.title || '').trim() || path.parse(file).name || file));
 
   function listSources(query = {}) {
     validateQuery(query);
@@ -172,7 +176,15 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
     }
 
     const clause = where.length ? ' WHERE ' + where.join(' AND ') : '';
-    const sort = { recent: 'i.modified DESC', oldest: 'i.modified ASC', name: 'i.file COLLATE NOCASE ASC', largest: 'i.size DESC' }[query.sort] || 'i.modified DESC';
+    const audioNameSort = query.sort === 'name' && !['image', 'video'].includes(query.mediaType)
+      && (!query.format || query.format === 'all' || AUDIO_FORMATS.includes(query.format));
+    // Keep the outer catalog scan covered. Only audio rows need a point read of
+    // their compact cached summary; images/videos keep filename ordering and do
+    // not load large cached metadata while collecting a sorted page.
+    const displayName = `CASE WHEN lower(i.format) IN (${AUDIO_FORMATS.map(format => `'${format}'`).join(',')}) THEN
+      (SELECT awiw_gallery_audio_name(audio_sort.file,audio_sort.summary) FROM images audio_sort WHERE audio_sort.id=i.id)
+      ELSE i.file END`;
+    const sort = { recent: 'i.modified DESC', oldest: 'i.modified ASC', name: audioNameSort ? 'gallery_name COLLATE NOCASE ASC' : 'i.file COLLATE NOCASE ASC', largest: 'i.size DESC' }[query.sort] || 'i.modified DESC';
     const catalog = presenceFiltered || availabilityFiltered ? ' INDEXED BY images_presence_catalog' : '';
     const total = db.prepare('SELECT COUNT(*) AS n FROM images i' + catalog + clause).get(...args).n;
     const offset = finite(query.offset, 0, 0, 1000000), limit = finite(query.limit, 60, 1, 120);
@@ -182,9 +194,9 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
     // before sorting. Select ordered IDs from the covering catalog first, then
     // keep that page outermost so SQLite cannot move image reads before LIMIT.
     // Unscoped recent/oldest keeps its already-fast date-index path.
-    const page = boundedPage ? `WITH gallery_page AS MATERIALIZED (SELECT i.id FROM images i INDEXED BY images_presence_catalog${clause} ORDER BY ${sort},i.id LIMIT ? OFFSET ?) ` : '';
+    const page = boundedPage ? `WITH gallery_page AS MATERIALIZED (SELECT i.id${audioNameSort ? ',' + displayName + ' AS gallery_name' : ''} FROM images i INDEXED BY images_presence_catalog${clause} ORDER BY ${sort},i.id LIMIT ? OFFSET ?) ` : '';
     const from = boundedPage ? 'gallery_page page CROSS JOIN images i ON i.id=page.id' : 'images i';
-    const tail = boundedPage ? ' ORDER BY ' + sort + ',i.id' : clause + ' ORDER BY ' + sort + ',i.id LIMIT ? OFFSET ?';
+    const tail = boundedPage ? ' ORDER BY ' + (audioNameSort ? 'page.gallery_name COLLATE NOCASE ASC' : sort) + ',i.id' : clause + ' ORDER BY ' + sort + ',i.id LIMIT ? OFFSET ?';
     const items = db.prepare(page + 'SELECT i.id,i.source_id,i.file,i.folder,i.relative_path,i.format,i.size,i.modified,i.width,i.height,i.favorite,i.availability,i.summary,i.signature,i.metadata_signature,i.thumbnail_signature,i.metadata_revision,p.metadata_state,p.thumbnail_state,'
       + workflowColumns + ',s.name AS source_name,s.status AS source_status FROM ' + from
       + ' JOIN sources s ON s.id=i.source_id LEFT JOIN preparation p INDEXED BY preparation_image_status ON p.image_id=i.id AND p.signature=i.signature' + tail)
