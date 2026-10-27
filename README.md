@@ -282,7 +282,7 @@ Developers can instead use a separately installed **[Node.js 24 or later](https:
 
 </details>
 
-On the first launch, use the preparation window's **Open AWIW** button. The app's default address is **http://127.0.0.1:4173**. The web interface defaults to English; Korean is available in **Settings → General**.
+On the first launch, use the preparation window's **Open AWIW** button. The app's default address is [http://127.0.0.1:4173](http://127.0.0.1:4173). The web interface defaults to English; Korean is available in **Settings → General**.
 
 [First-run preparation and recovery](docs/first-run.en.md) explains the difference between app startup, the generation environment, and model downloads.
 
