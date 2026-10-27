@@ -170,7 +170,7 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
   }
   function unmount() {clearTimeout(builtinTimer);epoch++;events?.abort();choicePickers=null;requests?.abort();active?.unmount();active=null;host=null;if(typeof document!=='undefined')document.body?.classList.remove('comfy-category-page');}
   function mount(element,nextLeaf='launcher') {
-    unmount();host=element;leaf=nextLeaf;const hash=globalThis.location?.hash||globalThis.window?.location?.hash||'';nodeToolsRequested=leaf==='workspace'&&new URLSearchParams(hash.split('?')[1]||'').get('setup')==='nodes';hubTarget=leaf==='model-hub'||nodeToolsRequested?readModelHubTarget(hash):{};events=new AbortController();requests=new AbortController();setup.bind(host,events.signal);if(typeof document!=='undefined')document.body?.classList.add('comfy-category-page');
+    unmount();host=element;leaf=nextLeaf;const hash=globalThis.location?.hash||globalThis.window?.location?.hash||'';nodeToolsRequested=leaf==='workspace'&&new URLSearchParams(hash.split('?')[1]||'').get('setup')==='nodes';hubTarget=leaf==='model-hub'||nodeToolsRequested?readModelHubTarget(hash):leaf==='launcher'?{returnTo:readModelHubTarget(hash).returnTo}:{};events=new AbortController();requests=new AbortController();setup.bind(host,events.signal);if(typeof document!=='undefined')document.body?.classList.add('comfy-category-page');
     choicePickers=enhanceChoicePickers(host,{selector:'[data-comfy-env]',signal:events.signal});
     host.addEventListener('change',event=>{
       if(event.target.matches('[data-comfy-env]')){select(event.target.value);paint();}

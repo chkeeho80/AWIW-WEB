@@ -1554,7 +1554,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     }
     if(name==='gallery')return navigate('assets','videos');
     if (name === 'refresh') return refresh({revalidateNotice:true});
-    if (name === 'launcher') return navigate('comfy', 'launcher');
+    if (name === 'launcher') return navigate('comfy', 'launcher?' + new URLSearchParams({returnTo:'composer/video'}));
     if (name === 'hub') return navigate('comfy', modelHubTarget({environmentId:state.generationEnvironmentId,bundleId:state.draft.recipeId,returnTo:'composer/video'}));
     if (name === 'decoding-hub') return navigate('comfy', modelHubTarget({environmentId:state.generationEnvironmentId,bundleId:state.draft.recipeId,componentIds:['videoDecoder'],returnTo:'composer/video'}));
     if (name === 'sampling-hub') {const reference=state.draft.recipeId==='minimax-h3-ref2va';return navigate('comfy',modelHubTarget({environmentId:state.generationEnvironmentId,bundleId:reference?'minimax-h3-ref2va':'minimax-h3-fl2va-turbo',componentIds:reference?['turbo']:['samplingLora'],returnTo:'composer/video'}));}

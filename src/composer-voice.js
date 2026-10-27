@@ -541,7 +541,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     if(name==='microphone-cancel'){if(state.uploading)return;micEpoch++;micHandling=false;microphone?.cancel();paint();return;}
     if(micBusy())return;
     if(name==='new-tts'||name==='new-stt')return workSession.createWork({snapshot:createSnapshot(name==='new-stt'?'stt':'tts')});
-    if(name==='launcher')return navigate('comfy','launcher');
+    if(name==='launcher')return navigate('comfy','launcher?'+new URLSearchParams({returnTo:'composer/voice'}));
     if(name==='hub'){if(state.loading||state.settingUp||setup()?.status==='running')return;return navigate('comfy',`model-hub?intent=voice&environmentId=${encodeURIComponent(model()?.environmentId||'')}&bundle=${state.mode==='tts'?state.draft.model:state.draft.sttModel===WHISPER_MODEL?WHISPER_MODEL:'qwen3-asr-06b'}&returnTo=${encodeURIComponent('composer/voice')}`);}
     if(name==='library'){if(state.mode==='stt')return host.querySelector('[data-work-action=open]')?.click();return navigate('assets','music');}
     if(!hasWork())return;

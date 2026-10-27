@@ -573,7 +573,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     if (name === 'random-song') { state.materials=restoreMaterials(randomMusicMaterials(state.materials));if(!state.styleLocked){state.sound=restoreMusicSound(randomMusicSound(state.sound));state.draft.style=buildMusicStyle(state.sound);}persist();syncDraft();toast(tr('randomSongDone'));return; }
     if (name === 'random-style') { if(state.styleLocked)return;state.sound=restoreMusicSound(randomMusicSound(state.sound));state.draft.style=buildMusicStyle(state.sound);persist();syncDraft();toast(tr('randomStyleDone'));return; }
     if (name === 'random-materials') { state.materials=restoreMaterials(randomMusicMaterials(state.materials));persist();syncDraft();toast(tr('randomMaterialsDone'));return; }
-    if (name === 'launcher') return navigate('comfy', 'launcher');
+    if (name === 'launcher') return navigate('comfy', 'launcher?' + new URLSearchParams({returnTo:'composer/music'}));
     if (name === 'hub') return navigate('comfy', modelHubTarget({environmentId:state.environmentId,bundleId:state.draft.recipeId,returnTo:'composer/music'}));
     if (['show-asset','music-video','edit-audio'].includes(name)) {
       const job=state.selected,file=selectedFile();if(assetOpeningId||job?.status!=='complete'||!file)return;

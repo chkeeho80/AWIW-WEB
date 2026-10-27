@@ -742,7 +742,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(name==='refresh')return refresh();
     if(name==='poll')return poll();
     if(name==='recover'){await refresh();if(state.catalog&&(await poll())===true){state.uncertain=false;persist();paintForm();paintResults();}return;}
-    if(name==='launcher')return navigate('comfy','launcher');
+    if(name==='launcher')return navigate('comfy','launcher?'+new URLSearchParams({returnTo:'composer/image'}));
     if(name==='hub')return navigate('comfy',modelHubTarget({environmentId:state.environmentId,bundleId:state.draft.recipeId,returnTo:'composer/image'}));
     if(name==='nodes')return navigate('comfy','workspace?'+new URLSearchParams({setup:'nodes',environmentId:state.environmentId,returnTo:'composer/image'}));
     if(name==='gallery')return navigate('assets','images');
