@@ -77,31 +77,32 @@ function New-AwiwFirstRunRow([string]$Id, [string]$Title, [string]$State, $Progr
 }
 
 function Get-AwiwFirstRunRows($Builtin) {
-    $labels = @{ tools = 'Git 도구'; source = 'ComfyUI 소스'; python = 'Python 실행 환경'; dependencies = 'PyTorch · ComfyUI 패키지'; nodes = 'AWIW 확장 기능'; accelerators = 'GPU 가속 준비 (선택)'; verify = '실행 환경 검사'; register = '내장 환경 연결'; start = 'ComfyUI 시작' }
-    $phaseLabels = @{ downloading = '다운로드 중'; verifying = '파일 확인 중'; extracting = '압축을 푸는 중'; installing = '설치 중'; checking = '필요 항목 확인 중'; 'checking-runtime' = '실행 확인 중'; working = '준비 중'; ready = '확인 완료' }
+    $labels = @{ tools = 'Git tools'; source = 'ComfyUI source'; python = 'Python runtime'; dependencies = 'PyTorch and ComfyUI packages'; nodes = 'AWIW extensions'; accelerators = 'GPU acceleration (optional)'; verify = 'Runtime checks'; register = 'Built-in environment'; start = 'Starting ComfyUI' }
+    $phaseLabels = @{ downloading = 'Downloading'; verifying = 'Verifying files'; extracting = 'Extracting'; installing = 'Installing'; checking = 'Checking requirements'; 'checking-runtime' = 'Checking runtime'; working = 'Preparing'; ready = 'Verified' }
     foreach ($step in @($Builtin.steps)) {
         if (-not $labels.ContainsKey([string]$step.id) -or $step.status -notin @('running','complete','failed','skipped')) { continue }
         if ($step.id -eq 'dependencies' -and $Builtin.vcRuntime) {
             $vc = $Builtin.vcRuntime
             $vcState = if ($vc.ready -eq $true) { 'complete' } elseif ($vc.status -in @('checking','downloading','verifying-installer','installing','waiting-for-permission','still-running')) { 'running' } else { 'failed' }
             $vcDetail = switch ($vc.status) {
-                'checking' { 'Windows 실행 라이브러리를 확인하고 있어요' }
-                'downloading' { 'Microsoft 공식 설치 파일 다운로드 중' }
-                'verifying-installer' { 'Microsoft 서명과 설치 파일 확인 중' }
-                'installing' { 'Windows 설치 진행 중 · 관리자 확인창이 나타날 수 있어요' }
-                'waiting-for-permission' { 'Windows 관리자 확인을 기다리고 있어요' }
-                'still-running' { 'Windows 설치 프로그램이 실행 중이에요' }
-                'ready' { '필요한 실행 라이브러리 검사를 통과했어요' }
-                'restart-required' { 'Windows 재시작이 필요해요 · 작업을 저장한 뒤 재시작해 주세요' }
-                default { 'Windows 설치 상태를 확인해 주세요' }
+                'checking' { 'Checking Windows runtime libraries' }
+                'downloading' { 'Downloading the official Microsoft installer' }
+                'verifying-installer' { 'Verifying the Microsoft signature and installer' }
+                'installing' { 'Installing Windows components. An administrator prompt may appear.' }
+                'waiting-for-permission' { 'Waiting for Windows administrator approval' }
+                'still-running' { 'The Windows installer is still running' }
+                'ready' { 'Runtime verification is not yet confirmed' }
+                'restart-required' { 'Windows restart required. Save your work, then restart.' }
+                default { 'Check the Windows installation status' }
             }
+            if ($vcState -eq 'complete') { $vcDetail = '' }
             $vcProgress = if ($Builtin.progress.component -eq 'visual-cpp' -and $vc.status -eq 'downloading') { $Builtin.progress } else { $null }
-            New-AwiwFirstRunRow 'visual-cpp' 'Visual C++ 실행 라이브러리' $vcState $vcProgress $vcDetail
+            New-AwiwFirstRunRow 'visual-cpp' 'Visual C++ runtime' $vcState $vcProgress $vcDetail
             if ($vcState -ne 'complete') { continue }
         }
         $state = if ($step.status -eq 'complete') { 'complete' } elseif ($step.status -eq 'skipped' -or ($step.id -eq 'accelerators' -and $step.status -eq 'failed')) { 'warning' } elseif ($step.status -eq 'failed') { 'failed' } else { 'running' }
         $progress = if ($Builtin.progress.stage -eq $step.id) { $Builtin.progress } else { $null }
-        $detail = if ($state -eq 'warning') { '기본 실행은 계속할 수 있어요 · 자세한 내용은 앱에서 확인하세요' } elseif ($state -eq 'complete') { '준비 완료' } elseif ($progress -and $phaseLabels.ContainsKey([string]$progress.phase)) { $phaseLabels[[string]$progress.phase] } else { '준비 중' }
+        $detail = if ($state -eq 'warning') { 'Basic setup can continue. Check the app for details.' } elseif ($state -eq 'complete') { '' } elseif ($progress -and $phaseLabels.ContainsKey([string]$progress.phase)) { $phaseLabels[[string]$progress.phase] } else { 'Preparing' }
         New-AwiwFirstRunRow ([string]$step.id) $labels[[string]$step.id] $state $progress $detail
     }
 }
@@ -115,12 +116,12 @@ function Test-AwiwPreparationReady($Runtime, $Owner, $Builtin, $Health, [string]
 function Get-AwiwFirstRunRecovery($Builtin) {
     $blockedVc = @('installation-running','installation-state-unknown','restart-required','still-running','waiting-for-permission')
     $retry = $Builtin.status -in @('failed','canceled','interrupted') -and $Builtin.recovery.action -in @('retry-preparation','resume-installation') -and $Builtin.vcRuntime.status -notin $blockedVc -and -not $Builtin.vcRuntime.rebootRequired
-    $message = if ($Builtin.vcRuntime.rebootRequired -or $Builtin.vcRuntime.status -eq 'restart-required') { 'Windows 재시작이 필요해요. 작업을 저장하고 재시작한 뒤 AWIW를 다시 실행해 주세요.' }
-        elseif ($Builtin.vcRuntime.status -in $blockedVc) { 'Windows 설치가 실행 중이거나 결과를 아직 확인하지 못했어요. 설치 상태를 확인한 뒤 다시 확인해 주세요.' }
-        elseif ($Builtin.status -eq 'unsupported') { '이 PC에서는 내장 환경 자동 준비를 지원하지 않아요. 지원 환경 안내를 확인해 주세요.' }
-        elseif ($Builtin.status -eq 'registration-missing') { '설치 기록과 현재 연결이 일치하지 않아요. 기존 파일을 보존하고 연결 상태를 확인해 주세요.' }
-        elseif ($retry) { '준비가 멈췄어요. 연결과 여유 공간을 확인한 뒤 이어서 진행할 수 있어요.' }
-        else { '현재 준비 상태를 다시 확인해 주세요.' }
+    $message = if ($Builtin.vcRuntime.rebootRequired -or $Builtin.vcRuntime.status -eq 'restart-required') { 'Windows needs to restart. Save your work, restart Windows, then launch AWIW again.' }
+        elseif ($Builtin.vcRuntime.status -in $blockedVc) { 'The Windows installer is running or its result is not yet confirmed. Check its status, then check again.' }
+        elseif ($Builtin.status -eq 'unsupported') { 'Automatic built-in setup is not supported on this PC. Check the supported environment requirements.' }
+        elseif ($Builtin.status -eq 'registration-missing') { 'The installation record does not match the current connection. Existing files are preserved. Check the connection status.' }
+        elseif ($retry) { 'Setup has paused. Check your connection and free disk space, then resume.' }
+        else { 'Check the current setup status again.' }
     return [pscustomobject]@{ canRetry = [bool]$retry; action = $(if ($retry) { 'retry-preparation' } else { 'refresh-status' }); message = $message }
 }
 
@@ -206,13 +207,13 @@ function Wait-AwiwFirstRunReady([string]$Workspace, [switch]$RetryPreparation) {
         Start-Sleep -Milliseconds 800
     }
     $script:AwiwPreparationState.status = 'failed'; $script:AwiwPreparationState.retryAllowed = $false
-    $script:AwiwPreparationState.message = '준비에 시간이 걸리고 있어요. 이미 진행 중인 설치는 유지됩니다. 잠시 뒤 다시 확인해 주세요.'
+    $script:AwiwPreparationState.message = 'Setup is taking longer than expected. The installation is still running. Check again in a moment.'
     Write-AwiwPreparationState
 }
 
 function Open-AwiwPreparedBrowser([string]$Workspace) {
     $live = Read-AwiwPreparationLive $Workspace
-    if (-not $live.ready) { throw '준비 상태가 바뀌었어요. 현재 상태를 다시 확인해 주세요.' }
+    if (-not $live.ready) { throw 'The setup status has changed. Check the current status again.' }
     $info = [Diagnostics.ProcessStartInfo]::new()
     $info.FileName = $live.url + '/'; $info.UseShellExecute = $true
     try { $null = [Diagnostics.Process]::Start($info) }

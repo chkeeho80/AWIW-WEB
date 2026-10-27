@@ -280,13 +280,13 @@ if ($MyInvocation.InvocationName -ne '.') {
         Initialize-AwiwPreparationState $workspace $PreparationSession
         $script:AwiwLaunchProgressCallback = {
             param($stage, $state, $detail)
-            $title = switch ($stage) { 'node' { 'Node.js 실행 환경' } 'dependencies' { 'AWIW 앱 부품' } 'app' { 'AWIW 시작' } }
+            $title = switch ($stage) { 'node' { 'Node.js runtime' } 'dependencies' { 'AWIW app components' } 'app' { 'Starting AWIW' } }
             Set-AwiwPreparationRow ('app-' + $stage) $title $state 'indeterminate' 0 -1 ''
         }
         $script:AwiwNodeProgressCallback = {
             param($phase, $received, $total)
-            $detail = switch ($phase) { 'downloading' { '공식 Node.js 다운로드 중' } 'verifying' { '다운로드 파일 확인 중' } 'extracting' { '실행 환경을 준비하는 중' } 'checking' { '실행 환경 확인 중' } default { '실행 환경 준비 중' } }
-            Set-AwiwPreparationRow 'app-node' 'Node.js 실행 환경' 'running' $(if ($phase -eq 'downloading' -and $total -gt 0) { 'determinate' } else { 'indeterminate' }) $received $total $detail
+            $detail = switch ($phase) { 'downloading' { 'Downloading official Node.js' } 'verifying' { 'Verifying the download' } 'extracting' { 'Extracting the runtime' } 'checking' { 'Checking the runtime' } default { 'Preparing the runtime' } }
+            Set-AwiwPreparationRow 'app-node' 'Node.js runtime' 'running' $(if ($phase -eq 'downloading' -and $total -gt 0) { 'determinate' } else { 'indeterminate' }) $received $total $detail
         }
         try {
             Start-AwiwApplication -NoBrowser

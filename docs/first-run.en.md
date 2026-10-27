@@ -19,15 +19,15 @@ Developers who choose to run `npm ci` and `npm start` directly need their own No
 
 ### First-run preparation window
 
-Running `start.cmd` shows a small window made with Windows' built-in UI before Node.js is installed. It follows the existing automatic preparation of app dependencies and the required built-in ComfyUI. A prepared application build checks and reuses the parts it already includes.
+Running `start.cmd` shows a small English setup window made with Windows' built-in UI before Node.js is installed. It follows the existing automatic preparation of app dependencies and the required built-in ComfyUI. A prepared application build checks and reuses the parts it already includes.
 
-- The current item has a progress gauge, and completed checks receive a check mark. Completed items remain in the list.
+- The current item has a progress gauge. Once verified, its gauge and status text collapse, leaving only a check and name. Items stack directly on the window background. As the list grows, older completed items move upward and fade at the top without a visible scrollbar.
 - Downloads with a known total show actual bytes received. Installation and validation steps without a reliable percentage use an animated gauge and a status message; AWIW does not invent a percentage.
 - The same list includes the Visual C++ check, download, Microsoft signature validation, Windows installation, and DLL recheck. Starting the installer alone does not complete that item. Any required administrator permission is still handled by Windows.
-- Once the current app and registered built-in ComfyUI respond, the completion screen offers **Open AWIW (`AWIW 열기`)**. Clicking it checks current readiness again and opens your browser. Preparation does not open the browser ahead of that button.
+- Once the current app and registered built-in ComfyUI respond, the completion screen offers **Open AWIW**. Clicking it checks current readiness again and opens your browser. Preparation does not open the browser ahead of that button.
 - Later starts reuse the retained completion record and prepared files rather than repeating initial installation. Existing runtime and dependency checks still apply.
 
-Closing this window does not cancel preparation. It does not force-stop downloads, the app, or a Windows installer already running. Run `start.cmd` again to reconnect to the current preparation. If it stops, check **Installation log (`설치 로그`)** and use the offered **Continue preparation (`이어서 준비하기`)** or **Check again (`다시 확인`)** action. Recovery uses the existing ownership, file and running-operation checks and does not redownload all working files. A running or unconfirmed Windows installation, or a required Windows restart, is not bypassed by starting another installer.
+Closing this window does not cancel preparation. It does not force-stop downloads, the app, or a Windows installer already running. Run `start.cmd` again to reconnect to the current preparation. If it stops, check **Setup logs** and use the offered **Continue setup** or **Check again** action. Recovery uses the existing ownership, file and running-operation checks and does not redownload all working files. A running or unconfirmed Windows installation, or a required Windows restart, is not bypassed by starting another installer.
 
 The default app address is `http://127.0.0.1:4173`. Keep the server running while using the browser. Initial environment readiness does not mean every generation model, Voice dependency, or SYNAVIQUE prerequisite is installed.
 
