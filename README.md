@@ -205,18 +205,24 @@ Extract the complete build into a writable folder and run **`start.cmd`**. It cr
 
 GitHub's **Code → Download ZIP** is a source archive, not that prepared build. This page currently provides the source setup below; it does not link to a published application release.
 
-### Run the development source
+### Start from GitHub source on Windows x64
 
-Install **[Node.js 24 or later](https://nodejs.org/en/download)**. The clone commands also require **[Git](https://git-scm.com/install/windows)**:
+Download **Code → Download ZIP**, extract it completely into a writable folder, and run **`start.cmd`**. You do not need to install Node.js or npm first. If you prefer cloning, install **[Git](https://git-scm.com/install/windows)** and use:
 
 ```powershell
 git clone https://github.com/chkeeho80/AWIW-WEB.git
 cd AWIW-WEB
-npm ci
-npm start
+.\start.cmd
 ```
 
-Alternatively, extract **Code → Download ZIP**, open a terminal in that folder, and run `npm ci` followed by `npm start`; cloning is unnecessary for that route.
+On its first source launch, AWIW downloads its pinned **Node.js 24.22.1 LTS** distribution, verifies size limits and the fixed SHA-256, and prepares it under **`runtimes/node`**. It uses that app-owned Node to prepare the app dependencies and start the server, whether or not system Node.js is installed. AWIW does not change the operating system's PATH or settings; it selects the app runtime for its own child processes. The source archive does not already contain this runtime or the installed dependencies: initial preparation needs internet, disk space, and time. Generation engines and model weights are not included in this Node preparation.
+
+<details>
+<summary><strong>For development: run npm commands directly</strong></summary>
+
+Developers can instead use a separately installed **[Node.js 24 or later](https://nodejs.org/en/download)** and run `npm ci` followed by `npm start`. This optional development route requires its own Node.js/npm and is separate from `start.cmd`'s app-owned runtime preparation.
+
+</details>
 
 Open **http://127.0.0.1:4173**. The interface defaults to English; Korean is available in **Settings → General**.
 

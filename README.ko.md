@@ -207,18 +207,24 @@ Codex와 Claude를 하나의 공동 대화에 불러옵니다.
 
 GitHub의 **Code → Download ZIP**은 개발 소스이며 실행용 배포본과 다릅니다. 현재 이 페이지는 아래 소스 실행 방법을 안내하며, 공개된 앱 배포본 다운로드 링크를 제공하는 것은 아닙니다.
 
-### 개발 소스로 실행하는 경우
+### Windows x64에서 GitHub 소스로 시작하기
 
-**[Node.js 24 이상](https://nodejs.org/en/download)**을 설치하세요. 아래처럼 복제하려면 **[Git](https://git-scm.com/install/windows)**도 필요합니다.
+**Code → Download ZIP**을 받아 쓰기 가능한 폴더에 완전히 푼 뒤 **`start.cmd`**를 실행하세요. Node.js나 npm을 미리 설치할 필요가 없습니다. 복제를 원한다면 **[Git](https://git-scm.com/install/windows)**을 준비한 뒤 다음처럼 실행합니다.
 
 ```powershell
 git clone https://github.com/chkeeho80/AWIW-WEB.git
 cd AWIW-WEB
-npm ci
-npm start
+.\start.cmd
 ```
 
-**Code → Download ZIP**으로 소스를 받았다면 압축을 푼 폴더에서 터미널을 열고 `npm ci`, `npm start`를 실행하면 됩니다. 이 경로에서는 복제 명령이 필요 없습니다.
+소스의 첫 실행에서는 고정한 **Node.js 24.22.1 LTS** 배포 파일을 내려받아 크기 제한·전송 길이·고정 SHA-256을 검증하고 **`runtimes/node`** 아래에 준비합니다. 시스템 Node 설치 여부와 관계없이 이 앱 전용 Node로 앱 의존성을 준비하고 서버를 시작합니다. 운영체제의 PATH·기존 설정은 바꾸지 않고, 앱의 자식 프로세스에서 사용할 실행 경로만 지정합니다. 소스 ZIP에 Node와 설치된 의존성이 이미 들어 있는 것은 아니므로 첫 준비에는 인터넷·디스크 공간·시간이 필요합니다. 생성 엔진과 모델 가중치는 이 Node 준비에 포함되지 않습니다.
+
+<details>
+<summary><strong>개발자 선택 경로: npm 명령 직접 실행</strong></summary>
+
+개발자는 별도로 설치한 **[Node.js 24 이상](https://nodejs.org/en/download)**으로 `npm ci`, `npm start`를 직접 실행할 수도 있습니다. 이 선택 경로는 개발자가 준비한 Node.js·npm이 필요하며, `start.cmd`의 앱 전용 실행 환경 준비와 구분합니다.
+
+</details>
 
 **http://127.0.0.1:4173** 을 여세요. 화면은 영어가 기본이며 **Settings → General**에서 한국어로 바꿀 수 있습니다.
 

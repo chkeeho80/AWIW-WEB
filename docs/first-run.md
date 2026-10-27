@@ -9,11 +9,13 @@
 | 받은 파일 | 실행 방법 | Node.js |
 | --- | --- | --- |
 | 별도로 만들어 전달한 실행용 배포본 | 완전히 압축을 풀고 `start.cmd`, 이후 `AWIW.lnk` | 포함된 `node/node.exe`를 검사하고 사용합니다. 시스템 Node.js·npm으로 대체하지 않습니다. |
-| GitHub 복제 또는 Code → Download ZIP의 개발 소스 | Node.js 24 이상을 준비하고 폴더에서 `npm ci`, `npm start` | 개발 PC에 따로 필요합니다. 복제 명령을 사용할 때만 Git도 미리 필요합니다. |
+| GitHub 복제 또는 Code → Download ZIP의 소스 | 쓰기 가능한 폴더에 완전히 풀거나 복제한 뒤 `start.cmd`, 이후 `AWIW.lnk` | 고정한 Node.js 24.22.1 LTS를 `runtimes/node` 아래에 자동 준비하고 사용합니다. Node.js·npm 사전 설치는 필요하지 않습니다. |
 
-실행용 배포본에는 `release-manifest.json`, 고지 파일, Node 실행 파일과 앱 의존성이 포함됩니다. 소스 ZIP에는 이 실행 환경이 들어 있지 않습니다. 이 구분은 배포 형식 설명이며, 현재 공개 앱 Release 다운로드가 있다는 뜻은 아닙니다.
+실행용 배포본에는 `release-manifest.json`, 고지 파일, Node 실행 파일과 앱 의존성이 포함됩니다. 소스 ZIP에는 이 실행 환경이 미리 들어 있지 않지만, `start.cmd`가 전용 Node와 앱 의존성을 먼저 준비한 뒤 서버를 시작합니다. 첫 준비에는 인터넷·디스크 공간·시간이 필요합니다. 이 구분은 배포 형식 설명이며, 현재 공개 앱 Release 다운로드가 있다는 뜻은 아닙니다.
 
-소스 실행에 Node.js가 없다면 [공식 Node.js 다운로드](https://nodejs.org/en/download)를 사용하세요. 복제용 Git은 [공식 Windows 설치 안내](https://git-scm.com/install/windows)에 있습니다. 실행용 배포본의 내장 파일이 손상된 경우에는 별도 Node.js를 설치하는 대신 완전한 배포본을 새 폴더에 다시 풀어야 합니다. 기존 `.awiw-data`, `runtimes`, `output`과 사용자의 모델·미디어는 지우지 마세요. [데이터 보관 안내](user-data-backup.md)를 먼저 확인하세요.
+소스 실행용 Node는 고정된 공식 배포 파일의 크기 제한·전송 길이·고정 SHA-256을 검증하며, 시스템 Node나 npm 설치 여부와 관계없이 전용 실행 환경을 사용합니다. 운영체제의 PATH·기존 설정은 바꾸지 않고 앱의 자식 프로세스 실행 경로만 지정합니다. 복제용 Git은 [공식 Windows 설치 안내](https://git-scm.com/install/windows)에 있으며, 소스 ZIP을 받는 경우 복제용 Git을 미리 설치할 필요는 없습니다. 실행용 배포본의 내장 파일이 손상된 경우에는 별도 Node.js를 설치하는 대신 완전한 배포본을 새 폴더에 다시 풀어야 합니다. 기존 `.awiw-data`, `runtimes`, `output`과 사용자의 모델·미디어는 지우지 마세요. [데이터 보관 안내](user-data-backup.md)를 먼저 확인하세요.
+
+개발자가 `npm ci`, `npm start`를 직접 실행하는 선택 경로는 별도 Node.js 24 이상·npm이 필요합니다. 일반 사용자의 `start.cmd` 실행과는 다른 경로이며, [공식 Node.js 다운로드](https://nodejs.org/en/download)는 이 개발자 준비에 사용할 수 있습니다.
 
 앱 주소는 기본 `http://127.0.0.1:4173`입니다. 서버 실행을 유지한 상태에서 브라우저로 접속합니다. 실행 전 실패하면 안내 창에 나온 원인과 로그 위치를 확인하세요.
 

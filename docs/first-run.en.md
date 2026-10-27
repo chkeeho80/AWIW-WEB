@@ -9,11 +9,13 @@ This guide describes normal Windows x64 startup. Begin with **Start the app → 
 | Package | How to start | Node.js |
 | --- | --- | --- |
 | A separately prepared application build | Extract the complete build, run `start.cmd`, then use `AWIW.lnk` on later starts | Includes `node/node.exe`. Startup checks and uses that executable; system Node.js/npm are not substitutes. |
-| A Git clone or Code → Download ZIP source archive | Install Node.js 24+, then run `npm ci` and `npm start` in the source folder | Installed separately on the development PC. Git is needed for cloning, not for extracting a source ZIP. |
+| A Git clone or Code → Download ZIP source archive | Clone or fully extract into a writable folder, run `start.cmd`, then use `AWIW.lnk` on later starts | Automatically prepares and uses pinned Node.js 24.22.1 LTS under `runtimes/node`. Node.js/npm do not need to be installed first. |
 
-A prepared build includes `release-manifest.json`, notices, Node.js, and application dependencies. A source ZIP does not include that execution environment. This describes the package formats; it does not announce an available public application Release download.
+A prepared build includes `release-manifest.json`, notices, Node.js, and application dependencies. A source ZIP does not include that environment in advance, but `start.cmd` prepares its app-owned Node and dependencies before starting the server. Initial preparation needs internet, disk space, and time. This describes the package formats; it does not announce an available public application Release download.
 
-For source setup, use the [official Node.js download](https://nodejs.org/en/download) and, when cloning, the [Git for Windows instructions](https://git-scm.com/install/windows). If a prepared build's bundled files are missing or damaged, extract a complete build into a new folder rather than installing another Node.js as a workaround. Preserve `.awiw-data`, `runtimes`, `output`, and your models and media; read [Data and backups](user-data-backup.en.md) first.
+Source startup checks size limits and transfer completeness, verifies the fixed official Node distribution SHA-256 and uses its own runtime whether or not system Node.js/npm are installed. It selects the runtime path for its own child processes without changing the operating system's PATH or existing settings. For cloning, use the [Git for Windows instructions](https://git-scm.com/install/windows); extracting a source ZIP does not need Git installed beforehand. If a prepared build's bundled files are missing or damaged, extract a complete build into a new folder rather than installing another Node.js as a workaround. Preserve `.awiw-data`, `runtimes`, `output`, and your models and media; read [Data and backups](user-data-backup.en.md) first.
+
+Developers who choose to run `npm ci` and `npm start` directly need their own Node.js 24+ and npm. This is separate from normal `start.cmd` startup; the [official Node.js download](https://nodejs.org/en/download) is available for that development setup.
 
 The default app address is `http://127.0.0.1:4173`. Keep the server running while using the browser. A startup failure dialog identifies the problem and log location.
 

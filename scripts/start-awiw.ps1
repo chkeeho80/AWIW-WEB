@@ -2,6 +2,7 @@ param([switch]$CreateShortcutOnly, [switch]$NoBrowser)
 
 $ErrorActionPreference = 'Stop'
 $launcherScriptRoot = $PSScriptRoot
+. (Join-Path $launcherScriptRoot 'managed-node-bootstrap.ps1')
 
 function Show-LaunchError([string]$message) {
     Add-Type -AssemblyName System.Windows.Forms
@@ -66,24 +67,30 @@ function Get-AwiwLaunchNode([string]$workspace, [string]$logPath) {
         }
         return [pscustomobject]@{ Node = $bundledNode; IsRelease = $true; Manifest = $manifest }
     }
-    try { $node = (Get-Command node.exe -CommandType Application -ErrorAction Stop).Source }
-    catch {
-        throw "This is an AWIW developer source checkout, not the ready-to-run application package.`r`n`r`nInstall Node.js 24 or newer from https://nodejs.org/en/download, reopen your terminal, then run npm ci and npm start in the AWIW folder.`r`nNo system settings were changed."
+    $osArchitecture = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    $architecture = switch ($osArchitecture.ToUpperInvariant()) {
+        'AMD64' { 'x64' }
+        'ARM64' { 'arm64' }
+        default { throw 'AWIW automatic startup requires Windows x64 or ARM64.' }
     }
-    return [pscustomobject]@{ Node = $node; IsRelease = $false; Manifest = $null }
+    try { return Get-AwiwManagedNode -AppRoot $workspace -Architecture $architecture }
+    catch { throw ("AWIW could not prepare its app-owned Node runtime. Check your connection and available space, then run start.cmd again. Your system Node.js and settings were not changed.`r`n" + $_.Exception.Message + "`r`nLogs: " + $logPath) }
 }
 
 function Invoke-AwiwNodeEnvironment($context, [scriptblock]$start) {
-    if (-not $context.IsRelease) { return & $start }
+    if (-not ($context.IsRelease -or $context.Managed)) { return & $start }
     # Windows PowerShell 5 has no child-only -Environment option. Change only
     # this launcher's process copy while creating the child, then restore it.
     # Never write User/Machine environment settings or modify the system PATH.
     $saved = @{}
-    foreach ($name in @('NODE_OPTIONS', 'NODE_PATH')) {
+    foreach ($name in @('NODE_OPTIONS', 'NODE_PATH', 'PATH')) {
         $saved[$name] = [System.Environment]::GetEnvironmentVariable($name, 'Process')
     }
     try {
-        foreach ($name in $saved.Keys) { [System.Environment]::SetEnvironmentVariable($name, $null, 'Process') }
+        foreach ($name in @('NODE_OPTIONS', 'NODE_PATH')) { [System.Environment]::SetEnvironmentVariable($name, $null, 'Process') }
+        if ($context.Node) {
+            [System.Environment]::SetEnvironmentVariable('PATH', ((Split-Path -Parent $context.Node) + ';' + $saved['PATH']), 'Process')
+        }
         return & $start
     } finally {
         foreach ($name in $saved.Keys) { [System.Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
@@ -92,11 +99,14 @@ function Invoke-AwiwNodeEnvironment($context, [scriptblock]$start) {
 
 function Invoke-AwiwNodeProbe($context, [string]$workspace, [string]$probeOut, [string]$probeErr) {
     $probeCode = 'if(Number(process.versions.node.split(''.'')[0])<24)process.exit(24);'
-    if ($context.IsRelease) {
-        $expectedVersion = ConvertTo-Json $context.Manifest.nodeVersion -Compress
-        $expectedArchitecture = ConvertTo-Json $context.Manifest.architecture -Compress
+    if ($context.IsRelease -or $context.Managed) {
+        $expectedVersion = ConvertTo-Json $(if ($context.IsRelease) { $context.Manifest.nodeVersion } else { $context.Version }) -Compress
+        $expectedArchitecture = ConvertTo-Json $(if ($context.IsRelease) { $context.Manifest.architecture } else { $context.Architecture }) -Compress
         $probeCode += 'if(process.versions.node!==' + $expectedVersion + ')process.exit(25);if(process.platform!=="win32"||process.arch!==' + $expectedArchitecture + ')process.exit(26);'
     }
+    # Imports can otherwise succeed through an ancestor checkout's node_modules,
+    # hiding missing dependencies in a fresh copy nested under that checkout.
+    $probeCode += 'const fs=await import(''node:fs'');const path=await import(''node:path'');const pkg=JSON.parse(fs.readFileSync(''package.json'',''utf8''));if(!Object.keys(pkg.dependencies||{}).every(name=>fs.existsSync(path.join(''node_modules'',...name.split(''/''),''package.json''))))process.exit(27);'
     $probeCode += 'await import(''@noble/hashes/blake3.js'');const sharp=(await import(''sharp'')).default;if(!sharp.versions.vips)process.exit(1);await import(''./server.mjs'');'
     $probe = Invoke-AwiwNodeEnvironment $context {
         $child = Start-Process -FilePath $context.Node -ArgumentList ('--input-type=module -e ' + (Quote-Argument $probeCode)) -WorkingDirectory $workspace -WindowStyle Hidden -RedirectStandardOutput $probeOut -RedirectStandardError $probeErr -PassThru
@@ -112,18 +122,50 @@ function Invoke-AwiwNodeProbe($context, [string]$workspace, [string]$probeOut, [
 
 function Install-AwiwSourceDependencies($context, [string]$workspace, [string]$probeOut, [string]$probeErr) {
     if ($context.IsRelease) { throw 'Application packages cannot run developer dependency installation.' }
-    $npmCli = Join-Path (Split-Path -Parent $context.Node) 'node_modules\npm\bin\npm-cli.js'
+    $npmCli = if ($context.NpmCli) { $context.NpmCli } else { Join-Path (Split-Path -Parent $context.Node) 'node_modules\npm\bin\npm-cli.js' }
     if (-not (Test-Path -LiteralPath $npmCli -PathType Leaf)) {
-        throw "This AWIW developer source checkout needs npm dependencies. Run npm ci in the AWIW folder, then try again.`r`nNode.js and npm: https://nodejs.org/en/download"
+        throw 'The app-owned Node package is incomplete: its npm entry point is missing. Run start.cmd again after checking the runtime folder.'
     }
-    return Start-Process -FilePath $context.Node -ArgumentList ((Quote-Argument $npmCli) + ' ci --no-audit --no-fund') -WorkingDirectory $workspace -WindowStyle Hidden -RedirectStandardOutput $probeOut -RedirectStandardError $probeErr -PassThru -Wait
+    $dependencyFolder = Join-Path $workspace 'node_modules'
+    if (Test-Path -LiteralPath $dependencyFolder) {
+        $dependencyInfo = Get-Item -LiteralPath $dependencyFolder -Force
+        if ($dependencyInfo.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            throw 'This source folder links to shared dependencies. AWIW will not reinstall into that shared location. Use an independent application folder for first-run preparation.'
+        }
+    }
+    # Two clicks may finish Node preparation together. Serialize the destructive
+    # npm ci step and recheck after waiting rather than running it twice.
+    $runtimeFolder = Join-Path $workspace 'runtimes\node'
+    [System.IO.Directory]::CreateDirectory($runtimeFolder) | Out-Null
+    $dependencyLock = $null
+    $lockWait = [System.Diagnostics.Stopwatch]::StartNew()
+    while (-not $dependencyLock) {
+        try { $dependencyLock = [System.IO.File]::Open((Join-Path $runtimeFolder 'dependencies.lock'), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None) }
+        catch [System.IO.IOException] {
+            if (($_.Exception.HResult -band 0xffff) -notin @(32, 33)) { throw }
+            if ($lockWait.Elapsed.TotalMinutes -ge 15) { throw 'Another AWIW launch is still preparing dependencies. Wait for it to finish, then run start.cmd again.' }
+            Start-Sleep -Milliseconds 250
+        }
+    }
+    try {
+        $ready = Invoke-AwiwNodeProbe $context $workspace $probeOut $probeErr
+        if ($ready.ExitCode -eq 0) { return [pscustomobject]@{ ExitCode = 0 } }
+        $installer = Invoke-AwiwNodeEnvironment $context {
+            $child = Start-Process -FilePath $context.Node -ArgumentList ((Quote-Argument $npmCli) + ' ci --no-audit --no-fund') -WorkingDirectory $workspace -WindowStyle Hidden -RedirectStandardOutput $probeOut -RedirectStandardError $probeErr -PassThru
+            $null = $child.Handle
+            return $child
+        }
+        $installer.WaitForExit()
+        $installer.Refresh()
+        return $installer
+    } finally { $dependencyLock.Dispose() }
 }
 
 function Confirm-AwiwLaunchNode($context, [string]$workspace, [string]$probeOut, [string]$probeErr) {
     try { $probe = Invoke-AwiwNodeProbe $context $workspace $probeOut $probeErr }
     catch {
         if ($context.IsRelease) { throw (Get-AwiwReleaseRepairMessage 'The included Node.js executable could not start. Windows may have blocked it or the package may be damaged.' (Split-Path -Parent $probeErr)) }
-        throw "The Node.js command for this AWIW developer source checkout could not start.`r`nInstall Node.js 24 or newer from https://nodejs.org/en/download, then reopen your terminal.`r`nLogs: $probeErr"
+        throw "The app-owned Node runtime could not start. Check the runtime files and run start.cmd again.`r`nLogs: $probeErr"
     }
     if ($context.IsRelease) {
         if ($probe.ExitCode -ne 0) {
@@ -137,10 +179,10 @@ function Confirm-AwiwLaunchNode($context, [string]$workspace, [string]$probeOut,
         }
         return $context.Node
     }
-    if ($probe.ExitCode -eq 24) { throw 'This AWIW developer source checkout requires Node.js 24 or newer. Install it from https://nodejs.org/en/download, then try again.' }
+    if ($probe.ExitCode -in @(24, 25, 26)) { throw 'The app-owned Node runtime does not match this application version or Windows architecture. Check the runtime files and run start.cmd again.' }
     if ($probe.ExitCode -ne 0) {
         $install = Install-AwiwSourceDependencies $context $workspace $probeOut $probeErr
-        if ($install.ExitCode -ne 0) { throw ("Developer dependency installation failed. Run npm ci in the AWIW folder and inspect: " + $probeErr) }
+        if ($install.ExitCode -ne 0) { throw ("AWIW dependency preparation failed. Check your connection, then run start.cmd again. See: " + $probeErr) }
         $probe = Invoke-AwiwNodeProbe $context $workspace $probeOut $probeErr
         if ($probe.ExitCode -ne 0) { throw ("AWIW developer dependencies are still unavailable after npm ci. See: " + $probeErr) }
     }
