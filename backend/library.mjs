@@ -88,7 +88,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     closeFailedInitialization(db, cause);
   }
   const {
-    attachCivitaiMetadata, attachProvenanceMetadata, rawModel, getModel,
+    attachCivitaiMetadata, attachProvenanceMetadata, getModelMetadataRevision, rawModel, getModel,
     listModels, listResourceModels, findModelsBySha256, findModelIdentityCandidates, findModelPurposeCandidates,
   } = queries;
 
@@ -666,5 +666,5 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     await Promise.allSettled([...tasks.values()]);
     if (!closed) { subscribers.clear(); db.close(); closed = true; }
   }
-  return { activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:JSON.parse(s.progress||'null'),sourceKind:'models'})), listSources, addSource, setSourceAutoSync, subscribe, scanSource, pauseScan, cancelScan:pauseScan, resumeScan, reconcileSources, setSourceWatchState:(id,value)=>sourceWatches.set(id,typeof value==='object'&&value!==null?{enabled:Boolean(value.enabled),watching:Boolean(value.watching),status:value.status||'off',error:value.error||''}:{enabled:Boolean(value),watching:Boolean(value),status:value?'watching':'off',error:''}), removeSource, removeModelRecord, getDeletionAsset, acquireDeletionLease, acquireAssetLease, assertMoveDestination, commitDeletion, getDeletionReceipt, listModels, listResourceModels, classifyVoicePackage, listComponentRoots, setComponentRoot, acceptVerifiedHash, waitForScan, findModelsBySha256, findModelIdentityCandidates, findModelPurposeCandidates, attachCivitaiMetadata, attachProvenanceMetadata, getModel, hashModel, waitForHash, yieldBackgroundHashes, isForegroundBusy, canStartBackgroundHash, previewFile, isSourceBusy, acquireSourceLease, getFileActionModel, getFileActionReceipt, invalidateFileActionModel, commitFileAction, close };
+  return { activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:JSON.parse(s.progress||'null'),sourceKind:'models'})), listSources, addSource, setSourceAutoSync, subscribe, scanSource, pauseScan, cancelScan:pauseScan, resumeScan, reconcileSources, setSourceWatchState:(id,value)=>sourceWatches.set(id,typeof value==='object'&&value!==null?{enabled:Boolean(value.enabled),watching:Boolean(value.watching),status:value.status||'off',error:value.error||''}:{enabled:Boolean(value),watching:Boolean(value),status:value?'watching':'off',error:''}), removeSource, removeModelRecord, getDeletionAsset, acquireDeletionLease, acquireAssetLease, assertMoveDestination, commitDeletion, getDeletionReceipt, listModels, listResourceModels, classifyVoicePackage, listComponentRoots, setComponentRoot, acceptVerifiedHash, waitForScan, findModelsBySha256, findModelIdentityCandidates, findModelPurposeCandidates, attachCivitaiMetadata, attachProvenanceMetadata, getModelMetadataRevision, getModel, hashModel, waitForHash, yieldBackgroundHashes, isForegroundBusy, canStartBackgroundHash, previewFile, isSourceBusy, acquireSourceLease, getFileActionModel, getFileActionReceipt, invalidateFileActionModel, commitFileAction, close };
 }

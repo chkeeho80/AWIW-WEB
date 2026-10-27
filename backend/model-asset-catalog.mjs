@@ -27,6 +27,11 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
   let cached = null, pending = null, revision = 0;
   const invalidate = () => { revision++; cached = null; };
   const unsubscribe = library.subscribe?.(invalidate);
+  // Civitai's semantic notifications exclude preview registration/job writes in
+  // its shared cache DB. Those writes must not rebuild every browsing title.
+  const unsubscribeMetadata = modelQueries.subscribeMetadata?.(invalidate);
+  const metadataRevision = () => library.getModelMetadataRevision?.({ includeCivitai: !modelQueries.subscribeMetadata }) ?? '';
+  const current = state => state.revision === revision && state.metadataRevision === metadataRevision();
   function normalizeQuery(input = {}) {
     if (!plain(input)) throw fail(400, 'Model filters must be an object.');
     const defaults = { q:'', group:'all', sourceId:'all', folder:'', status:'all', base:'all', family:'all', metadata:'all', sort:'recent', scope:'all', componentKind:'all', purpose:'all', view:'summary', offset:0, limit:60 };
@@ -75,7 +80,8 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
     };
   }
   async function snapshot() {
-    if (cached && cached.revision === revision && clock() - cached.at < cacheMs) return cached;
+    const providerRevision = metadataRevision();
+    if (cached && current(cached) && clock() - cached.at < cacheMs) return cached;
     if (pending) return pending;
     const generation = revision;
     pending = (async () => {
@@ -101,8 +107,8 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
         if (packageId) { aliases.set(row.id,packageId); continue; }
         byId.set(row.id,fileEntry(row));
       }
-      const value = { at:clock(), revision:generation, items:[...byId.values()], byId, aliases, sources };
-      if (generation === revision) cached = value;
+      const value = { at:clock(), revision:generation, metadataRevision:providerRevision, items:[...byId.values()], byId, aliases, sources };
+      if (current(value)) cached = value;
       return value;
     })().finally(() => { pending = null; });
     return pending;
@@ -126,7 +132,7 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
     }
     return [...folders.values()].sort((a,b) => a.sourceId.localeCompare(b.sourceId) || a.folder.localeCompare(b.folder));
   }
-  async function list(input = {}) {
+  async function list(input = {}, retry = false) {
     const query = normalizeQuery(input), state = await snapshot(), scope = scoped(state.items,query);
     // Provider text and metadata status remain owned by the existing indexed
     // query. Obtain matching IDs without loading/decorating every full model.
@@ -150,7 +156,8 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
       const base = baseGroups.get(baseKey) || { group:item.group, base:item.base, count:0 }; base.count++; baseGroups.set(baseKey,base);
     }
     const matches = chosen.filter(item => (query.group === 'all' || category(item) === query.group) && (query.family.toUpperCase() === 'ALL' || item.family.toUpperCase() === query.family.toUpperCase()) && (query.base === 'all' || item.base === query.base) && (query.status === 'all' || item.availability === query.status) && (query.componentKind === 'all' || item.componentKind === query.componentKind));
-    matches.sort((a,b) => query.sort === 'name' || query.sort === 'name-desc' ? (query.sort === 'name-desc' ? -1 : 1) * a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}) || a.id.localeCompare(b.id) : (query.sort === 'oldest' ? 1 : -1) * String(a.modifiedAt || '').localeCompare(String(b.modifiedAt || '')) || a.id.localeCompare(b.id));
+    const displayName = item => query.scope === 'components' ? item.name : item.displayName || item.name || item.label || item.file || '';
+    matches.sort((a,b) => query.sort === 'name' || query.sort === 'name-desc' ? (query.sort === 'name-desc' ? -1 : 1) * displayName(a).localeCompare(displayName(b),undefined,{numeric:true,sensitivity:'base'}) || a.id.localeCompare(b.id) : (query.sort === 'oldest' ? 1 : -1) * String(a.modifiedAt || '').localeCompare(String(b.modifiedAt || '')) || a.id.localeCompare(b.id));
     const page = matches.slice(query.offset,query.offset+query.limit);
     const decoratedSummaries = query.view === 'summary' && typeof modelQueries.decorateSummaries === 'function' ? new Map((await modelQueries.decorateSummaries(page.filter(item=>item.entryType==='file'))).map(item=>[item.id,item])) : null;
     const items = await Promise.all(page.map(async item => {
@@ -159,6 +166,13 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
       const current = await modelQueries.read(item.id), decorated = query.view === 'summary' ? modelSummary(current) : current;
       return fileEntry(decorated);
     }));
+    if (!current(state)) {
+      // Async inventory/decoration must not return a page ordered by one title
+      // revision with labels from another. Retry once, then ask for a refresh.
+      invalidate();
+      if (!retry) return list(input, true);
+      throw fail(409, 'The model metadata changed while loading. Refresh the current model page.');
+    }
     return { items, total:matches.length, facets:{ total:chosen.length, libraryTotal:searched.length, purposes:purposeRows, groups:facet(groups,count(chosen,category)), statuses:facet(statuses,count(chosen,item=>item.availability)), kinds:facet(COMPONENT_KINDS,count(chosen,item=>item.componentKind)), bases:[...new Set(chosen.map(item=>item.base))].sort(), baseGroups:[...baseGroups.values()], familyGroups:[...familyGroups.values()], folders:foldersFor(navigationRows) } };
   }
   async function sources(input = {}) {
@@ -179,5 +193,5 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
     if (id.startsWith('package:')) throw fail(404, 'The model package could not be found.');
     return fileEntry(await modelQueries.read(id));
   }
-  return { list, sources, read, invalidate, close() { unsubscribe?.(); invalidate(); } };
+  return { list, sources, read, invalidate, close() { unsubscribe?.(); unsubscribeMetadata?.(); invalidate(); } };
 }

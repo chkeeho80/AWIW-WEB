@@ -61,12 +61,45 @@ export function createLibraryQueries({ db, dataDir, ensureOpen, toModel }) {
     provenanceMetadataAttached = true;
   }
 
+  function getModelMetadataRevision({ includeCivitai = true } = {}) {
+    ensureOpen();
+    // Provider owners use their own SQLite connections. Their committed cache
+    // changes invalidate browsing-title snapshots without reading every title.
+    const civitai = includeCivitai && civitaiMetadataAttached ? db.prepare('PRAGMA civitai_metadata.data_version').get().data_version : 0;
+    const provenance = provenanceMetadataAttached ? db.prepare('PRAGMA provenance_metadata.data_version').get().data_version : 0;
+    return `${civitai}:${provenance}`;
+  }
+
   function verifiedProvenanceSql() {
     return provenanceMetadataAttached ? `m.hash_status='ready' AND (${availabilitySql})='available' AND EXISTS (
       SELECT 1 FROM provenance_metadata.sources ps WHERE ps.sha256=lower(m.hash) AND ps.hidden=0
         AND json_valid(ps.data) AND json_extract(ps.data,'$.verified')=1
         AND length(trim(COALESCE(json_extract(ps.data,'$.metadata.name'),'')))>0
     )` : '0';
+  }
+
+  function displayNameSql() {
+    const civitai = civitaiMetadataAttached ? `CASE WHEN (${availabilitySql})='available'
+      AND cm.revision=awiw_model_revision(m.id,s.path,m.relative_path,m.size_bytes,m.modified_at,m.hash)
+      AND json_type(${matchDataSql}, '$.version')='object'
+      AND json_extract(${matchDataSql}, '$.status') IN ('matched','unavailable')
+      THEN NULLIF(json_extract(${matchDataSql}, '$.version.modelName'),'') ELSE NULL END` : 'NULL';
+    // Match asset-provenance's selectPrimary precedence and its provider/url
+    // tie order. Only the selected, verified current-hash title enters the
+    // browsing projection; large provider payloads never enter the Node heap.
+    const provenance = provenanceMetadataAttached ? `CASE WHEN m.hash_status='ready' THEN (
+      SELECT json_extract(${provenanceDataSql},'$.metadata.name')
+      FROM provenance_metadata.sources ps LEFT JOIN provenance_metadata.assets pa ON pa.sha256=ps.sha256
+      WHERE ps.sha256=lower(m.hash) AND ps.hidden=0
+        AND json_extract(${provenanceDataSql},'$.verified')=1
+        AND json_type(${provenanceDataSql},'$.metadata.name')='text'
+        AND length(json_extract(${provenanceDataSql},'$.metadata.name'))>0
+      ORDER BY CASE WHEN ps.id=pa.primary_source_id THEN 0
+        WHEN ps.provider='huggingface' AND json_extract(${provenanceDataSql},'$.official')=1 THEN 1
+        WHEN ps.provider='civitai' AND json_extract(${provenanceDataSql},'$.status')='available' THEN 2
+        WHEN ps.provider='civarchive' THEN 3 WHEN ps.provider='civitai' THEN 4 ELSE 5 END,ps.provider,ps.url LIMIT 1
+    ) ELSE NULL END` : 'NULL';
+    return `COALESCE(${provenance},${civitai})`;
   }
 
   // Mutating operations also use this internal row lookup to validate the saved
@@ -101,11 +134,15 @@ export function createLibraryQueries({ db, dataDir, ensureOpen, toModel }) {
     }
     family = family.toUpperCase();
     if (family !== 'ALL' && !Object.values(FAMILY_ORDER).flat().includes(family)) throw error(400, 'Unknown model family.');
+    const displayName = displayNameSql();
+    // Components display their literal local filename. Model cards display the
+    // selected provider title, so their name order must use that same title.
+    const name = scope === 'components' ? 'm.name' : `COALESCE(${displayName},m.name)`;
     const ordering = {
       recent: 'm.modified_at DESC, m.id',
       oldest: 'm.modified_at ASC, m.id',
-      name: 'm.name COLLATE NOCASE, m.id',
-      'name-desc': 'm.name COLLATE NOCASE DESC, m.id',
+      name: `${name} COLLATE NOCASE, m.id`,
+      'name-desc': `${name} COLLATE NOCASE DESC, m.id`,
     }[sort];
     if (!ordering) throw error(400, 'Unknown model ordering.');
 
@@ -184,9 +221,13 @@ export function createLibraryQueries({ db, dataDir, ensureOpen, toModel }) {
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const total = db.prepare(`SELECT COUNT(*) AS count ${from} ${where}`).get(...params).count;
     const columns = view === 'summary' ? modelSummaryColumns : 'm.*';
-    const rows = db.prepare(`SELECT ${columns}, s.path AS source_path, s.status AS source_status,
+    const rows = db.prepare(`SELECT ${columns}, ${displayName} AS browsing_display_name, s.path AS source_path, s.status AS source_status,
       ${civitaiFamilyBaseSql()} AS civitai_family_base ${from} ${where} ORDER BY ${ordering} LIMIT ? OFFSET ?`).all(...params, Number(limit), Number(offset));
-    const items = rows.map(row => view === 'summary' ? modelSummary(toModel(row)) : toModel(row));
+    const items = rows.map(row => {
+      const item = toModel(row);
+      if (row.browsing_display_name) item.displayName = row.browsing_display_name;
+      return view === 'summary' ? modelSummary(item) : item;
+    });
     return {
       items,
       total,
@@ -292,6 +333,7 @@ export function createLibraryQueries({ db, dataDir, ensureOpen, toModel }) {
   return {
     attachCivitaiMetadata,
     attachProvenanceMetadata,
+    getModelMetadataRevision,
     rawModel,
     getModel,
     listModels,

@@ -31,5 +31,5 @@ export function createModelQueries({ library, civitai, hashEnrichment, assetProv
     if (!item) throw fail(404, 'The model could not be found.');
     return decorate(item);
   }
-  return { list, read, decorateSummaries };
+  return { list, read, decorateSummaries, ...(civitai.subscribeRelations ? { subscribeMetadata: listener => civitai.subscribeRelations(listener) } : {}) };
 }
