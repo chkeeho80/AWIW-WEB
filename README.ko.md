@@ -207,6 +207,13 @@ AWIW를 떠나지 않고 ComfyUI를 실행하고 실제 캔버스에서 작업�
 
 진행 상황과 완료·오류를 확인하고, 프로젝트로 돌아왔을 때 지난 활동을 살펴봅니다.
 
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/images/showcase-tasks-light.webp"><img src="docs/images/showcase-tasks-light.webp" alt="실제 시연 작업 기록과 상태를 보여주는 라이트 Tasks 화면"></a><br><strong>작업 따라가기 · Light</strong><br>기록된 작업을 찾고 상태와 결과를 확인합니다.</td>
+    <td width="50%" valign="top"><a href="docs/images/showcase-activity-light.webp"><img src="docs/images/showcase-activity-light.webp" alt="시연 환경의 실제 앱 활동 기록이 보이는 라이트 Activity 화면"></a><br><strong>기록으로 돌아가기 · Light</strong><br>어떤 일이 있었는지 기록된 활동을 다시 살펴봅니다.</td>
+  </tr>
+</table>
+
 ## AI를 가져오는 두 가지 방법
 
 SYNAVIQUE로 AWIW 안에서 논의하거나, MCP로 외부 AI 채팅에서 AWIW 도구를 사용합니다.
@@ -221,6 +228,8 @@ Codex와 Claude를 하나의 공동 대화에 불러옵니다.
 
 **최종 결정은 사용자가 합니다.** AI의 답변은 검토할 자료이며 행동해도 된다는 허락이 아닙니다. 첨부 전달은 구현되어 있으나 실제 모델의 이미지 해석과 첨부 이해는 폭넓게 검증하지 않았습니다.
 
+<p><a href="docs/images/showcase-synavique-settings-dark.webp"><img src="docs/images/showcase-synavique-settings-dark.webp" alt="기본 AI 모델과 추론 설정을 보여주는 다크 SYNAVIQUE 설정 대화상자"></a><br><strong>공동 작업 준비 · Dark</strong><br>대화를 시작하기 전에 기본 AI 모델과 추론 설정을 고릅니다.</p>
+
 [SYNAVIQUE 안내](docs/synavique.md)
 
 이 프로젝트의 README도 Codex와 Claude가 SYNAVIQUE에서 협업해 작성했습니다.
@@ -232,6 +241,8 @@ Codex와 Claude를 하나의 공동 대화에 불러옵니다.
 - **연결.** **Settings → AI connections**에서 클라이언트를 연결하고 부여할 권한을 선택합니다.
 - **요청.** 예를 들어 라이브러리에서 이미지를 찾아 메타데이터를 확인한 뒤 다음 제작 단계를 준비하도록 요청합니다. 자산·컴포저·저장된 작업·관리 도구를 다루며, 가능한 동작은 클라이언트와 부여한 권한에 따라 달라집니다.
 - **준비.** AWIW를 실행해 두세요. 생성에는 해당 실행 환경과 모델도 필요합니다.
+
+<p><a href="docs/images/showcase-mcp-settings-light.webp"><img src="docs/images/showcase-mcp-settings-light.webp" alt="실제 MCP 연결과 도구 권한 설정 인터페이스가 보이는 라이트 AI 연결 설정 화면"></a><br><strong>연결 선택 · Light</strong><br>설정에서 외부 AI 연결을 준비하고 도구 권한을 확인합니다.</p>
 
 [MCP 연결 안내](docs/local-mcp.md)
 

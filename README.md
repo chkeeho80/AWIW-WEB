@@ -205,6 +205,13 @@ Follow running jobs and review recorded activity.
 
 Check progress, inspect completion or errors, and review past activity when you return to a project.
 
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/images/showcase-tasks-light.webp"><img src="docs/images/showcase-tasks-light.webp" alt="Light Tasks view with actual recorded demonstration jobs and their status"></a><br><strong>Follow the work · Light</strong><br>Find recorded jobs and inspect their status and results.</td>
+    <td width="50%" valign="top"><a href="docs/images/showcase-activity-light.webp"><img src="docs/images/showcase-activity-light.webp" alt="Light Activity view with actual application events from the demonstration environment"></a><br><strong>Return to the record · Light</strong><br>Review recorded activity when checking what happened.</td>
+  </tr>
+</table>
+
 ## Two ways to bring AI in
 
 Discuss work inside AWIW with SYNAVIQUE, or use AWIW tools from an external AI chat through MCP.
@@ -219,6 +226,8 @@ Bring Codex and Claude into one shared conversation.
 
 **You make the final decisions.** An AI's reply is material to review, not permission to act. Attachment delivery is implemented; image interpretation and attachment comprehension have not been comprehensively validated with live models.
 
+<p><a href="docs/images/showcase-synavique-settings-dark.webp"><img src="docs/images/showcase-synavique-settings-dark.webp" alt="Dark SYNAVIQUE settings dialog with default AI models and reasoning settings"></a><br><strong>Prepare the shared workspace · Dark</strong><br>Choose default AI models and reasoning settings before starting a conversation.</p>
+
 [SYNAVIQUE setup and permissions](docs/synavique.en.md)
 
 This README was co-written by Codex and Claude in SYNAVIQUE.
@@ -230,6 +239,8 @@ Use AWIW's tools from a compatible external AI client.
 - **Connect.** Open **Settings → AI connections** and connect your client with the permissions you choose.
 - **Ask.** For example, ask the AI to find an image in your library and inspect its metadata before preparing the next creation step. Available tools cover assets, composers, saved work, and management; actions depend on the client and granted permissions.
 - **Prepare.** Keep AWIW running. Generation also needs the relevant runtime and models.
+
+<p><a href="docs/images/showcase-mcp-settings-light.webp"><img src="docs/images/showcase-mcp-settings-light.webp" alt="Light AI connections settings showing the actual MCP connection and tool-permission interface"></a><br><strong>Choose the connection · Light</strong><br>Prepare an external AI connection and review its tool permissions in Settings.</p>
 
 [MCP connection guide](docs/local-mcp.en.md)
 
