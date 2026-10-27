@@ -89,7 +89,7 @@ Your existing files are the starting point. Register the folders you already use
 
 Saved **results** are files in your library. Saved **work** contains the settings and drafts you can reopen and continue.
 
-These selected views show the actual app in **Light and Dark** at **1920 × 1080**. Click a screenshot to open it at full size.
+Explore AWIW in **Light and Dark**. Click a screenshot to open it at full size.
 
 <table>
   <tr>
@@ -226,7 +226,7 @@ Bring Codex and Claude into one shared conversation.
 
 **You make the final decisions.** An AI's reply is material to review, not permission to act. Attachment delivery is implemented; image interpretation and attachment comprehension have not been comprehensively validated with live models.
 
-<p><a href="docs/images/showcase-synavique-settings-dark.webp"><img src="docs/images/showcase-synavique-settings-dark.webp" alt="Dark SYNAVIQUE conversation workspace with a new room and an unsent message draft"></a><br><strong>Prepare a shared conversation · Dark</strong><br>Choose Codex, Claude, or both and prepare a conversation around your project.</p>
+<p><a href="docs/images/showcase-synavique-conversation-dark.webp"><img src="docs/images/showcase-synavique-conversation-dark.webp" alt="Actual English replies from Codex and Claude discussing a README introduction in SYNAVIQUE"></a><br><strong>Codex and Claude in one conversation</strong><br>A new shared English discussion about the README introduction.</p>
 
 [SYNAVIQUE setup and permissions](docs/synavique.en.md)
 

@@ -91,7 +91,7 @@ flowchart TB
 
 저장된 **결과**는 라이브러리의 파일이고, 저장된 **작업**은 다시 열어 이어갈 수 있는 설정과 초안입니다.
 
-대표 화면을 골라 실제 앱의 **라이트·다크 테마**를 **1920 × 1080**으로 촬영했습니다. 스크린샷을 누르면 원래 크기로 볼 수 있습니다.
+AWIW의 **라이트·다크 화면**을 살펴보세요. 스크린샷을 누르면 원래 크기로 볼 수 있습니다.
 
 <table>
   <tr>
@@ -228,7 +228,7 @@ Codex와 Claude를 하나의 공동 대화에 불러옵니다.
 
 **최종 결정은 사용자가 합니다.** AI의 답변은 검토할 자료이며 행동해도 된다는 허락이 아닙니다. 첨부 전달은 구현되어 있으나 실제 모델의 이미지 해석과 첨부 이해는 폭넓게 검증하지 않았습니다.
 
-<p><a href="docs/images/showcase-synavique-settings-dark.webp"><img src="docs/images/showcase-synavique-settings-dark.webp" alt="새 대화방과 아직 보내지 않은 메시지 초안이 보이는 다크 SYNAVIQUE 대화 작업 공간"></a><br><strong>공동 대화 준비 · Dark</strong><br>Codex·Claude 또는 둘 모두를 선택하고 프로젝트와 함께 대화를 준비합니다.</p>
+<p><a href="docs/images/showcase-synavique-conversation-dark.webp"><img src="docs/images/showcase-synavique-conversation-dark.webp" alt="SYNAVIQUE에서 README 소개문을 논의하는 Codex와 Claude의 실제 영어 답변"></a><br><strong>한 대화에서 만나는 Codex와 Claude</strong><br>README 소개문을 주제로 새롭게 진행한 실제 영어 대화입니다.</p>
 
 [SYNAVIQUE 안내](docs/synavique.md)
 
