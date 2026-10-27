@@ -197,8 +197,6 @@ Codex와 Claude를 하나의 공동 대화에 불러옵니다.
 - 음악: YuE2, ACE-Step 1.5 Turbo
 - 음성: Qwen3-TTS, CosyVoice3, Qwen3-ASR, Whisper
 
-[MOSS-Image](docs/moss-image.md)는 마스크 없는 단일 이미지 자연어 편집도 연결되어 있으나, 인물과 요청 외 원본 영역의 보존을 보장하지 않습니다.
-
 속도와 품질은 모델·설정·하드웨어에 따라 다릅니다. 각 모델은 제공처의 이용 조건을 따릅니다.
 
 ## 시작하기

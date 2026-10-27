@@ -195,8 +195,6 @@ Use AWIW's tools from a compatible external AI client.
 - Music: YuE2, ACE-Step 1.5 Turbo
 - Voice: Qwen3-TTS, CosyVoice3, Qwen3-ASR, Whisper
 
-[MOSS-Image](docs/moss-image.md) also offers mask-free natural-language editing of one source image, but preserving a person's identity and unrequested parts of the source is not guaranteed.
-
 Speed and quality depend on the model, settings, and hardware. Each model follows its provider's terms.
 
 ## Get started
