@@ -97,7 +97,7 @@ These selected views show the actual app in **Light and Dark** at **1920 × 1080
     <td width="50%" valign="top"><a href="docs/images/showcase-assets-model-detail-dark.webp"><img src="docs/images/showcase-assets-model-detail-dark.webp" alt="Dark model details with matched Civitai identity, examples and a related local generated image"></a><br><strong>From model to images · Dark</strong><br>See matched Civitai information, example images and local results that used the model.</td>
   </tr>
   <tr>
-    <td colspan="2" valign="top"><a href="docs/images/showcase-assets-image-detail-light.webp"><img src="docs/images/showcase-assets-image-detail-light.webp" alt="Light generated-image details showing its embedded prompt, parameters and used model"></a><br><strong>From image to ingredients · Light</strong><br>Follow the embedded prompt, generation settings and linked model back from a result.</td>
+    <td colspan="2" valign="top"><a href="docs/images/showcase-assets-image-detail-dark.webp"><img src="docs/images/showcase-assets-image-detail-dark.webp" alt="Dark image details showing a golden retriever under a green blanket, its saved generation information and four used-model cards"></a><br><strong>From image to ingredients · Dark</strong><br>Inspect a registered image's prompt, generation settings and four metadata-linked model cards.</td>
   </tr>
 </table>
 
@@ -226,7 +226,7 @@ Bring Codex and Claude into one shared conversation.
 
 **You make the final decisions.** An AI's reply is material to review, not permission to act. Attachment delivery is implemented; image interpretation and attachment comprehension have not been comprehensively validated with live models.
 
-<p><a href="docs/images/showcase-synavique-settings-dark.webp"><img src="docs/images/showcase-synavique-settings-dark.webp" alt="Dark SYNAVIQUE settings dialog with default AI models and reasoning settings"></a><br><strong>Prepare the shared workspace · Dark</strong><br>Choose default AI models and reasoning settings before starting a conversation.</p>
+<p><a href="docs/images/showcase-synavique-settings-dark.webp"><img src="docs/images/showcase-synavique-settings-dark.webp" alt="Dark SYNAVIQUE conversation workspace with a new room and an unsent message draft"></a><br><strong>Prepare a shared conversation · Dark</strong><br>Choose Codex, Claude, or both and prepare a conversation around your project.</p>
 
 [SYNAVIQUE setup and permissions](docs/synavique.en.md)
 

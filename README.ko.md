@@ -99,7 +99,7 @@ flowchart TB
     <td width="50%" valign="top"><a href="docs/images/showcase-assets-model-detail-dark.webp"><img src="docs/images/showcase-assets-model-detail-dark.webp" alt="일치하는 Civitai 정보와 예제 및 관련 로컬 생성 이미지가 보이는 다크 모델 상세"></a><br><strong>모델에서 이미지로 · Dark</strong><br>동기화된 Civitai 정보·예제와 이 모델을 사용한 로컬 결과를 확인합니다.</td>
   </tr>
   <tr>
-    <td colspan="2" valign="top"><a href="docs/images/showcase-assets-image-detail-light.webp"><img src="docs/images/showcase-assets-image-detail-light.webp" alt="내장 프롬프트와 생성 설정 및 사용 모델을 확인하는 라이트 이미지 상세"></a><br><strong>이미지에서 재료로 · Light</strong><br>결과에 담긴 프롬프트·생성 설정·사용 모델을 거슬러 살펴봅니다.</td>
+    <td colspan="2" valign="top"><a href="docs/images/showcase-assets-image-detail-dark.webp"><img src="docs/images/showcase-assets-image-detail-dark.webp" alt="초록 담요 아래 골든리트리버 이미지와 저장된 생성 정보 및 사용 모델 카드 네 개가 보이는 다크 이미지 상세"></a><br><strong>이미지에서 재료로 · Dark</strong><br>등록된 이미지의 프롬프트·생성 설정과 메타데이터에 연결된 모델 카드 네 개를 살펴봅니다.</td>
   </tr>
 </table>
 
@@ -228,7 +228,7 @@ Codex와 Claude를 하나의 공동 대화에 불러옵니다.
 
 **최종 결정은 사용자가 합니다.** AI의 답변은 검토할 자료이며 행동해도 된다는 허락이 아닙니다. 첨부 전달은 구현되어 있으나 실제 모델의 이미지 해석과 첨부 이해는 폭넓게 검증하지 않았습니다.
 
-<p><a href="docs/images/showcase-synavique-settings-dark.webp"><img src="docs/images/showcase-synavique-settings-dark.webp" alt="기본 AI 모델과 추론 설정을 보여주는 다크 SYNAVIQUE 설정 대화상자"></a><br><strong>공동 작업 준비 · Dark</strong><br>대화를 시작하기 전에 기본 AI 모델과 추론 설정을 고릅니다.</p>
+<p><a href="docs/images/showcase-synavique-settings-dark.webp"><img src="docs/images/showcase-synavique-settings-dark.webp" alt="새 대화방과 아직 보내지 않은 메시지 초안이 보이는 다크 SYNAVIQUE 대화 작업 공간"></a><br><strong>공동 대화 준비 · Dark</strong><br>Codex·Claude 또는 둘 모두를 선택하고 프로젝트와 함께 대화를 준비합니다.</p>
 
 [SYNAVIQUE 안내](docs/synavique.md)
 
