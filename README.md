@@ -217,6 +217,8 @@ cd AWIW-WEB
 
 On its first source launch, AWIW downloads its pinned **Node.js 24.22.1 LTS** distribution, verifies size limits and the fixed SHA-256, and prepares it under **`runtimes/node`**. It uses that app-owned Node to prepare the app dependencies and start the server, whether or not system Node.js is installed. AWIW does not change the operating system's PATH or settings; it selects the app runtime for its own child processes. The source archive does not already contain this runtime or the installed dependencies: initial preparation needs internet, disk space, and time. Generation engines and model weights are not included in this Node preparation.
 
+**First-run preparation appears in a small Windows window before Node.js is ready.** It follows the existing automatic installation through the app dependencies and built-in ComfyUI. Downloads show measured bytes when a total is available; other steps use an animated gauge. A check appears only after that step's checks finish. When the current app and built-in ComfyUI respond, choose **Open AWIW (`AWIW 열기`)** to open your browser. Later starts reuse the prepared environment. Closing the preparation window does not cancel an installation already running; run `start.cmd` again to check its progress or use the offered recovery action.
+
 <details>
 <summary><strong>For development: run npm commands directly</strong></summary>
 
@@ -224,7 +226,7 @@ Developers can instead use a separately installed **[Node.js 24 or later](https:
 
 </details>
 
-Open **http://127.0.0.1:4173**. The interface defaults to English; Korean is available in **Settings → General**.
+On the first launch, use the preparation window's **Open AWIW** button. The app's default address is **http://127.0.0.1:4173**. The web interface defaults to English; Korean is available in **Settings → General**.
 
 [First-run preparation and recovery](docs/first-run.en.md) explains the difference between app startup, the generation environment, and model downloads.
 
@@ -234,7 +236,7 @@ Open **http://127.0.0.1:4173**. The interface defaults to English; Korean is ava
 
 ### Prepare local generation
 
-After the server starts on a normal Windows x64 first launch, AWIW automatically prepares its required built-in ComfyUI through the Git installation path, including its Python environment and bundled nodes. Opening a browser page is not the trigger. This needs internet, disk space, and time; follow progress and recovery actions in **Comfy → Launcher**. An existing external ComfyUI can be added separately.
+After the server starts on a normal Windows x64 first launch, AWIW automatically prepares its required built-in ComfyUI through the Git installation path, including its Python environment and bundled nodes. Opening a browser page is not the trigger. The first-run window shows this preparation, including the Visual C++ runtime check and installation when needed. Windows may show its existing administrator permission prompt; AWIW does not restart Windows automatically. Progress and recovery remain available in **Comfy → Launcher** after entering the app. An existing external ComfyUI can be added separately.
 
 **Models are separate downloads.** Use **Model Hub** for the selected model's required files, then return to its composer and refresh readiness. A prepared ComfyUI environment does not mean every model or creation feature is ready.
 

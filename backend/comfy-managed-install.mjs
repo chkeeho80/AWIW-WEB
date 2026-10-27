@@ -15,6 +15,32 @@ const key = value => process.platform === 'win32' ? value.toLowerCase() : value;
 const ids = ['tools', 'source', 'python', 'dependencies', 'nodes', 'verify', 'register', 'start'];
 const snapshot = value => structuredClone(value);
 const ownershipFile = '.awiw-managed-install.json';
+const progressPhases = new Set(['working', 'checking', 'downloading', 'verifying', 'extracting', 'installing', 'checking-runtime', 'ready']);
+const progressComponents = new Set(['git', 'python', 'visual-cpp', 'torch', 'comfy', 'awiw-nodes', 'accelerators', 'runtime']);
+const vcStatuses = new Set(['checking', 'downloading', 'verifying-installer', 'installing', 'ready', 'installation-running',
+  'installation-state-unknown', 'restart-required', 'canceled', 'failed', 'newer-runtime-unloadable', 'dll-load-failed']);
+const progressBytes = value => Number.isSafeInteger(value) && value >= 0 && value <= 1024 ** 4;
+
+// Display only the current bounded observation. It is not a readiness receipt,
+// percentage of the whole installation, or a second installation journal.
+export function managedPreparationProgress(job) {
+  const value = job?.progress;
+  if (!active(job || {}) || !value || ![...ids, 'accelerators'].includes(value.stage) || value.stage !== job.stage || !progressPhases.has(value.phase)
+    || !progressComponents.has(value.component) || !progressBytes(value.receivedBytes)
+    || typeof value.updatedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value.updatedAt)
+    || !Number.isFinite(Date.parse(value.updatedAt))) return null;
+  const totalBytes = progressBytes(value.totalBytes) && value.totalBytes > 0 && value.receivedBytes <= value.totalBytes ? value.totalBytes : null;
+  return { stage: value.stage, phase: value.phase, component: value.component,
+    mode: value.phase === 'downloading' && totalBytes !== null ? 'determinate' : 'indeterminate',
+    receivedBytes: value.receivedBytes, totalBytes, updatedAt: value.updatedAt };
+}
+
+function preparationVcRuntime(job) {
+  const value = job?.vcRuntime;
+  if (!value || !vcStatuses.has(value.status)) return null;
+  return { status: value.status, ready: value.status === 'ready' && value.after?.ready === true,
+    rebootRequired: value.rebootRequired === true, exitCode: Number.isSafeInteger(value.exitCode) ? value.exitCode : null };
+}
 
 // Walk existing ancestors before creating anything. A junction must never turn
 // a new app-owned runtime into an overwrite of another installation.
@@ -69,7 +95,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
   const supported = platform === 'win32' && arch === 'x64';
   const available = () => { if (closed) throw fail(503, 'AWIW is shutting down.'); };
   const find = id => { const job = jobs.find(item => item.id === id); if (!job) throw fail(404, 'Installation record not found.'); return job; };
-  const publicJob = job => { const { ownerToken, ...value } = job; return snapshot({ ...value, outputDirectory: managedComfyPaths(appRoot).outputDirectory }); };
+  const publicJob = job => { const { ownerToken, ...value } = job; return snapshot({ ...value, progress: managedPreparationProgress(job), outputDirectory: managedComfyPaths(appRoot).outputDirectory }); };
   const checkCanceled = job => { if (controllers.get(job.id)?.signal.aborted) throw fail(409, 'Installation canceled.'); };
   const profiles = [{ id: 'nvidia-cu130', label: 'NVIDIA · CUDA 13.0' }, { id: 'nvidia-cu128', label: 'NVIDIA · CUDA 12.8' }, { id: 'cpu', label: 'CPU' }]
     .map(profile => ({ ...profile, minimumFreeBytes: managedInstallMinimumFreeBytes(profile.id) }));
@@ -87,7 +113,10 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
         : job.preparationOnly ? 'retry-preparation' : retryable(job) ? 'resume-installation' : 'refresh-status', ...(job ? { jobId: job.id } : {}) };
     return snapshot({ required: true, status, jobId: job?.id || null, environmentId: environment?.id || null,
       stage: job?.stage || null, error: job?.error ? managedInstallFailure(job.failure || {}, job.stage) : null,
-      recovery, modelsIncluded: false });
+      recovery, modelsIncluded: false,
+      steps: (job?.steps || []).filter(step => stages.includes(step.id)).map(step => ({ id: step.id,
+        status: ['pending', 'running', 'complete', 'failed', 'skipped'].includes(step.status) ? step.status : 'pending' })),
+      progress: managedPreparationProgress(job), vcRuntime: preparationVcRuntime(job) });
   }
   async function requirementsFor(target, profile) {
     try { if (provision.requirements) return await provision.requirements({ target, profile }); } catch {}
@@ -214,6 +243,16 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     const append = text => { job.output = (job.output + text).slice(-60_000); };
     const control = { signal: controller.signal, append, guard: async () => { checkCanceled(job); await owned(job); },
       checkpoint: async () => { await owned(job); await writeReceipt(job); await persist(); },
+      setProgress: value => {
+        // Progress rendering cannot invalidate a valid installation or enqueue
+        // a disk write for every network chunk. Only this latest value is kept.
+        try {
+          const candidate = { stage: job.stage, phase: value?.phase, component: value?.component || 'runtime',
+            receivedBytes: value?.receivedBytes ?? 0, totalBytes: value?.totalBytes ?? null, updatedAt: new Date(now()).toISOString() };
+          const next = managedPreparationProgress({ ...job, progress: candidate });
+          if (next) job.progress = next;
+        } catch { /* The observer must not change installation outcome. */ }
+      },
       setPid: pid => { if (pid) job.pid = pid; else delete job.pid; } };
     try {
       if (resumed) {
@@ -233,7 +272,10 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
       for (let index = 0; index < stages.length; index++) {
         const id = stages[index];
         await control.guard();
-        job.stage = id; const step = job.steps.find(item => item.id === id); step.status = 'running'; await persist();
+        job.stage = id;
+        control.setProgress({ phase: 'working', component: id === 'tools' ? 'git' : id === 'source' ? 'comfy'
+          : id === 'python' ? 'python' : id === 'dependencies' ? 'torch' : id === 'nodes' ? 'awiw-nodes' : id === 'accelerators' ? 'accelerators' : 'runtime' });
+        const step = job.steps.find(item => item.id === id); step.status = 'running'; await persist();
         try {
         if (id === 'register') {
           // No awaits that can be canceled between registration admission and
@@ -326,7 +368,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
     // Verification and the final AWIW-managed runtime use the same node data
     // root. A resumed older job receives the current app-owned location too.
     job.nodeDataDir = resolve(dir, '..', 'node-data');
-    job.status = 'queued'; job.error = ''; job.failure = null; delete job.finishedAt;
+    job.status = 'queued'; job.error = ''; job.failure = null; delete job.finishedAt; delete job.progress;
     if (!previous) jobs.push(job);
     controllers.set(job.id, new AbortController());
     try { await persist(); } catch (error) { controllers.delete(job.id); job.status = 'failed'; if (!previous) jobs.splice(jobs.indexOf(job), 1); throw error; }

@@ -19,6 +19,10 @@ const newer = (left, right) => {
   for (let index = 0; index < 4; index++) if (a[index] !== b[index]) return a[index] > b[index];
   return false;
 };
+function progress(control, phase, receivedBytes = 0, totalBytes = null) {
+  try { control.setProgress?.({ component: 'visual-cpp', phase, receivedBytes, totalBytes }); }
+  catch { /* A missing or failed display must not change Windows installation. */ }
+}
 function result(output, mode) {
   const rows = String(output).split(/\r?\n/).filter(line => line.startsWith(marker));
   let value;
@@ -87,6 +91,7 @@ function officialUrl(value) {
 // No installer is distributed in the application. Download Microsoft's current
 // x64 package only when required, then authenticate it locally before execution.
 async function download(job, control, fetchImpl) {
+  progress(control, 'downloading');
   await scope(job, control, { downloads: true });
   const destination = join(job.target, 'downloads', 'vc_redist.x64.exe');
   const existing = await lstat(destination).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
@@ -117,12 +122,15 @@ async function download(job, control, fetchImpl) {
   }
   const temporary = join(job.target, 'downloads', 'vc_redist.x64.' + randomUUID() + '.part');
   let handle, bytes = 0;
+  const totalBytes = declared === null ? null : Number(declared);
+  progress(control, 'downloading', bytes, totalBytes);
   try {
     handle = await open(temporary, 'wx');
     for await (const chunk of response.body) {
       signal.throwIfAborted(); bytes += chunk.length;
       if (bytes > maxBytes) throw fail('managed-install-vc-runtime-integrity', 'The Microsoft runtime installer exceeded its allowed download size.');
       await handle.writeFile(chunk);
+      progress(control, 'downloading', bytes, totalBytes);
     }
     if (!bytes || declared !== null && bytes !== Number(declared))
       throw fail('managed-install-vc-runtime-integrity', 'The Microsoft runtime installer download was incomplete.');
@@ -170,6 +178,8 @@ export function createManagedVcRuntime({ run, fetchImpl = fetch, platform = proc
         const current = { ...base, before, installer, ...(before ? { availableDlls: before.dlls.filter(dll => dll.loadable).map(dll => dll.name),
           missingDlls: before.dlls.filter(dll => !dll.loadable).map(dll => dll.name) } : {}), ...extra };
         job.vcRuntime = current;
+        const phase = { checking: 'checking', downloading: 'downloading', 'verifying-installer': 'verifying', installing: 'installing', ready: 'ready' }[current.status];
+        if (phase) progress(control, phase);
         return current;
       };
       record({ status: 'checking' });
@@ -225,6 +235,7 @@ export function createManagedVcRuntime({ run, fetchImpl = fetch, platform = proc
       if (['finished', 'failed', 'canceled', 'newer-preserved'].includes(execution.status))
         await writeInstallationState(job, control, { ...(await installationState(job)), status: execution.status,
           exitCode: execution.exitCode, uacRequested: execution.uacRequested, installerPid: execution.installerPid || null });
+      progress(control, 'checking-runtime');
       const after = probeResult(await invoke(job, control, 'Probe'));
       const receipt = { ...base, installed: execution.status === 'finished' && [0, 3010].includes(execution.exitCode),
         rebootRequired: execution.exitCode === 3010, exitCode: execution.exitCode, before, after, installer,

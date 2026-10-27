@@ -153,6 +153,11 @@ function command(job, control, file, args, cwd, { timeout = 30 * 60_000, capture
 // A partial transfer is retained for a range retry. Only verified archives are
 // extracted; mismatches are quarantined rather than accepted as executables.
 export async function downloadManagedArchive(asset, destination, control, fetchImpl = fetch) {
+  const component = /(?:^|[\\/])mingit\.zip$/.test(destination) ? 'git' : /(?:^|[\\/])python\.tar\.gz$/.test(destination) ? 'python' : 'accelerators';
+  const progress = (phase, receivedBytes = 0, totalBytes = null) => {
+    try { control.setProgress?.({ component, phase, receivedBytes, totalBytes }); } catch { /* Rendering is optional. */ }
+  };
+  progress('checking');
   await control.guard(); await mkdir(dirname(destination), { recursive: true });
   const ready = await present(destination);
   if (ready) {
@@ -179,17 +184,27 @@ export async function downloadManagedArchive(asset, destination, control, fetchI
   const range = response.headers.get('content-range');
   const append = response.status === 206 && range?.startsWith(`bytes ${offset}-`);
   if (response.status === 206 && !append) throw fail(502, 'The download server returned an unexpected range.', 'managed-install-integrity');
+  const declared = response.headers.get('content-length');
+  const rangeParts = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(range || '');
+  const validSize = value => Number.isSafeInteger(value) && value > 0 && value <= 1024 ** 4;
+  const declaredBytes = /^\d+$/.test(declared || '') && validSize(Number(declared)) ? Number(declared) : null;
+  const rangeTotal = append && rangeParts && Number(rangeParts[1]) === offset
+    && Number(rangeParts[2]) >= offset && Number(rangeParts[2]) < Number(rangeParts[3]) && validSize(Number(rangeParts[3])) ? Number(rangeParts[3]) : null;
+  const totalBytes = validSize(asset.bytes) ? asset.bytes : append ? rangeTotal : response.status === 200 ? declaredBytes : null;
   const file = await open(partial, append ? 'a' : 'w');
   let bytes = append ? offset : 0, last = 0;
+  progress('downloading', bytes, totalBytes);
   try {
     for await (const chunk of response.body) {
       canceled(control); bytes += chunk.length;
       if (bytes > (asset.bytes || 512 * 1024 ** 2)) throw fail(413, 'The runtime download exceeds its expected size.', 'managed-install-integrity');
       await file.writeFile(chunk);
+      progress('downloading', bytes, totalBytes);
       if (Date.now() - last > 2000) { last = Date.now(); control.append(`Downloading ${destination.split(/[\\/]/).at(-1)} · ${(bytes / 1024 ** 2).toFixed(1)} MiB\n`); }
     }
   } finally { await file.close(); }
   await control.guard();
+  progress('verifying', bytes, totalBytes);
   if (asset.bytes && bytes !== asset.bytes || await hashFile(partial) !== asset.sha256) {
     await rename(partial, partial + '.invalid-' + randomUUID()); throw fail(502, 'Runtime archive checksum verification failed.', 'managed-install-integrity');
   }
@@ -208,6 +223,7 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
     server.listen({ host: '127.0.0.1', port, exclusive: true }, () => server.close(error => error ? reject(error) : resolve()));
   });
   async function extract(job, control, archive, destination) {
+    try { control.setProgress?.({ phase: 'extracting', component: job.stage === 'python' ? 'python' : job.stage === 'tools' ? 'git' : 'accelerators' }); } catch { /* Rendering is optional. */ }
     await control.guard(); await plainTree(destination); await mkdir(destination, { recursive: true });
     const listing = await run(job, control, 'tar.exe', ['-tf', archive], job.target, { capture: true, logOutput: false });
     for (const name of listing.split(/\r?\n/).filter(Boolean)) {
@@ -316,6 +332,7 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
       // or a reason to silently switch the selected CPU/CUDA profile.
       await prepareVcRuntime(job, control);
       await control.guard();
+      try { control.setProgress?.({ phase: 'installing', component: 'torch' }); } catch { /* Rendering is optional. */ }
       const { torchVersion, torchvisionVersion, torchaudioVersion } = MANAGED_COMFY_PROFILE;
       const constraints = join(job.target, 'torch-constraints.txt');
       await writeFile(constraints, `torch==${torchVersion}\ntorchvision==${torchvisionVersion}\ntorchaudio==${torchaudioVersion}\n`);

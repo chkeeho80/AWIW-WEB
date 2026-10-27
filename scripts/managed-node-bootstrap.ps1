@@ -1,6 +1,11 @@
 # Source checkouts prepare this private runtime without using or changing system
 # Node.js. Dot-sourcing only defines functions; release validation stays separate.
 
+function Send-AwiwNodeProgress([string]$Phase, [long]$ReceivedBytes = 0, [long]$TotalBytes = -1) {
+    $callback = Get-Variable -Name AwiwNodeProgressCallback -Scope Script -ErrorAction SilentlyContinue
+    if ($callback -and $callback.Value) { try { $null = & $callback.Value $Phase $ReceivedBytes $TotalBytes } catch { } }
+}
+
 function Get-AwiwManagedNodeSpec([string]$Architecture) {
     $version = '24.22.1'
     $hashes = @{
@@ -72,7 +77,8 @@ function Invoke-AwiwManagedNodeDownload([string]$Uri, [string]$DestinationPath, 
         if ($response.ContentLength -gt 134217728) { throw 'The Node.js archive exceeds the permitted download size.' }
         $inputStream = $response.GetResponseStream()
         $outputStream = [System.IO.File]::Open($DestinationPath, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
-        $buffer = New-Object byte[] 65536; $received = [long]0
+        $buffer = New-Object byte[] 65536; $received = [long]0; $lastProgress = [long]-250
+        Send-AwiwNodeProgress 'downloading' 0 $response.ContentLength
         while ($true) {
             $remaining = $TimeoutSec * 1000 - [int]$clock.ElapsedMilliseconds
             if ($remaining -le 0) { throw 'The dedicated Node.js download exceeded its elapsed time limit.' }
@@ -82,8 +88,10 @@ function Invoke-AwiwManagedNodeDownload([string]$Uri, [string]$DestinationPath, 
             $received += $read
             if ($received -gt 134217728) { throw 'The Node.js archive exceeds the permitted download size.' }
             $outputStream.Write($buffer, 0, $read)
+            if ($clock.ElapsedMilliseconds - $lastProgress -ge 250) { Send-AwiwNodeProgress 'downloading' $received $response.ContentLength; $lastProgress = $clock.ElapsedMilliseconds }
         }
         if ($received -eq 0 -or ($response.ContentLength -ge 0 -and $received -ne $response.ContentLength)) { throw 'The Node.js archive download was incomplete.' }
+        Send-AwiwNodeProgress 'verifying'
         if ($clock.Elapsed.TotalSeconds -gt $TimeoutSec) { throw 'The dedicated Node.js download exceeded its elapsed time limit.' }
     } catch {
         throw 'The official Node.js download failed or timed out. Check access to https://nodejs.org and launch AWIW again. Existing runtimes and system settings were preserved.'
@@ -264,6 +272,7 @@ function Get-AwiwManagedNode([string]$AppRoot, [string]$Architecture) {
             }
         }
         if ([System.IO.Directory]::Exists($runtime) -or [System.IO.File]::Exists($runtime)) {
+            Send-AwiwNodeProgress 'checking'
             Assert-AwiwManagedNodeRuntime $app $runtime $spec
         } else {
             $stage = Join-Path $base ('.stage-node-' + [System.Guid]::NewGuid().ToString('N'))
@@ -272,7 +281,9 @@ function Get-AwiwManagedNode([string]$AppRoot, [string]$Architecture) {
             Invoke-AwiwManagedNodeDownload -Uri $spec.Uri -DestinationPath $download -TimeoutSec 120
             $null = Assert-AwiwManagedNodePath $app $download
             try {
+                Send-AwiwNodeProgress 'verifying'
                 $archive = Open-AwiwManagedNodeArchive $download $spec
+                Send-AwiwNodeProgress 'extracting'
                 $prepared = Join-Path $stage 'runtime'; Expand-AwiwManagedNodeArchive $app $prepared $archive
             } finally { if ($archive) { $archive.Zip.Dispose(); $archive = $null } }
             [System.IO.File]::Move($download, (Join-Path $prepared '.awiw-node-distribution.zip'))

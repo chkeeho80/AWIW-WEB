@@ -2,7 +2,7 @@
 
 [AWIW](../README.md) · [한국어](first-run.md) · [Support](current-support.en.md)
 
-This guide describes normal Windows x64 startup. Begin with **Start the app → Register folders containing your assets → Check preparation in the composer you need**. If you have no assets, you can register them later and explore Composer first. The required built-in generation environment prepares automatically in parallel; asset browsing and manual prompt writing do not need a generation engine.
+This guide describes normal Windows x64 startup. Begin with **First-run preparation → Open AWIW → Register folders containing your assets → Check model preparation in the composer you need**. If you have no assets, you can register them later and explore Composer first. The required built-in environment installs during initial preparation; generation models are prepared separately for the features you use. Asset browsing and manual prompt writing do not need a generation model.
 
 ## 1. Start the type of package you received
 
@@ -17,7 +17,19 @@ Source startup checks size limits and transfer completeness, verifies the fixed 
 
 Developers who choose to run `npm ci` and `npm start` directly need their own Node.js 24+ and npm. This is separate from normal `start.cmd` startup; the [official Node.js download](https://nodejs.org/en/download) is available for that development setup.
 
-The default app address is `http://127.0.0.1:4173`. Keep the server running while using the browser. A startup failure dialog identifies the problem and log location.
+### First-run preparation window
+
+Running `start.cmd` shows a small window made with Windows' built-in UI before Node.js is installed. It follows the existing automatic preparation of app dependencies and the required built-in ComfyUI. A prepared application build checks and reuses the parts it already includes.
+
+- The current item has a progress gauge, and completed checks receive a check mark. Completed items remain in the list.
+- Downloads with a known total show actual bytes received. Installation and validation steps without a reliable percentage use an animated gauge and a status message; AWIW does not invent a percentage.
+- The same list includes the Visual C++ check, download, Microsoft signature validation, Windows installation, and DLL recheck. Starting the installer alone does not complete that item. Any required administrator permission is still handled by Windows.
+- Once the current app and registered built-in ComfyUI respond, the completion screen offers **Open AWIW (`AWIW 열기`)**. Clicking it checks current readiness again and opens your browser. Preparation does not open the browser ahead of that button.
+- Later starts reuse the retained completion record and prepared files rather than repeating initial installation. Existing runtime and dependency checks still apply.
+
+Closing this window does not cancel preparation. It does not force-stop downloads, the app, or a Windows installer already running. Run `start.cmd` again to reconnect to the current preparation. If it stops, check **Installation log (`설치 로그`)** and use the offered **Continue preparation (`이어서 준비하기`)** or **Check again (`다시 확인`)** action. Recovery uses the existing ownership, file and running-operation checks and does not redownload all working files. A running or unconfirmed Windows installation, or a required Windows restart, is not bypassed by starting another installer.
+
+The default app address is `http://127.0.0.1:4173`. Keep the server running while using the browser. Initial environment readiness does not mean every generation model, Voice dependency, or SYNAVIQUE prerequisite is installed.
 
 ## 2. Register the assets you already have
 
@@ -41,14 +53,14 @@ Save the key in **Settings → Civitai**, then use **Return to model folders** a
 
 After the server is ready, normal startup automatically prepares the required built-in ComfyUI through its **Git installation path**. It does not ask whether to install it or choose a Git/ZIP method. Opening a browser page is not the trigger.
 
-Open **Comfy → Launcher** to follow the current stage and recovery action.
+Follow the current stage and recovery action in the first-run preparation window. After entering the app, these remain available in **Comfy → Launcher**.
 
 - First preparation installs the Git tools, ComfyUI source, isolated Python, PyTorch, and bundled AWIW nodes. It needs internet, disk space, and time.
 - A failure before installation admission offers **Recheck and continue built-in preparation**.
 - An owned installation that failed, was canceled, or was interrupted offers **Review and resume**. Read its **Installation log** for the cause.
-- When ready, use **Open installed environment**. On later app starts, start a stopped engine from Launcher when needed.
+- When ready, use the first-run window's **Open AWIW** button. You can also inspect the environment through **Comfy → Launcher → Open installed environment**. On later app starts, start a stopped engine from Launcher when needed.
 
-Before installing PyTorch packages, AWIW checks that the required **Windows Visual C++ runtime** DLLs actually load. A working runtime needs no additional download or administrator action. If needed, AWIW downloads the [official Microsoft x64 installer](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/), verifies its Microsoft signature and file integrity, and installs it. This is a shared Windows component, so Windows may ask for administrator permission. AWIW never restarts Windows automatically; Launcher explains when a restart is required. If the installer outcome is unknown, check the Windows installer and saved log, then use **Check Windows installation state and resume**. This resumes the existing tools, source and Python checks and continues only when the Windows state is safe; it does not start a duplicate running installer. This runtime check is separate from the later PyTorch, GPU, and ComfyUI execution checks.
+Before installing PyTorch packages, AWIW checks that the required **Windows Visual C++ runtime** DLLs actually load. A working runtime needs no additional download or administrator action. If needed, AWIW downloads the [official Microsoft x64 installer](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/), verifies its Microsoft signature and file integrity, and installs it. This is a shared Windows component, so Windows may ask for administrator permission. AWIW never restarts Windows automatically; the preparation window and Launcher explain when a restart is required. If the installer outcome is unknown, check the Windows installer and saved log, then use **Check Windows installation state and resume**. This resumes the existing tools, source and Python checks and continues only when the Windows state is safe; it does not start a duplicate running installer. This runtime check is separate from the later PyTorch, GPU, and ComfyUI execution checks.
 
 The displayed minimum free-space threshold covers the execution environment, not model download totals or every generation workload. Detected GPU/driver information is not a compatibility guarantee for every model. CPU installation support does not imply practical speed for large models. Hardware limits are in [Support and requirements](current-support.en.md).
 

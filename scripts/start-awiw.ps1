@@ -1,8 +1,13 @@
-param([switch]$CreateShortcutOnly, [switch]$NoBrowser)
+﻿param([switch]$CreateShortcutOnly, [switch]$NoBrowser, [switch]$PreparationWorker, [string]$PreparationSession, [switch]$RetryPreparation)
 
 $ErrorActionPreference = 'Stop'
 $launcherScriptRoot = $PSScriptRoot
 . (Join-Path $launcherScriptRoot 'managed-node-bootstrap.ps1')
+
+function Send-AwiwLaunchProgress([string]$Stage, [string]$State = 'running', [string]$Detail = '') {
+    $callback = Get-Variable -Name AwiwLaunchProgressCallback -Scope Script -ErrorAction SilentlyContinue
+    if ($callback -and $callback.Value) { try { $null = & $callback.Value $Stage $State $Detail } catch { } }
+}
 
 function Show-LaunchError([string]$message) {
     Add-Type -AssemblyName System.Windows.Forms
@@ -23,6 +28,7 @@ function Get-AwiwReleaseRepairMessage([string]$reason, [string]$logPath) {
 }
 
 function Get-AwiwLaunchNode([string]$workspace, [string]$logPath) {
+    Send-AwiwLaunchProgress 'node' 'running' 'Checking the app-owned runtime'
     $manifestPath = Join-Path $workspace 'release-manifest.json'
     $nodeFolder = Join-Path $workspace 'node'
     $bundledNode = Join-Path $nodeFolder 'node.exe'
@@ -177,9 +183,13 @@ function Confirm-AwiwLaunchNode($context, [string]$workspace, [string]$probeOut,
             }
             throw (Get-AwiwReleaseRepairMessage $reason (Split-Path -Parent $probeErr))
         }
+        Send-AwiwLaunchProgress 'node' 'complete'
+        Send-AwiwLaunchProgress 'dependencies' 'running' 'Checking application dependencies'
         return $context.Node
     }
     if ($probe.ExitCode -in @(24, 25, 26)) { throw 'The app-owned Node runtime does not match this application version or Windows architecture. Check the runtime files and run start.cmd again.' }
+    Send-AwiwLaunchProgress 'node' 'complete'
+    Send-AwiwLaunchProgress 'dependencies' 'running' 'Checking application dependencies'
     if ($probe.ExitCode -ne 0) {
         $install = Install-AwiwSourceDependencies $context $workspace $probeOut $probeErr
         if ($install.ExitCode -ne 0) { throw ("AWIW dependency preparation failed. Check your connection, then run start.cmd again. See: " + $probeErr) }
@@ -200,7 +210,7 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser) 
             $shell = New-Object -ComObject WScript.Shell
             $shortcut = $shell.CreateShortcut($shortcutPath)
             $shortcut.TargetPath = Join-Path $PSHOME 'powershell.exe'
-            $shortcut.Arguments = '-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ' + (Quote-Argument $PSCommandPath)
+            $shortcut.Arguments = '-NoLogo -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File ' + (Quote-Argument $PSCommandPath)
             $shortcut.WorkingDirectory = $workspace
             $shortcut.WindowStyle = 7
             $shortcut.Description = 'Start AWIW without a console window'
@@ -215,6 +225,8 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser) 
         $probeErr = Join-Path $logPath ('launch-check-' + $PID + '.err.log')
         $context = Get-AwiwLaunchNode $workspace $logPath
         $node = Confirm-AwiwLaunchNode $context $workspace $probeOut $probeErr
+        Send-AwiwLaunchProgress 'dependencies' 'complete'
+        Send-AwiwLaunchProgress 'app' 'running'
 
         $arguments = Quote-Argument (Join-Path $launcherScriptRoot 'run-awiw.mjs')
         if ($NoBrowser) { $arguments += ' --no-browser' }
@@ -248,6 +260,13 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser) 
         }
         throw ('AWIW is taking longer than expected to start. See the server logs in ' + $logPath)
     } catch {
+        if ($PreparationWorker -and $script:AwiwPreparationState) {
+            $script:AwiwPreparationState.status = 'failed'
+            $script:AwiwPreparationState.message = $_.Exception.Message.Substring(0, [Math]::Min(700, $_.Exception.Message.Length))
+            $script:AwiwPreparationState.retryAllowed = $true
+            Write-AwiwPreparationState
+            exit 1
+        }
         Show-LaunchError $_.Exception.Message
         exit 1
     }
@@ -255,5 +274,39 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser) 
 
 # Loading the functions for isolated fixtures must never launch the application.
 if ($MyInvocation.InvocationName -ne '.') {
-    Start-AwiwApplication -CreateShortcutOnly:$CreateShortcutOnly -NoBrowser:$NoBrowser
+    if ($PreparationWorker) {
+        . (Join-Path $launcherScriptRoot 'first-run-preparation.ps1')
+        $workspace = Split-Path -Parent $launcherScriptRoot
+        Initialize-AwiwPreparationState $workspace $PreparationSession
+        $script:AwiwLaunchProgressCallback = {
+            param($stage, $state, $detail)
+            $title = switch ($stage) { 'node' { 'Node.js 실행 환경' } 'dependencies' { 'AWIW 앱 부품' } 'app' { 'AWIW 시작' } }
+            Set-AwiwPreparationRow ('app-' + $stage) $title $state 'indeterminate' 0 -1 ''
+        }
+        $script:AwiwNodeProgressCallback = {
+            param($phase, $received, $total)
+            $detail = switch ($phase) { 'downloading' { '공식 Node.js 다운로드 중' } 'verifying' { '다운로드 파일 확인 중' } 'extracting' { '실행 환경을 준비하는 중' } 'checking' { '실행 환경 확인 중' } default { '실행 환경 준비 중' } }
+            Set-AwiwPreparationRow 'app-node' 'Node.js 실행 환경' 'running' $(if ($phase -eq 'downloading' -and $total -gt 0) { 'determinate' } else { 'indeterminate' }) $received $total $detail
+        }
+        try {
+            Start-AwiwApplication -NoBrowser
+            Send-AwiwLaunchProgress 'app' 'complete'
+            Wait-AwiwFirstRunReady $workspace -RetryPreparation:$RetryPreparation
+        } catch {
+            $script:AwiwPreparationState.status = 'failed'
+            $script:AwiwPreparationState.message = $_.Exception.Message.Substring(0, [Math]::Min(700, $_.Exception.Message.Length))
+            $script:AwiwPreparationState.retryAllowed = $false
+            Write-AwiwPreparationState
+            exit 1
+        }
+    } elseif ($CreateShortcutOnly -or $NoBrowser) {
+        Start-AwiwApplication -CreateShortcutOnly:$CreateShortcutOnly -NoBrowser:$NoBrowser
+    } else {
+        . (Join-Path $launcherScriptRoot 'first-run-preparation.ps1')
+        $workspace = Split-Path -Parent $launcherScriptRoot
+        if (Test-AwiwFirstRunNeeded $workspace) {
+            . (Join-Path $launcherScriptRoot 'first-run-window.ps1')
+            Show-AwiwFirstRunWindow $workspace $PSCommandPath
+        } else { Start-AwiwApplication }
+    }
 }
