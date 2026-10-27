@@ -188,7 +188,7 @@ AWIW를 떠나지 않고 ComfyUI를 실행하고 실제 캔버스에서 작업�
 <table>
   <tr>
     <td width="50%" valign="top"><a href="docs/images/showcase-civitai-search-light.webp"><img src="docs/images/showcase-civitai-search-light.webp" alt="실제 풍경 LoRA 검색 결과가 보이는 라이트 Civitai 검색 화면"></a><br><strong>모델 찾기 · Light</strong><br>실제 Civitai 목록을 검색하고 AWIW에서 모델 결과를 살펴봅니다.</td>
-    <td width="50%" valign="top"><a href="docs/images/showcase-civitai-image-studio-light.webp"><img src="docs/images/showcase-civitai-image-studio-light.webp" alt="실제 생성 이미지와 메타데이터를 포함한 로컬 게시물 초안의 라이트 Civitai Studio 화면"></a><br><strong>이미지 게시물 준비 · Light</strong><br>Gallery 결과와 프롬프트·모델 정보를 로컬 초안으로 가져옵니다.</td>
+    <td width="50%" valign="top"><a href="docs/images/showcase-civitai-collection-real-dark.webp"><img src="docs/images/showcase-civitai-collection-real-dark.webp" alt="기존 Highly creative 공개 Civitai 컬렉션의 실제 이미지가 보이는 다크 Curate 화면"></a><br><strong>영감을 모아두기 · Dark</strong><br>등록한 공개 컬렉션으로 돌아와 AWIW 안에서 이미지를 탐색합니다.</td>
   </tr>
 </table>
 
@@ -199,7 +199,7 @@ AWIW를 떠나지 않고 ComfyUI를 실행하고 실제 캔버스에서 작업�
 
 </details>
 
-[로컬 아티클 작성 화면 보기](docs/images/showcase-civitai-article-dark.webp)
+[이미지 게시물 초안](docs/images/showcase-civitai-image-studio-light.webp) · [아티클 작성 화면](docs/images/showcase-civitai-article-dark.webp)
 
 ## 작업·활동
 

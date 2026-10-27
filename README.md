@@ -186,7 +186,7 @@ Discover models and prepare material to share.
 <table>
   <tr>
     <td width="50%" valign="top"><a href="docs/images/showcase-civitai-search-light.webp"><img src="docs/images/showcase-civitai-search-light.webp" alt="Light Civitai search with actual landscape LoRA results"></a><br><strong>Find a model · Light</strong><br>Search the live Civitai catalog and inspect model results from AWIW.</td>
-    <td width="50%" valign="top"><a href="docs/images/showcase-civitai-image-studio-light.webp"><img src="docs/images/showcase-civitai-image-studio-light.webp" alt="Light Civitai Studio with an actual local image-post draft, generated image and metadata"></a><br><strong>Prepare an image post · Light</strong><br>Bring a Gallery result, its prompt and model information into a local draft.</td>
+    <td width="50%" valign="top"><a href="docs/images/showcase-civitai-collection-real-dark.webp"><img src="docs/images/showcase-civitai-collection-real-dark.webp" alt="Dark Curate view with the existing Highly creative public Civitai collection and its actual images"></a><br><strong>Keep inspiration together · Dark</strong><br>Return to registered public collections and explore their images inside AWIW.</td>
   </tr>
 </table>
 
@@ -197,7 +197,7 @@ Discover models and prepare material to share.
 
 </details>
 
-[See the local article editor](docs/images/showcase-civitai-article-dark.webp)
+[Image-post draft](docs/images/showcase-civitai-image-studio-light.webp) · [Article editor](docs/images/showcase-civitai-article-dark.webp)
 
 ## Tasks & activity
 
