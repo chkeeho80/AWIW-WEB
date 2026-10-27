@@ -89,9 +89,17 @@ Your existing files are the starting point. Register the folders you already use
 
 Saved **results** are files in your library. Saved **work** contains the settings and drafts you can reopen and continue.
 
-![Browse demo assets and generated results in the image library](docs/images/readme-assets.webp)
+These selected views show the actual app in **Light and Dark** at **1920 × 1080**. Click a screenshot to open it at full size.
 
-*Your existing files and new results, in one library.*
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/images/showcase-assets-models-light.webp"><img src="docs/images/showcase-assets-models-light.webp" alt="Light model library with registered diffusion and LoRA models"></a><br><strong>Model library · Light</strong><br>Browse registered models with their names, previews and Civitai metadata.</td>
+    <td width="50%" valign="top"><a href="docs/images/showcase-assets-model-detail-dark.webp"><img src="docs/images/showcase-assets-model-detail-dark.webp" alt="Dark model details with matched Civitai identity, examples and a related local generated image"></a><br><strong>From model to images · Dark</strong><br>See matched Civitai information, example images and local results that used the model.</td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top"><a href="docs/images/showcase-assets-image-detail-light.webp"><img src="docs/images/showcase-assets-image-detail-light.webp" alt="Light generated-image details showing its embedded prompt, parameters and used model"></a><br><strong>From image to ingredients · Light</strong><br>Follow the embedded prompt, generation settings and linked model back from a result.</td>
+  </tr>
+</table>
 
 ## Image
 
@@ -103,9 +111,7 @@ Generate a new image, explore a reference, or edit an existing result.
 
 AI Remix proposes new generation prompts. To change the source pixels, use image editing.
 
-![Image Composer with a prompt and its generated observatory image](docs/images/readme-image.webp)
-
-*A prompt, its settings, and the actual generated image.*
+<p><a href="docs/images/showcase-image-loras-dark.webp"><img src="docs/images/showcase-image-loras-dark.webp" alt="Dark Image Composer draft with two selected LoRA cards, weights and a trigger phrase"></a><br><strong>Build with LoRAs · Dark</strong><br>A prepared draft with two installed LoRAs, editable weights and a model-provided trigger phrase.</p>
 
 ## Video
 
@@ -117,7 +123,7 @@ Generate a video with the inputs your chosen model supports.
 
 AWIW currently works with single videos; multi-clip editing is outside this workflow.
 
-![Video Composer with a starting image and its generated video](docs/images/readme-video.webp)
+<a href="docs/images/showcase-video-result-light.webp"><img src="docs/images/showcase-video-result-light.webp" alt="Light Video Composer with the source observatory image and its actual LTX 2.3 video result"></a>
 
 *Carry an image into Video Composer and preview its motion.*
 
@@ -129,9 +135,7 @@ Develop an idea and keep drafts ready for your next generation.
 - **Refine.** Optional local AI proposes three candidates, asks a second model to review them, and refines a draft from your feedback. Reviews are advisory; you choose what to apply.
 - **Use.** Send a prompt to Image Composer or Comfy. Writing, saving, and copying work without a generation engine.
 
-![Prepare a prompt draft with reusable creative materials](docs/images/readme-prompt.webp)
-
-*Prepare a draft with reusable materials. This example was written manually.*
+<p><a href="docs/images/showcase-prompt-materials-light.webp"><img src="docs/images/showcase-prompt-materials-light.webp" alt="Light Prompt Composer with a manually written draft and selected style, lighting and composition materials"></a><br><strong>Choose creative materials · Light</strong><br>A manually written draft with selected style, lighting and composition materials, ready for refinement.</p>
 
 ## Music
 
@@ -140,9 +144,7 @@ Create a song from style and lyrics, then revisit the parts you want to change.
 - **Compose.** Write a style and lyrics, optionally with local AI help, and generate with a supported music model.
 - **Repaint.** With a compatible ACE-Step Repaint setup, select an existing track and regenerate a section or extend its ending. The result is saved as a new file, preserving the source.
 
-![Music Composer with a style description and its generated track](docs/images/readme-music.webp)
-
-*Shape a musical direction and keep the generated track with your work.*
+<p><a href="docs/images/showcase-music-lyrics-light.webp"><img src="docs/images/showcase-music-lyrics-light.webp" alt="Light Music Composer with a song idea, musical style and verse and chorus lyrics in a new draft"></a><br><strong>Write a song · Light</strong><br>Prepare the story, style and sectioned lyrics in a new song draft.</p>
 
 ## Voice
 
@@ -152,19 +154,27 @@ Generate speech from text or turn recorded audio into editable text.
 - **Speak.** Enter your text, generate speech, preview it, and save the result as an audio asset.
 - **Transcribe.** Use an audio file, a library asset, or a microphone recording. Edit the transcript and save it as Voice work you can reopen.
 
+<p><a href="docs/images/showcase-voice-result-dark.webp"><img src="docs/images/showcase-voice-result-dark.webp" alt="Dark Voice Composer showing the actual 11.52-second CosyVoice3 speech result saved to assets"></a><br><strong>Speech to an asset · Dark</strong><br>This 11.52-second CosyVoice3 example was actually generated and saved to the demo library.</p>
+
 ## ComfyUI
 
-Prepare models and manage generation environments from AWIW.
+Run ComfyUI and work directly in its canvas without leaving AWIW.
 
 - **Launcher.** Prepare the built-in ComfyUI, or analyze and register an existing installation. Choose an environment, start it, follow status and logs, and stop it when finished.
+- **Workspace.** Open the actual ComfyUI canvas inside AWIW. Create a supported workflow with AWIW nodes, inspect and adjust its graph, and run it in ComfyUI.
+- **Maintain.** Check available updates and manage custom nodes and console output in the same app. Review changes before applying an update.
 - **Model Hub.** Choose a model bundle and review its required components, download sources, and destinations. AWIW reuses verified matching files in configured model folders and lists the remaining downloads. Start downloading when ready.
-- **Maintain.** Access updates, custom nodes, and console output in the same app.
 
 A filename match alone does not guarantee a model works for every operation.
 
-![Review model bundles and required components in Model Hub](docs/images/readme-model-hub.webp)
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/images/showcase-comfy-workspace-dark.webp"><img src="docs/images/showcase-comfy-workspace-dark.webp" alt="Dark AWIW Workspace with the actual embedded ComfyUI canvas and a prepared node graph"></a><br><strong>Your workflow, directly · Dark</strong><br>Open and edit the actual ComfyUI graph inside AWIW.</td>
+    <td width="50%" valign="top"><a href="docs/images/showcase-comfy-launcher-light.webp"><img src="docs/images/showcase-comfy-launcher-light.webp" alt="Light ComfyUI Launcher with the running demo environment and runtime controls"></a><br><strong>Launch and monitor · Light</strong><br>Start a registered environment and follow its connection, runtime options and logs.</td>
+  </tr>
+</table>
 
-*Review the required files, available sources, and existing-file checks before downloading.*
+[See the update-check screen](docs/images/showcase-comfy-updates-light.webp)
 
 ## Civitai
 
@@ -173,15 +183,27 @@ Discover models and prepare material to share.
 - **Explore.** Search models and curated feeds, review downloads, and check for updates.
 - **Prepare.** Create image posts or articles in Studio. Remote Studio submissions are unpublished drafts.
 
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/images/showcase-civitai-search-light.webp"><img src="docs/images/showcase-civitai-search-light.webp" alt="Light Civitai search with actual landscape LoRA results"></a><br><strong>Find a model · Light</strong><br>Search the live Civitai catalog and inspect model results from AWIW.</td>
+    <td width="50%" valign="top"><a href="docs/images/showcase-civitai-image-studio-light.webp"><img src="docs/images/showcase-civitai-image-studio-light.webp" alt="Light Civitai Studio with an actual local image-post draft, generated image and metadata"></a><br><strong>Prepare an image post · Light</strong><br>Bring a Gallery result, its prompt and model information into a local draft.</td>
+  </tr>
+</table>
+
+<details>
+<summary>Read official news inside AWIW · Dark</summary>
+
+<p><a href="docs/images/showcase-civitai-news-dark.webp"><img src="docs/images/showcase-civitai-news-dark.webp" alt="Dark Civitai Updates with an actual announcement opened beside the news list"></a><br><strong>Read in context · Dark</strong><br>Open an announcement beside the list and read its full content in AWIW.</p>
+
+</details>
+
+[See the local article editor](docs/images/showcase-civitai-article-dark.webp)
+
 ## Tasks & activity
 
 Follow running jobs and review recorded activity.
 
 Check progress, inspect completion or errors, and review past activity when you return to a project.
-
-![Review the actual image, video, and music generation activity](docs/images/readme-activity.webp)
-
-*Return to the actual generation records when you need to check what ran.*
 
 ## Two ways to bring AI in
 
@@ -196,10 +218,6 @@ Bring Codex and Claude into one shared conversation.
 - **Follow and keep.** See reported usage limits, stop a reply, and export the conversation as Markdown. Requests go to the providers and use their limits.
 
 **You make the final decisions.** An AI's reply is material to review, not permission to act. Attachment delivery is implemented; image interpretation and attachment comprehension have not been comprehensively validated with live models.
-
-![Prepare a shared Codex and Claude conversation in SYNAVIQUE](docs/images/readme-synavique.webp)
-
-*Choose Codex, Claude, or both. This is the conversation preparation screen; no AI reply is staged.*
 
 [SYNAVIQUE setup and permissions](docs/synavique.en.md)
 

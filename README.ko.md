@@ -91,9 +91,17 @@ flowchart TB
 
 저장된 **결과**는 라이브러리의 파일이고, 저장된 **작업**은 다시 열어 이어갈 수 있는 설정과 초안입니다.
 
-![시연 자산과 새 생성 결과를 함께 살펴보는 이미지 라이브러리](docs/images/readme-assets.webp)
+대표 화면을 골라 실제 앱의 **라이트·다크 테마**를 **1920 × 1080**으로 촬영했습니다. 스크린샷을 누르면 원래 크기로 볼 수 있습니다.
 
-*기존 파일과 새 결과물을 한 라이브러리에서 살펴봅니다.*
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/images/showcase-assets-models-light.webp"><img src="docs/images/showcase-assets-models-light.webp" alt="등록된 생성 모델과 LoRA가 보이는 라이트 모델 라이브러리"></a><br><strong>모델 라이브러리 · Light</strong><br>등록한 모델의 이름·미리보기·Civitai 정보를 함께 살펴봅니다.</td>
+    <td width="50%" valign="top"><a href="docs/images/showcase-assets-model-detail-dark.webp"><img src="docs/images/showcase-assets-model-detail-dark.webp" alt="일치하는 Civitai 정보와 예제 및 관련 로컬 생성 이미지가 보이는 다크 모델 상세"></a><br><strong>모델에서 이미지로 · Dark</strong><br>동기화된 Civitai 정보·예제와 이 모델을 사용한 로컬 결과를 확인합니다.</td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top"><a href="docs/images/showcase-assets-image-detail-light.webp"><img src="docs/images/showcase-assets-image-detail-light.webp" alt="내장 프롬프트와 생성 설정 및 사용 모델을 확인하는 라이트 이미지 상세"></a><br><strong>이미지에서 재료로 · Light</strong><br>결과에 담긴 프롬프트·생성 설정·사용 모델을 거슬러 살펴봅니다.</td>
+  </tr>
+</table>
 
 ## 이미지
 
@@ -105,9 +113,7 @@ flowchart TB
 
 AI Remix는 새 생성 프롬프트를 제안합니다. 원본 픽셀을 바꾸려면 이미지 편집을 사용하세요.
 
-![프롬프트와 실제로 생성한 관측소 이미지가 보이는 이미지 컴포저](docs/images/readme-image.webp)
-
-*프롬프트·설정과 실제 생성 결과를 함께 확인합니다.*
+<p><a href="docs/images/showcase-image-loras-dark.webp"><img src="docs/images/showcase-image-loras-dark.webp" alt="선택한 LoRA 두 개와 가중치 및 트리거 문구가 보이는 다크 이미지 컴포저 초안"></a><br><strong>LoRA로 구성하기 · Dark</strong><br>생성 전 초안에 설치된 LoRA 두 개를 추가하고 가중치와 제공된 트리거 문구를 설정합니다.</p>
 
 ## 영상
 
@@ -119,7 +125,7 @@ AI Remix는 새 생성 프롬프트를 제안합니다. 원본 픽셀을 바꾸�
 
 현재는 단일 영상을 다루며, 여러 클립을 잇는 편집은 이 작업 흐름에 포함되지 않습니다.
 
-![시작 이미지와 실제 생성 영상이 함께 보이는 영상 컴포저](docs/images/readme-video.webp)
+<a href="docs/images/showcase-video-result-light.webp"><img src="docs/images/showcase-video-result-light.webp" alt="관측소 시작 이미지와 실제 LTX 2.3 생성 결과가 보이는 라이트 영상 컴포저"></a>
 
 *이미지를 영상 컴포저로 보내고 생성된 움직임을 확인합니다.*
 
@@ -131,9 +137,7 @@ AI Remix는 새 생성 프롬프트를 제안합니다. 원본 픽셀을 바꾸�
 - **다듬기.** 선택 사항인 로컬 AI가 후보 세 개를 제안하고, 두 번째 모델이 검토하고, 의견에 따라 초안을 다듬습니다. 검토는 참고용이며 적용할 내용은 사용자가 고릅니다.
 - **활용.** 프롬프트를 이미지 컴포저나 Comfy로 보냅니다. 작성·저장·복사는 생성 엔진 없이도 됩니다.
 
-![창작 재료와 함께 수기 프롬프트 초안을 작성하는 화면](docs/images/readme-prompt.webp)
-
-*창작 재료와 함께 초안을 준비합니다. 이 예시는 직접 작성한 초안입니다.*
+<p><a href="docs/images/showcase-prompt-materials-light.webp"><img src="docs/images/showcase-prompt-materials-light.webp" alt="직접 작성한 초안과 선택한 스타일·조명·구도 재료가 보이는 라이트 프롬프트 컴포저"></a><br><strong>창작 재료 고르기 · Light</strong><br>직접 쓴 초안과 스타일·조명·구도 재료를 준비해 다음 다듬기에 활용합니다.</p>
 
 ## 음악
 
@@ -142,9 +146,7 @@ AI Remix는 새 생성 프롬프트를 제안합니다. 원본 픽셀을 바꾸�
 - **작곡.** 스타일과 가사를 쓰고 지원되는 음악 모델로 생성합니다. 원하면 로컬 AI의 도움을 받을 수 있습니다.
 - **Repaint.** 호환되는 ACE-Step Repaint 환경에서 기존 곡의 한 구간을 다시 만들거나 끝부분을 이어 씁니다. 결과는 새 파일로 저장되어 원본이 보존됩니다.
 
-![스타일 설명과 실제 생성한 음악 결과가 보이는 음악 컴포저](docs/images/readme-music.webp)
-
-*음악의 방향을 정하고 생성한 곡을 작업과 함께 보관합니다.*
+<p><a href="docs/images/showcase-music-lyrics-light.webp"><img src="docs/images/showcase-music-lyrics-light.webp" alt="이야기와 음악 스타일 및 절·후렴 가사를 입력한 라이트 음악 컴포저의 새 초안"></a><br><strong>곡 작성하기 · Light</strong><br>새 노래 초안에 이야기·스타일과 구간별 가사를 준비합니다.</p>
 
 ## 음성
 
@@ -154,19 +156,27 @@ AI Remix는 새 생성 프롬프트를 제안합니다. 원본 픽셀을 바꾸�
 - **음성 생성.** 텍스트를 입력해 생성하고, 미리 듣고, 오디오 자산으로 저장합니다.
 - **받아쓰기.** 오디오 파일·라이브러리 자산·마이크 녹음을 사용합니다. 받아쓴 글을 수정하고 다시 열 수 있는 Voice 작업으로 저장합니다.
 
+<p><a href="docs/images/showcase-voice-result-dark.webp"><img src="docs/images/showcase-voice-result-dark.webp" alt="실제로 생성하고 자산으로 저장한 11.52초 CosyVoice3 결과가 보이는 다크 음성 컴포저"></a><br><strong>음성을 자산으로 · Dark</strong><br>실제로 생성한 11.52초 CosyVoice3 예제를 시연 라이브러리에 저장했습니다.</p>
+
 ## ComfyUI
 
-AWIW에서 모델을 준비하고 생성 환경을 관리합니다.
+AWIW를 떠나지 않고 ComfyUI를 실행하고 실제 캔버스에서 작업합니다.
 
 - **Launcher.** 내장 ComfyUI를 준비하거나 기존 설치를 분석해 등록합니다. 환경을 선택해 시작하고 상태·로그를 확인한 뒤 사용을 마치면 중지합니다.
+- **Workspace.** AWIW 안에서 실제 ComfyUI 캔버스를 엽니다. 지원 모델의 AWIW 노드 워크플로를 만들고 그래프를 확인·조정한 뒤 ComfyUI에서 실행합니다.
+- **관리.** 업데이트 확인·커스텀 노드 관리·콘솔 출력을 같은 앱에서 사용합니다. 업데이트 적용 전 변경 내용을 검토합니다.
 - **Model Hub.** 모델 묶음을 고르고 필요한 구성 요소·다운로드 출처·저장 위치를 검토합니다. AWIW는 설정된 모델 폴더의 검증된 일치 파일을 재사용하고 남은 다운로드를 보여 줍니다. 준비되면 다운로드를 시작하세요.
-- **관리.** 업데이트·커스텀 노드·콘솔 출력을 같은 앱에서 확인합니다.
 
 파일 이름의 일치만으로 모든 작업에서 모델이 동작한다고 보장되지는 않습니다.
 
-![모델 묶음과 필요한 구성 요소를 확인하는 모델 허브](docs/images/readme-model-hub.webp)
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/images/showcase-comfy-workspace-dark.webp"><img src="docs/images/showcase-comfy-workspace-dark.webp" alt="실제 임베디드 ComfyUI 캔버스와 준비한 노드 그래프가 보이는 다크 AWIW 워크스페이스"></a><br><strong>직접 다루는 워크플로 · Dark</strong><br>AWIW 안에 실제 ComfyUI 그래프를 열어 확인하고 편집합니다.</td>
+    <td width="50%" valign="top"><a href="docs/images/showcase-comfy-launcher-light.webp"><img src="docs/images/showcase-comfy-launcher-light.webp" alt="실행 중인 시연 환경과 실행 제어가 보이는 라이트 ComfyUI 런처"></a><br><strong>실행과 상태 확인 · Light</strong><br>등록한 환경을 실행하고 연결 상태·실행 옵션·로그를 확인합니다.</td>
+  </tr>
+</table>
 
-*내려받기 전에 필수 파일·출처·기존 파일 확인 상태를 살펴봅니다.*
+[업데이트 확인 화면 보기](docs/images/showcase-comfy-updates-light.webp)
 
 ## Civitai
 
@@ -175,15 +185,27 @@ AWIW에서 모델을 준비하고 생성 환경을 관리합니다.
 - **탐색.** 모델과 큐레이션 피드를 검색하고 다운로드를 검토하며 업데이트를 확인합니다.
 - **준비.** Studio에서 이미지 게시물이나 아티클을 작성합니다. 원격 제출은 미공개 초안입니다.
 
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/images/showcase-civitai-search-light.webp"><img src="docs/images/showcase-civitai-search-light.webp" alt="실제 풍경 LoRA 검색 결과가 보이는 라이트 Civitai 검색 화면"></a><br><strong>모델 찾기 · Light</strong><br>실제 Civitai 목록을 검색하고 AWIW에서 모델 결과를 살펴봅니다.</td>
+    <td width="50%" valign="top"><a href="docs/images/showcase-civitai-image-studio-light.webp"><img src="docs/images/showcase-civitai-image-studio-light.webp" alt="실제 생성 이미지와 메타데이터를 포함한 로컬 게시물 초안의 라이트 Civitai Studio 화면"></a><br><strong>이미지 게시물 준비 · Light</strong><br>Gallery 결과와 프롬프트·모델 정보를 로컬 초안으로 가져옵니다.</td>
+  </tr>
+</table>
+
+<details>
+<summary>AWIW 안에서 공식 공지 읽기 · Dark</summary>
+
+<p><a href="docs/images/showcase-civitai-news-dark.webp"><img src="docs/images/showcase-civitai-news-dark.webp" alt="뉴스 목록 옆에서 실제 공지 본문을 읽는 다크 Civitai 업데이트 화면"></a><br><strong>목록 옆에서 읽기 · Dark</strong><br>공지를 열면 목록과 본문을 AWIW 안에서 함께 확인할 수 있습니다.</p>
+
+</details>
+
+[로컬 아티클 작성 화면 보기](docs/images/showcase-civitai-article-dark.webp)
+
 ## 작업·활동
 
 진행 중인 작업과 기록된 활동을 확인합니다.
 
 진행 상황과 완료·오류를 확인하고, 프로젝트로 돌아왔을 때 지난 활동을 살펴봅니다.
-
-![실제 이미지·영상·음악 생성 이력을 확인하는 활동 화면](docs/images/readme-activity.webp)
-
-*무엇을 실행했는지 확인할 때 실제 생성 기록을 다시 살펴봅니다.*
 
 ## AI를 가져오는 두 가지 방법
 
@@ -198,10 +220,6 @@ Codex와 Claude를 하나의 공동 대화에 불러옵니다.
 - **확인과 보관.** 보고된 사용 한도를 확인하고 답변을 중단하며 대화를 Markdown으로 내보냅니다. 요청은 해당 제공자에게 전달되고 그쪽 한도를 사용합니다.
 
 **최종 결정은 사용자가 합니다.** AI의 답변은 검토할 자료이며 행동해도 된다는 허락이 아닙니다. 첨부 전달은 구현되어 있으나 실제 모델의 이미지 해석과 첨부 이해는 폭넓게 검증하지 않았습니다.
-
-![Codex와 Claude의 공동 대화를 준비하는 SYNAVIQUE 화면](docs/images/readme-synavique.webp)
-
-*Codex·Claude 또는 둘 다를 선택해 대화를 준비합니다. AI 응답을 꾸며 넣지 않은 준비 화면입니다.*
 
 [SYNAVIQUE 안내](docs/synavique.md)
 
