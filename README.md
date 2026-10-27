@@ -16,6 +16,12 @@
 
 **Start with what you have.** AWIW is a local-first creative workspace you run on your own PC and use through your browser. Register folders of models, images, videos, and audio, explore what you already have, and build on it.
 
+### Watch AWIW in action
+
+https://github.com/user-attachments/assets/57b953a5-f185-44bb-90ca-8ccf500dce34
+
+*91 seconds · Assets → Image → Video → Music. Actual local generation; long generation waits are edited out.*
+
 You don't need to generate anything to begin. Browse and organize existing assets first; when you're ready, use dedicated composers to create AI images, videos, music, and speech. Reuse supported assets across workflows, and reopen saved drafts and settings to continue working.
 
 Image, video, and music generation integrate with ComfyUI; Voice uses a separate runtime. Optional SYNAVIQUE and MCP connections bring AI-assisted collaboration and external chat control into the workspace.
@@ -30,9 +36,6 @@ AWIW is for people with collections to manage as well as people exploring local 
 > [!NOTE]
 > **In active development.** Managed runtime setup targets Windows x64.
 > Generation needs compatible models and runtimes; model weights are downloaded separately.
-
-<!-- MEDIA 01 — HERO (to be added)
-Wide image: the asset library as the main view, showing registered creative files; smaller views of Image Composer and a result being reused. Current English UI, one example project. -->
 
 ## What you can do
 
@@ -86,6 +89,10 @@ Your existing files are the starting point. Register the folders you already use
 
 Saved **results** are files in your library. Saved **work** contains the settings and drafts you can reopen and continue.
 
+![Browse demo assets and generated results in the image library](docs/images/readme-assets.webp)
+
+*Your existing files and new results, in one library.*
+
 ## Image
 
 Generate a new image, explore a reference, or edit an existing result.
@@ -96,7 +103,9 @@ Generate a new image, explore a reference, or edit an existing result.
 
 AI Remix proposes new generation prompts. To change the source pixels, use image editing.
 
-<!-- MEDIA 02–03 — generate screen; source vs. edited result with the actual edit instruction (to be added) -->
+![Image Composer with a prompt and its generated observatory image](docs/images/readme-image.webp)
+
+*A prompt, its settings, and the actual generated image.*
 
 ## Video
 
@@ -108,7 +117,9 @@ Generate a video with the inputs your chosen model supports.
 
 AWIW currently works with single videos; multi-clip editing is outside this workflow.
 
-<!-- MEDIA 04 — source image beside a playable result (to be added) -->
+![Video Composer with a starting image and its generated video](docs/images/readme-video.webp)
+
+*Carry an image into Video Composer and preview its motion.*
 
 ## Prompt
 
@@ -118,12 +129,20 @@ Develop an idea and keep drafts ready for your next generation.
 - **Refine.** Optional local AI proposes three candidates, asks a second model to review them, and refines a draft from your feedback. Reviews are advisory; you choose what to apply.
 - **Use.** Send a prompt to Image Composer or Comfy. Writing, saving, and copying work without a generation engine.
 
+![Prepare a prompt draft with reusable creative materials](docs/images/readme-prompt.webp)
+
+*Prepare a draft with reusable materials. This example was written manually.*
+
 ## Music
 
 Create a song from style and lyrics, then revisit the parts you want to change.
 
 - **Compose.** Write a style and lyrics, optionally with local AI help, and generate with a supported music model.
 - **Repaint.** With a compatible ACE-Step Repaint setup, select an existing track and regenerate a section or extend its ending. The result is saved as a new file, preserving the source.
+
+![Music Composer with a style description and its generated track](docs/images/readme-music.webp)
+
+*Shape a musical direction and keep the generated track with your work.*
 
 ## Voice
 
@@ -132,8 +151,6 @@ Generate speech from text or turn recorded audio into editable text.
 - **Prepare.** Set up Voice's own runtime, separate from ComfyUI. Choose a speech model and language, then select a supported voice or provide reference audio, depending on the model.
 - **Speak.** Enter your text, generate speech, preview it, and save the result as an audio asset.
 - **Transcribe.** Use an audio file, a library asset, or a microphone recording. Edit the transcript and save it as Voice work you can reopen.
-
-<!-- MEDIA 05 — Prompt candidates; Music lyrics and result; a short audio example (to be added) -->
 
 ## ComfyUI
 
@@ -144,6 +161,10 @@ Prepare models and manage generation environments from AWIW.
 - **Maintain.** Access updates, custom nodes, and console output in the same app.
 
 A filename match alone does not guarantee a model works for every operation.
+
+![Review model bundles and required components in Model Hub](docs/images/readme-model-hub.webp)
+
+*Review the required files, available sources, and existing-file checks before downloading.*
 
 ## Civitai
 
@@ -157,6 +178,10 @@ Discover models and prepare material to share.
 Follow running jobs and review recorded activity.
 
 Check progress, inspect completion or errors, and review past activity when you return to a project.
+
+![Review the actual image, video, and music generation activity](docs/images/readme-activity.webp)
+
+*Return to the actual generation records when you need to check what ran.*
 
 ## Two ways to bring AI in
 
@@ -172,6 +197,10 @@ Bring Codex and Claude into one shared conversation.
 
 **You make the final decisions.** An AI's reply is material to review, not permission to act. Attachment delivery is implemented; image interpretation and attachment comprehension have not been comprehensively validated with live models.
 
+![Prepare a shared Codex and Claude conversation in SYNAVIQUE](docs/images/readme-synavique.webp)
+
+*Choose Codex, Claude, or both. This is the conversation preparation screen; no AI reply is staged.*
+
 [SYNAVIQUE setup and permissions](docs/synavique.en.md)
 
 This README was co-written by Codex and Claude in SYNAVIQUE.
@@ -185,8 +214,6 @@ Use AWIW's tools from a compatible external AI client.
 - **Prepare.** Keep AWIW running. Generation also needs the relevant runtime and models.
 
 [MCP connection guide](docs/local-mcp.en.md)
-
-<!-- MEDIA 06 — SYNAVIQUE room with a short fictional discussion; MEDIA 07 — Model Hub status, Civitai Studio draft, saved-work picker (to be added) -->
 
 ## Supported models
 
