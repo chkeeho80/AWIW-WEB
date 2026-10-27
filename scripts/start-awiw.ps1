@@ -1,4 +1,4 @@
-﻿param([switch]$CreateShortcutOnly, [switch]$NoBrowser, [switch]$PreparationWorker, [string]$PreparationSession, [switch]$RetryPreparation)
+﻿param([switch]$CreateShortcutOnly, [switch]$NoBrowser, [switch]$PreparationWorker, [string]$PreparationSession, [switch]$RetryPreparation, [ValidateSet('en','ko')][string]$PreparationLanguage)
 
 $ErrorActionPreference = 'Stop'
 $launcherScriptRoot = $PSScriptRoot
@@ -262,7 +262,8 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser) 
     } catch {
         if ($PreparationWorker -and $script:AwiwPreparationState) {
             $script:AwiwPreparationState.status = 'failed'
-            $script:AwiwPreparationState.message = $_.Exception.Message.Substring(0, [Math]::Min(700, $_.Exception.Message.Length))
+            $launchMessage = $_.Exception.Message.Substring(0, [Math]::Min(700, $_.Exception.Message.Length))
+            $script:AwiwPreparationState.message = Get-AwiwFirstRunText $launchMessage $script:AwiwFirstRunLanguage
             $script:AwiwPreparationState.retryAllowed = $true
             Write-AwiwPreparationState
             exit 1
@@ -277,16 +278,20 @@ if ($MyInvocation.InvocationName -ne '.') {
     if ($PreparationWorker) {
         . (Join-Path $launcherScriptRoot 'first-run-preparation.ps1')
         $workspace = Split-Path -Parent $launcherScriptRoot
-        Initialize-AwiwPreparationState $workspace $PreparationSession
+        if (-not $PreparationLanguage) { $PreparationLanguage = Get-AwiwFirstRunLanguage }
+        Initialize-AwiwPreparationState $workspace $PreparationSession $PreparationLanguage
         $script:AwiwLaunchProgressCallback = {
             param($stage, $state, $detail)
             $title = switch ($stage) { 'node' { 'Node.js runtime' } 'dependencies' { 'AWIW app components' } 'app' { 'Starting AWIW' } }
+            $title = Get-AwiwFirstRunText $title $script:AwiwFirstRunLanguage
             Set-AwiwPreparationRow ('app-' + $stage) $title $state 'indeterminate' 0 -1 ''
         }
         $script:AwiwNodeProgressCallback = {
             param($phase, $received, $total)
             $detail = switch ($phase) { 'downloading' { 'Downloading official Node.js' } 'verifying' { 'Verifying the download' } 'extracting' { 'Extracting the runtime' } 'checking' { 'Checking the runtime' } default { 'Preparing the runtime' } }
-            Set-AwiwPreparationRow 'app-node' 'Node.js runtime' 'running' $(if ($phase -eq 'downloading' -and $total -gt 0) { 'determinate' } else { 'indeterminate' }) $received $total $detail
+            $detail = Get-AwiwFirstRunText $detail $script:AwiwFirstRunLanguage
+            $title = Get-AwiwFirstRunText 'Node.js runtime' $script:AwiwFirstRunLanguage
+            Set-AwiwPreparationRow 'app-node' $title 'running' $(if ($phase -eq 'downloading' -and $total -gt 0) { 'determinate' } else { 'indeterminate' }) $received $total $detail
         }
         try {
             Start-AwiwApplication -NoBrowser
@@ -294,7 +299,8 @@ if ($MyInvocation.InvocationName -ne '.') {
             Wait-AwiwFirstRunReady $workspace -RetryPreparation:$RetryPreparation
         } catch {
             $script:AwiwPreparationState.status = 'failed'
-            $script:AwiwPreparationState.message = $_.Exception.Message.Substring(0, [Math]::Min(700, $_.Exception.Message.Length))
+            $launchMessage = $_.Exception.Message.Substring(0, [Math]::Min(700, $_.Exception.Message.Length))
+            $script:AwiwPreparationState.message = Get-AwiwFirstRunText $launchMessage $script:AwiwFirstRunLanguage
             $script:AwiwPreparationState.retryAllowed = $false
             Write-AwiwPreparationState
             exit 1

@@ -19,7 +19,9 @@ Developers who choose to run `npm ci` and `npm start` directly need their own No
 
 ### First-run preparation window
 
-Running `start.cmd` shows a small English setup window made with Windows' built-in UI before Node.js is installed. It follows the existing automatic preparation of app dependencies and the required built-in ComfyUI. A prepared application build checks and reuses the parts it already includes.
+Running `start.cmd` shows a small setup window made with Windows' built-in UI before Node.js is installed. It follows the existing automatic preparation of app dependencies and the required built-in ComfyUI. A prepared application build checks and reuses the parts it already includes.
+
+The window defaults to English and uses Korean for its titles, buttons, progress and recovery guidance only when the actual Windows display language is Korean. This is independent of regional formats, keyboard languages and the launcher process's UI language. Unavailable language detection falls back to English without changing Windows settings. External installers and unlisted technical error details retain their original language.
 
 The window automatically follows the Windows default app mode, using light or dark colors and updating if you change that setting during preparation. It does not change Windows settings or install extra components. If the preference cannot be read, it uses light colors. The header reuses the web app's AWIW wordmark and switches between its dark-ink and light-ink versions with the theme.
 

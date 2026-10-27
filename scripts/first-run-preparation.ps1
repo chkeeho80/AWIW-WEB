@@ -1,5 +1,109 @@
 ﻿# Pure preparation state and existing-owner adapters. Loading this file performs
 # no I/O, installation, UI creation, or network requests.
+function Read-AwiwFirstRunWindowsUiLanguage {
+    # The process UI culture can differ from Windows' actual display language.
+    # Read the native user UI language without changing locale or preferences.
+    if (-not ('Awiw.FirstRun.WindowsLanguage' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System.Runtime.InteropServices;
+namespace Awiw.FirstRun {
+    public static class WindowsLanguage {
+        [DllImport("kernel32.dll")]
+        public static extern ushort GetUserDefaultUILanguage();
+    }
+}
+'@ -ErrorAction Stop | Out-Null
+    }
+    $languageId = [Awiw.FirstRun.WindowsLanguage]::GetUserDefaultUILanguage()
+    return [Globalization.CultureInfo]::GetCultureInfo([int]$languageId).Name
+}
+
+function Get-AwiwFirstRunLanguage {
+    try {
+        $name = Read-AwiwFirstRunWindowsUiLanguage
+        if ($name -is [string] -and $name -match '^ko(?:-[a-zA-Z0-9]+)*$') { return 'ko' }
+    } catch { }
+    return 'en'
+}
+
+function Get-AwiwFirstRunText([string]$Text, [string]$Language = 'en') {
+    if ($Language -ne 'ko') { return $Text }
+    # Deliberately exact lookups: unknown technical/tool messages remain intact.
+    $korean = @{
+        'AWIW Setup' = 'AWIW 시작 준비'
+        'FIRST RUN' = '처음 실행'
+        'Preparing your workspace' = '작업실을 준비하고 있어요'
+        'Setting up what AWIW needs on this PC.' = '이 PC에서 AWIW를 시작할 준비를 하고 있어요.'
+        'Initializing…' = '초기화 중…'
+        'Checking what AWIW needs…' = '시작에 필요한 항목을 확인하고 있어요…'
+        'Preparation status is unavailable. Your files are preserved. Check the logs, then try again.' = '준비 상태를 읽지 못했어요. 기존 파일은 보존됐습니다. 로그를 확인한 뒤 다시 실행해 주세요.'
+        'Check again' = '다시 확인'
+        'Your workspace is ready' = '작업실이 준비됐어요'
+        'Everything is in place. Make something yours.' = '준비가 끝났어요. 이제 나만의 작업을 시작해 보세요.'
+        'Open AWIW' = 'AWIW 열기'
+        'Continue setup' = '이어서 준비하기'
+        'Setup has paused. Completed files are preserved.' = '준비가 잠시 멈췄어요. 완료한 파일은 보존돼요.'
+        'Setup complete' = '준비가 완료됐어요'
+        "Bring your assets. Find your next idea.`nYour workspace is ready when you are." = "가진 자산을 둘러보고`n나만의 작업을 시작해 보세요."
+        'Generation models can be added when you need them.' = '생성 모델은 필요한 기능에서 준비할 수 있어요.'
+        'Setup logs' = '설치 로그'
+        "Setup continues if you close this window.`nRun AWIW again to check its progress." = "창을 닫아도 설치는 계속 진행돼요.`n다시 실행하면 진행 상태를 확인할 수 있어요."
+        'Unable to refresh setup status. Please check the setup logs.' = '상태 표시를 갱신하지 못했어요. 설치 로그를 확인해 주세요.'
+        'Git tools' = 'Git 도구'
+        'ComfyUI source' = 'ComfyUI 소스'
+        'Python runtime' = 'Python 실행 환경'
+        'PyTorch and ComfyUI packages' = 'PyTorch · ComfyUI 패키지'
+        'AWIW extensions' = 'AWIW 확장 기능'
+        'GPU acceleration (optional)' = 'GPU 가속 준비 (선택)'
+        'Runtime checks' = '실행 환경 검사'
+        'Built-in environment' = '내장 환경 연결'
+        'Starting ComfyUI' = 'ComfyUI 시작'
+        'Downloading' = '다운로드 중'
+        'Verifying files' = '파일 확인 중'
+        'Extracting' = '압축을 푸는 중'
+        'Installing' = '설치 중'
+        'Checking requirements' = '필요 항목 확인 중'
+        'Checking runtime' = '실행 확인 중'
+        'Preparing' = '준비 중'
+        'Verified' = '확인 완료'
+        'Visual C++ runtime' = 'Visual C++ 실행 라이브러리'
+        'Checking Windows runtime libraries' = 'Windows 실행 라이브러리를 확인하고 있어요'
+        'Downloading the official Microsoft installer' = 'Microsoft 공식 설치 파일 다운로드 중'
+        'Verifying the Microsoft signature and installer' = 'Microsoft 서명과 설치 파일 확인 중'
+        'Installing Windows components. An administrator prompt may appear.' = 'Windows 설치 진행 중 · 관리자 확인창이 나타날 수 있어요'
+        'Waiting for Windows administrator approval' = 'Windows 관리자 확인을 기다리고 있어요'
+        'The Windows installer is still running' = 'Windows 설치 프로그램이 실행 중이에요'
+        'Runtime verification is not yet confirmed' = '실행 라이브러리 검사가 아직 확인되지 않았어요'
+        'Windows restart required. Save your work, then restart.' = 'Windows 재시작이 필요해요. 작업을 저장한 뒤 재시작해 주세요.'
+        'Check the Windows installation status' = 'Windows 설치 상태를 확인해 주세요'
+        'Basic setup can continue. Check the app for details.' = '기본 실행은 계속할 수 있어요. 자세한 내용은 앱에서 확인하세요.'
+        'Windows needs to restart. Save your work, restart Windows, then launch AWIW again.' = 'Windows 재시작이 필요해요. 작업을 저장하고 재시작한 뒤 AWIW를 다시 실행해 주세요.'
+        'The Windows installer is running or its result is not yet confirmed. Check its status, then check again.' = 'Windows 설치가 실행 중이거나 결과를 아직 확인하지 못했어요. 설치 상태를 확인한 뒤 다시 확인해 주세요.'
+        'Automatic built-in setup is not supported on this PC. Check the supported environment requirements.' = '이 PC에서는 내장 환경 자동 준비를 지원하지 않아요. 지원 환경 안내를 확인해 주세요.'
+        'The installation record does not match the current connection. Existing files are preserved. Check the connection status.' = '설치 기록과 현재 연결이 일치하지 않아요. 기존 파일은 보존하고 연결 상태를 확인해 주세요.'
+        'Setup has paused. Check your connection and free disk space, then resume.' = '준비가 멈췄어요. 연결과 여유 공간을 확인한 뒤 이어서 진행할 수 있어요.'
+        'Check the current setup status again.' = '현재 준비 상태를 다시 확인해 주세요.'
+        'Setup is taking longer than expected. The installation is still running. Check again in a moment.' = '준비에 시간이 걸리고 있어요. 이미 진행 중인 설치는 유지됩니다. 잠시 뒤 다시 확인해 주세요.'
+        'The setup status has changed. Check the current status again.' = '준비 상태가 바뀌었어요. 현재 상태를 다시 확인해 주세요.'
+        'Node.js runtime' = 'Node.js 실행 환경'
+        'AWIW app components' = 'AWIW 앱 부품'
+        'Starting AWIW' = 'AWIW 시작'
+        'Downloading official Node.js' = '공식 Node.js 다운로드 중'
+        'Verifying the download' = '다운로드 파일 확인 중'
+        'Extracting the runtime' = '실행 환경을 준비하는 중'
+        'Checking the runtime' = '실행 환경 확인 중'
+        'Preparing the runtime' = '실행 환경 준비 중'
+        'The preparation folder was redirected. Existing files were preserved.' = '준비 폴더가 다른 위치로 연결돼 있어요. 기존 파일은 보존했습니다.'
+        'This application data belongs to another workspace.' = '이 앱 데이터는 다른 작업 폴더에 속해 있어요.'
+        'Application instance changed. Run AWIW again to recover its current state.' = '앱 실행 상태가 바뀌었어요. AWIW를 다시 실행해 현재 상태를 확인해 주세요.'
+        'The application owner changed while checking readiness.' = '준비 상태를 확인하는 동안 앱 실행 주체가 바뀌었어요.'
+        'The application instance changed while checking readiness.' = '준비 상태를 확인하는 동안 앱 실행 상태가 바뀌었어요.'
+    }
+    $key = $Text.Replace("`r`n", "`n")
+    if ($korean.ContainsKey($key)) { return $korean[$key] }
+    return $Text
+}
+
 function Get-AwiwPreparationDataRoot([string]$Workspace) {
     if ($env:AWIW_DATA_DIR) { return [IO.Path]::GetFullPath($env:AWIW_DATA_DIR) }
     return Join-Path $Workspace '.awiw-data'
@@ -48,9 +152,10 @@ function Write-AwiwPreparationState {
     } catch { }
 }
 
-function Initialize-AwiwPreparationState([string]$Workspace, [string]$Session) {
+function Initialize-AwiwPreparationState([string]$Workspace, [string]$Session, [ValidateSet('en','ko')][string]$Language = 'en') {
+    $script:AwiwFirstRunLanguage = $Language
     $script:AwiwPreparationStatePath = Get-AwiwPreparationSessionPath $Workspace $Session
-    $script:AwiwPreparationState = [ordered]@{ schema = 1; session = $Session; sequence = 0; status = 'preparing'; updatedAt = [DateTime]::UtcNow.ToString('o'); rows = @(); message = ''; retryAllowed = $false }
+    $script:AwiwPreparationState = [ordered]@{ schema = 1; session = $Session; language = $Language; sequence = 0; status = 'preparing'; updatedAt = [DateTime]::UtcNow.ToString('o'); rows = @(); message = ''; retryAllowed = $false }
     Write-AwiwPreparationState
 }
 
@@ -69,7 +174,7 @@ function Set-AwiwPreparationRow([string]$Id, [string]$Title, [string]$State = 'r
 }
 
 function New-AwiwFirstRunRow([string]$Id, [string]$Title, [string]$State, $Progress, [string]$Detail = '') {
-    $row = [ordered]@{ id = $Id; title = $Title; state = $State; mode = 'indeterminate'; receivedBytes = $null; totalBytes = $null; detail = $Detail }
+    $row = [ordered]@{ id = $Id; title = (Get-AwiwFirstRunText $Title $script:AwiwFirstRunLanguage); state = $State; mode = 'indeterminate'; receivedBytes = $null; totalBytes = $null; detail = (Get-AwiwFirstRunText $Detail $script:AwiwFirstRunLanguage) }
     if ($State -eq 'running' -and $Progress.mode -eq 'determinate' -and $null -ne $Progress.totalBytes -and $Progress.totalBytes -gt 0 -and $null -ne $Progress.receivedBytes -and $Progress.receivedBytes -ge 0 -and $Progress.receivedBytes -le $Progress.totalBytes) {
         $row.mode = 'determinate'; $row.receivedBytes = [long]$Progress.receivedBytes; $row.totalBytes = [long]$Progress.totalBytes
     }
@@ -122,7 +227,7 @@ function Get-AwiwFirstRunRecovery($Builtin) {
         elseif ($Builtin.status -eq 'registration-missing') { 'The installation record does not match the current connection. Existing files are preserved. Check the connection status.' }
         elseif ($retry) { 'Setup has paused. Check your connection and free disk space, then resume.' }
         else { 'Check the current setup status again.' }
-    return [pscustomobject]@{ canRetry = [bool]$retry; action = $(if ($retry) { 'retry-preparation' } else { 'refresh-status' }); message = $message }
+    return [pscustomobject]@{ canRetry = [bool]$retry; action = $(if ($retry) { 'retry-preparation' } else { 'refresh-status' }); message = (Get-AwiwFirstRunText $message $script:AwiwFirstRunLanguage) }
 }
 
 function Read-AwiwPreparationOwner([string]$Workspace) {
@@ -207,13 +312,13 @@ function Wait-AwiwFirstRunReady([string]$Workspace, [switch]$RetryPreparation) {
         Start-Sleep -Milliseconds 800
     }
     $script:AwiwPreparationState.status = 'failed'; $script:AwiwPreparationState.retryAllowed = $false
-    $script:AwiwPreparationState.message = 'Setup is taking longer than expected. The installation is still running. Check again in a moment.'
+    $script:AwiwPreparationState.message = Get-AwiwFirstRunText 'Setup is taking longer than expected. The installation is still running. Check again in a moment.' $script:AwiwFirstRunLanguage
     Write-AwiwPreparationState
 }
 
 function Open-AwiwPreparedBrowser([string]$Workspace) {
     $live = Read-AwiwPreparationLive $Workspace
-    if (-not $live.ready) { throw 'The setup status has changed. Check the current status again.' }
+    if (-not $live.ready) { throw (Get-AwiwFirstRunText 'The setup status has changed. Check the current status again.' $script:AwiwFirstRunLanguage) }
     $info = [Diagnostics.ProcessStartInfo]::new()
     $info.FileName = $live.url + '/'; $info.UseShellExecute = $true
     try { $null = [Diagnostics.Process]::Start($info) }
