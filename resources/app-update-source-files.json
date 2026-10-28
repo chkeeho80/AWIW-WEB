@@ -4347,14 +4347,14 @@
     },
     {
       "path": "docs/README.en.md",
-      "sha256": "5f5e8935857bd04c5b2eaa0015f9fd233ab031f155b210bf5cc70abfbfef41ea",
-      "size": 2180,
+      "sha256": "54e58fcfecc685445a87c9edbbbdc8971d1d74cb9ac248ba356e12e1f508d6fc",
+      "size": 2047,
       "text": true
     },
     {
       "path": "docs/README.md",
-      "sha256": "2ea2c56e2abec94b5eef56ae97e86b13676a742d3d427b5b406a2dc74c01fe23",
-      "size": 11400,
+      "sha256": "4e02dfaa6aa403242321fcff517dc37e8472678560760509ffd7ea9d73ee4935",
+      "size": 11222,
       "text": true
     },
     {
@@ -4409,12 +4409,6 @@
       "path": "docs/second-pass-prompts.md",
       "sha256": "7ab8d5c1799d86a5ef1c83a657e7dd5738b76ad387f6f13b5ceb4506a43d7422",
       "size": 11721,
-      "text": true
-    },
-    {
-      "path": "docs/SECURITY.md",
-      "sha256": "3ecbfc9859e310d6096f6ea0a5464d194c5695b94066c761eb5535a787bfbae8",
-      "size": 5870,
       "text": true
     },
     {
@@ -7587,14 +7581,14 @@
     },
     {
       "path": "README.ko.md",
-      "sha256": "68b084fe92fdbe8ac8d32136fe797f709edbe9043c06471f365c74bc47503df2",
-      "size": 29734,
+      "sha256": "d96bf4be2a4253c9064251119eba9809106e457deff42866e9bb2b845e153d77",
+      "size": 29566,
       "text": true
     },
     {
       "path": "README.md",
-      "sha256": "25aaf2a618aac7d991aca8c8b10512150dd69cc02c970bc8ef73459f376d4d70",
-      "size": 25777,
+      "sha256": "c8aa1369be5d56ad845e0d5a2eeef898f2513ebefa95b660022414994540ed9c",
+      "size": 25645,
       "text": true
     },
     {

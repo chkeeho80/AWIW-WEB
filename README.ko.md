@@ -340,8 +340,6 @@ AWIW는 제가 쓰려고 시작한 도구입니다. 이미 가지고 있던 모�
 
 [의견 남기기·문제 알리기](https://github.com/chkeeho80/AWIW-WEB/issues)
 
-보안 문제는 [비공개 제보 안내](docs/SECURITY.md#보안-제보-안내)를 따라 주세요. 취약점의 자세한 내용은 Issues에 올리지 마세요.
-
 더 보기: [사용 안내](docs/README.md) · [지원 안내](docs/current-support.md) · [데이터와 백업](docs/user-data-backup.md)
 
 ## 라이선스
