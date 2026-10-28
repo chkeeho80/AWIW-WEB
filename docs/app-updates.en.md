@@ -1,6 +1,6 @@
 # AWIW updates
 
-Settings → Updates shows the installed version, the selected release, its notes and an **Update and restart** button. A small badge and slowly turning Settings gear indicate an available update. AWIW's reduced-motion setting disables rotation. As elsewhere in the app, an explicit app motion setting takes precedence over the system preference; without one the system preference is used. Checking does not install anything.
+Settings → Updates shows the installed version, the selected release, its notes and an **Update and restart** button. A small badge and slowly turning Settings gear indicate an available update. This status gear rotates regardless of the app or system reduced-motion preference so that an available update stays visible. Other animations and motion settings are unchanged. Checking does not install anything.
 
 AWIW reads published releases from `chkeeho80/AWIW-WEB`. It does not install every change on main, use your connection keys, or upload your assets. Release checks are cached and spaced out. A private repository, no published release, network failure or GitHub rate limit is reported without changing the installation. Stable installations select newer stable versions; prerelease installations can also select newer prereleases. The package version and release tag must agree.
 

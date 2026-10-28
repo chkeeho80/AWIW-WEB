@@ -1,5 +1,4 @@
 import { getLocale } from './i18n.js';
-import { isMotionReduced } from './motion.js';
 
 const activeStates = new Set(['preparing', 'ready', 'applying']);
 const knownStates = new Set(['idle', 'checking', 'available', 'current', 'unsupported', 'error', 'preparing', 'ready', 'applying', 'succeeded', 'rolled-back', 'failed']);
@@ -204,19 +203,13 @@ export function createAppUpdates({ escapeHtml = escape, fetchImpl = (...args) =>
 
 // Only the gear rotates. The badge has its own fixed box, and playback-rate
 // changes preserve the rotation phase instead of jumping to a new keyframe.
+// This update-available signal intentionally remains animated independently of
+// reduced-motion preferences. Other app animations keep their existing policy.
 export function createAppUpdateIndicator({ doc = document, locale = getLocale } = {}) {
-  const win = doc.defaultView, media = win.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const win = doc.defaultView;
   let element = null, animation = null, frame = null, disposed = false, hovered = false, snapshot = null;
   let lastFrame = 0, rate = 0, targetRate = 0, phaseTime = 0;
   const tr = (en, ko) => locale() === 'ko' ? ko : en;
-  const reduced = () => {
-    // Match the rest of AWIW: the explicit app preference takes precedence.
-    // Embedded browsers may advertise reduced motion even while the app's
-    // checkbox is off; that must not silently disable this one icon.
-    const preference = doc.documentElement?.dataset?.motion;
-    if (preference === 'full' || preference === 'reduced') return preference === 'reduced';
-    return isMotionReduced(doc) || media?.matches === true;
-  };
   function ramp(time) {
     frame = null;
     if (disposed || !animation) return;
@@ -229,7 +222,6 @@ export function createAppUpdateIndicator({ doc = document, locale = getLocale } 
   }
   function motion() {
     if (!element) return;
-    if (reduced()) { animation?.cancel(); animation = null; if (frame) win.cancelAnimationFrame(frame); frame = null; return; }
     const gear = element.querySelector(':scope > .icon');
     if (!animation && snapshot?.available && typeof gear?.animate === 'function') {
       animation = gear.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: 10000, iterations: Infinity });
@@ -260,8 +252,6 @@ export function createAppUpdateIndicator({ doc = document, locale = getLocale } 
     if (badge) { badge.hidden = !available; badge.textContent = tr('New version', '새 버전'); }
     motion();
   }
-  const observer = new win.MutationObserver(() => motion());
-  observer.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-motion'] });
-  media?.addEventListener?.('change', motion); doc.addEventListener('visibilitychange', motion);
-  return { refresh, dispose() { disposed = true; observer.disconnect(); animation?.cancel(); if (frame) win.cancelAnimationFrame(frame); element?.removeEventListener('pointerenter', enter); element?.removeEventListener('pointerleave', leave); media?.removeEventListener?.('change', motion); doc.removeEventListener('visibilitychange', motion); } };
+  doc.addEventListener('visibilitychange', motion);
+  return { refresh, dispose() { disposed = true; animation?.cancel(); if (frame) win.cancelAnimationFrame(frame); element?.removeEventListener('pointerenter', enter); element?.removeEventListener('pointerleave', leave); doc.removeEventListener('visibilitychange', motion); } };
 }

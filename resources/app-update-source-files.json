@@ -2907,14 +2907,14 @@
     },
     {
       "path": "docs/app-updates.en.md",
-      "sha256": "80c1d22b7e97cc7879d7efcab458e5b9d8a7928eacded06b51dfb4a54eeaad21",
-      "size": 4727,
+      "sha256": "652b57fa522ec08e6babf7a0cab546427e88eaafccca29c9f8b49221767212cb",
+      "size": 4712,
       "text": true
     },
     {
       "path": "docs/app-updates.md",
-      "sha256": "e72ca1477efd73ed5c3ec339c7c2774fbf7ab18a64363447d731fb563b9f6b40",
-      "size": 5160,
+      "sha256": "1633431e7e5c945972fe6f592744a680660acc29195d7b7f74b2c1a5b6fa3a08",
+      "size": 5179,
       "text": true
     },
     {
@@ -8973,8 +8973,8 @@
     },
     {
       "path": "src/app-updates.js",
-      "sha256": "c7e02b25e4fa8362694424d28be6c34cad8fe93c8ebefd0a7895432731d8b683",
-      "size": 23613,
+      "sha256": "33e51a0813dbca4f50496143c0f84ab93ab999767d7ab111d97c72bb8a6cd9a1",
+      "size": 22796,
       "text": true
     },
     {
