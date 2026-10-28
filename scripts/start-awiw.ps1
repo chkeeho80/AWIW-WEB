@@ -1,4 +1,4 @@
-﻿param([switch]$CreateShortcutOnly, [switch]$NoBrowser, [switch]$PreparationWorker, [string]$PreparationSession, [switch]$RetryPreparation, [ValidateSet('en','ko')][string]$PreparationLanguage)
+﻿param([switch]$CreateShortcutOnly, [switch]$NoBrowser, [switch]$PreparationWorker, [string]$PreparationSession, [switch]$RetryPreparation, [ValidateSet('en','ko')][string]$PreparationLanguage, [ValidateSet('first-run','recovery')][string]$PreparationMode = 'first-run')
 
 $ErrorActionPreference = 'Stop'
 $launcherScriptRoot = $PSScriptRoot
@@ -167,7 +167,7 @@ function Install-AwiwSourceDependencies($context, [string]$workspace, [string]$p
     } finally { $dependencyLock.Dispose() }
 }
 
-function Confirm-AwiwLaunchNode($context, [string]$workspace, [string]$probeOut, [string]$probeErr) {
+function Confirm-AwiwLaunchNode($context, [string]$workspace, [string]$probeOut, [string]$probeErr, [switch]$DeferRepair) {
     try { $probe = Invoke-AwiwNodeProbe $context $workspace $probeOut $probeErr }
     catch {
         if ($context.IsRelease) { throw (Get-AwiwReleaseRepairMessage 'The included Node.js executable could not start. Windows may have blocked it or the package may be damaged.' (Split-Path -Parent $probeErr)) }
@@ -191,6 +191,7 @@ function Confirm-AwiwLaunchNode($context, [string]$workspace, [string]$probeOut,
     Send-AwiwLaunchProgress 'node' 'complete'
     Send-AwiwLaunchProgress 'dependencies' 'running' 'Checking application dependencies'
     if ($probe.ExitCode -ne 0) {
+        if ($DeferRepair) { throw 'Application components need recovery. Existing files are preserved.' }
         $install = Install-AwiwSourceDependencies $context $workspace $probeOut $probeErr
         if ($install.ExitCode -ne 0) { throw ("AWIW dependency preparation failed. Check your connection, then run start.cmd again. See: " + $probeErr) }
         $probe = Invoke-AwiwNodeProbe $context $workspace $probeOut $probeErr
@@ -199,7 +200,7 @@ function Confirm-AwiwLaunchNode($context, [string]$workspace, [string]$probeOut,
     return $context.Node
 }
 
-function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser) {
+function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser, [switch]$DeferRepair) {
     $workspace = Split-Path -Parent $launcherScriptRoot
     Set-Location -LiteralPath $workspace
     try {
@@ -224,7 +225,7 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser) 
         $probeOut = Join-Path $logPath ('launch-check-' + $PID + '.out.log')
         $probeErr = Join-Path $logPath ('launch-check-' + $PID + '.err.log')
         $context = Get-AwiwLaunchNode $workspace $logPath
-        $node = Confirm-AwiwLaunchNode $context $workspace $probeOut $probeErr
+        $node = Confirm-AwiwLaunchNode $context $workspace $probeOut $probeErr -DeferRepair:$DeferRepair
         Send-AwiwLaunchProgress 'dependencies' 'complete'
         Send-AwiwLaunchProgress 'app' 'running'
 
@@ -268,9 +269,25 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser) 
             Write-AwiwPreparationState
             exit 1
         }
+        if ($DeferRepair) { throw }
         Show-LaunchError $_.Exception.Message
         exit 1
     }
+}
+
+function Start-AwiwInteractiveApplication([string]$Workspace, [string]$LauncherPath) {
+    $route = Get-AwiwPreparationRoute $Workspace
+    $mode = $route.mode
+    if (-not $route.showWindow) {
+        try { Start-AwiwApplication -DeferRepair; return }
+        catch { $mode = 'recovery' }
+    }
+    # Existing runtime integrity/dependency failures also enter the same recovery
+    # design before any repair installation. The worker retains normal checks.
+    if (-not (Get-Command Show-AwiwFirstRunWindow -CommandType Function -ErrorAction SilentlyContinue)) {
+        . (Join-Path $launcherScriptRoot 'first-run-window.ps1')
+    }
+    Show-AwiwFirstRunWindow $Workspace $LauncherPath -Mode $mode
 }
 
 # Loading the functions for isolated fixtures must never launch the application.
@@ -296,7 +313,7 @@ if ($MyInvocation.InvocationName -ne '.') {
         try {
             Start-AwiwApplication -NoBrowser
             Send-AwiwLaunchProgress 'app' 'complete'
-            Wait-AwiwFirstRunReady $workspace -RetryPreparation:$RetryPreparation
+            Wait-AwiwFirstRunReady $workspace -RetryPreparation:$RetryPreparation -Mode $PreparationMode
         } catch {
             $script:AwiwPreparationState.status = 'failed'
             $launchMessage = $_.Exception.Message.Substring(0, [Math]::Min(700, $_.Exception.Message.Length))
@@ -310,9 +327,6 @@ if ($MyInvocation.InvocationName -ne '.') {
     } else {
         . (Join-Path $launcherScriptRoot 'first-run-preparation.ps1')
         $workspace = Split-Path -Parent $launcherScriptRoot
-        if (Test-AwiwFirstRunNeeded $workspace) {
-            . (Join-Path $launcherScriptRoot 'first-run-window.ps1')
-            Show-AwiwFirstRunWindow $workspace $PSCommandPath
-        } else { Start-AwiwApplication }
+        Start-AwiwInteractiveApplication $workspace $PSCommandPath
     }
 }

@@ -32,6 +32,16 @@ function Get-AwiwFirstRunText([string]$Text, [string]$Language = 'en') {
     $korean = @{
         'AWIW Setup' = 'AWIW 시작 준비'
         'FIRST RUN' = '처음 실행'
+        'AWIW Environment Recovery' = 'AWIW 환경 복구'
+        'ENVIRONMENT RECOVERY' = '환경 복구'
+        'Restoring your workspace' = '작업실 환경을 복구하고 있어요'
+        'Checking existing components and recovering what needs attention.' = '기존 부품을 확인하고 필요한 부분을 복구해요.'
+        'Environment restored' = '환경 복구 완료'
+        'Continue recovery' = '이어서 복구하기'
+        'Recovery has paused. Existing files are preserved.' = '복구가 잠시 멈췄어요. 기존 파일은 보존돼요.'
+        'Recovery logs' = '복구 로그'
+        'Existing preparation records or required files need attention. Check the recovery logs and Comfy Launcher. Existing files are preserved.' = '기존 준비 기록이나 필수 파일을 확인해야 해요. 복구 로그와 Comfy 런처를 확인해 주세요. 기존 파일은 보존돼요.'
+        "Recovery continues if you close this window.`nRun AWIW again to check its progress." = "창을 닫아도 복구는 계속 진행돼요.`n다시 실행하면 진행 상태를 확인할 수 있어요."
         'Preparing your workspace' = '작업실을 준비하고 있어요'
         'Setting up what AWIW needs on this PC.' = '이 PC에서 AWIW를 시작할 준비를 하고 있어요.'
         'Initializing…' = '초기화 중…'
@@ -212,10 +222,14 @@ function Get-AwiwFirstRunRows($Builtin) {
     }
 }
 
-function Test-AwiwPreparationReady($Runtime, $Owner, $Builtin, $Health, [string]$Workspace) {
-    if (-not $Runtime -or -not $Owner -or -not $Builtin -or -not $Health) { return $false }
+function Test-AwiwPreparationOwnerReady($Runtime, $Owner, $Builtin, [string]$Workspace) {
+    if (-not $Runtime -or -not $Owner -or -not $Builtin) { return $false }
     try { $sameRoot = [IO.Path]::GetFullPath([string]$Owner.projectRoot).TrimEnd('\') -ieq [IO.Path]::GetFullPath($Workspace).TrimEnd('\') } catch { return $false }
-    return [bool]($sameRoot -and $Runtime.managed -eq $true -and $Runtime.state -eq 'running' -and $Runtime.supervisorId -and $Runtime.supervisorId -ceq $Owner.supervisorId -and $Builtin.status -eq 'complete' -and $Builtin.environmentId -and $Health.status -eq 'online' -and $Health.environmentId -ceq $Builtin.environmentId)
+    return [bool]($sameRoot -and $Runtime.managed -eq $true -and $Runtime.state -eq 'running' -and $Runtime.supervisorId -and $Runtime.supervisorId -ceq $Owner.supervisorId -and $Builtin.status -eq 'complete' -and $Builtin.environmentId)
+}
+
+function Test-AwiwPreparationReady($Runtime, $Owner, $Builtin, $Health, [string]$Workspace) {
+    return [bool]((Test-AwiwPreparationOwnerReady $Runtime $Owner $Builtin $Workspace) -and $Health -and $Health.status -eq 'online' -and $Health.environmentId -ceq $Builtin.environmentId)
 }
 
 function Get-AwiwFirstRunRecovery($Builtin) {
@@ -245,7 +259,7 @@ function Read-AwiwPreparationLive([string]$Workspace) {
     $runtime = Invoke-RestMethod -Uri ($url + '/api/app/runtime') -TimeoutSec 3
     if (-not $runtime.managed -or $runtime.supervisorId -cne $owner.supervisorId) { throw 'Application instance changed. Run AWIW again to recover its current state.' }
     $environments = Invoke-RestMethod -Uri ($url + '/api/comfy/environments') -TimeoutSec 5
-    $health = $null
+    $health = $null; $registered = @()
     if ($environments.builtin.status -eq 'complete' -and $environments.builtin.environmentId) {
         $registered = @($environments.items | Where-Object { $_.id -ceq $environments.builtin.environmentId -and $_.setup.managed -eq $true })
         if ($registered.Count -eq 1) { $health = Invoke-RestMethod -Uri ($url + '/api/comfy/environments/' + [Uri]::EscapeDataString($environments.builtin.environmentId) + '/health') -TimeoutSec 5 }
@@ -255,43 +269,107 @@ function Read-AwiwPreparationLive([string]$Workspace) {
     if ($currentOwner.supervisorId -cne $owner.supervisorId -or $currentOwner.port -ne $owner.port) { throw 'The application owner changed while checking readiness.' }
     $currentRuntime = Invoke-RestMethod -Uri ($url + '/api/app/runtime') -TimeoutSec 3
     if ($currentRuntime.instanceId -cne $runtime.instanceId -or $currentRuntime.supervisorId -cne $runtime.supervisorId -or $currentRuntime.state -ne 'running') { throw 'The application instance changed while checking readiness.' }
-    return [pscustomobject]@{ owner = $owner; runtime = $runtime; builtin = $environments.builtin; health = $health; url = $url; ready = (Test-AwiwPreparationReady $runtime $owner $environments.builtin $health $Workspace) }
+    # Existing-installation recovery needs the app and its exact managed
+    # registration, not a stopped generation engine. First setup still requires
+    # the real online engine proof above. No engine is started by these reads.
+    $recoveryReady = $registered.Count -eq 1 -and (Test-AwiwPreparationOwnerReady $runtime $owner $environments.builtin $Workspace)
+    return [pscustomobject]@{ owner = $owner; runtime = $runtime; builtin = $environments.builtin; health = $health; url = $url; recoveryReady = [bool]$recoveryReady; ready = (Test-AwiwPreparationReady $runtime $owner $environments.builtin $health $Workspace) }
+}
+
+function Get-AwiwPreparationWindowCopy([ValidateSet('first-run','recovery')][string]$Mode = 'first-run') {
+    if ($Mode -eq 'recovery') {
+        return [pscustomobject]@{ title = 'AWIW Environment Recovery'; label = 'ENVIRONMENT RECOVERY'; heading = 'Restoring your workspace'; subtitle = 'Checking existing components and recovering what needs attention.'; complete = 'Environment restored'; retry = 'Continue recovery'; paused = 'Recovery has paused. Existing files are preserved.'; logs = 'Recovery logs'; closing = "Recovery continues if you close this window.`nRun AWIW again to check its progress." }
+    }
+    return [pscustomobject]@{ title = 'AWIW Setup'; label = 'FIRST RUN'; heading = 'Preparing your workspace'; subtitle = 'Setting up what AWIW needs on this PC.'; complete = 'Setup complete'; retry = 'Continue setup'; paused = 'Setup has paused. Completed files are preserved.'; logs = 'Setup logs'; closing = "Setup continues if you close this window.`nRun AWIW again to check its progress." }
+}
+
+function Get-AwiwPreparationRoute([string]$Workspace) {
+    # Read-only display routing, not permission to install or proof of runtime
+    # health. Normal startup still validates Node/dependencies and the owner.
+    # A stopped Comfy/server and an absent optional UI cache are not damage.
+    $previous = $false
+    try {
+        $workspacePath = [IO.Path]::GetFullPath($Workspace).TrimEnd('\')
+        $data = Get-AwiwPreparationDataRoot $Workspace
+        $markerPath = Join-Path $data 'runtime\first-run-complete.json'
+        $receiptPath = Join-Path $workspacePath 'runtimes\native\.awiw-managed-install.json'
+        $journalPath = Join-Path $data 'comfy\managed-setup.json'
+        $previous = [IO.File]::Exists($markerPath) -or [IO.File]::Exists($receiptPath) -or [IO.File]::Exists($journalPath)
+        foreach ($path in @($markerPath, $receiptPath, $journalPath)) { Assert-AwiwPreparationPath $path }
+        if (-not [IO.File]::Exists($receiptPath)) { throw 'installation-record-missing' }
+        if (([IO.FileInfo]$receiptPath).Length -gt 262144) { throw 'installation-record-invalid' }
+        $receipt = [IO.File]::ReadAllText($receiptPath) | ConvertFrom-Json
+        $previous = $previous -or $receipt.status -eq 'complete'
+        if (-not [IO.File]::Exists($journalPath) -or ([IO.FileInfo]$journalPath).Length -gt 4194304) { throw 'installation-history-unavailable' }
+        $journal = [IO.File]::ReadAllText($journalPath) | ConvertFrom-Json
+        $target = Join-Path $workspacePath 'runtimes\native'
+        $root = Join-Path $target 'ComfyUI'
+        $python = Join-Path $root 'venv\Scripts\python.exe'
+        $jobs = @($journal.jobs | Where-Object { $_.target -is [string] -and $_.target -ieq $target -and -not ($_.preparationOnly -and $_.supersededBy) })
+        if (@($jobs | Where-Object { $_.status -eq 'complete' }).Count -gt 0) { $previous = $true }
+        $job = $jobs | Select-Object -Last 1
+        if ($receipt.schema -ne 1 -or $receipt.status -ne 'complete' -or -not $receipt.id -or -not $receipt.environmentId -or -not $receipt.ownerToken -or
+            $receipt.target -ine $target -or $receipt.root -ine $root -or $receipt.python -ine $python -or
+            -not $job -or $job.status -ne 'complete' -or $job.id -cne $receipt.id -or $job.ownerToken -cne $receipt.ownerToken -or
+            $job.environmentId -cne $receipt.environmentId -or $job.root -ine $root -or $job.python -ine $python -or $job.profile -cne $receipt.profile) { throw 'installation-identity-unconfirmed' }
+        foreach ($stage in @('tools','source','python','dependencies','nodes','verify','register','start')) {
+            $steps = @($job.steps | Where-Object { $_.id -ceq $stage })
+            if ($steps.Count -ne 1 -or $steps[0].status -ne 'complete') { throw 'installation-incomplete' }
+        }
+        # A cache from another data/workspace must not conceal that mismatch.
+        # Missing/corrupt display hints alone do not invalidate owned files.
+        if ([IO.File]::Exists($markerPath) -and ([IO.FileInfo]$markerPath).Length -le 8192) {
+            $marker = $null
+            try { $marker = [IO.File]::ReadAllText($markerPath) | ConvertFrom-Json } catch { }
+            if ($marker -and $marker.workspace -and $marker.workspace -ine $workspacePath) { throw 'preparation-workspace-mismatch' }
+        }
+        $node = if ([IO.File]::Exists((Join-Path $workspacePath 'node\node.exe'))) { Join-Path $workspacePath 'node\node.exe' }
+            else { Join-Path $workspacePath 'runtimes\node\24.22.1\x64\node.exe' }
+        foreach ($path in @($node, (Join-Path $workspacePath 'node_modules\sharp\package.json'), (Join-Path $root 'main.py'), $python, (Join-Path $root 'venv\Lib\site-packages\torch\__init__.py'))) {
+            Assert-AwiwPreparationPath $path
+            if (-not [IO.File]::Exists($path)) { throw 'prepared-component-missing' }
+        }
+        return [pscustomobject]@{ showWindow = $false; mode = 'ready'; reason = 'owned-installation-prepared' }
+    } catch {
+        return [pscustomobject]@{ showWindow = $true; mode = $(if ($previous) { 'recovery' } else { 'first-run' }); reason = 'preparation-needed' }
+    }
 }
 
 function Test-AwiwFirstRunNeeded([string]$Workspace) {
-    # This is only a window-routing hint. Browser admission always uses live
-    # current-owner/registration/health checks, never this retained hint alone.
-    try {
-        $data = Get-AwiwPreparationDataRoot $Workspace
-        $markerPath = Join-Path $data 'runtime\first-run-complete.json'
-        Assert-AwiwPreparationPath $markerPath
-        if (([IO.FileInfo]$markerPath).Length -gt 8192) { return $true }
-        $marker = [IO.File]::ReadAllText($markerPath) | ConvertFrom-Json
-        $receipt = [IO.File]::ReadAllText((Join-Path $Workspace 'runtimes\native\.awiw-managed-install.json')) | ConvertFrom-Json
-        $nodeReady = [IO.File]::Exists((Join-Path $Workspace 'node\node.exe')) -or [IO.File]::Exists((Join-Path $Workspace 'runtimes\node\24.22.1\x64\node.exe'))
-        if ($marker.schema -eq 1 -and $marker.workspace -ieq [IO.Path]::GetFullPath($Workspace) -and $marker.jobId -ceq $receipt.id -and $marker.environmentId -and $nodeReady -and [IO.File]::Exists((Join-Path $Workspace 'node_modules\sharp\package.json'))) { return $false }
-    } catch { }
-    try { if ((Read-AwiwPreparationLive $Workspace).ready) { return $false } } catch { }
-    return $true
+    return [bool](Get-AwiwPreparationRoute $Workspace).showWindow
 }
 
-function Save-AwiwFirstRunComplete([string]$Workspace, $Live) {
-    if (-not $Live.ready) { throw 'Preparation is not currently ready.' }
+function Save-AwiwFirstRunComplete([string]$Workspace, $Live, [ValidateSet('first-run','recovery')][string]$Mode = 'first-run') {
+    if (-not ($Live.ready -or ($Mode -eq 'recovery' -and $Live.recoveryReady))) { throw 'Preparation is not currently ready.' }
     $path = Join-Path (Get-AwiwPreparationDataRoot $Workspace) 'runtime\first-run-complete.json'
     Assert-AwiwPreparationPath $path
     $value = [ordered]@{ schema = 1; workspace = [IO.Path]::GetFullPath($Workspace); jobId = $Live.builtin.jobId; environmentId = $Live.builtin.environmentId; checkedAt = [DateTime]::UtcNow.ToString('o') }
     [IO.File]::WriteAllText($path, ($value | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
 }
 
-function Wait-AwiwFirstRunReady([string]$Workspace, [switch]$RetryPreparation) {
+function Wait-AwiwFirstRunReady([string]$Workspace, [switch]$RetryPreparation, [ValidateSet('first-run','recovery')][string]$Mode = 'first-run') {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $retryPending = [bool]$RetryPreparation
+    $publicationChecks = 0
     while ($clock.Elapsed.TotalMinutes -lt 45) {
         if ([IO.File]::Exists($script:AwiwPreparationStatePath + '.closed')) { $script:AwiwPreparationState.status = 'detached'; Write-AwiwPreparationState; return }
         $live = Read-AwiwPreparationLive $Workspace
         foreach ($row in @(Get-AwiwFirstRunRows $live.builtin)) { Set-AwiwPreparationRow $row.id $row.title $row.state $row.mode ([long]$row.receivedBytes) $(if ($null -eq $row.totalBytes) { -1 } else { [long]$row.totalBytes }) $row.detail }
-        if ($live.ready) {
-            try { Save-AwiwFirstRunComplete $Workspace $live } catch { } # A display-routing hint cannot invalidate live readiness.
+        if ($live.ready -or ($Mode -eq 'recovery' -and $live.recoveryReady)) {
+            # A running old process can still answer after a file is removed.
+            # Health alone must not declare that a local repair has completed.
+            if ((Get-AwiwPreparationRoute $Workspace).showWindow) {
+                # Completion is announced in memory just before the installer
+                # publishes its receipt/journal. Allow only a short bounded
+                # refresh window; persistent missing files still fail closed.
+                $publicationChecks++
+                if ($publicationChecks -lt 4) { Start-Sleep -Milliseconds 800; continue }
+                $script:AwiwPreparationState.status = 'failed'; $script:AwiwPreparationState.retryAllowed = $false
+                $script:AwiwPreparationState.message = Get-AwiwFirstRunText 'Existing preparation records or required files need attention. Check the recovery logs and Comfy Launcher. Existing files are preserved.' $script:AwiwFirstRunLanguage
+                Write-AwiwPreparationState
+                return
+            }
+            try { Save-AwiwFirstRunComplete $Workspace $live -Mode $Mode } catch { } # A display-routing hint cannot invalidate live readiness.
             $script:AwiwPreparationState.status = 'ready'; $script:AwiwPreparationState.message = ''; $script:AwiwPreparationState.retryAllowed = $false
             Write-AwiwPreparationState
             return
@@ -316,9 +394,9 @@ function Wait-AwiwFirstRunReady([string]$Workspace, [switch]$RetryPreparation) {
     Write-AwiwPreparationState
 }
 
-function Open-AwiwPreparedBrowser([string]$Workspace) {
+function Open-AwiwPreparedBrowser([string]$Workspace, [ValidateSet('first-run','recovery')][string]$Mode = 'first-run') {
     $live = Read-AwiwPreparationLive $Workspace
-    if (-not $live.ready) { throw (Get-AwiwFirstRunText 'The setup status has changed. Check the current status again.' $script:AwiwFirstRunLanguage) }
+    if (-not ($live.ready -or ($Mode -eq 'recovery' -and $live.recoveryReady)) -or (Get-AwiwPreparationRoute $Workspace).showWindow) { throw (Get-AwiwFirstRunText 'The setup status has changed. Check the current status again.' $script:AwiwFirstRunLanguage) }
     $info = [Diagnostics.ProcessStartInfo]::new()
     $info.FileName = $live.url + '/'; $info.UseShellExecute = $true
     try { $null = [Diagnostics.Process]::Start($info) }

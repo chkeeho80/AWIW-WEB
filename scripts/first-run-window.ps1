@@ -74,10 +74,10 @@ function Start-AwiwFirstRunWindowWorker([switch]$Retry) {
     $view.Sequence = -1; $view.Status = 'preparing'; $view.LastState = $null
     $view.Action.IsEnabled = $true
     $view.ErrorText.Visibility = 'Collapsed'; $view.Action.Visibility = 'Collapsed'; $view.Complete.Visibility = 'Collapsed'; $view.Content.Visibility = 'Visible'
-    $view.Heading.Text = Get-AwiwFirstRunWindowText 'Preparing your workspace'
-    $view.Subtitle.Text = Get-AwiwFirstRunWindowText 'Setting up what AWIW needs on this PC.'
+    $view.Heading.Text = Get-AwiwFirstRunWindowText $view.Copy.heading
+    $view.Subtitle.Text = Get-AwiwFirstRunWindowText $view.Copy.subtitle
     $view.Rows.Clear(); $view.RowPanel.Children.Clear()
-    $workerArguments = '-NoLogo -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File ' + (Quote-Argument $view.Launcher) + ' -PreparationWorker -PreparationSession ' + $view.Session + ' -PreparationLanguage ' + $view.Language
+    $workerArguments = '-NoLogo -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File ' + (Quote-Argument $view.Launcher) + ' -PreparationWorker -PreparationSession ' + $view.Session + ' -PreparationLanguage ' + $view.Language + ' -PreparationMode ' + $view.Mode
     if ($Retry) { $workerArguments += ' -RetryPreparation' }
     $view.Worker = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $workerArguments -WorkingDirectory $view.Workspace -WindowStyle Hidden -PassThru
     $null = $view.Worker.Handle
@@ -110,8 +110,8 @@ function Update-AwiwFirstRunWindow {
     if ($state.status -ne 'failed') { $view.ErrorText.Text = ''; $view.ErrorText.Visibility = 'Collapsed' }
     if ($state.status -eq 'preparing') {
         $view.Action.Visibility = 'Collapsed'
-        $view.Heading.Text = Get-AwiwFirstRunWindowText 'Preparing your workspace'
-        $view.Subtitle.Text = Get-AwiwFirstRunWindowText 'Setting up what AWIW needs on this PC.'
+        $view.Heading.Text = Get-AwiwFirstRunWindowText $view.Copy.heading
+        $view.Subtitle.Text = Get-AwiwFirstRunWindowText $view.Copy.subtitle
     }
     foreach ($item in @($state.rows)) {
         if (-not $view.Rows.ContainsKey([string]$item.id)) {
@@ -178,13 +178,13 @@ function Update-AwiwFirstRunWindow {
         $fade = [Windows.Media.Animation.DoubleAnimation]::new(0, 1, [TimeSpan]::FromMilliseconds(320)); $view.Complete.BeginAnimation([Windows.UIElement]::OpacityProperty, $fade)
     } elseif ($state.status -eq 'failed') {
         $view.ErrorText.Text = Get-AwiwFirstRunWindowText ([string]$state.message); $view.ErrorText.Visibility = 'Visible'
-        $view.Action.Content = Get-AwiwFirstRunWindowText $(if ($state.retryAllowed) { 'Continue setup' } else { 'Check again' })
+        $view.Action.Content = Get-AwiwFirstRunWindowText $(if ($state.retryAllowed) { $view.Copy.retry } else { 'Check again' })
         $view.Action.Visibility = 'Visible'; $view.Action.IsEnabled = $true
-        $view.Subtitle.Text = Get-AwiwFirstRunWindowText 'Setup has paused. Completed files are preserved.'
+        $view.Subtitle.Text = Get-AwiwFirstRunWindowText $view.Copy.paused
     }
 }
 
-function Show-AwiwFirstRunWindow([string]$Workspace, [string]$LauncherPath) {
+function Show-AwiwFirstRunWindow([string]$Workspace, [string]$LauncherPath, [ValidateSet('first-run','recovery')][string]$Mode = 'first-run') {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase | Out-Null
     if (-not ('Awiw.FirstRun.WindowTheme' -as [type])) {
         try {
@@ -231,7 +231,11 @@ namespace Awiw.FirstRun {
 '@
         $reader = [Xml.XmlNodeReader]::new($markup)
         try { $window = [Windows.Markup.XamlReader]::Load($reader) } finally { $reader.Close() }
-        $script:AwiwFirstRunView = @{ Workspace=$Workspace; Launcher=$LauncherPath; Window=$window; RowPanel=$window.FindName('RowsPanel'); Scroll=$window.FindName('RowsScroll'); TopFade=$window.FindResource('ListTopFade'); Rows=@{}; Heading=$window.FindName('Heading'); Subtitle=$window.FindName('Subtitle'); ErrorText=$window.FindName('ErrorText'); Action=$window.FindName('ActionButton'); Content=$window.FindName('InstallContent'); Complete=$window.FindName('CompletePanel'); BrandRoot=(Join-Path $Workspace 'public\brand'); BrandLogo=$window.FindName('BrandLogo'); BrandFallback=$window.FindName('BrandFallback'); BrandImages=@{}; Language=(Get-AwiwFirstRunLanguage); ThemeMode=''; ThemeCheckedAt=0; Status='preparing'; Worker=$null; Session=$null; StatePath=$null }
+        $copy = Get-AwiwPreparationWindowCopy $Mode
+        $script:AwiwFirstRunView = @{ Workspace=$Workspace; Launcher=$LauncherPath; Window=$window; RowPanel=$window.FindName('RowsPanel'); Scroll=$window.FindName('RowsScroll'); TopFade=$window.FindResource('ListTopFade'); Rows=@{}; Heading=$window.FindName('Heading'); Subtitle=$window.FindName('Subtitle'); ErrorText=$window.FindName('ErrorText'); Action=$window.FindName('ActionButton'); Content=$window.FindName('InstallContent'); Complete=$window.FindName('CompletePanel'); BrandRoot=(Join-Path $Workspace 'public\brand'); BrandLogo=$window.FindName('BrandLogo'); BrandFallback=$window.FindName('BrandFallback'); BrandImages=@{}; Language=(Get-AwiwFirstRunLanguage); Copy=$copy; Mode=$Mode; ThemeMode=''; ThemeCheckedAt=0; Status='preparing'; Worker=$null; Session=$null; StatePath=$null }
+        $window.Title = $copy.title
+        foreach ($entry in @{ FirstRunLabel='label'; Heading='heading'; Subtitle='subtitle'; CompleteTitle='complete'; ClosingNote='closing' }.GetEnumerator()) { $window.FindName($entry.Key).Text = $copy.($entry.Value) }
+        $window.FindName('LogsButton').Content = $copy.logs
         $window.FontFamily = [Windows.Media.FontFamily]::new($(if ($script:AwiwFirstRunView.Language -eq 'ko') { 'Malgun Gothic' } else { 'Segoe UI' }))
         $window.Title = Get-AwiwFirstRunWindowText $window.Title
         foreach ($name in @('FirstRunLabel','Heading','Subtitle','InitialHint','CompleteTitle','CompleteIntro','CompleteNote','ClosingNote')) {
@@ -251,7 +255,7 @@ namespace Awiw.FirstRun {
             $view = $script:AwiwFirstRunView
             $view.Action.IsEnabled = $false
             try {
-                if ($view.Status -eq 'ready') { Open-AwiwPreparedBrowser $view.Workspace; $view.Window.Close() }
+                if ($view.Status -eq 'ready') { Open-AwiwPreparedBrowser $view.Workspace -Mode $view.Mode; $view.Window.Close() }
                 else { $view.Worker.Refresh(); if ($view.Worker.HasExited) { Start-AwiwFirstRunWindowWorker -Retry:($view.LastState -and $view.LastState.retryAllowed) } else { $view.Action.IsEnabled = $true } }
             } catch { $view.ErrorText.Text=Get-AwiwFirstRunWindowText $_.Exception.Message; $view.ErrorText.Visibility='Visible'; $view.Action.IsEnabled=$true }
         })

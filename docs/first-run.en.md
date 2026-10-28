@@ -19,7 +19,7 @@ Developers who choose to run `npm ci` and `npm start` directly need their own No
 
 ### First-run preparation window
 
-Running `start.cmd` shows a small setup window made with Windows' built-in UI before Node.js is installed. It follows the existing automatic preparation of app dependencies and the required built-in ComfyUI. A prepared application build checks and reuses the parts it already includes.
+The first `start.cmd` launch shows a small setup window made with Windows' built-in UI before Node.js is installed. It follows the existing automatic preparation of app dependencies and the required built-in ComfyUI. A prepared application build checks and reuses the parts it already includes.
 
 The window defaults to English and uses Korean for its titles, buttons, progress and recovery guidance only when the actual Windows display language is Korean. This is independent of regional formats, keyboard languages and the launcher process's UI language. Unavailable language detection falls back to English without changing Windows settings. External installers and unlisted technical error details retain their original language.
 
@@ -29,7 +29,8 @@ The window automatically follows the Windows default app mode, using light or da
 - Downloads with a known total show actual bytes received. Installation and validation steps without a reliable percentage use an animated gauge and a status message; AWIW does not invent a percentage.
 - The same list includes the Visual C++ check, download, Microsoft signature validation, Windows installation, and DLL recheck. Starting the installer alone does not complete that item. Any required administrator permission is still handled by Windows.
 - Once the current app and registered built-in ComfyUI respond, the completion screen offers **Open AWIW**. Clicking it checks current readiness again and opens your browser. Preparation does not open the browser ahead of that button.
-- Later starts reuse the retained completion record and prepared files rather than repeating initial installation. Existing runtime and dependency checks still apply.
+- Once installation is complete, later starts check the existing app-owned installation records and required files, then open AWIW directly. A missing old setup-window completion record, a stopped server, or a stopped ComfyUI does not by itself reopen the setup window. Existing runtime integrity, dependency, ownership and server-start checks still apply.
+- If preparation is interrupted, required components are missing, records disagree, or startup integrity/dependency checks fail, the same design appears as **Environment Recovery** rather than **First Run**. Recovery follows the existing safe installer and repair guidance; it does not overwrite damaged runtime files or bypass an unconfirmed Windows installer. After restoring an existing app's components, recovery checks the current app owner, exact built-in registration and local installation records/files; a stopped ComfyUI does not keep that recovery window waiting. The first installation still requires ComfyUI's real online response. A still-running process alone cannot prove that missing files have been restored.
 
 Closing this window does not cancel preparation. It does not force-stop downloads, the app, or a Windows installer already running. Run `start.cmd` again to reconnect to the current preparation. If it stops, check **Setup logs** and use the offered **Continue setup** or **Check again** action. Recovery uses the existing ownership, file and running-operation checks and does not redownload all working files. A running or unconfirmed Windows installation, or a required Windows restart, is not bypassed by starting another installer.
 
