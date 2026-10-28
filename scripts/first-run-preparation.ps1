@@ -32,6 +32,10 @@ function Get-AwiwFirstRunText([string]$Text, [string]$Language = 'en') {
     $korean = @{
         'AWIW Setup' = 'AWIW 시작 준비'
         'FIRST RUN' = '처음 실행'
+        'READY' = '실행 준비 완료'
+        "Open AWIW when you're ready." = '원할 때 아래 버튼으로 AWIW를 열어 주세요.'
+        'AWIW keeps running if you close this window.' = '이 창을 닫아도 AWIW는 계속 실행돼요.'
+        'AWIW is not ready anymore. Run AWIW again to check its current state.' = '앱 상태가 바뀌었어요. AWIW를 다시 실행해 현재 상태를 확인해 주세요.'
         'AWIW Environment Recovery' = 'AWIW 환경 복구'
         'ENVIRONMENT RECOVERY' = '환경 복구'
         'Restoring your workspace' = '작업실 환경을 복구하고 있어요'
@@ -253,7 +257,7 @@ function Read-AwiwPreparationOwner([string]$Workspace) {
     return $owner
 }
 
-function Read-AwiwPreparationLive([string]$Workspace) {
+function Read-AwiwPreparationLive([string]$Workspace, [switch]$SkipComfyHealth) {
     $owner = Read-AwiwPreparationOwner $Workspace
     $url = 'http://127.0.0.1:' + [int]$owner.port
     $runtime = Invoke-RestMethod -Uri ($url + '/api/app/runtime') -TimeoutSec 3
@@ -262,7 +266,7 @@ function Read-AwiwPreparationLive([string]$Workspace) {
     $health = $null; $registered = @()
     if ($environments.builtin.status -eq 'complete' -and $environments.builtin.environmentId) {
         $registered = @($environments.items | Where-Object { $_.id -ceq $environments.builtin.environmentId -and $_.setup.managed -eq $true })
-        if ($registered.Count -eq 1) { $health = Invoke-RestMethod -Uri ($url + '/api/comfy/environments/' + [Uri]::EscapeDataString($environments.builtin.environmentId) + '/health') -TimeoutSec 5 }
+        if ($registered.Count -eq 1 -and -not $SkipComfyHealth) { $health = Invoke-RestMethod -Uri ($url + '/api/comfy/environments/' + [Uri]::EscapeDataString($environments.builtin.environmentId) + '/health') -TimeoutSec 5 }
     }
     # Re-read the retained owner after network awaits, including a worker restart.
     $currentOwner = Read-AwiwPreparationOwner $Workspace
@@ -276,7 +280,10 @@ function Read-AwiwPreparationLive([string]$Workspace) {
     return [pscustomobject]@{ owner = $owner; runtime = $runtime; builtin = $environments.builtin; health = $health; url = $url; recoveryReady = [bool]$recoveryReady; ready = (Test-AwiwPreparationReady $runtime $owner $environments.builtin $health $Workspace) }
 }
 
-function Get-AwiwPreparationWindowCopy([ValidateSet('first-run','recovery')][string]$Mode = 'first-run') {
+function Get-AwiwPreparationWindowCopy([ValidateSet('first-run','recovery','ready')][string]$Mode = 'first-run') {
+    if ($Mode -eq 'ready') {
+        return [pscustomobject]@{ title = 'AWIW'; label = 'READY'; heading = 'Your workspace is ready'; subtitle = "Open AWIW when you're ready."; complete = ''; retry = 'Check again'; paused = ''; logs = ''; closing = 'AWIW keeps running if you close this window.' }
+    }
     if ($Mode -eq 'recovery') {
         return [pscustomobject]@{ title = 'AWIW Environment Recovery'; label = 'ENVIRONMENT RECOVERY'; heading = 'Restoring your workspace'; subtitle = 'Checking existing components and recovering what needs attention.'; complete = 'Environment restored'; retry = 'Continue recovery'; paused = 'Recovery has paused. Existing files are preserved.'; logs = 'Recovery logs'; closing = "Recovery continues if you close this window.`nRun AWIW again to check its progress." }
     }
@@ -394,11 +401,20 @@ function Wait-AwiwFirstRunReady([string]$Workspace, [switch]$RetryPreparation, [
     Write-AwiwPreparationState
 }
 
-function Open-AwiwPreparedBrowser([string]$Workspace, [ValidateSet('first-run','recovery')][string]$Mode = 'first-run') {
-    $live = Read-AwiwPreparationLive $Workspace
-    if (-not ($live.ready -or ($Mode -eq 'recovery' -and $live.recoveryReady)) -or (Get-AwiwPreparationRoute $Workspace).showWindow) { throw (Get-AwiwFirstRunText 'The setup status has changed. Check the current status again.' $script:AwiwFirstRunLanguage) }
+function Open-AwiwPreparedBrowser([string]$Workspace, [ValidateSet('first-run','recovery','ready')][string]$Mode = 'first-run') {
+    # Only a user click reaches this function. Normal opening checks the current
+    # app/registration/files without requiring or starting the generation engine.
+    $live = Read-AwiwPreparationLive $Workspace -SkipComfyHealth:($Mode -eq 'ready')
+    if (-not ($live.ready -or ($Mode -in @('recovery','ready') -and $live.recoveryReady)) -or (Get-AwiwPreparationRoute $Workspace).showWindow) {
+        $message = if ($Mode -eq 'ready') { 'AWIW is not ready anymore. Run AWIW again to check its current state.' } else { 'The setup status has changed. Check the current status again.' }
+        throw (Get-AwiwFirstRunText $message $script:AwiwFirstRunLanguage)
+    }
+    Start-AwiwPreparedBrowserUrl ($live.url + '/')
+}
+
+function Start-AwiwPreparedBrowserUrl([string]$Url) {
     $info = [Diagnostics.ProcessStartInfo]::new()
-    $info.FileName = $live.url + '/'; $info.UseShellExecute = $true
+    $info.FileName = $Url; $info.UseShellExecute = $true
     try { $null = [Diagnostics.Process]::Start($info) }
     catch {
         # Use an already installed Windows browser only if URL shell dispatch
@@ -406,6 +422,6 @@ function Open-AwiwPreparedBrowser([string]$Workspace, [ValidateSet('first-run','
         $candidates = @((Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'), (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe'))
         $edge = $candidates | Where-Object { [IO.File]::Exists($_) } | Select-Object -First 1
         if (-not $edge) { throw }
-        $null = Start-Process -FilePath $edge -ArgumentList ($live.url + '/') -PassThru
+        $null = Start-Process -FilePath $edge -ArgumentList $Url -PassThru
     }
 }

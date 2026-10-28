@@ -8,7 +8,10 @@ import { acquireAppLock, createAppSupervisor } from '../backend/app-supervisor.m
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dataDir = resolve(process.env.AWIW_DATA_DIR || join(projectRoot, '.awiw-data'));
 const port = Number(process.env.PORT || 4173);
-const openBrowser = !process.argv.includes('--no-open') && !process.argv.includes('--no-browser');
+export function shouldOpenBrowser(args) {
+  return args.includes('--open') && !args.includes('--no-open') && !args.includes('--no-browser');
+}
+const openBrowser = shouldOpenBrowser(process.argv.slice(2));
 let lock, log, supervisor;
 
 async function readRuntime(owner, attempts = 100) {
@@ -50,7 +53,9 @@ async function main() {
   lock = await acquireAppLock({ dataDir, port, projectRoot });
   if (!lock.owned) {
     if (lock.existing.projectRoot !== projectRoot) throw new Error('This data directory is owned by another AWIW checkout.');
-    showBrowser(await readRuntime(lock.existing));
+    const url = await readRuntime(lock.existing);
+    showBrowser(url);
+    console.log('AWIW WEB: ' + url);
     return;
   }
   // Check before opening application stores; an unmanaged server may already
@@ -84,12 +89,18 @@ async function main() {
   }
 }
 
-try { await main(); }
-catch (error) {
-  console.error('AWIW WEB could not launch:', error.message);
-  process.exitCode = 1;
-  if (supervisor) await supervisor.stop();
-} finally {
-  await log?.close();
-  if (lock?.owned) await lock.release();
+// Importing the launch policy for an isolated check must not start a server.
+const entryPath = process.argv[1] ? resolve(process.argv[1]) : '';
+const modulePath = fileURLToPath(import.meta.url);
+const directEntry = process.platform === 'win32' ? entryPath.toLowerCase() === modulePath.toLowerCase() : entryPath === modulePath;
+if (directEntry) {
+  try { await main(); }
+  catch (error) {
+    console.error('AWIW WEB could not launch:', error.message);
+    process.exitCode = 1;
+    if (supervisor) await supervisor.stop();
+  } finally {
+    await log?.close();
+    if (lock?.owned) await lock.release();
+  }
 }

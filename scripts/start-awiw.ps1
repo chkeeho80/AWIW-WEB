@@ -279,7 +279,14 @@ function Start-AwiwInteractiveApplication([string]$Workspace, [string]$LauncherP
     $route = Get-AwiwPreparationRoute $Workspace
     $mode = $route.mode
     if (-not $route.showWindow) {
-        try { Start-AwiwApplication -DeferRepair; return }
+        try {
+            Start-AwiwApplication -NoBrowser -DeferRepair
+            # Prepared files alone do not prove that this live app still owns
+            # the same managed registration. Keep a stopped engine acceptable.
+            $live = Read-AwiwPreparationLive $Workspace -SkipComfyHealth
+            if (-not $live.recoveryReady) { throw 'The current managed registration needs recovery.' }
+            $mode = 'ready'
+        }
         catch { $mode = 'recovery' }
     }
     # Existing runtime integrity/dependency failures also enter the same recovery
