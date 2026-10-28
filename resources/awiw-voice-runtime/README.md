@@ -87,6 +87,3 @@ Official references:
 * <https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512>
 * <https://ffmpeg.org/ffmpeg-filters.html#loudnorm>
 * <https://huggingface.co/Qwen/Qwen3-ASR-0.6B/tree/5eb144179a02acc5e5ba31e748d22b0cf3e303b0>
-
-Run the standard-library contract checks with
-`python resources/awiw-voice-runtime/test_contract.py`.

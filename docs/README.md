@@ -56,12 +56,11 @@
 
 ## 개발·배포와 검증 기록
 
-- [디자인 검증 원칙](../design-qa.md) · [과거 자료 보관 안내](archive/README.md): 현재 검증 원칙과 로컬에 보존한 과거 실행 결과를 구분합니다. 상대 링크 확인은 저장소 루트에서 `node tools/check-doc-links.mjs`로 실행하며, Git에서 제외한 로컬 증빙과 고정 번들의 기존 문서 누락은 별도로 보고합니다.
+- [과거 자료 보관 안내](archive/README.md): 개발 작업·디자인 검증 규칙과 과거 실행 결과는 개발 PC에만 보관합니다. 문서 링크 검사는 로컬 도구를 보관한 개발 환경에서 수행하며, Git에서 제외한 증빙과 고정 번들의 기존 누락은 별도로 보고합니다.
 - [프런트엔드 구조](frontend-structure.md): 지연 로딩, 영상 컴포저의 책임별 모듈과 자산 화면 CSS의 현재 연결을 설명합니다.
 - [제품 배포 구성](release-packaging.md): 제품 파일 선택 기준, 개발 자료 제외, 배포본 생성과 별도 기동 검증 방법을 설명합니다.
 - [현재 자동 검사와 CI](verification.md): JavaScript 기본 검사, Python 전체 목록·CPU·별도 실행 환경 검사, 실제 실행·실패·건너뜀 구분과 Windows CI를 설명합니다.
 - [공유 JavaScript 모듈의 정적 검사](javascript-checks.md): 지정된 백엔드·프런트엔드 모듈의 최소 린트와 독립된 다섯 파일의 strict 타입 검사 범위·명령을 설명합니다.
-- [Director 검사 정리와 영상 공유 경계](director-stabilization-2026-10-20.md): 보류 상태를 유지하며 실패 118개를 분류한 근거, 문맥 용량 제약과 공통 영상 모듈 분리의 검증 범위입니다.
 - [Director MCP 단계 A 조사](director-mcp-stage-a.md): 단계 A 당시의 저장·실행·미디어 조사와 실기 기록입니다. 첨부 import·장기 자동 재개의 한계는 유지하며 후속 구현·서비스 검증과 구분합니다.
 - [Director MCP 외부 Film 초안 저장](director-mcp-authoring.md) · [독립 컷 후보 접수·복구](director-mcp-shot-execution.md): 작성과 생성 operation의 별도 계약 및 당시 검증 기록입니다.
 - [Director MCP Film 편집·검수·전달](director-mcp-film.md): 선택·사용 구간·기존 자산 후보·파생 참조·합본/저장·검수 저장·완료 게이트·버전별 피드백의 현재 구현 범위입니다. 2026-10-22 두 서비스의 순서·라벨 전체 프레임 native-image blind 판독 확인과 native 연속 영상·음성·시청각 소비 미확인, 진행 중인 전체 Film 실기를 구분하며 판정 정확성 보증이나 MV·Radio 지원으로 확대하지 않습니다.
