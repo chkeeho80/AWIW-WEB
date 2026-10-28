@@ -332,3 +332,9 @@ I started AWIW as a tool for myself. I wanted to begin with the models and creat
 [Share feedback or report a problem](https://github.com/chkeeho80/AWIW-WEB/issues)
 
 Continue: [English guides](docs/README.en.md) · [Support and requirements](docs/current-support.en.md) · [Data and backups](docs/user-data-backup.en.md)
+
+## ☕ Support AWIW
+
+AWIW is a personal hobby project, built and shared for anyone who might find it useful. If you enjoy using it and would like to support its continued development, you can buy me a coffee. Thank you!
+
+<a href="https://ko-fi.com/Z8Z41U9HEB"><img src="https://storage.ko-fi.com/cdn/kofi3.png?v=6" height="36" alt="Support AWIW on Ko-fi"></a>
