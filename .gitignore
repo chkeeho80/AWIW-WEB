@@ -4,6 +4,11 @@ node_modules/
 /output/
 *.log
 
+# Local-only development checks; normal startup does not require these.
+/tests/
+/tools/
+/.github/workflows/windows-checks.yml
+
 # Local verification runs and generated output
 /.development/*
 !/.development/README.md
