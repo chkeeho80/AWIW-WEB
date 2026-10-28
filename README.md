@@ -18,9 +18,9 @@
 
 ### Watch AWIW in action
 
-https://github.com/user-attachments/assets/57b953a5-f185-44bb-90ca-8ccf500dce34
+https://github.com/user-attachments/assets/830fdfdf-36f4-4864-b442-16a33c8988ad
 
-*91 seconds · Assets → Image → Video → Music. Actual local generation; long generation waits are edited out.*
+*2 min 1 sec · Actual AWIW in Light and Dark: assets, local image/video/music/voice creation, ComfyUI, Civitai and SYNAVIQUE. Generation waits are edited out.*
 
 You don't need to generate anything to begin. Browse and organize existing assets first; when you're ready, use dedicated composers to create AI images, videos, music, and speech. Reuse supported assets across workflows, and reopen saved drafts and settings to continue working.
 
@@ -273,16 +273,16 @@ cd AWIW-WEB
 
 On its first source launch, AWIW downloads its pinned **Node.js 24.22.1 LTS** distribution, verifies size limits and the fixed SHA-256, and prepares it under **`runtimes/node`**. It uses that app-owned Node to prepare the app dependencies and start the server, whether or not system Node.js is installed. AWIW does not change the operating system's PATH or settings; it selects the app runtime for its own child processes. The source archive does not already contain this runtime or the installed dependencies: initial preparation needs internet, disk space, and time. Generation engines and model weights are not included in this Node preparation.
 
-**First-run preparation appears in a small Windows window before Node.js is ready.** It follows the existing automatic installation through the app dependencies and built-in ComfyUI. Downloads show measured bytes when a total is available; other steps use an animated gauge. A check appears only after that step's checks finish. When the current app and built-in ComfyUI respond, choose **Open AWIW (`AWIW 열기`)** to open your browser. Later starts reuse the prepared environment. Closing the preparation window does not cancel an installation already running; run `start.cmd` again to check its progress or use the offered recovery action.
+**First-run preparation appears in a small Windows window before Node.js is ready.** It follows the existing automatic installation through the app dependencies and built-in ComfyUI. Downloads show measured bytes when a total is available; other steps use an animated gauge. A check appears only after that step's checks finish. Once ready, choose **Open AWIW (`AWIW 열기`)** to open your browser. Later starts reuse the prepared environment and show a compact ready window with the same button; the browser never opens automatically. A separate **Environment Recovery** screen appears when preparation needs repair. Closing a window does not stop the server or cancel an installation already running.
 
 <details>
 <summary><strong>For development: run npm commands directly</strong></summary>
 
-Developers can instead use a separately installed **[Node.js 24 or later](https://nodejs.org/en/download)** and run `npm ci` followed by `npm start`. This optional development route requires its own Node.js/npm and is separate from `start.cmd`'s app-owned runtime preparation.
+Developers can instead use a separately installed **[Node.js 24 or later](https://nodejs.org/en/download)** and run `npm ci` followed by `npm start`, then open the printed local address. This optional development route requires its own Node.js/npm and is separate from `start.cmd`'s app-owned runtime preparation and open button.
 
 </details>
 
-On the first launch, use the preparation window's **Open AWIW** button. The app's default address is [http://127.0.0.1:4173](http://127.0.0.1:4173). The web interface defaults to English; Korean is available in **Settings → General**.
+Choose **Open AWIW** in the startup window when you want to enter the app. The app's default address is [http://127.0.0.1:4173](http://127.0.0.1:4173). The web interface defaults to English; Korean is available in **Settings → General**.
 
 [First-run preparation and recovery](docs/first-run.en.md) explains the difference between app startup, the generation environment, and model downloads.
 
