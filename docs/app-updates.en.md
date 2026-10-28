@@ -8,7 +8,7 @@ AWIW reads published releases from `chkeeho80/AWIW-WEB`. It does not install eve
 
 Automatic application currently supports **Windows x64 source installations**, including Git clone and GitHub source ZIP installations started through `start.cmd`. Bundled packages with a release manifest need a matching packaged updater and are explicitly unsupported by the source updater. Other platforms are not automatically modified.
 
-The selected release is pinned to its exact official commit. AWIW prepares its source and fresh locked dependencies in a private staging directory, validates the source inventory and performs a startup/shutdown probe with isolated data. No generation model is installed or run by this probe.
+The selected release is pinned to its exact official commit. AWIW prepares its source and fresh locked runtime dependencies in a private staging directory. Development dependencies such as TypeScript, ESLint, jsdom and build tools are not installed. Developers using the same source folder can explicitly prepare development dependencies again after updating. AWIW validates the source inventory and performs a startup/shutdown probe with isolated data. No generation model is installed or run by this probe.
 
 After current work finishes, choose the update button. The final admission checks run again before shutdown; work that starts during preparation prevents replacement. The existing managed close path drains work and stops only AWIW-owned Comfy sessions. External Comfy services are not stopped. The old worker and launcher finish before the frozen update helper replaces files and starts the new launcher. Connections and the captured owned sessions are then restored. Browser tabs reconnect; a browser window is not opened automatically.
 

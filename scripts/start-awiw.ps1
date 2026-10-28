@@ -155,7 +155,7 @@ function Invoke-AwiwNodeProbe($context, [string]$workspace, [string]$probeOut, [
 }
 
 function Install-AwiwSourceDependencies($context, [string]$workspace, [string]$probeOut, [string]$probeErr) {
-    if ($context.IsRelease) { throw 'Application packages cannot run developer dependency installation.' }
+    if ($context.IsRelease) { throw 'Prepared application packages cannot reinstall source dependencies.' }
     $npmCli = if ($context.NpmCli) { $context.NpmCli } else { Join-Path (Split-Path -Parent $context.Node) 'node_modules\npm\bin\npm-cli.js' }
     if (-not (Test-Path -LiteralPath $npmCli -PathType Leaf)) {
         throw 'The app-owned Node package is incomplete: its npm entry point is missing. Run start.cmd again after checking the runtime folder.'
@@ -185,7 +185,9 @@ function Install-AwiwSourceDependencies($context, [string]$workspace, [string]$p
         $ready = Invoke-AwiwNodeProbe $context $workspace $probeOut $probeErr
         if ($ready.ExitCode -eq 0) { return [pscustomobject]@{ ExitCode = 0 } }
         $installer = Invoke-AwiwNodeEnvironment $context {
-            $child = Start-Process -FilePath $context.Node -ArgumentList ((Quote-Argument $npmCli) + ' ci --no-audit --no-fund') -WorkingDirectory $workspace -WindowStyle Hidden -RedirectStandardOutput $probeOut -RedirectStandardError $probeErr -PassThru
+            # Normal users need runtime packages only. Local development opts in
+            # separately; do not alter NODE_ENV or a user's npm configuration.
+            $child = Start-Process -FilePath $context.Node -ArgumentList ((Quote-Argument $npmCli) + ' ci --include=prod --include=optional --omit=dev --no-audit --no-fund') -WorkingDirectory $workspace -WindowStyle Hidden -RedirectStandardOutput $probeOut -RedirectStandardError $probeErr -PassThru
             $null = $child.Handle
             return $child
         }
@@ -223,7 +225,7 @@ function Confirm-AwiwLaunchNode($context, [string]$workspace, [string]$probeOut,
         $install = Install-AwiwSourceDependencies $context $workspace $probeOut $probeErr
         if ($install.ExitCode -ne 0) { throw ("AWIW dependency preparation failed. Check your connection, then run start.cmd again. See: " + $probeErr) }
         $probe = Invoke-AwiwNodeProbe $context $workspace $probeOut $probeErr
-        if ($probe.ExitCode -ne 0) { throw ("AWIW developer dependencies are still unavailable after npm ci. See: " + $probeErr) }
+        if ($probe.ExitCode -ne 0) { throw ("AWIW runtime dependencies are still unavailable after npm ci. See: " + $probeErr) }
     }
     return $context.Node
 }

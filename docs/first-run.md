@@ -15,7 +15,9 @@
 
 소스 실행용 Node는 고정된 공식 배포 파일의 크기 제한·전송 길이·고정 SHA-256을 검증하며, 시스템 Node나 npm 설치 여부와 관계없이 전용 실행 환경을 사용합니다. 운영체제의 PATH·기존 설정은 바꾸지 않고 앱의 자식 프로세스 실행 경로만 지정합니다. 복제용 Git은 [공식 Windows 설치 안내](https://git-scm.com/install/windows)에 있으며, 소스 ZIP을 받는 경우 복제용 Git을 미리 설치할 필요는 없습니다. 실행용 배포본의 내장 파일이 손상된 경우에는 별도 Node.js를 설치하는 대신 완전한 배포본을 새 폴더에 다시 풀어야 합니다. 기존 `.awiw-data`, `runtimes`, `output`과 사용자의 모델·미디어는 지우지 마세요. [데이터 보관 안내](user-data-backup.md)를 먼저 확인하세요.
 
-개발자가 `npm ci`, `npm start`를 직접 실행하는 선택 경로는 별도 Node.js 24 이상·npm이 필요합니다. 일반 사용자의 `start.cmd` 실행과는 다른 경로이며, [공식 Node.js 다운로드](https://nodejs.org/en/download)는 이 개발자 준비에 사용할 수 있습니다. 개발용 CLI는 앱 주소를 표시하고 브라우저는 자동으로 열지 않습니다. 직접 열기를 지정하려면 `npm start -- --open`을 사용하며, `--no-browser` 또는 `--no-open`이 함께 있으면 자동 열기를 하지 않습니다.
+일반 사용자의 첫 설치·환경 복구·앱 업데이트는 잠금 파일 기준의 실행용 의존성만 준비하며 TypeScript·ESLint·jsdom·빌드 도구는 제외합니다. 정상 준비된 폴더를 실행할 때 이미 설치된 개발 도구를 삭제하거나 다시 설치하지 않습니다.
+
+개발자가 `npm ci --include=prod --include=optional --include=dev`, `npm start`를 직접 실행하는 선택 경로는 Node.js 24 이상·npm이 필요합니다. `start.cmd`가 준비한 전용 Node와 그에 포함된 npm을 사용해도 됩니다. 개발 의존성은 코드 검사와 브라우저 묶음 재생성에 사용하며 일반 앱 실행에는 필요하지 않습니다. 일반 사용자의 `start.cmd` 실행과는 다른 경로이며, [공식 Node.js 다운로드](https://nodejs.org/en/download)는 별도 개발자 준비에 사용할 수 있습니다. 의존성 재설치는 이 폴더의 앱을 종료한 뒤 수행하세요. 개발용 CLI는 앱 주소를 표시하고 브라우저는 자동으로 열지 않습니다. 직접 열기를 지정하려면 `npm start -- --open`을 사용하며, `--no-browser` 또는 `--no-open`이 함께 있으면 자동 열기를 하지 않습니다.
 
 ### 첫 실행 준비창
 

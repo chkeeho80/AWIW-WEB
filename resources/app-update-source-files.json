@@ -87,8 +87,8 @@
     },
     {
       "path": "backend/app-update-files.mjs",
-      "sha256": "b70be1cf8d33e5a8772e0f959c1b82abdf84c6b240283b86ac8c6e3850df9d4d",
-      "size": 29126,
+      "sha256": "2a6121424604fe9408a04aebb53cbf7c3213f0c3bf7f9e5bed3c001bf68bc313",
+      "size": 29180,
       "text": true
     },
     {
@@ -2907,14 +2907,14 @@
     },
     {
       "path": "docs/app-updates.en.md",
-      "sha256": "652b57fa522ec08e6babf7a0cab546427e88eaafccca29c9f8b49221767212cb",
-      "size": 4712,
+      "sha256": "9f79d315a7490b659e52f5924439f8dfd18b275e92d75a6192d5bd413767bba4",
+      "size": 4929,
       "text": true
     },
     {
       "path": "docs/app-updates.md",
-      "sha256": "1633431e7e5c945972fe6f592744a680660acc29195d7b7f74b2c1a5b6fa3a08",
-      "size": 5179,
+      "sha256": "65fa51aea1d3a4e6ad5550740da4f6e137316e665ebc5b1dc01195411d65a761",
+      "size": 5426,
       "text": true
     },
     {
@@ -3543,14 +3543,14 @@
     },
     {
       "path": "docs/first-run.en.md",
-      "sha256": "eddfd679dad5fefc08f9bd0b58badca71c2cbaa2e227b423b1b2690fea3db9ac",
-      "size": 14395,
+      "sha256": "2f0c87b35a2e9ff8574bfdfb28157d4887092380383ed5cb6add01715e09176b",
+      "size": 14976,
       "text": true
     },
     {
       "path": "docs/first-run.md",
-      "sha256": "1adf0b033f6abdda902ba9896246f463a83cb858be18c4d2e73cfab4a305396c",
-      "size": 16716,
+      "sha256": "d0b2ddc319509714d69d0484a49cd3b4d20ce8fbeb956b1a41ea5153d5bc2c33",
+      "size": 17371,
       "text": true
     },
     {
@@ -4437,8 +4437,8 @@
     },
     {
       "path": "docs/release-packaging.md",
-      "sha256": "fb46752596343fc8109fd9b09f27e2557667270dd53ab308fc15c41685f1e258",
-      "size": 20481,
+      "sha256": "372ca9b9a1548db6154c906549a6bc37248c48b6cbc689a5ff71332a58d8e10d",
+      "size": 21920,
       "text": true
     },
     {
@@ -8913,8 +8913,8 @@
     },
     {
       "path": "scripts/start-awiw.ps1",
-      "sha256": "6c04dde96f442676e7dbe783eba4e4939307881c20f7b18d6756328dc368335f",
-      "size": 23730,
+      "sha256": "356f1607c7fd092c34df8b0c780fec3bdfd68b34ddbe73a6aee7940f50c39803",
+      "size": 23934,
       "text": true
     },
     {

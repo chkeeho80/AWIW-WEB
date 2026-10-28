@@ -308,7 +308,7 @@ async function prepareDependencies({ stageRoot, nodeExecutable, run }) {
   if (await absent(npmCli)) throw fail('update_npm_unavailable', 'The AWIW-owned Node installation needs its matching npm before updating.');
   await ensureUnlinked(npmCli);
   try {
-    const result = await run(nodeExecutable, [npmCli, 'ci', '--no-audit', '--no-fund'], { cwd: stageRoot, windowsHide: true, timeout: 600000 });
+    const result = await run(nodeExecutable, [npmCli, 'ci', '--include=prod', '--include=optional', '--omit=dev', '--no-audit', '--no-fund'], { cwd: stageRoot, windowsHide: true, timeout: 600000 });
     if (result?.code && result.code !== 0) throw new Error('Dependency installation failed');
   } catch { throw fail('update_dependencies_failed', 'The new AWIW dependencies could not be prepared. The current installation has not been replaced.'); }
 }
