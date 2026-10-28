@@ -87,8 +87,8 @@
     },
     {
       "path": "backend/app-update-files.mjs",
-      "sha256": "10373931ab3e2fd34a02bb5a9415fd154121e4441b6f2178621cefec044f1ed6",
-      "size": 28492,
+      "sha256": "b70be1cf8d33e5a8772e0f959c1b82abdf84c6b240283b86ac8c6e3850df9d4d",
+      "size": 29126,
       "text": true
     },
     {

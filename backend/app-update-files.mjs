@@ -256,7 +256,8 @@ async function downloadArchive(path, url, fetchImpl, onPhase) {
     await response.body?.cancel().catch(() => {});
     throw fail('update_download_failed', 'The pinned AWIW source archive was unavailable or exceeded its size limit.', 503);
   }
-  const handle = await open(path, 'wx'), reader = response.body.getReader(), hash = createHash('sha256'); let size = 0;
+  const handle = await open(path, 'wx'), reader = response.body.getReader(), hash = createHash('sha256');
+  let size = 0, lastReportAt = -Infinity, lastReportedSize = -1;
   try {
     for (;;) {
       const { done, value } = await reader.read(); if (done) break;
@@ -269,9 +270,16 @@ async function downloadArchive(path, url, fetchImpl, onPhase) {
         written += result.bytesWritten;
       }
       hash.update(value);
-      onPhase({ phase: 'downloading', progress: length > 0 ? Math.min(1, size / length) : null });
+      const now = Date.now();
+      // Progress persistence is best-effort and bounded to four updates per
+      // second. Always deliver the final known byte count, even within that gap.
+      if (now - lastReportAt >= 250 || (length > 0 && size === length)) {
+        await onPhase({ phase: 'downloading', progress: length > 0 ? { completed: size, total: length } : null });
+        lastReportAt = now; lastReportedSize = size;
+      }
     }
     if (!size || (length > 0 && size !== length)) throw fail('update_download_failed', 'The AWIW source archive download was incomplete.', 503);
+    if (length > 0 && lastReportedSize !== size) await onPhase({ phase: 'downloading', progress: { completed: size, total: length } });
     await handle.sync(); return hash.digest('hex');
   } catch (error) {
     await reader.cancel().catch(() => {});
@@ -327,14 +335,14 @@ export async function prepareRelease({ appRoot, operationDir, release, nodeExecu
     throw fail('update_release_identity_invalid', 'The prepared release does not identify a valid official AWIW commit.');
   const archiveUrl = 'https://codeload.github.com/chkeeho80/AWIW-WEB/zip/' + release.commitSha;
   if (release.archiveUrl !== archiveUrl) throw fail('update_release_identity_invalid', 'The update archive does not belong to the pinned official AWIW release.');
-  const report = value => { try { onPhase(value); } catch {} };
+  const report = async value => { try { await onPhase(value); } catch { /* Progress must not fail source preparation. */ } };
   const install = await inspectInstall({ appRoot, run });
   if (install.kind === 'unsupported') throw fail(install.reason, install.message);
   const installedPackage = await readJson(join(appRoot, 'package.json'), 1024 * 1024);
   if (compareUpdateVersions(release.version, installedPackage.version) <= 0)
     throw fail('update_version_not_newer', 'The selected release is not newer than the installed AWIW version. Check updates again.');
   if (install.kind === 'git-source') {
-    report({ phase: 'checking-source', progress: null });
+    await report({ phase: 'checking-source', progress: null });
     await command(run, install.gitExecutable, ['fetch', '--no-tags', 'origin', release.commitSha], appRoot);
     await command(run, install.gitExecutable, ['merge-base', '--is-ancestor', install.head, release.commitSha], appRoot, 'update_git_not_fast_forward');
   }
@@ -342,7 +350,7 @@ export async function prepareRelease({ appRoot, operationDir, release, nodeExecu
   if (!await absent(stageRoot)) throw fail('update_stage_exists', 'This update already has prepared files. Recover the original update instead of preparing it again.');
   await mkdir(stageRoot);
   const archive = join(directory, 'source.zip'), script = join(directory, 'expand-source.ps1'), metadata = join(directory, 'archive-entries.json'), approved = join(directory, 'approved-entries.json');
-  report({ phase: 'downloading', progress: null });
+  await report({ phase: 'downloading', progress: null });
   const archiveHash = await downloadArchive(archive, archiveUrl, fetchImpl, report);
   await writeFile(script, extractionScript, { flag: 'wx' });
   const powershell = process.platform === 'win32' ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : 'powershell';
@@ -353,7 +361,7 @@ export async function prepareRelease({ appRoot, operationDir, release, nodeExecu
       if (result?.code && result.code !== 0) throw new Error('Archive operation failed');
     } catch { throw fail('update_archive_invalid', 'The pinned AWIW source archive could not be validated and expanded safely.'); }
   };
-  report({ phase: 'validating-archive', progress: null });
+  await report({ phase: 'validating-archive', progress: null });
   await expand('Inspect');
   const entries = validateUpdateArchiveEntries(await readJson(metadata, 12 * 1024 * 1024));
   await writeFile(approved, JSON.stringify(entries), { flag: 'wx' });
@@ -370,13 +378,13 @@ export async function prepareRelease({ appRoot, operationDir, release, nodeExecu
   const plan = { files, oldFiles: install.files, install: { kind: install.kind, ...(install.head ? { head: install.head, branch: install.branch, gitExecutable: install.gitExecutable } : {}) },
     stageRoot, lockDigest: digest(await readFile(join(stageRoot, 'package-lock.json'))), contract };
   await revalidateInstall({ appRoot, plan, run });
-  report({ phase: 'preparing-dependencies', progress: null });
+  await report({ phase: 'preparing-dependencies', progress: null });
   await installDependencies({ stageRoot, nodeExecutable, run });
   // npm must not rewrite the selected source or cause untracked product files.
   const after = await sourceFiles(stageRoot), afterPaths = await stagedFiles(stageRoot);
   if (JSON.stringify(after) !== JSON.stringify(files) || JSON.stringify(afterPaths) !== JSON.stringify(extracted))
     throw fail('update_stage_changed', 'The prepared source files changed while dependencies were being installed.');
   await revalidateInstall({ appRoot, plan, run });
-  report({ phase: 'ready', progress: 1 });
+  await report({ phase: 'ready', progress: { percent: 100 } });
   return plan;
 }
