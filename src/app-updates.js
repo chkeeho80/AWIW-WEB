@@ -209,7 +209,14 @@ export function createAppUpdateIndicator({ doc = document, locale = getLocale } 
   let element = null, animation = null, frame = null, disposed = false, hovered = false, snapshot = null;
   let lastFrame = 0, rate = 0, targetRate = 0, phaseTime = 0;
   const tr = (en, ko) => locale() === 'ko' ? ko : en;
-  const reduced = () => isMotionReduced(doc) || media?.matches === true;
+  const reduced = () => {
+    // Match the rest of AWIW: the explicit app preference takes precedence.
+    // Embedded browsers may advertise reduced motion even while the app's
+    // checkbox is off; that must not silently disable this one icon.
+    const preference = doc.documentElement?.dataset?.motion;
+    if (preference === 'full' || preference === 'reduced') return preference === 'reduced';
+    return isMotionReduced(doc) || media?.matches === true;
+  };
   function ramp(time) {
     frame = null;
     if (disposed || !animation) return;
