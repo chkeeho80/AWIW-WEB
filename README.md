@@ -16,7 +16,9 @@
 
 **Start with what you have.** AWIW is a local-first creative workspace you run on your own PC and use through your browser. Register folders of models, images, videos, and audio, explore what you already have, and build on it.
 
-### Watch AWIW in action
+<a name="watch-awiw-in-action"></a>
+
+### 🎬 Watch AWIW in action
 
 https://github.com/user-attachments/assets/830fdfdf-36f4-4864-b442-16a33c8988ad
 
@@ -37,7 +39,9 @@ AWIW is for people with collections to manage as well as people exploring local 
 > **In active development.** Managed runtime setup targets Windows x64.
 > Generation needs compatible models and runtimes; model weights are downloaded separately.
 
-## What you can do
+<a name="what-you-can-do"></a>
+
+## 🧩 What you can do
 
 | Area | What it does |
 | --- | --- |
@@ -253,7 +257,9 @@ Use AWIW's tools from a compatible external AI client.
 
 Speed and quality depend on the model, settings, and hardware. Each model follows its provider's terms.
 
-## Get started
+<a name="get-started"></a>
+
+## 🚀 Get started
 
 ### If you have a prepared Windows build
 
