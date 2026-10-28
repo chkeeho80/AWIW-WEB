@@ -1,0 +1,30 @@
+// Transport byte limits only. Owner field validation and request admission stay
+// with their existing services. Large media caps come from those owners.
+export function requestJsonBodyLimit(pathname, { audioUploadJsonLimit, postprocessingJsonLimit }) {
+  // Exact/specialized routes precede broader families. These were previously
+  // selected separately at readJson(), overriding the general route policy.
+  if (pathname === '/api/mcp-composers/image-edit-native/generate') return 3 * 1024 * 1024;
+  if (pathname.startsWith('/api/mcp/operations')) return 300 * 1024;
+  if (pathname.startsWith('/api/director/') || pathname.startsWith('/api/music-video/')) return 1024 * 1024;
+  if (['/api/video/ideas/runs', '/api/video/ideas/revisions', '/api/video/ideas/prompts'].includes(pathname)) return 128 * 1024;
+
+  // Music writing includes Unicode lyrics/materials, while settings owners
+  // bound characters independently of the UTF-8/escaped JSON byte envelope.
+  if (pathname.startsWith('/api/synavique/')) return 128 * 1024;
+  if (pathname === '/api/composer/works/music/mcp/work') return 256 * 1024;
+  if (pathname === '/api/voice/sources') return audioUploadJsonLimit;
+  if (pathname.startsWith('/api/voice/') || pathname.startsWith('/api/mcp-composers/')) return 256 * 1024;
+  if (pathname.startsWith('/api/image-postprocessing/')) return postprocessingJsonLimit;
+  if (/^\/api\/composer\/works\/(image|music|radio|voice)$/.test(pathname)) return 32 * 1024 * 1024 + 4096;
+  if (pathname === '/api/settings/downloads') return 256 * 1024;
+  if (pathname === '/api/settings/civitai') return 32 * 1024;
+  if (['/api/music/ai/runs', '/api/radio/ai/runs'].includes(pathname)) return 256 * 1024;
+  if (/^\/api\/comfy\/environments\/[^/]+\/video\/audio\/sources$/.test(pathname)) return audioUploadJsonLimit;
+  if (/^\/api\/comfy\/environments\/[^/]+\/video\/sources$/.test(pathname)) return 24 * 1024 * 1024;
+  if (/^\/api\/asset-(?:moves|deletions)\//.test(pathname)) return 256 * 1024;
+  if (pathname === '/api/directories/pick') return 64 * 1024;
+  if (/^\/api\/(model-sources|gallery\/sources)\/batch$/.test(pathname)) return 4 * 1024 * 1024;
+  if (/^\/api\/civitai\/studio\/drafts\/[^/]+\/attachments$/.test(pathname)) return 42 * 1024 * 1024;
+  if (/^\/api\/(comfy|prompts|gallery|civitai)(\/|$)/.test(pathname)) return 16 * 1024 * 1024;
+  return 8192;
+}

@@ -52,7 +52,7 @@ Connection and permission are separate. The connection decides **how** the AI re
 
 - **Planning, read-only (`planning-readonly`).** The server itself registers only seven tools for reading environments and runtime state, browsing Model Hub bundles, and searching and validating nodes and workflows. It cannot generate, save, download, install, or change settings. The managed ChatGPT tunnel and the Claude `/mcp` address start here.
 - **Image create.** An optional switch (off by default) adds tools to check the image recipe, generate **one** image, check the job, and save that result as an image asset. It does not include downloads, installs, arbitrary workflows or file paths, deleting or overwriting assets, or the Director.
-- **Full app use (`app-use`).** Enables the implemented full-app operations. The registered gateway tools discover operations and their input formats; the small gateway tool count is not the number of available features. Protected actions are still confirmed in the chat (see *Safety*).
+- **Full app use (`app-use`).** Enables the implemented full-app operations, including management and local console commands. The registered gateway tools discover operations and their input formats; the small gateway tool count is not the number of available features. Hosted-chat confirmations follow that client's permission policy; direct local STDIO keeps AWIW's existing approval path (see *Safety*).
 
 A model being ready does not prove that generation will succeed or fit your GPU's memory.
 
@@ -99,11 +99,11 @@ Grok uses the same remote connection as Claude and needs its own approval. Selec
 
 ## Safety
 
-- Delete, download or install, external upload, and shell-type actions are shown as protected. The chat service asks you to confirm each one with its tool-permission prompt, and AWIW runs the exact arguments you approved.
-- A chat service's **Always allow** setting can skip that confirmation. AWIW trusts the client's own policy; it cannot prove that a human clicked.
+- Delete, download or install, external upload, and shell-type actions use the protected execution path. In hosted chat connections, the client submits the exact registered operation and its arguments; no second approval click inside AWIW is needed.
+- Whether a tool-permission prompt appears follows the chat service's **Ask / Always allow** policy. Always allow can skip a prompt. AWIW records the client-submitted request; it cannot prove a particular human click or chat message.
 - A model cannot approve itself by sending `confirm: true`; the input is ignored.
 - Results of protected actions are kept as receipts you can look up. If a reply gets lost and the result is uncertain, check the original item instead of starting the same action again.
-- Local desktop connections keep the older default: protected actions wait for your approval inside AWIW.
+- Direct local STDIO connections keep the existing default: protected actions wait for your approval inside AWIW.
 
 ### If a generation or save reply is lost
 

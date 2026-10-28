@@ -2696,6 +2696,12 @@
       "text": true
     },
     {
+      "path": "backend/request-body-policy.mjs",
+      "sha256": "b426d137eb7d49e8ce087d9616be4a57d70818694e2d9ae3e4a097c46b02fbdf",
+      "size": 2360,
+      "text": true
+    },
+    {
       "path": "backend/resource-evidence.mjs",
       "sha256": "3944c03fc7892731f845c27f0eeeeb48304d0ad548e3d24218d14e2c14586763",
       "size": 4453,
@@ -3446,6 +3452,18 @@
       "text": true
     },
     {
+      "path": "docs/development.en.md",
+      "sha256": "8bbb8ceb5d633cde7d5322ff6e562c1eeb38490a34a7aa82f8fd24387ec310a4",
+      "size": 3347,
+      "text": true
+    },
+    {
+      "path": "docs/development.md",
+      "sha256": "ceeb4abd2361ced12f83a6ced63f04cf64b21629bd3403aeb682be9f64a9acf9",
+      "size": 3388,
+      "text": true
+    },
+    {
       "path": "docs/director-film-audio.md",
       "sha256": "bc1b19adc1b47a390040203a3cf85e8f3af22561cad0ab86b48b2c8ba386cdde",
       "size": 15855,
@@ -4053,14 +4071,14 @@
     },
     {
       "path": "docs/local-mcp.en.md",
-      "sha256": "034874daef3cc1533e7c5a17573d3a587826a55b88a7e080c535b4886709b325",
-      "size": 11591,
+      "sha256": "44ccc951d41bb70f803ec684fb34aab29a3e5d69f8aee4f9b6a22aa4c7639cb4",
+      "size": 11834,
       "text": true
     },
     {
       "path": "docs/local-mcp.md",
-      "sha256": "a9927661d3bb5bf0df3c204adc47a7a210784e4aeeddcdf3a85cb75df42b1f47",
-      "size": 63596,
+      "sha256": "874b34d7d51761b9012c1eaeeec9716667f37ec00719bf3aabc055ff4c73e3c2",
+      "size": 63727,
       "text": true
     },
     {
@@ -4347,14 +4365,14 @@
     },
     {
       "path": "docs/README.en.md",
-      "sha256": "54e58fcfecc685445a87c9edbbbdc8971d1d74cb9ac248ba356e12e1f508d6fc",
-      "size": 2047,
+      "sha256": "d2c885b104da5597affe0c03ce7bb3b0eb4a0f5363647850978c70386eef9a41",
+      "size": 2555,
       "text": true
     },
     {
       "path": "docs/README.md",
-      "sha256": "4e02dfaa6aa403242321fcff517dc37e8472678560760509ffd7ea9d73ee4935",
-      "size": 11222,
+      "sha256": "1c8d6e5f3c7b22fc13c5a0d7b553ba8b42b4dd90b6cd26dcd471942796f7ba22",
+      "size": 8792,
       "text": true
     },
     {
@@ -8865,8 +8883,8 @@
     },
     {
       "path": "server.mjs",
-      "sha256": "95756e39522c536770b227eda67d85b8d806d808bea503cfe318815f62aa27f7",
-      "size": 62779,
+      "sha256": "d5c5657b72d416a13df19c4b50ebf411af3ef31083ea8d9f16cd5cb519e5b894",
+      "size": 61034,
       "text": true
     },
     {
@@ -8889,8 +8907,8 @@
     },
     {
       "path": "src/ai-capability-options.js",
-      "sha256": "b8e8159f1d7e49e30b4d30e0c5a098c80f39a74bd2172ca5f073044c4fd6cad3",
-      "size": 8784,
+      "sha256": "85d0a5176763b466939ae0d5bb65ac9bcbb3512dc712cb459d2a511e174601d2",
+      "size": 8948,
       "text": true
     },
     {

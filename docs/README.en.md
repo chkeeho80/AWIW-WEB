@@ -2,7 +2,7 @@
 
 [Back to AWIW](../README.md) · **English** · [한국어](README.md)
 
-Use these guides to prepare the app, connect AI clients, and understand what is stored on your PC. The main [README](../README.md) introduces the creative tools and includes [source installation](../README.md#get-started).
+Use these guides to prepare the app, connect AI clients, and understand what is stored on your PC. The main [README](../README.md) introduces the creative tools; follow [First-run preparation](first-run.en.md) for source installation.
 
 | Guide | What you will find |
 | --- | --- |
@@ -15,9 +15,14 @@ Use these guides to prepare the app, connect AI clients, and understand what is 
 ## Choose your next step
 
 - **Start on a new PC:** follow [First-run preparation and recovery](first-run.en.md).
+- **Bring an existing collection:** [register model and image folders](multi-folder-registration.md) after setup. That detailed guide is in Korean. If you have no assets yet, continue to Composer preparation.
 - **Create locally:** follow the engine and model preparation steps in [Support and requirements](current-support.en.md#prepare-the-engine-and-model-files).
 - **Talk with Codex and Claude inside AWIW:** start with [SYNAVIQUE preparation](synavique.en.md#before-you-start).
 - **Use AWIW from another AI chat:** choose a connection in [MCP connections](local-mcp.en.md#choose-a-connection).
 - **Move or replace an installation:** read [Data and backups](user-data-backup.en.md) first. AWIW has no full application backup/restore button.
 
 These are user-facing English guides. Other repository notes may describe internal development or older verification records; they are not required steps in this English guide path. Implemented behavior, a successful tool call, and validated creative output remain separate claims.
+
+## Development, APIs and verification
+
+Source structure, API/MCP contracts, development checks and packaging references are listed separately in [Development and API references](development.en.md). They are for working on or integrating AWIW, rather than steps required to use the app.

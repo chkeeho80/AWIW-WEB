@@ -83,6 +83,7 @@ import { createHashEnrichment } from './backend/hash-enrichment.mjs';
 import { singleByteRange } from './backend/http-range.mjs';
 import { createServiceLifecycle } from './backend/service-lifecycle.mjs';
 import { createHttpLifecycle } from './backend/http-lifecycle.mjs';
+import { requestJsonBodyLimit } from './backend/request-body-policy.mjs';
 import { directorTimingHttpObserver, directorTimingSnapshot } from './backend/director-timing.mjs';
 import { createAppRuntime } from './backend/app-runtime.mjs';
 import { createAppUpdates } from './backend/app-updates.mjs';
@@ -97,6 +98,7 @@ import { createAppRuntimeSources } from './backend/app-runtime-sources.mjs';
 import { normalizeCivitaiVisitDomain } from './src/civitai-visit-links.js';
 
 const root = await realpath(dirname(fileURLToPath(import.meta.url)));
+const requestBodyLimits = { audioUploadJsonLimit: VIDEO_AUDIO_UPLOAD_JSON_LIMIT, postprocessingJsonLimit: POSTPROCESS_JSON_LIMIT };
 const contentTypes = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.avif':'image/avif','.ico':'image/x-icon','.woff':'font/woff','.woff2':'font/woff2'};
 const securityHeaders = {
   'Cache-Control':'no-store',
@@ -427,15 +429,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         if(mutation&&runtimeControl.state!=='running'&&!pathname.startsWith('/api/app/runtime'))throw failure(503,'The local server is preparing to stop, update or restart.');
         // Cover uploads and generation preparation before their owner has a job.
         if(mutation&&!pathname.startsWith('/api/app/runtime')&&!pathname.startsWith('/api/app/updates')){activeMutations++;activeMutation=true;}
-        // Music writing accepts up to 16,000 lyric characters plus style and
-        // materials. Allow their UTF-8/JSON representation without enlarging
-        // unrelated API requests; field limits still apply in the service.
-        // Settings owners bound characters; routing and escaped credentials
-        // need separate byte caps for their full Unicode/JSON representation.
-        const maxBytes=pathname.startsWith('/api/synavique/')?128*1024:pathname==='/api/composer/works/music/mcp/work'?256*1024:pathname==='/api/voice/sources'?VIDEO_AUDIO_UPLOAD_JSON_LIMIT:(pathname.startsWith('/api/voice/')||pathname.startsWith('/api/mcp-composers/'))?256*1024:pathname.startsWith('/api/image-postprocessing/')?POSTPROCESS_JSON_LIMIT:/^\/api\/composer\/works\/(image|music|radio|voice)$/.test(pathname)?32*1024*1024+4096:pathname==='/api/settings/downloads'?256*1024:pathname==='/api/settings/civitai'?32*1024:['/api/music/ai/runs','/api/radio/ai/runs'].includes(pathname)?256*1024:/^\/api\/comfy\/environments\/[^/]+\/video\/audio\/sources$/.test(pathname)?VIDEO_AUDIO_UPLOAD_JSON_LIMIT:/^\/api\/comfy\/environments\/[^/]+\/video\/sources$/.test(pathname)?24*1024*1024:/^\/api\/asset-(?:moves|deletions)\//.test(pathname)?256*1024:pathname==='/api/directories/pick'?64*1024:/^\/api\/(model-sources|gallery\/sources)\/batch$/.test(pathname)?4*1024*1024:/^\/api\/civitai\/studio\/drafts\/[^/]+\/attachments$/.test(pathname)?42*1024*1024:/^\/api\/(comfy|prompts|gallery|civitai)(\/|$)/.test(pathname)?16*1024*1024:8192;
-        // Native edit carries a bounded PNG mask; other MCP requests keep the
-        // smaller JSON limit and their own field validation.
-        const body=mutation?await readJson(request,pathname==='/api/mcp-composers/image-edit-native/generate'?3*1024*1024:pathname.startsWith('/api/mcp/operations')?300*1024:(pathname.startsWith('/api/director/')||pathname.startsWith('/api/music-video/'))?1024*1024:['/api/video/ideas/runs','/api/video/ideas/revisions','/api/video/ideas/prompts'].includes(pathname)?128*1024:maxBytes):null;
+        const body=mutation?await readJson(request,requestJsonBodyLimit(pathname,requestBodyLimits)):null;
         signal.throwIfAborted();
         if(mutation&&pathname.startsWith('/api/gallery/sources'))await library.yieldBackgroundHashes();
         // Read a small before-change snapshot only for changes recorded here.
