@@ -18,7 +18,7 @@ export async function createVideoAudioSources({ directory } = {}) {
   const initial = await fs.lstat(directory);
   if (!initial.isDirectory() || initial.isSymbolicLink()) throw fail(403, 'Audio input storage must be a private directory.');
   const root = await fs.realpath(directory), records = new Map(), pending = new Set();
-  let closed = false, closing;
+  let closed = false, closing, prepared = false, preparing;
   const check = async () => {
     if (closed) throw fail(503, 'Audio inputs are shutting down.');
     const stat = await fs.lstat(directory);
@@ -29,22 +29,34 @@ export async function createVideoAudioSources({ directory } = {}) {
     if (path.dirname(file) !== root || path.basename(name) !== name) throw fail(403, 'Invalid audio input path.');
     return file;
   };
-  for (const name of await fs.readdir(root)) {
-    if (!name.endsWith('.json') || !UUID.test(name.slice(0, -5))) continue;
-    try {
-      const stat = await fs.lstat(owned(name));
-      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 8192) continue;
-      const value = JSON.parse(await fs.readFile(owned(name), 'utf8'));
-      if (value.version === 1 && value.id === name.slice(0, -5) && identity(value.environmentId)
-        && Object.hasOwn(AUDIO_MIME, value.extension) && AUDIO_MIME[value.extension] === value.mimeType && typeof value.filename === 'string'
-        && value.filename.length <= 255 && !/[\\/\x00-\x1f]/.test(value.filename)
-        && /^[a-f0-9]{64}$/.test(value.revision) && typeof value.signature === 'string'
-        && Number.isSafeInteger(value.size) && value.size > 0 && value.size <= VIDEO_AUDIO_UPLOAD_LIMIT) records.set(value.id, value);
-    } catch { /* An unfinished or damaged upload is never exposed. */ }
+  // Keep saved upload metadata on disk until an audio operation needs it.
+  // Concurrent consumers share restoration and cannot see a partial scan.
+  function prepare() {
+    if (prepared) return Promise.resolve();
+    if (!preparing) preparing = (async () => {
+      await check(); const restored = new Map();
+      for (const name of await fs.readdir(root)) {
+        if (!name.endsWith('.json') || !UUID.test(name.slice(0, -5))) continue;
+        try {
+          const stat = await fs.lstat(owned(name));
+          if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 8192) continue;
+          const value = JSON.parse(await fs.readFile(owned(name), 'utf8'));
+          if (value.version === 1 && value.id === name.slice(0, -5) && identity(value.environmentId)
+            && Object.hasOwn(AUDIO_MIME, value.extension) && AUDIO_MIME[value.extension] === value.mimeType && typeof value.filename === 'string'
+            && value.filename.length <= 255 && !/[\\/\x00-\x1f]/.test(value.filename)
+            && /^[a-f0-9]{64}$/.test(value.revision) && typeof value.signature === 'string'
+            && Number.isSafeInteger(value.size) && value.size > 0 && value.size <= VIDEO_AUDIO_UPLOAD_LIMIT) restored.set(value.id, value);
+        } catch { /* An unfinished or damaged upload is never exposed. */ }
+      }
+      await check();
+      for (const [id, record] of restored) records.set(id, record);
+      prepared = true;
+    })().finally(() => { preparing = null; });
+    return preparing;
   }
   function run(operation) {
     if (closed) return Promise.reject(fail(503, 'Audio inputs are shutting down.'));
-    const promise = Promise.resolve().then(operation); pending.add(promise);
+    const promise = Promise.resolve().then(prepare).then(operation); pending.add(promise);
     promise.then(() => pending.delete(promise), () => pending.delete(promise)); return promise;
   }
   const dto = record => ({ source: { kind: 'upload', uploadId: record.id }, filename: record.filename,

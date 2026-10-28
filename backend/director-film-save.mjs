@@ -18,7 +18,7 @@ export async function createDirectorFilmSave({ directory, appRoot, gallery, priv
   if (!['director', 'music-video'].includes(kind)) throw fail(500, 'Choose a supported film save kind.');
   if (!directory || !path.isAbsolute(directory) || !appRoot || !path.isAbsolute(appRoot)) throw fail(500, 'Director film saving requires absolute application storage.');
   await fs.mkdir(directory, { recursive: true });
-  const root = await fs.realpath(directory), records = new Map(), locks = new Map();
+  const root = await fs.realpath(directory), records = new Map(), locks = new Map(), loading = new Map();
   const privateRoot = path.resolve(privateDirectory || path.dirname(root));
   const defaultFolder = path.join(managedComfyPaths(appRoot).outputDirectory, kind === 'music-video' ? 'Music Videos' : 'Director');
   const stamp = () => new Date(clock()).toISOString();
@@ -34,11 +34,24 @@ export async function createDirectorFilmSave({ directory, appRoot, gallery, priv
     try { await fs.writeFile(temporary, JSON.stringify(record), { flag: 'wx', mode: 0o600 }); await guard(); await fs.rename(temporary, owned(record.id + '.json')); records.set(record.id, record); }
     finally { await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
   }
-  for (const entry of await fs.readdir(root)) {
-    if (!UUID.test(entry.slice(0, -5)) || !entry.endsWith('.json')) continue;
-    const full = owned(entry), info = await fs.lstat(full);
-    if (!info.isFile() || info.isSymbolicLink() || info.size > 256 * 1024) continue;
-    try { const record = JSON.parse(await fs.readFile(full, 'utf8')); if (record.version === 1 && record.id + '.json' === entry && Array.isArray(record.copies)) records.set(record.id, record); } catch { /* Invalid journals cannot authorize any file action. */ }
+  // These are completed-copy journals, not active jobs. Open only the exact
+  // journal used by an existing asynchronous save/view/recovery operation.
+  async function prepareRecord(record) {
+    if (!record || !UUID.test(record.id)) throw fail(400, 'Choose a saved Director film.');
+    if (records.has(record.id)) return;
+    if (!loading.has(record.id)) {
+      const reading = (async () => {
+        await guard();
+        const full = owned(record.id + '.json'), info = await exists(full);
+        if (!info || !info.isFile() || info.isSymbolicLink() || info.size > 256 * 1024) return;
+        try {
+          const saved = JSON.parse(await fs.readFile(full, 'utf8'));
+          if (saved.version === 1 && saved.id === record.id && Array.isArray(saved.copies)) records.set(saved.id, saved);
+        } catch { /* Invalid journals cannot authorize any file action. */ }
+      })().finally(() => loading.delete(record.id));
+      loading.set(record.id, reading);
+    }
+    await loading.get(record.id);
   }
   function checkRecord(record) {
     if (!record || !UUID.test(record.id)) throw fail(400, 'Choose a saved Director film.');
@@ -107,6 +120,7 @@ export async function createDirectorFilmSave({ directory, appRoot, gallery, priv
     Object.assign(copy, indexed); return copy;
   }
   async function view(record) {
+    await prepareRecord(record);
     const saved = checkRecord(record); if (!saved) return {};
     const copy = saved.copies.at(-1); let available = false;
     if (copy && !saved.deletedAt) try { available = Boolean(await verify(copy)); } catch { /* A replaced copy is never trusted. */ }
@@ -115,6 +129,7 @@ export async function createDirectorFilmSave({ directory, appRoot, gallery, priv
   }
   async function save(record, { open, folder } = {}) {
     return lock(record.id, async () => {
+      await prepareRecord(record);
       let saved = structuredClone(checkRecord(record));
       if (saved?.deletedAt) throw fail(409, 'Restore the deleted film before saving it.');
       const dest = await destination(folder || saved?.copies.at(-1)?.folder), previous = saved?.copies.find(copy => fold(copy.folder) === fold(dest.folder));
@@ -149,6 +164,7 @@ export async function createDirectorFilmSave({ directory, appRoot, gallery, priv
   }
   async function trash(record) {
     return lock(record.id, async () => {
+      await prepareRecord(record);
       const saved = structuredClone(checkRecord(record)); if (!saved || saved.deletedAt) return view(record);
       await guard(); for (const copy of saved.copies) await verify(copy, { missing: true });
       const moved = [];
@@ -173,6 +189,7 @@ export async function createDirectorFilmSave({ directory, appRoot, gallery, priv
   }
   async function restore(record) {
     return lock(record.id, async () => {
+      await prepareRecord(record);
       const saved = structuredClone(checkRecord(record)); if (!saved?.deletedAt) return view(record);
       await guard();
       for (const copy of saved.copies) if (copy.trashFile) { await parents(copy.folder, copy.folderIdentity); if (await exists(copy.path)) throw fail(409, 'A file occupies the original film location. It was kept.'); if (!UUID.test(copy.trashFile.split('.trash-')[0]) || !copy.trashFile.startsWith(record.id + '.trash-')) throw fail(403, 'Invalid film recovery path.'); const info = await fs.lstat(owned(copy.trashFile)); if (!info.isFile() || info.isSymbolicLink() || copy.trashSignature && signature(info) !== copy.trashSignature) throw fail(409, 'The recoverable film changed. Its files were kept.'); }

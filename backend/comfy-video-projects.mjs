@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { normalizeAudioTrack, isAudioSourceRevision } from './comfy-video-audio-track.mjs';
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
+import { encodeVideoProjectStartup, readVideoProjectStartup, stripVideoProjectStartup } from './comfy-video-project-startup.mjs';
 import {
   videoRecordDigest as digest, videoProjectAuthoringFingerprint as authoringFingerprint,
   savedVideoFile as videoFile, videoTrimRange as trimRange,
@@ -228,8 +229,8 @@ export async function createComfyVideoProjects({
   await mkdir(directory, { recursive: true });
   if ((await lstat(directory)).isSymbolicLink()) throw fail(403, 'Video project storage must be a private directory.');
   const root = await realpath(directory);
-  const projects = new Map(), locks = new Map(), workers = new Map(), pending = new Set(), directorInspectors = new Map();
-  let closed = false, closing;
+  const projects = new Map(), deferredProjects = new Map(), locks = new Map(), workers = new Map(), pending = new Set(), directorInspectors = new Map();
+  let closed = false, closing, loadingProjects;
   let directorVerificationAdapter, directorVerificationLoading;
   if (typeof loadDirectorVerification !== 'function') throw new TypeError('Use an internal Director verification loader.');
   async function ensureDirectorVerification() {
@@ -320,16 +321,47 @@ export async function createComfyVideoProjects({
 
   const runOperation = fn => {
     if (closed) return Promise.reject(fail(503, 'Video projects are shutting down.'));
-    const result = Promise.resolve().then(fn); pending.add(result);
+    const result = Promise.resolve().then(async () => {
+      await ensureProjectsLoaded();
+      if (closed) throw fail(503, 'Video projects are shutting down.');
+      return fn();
+    }); pending.add(result);
     result.then(() => pending.delete(result), () => pending.delete(result)); return result;
   };
   async function checkRoot() {
     const info = await lstat(directory);
     if (!info.isDirectory() || info.isSymbolicLink() || await realpath(directory) !== root) throw fail(403, 'Video project storage moved.');
   }
-  async function write(project) {
+  function promptReferences(project) {
+    const recorded = (promptId, environmentId) => [[environmentId || project.environmentId, promptId]];
+    const source = value => value?.kind === 'job' ? recorded(value.promptId, value.environmentId) : [];
+    return [
+      ...project.scenes.flatMap(scene => scene.candidates.flatMap(candidate => [...recorded(candidate.promptId, candidate.environmentId), ...source(candidate.continuation?.source)])),
+      ...[...project.timeline, ...project.clips, ...project.clipNames].flatMap(clip => source(clip.source)),
+      ...project.exports.flatMap(record => (record.clips || []).flatMap(clip => clip.source ? source(clip.source) : clip.promptId ? recorded(clip.promptId, record.executionEnvironmentId) : [])),
+      ...(project.run?.currentPromptId ? recorded(project.run.currentPromptId, project.run.executionEnvironmentId) : []),
+    ];
+  }
+  function assetReferences(project) {
+    return [
+      ...project.timeline.filter(clip => clip.source.kind === 'asset').map(clip => clip.source.assetId),
+      ...project.clips.filter(clip => clip.source.kind === 'asset').map(clip => clip.source.assetId),
+      ...project.scenes.flatMap(scene => scene.candidates.flatMap(candidate => candidate.continuation?.source?.kind === 'asset' ? [candidate.continuation.source.assetId] : [])),
+      ...project.exports.flatMap(record => (record.clips || []).flatMap(clip => clip.source?.kind === 'asset' ? [clip.source.assetId] : [])),
+      ...(project.audioTrack?.source.kind === 'asset' ? [project.audioTrack.source.assetId] : []),
+      ...project.exports.flatMap(record => record.audioTrack?.source.kind === 'asset' ? [record.audioTrack.source.assetId] : []),
+    ];
+  }
+  function startupSummary(project) {
+    return { projectId: project.id, environmentId: project.environmentId, savedWork: countsAsSavedWork(project),
+      hasPending: ['queued','running','stopping','canceling','unknown'].includes(project.run?.status)
+        || project.exports.some(record => ['exporting','canceling','unknown'].includes(record.status)),
+      promptReferences: [...new Map(promptReferences(project).map(value => [JSON.stringify(value), value])).values()],
+      assetIds: [...new Set(assetReferences(project))] };
+  }
+  async function write(project, { summary = startupSummary(project) } = {}) {
     await checkRoot();
-    const text = JSON.stringify(project);
+    const text = encodeVideoProjectStartup(project, summary);
     if (Buffer.byteLength(text) > MAX_BYTES) throw fail(413, 'This project contains too much recorded job data. Create another project.');
     const path = join(root, project.id + '.json'), temporary = path + '.' + randomUUID() + '.tmp';
     const checkTarget = async () => {
@@ -346,7 +378,7 @@ export async function createComfyVideoProjects({
     }
     finally { await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
   }
-  for (const filename of (await readdir(root)).filter(name => PROJECT_FILE.test(name))) {
+  async function loadSavedProject(filename, knownHeader = false) {
     const path = join(root, filename), info = await lstat(path);
     if (!info.isFile() || info.isSymbolicLink()) throw fail(403, 'A saved video project must be a regular private file.');
     if (info.size > MAX_BYTES) throw fail(503, 'A saved video project is too large to load safely.');
@@ -355,10 +387,11 @@ export async function createComfyVideoProjects({
     try {
       const opened = await handle.stat();
       if (opened.ino !== info.ino || opened.dev !== info.dev || opened.size !== info.size || (await lstat(path)).isSymbolicLink()) throw fail(403, 'A saved video project changed while opening.');
-      try { project = JSON.parse(await handle.readFile('utf8')); }
+      try { project = stripVideoProjectStartup(JSON.parse(await handle.readFile('utf8'))); }
       catch { throw fail(503, `The saved video project ${filename} could not be read. Its file has been preserved.`); }
     } finally { await handle.close(); }
     if (![1, 2].includes(project?.schemaVersion) || project.id + '.json' !== filename || !Array.isArray(project.scenes) || !Array.isArray(project.exports) || !Number.isSafeInteger(project.revision)) throw fail(503, `The saved video project ${filename} is invalid. Its file has been preserved.`);
+    const original = clone(project);
     project.runs ||= [];
     if (project.externalDirector || project.workspace === 'director-external') {
       validateExternalDirectorVideoMetadata(project.externalDirector);
@@ -409,8 +442,30 @@ export async function createComfyVideoProjects({
       Object.assign(exported, { status: 'interrupted', error: 'AWIW restarted during export. Export again when ready.', finishedAt: now() }); recovered = true;
     }
     if (recovered) { project.revision++; project.updatedAt = now(); await write(project); }
+    else if (!knownHeader) await write(original, { summary: startupSummary(project) });
     if (countsAsSavedWork(project) && [...projects.values()].filter(countsAsSavedWork).length >= MAX_PROJECTS) throw fail(503, 'Too many saved video projects.');
     projects.set(project.id, project);
+    deferredProjects.delete(project.id);
+  }
+  function ensureProjectsLoaded() {
+    if (!deferredProjects.size) return Promise.resolve();
+    if (!loadingProjects) loadingProjects = Promise.resolve().then(async () => {
+      for (const [id] of deferredProjects) {
+        if (closed) throw fail(503, 'Video projects are shutting down.');
+        await loadSavedProject(id + '.json', true);
+      }
+    }).finally(() => { loadingProjects = null; });
+    return loadingProjects;
+  }
+  // Retain only recovery ownership and exact cleanup references for idle work.
+  // Active or older documents still use the established validation/recovery.
+  for (const filename of (await readdir(root)).filter(name => PROJECT_FILE.test(name))) {
+    const { legacy, summary } = await readVideoProjectStartup(join(root, filename));
+    if (!legacy && summary.projectId + '.json' !== filename) throw fail(503, 'Saved video startup ownership is invalid. Its file was preserved.');
+    if (legacy || summary.hasPending) await loadSavedProject(filename, !legacy);
+    else deferredProjects.set(summary.projectId, summary);
+    if ([...projects.values()].filter(countsAsSavedWork).length + [...deferredProjects.values()].filter(item => item.savedWork).length > MAX_PROJECTS)
+      throw fail(503, 'Too many saved video projects.');
   }
   function owned(environmentId, projectId, { includeDeleted = false } = {}) {
     identifier(projectId, 'video project');
@@ -1644,24 +1699,9 @@ export async function createComfyVideoProjects({
         && project.run.phase === 'checking-take' && project.directorVerification?.required === true)
       || project.exports.some(record => record.status === 'exporting' && (!env || (record.executionEnvironmentId || project.environmentId) === env))),
     activityEvents: () => [...projects.values()].filter(project => !project.externalDirector).flatMap(project => [...(project.runs || []).filter(run => run.id !== project.run?.id), ...(project.run ? [project.run] : [])].map(run => activityEvent('video-project-run', project, run)).concat(project.exports.map(record => activityEvent('video-project-export', project, record)))),
-    referencedPromptIds: env => new Set([...projects.values()].flatMap(project => {
-      const recorded = (promptId, environmentId) => !env || (environmentId || project.environmentId) === env ? [promptId] : [];
-      const source = value => value?.kind === 'job' ? recorded(value.promptId, value.environmentId) : [];
-      return [
-        ...project.scenes.flatMap(scene => scene.candidates.flatMap(candidate => [...recorded(candidate.promptId, candidate.environmentId), ...source(candidate.continuation?.source)])),
-        ...[...project.timeline, ...project.clips, ...project.clipNames].flatMap(clip => source(clip.source)),
-        ...project.exports.flatMap(record => (record.clips || []).flatMap(clip => clip.source ? source(clip.source) : clip.promptId ? recorded(clip.promptId, record.executionEnvironmentId) : [])),
-        ...(project.run?.currentPromptId ? recorded(project.run.currentPromptId, project.run.executionEnvironmentId) : []),
-      ];
-    })),
-    referencedAssetIds: () => new Set([...projects.values()].flatMap(project => [
-      ...project.timeline.filter(clip => clip.source.kind === 'asset').map(clip => clip.source.assetId),
-      ...project.clips.filter(clip => clip.source.kind === 'asset').map(clip => clip.source.assetId),
-      ...project.scenes.flatMap(scene => scene.candidates.flatMap(candidate => candidate.continuation?.source?.kind === 'asset' ? [candidate.continuation.source.assetId] : [])),
-      ...project.exports.flatMap(record => (record.clips || []).flatMap(clip => clip.source?.kind === 'asset' ? [clip.source.assetId] : [])),
-      ...(project.audioTrack?.source.kind === 'asset' ? [project.audioTrack.source.assetId] : []),
-      ...project.exports.flatMap(record => record.audioTrack?.source.kind === 'asset' ? [record.audioTrack.source.assetId] : []),
-    ])),
+    referencedPromptIds: env => new Set([...projects.values()].flatMap(promptReferences)
+      .concat([...deferredProjects.values()].flatMap(item => item.promptReferences)).filter(([environment]) => !env || environment === env).map(([, promptId]) => promptId)),
+    referencedAssetIds: () => new Set([...projects.values()].flatMap(assetReferences).concat([...deferredProjects.values()].flatMap(item => item.assetIds))),
     close() {
       if (closing) return closing; closed = true;
       for (const worker of workers.values()) worker.controller.abort(new Error('AWIW is shutting down.'));

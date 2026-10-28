@@ -1,6 +1,7 @@
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { startupStateMatches, withStartupState } from './saved-work-startup.mjs';
 
 const PREFIX = '/api/radio/ai';
 const ACTIVE = new Set(['queued', 'running']);
@@ -460,7 +461,7 @@ export async function createRadioAiService({ dataDir, runtime, onActivity = () =
     if (Buffer.byteLength(serialized) > 8 * 1024 * 1024) throw fail(500, 'The saved radio writing history is too large.');
     const saved = JSON.parse(serialized);
     if (![1, 2].includes(saved.version) || !Array.isArray(saved.runs) || saved.runs.length > HISTORY_LIMIT) throw fail(500, 'The saved radio writing history is invalid.');
-    needsMigration = saved.version === 1;
+    needsMigration = saved.version === 1 || !startupStateMatches(saved._awiwStartup, 'radio-ai');
     const ids = new Set();
     const timestamp = value => typeof value === 'string' && value.length <= 40 && Number.isFinite(Date.parse(value));
     runs = saved.runs.map(run => {
@@ -522,7 +523,8 @@ export async function createRadioAiService({ dataDir, runtime, onActivity = () =
   async function persist(run) {
     if (run) run.updatedAt = now();
     let snapshot = clone(list().slice(0, HISTORY_LIMIT));
-    const serialize = items => JSON.stringify({ version: 2, runs: items.map(({ candidate, ...item }) => item) });
+    const serialize = items => JSON.stringify(withStartupState('radio-ai',
+      { version: 2, runs: items.map(({ candidate, ...item }) => item) }, items.some(item => ACTIVE.has(item.status))));
     let serialized = serialize(snapshot);
     // Retire only old terminal requests; keep the current request and any active work.
     while (Buffer.byteLength(serialized) > 8 * 1024 * 1024) {

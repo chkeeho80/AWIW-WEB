@@ -3,11 +3,13 @@ import { mkdir, readdir, readFile, writeFile, rename, unlink, lstat, realpath } 
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { normalizeMusicVideoPresentation, compileMusicVideoScenePrompt } from './music-video-plan.mjs';
+import { startupStateMatches, withStartupState } from './saved-work-startup.mjs';
 
 const PREFIX = '/api/music-video';
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const FILE = /^[a-f0-9-]{36}\.json$/;
 const LIVE = new Set(['running', 'stopping']);
+const PENDING_OPERATION = new Set(['planning', 'generating', 'assembling', 'stopping']);
 const MAX_SCENES = 96;
 const MAX_BYTES = 4 * 1024 * 1024;
 const clone = value => structuredClone(value);
@@ -133,7 +135,8 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
   let closed = false, closing;
   async function guard() { const value = await lstat(directory); if (!value.isDirectory() || value.isSymbolicLink() || await realpath(directory) !== root) throw fail(403, 'Music video storage moved.'); }
   async function persist(work) {
-    await guard(); const filename = join(root, `${work.id}.json`), temporary = filename + '.' + randomUUID() + '.tmp', bytes = JSON.stringify(work);
+    await guard(); const filename = join(root, `${work.id}.json`), temporary = filename + '.' + randomUUID() + '.tmp',
+      bytes = JSON.stringify(withStartupState('music-video', work, PENDING_OPERATION.has(work.operation?.status)));
     if (Buffer.byteLength(bytes) > MAX_BYTES) throw fail(413, 'This music video contains too much saved data.');
     const target = async () => { try { if ((await lstat(filename)).isSymbolicLink()) throw fail(403, 'Music video storage must be a regular file.'); } catch (error) { if (error.code !== 'ENOENT') throw error; } };
     try {
@@ -145,14 +148,16 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
   for (const name of (await readdir(root)).filter(name => FILE.test(name))) {
     const filename = join(root, name), info = await lstat(filename);
     if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_BYTES) throw fail(503, `The saved music video ${name} is not a valid private file. It was preserved.`);
-    let work; try { work = JSON.parse(await readFile(filename, 'utf8')); } catch { throw fail(503, `The saved music video ${name} could not be read. It was preserved.`); }
+    let saved; try { saved = JSON.parse(await readFile(filename, 'utf8')); } catch { throw fail(503, `The saved music video ${name} could not be read. It was preserved.`); }
+    const { _awiwStartup, ...work } = saved || {};
     if (work?.schemaVersion !== 1 || work.id + '.json' !== name || !Number.isSafeInteger(work.revision) || !ID.test(work.environmentId || '') || !plain(work.settings)) throw fail(503, `The saved music video ${name} is invalid. It was preserved.`);
     musicSource(work.source, work.source?.assetId);
-    work.presentation = normalizeMusicVideoPresentation(work.presentation);
-    if (['planning', 'generating', 'assembling', 'stopping'].includes(work.operation?.status)) {
+    const presentation = normalizeMusicVideoPresentation(work.presentation);
+    if (PENDING_OPERATION.has(work.operation?.status)) {
       work.operation = { ...work.operation, status: 'interrupted', error: 'AWIW restarted. Completed scenes are preserved; resume the remaining scenes when ready.', finishedAt: stamp() };
       work.revision++; work.updatedAt = stamp(); await persist(work);
-    }
+    } else if (!startupStateMatches(_awiwStartup, 'music-video')) await persist(work);
+    work.presentation = presentation;
     works.set(work.id, work);
   }
   const owned = id => { identifier(id, 'music video'); const work = works.get(id); if (!work) throw fail(404, 'Music video not found.'); return work; };

@@ -151,6 +151,18 @@ kbd { border: 1px solid var(--line); border-radius: 3px; color: var(--muted, #69
 .empty-state > .icon { margin: 0 auto 16px; width: 25px; height: 25px; opacity: .4; }
 .empty-state h2 { font-weight: 550; font-size: 16px; color: var(--ink); }
 .empty-state p { font-size: 14px; margin-bottom: 20px; }
+.workspace-loading { grid-column:1 / -1; width:100%; min-height:clamp(260px,calc(100dvh - 240px),720px); display:flex; flex-direction:column; align-items:center; justify-content:center; color:var(--muted); gap:0; }
+.workspace-loading-mark { display:block; width:68px; height:56px; margin-bottom:19px; animation:workspace-mark-breathe 2s ease-in-out infinite; }
+.workspace-loading-logo { display:block; width:100%; height:100%; object-fit:contain; }
+.workspace-loading-dots { display:flex; align-items:center; gap:5px; height:8px; }
+.workspace-loading-dots i { width:4px; height:4px; border-radius:50%; background:currentColor; opacity:.28; animation:workspace-dot-breathe 1.2s ease-in-out infinite; }
+.workspace-loading-dots i:nth-child(2) { animation-delay:160ms; }
+.workspace-loading-dots i:nth-child(3) { animation-delay:320ms; }
+.workspace-loading p { margin:13px 0 0; font-size:12px; font-weight:450; letter-spacing:.025em; }
+@keyframes workspace-mark-breathe { 0%,100% { opacity:.55; transform:translateY(2px) scale(.97); } 50% { opacity:1; transform:translateY(-2px) scale(1); } }
+@keyframes workspace-dot-breathe { 0%,75%,100% { opacity:.28; transform:translateY(0); } 35% { opacity:.85; transform:translateY(-2px); } }
+:root[data-motion="reduced"] :is(.workspace-loading-mark,.workspace-loading-dots i) { animation:none; transform:none; opacity:1; }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) :is(.workspace-loading-mark,.workspace-loading-dots i) { animation:none; transform:none; opacity:1; } }
 .assets-layout { display: grid; grid-template-columns: minmax(0, 1fr); min-height: calc(100dvh - var(--header-height)); }
 .assets-layout.has-inspector { grid-template-columns: minmax(0, 1fr) 300px; }
 .asset-inspector { background: var(--surface, #fcfdfb); border-left: 1px solid var(--line); min-width: 0; position: sticky; top: 0; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; animation: enter-panel 180ms ease-out; }

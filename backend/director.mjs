@@ -255,6 +255,10 @@ function normalizeComments(value, previous, plan, activeCommentIds) {
   return result;
 }
 function executionActive(execution) { return EXECUTION_ACTIVE.has(execution?.status) || ['running', 'stopping'].includes(execution?.run?.status) || execution?.exports?.some(item => item.status === 'exporting'); }
+// Startup must retain cancellation ownership even when the normal generation
+// poll is no longer active. This marker does not change execution decisions.
+const startupRecoveryPending = project => Boolean(AI_ACTIVE.has(project.ai?.status) || AI_ACTIVE.has(project.production?.status)
+  || executionActive(project.execution) || project.execution?.exports?.some(item => item.status === 'canceling'));
 function executionContext(project) {
   return { environmentId: project.environmentId, recipeId: project.recipeId, videoSettings: project.videoSettings, references: project.references, plan: project.plan };
 }
@@ -286,7 +290,9 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
   const canonicalDirectory = await realpath(directory), filename = path.join(canonicalDirectory, 'director.sqlite3');
   for (const suffix of ['', '-wal', '-shm']) { const info = await lstat(filename + suffix).catch(error => { if (error.code === 'ENOENT') return null; throw error; }); if (info?.isSymbolicLink()) throw fail(403, 'Director storage cannot use symbolic links.'); }
   const db = new DatabaseSync(filename);
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS director_projects (id TEXT PRIMARY KEY, updated_at TEXT NOT NULL, payload TEXT NOT NULL);');
+  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS director_projects (id TEXT PRIMARY KEY, updated_at TEXT NOT NULL, payload TEXT NOT NULL, startup_pending INTEGER);');
+  if (!db.prepare('PRAGMA table_info(director_projects)').all().some(column => column.name === 'startup_pending'))
+    db.exec('ALTER TABLE director_projects ADD COLUMN startup_pending INTEGER');
   const historyArchive = createDirectorProductionHistoryArchive(db);
   const mcpChanges = createDirectorMcpChangeHistory({ db });
   let closed = false, closing;
@@ -361,7 +367,8 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
         const checked = beforeWrite();
         if (checked && typeof checked.then === 'function') throw new TypeError('Director admission checks must run synchronously inside the project transaction.');
       }
-      const result = db.prepare('INSERT INTO director_projects(id,updated_at,payload) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,payload=excluded.payload').run(project.id, project.updatedAt, payload);
+      const startupPending = startupRecoveryPending(project);
+      const result = db.prepare('INSERT INTO director_projects(id,updated_at,payload,startup_pending) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,payload=excluded.payload,startup_pending=excluded.startup_pending').run(project.id, project.updatedAt, payload, Number(startupPending));
       if (afterWrite) {
         const committed = afterWrite();
         if (committed && typeof committed.then === 'function') throw new TypeError('Director authoring receipts must commit synchronously with their project.');
@@ -1830,12 +1837,21 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     readGuidanceRecipe: project => externalExecution?.readGuidanceRecipe?.(project) });
   const mcpGuidance = createDirectorMcpGuidance({ getProject: id => stored(id),
     ...(typeof externalExecution?.readGuidanceRecipe === 'function' ? { readRecipe: project => externalExecution.readGuidanceRecipe(project) } : {}) });
-  for (const summary of listSelected(SUMMARY_FIELDS)) {
+  for (const summary of listSelected(SUMMARY_FIELDS, { includeDeleted: true })) {
+    let recovered = summary;
+    if (summary.deletedAt) {
+      db.prepare('UPDATE director_projects SET startup_pending=? WHERE id=?').run(Number(startupRecoveryPending(summary)), summary.id);
+      continue;
+    }
     if (AI_ACTIVE.has(summary.ai?.status) || AI_ACTIVE.has(summary.production?.status)) {
       const project = stored(summary.id);
       if (AI_ACTIVE.has(project.ai?.status)) { Object.assign(project.ai, { status: 'interrupted', phase: 'interrupted', finishedAt: stamp(), updatedAt: stamp(), error: 'AWIW stopped before planning finished. The saved story and existing plan were kept.' }); persist(project, { snapshot: false }); }
       if (AI_ACTIVE.has(project.production?.status)) { project.production = { ...project.production, status: 'interrupted', phase: 'interrupted', finishedAt: stamp(), updatedAt: stamp(), error: 'AWIW stopped during material production. Completed artifacts and unacknowledged submissions were kept.' }; persist(project, { snapshot: false }); }
+      recovered = project;
     }
+    // Backfill old rows only through the existing archive-aware projection.
+    // This metadata update changes neither the work nor its revision/history.
+    db.prepare('UPDATE director_projects SET startup_pending=? WHERE id=?').run(Number(startupRecoveryPending(recovered)), summary.id);
     if (executionActive(summary.execution)) schedulePoll(summary.id);
   }
   return {

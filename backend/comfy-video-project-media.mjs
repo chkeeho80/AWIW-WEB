@@ -81,7 +81,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
   if (!directory || typeof resolveJobFile !== 'function') throw fail(500, 'Video project media requires private storage and a job-file resolver.');
   await fs.mkdir(directory, { recursive: true });
   if ((await fs.lstat(directory)).isSymbolicLink()) throw fail(403, 'Video project media storage must be a private directory.');
-  const root = await fs.realpath(directory), records = new Map(), reserved = new Set(), queue = [], pending = new Set();
+  const root = await fs.realpath(directory), records = new Map(), loading = new Map(), reserved = new Set(), queue = [], pending = new Set();
   let closed = false, running = null, closing;
   // Old voice-over receipts remain readable, but cannot enter Director saving.
   const saverFor=record=>record.voiceVideo?null:filmSave;
@@ -278,6 +278,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
   }
   async function saveFilm(environmentId, id, { folder } = {}) {
     return enqueue(async () => {
+      await prepareRecord(id);
       const record = structuredClone(ownedRecord(environmentId, id)); if (record.deletedAt) throw fail(409, 'Restore the deleted film first.');
       const saver=saverFor(record);if(!saver)throw fail(503,'Video saving is unavailable.');
       try { Object.assign(record, await saver.save(record, { folder, open: () => open(environmentId, id) })); delete record.saveError; }
@@ -287,6 +288,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
   }
   async function trashExport(environmentId, id) {
     return enqueue(async () => {
+      await prepareRecord(id);
       const record = structuredClone(ownedRecord(environmentId, id)); if (record.deletedAt) return dto(record);
       const saver=saverFor(record);
       await checkRoot(); const files = [`${id}.${record.format || 'mp4'}`, ...(record.hasPreview ? [`${id}.preview.mp4`] : [])], moved = [];
@@ -300,6 +302,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
   }
   async function restoreExport(environmentId, id) {
     return enqueue(async () => {
+      await prepareRecord(id);
       const record = structuredClone(ownedRecord(environmentId, id)); if (!record.deletedAt) return dto(record);
       const saver=saverFor(record);
       await checkRoot(); const files = record.trashFiles || [], restored = [];
@@ -312,18 +315,28 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       for (const item of files) await fs.unlink(owned(item.trash)); return dto(record);
     });
   }
-  for (const name of await fs.readdir(root)) {
-    if (!name.endsWith('.json') || !UUID.test(name.slice(0, -5))) continue;
-    try {
-      const filename = owned(name), info = await fs.lstat(filename);
-      if (!info.isFile() || info.isSymbolicLink() || info.size > 256 * 1024) continue;
-      const item = JSON.parse(await fs.readFile(filename, 'utf8'));
-      if (item.id === name.slice(0, -5) && item.version === 1 && item.status === 'complete' && identity(item.environmentId) && Object.hasOwn(FORMATS, item.format ?? 'mp4')
-        && Array.isArray(item.clips) && item.clips.length <= 96 && item.clips.every(clip => { reference(clip); return true; })
-        && (!item.audioTrack || normalizeAudioTrack(item.audioTrack, { duration: item.audioTrack.sourceInfo?.duration }))
-        && (!item.audioMix || normalizeAudioCues(item.audioMix))
-        && (!item.voiceVideo||voiceVideoRecord(item.voiceVideo))) records.set(item.id, item);
-    } catch { /* A partial or damaged record never exposes its file. */ }
+  // Only complete export receipts live here; active work remains in the queue.
+  // A missing/damaged receipt is not cached as a successful preparation.
+  async function prepareRecord(id) {
+    check();
+    if (!UUID.test(id) || records.has(id)) return;
+    if (!loading.has(id)) {
+      const reading = (async () => {
+        await checkRoot();
+        try {
+          const filename = owned(id + '.json'), info = await fs.lstat(filename);
+          if (!info.isFile() || info.isSymbolicLink() || info.size > 256 * 1024) return;
+          const item = JSON.parse(await fs.readFile(filename, 'utf8'));
+          if (item.id === id && item.version === 1 && item.status === 'complete' && identity(item.environmentId) && Object.hasOwn(FORMATS, item.format ?? 'mp4')
+            && Array.isArray(item.clips) && item.clips.length <= 96 && item.clips.every(clip => { reference(clip); return true; })
+            && (!item.audioTrack || normalizeAudioTrack(item.audioTrack, { duration: item.audioTrack.sourceInfo?.duration }))
+            && (!item.audioMix || normalizeAudioCues(item.audioMix))
+            && (!item.voiceVideo||voiceVideoRecord(item.voiceVideo))) records.set(item.id, item);
+        } catch { /* A partial or damaged record never exposes its file. */ }
+      })().finally(() => loading.delete(id));
+      loading.set(id, reading);
+    }
+    await loading.get(id); check();
   }
   function probe(environmentId, value) {
     return enqueue(async signal => { const item = await source(environmentId, value, signal); await item.assertCurrent(); return { width: item.width, height: item.height, fps: item.fps, duration: item.duration, hasAudio: item.hasAudio, filename: item.filename, mimeType: item.mimeType, url: item.url, revision: item.revision }; }, value?.signal);
@@ -677,10 +690,14 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       }
     };
     const operation = signal => enqueue(work, signal || body.signal);
-    return Promise.resolve().then(() => body.upscale ? upscale.run(executionEnvironmentId, operation, body.signal, { executionBinding: body.executionBinding }) : operation()).finally(() => reserved.delete(id));
+    return Promise.resolve().then(async () => {
+      await prepareRecord(id);
+      if (records.has(id)) throw fail(409, 'This video export already exists.');
+      return body.upscale ? upscale.run(executionEnvironmentId, operation, body.signal, { executionBinding: body.executionBinding }) : operation();
+    }).finally(() => reserved.delete(id));
   }
   async function open(environmentId, id, kind = 'file') {
-    check(); const item = UUID.test(id) && records.get(id);
+    check(); await prepareRecord(id); const item = UUID.test(id) && records.get(id);
     if (!item || item.environmentId !== environmentId || item.deletedAt || !['file', 'preview'].includes(kind) || kind === 'preview' && !item.hasPreview) throw fail(404, 'Video export not found.');
     const format = kind === 'preview' ? 'mp4' : item.format ?? 'mp4', mime = FORMATS[format];
     await checkRoot(); const filename = owned(kind === 'preview' ? `${id}.preview.mp4` : `${id}.${format}`), info = await fs.lstat(filename);
@@ -691,7 +708,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     return { handle, mime, mimeType: mime, filename: kind === 'preview' ? `${item.name}.preview.mp4` : item.filename, path: filename, size: info.size, cacheKey: `project-export-${id}-${kind}-${info.size}-${info.mtimeMs}` };
   }
   async function get(environmentId, id) {
-    check(); const item = UUID.test(id) && records.get(id);
+    check(); await prepareRecord(id); const item = UUID.test(id) && records.get(id);
     if (!item || item.environmentId !== environmentId) throw fail(404, 'Video export not found.');
     return dto(item);
   }

@@ -35,10 +35,15 @@ export function loadWorkspaceStyles(document, paths) {
 
 /**
  * @typedef {object} Workspace
- * @property {(target: HTMLElement) => unknown} mount
+ * @property {(target: HTMLElement, ...args: unknown[]) => unknown} mount
  * @property {() => unknown} unmount
  * @property {((value: unknown) => unknown)} [openAsset]
  * @property {((value: unknown) => unknown)} [openWork]
+ * @property {((value: unknown) => unknown)} [openImage]
+ * @property {((value: unknown) => unknown)} [openSettings]
+ * @property {((value: unknown) => unknown)} [openPrompt]
+ * @property {((value: unknown) => unknown)} [openFromAsset]
+ * @property {((value: unknown) => unknown)} [openReferenceImage]
  */
 
 /**
@@ -49,6 +54,7 @@ export function loadWorkspaceStyles(document, paths) {
  * @property {readonly string[]} [styles]
  * @property {Document} [document]
  * @property {(document: Document, paths: readonly string[]) => PromiseLike<unknown>} [styleLoader]
+ * @property {() => unknown | PromiseLike<unknown>} [prepare]
  * @property {(key: 'workspaceLoading' | 'workspaceLoadError' | 'retry') => string} text
  * @property {(message: string) => void} [onError]
  */
@@ -60,13 +66,13 @@ export function loadWorkspaceStyles(document, paths) {
  * @param {LazyWorkspaceOptions<TModule>} options
  */
 export function createLazyWorkspace({ load, create, styles = [], document = globalThis.document,
-  styleLoader = loadWorkspaceStyles, text, onError = () => {} }) {
+  styleLoader = loadWorkspaceStyles, prepare: prepareService = () => {}, text, onError = () => {} }) {
   let /** @type {Promise<TModule> | null | undefined} */ modulePromise,
     /** @type {Workspace | undefined} */ instance,
     /** @type {HTMLElement | null} */ host = null, generation = 0, mounted = false;
   const prepare = () => {
     if (!modulePromise) {
-      modulePromise = Promise.all([load(), styleLoader(document, styles)])
+      modulePromise = Promise.all([load(), styleLoader(document, styles), prepareService()])
         .then(([module]) => module)
         .catch(error => { modulePromise = null; throw error; });
     }
@@ -77,47 +83,72 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
 
   function unmount() {
     generation++;
+    host?.removeAttribute('aria-busy');
     host = null;
     if (mounted) { mounted = false; /** @type {Workspace} */ (instance).unmount(); }
   }
 
-  /** @param {HTMLElement} target */
-  function message(target, failed = false) {
+  /**
+   * @param {HTMLElement} target
+   * @param {boolean} [failed]
+   * @param {unknown[]} [args]
+   */
+  function message(target, failed = false, args = []) {
     const box = document.createElement('div');
-    box.className = 'empty-state';
+    box.className = failed ? 'empty-state workspace-load-error' : 'workspace-loading';
     box.setAttribute('role', failed ? 'alert' : 'status');
+    box.setAttribute('aria-live', 'polite');
+    target.setAttribute('aria-busy', String(!failed));
+    if (!failed) {
+      const mark = document.createElement('span');
+      mark.className = 'workspace-loading-mark';
+      mark.setAttribute('aria-hidden', 'true');
+      for (const [theme, filename] of [['light', 'awiw-compact.png'], ['dark', 'awiw-compact-light.png']]) {
+        const image = document.createElement('img');
+        image.className = 'workspace-loading-logo brand-' + theme;
+        image.src = '/public/brand/' + filename;
+        image.alt = ''; image.width = 131; image.height = 107; image.draggable = false;
+        mark.append(image);
+      }
+      box.append(mark);
+      const dots = document.createElement('span');
+      dots.className = 'workspace-loading-dots'; dots.setAttribute('aria-hidden', 'true');
+      for (let index = 0; index < 3; index++) dots.append(document.createElement('i'));
+      box.append(dots);
+    }
     const label = document.createElement('p');
     label.textContent = text(failed ? 'workspaceLoadError' : 'workspaceLoading');
     box.append(label);
     if (failed) {
       const retry = document.createElement('button');
       retry.type = 'button'; retry.className = 'button'; retry.textContent = text('retry');
-      retry.onclick = () => { void mount(target); };
+      retry.onclick = () => { void mount(target, ...args); };
       box.append(retry);
     }
     target.replaceChildren(box);
   }
 
-  /** @param {HTMLElement} target */
-  async function mount(target) {
+  /** @param {HTMLElement} target @param {unknown[]} args */
+  async function mount(target, ...args) {
     unmount(); host = target;
     const own = generation;
-    if (!instance) message(target);
+    if (!instance) message(target, false, args);
     try {
       const module = await prepare();
       if (generation !== own || host !== target) return;
       const ui = workspace(module);
       mounted = true;
-      await ui.mount(target);
+      target.removeAttribute('aria-busy');
+      await ui.mount(target, ...args);
     } catch {
       if (generation !== own || host !== target) return;
       if (mounted) { mounted = false; /** @type {Workspace} */ (instance).unmount(); }
-      message(target, true);
+      message(target, true, args);
     }
   }
 
   /**
-   * @param {'openAsset' | 'openWork'} method
+   * @param {'openAsset' | 'openWork' | 'openImage' | 'openSettings' | 'openPrompt' | 'openFromAsset' | 'openReferenceImage'} method
    * @param {unknown} value
    */
   async function invoke(method, value) {
@@ -138,5 +169,31 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
 
   return { mount, unmount,
     openAsset: /** @param {unknown} value */ value => invoke('openAsset', value),
-    openWork: /** @param {unknown} value */ value => invoke('openWork', value) };
+    openWork: /** @param {unknown} value */ value => invoke('openWork', value),
+    openImage: /** @param {unknown} value */ value => invoke('openImage', value),
+    openSettings: /** @param {unknown} value */ value => invoke('openSettings', value),
+    openPrompt: /** @param {unknown} value */ value => invoke('openPrompt', value),
+    openFromAsset: /** @param {unknown} value */ value => invoke('openFromAsset', value),
+    openReferenceImage: /** @param {unknown} value */ value => invoke('openReferenceImage', value) };
+}
+
+// Only first use prepares a backend owner. Failed attempts remain retryable;
+// concurrent routes/handoffs share the request rather than preparing twice.
+/** @param {{ fetcher?: typeof globalThis.fetch }} [options] */
+export function createWorkspacePreparation({ fetcher = globalThis.fetch } = {}) {
+  /** @type {Map<string, Promise<void>>} */
+  const pending = new Map();
+  const allowed = new Set(['director', 'music-video', 'radio', 'voice', 'composer-works', 'prompts', 'music-ai', 'video-ideas', 'image-remix', 'prompt-references', 'synavique', 'civitai-curate']);
+  /** @param {string} id */
+  return function prepare(id) {
+    if (!allowed.has(id)) return Promise.reject(new Error('Unknown workspace.'));
+    if (!pending.has(id)) {
+      const request = Promise.resolve().then(async () => {
+        const response = await fetcher('/api/workspaces/' + id + '/ready', { headers: { Accept: 'application/json' } });
+        if (!response.ok) throw new Error('The workspace could not be prepared.');
+      }).catch(error => { pending.delete(id); throw error; });
+      pending.set(id, request);
+    }
+    return pending.get(id);
+  };
 }

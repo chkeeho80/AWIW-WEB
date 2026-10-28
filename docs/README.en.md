@@ -12,6 +12,12 @@ Use these guides to prepare the app, connect AI clients, and understand what is 
 | [MCP connections](local-mcp.en.md) | Choose a local or web client, configure the connection, select permissions, and verify a first tool call |
 | [Data and backups](user-data-backup.en.md) | Data locations, manual preservation after shutdown, credential protection, and restoration limits |
 
+## Opening a workspace for the first time
+
+The central AWIW logo appears while a workspace prepares its saved data on first use. Prepared workspaces are reused, and leaving a screen does not cancel accepted work. A first tool request from an external AI chat uses the same preparation path.
+
+At startup, AWIW checks recovery state for unfinished work and the shared information needed for assets and execution environments. Older saved formats may need a one-time compatibility check. Preparing a workspace does not mean starting a new generation or installing a model.
+
 ## Choose your next step
 
 - **Start on a new PC:** follow [First-run preparation and recovery](first-run.en.md).

@@ -7,6 +7,7 @@ import { voiceAudioGeneration } from './voice-assets.mjs';
 import { createVoicePresets } from './voice-presets.mjs';
 import { normalizeVoiceRequest, ttsModelId, TTS_DEFAULT, TTS_SMALL, TTS_REFERENCE } from './voice-request.mjs';
 import { voiceTranscriptionTiming } from './voice-transcription-timing.mjs';
+import { withStartupState } from './saved-work-startup.mjs';
 
 export const VOICE_SOURCE_JSON_LIMIT = VIDEO_AUDIO_UPLOAD_JSON_LIMIT;
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -79,14 +80,16 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     // from UUIDs, and durable names must remain directly under the output root.
     if (loaded.runs.some(run => !uuid(run.id) || !['tts', 'stt'].includes(run.kind) || !plain(run.settings) || run.copy && (typeof run.copy.filename !== 'string' || path.basename(run.copy.filename) !== run.copy.filename))
       || loaded.sources.some(source => !uuid(source.id) || !uuid(source.uploadId))) throw fail(409, 'Voice history contains an invalid record.');
-    state = loaded;
+    const { _awiwStartup, ...savedState } = loaded;
+    void _awiwStartup;
+    state = savedState;
     for (const run of state.runs) if (active(run)) { run.status = 'failed'; run.phase = 'interrupted'; run.error = 'The application restarted before this Voice run completed. Its original input was preserved.'; run.updatedAt = new Date(clock()).toISOString(); }
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
   const store = createAtomicStateStore({ path: statePath, initialState: state });
   let closed = false, draining = null, setupTask = null, setupController = null, setupState = { status: 'idle' };
   const controllers = new Map(), saves = new Map(), pending = new Set(), admittedSubmissions = new Map();
   const stamp = () => new Date(clock()).toISOString();
-  async function persist() { await storage.guard(); await store.save(state); }
+  async function persist() { await storage.guard(); await store.save(withStartupState('voice', state, state.runs.some(active))); }
   const observe = run => { try { onActivity({ kind: 'voice', data: publicRun(run) }); } catch { /* History observers do not invalidate creation. */ } };
   const track = work => { if (closed) return Promise.reject(fail(503, 'Voice is shutting down.')); const promise = Promise.resolve().then(work); pending.add(promise); promise.then(() => pending.delete(promise), () => pending.delete(promise)); return promise; };
   function findRun(id) { const run = uuid(id) && (state.runs.find(item => item.id === id) || (setupState.id === id ? setupState : null)); if (!run) throw fail(404, 'Voice run was not found.'); return run; }

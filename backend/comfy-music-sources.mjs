@@ -66,22 +66,34 @@ async function comfyInput(environment, connection) {
 // revision survive app restarts; neither browser nor MCP supplies a disk path.
 export async function createComfyMusicSources({ directory, resolveAsset, inspectAudio = probeAudio } = {}) {
   const storage = await directoryAnchor(directory, true), records = new Map(), pending = new Set(), imports = new Map();
-  let closed = false, closing;
+  let closed = false, closing, prepared = false, preparing;
   const owned = name => { const file = path.resolve(storage.root, name); if (path.dirname(file) !== storage.root || path.basename(name) !== name) throw fail(403, 'Invalid Music source path.'); return file; };
-  for (const name of await fs.readdir(storage.root)) {
-    if (!name.endsWith('.json') || !uuid(name.slice(0, -5))) continue;
-    try {
-      const info = await fs.lstat(owned(name)); if (!info.isFile() || info.isSymbolicLink() || info.size > 8192) continue;
-      const row = JSON.parse(await fs.readFile(owned(name), 'utf8'));
-      if (row.version === 1 && row.id === name.slice(0, -5) && identity(row.environmentId) && identity(row.assetId)
-        && revision(row.revision) && /^[a-f0-9]{64}$/.test(row.sha256) && Object.hasOwn(AUDIO_MIME, row.extension)
-        && row.mimeType === AUDIO_MIME[row.extension] && typeof row.name === 'string' && row.name.length <= 255 && !/[\\/\x00-\x1f]/.test(row.name)
-        && Number.isSafeInteger(row.size) && row.size > 0 && row.size <= MAX_BYTES && validDuration(row) && typeof row.signature === 'string') records.set(row.id, row);
-    } catch { /* An incomplete source is never exposed as reusable audio. */ }
+  // Source details are unnecessary for app startup. The first real consumer
+  // restores one validated snapshot; a failed scan never publishes a partial map.
+  function prepare() {
+    if (prepared) return Promise.resolve();
+    if (!preparing) preparing = (async () => {
+      await storage.check(); const restored = new Map();
+      for (const name of await fs.readdir(storage.root)) {
+        if (!name.endsWith('.json') || !uuid(name.slice(0, -5))) continue;
+        try {
+          const info = await fs.lstat(owned(name)); if (!info.isFile() || info.isSymbolicLink() || info.size > 8192) continue;
+          const row = JSON.parse(await fs.readFile(owned(name), 'utf8'));
+          if (row.version === 1 && row.id === name.slice(0, -5) && identity(row.environmentId) && identity(row.assetId)
+            && revision(row.revision) && /^[a-f0-9]{64}$/.test(row.sha256) && Object.hasOwn(AUDIO_MIME, row.extension)
+            && row.mimeType === AUDIO_MIME[row.extension] && typeof row.name === 'string' && row.name.length <= 255 && !/[\\/\x00-\x1f]/.test(row.name)
+            && Number.isSafeInteger(row.size) && row.size > 0 && row.size <= MAX_BYTES && validDuration(row) && typeof row.signature === 'string') restored.set(row.id, row);
+        } catch { /* An incomplete source is never exposed as reusable audio. */ }
+      }
+      await storage.check();
+      for (const [id, row] of restored) records.set(id, row);
+      prepared = true;
+    })().finally(() => { preparing = null; });
+    return preparing;
   }
   const run = operation => {
     if (closed) return Promise.reject(fail(503, 'Music sources are shutting down.'));
-    const promise = Promise.resolve().then(operation); pending.add(promise); promise.then(() => pending.delete(promise), () => pending.delete(promise)); return promise;
+    const promise = Promise.resolve().then(prepare).then(operation); pending.add(promise); promise.then(() => pending.delete(promise), () => pending.delete(promise)); return promise;
   };
   const dto = row => ({ id: row.id, assetId: row.assetId, revision: row.revision, name: row.name, duration: row.duration,
     mimeType: row.mimeType, size: row.size, sampleRate: row.sampleRate, channels: row.channels,
