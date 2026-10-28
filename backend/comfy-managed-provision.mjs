@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { validateManagedSoftware } from './comfy-managed-release.mjs';
 import { createManagedSageProvision } from './comfy-managed-sage.mjs';
 import { createManagedVcRuntime } from './comfy-managed-vc-runtime.mjs';
-import { installAceEditNodes, ACE_EDIT_PROFILE } from '../tools/install-ace-edit-nodes.mjs';
+import { installAceEditNodes, ACE_EDIT_PROFILE } from './comfy-ace-edit-install.mjs';
 
 const exec = promisify(execFile);
 const processGuardSource = fileURLToPath(new URL('../resources/comfy-managed-process.ps1', import.meta.url));
