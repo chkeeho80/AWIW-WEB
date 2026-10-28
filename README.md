@@ -9,6 +9,7 @@
 ![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933)
 ![ComfyUI integrated](https://img.shields.io/badge/ComfyUI-integrated-6D28D9)
 ![In development](https://img.shields.io/badge/status-in_development-F59E0B)
+[![License: GPL v3 only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
 
 **English** · [한국어](README.ko.md)
 
@@ -338,6 +339,14 @@ I started AWIW as a tool for myself. I wanted to begin with the models and creat
 [Share feedback or report a problem](https://github.com/chkeeho80/AWIW-WEB/issues)
 
 Continue: [English guides](docs/README.en.md) · [Support and requirements](docs/current-support.en.md) · [Data and backups](docs/user-data-backup.en.md)
+
+## License
+
+Copyright (C) 2026 chkeeho80 and AWIW contributors.
+
+AWIW's original application code and accompanying project documentation are licensed under the **GNU General Public License, version 3 only (`GPL-3.0-only`)**. You may redistribute and modify them under those terms. AWIW is provided without warranty; see [LICENSE](LICENSE) for the full terms.
+
+Third-party code, libraries, runtimes, model weights, and credited media retain their own licenses and notices. See the [interface asset credits](public/ASSET-CREDITS.md), [screenshot credits](docs/images/README.md), and [default Voice recording credits](resources/voice-presets/README.md). Using AWIW does not by itself apply the app's GPL license to your input files or generated media; the applicable model and source-asset terms still apply.
 
 ## ☕ Support AWIW
 

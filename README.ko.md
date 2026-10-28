@@ -9,6 +9,7 @@
 ![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933)
 ![ComfyUI integrated](https://img.shields.io/badge/ComfyUI-integrated-6D28D9)
 ![In development](https://img.shields.io/badge/status-in_development-F59E0B)
+[![License: GPL v3 only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
 
 [English](README.md) · **한국어**
 
@@ -340,6 +341,14 @@ AWIW는 제가 쓰려고 시작한 도구입니다. 이미 가지고 있던 모�
 [의견 남기기·문제 알리기](https://github.com/chkeeho80/AWIW-WEB/issues)
 
 더 보기: [사용 안내](docs/README.md) · [지원 안내](docs/current-support.md) · [데이터와 백업](docs/user-data-backup.md)
+
+## 라이선스
+
+Copyright (C) 2026 chkeeho80 and AWIW contributors.
+
+AWIW의 자체 애플리케이션 코드와 함께 제공하는 프로젝트 문서는 **GNU General Public License 버전 3만 허용하는 `GPL-3.0-only`**로 배포합니다. 해당 조건에 따라 재배포·수정할 수 있으며, AWIW는 보증 없이 제공됩니다. 전체 조건은 [LICENSE](LICENSE)를 확인하세요.
+
+외부 코드·라이브러리·실행 환경·모델 가중치·출처가 표기된 미디어는 각각의 라이선스와 고지를 유지합니다. [인터페이스 자산 출처](public/ASSET-CREDITS.md), [스크린샷 출처](docs/images/README.md), [기본 Voice 음성 출처](resources/voice-presets/README.md)를 함께 확인하세요. AWIW를 사용했다는 이유만으로 입력 파일이나 생성한 미디어에 앱의 GPL이 적용되지는 않으며, 해당 모델과 원본 자료의 이용 조건은 별도로 적용됩니다.
 
 ## ☕ AWIW 후원하기
 
