@@ -11,7 +11,7 @@ export const categories = [
   {id:'synavique',name:'navSynavique',label:'synaviqueLabel',leaves:[['chat','navSynaviqueChat','synaviqueChat']]},
   {id:'tasks',name:'tasksTitle',utility:true,leaves:[['all','tasksTitle','tasks']]},
   {id:'activity',name:'activityTitle',utility:true,leaves:[['all','activityTitle','activity']]},
-  {id:'settings',name:'navSettings',utility:true,leaves:[['general','navGeneral','general'],['ai-connections','navAiConnections','aiConnections'],['civitai','navCivitai','civitaiSettings'],['downloads','navDownloads','downloads']]},
+  {id:'settings',name:'navSettings',utility:true,leaves:[['general','navGeneral','general'],['ai-connections','navAiConnections','aiConnections'],['civitai','navCivitai','civitaiSettings'],['downloads','navDownloads','downloads'],['updates','navAppUpdates','appUpdates']]},
 ];
 
 // Moving a workspace keeps saved links and their query context usable.

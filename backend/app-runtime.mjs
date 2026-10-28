@@ -43,17 +43,17 @@ function shutdownEffects(value) {
 }
 
 export function createAppRuntime({ instanceId = randomUUID(), supervisorId, managed = false,
-  startedAt = new Date().toISOString(), requestAction, getActiveTasks = () => [], getComfyImpact = () => ({}) } = {}) {
+  startedAt = new Date().toISOString(), requestAction, getActiveTasks = () => [], getComfyImpact = () => ({}), getUpdateMaintenance = () => false } = {}) {
   if (typeof instanceId !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/.test(instanceId)) throw new TypeError('Use a valid runtime instance identifier.');
   if (supervisorId !== undefined && (typeof supervisorId !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/.test(supervisorId))) throw new TypeError('Use a valid supervisor identifier.');
   if (!Number.isFinite(Date.parse(startedAt))) throw new TypeError('Use a valid runtime start time.');
   if (requestAction !== undefined && typeof requestAction !== 'function') throw new TypeError('Use a runtime action callback.');
-  if (typeof getActiveTasks !== 'function' || typeof getComfyImpact !== 'function') throw new TypeError('Use runtime snapshot callbacks.');
+  if (typeof getActiveTasks !== 'function' || typeof getComfyImpact !== 'function' || typeof getUpdateMaintenance !== 'function') throw new TypeError('Use runtime snapshot callbacks.');
   const canStop = typeof requestAction === 'function', canRestart = managed === true && canStop;
   let state = 'running', reservation = null, lastError = null;
   let cachedTasks = [], cachedEffects = shutdownEffects({});
 
-  const data = () => ({ instanceId, ...(supervisorId === undefined ? {} : { supervisorId }), managed: managed === true, canRestart, canStop, state,
+  const data = () => ({ instanceId, ...(supervisorId === undefined ? {} : { supervisorId }), managed: managed === true, canRestart, canStop, state, updateMaintenance: getUpdateMaintenance() === true,
     startedAt: new Date(startedAt).toISOString(), activeTasks: cachedTasks.slice(0, 20).map(item => ({ ...item })),
     activeTaskCount: cachedTasks.length, shutdownEffects: structuredClone(cachedEffects),
     ...(lastError ? { lastError } : {}) });
@@ -77,6 +77,7 @@ export function createAppRuntime({ instanceId = randomUUID(), supervisorId, mana
     if (method !== 'POST') throw fail(405, 'runtime_method_not_allowed', 'Use POST for server controls.');
     emptyBody(body);
     const action = match[1];
+    if (getUpdateMaintenance() === true) throw fail(409, 'runtime_update_verifying', 'The new application version is being verified.');
     if (reservation) throw fail(409, 'runtime_action_pending', 'A server action is already in progress.');
     if (action === 'restart' && !canRestart) throw fail(409, 'runtime_restart_unavailable', 'Restart is available when AWIW is started with its launcher.');
     if (!canStop) throw fail(409, 'runtime_stop_unavailable', 'Server control is unavailable for this session.');
@@ -117,5 +118,26 @@ export function createAppRuntime({ instanceId = randomUUID(), supervisorId, mana
     };
   }
 
-  return { handle, snapshot: readSnapshot, get state() { return state; } };
+  // Private owner boundary: the updates owner calls this only after its HTTP
+  // acknowledgement has finished. There is deliberately no public /runtime/update.
+  async function requestUpdate(operationId) {
+    if (typeof operationId !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(operationId)) throw fail(400, 'runtime_update_invalid', 'Use a valid update operation reference.');
+    if (!canRestart) throw fail(409, 'runtime_update_unavailable', 'Update is available when AWIW is started with its launcher.');
+    if (getUpdateMaintenance() === true) throw fail(409, 'runtime_update_verifying', 'The new application version is being verified.');
+    if (reservation) throw fail(409, 'runtime_action_pending', 'A server action is already in progress.');
+    const current = { action: 'update', dispatched: false };
+    reservation = current; state = 'updating'; lastError = null;
+    try {
+      const snapshot = await readSnapshot();
+      if (snapshot.activeTaskCount) throw fail(409, 'runtime_busy', 'Finish or cancel active tasks before updating the application.');
+      current.dispatched = true;
+      await requestAction('update', { operationId });
+    } catch (error) {
+      if (reservation === current) { reservation = null; state = 'running'; lastError = 'The update could not be started.'; }
+      throw error;
+    }
+    return { accepted: true, operationId, ...data() };
+  }
+
+  return { handle, snapshot: readSnapshot, requestUpdate, get state() { return state; }, get updateMaintenance() { return getUpdateMaintenance() === true; } };
 }

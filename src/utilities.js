@@ -8,7 +8,7 @@ import { createAiConnectionSettings } from './ai-connection-settings.js';
 import { createServerControls } from './server-controls.js';
 import { resetPanelSizes } from './panel-size-preferences.js';
 
-export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},openModel=()=>{},openMedia,componentPreferences}={}) {
+export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},openModel=()=>{},openMedia,componentPreferences,appUpdates}={}) {
   const esc=escapeHtml, tr=(en,ko)=>getLocale()==='ko'?ko:en;
   const downloads=createDownloadSettings({escapeHtml,toast});
   const connections=createConnectionSettings({escapeHtml,toast});
@@ -43,6 +43,7 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},openMod
         <div data-u-server-controls>${serverControls.render()}</div>
       </div>
     </section>`;
+    if(leaf==='updates')return appUpdates?.render()||'';
     if(leaf==='downloads')return downloads.render();
     if(leaf==='ai-connections')return aiConnections.render();
     return connections.render(params || new URLSearchParams());
@@ -55,6 +56,7 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},openMod
   function mount(element,c,l,params) {
     unmount();root=element;category=c;leaf=l;
     if(isActivity()){activity.mount(element,c==='activity'?'history':'tasks',params);return;}
+    if(l==='updates'){appUpdates?.mount(element);return;}
     if(l==='downloads'){downloads.mount(element);return;}
     if(l==='ai-connections'){aiConnections.mount(element);return;}
     if(l!=='general')connections.mount(element,params);else{
@@ -69,6 +71,6 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},openMod
       componentSettings.mount(root.querySelector('[data-u-component-settings]'));serverControls.mount(root.querySelector('[data-u-server-controls]'));
     }
   }
-  function unmount() {downloads.unmount();connections.unmount();aiConnections.unmount();activity.unmount();componentSettings.unmount();serverControls.unmount();if(root){root.onclick=null;root.onchange=null;}root=null;}
+  function unmount() {downloads.unmount();connections.unmount();aiConnections.unmount();activity.unmount();componentSettings.unmount();serverControls.unmount();appUpdates?.unmount();if(root){root.onclick=null;root.onchange=null;}root=null;}
   return {render,mount,unmount};
 }

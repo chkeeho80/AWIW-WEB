@@ -3,15 +3,17 @@ import { mkdir, open, readFile, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const actions = new Set(['restart', 'stop']);
+const actions = new Set(['restart', 'stop', 'update']);
+export const validUpdateOperation = value => typeof value === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
 const restorableStates = new Set(['starting', 'starting-slow', 'running']);
 
 export function createManagedActionRequest(deliver) {
   if (typeof deliver !== 'function') throw new TypeError('An IPC delivery callback is required.');
-  return async action => {
+  return async (action, payload) => {
     if (!actions.has(action)) throw new TypeError('Unknown server action.');
+    if (action === 'update' && !validUpdateOperation(payload?.operationId)) throw new TypeError('Use a valid update operation reference.');
     let delivered = false;
-    try { delivered = await deliver({ type: 'awiw:action', action }); } catch {}
+    try { delivered = await deliver({ type: 'awiw:action', action, ...(action === 'update' ? { operationId: payload.operationId } : {}) }); } catch {}
     if (delivered !== true) throw new Error('The server action could not be delivered.');
   };
 }
@@ -54,12 +56,14 @@ export async function restoreOwnedRuntimeRestarts(comfy, items, onError = () => 
 
 // Only this parent's private child channel accepts lifecycle commands. No
 // control port or PID-based process termination is involved.
-export function createAppSupervisor({ spawnWorker, onReady = () => {}, onDiagnostic = () => {},
-  maxCrashRestarts = 2, restartDelayMs = 500, newInstanceId = randomUUID } = {}) {
+export function createAppSupervisor({ spawnWorker, onReady = () => {}, onDiagnostic = () => {}, onUpdateEvent = () => {},
+  maxCrashRestarts = 2, restartDelayMs = 500, newInstanceId = randomUUID, updateOperationId = null } = {}) {
   if (typeof spawnWorker !== 'function') throw new TypeError('spawnWorker is required.');
   if (!Number.isInteger(maxCrashRestarts) || maxCrashRestarts < 0 || !Number.isFinite(restartDelayMs) || restartDelayMs < 0) {
     throw new TypeError('Supervisor recovery bounds must be non-negative.');
   }
+  if (updateOperationId !== null && !validUpdateOperation(updateOperationId)) throw new TypeError('Use a valid update operation reference.');
+  const updateSessionId = updateOperationId;
   let current, state = 'idle', finished = false, crashRestarts = 0, restartTimer;
   let resolveDone, resolveReady, rejectReady, readySettled = false;
   const done = new Promise(resolve => { resolveDone = resolve; });
@@ -77,13 +81,14 @@ export function createAppSupervisor({ spawnWorker, onReady = () => {}, onDiagnos
     resolveDone(result);
   }
 
-  function shutdown(record, action) {
+  function shutdown(record, action, operationId) {
     if (current !== record || finished) return;
     if (record.action === 'stop' || record.action === action) return;
     record.action = action;
-    state = action === 'stop' ? 'stopping' : 'restarting';
+    record.operationId = action === 'update' ? operationId : null;
+    state = action === 'stop' ? 'stopping' : action === 'update' ? 'updating' : 'restarting';
     try {
-      record.child.send({ type: 'awiw:shutdown', action, instanceId: record.instanceId }, error => {
+      record.child.send({ type: 'awiw:shutdown', action, instanceId: record.instanceId, ...(action === 'update' ? { operationId } : {}) }, error => {
         if (error) report({ type: 'shutdown-channel-error', message: error.message });
       });
     } catch (error) { report({ type: 'shutdown-channel-error', message: error.message }); }
@@ -106,13 +111,24 @@ export function createAppSupervisor({ spawnWorker, onReady = () => {}, onDiagnos
         if (!readySettled) { readySettled = true; resolveReady(ready); }
         try { onReady(ready); } catch (error) { report({ type: 'ready-callback-error', message: error.message }); }
       } else if (message.type === 'awiw:action' && record.ready && actions.has(message.action)) {
-        shutdown(record, message.action);
-      } else if (message.type === 'awiw:closed' && message.action === record.action) {
+        if (message.action === 'update' && !validUpdateOperation(message.operationId)) return;
+        shutdown(record, message.action, message.operationId);
+      } else if (message.type === 'awiw:closed' && message.action === record.action && (record.action !== 'update' || message.operationId === record.operationId)) {
         record.closed = true;
         record.restore = compactRuntimeRestarts(message.restore);
       } else if (message.type === 'awiw:startup-error') {
         record.startupFailed = true;
         report({ type: 'startup-error', message: String(message.message || 'Server startup failed.') });
+      } else if (['awiw:update-committed', 'awiw:update-restored'].includes(message.type) && record.updateCommitted && message.operationId === updateSessionId) {
+        const detail = { type: message.type, operationId: updateSessionId, instanceId: record.instanceId };
+        if (message.type === 'awiw:update-restored') {
+          detail.restoration = {
+            ownedComfyAttempted: Number.isSafeInteger(message.restoration?.ownedComfyAttempted) ? message.restoration.ownedComfyAttempted : 0,
+            ownedComfyFailed: Number.isSafeInteger(message.restoration?.ownedComfyFailed) ? message.restoration.ownedComfyFailed : 0,
+            builtinPrepared: message.restoration?.builtinPrepared === true,
+          };
+        }
+        try { onUpdateEvent(detail); } catch { report({ type: 'update-observer-error' }); }
       }
     });
     record.child.once('error', error => {
@@ -125,6 +141,9 @@ export function createAppSupervisor({ spawnWorker, onReady = () => {}, onDiagnos
       const clean = record.closed && code === 0;
       if (record.action === 'stop') {
         finish({ ok: clean, reason: clean ? 'Server stopped.' : 'Server cleanup did not complete.', code, signal });
+      } else if (record.action === 'update') {
+        finish({ ok: clean, action: 'update', operationId: record.operationId, runtimeInstanceId: record.instanceId, restore: clean ? record.restore : [],
+          reason: clean ? 'Server stopped for application update.' : 'Server cleanup failed; update was canceled.', code, signal });
       } else if (record.action === 'restart') {
         // The closed acknowledgement proves service cleanup finished; exit
         // proves the old process no longer owns databases or the listen port.
@@ -144,12 +163,20 @@ export function createAppSupervisor({ spawnWorker, onReady = () => {}, onDiagnos
   }
 
   return {
-    start() { if (state === 'idle') launch(); return firstReady; },
+    start(restore = []) { if (state === 'idle') launch(compactRuntimeRestarts(restore)); return firstReady; },
     stop() {
       if (finished) return done;
       if (current) shutdown(current, 'stop');
       else finish({ ok: true, reason: 'Server stopped.' });
       return done;
+    },
+    commitUpdate(operationId) {
+      if (finished || !current?.ready || current.action || updateOperationId !== operationId || !validUpdateOperation(operationId)) return false;
+      try { current.child.send({ type: 'awiw:update-commit', operationId, instanceId: current.instanceId }); }
+      catch { return false; }
+      updateOperationId = null;
+      current.updateCommitted = true;
+      return true;
     },
     done,
     get state() { return state; },

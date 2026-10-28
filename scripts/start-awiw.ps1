@@ -18,6 +18,34 @@ function Quote-Argument([string]$value) {
     return '"' + $value.Replace('"', '\"') + '"'
 }
 
+function Assert-AwiwUpdateReady([string]$workspace) {
+    $updatesRoot = Join-Path $workspace 'runtimes\app-updates'
+    $pointerPath = Join-Path $updatesRoot 'active.json'
+    if (-not (Test-Path -LiteralPath $pointerPath)) { return }
+    $blockedMessage = 'An interrupted AWIW update needs recovery before the application can start. Existing files and recovery backups were preserved.'
+    try {
+        foreach ($folder in @((Join-Path $workspace 'runtimes'), $updatesRoot)) {
+            $folderInfo = Get-Item -LiteralPath $folder -Force
+            if (-not $folderInfo.PSIsContainer -or ($folderInfo.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { throw 'linked update folder' }
+        }
+        $pointerInfo = Get-Item -LiteralPath $pointerPath -Force
+        if ($pointerInfo.PSIsContainer -or ($pointerInfo.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or $pointerInfo.Length -gt 1048576) { throw 'invalid update pointer' }
+        $pointer = [System.IO.File]::ReadAllText($pointerPath) | ConvertFrom-Json
+        if ($pointer.operationId -notmatch '^[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}$') { throw 'invalid operation' }
+        $operationRoot = Join-Path $updatesRoot $pointer.operationId
+        $operationInfo = Get-Item -LiteralPath $operationRoot -Force
+        if (-not $operationInfo.PSIsContainer -or ($operationInfo.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { throw 'invalid operation folder' }
+        $resultPath = Join-Path $operationRoot 'result.json'
+        if (Test-Path -LiteralPath $resultPath) {
+            $resultInfo = Get-Item -LiteralPath $resultPath -Force
+            if ($resultInfo.PSIsContainer -or ($resultInfo.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or $resultInfo.Length -gt 1048576) { throw 'invalid update result' }
+            $result = [System.IO.File]::ReadAllText($resultPath) | ConvertFrom-Json
+            if ($result.operationId -eq $pointer.operationId -and $result.status -in @('succeeded', 'rolled-back') -and $result.phase -eq 'complete') { return }
+        } elseif ($pointer.status -eq 'failed' -and $pointer.phase -eq 'not-replaced') { return }
+    } catch { throw $blockedMessage }
+    throw $blockedMessage
+}
+
 function Get-AwiwReleaseRepairMessage([string]$reason, [string]$logPath) {
     $message = "AWIW could not use the runtime included in this application package.`r`n`r`n" + $reason +
         "`r`n`r`nDownload the complete Windows application package again and extract it into a new folder. Keep your .awiw-data, runtimes and output folders; do not overwrite or delete them." +
@@ -202,6 +230,9 @@ function Confirm-AwiwLaunchNode($context, [string]$workspace, [string]$probeOut,
 
 function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser, [switch]$DeferRepair) {
     $workspace = Split-Path -Parent $launcherScriptRoot
+    # Check before Node import/probing or automatic dependency preparation can
+    # execute a partially replaced application after an interrupted update.
+    Assert-AwiwUpdateReady $workspace
     Set-Location -LiteralPath $workspace
     try {
         # A shortcut starts PowerShell hidden directly; no command prompt is needed.
