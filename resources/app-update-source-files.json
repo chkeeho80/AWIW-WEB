@@ -5283,14 +5283,14 @@
     },
     {
       "path": "package-lock.json",
-      "sha256": "b2c94a264365b920a6402a8e70290f1b4e26aa0cd91c53c3dd6b77a2a6d8f561",
-      "size": 145359,
+      "sha256": "1e5fbecce2cde93e94afaede36778c99980264d9ea25ffe47d293ad8379d9013",
+      "size": 145379,
       "text": true
     },
     {
       "path": "package.json",
-      "sha256": "936d9409b479c3784ca2808d34fc0c8a956760ca2afeb538583752aa2e34631a",
-      "size": 1337,
+      "sha256": "28b9ad0a9de1e24a2b4c30ff131e413632ecc9cd978dfd722d6e924db3817127",
+      "size": 1347,
       "text": true
     },
     {
