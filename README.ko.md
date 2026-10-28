@@ -334,3 +334,9 @@ AWIW는 제가 쓰려고 시작한 도구입니다. 이미 가지고 있던 모�
 [의견 남기기·문제 알리기](https://github.com/chkeeho80/AWIW-WEB/issues)
 
 더 보기: [사용 안내](docs/README.md) · [지원 안내](docs/current-support.md) · [데이터와 백업](docs/user-data-backup.md)
+
+## ☕ AWIW 후원하기
+
+AWIW는 개인적인 취미로 시작해, 필요한 분들과 함께 나누고 있는 프로젝트입니다. AWIW가 마음에 드셨고 앞으로의 개발을 응원하고 싶으시다면 커피 한 잔으로 힘을 보태주셔도 좋습니다. 감사합니다!
+
+<a href="https://ko-fi.com/Z8Z41U9HEB"><img src="https://storage.ko-fi.com/cdn/kofi3.png?v=6" height="36" alt="Ko-fi에서 AWIW 후원하기"></a>
