@@ -11,6 +11,7 @@ Use these guides to prepare the app, connect AI clients, and understand what is 
 | [SYNAVIQUE](synavique.en.md) | Prepare signed-in CLIs, start a room, choose permissions, attach materials, and troubleshoot replies |
 | [MCP connections](local-mcp.en.md) | Choose a local or web client, configure the connection, select permissions, and verify a first tool call |
 | [Data and backups](user-data-backup.en.md) | Data locations, manual preservation after shutdown, credential protection, and restoration limits |
+| [Private security reporting](SECURITY.md) | How to request a private reporting channel and share sanitized vulnerability details |
 
 ## Choose your next step
 

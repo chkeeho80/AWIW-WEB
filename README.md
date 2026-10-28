@@ -338,6 +338,8 @@ I started AWIW as a tool for myself. I wanted to begin with the models and creat
 
 [Share feedback or report a problem](https://github.com/chkeeho80/AWIW-WEB/issues)
 
+For security concerns, follow the [private reporting instructions](docs/SECURITY.md). Do not post vulnerability details in Issues.
+
 Continue: [English guides](docs/README.en.md) · [Support and requirements](docs/current-support.en.md) · [Data and backups](docs/user-data-backup.en.md)
 
 ## License

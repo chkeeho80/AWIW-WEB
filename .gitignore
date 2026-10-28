@@ -157,3 +157,15 @@ AWIW.lnk
 **/benchmarks/
 **/*.test.*
 **/*.spec.*
+
+# Retained local documentation captures; excluded from future source archives.
+/docs/components-selection-applied-2026-09-27.png
+/docs/composer-image-2026-09-27.png
+/docs/composer-image-lora-cards-2026-09-27.png
+/docs/composer-image-lora-weight-2026-09-27.png
+/docs/composer-image-portrait-preview-2026-09-27.png
+/docs/composer-image-refined-2026-09-27.png
+/docs/composer-image-top-generate-2026-09-27.png
+/docs/composer-rename-2026-09-27.png
+/docs/prompt-subject-remix-applied-2026-09-27.png
+/docs/prompt-subject-remix-detail-2026-09-27.png
