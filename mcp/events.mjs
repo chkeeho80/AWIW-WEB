@@ -34,7 +34,9 @@ export function registerMcpEvents(server, bridge) {
       let response;
       try { response = await bridge.request(method, body, { signal: context?.mcpReq?.signal }); }
       catch (error) { throw protocolError(error?.statusCode === 401 || error?.statusCode === 403 ? -32001 : -32603, 'bridge_unavailable'); }
-      const data = response?.data;
+      // HTTP sends the owner's data as the response body; the client returns
+      // that body directly, without adding another data envelope.
+      const data = response;
       if (!data || typeof data !== 'object' || Array.isArray(data)) throw protocolError(-32603, 'bridge_unavailable');
       if (data.protocolError) throw protocolError(data.protocolError.code, data.protocolError.reason);
       return data;
