@@ -1,13 +1,23 @@
 import * as z from 'zod/v4';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
-import { directorFilmEdit, directorFilmBasis, directorFilmReviewCurrent, directorFilmReviewPrepared, directorFilmRenderFingerprint } from './director-mcp-film-policy.mjs';
+import { directorFilmEdit, directorFilmBasis, directorFilmReviewCurrent, directorFilmReviewPrepared, directorFilmRenderFingerprint, directorFilmReviewProfile } from './director-mcp-film-policy.mjs';
 import { directorMcpAppliedGuidanceSchema, directorMcpRepairDecisionSchema, assertDirectorMcpAppliedGuidance } from './director-mcp-guidance.mjs';
 
 const uuid = z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/);
 export const directorMcpFilmRepairsSchema = z.array(z.strictObject({ judgmentId: uuid,
   appliedGuidance: directorMcpAppliedGuidanceSchema, decisions: z.array(directorMcpRepairDecisionSchema).min(1).max(80),
 })).min(1).max(64).refine(value => new Set(value.map(item => item.judgmentId)).size === value.length);
-const copy = value => structuredClone(value), negative = review => review.items.filter(item => item.result === 'fail' || item.result === 'uncertain' && item.delegationReady !== true);
+const copy = value => structuredClone(value);
+const nonblockingAudioObserver = (review, item) => {
+  const profile = review.profile?.items?.find(row => row.id === item.id), modalities = profile?.modalities || [profile?.modality];
+  return profile?.reviewer === 'observer' && profile.blocker === false && modalities.length > 0
+    && modalities.every(modality => ['audio', 'audiovisual'].includes(modality));
+};
+// Unsupported listening remains an explicitly unverified observation, not a
+// repairable media defect. Only the owner's retained nonblocking profile can
+// establish that exception; actual failures and unknown profiles stay blocking.
+const negative = review => review.items.filter(item => item.result === 'fail'
+  || item.result === 'uncertain' && item.delegationReady !== true && !nonblockingAudioObserver(review, item));
 const fail = (message, extra = {}) => Object.assign(Error(message), { statusCode: 409, code: 'director_film_repair_plan_required', ...extra });
 const same = (a, b) => digest(a) === digest(b);
 const repairKinds = new Set(['film-edit', 'film-render', 'film-review', 'generate-shot']);
@@ -59,12 +69,13 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
   }
   function impact(value, resolved, items) {
     const edit = directorFilmEdit(value), target = resolved.target, scope = context(value, resolved);
-    if (!scope.currentTargetAtObservation || !negative({ items }).length) return undefined;
+    const observation = { items, profile: directorFilmReviewProfile({ project: value, ...resolved }) };
+    if (!scope.currentTargetAtObservation || !negative(observation).length) return undefined;
     const placementIds = target.kind === 'placement' ? [target.placementId] : target.kind === 'boundary'
       ? [target.leftPlacementId, target.rightPlacementId] : edit.placements.map(item => item.id);
     return { affectsCurrentCompletion: true, ...scope,
       placementIds, shotIds: edit.placements.filter(item => placementIds.includes(item.id)).map(item => item.shotId),
-      defectIds: negative({ items }).map(item => item.id) };
+      defectIds: negative(observation).map(item => item.id) };
   }
   function journalPlans(id, judgmentId) {
     return db.prepare('SELECT request_id,kind,applied_revision,input_json,operation_id FROM director_authoring_requests WHERE project_id=? ORDER BY applied_revision DESC').all(id)
@@ -200,12 +211,12 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
     const retained = reviews(value.id), scopePasses = retained.filter(item => (item.target.kind === 'candidate' || item.completionContext?.currentTargetAtObservation)
       && (directorFilmReviewCurrent(item, item.basisFingerprint) || directorFilmReviewPrepared(item, item.basisFingerprint)));
     if (wholeReview && (directorFilmReviewCurrent(wholeReview, wholeReview.basisFingerprint) || directorFilmReviewPrepared(wholeReview, wholeReview.basisFingerprint))) scopePasses.push(wholeReview);
-    const observations = retained.filter(item => item.completionImpact?.affectsCurrentCompletion).map(item => {
+    const observations = retained.filter(item => item.completionImpact?.affectsCurrentCompletion && negative(item).length).map(item => {
       const observedRevision = revision(item.requestId), plans = journalPlans(value.id, item.id).filter(row => row.revision > observedRevision);
       const resolution = [...plans].sort((a, b) => a.revision - b.revision).flatMap(plan => scopePasses.filter(review => resolvesObservation(review, item) && revision(review.requestId) >= plan.revision
         && effectApplied(value, plan, review, item)).map(review => ({ plan, review })))[0];
       const resolved = Boolean(resolution), plan = resolution?.plan || plans[0];
-      return { judgmentId: item.id, target: copy(item.target), defectIds: copy(item.completionImpact.defectIds),
+      return { judgmentId: item.id, target: copy(item.target), defectIds: negative(item).map(row => row.id),
         state: resolved ? 'resolved-in-retained-repair-and-review-history' : plan ? 'awaiting-verified-repair-effect-and-current-review' : 'repair-plan-required',
         resolutionScope: 'exact-defect-repair-and-scoped-review-history-not-current-file-validity',
         resolved, ...(resolution ? { resolutionJudgmentId: resolution.review.id } : {}), ...(plan ? { repairRequestId: plan.requestId } : {}) };
@@ -328,7 +339,12 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
     const investigated = (directorFilmEdit(value).audioInvestigations || []).filter(item => item.classification === 'actual-defect'
       && !resolutionFor(value, item.defectReviewId).resolved).map(item => ownedRecord('director_external_reviews', value.id, item.defectReviewId))
       .filter(item => item && negative(item).length);
-    const relevant = [...new Map([...current, ...retained, ...retainedCandidates, ...investigated].map(item => [item.id, item])).values()];
+    // A later unsupported observation cannot erase an actual sound defect.
+    // Keep the original fail until its existing linked repair/review contract
+    // resolves it; a new basis or an uncertain result is not that resolution.
+    const observerFailures = found.filter(review => review.items.some(item => item.result === 'fail' && nonblockingAudioObserver(review, item))
+      && !resolutionFor(value, review.id).resolved);
+    const relevant = [...new Map([...current, ...retained, ...retainedCandidates, ...investigated, ...observerFailures].map(item => [item.id, item])).values()];
     return { all: relevant, required: relevant.filter(item => affects(item, value, action)) };
   }
   async function validate(value, input, action) {
