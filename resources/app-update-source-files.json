@@ -3543,14 +3543,14 @@
     },
     {
       "path": "docs/first-run.en.md",
-      "sha256": "2f0c87b35a2e9ff8574bfdfb28157d4887092380383ed5cb6add01715e09176b",
-      "size": 14976,
+      "sha256": "98efa3cc9064f96d4848d5b6456e764a4d3b0bb09fe16607f21d2e04f0b57c5d",
+      "size": 15147,
       "text": true
     },
     {
       "path": "docs/first-run.md",
-      "sha256": "d0b2ddc319509714d69d0484a49cd3b4d20ce8fbeb956b1a41ea5153d5bc2c33",
-      "size": 17371,
+      "sha256": "ed721aa5935f6a4e2233945294c7feacf9cb2ef5c1b3c3a395590704305951e8",
+      "size": 17541,
       "text": true
     },
     {
@@ -4425,8 +4425,8 @@
     },
     {
       "path": "docs/release-packaging.md",
-      "sha256": "372ca9b9a1548db6154c906549a6bc37248c48b6cbc689a5ff71332a58d8e10d",
-      "size": 21920,
+      "sha256": "4bcb6932333c303658701b4a3598bee125ed5d184296462d09a3250a507aa01c",
+      "size": 22189,
       "text": true
     },
     {
@@ -8871,14 +8871,14 @@
     },
     {
       "path": "scripts/first-run-preparation.ps1",
-      "sha256": "61ba0f620485841928d09d665ee888ef87cfff0c97c3f8a3ef4165fee31bbbe4",
-      "size": 34608,
+      "sha256": "96861022d5e7b4f23e1ba99514ccf75f04ae7407a683ba649417593bbd48a0ba",
+      "size": 35700,
       "text": true
     },
     {
       "path": "scripts/first-run-window.ps1",
-      "sha256": "40686de3903b0737e9f87405ddca72c624555b2ed2de3e1c9d04ea09fa50648f",
-      "size": 25423,
+      "sha256": "2ab9f64713f8bc479a3763c7adf9f8d18365bd721ed2133944ced07e5db2a12c",
+      "size": 27734,
       "text": true
     },
     {
@@ -8901,8 +8901,8 @@
     },
     {
       "path": "scripts/start-awiw.ps1",
-      "sha256": "356f1607c7fd092c34df8b0c780fec3bdfd68b34ddbe73a6aee7940f50c39803",
-      "size": 23934,
+      "sha256": "7e033070fb0eb059d577b94a3824b925822103bfbbd3159d8be5f14e7c6067d9",
+      "size": 25022,
       "text": true
     },
     {

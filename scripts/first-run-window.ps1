@@ -73,15 +73,38 @@ function Start-AwiwFirstRunWindowWorker([switch]$Retry) {
     $view.Session = [Guid]::NewGuid().ToString('N')
     $view.StatePath = Get-AwiwPreparationSessionPath $view.Workspace $view.Session
     $view.Sequence = -1; $view.Status = 'preparing'; $view.LastState = $null
-    $view.Action.IsEnabled = $true
+    $view.Action.IsEnabled = $false
     $view.ErrorText.Visibility = 'Collapsed'; $view.Action.Visibility = 'Collapsed'; $view.Complete.Visibility = 'Collapsed'; $view.Content.Visibility = 'Visible'
     $view.Heading.Text = Get-AwiwFirstRunWindowText $view.Copy.heading
     $view.Subtitle.Text = Get-AwiwFirstRunWindowText $view.Copy.subtitle
     $view.Rows.Clear(); $view.RowPanel.Children.Clear()
+    if ($view.Mode -eq 'launching') {
+        $view.Window.FindName('InitialHint').Text = Get-AwiwFirstRunWindowText 'Starting AWIW'
+        $null = $view.RowPanel.Children.Add($view.Window.FindName('InitialRow'))
+    }
     $workerArguments = '-NoLogo -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File ' + (Quote-Argument $view.Launcher) + ' -PreparationWorker -PreparationSession ' + $view.Session + ' -PreparationLanguage ' + $view.Language + ' -PreparationMode ' + $view.Mode
     if ($Retry) { $workerArguments += ' -RetryPreparation' }
     $view.Worker = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $workerArguments -WorkingDirectory $view.Workspace -WindowStyle Hidden -PassThru
     $null = $view.Worker.Handle
+}
+
+function Set-AwiwFirstRunWindowMode([ValidateSet('launching','first-run','recovery','ready')][string]$Mode) {
+    $view = $script:AwiwFirstRunView
+    if ($view.Mode -eq 'launching' -and $Mode -in @('first-run','recovery')) { $view.RowPanel.Children.Clear() }
+    $view.Mode = $Mode; $view.Copy = Get-AwiwPreparationWindowCopy $Mode
+    $view.Window.Title = Get-AwiwFirstRunWindowText $view.Copy.title
+    foreach ($entry in @{ FirstRunLabel='label'; Heading='heading'; Subtitle='subtitle'; CompleteTitle='complete'; ClosingNote='closing' }.GetEnumerator()) {
+        $view.Window.FindName($entry.Key).Text = Get-AwiwFirstRunWindowText $view.Copy.($entry.Value)
+    }
+    $view.Window.FindName('LogsButton').Content = Get-AwiwFirstRunWindowText $view.Copy.logs
+    $view.Window.FindName('LogsButton').Visibility = $(if ($Mode -eq 'ready') { 'Collapsed' } else { 'Visible' })
+    $view.Window.Height = $(if ($Mode -eq 'ready') { 270 } elseif ($Mode -eq 'launching') { 320 } else { 540 })
+    $view.Window.Content.RowDefinitions[1].Height = $(if ($Mode -eq 'ready') { [Windows.GridLength]::new(0) } elseif ($Mode -eq 'launching') { [Windows.GridLength]::new(64) } else { [Windows.GridLength]::new(1, [Windows.GridUnitType]::Star) })
+    $view.Content.Visibility = $(if ($Mode -eq 'ready') { 'Collapsed' } else { 'Visible' })
+    $view.Complete.Visibility = 'Collapsed'
+    $view.Action.Content = Get-AwiwFirstRunWindowText 'Open AWIW'
+    $view.Action.Visibility = $(if ($Mode -eq 'ready') { 'Visible' } else { 'Collapsed' })
+    $view.Action.IsEnabled = $Mode -eq 'ready'
 }
 
 # Presentation only: follow the growing list without a scrollbar, fading old
@@ -108,13 +131,21 @@ function Update-AwiwFirstRunWindow {
     }
     if ($state.sequence -le $view.Sequence) { return }
     $view.Sequence = $state.sequence; $view.LastState = $state; $view.Status = $state.status
+    if ($state.mode -and $state.mode -ne $view.Mode) { Set-AwiwFirstRunWindowMode $state.mode }
     if ($state.status -ne 'failed') { $view.ErrorText.Text = ''; $view.ErrorText.Visibility = 'Collapsed' }
     if ($state.status -eq 'preparing') {
         $view.Action.Visibility = 'Collapsed'
         $view.Heading.Text = Get-AwiwFirstRunWindowText $view.Copy.heading
         $view.Subtitle.Text = Get-AwiwFirstRunWindowText $view.Copy.subtitle
     }
-    foreach ($item in @($state.rows)) {
+    if ($view.Mode -eq 'launching') {
+        # Real worker phases, without an installation checklist for normal use.
+        $running = @($state.rows | Where-Object { $_.state -eq 'running' }) | Select-Object -Last 1
+        if ($running) { $view.Window.FindName('InitialHint').Text = [string]$running.title }
+    }
+    $displayRows = @()
+    if ($view.Mode -notin @('launching','ready')) { $displayRows = @($state.rows) }
+    foreach ($item in $displayRows) {
         if (-not $view.Rows.ContainsKey([string]$item.id)) {
             $row = [Windows.Controls.StackPanel]::new(); $row.Margin = '0,0,0,10'
             $line = [Windows.Controls.DockPanel]::new(); $line.MinHeight = 22
@@ -174,7 +205,7 @@ function Update-AwiwFirstRunWindow {
         }
     }
     if ($state.status -eq 'ready') {
-        $view.Content.Visibility = 'Collapsed'; $view.Complete.Visibility = 'Visible'; $view.Heading.Text = Get-AwiwFirstRunWindowText 'Your workspace is ready'; $view.Subtitle.Text = Get-AwiwFirstRunWindowText 'Everything is in place. Make something yours.'
+        $view.Content.Visibility = 'Collapsed'; $view.Complete.Visibility = $(if ($view.Mode -eq 'ready') { 'Collapsed' } else { 'Visible' }); $view.Heading.Text = Get-AwiwFirstRunWindowText 'Your workspace is ready'; $view.Subtitle.Text = Get-AwiwFirstRunWindowText $(if ($view.Mode -eq 'ready') { "Open AWIW when you're ready." } else { 'Everything is in place. Make something yours.' })
         $view.Action.Content = Get-AwiwFirstRunWindowText 'Open AWIW'; $view.Action.Visibility = 'Visible'; $view.Action.IsEnabled = $true
         $fade = [Windows.Media.Animation.DoubleAnimation]::new(0, 1, [TimeSpan]::FromMilliseconds(320)); $view.Complete.BeginAnimation([Windows.UIElement]::OpacityProperty, $fade)
     } elseif ($state.status -eq 'failed') {
@@ -182,6 +213,7 @@ function Update-AwiwFirstRunWindow {
         $view.Action.Content = Get-AwiwFirstRunWindowText $(if ($state.retryAllowed) { $view.Copy.retry } else { 'Check again' })
         $view.Action.Visibility = 'Visible'; $view.Action.IsEnabled = $true
         $view.Subtitle.Text = Get-AwiwFirstRunWindowText $view.Copy.paused
+        if ($view.Mode -eq 'launching') { $view.Window.Height = 420 }
     }
 }
 
@@ -191,11 +223,11 @@ function Invoke-AwiwFirstRunWindowAction {
     $view.Action.IsEnabled = $false
     try {
         if ($view.Status -eq 'ready') { Open-AwiwPreparedBrowser $view.Workspace -Mode $view.Mode; $view.Window.Close() }
-        else { $view.Worker.Refresh(); if ($view.Worker.HasExited) { Start-AwiwFirstRunWindowWorker -Retry:($view.LastState -and $view.LastState.retryAllowed) } else { $view.Action.IsEnabled = $true } }
+        else { if ($view.Worker) { $view.Worker.Refresh() }; if (-not $view.Worker -or $view.Worker.HasExited) { Start-AwiwFirstRunWindowWorker -Retry:($view.LastState -and $view.LastState.retryAllowed) } else { $view.Action.IsEnabled = $true } }
     } catch { $view.ErrorText.Text=Get-AwiwFirstRunWindowText $_.Exception.Message; $view.ErrorText.Visibility='Visible'; $view.Action.IsEnabled=$true; if ($view.Mode -eq 'ready') { $view.Window.Height=360 } }
 }
 
-function Show-AwiwFirstRunWindow([string]$Workspace, [string]$LauncherPath, [ValidateSet('first-run','recovery','ready')][string]$Mode = 'first-run') {
+function Show-AwiwFirstRunWindow([string]$Workspace, [string]$LauncherPath, [ValidateSet('launching','first-run','recovery','ready')][string]$Mode = 'first-run') {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase | Out-Null
     if (-not ('Awiw.FirstRun.WindowTheme' -as [type])) {
         try {
@@ -255,25 +287,24 @@ namespace Awiw.FirstRun {
         foreach ($name in @('ActionButton','LogsButton')) {
             $control = $window.FindName($name); $control.Content = Get-AwiwFirstRunWindowText ([string]$control.Content)
         }
-        if ($Mode -eq 'ready') {
-            # Reuse the same brand/theme/language without showing installation
-            # rows, an invented check sequence, or a second preparation worker.
-            $window.Height = 270
-            $window.Content.RowDefinitions[1].Height = [Windows.GridLength]::new(0)
-            $script:AwiwFirstRunView.Status = 'ready'
-            $script:AwiwFirstRunView.Content.Visibility = 'Collapsed'
-            $script:AwiwFirstRunView.Complete.Visibility = 'Collapsed'
-            $script:AwiwFirstRunView.Action.Visibility = 'Visible'
-            $script:AwiwFirstRunView.Action.IsEnabled = $true
-            $window.FindName('LogsButton').Visibility = 'Collapsed'
-        }
+        Set-AwiwFirstRunWindowMode $Mode
+        if ($Mode -eq 'ready') { $script:AwiwFirstRunView.Status = 'ready' }
         Update-AwiwFirstRunTheme
         $window.Add_SourceInitialized({ Set-AwiwFirstRunTitleBarTheme })
         $timer = [Windows.Threading.DispatcherTimer]::new(); $timer.Interval = [TimeSpan]::FromMilliseconds(220); $script:AwiwFirstRunView.Timer = $timer
         $timer.Add_Tick({ try { Update-AwiwFirstRunTheme } catch { }; try { Update-AwiwFirstRunWindow } catch { $script:AwiwFirstRunView.ErrorText.Text=Get-AwiwFirstRunWindowText 'Unable to refresh setup status. Please check the setup logs.'; $script:AwiwFirstRunView.ErrorText.Visibility='Visible' } })
         $scrollTimer = [Windows.Threading.DispatcherTimer]::new(); $scrollTimer.Interval = [TimeSpan]::FromMilliseconds(20); $script:AwiwFirstRunView.ScrollTimer = $scrollTimer
-        $scrollTimer.Add_Tick({ Move-AwiwFirstRunViewport }); if ($Mode -ne 'ready') { $scrollTimer.Start() }
-        $window.Add_Loaded({ try { if ($script:AwiwFirstRunView.Mode -ne 'ready') { Start-AwiwFirstRunWindowWorker }; $script:AwiwFirstRunView.Timer.Start() } catch { $script:AwiwFirstRunView.ErrorText.Text=Get-AwiwFirstRunWindowText $_.Exception.Message; $script:AwiwFirstRunView.ErrorText.Visibility='Visible' } })
+        $scrollTimer.Add_Tick({ Move-AwiwFirstRunViewport })
+        $window.Add_ContentRendered({
+            $view = $script:AwiwFirstRunView
+            if ($view.Rendered) { return }
+            $view.Rendered = $true
+            $view.Timer.Start(); $view.ScrollTimer.Start()
+            if ($view.Mode -ne 'ready') {
+                try { Start-AwiwFirstRunWindowWorker }
+                catch { $view.Status='failed'; $view.ErrorText.Text=Get-AwiwFirstRunWindowText 'Preparation status is unavailable. Your files are preserved. Check the logs, then try again.'; $view.ErrorText.Visibility='Visible'; $view.Action.Content=Get-AwiwFirstRunWindowText 'Check again'; $view.Action.Visibility='Visible'; $view.Action.IsEnabled=$true }
+            }
+        })
         $script:AwiwFirstRunView.Action.Add_Click({ Invoke-AwiwFirstRunWindowAction })
         $window.FindName('LogsButton').Add_Click({ try { $folder=Join-Path (Get-AwiwPreparationDataRoot $script:AwiwFirstRunView.Workspace) 'runtime'; if([IO.Directory]::Exists($folder)){ $null=Start-Process -FilePath 'explorer.exe' -ArgumentList ('"'+$folder+'"') -PassThru } } catch { } })
         $window.Add_Closed({ $view=$script:AwiwFirstRunView; $view.Timer.Stop(); $view.ScrollTimer.Stop(); if($view.StatePath){try{Assert-AwiwPreparationPath ($view.StatePath+'.closed');[IO.File]::WriteAllText($view.StatePath+'.closed','closed')}catch{}} })

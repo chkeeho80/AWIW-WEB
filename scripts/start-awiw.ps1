@@ -1,4 +1,4 @@
-﻿param([switch]$CreateShortcutOnly, [switch]$NoBrowser, [switch]$PreparationWorker, [string]$PreparationSession, [switch]$RetryPreparation, [ValidateSet('en','ko')][string]$PreparationLanguage, [ValidateSet('first-run','recovery')][string]$PreparationMode = 'first-run')
+﻿param([switch]$CreateShortcutOnly, [switch]$NoBrowser, [switch]$PreparationWorker, [string]$PreparationSession, [switch]$RetryPreparation, [ValidateSet('en','ko')][string]$PreparationLanguage, [ValidateSet('launching','first-run','recovery')][string]$PreparationMode = 'first-run')
 
 $ErrorActionPreference = 'Stop'
 $launcherScriptRoot = $PSScriptRoot
@@ -294,6 +294,7 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser, 
         }
         throw ('AWIW is taking longer than expected to start. See the server logs in ' + $logPath)
     } catch {
+        if ($DeferRepair) { throw }
         if ($PreparationWorker -and $script:AwiwPreparationState) {
             $script:AwiwPreparationState.status = 'failed'
             $launchMessage = $_.Exception.Message.Substring(0, [Math]::Min(700, $_.Exception.Message.Length))
@@ -302,32 +303,48 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser, 
             Write-AwiwPreparationState
             exit 1
         }
-        if ($DeferRepair) { throw }
         Show-LaunchError $_.Exception.Message
         exit 1
     }
 }
 
 function Start-AwiwInteractiveApplication([string]$Workspace, [string]$LauncherPath) {
-    $route = Get-AwiwPreparationRoute $Workspace
-    $mode = $route.mode
-    if (-not $route.showWindow) {
-        try {
-            Start-AwiwApplication -NoBrowser -DeferRepair
-            # Prepared files alone do not prove that this live app still owns
-            # the same managed registration. Keep a stopped engine acceptable.
-            $live = Read-AwiwPreparationLive $Workspace -SkipComfyHealth
-            if (-not $live.recoveryReady) { throw 'The current managed registration needs recovery.' }
-            $mode = 'ready'
-        }
-        catch { $mode = 'recovery' }
-    }
-    # Existing runtime integrity/dependency failures also enter the same recovery
-    # design before any repair installation. The worker retains normal checks.
+    # Installed-runtime checks can block after a reboot. Display first and run
+    # all checks in the existing worker after the first frame has been rendered.
     if (-not (Get-Command Show-AwiwFirstRunWindow -CommandType Function -ErrorAction SilentlyContinue)) {
         . (Join-Path $launcherScriptRoot 'first-run-window.ps1')
     }
-    Show-AwiwFirstRunWindow $Workspace $LauncherPath -Mode $mode
+    Show-AwiwFirstRunWindow $Workspace $LauncherPath -Mode 'launching'
+}
+
+function Invoke-AwiwInteractivePreparation([string]$Workspace, [ValidateSet('launching','first-run','recovery')][string]$Mode, [switch]$RetryPreparation) {
+    if ($Mode -eq 'launching') {
+        $route = Get-AwiwPreparationRoute $Workspace
+        if (-not $route.showWindow) {
+            $script:AwiwPreparationState.mode = 'launching'
+            Write-AwiwPreparationState
+            try {
+                Start-AwiwApplication -NoBrowser -DeferRepair
+                # Keep the existing runtime, registration and file checks.
+                # A stopped Comfy is acceptable for an installed application.
+                $live = Read-AwiwPreparationLive $Workspace -SkipComfyHealth
+                if (-not $live.recoveryReady -or (Get-AwiwPreparationRoute $Workspace).showWindow) { throw 'The current managed registration needs recovery.' }
+                $script:AwiwPreparationState.mode = 'ready'
+                $script:AwiwPreparationState.status = 'ready'
+                $script:AwiwPreparationState.message = ''
+                $script:AwiwPreparationState.retryAllowed = $false
+                Write-AwiwPreparationState
+                return
+            } catch { $Mode = 'recovery' }
+        } else { $Mode = $route.mode }
+    }
+    $script:AwiwPreparationState.mode = $Mode
+    Write-AwiwPreparationState
+    # Repair remains in the original worker path. The UI never installs, and a
+    # normal launch never probes the generation engine or starts another one.
+    Start-AwiwApplication -NoBrowser
+    Send-AwiwLaunchProgress 'app' 'complete'
+    Wait-AwiwFirstRunReady $Workspace -RetryPreparation:$RetryPreparation -Mode $Mode
 }
 
 # Loading the functions for isolated fixtures must never launch the application.
@@ -337,6 +354,8 @@ if ($MyInvocation.InvocationName -ne '.') {
         $workspace = Split-Path -Parent $launcherScriptRoot
         if (-not $PreparationLanguage) { $PreparationLanguage = Get-AwiwFirstRunLanguage }
         Initialize-AwiwPreparationState $workspace $PreparationSession $PreparationLanguage
+        $script:AwiwPreparationState.mode = $PreparationMode
+        Write-AwiwPreparationState
         $script:AwiwLaunchProgressCallback = {
             param($stage, $state, $detail)
             $title = switch ($stage) { 'node' { 'Node.js runtime' } 'dependencies' { 'AWIW app components' } 'app' { 'Starting AWIW' } }
@@ -351,9 +370,7 @@ if ($MyInvocation.InvocationName -ne '.') {
             Set-AwiwPreparationRow 'app-node' $title 'running' $(if ($phase -eq 'downloading' -and $total -gt 0) { 'determinate' } else { 'indeterminate' }) $received $total $detail
         }
         try {
-            Start-AwiwApplication -NoBrowser
-            Send-AwiwLaunchProgress 'app' 'complete'
-            Wait-AwiwFirstRunReady $workspace -RetryPreparation:$RetryPreparation -Mode $PreparationMode
+            Invoke-AwiwInteractivePreparation $workspace -RetryPreparation:$RetryPreparation -Mode $PreparationMode
         } catch {
             $script:AwiwPreparationState.status = 'failed'
             $launchMessage = $_.Exception.Message.Substring(0, [Math]::Min(700, $_.Exception.Message.Length))

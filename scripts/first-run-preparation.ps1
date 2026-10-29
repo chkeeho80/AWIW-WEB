@@ -33,6 +33,13 @@ function Get-AwiwFirstRunText([string]$Text, [string]$Language = 'en') {
         'AWIW Setup' = 'AWIW 시작 준비'
         'FIRST RUN' = '처음 실행'
         'READY' = '실행 준비 완료'
+        'STARTING' = '실행 중'
+        'Starting your workspace' = '작업실을 시작하고 있어요'
+        'AWIW is starting. You can open it as soon as it is ready.' = 'AWIW를 시작하고 있어요. 준비가 끝나면 열 수 있어요.'
+        'Checking the app-owned runtime' = '앱 실행 환경을 확인하고 있어요'
+        'Checking application dependencies' = '앱 부품을 확인하고 있어요'
+        'Startup logs' = '시작 로그'
+        'Startup has paused. Existing files are preserved.' = '시작이 잠시 멈췄어요. 기존 파일은 보존돼요.'
         "Open AWIW when you're ready." = '원할 때 아래 버튼으로 AWIW를 열어 주세요.'
         'AWIW keeps running if you close this window.' = '이 창을 닫아도 AWIW는 계속 실행돼요.'
         'AWIW is not ready anymore. Run AWIW again to check its current state.' = '앱 상태가 바뀌었어요. AWIW를 다시 실행해 현재 상태를 확인해 주세요.'
@@ -145,7 +152,7 @@ function Read-AwiwPreparationState([string]$Path, [string]$Session) {
         Assert-AwiwPreparationPath $Path
         if (([IO.FileInfo]$Path).Length -gt 65536) { return $null }
         $value = [IO.File]::ReadAllText($Path) | ConvertFrom-Json
-        if ($value.schema -ne 1 -or $value.session -cne $Session -or ($value.sequence -isnot [int] -and $value.sequence -isnot [long]) -or $value.sequence -lt 0 -or $value.rows -isnot [array] -or @($value.rows).Count -gt 24 -or $value.status -notin @('preparing','ready','failed','detached')) { return $null }
+        if ($value.schema -ne 1 -or $value.session -cne $Session -or ($value.sequence -isnot [int] -and $value.sequence -isnot [long]) -or $value.sequence -lt 0 -or $value.rows -isnot [array] -or @($value.rows).Count -gt 24 -or $value.status -notin @('preparing','ready','failed','detached') -or ($value.mode -and $value.mode -notin @('launching','first-run','recovery','ready'))) { return $null }
         return $value
     } catch { return $null }
 }
@@ -280,7 +287,10 @@ function Read-AwiwPreparationLive([string]$Workspace, [switch]$SkipComfyHealth) 
     return [pscustomobject]@{ owner = $owner; runtime = $runtime; builtin = $environments.builtin; health = $health; url = $url; recoveryReady = [bool]$recoveryReady; ready = (Test-AwiwPreparationReady $runtime $owner $environments.builtin $health $Workspace) }
 }
 
-function Get-AwiwPreparationWindowCopy([ValidateSet('first-run','recovery','ready')][string]$Mode = 'first-run') {
+function Get-AwiwPreparationWindowCopy([ValidateSet('launching','first-run','recovery','ready')][string]$Mode = 'first-run') {
+    if ($Mode -eq 'launching') {
+        return [pscustomobject]@{ title = 'AWIW'; label = 'STARTING'; heading = 'Starting your workspace'; subtitle = 'AWIW is starting. You can open it as soon as it is ready.'; complete = ''; retry = 'Check again'; paused = 'Startup has paused. Existing files are preserved.'; logs = 'Startup logs'; closing = 'AWIW keeps running if you close this window.' }
+    }
     if ($Mode -eq 'ready') {
         return [pscustomobject]@{ title = 'AWIW'; label = 'READY'; heading = 'Your workspace is ready'; subtitle = "Open AWIW when you're ready."; complete = ''; retry = 'Check again'; paused = ''; logs = ''; closing = 'AWIW keeps running if you close this window.' }
     }
