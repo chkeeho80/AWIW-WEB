@@ -330,6 +330,27 @@ const reviewEvidenceIssues = new Map([
     [reason, ['director_film_review_evidence_missing', 'consumption.parts.partIndices', 'read-current-evidence-issuance']]),
 ]);
 
+const repairIssues = new Map([
+  ['missing-required-observations', ['repairs', 'read-current-repair-requirements', 'Some applicable observations have no repair entry.',
+    'Read the complete current repairRequirementSet and add the missing entries alongside the other required plans. Preserve the observations and choose the creative corrections yourself.']],
+  ['unknown-or-inapplicable-observation', ['repairs.judgmentId', 'read-current-repair-requirements', 'A repair entry is not applicable to this execution.',
+    'Read the current required set and exact retained observations. Correct this execution\'s repair references; an empty missing list does not authorize deleting a failure or inventing a new judgment.']],
+  ['generation-shot-mismatch', ['repairs.judgmentId', 'correct-generation-shot', 'The corrective generation and linked observation concern different shots.',
+    'Compare the current shot with the exact retained observation and correct the execution target or its applicable repair entry. Preserve unrelated normal shots and failures.']],
+  ['reassessment-target-mismatch', ['repairs.judgmentId', 'correct-reassessment-target', 'The reassessment target does not cover its linked defect.',
+    'Read the exact candidate, placement, boundary or whole-result scope and reassess the affected result. An unrelated positive review cannot resolve this defect.']],
+  ['defect-decisions-mismatch', ['repairs.decisions', 'complete-exact-defect-decisions', 'The repair decisions do not cover each exact negative item once.',
+    'Read the linked original review and provide one decision for each failed or uncertain defect in that observation. Keep existing failures and do not replace their criteria.']],
+  ['insufficient-alternatives', ['repairs.decisions.options', 'compare-at-least-two-alternatives', 'A repair decision does not compare at least two alternatives.',
+    'Compare at least two supported alternatives for each exact defect, then record the chosen creative action and reason. The server does not supply or verify that judgment.']],
+  ['execution-action-mismatch', ['repairs.decisions.chosenAction', 'choose-compatible-execution-action', 'A chosen repair action is incompatible with this execution kind.',
+    'Use an action allowed for the reported execution kind after comparing the actual defect and current plan. Stop is not permission to execute, and execution is not a quality pass.']],
+  ['edit-effect-missing', ['repairs.decisions.chosenAction', 'apply-declared-edit-change', 'The proposed edit does not perform its declared corrective change.',
+    'Check the exact affected range, placement or audio change. Execute the declared physical correction, or use the existing explicit reassessment path for reuse. No particular trim length or transition is prescribed.']],
+  ['current-guidance-required', ['repairs.appliedGuidance', 'read-current-repair-choice-guidance', 'The corrective execution needs the current repair-choice guidance.',
+    'Read the current repair-choice topic and applicable recipe rules and retain their exact current references in each repair entry. Do not regenerate media or change requirements to bypass a stale guidance check.']],
+]);
+
 /** Only bounded identifiers/integers cross; messages and recovery are ours. */
 export function directorMcpPublicError(value, { path, status } = {}) {
   try {
@@ -570,6 +591,18 @@ export function directorMcpPublicError(value, { path, status } = {}) {
       if (Object.keys(mapping).length) result.requestMapping = mapping;
     }
     if (code === 'director_film_repair_plan_required') {
+      const issue = own(value, 'repairIssue'), reason = own(issue, 'reason'), entry = repairIssues.get(reason);
+      const executionKind = own(issue, 'executionKind');
+      if (entry && own(issue, 'field') === entry[0] && ['generation', 'edit', 'render', 'review', 'selection'].includes(executionKind)) {
+        result.message = entry[2]; result.recoveryAction = entry[1]; result.recovery = entry[3];
+        result.repairIssue = { field: entry[0], reason, executionKind, nextAction: entry[1] };
+        const declarationIndex = own(issue, 'declarationIndex'), judgmentId = own(issue, 'ownedJudgmentId');
+        if (Number.isSafeInteger(declarationIndex) && declarationIndex >= 0 && declarationIndex <= 63) result.repairIssue.declarationIndex = declarationIndex;
+        if (uuid(judgmentId)) result.repairIssue.ownedJudgmentId = judgmentId;
+        if (reason === 'execution-action-mismatch') result.repairIssue.allowedActions = executionKind === 'generation'
+          ? ['change-seed', 'change-reference', 'change-model', 'permitted-plan-change', 'another-candidate']
+          : executionKind === 'review' ? ['reuse', 'request-evidence'] : executionKind === 'render' ? ['reuse'] : ['reuse', 'trim', 'another-candidate', 'permitted-plan-change'];
+      }
       const set = own(value, 'repairRequirementSet'), judgmentIds = own(set, 'judgmentIds'), missingJudgmentIds = own(set, 'missingJudgmentIds'), total = own(set, 'total');
       if (own(set, 'scope') === 'all-applicable-observations-for-this-execution' && Array.isArray(judgmentIds) && Array.isArray(missingJudgmentIds)
         && Number.isSafeInteger(total) && total >= 0 && total >= judgmentIds.length) {

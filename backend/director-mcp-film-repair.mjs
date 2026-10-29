@@ -351,26 +351,41 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
   async function validate(value, input, action) {
     const known = await applicable(value, action), supplied = input.repairs || [];
     const missing = known.required.filter(item => !supplied.some(plan => plan.judgmentId === item.id));
-    if (missing.length) throw fail('Record a compared repair plan for each exact known defect targeted by this execution. Ordinary unrelated edits remain available.',
-      { requiredRepairs: missing.map(item => ({ judgmentId: item.id, target: item.target, defectIds: negative(item).map(row => row.id) })),
+    const reject = (message, field, reason, nextAction, { declarationIndex, observation } = {}) => {
+      const contexts = missing.length ? missing : observation ? [observation] : known.required;
+      throw fail(message, { repairIssue: { field, reason, executionKind: action.kind, nextAction,
+        ...(declarationIndex !== undefined ? { declarationIndex } : {}),
+        ...(observation?.projectId === value.id ? { ownedJudgmentId: observation.id } : {}) },
+        requiredRepairs: missing.slice(0, 64).map(item => ({ judgmentId: item.id, target: item.target, defectIds: negative(item).map(row => row.id).slice(0, 32) })),
         repairRequirementSet: { scope: 'all-applicable-observations-for-this-execution', judgmentIds: known.required.slice(0, 64).map(item => item.id),
           missingJudgmentIds: missing.slice(0, 64).map(item => item.id), total: known.required.length, truncated: known.required.length > 64 || missing.length > 64 },
-        requiredRepairContext: missing.slice(0, 12).map(item => repairContext(value, item, { action })) });
+        requiredRepairContext: contexts.slice(0, 12).map(item => repairContext(value, item, { action })) });
+    };
+    if (missing.length) reject('Record a compared repair plan for each exact known defect targeted by this execution. Ordinary unrelated edits remain available.',
+      'repairs', 'missing-required-observations', 'read-current-repair-requirements');
     const recipe = supplied.some(item => item.appliedGuidance.recipeRules) ? await readGuidanceRecipe(value) : undefined;
     const allowed = action.kind === 'generation' ? ['change-seed', 'change-reference', 'change-model', 'permitted-plan-change', 'another-candidate']
       : action.kind === 'review' ? ['reuse', 'request-evidence'] : action.kind === 'render' ? ['reuse'] : ['reuse', 'trim', 'another-candidate', 'permitted-plan-change'];
-    for (const plan of supplied) {
+    for (const [declarationIndex, plan] of supplied.entries()) {
       const observation = known.all.find(item => item.id === plan.judgmentId);
-      if (!observation || !negative(observation).length) throw fail('Link repair plans to exact current or retained applicable failed/uncertain observations.');
+      if (!observation || !negative(observation).length) reject('Link repair plans to exact current or retained applicable failed/uncertain observations.',
+        'repairs.judgmentId', 'unknown-or-inapplicable-observation', 'read-current-repair-requirements', { declarationIndex });
       if (action.kind === 'generation' && !affects(observation, value, action))
-        throw fail('A corrective generation must target the same shot as its linked candidate or affected placement observation.');
+        reject('A corrective generation must target the same shot as its linked candidate or affected placement observation.',
+          'repairs.judgmentId', 'generation-shot-mismatch', 'correct-generation-shot', { declarationIndex, observation });
       if (action.kind === 'review' && !reassessmentCovers(value, observation, input.target))
-        throw fail('A corrective reassessment must cover the linked placement, actual boundary, candidate or whole-result scope. An unrelated positive target cannot resolve this defect.');
+        reject('A corrective reassessment must cover the linked placement, actual boundary, candidate or whole-result scope. An unrelated positive target cannot resolve this defect.',
+          'repairs.judgmentId', 'reassessment-target-mismatch', 'correct-reassessment-target', { declarationIndex, observation });
       const defects = negative(observation).map(item => item.id);
       if (new Set(plan.decisions.map(item => item.defectId)).size !== defects.length || plan.decisions.length !== defects.length
-        || defects.some(id => !plan.decisions.some(item => item.defectId === id))
-        || plan.decisions.some(item => item.options.length < 2 || !allowed.includes(item.chosenAction)))
-        throw fail('Compare at least two distinct alternatives for every linked defect and choose an action consistent with this execution; stop is not permission to execute.');
+        || defects.some(id => !plan.decisions.some(item => item.defectId === id)))
+        reject('Compare at least two distinct alternatives for every linked defect and choose an action consistent with this execution; stop is not permission to execute.',
+          'repairs.decisions', 'defect-decisions-mismatch', 'complete-exact-defect-decisions', { declarationIndex, observation });
+      const invalidDecision = plan.decisions.find(item => item.options.length < 2 || !allowed.includes(item.chosenAction));
+      if (invalidDecision) reject('Compare at least two distinct alternatives for every linked defect and choose an action consistent with this execution; stop is not permission to execute.',
+        invalidDecision.options.length < 2 ? 'repairs.decisions.options' : 'repairs.decisions.chosenAction',
+        invalidDecision.options.length < 2 ? 'insufficient-alternatives' : 'execution-action-mismatch',
+        invalidDecision.options.length < 2 ? 'compare-at-least-two-alternatives' : 'choose-compatible-execution-action', { declarationIndex, observation });
       if (action.kind === 'edit') {
         const scope = observation.target.kind === 'render' ? null : observation.completionImpact?.placementIds;
         const has = ids => ids.some(id => !scope || scope.includes(id));
@@ -386,10 +401,12 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
         if (!has(action.changedPlacementIds) && !action.removedBoundaries.length && !changedAudio
           || plan.decisions.some(item => item.chosenAction === 'trim' && !trimApplied
             || item.chosenAction === 'another-candidate' && !has(action.candidateChangedPlacementIds) && !replacedAudio))
-          throw fail('The selected edit repair must perform its declared range or candidate change on the observed scope. A no-op is not a physical repair; use an explicit reassessment for reuse.');
+          reject('The selected edit repair must perform its declared range or candidate change on the observed scope. A no-op is not a physical repair; use an explicit reassessment for reuse.',
+            'repairs.decisions.chosenAction', 'edit-effect-missing', 'apply-declared-edit-change', { declarationIndex, observation });
       }
       try { assertDirectorMcpAppliedGuidance(plan.appliedGuidance, { recipe, requiredTopics: ['repair-choice'] }); }
-      catch { throw fail('Apply the current repair-choice guidance before the corrective execution.'); }
+      catch { reject('Apply the current repair-choice guidance before the corrective execution.',
+        'repairs.appliedGuidance', 'current-guidance-required', 'read-current-repair-choice-guidance', { declarationIndex, observation }); }
     }
     return copy(supplied);
   }
