@@ -2,25 +2,45 @@ import * as z from 'zod/v4';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 const text=z.string().min(1).max(2400).refine(value=>value.trim().length>0);
 export const directorConnectionDimensions=['story','time','place','mood','action'];
+const environment=z.strictObject({
+  before:text.describe('Actual visible ground/surface, water extent, layout/scale and fixed landmarks at the preceding scene end; name what is hidden instead of inventing it.'),
+  after:text.describe('The corresponding actual visible environment at the current scene start, not its prompt or reference inputs.'),
+  result:z.enum(['consistent','intended-change','mismatch','uncertain','not-applicable']),reason:text,
+  intendedChange:text.optional(),
+});
 export const directorMcpConnectionObservationsSchema=z.strictObject({
   transition:z.strictObject({kind:z.enum(['cut','continue']),reason:text}),
   checks:z.array(z.strictObject({dimension:z.enum(directorConnectionDimensions),
     result:z.enum(['consistent','intended-change','mismatch','uncertain']),before:text,after:text,reason:text,
-    intendedChange:text.optional()})).min(1).max(5),
+    intendedChange:text.optional(),environment:environment.optional().describe('For the place dimension only. A new pair pass needs this short actual before/after environment comparison. Explain intentional place/time/camera changes or why no common environment is visible; a cut or reference delivery alone is not that evidence.')})).min(1).max(5),
 });
 const fail=(field,reason)=>Object.assign(Error('Inspect both current scene sides and explain their actual story/state connection before continuing.'),
-  {statusCode:409,code:'director_scene_connection_invalid',connectionIssue:{field,reason,nextAction:'read-current-scene-connection-context-and-inspect-both-exact-windows'}});
+  {statusCode:409,code:'director_scene_connection_invalid',connectionIssue:{field,reason,nextAction:reason==='actual-environment-comparison-required'
+    ?'inspect-both-exact-windows-and-record-place-environment':'read-current-scene-connection-context-and-inspect-both-exact-windows'}});
 
 export function directorSceneConnectionContext(project,resolved){
   if(resolved.target?.kind!=='scene-connection')return null;
   const value=resolved.connection;
-  const shot=entry=>({id:entry.id,purpose:entry.purpose||entry.description||'',startState:entry.startState||'',endState:entry.endState||'',
+  const shot=entry=>({id:entry.id,locationId:entry.locationId||null,purpose:entry.purpose||entry.description||'',startState:entry.startState||'',endState:entry.endState||'',
     event:project.story?.beats?.find(beat=>beat.id===entry.beatId)||null});
+  const leftPlacement=project.authoring?.film?.placements?.find(item=>item.operationId===resolved.leftSelection?.operationId
+    &&item.sourceRevision===resolved.source.left.sourceRevision&&item.sourceIn===resolved.leftSelection?.range?.start&&item.sourceOut===resolved.leftSelection?.range?.end);
+  const leftTarget=leftPlacement?{kind:'placement',placementId:leftPlacement.id}
+    :resolved.leftSelection?.operationId?{kind:'candidate',operationId:resolved.leftSelection.operationId}:null;
+  const detail=(target,range)=>target?{toolName:'awiw_app_director_evidence_prepare',arguments:{projectId:project.id,expectedRevision:project.revision,
+    target,kind:'frames',purpose:'detail',range:structuredClone(range)},requiresNewRequestId:true}:null;
   return {schemaVersion:1,projectId:project.id,target:structuredClone(resolved.target),source:structuredClone(resolved.source),
     sourceRevision:resolved.sourceRevision,range:structuredClone(resolved.range),
     leftSelectionId:value.leftSelectionId,left:shot(value.leftShot),right:shot(value.rightShot),
     requiredDimensions:[...directorConnectionDimensions],windowsCoverOnly:'preceding-end-and-current-start-not-either-whole-scene',
-    instruction:'Compare actual before/after story, time, place, mood and action. A deliberate cut can change composition or location, but it does not excuse an unexplained subject change or missing event. Expand detail when these windows cannot answer the question.',
+    comparisonInputs:{left:structuredClone(resolved.source.left),right:structuredClone(resolved.source.right),
+      ordering:'Inspect the labelled left end and right start pixels together; a native generation reference is not the result comparison.'},
+    detailReads:{left:detail(leftTarget,resolved.source.left.range),right:detail({kind:'candidate',operationId:resolved.target.operationId},resolved.source.right.range),
+      instruction:'Use these existing exact source-detail targets if the pair sheets cannot establish environmental layout or scale. Read every returned native part; detail preparation neither changes the pair judgment scope nor proves viewing.'},
+    environmentComparison:{requiredForNewPass:true,sameAuthoredLocation:value.leftShot.locationId&&value.rightShot.locationId?value.leftShot.locationId===value.rightShot.locationId:null,
+      field:'connectionObservations.checks[dimension:place].environment',
+      instruction:'Compare visible ground/support, wetness and water footprint, spatial layout/scale and fixed landmarks. A wet path is not automatically a broad or deep water surface. Separate actual physical change from camera height, crop, reflection and perspective. A planned new place/time or a genuinely non-comparable environment is allowed with an observed explanation; do not force identical water area or geometry across intentional changes. If ambiguous, expand the exact windows/detail or retain uncertain.'},
+    instruction:'Compare actual before/after story, time, place, mood and action. A deliberate cut can change composition or location, but does not itself establish environmental plausibility or excuse an unexplained subject change or missing event. Expand detail when these windows cannot answer the question. Save mismatch/uncertain before deciding the targeted correction; never turn reference delivery into a connection pass.',
     perceptionVerifiedByServer:false};
 }
 export function validateDirectorConnectionObservations(input,resolved){
@@ -34,8 +54,33 @@ export function validateDirectorConnectionObservations(input,resolved){
   if(!parsed.success)throw fail('connectionObservations','invalid-fields');
   const value=parsed.data,ids=value.checks.map(item=>item.dimension);
   if(new Set(ids).size!==ids.length)throw fail('checks','duplicate-dimension');
+  if(value.checks.some(item=>item.environment&&item.dimension!=='place'))throw fail('checks','invalid-fields');
+  const place=value.checks.find(item=>item.dimension==='place'),observedEnvironment=place?.environment;
+  if(passing&&place&&!observedEnvironment)throw fail('connectionObservations.checks.place.environment','actual-environment-comparison-required');
   if(passing&&(directorConnectionDimensions.some(id=>!ids.includes(id))||value.checks.some(item=>['mismatch','uncertain'].includes(item.result)
-    ||item.result==='intended-change'&&!item.intendedChange)))throw fail('items.edit-continuity','pass-contradicts-comparison-or-missing-dimension');
+    ||item.result==='intended-change'&&!item.intendedChange)||!observedEnvironment
+    ||['mismatch','uncertain'].includes(observedEnvironment.result)
+    ||observedEnvironment.result==='intended-change'&&!observedEnvironment.intendedChange))
+    throw fail('items.edit-continuity','pass-contradicts-comparison-or-missing-dimension');
   return {...structuredClone(value),basisFingerprint:digest({source:resolved.source,connection:resolved.connection}),
     sourceRevision:resolved.sourceRevision,range:structuredClone(resolved.range),claimAuthority:'client-pair-observation-not-server-perception',perceptionVerifiedByServer:false};
+}
+
+/** Existing unfinished results get exact pair-review references, not another
+ * candidate selection or a claim their source/criteria have been revalidated. */
+export function directorSceneConnectionNext(project,production,candidates=[]){
+  if(!production.connectionReview?.required||production.complete||production.phase==='stopped')return null;
+  const rows=candidates.filter(item=>item.projectId===project.id&&item.shotId===production.nextShotId&&item.status==='succeeded');
+  const unique=[...new Map(rows.map(item=>[item.id,item])).values()],items=unique.slice(0,8).map(item=>({
+    operationId:item.id,shotId:item.shotId,origin:item.origin||'native-generation',
+    candidateRead:{toolName:item.origin==='registered-asset-adoption'?'awiw_app_director_candidate_get':'awiw_app_director_operation_get',
+      arguments:item.origin==='registered-asset-adoption'?{projectId:project.id,candidateOperationId:item.id}:{operationId:item.id}},
+    prepare:{toolName:'awiw_app_director_evidence_prepare',arguments:{projectId:project.id,expectedRevision:project.revision,
+      target:{kind:'scene-connection',operationId:item.id,windowSeconds:1},kind:'temporal',purpose:'connection'},requiresNewRequestId:true},
+    sourceVerification:'pending-current-owner-recheck',selectionMade:false,
+  }));
+  return {...production.connectionReview,candidateReads:{items,total:unique.length,returned:items.length,truncated:unique.length>items.length,
+    complete:unique.length<=items.length,fullRead:{native:{toolName:'awiw_app_director_operations_list',arguments:{projectId:project.id,offset:0,limit:30}},
+      adopted:{toolName:'awiw_app_director_film_history_list',arguments:{projectId:project.id,kind:'candidates',offset:0,limit:30}}}},
+    instruction:'Inspect an existing intended current candidate and its actual preceding-end/current-start evidence before choosing it or requesting another candidate. Read the returned manifest/parts, compare the place environment explicitly, and record a separate scene-connection judgment. Select no result merely because generation references were delivered. Multiple retained candidates are alternatives, not an automatic selection; stale or unavailable sources remain owner-rejected.'};
 }

@@ -240,7 +240,11 @@ export function prepareDirectorSoundGeneration(project, shotId, executionInput, 
   const voiceRequests = intentElements.filter(item => item.voice).map(item => ({ elementId: item.id, kind: item.kind,
     ...copy(item.voice), authority: 'authored-language-and-content-not-verified-speech' }));
   if (native.enabled) {
-    const details = [native.direction];
+    const vocalRequested = voiceRequests.length > 0 || native.roles.includes('dialogue');
+    const details = ['Generate only the assigned native sound roles for this scene.',
+      ...(!vocalRequested ? ['Keep the assigned sounds free of spoken or sung words.'] : []),
+      ...(native.roles.includes('music') && !voiceRequests.some(item => item.kind === 'song') ? ['Any music assigned to this scene is instrumental.'] : []),
+      native.direction];
     for (const [field, expected] of Object.entries(soundRole)) if (native.roles.includes(expected) && shot.sound?.[field]?.trim())
       details.push(`${expected}: ${shot.sound[field]}`);
     for (const item of intentElements) details.push(`${item.kind}: ${item.direction}`);

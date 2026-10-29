@@ -1,6 +1,7 @@
 import { directorFilmEdit, directorFilmRenderFingerprint } from './director-mcp-film-policy.mjs';
 import { directorFilmAutomaticAction } from './director-mcp-film-actions.mjs';
 import { directorProductionWorkflow } from './director-mcp-production.mjs';
+import { directorSceneConnectionNext } from './director-mcp-scene-connection.mjs';
 
 const copy = value => structuredClone(value);
 const active = new Set(['queued', 'running', 'canceling', 'unknown']);
@@ -174,6 +175,8 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new RangeError('Use a workflow list limit from 1 to 50.');
   const edit = directorFilmEdit(project), projectId = project.id, projectRevision = project.revision;
   const production = directorProductionWorkflow(project);
+  const connectionNext=directorSceneConnectionNext(project,production,candidates);
+  if(connectionNext)production.connectionReview=connectionNext;
   const initialProductionScene = production.enabled && !production.complete && !production.pendingPresentation
     && !production.choices?.some(item => item.current === true);
   let workflowPreparation = copy(preparation);

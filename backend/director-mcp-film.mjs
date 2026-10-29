@@ -739,9 +739,15 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     if (!result.reviewSummary?.resultDescription && result.delivery?.reviewSummary?.resultDescription)
       result.reviewSummary = { ...result.reviewSummary, resultDescription: copy(result.delivery.reviewSummary.resultDescription) };
     const actionRows = edit.nextActions.map(item => ({ ...item, resolved: directorFilmAutomaticAction(item) ? item.state === 'done' : actions.isResolvedAction(value, item) }));
-    result.workflow = directorFilmWorkflowContext({ project: value, film: result, operations: records('operations'), candidates: records('candidates'),
+    const nativeCandidates=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='director_external_operations'").get()
+      ?db.prepare('SELECT payload FROM director_external_operations WHERE project_id=? ORDER BY rowid DESC').all(value.id)
+        .map(row=>JSON.parse(row.payload)).filter(item=>item.status==='succeeded'):[];
+    const sceneCandidates=records('candidates').concat(nativeCandidates);
+    result.workflow = directorFilmWorkflowContext({ project: value, film: result, operations: records('operations'), candidates: sceneCandidates,
       reviewTargets: assessed?.reviewTargets || [], feedback: records('feedback'), actions: actionRows,
       preparation: directorFilmRenderPreparation(value) });
+    if(result.production&&result.workflow.production?.connectionReview)
+      result.production.connectionReview=copy(result.workflow.production.connectionReview);
     const exactEvidence = [];
     for (const target of assessed?.reviewTargets || []) for (const kind of ['temporal', 'frames', 'audio']) {
       const methodVersion = evidence.capabilities(sanitizeMcpActor(options.actor))?.methodVersion;
@@ -781,16 +787,44 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       }
     }
     result.workflow.audio = directorFilmAudioWorkflow({ project: value, currentOperation, output: audioOutput, audioSource });
-    let analysisTarget=null;
     if(audioAnalysis.available){
       try{
-        if(audioOutput?.measurement.hasAudio&&currentOperation)analysisTarget=await resolveTarget(value,{kind:'render',operationId:currentOperation.id});
-        else if(result.workflow.production?.pendingPresentation)analysisTarget=await resolveTarget(value,{kind:'candidate',operationId:result.workflow.production.pendingPresentation.operationId});
-        if(analysisTarget?.measurement.hasAudio){
-          const models=await audioAnalysis.models();
-          const retained=directorFilmEdit(value).audioAnalyses||[];
+        const targetRefs=[],seenShots=new Set(),candidateRows=records('candidates');
+        let candidateScanTruncated=false,nativeReadReference=null;
+        if(audioOutput?.measurement.hasAudio&&currentOperation)targetRefs.push({kind:'render',operationId:currentOperation.id});
+        else{
+          // A saved render or presentation is not a prerequisite to examining
+          // generated sound. Prefer the actual edited use, then one current
+          // owned candidate per still-unplaced shot; do not repeat old takes.
+          for(const placement of edit.placements){targetRefs.push({kind:'placement',placementId:placement.id});seenShots.add(placement.shotId);}
+          const pending=result.workflow.production?.pendingPresentation;
+          if(pending){const op=generation(value.id,pending.operationId);if(!seenShots.has(op.shotId)){
+            targetRefs.push({kind:'candidate',operationId:op.id});seenShots.add(op.shotId);}}
+          for(const choice of result.workflow.production?.choices||[])if(choice.current===true&&!seenShots.has(choice.shotId)){
+            targetRefs.push({kind:'candidate',operationId:choice.operationId});seenShots.add(choice.shotId);}
+          const native=typeof execution.summary==='function'?execution.summary(value.id,{limit:100}):null;
+          candidateScanTruncated=(native?.operationPage?.total||0)>(native?.operations?.length||0);
+          nativeReadReference=native?.readReference||null;
+          const latest=[...candidateRows,...(native?.operations||[])].sort((left,right)=>(right.createdAt||'').localeCompare(left.createdAt||''));
+          for(const op of latest){
+            const shot=value.plan?.shots?.find(item=>item.id===op.shotId);
+            if(!shot||seenShots.has(shot.id)||op.status!=='succeeded'||op.stale===true)continue;
+            if(op.snapshot?.productionContractVersion===2&&op.snapshot.productionShotBasis!==directorProductionShotBasis(value,shot.id))continue;
+            targetRefs.push({kind:'candidate',operationId:op.id});seenShots.add(shot.id);
+          }
+        }
+        const models=targetRefs.length?await audioAnalysis.models():[],retained=edit.audioAnalyses||[];
+        const plans=[],statuses=[],recoveryReferences=[],targetErrors=[];
+        for(const target of targetRefs.slice(0,12)){
+          let analysisTarget;
+          try{analysisTarget=await resolveTarget(value,target);}
+          catch(error){targetErrors.push({target:copy(target),error:directorMcpPublicError(error,{path:`/api/director/mcp/projects/${value.id}/film`,status:error.statusCode||503})});continue;}
+          if(!analysisTarget.measurement.hasAudio)continue;
           const plan=directorAudioAnalysisRangePlan({project:value,resolved:analysisTarget,models,analyses:retained});
-          const statuses=[],recoveryReferences=[];
+          if(analysisTarget.source.kind==='asset')plan.audioSourceReadReference={toolName:'awiw_app_director_audio_source_get',
+            arguments:{projectId:value.id,assetId:analysisTarget.source.assetId,sourceKind:'video-audio'},
+            instruction:'Read the exact audio-source revision and duration before technical audio_measure; do not substitute the video analysis revision for its audio owner revision.'};
+          plans.push(plan);
           for(const item of retained.filter(item=>item.sourceRevision===analysisTarget.sourceRevision&&digest(item.source)===digest(analysisTarget.source)
             &&digest(item.target)===digest(analysisTarget.target)&&digest(item.intent)===digest(directorAudioAnalysisIntent(value,analysisTarget,item.range)))){
             try{const state=await audioAnalysis.read(item);statuses.push({requestId:item.requestId,status:state.status,findings:state.findings,
@@ -810,15 +844,30 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
                 readReference:{toolName:'awiw_app_director_audio_analysis_get',arguments:{projectId:value.id,requestId:item.requestId}},
                 ...(recoveryReference?{recoveryReference}:{})});}
           }
-          const pending=statuses.filter(item=>['queued','running'].includes(item.status));
-          const recoveryBlocked=statuses.some(item=>['failed','cancelled','error','unresolved-original-request'].includes(item.status)
-            ||item.status==='not-admitted-original-request'&&!item.recoveryReference);
-          result.workflow.audio.analysis={...plan,adapterAvailable:true,analyses:statuses,
-            pendingReadRefs:pending.map(item=>item.readReference),recoveryReferences,
-            supportedWorkRemaining:plan.rangePage.items.some(item=>item.startOptions?.length>0)||recoveryReferences.length>0,
-            recoveryBlocked,blockedReason:recoveryBlocked?'inspect-original-analysis-without-blind-retry':plan.blockedReason,
-            actualListeningVerified:false};
         }
+        if(plans.length){
+          const plan=plans.find(item=>item.supportedWorkRemaining)||plans[0];
+          const pending=statuses.filter(item=>['queued','running'].includes(item.status));
+          const scanTruncated=targetRefs.length>12||candidateScanTruncated;
+          const recoveryBlocked=scanTruncated||targetErrors.length>0||statuses.some(item=>['failed','cancelled','error','unresolved-original-request'].includes(item.status)
+            ||item.status==='not-admitted-original-request'&&!item.recoveryReference);
+          result.workflow.audio.analysis={...plan,available:plans.some(item=>item.available),adapterAvailable:true,analyses:statuses,
+            targets:plans.filter(item=>item!==plan),
+            targetScan:{knownTotal:targetRefs.length,returned:Math.min(targetRefs.length,12),truncated:scanTruncated,
+              currentWorkReadReference:{toolName:'awiw_app_director_project_get',arguments:{projectId:value.id}},
+              candidateReadReference:{toolName:'awiw_app_director_film_history_list',arguments:{projectId:value.id,kind:'candidates',offset:0,limit:50}},
+              nativeReadReference,
+              scope:'Current edited ranges and latest current owned scene candidates; no rendering, presentation or keep is required to inspect sound.'},
+            targetErrors:{items:targetErrors,total:targetErrors.length,truncated:false},
+            pendingReadRefs:pending.map(item=>item.readReference),recoveryReferences,
+            supportedWorkRemaining:plans.some(item=>item.rangePage.items.some(range=>range.startOptions?.length>0))||recoveryReferences.length>0,
+            recoveryBlocked,blockedReason:scanTruncated?'analysis-target-history-truncated-inspect-before-termination'
+              :targetErrors.length?'inspect-exact-failed-analysis-target-source':recoveryBlocked?'inspect-original-analysis-without-blind-retry':plan.blockedReason,
+            actualListeningVerified:false};
+        }else if(targetErrors.length||targetRefs.length>12||candidateScanTruncated)result.workflow.audio.analysis={available:false,supportedWorkRemaining:false,recoveryBlocked:true,
+          targetErrors:{items:targetErrors,total:targetErrors.length,truncated:false},
+          targetScan:{knownTotal:targetRefs.length,returned:Math.min(targetRefs.length,12),truncated:targetRefs.length>12||candidateScanTruncated,nativeReadReference},
+          blockedReason:targetRefs.length>12||candidateScanTruncated?'analysis-target-history-truncated-inspect-before-termination':'inspect-exact-failed-analysis-target-source',actualListeningVerified:false};
       }catch{result.workflow.audio.analysis={available:false,supportedWorkRemaining:false,recoveryBlocked:true,
         blockedReason:'current-analysis-source-or-existing-asr-readiness-inspection-failed',actualListeningVerified:false};}
     }

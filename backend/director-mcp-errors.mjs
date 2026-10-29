@@ -380,14 +380,15 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     }
     if (['director_scene_connection_invalid', 'director_production_connection_required'].includes(code)) {
       const issue = own(value, 'connectionIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
-      const fields = ['target', 'connectionObservations', 'checks', 'items.edit-continuity','connectionResolutions','connectionResolutions.planChange'];
+      const fields = ['target', 'connectionObservations', 'checks', 'items.edit-continuity','connectionResolutions','connectionResolutions.planChange','connectionObservations.checks.place.environment'];
       const reasons = ['preceding-scene-required', 'wrong-review-target', 'current-pair-observations-required', 'invalid-fields',
         'duplicate-dimension', 'pass-contradicts-comparison-or-missing-dimension', 'unchanged-failed-pair',
         'resolution-requires-current-pass','no-matching-unresolved-failure','failure-list-limit','unresolved-failure-links-required',
         'duplicate-failure-link','failure-reference-mismatch','failed-item-not-reassessed','actual-repair-change-required','unexpected-plan-change',
-        'exact-related-plan-change-required','intended-change-comparison-required','original-observation-mismatch'];
+        'exact-related-plan-change-required','intended-change-comparison-required','original-observation-mismatch','actual-environment-comparison-required'];
       if (fields.includes(field) && reasons.includes(reason)) result.connectionIssue = { field, reason,
-        nextAction: field.startsWith('connectionResolutions') ? 'read-unresolved-connection-failures-and-submit-exact-reassessment-links'
+        nextAction: reason==='actual-environment-comparison-required'?'inspect-both-exact-windows-and-record-place-environment'
+          : field.startsWith('connectionResolutions') ? 'read-unresolved-connection-failures-and-submit-exact-reassessment-links'
           : reason === 'unchanged-failed-pair' ? 'repair-affected-connection-and-inspect-new-basis'
           : 'read-current-scene-connection-context-and-inspect-both-exact-windows' };
     }
