@@ -2169,8 +2169,8 @@
     },
     {
       "path": "backend/director.mjs",
-      "sha256": "6e17c6242a7d287e630eef742af82e2f18171b703fc3687807120e8874267450",
-      "size": 171263,
+      "sha256": "abdc47892e211fa56bf83e31a678cbe6688c120a9252d81af6283767cca3caad",
+      "size": 171459,
       "text": true
     },
     {
@@ -3459,14 +3459,14 @@
     },
     {
       "path": "docs/current-support.en.md",
-      "sha256": "61055a60592ee8d0a700c8094fbcf24a9d4692b802190e7e3ecf6efb55d0461b",
-      "size": 12670,
+      "sha256": "534034d575c3858e9281c3b818509a7faa35cff1ce794b1d6e358dfc83fd8d95",
+      "size": 13033,
       "text": true
     },
     {
       "path": "docs/current-support.md",
-      "sha256": "96cf713ec7be4abc6fecbc00f21ffdb7fa2dc9a1b614893cad70b16019483b45",
-      "size": 16638,
+      "sha256": "098923126a1a462e491a0bcba896022d609721b09ce67ac8ffa041e5fe8d1ece",
+      "size": 17039,
       "text": true
     },
     {
@@ -3501,8 +3501,8 @@
     },
     {
       "path": "docs/director-mcp-authoring.md",
-      "sha256": "ccbb3d186dc0882d3197af0131b5a4ca1f75568148f87578e5af4e0394e0a308",
-      "size": 19020,
+      "sha256": "002e5eb07963ba81e9fd2dcdba9e7cba816b1ed9e519836f2df7fa77b6d13f7a",
+      "size": 19473,
       "text": true
     },
     {
@@ -8967,8 +8967,8 @@
     },
     {
       "path": "src/app.js",
-      "sha256": "ba9398b4015b8b37b40cfe75ec947720791b896d7d3e615feb74be8f7f6c4bbc",
-      "size": 24260,
+      "sha256": "25ae697657416e8eaa638651083c845224f017e09b1c28ebb5e5d9b909f09949",
+      "size": 24271,
       "text": true
     },
     {
@@ -9507,8 +9507,8 @@
     },
     {
       "path": "src/composer-director-authoring.js",
-      "sha256": "c77aa7a82e5c204cc099b420696f2b3f83015adc53d75eecd571bf31680d09a3",
-      "size": 23482,
+      "sha256": "18dd6faf3597da308f8d5f40862ecef58dfc813d19818bc5e18d4a8a2c849d0e",
+      "size": 28293,
       "text": true
     },
     {
@@ -9519,8 +9519,8 @@
     },
     {
       "path": "src/composer-director.css",
-      "sha256": "6930a08cc7b418aa1f145fd0e652496f62fb16ff13e92e57262651b2571e7b0e",
-      "size": 33996,
+      "sha256": "1bef03ffc419b2b86116e83ca5bd911ffcc241b9bacbfa74f55d121f2ac335d6",
+      "size": 38638,
       "text": true
     },
     {
@@ -9891,8 +9891,8 @@
     },
     {
       "path": "src/composer-workbar.js",
-      "sha256": "47a32cad5159529f77b9f568726827700f885fe40d905919016739bc10610a3c",
-      "size": 8418,
+      "sha256": "a7b5ebc0b1cd1c87335af7b44949eaadb89b7ca9fc7c7b65f820bd3caa1a5769",
+      "size": 8442,
       "text": true
     },
     {
@@ -9911,6 +9911,12 @@
       "path": "src/data.js",
       "sha256": "ef9b3f6b35f6764fb7aa728a26bb7d7faee10a1d19d471c8a92031de2cd550f1",
       "size": 6456,
+      "text": true
+    },
+    {
+      "path": "src/director-film-workspace.js",
+      "sha256": "40b4a2cb7d1d775dd9af64adec69c57806d00ee85a26e3ce6bd0ccab2ed68cd3",
+      "size": 22240,
       "text": true
     },
     {
@@ -10227,8 +10233,8 @@
     },
     {
       "path": "src/locales/composer-director.js",
-      "sha256": "982274b22eb88e3c183b783d144d36441623b813ccf9beb0511b0f1db6a8e051",
-      "size": 83608,
+      "sha256": "ef6d4b4c1bc7a2ead29847a0f97e4c42150c5095b0790e87eee97105cd4f7cfa",
+      "size": 84665,
       "text": true
     },
     {
@@ -10331,6 +10337,12 @@
       "path": "src/locales/composer-work.js",
       "sha256": "bf97249dc8d1a253a5288fd40f0ae3290440946830f65088b629b04da99ce05e",
       "size": 4932,
+      "text": true
+    },
+    {
+      "path": "src/locales/director-film-workspace.js",
+      "sha256": "24b85265a13af08ef4b858ec3cd9e1b3a78ea86f938888f3fa7be9f1133135b3",
+      "size": 3896,
       "text": true
     },
     {

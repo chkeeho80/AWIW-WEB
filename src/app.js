@@ -86,7 +86,7 @@ const musicVideoComposer = createLazyWorkspace({...lazyWorkspaceOptions,
   styles:['/src/composer-music-video.css']});
 const directorComposer = createLazyWorkspace({...lazyWorkspaceOptions,
   prepare:()=>prepareWorkspace('director'),
-  load:()=>import('./composer-director.js'),create:module=>module.createDirectorComposer({icon,escapeHtml,toast,navigate}),
+  load:()=>import('./director-film-workspace.js'),create:module=>module.createDirectorFilmWorkspace({icon,escapeHtml,toast,navigate}),
   styles:['/src/composer-director.css']});
 const musicComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('composer-works'),
   load:()=>import('./composer-music.js'),create:module=>module.createMusicComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,openMusicVideo:data=>musicVideoComposer.openAsset(data),openWorkflow:data=>comfy.openWorkflow(data)})});

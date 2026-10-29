@@ -144,6 +144,12 @@ generation, voice preview, and asset reuse remain, but require separate radio
 nodes and TTS models in the selected ComfyUI. Those nodes are not automatically
 included in a fresh built-in installation.
 
+New Film projects start only in a connected AI chat through MCP. The Film page
+shows saved works, progress, previews, results and feedback; it does not offer
+local project creation or local writing/generation settings. Existing works and
+their media remain available, and opening them does not change their plan or
+convert them to the external-authoring format.
+
 The [external-AI Film path](director-mcp-film.md) connects authoring, shot
 execution, scene and connection review, selection, assembly, and feedback.
 Actual tool capabilities and the client's review abilities determine what is

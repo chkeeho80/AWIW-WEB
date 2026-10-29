@@ -1889,7 +1889,9 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
         if (Object.keys(values).some(key => key !== 'includeDeleted') || values.includeDeleted !== undefined && !['true', 'false'].includes(values.includeDeleted)) throw fail(400, 'Choose whether to include deleted saved works.');
         return { data: { items: listSelected(SUMMARY_FIELDS, { includeDeleted: values.includeDeleted === 'true' }).map(directorClientProjectSummary) } };
       }
-      if (route === PREFIX + '/projects' && method === 'POST') return { status: 201, data: await create(body) };
+      if (route === PREFIX + '/projects' && method === 'POST') throw fail(409,
+        'Start a new Film from your connected AI chat using awiw_app_director_film_create. Connect your AI client in Settings > AI connections. Existing works remain available in Film.',
+        'director_new_film_requires_mcp');
       const stateRead = /^\/api\/director\/projects\/([A-Za-z0-9_-]{1,200})\/state$/.exec(route);
       if (stateRead && method === 'GET') return { data: readState(stateRead[1]) };
       const materials = /^\/api\/director\/projects\/([A-Za-z0-9_-]{1,200})\/production(?:\/(catalog|cancel))?$/.exec(route);

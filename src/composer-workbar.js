@@ -7,9 +7,9 @@ export const workText = (key, values) => t('composerWork.' + key, values);
 export const workEscape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const action = (name, icon, label, attributes, disabled) => renderComposerIconButton({icon,label,disabled,className:'composer-control-bare',attributes:attributes || `data-work-action="${name}"`});
 
-export function renderComposerWorkbar({kind='',tabs=[],activeId='',modesHtml='',toolsHtml='',newAttributes='',openAttributes='',tabAttributes,closeAttributes,disabled=false,titleLabel}={}) {
+export function renderComposerWorkbar({kind='',tabs=[],activeId='',modesHtml='',toolsHtml='',newAttributes='',openAttributes='',tabAttributes,closeAttributes,disabled=false,titleLabel,showNew=true}={}) {
   return `<header class="composer-workbench-toolbar composer-workbar" data-composer-workbar="${workEscape(kind)}">
-    <div class="composer-workbar-actions">${action('new','plus',workText('new'),newAttributes,disabled)}${action('open','action-open-library',workText('open'),openAttributes,disabled)}</div>
+    <div class="composer-workbar-actions">${showNew?action('new','plus',workText('new'),newAttributes,disabled):''}${action('open','action-open-library',workText('open'),openAttributes,disabled)}</div>
     <div class="composer-work-tabs" role="tablist" aria-label="${workEscape(titleLabel || workText('works'))}">${tabs.map(tab => {
       const selected=tab.id===activeId, title=tab.title || workText('untitled');
       return `<div class="composer-work-tab${selected?' is-active':''}" data-work-tab="${workEscape(tab.id)}"><button type="button" class="composer-work-tab-button" role="tab" aria-selected="${selected}" tabindex="${selected?0:-1}" title="${workEscape(title)}" ${tabAttributes?.(tab.id) || `data-work-action="activate" data-work-id="${workEscape(tab.id)}"`}${disabled?' disabled':''}>${workEscape(title)}</button>${tab.closable===false?'<span class="composer-work-tab-placeholder" aria-hidden="true"></span>':action('close','x',workText('close',{title}),closeAttributes?.(tab.id) || `data-work-action="close" data-work-id="${workEscape(tab.id)}"`,disabled)}</div>`;

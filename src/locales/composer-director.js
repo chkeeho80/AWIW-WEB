@@ -4,6 +4,9 @@ registerMessages('composerDirector', {
   en: {
     externalAuthoring:'External AI draft',
     externalReviewTitle:'Saved result · {version}', externalReviewPlayer:'Film saved result',
+    externalProgressDetails:'Status and verification details', externalChatHelp:'How Film works with your AI chat', externalStoryRecords:'Story and plan · {count} scenes',
+    externalReviewPanels:'Result details', externalReviewTab_feedback:'Feedback', externalReviewTab_checks:'Checks', externalReviewTab_applied:'Applied settings', externalReviewChecksTab:'Checks · {count}',
+    externalReviewRowsPartial:'Showing {shown} of {count} items. Ask your connected AI for the complete record.',
     'externalReviewStage_awaiting-user-review':'Awaiting your review', 'externalReviewStage_changes-requested':'Changes requested', 'externalReviewStage_completed':'Completed', 'externalReviewStage_blocked':'Completion blocked', 'externalReviewStage_not-ready':'Not ready for review',
     'externalReviewStage_unverified-observations':'Required observations unverified',
     externalAutomaticReview:'Recorded checks', externalUserReview:'Retained earlier user judgments', externalUnverifiedReview:'Unverified observations and capability limits', externalReviewProblems:'Known problems',
@@ -171,6 +174,9 @@ registerMessages('composerDirector', {
   ko: {
     externalAuthoring:'외부 AI 작성 초안',
     externalReviewTitle:'저장된 결과 · {version}', externalReviewPlayer:'Film 저장 결과 영상',
+    externalProgressDetails:'진행·확인 상태 자세히', externalChatHelp:'AI 채팅과 Film을 사용하는 방법', externalStoryRecords:'이야기와 계획 · {count}개 장면',
+    externalReviewPanels:'결과 세부 정보', externalReviewTab_feedback:'피드백', externalReviewTab_checks:'확인 기록', externalReviewTab_applied:'적용 설정', externalReviewChecksTab:'확인 기록 · {count}',
+    externalReviewRowsPartial:'전체 {count}개 중 {shown}개를 표시합니다. 전체 기록은 연결한 AI에게 요청할 수 있어요.',
     'externalReviewStage_awaiting-user-review':'사용자 확인 대기', 'externalReviewStage_changes-requested':'수정 요청됨', 'externalReviewStage_completed':'완료', 'externalReviewStage_blocked':'완료 조건 미충족', 'externalReviewStage_not-ready':'확인본 준비 중',
     'externalReviewStage_unverified-observations':'필수 관찰 미확인',
     externalAutomaticReview:'기록된 검사', externalUserReview:'보존된 이전 사용자 판단', externalUnverifiedReview:'미확인 관찰과 지원 한계', externalReviewProblems:'알려진 문제',
