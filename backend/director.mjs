@@ -1879,7 +1879,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
       }
       const filmResult = await mcpFilm.handle({ method, path: route, query, body, actor, operationExecution });
       if (filmResult) return filmResult;
-      const externalExecutionResult = await mcpExecution.handle({ method, path: route, query, body });
+      const externalExecutionResult = await mcpExecution.handle({ method, path: route, query, body, actor });
       if (externalExecutionResult) return externalExecutionResult;
       const external = await mcpAuthoring.handle({ method, path: route, query, body, actor });
       if (external) return external;
