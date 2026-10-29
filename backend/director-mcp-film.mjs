@@ -57,7 +57,7 @@ export const directorMcpFilmTargetSchema = z.discriminatedUnion('kind', [
 ]);
 export const directorMcpFilmEvidenceSchema = z.strictObject({ ...mutation,
   target: z.union([directorMcpFilmTargetSchema, z.strictObject({ kind: z.literal('reference'), referenceId: identity })]),
-  kind: z.enum(['frames', 'temporal', 'audio', 'image']), range: range.optional(),
+  kind: z.enum(['frames', 'temporal', 'audio', 'image']), range: range.optional().describe('Optional evidence preparation interval only; this does not narrow the review target or its profile. Omit range to prepare the full current target range. Compare evidence_get.targetRange and profile.items[].evidencePlan.range with manifest.range; fullFrameCoverage applies only to that prepared interval. For a partial edited use, save explicit sourceIn/sourceOut and review its placement target instead of passing the whole candidate.'),
   purpose:z.enum(['identity','event','connection','detail']).optional(),frameTimes:z.array(time).min(1).max(8).optional() })
   .refine(value => value.target.kind === 'reference' ? value.kind === 'image' && value.range === undefined && value.frameTimes===undefined
     &&(value.purpose===undefined||value.purpose==='identity') : value.kind !== 'image',
