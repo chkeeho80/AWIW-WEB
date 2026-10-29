@@ -334,7 +334,8 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
         if (review.target.kind === 'render' && directorFilmEdit(value).currentRenderOperationId === review.target.operationId) wholeReview = review;
       } catch { /* An obsolete source/target is not a current negative judgment. */ }
     }
-    const unresolved = new Set(status(value, wholeReview).unresolvedObservationIds);
+    const repairStatus = status(value, wholeReview), unresolved = new Set(repairStatus.unresolvedObservationIds);
+    const formallyResolved = new Set(repairStatus.observations.filter(item => item.resolved).map(item => item.judgmentId));
     const retained = found.filter(item => unresolved.has(item.id));
     const investigated = (directorFilmEdit(value).audioInvestigations || []).filter(item => item.classification === 'actual-defect'
       && !resolutionFor(value, item.defectReviewId).resolved).map(item => ownedRecord('director_external_reviews', value.id, item.defectReviewId))
@@ -343,7 +344,7 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
     // Keep the original fail until its existing linked repair/review contract
     // resolves it; a new basis or an uncertain result is not that resolution.
     const observerFailures = found.filter(review => review.items.some(item => item.result === 'fail' && nonblockingAudioObserver(review, item))
-      && !resolutionFor(value, review.id).resolved);
+      && !formallyResolved.has(review.id) && !resolutionFor(value, review.id).resolved);
     const relevant = [...new Map([...current, ...retained, ...retainedCandidates, ...investigated, ...observerFailures].map(item => [item.id, item])).values()];
     return { all: relevant, required: relevant.filter(item => affects(item, value, action)) };
   }
