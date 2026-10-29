@@ -9,9 +9,14 @@ const gain = z.number().finite().min(-60).max(12);
 const roles = ['dialogue', 'music', 'sfx', 'ambience'];
 const role = z.enum(roles);
 const route = z.enum(['music-generation', 'music-repaint', 'voice-take', 'registered-audio', 'video-native-audio']);
-const native = z.strictObject({ enabled: z.boolean(), roles: z.array(role).max(4), direction: text(2000) })
-  .refine(value => new Set(value.roles).size === value.roles.length
-    && (value.enabled ? value.roles.length > 0 && value.direction.trim().length > 0 : !value.roles.length && !value.direction.trim()));
+const nativeRoles = z.array(role).max(4).refine(value => new Set(value).size === value.length)
+  .meta({ uniqueItems: true });
+const native = z.discriminatedUnion('enabled', [
+  z.strictObject({ enabled: z.literal(false), roles: nativeRoles.length(0),
+    direction: text(2000).regex(/^\s*$/).describe('Disabled native generation has an empty direction. Put retained-source audio notes in soundPlan.direction; original.muted separately controls existing video audio.') }),
+  z.strictObject({ enabled: z.literal(true), roles: nativeRoles.min(1),
+    direction: text(2000).regex(/\S/).describe('Enabled native generation needs a non-whitespace direction and at least one distinct requested role.') }),
+]).describe('An explicit native generation decision, not a source-track mute or evidence of audible content.');
 const elementKind = z.enum(['music', 'ambience', 'sfx', 'dialogue', 'narration', 'song']);
 const voice = z.strictObject({ language: meaningful(100), text: meaningful(8000), castId: id.optional(),
   dialogueIndex: z.number().int().min(0).max(11).optional() });
@@ -54,6 +59,26 @@ const copy = value => structuredClone(value);
 const fail = (code, field, reason) => Object.assign(Error('Check the saved sound plan and its exact generation or mix binding.'),
   { statusCode: 409, code, soundIssue: { field, reason } });
 const invalid = (field, reason) => fail('director_sound_plan_invalid', field, reason);
+
+/** Project schema errors to static fields/reasons only. Never reflect submitted
+ * directions, unknown property names or arbitrary Zod/provider messages. */
+export function directorSoundPlanSchemaIssue(input, issues) {
+  const issue = issues?.find(value => value.path?.[0] === 'soundPlan');
+  if (!issue) return undefined;
+  const [, group, shotIndex, nativeKey, key] = issue.path;
+  if (group === 'shots' && Number.isInteger(shotIndex) && shotIndex >= 0 && shotIndex < 96 && nativeKey === 'native') {
+    const value = input?.soundPlan?.shots?.[shotIndex]?.native;
+    const field = ['enabled', 'roles', 'direction'].includes(key) ? 'shots.native.' + key : 'shots.native';
+    let reason = 'native-setting-invalid';
+    if (key === 'direction' && typeof value?.enabled === 'boolean')
+      reason = value.enabled ? 'enabled-native-direction-required' : 'disabled-native-direction-must-be-empty';
+    if (key === 'roles') reason = value?.enabled === false ? 'disabled-native-roles-must-be-empty'
+      : Array.isArray(value?.roles) && new Set(value.roles).size !== value.roles.length ? 'duplicate-native-roles'
+        : 'enabled-native-roles-invalid';
+    return { field, shotIndex, reason };
+  }
+  return { field: 'soundPlan', reason: 'schema' };
+}
 const existing = project => project.authoring?.soundPlan;
 const soundRole = { ambience: 'ambience', effects: 'sfx', music: 'music' };
 const elementRole = { music: 'music', ambience: 'ambience', sfx: 'sfx', dialogue: 'dialogue', narration: 'dialogue', song: 'music' };
@@ -113,7 +138,9 @@ function validateElements(project, plan, ranges, duration) {
 
 export function validateDirectorSoundPlan(project, value, { requireElements = false } = {}) {
   const parsed = directorMcpSoundPlanSchema.safeParse(value);
-  if (!parsed.success) throw invalid('soundPlan', 'schema');
+  if (!parsed.success) throw Object.assign(invalid('soundPlan', 'schema'), {
+    soundIssue: directorSoundPlanSchemaIssue({ soundPlan: value }, parsed.error.issues.map(issue => ({ ...issue, path: ['soundPlan', ...issue.path] }))),
+  });
   const plan = parsed.data, shots = project.plan?.shots;
   if (requireElements && plan.schemaVersion !== 2) throw invalid('schemaVersion', 'explicit-sound-elements-required');
   if (!shots?.length) throw invalid('shots', 'saved-plan-required');

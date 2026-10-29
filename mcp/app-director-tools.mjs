@@ -18,10 +18,18 @@ const projectPath = input => `${prefix}/projects/${encodeURIComponent(input.proj
 // Only the existing complete-App factory installs these exact owner tools.
 // Media review, assembly and the legacy local Director keep separate owners.
 export function createAppDirectorTools(http) {
-  const add = (name, title, description, inputSchema, request, write = false) => createHttpTool(http, {
-    name: 'app_director_' + name, title, description: description + scope,
-    inputSchema, request, annotations: write ? writeHints : readonlyHints, appEffect: effect(name),
-  });
+  const add = (name, title, description, inputSchema, request, write = false) => {
+    const tool = createHttpTool(http, {
+      name: 'app_director_' + name, title, description: description + (name === 'plan_save'
+        ? ' For native.enabled:false use roles:[] and direction:"". Put retained-source audio notes in overall soundPlan.direction; original.muted controls the existing video track separately. Enabled native generation needs distinct roles and a non-whitespace direction.' : '') + scope,
+      inputSchema, request, annotations: write ? writeHints : readonlyHints, appEffect: effect(name),
+    });
+    return name !== 'plan_save' ? tool : { ...tool, async execute(input, context) {
+      // The typed constructor can reject before HTTP, just like gateway dispatch.
+      // Preserve the same safe sound-field explanation at that boundary.
+      return tool.execute(parseDirectorMcp(inputSchema, input), context);
+    } };
+  };
   return [
     ...createAppDirectorFilmTools(http),
     add('guidance_get', 'Read versioned Film judgment guidance by topic',

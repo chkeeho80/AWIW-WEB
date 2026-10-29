@@ -337,7 +337,8 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     }
     if (code.startsWith('director_sound_plan_')) {
       const issue = own(value, 'soundIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
-      const fields = ['soundPlan', 'schemaVersion', 'elements', 'shots', 'shotId', 'cues', 'overlapIntent', 'generateAudio', 'audioMix', 'original'];
+      const fields = ['soundPlan', 'schemaVersion', 'elements', 'shots', 'shotId', 'cues', 'overlapIntent', 'generateAudio', 'audioMix', 'original',
+        'shots.native', 'shots.native.enabled', 'shots.native.roles', 'shots.native.direction'];
       const reasons = ['schema', 'saved-plan-required', 'exact-shot-coverage-required', 'duration', 'range-exceeds-plan', 'unknown-shot', 'unknown-cast',
         'saved-dialogue-binding-required', 'saved-native-dialogue-required', 'authored-sound-without-route', 'mixed-track-intent-required',
         'explicit-setting-conflicts-with-native-route', 'native-audio-unavailable', 'output-duration-mismatch', 'planned-mix-not-bound',
@@ -346,11 +347,15 @@ export function directorMcpPublicError(value, { path, status } = {}) {
         'scope-shot-coverage-mismatch', 'explicit-vocal-language-and-text-required', 'unknown-voice-cast', 'whole-work-track-requires-one-cue',
         'independent-native-tracks-are-not-one-continuous-source', 'required-native-track-not-retained', 'native-role-binding-mismatch',
         'saved-voice-line-mismatch', 'cue-role-or-required-binding-mismatch', 'whole-work-cue-coverage-required', 'cue-does-not-cover-declared-shots',
-        'cue-extends-outside-declared-shots', 'speech-take-is-not-a-song-generation-route', 'native-role-without-planned-element', 'cue-without-planned-element'];
-      const dynamic = typeof field === 'string' && /^(elements|shots|cues)\.([A-Za-z0-9][A-Za-z0-9_-]{0,199})$/.exec(field);
+        'cue-extends-outside-declared-shots', 'speech-take-is-not-a-song-generation-route', 'native-role-without-planned-element', 'cue-without-planned-element',
+        'native-setting-invalid', 'enabled-native-direction-required', 'disabled-native-direction-must-be-empty',
+        'disabled-native-roles-must-be-empty', 'duplicate-native-roles', 'enabled-native-roles-invalid'];
+      const dynamic = !fields.includes(field) && typeof field === 'string' && /^(elements|shots|cues)\.([A-Za-z0-9][A-Za-z0-9_-]{0,199})$/.exec(field);
       const targetId = dynamic ? dynamic[2] : own(issue, 'targetId');
       if ((fields.includes(field) || dynamic) && reasons.includes(reason)) result.soundIssue = {
-        field: dynamic ? dynamic[1] : field, ...(identity(targetId) ? { targetId } : {}), reason, nextAction: 'reconcile-sound-direction' };
+        field: dynamic ? dynamic[1] : field, ...(identity(targetId) ? { targetId } : {}),
+        ...(Number.isInteger(own(issue, 'shotIndex')) && own(issue, 'shotIndex') >= 0 && own(issue, 'shotIndex') < 96 ? { shotIndex: own(issue, 'shotIndex') } : {}),
+        reason, nextAction: 'reconcile-sound-direction' };
     }
     if (code.startsWith('director_material_')) {
       const issue = own(value, 'materialIssue'), field = own(issue, 'field');

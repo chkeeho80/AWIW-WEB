@@ -15,6 +15,7 @@ import { mapCivitaiVisitLinks } from '../src/civitai-visit-links.js';
 import { civitaiVisitResult } from './civitai-visit-result.mjs';
 import { sanitizeMcpActor, mcpActorLabel } from './actor.mjs';
 import { directorMcpPublicError } from '../backend/director-mcp-errors.mjs';
+import { directorMcpInputError } from '../backend/director-mcp-authoring.mjs';
 import { directorTimingRun } from '../backend/director-timing.mjs';
 
 const outputSchema = z.strictObject({ data: z.record(z.string(), z.unknown()) });
@@ -245,8 +246,11 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
       entries: registrations.map(({ name, definition, appEffect }) => ({ ...definition, name, appEffect })),
       dispatch: async (name, args, context) => {
         const target = dispatchers.get(name), parsed = target?.schema.safeParse(args);
-        if (!parsed?.success) throw Object.assign(new Error(), { statusCode: 400,
-          ...(target && directorAuthoredWrite(name) ? { validation: directorValidationHint('director_mcp_input_invalid') } : {}) });
+        if (!parsed?.success) {
+          const error = target && directorAuthoredWrite(name) ? directorMcpInputError(args, parsed?.error?.issues) : Object.assign(new Error(), { statusCode: 400 });
+          if (target && directorAuthoredWrite(name)) error.validation = directorValidationHint(error.code);
+          throw error;
+        }
         return target.callback(parsed.data, context);
       },
     });

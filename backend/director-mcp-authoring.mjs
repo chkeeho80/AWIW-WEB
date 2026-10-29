@@ -7,7 +7,7 @@ import { directorMcpRequirementSchema, directorMcpRequestInterpretationSchema, v
 export { directorMcpRequirementSchema, directorMcpRequestInterpretationSchema } from './director-mcp-requirements.mjs';
 import { directorMcpAppliedGuidanceSchema, directorMcpRepairDecisionSchema, assertDirectorMcpAppliedGuidance } from './director-mcp-guidance.mjs';
 import { directorMcpProductionUpdateSchema, createDirectorProductionState, applyDirectorProductionUpdate } from './director-mcp-production.mjs';
-import { directorMcpSoundPlanSchema, validateDirectorSoundPlan } from './director-mcp-sound-plan.mjs';
+import { directorMcpSoundPlanSchema, validateDirectorSoundPlan, directorSoundPlanSchemaIssue } from './director-mcp-sound-plan.mjs';
 import { directorMaterialReferencePolicyFields, directorMcpMaterialSchema, directorMcpMaterialStateUseSchema, directorMcpReferenceCheckSchema,
   applyDirectorAuthoredStoryMaterials, applyDirectorAuthoredPlanMaterials, directorMaterialPreparation, directorReferenceCheckRecords } from './director-mcp-materials.mjs';
 import { directorMcpMaterialInventorySchema, directorMaterialInventoryRecord, directorMaterialInventoryPreparation } from './director-mcp-material-inventory.mjs';
@@ -126,17 +126,20 @@ function assertAuthored(value, depth = 0, path = []) {
   else if (value !== null && (!['string', 'boolean', 'number'].includes(typeof value) || typeof value === 'number' && !Number.isFinite(value)))
     throw fail(400, 'Use serializable authored Director values.');
 }
+export function directorMcpInputError(input, issues) {
+  if (issues?.some(issue => issue.path.join('.') === 'story.endingPrompt') && typeof input?.story?.endingPrompt === 'string' && !englishEndingPattern.test(input.story.endingPrompt))
+    return fail(400, 'Write the visible story ending in English.', 'director_mcp_ending_prompt_english_required');
+  if (issues?.some(issue => issue.path.includes('camera')))
+    return fail(400, 'Use the exact supported camera composition fields and choices.', 'director_mcp_camera_invalid');
+  const soundIssue = directorSoundPlanSchemaIssue(input, issues);
+  if (soundIssue) return Object.assign(fail(400, 'Correct the reported sound-plan field without changing the intended audio route.', 'director_sound_plan_invalid'), { soundIssue });
+  return fail(400, 'Check the exact external Director authoring schema.');
+}
 export function parseDirectorMcp(schema, input) {
   let snapshot;
   try { snapshot = structuredClone(input); } catch { throw fail(400, 'Use serializable authored Director input.'); }
   const parsed = schema.safeParse(snapshot);
-  if (!parsed.success) {
-    if (parsed.error.issues.some(issue => issue.path.join('.') === 'story.endingPrompt') && typeof snapshot?.story?.endingPrompt === 'string' && !englishEndingPattern.test(snapshot.story.endingPrompt))
-      throw fail(400, 'Write the visible story ending in English.', 'director_mcp_ending_prompt_english_required');
-    if (parsed.error.issues.some(issue => issue.path.includes('camera')))
-      throw fail(400, 'Use the exact supported camera composition fields and choices.', 'director_mcp_camera_invalid');
-    throw fail(400, 'Check the exact external Director authoring schema.');
-  }
+  if (!parsed.success) throw directorMcpInputError(snapshot, parsed.error.issues);
   assertAuthored(parsed.data);
   if (Buffer.byteLength(JSON.stringify(snapshot)) > 350000) throw fail(413, 'This authored Director document exceeds the 350,000-byte write size.');
   return parsed.data;

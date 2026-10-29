@@ -2,6 +2,15 @@ import { createHash } from 'node:crypto';
 
 const fail = () => Object.assign(new Error('The exact Film evidence part is unavailable.'), { statusCode: 502 });
 
+export const DIRECTOR_NATIVE_DELIVERY_GUIDANCE = ' For programmatic hosts, prefer one partIndex per host execution: await that read, forward its original native media block immediately, and return only its compact receipt before requesting another part. Do not collect many native responses with Promise.all, print their base64/whole result objects, or accumulate image blocks across a long execution. partIndices remains a bounded option for hosts whose native multi-block delivery is known to work. After a transport failure, recover the exact existing evidence/part reference and try only the missing native content once individually; an issued receipt alone is not received or observed content. If the same delivery error recurs, stop and report its exact stage and references rather than lowering coverage or inventing a pass.';
+
+const delivery = (mediaBytes, nativeBlockCount) => ({
+  mediaBytes, nativeBlockCount, recommendedPartsPerHostExecution: 1,
+  fullOriginalParts: true, samplingChanged: false, hostReceptionVerified: false,
+  nextAction: 'forward-current-native-blocks-before-requesting-more-parts',
+  aggregation: 'do-not-accumulate-native-media-or-base64-json-across-host-calls',
+});
+
 // Forward actual native media blocks through either direct or gateway MCP.
 // The structured receipt deliberately contains no duplicate binary payload.
 export function directorEvidenceResult(value) {
@@ -17,7 +26,8 @@ export function directorEvidenceResult(value) {
   const bytes = Buffer.from(media.data, 'base64');
   if (bytes.length !== value.part.bytes || createHash('sha256').update(bytes).digest('hex') !== value.part.mediaDigest) throw fail();
   if (value.part.mimeType !== media.mimeType) throw fail();
-  const data = Object.fromEntries(['evidenceId', 'basisFingerprint', 'part', 'issued'].map(key => [key, value[key]]));
+  const data = { ...Object.fromEntries(['evidenceId', 'basisFingerprint', 'part', 'issued'].map(key => [key, value[key]])),
+    nativeDelivery: delivery(bytes.length, 1) };
   if (Buffer.byteLength(JSON.stringify(data)) > 200000) throw fail();
   return { content: [{ type: 'text', text: JSON.stringify({ data }) }, { type: media.type, mimeType: media.mimeType, data: media.data }],
     structuredContent: { data } };
@@ -43,7 +53,8 @@ function batchResult(value) {
   if (bytes > 2_500_000 || batch.bytes !== bytes || batch.requestedPartCount !== requested.length || batch.deliveredPartCount !== parts.length
     || JSON.stringify(batch.deliveredPartIndices) !== JSON.stringify(delivered)
     || JSON.stringify(batch.remainingPartIndices) !== JSON.stringify(remaining) || batch.complete !== !remaining.length) throw fail();
-  const data = { evidenceId: value.evidenceId, parts: value.parts, batch };
+  const data = { evidenceId: value.evidenceId, parts: value.parts, batch,
+    nativeDelivery: delivery(bytes, native.length) };
   if (Buffer.byteLength(JSON.stringify(data)) > 200000) throw fail();
   return { content: [{ type: 'text', text: JSON.stringify({ data }) }, ...native], structuredContent: { data } };
 }
