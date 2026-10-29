@@ -321,6 +321,15 @@ function target(value) {
   return { kind, ...Object.fromEntries(fields.map(key => [key, own(value, key)])) };
 }
 
+const reviewEvidenceIssues = new Map([
+  ['current-basis-mismatch', ['director_film_evidence_stale', 'basisFingerprint', 'read-current-film-evidence']],
+  ['current-profile-mismatch', ['director_film_evidence_stale', 'profileVersion', 'read-current-film-evidence']],
+  ['current-target-source-or-basis-mismatch', ['director_film_evidence_stale', 'evidenceIds', 'read-current-film-evidence']],
+  ['not-in-declared-evidence', ['director_film_review_evidence_missing', 'consumption.parts.evidenceId', 'read-current-evidence-issuance']],
+  ...['duplicate-index', 'unknown-part-index', 'not-issued-to-current-actor'].map(reason =>
+    [reason, ['director_film_review_evidence_missing', 'consumption.parts.partIndices', 'read-current-evidence-issuance']]),
+]);
+
 /** Only bounded identifiers/integers cross; messages and recovery are ours. */
 export function directorMcpPublicError(value, { path, status } = {}) {
   try {
@@ -331,6 +340,19 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     const capability = unsupportedCapabilities.get(capabilityReason);
     const definition = capability ? { ...baseDefinition, ...capability } : baseDefinition;
     const result = { code, ...definition, ...(capability ? { capabilityReason } : {}) };
+    const reviewIssue = own(value, 'reviewEvidenceIssue'), reviewReason = own(reviewIssue, 'reason');
+    const reviewDefinition = reviewEvidenceIssues.get(reviewReason);
+    if (reviewDefinition && reviewDefinition[0] === code && own(reviewIssue, 'field') === reviewDefinition[1]) {
+      const issue = { field: reviewDefinition[1], reason: reviewReason, nextAction: reviewDefinition[2] };
+      const declarationIndex = own(reviewIssue, 'declarationIndex');
+      if (Number.isSafeInteger(declarationIndex) && declarationIndex >= 0 && declarationIndex <= 127) issue.declarationIndex = declarationIndex;
+      const indices = own(reviewIssue, 'partIndices');
+      if (Array.isArray(indices) && reviewReason !== 'not-in-declared-evidence' && code === 'director_film_review_evidence_missing') {
+        issue.partIndices = [...new Set(indices.slice(0, 64).filter(index => Number.isSafeInteger(index) && index >= 0 && index <= 16383))];
+        if (issue.partIndices.length !== indices.length || own(reviewIssue, 'partIndicesTruncated') === true) issue.partIndicesTruncated = true;
+      }
+      result.reviewEvidenceIssue = issue;
+    }
     if(code==='director_film_action_invalid'){
       const issue=own(value,'actionIssue'),field=own(issue,'field'),reason=own(issue,'reason'),projectId=own(issue,'projectId')||own(own(own(issue,'workflowRead'),'arguments'),'projectId');
       if(field==='items.id'&&['unknown-existing-action','derived-read-only'].includes(reason))result.actionIssue={field,reason,

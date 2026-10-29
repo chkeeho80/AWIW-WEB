@@ -1057,9 +1057,11 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   async function reviewSave(id, body, actor) {
     supported(); const { input, original, reused } = parsed(directorMcpFilmReviewSchema, id, body, 'review'); if (reused) return reviewResponse(reused);
     const value = current(id, input.expectedRevision), resolved = await resolveTarget(value, input.target), expectedBasis = basis(value, resolved);
-    if (input.basisFingerprint !== expectedBasis) throw fail(409, 'The review target or current criteria changed. Read new exact evidence.', 'director_film_evidence_stale');
+    if (input.basisFingerprint !== expectedBasis) throw fail(409, 'The review target or current criteria changed. Read new exact evidence.', 'director_film_evidence_stale',
+      { reviewEvidenceIssue: { field: 'basisFingerprint', reason: 'current-basis-mismatch', nextAction: 'read-current-film-evidence' } });
     const profile = directorFilmReviewProfile({ project: value, ...resolved }), wanted = profile.items.map(item => item.id);
-    if (input.profileVersion !== profile.id) throw fail(409, 'Use the current Film review profile for a new judgment. Older accepted requests remain recoverable by their original identity.', 'director_film_evidence_stale');
+    if (input.profileVersion !== profile.id) throw fail(409, 'Use the current Film review profile for a new judgment. Older accepted requests remain recoverable by their original identity.', 'director_film_evidence_stale',
+      { reviewEvidenceIssue: { field: 'profileVersion', reason: 'current-profile-mismatch', nextAction: 'read-current-film-evidence' } });
     if (new Set(input.items.map(item => item.id)).size !== wanted.length || input.items.length !== wanted.length || wanted.some(id => !input.items.some(item => item.id === id)))
       throw fail(400, 'Judge every applicable profile item exactly once; required items cannot be removed.');
     if (new Set(input.evidenceIds).size !== input.evidenceIds.length || new Set(input.consumption.parts.map(item => item.evidenceId)).size !== input.consumption.parts.length)
@@ -1080,17 +1082,37 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       && record.basisFingerprint === priorVisualReview.basisFingerprint && digest(record.target) === digest(priorVisualReview.target)
       && record.sourceRevision === priorVisualReview.sourceRevision && ['frames', 'temporal'].includes(record.manifest.kind));
     if (records.some(record => !reusedVisual(record) && (record.basisFingerprint !== expectedBasis || digest(record.target) !== digest(input.target) || record.sourceRevision !== resolved.sourceRevision)))
-      throw fail(409, 'Use evidence bound to these exact current criteria, source and target.', 'director_film_evidence_stale');
+      throw fail(409, 'Use evidence bound to these exact current criteria, source and target.', 'director_film_evidence_stale',
+        { reviewEvidenceIssue: { field: 'evidenceIds', reason: 'current-target-source-or-basis-mismatch', nextAction: 'read-current-film-evidence' } });
     const actorKey = directorFilmActorKey(actor);
     const consumed = record => {
       const declaration = input.consumption.parts.find(item => item.evidenceId === record.id), indices = declaration?.partIndices || [];
       return indices.length === record.manifest.parts.length && new Set(indices).size === indices.length
         && record.manifest.parts.every(part => indices.includes(part.index) && db.prepare('SELECT 1 FROM director_external_evidence_issued WHERE evidence_id=? AND actor_key=? AND part_index=?').get(record.id, actorKey, part.index));
     };
-    if (input.consumption.parts.some(declaration => { const record = records.find(item => item.id === declaration.evidenceId);
-      return !record || new Set(declaration.partIndices).size !== declaration.partIndices.length || declaration.partIndices.some(index => !record.manifest.parts[index]
-        || !db.prepare('SELECT 1 FROM director_external_evidence_issued WHERE evidence_id=? AND actor_key=? AND part_index=?').get(record.id, actorKey, index)); }))
-      throw fail(409, 'Declared consumption must identify exact parts issued to this connection.', 'director_film_review_evidence_missing');
+    const rejectConsumption = (field, reason, declarationIndex, indices) => {
+      const partIndices = indices && [...new Set(indices)].filter(index => Number.isSafeInteger(index) && index >= 0 && index <= 16383).slice(0, 64);
+      throw fail(409, 'Declared consumption must identify exact parts issued to this connection.', 'director_film_review_evidence_missing',
+        { reviewEvidenceIssue: { field, reason, nextAction: 'read-current-evidence-issuance', declarationIndex,
+          ...(partIndices ? { partIndices, ...(partIndices.length < new Set(indices).size ? { partIndicesTruncated: true } : {}) } : {}) } });
+    };
+    for (const [declarationIndex, declaration] of input.consumption.parts.entries()) {
+      const record = records.find(item => item.id === declaration.evidenceId);
+      if (!record) rejectConsumption('consumption.parts.evidenceId', 'not-in-declared-evidence', declarationIndex);
+      const seenIndices = new Set();
+      const duplicates = declaration.partIndices.filter(index => {
+        if (seenIndices.has(index)) return true;
+        seenIndices.add(index); return false;
+      });
+      if (duplicates.length) rejectConsumption('consumption.parts.partIndices', 'duplicate-index', declarationIndex, duplicates);
+      const issued = index => db.prepare('SELECT 1 FROM director_external_evidence_issued WHERE evidence_id=? AND actor_key=? AND part_index=?').get(record.id, actorKey, index);
+      const invalidIndex = declaration.partIndices.find(index => !record.manifest.parts[index] || !issued(index));
+      if (invalidIndex !== undefined) {
+        const unknown = !record.manifest.parts[invalidIndex];
+        rejectConsumption('consumption.parts.partIndices', unknown ? 'unknown-part-index' : 'not-issued-to-current-actor', declarationIndex,
+          declaration.partIndices.filter(index => unknown ? !record.manifest.parts[index] : record.manifest.parts[index] && !issued(index)));
+      }
+    }
     const missing = [];
     for (const item of profile.items) if (input.items.find(value => value.id === item.id).result === 'pass') {
       if (item.reviewer === 'user') throw fail(409, 'This creative sound/AV item belongs to whole-result user acceptance, not an AI pass. Leave it not-evaluated.', 'director_film_user_judgment_required');
