@@ -2,7 +2,8 @@ import { readFile, writeFile, rename } from 'node:fs/promises';
 import { basename, dirname, isAbsolute } from 'node:path';
 import { inspectTunnelPath } from '../backend/mcp-tunnel-storage.mjs';
 
-const methods = new Set(['initialize', 'server/discover', 'tools/list', 'resources/list', 'resources/read', 'tools/call']);
+const methods = new Set(['initialize', 'server/discover', 'tools/list', 'resources/list', 'resources/read', 'tools/call',
+  'events/list', 'events/subscribe', 'events/unsubscribe']);
 const kinds = new Set(['request', 'response', 'send-failed']);
 const timestamp = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(value);
 const number = value => Number.isSafeInteger(value) && value >= 0;

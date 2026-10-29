@@ -2,7 +2,7 @@ import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { randomUUID, createHash } from 'node:crypto';
+import { randomUUID, randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { createServer as createIpcServer } from 'node:net';
 import { createMcpTunnelClient } from './mcp-tunnel-client.mjs';
 import { createTunnelCredentials } from './mcp-tunnel-credentials.mjs';
@@ -89,6 +89,9 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
   if (typeof authChecker !== 'function' || !Number.isSafeInteger(authCheckIntervalMs) || authCheckIntervalMs < 1
     || authCheckIntervalMs > 600_000) throw new TypeError('Use a bounded tunnel authentication checker.');
   const directory = resolve(dataDir, 'ai-connections', 'openai');
+  // Private boot bridge authority is never persisted, returned in snapshots or
+  // shared with the provider. Only our full-App managed STDIO child receives it.
+  const eventsBridgeKey = randomBytes(32).toString('hex');
   let initializationError = null;
   try { await ensureTunnelDirectory(directory); }
   catch { initializationError = { code: 'mcp_storage_unavailable', message: 'The AI connection folder is unavailable or redirected. Other AWIW features remain available.' }; }
@@ -107,6 +110,20 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
   let owned = null, preparing = null, stopping = null, checking = null, saving = false, storageChange = null, startupChange = null, imagePermissionChange = null, timer = null, probe = null;
   const runtime = { state: 'stopped', pid: null, health: false, localReady: false, ready: false,
     controlPlane: { state: 'unknown', checkedAt: null }, lastError: initializationError, lastExit: null, checkedAt: null };
+  function eventPrincipal() {
+    try {
+      if (closed || initializationError || !owned || !runtime.ready || runtime.state !== 'ready'
+        || !tunnelIdPattern.test(tunnelId) || !selectedCapabilities().includes(APP_CAPABILITY)
+        || !credentials.status().configured) return null;
+      return 'managed:' + createHash('sha256').update(tunnelId).digest('hex');
+    } catch { return null; }
+  }
+  function eventAuthorization(key) {
+    if (typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)
+      || !timingSafeEqual(Buffer.from(key, 'hex'), Buffer.from(eventsBridgeKey, 'hex'))) return null;
+    const principal = eventPrincipal();
+    return principal ? { principal } : null;
+  }
   try {
     await inspectTunnelPath(settingsPath, { allowMissing: true });
     const raw = await readFile(settingsPath, 'utf8');
@@ -379,6 +396,7 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
     const discoveryFile = join(runDirectory, 'discovery.json');
     return { profilePath, healthFile, discoveryFile, env: { ...tunnelEnvironment(key, baseUrl(), process.env, toolCapabilities !== null ? PARTNER_PROFILE : allowImageGeneration ? IMAGE_CREATE_PROFILE : PLANNING_READONLY_PROFILE, selectedCapabilities()),
       AWIW_TUNNEL_DISCOVERY_FILE: discoveryFile,
+      ...(selectedCapabilities().includes(APP_CAPABILITY) ? { AWIW_TUNNEL_EVENTS_BRIDGE: eventsBridgeKey } : {}),
       ...(selectedCapabilities().includes('app-use') ? { AWIW_TUNNEL_TOOL_PRESENTATION: 'gateway' } : {}) } };
   }
 
@@ -557,5 +575,5 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
       await credentials.close();
     }
   }
-  return { handle, snapshot, close, start, stop, check, refresh, restore };
+  return { handle, snapshot, close, start, stop, check, refresh, restore, eventPrincipal, eventAuthorization };
 }

@@ -11,22 +11,30 @@ try {
   if (options.help) process.stderr.write(MCP_HELP);
   else {
     const { scopes, connection } = splitMcpOptions(options);
-    const http = createAwiwHttpClient({ ...connection, maxResponseBytes: 4_000_000 });
     // No application bootstrap/import here: the web server owns stores and
     // Comfy processes. Protocol probes can safely start a sibling MCP process.
     const discoveryPath = process.env.AWIW_MCP_DISCOVERY_FILE;
     const toolPresentation = process.env.AWIW_MCP_TOOL_PRESENTATION ?? 'direct';
     const executionConfirmation = process.env.AWIW_MCP_EXECUTION_CONFIRMATION ?? 'local';
     const managedChatGpt = process.env.AWIW_MCP_MANAGED_CHATGPT === '1';
+    const eventsBridgeKey = process.env.AWIW_MCP_EVENTS_BRIDGE;
     delete process.env.AWIW_MCP_DISCOVERY_FILE;
     delete process.env.AWIW_MCP_TOOL_PRESENTATION;
     delete process.env.AWIW_MCP_EXECUTION_CONFIRMATION;
     delete process.env.AWIW_MCP_MANAGED_CHATGPT;
+    delete process.env.AWIW_MCP_EVENTS_BRIDGE;
+    if (eventsBridgeKey !== undefined && (!managedChatGpt || profile !== 'partner' || !capabilities?.includes('app-use')
+      || !/^[a-f0-9]{64}$/.test(eventsBridgeKey))) throw new TypeError('Invalid managed Events bridge.');
     if (!['local', 'client'].includes(executionConfirmation) || executionConfirmation === 'client'
       && !(profile === 'partner' && capabilities?.includes('app-use'))) throw new TypeError('Invalid execution confirmation mode.');
+    const http = createAwiwHttpClient({ ...connection, maxResponseBytes: 4_000_000,
+      ...(eventsBridgeKey !== undefined ? { eventsKey: eventsBridgeKey } : {}) });
     const reporter = await createMcpDiscoveryReporter(discoveryPath).catch(() => null);
     const transport = observeMcpDiscovery(new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: 4_000_000 }), reporter);
     const handle = serveStdio(() => createAwiwMcpServer({ http, profile, capabilities, toolPresentation, executionConfirmation,
+      ...(eventsBridgeKey !== undefined ? { eventsBridge: { request: (method, params, { signal } = {}) => http.request({
+        method: 'POST', path: '/api/mcp/events/protocol', body: { method, params },
+      }, { ...(signal ? { signal } : {}), actor: managedChatGptActor() }) } } : {}),
       ...(managedChatGpt ? { actor: managedChatGptActor(), onToolCall: async event => {
         try { await http.request({ method: 'POST', path: '/api/mcp/audit', body: event }, { signal: AbortSignal.timeout(2000) }); }
         catch { process.stderr.write('AWIW MCP audit event could not be recorded.\n'); throw new Error('Audit observer unavailable.'); }

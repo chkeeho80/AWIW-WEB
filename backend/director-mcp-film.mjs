@@ -606,6 +606,31 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       ...(target.kind === 'render' ? { executionHistory: await requirementExecutionHistory(value, output.measurement) } : {}) };
   }
   const basis = (value, resolved) => directorFilmBasis(value, resolved);
+  // Notification metadata is derived from existing owners, not a second work
+  // model. It neither selects a candidate nor prepares/consumes review media.
+  async function eventReady(id) {
+    const value = project(id), production = directorProductionWorkflow(value);
+    if (!production.enabled || production.phase === 'stopped' || production.complete || production.normalChoiceWait || !production.nextShotId) return null;
+    const candidates = [
+      ...db.prepare('SELECT payload FROM director_external_film_candidates WHERE project_id=? ORDER BY rowid DESC LIMIT 50').all(id),
+      ...db.prepare("SELECT payload FROM director_external_operations WHERE project_id=? AND status='succeeded' ORDER BY rowid DESC LIMIT 50").all(id),
+    ].map(row => JSON.parse(row.payload)).filter(op => op.shotId === production.nextShotId)
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    if (!candidates.length) return null;
+    // Alternatives are not silently substituted when the newest owned source
+    // is unavailable. The ordinary current Film workflow explains recovery.
+    const op = candidates[0], resolved = await resolveTarget(value, { kind: 'candidate', operationId: op.id });
+    current(id, value.revision);
+    const fingerprint = basis(value, resolved);
+    const retained = db.prepare('SELECT payload FROM director_external_evidence WHERE project_id=? ORDER BY rowid DESC LIMIT 50').all(id)
+      .map(row => JSON.parse(row.payload)).filter(row => row.target.kind === 'candidate' && row.target.operationId === op.id
+        && row.basisFingerprint === fingerprint && row.sourceRevision === resolved.sourceRevision);
+    return { projectId: id, projectRevision: value.revision, operationId: op.id, sourceRevision: resolved.sourceRevision,
+      basisFingerprint: fingerprint, range: copy(resolved.range),
+      read: { toolName: 'awiw_app_director_film_get', arguments: { projectId: id } },
+      evidenceReads: retained.slice(0, 8).map(row => ({ toolName: 'awiw_app_director_evidence_get',
+        arguments: { projectId: id, evidenceId: row.id, offset: 0, limit: 10 } })) };
+  }
   function state(id, { compact = false, actor } = {}) { const value = project(id, { includeDeleted: true }), edit = directorFilmEdit(value);
     const previewRender = edit.currentRenderOperationId ? read('operations', edit.currentRenderOperationId, id) : null;
     const preview = previewRender?.status === 'succeeded' && previewRender.result?.saveStatus === 'saved' && previewRender.result?.assetId
@@ -1549,7 +1574,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     return production;
   });
   for (const row of db.prepare("SELECT payload FROM director_external_film_operations WHERE status IN ('queued','running','canceling','unknown')").all()) { const op = JSON.parse(row.payload); if (available) schedule(op.id, op.phase === 'accepted' && !op.cancelRequested); }
-  return { available, state, resolveProductionPresentation, validateReferenceChecks: referenceEvidence.validateReferenceChecks,
+  return { available, state, eventReady: id => track(eventReady(id)), resolveProductionPresentation, validateReferenceChecks: referenceEvidence.validateReferenceChecks,
     audioAnalysisStart:(...args)=>track(audioAnalysisStart(...args)),audioAnalysisGet:(...args)=>track(audioAnalysisGet(...args)),
     audioAnalysisReview:(...args)=>track(audioAnalysisReview(...args)),
     currentState: (...args) => track(currentState(...args)), page, impactGet, evidencePrepare: (...args) => track(evidencePrepare(...args)), evidenceGet,

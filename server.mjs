@@ -4,6 +4,10 @@ import { createSettingsService } from './backend/settings.mjs';
 import { createAiConnections } from './backend/ai-connections.mjs';
 import { createMcpOperations } from './backend/mcp-operations.mjs';
 import { createMcpAuditService } from './backend/mcp-audit.mjs';
+import { createLazyMcpEvents } from './backend/mcp-events-lifecycle.mjs';
+import { createMcpEventsHttp } from './backend/mcp-events-http.mjs';
+import { createMcpEventsWebhook } from './backend/mcp-events-webhook.mjs';
+import { runTunnelDpapi } from './backend/mcp-tunnel-credentials.mjs';
 import { attachOperationReviews } from './backend/mcp-operation-reviews.mjs';
 import { createAwiwTools } from './mcp/tools.mjs';
 import { createAwiwHttpClient } from './mcp/awiw-http-client.mjs';
@@ -209,8 +213,12 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   };
   const synavique=defer('synavique','synavique','/api/synavique',featureFactory('synavique','./backend/synavique.mjs','createSynaviqueService',()=>({dataDir:resolve(dataDir),appRoot:resolve(appRoot),...synaviqueOptions})));
   lifecycle.register('activityObserver',async()=>{activity.stop();await activity.drainOperations();});
-  let importingActivity=true;
-  const onActivity=event=>activity.capture({...event,imported:importingActivity});
+  let importingActivity=true,mcpEvents;
+  const onActivity=event=>{
+    activity.capture({...event,imported:importingActivity});
+    if(!importingActivity&&event.kind==='director-operation'&&event.data?.status==='succeeded')
+      void mcpEvents?.notify({projectId:event.data.projectId,requestId:event.data.id,reason:'ready'}).catch(()=>{});
+  };
   const folderPicker=nativeFolderPicker||createNativeFolderPicker();
   lifecycle.register('folderPicker',()=>folderPicker.close());
   const library=await start('library',createLibrary,{dataDir:resolve(dataDir),onActivity});
@@ -332,6 +340,12 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     if(!address||typeof address!=='object')throw failure(503,'Start the AWIW local server before connecting.');
     return 'http://127.0.0.1:'+address.port;
   }});
+  mcpEvents=await start('mcpEvents',createLazyMcpEvents,{directory:resolve(dataDir,'mcp-events'),
+    authorizePrincipal:()=>aiConnections.eventPrincipal(),
+    assertProject:async id=>{const {project}=await director.mcpAuthoring.get(id);return project.authoring?.genre==='film'&&!project.deletedAt;},
+    getReady:id=>director.mcpFilm.eventReady(id),webhook:createMcpEventsWebhook(),
+    protect:value=>runTunnelDpapi('protect',value),unprotect:value=>runTunnelDpapi('unprotect',value)});
+  const mcpEventsHttp=createMcpEventsHttp({events:mcpEvents,authorizeKey:key=>aiConnections.eventAuthorization(key)});
   // Only previously unfinished owners initialize at boot. Completed work stays
   // in its existing store until a route, MCP request or internal consumer uses it.
   for(const {name,service} of workspaces.values())if(!['prompts','curate'].includes(name)&&await workspaceNeedsRecovery(name,{dataDir:resolve(dataDir)}))await service.ready();
@@ -380,7 +394,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   };
   const mcpOperations=await start('mcpOperations',createMcpOperations,{directory:resolve(dataDir,'mcp-operations'),getTools:getOperationTools});
   mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
-  const services=[appUpdates,synavique,runtimeControl,mcpAudit,mcpOperations,executionEnvironments,environmentMigration,activity,settings,remoteAiConnections,aiConnections,mcpAssets,mcpComposers,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,director,imageRemix,promptAi,prompts,composerWorks];
+  const services=[appUpdates,synavique,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,remoteAiConnections,aiConnections,mcpAssets,mcpComposers,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,director,imageRemix,promptAi,prompts,composerWorks];
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,
     isForegroundBusy:()=>library.isForegroundBusy()||
@@ -464,6 +478,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
             }
           }
           const result=await service.handle({method,path:pathname,query:url.searchParams,body:body||{},signal,
+            ...(service===mcpEventsHttp?{eventsBridgeKey:request.headers['x-awiw-events-bridge']}:{ }),
             ...(directorContext||{})});
           if(!result)continue;
           activity.capture(describeActivityRequest(activityContext,result));

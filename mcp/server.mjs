@@ -17,6 +17,7 @@ import { sanitizeMcpActor, mcpActorLabel } from './actor.mjs';
 import { directorMcpPublicError } from '../backend/director-mcp-errors.mjs';
 import { directorMcpInputError } from '../backend/director-mcp-authoring.mjs';
 import { directorTimingRun } from '../backend/director-timing.mjs';
+import { registerMcpEvents } from './events.mjs';
 
 const outputSchema = z.strictObject({ data: z.record(z.string(), z.unknown()) });
 const directorAuthoredWrite = name => ['awiw_app_director_film_create', 'awiw_app_director_plan_save'].includes(name);
@@ -43,9 +44,13 @@ const messages = {
 };
 
 export function createAwiwMcpServer({ http, profile, capabilities, actor: suppliedActor, onToolCall,
-  connectionLabel = 'External AI', toolPresentation = 'direct', executionConfirmation = 'local', ...options }) {
+  connectionLabel = 'External AI', toolPresentation = 'direct', executionConfirmation = 'local', eventsBridge, ...options }) {
   if (onToolCall !== undefined && typeof onToolCall !== 'function') throw new TypeError('Use a tool-call observer.');
   const actor = sanitizeMcpActor(suppliedActor);
+  if (eventsBridge !== undefined && (actor?.kind !== 'managed-tunnel' || actor.provider !== 'chatgpt'
+    || profile !== 'partner' || !capabilities?.includes('app-use') || typeof eventsBridge?.request !== 'function')) {
+    throw new TypeError('Events require the managed ChatGPT full App bridge.');
+  }
   connectionLabel = mcpActorLabel(actor, connectionLabel);
   let auditObserverFailures = 0;
   const observeTool = async event => {
@@ -281,5 +286,6 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
     const presentationTools=registerMediaTools(server,http);
     if (toolPresentation==='direct') installToolListPagination(server,[...registrations,...presentationTools]);
   }
+  if (eventsBridge !== undefined) registerMcpEvents(server, eventsBridge);
   return server;
 }
