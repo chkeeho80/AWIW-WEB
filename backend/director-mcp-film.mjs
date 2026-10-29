@@ -57,7 +57,7 @@ export const directorMcpFilmTargetSchema = z.discriminatedUnion('kind', [
 ]);
 export const directorMcpFilmEvidenceSchema = z.strictObject({ ...mutation,
   target: z.union([directorMcpFilmTargetSchema, z.strictObject({ kind: z.literal('reference'), referenceId: identity })]),
-  kind: z.enum(['frames', 'temporal', 'audio', 'image']), range: range.optional().describe('Optional evidence preparation interval only; this does not narrow the review target or its profile. Omit range to prepare the full current target range. Compare evidence_get.targetRange and profile.items[].evidencePlan.range with manifest.range; fullFrameCoverage applies only to that prepared interval. For a partial edited use, save explicit sourceIn/sourceOut and review its placement target instead of passing the whole candidate.'),
+  kind: z.enum(['frames', 'temporal', 'audio', 'image']).describe('Scene-connection targets require temporal with purpose:connection. Omit range for both exact windows; request detail frames through the individual source targets instead.'), range: range.optional().describe('Optional evidence preparation interval only; this does not narrow the review target or its profile. Omit range to prepare the full current target range. Compare evidence_get.targetRange and profile.items[].evidencePlan.range with manifest.range; fullFrameCoverage applies only to that prepared interval. For a partial edited use, save explicit sourceIn/sourceOut and review its placement target instead of passing the whole candidate.'),
   purpose:z.enum(['identity','event','connection','detail']).optional(),frameTimes:z.array(time).min(1).max(8).optional() })
   .refine(value => value.target.kind === 'reference' ? value.kind === 'image' && value.range === undefined && value.frameTimes===undefined
     &&(value.purpose===undefined||value.purpose==='identity') : value.kind !== 'image',
@@ -949,6 +949,9 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     supported(); const { input, original, reused } = parsed(directorMcpFilmEvidenceSchema, id, body, 'evidence'); if (reused) return reused;
     if (input.target.kind === 'reference') return referenceEvidence.prepare(current(id, input.expectedRevision), input, original, actor);
     const value = current(id, input.expectedRevision), resolved = await resolveTarget(value, input.target), requested = input.range || resolved.range;
+    if(input.target.kind==='scene-connection'&&input.kind!=='temporal')throw fail(400,'Scene connection evidence uses both exact source windows as temporal material. Use the returned template; request individual source frames through their detail targets.',
+      'director_scene_connection_invalid',{connectionIssue:{field:'kind',reason:'scene-connection-temporal-required',nextAction:'use-current-scene-connection-temporal-template',
+        prepare:{arguments:{projectId:id,expectedRevision:value.revision,target:copy(input.target),kind:'temporal',purpose:'connection'}}}});
     if (!directorFilmRangeCovers(resolved.range, requested)) throw fail(400, 'Keep evidence inside its exact target range.');
     const manifest = await evidence.prepare({ environmentId: value.environmentId, source: resolved.source, sourceRevision: resolved.sourceRevision, range: requested, kind: input.kind,
       ...(input.purpose?{purpose:input.purpose}:{}),...(input.frameTimes?{frameTimes:input.frameTimes}:{}) });

@@ -68,7 +68,9 @@ export function createDirectorMcpFilmActions({ db, schema, parsed, current, proj
     const value = current(id, input.expectedRevision), edit = directorFilmEdit(value), decisions = [];
     for (const item of input.items) {
       const existing = edit.nextActions.find(row => row.id === item.id);
-      if (!existing || directorFilmAutomaticAction(existing)) throw fail('Update only existing user tasks; the required edit-review task is resolved only by the delivery review gate.', 'director_film_action_invalid');
+      if (!existing || directorFilmAutomaticAction(existing)) throw fail('Update only retained user tasks; this endpoint does not create a scene repair plan. A derived edit review does not have to be manually completed before repairing a scene.', 'director_film_action_invalid',
+        { actionIssue: { field:'items.id',reason:existing?'derived-read-only':'unknown-existing-action',projectId:id,
+          nextAction:'read-current-film-workflow-and-use-supported-scene-repair-inputs' } });
       if (item.state === 'done') {
         if (!item.renderOperationId) throw fail('A done decision must identify its current saved render and prepared whole-Film review.');
         await validateReview(value, item.renderOperationId, item.reviewIds, { feedbackId: existing.feedbackId });

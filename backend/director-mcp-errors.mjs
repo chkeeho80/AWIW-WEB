@@ -200,9 +200,12 @@ group(['director_external_native_ack_unknown', 'director_external_native_unverif
 group(['director_film_review_evidence_missing', 'director_film_delivery_review_required', 'director_film_reference_review_required', 'director_film_action_review_required'],
   'Current required Director judgments lack supported, issued or fully covered evidence.', 'read-current-evidence',
   'Read the missing items and targets, current review profile, evidence manifests and issued parts. Unsupported perception remains uncertain or not evaluated; never replace it with pass.');
-group(['director_film_actions_unresolved', 'director_film_action_invalid'],
+group(['director_film_actions_unresolved'],
   'The Film has an unresolved task or an invalid explicit task decision.', 'read-current-actions',
   'Read the retained nextActions and original feedback. Resolve only existing user tasks with a nonempty reason, the current saved render and a current whole-Film pass recorded after that feedback. Automatic edit review is completed only by the delivery gate.');
+group(['director_film_action_invalid'],
+  'The submitted decision names no existing user task or attempts to change a read-only derived review.', 'read-current-film-workflow',
+  'This rejection concerns only that explicit task decision. next_actions_save cannot create a repair plan. A pending review-current-edit or absent render is not a scene-repair prerequisite. Read film_get workflow; use the exact current presentation and choose:revise before plan changes, then supported plan/check and generate/edit repair inputs. Existing final-result review gates still apply.');
 group(['director_film_source_changed'],
   'The selected Director media source revision changed.', 'read-current-source',
   'Read candidate_source_get for the same registered video asset and work before adoption. Use its opaque media-owner sourceRevision, not media_results_get revision, a preview hash or guessed file hash. For an existing placement, re-read its exact candidate and current evidence without replacing the preserved original.');
@@ -328,6 +331,12 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     const capability = unsupportedCapabilities.get(capabilityReason);
     const definition = capability ? { ...baseDefinition, ...capability } : baseDefinition;
     const result = { code, ...definition, ...(capability ? { capabilityReason } : {}) };
+    if(code==='director_film_action_invalid'){
+      const issue=own(value,'actionIssue'),field=own(issue,'field'),reason=own(issue,'reason'),projectId=own(issue,'projectId')||own(own(own(issue,'workflowRead'),'arguments'),'projectId');
+      if(field==='items.id'&&['unknown-existing-action','derived-read-only'].includes(reason))result.actionIssue={field,reason,
+        scope:'rejected-explicit-task-decision-only',nextAction:'read-current-film-workflow-and-use-supported-scene-repair-inputs',
+        ...(identity(projectId)?{workflowRead:{toolName:'awiw_app_director_film_get',arguments:{projectId}}}:{})};
+    }
     const prepared=own(value,'audioAnalysisPreparedSource');
     if(prepared&&identity(own(prepared,'projectId'))&&uuid(own(prepared,'requestId'))&&uuid(own(prepared,'voiceSourceId'))
       &&hash(own(prepared,'sourceRevision'))&&Number.isSafeInteger(own(prepared,'bytes'))&&own(prepared,'bytes')>0&&own(prepared,'bytes')<=1400000
@@ -380,17 +389,26 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     }
     if (['director_scene_connection_invalid', 'director_production_connection_required'].includes(code)) {
       const issue = own(value, 'connectionIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
-      const fields = ['target', 'connectionObservations', 'checks', 'items.edit-continuity','connectionResolutions','connectionResolutions.planChange','connectionObservations.checks.place.environment'];
+      const fields = ['target', 'kind', 'connectionObservations', 'checks', 'items.edit-continuity','connectionResolutions','connectionResolutions.planChange','connectionObservations.checks.place.environment'];
       const reasons = ['preceding-scene-required', 'wrong-review-target', 'current-pair-observations-required', 'invalid-fields',
         'duplicate-dimension', 'pass-contradicts-comparison-or-missing-dimension', 'unchanged-failed-pair',
         'resolution-requires-current-pass','no-matching-unresolved-failure','failure-list-limit','unresolved-failure-links-required',
         'duplicate-failure-link','failure-reference-mismatch','failed-item-not-reassessed','actual-repair-change-required','unexpected-plan-change',
-        'exact-related-plan-change-required','intended-change-comparison-required','original-observation-mismatch','actual-environment-comparison-required'];
+        'exact-related-plan-change-required','intended-change-comparison-required','original-observation-mismatch','actual-environment-comparison-required','scene-connection-temporal-required'];
       if (fields.includes(field) && reasons.includes(reason)) result.connectionIssue = { field, reason,
-        nextAction: reason==='actual-environment-comparison-required'?'inspect-both-exact-windows-and-record-place-environment'
+        nextAction: reason==='scene-connection-temporal-required'?'use-current-scene-connection-temporal-template'
+          : reason==='actual-environment-comparison-required'?'inspect-both-exact-windows-and-record-place-environment'
           : field.startsWith('connectionResolutions') ? 'read-unresolved-connection-failures-and-submit-exact-reassessment-links'
           : reason === 'unchanged-failed-pair' ? 'repair-affected-connection-and-inspect-new-basis'
           : 'read-current-scene-connection-context-and-inspect-both-exact-windows' };
+      if(result.connectionIssue&&reason==='scene-connection-temporal-required'){
+        const args=own(own(issue,'prepare'),'arguments'),projectId=own(args,'projectId'),expectedRevision=own(args,'expectedRevision'),selected=target(own(args,'target')),
+          windowSeconds=own(own(args,'target'),'windowSeconds');
+        if(identity(projectId)&&Number.isSafeInteger(expectedRevision)&&expectedRevision>0&&selected?.kind==='scene-connection'
+          &&(windowSeconds===undefined||Number.isFinite(windowSeconds)&&windowSeconds>0&&windowSeconds<=5))
+          result.connectionIssue.prepare={toolName:'awiw_app_director_evidence_prepare',arguments:{projectId,expectedRevision,
+            target:{...selected,...(windowSeconds===undefined?{}:{windowSeconds})},kind:'temporal',purpose:'connection'},stillRequired:['requestId']};
+      }
     }
     if(code==='director_film_audio_investigation_invalid'){
       const issue=own(value,'audioInvestigationIssue'),field=own(issue,'field'),reason=own(issue,'reason');
