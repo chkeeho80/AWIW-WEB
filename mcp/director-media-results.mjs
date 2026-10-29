@@ -2,11 +2,15 @@ import { createHash } from 'node:crypto';
 
 const fail = () => Object.assign(new Error('The exact Film evidence part is unavailable.'), { statusCode: 502 });
 
-export const DIRECTOR_NATIVE_DELIVERY_GUIDANCE = ' For programmatic hosts, prefer one partIndex per host execution: await that read, forward its original native media block immediately, and return only its compact receipt before requesting another part. Do not collect many native responses with Promise.all, print their base64/whole result objects, or accumulate image blocks across a long execution. partIndices remains a bounded option for hosts whose native multi-block delivery is known to work. After a transport failure, recover the exact existing evidence/part reference and try only the missing native content once individually; an issued receipt alone is not received or observed content. If the same delivery error recurs, stop and report its exact stage and references rather than lowering coverage or inventing a pass.';
+export const DIRECTOR_NATIVE_IMAGE_FORWARDING_EXAMPLE = 'const blocks=Array.isArray(r.content_items)?r.content_items:(Array.isArray(r.content)?r.content:[]); for(const b of blocks)if(b.type==="image")image(b);';
+export const DIRECTOR_NATIVE_DELIVERY_GUIDANCE = ' Host-normalized responses may put native blocks in content_items and make content a display string. Check content_items first; use content only when it is an array. Image-forwarding example with the returned result r and an available native image helper: ' + DIRECTOR_NATIVE_IMAGE_FORWARDING_EXAMPLE
+  + ' Forward the original block as-is; never parse display strings or reconstruct base64. If no native blocks/helper are available, report the part as not observed. For programmatic hosts, prefer one partIndex per host execution: await that read, forward its original native media block immediately, and return only its compact receipt before requesting another part. Do not collect many native responses with Promise.all, print their base64/whole result objects, or accumulate image blocks across a long execution. partIndices remains a bounded option for hosts whose native multi-block delivery is known to work. After a transport failure, recover the exact existing evidence/part reference and try only the missing native content once individually; an issued receipt alone is not received or observed content. If the same delivery error recurs, stop and report its exact stage and references rather than lowering coverage or inventing a pass.';
 
 const delivery = (mediaBytes, nativeBlockCount) => ({
   mediaBytes, nativeBlockCount, recommendedPartsPerHostExecution: 1,
   fullOriginalParts: true, samplingChanged: false, hostReceptionVerified: false,
+  hostBlockSelection: 'content_items-array-first-otherwise-content-array-never-display-string',
+  imageForwardingExample: DIRECTOR_NATIVE_IMAGE_FORWARDING_EXAMPLE,
   nextAction: 'forward-current-native-blocks-before-requesting-more-parts',
   aggregation: 'do-not-accumulate-native-media-or-base64-json-across-host-calls',
 });

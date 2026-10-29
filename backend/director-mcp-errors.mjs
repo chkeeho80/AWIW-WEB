@@ -43,7 +43,7 @@ group(['director_production_stopped'], 'The saved production stop instruction re
   'Preserve the current checkpoint and media. Do not start another generation or reinterpret remaining quota or a delegation as permission to ignore STOP.');
 group(['director_sound_plan_invalid', 'director_sound_plan_conflict', 'director_sound_plan_incomplete', 'director_sound_plan_native_unavailable'],
   'The saved sound direction and the supported generation or mix settings are incomplete or inconsistent.', 'reconcile-sound-direction',
-  'Read the current soundPlan, exact shot and live recipe audio capability. Correct only the reported field using an explicit intended role/route and supported native audio setting. Bind required cues through the existing audioMix with exact source revision and explicit preview trims or full final ranges. A mixed native track has no verified music/ambience stems. Do not silently add music, mute required sound, split stems, lower gain as a substitute for an overlap decision, or bypass a technical error with user acceptance.');
+  'Read the current soundPlan, exact shot and live recipe audio capability. Correct only the reported field using an explicit intended role/route and supported native audio setting. Version 2 requires an elements array describing the actual native/cue bindings; do not insert an empty list to discard intended sound. Version 1 has no elements field. Bind required cues through the existing audioMix with exact source revision and explicit preview trims or full final ranges. A mixed native track has no verified music/ambience stems. Do not silently add music, mute required sound, split stems, lower gain as a substitute for an overlap decision, or bypass a technical error with user acceptance.');
 group(['director_film_narration_invalid'],
   'The explicit offscreen narration binding is incomplete, inconsistent or stale.', 'correct-narration-binding',
   'Read the current project/Film, saved shot dialogue and exact audio_source_get revision. Correct the returned field using existing records or explicit authored narrator/text; do not infer words/cast, change dialogue to ambience, repeat an uncertain write with a new request ID or retry a host safety refusal. A stale plan must be reviewed through plan_save first. No partial narration was saved; this is not listening, review or artwork approval.');
@@ -349,7 +349,8 @@ export function directorMcpPublicError(value, { path, status } = {}) {
         'saved-voice-line-mismatch', 'cue-role-or-required-binding-mismatch', 'whole-work-cue-coverage-required', 'cue-does-not-cover-declared-shots',
         'cue-extends-outside-declared-shots', 'speech-take-is-not-a-song-generation-route', 'native-role-without-planned-element', 'cue-without-planned-element',
         'native-setting-invalid', 'enabled-native-direction-required', 'disabled-native-direction-must-be-empty',
-        'disabled-native-roles-must-be-empty', 'duplicate-native-roles', 'enabled-native-roles-invalid'];
+        'disabled-native-roles-must-be-empty', 'duplicate-native-roles', 'enabled-native-roles-invalid',
+        'elements-not-allowed-in-version-1', 'sound-elements-invalid'];
       const dynamic = !fields.includes(field) && typeof field === 'string' && /^(elements|shots|cues)\.([A-Za-z0-9][A-Za-z0-9_-]{0,199})$/.exec(field);
       const targetId = dynamic ? dynamic[2] : own(issue, 'targetId');
       if ((fields.includes(field) || dynamic) && reasons.includes(reason)) result.soundIssue = {

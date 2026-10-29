@@ -30,8 +30,8 @@ const element = z.strictObject({ id, kind: elementKind, scope: z.enum(['whole-wo
 
 /** Authored intent only. Routes name existing owners; this never generates a
  * cue, separates stems, verifies a role or certifies what a person heard. */
-export const directorMcpSoundPlanSchema = z.strictObject({
-  schemaVersion: z.union([z.literal(1), z.literal(2)]), direction: meaningful(4000),
+const soundPlanFields = {
+  direction: meaningful(4000),
   original: z.strictObject({ muted: z.boolean(), gainDb: gain }),
   shots: z.array(z.strictObject({ shotId: id, native })).min(1).max(96),
   cues: z.array(z.strictObject({ cueId: id.max(160), role, route, required: z.boolean(),
@@ -39,18 +39,19 @@ export const directorMcpSoundPlanSchema = z.strictObject({
     direction: meaningful(2000), shotId: id.optional(), dialogueIndex: z.number().int().min(0).max(11).optional(), castId: id.optional(),
   })).max(64),
   overlapIntent: meaningful(2000).optional(), transitions: meaningful(2000).optional(),
-  elements: z.array(element).max(160).optional(),
-}).superRefine((value, context) => {
+};
+export const directorMcpSoundPlanSchema = z.discriminatedUnion('schemaVersion', [
+  z.strictObject({ schemaVersion: z.literal(1), ...soundPlanFields,
+    elements: z.never().optional().describe('Version 1 has no explicit elements field. Use version 2 to author sound elements.') }),
+  z.strictObject({ schemaVersion: z.literal(2), ...soundPlanFields,
+    elements: z.array(element).max(160).describe('Required in version 2. Declare the actual planned native or cue elements and bindings. An empty list is only appropriate when no sound elements are intended; it never removes authored sound or source audio.') }),
+]).superRefine((value, context) => {
   if (new Set(value.shots.map(row => row.shotId)).size !== value.shots.length)
     context.addIssue({ code: 'custom', path: ['shots'], message: 'Use one native audio decision per shot.' });
   if (new Set(value.cues.map(row => row.cueId)).size !== value.cues.length)
     context.addIssue({ code: 'custom', path: ['cues'], message: 'Keep distinct planned cue identities.' });
   for (const [index, cue] of value.cues.entries()) if (cue.fadeIn + cue.fadeOut > cue.duration)
     context.addIssue({ code: 'custom', path: ['cues', index], message: 'Keep fades inside the planned cue duration.' });
-  if (value.schemaVersion === 2 && value.elements === undefined)
-    context.addIssue({ code: 'custom', path: ['elements'], message: 'Declare the sound elements and their actual native or cue bindings.' });
-  if (value.schemaVersion === 1 && value.elements !== undefined)
-    context.addIssue({ code: 'custom', path: ['elements'], message: 'Use schemaVersion 2 for explicit sound elements.' });
   if (value.elements && new Set(value.elements.map(row => row.id)).size !== value.elements.length)
     context.addIssue({ code: 'custom', path: ['elements'], message: 'Keep distinct sound element identities.' });
 });
@@ -66,6 +67,9 @@ export function directorSoundPlanSchemaIssue(input, issues) {
   const issue = issues?.find(value => value.path?.[0] === 'soundPlan');
   if (!issue) return undefined;
   const [, group, shotIndex, nativeKey, key] = issue.path;
+  if (group === 'elements') return { field: 'elements', reason: input?.soundPlan?.schemaVersion === 2 && input.soundPlan.elements === undefined
+    ? 'explicit-sound-elements-required' : input?.soundPlan?.schemaVersion === 1 && input.soundPlan.elements !== undefined
+      ? 'elements-not-allowed-in-version-1' : 'sound-elements-invalid' };
   if (group === 'shots' && Number.isInteger(shotIndex) && shotIndex >= 0 && shotIndex < 96 && nativeKey === 'native') {
     const value = input?.soundPlan?.shots?.[shotIndex]?.native;
     const field = ['enabled', 'roles', 'direction'].includes(key) ? 'shots.native.' + key : 'shots.native';
