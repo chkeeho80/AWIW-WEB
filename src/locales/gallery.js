@@ -247,7 +247,7 @@ Object.assign(galleryMessages.ko,{
 });
 
 Object.assign(galleryMessages.en,{
- radioInspection:'Explore radio drama',radioTitle:'Episode title',radioRecipe:'Radio drama generation settings',radioReadOnly:'These are the saved settings. Open them in Radio Drama to edit without changing this audio file.',radioCast:'Cast and voices',radioCharacter:'Character',radioVoice:'Voice',radioDirection:'Performance direction',radioDialogue:'Dialogue',radioPause:'Pause after: {seconds} seconds',radioModel:'Speech model',radioLanguage:'Dialogue language',radioSeed:'Seed',radioSaveFolder:'Save folder',radioBackground:'Background audio',radioBackgroundLevel:'Background level',radioBackgroundLoop:'Background loop',radioLoopEnabled:'Enabled',radioLoopDisabled:'Disabled',openRadio:'Use in Experimental Radio Drama',
+ radioInspection:'Explore radio drama',radioTitle:'Episode title',radioRecipe:'Radio drama generation settings',radioReadOnly:'These are the saved settings. The original audio is unchanged; Radio Drama editing is currently paused.',radioCast:'Cast and voices',radioCharacter:'Character',radioVoice:'Voice',radioDirection:'Performance direction',radioDialogue:'Dialogue',radioPause:'Pause after: {seconds} seconds',radioModel:'Speech model',radioLanguage:'Dialogue language',radioSeed:'Seed',radioSaveFolder:'Save folder',radioBackground:'Background audio',radioBackgroundLevel:'Background level',radioBackgroundLoop:'Background loop',radioLoopEnabled:'Enabled',radioLoopDisabled:'Disabled',openRadio:'Use in Experimental Radio Drama',
  sharedScanHelp:'Folder discovery and indexing are shared by Images, Videos and Music. These scan counts cover all media in the folder.',
  sharedFolderProgressHelp:'Folder update details cover Images, Videos and Music. The library above shows preparation for its current media type.',
  registeredFoldersHelp:'Images, Videos and Music share registered folders and scans. Counts show the current media type.',
@@ -256,7 +256,7 @@ Object.assign(galleryMessages.en,{
  noRegisteredFolders:'No media folders registered yet.',readOnlyOriginals:'Original files are unchanged.'
 });
 Object.assign(galleryMessages.ko,{
- radioInspection:'라디오 드라마 살펴보기',radioTitle:'에피소드 제목',radioRecipe:'라디오 드라마 생성 설정',radioReadOnly:'생성 당시 저장된 설정입니다. 이 오디오 파일을 그대로 두고 라디오 드라마에서 편집할 수 있습니다.',radioCast:'배역과 목소리',radioCharacter:'배역',radioVoice:'목소리',radioDirection:'연기 방향',radioDialogue:'대사',radioPause:'대사 뒤 쉬는 시간: {seconds}초',radioModel:'음성 모델',radioLanguage:'대사 언어',radioSeed:'시드',radioSaveFolder:'저장 폴더',radioBackground:'배경 오디오',radioBackgroundLevel:'배경음 크기',radioBackgroundLoop:'배경음 반복',radioLoopEnabled:'사용',radioLoopDisabled:'사용 안 함',openRadio:'실험실 라디오 드라마에서 사용',
+ radioInspection:'라디오 드라마 살펴보기',radioTitle:'에피소드 제목',radioRecipe:'라디오 드라마 생성 설정',radioReadOnly:'생성 당시 저장된 설정이며 원본 오디오는 변경되지 않습니다. 라디오 드라마 편집 화면은 현재 보류 중입니다.',radioCast:'배역과 목소리',radioCharacter:'배역',radioVoice:'목소리',radioDirection:'연기 방향',radioDialogue:'대사',radioPause:'대사 뒤 쉬는 시간: {seconds}초',radioModel:'음성 모델',radioLanguage:'대사 언어',radioSeed:'시드',radioSaveFolder:'저장 폴더',radioBackground:'배경 오디오',radioBackgroundLevel:'배경음 크기',radioBackgroundLoop:'배경음 반복',radioLoopEnabled:'사용',radioLoopDisabled:'사용 안 함',openRadio:'실험실 라디오 드라마에서 사용',
  sharedScanHelp:'폴더 탐색과 파일 색인은 이미지, 영상, 음악이 공유합니다. 이 스캔 개수는 폴더의 모든 미디어를 포함합니다.',
  sharedFolderProgressHelp:'폴더 갱신 상세는 이미지, 영상, 음악 전체를 포함합니다. 위 라이브러리는 현재 미디어 종류의 준비 상태를 표시합니다.',
  registeredFoldersHelp:'이미지, 영상, 음악은 등록 폴더와 스캔을 공유합니다. 개수는 현재 미디어 종류를 기준으로 표시합니다.',

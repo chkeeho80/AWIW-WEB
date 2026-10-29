@@ -16,7 +16,7 @@
 
 개발자가 `npm ci`, `npm start`를 직접 실행하는 선택 경로는 별도 Node.js 24 이상·npm이 필요합니다. 일반 사용자의 `start.cmd` 실행과는 구분하며, 소스 ZIP이나 Git 복제본을 사용하기 위한 필수 준비가 아닙니다.
 
-로컬 AI 설정은 프롬프트·영상·음악 컴포저와 실험실의 라디오 드라마에서 같은 설정 창으로 열 수 있습니다. 설정 창을 여는 것만으로 모델을 내려받거나 현재 초안을 교체하지 않습니다.
+로컬 AI 설정은 프롬프트·영상·음악 컴포저에서 같은 설정 창으로 열 수 있습니다. 설정 창을 여는 것만으로 모델을 내려받거나 현재 초안을 교체하지 않습니다.
 
 내장·외부 Comfy에 필요한 파일은 Model Hub와 모델 준비 상태에서 확인합니다. 원본 제공처의 접근 승인·라이선스 동의가 필요한 파일은 사용자가 직접 처리해야 합니다. 모델 본체 외에 텍스트 인코더, VAE, 오디오 VAE 또는 해당 프로필의 LoRA가 필요할 수 있습니다.
 
@@ -42,7 +42,7 @@
 | 단일 영상 | Wan 2.2 I2V, LTX 2.3, MiniMax H3 | 모델별 길이·조건·메모리 요구가 다릅니다. 생성·저장·재사용·재생·내보내기에 집중하며 Arrange Clips 편집은 제공하지 않습니다. 기존 여러 클립 작업은 읽기 전용 열람·재생·내보내기를 보존합니다. |
 | H3 프로필 | 기본 모델, 4스텝 가속 v1.2, 참조 이미지를 사용하는 Ref2VA | 구형 가속 v1.0 대신 v1.2를 사용합니다. VAE 기본 복원과 선택적 LightVAE 빠른 복원은 서로 다른 설정이며 저장·재사용 시 선택을 유지합니다. |
 | 음악 | YuE2, ACE-Step 1.5 Turbo AIO | 음악 엔진·가사·스타일 설정을 저장·재사용합니다. |
-| Director / 실험실: Film·Music Video·Radio Drama | 기존 로컬 자동 제작 개발은 보류, 작업·미디어 보존 | 안정적인 장편·곡 전체 MV·긴 라디오 드라마 자동 생성 서비스로 소개하지 않습니다. 라디오의 수동 편집·생성·목소리 미리듣기와 자산 재사용은 유지하며 선택한 Comfy에 별도 노드·TTS 모델이 필요합니다. 아래 외부 Film 구현과 구분합니다. |
+| Director / 실험실: Film·Music Video·Radio Drama | 기존 로컬 자동 제작 개발은 보류, 작업·미디어 보존 | Music Video와 Radio Drama는 보류 안내만 표시하고 제작 화면과 자산·음악의 제작 진입 연결을 닫았습니다. 기존 작업·미디어와 서버 기능은 삭제하지 않습니다. 아래 외부 Film 구현과 구분합니다. |
 | 외부 AI Director: 실험용 Film | [작성](director-mcp-authoring.md)·[독립 컷 접수/회수](director-mcp-shot-execution.md)·[장면 확인·연결 검수·선택/사용 구간·합본/저장·피드백·완료 상태](director-mcp-film.md) 연결 | 현재 live capability와 호출자별 검수 능력을 따릅니다. v5 계약은 제작 중 실제 장면 자료와 연결을 확인하고, 정확한 소재·버전·범위·기준이 유지되는 근거만 재사용합니다. 일반 제작 완료에 사용자 필수 청취나 별도 최종 수용·보호 승인을 요구하지 않습니다. 선택적 수용 기록은 정확한 결과 버전에 연결하며 기존 보호 경로를 유지합니다. 미확인 소리·연기·음악·AV 항목을 수용으로 pass 처리하지 않습니다. 지원되는 조사·기술 작업과 수정이 끝나도 필요한 관찰이 불가능하면 파일을 제공하고 한계를 설명하되 `reviewComplete:false`, `completed:false`로 남깁니다. 파일·스트림·길이·source/revision·소유권 오류, 미해결 실제 결함과 미처리 수정 요청은 계속 차단합니다. `completed:true`는 현재 파일과 필수 관찰 범위의 상태이며 요청 충족이나 창작 품질 보증이 아닙니다. 프레임 자료 판독 기록은 native 연속 영상·음성·시청각 소비의 검증을 뜻하지 않고, 플레이어 재생·측정·전사·선택적 수용은 청취 증명이 아닙니다. 서버는 사용자 원문·클릭·전체 시청·청취를 독립 증명하지 않습니다. C 이후 개발과 기존 로컬 자동 작가·MV·Radio의 재개는 보류합니다. |
 
 신규 Film은 MCP로 연결한 AI 채팅에서 시작합니다. Film 화면은 작품 목록·진행 상태·미리보기·결과·피드백을 보여주며 로컬 새 프로젝트 생성이나 작가·생성 모델 설정을 제공하지 않습니다. 기존 작품과 미디어는 계속 열 수 있고, 조회만으로 계획을 바꾸거나 외부 작성 형식으로 전환하지 않습니다.
@@ -51,7 +51,7 @@
 
 [MOSS 생성·자연어 편집](moss-image.md)은 실제 생성과 단일 이미지 편집·비교·저장·재사용을 확인했습니다. 편집은 SFT 모델과 Edit LoRA를 사용하는 경로이며, 요청한 변화와 함께 얼굴·자세·구도·소품도 바뀐 사례가 있습니다. 인물·체형·요청 외 영역 보존을 보장하지 않으며, 추가 품질 시험과 조정은 보류합니다.
 
-라디오의 `AWIWRadioSpeech`는 본체 내장 자동 설치에 포함된 필수 노드가 아닙니다. 이미 외부 Comfy에 설치되어 있어도 새 내장 Comfy에서 자동으로 준비됐다고 보지 않습니다. 선택한 환경의 라디오 모델 목록과 준비 상태를 확인하고, 필요하면 [라디오 선택 노드의 설치 안내](../resources/awiw-radio-nodes/README.md)를 따르세요. 노드·모델이 없는 환경에서는 먼저 준비해야 생성·미리듣기를 사용할 수 있습니다.
+Music Video와 Radio Drama의 기존 주소는 보류 안내 화면으로 연결됩니다. 화면을 여는 것만으로 해당 작업을 불러오거나 복구·생성을 시작하지 않습니다. 이미 저장된 미디어는 자산에서 계속 확인할 수 있습니다. 보존된 라디오 서버 기능의 `AWIWRadioSpeech`는 내장 Comfy 필수 설치 노드가 아니며, 현재 앱 화면에서 라디오 생성·미리듣기를 제공한다는 뜻은 아닙니다.
 
 ## 저장된 작업과 파일
 
@@ -71,7 +71,7 @@
 - 로컬 AI: `backend/local-ai-catalog.mjs`, `local-ai-runtime.mjs`, `src/composer-ai-setup.js`
 - 모델 구성: `resources/model-hub/catalog.json`, `backend/comfy-image-edit-workflow.mjs`
 - 실제 환경과 완료 기록: `backend/comfy-video-duration-guidance.mjs`
-- 보류 표시: `src/locales/composer-director.js`, `src/locales/composer-music-video.js`, `src/locales/composer-radio.js`
+- 보류 화면·연결: `src/experimental-placeholder.js`, `src/locales/shell.js`, `src/app.js`
 - 저장·보존: `backend/composer-works.mjs`, `src/composer-work-session.js`
 
 

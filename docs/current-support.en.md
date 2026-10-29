@@ -139,10 +139,14 @@ transcription and real-time translation are paused.
 > long films, full-song music videos, or long radio dramas.
 
 Development of the older local Film, Music Video, and Radio Drama automation
-paths is paused; saved work and media are preserved. Radio's manual editing,
-generation, voice preview, and asset reuse remain, but require separate radio
-nodes and TTS models in the selected ComfyUI. Those nodes are not automatically
-included in a fresh built-in installation.
+paths is paused; saved work and media are preserved. Music Video and Radio Drama
+now show an on-hold page instead of a production screen. Their production entry
+actions in Assets and Music Composer are disconnected. Their old addresses lead
+to the same on-hold page without loading, recovering or generating work. Saved
+media remain accessible in Assets; existing server functions and records are
+not deleted. Preserved radio server functions require separate radio nodes and
+TTS models, which are not included automatically in a fresh built-in installation;
+this does not mean radio generation or voice preview is available in the app UI.
 
 New Film projects start only in a connected AI chat through MCP. The Film page
 shows saved works, progress, previews, results and feedback; it does not offer

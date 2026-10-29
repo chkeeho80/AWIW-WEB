@@ -49,7 +49,12 @@ body.composer-page #director-composer-content { display:flex;flex-direction:colu
 .cd-film-records > summary { font-size:12px;font-weight:600; }
 .cd-film-record > p { white-space:pre-wrap; }
 .ff-workspace .ff-empty,.ff-workspace .ff-legacy { min-width:0;min-height:0;overflow:auto; }
-.ff-workspace .ff-empty { padding:20px 0; }
+.ff-workspace .ff-empty { display:flex;flex:1 1 0;align-items:center;flex-direction:column;padding:24px 0; }
+.ff-empty-content { width:min(100%,500px);margin:auto 0;display:grid;gap:12px;text-align:center; }
+.ff-empty-content h2 { margin:0;font-size:20px;font-weight:600;letter-spacing:-.02em; }
+.ff-empty-content p { margin:0;font-size:13px;line-height:1.75;overflow-wrap:anywhere; }
+.ff-empty-content .cd-muted { font-size:12px; }
+.ff-empty-content .cd-actions { justify-content:center;flex-wrap:wrap;margin-top:8px; }
 .ff-workspace .ff-legacy { display:grid;align-content:start;gap:12px;padding-bottom:16px; }
 .ff-workspace .ff-legacy video { display:block;width:100%;height:clamp(260px,48vh,560px);object-fit:contain;background:#111;border-radius:9px; }
 .ff-workspace .ff-legacy details { border:1px solid var(--line);border-radius:8px;padding:12px; }
