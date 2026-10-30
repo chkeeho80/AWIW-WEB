@@ -18,6 +18,7 @@ const rows = project => value => Array.isArray(value) ? value.map(project) : clo
 const error = value => select(value, ['message', 'code', 'status', 'statusCode', 'name']);
 const issue = value => select(value, ['check', 'category', 'status', 'severity', 'code', 'message', 'reason', 'evidence', 'expected', 'observed', 'shotId', 'shotIds', 'suggestion']);
 const filmReviewSummary = value => select(value, ['automaticCount', 'userCount', 'problemCount', 'unverifiedCount', 'automaticTruncated', 'userTruncated', 'unverifiedTruncated', 'disclosureDigest', 'scope', 'requestFulfillment', 'qualityGuaranteed', 'playbackVerified'], {
+  productionCoverage: filmWorkflow,
   resultDescription: directorFilmPublicResultDescription,
   automatic: rows(row => select(row, ['id', 'label', 'result'])),
   user: rows(row => select(row, ['id', 'label', 'result', 'observed', 'message'])),
@@ -28,6 +29,7 @@ const filmProduction = value => select(value, ['enabled', 'mode', 'phase', 'comp
   delegation: row => select(row, ['id', 'active', 'shotIds', 'authority', 'finalArtworkApprovalIncluded']),
   planning: filmWorkflow, materialPreparation: filmWorkflow, nextGenerationInput: filmWorkflow, pendingPresentation: filmWorkflow,
   materialInventory: filmWorkflow, connectionReview: filmWorkflow, connectionAssessment: filmWorkflow,
+  meaningReviewContext: filmWorkflow,
 });
 
 // Existing owner workflow data is a bounded handoff, not an execution or a
@@ -71,7 +73,12 @@ const workflowKeys = new Set(`schemaVersion scope projectId projectRevision expe
   inspection installOrDownloadPerformed plannedTextClock expectedTextRangeComplete timingVerified voices elementId language binding voiceExpected expectedText musicExpected
   findings severity comparison exactOriginalEqual normalizedWholeTextEqual timingLocalized omissionOrSubstitutionConfirmed detectedLanguage reportedInputDuration transcript
   purpose frameTimes requestedTimes frameIndices times pts width height fullFrameCoverage reviewScope connectionSide childPartIndex requestedRange rangeNormalization
-  appliesOnlyToExactRange nativeFrameDimensions changesSampling claimsPerception exactResultStillRequiresInspection promptPreview compiledPromptReadReference`.split(/\s+/));
+  appliesOnlyToExactRange nativeFrameDimensions changesSampling claimsPerception exactResultStillRequiresInspection promptPreview compiledPromptReadReference
+  assessmentMode observationComplete productionCoverage applicable sceneRefs connectionRefs actorKey completionBasis unsupportedObservationBlocksProduction
+  actualAiPerception currentViewingInherited approvalInherited
+  meaningReviewContext story synopsis bible objective currentShot startState endState cause native roles elementIds elementCount elementsTruncated planningChecksPath truncatedFields requiredWhen semanticCompletenessVerifiedByServer
+  reviewSubmission fieldPolicy targetKind allowedFields omitFields pins evidenceReads responseLoss receiptRead savedReviewRead currentRead
+  missingReceiptProvesNonExecution automaticRetryAuthorized sourceAndRangeAreContextNotReviewBodyFields consumptionDeclared judgmentDeclared`.split(/\s+/));
 function filmWorkflow(value) {
   let remaining = 24000, nodes = 2000, truncated = false;
   const walk = (item, depth = 0) => {
@@ -93,10 +100,10 @@ function filmWorkflow(value) {
   if (object(result) && truncated) { result.dtoTruncated = true; result.dtoRecovery = 'Read the exact current Film owner through the existing film_get tool and its fullRead references.'; }
   return result;
 }
-const filmCompletion = value => select(value, ['status', 'approvalRequired', 'fileReady', 'productionReady', 'reviewComplete', 'requestFulfillment', 'qualityGuaranteed', 'problemCount', 'unverifiedCount', 'perceptionVerifiedByServer']);
+const filmCompletion = value => select(value, ['status', 'assessmentMode', 'observationComplete', 'approvalRequired', 'fileReady', 'productionReady', 'reviewComplete', 'requestFulfillment', 'qualityGuaranteed', 'problemCount', 'unverifiedCount', 'perceptionVerifiedByServer']);
 function filmWorkingPreview(value) {
   if (!object(value) || !/^[A-Za-z0-9_-]{1,200}$/.test(value.assetId || '') || !/^[a-f0-9]{64}$/.test(value.sourceRevision || '')
-    || !/^[A-Za-z0-9_-]{1,200}$/.test(value.renderOperationId || '') || value.status !== 'working-preview-review-in-progress' || value.finalApproval !== false) return null;
+    || !/^[A-Za-z0-9_-]{1,200}$/.test(value.renderOperationId || '') || !['working-preview-review-in-progress', 'saved-production-result'].includes(value.status) || value.finalApproval !== false) return null;
   const expected = `/api/gallery/images/${encodeURIComponent(value.assetId)}/file`;
   return { ...select(value, ['assetId', 'sourceRevision', 'renderOperationId', 'status', 'finalApproval']),
     previewUrl: value.previewUrl === expected ? expected : '' };

@@ -58,6 +58,28 @@ export function directorAudioAnalysisIntent(project, resolved, selectedRange = r
     scope: 'Authored intentions applicable to this source/range. Unknown utterance timing can include text outside a selected subrange.' };
 }
 
+/** A candidate and its exact current placement can name the same already
+ * analyzed native source. This never retargets the immutable binding or proves
+ * listening. Changed target scopes are deliberately limited to one identical
+ * full used range; same-target segmented analysis keeps its existing rules. */
+export function directorAudioAnalysisTargetEquivalent(project, binding, resolved) {
+  if (!binding?.target || !resolved?.target) return false;
+  if (same(binding.target, resolved.target)) return true;
+  const kinds = [binding.target.kind, resolved.target.kind];
+  if (!kinds.includes('candidate') || !kinds.includes('placement')) return false;
+  const candidate = binding.target.kind === 'candidate' ? binding.target : resolved.target;
+  const placed = binding.target.kind === 'placement' ? binding.target : resolved.target;
+  const placement = project?.authoring?.film?.placements?.find(item => item.id === placed.placementId);
+  if (!placement || !project.id || !project.environmentId || binding.projectId !== project.id || binding.environmentId !== project.environmentId
+    || placement.operationId !== candidate.operationId || !placement.operationId || placement.shotId !== resolved.shot?.id
+    || !hash(binding.sourceRevision) || placement.sourceRevision !== binding.sourceRevision || resolved.sourceRevision !== binding.sourceRevision
+    || !same(binding.source, resolved.source) || !['asset', 'job'].includes(resolved.source?.kind)
+    || resolved.source.kind === 'job' && resolved.source.environmentId !== project.environmentId
+    || !Number.isFinite(placement.sourceIn) || !Number.isFinite(placement.sourceOut) || placement.sourceIn < 0 || placement.sourceOut <= placement.sourceIn
+    || !same(binding.range, resolved.range) || !same(resolved.range, { start: placement.sourceIn, end: placement.sourceOut })) return false;
+  return same(binding.intent, directorAudioAnalysisIntent(project, resolved, binding.range));
+}
+
 /** Exact bounded next arguments, not an execution. Select one ready existing
  * model for a range; multiple choices are alternatives, not a batch to run. */
 export function directorAudioAnalysisRangePlan({ project, resolved, models = [], analyses = [] }) {
@@ -76,7 +98,7 @@ export function directorAudioAnalysisRangePlan({ project, resolved, models = [],
   for (let start = range.start, index = 0; start < range.end; index++) {
     const end = Math.min(start + 30, range.end), currentRange = { start, end };
     const retained = analyses.map(item => item.binding || item).find(binding => binding.projectId === project.id
-      && binding.environmentId === project.environmentId && same(binding.target, resolved.target) && same(binding.source, resolved.source)
+      && binding.environmentId === project.environmentId && directorAudioAnalysisTargetEquivalent(project, binding, resolved) && same(binding.source, resolved.source)
       && binding.sourceRevision === resolved.sourceRevision && same(binding.range, currentRange)
       && same(binding.intent, directorAudioAnalysisIntent(project, resolved, currentRange)));
     const readReference = retained ? { toolName: 'awiw_app_director_audio_analysis_get',

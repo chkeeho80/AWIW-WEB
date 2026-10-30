@@ -94,6 +94,14 @@ group(['director_film_render_preparation_required'],
   'The authored request mapping or current plan is not ready for rendering.', 'finish-render-preparation',
   'Read film_get.renderPreparation.next and its exact requestTrace references. Complete the retained request mapping and review the current plan before rendering. Source-byte, audio and frame/sample checks still run at admission. This refusal creates no render and does not relax revisions or copy older reviews.');
 
+group(['director_film_stage_review_required'],
+  'The final assembly has an unresolved current scene or connection judgment.', 'recover-current-stage-review',
+  'Read film_get.production and workflow.productionCoverage. Recover only the affected exact scene or connection assessment and its original issued evidence. Preserve earlier failures and unchanged scenes. Partial repair previews remain available; final assembly cannot turn an unresolved judgment into a pass.');
+
+group(['director_film_stage_audio_required'],
+  'A supported current stage sound analysis or its investigation is unfinished.', 'finish-current-stage-audio',
+  'Read film_get.workflow.audio.analysis and its exact original request references. Wait for an already running analysis, investigate retained suspicions, or use the returned supported stage analysis action. Do not submit duplicates or treat an error as a capability limit. Preserve the current media; partial repair previews remain available, and unsupported listening stays unverified.');
+
 group(['director_film_inspection_unavailable'],
   'The current Film assessment could not be inspected.', 'inspect-current-film',
   'Read the exact original Film operation and current sources. Retain the missing assessment as unknown; do not call it a media defect, skip required checks or submit another render to recover an unknown operation.');
@@ -488,7 +496,8 @@ export function directorMcpPublicError(value, { path, status } = {}) {
         'duplicate-failure-link','failure-reference-mismatch','failed-item-not-reassessed','actual-repair-change-required','unexpected-plan-change',
         'exact-related-plan-change-required','intended-change-comparison-required','original-observation-mismatch','actual-environment-comparison-required','scene-connection-temporal-required'];
       if (fields.includes(field) && reasons.includes(reason)) result.connectionIssue = { field, reason,
-        nextAction: reason==='scene-connection-temporal-required'?'use-current-scene-connection-temporal-template'
+        nextAction: reason==='wrong-review-target'?'read-current-target-review-contract-and-omit-scene-connection-fields'
+          : reason==='scene-connection-temporal-required'?'use-current-scene-connection-temporal-template'
           : reason==='actual-environment-comparison-required'?'inspect-both-exact-windows-and-record-place-environment'
           : field.startsWith('connectionResolutions') ? 'read-unresolved-connection-failures-and-submit-exact-reassessment-links'
           : reason === 'unchanged-failed-pair' ? 'repair-affected-connection-and-inspect-new-basis'

@@ -2,6 +2,7 @@ import { directorFilmEdit, directorFilmRenderFingerprint } from './director-mcp-
 import { directorFilmAutomaticAction } from './director-mcp-film-actions.mjs';
 import { directorProductionWorkflow } from './director-mcp-production.mjs';
 import { directorSceneConnectionNext } from './director-mcp-scene-connection.mjs';
+import { directorFilmReviewSubmissionContext, directorFilmReviewRecoveryContext } from './director-mcp-review-submission.mjs';
 
 const copy = value => structuredClone(value);
 const active = new Set(['queued', 'running', 'canceling', 'unknown']);
@@ -109,10 +110,11 @@ export function directorFilmWorkflowContinuation(workflow) {
   const next = workflow.next?.items || [];
   const reviewAssessmentComplete = workflow.reviews?.assessmentAvailable === true && workflow.reviews?.missing?.total === 0;
   const unverifiedCount = workflow.unverifiedObservations?.total || 0;
-  const observationLimited = !workStopped && !waiting && !reviewsMissing && !unresolved && !blockers && unverifiedCount > 0 && !audioWork&&!audioRecoveryBlocked&&!audioFindingsWork;
+  const progressive = workflow.productionCoverage?.mode === 'progressive-production';
+  const observationLimited = !progressive && !workStopped && !waiting && !reviewsMissing && !unresolved && !blockers && unverifiedCount > 0 && !audioWork&&!audioRecoveryBlocked&&!audioFindingsWork;
   const ready = snapshotCurrent && workflow.fileReady === true && !waiting && !reviewsMissing && !unresolved && !blockers
-    && reviewAssessmentComplete && unverifiedCount === 0&&!audioFindingsWork&&!audioRecoveryBlocked;
-  const completed = snapshotCurrent && workflow.completed === true&&!audioFindingsWork&&!audioRecoveryBlocked;
+    && reviewAssessmentComplete && (progressive || unverifiedCount === 0)&&!audioWork&&!audioFindingsWork&&!audioRecoveryBlocked;
+  const completed = snapshotCurrent && workflow.completed === true&&!audioWaiting&&!audioWork&&!audioFindingsWork&&!audioRecoveryBlocked && (!progressive || ready);
   const presentationPending = Boolean(workflow.currentRender?.saved && !workflow.currentDelivery?.current);
   const aiWorkRemaining = !workStopped && !waiting && (!snapshotCurrent || presentationPending || !completed && !observationLimited)
     &&(!audioRecoveryBlocked||audioWork||audioFindingsWork||!snapshotCurrent||presentationPending||reviewsMissing>0||unresolved>0||blockers>0);
@@ -121,7 +123,7 @@ export function directorFilmWorkflowContinuation(workflow) {
       : audioRecoveryBlocked&&!reviewsMissing&&!unresolved&&!blockers?'audio-analysis-recovery-blocked':observationLimited ? 'observation-capability-blocked' : workflow.preparation?.ready === false ? 'preparing-current-plan'
       : !workflow.currentRender?.current ? 'awaiting-current-render'
         : reviewsMissing || unresolved ? 'ai-work-remains' : !workflow.currentDelivery?.current ? 'presentation-pending' : 'blocked';
-  const stopReason = !snapshotCurrent ? 'work-changed-during-inspection' : workStopped ? 'honor-explicit-stop' : completed ? 'current-exact-result-completed'
+  const stopReason = !snapshotCurrent ? 'work-changed-during-inspection' : workStopped ? 'honor-explicit-stop' : completed && !presentationPending ? 'current-exact-result-completed'
     : waiting ? 'wait-for-original-operation' :audioRecoveryBlocked?'original-audio-analysis-needs-inspection-without-blind-retry': observationLimited ? 'required-observation-unverified-not-a-user-approval-wait'
       : phase === 'blocked' ? 'inspect-retained-blockers-without-approval-override' : null;
   const allRequired = [...audioNext, ...next.filter(item => item.kind !== 'ask-exact-result-user-decision'
@@ -133,7 +135,7 @@ export function directorFilmWorkflowContinuation(workflow) {
       complete: allRequired.length <= required.length && workflow.next?.complete === true, fullRead: copy(workflow.next?.fullRead || resume) };
   return {
     schemaVersion: 1, phase, aiWorkRemaining, stopReason,
-    presentationState: completed ? 'verified-production-result' : !snapshotCurrent || reviewsMissing || unresolved ? 'review-in-progress' : workflow.fileReady ? 'saved-result-with-explicit-coverage'
+    presentationState: completed && !presentationPending ? unverifiedCount > 0 ? 'completed-with-explicit-observation-limits' : 'verified-production-result' : !snapshotCurrent || reviewsMissing || unresolved ? 'review-in-progress' : workflow.fileReady ? 'saved-result-with-explicit-coverage'
       : workflow.currentRender?.saved ? 'review-in-progress' : 'not-ready',
     basis: { projectId: workflow.projectId, projectRevision: workflow.projectRevision, editVersion: workflow.editVersion,
       renderPlanFingerprint: workflow.renderPlanFingerprint, renderOperationId: workflow.currentRender?.operationId || null,
@@ -256,6 +258,9 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
     const valid = item.prepared === true && (typeof item.reviewId === 'string' || item.serverAssessed === true) && Boolean(item.basisFingerprint)
       && item.profileVersion === film.profileVersion
       && (!['render', 'boundary'].includes(item.target.kind) || item.sourceRevision === render.result.sourceRevision);
+    const submission = valid ? null : directorFilmReviewSubmissionContext({ projectId, projectRevision: project.revision,
+      target: item.target, basisFingerprint: item.basisFingerprint, profileVersion: item.profileVersion,
+      source: item.source, sourceRevision: item.sourceRevision, range: item.range, currentBasisVerified: true });
     return { target: copy(item.target), basisFingerprint: item.basisFingerprint || null,
       source: copy(item.source || null), sourceRevision: item.sourceRevision || null, range: copy(item.range || null),
       profileVersion: item.profileVersion || null, prepared: valid, reviewId: valid ? item.reviewId : null,
@@ -267,6 +272,7 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
       missingItemsTruncated: (item.missingItemIds || []).length > limit,
       itemReadInstruction: 'Read the exact review record pages when present; for an unreviewed target use evidence_prepare to obtain the complete current profile. These bounded ID lists are not the complete profile.',
       ...(item.reviewId ? { recordRead: record('review', item.reviewId) } : {}),
+      ...(submission ? { reviewSubmission: submission } : {}),
       ...(!valid ? { reviewTemplate: { ...expected, target: copy(item.target), basisFingerprint: item.basisFingerprint,
         profileVersion: item.profileVersion }, guidanceRead: tool('guidance_get', { topic: 'film-review' }),
       evidencePreparation: { ...tool('evidence_prepare', { ...expected, target: copy(item.target), kind: 'temporal', range: copy(item.range) }),
@@ -289,6 +295,7 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
       recordRead: record('feedback', item.feedbackId) };
   });
   const summary = film.reviewSummary || {}, problems = summary.problems || [], user = summary.user || [], unverified = summary.unverified || [];
+  const progressive = summary.productionCoverage?.mode === 'progressive-production';
   const problemCount = Math.max(problems.length, Number.isSafeInteger(summary.problemCount) ? summary.problemCount : 0);
   const userCount = Math.max(user.length, Number.isSafeInteger(summary.userCount) ? summary.userCount : 0);
   const findingsRead = { sources: [fullState, history('reviews')],
@@ -324,7 +331,8 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
         argumentTemplate: expected, stillRequired: ['requestId', 'output options', 'applicable repair decisions'], instruction: 'Use current prepared plan and strict render admission checks.' });
     else {
       for (const item of missingReviews) next.push({ kind: 'review-current-target', execution: 'separate-explicit-action', toolName: 'awiw_app_director_review_save',
-        argumentTemplate: item.reviewTemplate, guidanceRead: item.guidanceRead, evidencePreparation: item.evidencePreparation, stillRequired: item.stillRequired,
+        argumentTemplate: item.reviewTemplate, reviewSubmission: item.reviewSubmission,
+        guidanceRead: item.guidanceRead, evidencePreparation: item.evidencePreparation, stillRequired: item.stillRequired,
         ...(item.target.kind === 'render' ? { feedbackSettlement: { field: 'feedbackResolutions',
           renderOperationId: item.target.operationId,
           feedbackIds: pendingFeedback.slice(0, limit).map(row => row.feedbackId), feedbackIdTotal: pendingFeedback.length,
@@ -343,7 +351,7 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
       }
       if (!deliveryCurrent) next.push({ kind: 'present-current-result', execution: 'separate-explicit-action', toolName: 'awiw_app_director_deliver',
         argumentTemplate: { ...expected, renderOperationId: renderId }, stillRequired: ['requestId'], instruction: 'Present the exact saved result now with its current observation coverage. No final acceptance is required, and presentation does not finish outstanding checks.' });
-      if (unverified.length && !missingReviews.length && !actionRows.length && problemCount === 0)
+      if (!progressive && unverified.length && !missingReviews.length && !actionRows.length && problemCount === 0)
         next.push({ kind: 'report-observation-capability-limit', execution: 'guidance-only',
           observationCount: Math.max(unverified.length, summary.unverifiedCount || 0),
           capabilities: copy(film.mediaCapabilities || null),
@@ -377,7 +385,7 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
         instruction: 'Prepare one actual current scene using the existing execution owner. Recover an original active/unknown request before another submission. This reference does not generate, select media, authorize another attempt or approve the artwork.' });
   }
   const result = { schemaVersion: 1, scope: 'read-only-current-owner-projection-not-an-execution-or-approval', projectId, projectRevision,
-    production,
+    production, productionCoverage: copy(summary.productionCoverage || null),
     editVersion: edit.editVersion, renderPlanFingerprint: fingerprint,
     currentRender: render ? { ...operationRef(render), saved: render.result?.saveStatus === 'saved', assetId: render.result?.assetId || null,
       sourceRevision: render.result?.sourceRevision || null, current: renderCurrent } : null,
@@ -389,6 +397,7 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
     approvalAvailable: film.approvalAvailable === true && deliveryCurrent && outputCurrent,
     trust: { issuedIsPerception: false, userAcceptanceIsAiPass: false, inferredUserAcceptance: false, historicalApprovalTransferred: false },
     preparation: workflowPreparation, videoReuse,
+    ...(missingReviews.length ? { responseLoss: directorFilmReviewRecoveryContext({ projectId }) } : {}),
     inProgress: page(inflight.map(operationRef), history('operations')),
     reviews: { valid: page(validReviews, findingsRead), missing: page(missingReviews, findingsRead), assessmentAvailable: renderCurrent && reviewTargets.length > 0,
       exactWholeReviewId: whole?.reviewId || null, targetRead: { sources: [fullState, ...(renderRead ? [renderRead] : [])],

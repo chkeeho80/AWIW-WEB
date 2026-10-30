@@ -7,6 +7,7 @@ import { isMcpOperationExecution } from './mcp-operations.mjs';
 import { directorFilmResultDescription } from './director-mcp-film-description.mjs';
 import { directorProductionComplete } from './director-mcp-production.mjs';
 import { assertDirectorSoundMix } from './director-mcp-sound-plan.mjs';
+import { directorFilmStageCoverage, directorFilmOutputChecks } from './director-mcp-film-stage-coverage.mjs';
 
 const copy = value => structuredClone(value);
 const fail = (message, code = 'director_film_approval_blocked', extra = {}) => Object.assign(Error(message), { statusCode: 409, code, ...extra });
@@ -18,7 +19,7 @@ const label = item => item.requirementText || ({ 'visual-integrity': 'Picture in
   'required-audio-stream': 'Required audio track present / 필요한 오디오 트랙 존재' })[item.id] || item.id;
 
 /** Presentation is not acceptance; client execution permission is not artwork approval. */
-export function createDirectorFilmAcceptance({ db, project, current, read, save, parsed, mutation, media, resolveTarget, basis, repairs, actions, approvalSchema, deliverSchema }) {
+export function createDirectorFilmAcceptance({ db, project, current, read, save, parsed, mutation, media, resolveTarget, basis, repairs, actions, approvalSchema, deliverSchema, resolveProductionAssessment, readCurrentCompletion }) {
   const reviewUrl = (id, deliveryId) => `#director/film?project=${encodeURIComponent(id)}&delivery=${encodeURIComponent(deliveryId)}`;
   const retained = id => db.prepare('SELECT payload FROM director_external_reviews WHERE project_id=? ORDER BY rowid DESC').all(id).map(row => JSON.parse(row.payload));
   function resultDescription(value, operation) {
@@ -40,12 +41,23 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
   }
   async function inspect(value, op) {
     const reviews = retained(value.id), reviewIds = [], reviewTargets = [], automatic = [], unverified = [], problems = []; let output, wholeReview;
+    const stageCoverage = await directorFilmStageCoverage(value, { read, assess: resolveProductionAssessment });
+    const progressive = stageCoverage.applicable;
+    if (progressive) problems.push(...stageCoverage.issues);
     if (!directorProductionComplete(value)) problems.push({ id: 'production-scenes-pending', kind: 'production-choice',
       result: 'not-evaluated', reasonCode: 'scene-choices-required', nextAction: 'present-and-choose-current-scene',
       label: 'Scene direction / 장면 확인과 선택', message: 'This is a saved working preview. Finish the current scene assessment and direction; user acceptance cannot replace those checks.' });
-    for (const target of targets(value, op)) {
+    // Current production decisions already bind exact original-actor temporal
+    // judgments and source connections. Do not demand a second placement or
+    // encoded-boundary judgment merely to close ordinary sequential assembly.
+    // Existing current output judgments remain authoritative if present.
+    const selectedTargets = progressive ? [...stageCoverage.targets, { kind: 'render', operationId: op.id },
+      ...targets(value, op).filter(target => target.kind !== 'render' && reviews.some(review => digest(review.target) === digest(target)))] : targets(value, op);
+    const uniqueTargets = selectedTargets.filter((target, index, values) => values.findIndex(item => digest(item) === digest(target)) === index);
+    for (const target of uniqueTargets) {
       const resolved = await resolveTarget(value, target), fingerprint = basis(value, resolved), profile = directorFilmReviewProfile({ project: value, ...resolved });
       const found = reviews.find(item => item.basisFingerprint === fingerprint && digest(item.target) === digest(target));
+      if (progressive && target.kind !== 'render' && !stageCoverage.targets.some(item => digest(item) === digest(target)) && !found) continue;
       const results = profile.items.map(item => {
         const observed = found?.profileVersion === profile.id ? found.items.find(row => row.id === item.id) : null;
         return { item, observed, result: item.serverCheck?.result || observed?.result || 'not-evaluated' };
@@ -66,7 +78,7 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
         const unknownObservation = item.reviewer === 'observer' && ['not-evaluated', 'uncertain', 'unknown'].includes(result);
         if (unknownObservation) unverified.push({ ...row, observed: observed?.observed || 'No supported current audio/AV judgment is recorded.',
           responsibility: 'director-with-supported-observation-tools',
-          message: 'This required observation is unverified. The saved file is available, but production or optional acceptance cannot verify it / 필수 관찰이 미확인입니다. 저장 파일은 제공되지만 제작 또는 선택적 수용으로 검증되지는 않습니다.',
+          message: 'This observation is unverified. The saved file is available, but production or optional acceptance cannot verify it / 이 관찰은 미확인입니다. 저장 파일은 제공되지만 제작 또는 선택적 수용으로 검증되지는 않습니다.',
           nextAction: 'inspect-supported-observation-and-repair-path', nativeAudioVerified: false });
         else automatic.push(row);
         if (!unknownObservation && result !== 'pass') {
@@ -98,6 +110,10 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
     if (actual.assetId !== op.result.assetId || actual.sourceRevision !== op.result.sourceRevision || actual.sourceRevision !== output.sourceRevision
       || digest(actual.source || { kind: 'asset', assetId: actual.assetId }) !== digest(output.source))
       throw fail('The exact saved result changed during inspection.', 'director_film_source_changed');
+    if (progressive) for (const check of directorFilmOutputChecks(value, op, actual)) {
+      automatic.push(copy(check));
+      if (check.result !== 'pass') problems.push(copy(check));
+    }
     if (directorFilmEdit(value).audioMix) await validateDirectorFilmAudio({ project: value, audioMix: directorFilmEdit(value).audioMix,
       duration: actual.measurement.duration, probeAudio: media.probeAudio?.bind(media) });
     let soundIssue, soundProblemId = 'sound-direction-pending';
@@ -117,8 +133,13 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
       label: 'Planned sound / 계획된 소리', message: 'Finish the current planned sound roles and bound cue settings. Saving or optional acceptance does not finish this work.' });
     const disclosureDigest = digest({ policy: 'production-observation-coverage-v1', projectId: value.id, renderOperationId: op.id,
       sourceRevision: actual.sourceRevision, renderPlanFingerprint: op.snapshot.renderPlanFingerprint, profileVersion: DIRECTOR_FILM_REVIEW_PROFILE, unverified });
-    return { output: actual, reviewIds, reviewTargets, wholeReview, repairState,
-      productionReady: problems.length === 0, ready: problems.length === 0 && unverified.length === 0,
+    const productionCoverage = { ...copy(stageCoverage), targets: undefined,
+      completionBasis: progressive ? 'current-stage-judgments-and-measured-output-not-new-whole-viewing' : 'legacy-target-reviews',
+      unsupportedObservationBlocksProduction: !progressive };
+    delete productionCoverage.targets;
+    return { output: actual, reviewIds, reviewTargets, wholeReview, repairState, stageCoverage: productionCoverage,
+      assessmentMode: stageCoverage.mode,
+      productionReady: problems.length === 0, ready: problems.length === 0 && (progressive || unverified.length === 0),
       verified: problems.length === 0 && unverified.length === 0,
       reviewSummary: { automatic: automatic.slice(0, 160), user: [], userCount: 0, problems: problems.slice(0, 160),
         unverified: unverified.slice(0, 160), unverifiedCount: unverified.length, unverifiedTruncated: unverified.length > 160,
@@ -127,7 +148,8 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
         // Display metadata is separate from the hashed creative observations.
         // Reading or improving a label must not revoke an unchanged approval.
         resultDescription: resultDescription(value, op),
-        scope: 'current-production-observations-not-quality-guarantee',
+        productionCoverage,
+        scope: progressive ? 'stage-observations-and-output-technical-checks-not-quality-guarantee' : 'current-production-observations-not-quality-guarantee',
         requestFulfillment: problems.length ? 'issues' : unverified.length ? 'unverified' : 'observed',
         qualityGuaranteed: false, playbackVerified: false } };
   }
@@ -146,14 +168,18 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
   async function present(id, body, actor) {
     const { input, original, reused } = parsed(deliverSchema, id, body, 'deliver'); if (reused) return reused;
     const value = current(id, input.expectedRevision), op = exactRender(value, input.renderOperationId), assessed = await inspect(value, op), output = assessed.output;
+    const completion = assessed.assessmentMode === 'progressive-production' && readCurrentCompletion
+      ? await readCurrentCompletion(id, actor) : null;
+    const completed = assessed.ready && (assessed.assessmentMode === 'progressive-production'
+      ? completion?.completed === true : assessed.verified);
     const versionNumber = db.prepare('SELECT count(*) AS count FROM director_external_deliveries WHERE project_id=?').get(id).count + 1;
     const delivery = { id: randomUUID(), requestId: input.requestId, projectId: id, renderOperationId: op.id, versionNumber,
       renderPlanFingerprint: op.snapshot.renderPlanFingerprint, assetId: output.assetId, source: output.source || { kind: 'asset', assetId: output.assetId }, sourceRevision: output.sourceRevision,
       measurement: copy(output.measurement), outputOptions: copy(op.compiled.outputOptions), timeMap: copy(op.compiled.timeMap), reviewIds: assessed.reviewIds,
-      profileVersion: DIRECTOR_FILM_REVIEW_PROFILE, kind: assessed.ready ? 'production-result' : 'working-preview',
-      completed: assessed.ready && assessed.verified, userApproved: false,
+      profileVersion: DIRECTOR_FILM_REVIEW_PROFILE, kind: completed ? 'production-result' : 'working-preview',
+      completed, userApproved: false,
       reviewSummary: assessed.reviewSummary, createdAt: new Date().toISOString(), actor: sanitizeMcpActor(actor) || null, perceptionVerifiedByServer: false };
-    const resolved = assessed.ready && assessed.verified
+    const resolved = delivery.completed
       ? actions.completeAutomatic(value, { requestId: input.requestId, renderOperationId: op.id, reviewIds: assessed.reviewIds, actor }) : null;
     value.authoring.film = { ...directorFilmEdit(value), currentDeliveryId: delivery.id,
       ...(resolved ? { nextActions: resolved.nextActions } : {}) };
@@ -185,7 +211,7 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
     if (assessed.output.assetId !== delivery.assetId || assessed.output.sourceRevision !== delivery.sourceRevision
       || digest(assessed.output.source || { kind: 'asset', assetId: assessed.output.assetId }) !== digest(delivery.source)) throw fail('The saved result changed after presentation.', 'director_film_approval_stale');
     const pending = !clientSubmission && (requestOnly || Boolean(actor));
-    if (!pending && !assessed.ready) throw fail('Required observations are unresolved or unverified. Optional acceptance cannot supply them; the saved result remains playable.', 'director_film_approval_blocked', {
+    if (!pending && (!assessed.ready || !assessed.verified)) throw fail('Required observations are unresolved or unverified. Optional acceptance cannot supply them; the saved result remains playable.', 'director_film_approval_blocked', {
       projectId: id, deliveryId: delivery.id, renderOperationId: op.id, sourceRevision: delivery.sourceRevision, profileVersion: DIRECTOR_FILM_REVIEW_PROFILE,
       approvalBlockerCount: assessed.reviewSummary.problemCount + assessed.reviewSummary.unverifiedCount,
       approvalBlockers: [...assessed.reviewSummary.problems.map(({ id, kind, reasonCode, nextAction }) => ({ id, kind, reasonCode, nextAction })),

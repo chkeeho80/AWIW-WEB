@@ -15,6 +15,13 @@ const object = value => value && typeof value === 'object' && !Array.isArray(val
 const keys = (value, allowed) => object(value) && Object.keys(value).every(key => allowed.includes(key));
 const canonical = value => JSON.stringify(value, (_key, item) => object(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
 const digest = value => createHash('sha256').update(typeof value === 'string' ? value : canonical(value)).digest('hex');
+const readyWorkKey = value => {
+  const { reason: _reason, ...snapshot } = value;
+  return digest(snapshot.basisFingerprint === undefined ? snapshot : {
+    projectId: snapshot.projectId, operationId: snapshot.operationId, sourceRevision: snapshot.sourceRevision,
+    basisFingerprint: snapshot.basisFingerprint, range: snapshot.range ?? null, phase: snapshot.phase ?? null,
+  });
+};
 const iso = value => new Date(value).toISOString();
 const timestamp = value => typeof value === 'string' && value.length === 24 && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
 const safeReasons = new Set(['invalid_url', 'non_public_address', 'dns_failed', 'timeout', 'redirect', 'response_too_large', 'challenge_failed', 'transport_failed', 'invalid_secret']);
@@ -45,10 +52,11 @@ function exactRead(value, projectId, evidence = false) {
   return structuredClone(value);
 }
 function readySnapshot(value, projectId) {
-  if (!keys(value, ['projectId', 'projectRevision', 'operationId', 'sourceRevision', 'read', 'evidenceReads', 'basisFingerprint', 'range'])
+  if (!keys(value, ['projectId', 'projectRevision', 'operationId', 'sourceRevision', 'read', 'evidenceReads', 'basisFingerprint', 'range', 'phase'])
     || value.projectId !== projectId || !Number.isSafeInteger(value.projectRevision) || value.projectRevision < 1
     || !uuid(value.operationId) || !hash(value.sourceRevision)) throw failure('invalid_snapshot', 503);
   const result = { projectId, projectRevision: value.projectRevision, operationId: value.operationId, sourceRevision: value.sourceRevision, read: exactRead(value.read, projectId) };
+  if (value.phase !== undefined) { if (value.phase !== 'final-result-ready') throw failure('invalid_snapshot', 503); result.phase = value.phase; }
   if (value.evidenceReads !== undefined) {
     if (!Array.isArray(value.evidenceReads) || value.evidenceReads.length > 8) throw failure('invalid_snapshot', 503);
     result.evidenceReads = value.evidenceReads.map(item => exactRead(item, projectId, true));
@@ -65,10 +73,11 @@ function readySnapshot(value, projectId) {
 const readSchema = { type: 'object', properties: { toolName: { const: 'awiw_app_director_film_get' }, arguments: { type: 'object', properties: { projectId: { type: 'string' } }, required: ['projectId'], additionalProperties: false } }, required: ['toolName', 'arguments'], additionalProperties: false };
 const evidenceReadSchema = { type: 'object', properties: { toolName: { const: 'awiw_app_director_evidence_get' }, arguments: { type: 'object', properties: { projectId: { type: 'string' }, evidenceId: { type: 'string' }, offset: { type: 'integer', minimum: 0 }, limit: { type: 'integer', minimum: 1, maximum: 50 } }, required: ['projectId', 'evidenceId'], additionalProperties: false } }, required: ['toolName', 'arguments'], additionalProperties: false };
 export const directorReviewReadyEvent = Object.freeze({ name: NAME,
-  description: 'An existing Director scene is ready for inspection, or its inspection was explicitly resumed. Delivery acknowledges receipt only; it is not a judgment, approval or completed film.', delivery: ['webhook'],
+  description: 'An existing Director scene or current rendered result is ready for the next authorized work, or that work was explicitly resumed. Delivery acknowledges receipt only; it is not AI execution, a judgment, approval or completed film.', delivery: ['webhook'],
   inputSchema: { type: 'object', properties: { projectId: { type: 'string', description: 'The existing Director work to monitor.' } }, required: ['projectId'], additionalProperties: false },
   payloadSchema: { type: 'object', properties: { projectId: { type: 'string' }, projectRevision: { type: 'integer', minimum: 1 }, operationId: { type: 'string' }, sourceRevision: { type: 'string' },
     reason: { type: 'string', enum: ['ready', 'resume'] }, read: readSchema, evidenceReads: { type: 'array', maxItems: 8, items: evidenceReadSchema }, basisFingerprint: { type: 'string' },
+    phase: { type: 'string', enum: ['final-result-ready'] },
     range: { type: 'object', properties: { start: { type: 'number', minimum: 0 }, end: { type: 'number' } }, required: ['start', 'end'], additionalProperties: false } },
   required: ['projectId', 'projectRevision', 'operationId', 'sourceRevision', 'reason', 'read'], additionalProperties: false } });
 
@@ -132,8 +141,24 @@ export async function createMcpEvents({ directory, authorizePrincipal, assertPro
   }
   function enqueue(next, sub, snapshot, reason, requestId) {
     const snapshotKey = digest(snapshot), id = 'evt_' + digest({ subscriptionId: sub.id, reason, ...(reason === 'resume' ? { requestId } : { snapshotKey }) });
+    // Revision/evidence-list refreshes alone do not restart received or failed
+    // current work, or reset its bounded transport budget under a new event ID.
+    if (reason === 'ready') {
+      const work = next.events.filter(item => item.subscriptionId === sub.id && item.reason === 'ready'
+        && readyWorkKey(item.payload.data) === readyWorkKey(snapshot));
+      if (work.some(item => ['received', 'failed'].includes(item.status)) || work.reduce((sum, item) => sum + item.attempts, 0) >= 3) return null;
+    }
     const prior = next.events.find(item => item.id === id);
-    if (prior) { if (prior.snapshotKey !== snapshotKey) throw failure('request_conflict', 409); return null; }
+    if (prior) {
+      if (prior.snapshotKey !== snapshotKey) throw failure('request_conflict', 409);
+      // A renewed lease may recover its original unfinished delivery, retaining
+      // the same identity and retry budget. Received/failed work is not replayed.
+      if (reason === 'ready' && prior.status === 'expired' && !prior.receivedAt && prior.attempts < 3) {
+        prior.status = 'pending'; prior.nextAttemptAt = now(); prior.updatedAt = iso(now()); delete prior.failureReason;
+        return prior.id;
+      }
+      return null;
+    }
     if (reason === 'ready' && sub.lastReadyKey === snapshotKey) return null;
     if (next.events.length >= MAX_EVENTS) throw failure('capacity', 409);
     const time = now();
@@ -163,7 +188,13 @@ export async function createMcpEvents({ directory, authorizePrincipal, assertPro
       try { if (!await validProject(sub.projectId)) throw Error(); fresh = await inspectReady(sub.projectId); }
       catch { event.status = 'paused-source'; event.failureReason = 'source_inspection_unavailable'; event.nextAttemptAt = now() + pollMs; event.updatedAt = iso(now()); await publish(next); return; }
       if (!fresh) { event.status = 'paused-source'; event.failureReason = 'source_not_ready'; event.nextAttemptAt = now() + pollMs; event.updatedAt = iso(now()); await publish(next); return; }
-      if (digest(fresh) !== event.snapshotKey) { event.status = 'stale'; event.failureReason = 'source_changed'; event.updatedAt = iso(now()); await publish(next); return; }
+      if (digest(fresh) !== event.snapshotKey) {
+        event.status = 'stale'; event.failureReason = 'source_changed'; event.updatedAt = iso(now());
+        // Reject stale metadata without losing the current unfinished work.
+        // A full ledger remains bounded; it never licenses replay of old work.
+        try { enqueue(next, sub, fresh, 'ready'); } catch (error) { if (error?.data?.reason !== 'capacity') throw error; }
+        await publish(next); return;
+      }
       // A source inspection can await filesystem/owner work. Recheck access at
       // the actual send boundary rather than trusting its earlier decision.
       let finalOwner; try { finalOwner = principalKey(await authorizePrincipal()); } catch { finalOwner = null; }
@@ -172,7 +203,9 @@ export async function createMcpEvents({ directory, authorizePrincipal, assertPro
         if (finalOwner) sub.status = 'revoked'; else event.nextAttemptAt = now() + pollMs;
         event.updatedAt = iso(now()); await publish(next); return;
       }
-      if (event.attempts >= 3) { event.status = 'failed'; event.updatedAt = iso(now()); await publish(next); return; }
+      const workAttempts = event.reason === 'ready' ? next.events.filter(item => item.subscriptionId === sub.id && item.reason === 'ready'
+        && readyWorkKey(item.payload.data) === readyWorkKey(event.payload.data)).reduce((sum, item) => sum + item.attempts, 0) : event.attempts;
+      if (workAttempts >= 3) { event.status = 'failed'; event.updatedAt = iso(now()); await publish(next); return; }
       event.status = 'delivering'; event.attempts++; event.updatedAt = iso(now()); await publish(next);
       let outcome, sendError;
       try { outcome = await webhook.send({ id: sub.id, url: sub.url, secret: sub.secret, ...(sub.previousSecret && sub.previousSecretExpiresAt > now() ? { previousSecret: sub.previousSecret } : {}) }, structuredClone(event.payload)); }
@@ -278,12 +311,12 @@ export async function createMcpEvents({ directory, authorizePrincipal, assertPro
       catch (error) { if (error?.data?.reason === 'not_authorized') throw error; throw failure('resource_unavailable', 503); }
       let snapshot; try { snapshot = await inspectReady(args.projectId); } catch { snapshot = null; }
       const response = await edit(next => {
-        trim(next); let sub = next.subscriptions.find(item => item.id === id), created = false;
-        if (!sub) { if (next.subscriptions.length >= MAX_SUBSCRIPTIONS) throw failure('capacity', 409); created = true;
+        trim(next); let sub = next.subscriptions.find(item => item.id === id);
+        if (!sub) { if (next.subscriptions.length >= MAX_SUBSCRIPTIONS) throw failure('capacity', 409);
           sub = { id, owner, name: NAME, projectId: args.projectId, url, secret, createdAt: iso(now()), status: 'active' }; next.subscriptions.push(sub); }
         else if (sub.secret !== secret) { sub.previousSecret = sub.secret; sub.previousSecretExpiresAt = now() + ROTATION; sub.secret = secret; }
         sub.expiresAt = now() + lifetime; sub.status = 'active'; sub.updatedAt = iso(now());
-        if (created && snapshot) enqueue(next, sub, snapshot, 'ready');
+        if (snapshot) enqueue(next, sub, snapshot, 'ready');
         return { id, refreshBefore: iso(sub.expiresAt), cursor: null, truncated: false };
       });
       schedule(0); return response;
@@ -316,6 +349,12 @@ export async function createMcpEvents({ directory, authorizePrincipal, assertPro
       events: state.events.map(event => ({ eventId: event.id, subscriptionId: event.subscriptionId, projectId: event.projectId, status: event.status, attempts: event.attempts, createdAt: event.createdAt, updatedAt: event.updatedAt,
         ...(event.receivedAt ? { receivedAt: event.receivedAt } : {}), ...(event.lastHttpStatus ? { lastHttpStatus: event.lastHttpStatus } : {}), ...(event.failureReason ? { failureReason: event.failureReason } : {}) })),
       receiptIsAiCompletion: false, filmModified: false };
+  }
+  // Completion can occur while the application is stopped, leaving no event to
+  // replay. Recover current ready work once for active retained subscriptions.
+  // This queues read references only and cannot start or certify host AI work.
+  for (const projectId of new Set(state.subscriptions.filter(sub => sub.status === 'active' && sub.expiresAt > now()).map(sub => sub.projectId))) {
+    try { await notify({ projectId }); } catch { /* Source/auth/capacity failures preserve ordinary current-work recovery. */ }
   }
   schedule();
   return { protocol, notify, snapshot, async close() { if (closed) return; closed = true; clearTimeout(timer); timer = undefined; await tail; key?.fill(0); verified.clear(); } };

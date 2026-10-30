@@ -298,6 +298,49 @@ export function directorProductionGenerationContext(project, shotId) {
       ...copy(selection.continuityContext), transition: copy(selection.transition), assessment: copy(selection.assessment) })) } : null;
   return { enabled: true, continuityContext, fingerprint: continuityContext ? digest(continuityContext) : null };
 }
+
+/** Read-only reminders from authored fields, outside source/review fingerprints.
+ * The AI defines and judges meaning; excerpts never infer a world rule or pass. */
+function meaningReviewContext(project, shotId) {
+  const truncatedFields = [];
+  const excerpt = (field, value, maximum = 240) => {
+    if (typeof value !== 'string') return null;
+    if (value.length <= maximum) return value;
+    truncatedFields.push(field);
+    return value.slice(0, maximum);
+  };
+  const shot = shots(project).find(item => item.id === shotId), beat = project.story?.beats?.find(item => item.id === shot?.beatId);
+  const sound = project.authoring?.soundPlan, native = (Array.isArray(sound?.shots) ? sound.shots : [])
+    .find(item => item?.shotId === shotId)?.native;
+  const elements = (Array.isArray(sound?.elements) ? sound.elements : []).filter(item => item
+    && (item.scope === 'whole-work' || Array.isArray(item.shotIds) && item.shotIds.includes(shotId)));
+  return {
+    scope: 'authored-story-and-sound-meaning-at-current-production-stage-not-a-new-review-gate',
+    story: {
+      synopsis: excerpt('story.synopsis', project.story?.synopsis),
+      bible: excerpt('story.bible', project.story?.bible, 480),
+      objective: excerpt('story.continuity.objective', project.story?.continuity?.objective),
+      ending: excerpt('story.endingPrompt', project.story?.endingPrompt),
+    },
+    currentShot: shot ? { shotId: shot.id, beatId: shot.beatId,
+      purpose: excerpt('plan.shots.' + shot.id + '.purpose', shot.purpose),
+      startState: excerpt('plan.shots.' + shot.id + '.startState', shot.startState),
+      action: excerpt('plan.shots.' + shot.id + '.action', shot.action),
+      endState: excerpt('plan.shots.' + shot.id + '.endState', shot.endState),
+      cause: excerpt('story.beats.' + beat?.id + '.cause', beat?.cause),
+      result: excerpt('story.beats.' + beat?.id + '.result', beat?.result) } : null,
+    sound: { direction: excerpt('authoring.soundPlan.direction', sound?.direction),
+      native: native ? { enabled: native.enabled, roles: copy(native.roles),
+        direction: excerpt('authoring.soundPlan.shots.' + shotId + '.native.direction', native.direction) } : null,
+      elementIds: elements.slice(0, 8).map(item => item.id), elementCount: elements.length, elementsTruncated: elements.length > 8 },
+    planningChecksPath: 'workflow.production.planning.checks',
+    instruction: 'Define the core meaning and its world/local scope in existing bible/objective and five planning findings. Compare actual scene, connection and cumulative observations against it; name support, contradictions, allowed variation and uncertainty in existing judgments/continuity. Inherit valid production judgments after final output; no default whole-film reinspection or acceptance gate.',
+    truncatedFields,
+    fullRead: { toolName: 'awiw_app_director_project_get', arguments: { projectId: project.id },
+      requiredWhen: 'an excerpt is truncated, an applicable sound element needs detail, or meaning/scope is unclear' },
+    semanticCompletenessVerifiedByServer: false, perceptionVerifiedByServer: false,
+  };
+}
 export function directorProductionWorkflow(project) {
   const value = readState(project);
   if (!value) return { enabled: false, complete: true, phase: 'legacy-ungated', contractVersion: 1,
@@ -314,6 +357,7 @@ export function directorProductionWorkflow(project) {
     phase: value.stopped ? 'stopped' : !planning.ready ? 'planning-check-required' : complete ? 'production-scenes-accepted'
       : scenesAccepted ? 'prepare-final-assembly' : waiting ? 'awaiting-scene-choice' : assessmentPending ? 'automatic-scene-assessment' : 'prepare-next-scene', complete,
     nextShotId: next?.shotId || null, pendingPresentation: next?.currentPresentation ? copy(next.presentation) : null,
+    meaningReviewContext: meaningReviewContext(project, next?.shotId || shots(project).at(-1)?.id),
     normalChoiceWait: Boolean(waiting),
     connectionReview: next && value.contractVersion === 2 && value.connectionReviewVersion === 1 && shots(project).findIndex(shot=>shot.id===next.shotId)>0 ? {
       required:true, currentSceneOperationId:next.presentation?.operationId||null,
@@ -331,7 +375,7 @@ export function directorProductionWorkflow(project) {
     cumulativePreviewPolicy: value.contractVersion === 2 ? 'scene-choice-may-precede-assembly-supplied-cumulative-prefix-must-still-be-exact' : 'legacy-prefix-required-after-first-scene',
     ...(value.contractVersion === 1 ? { compatibility: 'preserved-legacy-contract', upgradeNextAction: planning.preparation.upgradeNextAction } : {}),
     nextAction: value.stopped ? 'honor-stop' : !planning.ready ? 'inspect-current-plan-and-record-five-checks'
-      : complete ? value.contractVersion === 1 ? 'finish-current-film-reviews-and-separate-final-approval' : 'finish-current-film-reviews-and-current-delivery-policy'
+      : complete ? value.contractVersion === 1 ? 'finish-current-film-reviews-and-separate-final-approval' : 'present-current-result-with-production-judgments-and-output-technical-checks'
       : scenesAccepted ? 'assemble-current-accepted-scenes'
       : materials && !materials.ready ? 'prepare-and-inspect-common-and-current-shot-reference-images'
       : waiting ? 'record-explicit-scene-choice' : assessmentPending ? 'assess-current-scene-and-record-director-decision' : 'prepare-current-scene-with-accepted-continuity',

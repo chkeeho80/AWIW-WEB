@@ -15,8 +15,9 @@ export const directorMcpConnectionObservationsSchema=z.strictObject({
     intendedChange:text.optional(),environment:environment.optional().describe('For the place dimension only. A new pair pass needs this short actual before/after environment comparison. Explain intentional place/time/camera changes or why no common environment is visible; a cut or reference delivery alone is not that evidence.')})).min(1).max(5),
 });
 const fail=(field,reason)=>Object.assign(Error('Inspect both current scene sides and explain their actual story/state connection before continuing.'),
-  {statusCode:409,code:'director_scene_connection_invalid',connectionIssue:{field,reason,nextAction:reason==='actual-environment-comparison-required'
-    ?'inspect-both-exact-windows-and-record-place-environment':'read-current-scene-connection-context-and-inspect-both-exact-windows'}});
+  {statusCode:409,code:'director_scene_connection_invalid',connectionIssue:{field,reason,nextAction:reason==='wrong-review-target'
+    ?'read-current-target-review-contract-and-omit-scene-connection-fields':reason==='actual-environment-comparison-required'
+      ?'inspect-both-exact-windows-and-record-place-environment':'read-current-scene-connection-context-and-inspect-both-exact-windows'}});
 
 export function directorSceneConnectionContext(project,resolved){
   if(resolved.target?.kind!=='scene-connection')return null;
