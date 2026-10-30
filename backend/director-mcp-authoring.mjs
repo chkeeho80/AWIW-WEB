@@ -87,15 +87,26 @@ export const directorMcpPlanSchema = z.strictObject({
       .describe('Every nonempty sound value declares an intended sound, including prose such as none or 없음(무성); no natural-language absence parser runs. For an intentionally silent shot use sound={} or empty string values, dialogue=[], and videoSettings.generateAudio=false. Actual source audio still requires its applicable review. Do not remove an existing sound or dialogue requirement.'),
     camera: directorMcpCameraSchema.optional(), continuity: domainObject.optional(),
   })).min(1).max(96),
-});
+}).describe('Complete authored plan replacement, not a shot patch. Include every shot and authored field to retain. Omitted optional plan text normalizes to empty values; story is a separate document. Omit plan to preserve it, or use planPatch for explicit fields of existing shots.');
+const directorMcpShotPatchChangesSchema = directorMcpPlanSchema.shape.shots.element.omit({ id: true }).partial()
+  .refine(changes => Object.values(changes).some(value => value !== undefined), 'Supply at least one authored shot field.');
+export const directorMcpPlanPatchSchema = z.strictObject({
+  reason: text(2000).refine(value => value.trim().length > 0, 'Explain this existing-shot change.'),
+  shots: z.array(z.strictObject({ shotId: identity, changes: directorMcpShotPatchChangesSchema }))
+    .min(1).max(96).refine(shots => new Set(shots.map(item => item.shotId)).size === shots.length, 'Patch each existing shot at most once.'),
+}).describe('Patch only explicitly supplied authored fields of existing shots in a current story-bound plan. Preserve story, plan text, shot order and all unmentioned shots/fields. Supplied arrays and nested objects replace that entire field; they are not deep-merged. Cannot add/remove/reorder shots or be combined with plan or story.');
 export const directorMcpPlanSaveSchema = z.strictObject({ requestId, expectedRevision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   story: directorMcpStorySchema.optional(), plan: directorMcpPlanSchema.optional(),
+  planPatch: directorMcpPlanPatchSchema.optional(),
   productionUpdate: directorMcpProductionUpdateSchema.optional(), soundPlan: directorMcpSoundPlanSchema.optional(),
   referenceChecks: z.array(directorMcpReferenceCheckSchema).min(1).max(64).optional(),
   materialInventory: directorMcpMaterialInventorySchema.optional(),
   requestInterpretation: directorMcpRequestInterpretationSchema.optional(),
   appliedGuidance: directorMcpAppliedGuidanceSchema.optional(), repairDecisions: z.array(directorMcpRepairDecisionSchema).min(1).max(64).optional(),
-}).refine(value => value.story !== undefined || value.plan !== undefined || value.requestInterpretation !== undefined || value.appliedGuidance !== undefined || value.repairDecisions !== undefined || value.productionUpdate !== undefined || value.soundPlan !== undefined || value.referenceChecks !== undefined || value.materialInventory !== undefined, 'Supply authored story, plan, interpretation, sound direction, production choice, reference image observations, inventory comparison or guidance decisions.');
+}).superRefine((value, context) => {
+  if (value.planPatch && value.plan) context.addIssue({ code: 'custom', path: ['planPatch'], message: 'Choose full plan replacement or existing-shot patch.' });
+  if (value.planPatch && value.story) context.addIssue({ code: 'custom', path: ['planPatch'], message: 'A story change needs an explicit complete plan, not an existing-shot patch.' });
+}).refine(value => value.story !== undefined || value.plan !== undefined || value.planPatch !== undefined || value.requestInterpretation !== undefined || value.appliedGuidance !== undefined || value.repairDecisions !== undefined || value.productionUpdate !== undefined || value.soundPlan !== undefined || value.referenceChecks !== undefined || value.materialInventory !== undefined, 'Supply authored story, plan, existing-shot patch, interpretation, sound direction, production choice, reference image observations, inventory comparison or guidance decisions.');
 export const directorMcpRequirementsSaveSchema = z.strictObject({ requestId,
   expectedRevision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   userInstruction: text(12000).min(1).refine(value => value.trim().length > 0, 'Keep the exact nonempty subsequent user instruction.'),
@@ -126,7 +137,26 @@ function assertAuthored(value, depth = 0, path = []) {
   else if (value !== null && (!['string', 'boolean', 'number'].includes(typeof value) || typeof value === 'number' && !Number.isFinite(value)))
     throw fail(400, 'Use serializable authored Director values.');
 }
+const planPatchFailure = (field, reason, nextAction, patchIndex, statusCode = 400) => Object.assign(fail(statusCode,
+  'Read the current authored plan and correct only the reported existing-shot patch field.', 'director_mcp_plan_patch_invalid'),
+{ planPatchIssue: { field, reason, nextAction, ...(Number.isSafeInteger(patchIndex) && patchIndex >= 0 && patchIndex < 96 ? { patchIndex } : {}) } });
+function planPatchSchemaError(input, issues) {
+  if (input?.planPatch !== undefined && input?.plan !== undefined) return planPatchFailure('planPatch', 'plan-conflict', 'choose-full-plan-or-existing-shot-patch');
+  if (input?.planPatch !== undefined && input?.story !== undefined) return planPatchFailure('planPatch', 'story-conflict', 'save-story-and-full-plan-explicitly');
+  if (!issues?.some(issue => issue.path[0] === 'planPatch')) return undefined;
+  const issue = issues.find(issue => issue.path[0] === 'planPatch'), patchIndex = issue.path[1] === 'shots' ? issue.path[2] : undefined;
+  if (issue.path[1] === 'reason') return planPatchFailure('planPatch.reason', 'reason-required', 'read-current-plan-and-patch-schema');
+  if (Array.isArray(input?.planPatch?.shots) && new Set(input.planPatch.shots.map(item => item?.shotId)).size !== input.planPatch.shots.length)
+    return planPatchFailure('planPatch.shots', 'duplicate-shot', 'select-distinct-existing-shots');
+  if (issue.path[3] === 'changes') {
+    const changes = input?.planPatch?.shots?.[patchIndex]?.changes;
+    return planPatchFailure('planPatch.shots.changes', changes && typeof changes === 'object' && !Object.values(changes).some(value => value !== undefined)
+      ? 'empty-change' : 'invalid-shot-change', 'read-current-plan-and-patch-schema', patchIndex);
+  }
+  return planPatchFailure('planPatch', 'invalid-shape', 'read-current-plan-and-patch-schema', patchIndex);
+}
 export function directorMcpInputError(input, issues) {
+  const planPatchIssue = planPatchSchemaError(input, issues); if (planPatchIssue) return planPatchIssue;
   if (issues?.some(issue => issue.path.join('.') === 'story.endingPrompt') && typeof input?.story?.endingPrompt === 'string' && !englishEndingPattern.test(input.story.endingPrompt))
     return fail(400, 'Write the visible story ending in English.', 'director_mcp_ending_prompt_english_required');
   if (issues?.some(issue => issue.path.includes('camera')))
@@ -151,12 +181,16 @@ export function assertDirectorLocalAuthoring(project) {
 export function directorMcpCapabilities({ executionAvailable = false, filmAvailable = false } = {}) {
   return { schemaVersion: 1, genre: 'film', experimental: true, stage: filmAvailable ? 'B-3-film-review-delivery' : executionAvailable ? 'B-2-shot-execution' : 'B-1-authoring',
     productionWorkflow: { newWorkDefault: 'automatic', stateOwner: 'existing-authoring-project-and-request-journal',
-      updateTool: 'awiw_app_director_plan_save', updateFields: ['productionUpdate', 'soundPlan', 'materialInventory'],
+      updateTool: 'awiw_app_director_plan_save', updateFields: ['productionUpdate', 'soundPlan', 'materialInventory', 'planPatch'],
       read: 'film_get.workflow.production', supportedChoices: ['keep', 'revise', 'stop'],
       legacyWorksRequireExplicitOptIn: true, normalChoiceWaitIsError: false,
       sceneChoiceIsFinalApproval: false, observedMediaConsumptionVerifiedByServer: false,
       materialInventory: 'New works need a current AI-authored story/shot/registry comparison before generation; missing discoveries remain needs-revision. Empty discoveries are allowed with a concrete no-repetition finding. Structural validation is not semantic completeness or actual AI omission detection.' },
     create: true, authoredStoryPlanSave: true, requirementsSave: true, referencesAdd: true, read: true, resume: true, requestRecovery: true,
+    planEdits: { tool: 'awiw_app_director_plan_save', fullReplacementField: 'plan', existingShotPatchField: 'planPatch',
+      fullReplacement: 'The supplied complete shot list replaces the prior list; omitted optional fields normalize to defaults.',
+      patch: 'Existing shots in a current story-bound plan only. Include reason and shotId/changes; unmentioned fields, shots, order and plan text remain unchanged. Supplied arrays and nested objects replace their entire field.',
+      conflicts: ['plan', 'story'], receiptScope: 'Retained patch request fields, not a fresh semantic comparison or judgment.' },
     generation: executionAvailable ? 'scoped' : false, reviewSave: filmAvailable, assembly: filmAvailable, delivery: filmAvailable, completed: false,
     completionRecording: filmAvailable, ...(filmAvailable ? { completion: 'gated' } : {}), requiresLocalWriter: false,
     reason: filmAvailable ? 'Exact Film evidence, declared external judgments, explicit cut placements, render/save and gated delivery are connected. Pass still requires verified client media capability and exact issued coverage; render success is not film completion.'
@@ -214,6 +248,51 @@ const canonical = value => Array.isArray(value) ? value.map(canonical) : value &
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
 const digest = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const copy = value => structuredClone(value);
+function patchDirectorPlan(project, patch) {
+  const previous = project.plan;
+  if (!project.story || !previous?.shots?.length) throw planPatchFailure('planPatch', 'existing-plan-required', 'read-current-plan', undefined, 409);
+  if (project.authoring.planStale === true || previous.storyId !== project.story.id || previous.storyFingerprint !== directorStoryFingerprint(project.story))
+    throw planPatchFailure('planPatch', 'current-plan-stale', 'save-story-and-full-plan-explicitly', undefined, 409);
+  const updates = new Map();
+  for (const [patchIndex, update] of patch.shots.entries()) {
+    const before = previous.shots.find(shot => shot.id === update.shotId);
+    if (!before) throw planPatchFailure('planPatch.shots.shotId', 'unknown-shot', 'read-current-plan', patchIndex);
+    const changes = Object.fromEntries(Object.entries(update.changes).filter(([, value]) => value !== undefined));
+    const merged = { ...copy(before), ...copy(changes) };
+    try {
+      normalizeDirectorShotStructure(merged, project.story, false);
+    } catch (error) {
+      if (error.statusCode === 400) throw planPatchFailure('planPatch.shots.changes', 'invalid-shot-change', 'read-current-plan-and-patch-schema', patchIndex);
+      throw error;
+    }
+    if (merged.camera !== undefined) try { normalizeDirectorCamera(merged.camera, merged, project.story); }
+    catch { throw planPatchFailure('planPatch.shots.changes', 'invalid-shot-change', 'read-current-plan-and-patch-schema', patchIndex); }
+    updates.set(update.shotId, { changes, merged });
+  }
+  const authored = { ...copy(previous), shots: previous.shots.map(shot => updates.get(shot.id)?.merged || copy(shot)) };
+  let normalized;
+  try {
+    normalized = applyDirectorAuthoredPlanMaterials(project, normalizeDirectorPlan(authored, project.references, project.materials, project, { externalEditorial: true }), authored);
+  } catch (error) {
+    if (error.statusCode === 400) throw planPatchFailure('planPatch.shots.changes', 'invalid-shot-change', 'read-current-plan-and-patch-schema');
+    throw error;
+  }
+  // Reuse existing validation, but do not turn full-plan normalization into a
+  // write to another shot, plan text or an unmentioned canonical field. Old
+  // server receipts remain historical; normal basis/current checks still apply.
+  return { ...copy(previous), shots: previous.shots.map((shot, index) => {
+    const update = updates.get(shot.id);
+    return update ? { ...copy(shot), ...Object.fromEntries(Object.keys(update.changes).map(key => [key, copy(normalized.shots[index][key])])) } : copy(shot);
+  }) };
+}
+function retainedPlanPatchScope(row) {
+  if (row.kind !== 'plan-save' || typeof row.input_json !== 'string') return undefined;
+  let input; try { input = JSON.parse(row.input_json); } catch { return undefined; }
+  const patch = directorMcpPlanPatchSchema.safeParse(input.planPatch); if (!patch.success) return undefined;
+  return { mode: 'shot-patch', scope: 'retained-request-not-current-semantic-diff',
+    shots: patch.data.shots.map(update => ({ shotId: update.shotId, fields: Object.keys(update.changes).filter(key => update.changes[key] !== undefined).sort() })),
+    preserves: ['story', 'plan-text', 'shot-order', 'unmentioned-shots-and-fields'] };
+}
 function authoringProjectView(project, capabilities = directorMcpCapabilities()) {
   return { ...Object.fromEntries(['id', 'revision', 'name', 'idea', 'script', 'style', 'targetSeconds', 'language', 'spokenLanguage', 'environmentId', 'recipeId', 'videoSettings',
     'references', 'story', 'plan', 'saveKind', 'savedAt', 'deletedAt', 'createdAt', 'updatedAt', 'authoring'].map(key => [key, copy(project[key])])), requestTrace: directorRequestTrace(project),
@@ -252,8 +331,11 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
   const projectView = (project, { uncommitted = false } = {}) => ({ ...authoringProjectView(project, capabilities()),
     ...(executionAvailable() ? { externalExecution: executionState(project.id, { includeItems: false }) } : {}), ...(filmAvailable() && !uncommitted ? { externalFilm: filmState(project.id, { compact: true }) } : {}) });
   const track = promise => { pending.add(promise); promise.then(() => pending.delete(promise), () => pending.delete(promise)); return promise; };
-  const receipt = row => ({ requestId: row.request_id, projectId: row.project_id, kind: row.kind, appliedRevision: row.applied_revision, createdAt: row.created_at,
-    ...(row.operation_id ? { operationId: row.operation_id } : {}) });
+  const receipt = (row, { includePlanUpdate = true } = {}) => {
+    const planUpdate = includePlanUpdate ? retainedPlanPatchScope(row) : undefined;
+    return { requestId: row.request_id, projectId: row.project_id, kind: row.kind, appliedRevision: row.applied_revision, createdAt: row.created_at,
+      ...(row.operation_id ? { operationId: row.operation_id } : {}), ...(planUpdate ? { planUpdate } : {}) };
+  };
   function external(id, { includeDeleted = false } = {}) {
     assertOpen(); const project = stored(id, { includeDeleted });
     if (!isExternalDirector(project) || project.authoring.genre !== 'film') throw fail(409, 'This is an existing local Director work. It is preserved and is not converted by the external authoring tools.', 'director_external_owner_required');
@@ -270,8 +352,8 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     return { project: projectView(external(row.project_id, { includeDeleted: true })), receipt: receipt(row), reused: true };
   }
   function commit(project, input, kind, intent, authoredInput) {
-    const row = { request_id: input.requestId, project_id: project.id, kind, intent_digest: intent, applied_revision: project.revision + 1, created_at: new Date().toISOString() };
-    project.authoring.lastMutation = receipt(row);
+    const row = { request_id: input.requestId, project_id: project.id, kind, intent_digest: intent, applied_revision: project.revision + 1, created_at: new Date().toISOString(), input_json: authoredInput };
+    project.authoring.lastMutation = receipt(row, { includePlanUpdate: false });
     if (Buffer.byteLength(JSON.stringify(projectView(project, { uncommitted: true }))) > 400000) throw fail(413, 'This authored work exceeds one exact Director response. Keep the complete document below 400,000 UTF-8 bytes; no write was applied.');
     const saved = persist(project, { afterWrite: () => insert.run(row.request_id, row.project_id, row.kind, row.intent_digest, row.applied_revision, row.created_at, authoredInput) });
     return { project: projectView(saved), receipt: receipt(row), reused: false };
@@ -327,6 +409,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
         // never permission to silently adopt old directions as a current plan.
         project.authoring.planStale = project.plan.storyFingerprint !== directorStoryFingerprint(project.story);
       }
+      if (input.planPatch) project.plan = patchDirectorPlan(project, input.planPatch);
     } catch (error) {
       if (error.statusCode === 400 && !error.code) error.code = 'director_mcp_input_invalid';
       throw error;
@@ -361,7 +444,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     if (input.repairDecisions) project.authoring.repairDecisions = [...(project.authoring.repairDecisions || []),
       { requestId: input.requestId, decisions: copy(input.repairDecisions), authority: 'client-declared-options-and-choice' }];
     if (input.requestInterpretation) project.authoring.requestInterpretation = validateDirectorRequestInterpretation(project, input.requestInterpretation);
-    if (input.plan || input.requestInterpretation) project.authoring.planRequestTrace = { requestId: input.requestId, fingerprint: directorRequestTrace(project).fingerprint };
+    if (input.plan || input.planPatch || input.requestInterpretation) project.authoring.planRequestTrace = { requestId: input.requestId, fingerprint: directorRequestTrace(project).fingerprint };
     const observed = await sources(project); assertOpen();
     const concurrent = replay(input.requestId, intent); if (concurrent) return concurrent;
     const latest = external(id);

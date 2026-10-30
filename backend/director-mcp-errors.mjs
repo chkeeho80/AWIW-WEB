@@ -5,6 +5,10 @@ const definitions = new Map();
 function group(codes, message, recoveryAction, recovery, retryable = false) {
   for (const code of codes) definitions.set(code, Object.freeze({ message, recoveryAction, recovery, retryable }));
 }
+
+group(['director_mcp_plan_patch_invalid'],
+  'The requested shot patch does not match the current saved plan contract.', 'read-current-plan-and-patch-schema',
+  'Read project_get and the current plan_save schema. Use planPatch only for existing shot IDs and exact changed authored fields; preserve story, plan text, other shots and all unmentioned fields. Do not replace the whole plan or invent missing IDs to bypass this refusal.');
 group(['director_film_audio_investigation_invalid'],
   'The ASR suspicion investigation does not match its current original analysis or required supporting references.',
   'read-current-audio-findings-investigation-context',
@@ -351,6 +355,26 @@ const repairIssues = new Map([
     'Read the current repair-choice topic and applicable recipe rules and retain their exact current references in each repair entry. Do not regenerate media or change requirements to bypass a stale guidance check.']],
 ]);
 
+const planPatchIssues = new Map([
+  ['invalid-shape', ['planPatch', 'read-current-plan-and-patch-schema']],
+  ['reason-required', ['planPatch.reason', 'read-current-plan-and-patch-schema']],
+  ['plan-conflict', ['planPatch', 'choose-full-plan-or-existing-shot-patch']],
+  ['story-conflict', ['planPatch', 'save-story-and-full-plan-explicitly']],
+  ['existing-plan-required', ['planPatch', 'read-current-plan']],
+  ['current-plan-stale', ['planPatch', 'save-story-and-full-plan-explicitly']],
+  ['duplicate-shot', ['planPatch.shots', 'select-distinct-existing-shots']],
+  ['unknown-shot', ['planPatch.shots.shotId', 'read-current-plan']],
+  ['empty-change', ['planPatch.shots.changes', 'read-current-plan-and-patch-schema']],
+  ['invalid-shot-change', ['planPatch.shots.changes', 'read-current-plan-and-patch-schema']],
+]);
+const planPatchRecovery = new Map([
+  ['read-current-plan-and-patch-schema', 'Read the current plan_save input schema and saved project. Supply a nonempty reason and only supported changed authored fields for each exact existing shot. Omitted fields are preserved; supplied arrays and nested field objects replace that field. Do not supply generated authority or blank unrelated placeholders.'],
+  ['choose-full-plan-or-existing-shot-patch', 'Use either a full replacement plan or a narrow existing-shot planPatch in one intended write. A full plan replaces all shots and resets omitted optional fields; a patch preserves every unmentioned shot and field. Read the current state before choosing the intended scope.'],
+  ['save-story-and-full-plan-explicitly', 'Read the current story and complete plan. A patch cannot silently rebind old directions to a changed story. Reconcile the actual story change through the existing explicit full authoring contract, preserving user conditions, media and failed observations.'],
+  ['read-current-plan', 'Read project_get for the same work and its current revision. A shot patch needs an existing saved plan and exact current shot IDs; it cannot add, remove, reorder or guess shots.'],
+  ['select-distinct-existing-shots', 'Read the current plan and submit each changed existing shot at most once. Combine its intended authored field changes without replacing unrelated scenes or creating another work.'],
+]);
+
 const requestMappingIssues = new Map([
   ['invalid-shape', ['requestInterpretation', 'read-current-request-trace']],
   ['source-not-owned', ['mappings.sourceRequestId', 'read-current-request-trace']],
@@ -603,6 +627,15 @@ export function directorMcpPublicError(value, { path, status } = {}) {
         const count = own(value, 'verificationIssueCount');
         result.verificationIssueCount = Number.isSafeInteger(count) && count >= rows.length && count <= 1_000_000 ? count : rows.length;
         if (result.verificationIssues.length !== result.verificationIssueCount || own(value, 'detailsTruncated') === true) result.detailsTruncated = true;
+      }
+    }
+    if (code === 'director_mcp_plan_patch_invalid') {
+      const issue = own(value, 'planPatchIssue'), reason = own(issue, 'reason'), entry = planPatchIssues.get(reason);
+      if (entry && own(issue, 'field') === entry[0]) {
+        result.planPatchIssue = { field: entry[0], reason, nextAction: entry[1] };
+        const index = own(issue, 'patchIndex');
+        if (Number.isSafeInteger(index) && index >= 0 && index <= 95) result.planPatchIssue.patchIndex = index;
+        result.recoveryAction = entry[1]; result.recovery = planPatchRecovery.get(entry[1]);
       }
     }
     if (code === 'director_mcp_request_mapping_invalid') {
