@@ -351,6 +351,31 @@ const repairIssues = new Map([
     'Read the current repair-choice topic and applicable recipe rules and retain their exact current references in each repair entry. Do not regenerate media or change requirements to bypass a stale guidance check.']],
 ]);
 
+const requestMappingIssues = new Map([
+  ['invalid-shape', ['requestInterpretation', 'read-current-request-trace']],
+  ['source-not-owned', ['mappings.sourceRequestId', 'read-current-request-trace']],
+  ['quote-not-found', ['mappings.quote', 'copy-exact-retained-quote']],
+  ['quote-occurrence-required', ['mappings.occurrence', 'specify-exact-quote-occurrence']],
+  ['quote-occurrence-out-of-range', ['mappings.occurrence', 'specify-exact-quote-occurrence']],
+  ['quote-span-mismatch', ['mappings.quote', 'use-exact-consistent-quote-or-span']],
+  ['invalid-span-order', ['mappings.end', 'correct-exact-retained-span']],
+  ['span-out-of-range', ['mappings.end', 'correct-exact-retained-span']],
+  ['duplicate-requirement-id', ['mappings.requirementIds', 'link-existing-requirements']],
+  ['unknown-requirement-id', ['mappings.requirementIds', 'link-existing-requirements']],
+  ['required-link-missing', ['mappings.requirementIds', 'preserve-required-requirement-links']],
+  ['required-kind-mismatch', ['mappings.kind', 'preserve-required-requirement-links']],
+  ['required-condition-downgrade', ['mappings.kind', 'preserve-required-requirement-links']],
+]);
+const requestMappingRecovery = new Map([
+  ['read-current-request-trace', 'Read the current project requestTrace and advertised requestInterpretation schema. Use retained source references and exact fields; do not guess a source or invent a mapping shape.'],
+  ['copy-exact-retained-quote', 'Copy an exact quote from the current retained source or use its owner-returned span. Do not paraphrase the request, alter its intent or replace the work to make a match.'],
+  ['specify-exact-quote-occurrence', 'Use the one-based exact quote occurrence in the retained source, including overlapping matches. Read the returned bounded match information; do not choose an occurrence by guessing.'],
+  ['use-exact-consistent-quote-or-span', 'Read the current retained source. Use an exact quote and matching span, or one supported exact representation. Preserve the original request and requirement links.'],
+  ['correct-exact-retained-span', 'Use the current requestTrace span with start before end and within that exact retained source. Do not shorten, delete or reinterpret requirements to repair an invalid span.'],
+  ['link-existing-requirements', 'Read the current project requirements and link their exact existing identities once per mapping. Unknown IDs do not create requirements and repeated IDs do not add coverage.'],
+  ['preserve-required-requirement-links', 'Keep every existing required condition linked to a compatible required mapping kind. Read the current requirements and requestTrace; do not downgrade a required condition to context, optional text or a test-operation classification.'],
+]);
+
 /** Only bounded identifiers/integers cross; messages and recovery are ours. */
 export function directorMcpPublicError(value, { path, status } = {}) {
   try {
@@ -581,12 +606,18 @@ export function directorMcpPublicError(value, { path, status } = {}) {
       }
     }
     if (code === 'director_mcp_request_mapping_invalid') {
+      const issue = own(value, 'requestMappingIssue'), reason = own(issue, 'reason'), entry = requestMappingIssues.get(reason);
+      if (entry && own(issue, 'field') === entry[0]) {
+        result.requestMappingIssue = { field: entry[0], reason, nextAction: entry[1] };
+        result.message = 'The retained request mapping does not satisfy the reported field contract.';
+        result.recoveryAction = entry[1]; result.recovery = requestMappingRecovery.get(entry[1]);
+      }
       const details = own(value, 'requestMapping') || own(value, 'details'), mapping = {};
       for (const [key, maximum] of [['mappingIndex', 255], ['matchCount', 12000]]) {
         const item = own(details, key); if (Number.isSafeInteger(item) && item >= 0 && item <= maximum) mapping[key] = item;
       }
       const sourceRequestId = own(details, 'sourceRequestId');
-      if (uuid(sourceRequestId)) mapping.sourceRequestId = sourceRequestId;
+      if (uuid(sourceRequestId) && !['source-not-owned', 'invalid-shape'].includes(result.requestMappingIssue?.reason)) mapping.sourceRequestId = sourceRequestId;
       if (own(details, 'occurrenceBasis') === 'one-based-exact-including-overlaps') mapping.occurrenceBasis = 'one-based-exact-including-overlaps';
       if (Object.keys(mapping).length) result.requestMapping = mapping;
     }

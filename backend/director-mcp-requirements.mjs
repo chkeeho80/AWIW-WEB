@@ -70,7 +70,7 @@ export const directorMcpRequestInterpretationSchema = z.strictObject({ mappings:
   && (mapping.occurrence === undefined || mapping.quote !== undefined),
 'Supply an exact quote with an occurrence when repeated, or a complete start/end span. Occurrence requires a quote.')).max(256) });
 
-const fail = message => Object.assign(Error(message), { statusCode: 400, code: 'director_mcp_request_mapping_invalid' });
+const fail = (message, extra = {}) => Object.assign(Error(message), { statusCode: 400, code: 'director_mcp_request_mapping_invalid', ...extra });
 export function directorRequestSources(project) {
   if (Array.isArray(project.authoring?.requestSources)) return structuredClone(project.authoring.requestSources);
   return [{ requestId: null, kind: 'legacy-original-request', text: project.authoring?.originalRequest || '' }];
@@ -78,33 +78,49 @@ export function directorRequestSources(project) {
 export function validateDirectorRequestInterpretation(project, interpretation) {
   const sources = directorRequestSources(project), requirements = project.authoring?.requirements || [];
   const parsed = directorMcpRequestInterpretationSchema.safeParse(interpretation);
-  if (!parsed.success) throw fail('Supply an exact quoted request passage, or both exact UTF-16 start/end offsets. An occurrence requires its quote.');
+  const reject = (message, field, reason, nextAction, details) => {
+    throw fail(message, { requestMappingIssue: { field, reason, nextAction }, ...(details ? { details } : {}) });
+  };
+  if (!parsed.success) reject('Supply an exact quoted request passage, or both exact UTF-16 start/end offsets. An occurrence requires its quote.',
+    'requestInterpretation', 'invalid-shape', 'read-current-request-trace');
   const mappings = parsed.data.mappings.map((mapping, mappingIndex) => {
     const source = sources.find(item => item.requestId === mapping.sourceRequestId);
-    if (!source) throw fail('Map passages only from this work’s exact retained request sources.');
+    if (!source) reject('Map passages only from this work’s exact retained request sources.',
+      'mappings.sourceRequestId', 'source-not-owned', 'read-current-request-trace', { mappingIndex });
+    const details = { mappingIndex, sourceRequestId: source.requestId };
     let { start, end } = mapping;
     if (mapping.quote !== undefined) {
       const matches = [];
       for (let at = source.text.indexOf(mapping.quote); at !== -1; at = source.text.indexOf(mapping.quote, at + 1)) matches.push(at);
       if (!matches.length || matches.length > 1 && mapping.occurrence === undefined || (mapping.occurrence ?? 1) > matches.length) {
-        const error = fail(!matches.length ? 'The exact quote is absent from the retained request; preserve its punctuation, whitespace and line endings.'
+        reject(!matches.length ? 'The exact quote is absent from the retained request; preserve its punctuation, whitespace and line endings.'
           : matches.length > 1 && mapping.occurrence === undefined ? 'This quote is ambiguous. Specify its one-based occurrence in the retained request.'
-            : 'The requested quote occurrence does not exist in the retained request.');
-        error.details = { mappingIndex, sourceRequestId: mapping.sourceRequestId, matchCount: matches.length, occurrenceBasis: 'one-based-exact-including-overlaps' };
-        throw error;
+            : 'The requested quote occurrence does not exist in the retained request.',
+        !matches.length ? 'mappings.quote' : 'mappings.occurrence',
+        !matches.length ? 'quote-not-found' : matches.length > 1 && mapping.occurrence === undefined ? 'quote-occurrence-required' : 'quote-occurrence-out-of-range',
+        !matches.length ? 'copy-exact-retained-quote' : 'specify-exact-quote-occurrence',
+        { ...details, matchCount: matches.length, occurrenceBasis: 'one-based-exact-including-overlaps' });
       }
       const resolvedStart = matches[(mapping.occurrence ?? 1) - 1], resolvedEnd = resolvedStart + mapping.quote.length;
       if (start !== undefined && (start !== resolvedStart || end !== resolvedEnd))
-        throw fail('The supplied quote and UTF-16 start/end span disagree; no interpretation was saved.');
+        reject('The supplied quote and UTF-16 start/end span disagree; no interpretation was saved.',
+          'mappings.quote', 'quote-span-mismatch', 'use-exact-consistent-quote-or-span', details);
       start = resolvedStart; end = resolvedEnd;
     }
-    if (end <= start || end > source.text.length
-      || new Set(mapping.requirementIds).size !== mapping.requirementIds.length
-      || mapping.requirementIds.some(id => !requirements.some(item => item.id === id))
-      || mapping.kind === 'required' && (!mapping.requirementIds.length || mapping.requirementIds.some(id => requirements.find(item => item.id === id)?.kind !== 'required')))
-      throw fail('Map exact retained request text spans to existing requirements; required spans must retain required requirement identities.');
+    const invalid = (field, reason, nextAction) => reject('Map exact retained request text spans to existing requirements; required spans must retain required requirement identities.', field, reason, nextAction, details);
+    if (end <= start) invalid('mappings.end', 'invalid-span-order', 'correct-exact-retained-span');
+    if (end > source.text.length) invalid('mappings.end', 'span-out-of-range', 'correct-exact-retained-span');
+    if (new Set(mapping.requirementIds).size !== mapping.requirementIds.length)
+      invalid('mappings.requirementIds', 'duplicate-requirement-id', 'link-existing-requirements');
+    if (mapping.requirementIds.some(id => !requirements.some(item => item.id === id)))
+      invalid('mappings.requirementIds', 'unknown-requirement-id', 'link-existing-requirements');
+    if (mapping.kind === 'required' && !mapping.requirementIds.length)
+      invalid('mappings.requirementIds', 'required-link-missing', 'preserve-required-requirement-links');
+    if (mapping.kind === 'required' && mapping.requirementIds.some(id => requirements.find(item => item.id === id)?.kind !== 'required'))
+      invalid('mappings.kind', 'required-kind-mismatch', 'preserve-required-requirement-links');
     if (mapping.kind === 'test-operation' && mapping.requirementIds.some(id => requirements.find(item => item.id === id)?.kind === 'required'))
-      throw fail('A required condition cannot be reclassified as a nonverified workflow instruction. Keep its required mapping and exact supported evidence.');
+      reject('A required condition cannot be reclassified as a nonverified workflow instruction. Keep its required mapping and exact supported evidence.',
+        'mappings.kind', 'required-condition-downgrade', 'preserve-required-requirement-links', details);
     return { sourceRequestId: mapping.sourceRequestId, start, end, kind: mapping.kind, requirementIds: [...mapping.requirementIds] };
   });
   return { mappings };
