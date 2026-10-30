@@ -48,6 +48,11 @@ group(['director_production_stopped'], 'The saved production stop instruction re
 group(['director_sound_plan_invalid', 'director_sound_plan_conflict', 'director_sound_plan_incomplete', 'director_sound_plan_native_unavailable'],
   'The saved sound direction and the supported generation or mix settings are incomplete or inconsistent.', 'reconcile-sound-direction',
   'Read the current soundPlan, exact shot and live recipe audio capability. Correct only the reported field using an explicit intended role/route and supported native audio setting. Version 2 requires an elements array describing the actual native/cue bindings; do not insert an empty list to discard intended sound. Version 1 has no elements field. Bind required cues through the existing audioMix with exact source revision and explicit preview trims or full final ranges. A mixed native track has no verified music/ambience stems. Do not silently add music, mute required sound, split stems, lower gain as a substitute for an overlap decision, or bypass a technical error with user acceptance.');
+
+group(['director_sound_prompt_invalid'],
+  'The proposed H3 prompt does not match the selected mode format or an explicit planned sound condition.',
+  'author-complete-h3-prompt-from-current-sound-plan',
+  'Read project_get for the current shot and soundPlan, and guidance_get topic:recipe-rules for H3 base/reference sections. Author one complete current-shot executionInput.prompt using English descriptive soundscape and the exact intended dialogue/lyrics in language-tagged d blocks. Keep original visible lettering and declared names. Do not paste planning labels or whole-work direction into every shot, discard intended sound, invent translation or change source ownership. Retry shot_prompt_preview with the corrected input; a successful format check does not prove audible content or quality.');
 group(['director_film_narration_invalid'],
   'The explicit offscreen narration binding is incomplete, inconsistent or stale.', 'correct-narration-binding',
   'Read the current project/Film, saved shot dialogue and exact audio_source_get revision. Correct the returned field using existing records or explicit authored narrator/text; do not infer words/cast, change dialogue to ambience, repeat an uncertain write with a new request ID or retry a host safety refusal. A stale plan must be reviewed through plan_save first. No partial narration was saved; this is not listening, review or artwork approval.');
@@ -517,8 +522,24 @@ export function directorMcpPublicError(value, { path, status } = {}) {
       const reasons=['invalid-retained-pins','current-complete-exact-analysis-required','invalid-investigation-shape','original-analysis-actor-required',
         'no-suspected-findings','current-analysis-pins-mismatch','all-current-suspicions-required','existing-defect-cannot-be-dismissed','existing-defect-state-required',
         'exact-applicable-negative-review-required','independent-analysis-required','exact-owner-verified-reference-required',
-        'reuse-current-investigation-record','preserve-bounded-investigation-history','invalid-investigation-route'];
+        'reuse-current-investigation-record','preserve-bounded-investigation-history','invalid-investigation-route',
+        'prompt-spoken-direction-needs-specific-support'];
       if(fields.includes(field)&&reasons.includes(reason))result.audioInvestigationIssue={field,reason,nextAction:'read-current-audio-findings-investigation-context'};
+    }
+    if(code==='director_sound_prompt_invalid'){
+      const issue=own(value,'soundIssue'),field=own(issue,'field'),reason=own(issue,'reason');
+      const reasons=['h3-planning-metadata-not-model-input','h3-mode-sections-required','h3-section-content-required','h3-planned-soundscape-required','h3-unplanned-native-score',
+        'h3-dialogue-tag-format','h3-planned-voice-count-mismatch','h3-dialogue-language-tag-required',
+        'h3-planned-voice-content-mismatch','h3-description-script-not-supported'];
+      const fields=['integrated_multimodal_description','subject_definitions','summary','retention_analysis','detailed_description',
+        'overall_soundscape','non_diegetic_music'];
+      const expected=own(issue,'expectedFields');
+      if(field==='executionInput.prompt'&&reasons.includes(reason))result.soundIssue={field,reason,
+        nextAction:'author-complete-h3-prompt-from-current-sound-plan',
+        ...(Array.isArray(expected)&&expected.length<=6&&new Set(expected).size===expected.length&&expected.every(item=>fields.includes(item))
+          ?{expectedFields:[...expected]}:{}),
+        ...(own(issue,'promptContractVersion')==='director-h3-native-prompt-v1'?{promptContractVersion:'director-h3-native-prompt-v1'}:{}),
+        guidanceRead:{toolName:'awiw_app_director_guidance_get',arguments:{topic:'recipe-rules'}}};
     }
     if (code.startsWith('director_film_audio_analysis_')) {
       const issue = own(value, 'audioAnalysisIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');

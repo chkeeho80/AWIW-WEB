@@ -102,7 +102,12 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
           throw unsupported('Text mode cannot silently discard this shot’s authored image inputs.', 'text-mode-has-image-inputs');
         delete settings.sourceId; delete settings.lastSourceId;
       }
-      settings.prompt = compileDirectorReferencePrompt(settings.prompt, references, [], false);
+      // H3's first/last-frame instructions use Picture ordinals even when the
+      // input is a pinned sourceId rather than a reference-image list. Only
+      // the actual image slots qualify; source ownership is checked below.
+      const nativePictureCount = /^minimax-h3(?:-|$)/.test(recipe.id) && mode === 'image'
+        ? 1 + Number(Boolean(settings.lastSourceId)) : 0;
+      settings.prompt = compileDirectorReferencePrompt(settings.prompt, references, [], false, null, { nativePictureCount });
     }
     const sourceIds = [...new Set([settings.sourceId, settings.lastSourceId, settings.guideSourceId, ...(settings.referenceSourceIds || [])].filter(Boolean))];
     if (materialPreparation.enabled && sourceIds.some(sourceId => !selected.some(reference => reference.sourceId === sourceId)))

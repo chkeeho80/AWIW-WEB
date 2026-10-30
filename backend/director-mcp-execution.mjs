@@ -9,7 +9,7 @@ import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint
 import { directorDerivedReferenceSnapshotCurrent, assertDirectorDerivedReferenceSnapshotCurrent, directorDerivedReferenceReviewsCurrent } from './director-mcp-derived-references.mjs';
 import { assertDirectorMcpGenerationGuidance } from './director-mcp-guidance.mjs';
 import { directorMcpFilmRepairsSchema } from './director-mcp-film-repair.mjs';
-import { directorSoundPlanFingerprint } from './director-mcp-sound-plan.mjs';
+import { directorSoundPlanFingerprint, directorH3SoundPromptGuidance } from './director-mcp-sound-plan.mjs';
 import { directorProductionShotBasis } from './director-mcp-production.mjs';
 
 const identity = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
@@ -32,7 +32,7 @@ export const directorMcpTodosSchema = z.strictObject({ ...mutation, items: z.arr
 export const directorMcpGenerateShotSchema = z.strictObject({ ...mutation, shotId: identity, candidateId: identity,
   purpose: text(1600), todoId: identity, expectedPolicyVersion: revision,
   repairs: directorMcpFilmRepairsSchema.optional(),
-  executionInput: z.strictObject({ prompt: text(24000), settings: directorMcpVideoSettingsSchema.optional(),
+  executionInput: z.strictObject({ prompt: text(24000).describe('The complete current-shot model-ready prompt. For H3 native audio use the mode-specific sections from recipe-rules/shot_prompt_preview: English descriptive soundscape, exact planned speech/lyrics in language-tagged d blocks. Saved planning directions are context and are not appended or translated by the app.'), settings: directorMcpVideoSettingsSchema.optional(),
     continuity: z.strictObject({ context: z.record(z.string(), z.unknown()), fingerprint: z.string().regex(/^[a-f0-9]{64}$/) }).optional() }),
 });
 export const directorMcpOperationCancelSchema = z.strictObject(mutation);
@@ -376,9 +376,19 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     assertAvailable(); const input=parseDirectorMcp(directorMcpPromptPreviewSchema,body),project=current(id,input.expectedRevision);
     const snapshot=await driver.compile(copy(project),{shotId:input.shotId,executionInput:copy(input.executionInput)});
     current(id,input.expectedRevision); assertAvailable();
+    const soundPromptGuidance=directorH3SoundPromptGuidance(project,input.shotId,snapshot.recipe||{id:project.recipeId},
+      {...input.executionInput,settings:{...input.executionInput.settings,mode:snapshot.scene.settings.mode}});
+    // The prompt audit already carries exact sound intent. Do not duplicate
+    // potentially large authored elements in this bounded read-only response.
+    const {currentIntent,...soundPromptFormat}=soundPromptGuidance;
+    const soundGuidance=soundPromptGuidance.applicable?{...soundPromptFormat,currentIntentReadReference:{
+      shotId:input.shotId,soundPlanFingerprint:currentIntent.soundPlanFingerprint,
+      ...(snapshot.promptAudit?.soundIntent?{scope:'this-response',field:'promptAudit.soundIntent',shotSoundField:'promptAudit.currentShotIntent.sound'}
+        :{toolName:'awiw_app_director_project_get',arguments:{projectId:id},projectRevision:project.revision})}}:null;
     return bounded({projectId:id,projectRevision:project.revision,shotId:input.shotId,previewOnly:true,
       reserved:false,dispatched:false,modelExecuted:false,compilerVersion:snapshot.compilerVersion,
       finalSettings:copy(snapshot.scene.settings),sourceReceipts:copy(snapshot.sourceReceipts),promptAudit:copy(snapshot.promptAudit||null),
+      ...(soundGuidance?{soundPromptGuidance:soundGuidance}:{}),
       scope:'Read-only compilation of the current proposed input; random seed is not reserved. The admitted operation snapshot remains authoritative.',
       nextAction:'inspect-advisories-and-rewrite-supported-input-if-needed-before-shot-generate'},240000,'Read a smaller exact prompt preview.');
   }

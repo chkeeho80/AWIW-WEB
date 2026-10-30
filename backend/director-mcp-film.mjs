@@ -28,7 +28,7 @@ import { directorMcpConnectionResolutionsSchema, directorSceneConnectionFailureS
   directorSceneConnectionFailureContext, validateDirectorConnectionFailureResolutions } from './director-mcp-scene-connection-failures.mjs';
 import { directorAudioInvestigationSchema, validateDirectorAudioInvestigation,
   directorAudioInvestigationSummary } from './director-mcp-audio-investigation.mjs';
-import { createDirectorFilmAudioAnalysis, directorAudioAnalysisOptionsSchema, directorAudioAnalysisIntent, directorAudioAnalysisRangePlan, directorAudioAnalysisTargetEquivalent } from './director-mcp-film-audio-analysis.mjs';
+import { createDirectorFilmAudioAnalysis, directorAudioAnalysisOptionsSchema, directorAudioAnalysisIntentMatches, directorAudioAnalysisRangePlan, directorAudioAnalysisTargetEquivalent } from './director-mcp-film-audio-analysis.mjs';
 import { directorMcpPublicError } from './director-mcp-errors.mjs';
 import { directorFilmVisualReuseCandidate, verifyDirectorFilmVisualReuse } from './director-mcp-film-visual-reuse.mjs';
 import { directorFilmAudioWorkflow } from './director-mcp-film-audio-workflow.mjs';
@@ -179,7 +179,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   async function assertAnalysisCurrent(id,binding){
     const value=project(id),resolved=await resolveTarget(value,binding.target);
     if(value.environmentId!==binding.environmentId||resolved.sourceRevision!==binding.sourceRevision||digest(resolved.source)!==digest(binding.source)
-      ||!directorFilmRangeCovers(resolved.range,binding.range)||digest(directorAudioAnalysisIntent(value,resolved,binding.range))!==digest(binding.intent))
+      ||!directorFilmRangeCovers(resolved.range,binding.range)||!directorAudioAnalysisIntentMatches(value,resolved,binding))
       throw fail(409,'The current result or planned sound changed; retain this historical analysis without applying it to the new version.','director_film_audio_analysis_stale');
     return {value,resolved};
   }
@@ -194,7 +194,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       argumentTemplate:{projectId:value.id,expectedRevision:value.revision,...summary.argumentTemplate},
       stillRequired:['requestId','classification','reason','support',...(summary.repairRequired?['existing defect review and repair result']:[])]},
       readReference:{toolName:'awiw_app_director_audio_analysis_get',arguments:{projectId:value.id,requestId:binding.requestId}},
-      ...(summary.repairRequired?{repairReference:{toolName:'awiw_app_director_guidance_get',arguments:{topic:'repair-choice'}},
+      ...(summary.repairRequired||summary.actionablePromptRisk?{repairReference:{toolName:'awiw_app_director_guidance_get',arguments:{topic:'repair-choice'}}}:{}),
+      ...(summary.repairRequired?{
         defectReadReference:{toolName:'awiw_app_director_film_record_get',arguments:{projectId:value.id,kind:'review',recordId:summary.currentRecord.defectReviewId}}}:{})};
   }
   async function audioAnalysisReview(id,body,actor){
@@ -284,7 +285,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     const film=directorFilmEdit(value);
     const duplicate=film.audioAnalyses?.find(item=>digest(item.target)===digest(resolved.target)&&item.sourceRevision===resolved.sourceRevision
       &&digest(item.source)===digest(resolved.source)&&digest(item.range)===digest(input.range)&&item.modelId===input.modelId&&item.language===input.language
-      &&digest(item.intent)===digest(directorAudioAnalysisIntent(value,resolved,input.range)));
+      &&directorAudioAnalysisIntentMatches(value,resolved,item,input.range));
     if(duplicate)throw fail(409,'Recover the original exact analysis instead of creating another extraction or model call.','director_film_audio_analysis_duplicate',
       {projectId:id,audioAnalysisIssue:{field:'requestId',reason:'same-current-input-already-bound',nextAction:'read-original-audio-analysis'},
         existingRequestId:duplicate.requestId,reuseReference:{toolName:'awiw_app_director_audio_analysis_get',arguments:{projectId:id,requestId:duplicate.requestId}}});
@@ -594,7 +595,13 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       const measured = await probeSource(value.environmentId, { source, ...(revision ? { sourceRevision: revision } : {}) });
       const selectedRange = placement ? { start: placement.sourceIn, end: placement.sourceOut } : copy(op.snapshot.visibleRange);
       if (!directorFilmRangeCovers({ start: 0, end: measured.duration }, selectedRange)) throw fail(409, 'The actual source does not cover this exact displayed range.');
-      return { target: copy(target), source, sourceRevision: measured.sourceRevision || measured.revision, range: selectedRange, measurement: measured.measurement || measured, shot, placement };
+      const resolved = { target: copy(target), source, sourceRevision: measured.sourceRevision || measured.revision, range: selectedRange, measurement: measured.measurement || measured, shot, placement };
+      // Private analysis input, deliberately non-enumerable: never spread a
+      // generation prompt into evidence, media records or general responses.
+      Object.defineProperty(resolved, 'generationPrompt', { value: { operationId: op.id,
+        text: op.snapshot?.promptAudit?.finalPrompt ?? op.snapshot?.scene?.settings?.prompt ?? null,
+        nativeSound: op.snapshot?.nativeSound || null } });
+      return resolved;
     }
     const render = read('operations', target.kind === 'render' ? target.operationId : target.renderOperationId, value.id);
     if (render.status !== 'succeeded' || !render.result?.assetId) throw fail(409, 'Save this exact rendered Film before requesting its output evidence.');
@@ -900,8 +907,9 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
             instruction:'Read the exact audio-source revision and duration before technical audio_measure; do not substitute the video analysis revision for its audio owner revision.'};
           plans.push(plan);
           for(const item of retained.filter(item=>item.sourceRevision===analysisTarget.sourceRevision&&digest(item.source)===digest(analysisTarget.source)
-            &&directorAudioAnalysisTargetEquivalent(value,item,analysisTarget)&&digest(item.intent)===digest(directorAudioAnalysisIntent(value,analysisTarget,item.range)))){
+            &&directorAudioAnalysisTargetEquivalent(value,item,analysisTarget)&&directorAudioAnalysisIntentMatches(value,analysisTarget,item))){
             try{const state=await audioAnalysis.read(item);statuses.push({requestId:item.requestId,status:state.status,findings:state.findings,
+              promptInstructionComparison:state.promptInstructionComparison,
               bindingDigest:item.bindingDigest,sourceRevision:item.sourceRevision,range:copy(item.range),intentDigest:digest(item.intent),currentBasis:true,
               investigation:audioInvestigationState(value,item,state,options.actor),
               readReference:{toolName:'awiw_app_director_audio_analysis_get',arguments:{projectId:value.id,requestId:item.requestId}}});}

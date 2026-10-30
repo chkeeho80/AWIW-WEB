@@ -37,7 +37,9 @@ export function directorVideoSettings(project, recipe) {
   return { base, random, samplingDefinition, fps, grid, offset, lowest, highest };
 }
 
-export function compileDirectorReferencePrompt(prompt, references, selected, enabled, replacements = null) {
+export function compileDirectorReferencePrompt(prompt, references, selected, enabled, replacements = null, { nativePictureCount = 0 } = {}) {
+  if (!Number.isInteger(nativePictureCount) || nativePictureCount < 0 || nativePictureCount > 2)
+    throw fail(400, 'Use the exact owned first/last image count.', 'director_reference_not_selected');
   return prompt.replace(/<Reference\s+([^<>]+)>|<Picture\s+(\d+)>/gi, (span, id, ordinal) => {
     if (id) {
       const reference = references.find(reference => reference.id === id);
@@ -48,7 +50,8 @@ export function compileDirectorReferencePrompt(prompt, references, selected, ena
       if (index < 0) throw fail(400, `Select ${reference.label} for this shot before using its reference token.`, 'director_reference_not_selected');
       return `<Picture ${index + 1}>`;
     }
-    if (!enabled || Number(ordinal) < 1 || Number(ordinal) > selected.length)
+    const count = enabled ? selected.length : nativePictureCount;
+    if (Number(ordinal) < 1 || Number(ordinal) > count)
       throw fail(400, 'Each <Picture n> prompt token must correspond to a selected reference image.', 'director_reference_not_selected');
     return `<Picture ${Number(ordinal)}>`;
   });

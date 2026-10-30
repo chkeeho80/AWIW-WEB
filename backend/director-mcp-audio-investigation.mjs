@@ -31,6 +31,9 @@ const copy=value=>structuredClone(value),same=(left,right)=>digest(left)===diges
 const failure=(field,reason,statusCode=409)=>Object.assign(Error('Read the exact current Film audio analysis and preserve its original findings before investigating.'),
   {statusCode,code:'director_film_audio_investigation_invalid',audioInvestigationIssue:{field,reason,nextAction:'read-current-audio-findings-investigation-context'}});
 const suspected=analysis=>(analysis?.findings||[]).filter(item=>item.severity==='suspected-not-confirmed');
+const promptRisk=analysis=>suspected(analysis).some(item=>item.code==='possible-prompt-spoken-direction'
+  &&item.comparison?.policyVersion===2&&['possible-direction-recitation','unplanned-transcript-with-legacy-planning-block'].includes(item.comparison.status));
+const specificSupport=value=>value.support.some(item=>['audio-evidence','analysis-crosscheck'].includes(item.kind));
 const noPass={perceptionVerifiedByServer:false,reasonTruthVerifiedByServer:false,creativePass:false,audioVerified:false,audiovisualVerified:false,approvalGranted:false};
 const recordInput=value=>Object.fromEntries(['analysisRequestId','bindingDigest','sourceRevision','intentDigest','findingsDigest','range','classification','reason','findingCodes','defectReviewId','support']
   .filter(key=>value&&Object.hasOwn(value,key)).map(key=>[key,value[key]]));
@@ -63,6 +66,8 @@ export async function validateDirectorAudioInvestigation({binding,analysis,input
   for(const field of ['analysisRequestId','bindingDigest','sourceRevision','intentDigest','findingsDigest','range'])
     if(!same(value[field],pins[field]))throw failure(field,'current-analysis-pins-mismatch');
   if(!same([...value.findingCodes].sort(),[...pins.findingCodes].sort()))throw failure('findingCodes','all-current-suspicions-required');
+  if(promptRisk(analysis)&&value.classification==='unverifiable'&&!specificSupport(value))
+    throw failure('support','prompt-spoken-direction-needs-specific-support');
   const existingDefect=typeof hasUnresolvedDefect==='function'?await hasUnresolvedDefect({binding,analysis}):hasUnresolvedDefect;
   if(value.classification!=='actual-defect'&&existingDefect!==false)throw failure('classification',existingDefect===true?'existing-defect-cannot-be-dismissed':'existing-defect-state-required');
   const context={binding,analysis,pins:copy(pins),classification:value.classification,actorKey};
@@ -81,17 +86,20 @@ export async function validateDirectorAudioInvestigation({binding,analysis,input
 /** Read-only current-work summary over the existing bounded Film history. Only
  * an owner-proved existing repair resolution can settle an actual defect. */
 export function directorAudioInvestigationSummary({binding,analysis,records=[],actorKey,defectResolution}={}){
-  const pins=directorAudioInvestigationPins(binding,analysis),base={schemaVersion:1,...copy(pins),...noPass,
+  const pins=directorAudioInvestigationPins(binding,analysis),actionablePromptRisk=promptRisk(analysis),base={schemaVersion:1,...copy(pins),...noPass,
     argumentTemplate:{...copy(pins)},classificationOptions:['actual-defect','transcription-error','unverifiable'],
     history:{total:records.length,matching:0,returned:0,truncated:false},supportedLimitCodes:[...DIRECTOR_AUDIO_INVESTIGATION_LIMIT_CODES],
-    needsInvestigation:false,repairRequired:false,currentRecord:null,
-    instruction:'Investigate the exact current suspicious findings. An ASR transcript and a disposition explanation are not proof of listening. Never repeat ASR merely to obtain a favorable result.'};
+    needsInvestigation:false,repairRequired:false,currentRecord:null,actionablePromptRisk,specificSupportRequired:actionablePromptRisk,
+    instruction:actionablePromptRisk
+      ? 'The retained ASR either overlaps non-vocal prompt directions or accompanies a known forwarded planning block with no planned voice. This is a source-specific input-risk clue, not confirmed speech. Compare exact counterevidence or preserve an uncertain observation and compare supported targeted corrections using existing repair-choice guidance. Generic hearing limitations alone do not settle it. A corrective preview or new candidate does not require first proving speech or passing the old source; preserve the old analysis and reassess only the changed source. Do not repeat ASR merely to obtain favorable text.'
+      : 'Investigate the exact current suspicious findings. An ASR transcript and a disposition explanation are not proof of listening. Never repeat ASR merely to obtain a favorable result.'};
   if(records.length>128)return {...base,status:'history-capacity-exceeded',blockedReason:'preserve-bounded-investigation-history',needsInvestigation:true};
   try{assertCurrentAnalysis(binding,analysis);}catch{return {...base,status:analysis?.status==='complete'?'historical-analysis':'analysis-not-complete'};}
   if(!pins.findingCodes.length)return {...base,status:'no-suspected-findings'};
   const matching=records.filter(record=>record?.referencesVerified===true&&record.kind==='asr-finding-investigation'&&directorAudioInvestigationSchema.safeParse(recordInput(record)).success
     &&(!actorKey||record.actorKey===actorKey)&&same(record.findingCodes.slice().sort(),pins.findingCodes.slice().sort())
-    &&['analysisRequestId','bindingDigest','sourceRevision','intentDigest','findingsDigest','range'].every(field=>same(record[field],pins[field])));
+    &&['analysisRequestId','bindingDigest','sourceRevision','intentDigest','findingsDigest','range'].every(field=>same(record[field],pins[field]))
+    &&(!actionablePromptRisk||record.classification!=='unverifiable'||specificSupport(record)));
   const history={total:records.length,matching:matching.length,returned:matching.length?1:0,truncated:matching.length>1};
   const resolved=record=>{try{return typeof defectResolution==='function'&&defectResolution(record.defectReviewId,record)===true;}catch{return false;}};
   const unresolved=matching.filter(record=>record.classification==='actual-defect'&&!resolved(record));

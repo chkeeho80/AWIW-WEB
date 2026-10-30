@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
+import { directorH3SoundPromptGuidanceFor, assertDirectorH3SoundPrompt } from './director-h3-sound-prompt.mjs';
 
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
 const text = max => z.string().max(max).regex(/^[^\x00-\x08\x0b\x0c\x0e-\x1f]*$/);
@@ -221,9 +222,21 @@ export function directorSoundPlanPreparation(project, { requireElements = false 
   }
 }
 
-/** The saved sound plan chooses the native audio switch and only its native
- * directions enter the native prompt. Other cue directions stay on their own
- * owner route. Text is preserved, never translated or guessed. */
+export function directorH3SoundPromptGuidance(project, shotId, recipe, executionInput = {}) {
+  if (existing(project) === undefined) return { applicable: false };
+  const soundPlan = validateDirectorSoundPlan(project, existing(project));
+  const shot = project.plan.shots.find(row => row.id === shotId), selected = soundPlan.shots.find(row => row.shotId === shotId);
+  if (!shot || !selected) throw invalid('shotId', 'unknown-shot');
+  const intentElements = (soundPlan.elements || []).filter(item => item.binding.kind === 'native' && item.shotIds.includes(shotId));
+  const voiceRequests = intentElements.filter(item => item.voice).map(item => ({ elementId: item.id, kind: item.kind,
+    ...copy(item.voice), authority: 'authored-language-and-content-not-verified-speech' }));
+  return directorH3SoundPromptGuidanceFor({ project, shot, recipe, input: executionInput, native: selected.native,
+    intentElements, voiceRequests, soundPlanFingerprint: digest(soundPlan) });
+}
+
+/** The saved plan owns the audio switch and roles. H3 receives a complete
+ * model-ready authored prompt, never concatenated planning metadata. Other
+ * recipes retain their existing explicit native-direction behavior. */
 export function prepareDirectorSoundGeneration(project, shotId, executionInput, recipe) {
   const authoredPrompt = executionInput?.prompt;
   if (existing(project) === undefined) return { authoredPrompt, prompt: authoredPrompt, enabled: undefined, soundPlanFingerprint: null };
@@ -239,7 +252,10 @@ export function prepareDirectorSoundGeneration(project, shotId, executionInput, 
   const intentElements = (soundPlan.elements || []).filter(item => item.binding.kind === 'native' && item.shotIds.includes(shotId));
   const voiceRequests = intentElements.filter(item => item.voice).map(item => ({ elementId: item.id, kind: item.kind,
     ...copy(item.voice), authority: 'authored-language-and-content-not-verified-speech' }));
-  if (native.enabled) {
+  const h3PromptGuidance = directorH3SoundPromptGuidanceFor({ project, shot, recipe, input: executionInput, native,
+    intentElements, voiceRequests, soundPlanFingerprint: digest(soundPlan) });
+  if (h3PromptGuidance.applicable) assertDirectorH3SoundPrompt(authoredPrompt, h3PromptGuidance, { project, shot, voiceRequests });
+  else if (native.enabled) {
     const vocalRequested = voiceRequests.length > 0 || native.roles.includes('dialogue');
     const details = ['Generate only the assigned native sound roles for this scene.',
       ...(!vocalRequested ? ['Keep the assigned sounds free of spoken or sung words.'] : []),
@@ -259,6 +275,7 @@ export function prepareDirectorSoundGeneration(project, shotId, executionInput, 
   }
   return { authoredPrompt, prompt, enabled: native.enabled, soundPlanFingerprint: digest(soundPlan),
     nativeRoles: copy(native.roles), direction: native.direction, intentElements: copy(intentElements), voiceRequests,
+    ...(h3PromptGuidance.applicable ? { promptGuidance: h3PromptGuidance } : {}),
     roleAuthority: 'authored-native-role-request-not-measured-stems-or-proven-content' };
 }
 export const assertDirectorSoundGeneration = prepareDirectorSoundGeneration;

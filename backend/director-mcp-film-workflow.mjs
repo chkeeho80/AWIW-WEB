@@ -44,7 +44,13 @@ export function directorFilmWorkflowContinuation(workflow) {
   const audioFindingsWork=investigationPending.length>0||audioDefectPending;
   const investigationNext=investigationPending.map(item=>({kind:'investigate-current-asr-suspicion',execution:'separate-explicit-action',
     ...(item.investigation?.reviewReference||{...tool('audio_analysis_get',{projectId:workflow.projectId,requestId:item.requestId}),execution:'read'}),
-    instruction:'Investigate this exact retained suspicion. Distinguish actual defect, owner-supported transcription error and a specific observation limit. Do not repeat inference or assume speech existed.'}));
+    instruction:item.investigation?.actionablePromptRisk
+      ? 'The exact generation prompt has a source-specific input-risk clue: either lexical direction overlap or an unexpected ASR transcript alongside a known forwarded planning block. Generic hearing limits alone do not settle it. Compare exact counterevidence or preserve an uncertain observation and choose a supported targeted correction; no actual-speech declaration or old-source pass is required before making a corrective preview. Reassess the changed source and preserve the original analysis.'
+      : 'Investigate this exact retained suspicion. Distinguish actual defect, owner-supported transcription error and a specific observation limit. Do not repeat inference or assume speech existed.'}));
+  for(const item of investigationPending.filter(item=>item.investigation?.actionablePromptRisk))investigationNext.push({
+    kind:'compare-targeted-correction-for-prompt-direction-risk',execution:'read',
+    ...(item.investigation.repairReference||tool('guidance_get',{topic:'repair-choice'})),
+    instruction:'Compare existing prompt/reference/regeneration, used-range and whole-track replacement options against this source-specific suspicion. An unsupported uncertain audio judgment need not become an actual defect or a formal repair declaration to use an otherwise permitted ordinary correction. Preserve required sound-role coverage, generation limits and all existing execution checks; this clue does not force regeneration or authorize an unrelated edit.'});
   if(audioDefectPending)investigationNext.push({kind:'repair-investigated-audio-defect',execution:'read',...tool('guidance_get',{topic:'repair-choice'}),
     retainedDefects:copy(audio?.retainedDefects||{}),instruction:'Use the exact failed review and existing compared repair execution, then recheck its changed result. New source, a later uncertainty or an explanation alone does not resolve this defect.'});
   const audioStart = audioOptions.find(item => item?.toolName === 'awiw_app_director_audio_analysis_start');

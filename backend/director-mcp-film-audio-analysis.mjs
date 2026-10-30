@@ -20,9 +20,61 @@ export const directorAudioAnalysisOptionsSchema = z.strictObject({
 });
 const vocal = new Set(['dialogue', 'narration', 'song']);
 
+function promptOutsideSpokenAndVisibleLiterals(prompt) {
+  // H3's actual spoken content and visible double-quoted strings can contain
+  // literal marker text. Their contents are not serializer instructions.
+  return prompt.replace(/<d\b[^>]*>[\s\S]*?<\/d\s*>/gi, '')
+    .replace(/"(?:\\.|[^"\\])*"/g, '').replace(/“[^”]*”/g, '');
+}
+
+// Versioned intent metadata belongs to the retained analysis binding. Legacy
+// bindings are compared with their original v1 shape, never backfilled from a
+// later plan or generation. A direction match remains an ASR clue, not hearing.
+function promptInstructionContext(project, resolved, nativeShots, elements) {
+  const selected = nativeShots.map(row => ({ shotId: row.shotId, native: row.native,
+    sound: project.plan?.shots?.find(shot => shot.id === row.shotId)?.sound || {} }));
+  const nativeElements = elements.filter(item => item.binding.kind === 'native');
+  const soundIntentDigest = digest({ shots: selected, elements: nativeElements });
+  const retained = resolved.generationPrompt, prompt = retained?.text;
+  const base = { policyVersion: 2, soundIntentDigest, source: 'retained-generation-prompt-not-current-plan-or-audio-observation',
+    available: false, complete: true, directions: [] };
+  if (typeof prompt !== 'string' || !prompt.length || prompt.length > 64000)
+    return { ...base, reason: 'retained-generation-prompt-unavailable' };
+  const directionText = promptOutsideSpokenAndVisibleLiterals(prompt),
+    legacyPlanningBlockPresent = /\[Director native audio direction\][\s\S]*?\[\/Director native audio direction\]/.test(directionText), candidates = [];
+  // These are actual model fields, not a translated interpretation of a plan.
+  for (const match of prompt.matchAll(/(?:^|\n)(overall_soundscape|non_diegetic_music)\s*:\s*([\s\S]*?)(?=\n[a-z_]+\s*:|$)/g))
+    if (comparable(match[2]) && comparable(match[2]) !== 'na')
+      candidates.push({ kind: match[1] === 'non_diegetic_music' ? 'music' : 'soundscape', field: match[1], text: match[2].trim() });
+  // Old operation snapshots can contain an already-forwarded plan block. Read
+  // its actual text rather than reconstituting it from the current editable plan.
+  const oldBlock = directionText.match(/\[Director native audio direction\]([\s\S]*?)\[\/Director native audio direction\]/)?.[1];
+  for (const match of (oldBlock || '').matchAll(/(?:^|\n)(ambience|sfx|music)\s*:\s*([^\n]+)/g))
+    candidates.push({ kind: match[1], field: 'retained-prompt.' + match[1], text: match[2].trim() });
+  const normalizedPrompt = comparable(directionText), oldNative = retained.nativeSound;
+  const retainedDirections = [
+    { kind: 'soundscape', field: 'snapshot.nativeSound.direction', text: oldNative?.direction },
+    ...(Array.isArray(oldNative?.intentElements) ? oldNative.intentElements : []).filter(item => !vocal.has(item.kind))
+      .map(item => ({ kind: item.kind, field: 'snapshot.nativeSound.intentElements.direction', text: item.direction })),
+  ];
+  for (const item of retainedDirections) if (typeof item.text === 'string' && comparable(item.text).length >= 12
+    && normalizedPrompt.includes(comparable(item.text))) candidates.push({ ...item, text: item.text.trim() });
+  const seen = new Set(), directions = []; let characters = 0, complete = true;
+  for (const item of candidates) {
+    const key = digest(item.text);
+    if (seen.has(key)) continue;
+    if (directions.length >= 32 || item.text.length > 4000 || characters + item.text.length > 16000) { complete = false; continue; }
+    seen.add(key); characters += item.text.length;
+    directions.push({ ...item, sourceDigest: key });
+  }
+  return { ...base, available: directions.length > 0, complete: directions.length > 0 && complete, legacyPlanningBlockPresent,
+    ...(directions.length ? {} : { reason: 'retained-non-vocal-directions-unavailable' }), operationId: retained.operationId || null,
+    promptDigest: digest(prompt), directions };
+}
+
 /** Authored expectations, not recognition. No text-length timing or presumed
  * hearing is generated. A whole-input transcript cannot locate an utterance. */
-export function directorAudioAnalysisIntent(project, resolved, selectedRange = resolved.range) {
+export function directorAudioAnalysisIntent(project, resolved, selectedRange = resolved.range, { policyVersion = 2 } = {}) {
   const film = project.authoring?.film || {}, sound = project.authoring?.soundPlan;
   const sceneTarget = ['candidate', 'placement'].includes(resolved.target?.kind);
   const placements = film.placements || [];
@@ -48,14 +100,20 @@ export function directorAudioAnalysisIntent(project, resolved, selectedRange = r
   // Legacy plans can declare native dialogue without v2 elements. Preserve its
   // intentional-voice status; lack of timed text never means silence is planned.
   const declaredNativeVoice = nativeShots.some(item => item.native.roles.includes('dialogue'));
-  return { schemaVersion: 1, shotIds: [...new Set(shotIds)], voices,
+  return { schemaVersion: policyVersion === 2 ? 2 : 1, shotIds: [...new Set(shotIds)], voices,
     voiceExpected: voices.length > 0 || declaredNativeVoice,
     expectedText: voices.map(item => item.text).filter(Boolean).join('\n'),
     musicExpected: elements.some(item => ['music', 'song'].includes(item.kind)) || nativeShots.some(item => item.native.roles.includes('music'))
       || cues.some(cue => cue.role === 'music'),
     plannedTextClock: 'authored-target-intent-not-word-aligned',
     expectedTextRangeComplete: false, timingVerified: false,
-    scope: 'Authored intentions applicable to this source/range. Unknown utterance timing can include text outside a selected subrange.' };
+    scope: 'Authored intentions applicable to this source/range. Unknown utterance timing can include text outside a selected subrange.',
+    ...(policyVersion === 2 ? { promptInstructions: promptInstructionContext(project, resolved, nativeShots, elements) } : {}) };
+}
+
+export function directorAudioAnalysisIntentMatches(project, resolved, binding, range = binding?.range) {
+  return same(binding?.intent, directorAudioAnalysisIntent(project, resolved, range,
+    { policyVersion: binding?.intent?.schemaVersion === 2 && binding.intent.promptInstructions?.policyVersion === 2 ? 2 : 1 }));
 }
 
 /** A candidate and its exact current placement can name the same already
@@ -77,7 +135,7 @@ export function directorAudioAnalysisTargetEquivalent(project, binding, resolved
     || resolved.source.kind === 'job' && resolved.source.environmentId !== project.environmentId
     || !Number.isFinite(placement.sourceIn) || !Number.isFinite(placement.sourceOut) || placement.sourceIn < 0 || placement.sourceOut <= placement.sourceIn
     || !same(binding.range, resolved.range) || !same(resolved.range, { start: placement.sourceIn, end: placement.sourceOut })) return false;
-  return same(binding.intent, directorAudioAnalysisIntent(project, resolved, binding.range));
+  return directorAudioAnalysisIntentMatches(project, resolved, binding);
 }
 
 /** Exact bounded next arguments, not an execution. Select one ready existing
@@ -100,7 +158,7 @@ export function directorAudioAnalysisRangePlan({ project, resolved, models = [],
     const retained = analyses.map(item => item.binding || item).find(binding => binding.projectId === project.id
       && binding.environmentId === project.environmentId && directorAudioAnalysisTargetEquivalent(project, binding, resolved) && same(binding.source, resolved.source)
       && binding.sourceRevision === resolved.sourceRevision && same(binding.range, currentRange)
-      && same(binding.intent, directorAudioAnalysisIntent(project, resolved, currentRange)));
+      && directorAudioAnalysisIntentMatches(project, resolved, binding, currentRange));
     const readReference = retained ? { toolName: 'awiw_app_director_audio_analysis_get',
       arguments: { projectId: project.id, requestId: retained.requestId } } : null;
     if (readReference) reads.push(readReference);
@@ -228,6 +286,36 @@ export function createDirectorFilmAudioAnalysis({ voice, media }) {
 }
 
 function comparable(text) { return String(text || '').normalize('NFC').toLocaleLowerCase('und').replace(/[^\p{L}\p{N}]/gu, ''); }
+
+/** Bounded lexical clue over the exact retained prompt directions. This does
+ * not localize an utterance, prove speech or judge whether an ASR is correct. */
+export function directorAudioPromptInstructionComparison(intent, transcript) {
+  const instructions = intent?.promptInstructions;
+  const base = { policyVersion: instructions?.policyVersion || null, status: 'unavailable-legacy-binding',
+    scope: 'retained-prompt-input-risk-not-listening-or-speech-proof', speechConfirmed: false, matchingDirections: [],
+    ...(typeof instructions?.legacyPlanningBlockPresent === 'boolean' ? { legacyPlanningBlockPresent: instructions.legacyPlanningBlockPresent } : {}) };
+  if (instructions?.policyVersion !== 2) return base;
+  if (!instructions.available && !instructions.legacyPlanningBlockPresent) return { ...base, status: 'retained-direction-evidence-unavailable' };
+  if (intent.voiceExpected) return { ...base, status: 'planned-voice-outside-unplanned-direction-check' };
+  const spoken = comparable(transcript), size = 12;
+  if (spoken.length < size) return { ...base, status: 'no-substantial-direction-overlap' };
+  const grams = new Set();
+  for (let index = 0; index <= spoken.length - size; index++) grams.add(spoken.slice(index, index + size));
+  const matchingDirections = [];
+  for (const direction of instructions.directions || []) {
+    const original = comparable(direction.text);
+    if (original.length < size) continue;
+    let matchedCharacters = 0, end = 0;
+    for (let index = 0; index <= original.length - size; index++) if (grams.has(original.slice(index, index + size))) {
+      matchedCharacters += Math.max(0, index + size - Math.max(index, end)); end = index + size;
+    }
+    if (matchedCharacters >= size && matchedCharacters / Math.min(original.length, spoken.length) >= .35)
+      matchingDirections.push({ kind: direction.kind, field: direction.field, sourceDigest: direction.sourceDigest, matchedCharacters });
+  }
+  return { ...base, status: matchingDirections.length ? 'possible-direction-recitation'
+    : instructions.legacyPlanningBlockPresent ? 'unplanned-transcript-with-legacy-planning-block' : 'no-substantial-direction-overlap',
+    comparisonComplete: instructions.complete, matchingDirections };
+}
 function projectRun(binding, run) {
   const result = { schemaVersion: 1, requestId: binding.requestId, projectId: binding.projectId, environmentId: binding.environmentId,
     target: copy(binding.target), source: copy(binding.source), sourceRevision: binding.sourceRevision, range: copy(binding.range),
@@ -249,6 +337,7 @@ function projectRun(binding, run) {
   result.reportedInputDuration = Number.isFinite(run.result.duration) ? run.result.duration : null;
   result.intent = copy(binding.intent);
   const spoken = comparable(result.transcript), expected = comparable(binding.intent.expectedText);
+  result.promptInstructionComparison = directorAudioPromptInstructionComparison(binding.intent, result.transcript);
   if (!binding.intent.voiceExpected && spoken) result.findings.push({ code: binding.intent.musicExpected ? 'possible-unplanned-vocal-in-music' : 'possible-unplanned-voice',
     severity: 'suspected-not-confirmed', nextAction: 'inspect-exact-sound-and-planned-roles-before-choosing-repair' });
   if (binding.intent.voiceExpected && expected && spoken !== expected) result.findings.push({ code: 'possible-planned-text-discrepancy',
@@ -256,6 +345,9 @@ function projectRun(binding, run) {
     comparison: { exactOriginalEqual: result.transcript === binding.intent.expectedText, normalizedWholeTextEqual: spoken === expected,
       timingLocalized: false, omissionOrSubstitutionConfirmed: false },
     nextAction: 'compare-asr-error-or-range-mismatch-with-actual-sound-before-correcting' });
+  if (['possible-direction-recitation','unplanned-transcript-with-legacy-planning-block'].includes(result.promptInstructionComparison.status)) result.findings.push({ code: 'possible-prompt-spoken-direction',
+    severity: 'suspected-not-confirmed', comparison: copy(result.promptInstructionComparison),
+    nextAction: 'compare-current-prompt-directions-and-specific-counterevidence-or-choose-supported-targeted-correction' });
   if (!spoken) result.findings.push({ code: 'no-lexical-output-not-proof-of-no-voice', severity: 'unverified', nextAction: 'retain-unknown-content-observation' });
   if (expected && spoken === expected) result.findings.push({ code: 'planned-text-lexically-consistent-not-listening-proof', severity: 'auxiliary-consistency-only',
     exactOriginalEqual: result.transcript === binding.intent.expectedText, nextAction: 'retain-unverified-performance-ending-and-av-items' });
