@@ -230,6 +230,7 @@ export function applyDirectorProductionUpdate(project, update, { resolvedPresent
     }
     const row = { id: input.presentationId, shotId: input.shotId, operationId: input.operationId, source: copy(resolved.source), sourceRevision: input.sourceRevision,
       range: copy(input.range), shotBasis: shotBasis(project, input.shotId), predecessorFingerprint: digest(previous.map(item => item.id)),
+      ...(resolved.generationDirection ? { generationDirection: copy(resolved.generationDirection) } : {}),
       ...(project.authoring?.film?.placements?.find(item => item.shotId === input.shotId)?.id
         ? { placementId: project.authoring.film.placements.find(item => item.shotId === input.shotId).id } : {}),
       ...(cumulative ? { cumulativeRender: copy(cumulative) } : {}), status: 'presented-not-consumption', playbackVerifiedByServer: false };

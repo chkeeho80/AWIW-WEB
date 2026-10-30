@@ -439,7 +439,14 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       ? op.snapshot.productionShotBasis !== directorProductionShotBasis(value, input.shotId)
       : op.snapshot.shotFingerprint && (op.snapshot.shotFingerprint !== digest(value.plan.shots.find(shot => shot.id === input.shotId))
         || op.snapshot.storyFingerprint !== directorStoryFingerprint(value.story));
-    if (directionChanged || op.snapshot.productionBasis && digest(op.snapshot.productionBasis) !== digest(directorProductionGenerationContext(value, input.shotId)))
+    const predecessorContextChanged = Boolean(op.snapshot.productionBasis
+      && digest(op.snapshot.productionBasis) !== digest(directorProductionGenerationContext(value, input.shotId)));
+    const reassessmentPreview = op.snapshot.productionContractVersion === 2 && value.authoring.production?.contractVersion === 2;
+    // An older v2 generation may be inspected as retained media under the current
+    // plan. Presenting it grants no selection or assessment: explicit keep still
+    // resolves the exact current review, issued media, connection and repair gate.
+    // The immutable generation snapshot and legacy admission rules stay intact.
+    if ((directionChanged || predecessorContextChanged) && !reassessmentPreview)
       throw fail(409, 'This completed candidate belongs to an earlier scene direction. Preserve it without adopting it into the changed plan.', 'director_production_presentation_stale');
     const source = candidateSource(op), measured = await probeSource(value.environmentId, { source, sourceRevision: input.sourceRevision });
     const sourceRevision = measured.sourceRevision || measured.revision;
@@ -447,6 +454,10 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       throw fail(409, 'The shown source revision or range changed. Present its current result.', 'director_production_presentation_stale');
     const resolved = { projectId: value.id, shotId: input.shotId, operationId: op.id, status: op.status,
       source, sourceRevision, range: copy(input.range), measurement: copy(measured) };
+    if (reassessmentPreview && (directionChanged || predecessorContextChanged)) resolved.generationDirection = {
+      status: 'earlier-direction-reassessment-preview',
+      shotBasisChanged: Boolean(directionChanged), predecessorContextChanged,
+      originalOperationPreserved: true, assessmentInherited: false };
     if (choiceAction === 'keep') {
       await repairs.validate(value, {}, { kind: 'selection', operationId: op.id, source, sourceRevision, range: input.range });
       resolved.assessment = await resolveProductionAssessment(value, resolved, reviewId, actor, authority,connectionReviewId);
