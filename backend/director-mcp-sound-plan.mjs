@@ -270,19 +270,45 @@ export const compileDirectorSoundPrompt = (project, shot, inputPrompt) => {
     { prompt: inputPrompt }, true).prompt;
 };
 
+function editedSoundTimeline(project) {
+  const placements = project.authoring?.film?.placements;
+  if (placements === undefined) return null;
+  if (!Array.isArray(placements)) throw fail('director_sound_plan_conflict', 'audioMix', 'output-duration-mismatch');
+  const planned = new Set(project.plan.shots.map(shot => shot.id)), seen = new Set();
+  let duration = 0;
+  for (const placement of placements) {
+    if (!placement || !planned.has(placement.shotId) || !Number.isFinite(placement.sourceIn)
+      || !Number.isFinite(placement.sourceOut) || placement.sourceIn < 0 || placement.sourceOut <= placement.sourceIn)
+      throw fail('director_sound_plan_conflict', 'audioMix', 'output-duration-mismatch');
+    duration += placement.sourceOut - placement.sourceIn;
+    seen.add(placement.shotId);
+  }
+  if (!Number.isFinite(duration)) throw fail('director_sound_plan_conflict', 'audioMix', 'output-duration-mismatch');
+  return { duration, complete: placements.length > 0 && [...planned].every(shotId => seen.has(shotId)) };
+}
+
 /** A working edit may bind sources cumulatively. Final render needs every
  * required planned cue, while neither path tolerates a conflicting bound mix. */
 export function assertDirectorSoundMix(project, audioMix, { final = false, duration, requireBoundOriginal = false } = {}) {
   if (existing(project) === undefined) return { applicable: false, ready: true, missingRequiredCueIds: [] };
   const plan = validateDirectorSoundPlan(project, existing(project));
   const plannedDuration = project.plan.shots.reduce((total, shot) => total + shot.duration, 0);
-  const usedDuration = duration === undefined ? plannedDuration : duration;
-  if (!Number.isFinite(usedDuration) || usedDuration <= 0 || usedDuration > plannedDuration + 1e-9
-    || final && !near(usedDuration, plannedDuration)) throw fail('director_sound_plan_conflict', 'audioMix', 'output-duration-mismatch');
+  // Nominal generation lengths are not selected edit lengths. Only the owner's
+  // explicit, complete placement timeline can replace that nominal duration.
+  // Partial edits remain previews; this does not validate source bytes or art.
+  const edited = editedSoundTimeline(project), expectedDuration = edited?.complete ? edited.duration : plannedDuration;
+  const durationBasis = edited?.complete ? 'complete-edit-placements' : 'nominal-shot-plan';
+  const coverageAllowsFinal = edited === null || edited.complete;
+  const usedDuration = duration === undefined ? expectedDuration : duration;
+  if (!Number.isFinite(usedDuration) || usedDuration <= 0 || usedDuration > expectedDuration + 1e-9
+    || final && (!coverageAllowsFinal || !near(usedDuration, expectedDuration)))
+    throw fail('director_sound_plan_conflict', 'audioMix', 'output-duration-mismatch');
+  const completeOutput = coverageAllowsFinal && near(usedDuration, expectedDuration);
   if (!audioMix) {
     if (final || requireBoundOriginal) throw fail('director_sound_plan_incomplete', 'audioMix', 'planned-mix-not-bound');
     return { applicable: true, ready: false, missingRequiredCueIds: plan.cues.filter(row => row.required).map(row => row.cueId),
-      originalControlPending: true, plannedDuration, usedDuration, cumulativePreview: !final && usedDuration < plannedDuration,
+      originalControlPending: true, plannedDuration, expectedDuration, durationBasis, usedDuration,
+      cumulativePreview: !final && usedDuration < expectedDuration,
       finalReady: false, soundPlanFingerprint: digest(plan) };
   }
   if (audioMix.original?.muted !== plan.original.muted || !near(audioMix.original?.gainDb, plan.original.gainDb))
@@ -296,8 +322,9 @@ export function assertDirectorSoundMix(project, audioMix, { final = false, durat
     if (cue.role !== planned.role || cue.provenance?.kind !== planned.route)
       throw fail('director_sound_plan_conflict', 'cues', 'role-or-route-mismatch');
     const visibleDuration = Math.min(planned.duration, Math.max(0, usedDuration - planned.timelineStart));
-    const prefix = !final && visibleDuration < planned.duration - 1e-9;
-    if (visibleDuration <= 0 || ['sourceIn', 'timelineStart', 'gainDb', 'fadeIn'].some(key => !near(cue[key], planned[key]))
+    const clipped = visibleDuration < planned.duration - 1e-9, prefix = !final && !completeOutput && clipped;
+    if (visibleDuration <= 0 || completeOutput && clipped
+      || ['sourceIn', 'timelineStart', 'gainDb', 'fadeIn'].some(key => !near(cue[key], planned[key]))
       || !near(cue.fadeOut, prefix ? 0 : planned.fadeOut) || !near(cue.sourceOut - cue.sourceIn, visibleDuration))
       throw fail('director_sound_plan_conflict', 'cues', 'timing-or-mix-mismatch');
     if (['shotId', 'castId', 'dialogueIndex'].some(key => planned[key] !== undefined && cue[key] !== planned[key]))
@@ -306,8 +333,9 @@ export function assertDirectorSoundMix(project, audioMix, { final = false, durat
   const missing = plan.cues.filter(cue => cue.required && !actual.some(row => row.cueId === cue.cueId)).map(cue => cue.cueId);
   if (final && missing.length) throw fail('director_sound_plan_incomplete', 'cues', 'required-cue-not-bound');
   return { applicable: true, ready: !missing.length, missingRequiredCueIds: missing, soundPlanFingerprint: digest(plan),
-    plannedDuration, usedDuration, cumulativePreview: !final && usedDuration < plannedDuration,
-    finalReady: !missing.length && near(usedDuration, plannedDuration),
+    plannedDuration, expectedDuration, durationBasis, usedDuration,
+    cumulativePreview: !final && usedDuration < expectedDuration,
+    finalReady: coverageAllowsFinal && !missing.length && near(usedDuration, expectedDuration),
     plannedElementIds: (plan.elements || []).map(item => item.id), contentVerified: false,
     originalControlScope: 'whole-original-mixed-track-not-individual-native-roles', semanticReview: 'not-evaluated' };
 }

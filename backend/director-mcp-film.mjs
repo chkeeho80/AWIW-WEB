@@ -1322,7 +1322,10 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
           verification: 'registered-source-bytes-and-audio-stream-only', attribution: 'client-declared-not-proven-by-source-inspection' });
         return measured;
       } : undefined });
-    assertDirectorSoundMix(value, audioMix, { final: false, duration: placements.reduce((total, item) => total + item.sourceOut - item.sourceIn, 0) });
+    // Validate the incoming owner-resolved timeline, not the previous edit's
+    // duration when this edit adds or changes a selected source range.
+    assertDirectorSoundMix({ ...value, authoring: { ...value.authoring, film: { ...directorFilmEdit(value), placements } } },
+      audioMix, { final: false, duration: placements.reduce((total, item) => total + item.sourceOut - item.sourceIn, 0) });
     await repairs.validate(value, input, repairs.editEffects(value, placements, audioMix));
     const concurrent = replay(input.requestId, digest({ kind: authored ? 'film-narration-bind' : 'film-edit', projectId: id, input: JSON.parse(original) }));
     if (concurrent) { const impacts = impactGet(id, input.requestId); return { ...concurrent, impacts,
