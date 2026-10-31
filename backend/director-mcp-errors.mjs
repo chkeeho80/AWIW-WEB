@@ -333,6 +333,7 @@ const own = (value, key) => { const descriptor = value && Object.getOwnPropertyD
 // Public input locations contain only schema vocabulary, never caller record
 // keys, enum values, descriptions or Zod's potentially value-bearing messages.
 const schemaFieldNames = new Set(('action ambience angle appearance appliedGuidance assessment audioVae authority autoRelease beatId beats bible binding brightness camera castId categories category cause cfg changes characterId characterIds characters checks chosenAction connection connectionReviewId contentDigest continuity cueId cues cumulativeRenderId cumulativeSourceRevision defectId delegationId delivery description dialogue dialogueIndex direction discoveries duration effects elements embedWorkflow enabled end endIds endState ending endingPrompt environmentId evidence evidenceId executionChecks expectedRevision fadeIn fadeOut findings focusEntityId folder format fps frameCast frames gainDb generateAudio genre groupId guidanceVersion guideSourceId height id imagePrompt input inputMode instruction intendedStates kind label language lastSourceId locationId locations loras mappings materialId materialIds materialInventory materialStates materials maximum memoryMode modalities mode models mood movement music muted name native negativePrompt nextDirection noRepeatedSubjectsReason objects observed occurrence operationId options original originalRequest output overlapIntent partIndices phase place plan planPatch presentationId primary productionUpdate projectId projection prompt purpose quote random range reason recipeId recipeRules recipeVersion refImageSize referenceChecks referenceId referenceIds referencePolicy referenceReason referenceSourceIds references registryId repairDecisions requestId requestInterpretation required requirementIds requirements result reviewId role roles route rulesDigest samplingProfileId scene schemaVersion scope script secondary seed shotId shotIds shotSize shots sound soundPlan sourceId sourceIds sourceIn sourceRequestId sourceRevision spokenLanguage stableTraits start startIds startState stateId states steps story storyProgression strengthClip strengthModel synopsis targetSeconds text textEncoder timeOfDay timelineStart title topic topics transition transitions unit userInstruction vae verification videoSettings voice weight width').split(' '));
+schemaFieldNames.add('groups');
 const inputReasons = new Set(['missing-field', 'invalid-type', 'invalid-choice', 'unknown-fields', 'invalid-format', 'invalid-structure', 'constraint']);
 const inputTypes = new Set(['string', 'number', 'integer', 'boolean', 'array', 'object', 'null']);
 function safeInputField(value) {
@@ -407,6 +408,7 @@ const authoredDomainIssues = new Map([
   ['Each <Picture n> token must correspond to a selected reference image.', ['@shot.prompt', 'selected-reference-required']],
   ['The prompt names a reference that is not selected for this shot.', ['@shot.prompt', 'selected-reference-required']],
   ['Assign every beat to its known continuity group and the same location.', ['story.continuity', 'continuity-contract']],
+  ['Use at most 32 distinct known continuity groups identities.', ['story.continuity.groups', 'complete-continuity-groups-required']],
   ['Assign each continuity group to a known story location.', ['story.continuity', 'continuity-contract']],
   ['Use the current causal beat’s continuity group and its location.', ['@shot.continuity', 'continuity-contract']],
   ['Keep only the current group’s known props in every state.', ['@shot.continuity', 'continuity-contract']],
@@ -552,6 +554,8 @@ export function directorMcpPublicError(value, { path, status } = {}) {
       const count = own(value, 'issueCount');
       if (Number.isSafeInteger(count) && count >= (result.inputIssues?.length || 0) && count <= 10000) result.issueCount = count;
       if (own(value, 'detailsTruncated') === true || Array.isArray(issues) && issues.length > (result.inputIssues?.length || 0)) result.detailsTruncated = true;
+      if (code === 'director_mcp_domain_invalid' && result.inputIssues?.some(issue => issue.field === 'story.continuity.groups' && issue.reason === 'complete-continuity-groups-required'))
+        result.recovery = 'Supply story.continuity.groups as an array of 1 to 32 distinct groups. Each group needs id, locationId, layout, axis, cameraSide and props (0 to 8). Each prop needs id, description and initialState:{exists,location,ownerId,visibility}; ownerId is empty or a known story character. Match every beat groupId with its known group and the same locationId. Preserve the authored objective and story; do not invent generated scene content or a passing review.';
     }
     const reviewIssue = own(value, 'reviewEvidenceIssue'), reviewReason = own(reviewIssue, 'reason');
     const reviewDefinition = reviewEvidenceIssues.get(reviewReason);

@@ -255,7 +255,7 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
       dispatch: async (name, args, context) => {
         const target = dispatchers.get(name), parsed = target?.schema.safeParse(args);
         if (!parsed?.success) {
-          const error = target && directorAuthoredWrite(name) ? directorMcpInputError(args, parsed?.error?.issues) : Object.assign(new Error(), { statusCode: 400 });
+          const error = target && directorAuthoredWrite(name) ? directorMcpInputError(args, parsed?.error?.issues, target.schema) : Object.assign(new Error(), { statusCode: 400 });
           if (target && directorAuthoredWrite(name)) error.validation = directorValidationHint(error.code);
           throw error;
         }

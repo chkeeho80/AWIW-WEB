@@ -2,6 +2,7 @@ import { createAppDirectorTools } from '../mcp/app-director-tools.mjs';
 import { directorMcpPublicError } from './director-mcp-errors.mjs';
 import { parseDirectorMcp } from './director-mcp-authoring.mjs';
 import { createDirectorComposerTools } from './director-composer-tools.mjs';
+import { createAppToolGateway, APP_GATEWAY_NAMES } from '../mcp/app-tool-gateway.mjs';
 
 const prefix = 'awiw_app_director_';
 const ownedRefusal = Symbol('director-executor-refusal');
@@ -117,6 +118,28 @@ export function createDirectorProductionExecutor({ projectId, mode = 'read-only'
     } };
   });
   if (mode === 'production' && sharedRequest) tools.push(...createDirectorComposerTools({ projectId, sharedRequest, getProject, current, actor: fixedActor }));
+  if (mode === 'production') {
+    const describable = new Set(tools.map(tool => tool.name));
+    const describe = createAppToolGateway({ entries: tools, executionConfirmation: 'client',
+      dispatch: () => { throw refusal(403, 'DIRECTOR_EXECUTOR_TOOL_SCOPE', 'Schema lookup never dispatches an application action.'); },
+    }).find(tool => tool.name === APP_GATEWAY_NAMES.describe);
+    tools.push({ ...describe,
+      title: 'Read the full schema of a registered work tool',
+      description: 'Read the complete original input schema and description of one exact tool available in this work conversation. This includes nested story, beat and shot required fields for plan_save. Call the returned tool name directly with arguments matching tool.inputSchema; no gateway action/read/owner-request is registered here. This is metadata only: no owner read, write, generation or permission change occurs.',
+      async execute(input, context = {}) {
+        try {
+          await current(context.signal);
+          const parsed = describe.inputSchema.parse(input);
+          if (!describable.has(parsed.toolName)) throw refusal(403, 'DIRECTOR_EXECUTOR_TOOL_SCOPE', 'Only this work conversation’s registered production tools can be described.');
+          const result = await describe.execute(parsed, context), data = result.structuredContent.data;
+          const tool = Object.fromEntries(Object.entries(data.tool).filter(([key]) => key !== 'mode'));
+          await current(context.signal);
+          return { registryRevision: data.registryRevision, tool, invocationKind: 'direct-tool',
+            argumentSchema: 'tool.inputSchema', metadataOnly: true };
+        } catch (error) { throw safeFailure(error, { input, toolName: APP_GATEWAY_NAMES.describe, projectId }); }
+      },
+    });
+  }
   const selected = new Map(tools.map(tool => [tool.name, tool]));
   return { projectId, mode, tools, async execute(name, input, context = {}) {
     const tool = selected.get(name);
