@@ -123,7 +123,8 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS rooms (
       id TEXT PRIMARY KEY, title TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
-      settings TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+      settings TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT,
+      purpose TEXT NOT NULL DEFAULT 'general', owner_id TEXT, owner_provider TEXT
     );
     CREATE TABLE IF NOT EXISTS messages (
       seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
@@ -159,7 +160,23 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   if (!db.prepare('PRAGMA table_info(rooms)').all().some(column => column.name === 'deleted_at')) {
     db.exec('ALTER TABLE rooms ADD COLUMN deleted_at TEXT');
   }
+  if (!db.prepare('PRAGMA table_info(rooms)').all().some(column => column.name === 'purpose')) {
+    db.exec("ALTER TABLE rooms ADD COLUMN purpose TEXT NOT NULL DEFAULT 'general'");
+  }
+  if (!db.prepare('PRAGMA table_info(rooms)').all().some(column => column.name === 'owner_id')) {
+    db.exec('ALTER TABLE rooms ADD COLUMN owner_id TEXT');
+  }
+  if (!db.prepare('PRAGMA table_info(rooms)').all().some(column => column.name === 'owner_provider')) {
+    db.exec('ALTER TABLE rooms ADD COLUMN owner_provider TEXT');
+  }
   db.exec('CREATE INDEX IF NOT EXISTS rooms_deleted_at ON rooms(deleted_at)');
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS rooms_director_owner ON rooms(purpose,owner_id) WHERE purpose='director-film';
+    CREATE TRIGGER IF NOT EXISTS rooms_owner_binding_immutable BEFORE UPDATE OF purpose,owner_id,owner_provider ON rooms
+    WHEN NEW.purpose IS NOT OLD.purpose OR NEW.owner_id IS NOT OLD.owner_id OR NEW.owner_provider IS NOT OLD.owner_provider
+    BEGIN SELECT RAISE(ABORT,'The conversation owner binding is immutable.'); END;
+    CREATE TRIGGER IF NOT EXISTS rooms_owner_provider_immutable BEFORE UPDATE OF owner_provider ON rooms
+    WHEN NEW.owner_provider IS NOT OLD.owner_provider
+    BEGIN SELECT RAISE(ABORT,'The conversation owner binding is immutable.'); END;`);
   const activityFrom = row => row && ({
     id: row.event_id, kind: row.kind, label: row.label, detail: row.detail, status: row.status,
     ...(Number.isFinite(row.duration_ms) ? { durationMs: row.duration_ms } : {}),
@@ -170,6 +187,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     id: row.id, title: row.title, note: row.note,
     settings: normalizeSettings(decode(row.settings, {}) || {}, defaultSettings(resolve(appRoot))),
     createdAt: row.created_at, updatedAt: row.updated_at, deletedAt: row.deleted_at || null,
+    ...(row.purpose !== 'general' ? { purpose: row.purpose, ownerId: row.owner_id, provider: row.owner_provider || null } : {}),
     ...('last_message' in row ? { lastMessage: row.last_message || '' } : {}),
   });
   const messageFrom = (row, activities = null) => row && ({
@@ -199,13 +217,48 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     if (!room) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
     return room;
   }
-  function createRoom({ title = '새로운 대화', settings, note = '' } = {}) {
+  function createRoom(input = {}) {
+    if (input && ['purpose','ownerId','owner_id','provider','owner_provider'].some(key => Object.hasOwn(input, key))) {
+      throw synaviqueError('일반 대화방에서 작품 소유 연결을 지정할 수 없습니다.', 400, 'ROOM_OWNER_BINDING_FORBIDDEN');
+    }
+    const { title = '새로운 대화', settings, note = '' } = input;
     const id = randomUUID(), now = new Date().toISOString();
     const next = normalizeSettings(settings || {}, getDefaults());
     const name = shortString(title, '대화방 이름', 120) || '새로운 대화';
     db.prepare('INSERT INTO rooms(id,title,note,settings,created_at,updated_at) VALUES(?,?,?,?,?,?)').run(id, name, shortString(note, '기억할 내용', 12000), JSON.stringify(next), now, now);
     return getRoom(id);
   }
+  function ownedBinding(purpose, ownerId) {
+    if (purpose !== 'director-film' || typeof ownerId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(ownerId)) {
+      throw synaviqueError('작품 대화의 종류와 소유 작품을 확인해 주세요.', 400, 'INVALID_ROOM_OWNER_BINDING');
+    }
+  }
+  function getOwnedRoom(purpose, ownerId) {
+    ownedBinding(purpose, ownerId);
+    // A deleted conversation remains bound to its work. Looking it up never
+    // restores it or creates a second history under the same work identity.
+    return roomFrom(db.prepare('SELECT * FROM rooms WHERE purpose=? AND owner_id=?').get(purpose, ownerId)) || null;
+  }
+  function createOwnedRoom({ purpose, ownerId, provider, title = 'Director', settings } = {}) {
+    ownedBinding(purpose, ownerId);
+    if (!['codex','claude'].includes(provider)) throw synaviqueError('작품을 맡을 구독 AI를 선택해 주세요.', 400, 'INVALID_ROOM_OWNER_PROVIDER');
+    const previous = getOwnedRoom(purpose, ownerId);
+    if (previous) {
+      if (previous.provider && previous.provider !== provider) throw synaviqueError('이 작품 대화는 이미 다른 감독 AI와 연결되어 있습니다.', 409, 'ROOM_OWNER_PROVIDER_MISMATCH');
+      return previous;
+    }
+    const id = randomUUID(), now = new Date().toISOString(), name = shortString(title, '대화방 이름', 120) || 'Director';
+    // General-room defaults can contain unrelated workspace permissions.
+    // An owner supplies its explicit settings against the neutral baseline.
+    const next = normalizeSettings(settings || {}, defaultSettings(resolve(appRoot)));
+    db.prepare(`INSERT INTO rooms(id,title,note,settings,created_at,updated_at,purpose,owner_id,owner_provider)
+      VALUES(?,?,'',?,?,?,?,?,?) ON CONFLICT(purpose,owner_id) WHERE purpose='director-film' DO NOTHING`)
+      .run(id, name, JSON.stringify(next), now, now, purpose, ownerId, provider);
+    const created = getOwnedRoom(purpose, ownerId);
+    if (created.provider && created.provider !== provider) throw synaviqueError('이 작품 대화는 이미 다른 감독 AI와 연결되어 있습니다.', 409, 'ROOM_OWNER_PROVIDER_MISMATCH');
+    return created;
+  }
+  const isGeneralRoom = id => Boolean(db.prepare("SELECT 1 FROM rooms WHERE id=? AND purpose='general'").get(id));
   function addMessage(roomId, value) {
     getRoom(roomId);
     const id = randomUUID(), now = new Date().toISOString();
@@ -307,14 +360,14 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     };
   }
   return {
-    getRoom, createRoom, addMessage, getDefaults, updateDefaults, recordActivity, finishActivities,
+    getRoom, createRoom, getOwnedRoom, createOwnedRoom, isGeneralRoom, addMessage, getDefaults, updateDefaults, recordActivity, finishActivities,
     listRooms() {
       return db.prepare(`SELECT r.*, (SELECT content FROM messages m WHERE m.room_id=r.id AND m.role!='system' ORDER BY seq DESC LIMIT 1) last_message
-        FROM rooms r WHERE r.deleted_at IS NULL ORDER BY updated_at DESC, id`).all().map(roomFrom);
+        FROM rooms r WHERE r.purpose='general' AND r.deleted_at IS NULL ORDER BY updated_at DESC, id`).all().map(roomFrom);
     },
     listTrash() {
       return db.prepare(`SELECT r.*, (SELECT content FROM messages m WHERE m.room_id=r.id AND m.role!='system' ORDER BY seq DESC LIMIT 1) last_message
-        FROM rooms r WHERE r.deleted_at IS NOT NULL ORDER BY deleted_at DESC, id`).all().map(roomFrom);
+        FROM rooms r WHERE r.purpose='general' AND r.deleted_at IS NOT NULL ORDER BY deleted_at DESC, id`).all().map(roomFrom);
     },
     trashRoom(id) {
       const room = getRoom(id, { includeDeleted: true });
@@ -346,6 +399,9 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       return messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
     },
     updateRoom(id, patch) {
+      if (patch && ['purpose','ownerId','owner_id','provider','owner_provider'].some(key => Object.hasOwn(patch, key))) {
+        throw synaviqueError('대화방의 작품 소유 연결은 변경할 수 없습니다.', 400, 'ROOM_OWNER_BINDING_IMMUTABLE');
+      }
       const room = getRoom(id);
       const title = 'title' in patch ? shortString(patch.title, '대화방 이름', 120) : room.title;
       const note = 'note' in patch ? shortString(patch.note, '기억할 내용', 12000) : room.note;
@@ -383,7 +439,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       if (!q) return [];
       const pattern = `%${escapeLike(q)}%`;
       return db.prepare(`SELECT m.*, r.title room_title FROM messages m JOIN rooms r ON r.id=m.room_id
-        WHERE r.deleted_at IS NULL AND (m.content LIKE ? ESCAPE '\\' OR r.title LIKE ? ESCAPE '\\')
+        WHERE r.purpose='general' AND r.deleted_at IS NULL AND (m.content LIKE ? ESCAPE '\\' OR r.title LIKE ? ESCAPE '\\')
         ORDER BY m.seq DESC LIMIT 80`).all(pattern, pattern).map(row => ({
           roomId: row.room_id, roomTitle: row.room_title, messageId: row.id,
           provider: row.provider, role: row.role, content: row.content.slice(0, 3000), createdAt: row.created_at,

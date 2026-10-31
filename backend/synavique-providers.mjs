@@ -424,8 +424,11 @@ async function codexReviewerOverrides(spec, { cwd, signal }) {
   return args;
 }
 
-export async function runProvider({ provider, settings = {}, sessionId, prompt, attachments = [], onEvent = () => {}, signal, cwd, readOnly = false, freshSession = false, onInteraction }) {
+export async function runProvider({ provider, settings = {}, sessionId, prompt, attachments = [], onEvent = () => {}, signal, cwd, readOnly = false, freshSession = false, onInteraction, directorProfile }) {
   checkProvider(provider);
+  if (directorProfile && provider !== 'claude') throw error('DIRECTOR_PROVIDER_UNSUPPORTED', 'This provider has not yet verified the isolated Director read tool surface. Use the supported Claude connection.');
+  const directorConfig = directorProfile ? (await import('./director-chat-tools.mjs')).directorChatProfileConfiguration(directorProfile) : null;
+  if (directorConfig && typeof onInteraction !== 'function') throw error('DIRECTOR_APPROVAL_REQUIRED', 'The Director read connection needs its per-call tool permission handler.');
   if (!path.isAbsolute(cwd || '')) throw error('INVALID_DIRECTORY', 'The workspace folder must be an absolute path.');
   try { if (!fs.statSync(cwd).isDirectory()) throw new Error(); } catch { throw error('INVALID_DIRECTORY', 'The workspace folder is unavailable.'); }
   if (typeof prompt !== 'string' || !prompt.trim() || Buffer.byteLength(prompt) > MAX_TEXT) throw error('INVALID_PROMPT', 'The message is empty or too large.');
@@ -441,17 +444,17 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
   // session whose previous turn had a different editor/reviewer role.
   // SYNAVIQUE Codex conversations use the web app's saved history. Never
   // create or resume a durable Codex desktop thread, even for the first reply.
-  const disposable = provider === 'codex' || readOnly || freshSession;
+  const disposable = provider === 'codex' || readOnly || freshSession || Boolean(directorConfig);
   const sess = disposable ? null : safeSession(sessionId);
-  const read = readOnly || settings.permissions?.mode !== 'work';
-  const web = settings.permissions?.web !== false;
-  const extraDirs = directories(settings.permissions?.allowedDirectories);
+  const read = Boolean(directorConfig) || readOnly || settings.permissions?.mode !== 'work';
+  const web = !directorConfig && settings.permissions?.web !== false;
+  const extraDirs = directorConfig ? [] : directories(settings.permissions?.allowedDirectories);
   const model = settings.models?.[provider];
   if (model != null && (typeof model !== 'string' || model.length > 160 || /[\r\n\0]/.test(model))) throw error('INVALID_MODEL', 'Invalid model name.');
   const reasoning = settings.reasoning?.[provider];
   if (reasoning != null && reasoning !== '' && (typeof reasoning !== 'string' || !/^[a-z][a-z0-9_-]{0,39}$/.test(reasoning))) throw error('INVALID_REASONING', 'Invalid reasoning effort.');
   const parser = eventParser(provider, onEvent);
-  const interactive = typeof onInteraction === 'function' && !readOnly;
+  const interactive = typeof onInteraction === 'function' && (!readOnly || Boolean(directorConfig));
   let args, tempDir, input = material.text;
   try {
     if (provider === 'codex' && interactive) {
@@ -532,14 +535,22 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
       // Automated cross-review is a separate, fresh invocation. Do not carry
       // interactive MCP write grants into that reviewer. Ordinary read/work
       // conversations retain the user's native MCP and plugin configuration.
-      const mcpTools = readOnly ? [] : strings(settings.permissions?.mcpTools, 100);
+      const mcpTools = directorConfig || readOnly ? [] : strings(settings.permissions?.mcpTools, 100);
       if (mcpTools.some(v => !/^mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+$/.test(v))) throw error('INVALID_MCP_RULE', 'MCP grants must be exact mcp__server__tool names.');
       grants.push(...mcpTools);
       // The existing tool surface and exact preapproval rules stay unchanged.
       // The control handler denies non-MCP permission escalations.
       args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', read ? 'plan' : interactive ? 'manual' : 'dontAsk', '--permission-prompts', interactive ? 'host' : 'none', '--tools', builtins.join(','), '--allowedTools', grants.join(',')];
       if (interactive) args.push('--input-format', 'stream-json', '--permission-prompt-tool', 'stdio');
-      if (readOnly) args.push('--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: {} }));
+      if (directorConfig) {
+        // Per-run flags only. No native config, login, approval or plugin file
+        // is changed. Built-ins are absent, not merely described as read-only.
+        args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+          '--permission-mode', 'manual', '--permission-prompts', 'host', '--input-format', 'stream-json', '--permission-prompt-tool', 'stdio',
+          '--tools', '', '--allowedTools', '', '--restricted', '--setting-sources', '', '--disable-slash-commands',
+          '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: { [directorProfile.serverName]: directorConfig } }),
+          '--no-session-persistence', '--no-chrome', '--settings', JSON.stringify({ disableAllHooks: true, enabledPlugins: {} })];
+      } else if (readOnly) args.push('--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: {} }));
       if (extraDirs.length) args.push('--add-dir', ...extraDirs);
       if (sess) args.push('--resume', sess);
       if (model) args.push('--model', model);
@@ -557,7 +568,7 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
     }
     onEvent({ type: 'activity', message: `Starting ${NAMES[provider]} with native subscription authentication` });
     const result = interactive && provider === 'claude'
-      ? await runInteractiveClaude({spec,args,material,env:subscriptionEnvironment(),cwd,signal,parseLine:parser.parse,
+      ? await runInteractiveClaude({spec,args,material,env:{...subscriptionEnvironment(),...(directorConfig ? {ENABLE_TOOL_SEARCH:'false'} : {})},cwd,signal,parseLine:parser.parse, directorProfile,
         onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess})
       : await execute(spec, args, { cwd, input, signal, onLine: parser.parse, onInput: () => onEvent({ type: 'input-submitted' }) });
     if (result.code !== 0 || parser.state.failed) throw classifyFailure(result.stderr + '\n' + result.stdout + '\n' + parser.state.errorText, Boolean(sess));

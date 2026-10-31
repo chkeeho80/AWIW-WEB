@@ -437,6 +437,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
   }
 
   async function sendMessage(roomId, body = {}) {
+    if (!store.isGeneralRoom(roomId)) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
     if (pendingUpdates.has(roomId)) throw synaviqueError('설정 저장이 끝난 뒤 메시지를 보내 주세요.', 409, 'SETTINGS_BUSY');
     if (closed) throw synaviqueError('시나비크가 종료 중입니다.', 503);
     if (runs.has(roomId)) throw synaviqueError('이 대화방에서 응답 중입니다. 완료를 기다리거나 중단해 주세요.', 409, 'ROOM_BUSY');
@@ -607,9 +608,12 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
   }
 
   const service = {
+    // Internal consumers share the same store; this method has no HTTP route.
+    directorConversationStore() { return store; },
     health, sendMessage,
     activeCount() { return runs.size; },
     getRoom(id, options = null) {
+      if (!store.isGeneralRoom(id)) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
       const room = store.getRoom(id), running = publicRun(runs.get(id));
       const result = options?.view === 'timeline' ? store.listTimeline(id, options) : { messages: store.listMessages(id) };
       // Persisted text is checkpointed, so it can trail the reconnect snapshot.
@@ -619,6 +623,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     async waitForIdle(id) { await runs.get(id)?.promise; },
     subscribe(id, listener) { store.getRoom(id); emitter.on(id, listener); return () => emitter.off(id, listener); },
     attachEvents(request, response, id, headers = {}) {
+      if (!store.isGeneralRoom(id)) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
       store.getRoom(id);
       response.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'Connection': 'keep-alive', 'X-Content-Type-Options': 'nosniff' });
       const push = event => { if (!response.destroyed && !response.writableEnded) response.write(`event: ${event.type}\ndata: ${JSON.stringify(event.data)}\n\n`); };
@@ -645,6 +650,8 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     async handle({ method, path, query = new URLSearchParams(), body = {} }) {
       if (!path.startsWith('/api/synavique')) return null;
       if (closed) throw synaviqueError('웹앱이 종료 중입니다.', 503, 'CLOSED');
+      const selectedRoom = /^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)(?:\/|$)/.exec(path)?.[1] || query.get('roomId');
+      if (selectedRoom && !store.isGeneralRoom(selectedRoom)) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
       if (method === 'GET' && path === '/api/synavique/usage') {
         const roomId = query.get('roomId'), settings = roomId ? store.getRoom(roomId).settings : store.getDefaults();
         const data = await usage(settings, query.get('refresh') === '1');

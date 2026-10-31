@@ -1,3 +1,4 @@
+@import './director-film-chat.css';
 /* Use the shell's available height, including browser chrome and its navigation.
    The Director host must participate in the same flex chain as other Composers. */
 body.composer-page #director-composer-content { display:flex;flex-direction:column;flex:1 1 0px;min-width:0;min-height:0;overflow:hidden; }
