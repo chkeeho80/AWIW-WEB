@@ -13,6 +13,7 @@ import { createDirectorFilmRepairPolicy, directorMcpFilmRepairsSchema } from './
 import { directorMcpFilmAudioMixSchema, validateDirectorFilmAudio, directorMcpFilmAudioObservationSchema } from './director-mcp-film-audio.mjs';
 import { createDirectorMcpAudioMeasurementReceipts } from './director-mcp-audio-measurement-receipts.mjs';
 import { directorTimingRun, directorTimingStart, directorTimingLinks } from './director-timing.mjs';
+import { waitForDirectorOperation, directorOperationWaitMs, directorOperationPollAfterMs } from './director-operation-wait.mjs';
 import { createDirectorFilmAcceptance } from './director-mcp-film-acceptance.mjs';
 import { directorFilmStageCoverage } from './director-mcp-film-stage-coverage.mjs';
 import { directorFilmReviewSubmissionContext, directorFilmReviewRecoveryContext } from './director-mcp-review-submission.mjs';
@@ -319,6 +320,9 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   function transaction(callback) { db.exec('BEGIN IMMEDIATE'); try { const result = callback(); db.exec('COMMIT'); return result; } catch (error) { db.exec('ROLLBACK'); throw error; } }
   function operationReference(value) { if (value.origin === 'registered-asset-adoption') return { id: value.id, projectId: value.projectId, status: value.status, origin: value.origin, shotId: value.shotId, candidateId: value.candidateId, candidateReadId: value.id, completed: false };
     return { id: value.id, projectId: value.projectId, status: value.status, statusVersion: value.statusVersion, phase: value.phase, receipt: copy(value.receipt),
+    pollAfterMs: directorOperationPollAfterMs(value.status, pollMs),
+    readReference: { toolName: 'awiw_app_director_film_operation_get', arguments: { projectId: value.projectId, operationId: value.id,
+      ...(directorOperationWaitMs(value.status) ? { waitMs: directorOperationWaitMs(value.status) } : {}) } },
     stale: directorFilmRenderFingerprint(project(value.projectId, { includeDeleted: true })) !== value.snapshot.renderPlanFingerprint, completed: false }; }
   function replay(requestId, intent) { const row = journal.get(requestId); if (!row) return null; if (row.intent_digest !== intent) throw fail(409, 'This request ID belongs to another Director change.', 'director_external_request_conflict');
     return { project: { id: row.project_id, revision: project(row.project_id, { includeDeleted: true }).revision }, receipt: { requestId, kind: row.kind, appliedRevision: row.applied_revision, operationId: row.operation_id }, reused: true,
@@ -1541,7 +1545,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     value.authoring.film = { ...film, nextActions: [...film.nextActions, { id: record.id, feedbackId: record.id, target: at?.placementId || 'film', purpose: 'Read the exact saved user feedback.', state: 'awaiting-ai', nextAction: 'Preserve this result and connect the requested revision, changed result and required reassessment before reporting the request as handled.' }] };
     return { ...mutation(value, input, 'feedback', original, () => save('feedback', record), actor), feedback: record };
   }
-  async function handle({ method, path, body = {}, query, actor, operationExecution }) {
+  async function handle({ method, path, body = {}, query, actor, operationExecution, signal }) {
     const investigationPath=/^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/audio\/analyses\/([a-f0-9-]{36})\/review$/.exec(path);
     const analysisPath=/^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/audio\/analyses\/([a-f0-9-]{36})$/.exec(path);
     if(analysisPath){if(method!=='GET'||Object.keys(query?.entries?Object.fromEntries(query.entries()):query||{}).length)throw fail(400,'Read this original analysis with GET and its exact work/request.');
@@ -1625,7 +1629,13 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         if (indices[0] !== Number(part)) throw fail(400, 'The first batch part must match this exact read path.', 'director_film_evidence_batch_invalid');
         return { data: await evidenceParts(id, recordId, indices, actor) };
       }
-      if (action === 'film-operations' && recordId && !sub) { checked([]); return { data: await continueResponse(operationGet(id, recordId)) }; }
+      if (action === 'film-operations' && recordId && !sub) {
+        checked(['waitMs']); signal?.throwIfAborted();
+        const response = values.waitMs === undefined ? operationGet(id, recordId)
+          : await waitForDirectorOperation({ read: () => operationGet(id, recordId), waitMs: Number(values.waitMs), closing: () => closing, signal });
+        signal?.throwIfAborted();
+        return { data: await continueResponse(response) };
+      }
       if (action === 'candidates' && recordId && !sub) { checked([]); project(id); return { data: size(read('candidates', recordId, id)) }; }
       if (action === 'candidate-sources' && recordId && !sub) { checked([]); return { data: await candidateSourceGet(id, recordId) }; }
       if (action === 'references' && recordId && !sub) { checked([]); return { data: size(references.get(id, recordId)) }; }

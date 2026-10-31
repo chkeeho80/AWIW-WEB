@@ -42,7 +42,9 @@ function inspectSnapshot(raw, now) {
   const httpStatus = controlPlaneStatus(component);
   if (httpStatus === 401) return { ok: false, code: 'mcp_key_rejected', httpStatus, checkedAt };
   if (httpStatus === 403) return { ok: false, code: 'mcp_access_denied', httpStatus, checkedAt };
+  if (httpStatus === 429) return { ok: false, code: 'mcp_control_plane_rate_limited', httpStatus, checkedAt };
   if (httpStatus !== null) return { ...failure, httpStatus };
+  if (component.limited === true) return { ok: false, code: 'mcp_control_plane_limited', checkedAt };
   const details = component.details;
   if (snapshot.live !== true || snapshot.ready !== true || component.status !== 'ok' || component.state !== 'polling'
     || component.limited !== false || !details || typeof details !== 'object' || Array.isArray(details)

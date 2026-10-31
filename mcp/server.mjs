@@ -40,7 +40,7 @@ const messages = {
   503: 'The AWIW connection is closing.', 504: 'AWIW did not respond within the configured timeout.',
   501: 'The requested task owner is not available.',
   428: 'Choose the Civitai browsing levels in AWIW settings before using the catalog.',
-  429: 'The provider is limiting requests. Wait before trying the read again.',
+  429: 'The request path is temporarily rate limited. Pause requests, keep the original request and operation IDs, then read their current state before any further action. Do not repeatedly retry or submit a replacement write. A retry delay is included only when a valid Retry-After header was provided.',
 };
 
 export function createAwiwMcpServer({ http, profile, capabilities, actor: suppliedActor, onToolCall,
@@ -214,8 +214,11 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
           : directorAuthoredWrite(name) ? directorValidationHint(error?.validation?.code || error?.code || (error instanceof z.ZodError ? 'director_mcp_input_invalid' : undefined)) : undefined : undefined;
         const directorError = name.startsWith('awiw_app_director_')
           ? directorMcpPublicError(error?.director || error, { path: '/api/director/mcp', status }) : undefined;
-        const result = { error: directorError ? { ...directorError, status } : { code: `AWIW_${status}`, status, message: (messages[status] ?? 'The AWIW request could not be completed.') + recovery,
-          ...(validation ? { validation } : {}) } };
+        const retryAfterMs = status === 429 && Number.isSafeInteger(error?.retryAfterMs)
+          && error.retryAfterMs >= 0 && error.retryAfterMs <= 86400000 ? error.retryAfterMs : undefined;
+        const result = { error: { ...(directorError ? { ...directorError, status } : { code: `AWIW_${status}`, status, message: (messages[status] ?? 'The AWIW request could not be completed.') + recovery,
+          ...(validation ? { validation } : {}) }), ...(status === 429 ? { nextAction: 'wait-then-read-original-state', automaticRetry: false,
+            ...(retryAfterMs === undefined ? {} : { retryAfterMs }) } : {}) } };
         // Never forward provider errors, raw HTML or command lines to the client.
         return { isError: true, content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
       }

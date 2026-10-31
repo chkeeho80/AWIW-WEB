@@ -61,6 +61,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
     if (runtime.controlPlane && !['stopped', 'stopping'].includes(runtime.state)) {
       if (runtime.controlPlane.state === 'rejected') return runtime.controlPlane.code === 'mcp_access_denied'
         ? tr('Tunnel access denied', '터널 접근 거부됨') : tr('Runtime key rejected', '런타임 키 거부됨');
+      if (runtime.controlPlane.state === 'limited') return tr('Relay temporarily limited', '중계 연결 일시 제한');
       if (runtime.controlPlane.state === 'unavailable') return tr('Relay verification unavailable', '중계 접속 확인 불가');
       if (verifiedReady(runtime)) return tr('Local server + relay polling verified', '로컬 서버·중계 접속 확인됨');
       if (runtime.controlPlane.state === 'checking' || runtime.localReady === true) return tr('Checking relay connection…', '중계 접속 확인 중…');
@@ -89,6 +90,12 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
   function authenticationMessage(code) {
     if (code === 'mcp_key_rejected') return tr('OpenAI rejected the runtime key (401). It may have expired or been revoked. Stop the tunnel, replace the key and save. Keep the tunnel ID and plugin registration.', 'OpenAI가 런타임 키를 거부했습니다(401). 만료되거나 폐기된 키일 수 있습니다. 터널을 중지하고 키를 교체·저장하세요. 터널 ID와 플러그인 등록은 유지하세요.');
     if (code === 'mcp_access_denied') return tr('OpenAI denied tunnel access (403). Check the key’s Tunnels Read/Use permissions and organization access. Keep the tunnel ID and plugin registration.', 'OpenAI가 터널 접근을 거부했습니다(403). 키의 Tunnels Read·Use 권한과 조직 접근 권한을 확인하세요. 터널 ID와 플러그인 등록은 유지하세요.');
+    if (['mcp_control_plane_rate_limited', 'mcp_control_plane_limited'].includes(code)) return (
+      code === 'mcp_control_plane_rate_limited'
+        ? tr('The relay reported a request limit (429). ', '중계 연결에서 요청 제한(429)을 알렸습니다. ')
+        : tr('The relay reported limited availability. ', '중계 연결에서 일시적인 제한을 알렸습니다. ')
+    ) + tr('Wait before checking again; no retry delay was provided. Previously accepted work may still be running. Check its status before resubmitting it.',
+      '대기한 뒤 상태를 확인하세요. 재시도까지의 대기 시간은 제공되지 않았습니다. 이미 접수된 작업은 진행 중일 수 있으므로 다시 요청하기 전에 작업 상태를 확인하세요.');
     if (['mcp_control_plane_unavailable', 'mcp_control_plane_timeout'].includes(code)) return tr('The official tunnel client has not confirmed relay polling. Check the network and run Check again. A running local server does not confirm the ChatGPT connection.', '공식 터널 클라이언트의 중계 접속을 확인하지 못했습니다. 네트워크를 확인하고 연결 검사를 다시 실행하세요. 로컬 서버 실행만으로 ChatGPT 연결을 확인할 수는 없습니다.');
     return '';
   }
@@ -106,6 +113,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
     const local = runtime.localReady === true ? tr('Local server ready · ', '로컬 서버 준비됨 · ') : '';
     if (runtime.controlPlane.state === 'rejected') return local + (runtime.controlPlane.code === 'mcp_access_denied'
       ? tr('Access denied (403)', '접근 거부(403)') : tr('Runtime key rejected (401)', '런타임 키 거부(401)'));
+    if (runtime.controlPlane.state === 'limited') return local + tr('Relay temporarily limited', '중계 연결 일시 제한');
     if (runtime.controlPlane.state === 'unavailable') return local + tr('Relay polling check unavailable', '중계 접속 확인 불가');
     if (verifiedReady(runtime)) return tr('Local server + relay polling verified; test a ChatGPT call', '로컬 서버·중계 접속 확인됨 · ChatGPT에서 실제 호출 확인 필요');
     if (runtime.controlPlane.state === 'accepted') return tr('Relay polling verified · waiting for local server', '중계 접속 확인됨 · 로컬 서버 준비 대기 중');

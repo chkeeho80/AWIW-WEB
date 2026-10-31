@@ -3,10 +3,15 @@ import { directorFilmAutomaticAction } from './director-mcp-film-actions.mjs';
 import { directorProductionWorkflow } from './director-mcp-production.mjs';
 import { directorSceneConnectionNext } from './director-mcp-scene-connection.mjs';
 import { directorFilmReviewSubmissionContext, directorFilmReviewRecoveryContext } from './director-mcp-review-submission.mjs';
+import { directorOperationWaitMs, directorOperationPollAfterMs } from './director-operation-wait.mjs';
 
 const copy = value => structuredClone(value);
 const active = new Set(['queued', 'running', 'canceling', 'unknown']);
 const tool = (name, args) => ({ toolName: 'awiw_app_director_' + name, arguments: copy(args) });
+const operationRead = (projectId, operationId, status) => {
+  const waitMs = directorOperationWaitMs(status);
+  return tool('film_operation_get', { projectId, operationId, ...(waitMs ? { waitMs } : {}) });
+};
 const brief = (value, maximum) => typeof value === 'string' ? value.slice(0, maximum) : null;
 const briefText = (name, value, maximum) => ({ [name]: brief(value, maximum),
   [name + 'Truncated']: typeof value === 'string' && value.length > maximum,
@@ -203,7 +208,7 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
   const record = (kind, recordId) => tool('film_record_get', { projectId, kind, recordId, offset: 0, limit: 50 });
   const renderId = edit.currentRenderOperationId || null;
   const render = operations.find(item => item.id === renderId) || null;
-  const renderRead = renderId ? tool('film_operation_get', { projectId, operationId: renderId }) : null;
+  const renderRead = renderId ? operationRead(projectId, renderId, render?.status) : null;
   const renderCurrent = Boolean(render && render.status === 'succeeded' && render.result?.saveStatus === 'saved'
     && render.result?.assetId && render.snapshot?.renderPlanFingerprint === fingerprint);
   const delivery = film.delivery || null;
@@ -216,9 +221,9 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
   const operationRef = item => ({ operationId: item.id, requestId: item.requestId || null, status: item.status,
     phase: item.phase || null, currentRender: item.id === renderId,
     renderBasisCurrent: item.snapshot?.renderPlanFingerprint === fingerprint,
-    read: tool('film_operation_get', { projectId, operationId: item.id }),
+    read: operationRead(projectId, item.id, item.status),
     recovery: item.status === 'unknown' ? 'inspect-original-operation-do-not-resubmit' : 'follow-original-operation',
-    ...(item.pollAfterMs !== undefined ? { pollAfterMs: item.pollAfterMs } : {}) });
+    pollAfterMs: directorOperationPollAfterMs(item.status, item.pollAfterMs) });
   const page = (items, fullRead, total = items.length) => ({ items: copy(items.slice(0, limit)), total,
     returned: Math.min(items.length, limit), truncated: total > Math.min(items.length, limit),
     complete: total === items.length && items.length <= limit, fullRead: copy(fullRead) });
@@ -326,7 +331,7 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
   ];
   const next = [];
   const inflight = operations.filter(item => active.has(item.status));
-  for (const op of inflight) next.push({ kind: 'inspect-operation', execution: 'read', ...tool('film_operation_get', { projectId, operationId: op.id }),
+  for (const op of inflight) next.push({ kind: 'inspect-operation', execution: 'read', ...operationRead(projectId, op.id, op.status),
     originalRequestId: op.requestId || null, instruction: op.status === 'unknown' ? 'Recover the original operation; do not create a replacement request.' : 'Wait using the operation polling advice; do not duplicate rendering.' });
   if (!inflight.length) {
     if (preparation?.ready === false) next.push({ kind: 'complete-preparation', execution: 'guidance-only',

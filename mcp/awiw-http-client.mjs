@@ -31,6 +31,25 @@ export const directorValidationHint = code => {
   return typeof code === 'string' && Object.hasOwn(messages, code) ? { code, message: messages[code] } : undefined;
 };
 const fail = (statusCode, message) => { const error = Object.assign(new Error(message), { statusCode }); internalErrors.add(error); return error; };
+/** Normalize only a real Retry-After header; never retain provider prose.
+ * @param {unknown} value
+ * @param {number} [now]
+ * @returns {number | undefined}
+ */
+export function mcpRetryAfterMs(value, now = Date.now()) {
+  if (typeof value !== 'string' || value.length > 128 || /[\u0000-\u001f\u007f]/.test(value)
+    || !Number.isSafeInteger(now)) return undefined;
+  const header = value.trim(), maximum = 24 * 60 * 60 * 1000;
+  if (/^\d+$/.test(header)) {
+    const seconds = Number(header);
+    return Number.isSafeInteger(seconds) && seconds <= maximum / 1000 ? seconds * 1000 : undefined;
+  }
+  if (!/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(header)) return undefined;
+  const at = Date.parse(header);
+  if (!Number.isFinite(at) || new Date(at).toUTCString() !== header) return undefined;
+  const delay = Math.max(0, at - now);
+  return Number.isSafeInteger(delay) && delay <= maximum ? delay : undefined;
+}
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value)
   && !types.isProxy(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const fields = value => {
@@ -167,6 +186,10 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
       if (response.redirected || response.status >= 300 && response.status < 400) throw fail(502, 'AWIW redirects are not supported.');
       if (!response.ok) {
         const error = fail(Number.isInteger(response.status) && response.status >= 400 && response.status <= 599 ? response.status : 502, 'The AWIW API request failed.');
+        if (response.status === 429) {
+          const retryAfterMs = mcpRetryAfterMs(response.headers.get('retry-after'));
+          if (retryAfterMs !== undefined) Object.assign(error, { retryAfterMs });
+        }
         // Only explicit local Director codes and typed identifiers may cross.
         // Provider prose, paths and unknown error details remain opaque.
         const directorWrite = path === '/api/director/mcp/projects' || /^\/api\/director\/mcp\/projects\/[A-Za-z0-9][A-Za-z0-9_-]{0,199}\/plan$/.test(path);

@@ -3,6 +3,7 @@ import { createHttpTool, identifier, readonlyHints, selectedFields, IMAGE_CONTEN
 import { directorReviewLinks } from './director-review-links.mjs';
 import { DIRECTOR_NATIVE_DELIVERY_GUIDANCE } from './director-media-results.mjs';
 import { directorMcpFilmNarrationSchema } from '../backend/director-mcp-film-narration.mjs';
+import { DIRECTOR_OPERATION_WAIT_MS } from '../backend/director-operation-wait.mjs';
 import { directorMcpFilmEvidenceSchema, directorMcpFilmReviewSchema, directorMcpFilmEditSchema,
   directorMcpFilmRenderSchema, directorMcpFilmDeliverSchema, directorMcpFilmFeedbackSchema,
   directorMcpFilmCancelSchema, directorMcpFilmAdoptSchema, directorMcpFilmReferenceSchema,
@@ -106,8 +107,9 @@ export function createAppDirectorFilmTools(http) {
       'Admit a durable render operation from the current ordered source ranges and output settings through the existing media owner. The owner compiles actual output frame rounding and a pinned source-to-output time map. Rendering creates a reviewable draft output; it does not mark the film complete. Keep the returned Film operation ID, respect polling advice and inspect that same operation after a lost response. Caller wait cancellation is not render cancellation.' + repairExecution,
       directorMcpFilmRenderSchema, '/renders', ['requestId', 'expectedRevision', 'options', 'repairs']),
     add('film_operation_get', 'Recover one exact Film rendering operation',
-      'Read the same immutable render snapshot, exact export identity, source time map, actual saved output and recovery state. unknown requires inspection without resubmission; a succeeded render/save is still not creative completion. A changed edit or creative criterion may leave the original output preserved but stale for current delivery.',
-      project.safeExtend({ operationId: uuid }), input => ({ path: path(input) + `/film-operations/${input.operationId}` })),
+      'Read the same immutable render snapshot, exact export identity, source time map, actual saved output and recovery state. For queued/running/canceling use waitMs:20000 to await that same render in one bounded read instead of frequent polling. unknown and terminal states return promptly; unknown requires inspection without resubmission. Cancelling the caller wait never cancels the render. A succeeded render/save is still not creative completion. A changed edit or creative criterion may leave the original output preserved but stale for current delivery.',
+      project.safeExtend({ operationId: uuid, waitMs: z.number().int().min(0).max(DIRECTOR_OPERATION_WAIT_MS).optional() }), input => ({ path: path(input) + `/film-operations/${input.operationId}`,
+        ...(input.waitMs === undefined ? {} : { query: { waitMs: input.waitMs } }) })),
     add('film_operation_cancel', 'Cancel one exact Film rendering operation',
       'Cancel only the owned render/FFmpeg operation using the current work revision and a fresh cancellation request. No Comfy environment interrupt, source deletion or rollback of a previously saved result occurs. Unknown submissions remain recoverable records.',
       directorMcpFilmCancelSchema.safeExtend({ projectId: identifier, operationId: uuid }), input => ({ method: 'POST',

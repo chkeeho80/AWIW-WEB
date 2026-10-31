@@ -4,6 +4,7 @@ import { directorMcpCreateSchema, directorMcpPlanSaveSchema, directorMcpRequirem
 import { directorMcpExecutionSettingsSchema, directorMcpTodosSchema, directorMcpGenerateShotSchema, directorMcpOperationCancelSchema, directorMcpPromptPreviewSchema } from '../backend/director-mcp-execution.mjs';
 import { createAppDirectorFilmTools } from './app-director-film-tools.mjs';
 import { directorMcpGuidanceQuerySchema } from '../backend/director-mcp-guidance.mjs';
+import { DIRECTOR_OPERATION_WAIT_MS } from '../backend/director-operation-wait.mjs';
 
 const prefix = '/api/director/mcp';
 const requestId = directorMcpCreateSchema.shape.requestId;
@@ -89,7 +90,7 @@ export function createAppDirectorTools(http) {
       input => ({ path: projectPath(input) + '/operations', query: selectedFields(input, ['offset', 'limit']) })),
     add('operation_get', 'Inspect one exact Film operation',
       'Recover the immutable snapshot, exact native receipt, candidate result, measured media properties and stale flag for one original operation. For a running generation use waitMs:20000 to await this same job within one bounded read instead of frequent polling. A returned running state requires a later read; the app cannot reinvoke the host after its response ends. unknown is returned promptly: preserve and recover the original operation without resubmitting. A caller wait never cancels the generation. succeeded means the candidate exists, not that it passed review. This read never starts generation.',
-      z.strictObject({ operationId: requestId, waitMs: z.number().int().min(0).max(20000).optional() }), input => ({ path: `${prefix}/operations/${encodeURIComponent(input.operationId)}`,
+      z.strictObject({ operationId: requestId, waitMs: z.number().int().min(0).max(DIRECTOR_OPERATION_WAIT_MS).optional() }), input => ({ path: `${prefix}/operations/${encodeURIComponent(input.operationId)}`,
         ...(input.waitMs === undefined ? {} : { query: { waitMs: input.waitMs } }) })),
     add('operation_cancel', 'Cancel one exact Film operation',
       'Request cancellation of the exact owned operation using the current work revision and a fresh cancellation request UUID. This differs from canceling the caller wait. Only an exact known native prompt can be interrupted; an unknown submission is retained and cannot interrupt the whole environment. Cancellation does not delete its snapshot, result or receipt.' + recovery,

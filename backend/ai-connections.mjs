@@ -321,12 +321,17 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
       ? 'OpenAI rejected the saved runtime key (401). It may have expired or been revoked. Stop the tunnel, enter a valid Tunnels Read/Use key and save. Keep the existing tunnel ID and plugin registration.'
       : code === 'mcp_access_denied'
       ? 'OpenAI denied access to this tunnel (403). Check the saved key’s Tunnels Read/Use permission and organization access. Keep the existing tunnel ID and plugin registration.'
+      : code === 'mcp_control_plane_rate_limited'
+      ? 'The relay reported a request limit (429). Wait before checking again; no retry delay was provided. Previously accepted work may still be running. Check its status before resubmitting it.'
+      : code === 'mcp_control_plane_limited'
+      ? 'The relay reported limited availability. Wait before checking again; no retry delay was provided. Previously accepted work may still be running. Check its status before resubmitting it.'
       : 'OpenAI tunnel authentication could not be confirmed. Check network access and run Check again. Local process readiness alone does not confirm the relay connection.',
   });
   function retainAuthResult(result) {
-    const allowedCodes = new Set(['mcp_key_rejected', 'mcp_access_denied', 'mcp_control_plane_unavailable', 'mcp_control_plane_timeout']);
+    const allowedCodes = new Set(['mcp_key_rejected', 'mcp_access_denied', 'mcp_control_plane_unavailable', 'mcp_control_plane_timeout', 'mcp_control_plane_rate_limited', 'mcp_control_plane_limited']);
     const code = allowedCodes.has(result?.code) ? result.code : 'mcp_control_plane_unavailable';
-    runtime.controlPlane = { state: result?.ok === true ? 'accepted' : ['mcp_key_rejected', 'mcp_access_denied'].includes(code) ? 'rejected' : 'unavailable',
+    runtime.controlPlane = { state: result?.ok === true ? 'accepted' : ['mcp_key_rejected', 'mcp_access_denied'].includes(code) ? 'rejected'
+      : ['mcp_control_plane_rate_limited', 'mcp_control_plane_limited'].includes(code) ? 'limited' : 'unavailable',
       checkedAt: new Date(nowImpl()).toISOString(), ...(result?.ok === true ? {} : { code }),
       ...(result?.ok === true && typeof result.lastSuccessAt === 'string' && result.lastSuccessAt.length <= 32
         && Number.isFinite(Date.parse(result.lastSuccessAt)) ? { lastSuccessAt: new Date(result.lastSuccessAt).toISOString() } : {}),

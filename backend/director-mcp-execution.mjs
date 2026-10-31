@@ -1,7 +1,7 @@
 import * as z from 'zod/v4';
 import { randomUUID } from 'node:crypto';
 import { sanitizeMcpActor } from '../mcp/actor.mjs';
-import { waitForDirectorOperation } from './director-operation-wait.mjs';
+import { waitForDirectorOperation, directorOperationWaitMs, directorOperationPollAfterMs } from './director-operation-wait.mjs';
 import { directorStoryFingerprint } from './director-story.mjs';
 import { directorPlanFingerprint } from './director-review.mjs';
 import { directorMcpVideoSettingsSchema, isExternalDirector, parseDirectorMcp } from './director-mcp-authoring.mjs';
@@ -231,14 +231,20 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
   function view(op) {
     return bounded({ ...copy(op), stale: stale(op), reviewStatus: 'not-evaluated', filmStatus: 'awaiting-ai',
       completed: false, recoveryAction: op.status === 'unknown' ? 'inspect_exact_owned_operation_without_resubmitting'
-        : ACTIVE.has(op.status) ? 'read_operation_after_recommended_interval' : 'inspect_unreviewed_candidate', recommendedPollMs: Math.max(500, pollMs) },
+        : ACTIVE.has(op.status) ? 'read_operation_after_recommended_interval' : 'inspect_unreviewed_candidate', recommendedPollMs: directorOperationPollAfterMs(op.status, pollMs),
+      readReference: operationReadReference(op) },
     460000, 'Read this operation through a smaller retained result view.');
+  }
+  function operationReadReference(op) {
+    const waitMs = directorOperationWaitMs(op.status);
+    return { toolName: 'awiw_app_director_operation_get', arguments: { operationId: op.id, ...(waitMs ? { waitMs } : {}) } };
   }
   function operationReference(op) {
     return { id: op.id, requestId: op.requestId, shotId: op.shotId, candidateId: op.candidateId,
       todoId: op.todoId, purpose: op.purpose, status: op.status, statusVersion: op.statusVersion, phase: op.phase,
       snapshotFingerprint: op.snapshotFingerprint, receipt: copy(op.receipt), stale: stale(op), createdAt: op.createdAt, updatedAt: op.updatedAt,
-      reviewStatus: 'not-evaluated', filmStatus: 'awaiting-ai', operationReadId: op.id };
+      reviewStatus: 'not-evaluated', filmStatus: 'awaiting-ai', operationReadId: op.id,
+      recommendedPollMs: directorOperationPollAfterMs(op.status, pollMs), readReference: operationReadReference(op) };
   }
   function summary(id, { offset = 0, limit = 30, includeItems = true } = {}) {
     if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw invalid();
@@ -536,13 +542,14 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     emit(op); if (TERMINAL.has(op.status)) settleNative(op); schedule(op.id); return { ...result, operation: view(operation(op.id)), execution: summary(id, { includeItems: false }) };
   }
   const pathPrefix = '/api/director/mcp';
-  async function handle({ method, path: route, body = {}, query, actor }) {
+  async function handle({ method, path: route, body = {}, query, actor, signal }) {
     const values = query?.entries ? Object.fromEntries(query.entries()) : query || {};
     const checkQuery = allowed => { if (Object.keys(values).some(key => !allowed.includes(key))) throw invalid(); };
     const exact = /^\/api\/director\/mcp\/operations\/([^/]+)$/.exec(route);
     if (exact) { checkQuery(['waitMs']); if (method !== 'GET') throw failure(405, 'Use GET for an exact Director operation.', 'director_external_method_invalid');
+      signal?.throwIfAborted();
       return { data: values.waitMs === undefined ? operationGet(exact[1])
-        : await waitForDirectorOperation({ read: () => operationGet(exact[1]), waitMs: Number(values.waitMs), closing: () => closing }) }; }
+        : await waitForDirectorOperation({ read: () => operationGet(exact[1]), waitMs: Number(values.waitMs), closing: () => closing, signal }) }; }
     const match = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(execution-settings|todos|generate-shot|generation-preview|operations)(?:\/([^/]+)\/cancel)?$/.exec(route);
     if (!match) return null;
     const [id, action, operationId] = match.slice(1);
