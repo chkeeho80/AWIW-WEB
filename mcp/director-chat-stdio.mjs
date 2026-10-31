@@ -9,7 +9,7 @@ try {
     const response = await fetch(endpoint + route, { method: body === undefined ? 'GET' : 'POST', headers: { Authorization: 'Bearer ' + token, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.any([AbortSignal.timeout(25_000), ...(signal ? [signal] : [])]), redirect: 'error' });
     const text = await response.text(); if (Buffer.byteLength(text) > 4_000_000) throw new Error();
     const value = JSON.parse(text);
-    if (!response.ok) return { isError: true, content: [{ type: 'text', text: JSON.stringify(value) }] };
+    if (!response.ok) return { isError: true, content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: value };
     return value;
   };
   const listing = await request('/tools');
