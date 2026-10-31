@@ -11,6 +11,7 @@ import { directorMcpSoundPlanSchema, validateDirectorSoundPlan, directorSoundPla
 import { directorMaterialReferencePolicyFields, directorMcpMaterialSchema, directorMcpMaterialStateUseSchema, directorMcpReferenceCheckSchema,
   applyDirectorAuthoredStoryMaterials, applyDirectorAuthoredPlanMaterials, directorMaterialPreparation, directorReferenceCheckRecords } from './director-mcp-materials.mjs';
 import { directorMcpMaterialInventorySchema, directorMaterialInventoryRecord, directorMaterialInventoryPreparation } from './director-mcp-material-inventory.mjs';
+import { directorMcpSchemaDiagnostics } from './director-mcp-errors.mjs';
 
 const fail = (statusCode, message, code = 'director_mcp_input_invalid') => Object.assign(new Error(message), { statusCode, code });
 const identity = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
@@ -155,7 +156,7 @@ function planPatchSchemaError(input, issues) {
   }
   return planPatchFailure('planPatch', 'invalid-shape', 'read-current-plan-and-patch-schema', patchIndex);
 }
-export function directorMcpInputError(input, issues) {
+export function directorMcpInputError(input, issues, schema) {
   const planPatchIssue = planPatchSchemaError(input, issues); if (planPatchIssue) return planPatchIssue;
   if (issues?.some(issue => issue.path.join('.') === 'story.endingPrompt') && typeof input?.story?.endingPrompt === 'string' && !englishEndingPattern.test(input.story.endingPrompt))
     return fail(400, 'Write the visible story ending in English.', 'director_mcp_ending_prompt_english_required');
@@ -163,13 +164,16 @@ export function directorMcpInputError(input, issues) {
     return fail(400, 'Use the exact supported camera composition fields and choices.', 'director_mcp_camera_invalid');
   const soundIssue = directorSoundPlanSchemaIssue(input, issues);
   if (soundIssue) return Object.assign(fail(400, 'Correct the reported sound-plan field without changing the intended audio route.', 'director_sound_plan_invalid'), { soundIssue });
-  return fail(400, 'Check the exact external Director authoring schema.');
+  let document;
+  try { document = schema ? z.toJSONSchema(schema, { unrepresentable: 'any' }) : undefined; } catch { /* Unknown schema details stay opaque. */ }
+  return Object.assign(fail(400, 'Correct the reported known fields using the current Director tool schema.', 'director_mcp_schema_invalid'),
+    directorMcpSchemaDiagnostics(document, input, issues));
 }
 export function parseDirectorMcp(schema, input) {
   let snapshot;
   try { snapshot = structuredClone(input); } catch { throw fail(400, 'Use serializable authored Director input.'); }
   const parsed = schema.safeParse(snapshot);
-  if (!parsed.success) throw directorMcpInputError(snapshot, parsed.error.issues);
+  if (!parsed.success) throw directorMcpInputError(snapshot, parsed.error.issues, schema);
   assertAuthored(parsed.data);
   if (Buffer.byteLength(JSON.stringify(snapshot)) > 350000) throw fail(413, 'This authored Director document exceeds the 350,000-byte write size.');
   return parsed.data;

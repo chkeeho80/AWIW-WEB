@@ -6,6 +6,19 @@ function group(codes, message, recoveryAction, recovery, retryable = false) {
   for (const code of codes) definitions.set(code, Object.freeze({ message, recoveryAction, recovery, retryable }));
 }
 
+group(['director_mcp_schema_invalid'],
+  'The authored Director input does not match its current tool schema.', 'correct-known-schema-fields',
+  'Read the current tool schema and correct only the reported known fields. Missing fields and invalid structure are distinguished below; unknown property names and original values are intentionally not reflected. Preserve the original request and existing work. A rejected schema does not prove that an earlier request was accepted or executed.');
+group(['director_mcp_input_invalid'],
+  'The authored Director input cannot be admitted under its current contract.', 'read-exact-schema-and-work',
+  'Read the current tool schema and exact saved work. Supply serializable authored fields without server authority, generated receipts or oversized documents. Preserve the original request and recover any earlier accepted request separately.');
+group(['director_mcp_ending_prompt_english_required'],
+  'The visible story ending must be described in English.', 'correct-story-ending-prompt',
+  'Correct story.endingPrompt to describe the visible outcome in English. Preserve intended names, quoted visible lettering and the story meaning; this requirement does not change the language of the conversation or authored dialogue.');
+group(['director_mcp_camera_invalid'],
+  'The camera input does not match the supported composition contract.', 'read-exact-schema-and-work',
+  'Read the current camera schema and supported choices. Correct the intended camera field without adding generated authority or changing unrelated story content.');
+
 group(['director_mcp_plan_patch_invalid'],
   'The requested shot patch does not match the current saved plan contract.', 'read-current-plan-and-patch-schema',
   'Read project_get and the current plan_save schema. Use planPatch only for existing shot IDs and exact changed authored fields; preserve story, plan text, other shots and all unmentioned fields. Do not replace the whole plan or invent missing IDs to bypass this refusal.');
@@ -313,6 +326,65 @@ const identity = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
 const own = (value, key) => { const descriptor = value && Object.getOwnPropertyDescriptor(value, key); return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined; };
+// Public input locations contain only schema vocabulary, never caller record
+// keys, enum values, descriptions or Zod's potentially value-bearing messages.
+const schemaFieldNames = new Set(('action ambience angle appearance appliedGuidance assessment audioVae authority autoRelease beatId beats bible binding brightness camera castId categories category cause cfg changes characterId characterIds characters checks chosenAction connection connectionReviewId contentDigest continuity cueId cues cumulativeRenderId cumulativeSourceRevision defectId delegationId delivery description dialogue dialogueIndex direction discoveries duration effects elements embedWorkflow enabled end endIds endState ending endingPrompt environmentId evidence evidenceId executionChecks expectedRevision fadeIn fadeOut findings focusEntityId folder format fps frameCast frames gainDb generateAudio genre groupId guidanceVersion guideSourceId height id imagePrompt input inputMode instruction intendedStates kind label language lastSourceId locationId locations loras mappings materialId materialIds materialInventory materialStates materials maximum memoryMode modalities mode models mood movement music muted name native negativePrompt nextDirection noRepeatedSubjectsReason objects observed occurrence operationId options original originalRequest output overlapIntent partIndices phase place plan planPatch presentationId primary productionUpdate projectId projection prompt purpose quote random range reason recipeId recipeRules recipeVersion refImageSize referenceChecks referenceId referenceIds referencePolicy referenceReason referenceSourceIds references registryId repairDecisions requestId requestInterpretation required requirementIds requirements result reviewId role roles route rulesDigest samplingProfileId scene schemaVersion scope script secondary seed shotId shotIds shotSize shots sound soundPlan sourceId sourceIds sourceIn sourceRequestId sourceRevision spokenLanguage stableTraits start startIds startState stateId states steps story storyProgression strengthClip strengthModel synopsis targetSeconds text textEncoder timeOfDay timelineStart title topic topics transition transitions unit userInstruction vae verification videoSettings voice weight width').split(' '));
+const inputReasons = new Set(['missing-field', 'invalid-type', 'invalid-choice', 'unknown-fields', 'invalid-format', 'invalid-structure', 'constraint']);
+const inputTypes = new Set(['string', 'number', 'integer', 'boolean', 'array', 'object', 'null']);
+function safeInputField(value) {
+  if (typeof value !== 'string' || value.length > 180 || !/^[A-Za-z][A-Za-z0-9]*(?:\[(?:[0-9]{1,4}|\*)\])*(?:\.[A-Za-z][A-Za-z0-9]*(?:\[(?:[0-9]{1,4}|\*)\])*)*$/.test(value)) return undefined;
+  return value.replace(/\[(?:[0-9]{1,4}|\*)\]/g, '').split('.').every(part => schemaFieldNames.has(part)) ? value : undefined;
+}
+function schemaVariants(node, root, depth = 0) {
+  if (!node || typeof node !== 'object' || depth > 12) return [];
+  const ref = own(node, '$ref');
+  if (typeof ref === 'string' && /^#\/\$defs\/[A-Za-z0-9_-]+$/.test(ref))
+    return schemaVariants(own(own(root, '$defs'), ref.slice(8)), root, depth + 1);
+  return [node, ...['anyOf', 'oneOf', 'allOf'].flatMap(key => {
+    const rows = own(node, key); return Array.isArray(rows) ? rows.slice(0, 32).flatMap(value => schemaVariants(value, root, depth + 1)) : [];
+  })].slice(0, 64);
+}
+function knownInputPath(document, path) {
+  let nodes = schemaVariants(document, document), field = '';
+  for (const segment of (Array.isArray(path) ? path : []).slice(0, 12)) {
+    let next = [], part;
+    if (Number.isSafeInteger(segment) && segment >= 0 && segment <= 9999) {
+      next = nodes.flatMap(node => schemaVariants(own(node, 'items'), document)); part = '[' + segment + ']';
+    } else if (typeof segment === 'string' && schemaFieldNames.has(segment)) {
+      next = nodes.flatMap(node => schemaVariants(own(own(node, 'properties'), segment), document));
+      if (next.length) part = (field ? '.' : '') + segment;
+    }
+    if (!next.length && typeof segment === 'string') {
+      next = nodes.flatMap(node => schemaVariants(own(node, 'additionalProperties'), document));
+      if (next.length) part = '[*]';
+    }
+    if (!next.length || part === undefined) break;
+    field += part; nodes = next;
+  }
+  const expected = nodes.map(node => own(node, 'type')).find(type => inputTypes.has(type));
+  return { field: safeInputField(field) || 'input', ...(expected ? { expectedType: expected } : {}) };
+}
+/** The schema document and issues originate in the registered parser. This
+ * derives bounded locations only; it never reflects input values or messages. */
+export function directorMcpSchemaDiagnostics(document, input, issues) {
+  const rows = [], seen = new Set(), all = Array.isArray(issues) ? issues : [];
+  for (const issue of all.slice(0, 128)) {
+    const location = knownInputPath(document, own(issue, 'path'));
+    const code = own(issue, 'code');
+    let value = input;
+    for (const key of (Array.isArray(own(issue, 'path')) ? own(issue, 'path') : []).slice(0, 12)) value = own(value, key);
+    const reason = code === 'invalid_type' ? value === undefined ? 'missing-field' : 'invalid-type'
+      : code === 'unrecognized_keys' ? 'unknown-fields' : code === 'invalid_value' ? 'invalid-choice'
+        : code === 'invalid_format' ? 'invalid-format' : code === 'invalid_union' ? 'invalid-structure' : 'constraint';
+    const expected = own(issue, 'expected');
+    const row = { ...location, reason, ...(inputTypes.has(expected) ? { expectedType: expected } : {}) };
+    const keys = own(issue, 'keys');
+    if (reason === 'unknown-fields' && Array.isArray(keys)) row.unknownFieldCount = Math.min(keys.length, 1000);
+    const key = JSON.stringify(row); if (!seen.has(key)) { seen.add(key); rows.push(row); }
+  }
+  return { inputIssues: rows.slice(0, 24), issueCount: Math.min(all.length, 10000),
+    ...(rows.length > 24 || all.length > 128 ? { detailsTruncated: true } : {}) };
+}
 const approvalBlockerKinds = new Set(['actual-defect', 'technical-evidence', 'ai-review', 'revision-request', 'unclassified', 'unverified-observation']);
 const approvalBlockerReasons = new Set(['actual-defect', 'technical-check-missing', 'review-missing', 'review-evidence-missing',
   'requirement-evidence-missing', 'revision-request-open', 'unknown-requirement', 'current-file-invalid', 'current-version-mismatch', 'required-observation-unverified']);
@@ -423,6 +495,19 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     const capability = unsupportedCapabilities.get(capabilityReason);
     const definition = capability ? { ...baseDefinition, ...capability } : baseDefinition;
     const result = { code, ...definition, ...(capability ? { capabilityReason } : {}) };
+    if (code === 'director_mcp_schema_invalid') {
+      const issues = own(value, 'inputIssues');
+      if (Array.isArray(issues)) result.inputIssues = issues.slice(0, 24).flatMap(issue => {
+        const field = safeInputField(own(issue, 'field')), reason = own(issue, 'reason'), expectedType = own(issue, 'expectedType');
+        if (!field || !inputReasons.has(reason)) return [];
+        const unknownFieldCount = own(issue, 'unknownFieldCount');
+        return [{ field, reason, ...(inputTypes.has(expectedType) ? { expectedType } : {}),
+          ...(reason === 'unknown-fields' && Number.isSafeInteger(unknownFieldCount) && unknownFieldCount >= 0 && unknownFieldCount <= 1000 ? { unknownFieldCount } : {}) }];
+      });
+      const count = own(value, 'issueCount');
+      if (Number.isSafeInteger(count) && count >= (result.inputIssues?.length || 0) && count <= 10000) result.issueCount = count;
+      if (own(value, 'detailsTruncated') === true || Array.isArray(issues) && issues.length > (result.inputIssues?.length || 0)) result.detailsTruncated = true;
+    }
     const reviewIssue = own(value, 'reviewEvidenceIssue'), reviewReason = own(reviewIssue, 'reason');
     const reviewDefinition = reviewEvidenceIssues.get(reviewReason);
     if (reviewDefinition && reviewDefinition[0] === code && own(reviewIssue, 'field') === reviewDefinition[1]) {

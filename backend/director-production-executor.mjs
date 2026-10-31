@@ -1,5 +1,6 @@
 import { createAppDirectorTools } from '../mcp/app-director-tools.mjs';
 import { directorMcpPublicError } from './director-mcp-errors.mjs';
+import { parseDirectorMcp } from './director-mcp-authoring.mjs';
 import { createDirectorComposerTools } from './director-composer-tools.mjs';
 
 const prefix = 'awiw_app_director_';
@@ -84,7 +85,11 @@ export function createDirectorProductionExecutor({ projectId, mode = 'read-only'
     let scoped = descriptor.path === base || descriptor.path.startsWith(base + '/');
     const requestMatch = /^\/api\/director\/mcp\/requests\/([a-f0-9-]+)$/.exec(descriptor.path);
     const operationMatch = /^\/api\/director\/mcp\/operations\/([a-f0-9-]+)$/.exec(descriptor.path);
-    if (method === 'GET' && requestMatch) scoped = await getRequestOwner?.(requestMatch[1]) === projectId;
+    if (method === 'GET' && requestMatch) {
+      const owner = await getRequestOwner?.(requestMatch[1]);
+      if (owner === null) throw refusal(404, 'DIRECTOR_EXECUTOR_REQUEST_NOT_FOUND', 'No retained receipt was found for this exact request ID. This does not prove that an earlier execution failed or never occurred. Read the current work and correct any known input error before deciding how to continue.', 'read-current-work-and-correct-known-input');
+      scoped = owner === projectId;
+    }
     if (method === 'GET' && operationMatch) scoped = await getOperationOwner?.(operationMatch[1]) === projectId;
     if (method === 'GET' && descriptor.path === '/api/director/mcp/capabilities') scoped = true;
     if (method === 'GET' && descriptor.path === '/api/director/mcp/guidance') scoped = descriptor.query?.projectId === projectId;
@@ -103,7 +108,7 @@ export function createDirectorProductionExecutor({ projectId, mode = 'read-only'
     const tool = original.get(name);
     return { ...tool, async execute(input, context = {}) {
       try {
-        const parsed = tool.inputSchema.parse(input);
+        const parsed = name === prefix + 'plan_save' ? parseDirectorMcp(tool.inputSchema, input) : tool.inputSchema.parse(input);
         if (!['capabilities', 'request_get', 'operation_get'].some(suffix => name === prefix + suffix) && parsed.projectId !== projectId)
           throw refusal(403, 'DIRECTOR_EXECUTOR_WORK_SCOPE', 'Use only the exact bound Film.');
         await current(context.signal);
