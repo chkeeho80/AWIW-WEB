@@ -24,7 +24,7 @@ import { createDirectorMcpEvidenceIssuance } from './director-mcp-evidence-issua
 import { createDirectorReferenceEvidence } from './director-mcp-reference-evidence.mjs';
 import { readDirectorEvidenceBatch } from './director-evidence-batch.mjs';
 import { directorMcpIdentityComparisonsSchema, directorIdentityComparisonContext, validateDirectorIdentityComparisons, directorIdentityScopeResolutions } from './director-mcp-identity-comparison.mjs';
-import { directorMcpConnectionObservationsSchema, directorSceneConnectionContext, validateDirectorConnectionObservations } from './director-mcp-scene-connection.mjs';
+import { directorMcpConnectionObservationsSchema, directorSceneConnectionContext, directorSceneConnectionGenerationIntent, validateDirectorConnectionObservations } from './director-mcp-scene-connection.mjs';
 import { directorMcpConnectionResolutionsSchema, directorSceneConnectionFailureScope, directorSceneConnectionUnresolved,
   directorSceneConnectionFailureContext, validateDirectorConnectionFailureResolutions } from './director-mcp-scene-connection-failures.mjs';
 import { directorAudioInvestigationSchema, validateDirectorAudioInvestigation,
@@ -637,7 +637,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         connection:{leftShot:copy(leftShot),rightShot:copy(rightShot),leftSelectionId:selected.id,rightOperationId:op.id,
           transitionPlanContext:{leftEnd:leftShot.endState,rightStart:rightShot.startState,rightPurpose:rightShot.purpose,
             leftUsedRange:copy(selected.range),rightUsedRange:copy(rightRange),
-            leftEventId:leftShot.beatId,rightEventId:rightShot.beatId}},leftSelection:copy(selected),rightRange:copy(rightRange)};
+            leftEventId:leftShot.beatId,rightEventId:rightShot.beatId}},leftSelection:copy(selected),rightRange:copy(rightRange),
+        preGenerationIntent:directorSceneConnectionGenerationIntent(op,selected)};
     }
     if (['candidate', 'placement'].includes(target.kind)) {
       const placement = target.kind === 'placement' ? edit.placements.find(item => item.id === target.placementId) : null;

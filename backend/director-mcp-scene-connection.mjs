@@ -19,10 +19,28 @@ const fail=(field,reason)=>Object.assign(Error('Inspect both current scene sides
     ?'read-current-target-review-contract-and-omit-scene-connection-fields':reason==='actual-environment-comparison-required'
       ?'inspect-both-exact-windows-and-record-place-environment':'read-current-scene-connection-context-and-inspect-both-exact-windows'}});
 
+/** Read the already admitted production basis, without changing the connection
+ * basis or treating its authored direction as an observation of the new clip. */
+export function directorSceneConnectionGenerationIntent(operation,selected){
+  const production=operation.snapshot?.productionBasis,rows=production?.continuityContext?.selections;
+  const previous=Array.isArray(rows)?rows.at(-1):null;
+  if(!previous)return {available:false,operationId:operation.id,
+    reason:'no-retained-generation-continuity',perceptionVerifiedByServer:false,
+    instruction:'This retained operation has no pre-generation continuity snapshot. Use the exact current plan and original generation records; do not invent a prior transition intention.'};
+  const previousSelection=Object.fromEntries(['choiceId','shotId','presentationId','operationId','source','sourceRevision','range',
+    'observed','nextDirection','transition'].filter(key=>previous[key]!==undefined).map(key=>[key,structuredClone(previous[key])]));
+  return {available:true,source:'admitted-operation-production-basis',operationId:operation.id,
+    continuityFingerprint:production.fingerprint||null,previousSelection,
+    matchesCurrentPredecessor:Boolean(selected&&previous.choiceId===selected.id&&previous.operationId===selected.operationId
+      &&previous.sourceRevision===selected.sourceRevision&&digest(previous.source)===digest(selected.source)&&digest(previous.range)===digest(selected.range)),
+    scope:'retained-direction-before-this-generation-not-current-output-observation',perceptionVerifiedByServer:false};
+}
+
 export function directorSceneConnectionContext(project,resolved){
   if(resolved.target?.kind!=='scene-connection')return null;
   const value=resolved.connection;
   const shot=entry=>({id:entry.id,locationId:entry.locationId||null,purpose:entry.purpose||entry.description||'',startState:entry.startState||'',endState:entry.endState||'',
+    action:entry.action||entry.description||'',connection:entry.connection||null,
     event:project.story?.beats?.find(beat=>beat.id===entry.beatId)||null});
   const leftPlacement=project.authoring?.film?.placements?.find(item=>item.operationId===resolved.leftSelection?.operationId
     &&item.sourceRevision===resolved.source.left.sourceRevision&&item.sourceIn===resolved.leftSelection?.range?.start&&item.sourceOut===resolved.leftSelection?.range?.end);
@@ -33,6 +51,14 @@ export function directorSceneConnectionContext(project,resolved){
   return {schemaVersion:1,projectId:project.id,target:structuredClone(resolved.target),source:structuredClone(resolved.source),
     sourceRevision:resolved.sourceRevision,range:structuredClone(resolved.range),
     leftSelectionId:value.leftSelectionId,left:shot(value.leftShot),right:shot(value.rightShot),
+    transitionPlanContext:structuredClone(value.transitionPlanContext||null),
+    preGenerationIntent:structuredClone(resolved.preGenerationIntent||{available:false,reason:'no-retained-generation-continuity',perceptionVerifiedByServer:false}),
+    comparisonChecklist:{
+      cameraAndComposition:'Describe actual changes of camera height, angle, crop and scale separately from the subject state. A cut permits a new composition; it does not by itself explain a subject position, orientation or action reset.',
+      subjectStateAndAction:'Compare the subject at the exact preceding end and current start: location relative to fixed landmarks, orientation/visible side, travel direction, motion phase and action consequences. Follow the early current frames as well as the cut instants. State which differences are explained by viewpoint and which remain a mismatch or uncertain.',
+      priorIntent:'Use left/right authored action, start/end states and connection, transitionPlanContext and any available preGenerationIntent. In existing observation reason/intendedChange prose, name the exact prior plan or retained nextDirection/transition supporting a claimed intentional change; do not invent an intention after seeing a defect.',
+      replanOrRepair:'If the output departs from that intent, retain mismatch/uncertain and choose a targeted correction or explicitly revise the affected plan/direction before a fresh current-basis reassessment. A useful new cut remains allowed when its story/state change is justified; a post-hoc cut label alone is not continuity evidence.',
+    },
     requiredDimensions:[...directorConnectionDimensions],windowsCoverOnly:'preceding-end-and-current-start-not-either-whole-scene',
     comparisonInputs:{left:structuredClone(resolved.source.left),right:structuredClone(resolved.source.right),
       ordering:'Inspect the labelled left end and right start pixels together; a native generation reference is not the result comparison.'},
@@ -41,7 +67,7 @@ export function directorSceneConnectionContext(project,resolved){
     environmentComparison:{requiredForNewPass:true,sameAuthoredLocation:value.leftShot.locationId&&value.rightShot.locationId?value.leftShot.locationId===value.rightShot.locationId:null,
       field:'connectionObservations.checks[dimension:place].environment',
       instruction:'Compare visible ground/support, wetness and water footprint, spatial layout/scale and fixed landmarks. A wet path is not automatically a broad or deep water surface. Separate actual physical change from camera height, crop, reflection and perspective. A planned new place/time or a genuinely non-comparable environment is allowed with an observed explanation; do not force identical water area or geometry across intentional changes. If ambiguous, expand the exact windows/detail or retain uncertain.'},
-    instruction:'Compare actual before/after story, time, place, mood and action. A deliberate cut can change composition or location, but does not itself establish environmental plausibility or excuse an unexplained subject change or missing event. Expand detail when these windows cannot answer the question. Save mismatch/uncertain before deciding the targeted correction; never turn reference delivery into a connection pass.',
+    instruction:'Compare actual before/after story, time, place, mood and action against both the current plan and the retained pre-generation intent. Separate camera/composition changes from subject position/orientation/action progression. A deliberate cut can change composition or location, but does not itself establish environmental plausibility or excuse an unexplained subject change or missing event. Explain intended changes with exact existing plan/direction anchors in the observation prose; otherwise retain mismatch/uncertain or explicitly replan and reassess. Expand detail when these windows cannot answer the question. Save mismatch/uncertain before deciding the targeted correction; never turn reference delivery into a connection pass.',
     perceptionVerifiedByServer:false};
 }
 export function validateDirectorConnectionObservations(input,resolved){

@@ -341,6 +341,36 @@ function meaningReviewContext(project, shotId) {
     semanticCompletenessVerifiedByServer: false, perceptionVerifiedByServer: false,
   };
 }
+/** Read-only preparation options over the accepted result. These are not part
+ * of its retained generation basis and never select a reference for the AI. */
+function nextReferencePreparation(project, shotId, context) {
+  const previous = context?.selections?.at(-1);
+  if (!previous) return null;
+  const shot = shots(project).find(item => item.id === shotId);
+  const placement = project.authoring?.film?.placements?.find(item => item.shotId === previous.shotId
+    && item.operationId === previous.operationId && item.sourceRevision === previous.sourceRevision
+    && item.sourceIn === previous.range.start && item.sourceOut === previous.range.end
+    && digest(item.source) === digest(previous.source));
+  return {
+    scope: 'observed-preceding-result-reference-options-not-automatic-conditioning', targetShotId: shotId,
+    previous: { choiceId: previous.choiceId, shotId: previous.shotId, operationId: previous.operationId,
+      source: copy(previous.source), sourceRevision: previous.sourceRevision, range: copy(previous.range),
+      observed: copy(previous.observed), nextDirection: previous.nextDirection },
+    selectedReferenceIds: copy(shot?.referenceIds || []),
+    sourcePlacement: placement ? { placementId: placement.id, sourceRevision: placement.sourceRevision,
+      range: { start: placement.sourceIn, end: placement.sourceOut } } : null,
+    endpointReferenceOption: placement ? { toolName: 'awiw_app_director_reference_prepare',
+      arguments: { projectId: project.id, expectedRevision: project.revision, placementId: placement.id,
+        edge: 'end', targetShotId: shotId }, requiresNewRequestId: true, requiresNewReferenceId: true,
+      requiresAuthoredPurpose: true, admission: 'owner-rechecks-exact-current-placement-and-visual-review' } : null,
+    ...(placement ? {} : { placementPreparation: { toolName: 'awiw_app_director_film_get',
+      arguments: { projectId: project.id }, nextAction: 'read-current-edit-save-the-exact-used-placement-and-inspect-its-current-visual-review-before-reference-prepare' } }),
+    recipeContractRead: { toolName: 'awiw_app_director_shot_prompt_preview',
+      arguments: { projectId: project.id, expectedRevision: project.revision, shotId, guidanceOnly: true } },
+    instruction: 'Compare the actual accepted ending with the next scene purpose before choosing conditioning. Where continuity needs the observed subject state, consider this exact used endpoint through existing reference_prepare and retain applicable common identity references. Read the current recipe and image budget first; Ref2VA selects referenceIds, while a supported start-image mode uses its start source. Never add a derived image to an unsupported mode or mistake an end-source frame for a next-shot last-frame constraint. A planned cut, another useful observed frame/range or no prior-image conditioning may be appropriate with a concrete reason. Missing placement requires an exact saved use and current visual review, not a render merely to obtain a reference. Inspect compiled sourceReceipts/derivedReferenceDependencies, then judge the actual new result; these options do not prove conditioning or continuity.',
+    perceptionVerifiedByServer: false, generationAdmitted: false,
+  };
+}
 export function directorProductionWorkflow(project) {
   const value = readState(project);
   if (!value) return { enabled: false, complete: true, phase: 'legacy-ungated', contractVersion: 1,
@@ -367,6 +397,8 @@ export function directorProductionWorkflow(project) {
       nextAction:'inspect-both-current-source-windows-and-save-connection-judgment'} : {required:false},
     nextGenerationInput: planning.ready && materials?.ready && nextContext && !assessmentPending ? { shotId: next.shotId,
       ...(nextContext.continuityContext ? { continuity: { context: nextContext.continuityContext, fingerprint: nextContext.fingerprint } } : {}) } : null,
+    nextReferencePreparation: next && !value.stopped && !assessmentPending
+      ? nextReferencePreparation(project, next.shotId, nextContext?.continuityContext) : null,
     delegation: value.delegation ? copy(value.delegation) : null,
     choices: rows.filter(item => item.selection).map(item => ({ shotId: item.shotId, ...copy(item.selection), current: item.current })),
     selectionInvalidations: rows.filter(item => item.selection?.action === 'keep' && !item.current).map(item => ({ shotId: item.shotId, choiceId: item.selection.id, reason: 'source-selection-criteria-or-predecessor-changed' })),
