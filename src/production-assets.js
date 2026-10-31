@@ -3,10 +3,11 @@ import './locales/production-assets.js';
 import { createAssetNavigationPanel } from './asset-navigation-panel.js';
 import { createWorkbenchRegionPanel } from './workbench-region-panel.js';
 import { createProductionAssetsCanvas, layoutProductionGraph } from './production-assets-canvas.js';
+import { mutateDirectorWorkTrash } from './director-work-trash.js';
 
 const escapeText = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const knownKinds = new Set(['request', 'story', 'reference', 'shot', 'take', 'assembly', 'result', 'sound']);
-const statuses = new Set(['planned', 'pending', 'running', 'succeeded', 'complete', 'completed', 'failed', 'uncertain', 'unknown', 'stopped', 'saved', 'missing', 'available', 'current', 'historical', 'draft', 'paused', 'in-progress', 'recorded', 'current-plan', 'not-planned', 'linked-reference', 'unverified-reference', 'generated', 'planned-not-generated', 'adopted-existing-asset', 'result', 'queued', 'canceled', 'cancelled', 'blocked']);
+const statuses = new Set(['planned', 'pending', 'running', 'succeeded', 'complete', 'completed', 'failed', 'uncertain', 'unknown', 'stopped', 'saved', 'missing', 'available', 'current', 'historical', 'draft', 'paused', 'in-progress', 'recorded', 'current-plan', 'not-planned', 'linked-reference', 'unverified-reference', 'generated', 'planned-not-generated', 'adopted-existing-asset', 'result', 'queued', 'canceled', 'cancelled', 'blocked', 'trashed']);
 
 // Media remains owned by the existing local handlers. Never turn arbitrary data
 // from a saved plan into an external request, a file URL or an executable link.
@@ -21,14 +22,16 @@ export function productionMediaUrl(value) {
   } catch { return ''; }
 }
 
-export function createProductionAssets({ icon = () => '', escapeHtml = escapeText, openMedia = () => {}, fetcher = (...args) => fetch(...args) } = {}) {
+export function createProductionAssets({ icon = () => '', escapeHtml = escapeText, openMedia = () => {}, fetcher = (...args) => fetch(...args), confirmWorkChange = null } = {}) {
   const text = (key, values) => t(`productionAssets.${key}`, values), h = escapeHtml;
   const navigation = createAssetNavigationPanel({ key: 'production-materials' });
   const inspector = createWorkbenchRegionPanel({ key: 'production-materials', label: () => text('details'), prefix: 'pa-inspector', direction: 'right', defaultWidth: 330, min: 260, max: 520, maxRatio: .5 });
   let root = null, win = null, events = null, listController = null, detailController = null, searchTimer = null;
   let listSequence = 0, detailSequence = 0, items = [], total = 0, query = '', listBusy = false, listError = false;
   let workId = '', payload = null, graph = null, selectedId = '', detailKey = '', currentGraphId = null;
-  let lastWorkId = '', canvas = null;
+  let lastWorkId = '', canvas = null, trashed = false, lastTrashed = false, mountEpoch = 0;
+  let mutationBusy = false, mutationWorkId = '', mutationError = null, mutationBlockedId = '';
+  let pendingConfirmation = null;
   const views = new Map();
   const button = (label, action, extra = '') => `<button type="button" class="button" data-pa-action="${action}" ${extra}>${h(label)}</button>`;
   const statusText = value => statuses.has(value) ? text(value) : String(value || text('unknown'));
@@ -41,7 +44,10 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
   };
   function writeWorkId(id, replace = false) {
     if (!win || win.location.hash.split('?')[0] !== '#assets/production') return;
-    const hash = '#assets/production' + (id ? `?work=${encodeURIComponent(id)}` : '');
+    const params = new URLSearchParams();
+    if (trashed) params.set('trashed', 'true');
+    if (id) params.set('work', id);
+    const hash = '#assets/production' + (params.size ? `?${params}` : '');
     if (hash !== win.location.hash) win.history[replace ? 'replaceState' : 'pushState'](win.history.state, '', hash);
   }
   function rememberView() {
@@ -69,6 +75,58 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
       return await response.json();
     } finally { clearTimeout(timeout); }
   }
+  // This exact write is independent of workspace read cancellation. Closing a
+  // view must not abort an admitted delete/restore or turn it into a retry.
+  async function trashRequest(url, body) {
+    const response = await fetcher(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) });
+    const data = await response.json();
+    if (!response.ok) throw Object.assign(new Error('production-work-change-failed'), { status: response.status, code: data?.error?.code });
+    return data;
+  }
+  function retireReads() {
+    listController?.abort(); detailController?.abort();
+    listSequence++; detailSequence++; listBusy = false;
+  }
+  function cancelTrashConfirmation() {
+    pendingConfirmation?.cancel(); pendingConfirmation = null;
+  }
+  function beginTrashConfirmation(snapshot, title) {
+    const message = text(snapshot.deleted ? 'confirmTrash' : 'confirmRestore', { title });
+    const record = { dialog: null, settled: false, promise: null, cancel: null };
+    record.promise = new Promise(resolve => {
+      const finish = accepted => {
+        if (record.settled) return;
+        record.settled = true;
+        if (record.dialog?.open) record.dialog.close();
+        record.dialog?.remove(); resolve(Boolean(accepted));
+      };
+      record.cancel = () => finish(false);
+      // Fixtures may supply a bounded answer. The actual workspace always uses
+      // its own dialog and never opens a browser/OS confirmation popup.
+      if (typeof confirmWorkChange === 'function') {
+        Promise.resolve().then(() => confirmWorkChange(message, { ...snapshot })).then(finish, record.cancel); return;
+      }
+      closePreview();
+      const dialog = root.ownerDocument.createElement('dialog');
+      record.dialog = dialog; dialog.className = 'pa-trash-dialog'; dialog.setAttribute('data-pa-trash-confirm', '');
+      dialog.setAttribute('aria-labelledby', 'pa-trash-confirm-title'); dialog.setAttribute('aria-describedby', 'pa-trash-confirm-message');
+      dialog.innerHTML = `<header><h2 id="pa-trash-confirm-title">${h(text(snapshot.deleted ? 'moveToTrash' : 'restore'))}</h2></header><p id="pa-trash-confirm-message">${h(message)}</p><footer><button type="button" class="button" data-pa-trash-answer="cancel" autofocus>${h(text('cancel'))}</button><button type="button" class="button" data-pa-trash-answer="confirm">${h(text(snapshot.deleted ? 'moveToTrash' : 'restore'))}</button></footer>`;
+      dialog.addEventListener('click', event => {
+        const answer = event.target.closest('[data-pa-trash-answer]'); if (answer) finish(answer.dataset.paTrashAnswer === 'confirm');
+      }, { signal: events.signal });
+      dialog.addEventListener('cancel', event => { event.preventDefault(); finish(false); }, { signal: events.signal });
+      dialog.addEventListener('close', () => finish(false), { signal: events.signal });
+      root.append(dialog);
+      try { if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', ''); } catch { finish(false); }
+    });
+    pendingConfirmation = record; return record;
+  }
+  function renderMode() {
+    root?.querySelectorAll('[data-pa-mode]').forEach(tab => {
+      const selected = (tab.dataset.paMode === 'trash') === trashed;
+      tab.setAttribute('aria-selected', String(selected)); tab.tabIndex = selected ? 0 : -1;
+    });
+  }
   function renderList() {
     const list = element('[data-pa-works]'); if (!list) return;
     list.setAttribute('aria-busy', String(listBusy));
@@ -80,7 +138,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
       </button>`;
     }).join('');
     const feedback = element('[data-pa-list-feedback]');
-    feedback.innerHTML = listError ? `<p role="alert">${h(text('error'))}</p>${button(text('retry'), 'retry-list')}` : listBusy ? `<p role="status">${h(text('loading'))}</p>` : !items.length ? `<p>${h(text(query ? 'noMatches' : 'noWorks'))}</p>` : '';
+    feedback.innerHTML = listError ? `<p role="alert">${h(text('error'))}</p>${button(text('retry'), 'retry-list')}` : listBusy ? `<p role="status">${h(text('loading'))}</p>` : !items.length ? `<p>${h(text(query ? 'noMatches' : trashed ? 'trashEmpty' : 'noWorks'))}</p>` : '';
     const more = element('[data-pa-more]'); more.hidden = listBusy || listError || items.length >= total;
     element('[data-pa-work-count]').textContent = text('workCount', { count: total });
   }
@@ -89,7 +147,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     listController = new AbortController(); const controller = listController;
     listBusy = true; listError = false; renderList();
     const offset = append ? items.length : 0;
-    const params = new URLSearchParams({ offset: String(offset), limit: '40', q: query, withMaterials: 'true' });
+    const params = new URLSearchParams({ offset: String(offset), limit: '40', q: query, withMaterials: String(!trashed), trashed: String(trashed) });
     try {
       const data = await getJson(`/api/production-materials/works?${params}`, controller);
       if (!root || root !== mounted || request !== listSequence || controller.signal.aborted) return;
@@ -110,10 +168,14 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     stage.innerHTML = `<div class="pa-empty"><span class="pa-empty-mark" aria-hidden="true">${icon('assets') || '◇'}</span><h2>${h(title)}</h2>${detail ? `<p>${h(detail)}</p>` : ''}${retry ? button(text('retry'), 'retry-work') : ''}</div>`;
     element('[data-pa-detail]').innerHTML = `<p class="pa-hint">${h(text('selectNode'))}</p>`;
     element('[data-pa-canvas-toolbar]').hidden = true;
+    element('[data-pa-partial]').hidden = true;
   }
   function renderHeader() {
     const header = element('[data-pa-work-heading]'); if (!header) return;
-    header.innerHTML = payload ? `<div><span class="pa-eyebrow">${h(text('savedWork'))}</span><h2>${h(payload.work.title || text('savedWork'))}</h2></div><span class="pa-work-state">${h(statusText(payload.work.status))} · ${h(text('nodeCount', { count: graph?.nodes.length || 0 }))}</span>` : `<div><span class="pa-eyebrow">${h(text('works'))}</span><h2>${h(text('title'))}</h2></div>`;
+    const busy = mutationBusy && mutationWorkId === workId, deleted = Boolean(payload?.work.deletedAt);
+    const canMutate = Number.isSafeInteger(payload?.work.revision) && payload.work.revision >= 0;
+    const errorKey = mutationError?.id === workId ? mutationError.key : '';
+    header.innerHTML = payload ? `<div class="pa-map-title"><span class="pa-eyebrow">${h(text(deleted ? 'trash' : 'savedWork'))}</span><h2>${h(payload.work.title || text('savedWork'))}</h2></div><div class="pa-work-actions"><span class="pa-work-state">${h(statusText(payload.work.status))} · ${h(text('nodeCount', { count: graph?.nodes.length || 0 }))}</span>${button(text(busy ? deleted ? 'restoring' : 'movingToTrash' : deleted ? 'restore' : 'moveToTrash'), 'change-trash', `${mutationBusy || !canMutate || mutationBlockedId === workId ? 'disabled' : ''}${busy ? ' aria-busy="true"' : ''}`)}</div>${errorKey ? `<div class="pa-mutation-error" role="alert"><span>${h(text(errorKey))}</span>${button(text('refreshWork'), 'refresh-work', mutationBusy ? 'disabled' : '')}</div>` : ''}` : `<div><span class="pa-eyebrow">${h(text(trashed ? 'trash' : 'works'))}</span><h2>${h(text('title'))}</h2></div>`;
   }
   function mediaMarkup(node, expanded = false) {
     const url = productionMediaUrl(node.mediaUrl), thumbnail = productionMediaUrl(node.thumbnailUrl);
@@ -176,6 +238,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
   }
   async function loadWork(id, { refresh = false } = {}) {
     if (!root || !id || !refresh && workId === id && payload) return;
+    if (id !== workId) cancelTrashConfirmation();
     rememberView(); detailController?.abort(); const request = ++detailSequence, mounted = root;
     detailController = new AbortController(); const controller = detailController;
     workId = id; lastWorkId = id; payload = graph = null; selectedId = ''; renderHeader(); renderList();
@@ -184,11 +247,77 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
       const data = await getJson(`/api/production-materials/works/${encodeURIComponent(id)}`, controller);
       if (!root || root !== mounted || request !== detailSequence || controller.signal.aborted || workId !== id) return;
       if (data?.work?.id !== id || !Array.isArray(data.graph?.nodes) || !Array.isArray(data.graph?.edges)) throw new Error('production-materials-invalid-response');
+      if (Boolean(data.work.deletedAt) !== trashed) {
+        trashed = Boolean(data.work.deletedAt); lastTrashed = trashed;
+        items = []; total = 0; writeWorkId(id, true); renderMode(); loadList();
+      }
+      if (mutationError?.id === id) mutationError = null;
+      if (mutationBlockedId === id) mutationBlockedId = '';
       payload = data; graph = layoutProductionGraph(data.graph); renderGraph();
     } catch {
       if (!root || root !== mounted || request !== detailSequence) return;
       stageMessage(text('error'), '', true);
     }
+  }
+  function clearSelection(title = text(trashed ? 'trashEmptyTitle' : 'empty'), description = text(trashed ? 'trashHelp' : 'emptyHelp')) {
+    cancelTrashConfirmation();
+    rememberView(); detailController?.abort(); detailSequence++; workId = ''; lastWorkId = ''; payload = graph = null;
+    renderHeader(); renderList(); stageMessage(title, description);
+  }
+  function changeMode(value, { history = true, id = '' } = {}) {
+    if (value === trashed) return;
+    trashed = value; lastTrashed = trashed;
+    clearTimeout(searchTimer); listController?.abort(); listSequence++; items = []; total = 0; listError = false; listBusy = false;
+    clearSelection(); renderMode();
+    if (history) writeWorkId(id);
+    loadList(); if (id) loadWork(id);
+  }
+  async function changeTrash() {
+    if (mutationBusy || pendingConfirmation || !payload || mutationBlockedId === workId || !Number.isSafeInteger(payload.work.revision) || payload.work.revision < 0) return;
+    const snapshot = { id: workId, revision: payload.work.revision, deleted: !payload.work.deletedAt };
+    const title = payload.work.title || text('savedWork');
+    const mounted = root, epoch = mountEpoch;
+    const confirmation = beginTrashConfirmation(snapshot, title);
+    const accepted = await confirmation.promise;
+    if (pendingConfirmation !== confirmation) return;
+    pendingConfirmation = null;
+    if (!accepted || !root || root !== mounted || mountEpoch !== epoch) return;
+    if (mutationBusy || workId !== snapshot.id || payload?.work?.id !== snapshot.id) return;
+    if (payload.work.revision !== snapshot.revision || Boolean(payload.work.deletedAt) === snapshot.deleted) {
+      mutationBlockedId = snapshot.id; mutationError = { id: snapshot.id, key: 'trashStale' }; renderHeader(); return;
+    }
+    // A read admitted before this write must not later present an old revision
+    // as a fresh confirmation of the write's outcome.
+    retireReads();
+    mutationBusy = true; mutationWorkId = snapshot.id; mutationError = null; renderList(); renderHeader();
+    let failure = null;
+    try {
+      await mutateDirectorWorkTrash({ request: trashRequest, ...snapshot });
+    } catch (error) {
+      failure = error || {};
+    }
+    const sameMount = root === mounted && mountEpoch === epoch;
+    const selectionWasLoading = Boolean(workId && !payload);
+    // Reads begun during a pending write are also pre-outcome reads. Retire
+    // them before they can clear an unconfirmed/stale guard or restore old UI.
+    retireReads(); mutationBusy = false; mutationWorkId = '';
+    if (!root) return;
+    if (!sameMount) {
+      // Refresh the current mount's selection, never the old write's target.
+      loadList(); if (workId) loadWork(workId, { refresh: true }); renderHeader(); return;
+    }
+    if (failure) {
+      mutationBlockedId = snapshot.id;
+      mutationError = { id: snapshot.id, key: failure.code === 'director_project_active' ? 'trashActive' : failure.code === 'director_revision_conflict' ? 'trashStale' : 'trashUnconfirmed' };
+      if (selectionWasLoading && workId) loadWork(workId, { refresh: true });
+    } else {
+      if (workId === snapshot.id) {
+        if (trashed === snapshot.deleted) loadWork(snapshot.id, { refresh: true });
+        else { clearSelection(text(snapshot.deleted ? 'movedToTrash' : 'restored'), text('filesPreserved')); writeWorkId('', true); }
+      } else if (selectionWasLoading && workId) loadWork(workId, { refresh: true });
+      items = items.filter(item => item.id !== snapshot.id);
+    }
+    loadList(); renderHeader();
   }
   function openPreview() {
     const node = graph?.nodes.find(item => item.id === selectedId); if (!node || !productionMediaUrl(node.mediaUrl)) return;
@@ -201,11 +330,15 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', '');
   }
   function click(event) {
+    const mode = event.target.closest('[data-pa-mode]');
+    if (mode) { changeMode(mode.dataset.paMode === 'trash'); return; }
     const work = event.target.closest('[data-pa-work]');
     if (work) { writeWorkId(work.dataset.paWork); loadWork(work.dataset.paWork); return; }
     const node = event.target.closest('[data-pa-node]'); if (node) { selectNode(node.dataset.paNode); return; }
     const action = event.target.closest('[data-pa-action]')?.dataset.paAction;
     if (action === 'more') loadList(true);
+    else if (action === 'change-trash') changeTrash();
+    else if (action === 'refresh-work') loadWork(workId, { refresh: true });
     else if (action === 'retry-list') loadList();
     else if (action === 'retry-work') loadWork(workId, { refresh: true });
     else if (action === 'refresh') { loadList(); if (workId) loadWork(workId, { refresh: true }); }
@@ -223,19 +356,23 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
   }
   function routeChanged() {
     if (!root || win.location.hash.split('?')[0] !== '#assets/production') return;
+    const mode = new URLSearchParams(win.location.hash.split('?')[1] || '').get('trashed') === 'true';
     const id = readWorkId();
+    if (mode !== trashed) { changeMode(mode, { history: false, id }); return; }
     if (id && id !== workId) loadWork(id);
     else if (!id && workId) {
-      rememberView(); detailController?.abort(); detailSequence++; workId = ''; lastWorkId = ''; payload = graph = null;
-      renderHeader(); renderList(); stageMessage(text('empty'), text('emptyHelp'));
+      clearSelection();
     }
   }
   function mount(target) {
     unmount(); root = target; win = target.ownerDocument.defaultView;
+    mountEpoch++;
+    const params = new URLSearchParams(win.location.hash.split('?')[1] || '');
+    trashed = params.has('trashed') || params.has('work') ? params.get('trashed') === 'true' : lastTrashed;
     events = new win.AbortController(); const signal = events.signal;
     target.innerHTML = `<section class="production-assets"><header class="pa-heading"><div><span class="pa-eyebrow">${h(text('kicker'))}</span><h1>${h(text('title'))}</h1><p>${h(text('description'))}</p></div>${button(text('refresh'), 'refresh')}</header>
       <div class="pa-layout" ${navigation.layoutAttributes()}>
-      ${navigation.render({ id: 'pa-work-navigation', label: text('works'), icon, escapeHtml: h, className: 'pa-navigation', content: `<label class="pa-search"><span class="sr-only">${h(text('search'))}</span><input type="search" data-pa-search placeholder="${h(text('search'))}" value="${h(query)}" maxlength="200"></label><div class="pa-work-list" data-pa-works></div><div class="pa-list-feedback" data-pa-list-feedback></div>`, actions: `<span class="pa-work-count" data-pa-work-count></span><button type="button" class="button" data-pa-action="more" data-pa-more hidden>${h(text('more'))}</button>` })}
+      ${navigation.render({ id: 'pa-work-navigation', label: text('works'), icon, escapeHtml: h, className: 'pa-navigation', content: `<div class="pa-mode-tabs" role="tablist" aria-label="${h(text('workList'))}"><button type="button" role="tab" data-pa-mode="active">${h(text('works'))}</button><button type="button" role="tab" data-pa-mode="trash">${h(text('trash'))}</button></div><label class="pa-search"><span class="sr-only">${h(text('search'))}</span><input type="search" data-pa-search placeholder="${h(text('search'))}" value="${h(query)}" maxlength="200"></label><div class="pa-work-list" data-pa-works></div><div class="pa-list-feedback" data-pa-list-feedback></div>`, actions: `<span class="pa-work-count" data-pa-work-count></span><button type="button" class="button" data-pa-action="more" data-pa-more hidden>${h(text('more'))}</button>` })}
       <div class="pa-workspace" ${inspector.layoutAttributes()}><div class="pa-map"><header class="pa-map-heading" data-pa-work-heading></header><div class="pa-canvas-toolbar" data-pa-canvas-toolbar hidden>${button('−', 'zoom-out', `aria-label="${h(text('zoomOut'))}"`)}<output data-pa-zoom>100%</output>${button('+', 'zoom-in', `aria-label="${h(text('zoomIn'))}"`)}<span></span>${button(text('fit'), 'fit')}${button(text('reset'), 'reset')}</div><div class="pa-partial" data-pa-partial hidden></div><div class="pa-stage" data-pa-stage></div></div>${inspector.render({ id: 'pa-selected-material', content: '<div data-pa-detail></div>' })}</div></div></section>`;
     navigation.mount(root, { signal }); inspector.mount(root, { signal });
     root.addEventListener('click', click, { signal });
@@ -247,6 +384,11 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
       listController?.abort(); listSequence++; listBusy = false;
       searchTimer = setTimeout(() => loadList(), 220);
     }, { signal });
+    root.addEventListener('keydown', event => {
+      const tab = event.target.closest('[data-pa-mode]'); if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault(); const value = event.key === 'Home' ? false : event.key === 'End' ? true : tab.dataset.paMode !== 'trash';
+      changeMode(value); element(`[data-pa-mode="${value ? 'trash' : 'active'}"]`)?.focus();
+    }, { signal });
     root.addEventListener('error', event => {
       if (event.target.matches('img')) { event.target.hidden = true; return; }
       if (!event.target.matches('video,audio')) return;
@@ -254,11 +396,14 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
       const message = root.ownerDocument.createElement('p'); message.className = 'pa-hint'; message.dataset.paMediaError = ''; message.textContent = text('mediaError'); media.append(message);
     }, { capture: true, signal });
     win.addEventListener('hashchange', routeChanged, { signal }); win.addEventListener('popstate', routeChanged, { signal });
-    renderHeader(); stageMessage(text('empty'), text('emptyHelp')); renderList(); loadList();
+    renderMode(); renderHeader(); stageMessage(text(trashed ? 'trashEmptyTitle' : 'empty'), text(trashed ? 'trashHelp' : 'emptyHelp')); renderList(); loadList();
     const id = readWorkId() || lastWorkId;
     if (id) { writeWorkId(id, true); loadWork(id); }
+    else if (trashed) writeWorkId('', true);
   }
   function unmount() {
+    cancelTrashConfirmation();
+    mountEpoch++;
     rememberView(); currentGraphId = null; canvas?.dispose(); canvas = null;
     clearTimeout(searchTimer); listSequence++; detailSequence++; listController?.abort(); detailController?.abort();
     closePreview(); releaseMedia(); events?.abort(); navigation.dispose(); inspector.dispose();

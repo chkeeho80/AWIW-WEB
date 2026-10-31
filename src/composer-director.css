@@ -295,6 +295,15 @@ body.composer-page .cd-workspace > .cd-execution-dock { flex:0 0 auto;width:calc
   .cd-columns { flex:0 0 auto;min-height:220px;overflow:visible;align-items:start; }
   .cd-columns > :is(.cd-sidebar,.cd-center,.cd-inspector) { overflow:visible; }
 }
+
+.ff-workspace .ff-saved-work-views { display:flex;gap:8px;flex:0 0 auto; }
+.ff-workspace .ff-saved-work-tools { display:flex;gap:8px; }
+.ff-workspace .ff-saved-work-views .button { min-height:34px;padding:6px 16px; }
+.ff-workspace .ff-saved-work-views [aria-pressed=true] { color:var(--ink);border-color:var(--accent);background:var(--accent-soft,var(--surface-2)); }
+.ff-workspace .ff-trash-help { margin:0;font-size:12px;line-height:1.6; }
+.ff-workspace .ff-trash-view .composer-saved-work-open:disabled { opacity:.8;cursor:default; }
+.ff-workspace .ff-restore-work { min-height:32px;padding:5px 13px;white-space:nowrap; }
+.ff-workspace [data-cd-review-controls][inert] { opacity:.55; }
 /* Document work and workflow stages share the Composer shell, while each stage
    owns only the controls needed for its current task. */
 .cd-workbar { flex:0 0 auto;width:calc(100% + 48px);margin-inline:-24px; }

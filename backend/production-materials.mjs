@@ -58,7 +58,7 @@ function adoptedRows(db, workId) {
     .all(...(workId ? [workId] : [])).filter(row => row.source_kind === 'asset' && ID.test(row.asset_id || ''));
 }
 function projectRows(db) {
-  return listRows(db, 'director_projects', `SELECT id,updated_at,
+  return listRows(db, 'director_projects', `SELECT id,updated_at,json_extract(payload,'$.revision') AS revision,
     json_extract(payload,'$.id') AS owner_id,json_extract(payload,'$.name') AS title,
     json_extract(payload,'$.genre') AS genre,json_extract(payload,'$.environmentId') AS environment_id,
     json_extract(payload,'$.deletedAt') AS deleted_at,
@@ -116,7 +116,9 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
   }
   async function projection(db, workId) {
     if (!db) return { works: [], operations: [], assemblies: [], deliveryRows: [], assets: new Map(), links: [] };
-    const works = projectRows(db).filter(work => !work.deleted_at && (!workId || work.id === workId));
+    // A recoverable work deletion changes its browse location, not ownership
+    // of its generated media. Retain those proofs while it is in Trash.
+    const works = projectRows(db).filter(work => !workId || work.id === workId);
     const workMap = new Map(works.map(work => [work.id, work]));
     const operations = operationRows(db, workId).filter(row => row.owner_id === row.project_id && workMap.has(row.project_id));
     const assemblies = assemblyRows(db, workId).filter(row => row.owner_id === row.project_id && workMap.has(row.project_id));
@@ -225,17 +227,17 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
     });
   }
   const links = () => read(async db => (await projection(db)).links);
-  async function list({ offset = 0, limit = 30, q = '', withMaterials = true } = {}) {
-    if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100 || typeof q !== 'string' || q.length > 200 || typeof withMaterials !== 'boolean')
+  async function list({ offset = 0, limit = 30, q = '', withMaterials = true, trashed = false } = {}) {
+    if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100 || typeof q !== 'string' || q.length > 200 || typeof withMaterials !== 'boolean' || typeof trashed !== 'boolean')
       throw fail(400, 'Choose a valid production-material page and search.');
     return read(async db => {
       const data = await projection(db), search = q.trim().toLocaleLowerCase();
-      const items = data.works.map(work => {
+      const items = data.works.filter(work => Boolean(work.deleted_at) === trashed).map(work => {
         const operations = data.operations.filter(row => row.project_id === work.id), assemblies = data.assemblies.filter(row => row.project_id === work.id), adopted = data.adopted?.filter(row => row.project_id === work.id) || [];
         const finals = assemblies.filter(row => row.final), generatedReferences = data.imageRegistrations?.filter(item => item.binding.workId === work.id) || [], referenceCount = work.reference_count || 0;
         const currentDelivery = data.deliveryRows.find(row => row.id === work.current_delivery_id && row.project_id === work.id);
         const thumbnail = finals.at(-1)?.asset || assemblies.at(-1)?.asset || operations.find(row => row.asset)?.asset;
-        return { id: work.id, title: text(work.title, 180) || work.id, kind: 'film', status: work.stopped ? 'paused' : currentDelivery?.completed === 1 ? 'completed' : 'in-progress',
+        return { id: work.id, revision: work.revision, deletedAt: work.deleted_at || null, title: text(work.title, 180) || work.id, kind: 'film', status: work.deleted_at ? 'trashed' : work.stopped ? 'paused' : currentDelivery?.completed === 1 ? 'completed' : 'in-progress',
           updatedAt: work.updated_at, materialCount: operations.length + adopted.length + assemblies.length + referenceCount + generatedReferences.length, referenceCount: referenceCount + generatedReferences.length,
           sceneCount: work.scene_count || 0, finalCount: finals.length, thumbnailUrl: safeUrl(thumbnail?.thumbnailUrl) || undefined };
       }).filter(work => (!withMaterials || work.materialCount > 0) && (!search || work.title.toLocaleLowerCase().includes(search)));
@@ -337,7 +339,7 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
       }
       const totalNodes = nodes.length, visibleNodes = nodes.slice(0, MAX_NODES), visibleIds = new Set(visibleNodes.map(node => node.id));
       const seenEdges = new Set();
-      return { work: { id: work.id, title: text(work.title, 180) || work.id, status: work.stopped ? 'paused' : data.deliveryRows.some(item => item.id === work.current_delivery_id && item.completed === 1) ? 'completed' : 'in-progress', updatedAt: work.updated_at },
+      return { work: { id: work.id, revision: work.revision, deletedAt: work.deleted_at || null, title: text(work.title, 180) || work.id, status: work.deleted_at ? 'trashed' : work.stopped ? 'paused' : data.deliveryRows.some(item => item.id === work.current_delivery_id && item.completed === 1) ? 'completed' : 'in-progress', updatedAt: work.updated_at },
         graph: { nodes: visibleNodes, edges: edges.filter(edge => {
           if (!visibleIds.has(edge.source) || !visibleIds.has(edge.target) || seenEdges.has(edge.id)) return false;
           seenEdges.add(edge.id); return true;
@@ -355,9 +357,9 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
       let id; try { id = decodeURIComponent(match[1]); } catch { throw fail(400, 'Choose a valid production work.'); }
       return { data: await get(id) };
     }
-    if (Object.keys(values).some(key => !['offset', 'limit', 'q', 'withMaterials'].includes(key)) || values.withMaterials !== undefined && !['true', 'false'].includes(values.withMaterials)) throw fail(400, 'Choose supported production-material filters.');
+    if (Object.keys(values).some(key => !['offset', 'limit', 'q', 'withMaterials', 'trashed'].includes(key)) || ['withMaterials', 'trashed'].some(key => values[key] !== undefined && !['true', 'false'].includes(values[key]))) throw fail(400, 'Choose supported production-material filters.');
     const number = (value, fallback) => value === undefined ? fallback : /^\d+$/.test(String(value)) ? Number(value) : NaN;
-    return { data: await list({ offset: number(values.offset, 0), limit: number(values.limit, 30), q: values.q ?? '', withMaterials: values.withMaterials !== 'false' }) };
+    return { data: await list({ offset: number(values.offset, 0), limit: number(values.limit, 30), q: values.q ?? '', withMaterials: values.withMaterials !== 'false', trashed: values.trashed === 'true' }) };
   }
   return { links, list, get, handle, validateCreationContext, close() { closed = true; } };
 }
