@@ -7,6 +7,9 @@
 .pa-heading p { margin:0; font-size:12px; color:var(--muted); }
 .pa-heading .button { flex-shrink:0; }
 body.asset-library-page .pa-layout[data-asset-navigation-layout] { flex:1; --asset-navigation-size:256px; overflow:hidden; }
+body.asset-library-page .pa-layout[data-asset-navigation-collapsed=true] { --asset-navigation-track:calc(var(--panel-collapsed-width,20px) + 16px); }
+body.asset-library-page .pa-layout[data-asset-navigation-layout] > .pa-navigation[data-asset-navigation-collapsed=true] { margin:8px; border:0; border-radius:6px; }
+body.asset-library-page .pa-navigation[data-asset-navigation-collapsed=true] > .asset-navigation-rail { border:1px solid var(--line); border-radius:6px; }
 .production-assets .pa-navigation { border-right:1px solid var(--line); }
 body.asset-library-page .production-assets .asset-navigation-content { padding:0; }
 .pa-search { display:block; position:sticky; top:0; z-index:1; padding:8px 12px 12px; background:var(--surface); }
@@ -130,7 +133,9 @@ body.asset-library-page .production-assets .pa-list-summary > .button { width:au
   .pa-heading h1 { font-size:23px; }
   .pa-heading p { max-width:260px; font-size:11px; line-height:1.6; }
   body.asset-library-page .pa-layout[data-asset-navigation-layout] { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(100px,24%) minmax(0,1fr); }
-  body.asset-library-page .pa-layout[data-asset-navigation-collapsed=true] { grid-template-rows:28px minmax(0,1fr); }
+  body.asset-library-page .pa-layout[data-asset-navigation-collapsed=true] { grid-template-rows:44px minmax(0,1fr); }
+  body.asset-library-page .pa-layout[data-asset-navigation-layout] > .pa-navigation[data-asset-navigation-collapsed=true] { height:auto; }
+  body.asset-library-page .pa-navigation[data-asset-navigation-collapsed=true] .asset-navigation-rail .asset-region-toggle { height:28px; }
   .pa-work-list { grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); }
   .pa-navigation .asset-navigation-heading { display:none; }
   .pa-search { padding:5px 10px; }
