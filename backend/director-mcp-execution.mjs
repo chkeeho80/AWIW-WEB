@@ -36,8 +36,14 @@ export const directorMcpGenerateShotSchema = z.strictObject({ ...mutation, shotI
     continuity: z.strictObject({ context: z.record(z.string(), z.unknown()), fingerprint: z.string().regex(/^[a-f0-9]{64}$/) }).optional() }),
 });
 export const directorMcpOperationCancelSchema = z.strictObject(mutation);
-export const directorMcpPromptPreviewSchema = z.strictObject({ expectedRevision: revision, shotId: identity,
-  executionInput: directorMcpGenerateShotSchema.shape.executionInput });
+const promptPreviewTarget = { expectedRevision: revision, shotId: identity };
+export const directorMcpPromptPreviewSchema = z.union([
+  z.strictObject({ ...promptPreviewTarget, guidanceOnly: z.literal(false).optional(),
+    executionInput: directorMcpGenerateShotSchema.shape.executionInput }),
+  z.strictObject({ ...promptPreviewTarget, guidanceOnly: z.literal(true)
+    .describe('Read only the current work-bound format and sound intent before authoring a prompt; no compilation or model execution.'),
+  executionInput: directorMcpGenerateShotSchema.shape.executionInput.optional() }),
+]);
 
 const ACTIVE = new Set(['queued', 'running', 'canceling', 'unknown']);
 const TERMINAL = new Set(['succeeded', 'failed', 'canceled']);
@@ -380,6 +386,25 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
   }
   async function promptPreview(id, body) {
     assertAvailable(); const input=parseDirectorMcp(directorMcpPromptPreviewSchema,body),project=current(id,input.expectedRevision);
+    if (input.guidanceOnly === true) {
+      const shot = project.plan?.shots?.find(row => row.id === input.shotId);
+      if (!project.story || !project.plan || project.authoring.planStale || project.plan.storyId !== project.story.id
+        || project.plan.storyFingerprint !== directorStoryFingerprint(project.story))
+        throw failure(409, 'Save a plan bound to the current authored story.', 'director_external_plan_stale');
+      if (!shot) throw failure(404, 'Choose a current saved shot.', 'director_external_plan_invalid');
+      if (typeof driver.readGuidanceRecipe !== 'function')
+        throw failure(503, 'The current work recipe reader is unavailable.', 'director_external_execution_unavailable');
+      const recipe = await driver.readGuidanceRecipe(copy(project));
+      current(id,input.expectedRevision); assertAvailable();
+      if (!recipe || recipe.id !== project.recipeId)
+        throw failure(409, 'Read the current work and its selected video recipe.', 'director_external_settings_recipe_invalid');
+      const soundPromptGuidance = directorH3SoundPromptGuidance(project,input.shotId,recipe,input.executionInput || {});
+      return bounded({projectId:id,projectRevision:project.revision,shotId:input.shotId,previewOnly:true,guidanceOnly:true,
+        compiled:false,promptValidated:false,reserved:false,dispatched:false,modelExecuted:false,
+        recipeId:recipe.id,recipeVersion:recipe.version ?? null,soundPromptGuidance:copy(soundPromptGuidance),
+        scope:'Current-work prompt format and saved sound intent only; no prompt compilation, source validation, generation readiness or media quality is established.',
+        nextAction:'author-complete-input-then-ordinary-prompt-preview-before-shot-generate'},240000,'Read a smaller exact sound-intent context.');
+    }
     const snapshot=await driver.compile(copy(project),{shotId:input.shotId,executionInput:copy(input.executionInput)});
     current(id,input.expectedRevision); assertAvailable();
     const soundPromptGuidance=directorH3SoundPromptGuidance(project,input.shotId,snapshot.recipe||{id:project.recipeId},

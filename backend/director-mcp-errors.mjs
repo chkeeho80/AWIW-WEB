@@ -69,7 +69,7 @@ group(['director_sound_plan_invalid', 'director_sound_plan_conflict', 'director_
 group(['director_sound_prompt_invalid'],
   'The proposed H3 prompt does not match the selected mode format or an explicit planned sound condition.',
   'author-complete-h3-prompt-from-current-sound-plan',
-  'Read project_get for the current shot and soundPlan, and guidance_get topic:recipe-rules for H3 base/reference sections. Author one complete current-shot executionInput.prompt using English descriptive soundscape and the exact intended dialogue/lyrics in language-tagged d blocks. Keep original visible lettering and declared names. Do not paste planning labels or whole-work direction into every shot, discard intended sound, invent translation or change source ownership. Retry shot_prompt_preview with the corrected input; a successful format check does not prove audible content or quality.');
+  'Read project_get for the current shot and soundPlan. First call shot_prompt_preview with guidanceOnly:true, the current projectId, expectedRevision and shotId; no executionInput is needed for this read. Use its current soundPromptGuidance and sectionTemplate for the selected mode and planned roles; guidance_get topic:recipe-rules alone is not that current-shot template. When native roles exclude music, retain non_diegetic_music with the exact literal N/A: neither blank content nor descriptive absence prose is supported. Author one complete current-shot executionInput.prompt using English descriptive soundscape and the exact intended dialogue/lyrics in language-tagged d blocks. Keep original visible lettering and declared names. Do not paste planning labels or whole-work direction into every shot, discard intended sound, invent translation or change source ownership. Correct only the reported section while preserving the complete other sections/settings, then retry normal shot_prompt_preview with the current revision; a successful format check does not prove audible content or quality.');
 group(['director_film_narration_invalid'],
   'The explicit offscreen narration binding is incomplete, inconsistent or stale.', 'correct-narration-binding',
   'Read the current project/Film, saved shot dialogue and exact audio_source_get revision. Correct the returned field using existing records or explicit authored narrator/text; do not infer words/cast, change dialogue to ambience, repeat an uncertain write with a new request ID or retry a host safety refusal. A stale plan must be reviewed through plan_save first. No partial narration was saved; this is not listening, review or artwork approval.');
@@ -673,7 +673,17 @@ export function directorMcpPublicError(value, { path, status } = {}) {
         ...(Array.isArray(expected)&&expected.length<=6&&new Set(expected).size===expected.length&&expected.every(item=>fields.includes(item))
           ?{expectedFields:[...expected]}:{}),
         ...(own(issue,'promptContractVersion')==='director-h3-native-prompt-v1'?{promptContractVersion:'director-h3-native-prompt-v1'}:{}),
-        guidanceRead:{toolName:'awiw_app_director_guidance_get',arguments:{topic:'recipe-rules'}}};
+        guidanceRead:{toolName:'awiw_app_director_guidance_get',arguments:{topic:'recipe-rules'}},
+        promptPreviewRead:{toolName:'awiw_app_director_shot_prompt_preview',arguments:{guidanceOnly:true},
+          requiredArguments:['projectId','expectedRevision','shotId'],
+          inputAction:'read-current-shot-format-before-correcting-complete-input'}};
+      const requirement=own(issue,'sectionRequirement');
+      if(result.soundIssue&&['h3-unplanned-native-score','h3-section-content-required'].includes(reason)
+        &&own(requirement,'section')==='non_diegetic_music'&&own(requirement,'expectedValue')==='N/A'
+        &&own(requirement,'reason')==='native-music-not-planned'){
+        result.soundIssue.sectionRequirement={section:'non_diegetic_music',expectedValue:'N/A',reason:'native-music-not-planned'};
+        result.soundIssue.nextAction='set-unplanned-native-score-to-literal-na-and-preview';
+      }
     }
     if (code.startsWith('director_film_audio_analysis_')) {
       const issue = own(value, 'audioAnalysisIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');

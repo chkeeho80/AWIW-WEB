@@ -38,7 +38,7 @@ export function directorH3SoundPromptGuidanceFor({ project, shot, recipe, input,
     instructions: [
       'Author the complete mode-specific H3 prompt in executionInput.prompt. The app passes it unchanged apart from resolving owned reference tokens.',
       'Write descriptive sections and soundscape prose in English. Put exact intended speech or lyrics inside <d>[Language] words</d>; preserve the original spoken language and words. Preserve visible text in double quotes and declared proper names.',
-      'Use overall_soundscape for this shot\'s ambience, physical effects and non-verbal sounds. Use non_diegetic_music for audience-only score, or N/A when none is planned for native generation.',
+      'Use overall_soundscape for this shot\'s ambience, physical effects and non-verbal sounds. Use non_diegetic_music for audience-only score. When music is not a planned native role, retain that required section with the exact literal N/A; an empty value or prose such as No music is not the supported absence marker.',
       'Read the saved current intent below and express only its relevant current-shot sounds. Do not paste the whole-work direction, all-scene event list or planning labels into the generation input.',
       'These are format and known-plan checks, not English-language understanding, proof of semantic completeness, proof of absent speech, actual listening or an audio quality pass.',
     ],
@@ -48,10 +48,16 @@ export function directorH3SoundPromptGuidanceFor({ project, shot, recipe, input,
   };
 }
 
-const invalid = (guidance, reason) => Object.assign(new Error('Author the complete current-shot H3 prompt using the selected mode and saved sound intent. Read the current shot prompt guidance before retrying.'), {
+const invalid = (guidance, reason, section) => Object.assign(new Error('Author the complete current-shot H3 prompt using the selected mode and saved sound intent. Read the current shot prompt guidance before retrying.'), {
   statusCode: 409, code: 'director_sound_prompt_invalid', soundIssue: {
     field: 'executionInput.prompt', reason, nextAction: 'author-complete-h3-prompt-from-current-sound-plan',
     expectedFields: copy(guidance.fields), promptContractVersion: contractVersion,
+    promptPreviewRead: { toolName: 'awiw_app_director_shot_prompt_preview', arguments: { guidanceOnly: true },
+      requiredArguments: ['projectId', 'expectedRevision', 'shotId'],
+      inputAction: 'read-current-shot-format-before-correcting-complete-input' },
+    ...(section === 'non_diegetic_music' && !guidance.currentIntent.nativeRoles.includes('music') ? {
+      sectionRequirement: { section, expectedValue: 'N/A', reason: 'native-music-not-planned' },
+    } : {}),
   },
 });
 
@@ -67,11 +73,12 @@ export function assertDirectorH3SoundPrompt(prompt, guidance, { project, shot, v
   if (headings.length !== guidance.fields.length || headings.some((match, index) => match[1] !== guidance.fields[index]))
     throw invalid(guidance, 'h3-mode-sections-required');
   const sections = Object.fromEntries(headings.map((match, index) => [match[1], input.slice(match.index + match[0].length, headings[index + 1]?.index ?? input.length).trim()]));
-  if (Object.values(sections).some(value => !value)) throw invalid(guidance, 'h3-section-content-required');
+  const emptySection = Object.keys(sections).find(field => !sections[field]);
+  if (emptySection) throw invalid(guidance, 'h3-section-content-required', emptySection);
   if (guidance.currentIntent.nativeRoles.some(role => ['ambience', 'sfx'].includes(role)) && sections.overall_soundscape === 'N/A')
     throw invalid(guidance, 'h3-planned-soundscape-required');
   if (!guidance.currentIntent.nativeRoles.includes('music') && sections.non_diegetic_music !== 'N/A')
-    throw invalid(guidance, 'h3-unplanned-native-score');
+    throw invalid(guidance, 'h3-unplanned-native-score', 'non_diegetic_music');
   const tagged = [...input.matchAll(/<d>([\s\S]*?)<\/d>/g)];
   if (/<\/?d(?:\s|>)/i.test(strippedTags)) throw invalid(guidance, 'h3-dialogue-tag-format');
   const expected = voiceRequests.length ? voiceRequests : guidance.currentIntent.nativeRoles.includes('dialogue')
