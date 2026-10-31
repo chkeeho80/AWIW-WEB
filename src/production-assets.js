@@ -129,10 +129,14 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     pendingConfirmation = record; return record;
   }
   function renderMode() {
-    root?.querySelectorAll('[data-pa-mode]').forEach(tab => {
-      const selected = (tab.dataset.paMode === 'trash') === trashed;
-      tab.setAttribute('aria-selected', String(selected)); tab.tabIndex = selected ? 0 : -1;
-    });
+    const panel = element('.pa-navigation'), control = element('[data-pa-mode]');
+    const label = text(trashed ? 'trash' : 'works');
+    panel?.setAttribute('aria-label', label);
+    panel?.querySelectorAll('.asset-navigation-title,.asset-navigation-rail-label').forEach(node => { node.textContent = label; });
+    if (control) {
+      control.dataset.paMode = trashed ? 'active' : 'trash';
+      control.innerHTML = `<img class="icon" src="/public/icons/${trashed ? 'chevron-left' : 'trash-2'}.svg" alt=""><span>${h(text(trashed ? 'backToWorks' : 'trash'))}</span>`;
+    }
   }
   function renderList() {
     const list = element('[data-pa-works]'); if (!list) return;
@@ -402,7 +406,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     events = new win.AbortController(); const signal = events.signal;
     target.innerHTML = `<section class="production-assets"><header class="pa-heading"><div><span class="pa-eyebrow">${h(text('kicker'))}</span><h1>${h(text('title'))}</h1><p>${h(text('description'))}</p></div>${button(text('refresh'), 'refresh')}</header>
       <div class="pa-layout" ${navigation.layoutAttributes()}>
-      ${navigation.render({ id: 'pa-work-navigation', label: text('works'), icon, escapeHtml: h, className: 'pa-navigation', content: `<div class="pa-mode-tabs" role="tablist" aria-label="${h(text('workList'))}"><button type="button" role="tab" data-pa-mode="active">${h(text('works'))}</button><button type="button" role="tab" data-pa-mode="trash">${h(text('trash'))}</button></div><label class="pa-search"><span class="sr-only">${h(text('search'))}</span><input type="search" data-pa-search placeholder="${h(text('search'))}" value="${h(query)}" maxlength="200"></label><div class="pa-work-list" data-pa-works></div><div class="pa-list-feedback" data-pa-list-feedback></div>`, actions: `<span class="pa-work-count" data-pa-work-count></span><button type="button" class="button" data-pa-action="more" data-pa-more hidden>${h(text('more'))}</button>` })}
+      ${navigation.render({ id: 'pa-work-navigation', label: text(trashed ? 'trash' : 'works'), icon, escapeHtml: h, className: 'pa-navigation', content: `<label class="pa-search"><span class="sr-only">${h(text('search'))}</span><input type="search" data-pa-search placeholder="${h(text('search'))}" value="${h(query)}" maxlength="200"></label><div id="pa-work-list" class="pa-work-list" data-pa-works></div><div class="pa-list-feedback" data-pa-list-feedback></div>`, actions: `<div class="pa-list-summary"><span class="pa-work-count" data-pa-work-count></span><button type="button" class="button" data-pa-action="more" data-pa-more hidden>${h(text('more'))}</button></div><button type="button" class="pa-trash-navigation" data-pa-mode="${trashed ? 'active' : 'trash'}" aria-controls="pa-work-list"></button>` })}
       <div class="pa-workspace" ${inspector.layoutAttributes()}><div class="pa-map"><header class="pa-map-heading" data-pa-work-heading></header><div class="pa-canvas-toolbar" data-pa-canvas-toolbar hidden>${button('−', 'zoom-out', `aria-label="${h(text('zoomOut'))}"`)}<output data-pa-zoom>100%</output>${button('+', 'zoom-in', `aria-label="${h(text('zoomIn'))}"`)}<span></span>${button(text('fit'), 'fit')}${button(text('reset'), 'reset')}</div><div class="pa-partial" data-pa-partial hidden></div><div class="pa-stage" data-pa-stage></div></div>${inspector.render({ id: 'pa-selected-material', content: '<div data-pa-detail></div>' })}</div></div></section>`;
     navigation.mount(root, { signal }); inspector.mount(root, { signal });
     root.addEventListener('click', click, { signal });
@@ -413,11 +417,6 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
       // Invalidate now, rather than allowing an earlier response to arrive during debounce.
       listController?.abort(); listSequence++; listBusy = false;
       searchTimer = setTimeout(() => loadList(), 220);
-    }, { signal });
-    root.addEventListener('keydown', event => {
-      const tab = event.target.closest('[data-pa-mode]'); if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      event.preventDefault(); const value = event.key === 'Home' ? false : event.key === 'End' ? true : tab.dataset.paMode !== 'trash';
-      changeMode(value); element(`[data-pa-mode="${value ? 'trash' : 'active'}"]`)?.focus();
     }, { signal });
     root.addEventListener('error', event => {
       if (event.target.matches('img')) { event.target.hidden = true; return; }

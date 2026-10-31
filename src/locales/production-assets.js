@@ -4,7 +4,7 @@ registerMessages('productionAssets', {
   en: {
     title: 'Production materials', kicker: 'ASSETS / PRODUCTION MATERIALS',
     description: 'Follow a work from its first idea to its saved result.', works: 'Works', search: 'Search works',
-    workList: 'Work list', trash: 'Trash', trashed: 'In Trash', moveToTrash: 'Move to Trash', restore: 'Restore work', cancel: 'Cancel',
+    workList: 'Work list', trash: 'Trash', backToWorks: 'Back to works', trashed: 'In Trash', moveToTrash: 'Move to Trash', restore: 'Restore work', cancel: 'Cancel',
     movingToTrash: 'Moving to Trash…', restoring: 'Restoring…', refreshWork: 'Refresh work',
     trashEmpty: 'No works in Trash.', trashEmptyTitle: 'Works in Trash', trashHelp: 'Choose a work to inspect its saved materials or restore it. Final results remain in Assets and can be deleted separately.',
     confirmTrash: 'Move “{title}” to Trash?\n\nThis hides the work in Director and Production materials. Materials and saved final files stay on disk. Final results remain in Assets and can be deleted separately. You can restore the work from Trash.',
@@ -41,7 +41,7 @@ registerMessages('productionAssets', {
   ko: {
     title: '제작 자료', kicker: '자산 / 제작 자료', description: '첫 아이디어부터 저장 결과까지, 작품의 제작 흐름을 살펴보세요.',
     works: '작품', search: '작품 검색', empty: '작품의 제작 자료를 한곳에서', emptyHelp: '작품을 선택하면 이야기와 참조, 장면과 결과가 어떻게 이어지는지 볼 수 있어요.',
-    workList: '작품 목록', trash: '휴지통', trashed: '휴지통에 있음', moveToTrash: '휴지통으로 이동', restore: '작품 복원', cancel: '취소',
+    workList: '작품 목록', trash: '휴지통', backToWorks: '작품 목록으로', trashed: '휴지통에 있음', moveToTrash: '휴지통으로 이동', restore: '작품 복원', cancel: '취소',
     movingToTrash: '휴지통으로 옮기는 중…', restoring: '복원 중…', refreshWork: '작품 새로고침',
     trashEmpty: '휴지통에 작품이 없어요.', trashEmptyTitle: '휴지통의 작품', trashHelp: '작품을 선택하면 저장된 제작 자료를 살펴보거나 복원할 수 있어요. 최종 결과물은 자산 목록에 남으며 별도로 삭제할 수 있어요.',
     confirmTrash: '“{title}” 작품을 휴지통으로 옮길까요?\n\nDirector와 제작 자료 목록에서 숨겨집니다. 제작 자료와 저장된 최종 파일은 보존되며, 휴지통에서 작품을 복원할 수 있어요. 최종 결과물은 자산 목록에 남으며 별도로 삭제할 수 있어요.',
