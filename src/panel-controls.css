@@ -86,7 +86,8 @@
   .cr-columns[data-cr-idea-collapsed=true] .cr-preparation,
   .cr-columns[data-cr-listen-collapsed=true] > .cr-side,
   .comfy-region-panel[data-comfy-region-collapsed=true],
-  .civitai-region-panel[data-civitai-region-collapsed=true]
+  .civitai-region-panel[data-civitai-region-collapsed=true],
+  .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true]
 ) {
   border:0!important; background:transparent!important; box-shadow:none!important;
 }
@@ -98,7 +99,8 @@
   .components-inspector[data-collapsed=true] > .components-inspector-rail,
   .composer-region-rail,
   .comfy-region-panel[data-comfy-region-collapsed=true] > .comfy-region-rail,
-  .civitai-region-panel[data-civitai-region-collapsed=true] > .civitai-region-rail
+  .civitai-region-panel[data-civitai-region-collapsed=true] > .civitai-region-rail,
+  .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true] > .pa-inspector-region-rail
 ) {
   border:0!important; border-radius:8px!important; box-shadow:none!important;
   background:var(--panel-closed-fill)!important; color:var(--muted)!important;
@@ -110,7 +112,8 @@
   .components-inspector[data-collapsed=true] > .components-inspector-rail,
   .composer-region-rail,
   .comfy-region-panel[data-comfy-region-collapsed=true] > .comfy-region-rail,
-  .civitai-region-panel[data-civitai-region-collapsed=true] > .civitai-region-rail
+  .civitai-region-panel[data-civitai-region-collapsed=true] > .civitai-region-rail,
+  .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true] > .pa-inspector-region-rail
 ):hover {
   background:var(--panel-closed-hover-fill)!important; color:var(--ink)!important;
 }
@@ -123,7 +126,8 @@
   .asset-detail-related:not([open]) .asset-region-toggle,
   .components-inspector[data-collapsed=true] .asset-region-toggle,
   .comfy-region-panel[data-comfy-region-collapsed=true] .comfy-region-toggle,
-  .civitai-region-panel[data-civitai-region-collapsed=true] .civitai-region-toggle
+  .civitai-region-panel[data-civitai-region-collapsed=true] .civitai-region-toggle,
+  .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true] .pa-inspector-region-toggle
 ) {
   border:0!important; background:transparent!important; box-shadow:none!important;
   color:inherit;
@@ -135,7 +139,8 @@
   .components-inspector[data-collapsed=true] .asset-region-label,
   .composer-region-rail > span,
   .comfy-region-panel[data-comfy-region-collapsed=true] .comfy-region-label,
-  .civitai-region-panel[data-civitai-region-collapsed=true] .civitai-region-label
+  .civitai-region-panel[data-civitai-region-collapsed=true] .civitai-region-label,
+  .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true] .pa-inspector-region-label
 ) {
   color:inherit; font-size:11px; font-weight:600;
 }
