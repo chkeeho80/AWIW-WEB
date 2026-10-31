@@ -5,23 +5,13 @@ import { createWorkbenchRegionPanel } from './workbench-region-panel.js';
 import { createProductionAssetsCanvas, layoutProductionGraph } from './production-assets-canvas.js';
 import { mutateDirectorWorkTrash } from './director-work-trash.js';
 import { createDirectorWorkDeletionDialog } from './director-work-delete-dialog.js';
+import { createProductionMediaPreview, productionPreviewMediaUrl as productionMediaUrl } from './production-media-preview.js';
 
 const escapeText = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const knownKinds = new Set(['request', 'story', 'reference', 'shot', 'take', 'assembly', 'result', 'sound']);
 const statuses = new Set(['planned', 'pending', 'running', 'succeeded', 'complete', 'completed', 'failed', 'uncertain', 'unknown', 'stopped', 'saved', 'missing', 'available', 'current', 'historical', 'draft', 'paused', 'in-progress', 'recorded', 'current-plan', 'not-planned', 'linked-reference', 'unverified-reference', 'generated', 'planned-not-generated', 'adopted-existing-asset', 'result', 'queued', 'canceled', 'cancelled', 'blocked', 'trashed']);
 
-// Media remains owned by the existing local handlers. Never turn arbitrary data
-// from a saved plan into an external request, a file URL or an executable link.
-export function productionMediaUrl(value) {
-  if (typeof value !== 'string' || value.length > 2048 || !/^\/api\/(?:gallery|comfy|director|production-materials)\//.test(value)) return '';
-  if (/[\s\\\u0000-\u001f\u007f]/.test(value) || /%2f|%5c/i.test(value)) return '';
-  try {
-    const url = new URL(value, 'http://awiw.local');
-    const path = decodeURIComponent(value.split(/[?#]/)[0]);
-    if (url.origin !== 'http://awiw.local' || path.split('/').some(part => part === '.' || part === '..')) return '';
-    return value;
-  } catch { return ''; }
-}
+export { productionMediaUrl };
 
 export function createProductionAssets({ icon = () => '', escapeHtml = escapeText, openMedia = () => {}, fetcher = (...args) => fetch(...args), confirmWorkChange = null } = {}) {
   const text = (key, values) => t(`productionAssets.${key}`, values), h = escapeHtml;
@@ -33,6 +23,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
   let lastWorkId = '', canvas = null, trashed = false, lastTrashed = false, mountEpoch = 0;
   let mutationBusy = false, mutationWorkId = '', mutationKind = '', mutationError = null, mutationBlockedId = '';
   let pendingConfirmation = null;
+  const mediaPreview = createProductionMediaPreview({ getRoot: () => root, labels: key => text({ preview: 'expand', close: 'close', error: 'mediaError' }[key]) });
   const permanentDeletion = createDirectorWorkDeletionDialog({ getRoot: () => root, request: trashRequest, escapeHtml: h,
     isCurrent: snapshot => Boolean(root && workId === snapshot.id && payload?.work?.id === snapshot.id && payload.work.revision === snapshot.revision && payload.work.deletedAt) });
   const views = new Map();
@@ -64,11 +55,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     });
   }
   function closePreview() {
-    const dialog = element('[data-pa-preview]');
-    if (!dialog) return;
-    releaseMedia(dialog);
-    if (dialog.open && dialog.close) dialog.close(); else dialog.removeAttribute('open');
-    dialog.remove();
+    mediaPreview.close();
   }
   async function getJson(url, controller) {
     const timeout = setTimeout(() => controller.abort(), 15000);
@@ -189,13 +176,13 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     const disabled = mutationBusy || !canMutate || mutationBlockedId === workId;
     header.innerHTML = payload ? `<div class="pa-map-title"><span class="pa-eyebrow">${h(text(deleted ? 'trash' : 'savedWork'))}</span><h2>${h(payload.work.title || text('savedWork'))}</h2></div><div class="pa-work-actions"><span class="pa-work-state">${h(statusText(payload.work.status))} · ${h(text('nodeCount', { count: graph?.nodes.length || 0 }))}</span>${button(text(busy ? deleted ? 'restoring' : 'movingToTrash' : deleted ? 'restore' : 'moveToTrash'), 'change-trash', `${disabled ? 'disabled' : ''}${busy ? ' aria-busy="true"' : ''}`)}${deleted ? button(text('permanentDelete'), 'permanent-delete', `${disabled ? 'disabled' : ''} data-pa-permanent-delete`) : ''}</div>${errorKey ? `<div class="pa-mutation-error" role="alert"><span>${h(text(errorKey))}</span>${button(text('refreshWork'), 'refresh-work', mutationBusy ? 'disabled' : '')}</div>` : ''}` : `<div><span class="pa-eyebrow">${h(text(trashed ? 'trash' : 'works'))}</span><h2>${h(text('title'))}</h2></div>`;
   }
-  function mediaMarkup(node, expanded = false) {
+  function mediaMarkup(node) {
     const url = productionMediaUrl(node.mediaUrl), thumbnail = productionMediaUrl(node.thumbnailUrl);
     if (!url) return thumbnail ? `<img class="pa-media-image" src="${h(thumbnail)}" alt="${h(node.title || '')}">` : `<p class="pa-hint">${h(text('noPreview'))}</p>`;
     const mediaType = node.mediaType;
     if (mediaType === 'video') return `<video class="pa-media-video" src="${h(url)}" ${thumbnail ? `poster="${h(thumbnail)}"` : ''} controls playsinline preload="none" aria-label="${h(node.title || text('play'))}"></video>`;
     if (mediaType === 'audio') return `<audio class="pa-media-audio" src="${h(url)}" controls preload="none" aria-label="${h(node.title || text('play'))}"></audio>`;
-    if (mediaType === 'image') return `<img class="pa-media-image${expanded ? ' is-expanded' : ''}" src="${h(url)}" alt="${h(node.title || '')}">`;
+    if (mediaType === 'image') return `<img class="pa-media-image" src="${h(url)}" alt="${h(node.title || '')}">`;
     return `<p class="pa-hint">${h(text('noPreview'))}</p>`;
   }
   function renderDetail() {
@@ -207,7 +194,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     if (!node) { detail.innerHTML = `<p class="pa-hint">${h(text('selectNode'))}</p>`; return; }
     const fullText = typeof node.details?.text === 'string' ? node.details.text : '';
     const facts = (Array.isArray(node.details?.facts) ? node.details.facts : []).filter(fact => fact && typeof fact.label === 'string' && ['string', 'number', 'boolean'].includes(typeof fact.value));
-    const media = productionMediaUrl(node.mediaUrl), hasAsset = typeof node.assetId === 'string' && node.assetId.length > 0;
+    const media = productionMediaUrl(node.mediaUrl) || (node.mediaType === 'image' ? productionMediaUrl(node.thumbnailUrl) : ''), hasAsset = typeof node.assetId === 'string' && node.assetId.length > 0;
     detail.innerHTML = `<div class="pa-detail-heading"><span class="pa-eyebrow">${h(kindText(node.kind))}</span><h3>${h(node.title || kindText(node.kind))}</h3><span class="pa-status" data-status="${h(statuses.has(node.status) ? node.status : 'unknown')}">${h(statusText(node.status))}</span></div>
       ${node.mediaType || node.thumbnailUrl ? `<div class="pa-media" data-pa-media>${mediaMarkup(node)}</div>` : ''}
       <div class="pa-detail-actions">${button(text('focus'), 'focus')}${media ? button(text('expand'), 'expand') : ''}${hasAsset ? button(text('openAsset'), 'open-asset') : ''}</div>
@@ -352,15 +339,9 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     } else if (selectionWasLoading && workId) loadWork(workId, { refresh: true });
     loadList(); renderHeader();
   }
-  function openPreview() {
-    const node = graph?.nodes.find(item => item.id === selectedId); if (!node || !productionMediaUrl(node.mediaUrl)) return;
-    closePreview(); releaseMedia(element('[data-pa-detail]'));
-    // Rebuild the inline player after releasing it; it never starts by itself.
-    detailKey = ''; renderDetail();
-    const dialog = root.ownerDocument.createElement('dialog'); dialog.className = 'pa-preview-dialog'; dialog.setAttribute('data-pa-preview', ''); dialog.setAttribute('aria-label', node.title || text('expand'));
-    dialog.innerHTML = `<header><strong>${h(node.title || text('expand'))}</strong>${button(text('close'), 'close-preview')}</header><div class="pa-preview-body">${mediaMarkup(node, true)}</div>`;
-    root.append(dialog); dialog.addEventListener('cancel', event => { event.preventDefault(); closePreview(); }, { signal: events.signal });
-    if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', '');
+  function openPreview(origin) {
+    const node = graph?.nodes.find(item => item.id === selectedId); if (!node) return;
+    mediaPreview.open(node, { origin, inlineMedia: element('[data-pa-detail]')?.querySelector('video,audio') });
   }
   function click(event) {
     const mode = event.target.closest('[data-pa-mode]');
@@ -381,8 +362,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     else if (action === 'fit') canvas?.fit();
     else if (action === 'reset') canvas?.reset();
     else if (action === 'focus') canvas?.focusNode(graph?.nodes.find(item => item.id === selectedId));
-    else if (action === 'expand') openPreview();
-    else if (action === 'close-preview') closePreview();
+    else if (action === 'expand') openPreview(event.target.closest('button'));
     else if (action === 'open-asset') {
       const selected = graph?.nodes.find(item => item.id === selectedId);
       if (selected?.assetId) { rememberView(); openMedia(selected.assetId, { mediaType: selected.mediaType, origin: event.target.closest('button') }); }
@@ -421,7 +401,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     root.addEventListener('error', event => {
       if (event.target.matches('img')) { event.target.hidden = true; return; }
       if (!event.target.matches('video,audio')) return;
-      const media = event.target.closest('[data-pa-media],.pa-preview-body'); if (!media || media.querySelector('[data-pa-media-error]')) return;
+      const media = event.target.closest('[data-pa-media]'); if (!media || media.querySelector('[data-pa-media-error]')) return;
       const message = root.ownerDocument.createElement('p'); message.className = 'pa-hint'; message.dataset.paMediaError = ''; message.textContent = text('mediaError'); media.append(message);
     }, { capture: true, signal });
     win.addEventListener('hashchange', routeChanged, { signal }); win.addEventListener('popstate', routeChanged, { signal });

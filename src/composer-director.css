@@ -13,6 +13,8 @@ body.composer-page #director-composer-content { display:flex;flex-direction:colu
 .cd-external-review > header { display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap; }
 .cd-external-review-player { min-width:0;display:flex;justify-content:center;background:var(--surface-2,var(--surface));border-radius:8px;overflow:hidden; }
 .cd-external-review-player video { display:block;width:100%;max-height:60vh;object-fit:contain;background:#111; }
+/* The native host outline is clipped by the rounded player; controls keep their own keyboard focus. */
+.cd-external-review-player video:focus { outline:none; }
 .cd-external-review-summary { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px; }
 .cd-external-review-summary section { display:grid;align-content:start;gap:8px; }
 .cd-external-review textarea { min-height:90px;resize:vertical; }
