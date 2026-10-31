@@ -2,6 +2,10 @@ import { redactSensitiveText } from '../backend/sensitive-text.mjs';
 
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9._~-]{1,512}$/.test(value);
+const workIdentifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
+export const NATIVE_CODEX_EVIDENCE_PROFILES = Object.freeze({
+  image: 'native-codex-image-v1', ordered: 'native-codex-ordered-images-v1',
+});
 const timestamp = value => typeof value === 'string' && value.length <= 32 && Number.isFinite(Date.parse(value))
   ? new Date(value).toISOString() : undefined;
 const httpsOrigin = value => {
@@ -21,6 +25,12 @@ export function sanitizeMcpActor(value) {
     version: 1, kind: 'managed-tunnel', provider: 'chatgpt', approvalMetadata: 'managed-client',
     humanConfirmationVerified: false,
   };
+  if (value.kind === 'native-subscription') {
+    if (value.provider !== 'codex' || !workIdentifier(value.workId) || !workIdentifier(value.chatId)
+      || !Object.values(NATIVE_CODEX_EVIDENCE_PROFILES).includes(value.evidenceProfile)) return undefined;
+    return { version: 1, kind: 'native-subscription', provider: 'codex', workId: value.workId, chatId: value.chatId,
+      evidenceProfile: value.evidenceProfile, humanConfirmationVerified: false };
+  }
   if (value.kind !== 'oauth' || !['claude', 'grok', 'gemini', 'other'].includes(value.provider)
     || !identifier(value.clientId) || !identifier(value.grantId)
     || !['recorded', 'legacy'].includes(value.approvalMetadata)) return undefined;
@@ -41,8 +51,18 @@ export function sanitizeMcpActor(value) {
 
 export const managedChatGptActor = () => sanitizeMcpActor({ version: 1, kind: 'managed-tunnel', provider: 'chatgpt' });
 
+// Only the native conversation owner calls this after subscription login and
+// chooses the tested transport profile. A model argument or native client name
+// never supplies this identity, capabilities, approval or credentials.
+export function nativeDirectorActor({ provider = 'codex', workId, chatId, evidenceProfile = NATIVE_CODEX_EVIDENCE_PROFILES.image } = {}) {
+  const actor = sanitizeMcpActor({ version: 1, kind: 'native-subscription', provider, workId, chatId, evidenceProfile });
+  if (!actor) throw new TypeError('Use the exact native Codex work, conversation and tested evidence profile.');
+  return actor;
+}
+
 export function mcpActorLabel(value, fallback = 'External AI') {
   const actor = sanitizeMcpActor(value);
   if (!actor) return typeof fallback === 'string' ? redactSensitiveText(fallback).slice(0, 80) : 'External AI';
+  if (actor.kind === 'native-subscription') return 'Codex native';
   return ({ claude: 'Claude web', grok: 'Grok web', gemini: 'Gemini web', chatgpt: 'ChatGPT web' })[actor.provider] || 'OAuth MCP client';
 }

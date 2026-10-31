@@ -2,6 +2,7 @@ import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 import { directorTimingRun } from './director-timing.mjs';
+import { sanitizeMcpActor, NATIVE_CODEX_EVIDENCE_PROFILES } from '../mcp/actor.mjs';
 
 export const DIRECTOR_EVIDENCE_METHOD = 'director-evidence-v1';
 export const DIRECTOR_EVIDENCE_PURPOSES = Object.freeze(['identity', 'event', 'connection', 'detail']);
@@ -50,8 +51,14 @@ export const DIRECTOR_EVIDENCE_VERIFIED = Object.freeze({
 
 /** Produces revision-pinned review material through the existing media owner. */
 export function createDirectorMcpEvidence({ media, verified = DIRECTOR_EVIDENCE_VERIFIED } = {}) {
+  const nativeProfile = actor => {
+    const native = actor?.kind === 'native-subscription' ? sanitizeMcpActor(actor) : null;
+    return native?.provider === 'codex' ? native.evidenceProfile : null;
+  };
   const capabilities = actor => ({ pixels: 'unverified', temporal: 'unverified', audio: 'unverified', audiovisual: 'unverified',
-    ...(actor?.provider && verified[actor.provider] ? verified[actor.provider] : {}),
+    ...(nativeProfile(actor) ? { pixels: 'verified', temporal: nativeProfile(actor) === NATIVE_CODEX_EVIDENCE_PROFILES.ordered ? 'verified' : 'unverified',
+      nativeTransportProfile: nativeProfile(actor) }
+      : actor?.provider && actor.kind !== 'native-subscription' && actor.provider !== 'codex' && verified[actor.provider] ? verified[actor.provider] : {}),
     methodVersion: DIRECTOR_EVIDENCE_METHOD,
     limits: { temporalFramesPerPart: 16, temporalColumns: 4, temporalCellWidth: 320, audioSecondsPerPart: 30 },
     purposePreparation: {

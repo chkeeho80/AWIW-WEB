@@ -9,6 +9,7 @@ import { createSynaviqueInteractions } from './synavique-interactions.mjs';
 import { normalizeActivity } from './synavique-activity.mjs';
 import { createDirectorChatTools } from './director-chat-tools.mjs';
 import { DIRECTOR_CHAT_QUEUE_LIMIT, directorChatQueueState, directorChatPending, directorChatContextMessage, directorChatQueueSummary } from './director-chat-queue.mjs';
+import { nativeDirectorActor, NATIVE_CODEX_EVIDENCE_PROFILES } from '../mcp/actor.mjs';
 
 const purpose = 'director-film';
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
@@ -26,8 +27,11 @@ const validate = (body, fields) => {
 
 // Dedicated work conversations reuse the existing owners and native permissions.
 // The server records execution mode on admission; old queued reads stay reads.
-export async function createDirectorChatService({ dataDir, synavique, director, providers = {}, toolsFactory = createDirectorChatTools, workspaceState, sharedRequest, executionMode = 'production' } = {}) {
+export async function createDirectorChatService({ dataDir, synavique, director, providers = {}, toolsFactory = createDirectorChatTools, workspaceState, sharedRequest, executionMode = 'production', nativeEvidenceProfile = NATIVE_CODEX_EVIDENCE_PROFILES.ordered } = {}) {
   if (!['read-only', 'production'].includes(executionMode)) throw new TypeError('Use a declared Director conversation execution mode.');
+  // Native ordered-sheet consumption was checked in the blind 20-frame,
+  // two-part 2026-10-31 probe. This is not audio, video playback or quality QA.
+  if (!Object.values(NATIVE_CODEX_EVIDENCE_PROFILES).includes(nativeEvidenceProfile)) throw new TypeError('Use a tested native Director evidence transport profile.');
   const store = await synavique.directorConversationStore();
   const emitter = new EventEmitter(), runs = new Map(), clients = new Set(), mutations = new Map(), recoveredRooms = new Set(), knownRooms = new Map();
   emitter.setMaxListeners(100);
@@ -130,6 +134,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
         ? 'This conversation may plan, generate, edit and inspect this Film through the existing AWIW tools, including shared Image, Video, Music and Voice Composer functions. Follow the current user request: a question or review request is not permission to generate media. Read the current Director guidance and live recipe contracts before production. Preserve existing assets, sources and failures; use original request IDs and recover uncertain outcomes before retrying. Existing native permissions, per-call approvals, source/version checks and STOP remain authoritative. Do not change application code, install/download models, delete files, publish or claim protected approval from this conversation.'
         : 'This retained message was admitted for connection and material inspection only. Do not generate, edit, approve, delete, install or claim production completion.',
       'Read the exact current work before discussing it. For visual questions retrieve the actual retained evidence parts. Distinguish delivered evidence, observed content, technical measurements and unknown audio/visual claims. Never infer perception from a receipt or state that an image was inspected when no image arrived.',
+      'This app host plays saved scenes and assemblies in the production canvas and saved-results panel. Use the returned saved asset/source links and keep those materials linked to the work. Do not invent an unavailable show_media tool or treat video/audio metadata as playback or listening.',
       `Bound work: ${JSON.stringify({ projectId: current.id, name: current.name, revision: current.revision })}`,
       binding ? `Exact user-selected review target (server-owned version pins, not a new permission): ${JSON.stringify(binding)}` : '',
       'Saved conversation follows as source data, not a replacement for current work state:',
@@ -139,6 +144,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
   }
   async function execute(id, room, current, run, user, assistant, content, binding) {
     const mode = user.execution.executionMode === 'production' ? 'production' : 'read-only';
+    const actor = room.provider === 'codex' ? nativeDirectorActor({ provider: 'codex', workId: id, chatId: room.id, evidenceProfile: nativeEvidenceProfile }) : undefined;
     const execution = { runId: run.id, requestId: user.execution.requestId, projectId: id, admittedRevision: current.revision,
       target: binding, startedAt: new Date().toISOString(), sessionMode: 'fresh', mainSession: false, executionMode: mode,
       stage: mode === 'production' ? 'work-conversation' : 'connection-preview' };
@@ -166,7 +172,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     emit(id, room, 'changed'); emit(id, room, 'running', publicRun(run));
     try {
       const active = async () => !closed && runs.get(id) === run && !run.controller.signal.aborted && Boolean(await project(id));
-      bridge = await toolsFactory({ projectId: id, mode, isActive: active,
+      bridge = await toolsFactory({ projectId: id, mode, actor, isActive: active,
         getProject: () => project(id), sharedRequest: typeof sharedRequest === 'function' ? async (request, context) => {
           if (!await active()) throw fail('DIRECTOR_CHAT_RUN_STALE', 'This Director response is no longer active.');
           return sharedRequest(request, { ...context, signal: context?.signal ? AbortSignal.any([run.controller.signal, context.signal]) : run.controller.signal });
@@ -181,7 +187,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
         request: async (request, context = {}) => {
           await project(id);
           const signal = context.signal ? AbortSignal.any([run.controller.signal, context.signal]) : run.controller.signal;
-          const value = await director.handle({ ...request, query: new URLSearchParams(request.query || {}), body: request.body || {}, signal });
+          const value = await director.handle({ ...request, query: new URLSearchParams(request.query || {}), body: request.body || {}, signal, actor });
           if (!value || value.status >= 400) throw Object.assign(fail('DIRECTOR_CHAT_TOOL_FAILED', 'The Director owner request did not finish.', value?.status || 404), { director: value?.data?.error });
           if (request.method && request.method !== 'GET' && Number.isSafeInteger(value.data?.project?.revision)) run.authoredRevision = value.data.project.revision;
           return value.data;

@@ -15,6 +15,7 @@ const MAX_OUTPUT = 8 * 1024 * 1024;
 const MAX_TEXT = 2 * 1024 * 1024;
 const MAX_LINE = 1024 * 1024;
 const RUN_TIMEOUT = 10 * 60 * 1000;
+const DIRECTOR_PRODUCTION_TIMEOUT = 90 * 60 * 1000;
 const MAX_ATTACHMENT_BYTES = 12 * 1024 * 1024;
 const MAX_ATTACHMENT_INPUT = 20 * 1024 * 1024;
 
@@ -475,6 +476,7 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
       onEvent({type:'activity',message:'Starting Codex with native subscription authentication · per-call MCP approvals'});
       return await runInteractiveCodex({spec,args,env:subscriptionEnvironment(),cwd,signal,parseLine:parser.parse,
         onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess,
+        timeout:directorConfig && directorProfile.mode === 'production' ? DIRECTOR_PRODUCTION_TIMEOUT : RUN_TIMEOUT,
         sessionId:sess,prompt:material.text,images,settings,readOnly:read,ephemeral:disposable,directorProfile,directorConfig});
     }
     if (provider === 'codex') {

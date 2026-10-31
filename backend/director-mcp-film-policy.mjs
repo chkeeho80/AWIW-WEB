@@ -1,6 +1,7 @@
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 import { directorRequestTrace, directorRequirementVerification } from './director-mcp-requirements.mjs';
 import { directorShotMaterials, directorReferenceCriteriaFingerprint } from './director-mcp-materials.mjs';
+import { sanitizeMcpActor } from '../mcp/actor.mjs';
 
 export const DIRECTOR_FILM_REVIEW_PROFILE = 'external-film-review-v5';
 const copy = value => structuredClone(value);
@@ -56,7 +57,11 @@ export const directorFilmRenderFingerprint = project => {
   return digest({ criteria: directorFilmCriteria(project), placements: edit.placements,
     ...(edit.audioMix !== undefined ? { audioMix: edit.audioMix } : {}) });
 };
-export const directorFilmActorKey = actor => digest(actor ? { kind: actor.kind, provider: actor.provider, clientId: actor.clientId || null, grantId: actor.grantId || null } : { kind: 'local-owner-unverified' });
+export const directorFilmActorKey = actor => {
+  const native = actor?.kind === 'native-subscription' ? sanitizeMcpActor(actor) : null;
+  return digest(native ? { kind: native.kind, provider: native.provider, workId: native.workId, chatId: native.chatId, evidenceProfile: native.evidenceProfile }
+    : actor ? { kind: actor.kind, provider: actor.provider, clientId: actor.clientId || null, grantId: actor.grantId || null } : { kind: 'local-owner-unverified' });
+};
 export const directorFilmRangeCovers = (outer, inner) => Number.isFinite(outer?.start) && Number.isFinite(outer?.end)
   && outer.start <= inner.start + 1e-6 && outer.end >= inner.end - 1e-6;
 export const directorFilmSoundRequired = shots => shots.some(shot => (shot.dialogue || []).length > 0
