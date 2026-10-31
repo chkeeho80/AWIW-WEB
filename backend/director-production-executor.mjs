@@ -1,0 +1,119 @@
+import { createAppDirectorTools } from '../mcp/app-director-tools.mjs';
+import { directorMcpPublicError } from './director-mcp-errors.mjs';
+
+const prefix = 'awiw_app_director_';
+const ownedRefusal = Symbol('director-executor-refusal');
+const id = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+export const DIRECTOR_EXECUTOR_READ_TOOLS = Object.freeze([
+  'project_get', 'film_get', 'film_record_get', 'film_history_list', 'guidance_get', 'capabilities', 'evidence_get', 'evidence_part_get',
+]);
+export const DIRECTOR_EXECUTOR_PRODUCTION_READ_TOOLS = Object.freeze([
+  ...DIRECTOR_EXECUTOR_READ_TOOLS, 'candidate_source_get', 'candidate_get', 'audio_source_get', 'audio_measure', 'changes_list',
+  'resume', 'request_get', 'operations_list', 'operation_get', 'film_operation_get', 'locate', 'shot_prompt_preview',
+]);
+export const DIRECTOR_EXECUTOR_PRODUCTION_WRITE_TOOLS = Object.freeze([
+  'plan_save', 'references_add', 'execution_settings_save', 'todos_save', 'shot_generate', 'operation_cancel', 'reference_prepare',
+  'candidate_adopt', 'evidence_prepare', 'review_save', 'edit_save', 'narration_bind', 'render', 'film_operation_cancel', 'render_save',
+  'deliver', 'next_actions_save',
+]);
+
+function refusal(statusCode, code, message, nextAction = 'read-current-work') {
+  return Object.assign(new Error(message), { statusCode, code,
+    [ownedRefusal]: true, director: { code, message, nextAction, automaticRetry: false } });
+}
+function scopedErrorReferences(value, projectId) {
+  if (!value || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(item => scopedErrorReferences(item, projectId));
+  if (typeof value.toolName === 'string' && value.toolName.startsWith(prefix) && value.arguments && typeof value.arguments === 'object') {
+    if (value.arguments.projectId !== undefined && value.arguments.projectId !== projectId)
+      return { toolName: prefix + 'film_get', arguments: { projectId } };
+    if (value.toolName === prefix + 'guidance_get' && value.arguments.projectId === undefined)
+      return { ...value, arguments: { ...value.arguments, projectId } };
+  }
+  return Object.fromEntries(Object.entries(value).flatMap(([key, item]) => {
+    if (key === 'projectId' && item !== projectId) return [];
+    if (item && typeof item === 'object' && !Array.isArray(item) && item.projectId !== undefined && item.projectId !== projectId)
+      return [[key, { nextAction: 'read-current-work', workflowRead: { toolName: prefix + 'film_get', arguments: { projectId } } }]];
+    return [[key, scopedErrorReferences(item, projectId)]];
+  }));
+}
+function safeFailure(error, { input, toolName, projectId } = {}) {
+  const writing = DIRECTOR_EXECUTOR_PRODUCTION_WRITE_TOOLS.includes(toolName?.slice(prefix.length));
+  const recovery = writing && uuid.test(input?.requestId || '')
+    ? { toolName: prefix + 'request_get', arguments: { requestId: input.requestId, includeInput: true } } : null;
+  if (error?.[ownedRefusal] === true) {
+    if (recovery) error.director = { ...error.director, recoveryReadReference: recovery };
+    return error;
+  }
+  const statusCode = Number.isInteger(error?.statusCode) && error.statusCode >= 400 && error.statusCode <= 599 ? error.statusCode
+    : error?.name === 'AbortError' ? 499 : error?.name === 'ZodError' ? 400 : 500;
+  const projected = scopedErrorReferences(directorMcpPublicError(error?.director || error, { path: '/api/director/mcp', status: statusCode }), projectId);
+  const nextAction = projected?.recoveryAction || (statusCode === 499 ? 'recover-original-state-after-cancelled-wait'
+    : statusCode === 429 ? 'wait-then-read-original-state' : recovery ? 'recover-original-request-before-retry' : 'read-current-work');
+  const director = { ...(projected || { code: statusCode === 400 ? 'DIRECTOR_EXECUTOR_INPUT' : statusCode === 499 ? 'DIRECTOR_EXECUTOR_CANCELLED' : 'DIRECTOR_EXECUTOR_FAILED',
+    message: statusCode === 400 ? 'Use the exact registered Director tool input.' : statusCode === 499 ? 'The caller wait stopped. Previously admitted work is preserved.' : 'The bound Director request did not finish. Read its original saved state before continuing.' }),
+  status: statusCode, nextAction, automaticRetry: false, ...(recovery ? { recoveryReadReference: recovery } : {}) };
+  if (statusCode === 429 && Number.isSafeInteger(error?.retryAfterMs) && error.retryAfterMs >= 0 && error.retryAfterMs <= 86400000) director.retryAfterMs = error.retryAfterMs;
+  return Object.assign(new Error(director.message), { statusCode, code: director.code, director });
+}
+
+/**
+ * A scoped adapter over the original Director registry and owner, not another
+ * production engine. isCurrent checks executor/run lifetime, not the old target
+ * digest: an authorized owner write can legitimately change that target.
+ * The owner remains responsible for revision, STOP, repair and review policy.
+ */
+export function createDirectorProductionExecutor({ projectId, mode = 'read-only', request, isCurrent, actor, getRequestOwner, getOperationOwner } = {}) {
+  if (!id.test(projectId || '') || !['read-only', 'production'].includes(mode) || typeof request !== 'function' || typeof isCurrent !== 'function')
+    throw new TypeError('Use one bound Film, an explicit execution mode and existing owner ports.');
+  if (mode === 'production' && (typeof getRequestOwner !== 'function' || typeof getOperationOwner !== 'function'))
+    throw new TypeError('Production recovery requires the existing request and operation ownership ports.');
+  let closed = false;
+  const fixedActor = actor === undefined ? undefined : structuredClone(actor);
+  const names = new Set((mode === 'production' ? [...DIRECTOR_EXECUTOR_PRODUCTION_READ_TOOLS, ...DIRECTOR_EXECUTOR_PRODUCTION_WRITE_TOOLS] : DIRECTOR_EXECUTOR_READ_TOOLS).map(name => prefix + name));
+  const current = async signal => {
+    signal?.throwIfAborted();
+    if (closed || await isCurrent() !== true) throw refusal(409, 'DIRECTOR_EXECUTOR_STALE', 'This bound Director executor is no longer current.', 'read-current-work-before-explicit-resume');
+    signal?.throwIfAborted();
+  };
+  const adapter = { async request(descriptor, context = {}) {
+    const signal = context.signal; await current(signal);
+    const method = descriptor.method || 'GET', base = '/api/director/mcp/projects/' + encodeURIComponent(projectId);
+    let scoped = descriptor.path === base || descriptor.path.startsWith(base + '/');
+    const requestMatch = /^\/api\/director\/mcp\/requests\/([a-f0-9-]+)$/.exec(descriptor.path);
+    const operationMatch = /^\/api\/director\/mcp\/operations\/([a-f0-9-]+)$/.exec(descriptor.path);
+    if (method === 'GET' && requestMatch) scoped = await getRequestOwner?.(requestMatch[1]) === projectId;
+    if (method === 'GET' && operationMatch) scoped = await getOperationOwner?.(operationMatch[1]) === projectId;
+    if (method === 'GET' && descriptor.path === '/api/director/mcp/capabilities') scoped = true;
+    if (method === 'GET' && descriptor.path === '/api/director/mcp/guidance') scoped = descriptor.query?.projectId === projectId;
+    if (!scoped) throw refusal(403, 'DIRECTOR_EXECUTOR_WORK_SCOPE', 'Use only the exact bound Film and its own retained requests and operations.');
+    await current(signal);
+    const result = await request({ ...descriptor, method }, { ...(signal ? { signal } : {}), ...(fixedActor ? { actor: structuredClone(fixedActor) } : {}) });
+    // A callback cannot redirect a global recovery result to another work.
+    if (requestMatch && (result?.project?.id !== projectId || result?.receipt?.projectId !== projectId)
+      || operationMatch && result?.operation?.projectId !== projectId)
+      throw refusal(403, 'DIRECTOR_EXECUTOR_WORK_SCOPE', 'The returned recovery record does not belong to this Film.');
+    await current(signal); return result;
+  } };
+  const registry = createAppDirectorTools(adapter), original = new Map(registry.map(tool => [tool.name, tool]));
+  if ([...names].some(name => !original.has(name))) throw new TypeError('The original Director tool registry changed.');
+  const tools = [...names].map(name => {
+    const tool = original.get(name);
+    return { ...tool, async execute(input, context = {}) {
+      try {
+        const parsed = tool.inputSchema.parse(input);
+        if (!['capabilities', 'request_get', 'operation_get'].some(suffix => name === prefix + suffix) && parsed.projectId !== projectId)
+          throw refusal(403, 'DIRECTOR_EXECUTOR_WORK_SCOPE', 'Use only the exact bound Film.');
+        await current(context.signal);
+        return await tool.execute(parsed, { signal: context.signal });
+      } catch (error) { throw safeFailure(error, { input, toolName: name, projectId }); }
+    } };
+  });
+  const selected = new Map(tools.map(tool => [tool.name, tool]));
+  return { projectId, mode, tools, async execute(name, input, context = {}) {
+    const tool = selected.get(name);
+    if (!tool) throw refusal(403, 'DIRECTOR_EXECUTOR_TOOL_SCOPE', 'This action is not available in the bound Director execution mode.');
+    return tool.execute(input, context);
+  }, close() { closed = true; } };
+}

@@ -165,9 +165,10 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
           try { return (await checkTarget(id, binding)).current === true; } catch { return false; }
         },
         onActivity: activity,
-        request: async request => {
+        request: async (request, context = {}) => {
           await project(id);
-          const value = await director.handle({ ...request, query: new URLSearchParams(request.query || {}), body: request.body || {}, signal: run.controller.signal });
+          const signal = context.signal ? AbortSignal.any([run.controller.signal, context.signal]) : run.controller.signal;
+          const value = await director.handle({ ...request, query: new URLSearchParams(request.query || {}), body: request.body || {}, signal });
           if (!value || value.status >= 400) throw fail('DIRECTOR_CHAT_TOOL_FAILED', 'The exact retained work material could not be read.', value?.status || 404);
           return value.data;
         } });

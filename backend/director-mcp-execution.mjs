@@ -572,6 +572,7 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
   }
   for (const row of statements.terminal.all()) settleNative(JSON.parse(row.payload));
   return { available, settingsSave, todosSave, promptPreview: (id,body)=>trackAdmission(promptPreview(id,body)), generate: (id, body, actor) => trackAdmission(generate(id, body, actor)), operationGet, cancel,
+    operationOwner: id => { assertOpen(); return operation(id).projectId; },
     setFilmRepairGate: gate => { filmRepairGate = gate; },
     setProductionGate: gate => { productionGate = gate; },
     summary, hasActive: id => statements.activeProject.all(id).length > 0,

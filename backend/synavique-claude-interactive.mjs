@@ -109,6 +109,12 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
     const initializationId = 'synavique-init-' + randomUUID(), decoder = new StringDecoder('utf8');
     const directorStatusId = 'director-mcp-status-' + randomUUID();
     const directorTools = directorProfile ? new Set(directorProfile.toolNames.map(name => `mcp__${directorProfile.serverName}__${name}`)) : null;
+    const expectedReadOnly = name => directorProfile?.mode === 'production'
+      ? directorProfile.toolAccess?.find(item => item.name === name)?.readOnly : true;
+    const exactToolAccess = tool => {
+      const expected = expectedReadOnly(tool.name), hints = [tool.annotations?.readOnlyHint, tool.annotations?.readOnly].filter(value => value !== undefined);
+      return typeof expected === 'boolean' && hints.length > 0 && hints.every(value => value === expected);
+    };
     const isolationFailure = (stage, message, { tools, servers, commands } = {}) => {
       const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,160}$/.test(value);
       const names = Array.isArray(tools) ? tools.map(tool => typeof tool === 'string' ? tool : tool?.name) : [];
@@ -240,9 +246,7 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
           const tools = servers[0].tools;
           if (servers[0].status !== 'connected' || !Array.isArray(tools) || tools.length !== directorProfile.toolNames.length
             || new Set(tools.map(tool => tool.name)).size !== tools.length
-            || tools.some(tool => !directorProfile.toolNames.includes(tool.name)
-              || tool.annotations?.readOnlyHint === false || tool.annotations?.readOnly === false
-              || tool.annotations?.readOnlyHint !== true && tool.annotations?.readOnly !== true)) throw isolationFailure('mcp-status', 'The native CLI did not confirm the exact read-only Director tools. No model input was sent.', { tools, servers });
+            || tools.some(tool => !directorProfile.toolNames.includes(tool.name) || !exactToolAccess(tool))) throw isolationFailure('mcp-status', 'The native CLI did not confirm the exact declared Director tool access. No model input was sent.', { tools, servers });
           submit();
         }
       } else if (value.type === 'control_request') {

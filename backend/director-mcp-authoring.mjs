@@ -567,5 +567,6 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     throw fail(match || exactRequest ? 405 : 404, 'This external Director action is not implemented in the authoring-only slice.');
   }
   return { create: body => track(create(body)), save: (id, body, actor) => track(save(id, body, actor)), requirementsSave: (id, body) => track(requirementsSave(id, body)), referencesAdd: (id, body) => track(referencesAdd(id, body)), get, list, request, resume,
+    requestOwner: id => { assertOpen(); if (!requestId.safeParse(id).success) throw fail(400, 'Use the exact original Director request ID.'); return find.get(id)?.project_id || null; },
     handle: value => track(handle(value)), drain: () => Promise.allSettled([...pending]), capabilities };
 }
