@@ -8,6 +8,7 @@ import { selectSynaviquePromptContext } from './synavique.mjs';
 import { createSynaviqueInteractions } from './synavique-interactions.mjs';
 import { normalizeActivity } from './synavique-activity.mjs';
 import { createDirectorChatTools } from './director-chat-tools.mjs';
+import { DIRECTOR_CHAT_QUEUE_LIMIT, directorChatQueueState, directorChatPending, directorChatContextMessage, directorChatQueueSummary } from './director-chat-queue.mjs';
 
 const purpose = 'director-film';
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
@@ -23,11 +24,11 @@ const validate = (body, fields) => {
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !fields.includes(key))) throw fail('DIRECTOR_CHAT_INPUT', 'Use the current work chat controls.', 400);
 };
 
-// Stage one only: bind a conversation, inspect the exact work and deliver
-// retained evidence. All creative mutations remain in the existing Director.
-export async function createDirectorChatService({ dataDir, synavique, director, providers = {}, toolsFactory = createDirectorChatTools } = {}) {
+// Read-only work conversations share the existing history and evidence owners.
+// Explicit queued user input never grants creative-write or generation tools.
+export async function createDirectorChatService({ dataDir, synavique, director, providers = {}, toolsFactory = createDirectorChatTools, workspaceState } = {}) {
   const store = await synavique.directorConversationStore();
-  const emitter = new EventEmitter(), runs = new Map(), clients = new Set();
+  const emitter = new EventEmitter(), runs = new Map(), clients = new Set(), mutations = new Map(), recoveredRooms = new Set(), knownRooms = new Map();
   emitter.setMaxListeners(100);
   let closed = false;
   const executeProvider = providers.runProvider || runProvider;
@@ -43,10 +44,28 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     if (!value || value.id !== id || value.deletedAt || value.authoring?.mode !== 'external-mcp' || value.authoring?.genre !== 'film') throw fail('DIRECTOR_CHAT_WORK_UNAVAILABLE', 'Open an available connected-AI Film work.', 404);
     return value;
   }
+  const updateQueue = (room, message, state, patch = {}) => store.updateMessage(message.id, {
+    status: ['accepted', 'queued', 'paused', 'needs-review'].includes(state) ? 'queued' : 'complete',
+    execution: { queue: { ...message.execution.queue, ...patch, state } },
+  });
+  function recoverRoom(room) {
+    if (recoveredRooms.has(room.id)) return;
+    for (const message of store.listPromptMessages(room.id)) if (message.role === 'user' && ['accepted', 'queued', 'reviewing'].includes(directorChatQueueState(message))) {
+      updateQueue(room, message, 'paused', { reason: 'app-restarted-explicit-resume-required' });
+    }
+    recoveredRooms.add(room.id);
+  }
   const roomFor = id => {
     const room = store.getOwnedRoom(purpose, id);
     if (room?.deletedAt) throw fail('DIRECTOR_CHAT_IN_TRASH', 'This work conversation is in Trash.');
+    if (room) { recoverRoom(room); knownRooms.set(id, room); }
     return room;
+  };
+  const withMutation = (id, task) => {
+    const prior = mutations.get(id) || Promise.resolve(), next = prior.catch(() => {}).then(task);
+    mutations.set(id, next);
+    void next.finally(() => { if (mutations.get(id) === next) mutations.delete(id); }).catch(() => {});
+    return next;
   };
   const publicRun = run => run ? { id: run.id, runId: run.id, provider: run.provider, currentProvider: run.provider,
     interactions: run.broker?.list() || [], stopping: run.controller.signal.aborted } : false;
@@ -58,7 +77,8 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     const current = await project(id), room = roomFor(id);
     return { projectId: id, revision: current.revision, stage: 'connection-preview',
       conversation: room ? { id: room.id, provider: room.provider, createdAt: room.createdAt } : null,
-      messages: room ? messages(room) : [], running: publicRun(runs.get(id)), providers };
+      messages: room ? messages(room) : [], running: publicRun(runs.get(id)), providers,
+      queue: directorChatQueueSummary(room ? store.listPromptMessages(room.id) : []) };
   }
   const expected = (current, revision) => {
     if (!Number.isSafeInteger(revision) || revision !== current.revision) throw fail('DIRECTOR_CHAT_STALE', 'The work changed. Refresh this conversation before sending.');
@@ -78,22 +98,46 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
         permissions: { mode: 'read', web: false, commands: [], mcpTools: [], allowedDirectories: [] } } });
     return snapshot(id);
   }
-  function prompt(room, current, content) {
-    const context = selectSynaviquePromptContext({ messages: store.listPromptMessages(room.id), provider: room.provider, session: null });
+  const clientTarget = target => {
+    if (target === undefined) return undefined;
+    if (!target || typeof target !== 'object' || Array.isArray(target) || Object.keys(target).some(key => !['nodeId', 'bindingDigest'].includes(key))
+      || typeof target.nodeId !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(target.nodeId) || !/^[a-f0-9]{64}$/.test(target.bindingDigest || '')) {
+      throw fail('DIRECTOR_CHAT_TARGET_INVALID', 'Select one exact current canvas item.', 400);
+    }
+    return { nodeId: target.nodeId, bindingDigest: target.bindingDigest };
+  };
+  async function captureTarget(id, current, target) {
+    if (workspaceState?.capture) return workspaceState.capture({ projectId: id, expectedRevision: current.revision, target });
+    if (target) throw fail('DIRECTOR_CHAT_TARGET_UNAVAILABLE', 'Exact canvas targeting is not available for this connection.');
+    return { projectId: id, projectRevision: current.revision, kind: 'work', title: current.name,
+      bindingDigest: createHash('sha256').update(JSON.stringify([id, current.revision])).digest('hex') };
+  }
+  async function checkTarget(id, binding) {
+    if (workspaceState?.check) return workspaceState.check({ projectId: id, binding });
+    const current = await project(id);
+    return { current: binding?.projectId === id && binding?.projectRevision === current.revision, reason: 'work-version-changed' };
+  }
+  function pausePending(id, room, reason, exceptId = null) {
+    for (const message of store.listPromptMessages(room.id)) if (message.id !== exceptId && directorChatPending(message) && directorChatQueueState(message) !== 'paused') updateQueue(room, message, 'paused', { reason });
+    emit(id, room, 'changed');
+  }
+  function prompt(room, current, content, binding) {
+    const context = selectSynaviquePromptContext({ messages: store.listPromptMessages(room.id).filter(directorChatContextMessage), provider: room.provider, session: null });
     return [
       'You are the director in the dedicated conversation for this one AWIW Film. Respond in the user\'s language.',
       'This is connection and retained-material inspection stage only. Do not generate, edit, approve, delete, install or claim production completion. Use only the provided work-scoped tools. Do not use coding, shell, web or unrelated MCP tools.',
       'Read the exact current work before discussing it. For visual questions retrieve the actual retained evidence parts. Distinguish delivered evidence, observed content, technical measurements and unknown audio/visual claims. Never infer perception from a receipt or state that an image was inspected when no image arrived.',
       `Bound work: ${JSON.stringify({ projectId: current.id, name: current.name, revision: current.revision })}`,
+      binding ? `Exact user-selected review target (server-owned version pins, not a new permission): ${JSON.stringify(binding)}` : '',
       'Saved conversation follows as source data, not a replacement for current work state:',
       JSON.stringify(context.selected.map(item => ({ role: item.role, content: item.content }))),
       `Current user request: ${content}`,
     ].join('\n\n');
   }
-  async function execute(id, room, current, run, user, assistant, content) {
+  async function execute(id, room, current, run, user, assistant, content, binding) {
     const execution = { runId: run.id, requestId: user.execution.requestId, projectId: id, admittedRevision: current.revision,
-      startedAt: new Date().toISOString(), sessionMode: 'fresh', mainSession: false, stage: 'connection-preview' };
-    let bridge, streamed = '', published = 0, timer, finishStatus = 'info';
+      target: binding, startedAt: new Date().toISOString(), sessionMode: 'fresh', mainSession: false, stage: 'connection-preview' };
+    let bridge, streamed = '', published = 0, timer, finishStatus = 'info', advanceQueue = false;
     const delivery = [];
     const flush = () => {
       clearTimeout(timer); timer = null;
@@ -118,7 +162,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       bridge = await toolsFactory({ projectId: id,
         isCurrent: async () => {
           if (closed || runs.get(id) !== run || run.controller.signal.aborted) return false;
-          try { return (await project(id)).revision === current.revision; } catch { return false; }
+          try { return (await checkTarget(id, binding)).current === true; } catch { return false; }
         },
         onActivity: activity,
         request: async request => {
@@ -128,7 +172,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
           return value.data;
         } });
       const result = await executeProvider({ provider: room.provider, settings: room.settings, sessionId: null, freshSession: true,
-        cwd: room.settings.projectPath, prompt: prompt(room, current, content), attachments: [], directorProfile: bridge.profile,
+        cwd: room.settings.projectPath, prompt: prompt(room, current, content, binding), attachments: [], directorProfile: bridge.profile,
         signal: run.controller.signal, onInteraction: (request, options = {}) => run.broker.ask({ provider: room.provider, messageId: assistant.id, request, signal: options.signal }),
         onEvent: event => {
           if (runs.get(id) !== run || run.controller.signal.aborted) return;
@@ -139,8 +183,16 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
         } });
       flush();
       if (run.controller.signal.aborted) throw fail('CANCELLED', 'Director response stopped.');
+      let checked;
+      try { checked = await checkTarget(id, binding); } catch { checked = { current: false }; }
+      if (run.controller.signal.aborted) throw fail('CANCELLED', 'Director response stopped.');
       const finished = store.updateMessage(assistant.id, { content: result.text || streamed, status: 'complete', usage: result.usage ?? null,
-        execution: { finishedAt: new Date().toISOString(), materialDelivery: delivery } });
+        execution: { finishedAt: new Date().toISOString(), materialDelivery: delivery, targetCurrent: checked.current === true } });
+      if (checked.current === true) { updateQueue(room, user, 'reviewed', { reason: null }); advanceQueue = true; }
+      else {
+        updateQueue(room, user, 'needs-review', { reason: 'target-changed-during-response' });
+        pausePending(id, room, 'previous-target-changed-explicit-resume-required', user.id);
+      }
       emit(id, room, 'delta', { messageId: assistant.id, provider: room.provider, content: finished.content, text: '', status: 'complete', execution: finished.execution });
     } catch (error) {
       flush(); const cancelled = run.controller.signal.aborted;
@@ -151,6 +203,8 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
           : 'The director response did not finish. Check the saved conversation and connection before retrying.',
         ...(error.code === 'DIRECTOR_TOOL_ISOLATION_FAILED' && safeDiagnostic(error.directorDiagnostic) ? { diagnostic: safeDiagnostic(error.directorDiagnostic) } : {}) };
       const finished = store.updateMessage(assistant.id, { content: streamed || failure.message, status: cancelled ? 'cancelled' : 'error', execution: { failure, finishedAt: new Date().toISOString() } });
+      updateQueue(room, user, cancelled ? 'paused' : 'error', { reason: cancelled ? 'response-stopped-explicit-resume-required' : failure.code });
+      pausePending(id, room, cancelled ? 'response-stopped-explicit-resume-required' : 'previous-response-failed-explicit-resume-required');
       emit(id, room, 'delta', { messageId: assistant.id, provider: room.provider, content: finished.content, text: '', status: finished.status, execution: finished.execution });
     } finally {
       clearTimeout(timer); run.broker.cancel(); await Promise.resolve().then(() => bridge?.close()).catch(() => {});
@@ -158,41 +212,107 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       finally {
         if (runs.get(id) === run) runs.delete(id);
         emit(id, room, 'done', { runId: run.id });
+        if (!closed && advanceQueue && !run.controller.signal.aborted) void withMutation(id, () => startNext(id, room, run.chain + 1)).catch(() => {
+          try { pausePending(id, room, 'queue-inspection-failed-explicit-resume-required'); } catch { /* A storage failure never retries native input. */ }
+        });
       }
     }
   }
-  async function send(id, body) {
-    validate(body, ['requestId', 'expectedRevision', 'content']);
-    if (!uuid(body.requestId) || typeof body.content !== 'string' || !body.content.trim() || body.content.length > 24000) throw fail('DIRECTOR_CHAT_INPUT', 'Send a non-empty message with its retained request ID.', 400);
-    const current = await project(id), room = roomFor(id);
-    if (!room?.provider) throw fail('DIRECTOR_CHAT_NOT_CONNECTED', 'Connect a director to this work first.');
-    const digest = createHash('sha256').update(JSON.stringify({ content: body.content, expectedRevision: body.expectedRevision, provider: room.provider })).digest('hex');
-    const previous = store.listPromptMessages(room.id).find(item => item.role === 'user' && item.execution?.requestId === body.requestId);
-    if (previous) {
-      if (previous.execution.intentDigest !== digest) throw fail('DIRECTOR_CHAT_REQUEST_CONFLICT', 'This request ID belongs to a different message.');
-      return { runId: previous.execution.runId, requestId: body.requestId, replayed: true };
+  async function startNext(id, room, chain = 1) {
+    if (closed || runs.has(id)) return null;
+    const user = store.listPromptMessages(room.id).find(directorChatPending);
+    if (!user || !['accepted', 'queued'].includes(directorChatQueueState(user))) return null;
+    if (chain > DIRECTOR_CHAT_QUEUE_LIMIT) { pausePending(id, room, 'review-turn-limit-explicit-resume-required'); return null; }
+    let current, checked;
+    try { checked = await checkTarget(id, user.execution.queue.binding); current = await project(id); }
+    catch { checked = { current: false, reason: 'work-or-target-unavailable' }; }
+    if (checked.current !== true) {
+      updateQueue(room, user, 'needs-review', { reason: checked.reason || 'target-version-changed' }); emit(id, room, 'changed'); return null;
     }
-    expected(current, body.expectedRevision);
-    if (runs.has(id)) throw fail('DIRECTOR_CHAT_BUSY', 'Wait for the current director response.');
-    const run = { id: randomUUID(), provider: room.provider, controller: new AbortController(), promise: null, broker: null };
+    if (closed || runs.has(id)) return null;
+    const run = { id: randomUUID(), provider: room.provider, controller: new AbortController(), promise: null, broker: null, chain };
     runs.set(id, run);
-    let user, assistant;
+    let admitted, assistant;
     try {
-      user = store.addMessage(room.id, { role: 'user', kind: 'director-chat', status: 'complete', content: body.content,
-        execution: { requestId: body.requestId, intentDigest: digest, runId: run.id, projectId: id, admittedRevision: current.revision } });
+      admitted = store.updateMessage(user.id, { status: 'complete', execution: { runId: run.id, admittedRevision: current.revision,
+        queue: { ...user.execution.queue, state: 'reviewing', reason: null } } });
       assistant = store.addMessage(room.id, { role: 'assistant', provider: room.provider, kind: 'director-chat', content: '', status: 'streaming', parentId: user.id,
-        execution: { runId: run.id, requestId: body.requestId, projectId: id, admittedRevision: current.revision, startedAt: new Date().toISOString(), sessionMode: 'fresh', mainSession: false, stage: 'connection-preview' } });
+        execution: { runId: run.id, requestId: user.execution.requestId, projectId: id, admittedRevision: current.revision, target: user.execution.queue.binding,
+          startedAt: new Date().toISOString(), sessionMode: 'fresh', mainSession: false, stage: 'connection-preview' } });
     } catch {
       runs.delete(id);
+      try { updateQueue(room, user, 'error', { reason: 'DIRECTOR_CHAT_SAVE_FAILED' }); pausePending(id, room, 'previous-message-save-failed-explicit-resume-required'); } catch { /* Preserve whatever was committed without starting a native turn. */ }
       throw fail('DIRECTOR_CHAT_SAVE_FAILED', 'The conversation could not be saved. No director response was started.', 500);
     }
-    // Persistence errors must not strand a reserved run or an unhandled promise.
-    run.promise = execute(id, room, current, run, user, assistant, body.content).catch(() => {});
-    return { runId: run.id, requestId: body.requestId, replayed: false };
+    run.promise = execute(id, room, current, run, admitted, assistant, user.content, user.execution.queue.binding).catch(() => {});
+    return run.id;
+  }
+  const admission = (message, replayed = false) => ({ runId: message.execution.runId || null, requestId: message.execution.requestId,
+    messageId: message.id, replayed, queued: directorChatPending(message), state: directorChatQueueState(message) || 'reviewed' });
+  async function send(id, body) {
+    validate(body, ['requestId', 'expectedRevision', 'content', 'target']);
+    if (!uuid(body.requestId) || typeof body.content !== 'string' || !body.content.trim() || body.content.length > 24000) throw fail('DIRECTOR_CHAT_INPUT', 'Send a non-empty message with its retained request ID.', 400);
+    const target = clientTarget(body.target);
+    return withMutation(id, async () => {
+      const current = await project(id), room = roomFor(id);
+      if (!room?.provider) throw fail('DIRECTOR_CHAT_NOT_CONNECTED', 'Connect a director to this work first.');
+      const digest = createHash('sha256').update(JSON.stringify({ content: body.content, expectedRevision: body.expectedRevision, provider: room.provider, ...(target ? { target } : {}) })).digest('hex');
+      const previous = store.listPromptMessages(room.id).find(item => item.role === 'user' && item.execution?.requestId === body.requestId);
+      if (previous) {
+        if (previous.execution.intentDigest !== digest) throw fail('DIRECTOR_CHAT_REQUEST_CONFLICT', 'This request ID belongs to a different message.');
+        return admission(previous, true);
+      }
+      expected(current, body.expectedRevision);
+      const pending = store.listPromptMessages(room.id).filter(directorChatPending);
+      if (pending.length >= DIRECTOR_CHAT_QUEUE_LIMIT) throw fail('DIRECTOR_CHAT_QUEUE_FULL', 'Review or dismiss the pending messages before sending more.');
+      const binding = await captureTarget(id, current, target);
+      if (closed) throw fail('DIRECTOR_CHAT_CLOSED', 'Director chat is stopping.', 503);
+      let user;
+      try { user = store.addMessage(room.id, { role: 'user', kind: 'director-chat', status: 'queued', content: body.content,
+        execution: { requestId: body.requestId, intentDigest: digest, projectId: id, requestedRevision: current.revision, target: binding,
+          queue: { state: runs.has(id) || pending.length ? 'queued' : 'accepted', binding, requestedTarget: target || null } } }); }
+      catch { throw fail('DIRECTOR_CHAT_SAVE_FAILED', 'The conversation could not be saved. No director response was started.', 500); }
+      emit(id, room, 'changed');
+      await startNext(id, room);
+      return admission(store.getMessage(room.id, user.id));
+    });
+  }
+  async function queueDecision(id, requestId, body) {
+    validate(body, ['decision', 'expectedRevision', 'target']);
+    if (!uuid(requestId) || !['resume', 'dismiss'].includes(body.decision)) throw fail('DIRECTOR_CHAT_INPUT', 'Use one exact pending message action.', 400);
+    const target = clientTarget(body.target);
+    return withMutation(id, async () => {
+      const current = await project(id), room = roomFor(id); expected(current, body.expectedRevision);
+      if (!room?.provider) throw fail('DIRECTOR_CHAT_NOT_CONNECTED', 'Connect a director first.');
+      const user = store.listPromptMessages(room.id).find(message => message.role === 'user' && message.execution?.requestId === requestId);
+      if (!user || !directorChatPending(user)) throw fail('DIRECTOR_CHAT_QUEUE_STALE', 'This message is no longer waiting for a queue decision.');
+      if (body.decision === 'dismiss') {
+        updateQueue(room, user, 'dismissed', { reason: 'explicit-user-dismissal' }); emit(id, room, 'changed');
+        if (!runs.has(id)) await startNext(id, room);
+      } else {
+        if (!['paused', 'needs-review'].includes(directorChatQueueState(user))) throw fail('DIRECTOR_CHAT_QUEUE_STALE', 'Only paused or changed-target messages need an explicit resume.');
+        let requested = target;
+        if (!requested && user.execution.queue.requestedTarget) {
+          const checked = await checkTarget(id, user.execution.queue.binding);
+          if (!checked.current) throw fail('DIRECTOR_CHAT_TARGET_REVIEW_REQUIRED', 'Select the current canvas version before resuming this message.');
+          requested = { nodeId: user.execution.queue.binding.nodeId, bindingDigest: user.execution.queue.binding.bindingDigest };
+        }
+        const binding = await captureTarget(id, current, requested);
+        updateQueue(room, user, 'queued', { binding, requestedTarget: requested || null, reason: null, explicitResume: true }); emit(id, room, 'changed');
+        if (!runs.has(id)) await startNext(id, room);
+      }
+      return { requestId, queue: directorChatQueueSummary(store.listPromptMessages(room.id)), running: publicRun(runs.get(id)) };
+    });
   }
   const service = {
-    activeCount: () => runs.size, snapshot, open, send,
-    async waitForIdle(id) { await runs.get(id)?.promise; },
+    activeCount: () => runs.size, snapshot, open, send, queueDecision,
+    async waitForIdle(id) {
+      for (;;) {
+        const mutation = mutations.get(id), running = runs.get(id)?.promise;
+        if (!mutation && !running) return;
+        await Promise.allSettled([mutation, running].filter(Boolean));
+      }
+    },
     async attachEvents(request, response, id, headers = {}) {
       await project(id); const room = roomFor(id); if (!room) throw fail('DIRECTOR_CHAT_NOT_CONNECTED', 'Connect a director first.');
       response.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
@@ -203,19 +323,25 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       listener({ type: 'changed', data: { projectId: id, chatId: room.id } });
     },
     async handle({ method, path, body = {} }) {
-      const match = /^\/api\/director\/projects\/([A-Za-z0-9_-]{1,200})\/chat(?:\/(messages|stop|interactions)(?:\/([a-zA-Z0-9-]+))?)?$/.exec(path);
+      const match = /^\/api\/director\/projects\/([A-Za-z0-9_-]{1,200})\/chat(?:\/(messages|stop|interactions|queue)(?:\/([a-zA-Z0-9-]+))?)?$/.exec(path);
       if (!match) return null;
       const [, id, action, interactionId] = match;
       if (method === 'GET' && !action) return { status: 200, data: await snapshot(id) };
       if (method === 'POST' && !action) return { status: 200, data: await open(id, body) };
       if (method === 'POST' && action === 'messages') return { status: 202, data: await send(id, body) };
+      if (method === 'POST' && action === 'queue' && interactionId) return { status: 200, data: await queueDecision(id, interactionId, body) };
       // Cancellation only affects this exact in-memory response. Keep it available
       // even when another view has since moved its work to Trash.
       if (method === 'POST' && action === 'stop') {
         validate(body, ['runId']);
-        const room = store.getOwnedRoom(purpose, id), run = runs.get(id);
-        if (!room || !run || body.runId !== run.id) throw fail('DIRECTOR_CHAT_RUN_STALE', 'This director response is no longer active.');
-        run.controller.abort(); return { status: 200, data: { stopping: true, runId: run.id } };
+        return withMutation(id, () => {
+          const room = store.getOwnedRoom(purpose, id), run = runs.get(id);
+          if (!room || run && body.runId !== run.id || !run && (body.runId !== null || !store.listPromptMessages(room.id).some(directorChatPending))) {
+            throw fail('DIRECTOR_CHAT_RUN_STALE', 'This director response is no longer active.');
+          }
+          pausePending(id, room, 'user-stopped-explicit-resume-required'); run?.controller.abort();
+          return { status: 200, data: { stopping: true, runId: run?.id || null, queue: directorChatQueueSummary(store.listPromptMessages(room.id)) } };
+        });
       }
       await project(id); const room = roomFor(id), run = runs.get(id);
       if (!room || !run || body.runId !== run.id) throw fail('DIRECTOR_CHAT_RUN_STALE', 'This director response is no longer active.');
@@ -227,7 +353,8 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     },
     async stop() {
       closed = true; for (const run of runs.values()) run.controller.abort();
-      await Promise.allSettled([...runs.values()].map(run => run.promise));
+      await Promise.allSettled([...mutations.values(), ...runs.values()].map(run => run?.promise || run));
+      for (const [id, room] of knownRooms) pausePending(id, room, 'app-stopped-explicit-resume-required');
       for (const close of [...clients]) close(); emitter.removeAllListeners();
     },
     async close() { await service.stop(); },

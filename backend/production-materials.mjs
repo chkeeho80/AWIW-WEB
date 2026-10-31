@@ -19,6 +19,18 @@ const sameSource = (left, right) => digest(left ?? null) === digest(right ?? nul
 const statSignature = info => [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].map(String).join(':');
 const savedSignature = info => [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':');
 const sortJson = rows => rows.map(row => JSON.stringify(row)).sort().map(row => JSON.parse(row));
+const revisionPin = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) ? value : null;
+const signaturePin = asset => asset?.signature ? digest({ kind: 'recorded-file-signature', signature: asset.signature }) : null;
+const sourceRange = duration => Number.isFinite(duration) && duration > 0 ? { start: 0, end: duration } : null;
+function projectedPins(value) {
+  return Object.fromEntries(Object.entries(value).flatMap(([key, item]) => {
+    if (item === null) return [[key, null]];
+    if (key === 'shotIds') return [[key, Array.isArray(item) ? item.filter(id => ID.test(id || '')) : []]];
+    if (key === 'range') return [[key, Number.isFinite(item?.start) && Number.isFinite(item?.end) && item.start >= 0 && item.end > item.start ? { start: item.start, end: item.end } : null]];
+    if (typeof item === 'string' && ID.test(item)) return [[key, item]];
+    return [];
+  }));
+}
 
 // Search structured identifiers only. Human story/prompt text is neither
 // interpreted as an asset reference nor copied into a deletion preview.
@@ -52,18 +64,19 @@ function completedRetainedLinks(db) {
 
 function operationRows(db, workId) {
   if (!has(db, 'director_external_operations')) return [];
-  return db.prepare(`SELECT id,project_id,shot_id,candidate_id,status,updated_at,
+  return db.prepare(`SELECT id,project_id,shot_id,candidate_id,status,updated_at,json_extract(payload,'$.statusVersion') AS status_version,
     json_extract(payload,'$.projectId') AS owner_id,json_extract(payload,'$.snapshotFingerprint') AS fingerprint,
     json_extract(payload,'$.snapshot.environmentId') AS environment_id,
     json_extract(payload,'$.receipt') AS receipt,
     json_object('environmentId',json_extract(payload,'$.result.environmentId'),'promptId',json_extract(payload,'$.result.promptId'),
-      'fileIndex',json_extract(payload,'$.result.fileIndex'),'sourceRevision',json_extract(payload,'$.result.measurement.revision')) AS result
+      'fileIndex',json_extract(payload,'$.result.fileIndex'),'sourceRevision',json_extract(payload,'$.result.measurement.revision'),
+      'duration',json_extract(payload,'$.result.measurement.duration')) AS result
     FROM director_external_operations ${workId ? 'WHERE project_id=?' : ''} ORDER BY rowid`)
     .all(...(workId ? [workId] : [])).map(row => ({ ...row, receipt: json(row.receipt), result: json(row.result) }));
 }
 function assemblyRows(db, workId) {
   if (!has(db, 'director_external_film_operations')) return [];
-  return db.prepare(`SELECT id,project_id,status,json_extract(payload,'$.projectId') AS owner_id,
+  return db.prepare(`SELECT id,project_id,status,json_extract(payload,'$.statusVersion') AS status_version,json_extract(payload,'$.projectId') AS owner_id,
     json_extract(payload,'$.snapshot.environmentId') AS environment_id,
     json_extract(payload,'$.snapshot.clips') AS clips,json_extract(payload,'$.compiled.timeMap') AS time_map,
     json_extract(payload,'$.result.assetId') AS asset_id,json_extract(payload,'$.result.saveStatus') AS save_status,
@@ -372,7 +385,7 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
           soundPlan: { mode: true, strategy: true, rationale: true, elements: [{ id: true, role: true, description: true }] } },
       }, { currentDataFormat: row.current_data_format || 0 });
       const nodes = [], edges = [], counts = { references: 0, scenes: 0, takes: 0, assemblies: 0, finals: 0 };
-      const add = node => { nodes.push(node); return node.id; };
+      const add = node => { if (node.provenance) node.provenance = projectedPins(node.provenance); nodes.push(node); return node.id; };
       const connect = (source, target, label, kind = 'production') => edges.push({ id: nodeId('edge', source + ':' + target + ':' + kind), source, target, label, kind });
       const request = add({ id: 'request', kind: 'request', title: 'Request', summary: text(project.authoring?.originalRequest || project.idea, 320), status: 'recorded',
         details: { text: text(project.authoring?.originalRequest || project.idea, 12000), facts: [{ label: 'Scope', value: 'Your original request' }] } });
@@ -386,6 +399,7 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
         const url = receipt && ID.test(reference.sourceId || '') && ID.test(project.environmentId || '')
           ? `/api/comfy/environments/${encodeURIComponent(project.environmentId)}/video/sources/${encodeURIComponent(reference.sourceId)}/file` : undefined;
         const id = add({ id: nodeId('reference', reference.id), kind: 'reference', title: text(reference.label, 180) || reference.id,
+          provenance: { kind: 'reference', referenceId: reference.id, sourceId: reference.sourceId, sourceRevision: revisionPin(receipt?.revision), hashStatus: revisionPin(receipt?.revision) ? 'recorded-owner-revision' : 'not-recorded' },
           summary: text(reference.description, 320), status: receipt ? 'linked-reference' : 'unverified-reference', mediaType: 'image', thumbnailUrl: url, mediaUrl: url,
           details: { text: text(reference.description, 4000), facts: [{ label: 'Origin', value: 'Reference used by this work' }] } });
         references.set(reference.id, id); connect(story, id, text(reference.role, 80) || 'reference'); counts.references++;
@@ -393,6 +407,7 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
       const generatedReferences = [];
       for (const item of data.imageRegistrations || []) {
         const id = add({ id: nodeId('generated_reference', item.job.requestId), kind: 'reference', title: 'Generated reference',
+          provenance: { kind: 'generated-reference', requestId: item.job.requestId, assetId: item.asset.id, signatureDigest: signaturePin(item.asset), materialId: item.binding.materialId || null },
           summary: 'Image created as a reference for this work.', status: 'generated',
           shotId: item.binding.shotId, ...assetFields(item.asset), details: { facts: [{ label: 'Role', value: 'Generated reference' },
             { label: 'Material', value: item.binding.materialId || 'Work-wide' }] } });
@@ -402,6 +417,7 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
       for (const shot of project.plan?.shots || []) {
         const takes = [...data.operations, ...(data.adopted || [])].filter(op => op.shot_id === shot.id);
         const id = add({ id: nodeId('shot', shot.id), kind: 'shot', title: text(shot.title, 180) || shot.id, shotId: shot.id,
+          provenance: { kind: 'shot', shotId: shot.id },
           summary: text(shot.description || shot.purpose, 320), status: takes.length ? 'generated' : 'planned-not-generated',
           details: { text: [shot.purpose, shot.startState, shot.action, shot.endState].filter(value => typeof value === 'string').map(value => text(value, 3000)).join('\n\n'),
             facts: [{ label: 'Planned duration', value: String(shot.duration ?? '') }, { label: 'Scope', value: 'Current scene direction' }] } });
@@ -417,6 +433,8 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
       const takes = new Map();
       for (const op of data.operations) {
         const id = add({ id: nodeId('take', op.id), kind: 'take', title: `Take ${counts.takes + 1}`, shotId: op.shot_id,
+          statusVersion: Number.isSafeInteger(op.status_version) ? op.status_version : null,
+          provenance: { kind: 'candidate', operationId: op.id, candidateId: op.candidate_id, shotId: op.shot_id, sourceRevision: revisionPin(op.result.sourceRevision), snapshotFingerprint: revisionPin(op.fingerprint), signatureDigest: signaturePin(op.asset), range: sourceRange(op.result.duration) },
           summary: op.asset ? 'Generated clip for this scene.' : 'Generation record for this scene.',
           status: op.status, ...assetFields(op.asset), details: { facts: [{ label: 'Operation', value: op.id }, { label: 'Candidate', value: op.candidate_id },
             { label: 'Clip', value: op.asset ? 'Saved in Assets' : 'No saved asset linked' }] } });
@@ -424,6 +442,7 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
       }
       for (const op of data.adopted || []) {
         const id = add({ id: nodeId('adopted', op.id), kind: 'take', title: 'Existing clip', shotId: op.shot_id,
+          provenance: { kind: 'candidate', operationId: op.id, candidateId: op.candidate_id, shotId: op.shot_id, sourceRevision: null, signatureDigest: signaturePin(op.asset), hashStatus: 'recorded-asset-signature-not-content-hash' },
           summary: 'An existing asset used in this scene. Its original stays in Assets.',
           status: 'adopted-existing-asset', ...assetFields(op.asset), details: { facts: [{ label: 'Operation', value: op.id }, { label: 'Origin', value: 'From your asset library; preview shows the current asset' }] } });
         takes.set(op.id, id); connect(shots.get(op.shot_id) || story, id, 'existing asset used', 'reference'); counts.takes++;
@@ -441,6 +460,8 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
       }
       for (const assembly of data.assemblies) {
         const id = add({ id: nodeId(assembly.final ? 'result' : 'assembly', assembly.id), kind: assembly.final ? 'result' : 'assembly',
+          statusVersion: Number.isSafeInteger(assembly.status_version) ? assembly.status_version : null,
+          provenance: { kind: 'render', operationId: assembly.id, sourceRevision: revisionPin(assembly.source_revision), signatureDigest: signaturePin(assembly.asset), range: sourceRange(assembly.duration), inputDigest: digest(assembly.clips || []), shotIds: [...new Set((assembly.clips || []).map(clip => clip.shotId).filter(id => ID.test(id || '')))] },
           title: assembly.final ? 'Saved result or full preview' : `Assembly ${counts.assemblies + 1}`,
           summary: assembly.final ? 'Saved result or full-length preview for this work.' : assembly.partial ? 'Preview assembled during production.' : assembly.asset ? 'Saved assembly of this work.' : 'Assembly record for this work.',
           status: assembly.final ? 'result' : assembly.status, ...assetFields(assembly.asset), details: { facts: [{ label: 'Render', value: assembly.id },
@@ -452,6 +473,8 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
       const totalNodes = nodes.length, visibleNodes = nodes.slice(0, MAX_NODES), visibleIds = new Set(visibleNodes.map(node => node.id));
       const seenEdges = new Set();
       return { work: { id: work.id, revision: work.revision, deletedAt: work.deleted_at || null, title: text(work.title, 180) || work.id, status: work.deleted_at ? 'trashed' : work.stopped ? 'paused' : data.deliveryRows.some(item => item.id === work.current_delivery_id && item.completed === 1) ? 'completed' : 'in-progress', updatedAt: work.updated_at },
+        statusFingerprint: digest([...data.operations, ...data.assemblies].map(op => [op.id, op.status, op.status_version ?? null])),
+        sourceFingerprint: digest({ takes: data.operations.map(op => [op.id, op.result?.sourceRevision || null, signaturePin(op.asset)]), adopted: (data.adopted || []).map(op => [op.id, signaturePin(op.asset)]), assemblies: data.assemblies.map(op => [op.id, op.source_revision, digest(op.clips || []), signaturePin(op.asset)]) }),
         graph: { nodes: visibleNodes, edges: edges.filter(edge => {
           if (!visibleIds.has(edge.source) || !visibleIds.has(edge.target) || seenEdges.has(edge.id)) return false;
           seenEdges.add(edge.id); return true;
@@ -473,5 +496,31 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
     const number = (value, fallback) => value === undefined ? fallback : /^\d+$/.test(String(value)) ? Number(value) : NaN;
     return { data: await list({ offset: number(values.offset, 0), limit: number(values.limit, 30), q: values.q ?? '', withMaterials: values.withMaterials !== 'false', trashed: values.trashed === 'true' }) };
   }
-  return { links, list, get, handle, validateCreationContext, deletionPlan, close() { closed = true; } };
+  async function workspaceRecords(workId) {
+    if (!ID.test(workId || '')) throw fail(404, 'This production work could not be found.');
+    return read(db => {
+      if (!db || !has(db, 'director_projects') || !db.prepare('SELECT 1 FROM director_projects WHERE id=?').get(workId)) throw fail(404, 'This production work could not be found.');
+      const result = { evidence: [], reviews: [], decisions: [], truncated: false };
+      for (const [kind, table] of [['evidence', 'director_external_evidence'], ['reviews', 'director_external_reviews'], ['decisions', 'director_external_action_decisions']]) {
+        if (!has(db, table)) continue;
+        const rows = db.prepare(`SELECT id,payload FROM ${table} WHERE project_id=? ORDER BY rowid DESC LIMIT 129`).all(workId);
+        if (rows.length > 128) result.truncated = true;
+        result[kind] = rows.slice(0, 128).flatMap(row => {
+          const value = json(row.payload);
+          if (!value || value.id !== row.id || value.projectId !== workId) return [];
+          const ids = source => Object.fromEntries(Object.entries(source || {}).filter(([key, item]) => ['kind', 'operationId', 'renderOperationId', 'referenceId', 'placementId', 'leftPlacementId', 'rightPlacementId', 'assetId', 'sourceId', 'environmentId'].includes(key) && ID.test(item || '')));
+          return [{ id: row.id, projectId: workId, kind, target: ids(value.target), source: ids(value.source),
+            sourceRevision: revisionPin(value.sourceRevision), basisFingerprint: revisionPin(value.basisFingerprint),
+            range: value.range && Number.isFinite(value.range.start) && Number.isFinite(value.range.end) ? { start: value.range.start, end: value.range.end } : null,
+            createdAt: text(value.createdAt, 40), evidenceIds: (Array.isArray(value.evidenceIds) ? value.evidenceIds : []).filter(id => ID.test(id || '')).slice(0, 64),
+            reviewIds: (Array.isArray(value.reviewIds) ? value.reviewIds : []).filter(id => ID.test(id || '')).slice(0, 64), renderOperationId: ID.test(value.renderOperationId || '') ? value.renderOperationId : null,
+            state: text(value.state, 60), reason: text(value.reason, 2000),
+            items: (Array.isArray(value.items) ? value.items : []).slice(0, 128).filter(item => item && typeof item === 'object').map(item => ({ id: text(item.id, 200), result: text(item.result, 60), reason: text(item.reason, 2000) })),
+            perceptionVerifiedByServer: false }];
+        });
+      }
+      return result;
+    });
+  }
+  return { links, list, get, handle, workspaceRecords, validateCreationContext, deletionPlan, close() { closed = true; } };
 }

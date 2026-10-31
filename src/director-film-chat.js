@@ -8,17 +8,23 @@ const terminal=status=>['complete','error','cancelled'].includes(status);
 const validId=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(value);
 const providerName=id=>id==='claude'?'Claude':id==='codex'?'Codex':tr('system');
 const providers=['codex','claude'];
+const queueStates=new Set(['accepted','queued','reviewing','reviewed','needs-review','paused','dismissed','error']);
+const targetRef=value=>value&&typeof value.nodeId==='string'&&value.nodeId.length<=300&&/^[a-f0-9]{64}$/i.test(value.bindingDigest)?{nodeId:value.nodeId,bindingDigest:value.bindingDigest}:null;
 
 // This controller owns one work-bound view. Entering it only reads saved state;
 // opening a conversation, sending and approvals require an explicit action.
-export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventSourceFactory,readTimeoutMs=8000,reconnectDelays=[4000,8000,16000],onChanged=()=>{}}={}) {
+export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventSourceFactory,readTimeoutMs=8000,reconnectDelays=[4000,8000,16000],onChanged=()=>{},onClearTarget=()=>{}}={}) {
   let host,refs={},listeners,reader,stream,readTimer,refreshTimer,reconnectTimer,epoch=0,serial=0,deltaRevision=0,reconnectAttempt=0;
   let work=null,snapshot=null,messages=new Map(),messageNodes=new Map(),interactionNodes=new Map(),loading=false,nearBottom=true,connection='',error='';
-  const drafts=new Map(),writes=new Map(),unconfirmed=new Map(),writeErrors=new Map();
+  const drafts=new Map(),writes=new Map(),unconfirmed=new Map(),writeErrors=new Map(),targets=new Map();
   const node=(tag,className='',value='')=>{const element=host.ownerDocument.createElement(tag);element.className=className;element.textContent=value;return element;};
   const current=(own,id)=>Boolean(host&&epoch===own&&work?.id===id&&!work.deletedAt);
   const url=(id=work?.id)=>'/api/director/projects/'+encodeURIComponent(id)+'/chat';
   const running=()=>snapshot?.running||false;
+  const queueItems=()=>Array.isArray(snapshot?.queue?.items)?snapshot.queue.items:[];
+  const pendingQueue=()=>queueItems().filter(item=>['accepted','queued','reviewing','paused','needs-review'].includes(item.state));
+  const pendingCount=()=>queueItems().filter(item=>['accepted','queued','paused','needs-review'].includes(item.state)).length;
+  const selectedTarget=()=>work?targets.get(work.id):null;
   const busy=()=>Boolean(work&&writes.has(work.id));
   const ready=()=>Boolean(work&&!work.deletedAt&&snapshot?.conversation&&!loading&&!busy()&&!unconfirmed.has(work.id));
   const button=(label,action)=>{const result=node('button','button',label);result.type='button';result.dataset.fcAction=action;return result;};
@@ -35,7 +41,7 @@ export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventS
   function mergeMessage(incoming){
     if(!validId(incoming?.id))return;
     const previous=messages.get(incoming.id);
-    if(previous&&terminal(previous.status)&&!terminal(incoming.status))return;
+    if(previous?.role==='assistant'&&terminal(previous.status)&&!terminal(incoming.status))return;
     const next={...previous,...incoming,content:text(incoming.content)};
     if(previous?.status==='streaming'&&incoming.status==='streaming'&&text(previous.content).startsWith(next.content))next.content=previous.content;
     messages.set(next.id,next);
@@ -47,6 +53,7 @@ export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventS
     // A read begun before a newer stream event cannot clear its current run.
     if(startedAt!==deltaRevision&&snapshot)next.running=snapshot.running;
     snapshot=next;
+    if(!next.running&&connection===tr('stopping'))connection='';
     for(const item of Array.isArray(value.messages)?value.messages:[])mergeMessage(item);
     const pending=unconfirmed.get(work.id);
     if(pending?.kind==='message'&&value.messages?.some(item=>item.requestId===pending.requestId)){
@@ -55,6 +62,7 @@ export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventS
     else if(pending?.kind==='open'&&value.conversation?.provider===pending.provider){unconfirmed.delete(work.id);writeErrors.delete(work.id);}
     else if(pending?.kind==='interaction'&&(value.running?.id!==pending.runId||!value.running?.interactions?.some(item=>item.id===pending.interactionId))){unconfirmed.delete(work.id);writeErrors.delete(work.id);}
     else if(pending?.kind==='stop'&&value.running?.id!==pending.runId){unconfirmed.delete(work.id);writeErrors.delete(work.id);}
+    else if(pending?.kind==='queue'&&value.queue?.items?.some(item=>item.requestId===pending.queueRequestId&&item.state!==pending.previousState)){unconfirmed.delete(work.id);writeErrors.delete(work.id);}
     render();
   }
   async function refresh({attach=false}={}){
@@ -81,7 +89,7 @@ export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventS
       if(delay!==undefined)reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(live())openStream();},delay);
     };
     const listen=(name,handler)=>source.addEventListener(name,event=>{if(!live()||stream!==source)return;let value;try{value=JSON.parse(event.data||'{}');}catch{return;}if(value.workId&&value.workId!==id||value.chatId&&value.chatId!==chatId)return;handler(value);});
-    listen('changed',()=>scheduleRefresh());
+    listen('changed',()=>{scheduleRefresh();onChanged(id);});
     listen('delta',value=>{
       if(!validId(value.messageId)||typeof value.text!=='string')return;
       const previous=messages.get(value.messageId),status=terminal(value.status)?value.status:'streaming';
@@ -95,7 +103,7 @@ export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventS
       deltaRevision++;mergeMessage({...previous,id:value.messageId,role:'assistant',provider:value.provider||snapshot.conversation.provider,content,status,seq:value.seq??previous?.seq??Number.MAX_SAFE_INTEGER});renderMessages();
     });
     listen('activity',value=>{if(!validId(value.messageId)||!validId(value.activity?.id))return;const item=messages.get(value.messageId);if(!item){scheduleRefresh();return;}const activities=new Map((item.activities||[]).map(activity=>[activity.id,activity]));activities.set(value.activity.id,value.activity);deltaRevision++;messages.set(item.id,{...item,activities:[...activities.values()]});renderMessages();});
-    listen('running',value=>{if(!validId(value.runId))return;deltaRevision++;snapshot={...snapshot,running:{id:value.runId,provider:value.provider||value.currentProvider||snapshot.conversation.provider,interactions:Array.isArray(value.interactions)?value.interactions:[]}};renderState();renderInteractions();});
+    listen('running',value=>{if(!validId(value.runId))return;deltaRevision++;snapshot={...snapshot,running:{id:value.runId,provider:value.provider||value.currentProvider||snapshot.conversation.provider,interactions:Array.isArray(value.interactions)?value.interactions:[]}};renderState();renderInteractions();renderQueue();});
     listen('done',value=>{if(value.runId&&running()?.id&&value.runId!==running().id)return;deltaRevision++;snapshot={...snapshot,running:false};render();scheduleRefresh();onChanged(id);});
   }
   function renderMessages(){
@@ -105,9 +113,11 @@ export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventS
     let previous=null;
     for(const item of items){
       let record=messageNodes.get(item.id);
-      if(!record){const article=node('article','fc-message'),heading=node('header','fc-message-heading'),author=node('strong'),status=node('span'),body=node('div','fc-message-body'),activity=node('details','fc-message-activities'),summary=node('summary','',tr('working')),activityList=node('ul');heading.append(author,status);activity.append(summary,activityList);article.append(heading,body,activity);record={article,author,status,body,activity,activityList,content:null,mode:'',codeBlocks:[]};messageNodes.set(item.id,record);}
+      if(!record){const article=node('article','fc-message'),heading=node('header','fc-message-heading'),author=node('strong'),status=node('span'),target=node('p','fc-message-target'),body=node('div','fc-message-body'),activity=node('details','fc-message-activities'),summary=node('summary','',tr('working')),activityList=node('ul');heading.append(author,status);activity.append(summary,activityList);article.append(heading,target,body,activity);record={article,author,status,target,body,activity,activityList,content:null,mode:'',codeBlocks:[]};messageNodes.set(item.id,record);}
       record.article.dataset.messageId=item.id;record.article.dataset.role=item.role;record.author.textContent=item.role==='user'?tr('you'):item.role==='assistant'?providerName(item.provider):tr('system');
-      record.status.textContent=tr(item.status==='streaming'?'working':item.status==='cancelled'?'stopped':item.status==='error'?'failed':'complete');
+      const queued=item.execution?.queue,queueState=queueStates.has(queued?.state)?queued.state:queueItems().find(entry=>entry.messageId===item.id)?.state;
+      record.status.textContent=queueStates.has(queueState)?tr('queue_'+queueState.replaceAll('-','_')):tr(item.status==='streaming'?'working':item.status==='cancelled'?'stopped':item.status==='error'?'failed':'complete');
+      const savedTarget=queued?.target||item.execution?.target||item.target;record.target.textContent=savedTarget?.title?tr('queueTarget',{title:savedTarget.title}):'';record.target.hidden=!record.target.textContent;
       const mode=item.role==='assistant'&&terminal(item.status)?'markdown':'plain',content=text(item.content),selected=selection&&!selection.isCollapsed&&record.body.contains(selection.anchorNode);
       if(!selected&&(record.content!==content||record.mode!==mode)){
         if(mode==='plain'){if(record.mode==='plain'&&content.startsWith(record.content||'')&&record.body.firstChild?.nodeType===3)record.body.firstChild.appendData(content.slice(record.content.length));else record.body.textContent=content;record.codeBlocks=[];}
@@ -128,9 +138,13 @@ export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventS
     refs.connection.hidden=Boolean(conversation);refs.provider.disabled=busy()||loading||Boolean(work.deletedAt);refs.connect.disabled=busy()||loading||!refs.provider.value||Boolean(work.deletedAt)||unconfirmed.has(work.id);refs.connect.textContent=busy()&&!conversation?tr('connecting'):tr('connect');
     const unsupported=available.find(item=>item.supported===false);
     refs.summary.textContent=work.deletedAt?tr('deleted'):loading?tr('loading'):conversation?tr('connected',{provider:providerName(conversation.provider)}):available.some(supported)?tr('noConnection'):unsupported?tr('unsupportedProvider',{provider:providerName(unsupported.id)}):tr('missing');
-    refs.editor.hidden=!conversation;refs.prompt.disabled=!ready()||Boolean(running());refs.send.disabled=!ready()||Boolean(running())||!refs.prompt.value.trim();refs.stop.hidden=!running();refs.stop.disabled=!running()||busy()||Boolean(work.deletedAt);
+    const selected=selectedTarget(),pending=pendingQueue();refs.target.textContent=selected?tr('discussTarget',{title:selected.title}):tr('wholeFilm');refs.targetWarning.hidden=!selected?.stale;refs.clearTarget.hidden=!selected;
+    refs.editor.hidden=!conversation;refs.prompt.disabled=!ready();refs.send.textContent=tr(running()?'queueMessage':'send');refs.send.disabled=!ready()||Boolean(selected?.stale)||pendingCount()>=8||!refs.prompt.value.trim();refs.stop.hidden=!running()&&!pending.some(item=>['accepted','queued','reviewing'].includes(item.state));refs.stop.disabled=busy()||Boolean(work.deletedAt);
     refs.refresh.disabled=busy()||loading||Boolean(work.deletedAt);refs.notice.textContent=connection;refs.notice.hidden=!connection;refs.reconnect.hidden=!connection||Boolean(stream)||Boolean(reconnectTimer);refs.reconnect.disabled=busy();
-    refs.error.textContent=error||writeErrors.get(work.id)||(unconfirmed.has(work.id)?tr('blocked'):'');refs.error.hidden=!refs.error.textContent;host.setAttribute('aria-busy',String(loading));
+    refs.error.textContent=error||writeErrors.get(work.id)||(unconfirmed.has(work.id)?tr('blocked'):pendingCount()>=8?tr('queueLimit'):'');refs.error.hidden=!refs.error.textContent;host.setAttribute('aria-busy',String(loading));
+  }
+  function renderQueue(){
+    if(!host)return;const items=queueItems().filter(item=>validId(item.requestId)&&queueStates.has(item.state)),signature=JSON.stringify([items,loading,Boolean(snapshot?.conversation),running()?.id||null,busy(),Boolean(work?.deletedAt),Boolean(selectedTarget()?.stale),selectedTarget()?.target,unconfirmed.has(work?.id)]);refs.queue.hidden=!items.length;if(refs.queue.dataset.signature===signature)return;refs.queue.dataset.signature=signature;refs.queueList.replaceChildren(...items.map(item=>{const card=node('div','fc-queue-item');card.dataset.queueRequestId=item.requestId;const state=node('strong','',tr('queue_'+item.state.replaceAll('-','_'))),title=node('span','',item.target?.title||tr('wholeFilm')),content=node('span','fc-queue-content',text(item.content).slice(0,160));card.append(state,title,content);if(['paused','needs-review','queued','error'].includes(item.state)){const actions=node('div','fc-actions');if(['paused','needs-review'].includes(item.state)){const resume=button(tr(item.state==='needs-review'&&targetRef(item.target)&&selectedTarget()?'resumeSelected':'resumeQueue'),'queue');resume.dataset.queueRequestId=item.requestId;resume.dataset.decision='resume';resume.disabled=busy()||!ready()||Boolean(running())||Boolean(item.state==='needs-review'&&targetRef(item.target)&&!selectedTarget())||Boolean(selectedTarget()?.stale);actions.append(resume);}const dismiss=button(tr('dismissQueue'),'queue');dismiss.dataset.queueRequestId=item.requestId;dismiss.dataset.decision='dismiss';dismiss.disabled=busy()||!ready();actions.append(dismiss);card.append(actions);}return card;}));
   }
   function renderInteractions(){
     if(!host)return;const run=running(),items=(run?.interactions||[]).filter(item=>validId(item.id)&&item.runId===run.id&&['permission','question'].includes(item.kind)&&providers.includes(item.provider));const ids=new Set(items.map(item=>item.id));
@@ -142,18 +156,20 @@ export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventS
       for(const control of record.card.querySelectorAll('button,input,select'))control.disabled=busy()||Boolean(work.deletedAt)||unconfirmed.has(work.id);record.status.textContent=record.error;
     }refs.interactions.hidden=!items.length;
   }
-  function render(){renderState();renderMessages();renderInteractions();}
+  function render(){renderState();renderMessages();renderInteractions();renderQueue();}
   async function mutate(kind,body,endpoint='',pins={}){
     if(!host||!work||work.deletedAt||busy()||kind!=='stop'&&unconfirmed.has(work.id))return;
     const own=epoch,id=work.id,token={kind,...body,...pins};writes.set(id,token);writeErrors.delete(id);cancelRead();error='';render();
     try{
       const value=await request(url(id)+endpoint,body);
-      if(kind==='message'){if(!validId(value.runId))throw new Error(tr('unconfirmed'));drafts.delete(id);if(current(own,id)){refs.prompt.value='';snapshot={...snapshot,running:{id:value.runId,provider:snapshot.conversation.provider,interactions:[]}};}}
-      if(current(own,id)){if(kind==='open'){applySnapshot(value);openStream();}else if(kind==='stop'&&running()?.id===body.runId)connection=tr('stopping');else if(kind==='interaction'&&running()?.id===body.runId){const interactionId=decodeURIComponent(endpoint.slice(endpoint.lastIndexOf('/')+1));snapshot={...snapshot,running:{...running(),interactions:(running().interactions||[]).filter(item=>item.id!==interactionId)}};}}
+      if(kind==='message'){if(!validId(value.runId)&&!(value.queued===true&&queueStates.has(value.state)&&value.requestId===body.requestId&&validId(value.messageId)))throw new Error(tr('unconfirmed'));drafts.delete(id);if(current(own,id)){refs.prompt.value='';if(validId(value.runId))snapshot={...snapshot,running:{id:value.runId,provider:snapshot.conversation.provider,interactions:[]}};else connection=tr('queuedNotice');}}
+      if(current(own,id)){if(kind==='open'){applySnapshot(value);openStream();}else if(kind==='stop'&&(running()?.id===body.runId||body.runId===null&&!running()))connection=tr('stopping');else if(kind==='interaction'&&running()?.id===body.runId){const interactionId=decodeURIComponent(endpoint.slice(endpoint.lastIndexOf('/')+1));snapshot={...snapshot,running:{...running(),interactions:(running().interactions||[]).filter(item=>item.id!==interactionId)}};}}
     }catch(failure){const message=failure.status?failure.message:tr('unconfirmed');writeErrors.set(id,message);if(!failure.status&&!unconfirmed.has(id))unconfirmed.set(id,token);if(current(own,id))error=message;}
     finally{writes.delete(id);if(host&&work?.id===id){render();void refresh({attach:true});}}
   }
-  function send(){if(!ready()||running()||!refs.prompt.value.trim())return;const content=refs.prompt.value.trim(),requestId=host.ownerDocument.defaultView.crypto.randomUUID();void mutate('message',{requestId,expectedRevision:snapshot.revision,content},'/messages');}
+  function send(){if(!ready()||selectedTarget()?.stale||pendingCount()>=8||!refs.prompt.value.trim())return;const content=refs.prompt.value.trim(),requestId=host.ownerDocument.defaultView.crypto.randomUUID(),target=targetRef(selectedTarget()?.target);void mutate('message',{requestId,expectedRevision:snapshot.revision,content,...(target?{target}:{})},'/messages');}
+  function queueAction(requestId,decision){const item=queueItems().find(entry=>entry.requestId===requestId);if(!ready()||!item||!['resume','dismiss'].includes(decision))return;if(decision==='resume'&&(running()||!['paused','needs-review'].includes(item.state)||selectedTarget()?.stale||item.state==='needs-review'&&targetRef(item.target)&&!selectedTarget()))return;const target=decision==='resume'&&item.state==='needs-review'&&targetRef(item.target)?targetRef(selectedTarget()?.target):null;void mutate('queue',{decision,expectedRevision:snapshot.revision,...(target?{target}:{})},'/queue/'+encodeURIComponent(requestId),{queueRequestId:requestId,previousState:item.state});}
+  function setTarget(selection){if(!host||!work||selection&&selection.projectId!==work.id)return;if(!selection){targets.delete(work.id);}else{const target=targetRef(selection.target);if(!target)return;targets.set(work.id,{target,title:text(selection.title)||tr('wholeFilm'),kind:selection.kind,stale:Boolean(selection.stale)});}renderState();renderQueue();}
   function reply(id,decision){const record=interactionNodes.get(id),item=record?.item,run=running();if(!ready()||!item||item.runId!==run?.id)return;const body={runId:run.id,decision};if(decision==='answer'){body.answers=Object.fromEntries(record.fields.map(field=>[field.id,field.input?.value.trim()||field.choice?.value||'']));if(!record.fields.length||Object.values(body.answers).some(value=>!value)){record.error=tr('required');renderInteractions();return;}}void mutate('interaction',body,'/interactions/'+encodeURIComponent(id),{interactionId:id});}
   function update(project){
     if(!host)return;const next=validId(project?.id)?{id:project.id,revision:project.revision,deletedAt:project.deletedAt||null}:null;
@@ -167,10 +183,11 @@ export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventS
     refs.connection=node('div','fc-connect');const label=node('label','',tr('provider'));refs.provider=node('select');label.append(refs.provider);refs.connect=button(tr('connect'),'connect');refs.connection.append(label,refs.connect);
     const tools=node('div','fc-tools');refs.refresh=button(tr('refresh'),'refresh');refs.reconnect=button(tr('reconnect'),'reconnect');tools.append(refs.refresh,refs.reconnect);refs.notice=node('p','fc-notice');refs.notice.setAttribute('role','status');refs.error=node('p','fc-error');refs.error.setAttribute('role','alert');
     refs.log=node('div','fc-log');refs.log.setAttribute('role','log');refs.log.setAttribute('aria-label',tr('title'));refs.messages=node('div','fc-messages');refs.empty=node('p','fc-empty',tr('empty'));refs.log.append(refs.empty,refs.messages);refs.latest=button(tr('latest'),'latest');refs.interactions=node('div','fc-interactions');
-    refs.editor=node('form','fc-editor');const promptLabel=node('label','sr-only',tr('prompt'));refs.prompt=node('textarea');refs.prompt.rows=3;refs.prompt.maxLength=16000;refs.prompt.placeholder=tr('placeholder');refs.prompt.setAttribute('aria-label',tr('prompt'));promptLabel.append(refs.prompt);const actions=node('div','fc-actions');refs.send=button(tr('send'),'send');refs.stop=button(tr('stop'),'stop');actions.append(refs.send,refs.stop);refs.editor.append(promptLabel,refs.prompt,actions);
-    host.replaceChildren(heading,scope,refs.summary,refs.connection,tools,refs.notice,refs.error,refs.log,refs.latest,refs.interactions,refs.editor);
-    const options={signal:listeners.signal};host.addEventListener('click',event=>{const control=event.target.closest('button');if(!control||control.disabled)return;const action=control.dataset.fcAction;if(action==='connect'){if(!snapshot?.providers?.some(item=>item.id===refs.provider.value&&providers.includes(item.id)&&item.supported!==false&&item.installed&&item.authenticated))return;void mutate('open',{provider:refs.provider.value,expectedRevision:snapshot.revision});}else if(action==='send')send();else if(action==='stop'){if(running())void mutate('stop',{runId:running().id},'/stop');}else if(action==='refresh')void refresh({attach:true});else if(action==='reconnect'){reconnectAttempt=0;void refresh({attach:true});}else if(action==='latest'){nearBottom=true;refs.log.scrollTop=refs.log.scrollHeight;refs.latest.hidden=true;}else if(action==='interaction')reply(control.dataset.interactionId,control.dataset.decision);else if(control.dataset.synAction==='copy-code'){const article=control.closest('[data-message-id]'),content=messageNodes.get(article?.dataset.messageId)?.codeBlocks[Number(control.dataset.codeIndex)]?.content;if(content!==undefined)void doc.defaultView.navigator.clipboard?.writeText(content).then(()=>{control.textContent=tr('copied');},()=>{control.textContent=tr('copyFailed');});}},{signal:listeners.signal});
+    refs.queue=node('details','fc-queue');refs.queue.open=true;refs.queue.append(node('summary','',tr('queueTitle')));refs.queueList=node('div','fc-queue-list');refs.queue.append(refs.queueList);
+    refs.editor=node('form','fc-editor');const promptLabel=node('label','sr-only',tr('prompt'));refs.prompt=node('textarea');refs.prompt.rows=3;refs.prompt.maxLength=16000;refs.prompt.placeholder=tr('placeholder');refs.prompt.setAttribute('aria-label',tr('prompt'));promptLabel.append(refs.prompt);const targetBar=node('div','fc-target-bar');refs.target=node('span','fc-target');refs.clearTarget=button(tr('clearTarget'),'clear-target');targetBar.append(refs.target,refs.clearTarget);refs.targetWarning=node('p','fc-target-warning',tr('targetChanged'));const actions=node('div','fc-actions');refs.send=button(tr('send'),'send');refs.stop=button(tr('stop'),'stop');actions.append(refs.send,refs.stop);refs.editor.append(targetBar,refs.targetWarning,promptLabel,refs.prompt,actions);
+    host.replaceChildren(heading,scope,refs.summary,refs.connection,tools,refs.notice,refs.error,refs.log,refs.latest,refs.interactions,refs.queue,refs.editor);
+    const options={signal:listeners.signal};host.addEventListener('click',event=>{const control=event.target.closest('button');if(!control||control.disabled)return;const action=control.dataset.fcAction;if(action==='connect'){if(!snapshot?.providers?.some(item=>item.id===refs.provider.value&&providers.includes(item.id)&&item.supported!==false&&item.installed&&item.authenticated))return;void mutate('open',{provider:refs.provider.value,expectedRevision:snapshot.revision});}else if(action==='send')send();else if(action==='stop'){if(running()||pendingQueue().some(item=>['accepted','queued','reviewing'].includes(item.state)))void mutate('stop',{runId:running()?.id||null},'/stop');}else if(action==='clear-target'){setTarget(null);onClearTarget();}else if(action==='queue')queueAction(control.dataset.queueRequestId,control.dataset.decision);else if(action==='refresh')void refresh({attach:true});else if(action==='reconnect'){reconnectAttempt=0;void refresh({attach:true});}else if(action==='latest'){nearBottom=true;refs.log.scrollTop=refs.log.scrollHeight;refs.latest.hidden=true;}else if(action==='interaction')reply(control.dataset.interactionId,control.dataset.decision);else if(control.dataset.synAction==='copy-code'){const article=control.closest('[data-message-id]'),content=messageNodes.get(article?.dataset.messageId)?.codeBlocks[Number(control.dataset.codeIndex)]?.content;if(content!==undefined)void doc.defaultView.navigator.clipboard?.writeText(content).then(()=>{control.textContent=tr('copied');},()=>{control.textContent=tr('copyFailed');});}},{signal:listeners.signal});
     refs.prompt.addEventListener('input',()=>{if(work)drafts.set(work.id,refs.prompt.value);renderState();},options);refs.editor.addEventListener('submit',event=>{event.preventDefault();send();},options);refs.prompt.addEventListener('keydown',event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){event.preventDefault();send();}},options);refs.log.addEventListener('scroll',()=>{nearBottom=refs.log.scrollHeight-refs.log.scrollTop-refs.log.clientHeight<90;refs.latest.hidden=nearBottom||!messages.size;},options);render();
   }
-  return {mount,update,unmount,refresh};
+  return {mount,update,unmount,refresh,setTarget};
 }
