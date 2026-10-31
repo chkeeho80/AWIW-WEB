@@ -39,7 +39,7 @@ export function createAssetNavigationPanel({ key, labels = {}, externalResize = 
     return externalResize ? `<div class="asset-navigation-gap panel-resize-gap" data-asset-navigation-gap>${resizeHandle(id)}</div>` : '';
   }
 
-  function render({ id, label, content, actions = '', className = '', icon = () => '', escapeHtml = escapeText }) {
+  function render({ id, label, content, actions = '', headerActions = '', className = '', icon = () => '', escapeHtml = escapeText }) {
     const previousTools = mountedRoot?.querySelector('[data-asset-navigation-tools]');
     if (previousTools) {
       toolsOpen = previousTools.open;
@@ -49,7 +49,7 @@ export function createAssetNavigationPanel({ key, labels = {}, externalResize = 
     const toggle = (location, direction) => `<button type="button" class="asset-navigation-toggle ${location === 'header' ? 'panel-header-toggle' : 'asset-region-toggle'}" data-asset-navigation-toggle="${location}" ${collapsed === (location === 'header') ? 'hidden' : ''} aria-expanded="${!collapsed}" aria-controls="${escapeHtml(id)}" aria-label="${escapeHtml(description)}" title="${escapeHtml(description)}"><img class="icon" src="/public/icons/chevron-${direction}.svg" alt=""></button>`;
     return `<aside class="asset-navigation-panel ${escapeHtml(className)}" data-asset-navigation-panel data-asset-navigation-collapsed="${collapsed}" aria-label="${escapeHtml(label)}">
       <div class="asset-navigation-main">
-        <header class="asset-navigation-heading asset-region-header"><span class="asset-navigation-title">${escapeHtml(label)}</span>${toggle('header', 'left')}</header>
+        <header class="asset-navigation-heading asset-region-header"><span class="asset-navigation-title">${escapeHtml(label)}</span>${headerActions ? `<span class="asset-navigation-header-actions">${headerActions}</span>` : ''}${toggle('header', 'left')}</header>
         <div id="${escapeHtml(id)}" class="asset-navigation-body" data-asset-navigation-body ${collapsed ? 'hidden' : ''}>
           <div class="asset-navigation-content">${content}</div>
           ${actions ? `<footer class="asset-navigation-actions">${actions}</footer>` : ''}
