@@ -45,7 +45,23 @@ export function createProductionMediaPreview({ getRoot, labels = () => '' } = {}
     if (type === 'image') media.alt = name;
     else {
       media.controls = true; media.preload = 'metadata'; media.setAttribute('aria-label', name);
-      if (type === 'video') { media.playsInline = true; if (thumbnail) media.poster = thumbnail; }
+      if (type === 'video') {
+        media.playsInline = true; if (thumbnail) media.poster = thumbnail;
+        // The thumbnail's small intrinsic size must not size the full viewer.
+        const sizeVideo = () => {
+          if (current !== record) return;
+          if (media.videoWidth > 0 && media.videoHeight > 0) media.style.setProperty('--production-video-ratio', String(media.videoWidth / media.videoHeight));
+          if (media.readyState >= 2) media.removeAttribute('poster');
+        };
+        if (inlineMedia?.getAttribute('src') === url && inlineMedia.videoWidth > 0 && inlineMedia.videoHeight > 0) media.style.setProperty('--production-video-ratio', String(inlineMedia.videoWidth / inlineMedia.videoHeight));
+        for (const event of ['loadedmetadata', 'loadeddata', 'resize']) media.addEventListener(event, sizeVideo, { signal: events.signal });
+        media.addEventListener('loadeddata', () => {
+          if (current !== record || media.currentTime !== 0) return;
+          // Paint the decoded first frame while staying paused, including when
+          // the inline player was never started and had no saved seek position.
+          try { media.currentTime = 0; } catch { /* source is not seekable */ }
+        }, { once: true, signal: events.signal });
+      }
       if (inlineMedia && inlineMedia.tagName?.toLowerCase() === type && inlineMedia.getAttribute('src') === url) {
         const time = inlineMedia.currentTime, volume = inlineMedia.volume, muted = inlineMedia.muted;
         try { inlineMedia.pause(); } catch { /* unavailable decoder */ }
