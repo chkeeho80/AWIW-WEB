@@ -1,6 +1,6 @@
 import * as z from 'zod/v4';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
-import { directorFilmEdit, directorFilmBasis, directorFilmReviewCurrent, directorFilmReviewPrepared, directorFilmRenderFingerprint, directorFilmReviewProfile } from './director-mcp-film-policy.mjs';
+import { directorFilmEdit, directorFilmBasis, directorFilmReviewCurrent, directorFilmReviewPrepared, directorFilmRenderFingerprint, directorFilmReviewProfile, directorFilmActorKey } from './director-mcp-film-policy.mjs';
 import { directorMcpAppliedGuidanceSchema, directorMcpRepairDecisionSchema, assertDirectorMcpAppliedGuidance } from './director-mcp-guidance.mjs';
 
 const uuid = z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/);
@@ -89,6 +89,35 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
     if (!id) return null;
     const row = db.prepare(`SELECT payload FROM ${table} WHERE project_id=? AND id=?`).get(projectId, id);
     return row ? JSON.parse(row.payload) : null;
+  }
+  function candidateReassessment(value, observation, resolved, retained) {
+    try {
+      const defects = negative(observation);
+      // Reinspection can clarify an uncertainty, never erase an actual failure.
+      if (observation.target.kind !== 'candidate' || !defects.length || defects.some(item => item.result !== 'uncertain')) return false;
+      const currentBasis = directorFilmBasis(value, resolved);
+      const current = retained.find(review => same(review.target, observation.target) && review.basisFingerprint === currentBasis
+        && review.sourceRevision === observation.sourceRevision && same(review.source, observation.source) && same(review.range, observation.range)
+        && directorFilmActorKey(review.actor) === directorFilmActorKey(observation.actor));
+      if (!current || !resolvesObservation(current, observation)) return false;
+      if (observation.basisFingerprint === currentBasis) return true;
+      if (defects.length !== 1 || defects[0].id !== 'identity-and-cast') return false;
+      const resolution = current.identityScopeResolutions?.find(item => item.judgmentId === observation.id
+        && item.previousBasisFingerprint === observation.basisFingerprint && item.currentBasisFingerprint === currentBasis
+        && item.sourceRevision === observation.sourceRevision && same(item.source, observation.source) && same(item.range, observation.range)
+        && item.authority === 'current-scene-scope-reassessment-not-source-repair' && item.perceptionVerifiedByServer === false
+        && Array.isArray(item.removedSubjectIds) && item.removedSubjectIds.length > 0 && typeof item.reason === 'string' && item.reason.trim());
+      const plan = current.repairs?.find(item => item.judgmentId === observation.id);
+      if (!resolution || !plan || plan.decisions?.length !== 1 || plan.decisions[0].defectId !== 'identity-and-cast'
+        || plan.decisions[0].chosenAction !== 'reuse' || !plan.decisions[0].reason?.trim()) return false;
+      // Only the owner can create this receipt after current evidence and the
+      // actual shot-scope change have been checked. Require its exact journaled
+      // review input too; an unrelated flat reuse decision is not a resolution.
+      const previousRevision = revision(observation.requestId), currentRevision = revision(current.requestId);
+      return Number.isSafeInteger(previousRevision) && Number.isSafeInteger(currentRevision) && currentRevision > previousRevision
+        && journalPlans(value.id, observation.id).some(row => row.kind === 'film-review' && row.requestId === current.requestId
+          && same(row.plan, plan));
+    } catch { return false; } // A malformed receipt must preserve the observation.
   }
   const clipMatches = (clip, placement) => clip && clip.placementId === placement.id && clip.candidateOperationId === placement.operationId
     && clip.shotId === placement.shotId && clip.sourceRevision === placement.sourceRevision
@@ -225,17 +254,21 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
   }
   function summary(value, wholeReview) {
     const result = status(value, wholeReview), maximum = 12;
-    const seenCandidates = new Set(), candidateContexts = reviews(value.id).flatMap(review => {
-      if (review.target.kind !== 'candidate' || seenCandidates.has(review.target.operationId)) return [];
-      seenCandidates.add(review.target.operationId);
-      if (!negative(review).length) return [];
+    const retained = reviews(value.id), seenCandidates = new Set(), candidateContexts = retained.flatMap(review => {
+      if (review.target.kind !== 'candidate' || !negative(review).length) return [];
+      const key = digest({ target: review.target, basis: review.basisFingerprint });
+      const actualFailure = negative(review).some(item => item.result === 'fail');
+      if (!actualFailure && seenCandidates.has(key)) return [];
+      if (!actualFailure) seenCandidates.add(key);
       try {
         const op = generation(value.id, review.target.operationId), shot = value.plan?.shots?.find(item => item.id === op.shotId);
         const source = op.origin === 'registered-asset-adoption' ? op.source
           : { kind: 'job', environmentId: op.snapshot.environmentId, promptId: op.result.promptId, fileIndex: op.result.fileIndex };
         const sourceRevision = op.sourceRevision || op.result?.measurement?.revision;
         if (!shot || !same(source, review.source) || sourceRevision && sourceRevision !== review.sourceRevision || !same(op.snapshot.visibleRange, review.range)) return [];
-        const currentBasis = directorFilmBasis(value, { target: review.target, source, sourceRevision: review.sourceRevision, range: review.range, shot });
+        const resolved = { target: review.target, source, sourceRevision: review.sourceRevision, range: review.range, shot };
+        if (candidateReassessment(value, review, resolved, retained)) return [];
+        const currentBasis = directorFilmBasis(value, resolved);
         return [repairContext(value, review, { observationStatus: currentBasis === review.basisFingerprint ? 'current-criteria-unverified-source' : 'historical-for-repair-only' })];
       } catch { return []; } // A record from an unavailable ownership scope is not a repair candidate.
     });
@@ -316,19 +349,26 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
     return action.kind === 'render' && target.kind === 'render' && edit.currentRenderOperationId === target.operationId;
   }
   async function applicable(value, action) {
-    const found = reviews(value.id), seen = new Set(), candidateSeen = new Set(), current = [], retainedCandidates = []; let wholeReview;
+    const found = reviews(value.id), seen = new Set(), candidateSeen = new Set(), current = [], retainedCandidates = [], resolvedTargets = new Map(); let wholeReview;
     for (const review of found) {
-      const key = digest(review.target); if (seen.has(key)) continue;
+      const key = digest(review.target);
       try {
-        const resolved = await resolveTarget(value, review.target);
+        if (!resolvedTargets.has(key)) resolvedTargets.set(key, Promise.resolve().then(() => resolveTarget(value, review.target)));
+        const resolved = await resolvedTargets.get(key);
         // A plan edit changes creative criteria, not the immutable source defect.
         // Keep a separately compared correction linked to the exact retained
         // candidate. New criteria never turn its original failure into a pass.
-        if (['edit', 'generation', 'selection'].includes(action.kind) && review.target.kind === 'candidate' && !candidateSeen.has(key)
+        if (['edit', 'generation', 'selection', 'review'].includes(action.kind) && review.target.kind === 'candidate'
           && same(review.source, resolved.source) && review.sourceRevision === resolved.sourceRevision && same(review.range, resolved.range)) {
-          candidateSeen.add(key);
-          if (negative(review).length && affects(review, value, action)) retainedCandidates.push(review);
+          const candidateKey = digest({ target: review.target, basis: review.basisFingerprint });
+          const defects = negative(review), actualFailure = defects.some(item => item.result === 'fail');
+          if (defects.length && (actualFailure || !candidateSeen.has(candidateKey))) {
+            if (!actualFailure) candidateSeen.add(candidateKey);
+            if ((action.kind === 'review' || affects(review, value, action)) && !candidateReassessment(value, review, resolved, found))
+              retainedCandidates.push(review);
+          }
         }
+        if (seen.has(key)) continue;
         if (directorFilmBasis(value, resolved) !== review.basisFingerprint) continue;
         seen.add(key); if (negative(review).length) current.push(review);
         if (review.target.kind === 'render' && directorFilmEdit(value).currentRenderOperationId === review.target.operationId) wholeReview = review;

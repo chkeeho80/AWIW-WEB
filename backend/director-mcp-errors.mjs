@@ -569,13 +569,14 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     if (code === 'director_identity_comparison_invalid') {
       const issue = own(value, 'identityIssue'), field = own(issue, 'field'), reason = own(issue, 'reason');
       const fields = ['identityComparisons', 'comparisonContext', 'identityComparisons.subjectId', 'story.materials.stableTraits',
-        'identityComparisons.expectedStableTraits', 'identityComparisons.references', 'identityComparisons.previous', 'identityComparisons.traits', 'items.identity-and-cast'];
+        'identityComparisons.expectedStableTraits', 'identityComparisons.references', 'identityComparisons.previous', 'identityComparisons.traits', 'items.identity-and-cast', 'repairs'];
       const reasons = ['no-current-scene-subjects', 'criteria-or-reference-basis-changed', 'complete-structured-comparisons-required',
         'exact-current-subject-coverage-required', 'unknown-current-subject', 'explicit-stable-traits-preparation-required',
         'authored-identity-or-state-mismatch', 'reference-source-or-criteria-mismatch', 'preceding-selection-mismatch',
         'unknown-or-repeated-stable-trait', 'identity-pass-contradicts-comparison-or-missing-basis', 'preceding-owner-validation-required',
-        'preceding-source-review-or-issuance-changed'];
-      if (fields.includes(field) && reasons.includes(reason)) result.identityIssue = { field, reason, nextAction: 'read-current-identity-comparison-context' };
+        'preceding-source-review-or-issuance-changed', 'scope-correction-link-required', 'scope-correction-not-established'];
+      if (fields.includes(field) && reasons.includes(reason)) result.identityIssue = { field, reason,
+        nextAction: reason.startsWith('scope-correction-') ? 'correct-shot-scope-then-reassess-current-evidence' : 'read-current-identity-comparison-context' };
     }
     if (code === 'director_corrective_input_unchanged') {
       const issue = own(value, 'correctiveIssue');

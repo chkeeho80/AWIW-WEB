@@ -23,7 +23,8 @@ export const directorMcpIdentityComparisonsSchema = z.array(z.strictObject({
 const copy = value => structuredClone(value);
 const invalid = (field, reason) => Object.assign(Error('Compare every current scene subject against its exact saved traits, references and applicable preceding result.'),
   { statusCode: 409, code: 'director_identity_comparison_invalid', identityIssue: { field, reason,
-    nextAction: 'Read the current comparisonContext, inspect the issued current/reference/preceding parts, and retain mismatch or uncertainty instead of declaring identity pass.' } });
+    nextAction: reason.startsWith('scope-correction-') ? 'correct-shot-scope-then-reassess-current-evidence'
+      : 'Read the current comparisonContext, inspect the issued current/reference/preceding parts, and retain mismatch or uncertainty instead of declaring identity pass.' } });
 const exact = (left, right) => left === undefined || right === undefined ? left === right : digest(left) === digest(right);
 const referencePin = item => ({ referenceId: item.referenceId, sourceRevision: item.sourceRevision,
   criteriaFingerprint: item.criteriaFingerprint, evidenceId: item.evidenceId || null, partIndices: copy(item.partIndices || []) });
@@ -60,7 +61,7 @@ export function directorIdentityComparisonContext(project, resolved, options = {
   const context = { schemaVersion: 1, projectId: project.id, environmentId: project.environmentId, shotId: shot.id,
     target: copy(resolved.target), source: copy(resolved.source), sourceRevision: resolved.sourceRevision, range: copy(resolved.range),
     subjects: compared, actorScope: 'authenticated-actor-not-proof-of-perception', perceptionVerifiedByServer: false,
-    instruction: 'Quote the exact stable traits/state and source pins; compare their visible identity and deliberate state changes in the current ordered result. A different cut or camera does not require the same composition.' };
+    instruction: 'Quote the exact stable traits/state and source pins; compare their visible identity and deliberate state changes in the current ordered result. A different cut or camera does not require the same composition. Check whether each planned subject belongs in this scene before treating its absence as a defect. A later introduction may require a reasoned shot-scope correction and a linked current reassessment, never an invented match.' };
   return { ...context, fingerprint: digest(context), traitGuide: compared.map(subject => ({ subjectId: subject.subjectId,
     traits: subject.expectedStableTraits.map((expected, index) => ({ index, expected, readOnly: true })) })),
     observationTemplate: compared.map(subject => ({ subjectId: subject.subjectId,
@@ -124,4 +125,69 @@ export async function validateDirectorIdentityComparisons(project, input, { cont
   }
   return normalized.map(row => ({ ...row, comparisonFingerprint: context.fingerprint,
     claimAuthority: 'client-observation-against-pinned-authored-basis', perceptionVerifiedByServer: false }));
+}
+
+/** A narrow correction of an uncertain, wrongly included future material. This
+ * links two immutable judgments; it neither edits the old observation nor
+ * recognizes pixels. Existing media/evidence/guidance validation is still
+ * required by the review owner before this receipt can be stored. */
+export function directorIdentityScopeResolutions(project, resolved, input, { context, comparisons, previousReviews, currentBasis, actorKey, currentProfile, scopeChanges } = {}) {
+  if (!context || !['candidate', 'placement'].includes(resolved.target?.kind)
+    || input.items?.find(item => item.id === 'identity-and-cast')?.result !== 'pass') return [];
+  const latest = new Set(), observations = previousReviews.filter(review => {
+    if (review.projectId !== project.id || !exact(review.target, resolved.target) || !exact(review.source, resolved.source)
+      || review.sourceRevision !== resolved.sourceRevision || !exact(review.range, resolved.range) || review.basisFingerprint === currentBasis) return false;
+    const identity = review.items.find(item => item.id === 'identity-and-cast');
+    if (!identity || !['uncertain', 'fail'].includes(identity.result)) return false;
+    if (identity.result === 'fail') return true; // A later uncertain must never hide a failure.
+    if (latest.has(review.basisFingerprint)) return false;
+    latest.add(review.basisFingerprint); return true;
+  });
+  const currentSubjects = new Map(context.subjects.map(item => [item.subjectId, item]));
+  const receipts = [];
+  for (const review of observations) {
+    const oldComparisons = review.identityComparison?.items || [];
+    const removed = oldComparisons.filter(item => !currentSubjects.has(item.subjectId));
+    if (!removed.length) continue;
+    const repair = input.repairs?.find(item => item.judgmentId === review.id);
+    const decision = repair?.decisions.find(item => item.defectId === 'identity-and-cast');
+    if (!repair || !decision) throw invalid('repairs', 'scope-correction-link-required');
+    const automaticReady = (profile, items, prior = false) => profile?.items.every(item => {
+      const result = items.find(row => row.id === item.id)?.result;
+      return item.id === 'identity-and-cast' && prior ? result === 'uncertain'
+        : item.reviewer === 'observer' ? result !== 'fail' : result === 'pass';
+    });
+    const shotIndex = project.plan.shots.findIndex(item => item.id === resolved.shot.id);
+    const actorMatches = actorKey(review.actor) === actorKey();
+    const removedIds = new Set(removed.map(item => item.subjectId));
+    const oldUnknown = oldComparisons.filter(item => item.result === 'uncertain');
+    const remaining = oldComparisons.filter(item => !removedIds.has(item.subjectId));
+    const change = scopeChanges(review);
+    const referenceCriteria = entries => entries.map(({ referenceId, sourceRevision, criteriaFingerprint }) => ({ referenceId, sourceRevision, criteriaFingerprint }));
+    const eligible = change.verified && actorMatches && decision.chosenAction === 'reuse' && decision.reason?.trim()
+      && automaticReady(review.profile, review.items, true)
+      && automaticReady(currentProfile, input.items)
+      && !oldComparisons.some(item => item.result === 'mismatch' || item.traits?.some(trait => trait.result === 'mismatch'))
+      && context.subjects.length > 0 && oldUnknown.length === removed.length
+      && removed.every(item => item.result === 'uncertain')
+      && remaining.length === context.subjects.length && remaining.every(item => {
+        const now = currentSubjects.get(item.subjectId);
+        return now && item.kind === now.kind && exact(item.expectedStableTraits, now.expectedStableTraits)
+          && exact(item.expectedState, now.expectedState) && exact(referenceCriteria(item.references), referenceCriteria(now.references)) && exact(item.previous, now.previous);
+      })
+      && removed.every(item => {
+        const material = project.story?.materials?.find(row => row.id === item.subjectId);
+        return material && ['object', 'prop', 'style'].includes(item.kind) && material.kind === item.kind
+          && exact(material.stableTraits, item.expectedStableTraits)
+          && project.plan.shots.slice(shotIndex + 1).some(shot => shot.materialIds?.includes(item.subjectId));
+      })
+      && context.subjects.every(subject => comparisons.some(item => item.subjectId === subject.subjectId && item.result === 'match'));
+    if (!eligible) throw invalid('repairs', 'scope-correction-not-established');
+    receipts.push({ judgmentId: review.id, previousBasisFingerprint: review.basisFingerprint, currentBasisFingerprint: currentBasis,
+      source: copy(resolved.source), sourceRevision: resolved.sourceRevision, range: copy(resolved.range),
+      removedSubjectIds: [...removedIds], reason: decision.reason,
+      planPatchRequestIds: copy(change.requestIds), criteriaChangeAuthority: 'journaled-current-shot-material-binding-only',
+      authority: 'current-scene-scope-reassessment-not-source-repair', perceptionVerifiedByServer: false });
+  }
+  return receipts;
 }

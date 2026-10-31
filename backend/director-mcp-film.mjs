@@ -23,7 +23,7 @@ import { directorFilmWorkflowContext, directorFilmWorkflowContinuation } from '.
 import { createDirectorMcpEvidenceIssuance } from './director-mcp-evidence-issuance.mjs';
 import { createDirectorReferenceEvidence } from './director-mcp-reference-evidence.mjs';
 import { readDirectorEvidenceBatch } from './director-evidence-batch.mjs';
-import { directorMcpIdentityComparisonsSchema, directorIdentityComparisonContext, validateDirectorIdentityComparisons } from './director-mcp-identity-comparison.mjs';
+import { directorMcpIdentityComparisonsSchema, directorIdentityComparisonContext, validateDirectorIdentityComparisons, directorIdentityScopeResolutions } from './director-mcp-identity-comparison.mjs';
 import { directorMcpConnectionObservationsSchema, directorSceneConnectionContext, validateDirectorConnectionObservations } from './director-mcp-scene-connection.mjs';
 import { directorMcpConnectionResolutionsSchema, directorSceneConnectionFailureScope, directorSceneConnectionUnresolved,
   directorSceneConnectionFailureContext, validateDirectorConnectionFailureResolutions } from './director-mcp-scene-connection-failures.mjs';
@@ -373,7 +373,35 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     if (!context) return null;
     const detail=(target,range)=>({toolName:'awiw_app_director_evidence_prepare',arguments:{projectId:value.id,expectedRevision:value.revision,
       target,kind:'frames',purpose:'identity',range:copy(range),frameTimes:[range.start,(range.start+range.end)/2,Math.max(range.start,range.end-0.001)]},requiresNewRequestId:true});
-    return { ...context, detailComparisons:{current:detail(resolved.target,resolved.range),previous:context.subjects.filter(item=>item.previous).map(item=>({subjectId:item.subjectId,
+    const retained = db.prepare('SELECT payload FROM director_external_reviews WHERE project_id=? ORDER BY rowid DESC').all(value.id).map(row=>JSON.parse(row.payload));
+    const currentReview = retained.find(review=>digest(review.target)===digest(resolved.target) && review.basisFingerprint===basis(value,resolved)
+      &&review.sourceRevision===resolved.sourceRevision&&digest(review.source)===digest(resolved.source)&&digest(review.range)===digest(resolved.range)
+      &&directorFilmActorKey(review.actor)===directorFilmActorKey(actor));
+    const prior = retained
+      .filter(review => digest(review.target) === digest(resolved.target)
+        && review.sourceRevision === resolved.sourceRevision && digest(review.source) === digest(resolved.source) && digest(review.range) === digest(resolved.range)
+        && review.items.some(item => item.id === 'identity-and-cast' && ['uncertain', 'fail'].includes(item.result)));
+    return { ...context, scopeReview: { appliesTo: 'current-shot-identity-expectations-not-whole-story-registry',
+      sourceBinding: { target: copy(resolved.target), sourceRevision: resolved.sourceRevision, range: copy(resolved.range), basisFingerprint: basis(value,resolved),sourceVerification:'pending-current-owner-recheck' },
+      currentPreparedReview:currentReview&&directorFilmReviewPrepared(currentReview,basis(value,resolved))?
+        {reviewId:currentReview.id,read:{toolName:'awiw_app_director_film_record_get',arguments:{projectId:value.id,kind:'review',recordId:currentReview.id}},
+          instruction:'Reuse this exact current judgment if its scope and source remain valid; do not submit another judgment merely to recover a reply. The owner rechecks it at selection.'}:null,
+      planPatch: { toolName: 'awiw_app_director_plan_save', arguments: { projectId:value.id, expectedRevision:value.revision,
+        planPatch:{ reason:null, shots:[{shotId:resolved.shot.id,changes:{materialIds:copy(resolved.shot.materialIds||[]),materialStates:copy(resolved.shot.materialStates||[])}}] } },
+        requiresNewRequestId:true, instruction:'Only if the current story and actual result establish a wrongly included future material, author the corrected arrays and reason. Keep the story material and its later scene bindings. This template itself makes no change or judgment.' },
+      observations:prior.slice(0,8).map(review=>({judgmentId:review.id,basisFingerprint:review.basisFingerprint,
+        items:review.identityComparison?.items?.map(item=>({subjectId:item.subjectId,result:item.result})),
+        read:{toolName:'awiw_app_director_film_record_get',arguments:{projectId:value.id,kind:'review',recordId:review.id}},
+        ...(review.items.find(item=>item.id==='identity-and-cast')?.result==='uncertain'
+          &&review.identityComparison?.items?.length&&!review.identityComparison.items.some(item=>item.result==='mismatch'||item.traits?.some(trait=>trait.result==='mismatch'))
+          &&review.profile.items.every(item=>item.id==='identity-and-cast'||item.reviewer==='observer'
+            ?review.items.find(row=>row.id===item.id)?.result!=='fail':review.items.find(row=>row.id===item.id)?.result==='pass')
+          ?{scopeCorrectionCandidate:true,reassessmentRepair:{judgmentId:review.id,chosenAction:'reuse',requires:['current repair-choice guidance','compared alternatives and a concrete scope-correction reason','fresh current temporal evidence and full current judgments']}}
+          :{scopeCorrectionCandidate:false,repairChoiceRead:{toolName:'awiw_app_director_guidance_get',arguments:{topic:'repair-choice'}}})})),
+      observationCount:prior.length, observationsTruncated:prior.length>8,
+      historyRead:{toolName:'awiw_app_director_film_history_list',arguments:{projectId:value.id,kind:'reviews',offset:0,limit:20}},
+      nextAction:'Compare the actual scene intent before generating a repair. After an authorized shot-scope correction read the current evidence/comparisonContext and submit a fresh review with exact prior judgment repairs. A plan change or reuse declaration is not a pass; actual failures keep their repair path.' },
+      detailComparisons:{current:detail(resolved.target,resolved.range),previous:context.subjects.filter(item=>item.previous).map(item=>({subjectId:item.subjectId,
       prepare:detail(read('reviews',item.previous.reviewId,value.id).target,item.previous.range)})),
       display:'Compare exact native image blocks together in reference/current/preceding order. Existing source detail is capped at2048; this is not a new composite or proof of perception.'},
       previousReads: context.subjects.filter(item => item.previous).map(item => ({ subjectId: item.subjectId,
@@ -384,6 +412,21 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       }) })), referenceReads: context.subjects.flatMap(item => item.references).map(item => ({ referenceId: item.referenceId,
         ...(item.evidenceId ? { projectId: value.id, evidenceId: item.evidenceId, partIndex: 0 } : {
           prepare: { projectId: value.id, target: { kind: 'reference', referenceId: item.referenceId }, kind: 'image', requiresCurrentRevisionAndNewRequestId: true } }) })) };
+  }
+  function identityScopeChanges(value, resolved, review) {
+    const observed = db.prepare('SELECT applied_revision FROM director_authoring_requests WHERE project_id=? AND request_id=?').get(value.id,review.requestId)?.applied_revision;
+    if(!Number.isSafeInteger(observed))return {verified:false,requestIds:[]};
+    const rows=db.prepare('SELECT request_id,kind,input_json FROM director_authoring_requests WHERE project_id=? AND applied_revision>? AND applied_revision<=? ORDER BY applied_revision')
+      .all(value.id,observed,value.revision),requestIds=[];
+    for(const row of rows){
+      const input=JSON.parse(row.input_json);
+      if(!input||row.kind==='execution-settings'||['story','plan','soundPlan','requirements','requestInterpretation'].some(key=>input[key]!==undefined))return {verified:false,requestIds:[]};
+      if(!input.planPatch)continue;
+      if(input.planPatch.shots.some(shot=>shot.shotId!==resolved.shot.id
+        ||Object.keys(shot.changes).some(key=>!['materialIds','materialStates'].includes(key))))return {verified:false,requestIds:[]};
+      requestIds.push(row.request_id);
+    }
+    return {verified:requestIds.length>0,requestIds};
   }
   async function resolveConnectionAssessment(value,shown,reviewId,actor){
     const invalid=()=>fail(409,'Inspect and judge the exact preceding/current connection before keeping this scene.','director_production_connection_required');
@@ -818,6 +861,12 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       reviewTargets: assessed?.reviewTargets || [], feedback: records('feedback'), actions: actionRows,
       preparation: directorFilmRenderPreparation(value) });
     if (assessed?.stageCoverage) result.workflow.productionCoverage = copy(assessed.stageCoverage);
+    const pendingScene = result.workflow.production?.pendingPresentation;
+    if (pendingScene?.operationId && pendingScene.source && pendingScene.sourceRevision && pendingScene.range) {
+      const shot = value.plan.shots.find(item=>item.id===pendingScene.shotId);
+      if (shot) result.workflow.production.scopeReview = comparisonContext(value,{target:{kind:'candidate',operationId:pendingScene.operationId},
+        source:pendingScene.source,sourceRevision:pendingScene.sourceRevision,range:pendingScene.range,shot},options.actor)?.scopeReview || null;
+    }
     if(result.production&&result.workflow.production?.connectionReview)
       result.production.connectionReview=copy(result.workflow.production.connectionReview);
     const exactEvidence = [];
@@ -1118,6 +1167,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     return { ...response, judgment: { id: record.id, target: record.target, basisFingerprint: record.basisFingerprint,
       profileVersion: record.profileVersion, items: record.items.map(item => ({ id: item.id, result: item.result })),
       ...(record.visualEvidenceReuse ? { visualEvidenceReuse: copy(record.visualEvidenceReuse) } : {}),
+      ...(record.identityScopeResolutions?.length ? { identityScopeResolutions: copy(record.identityScopeResolutions) } : {}),
       perceptionVerifiedByServer: false, readReference: { projectId: record.projectId, judgmentId: record.id } },
       responseLoss: directorFilmReviewRecoveryContext({ projectId: record.projectId, reviewId: record.id }),
       ...(record.feedbackResolution ? { feedbackResolution: copy(record.feedbackResolution) } : {}) };
@@ -1216,6 +1266,11 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     }
     const identityComparisons = await validateDirectorIdentityComparisons(value, input, { context: identityContext, actor,
       validatePreviousSelection: validateIdentityPredecessor });
+    const priorIdentityReviews = identityContext ? db.prepare('SELECT payload FROM director_external_reviews WHERE project_id=? ORDER BY rowid DESC').all(id)
+      .map(row=>JSON.parse(row.payload)) : [];
+    const identityScopeResolutions = directorIdentityScopeResolutions(value,resolved,input,{context:identityContext,comparisons:identityComparisons,
+      previousReviews:priorIdentityReviews,currentBasis:expectedBasis,currentProfile:profile,scopeChanges:review=>identityScopeChanges(value,resolved,review),
+      actorKey:previousActor=>directorFilmActorKey(previousActor===undefined?actor:previousActor)});
     const connectionObservation=validateDirectorConnectionObservations(input,resolved);
     const connectionFailures=connectionFailureState(value,resolved);
     const connectionFailureResolution=validateDirectorConnectionFailureResolutions({input,resolved,...connectionFailures});
@@ -1233,6 +1288,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       clientCapabilities: copy(capabilities), actor: sanitizeMcpActor(actor) || null, createdAt: stamp(), perceptionVerifiedByServer: false };
     if (identityContext) record.identityComparison = { contextFingerprint: identityContext.fingerprint, items: identityComparisons,
       authority: 'structured-client-comparison-not-server-image-recognition', perceptionVerifiedByServer: false };
+    if(identityScopeResolutions.length)record.identityScopeResolutions=identityScopeResolutions;
     if(connectionObservation)record.connectionObservation=connectionObservation;
     if(connectionFailures.scope)record.connectionScope=copy(connectionFailures.scope);
     if(connectionFailureResolution)record.connectionFailureResolution=connectionFailureResolution;
