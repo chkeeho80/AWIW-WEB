@@ -12,6 +12,9 @@ const role = z.enum(roles);
 const route = z.enum(['music-generation', 'music-repaint', 'voice-take', 'registered-audio', 'video-native-audio']);
 const nativeRoles = z.array(role).max(4).refine(value => new Set(value).size === value.length)
   .meta({ uniqueItems: true });
+const mixedNativeRoles = z.array(z.enum(['ambience', 'sfx'])).min(1).max(2)
+  .refine(value => new Set(value).size === value.length).meta({ uniqueItems: true })
+  .describe('Optional declared ambience/sfx roles retained together in one video-native-audio cue. Include its primary role; this does not split stems or verify audible content.');
 const native = z.discriminatedUnion('enabled', [
   z.strictObject({ enabled: z.literal(false), roles: nativeRoles.length(0),
     direction: text(2000).regex(/^\s*$/).describe('Disabled native generation has an empty direction. Put retained-source audio notes in soundPlan.direction; original.muted separately controls existing video audio.') }),
@@ -35,7 +38,7 @@ const soundPlanFields = {
   direction: meaningful(4000),
   original: z.strictObject({ muted: z.boolean(), gainDb: gain }),
   shots: z.array(z.strictObject({ shotId: id, native })).min(1).max(96),
-  cues: z.array(z.strictObject({ cueId: id.max(160), role, route, required: z.boolean(),
+  cues: z.array(z.strictObject({ cueId: id.max(160), role, route, required: z.boolean(), mixedNativeRoles: mixedNativeRoles.optional(),
     sourceIn: time.default(0), timelineStart: time, duration: time.positive(), gainDb: gain, fadeIn: time, fadeOut: time,
     direction: meaningful(2000), shotId: id.optional(), dialogueIndex: z.number().int().min(0).max(11).optional(), castId: id.optional(),
   })).max(64),
@@ -89,6 +92,7 @@ const soundRole = { ambience: 'ambience', effects: 'sfx', music: 'music' };
 const elementRole = { music: 'music', ambience: 'ambience', sfx: 'sfx', dialogue: 'dialogue', narration: 'dialogue', song: 'music' };
 const vocalKinds = new Set(['dialogue', 'narration', 'song']);
 const near = (left, right) => typeof left === 'number' && typeof right === 'number' && Math.abs(left - right) <= 1e-9;
+const cueRoles = cue => cue.mixedNativeRoles ?? [cue.role];
 
 function validateElements(project, plan, ranges, duration) {
   for (const item of plan.elements) {
@@ -118,7 +122,7 @@ function validateElements(project, plan, ranges, duration) {
       }
     } else {
       const cue = plan.cues.find(row => row.cueId === item.binding.cueId);
-      if (!cue || cue.role !== expected || item.required && !cue.required) throw invalid(field, 'cue-role-or-required-binding-mismatch');
+      if (!cue || !cueRoles(cue).includes(expected) || item.required && !cue.required) throw invalid(field, 'cue-role-or-required-binding-mismatch');
       if (item.scope === 'whole-work' && (!near(cue.timelineStart, 0) || !near(cue.duration, duration)
         || item.connection.mode !== 'continuous')) throw invalid(field, 'whole-work-cue-coverage-required');
       if (selected.some(row => cue.timelineStart >= row.end || cue.timelineStart + cue.duration <= row.start))
@@ -139,6 +143,9 @@ function validateElements(project, plan, ranges, duration) {
       throw invalid('shots.' + shot.id, 'native-role-without-planned-element');
   for (const cue of plan.cues) if (!plan.elements.some(item => item.binding.kind === 'cue' && item.binding.cueId === cue.cueId))
     throw invalid('cues.' + cue.cueId, 'cue-without-planned-element');
+  for (const cue of plan.cues) for (const retainedRole of cue.mixedNativeRoles || [])
+    if (!plan.elements.some(item => item.binding.kind === 'cue' && item.binding.cueId === cue.cueId && elementRole[item.kind] === retainedRole))
+      throw invalid('cues.' + cue.cueId, 'mixed-native-role-without-planned-element');
 }
 
 export function validateDirectorSoundPlan(project, value, { requireElements = false } = {}) {
@@ -155,6 +162,8 @@ export function validateDirectorSoundPlan(project, value, { requireElements = fa
   const ranges = shots.map(shot => { const start = at; at += shot.duration; return { shot, start, end: at }; });
   if (!Number.isFinite(at) || at <= 0 || at > 3600) throw invalid('shots', 'duration');
   for (const cue of plan.cues) {
+    if (cue.mixedNativeRoles && (cue.route !== 'video-native-audio' || !cue.mixedNativeRoles.includes(cue.role)))
+      throw invalid('cues', 'mixed-native-role-binding-mismatch');
     if (cue.timelineStart + cue.duration > at + 1e-9 || cue.sourceIn + cue.duration > 3600)
       throw invalid('cues', 'range-exceeds-plan');
     const shot = cue.shotId ? shots.find(row => row.id === cue.shotId) : null;
@@ -172,7 +181,7 @@ export function validateDirectorSoundPlan(project, value, { requireElements = fa
     if (shot.dialogue?.length) intended.push('dialogue');
     for (const expected of new Set(intended)) {
       const nativeRoute = !plan.original.muted && decision.enabled && decision.roles.includes(expected);
-      const cueRoute = plan.cues.some(cue => cue.role === expected && cue.timelineStart < end && cue.timelineStart + cue.duration > start
+      const cueRoute = plan.cues.some(cue => cueRoles(cue).includes(expected) && cue.timelineStart < end && cue.timelineStart + cue.duration > start
         && (!cue.shotId || cue.shotId === shot.id));
       if (!nativeRoute && !cueRoute) throw invalid('shots', 'authored-sound-without-route');
     }
@@ -338,6 +347,9 @@ export function assertDirectorSoundMix(project, audioMix, { final = false, durat
     if (!planned) throw fail('director_sound_plan_conflict', 'cues', 'unplanned-cue');
     if (cue.role !== planned.role || cue.provenance?.kind !== planned.route)
       throw fail('director_sound_plan_conflict', 'cues', 'role-or-route-mismatch');
+    if (digest(cue.mixedNativeRoles ?? null) !== digest(planned.mixedNativeRoles ?? null)
+      || cue.mixedNativeRoles && (cue.provenance?.kind !== 'video-native-audio' || cue.source?.kind !== 'video-audio'))
+      throw fail('director_sound_plan_conflict', 'cues', 'mixed-native-roles-mismatch');
     const visibleDuration = Math.min(planned.duration, Math.max(0, usedDuration - planned.timelineStart));
     const clipped = visibleDuration < planned.duration - 1e-9, prefix = !final && !completeOutput && clipped;
     if (visibleDuration <= 0 || completeOutput && clipped

@@ -598,7 +598,8 @@ export function directorMcpPublicError(value, { path, status } = {}) {
         'cue-extends-outside-declared-shots', 'speech-take-is-not-a-song-generation-route', 'native-role-without-planned-element', 'cue-without-planned-element',
         'native-setting-invalid', 'enabled-native-direction-required', 'disabled-native-direction-must-be-empty',
         'disabled-native-roles-must-be-empty', 'duplicate-native-roles', 'enabled-native-roles-invalid',
-        'elements-not-allowed-in-version-1', 'sound-elements-invalid'];
+        'elements-not-allowed-in-version-1', 'sound-elements-invalid', 'mixed-native-role-binding-mismatch',
+        'mixed-native-role-without-planned-element', 'mixed-native-roles-mismatch'];
       const dynamic = !fields.includes(field) && typeof field === 'string' && /^(elements|shots|cues)\.([A-Za-z0-9][A-Za-z0-9_-]{0,199})$/.exec(field);
       const targetId = dynamic ? dynamic[2] : own(issue, 'targetId');
       if ((fields.includes(field) || dynamic) && reasons.includes(reason)) result.soundIssue = {

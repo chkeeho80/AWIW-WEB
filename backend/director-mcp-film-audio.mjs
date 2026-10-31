@@ -15,13 +15,18 @@ const provenance = z.strictObject({
 });
 export const directorMcpFilmAudioCueSchema = z.strictObject({
   cueId: id.max(160), role: z.enum(['dialogue', 'music', 'sfx', 'ambience']), source, sourceRevision: hash,
+  mixedNativeRoles: z.array(z.enum(['ambience', 'sfx'])).min(1).max(2)
+    .refine(value => new Set(value).size === value.length).meta({ uniqueItems: true }).optional()
+    .describe('Declared ambience/sfx retained together in one video-native-audio source cue. Include the primary role; no stem separation or audible-content verification.'),
   sourceIn: cueTime, sourceOut: cueTime, timelineStart: cueTime,
   gainDb: z.number().finite().min(-60).max(12).default(0), fadeIn: cueTime.default(0), fadeOut: cueTime.default(0),
   shotId: id.optional(), dialogueIndex: z.number().int().min(0).max(11).optional(),
   castId: id.optional(), utteranceId: id.optional(), requirementIds: z.array(id).max(64).default([]), provenance,
 }).refine(value => value.sourceOut > value.sourceIn
   && value.fadeIn + value.fadeOut <= value.sourceOut - value.sourceIn
-  && new Set(value.requirementIds).size === value.requirementIds.length,
+  && new Set(value.requirementIds).size === value.requirementIds.length
+  && (!value.mixedNativeRoles || value.provenance.kind === 'video-native-audio' && value.source.kind === 'video-audio'
+    && value.mixedNativeRoles.includes(value.role)),
   'Use a nonempty exact source range, fades within it and distinct requirement IDs.');
 export const directorMcpFilmAudioMixSchema = z.strictObject({
   schemaVersion: z.literal(1), cues: z.array(directorMcpFilmAudioCueSchema).max(64).default([]),
