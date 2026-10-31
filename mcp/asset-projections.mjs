@@ -41,6 +41,10 @@ export function assetSummary(value) {
 export function assetSearch(value) {
   return { items: (Array.isArray(value?.items) ? value.items : []).slice(0, 50).map(assetSummary).filter(Boolean),
     ...fields(value, [], ['total', 'offset', 'limit']),
+    ...(['ready', 'pending', 'unavailable', 'not-configured'].includes(value?.productionLinks?.status) ? { productionLinks: {
+      status: value.productionLinks.status, ...fields(value.productionLinks, [], ['count']),
+      ...(value.productionLinks.reason === 'production-links-provider-unavailable' ? { reason: value.productionLinks.reason } : {}),
+    } } : {}),
     searchIndex: fields(value?.searchIndex, [], ['pending', 'failed', 'metadataPending', 'metadataFailed'], ['partial']) };
 }
 export function assetDetail(value, input = {}) {

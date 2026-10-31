@@ -3,6 +3,7 @@ import { GALLERY_SEARCH_REVISION, normalizeSearch } from './gallery-search.mjs';
 import { galleryMetadataRevisionSql, generationModelReferences } from './gallery-metadata.mjs';
 import { filterGenerationModelRelations } from './gallery-model-relations.mjs';
 import { galleryMediaTypeSql } from './gallery-media-types.mjs';
+import { initializeGalleryProductionLinks, galleryProductionScope } from './gallery-production-links.mjs';
 
 export const GALLERY_RELATIONS_REVISION = 3;
 const parse = (value, fallback = null) => { try { return JSON.parse(value) ?? fallback; } catch { return fallback; } };
@@ -18,6 +19,7 @@ const enqueue = `INSERT INTO gallery_relation_queue(image_id) VALUES(?) ON CONFL
 // schedules short batches after metadata/search publication and catalog changes.
 export function createGalleryRelationsIndex(db, { resolveResources, prepareReferences = (_row,references) => references, decorateRelations = relations => relations } = {}) {
   if (typeof resolveResources !== 'function') throw new TypeError('A local resource resolver is required.');
+  initializeGalleryProductionLinks(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS gallery_relation_documents(image_id TEXT PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE,signature TEXT NOT NULL,metadata_revision INTEGER NOT NULL,revision INTEGER NOT NULL,relations TEXT NOT NULL,catalog_revision INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS gallery_model_relations(image_id TEXT NOT NULL REFERENCES images(id) ON DELETE CASCADE,model_id TEXT NOT NULL,confidence TEXT NOT NULL,basis TEXT NOT NULL,rank INTEGER NOT NULL,PRIMARY KEY(image_id,model_id));
@@ -276,11 +278,12 @@ export function createGalleryRelationsIndex(db, { resolveResources, prepareRefer
     return Object.fromEntries(rows.map(row => { const completed=row.completed||0,failed=row.failed||0;return [row.mediaType,{total:row.total,completed,failed,pending:row.total-completed-failed}]; }));
   }
 
-  function forModel(modelId, { limit = 24, offset = 0 } = {}) {
+  function forModel(modelId, { limit = 24, offset = 0, productionScope } = {}) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 120 || !Number.isInteger(offset) || offset < 0) throw new RangeError('Invalid related image page.');
+    const scope = galleryProductionScope(productionScope);
     const from = `FROM gallery_model_relations r JOIN images i ON i.id=r.image_id JOIN sources s ON s.id=i.source_id
       LEFT JOIN gallery_relation_documents d ON d.image_id=i.id LEFT JOIN gallery_relation_queue q ON q.image_id=i.id
-      WHERE r.model_id=? AND i.availability='available' AND s.status<>'error'`;
+      WHERE r.model_id=? AND i.availability='available' AND s.status<>'error'${scope.sql ? ' AND ' + scope.sql : ''}`;
     const total = db.prepare(`SELECT COUNT(*) AS n ${from}`).get(modelId).n;
     const items = db.prepare(`SELECT r.image_id AS imageId,r.confidence,r.basis,
       (q.image_id IS NOT NULL OR d.revision<>${GALLERY_RELATIONS_REVISION} OR d.signature<>i.signature OR d.metadata_revision<>i.metadata_revision) AS stale

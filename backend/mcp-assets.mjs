@@ -120,14 +120,17 @@ export function createMcpAssets({ gallery, readRecordedComposerAsset, loadSharp 
         return { data: await readMedia(media[2], media[1], q, signal) };
       }
       if (path === '/api/mcp/assets/search') {
-        allowed(q, ['query', 'mediaType', 'sourceId', 'offset', 'limit', 'availability']);
+        allowed(q, ['query', 'mediaType', 'sourceId', 'offset', 'limit', 'availability', 'productionScope']);
         if (q.query !== undefined && (typeof q.query !== 'string' || q.query.length > 1000 || q.query.includes('\0'))) throw fail(400, 'Use a bounded asset search.');
         if (q.sourceId !== undefined && !identifier(q.sourceId)) throw fail(400, 'Choose a registered source ID.');
         if (q.mediaType !== undefined && !['all', 'image', 'video', 'audio'].includes(q.mediaType)) throw fail(400, 'Choose images, videos, audio or all.');
         if (q.availability !== undefined && !['all', 'available', 'missing'].includes(q.availability)) throw fail(400, 'Choose a saved asset file state.');
+        if (q.productionScope !== undefined && !['library', 'production', 'all'].includes(q.productionScope)) throw fail(400, 'Choose library, production or all production scopes.');
+        const productionLinks = await gallery.refreshProductionLinks?.();
+        check(signal);
         const result = gallery.listImages({ q: q.query || '', mediaType: q.mediaType || 'all', sourceId: q.sourceId,
-          offset: int(q.offset, 0, 0, 1000000), limit: int(q.limit, 20, 1, 50), availability: q.availability || 'all' });
-        check(signal); return { data: assetSearch(result) };
+          offset: int(q.offset, 0, 0, 1000000), limit: int(q.limit, 20, 1, 50), availability: q.availability || 'all', ...(q.productionScope ? { productionScope: q.productionScope } : {}) });
+        check(signal); return { data: assetSearch({ ...result, ...(productionLinks && productionLinks.status !== 'not-configured' && (productionLinks.status !== 'ready' || productionLinks.count > 0) ? { productionLinks } : {}) }) };
       }
       const match = /^\/api\/mcp\/assets\/(get|reuse|preview)\/([A-Za-z0-9][A-Za-z0-9_-]{0,199})$/.exec(path);
       if (!match) throw fail(404, 'This asset read operation was not found.');

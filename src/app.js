@@ -76,6 +76,9 @@ const composerWorkStore = createComposerWorkStore();
 const videoComposer = createVideoComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data)});
 const lazyWorkspaceOptions = {text:key=>t('shell.'+key),onError:message=>toast(message,{kind:'error'})};
 const prepareWorkspace = createWorkspacePreparation();
+const productionAssets = createLazyWorkspace({...lazyWorkspaceOptions,
+  load:()=>import('./production-assets.js'),create:module=>module.createProductionAssets({icon,escapeHtml,openMedia:showImage}),
+  styles:['/src/production-assets.css']});
 const imageComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('composer-works'),
   load:()=>import('./composer-image.js'),create:module=>module.createImageComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,openWorkflow:data=>comfy.openWorkflow(data),openVideo:data=>videoComposer.openImage(data)})});
 const synaviqueWorkspace = createLazyWorkspace({...lazyWorkspaceOptions,
@@ -160,7 +163,7 @@ function renderRoute() {
   if (location.hash && location.hash !== canonicalHash) history.replaceState(history.state, '', canonicalHash);
   localModels.unmount();
   localComponents.unmount();
-  synaviqueWorkspace.unmount();directorComposer.unmount();
+  synaviqueWorkspace.unmount();directorComposer.unmount();productionAssets.unmount();
   assets.unmount();videoAssets.unmount();musicAssets.unmount();prompts.unmount?.();imageComposer.unmount();videoComposer.unmount();musicComposer.unmount();voiceComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();comfy.unmount();utilities.unmount();
   translateDocument();
   let [categoryId,leafId] = readAssetRoute(location.hash).base.split('/');
@@ -169,7 +172,7 @@ function renderRoute() {
   const changed = state.category !== category.id || state.leaf !== leaf[0];
   state.category=category.id; state.leaf=leaf[0]; state.lastLeaves[category.id]=leaf[0]; state.navOpen=false;
   mountedRoute=category.id+'/'+leaf[0];
-  document.documentElement.dataset.studioPage = ({'synavique/chat':'synavique-chat','composer/prompt':'prompt-composer','composer/image':'image','composer/video':'video','director/film':'director','composer/music':'music','composer/voice':'voice','director/music-video':'music-video','director/radio':'radio','assets/models':'models','assets/components':'components','assets/images':'gallery','assets/videos':'video-library','assets/music':'music-library','assets/prompts':'prompts-library','comfy/launcher':'comfy-launcher','comfy/workspace':'comfy-workspace','comfy/model-hub':'comfy-model-hub','comfy/updates':'comfy-updates','comfy/custom-nodes':'comfy-nodes','comfy/console':'comfy-console','civitai/curate':'civitai-curate','civitai/search':'civitai-search','civitai/studio':'civitai-studio','civitai/updates':'civitai-updates','tasks/all':'tasks','activity/all':'activity','settings/general':'settings-general','settings/ai-connections':'settings-ai-connections','settings/civitai':'settings-civitai','settings/downloads':'settings-downloads','settings/updates':'settings-updates'})[mountedRoute] || '';
+  document.documentElement.dataset.studioPage = ({'synavique/chat':'synavique-chat','composer/prompt':'prompt-composer','composer/image':'image','composer/video':'video','director/film':'director','composer/music':'music','composer/voice':'voice','director/music-video':'music-video','director/radio':'radio','assets/models':'models','assets/components':'components','assets/images':'gallery','assets/videos':'video-library','assets/music':'music-library','assets/prompts':'prompts-library','assets/production':'production-materials','comfy/launcher':'comfy-launcher','comfy/workspace':'comfy-workspace','comfy/model-hub':'comfy-model-hub','comfy/updates':'comfy-updates','comfy/custom-nodes':'comfy-nodes','comfy/console':'comfy-console','civitai/curate':'civitai-curate','civitai/search':'civitai-search','civitai/studio':'civitai-studio','civitai/updates':'civitai-updates','tasks/all':'tasks','activity/all':'activity','settings/general':'settings-general','settings/ai-connections':'settings-ai-connections','settings/civitai':'settings-civitai','settings/downloads':'settings-downloads','settings/updates':'settings-updates'})[mountedRoute] || '';
   const utilityParams=new URLSearchParams(location.hash.split('?')[1]||'');
   mountedUtilityQuery=utilityParams.toString();
   syncNav();
@@ -193,6 +196,7 @@ function renderRoute() {
   if(liveModels) {host.innerHTML='<div id="models-content">'+localModels.render()+'</div>';localModels.mount($('#models-content'));}
   else if(category.id==='assets'&&leaf[0]==='components') {host.innerHTML='<div id="components-content">'+localComponents.render()+'</div>';localComponents.mount($('#components-content'));}
   else if(category.id==='assets'&&leaf[0]==='prompts') {host.innerHTML='<div id="prompt-content"></div>';prompts.mount($('#prompt-content'),'saved');}
+  else if(category.id==='assets'&&leaf[0]==='production') {host.innerHTML='<div id="production-assets-content"></div>';productionAssets.mount($('#production-assets-content'));}
   else if(category.id==='assets') {const library=leaf[0]==='videos'?videoAssets:leaf[0]==='music'?musicAssets:assets;host.innerHTML='<div id="assets-content">'+library.render(leaf[0])+'</div>';library.mount($('#assets-content'),leaf[0]);}
   else if(category.id==='composer'&&leaf[0]==='image') {host.innerHTML='<div id="image-composer-content"></div>';imageComposer.mount($('#image-composer-content'));}
   else if(category.id==='composer'&&leaf[0]==='video') {host.innerHTML='<div id="video-composer-content"></div>';videoComposer.mount($('#video-composer-content'));}

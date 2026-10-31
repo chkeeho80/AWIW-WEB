@@ -123,7 +123,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   const activityObserver=onActivity;onActivity=event=>{try{const environment=state.environments.find(e=>e.id===event.data?.environmentId);activityObserver({...event,data:{...event.data,environmentName:environment?.name||event.data?.environmentName||'Removed environment'}});}catch{ /* Logging cannot block the operation. */ }};
   const dir = join(resolve(dataDir), 'comfy'), statePath = join(dir, 'state.json');
   await mkdir(join(dir, 'results'), { recursive: true });
-  let state;
+  let state,productionMaterialContextValidator=null;
   try { state = JSON.parse(await readFile(statePath, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; state = { environments: [], workflows: [], jobs: [] }; }
   const initialCommitted = structuredClone(state);
   for(const job of state.jobs)if(['queued','running'].includes(job.status))job.activityUnverified=true;
@@ -702,6 +702,10 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     } });
   const imageMcp = await lifecycle.start('mcp-images', () => createComfyImageMcp({ images: imageService, getEnvironment: env,
     getState: () => state, saveState: save, isClosing: () => stopping || lifecycle.closing,
+    validateProductionContext:(context,request)=>{
+      if(typeof productionMaterialContextValidator!=='function')throw fail(503,'Production material ownership is not available; no image was submitted.');
+      return productionMaterialContextValidator(context,request);
+    },
     getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))),
     indexImage: (filename, options) => {
       if (typeof indexImageAsset !== 'function') throw fail(503, 'Image asset registration is unavailable. The saved original remains intact.');
@@ -1216,6 +1220,11 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   observer.unref?.();
   const imageHdr=createComfyImageHdr({getEnvironment:env,request,submit:submitWorkflow,refreshHistory:history,isBusy:id=>Boolean(maintenanceBusy(id)||externalEnvironmentBusy(id)||pendingSubmissions.get(id)?.count)});
   return {
+    setProductionMaterialContextValidator:validator=>{if(typeof validator!=='function')throw new TypeError('Use the production material owner.');productionMaterialContextValidator=validator;},
+    productionMaterialJobs:()=>state.jobs.filter(job=>job.directorOwner||job.productionMaterial).map(job=>structuredClone(Object.fromEntries([
+      'environmentId','promptId','requestId','requestFingerprint','origin','mcpComposerRequest','mcpComposerKind','directorOwner','productionMaterial','mcpImageRequest','mcpImageAsset',
+      'assetRegistrations','status','outputsFinalized','files','submittedAt','finishedAt','createdAt'
+    ].filter(key=>job[key]!==undefined).map(key=>[key,job[key]])))),
     attachExecutionManager: (manager,{excludedOperations=()=>[]}={}) => { executionManager=manager;excludedExecutionOperations=excludedOperations; },
     validateExecutionBinding,
     prepareDefault: () => managedSetup.prepareDefault(),

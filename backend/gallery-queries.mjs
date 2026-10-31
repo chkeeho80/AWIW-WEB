@@ -4,6 +4,7 @@ import { AUDIO_FORMATS, VIDEO_FORMATS } from './gallery-media-types.mjs';
 import { normalizeSearch } from './gallery-search.mjs';
 import { galleryTagKey, normalizeGalleryTag } from './gallery-tags.mjs';
 import { galleryAssetSummary } from './gallery-records.mjs';
+import { galleryProductionScope } from './gallery-production-links.mjs';
 
 const failure = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const parse = (text, fallback = null) => {
@@ -24,6 +25,11 @@ export function galleryMediaScope(mediaType, prefix = 'i.') {
     sql: `${prefix}format ${mediaType === 'image' ? 'NOT IN' : 'IN'} (${formats.map(() => '?').join(',')})`,
     args: formats,
   };
+}
+
+function browseScope(query) {
+  const media = galleryMediaScope(query.mediaType), production = galleryProductionScope(query.productionScope);
+  return { sql: [media.sql, production.sql].filter(Boolean).join(' AND '), args: [...media.args, ...production.args] };
 }
 
 // Old cached records predate the compact flags. Inspect only each requested
@@ -66,7 +72,7 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
 
   function listSources(query = {}) {
     validateQuery(query);
-    const scope = galleryMediaScope(query.mediaType);
+    const scope = browseScope(query);
     const rows = db.prepare('SELECT s.*,(SELECT COUNT(*) FROM images i WHERE i.source_id=s.id'
       + (scope.sql ? ' AND ' + scope.sql : '') + ') AS count FROM sources s ORDER BY name COLLATE NOCASE').all(...scope.args);
     return rows.map(row => {
@@ -79,7 +85,7 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
         error: row.error,
         scan: parse(row.scan),
         progress: scopedProgress(shared, query.mediaType, row, isScanning(row.id)),
-        ...(scope.sql ? { sharedProgress: shared } : {}),
+        ...(['image', 'video', 'audio'].includes(query.mediaType) ? { sharedProgress: shared } : {}),
         paused: !!row.paused,
         lastScanAt: row.last_scan_at,
         count: row.count,
@@ -92,13 +98,14 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
 
   function listCollections(query = {}) {
     validateQuery(query);
-    const scope = galleryMediaScope(query.mediaType);
+    const scope = browseScope(query);
     return db.prepare('SELECT c.*,(SELECT COUNT(*) FROM collection_images ci JOIN images i ON i.id=ci.image_id WHERE ci.collection_id=c.id'
       + (scope.sql ? ' AND ' + scope.sql : '') + ') AS count FROM collections c ORDER BY c.name COLLATE NOCASE').all(...scope.args);
   }
 
-  function folders(mediaType, scope) {
-    return folderCache[mediaType || 'all'] ??= db.prepare('SELECT source_id AS sourceId,folder,COUNT(*) AS count,MAX(NULLIF(modified,\'\')) AS latestModified,MIN(NULLIF(modified,\'\')) AS oldestModified FROM images i'
+  function folders(query, scope) {
+    const cacheKey = JSON.stringify([query.mediaType || 'all', query.productionScope || 'library']);
+    return folderCache[cacheKey] ??= db.prepare('SELECT source_id AS sourceId,folder,COUNT(*) AS count,MAX(NULLIF(modified,\'\')) AS latestModified,MIN(NULLIF(modified,\'\')) AS oldestModified FROM images i'
       + (scope.sql ? ' WHERE ' + scope.sql : '') + ' GROUP BY source_id,folder ORDER BY folder COLLATE NOCASE').all(...scope.args);
   }
 
@@ -108,7 +115,7 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
     if (!['', 'all', 'available', 'missing'].includes(availability)) throw failure(400, 'Choose all files, available files or missing files.');
     const availabilityFiltered = availability === 'available' || availability === 'missing';
     const tag = query.tag === undefined ? '' : normalizeGalleryTag(query.tag, { strict: true });
-    const where = [], args = [], scope = galleryMediaScope(query.mediaType);
+    const where = [], args = [], scope = browseScope(query);
     if (query.sourceId && query.sourceId !== 'all') {
       where.push('i.source_id=?'); args.push(query.sourceId);
     }
@@ -204,7 +211,7 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
     const favorites = db.prepare('SELECT COUNT(*) AS n FROM images i WHERE favorite=1' + (scope.sql ? ' AND ' + scope.sql : '')).get(...scope.args).n;
     return {
       items, total, offset, limit,
-      folders: folders(query.mediaType, scope),
+      folders: folders(query, scope),
       favorites,
       searchIndex: {
         ...coverage, metadataPending, metadataFailed, presencePending,

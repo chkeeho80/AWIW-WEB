@@ -1,0 +1,109 @@
+const kinds = ['request', 'story', 'reference', 'shot', 'take', 'sound', 'assembly', 'result'];
+const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
+
+// The owner supplies every node and relationship. Layout adds view coordinates,
+// never missing production stages or inferred media relationships.
+export function layoutProductionGraph(graph = {}) {
+  const seen = new Set(), groups = new Map();
+  for (const node of (Array.isArray(graph.nodes) ? graph.nodes : []).slice(0, 800)) {
+    if (!node || typeof node.id !== 'string' || !node.id || seen.has(node.id)) continue;
+    seen.add(node.id);
+    const kind = kinds.includes(node.kind) ? node.kind : 'other';
+    if (!groups.has(kind)) groups.set(kind, []);
+    groups.get(kind).push(node);
+  }
+  const columns = [...kinds, 'other'].filter(kind => groups.has(kind)), nodes = [];
+  columns.forEach((kind, column) => groups.get(kind).forEach((node, row) => {
+    nodes.push({ ...node, x: 32 + column * 308, y: 72 + row * 204, width: 242, height: 164 });
+  }));
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const edges = (Array.isArray(graph.edges) ? graph.edges : []).filter(edge => edge && byId.has(edge.source) && byId.has(edge.target));
+  return { nodes, edges, columns: columns.map((kind, index) => ({ kind, x: 32 + index * 308 })),
+    width: Math.max(400, columns.length * 308), height: Math.max(300, 108 + Math.max(0, ...[...groups.values()].map(items => items.length)) * 204) };
+}
+
+export function createProductionAssetsCanvas({ getViewport, getLayer, onChange = () => {}, minScale = .2, maxScale = 2.5 } = {}) {
+  let viewport, events, observer, drag = null, space = false, autoFit = false;
+  let bounds = { width: 400, height: 300 }, view = { x: 28, y: 28, scale: 1 };
+  const size = () => {
+    const rect = viewport?.getBoundingClientRect?.();
+    return { width: rect?.width || viewport?.clientWidth || 960, height: rect?.height || viewport?.clientHeight || 600 };
+  };
+  function paint() {
+    const layer = getLayer?.();
+    if (layer) layer.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+    if (viewport) { viewport.dataset.zoom = String(Math.round(view.scale * 100)); viewport.classList.toggle('is-panning', Boolean(drag)); }
+    onChange({ ...view });
+  }
+  function setView(next = {}) {
+    view = { x: Number.isFinite(next.x) ? next.x : 28, y: Number.isFinite(next.y) ? next.y : 28,
+      scale: clamp(Number.isFinite(next.scale) ? next.scale : 1, minScale, maxScale) };
+    autoFit = false; paint();
+  }
+  function fit() {
+    const available = size(), scale = clamp(Math.min((available.width - 64) / bounds.width, (available.height - 64) / bounds.height, 1), minScale, maxScale);
+    view = { scale, x: (available.width - bounds.width * scale) / 2, y: (available.height - bounds.height * scale) / 2 };
+    autoFit = true; paint();
+  }
+  function zoomBy(factor, anchor) {
+    const available = size(), point = anchor || { x: available.width / 2, y: available.height / 2 };
+    const scale = clamp(view.scale * factor, minScale, maxScale), ratio = scale / view.scale;
+    view = { scale, x: point.x - (point.x - view.x) * ratio, y: point.y - (point.y - view.y) * ratio };
+    autoFit = false; paint();
+  }
+  function focusNode(node) {
+    if (!node) return;
+    const available = size(), scale = clamp(Math.max(view.scale, 1.15), minScale, maxScale);
+    view = { scale, x: available.width / 2 - (node.x + node.width / 2) * scale, y: available.height / 2 - (node.y + node.height / 2) * scale };
+    autoFit = false; paint();
+  }
+  function finish() {
+    const previous = drag; drag = null; space = false;
+    if (previous) try { viewport?.releasePointerCapture?.(previous.id); } catch { /* pointer already released */ }
+    paint();
+  }
+  const control = target => Boolean(target?.closest?.('button,a,input,textarea,select,video,audio,[contenteditable=true]'));
+  function mount() {
+    dispose(); viewport = getViewport?.(); if (!viewport) return;
+    const win = viewport.ownerDocument.defaultView, Controller = win.AbortController || globalThis.AbortController;
+    events = new Controller(); const options = { signal: events.signal };
+    viewport.addEventListener('wheel', event => {
+      if (control(event.target) || !Number.isFinite(event.deltaY) || !event.deltaY) return;
+      const rect = viewport.getBoundingClientRect(), unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? rect.height || 600 : 1;
+      event.preventDefault(); zoomBy(Math.exp(clamp(-event.deltaY * unit * .002, -2, 2)), { x: event.clientX - rect.left, y: event.clientY - rect.top });
+    }, { ...options, passive: false });
+    viewport.addEventListener('pointerdown', event => {
+      if (event.isPrimary === false || drag || control(event.target) || ![0, 1].includes(event.button)) return;
+      event.preventDefault(); viewport.focus({ preventScroll: true });
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      try { viewport.setPointerCapture?.(event.pointerId); } catch { /* document handlers still finish dragging */ }
+      paint();
+    }, options);
+    win.document.addEventListener('pointermove', event => {
+      if (!drag || drag.id !== event.pointerId) return;
+      event.preventDefault(); view.x += event.clientX - drag.x; view.y += event.clientY - drag.y;
+      drag.x = event.clientX; drag.y = event.clientY; autoFit = false; paint();
+    }, options);
+    const up = event => { if (drag?.id === event.pointerId) finish(); };
+    win.document.addEventListener('pointerup', up, options); win.document.addEventListener('pointercancel', up, options);
+    viewport.addEventListener('lostpointercapture', up, options); win.addEventListener('blur', finish, options);
+    viewport.addEventListener('keydown', event => {
+      if (control(event.target)) return;
+      if (event.code === 'Space') { event.preventDefault(); space = true; return; }
+      if (event.key === '+' || event.key === '=') { event.preventDefault(); zoomBy(1.2); }
+      else if (event.key === '-') { event.preventDefault(); zoomBy(1 / 1.2); }
+      else if (event.key === '0') { event.preventDefault(); fit(); }
+      else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+        event.preventDefault(); autoFit = false;
+        view.x += event.key === 'ArrowLeft' ? 48 : event.key === 'ArrowRight' ? -48 : 0;
+        view.y += event.key === 'ArrowUp' ? 48 : event.key === 'ArrowDown' ? -48 : 0; paint();
+      }
+    }, options);
+    win.document.addEventListener('keyup', event => { if (space && event.code === 'Space') space = false; }, options);
+    if (typeof win.ResizeObserver === 'function') { observer = new win.ResizeObserver(() => autoFit ? fit() : paint()); observer.observe(viewport); }
+    paint();
+  }
+  function dispose() { finish(); events?.abort(); observer?.disconnect(); events = observer = null; viewport = null; }
+  return { mount, dispose, fit, zoomBy, focusNode, setView, reset: () => setView({ x: 28, y: 28, scale: 1 }),
+    getView: () => ({ ...view }), setBounds(value) { bounds = value; if (autoFit) fit(); else paint(); } };
+}

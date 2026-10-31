@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { nativeImageSettingsSchema, nativeRemixReferenceSchema, nativeImageCatalogQuerySchema } from './native-composer-contracts.mjs';
 import { nativeImageCatalog, nativeImageSettings } from '../mcp/native-composer-projections.mjs';
+import { productionMaterialContextSchema } from './production-material-context.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -80,7 +81,7 @@ function recordedImagePath(root, file) {
 // This port does not authorize itself; MCP transport capability policy owns
 // whether an external client may invoke its tools.
 export function createComfyImageMcp({ images, getEnvironment, getState, saveState, getOutputLocation, indexImage,
-  isClosing = () => false } = {}) {
+  isClosing = () => false, validateProductionContext } = {}) {
   const pending = new Map(), saves = new Map(); let closed = false, indexing = Promise.resolve();
   const ready = environmentId => {
     if (closed || isClosing()) throw fail(503, 'Image generation is shutting down.');
@@ -106,6 +107,7 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
       ...(job.progress ? { progress: { status: job.progress.status, completed: job.progress.completed, total: job.progress.total, percent: job.progress.percent } } : {}),
       ...(registration ? { asset: { assetId: registration.assetId, sourceId: registration.sourceId, fileIndex: registration.fileIndex,
         url: `#assets/images?asset=${encodeURIComponent(registration.assetId)}` } } : {}),
+      ...(job.productionMaterial?{productionMaterial:structuredClone(job.productionMaterial)}:{}),
       ...(reused === undefined ? {} : { reused }) };
   }
   async function catalog(environmentId) { ready(environmentId); return images.catalog(environmentId); }
@@ -124,22 +126,34 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
     return { prepared:true, recipeId:prepared.recipeId || prepared.settings?.recipeId,settings:nativeImageSettings(publicSettings(prepared.settings,true)) };
   }
   async function generate(environmentId, body = {}, advanced = false) {
-    ready(environmentId); fields(body, advanced ? ['requestId', 'settings', 'name', 'remix'] : ['requestId', 'settings', 'name']);
+    ready(environmentId); fields(body, advanced ? ['requestId', 'settings', 'name', 'remix', 'productionContext'] : ['requestId', 'settings', 'name', 'productionContext']);
     const requestId = identifier(body.requestId, uuid, 'lowercase UUID request ID'), settings = settingsFor(body.settings,advanced);
     const name = body.name === undefined ? 'MCP Image' : text(body.name, 1, 160, 'image name').trim();
     if (!name || /[\r\n]/.test(name)) throw fail(400, 'Use a short image name.');
     let remix;
     if(advanced && body.remix!==undefined){const result=nativeRemixReferenceSchema.safeParse(body.remix);if(!result.success)throw fail(400,'Choose an exact completed remix candidate.');remix=result.data;}
-    const fingerprint = createHash('sha256').update(JSON.stringify({ name, settings, ...(remix?{remix}:{}) })).digest('hex'), operationKey = `${environmentId}:${advanced}:${requestId}`;
+    let productionContext;
+    if(body.productionContext!==undefined){const parsed=productionMaterialContextSchema.safeParse(body.productionContext);
+      if(!parsed.success)throw fail(400,'Use the exact current work, revision and reference purpose for a new production image.');productionContext=parsed.data;}
+    const fingerprint = createHash('sha256').update(JSON.stringify({ name, settings, ...(remix?{remix}:{}),...(productionContext?{productionContext}:{}) })).digest('hex'), operationKey = `${environmentId}:${advanced}:${requestId}`;
     const previous = getState().jobs.find(row => row.environmentId === environmentId && row.mcpImageRequest === true && row.requestId === requestId && (row.mcpImageAdvanced === true) === advanced);
     if (previous?.requestFingerprint !== undefined && previous.requestFingerprint !== fingerprint) throw fail(409, 'This image request ID is already bound to different inputs.');
     if (pending.has(operationKey)) return pending.get(operationKey).then(() => view(owned(environmentId, requestId,advanced), true));
     if (previous) return view(previous, true);
-    const reservation = { id: (advanced ? 'mcp-image-advanced-' : 'mcp-image-') + requestId, environmentId, requestId, requestFingerprint: fingerprint, mcpImageRequest: true,
-      ...(advanced ? {mcpImageAdvanced:true} : {}),
-      mcpImageSettings: settings, kind: 'execution', status: 'submitting', name, submittedAt: new Date().toISOString() };
-    getState().jobs.push(reservation);
     const operation = (async () => {
+      let productionMaterial;
+      if(productionContext){
+        if(typeof validateProductionContext!=='function')throw fail(503,'The production material owner is unavailable; no image was submitted.');
+        productionMaterial=await validateProductionContext(productionContext,{environmentId,requestId,requestFingerprint:fingerprint});
+        if(productionMaterial?.authority!=='production-materials-owner-v1'||productionMaterial.workId!==productionContext.workId
+          ||productionMaterial.requestId!==requestId||productionMaterial.requestFingerprint!==fingerprint)
+          throw fail(409,'The production image purpose could not be verified; no image was submitted.');
+      }
+      const reservation = { id: (advanced ? 'mcp-image-advanced-' : 'mcp-image-') + requestId, environmentId, requestId, requestFingerprint: fingerprint, mcpImageRequest: true,
+        ...(advanced ? {mcpImageAdvanced:true} : {}),
+        ...(productionMaterial?{productionMaterial:structuredClone(productionMaterial)}:{}),
+        mcpImageSettings: settings, kind: 'execution', status: 'submitting', name, submittedAt: new Date().toISOString() };
+      getState().jobs.push(reservation);
       try {
         await saveState();
         // Fixed output behavior retains the native Archive's embedded recipe

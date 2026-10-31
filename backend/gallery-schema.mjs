@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
+import { initializeGalleryProductionLinks } from './gallery-production-links.mjs';
 
 // The catalog owns persisted source/image records. Search, presence, relations
 // and preparation issues keep their derived schemas in their existing modules.
@@ -37,6 +38,7 @@ export function initializeGallerySchema(db) {
     if (!imageColumns.has('summary')) db.exec("ALTER TABLE images ADD COLUMN summary TEXT NOT NULL DEFAULT '{}'");
     if (!imageColumns.has('metadata_signature')) db.exec("ALTER TABLE images ADD COLUMN metadata_signature TEXT NOT NULL DEFAULT ''; UPDATE images SET metadata_signature=signature WHERE metadata IS NOT NULL");
     if (!imageColumns.has('thumbnail_signature')) db.exec("ALTER TABLE images ADD COLUMN thumbnail_signature TEXT NOT NULL DEFAULT ''");
+    initializeGalleryProductionLinks(db);
     db.exec('RELEASE gallery_schema_initialize');
   } catch (cause) {
     try { db.exec('ROLLBACK TO gallery_schema_initialize; RELEASE gallery_schema_initialize'); }

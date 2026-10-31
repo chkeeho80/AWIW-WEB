@@ -3,7 +3,7 @@ import './locales/shell.js';
 
 // Route IDs stay independent of the current display language.
 export const categories = [
-  {id:'assets',name:'navAssets',label:'assetsLabel',leaves:[['models','navModels','models'],['components','navComponents','components'],['images','navImages','imageAssets'],['videos','navVideos','videoAssets'],['music','navMusic','musicAssets'],['prompts','navPrompts','savedPrompts']]},
+  {id:'assets',name:'navAssets',label:'assetsLabel',leaves:[['models','navModels','models'],['components','navComponents','components'],['images','navImages','imageAssets'],['videos','navVideos','videoAssets'],['music','navMusic','musicAssets'],['prompts','navPrompts','savedPrompts'],['production','navProduction','productionAssets']]},
   {id:'composer',name:'navComposer',label:'promptsLabel',leaves:[['prompt','navPrompt','compose'],['image','navImage','imageComposer'],['video','navVideo','videoComposer'],['music','navMusic','musicComposer'],['voice','navVoice','voiceComposer']]},
   {id:'director',name:'navExperimental',label:'directorLabel',leaves:[['film','navFilm','directorFilm'],['music-video','navMusicVideo','musicVideoComposer'],['radio','navRadio','radioComposer']]},
   {id:'comfy',name:'navComfy',label:'comfyLabel',leaves:[['launcher','navLauncher','launcher'],['workspace','navWorkspace','workspace'],['model-hub','navModelHub','modelHub'],['updates','navUpdates','comfyUpdates'],['custom-nodes','navCustomNodes','nodes'],['console','navConsole','console']]},
