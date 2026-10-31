@@ -1387,7 +1387,19 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     const delivery = read('deliveries', existing?.deliveryId || selection.deliveryId, value.id);
     if (edit.currentDeliveryId !== delivery.id || !existing && (selection.renderOperationId !== delivery.renderOperationId || selection.sourceRevision !== delivery.sourceRevision))
       throw fail(409, 'Bind this revision request to the exact currently presented version.', 'director_film_feedback_version_stale');
-    const op = acceptance.exactRender(value, delivery.renderOperationId), output = await media.readRendered(op);
+    const op = read('operations', delivery.renderOperationId, value.id);
+    const presentedClips = edit.placements.map(item => ({ placementId: item.id, shotId: item.shotId, candidateOperationId: item.operationId,
+      source: item.source, sourceRevision: item.sourceRevision, sourceIn: item.sourceIn, sourceOut: item.sourceOut }));
+    // Revision intent belongs to the still-presented saved bytes and edit.
+    // Desired story/sound changes need not already match the old render's
+    // creative fingerprint. Final delivery/acceptance keep exactRender checks.
+    if (edit.currentRenderOperationId !== op.id || op.projectId !== value.id || op.status !== 'succeeded'
+      || !op.result?.assetId || op.result.saveStatus !== 'saved' || op.result.assetId !== delivery.assetId
+      || op.result.sourceRevision !== delivery.sourceRevision || op.snapshot?.renderPlanFingerprint !== delivery.renderPlanFingerprint
+      || !Array.isArray(op.snapshot?.clips) || digest(presentedClips) !== digest(op.snapshot.clips)
+      || digest(edit.audioMix ?? null) !== digest(op.snapshot.audioMix ?? null))
+      throw fail(409, 'Bind this revision request to the unchanged currently presented saved edit and output.', 'director_film_feedback_version_stale');
+    const output = await media.readRendered(op);
     if (output.assetId !== delivery.assetId || output.sourceRevision !== delivery.sourceRevision || digest(output.source) !== digest(delivery.source))
       throw fail(409, 'The presented source changed before revision admission.', 'director_film_feedback_version_stale');
     const pending = item => edit.nextActions.some(action => action.id === item.id && action.feedbackId === item.id
