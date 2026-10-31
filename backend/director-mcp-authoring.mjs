@@ -11,7 +11,7 @@ import { directorMcpSoundPlanSchema, validateDirectorSoundPlan, directorSoundPla
 import { directorMaterialReferencePolicyFields, directorMcpMaterialSchema, directorMcpMaterialStateUseSchema, directorMcpReferenceCheckSchema,
   applyDirectorAuthoredStoryMaterials, applyDirectorAuthoredPlanMaterials, directorMaterialPreparation, directorReferenceCheckRecords } from './director-mcp-materials.mjs';
 import { directorMcpMaterialInventorySchema, directorMaterialInventoryRecord, directorMaterialInventoryPreparation } from './director-mcp-material-inventory.mjs';
-import { directorMcpSchemaDiagnostics } from './director-mcp-errors.mjs';
+import { directorMcpSchemaDiagnostics, directorMcpAuthoringDomainDiagnostics } from './director-mcp-errors.mjs';
 
 const fail = (statusCode, message, code = 'director_mcp_input_invalid') => Object.assign(new Error(message), { statusCode, code });
 const identity = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
@@ -132,7 +132,9 @@ function assertAuthored(value, depth = 0, path = []) {
   else if (value && typeof value === 'object') for (const [key, child] of Object.entries(value)) {
     const continuityReference = key === 'fingerprint' && path.join('.') === 'executionInput.continuity';
     const authoredMaterials = key === 'materials' && path.join('.') === 'story';
-    if (forbidden.test(key) && !continuityReference && !authoredMaterials) throw fail(400, 'Provide authored Director fields, not server-generated authority or approval receipts.');
+    const dialogueDelivery = key === 'delivery' && /^(?:story\.beats\.\d+\.dialogue\.\d+|plan\.shots\.\d+\.dialogue\.\d+|planPatch\.shots\.\d+\.changes\.dialogue\.\d+)$/.test(path.join('.'));
+    const propCustody = key === 'ownerId' && /^(?:story\.continuity\.groups\.\d+\.props\.\d+\.initialState|plan\.shots\.\d+\.continuity\.(?:start|end)\.props\.\d+|planPatch\.shots\.\d+\.changes\.continuity\.(?:start|end)\.props\.\d+)$/.test(path.join('.'));
+    if (forbidden.test(key) && !continuityReference && !authoredMaterials && !dialogueDelivery && !propCustody) throw fail(400, 'Provide authored Director fields, not server-generated authority or approval receipts.');
     assertAuthored(child, depth + 1, [...path, key]);
   }
   else if (value !== null && (!['string', 'boolean', 'number'].includes(typeof value) || typeof value === 'number' && !Number.isFinite(value)))
@@ -386,6 +388,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     let project = external(id);
     if (project.revision !== input.expectedRevision) throw fail(409, 'This Director work changed. Read the current revision before applying authored changes.', 'director_revision_conflict');
     if (project.execution || project.production || project.ai) throw fail(409, 'This external work has production state outside the authoring-only contract. It was preserved.');
+    let domainScope = 'story';
     try {
       if (input.story) {
         const previousStory = project.story;
@@ -400,12 +403,15 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
           ? previousStory : nextStory;
       }
       if (input.plan) {
+        domainScope = 'plan';
         if (!project.story) throw fail(409, 'Save the external story before its shot plan, or provide both in the same authored write.');
-        for (const shot of input.plan.shots) {
+        for (const [index, shot] of input.plan.shots.entries()) {
+          domainScope = 'plan.shots[' + index + ']';
           normalizeDirectorShotStructure(shot, project.story, false);
           if (shot.camera !== undefined) try { normalizeDirectorCamera(shot.camera, shot, project.story); }
           catch { throw fail(400, 'Use supported camera choices and story-bound focus or visible cast.', 'director_mcp_camera_invalid'); }
         }
+        domainScope = 'plan';
         project.plan = applyDirectorAuthoredPlanMaterials(project, normalizeDirectorPlan({ ...input.plan, storyId: project.story.id,
           storyFingerprint: directorStoryFingerprint(project.story) }, project.references, project.materials, project, { externalEditorial: true }), input.plan);
       } else if (input.story && project.plan) {
@@ -415,7 +421,11 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
       }
       if (input.planPatch) project.plan = patchDirectorPlan(project, input.planPatch);
     } catch (error) {
-      if (error.statusCode === 400 && !error.code) error.code = 'director_mcp_input_invalid';
+      if (error.statusCode === 400 && !error.code) {
+        const diagnostic = directorMcpAuthoringDomainDiagnostics(error.message, domainScope);
+        error.code = diagnostic ? 'director_mcp_domain_invalid' : 'director_mcp_input_invalid';
+        if (diagnostic) Object.assign(error, diagnostic);
+      }
       throw error;
     }
     if (input.plan) project.authoring.planStale = false;

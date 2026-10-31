@@ -12,6 +12,10 @@ group(['director_mcp_schema_invalid'],
 group(['director_mcp_input_invalid'],
   'The authored Director input cannot be admitted under its current contract.', 'read-exact-schema-and-work',
   'Read the current tool schema and exact saved work. Supply serializable authored fields without server authority, generated receipts or oversized documents. Preserve the original request and recover any earlier accepted request separately.');
+
+group(['director_mcp_domain_invalid'],
+  'The authored Director fields do not match the current story or plan contract.', 'correct-known-authored-contract',
+  'Read the exact saved story, references and current plan. Correct the reported field and fixed contract reason: identities must be distinct and registered in their current story or work, the first shot starts with cut, selected prompt references must exist, required text must be nonempty within its supported bounds, and continuity must retain its known groups, locations and state. Preserve unrelated fields and the original request. No write was applied by this refused authoring attempt.');
 group(['director_mcp_ending_prompt_english_required'],
   'The visible story ending must be described in English.', 'correct-story-ending-prompt',
   'Correct story.endingPrompt to describe the visible outcome in English. Preserve intended names, quoted visible lettering and the story meaning; this requirement does not change the language of the conversation or authored dialogue.');
@@ -385,6 +389,47 @@ export function directorMcpSchemaDiagnostics(document, input, issues) {
   return { inputIssues: rows.slice(0, 24), issueCount: Math.min(all.length, 10000),
     ...(rows.length > 24 || all.length > 128 ? { detailsTruncated: true } : {}) };
 }
+// Only exact application-owned normalizer messages map to public diagnostics.
+// No exception prose, caller value, arbitrary key or ID is reflected.
+const authoredDomainIssues = new Map([
+  ['Each characters entry needs a unique identity.', ['story.characters[*].id', 'distinct-identities-required']],
+  ['Each locations entry needs a unique identity.', ['story.locations[*].id', 'distinct-identities-required']],
+  ['Each story beats entry needs a unique identity.', ['story.beats[*].id', 'distinct-identities-required']],
+  ['Use known story characters in each beat.', ['story.beats[*].characterIds', 'known-story-character-required']],
+  ['Use a valid story beat weight and known location.', ['story.beats', 'story-beat-contract']],
+  ['Assign story dialogue to a known character or an empty narration identity.', ['story.beats[*].dialogue[*].characterId', 'known-story-dialogue-character-required']],
+  ['Use an existing causal story beat for each shot.', ['@shot.beatId', 'known-story-beat-required']],
+  ['Use a known story location.', ['@shot.locationId', 'known-story-location-required']],
+  ['Use known distinct story characters in each shot.', ['@shot.characterIds', 'known-story-character-required']],
+  ['Assign dialogue to a known character or an empty narration identity.', ['@shot.dialogue[*].characterId', 'known-story-dialogue-character-required']],
+  ['Each shot must have a unique saved identity.', ['plan.shots[*].id', 'distinct-identities-required']],
+  ['The first shot starts with a cut; following shots use cut or continue.', ['plan.shots[0].connection', 'first-shot-cut-required']],
+  ['Each <Picture n> token must correspond to a selected reference image.', ['@shot.prompt', 'selected-reference-required']],
+  ['The prompt names a reference that is not selected for this shot.', ['@shot.prompt', 'selected-reference-required']],
+  ['Assign every beat to its known continuity group and the same location.', ['story.continuity', 'continuity-contract']],
+  ['Assign each continuity group to a known story location.', ['story.continuity', 'continuity-contract']],
+  ['Use the current causal beat’s continuity group and its location.', ['@shot.continuity', 'continuity-contract']],
+  ['Keep only the current group’s known props in every state.', ['@shot.continuity', 'continuity-contract']],
+  ['Track every shared prop in both states, including offscreen or nonexistent props.', ['@shot.continuity', 'continuity-contract']],
+  ['Use a known story actor in the continuity state.', ['@shot.continuity', 'continuity-contract']],
+  ['Keep explicit prop existence, the known actor physically holding or wearing it or empty identity, and visible/hidden/offscreen visibility.', ['@continuity', 'prop-state-contract']],
+  ['A nonexistent prop cannot be visible or held by an actor.', ['@continuity', 'prop-state-contract']],
+]);
+for (const [field, label, limit] of [
+  ['story.title', 'story title', 180], ['story.synopsis', 'story synopsis', 2000], ['story.bible', 'story bible', 5000],
+  ['story.script', 'story script', 12000], ['story.endingPrompt', 'story endingPrompt', 900],
+  ['@shot.beatId', 'beatId', 200], ['@shot.startState', 'startState', 1200], ['@shot.action', 'action', 1600], ['@shot.endState', 'endState', 1200],
+]) authoredDomainIssues.set('Enter a valid ' + label + ' (' + limit + ' characters maximum).', [field, 'text-contract']);
+const authoredDomainReasons = new Set([...authoredDomainIssues.values()].map(([, reason]) => reason).concat('registered-reference-required'));
+export function directorMcpAuthoringDomainDiagnostics(message, scope) {
+  if (typeof message !== 'string' || typeof scope !== 'string' || !/^(?:story|plan(?:\.shots\[(?:[0-9]|[1-8][0-9]|9[0-5])\])?)$/.test(scope)) return undefined;
+  const row = message === 'Select only references saved in this Director project, without duplicates.'
+    ? [scope === 'story' ? 'story' : '@shot.referenceIds', 'registered-reference-required'] : authoredDomainIssues.get(message);
+  if (!row) return undefined;
+  const shot = scope.startsWith('plan.shots[') ? scope : 'plan.shots[*]';
+  const field = safeInputField(row[0].replace('@shot', shot).replace('@continuity', scope === 'story' ? 'story.continuity' : shot + '.continuity'));
+  return field ? { inputIssues: [{ field, reason: row[1] }], issueCount: 1 } : undefined;
+}
 const approvalBlockerKinds = new Set(['actual-defect', 'technical-evidence', 'ai-review', 'revision-request', 'unclassified', 'unverified-observation']);
 const approvalBlockerReasons = new Set(['actual-defect', 'technical-check-missing', 'review-missing', 'review-evidence-missing',
   'requirement-evidence-missing', 'revision-request-open', 'unknown-requirement', 'current-file-invalid', 'current-version-mismatch', 'required-observation-unverified']);
@@ -495,11 +540,11 @@ export function directorMcpPublicError(value, { path, status } = {}) {
     const capability = unsupportedCapabilities.get(capabilityReason);
     const definition = capability ? { ...baseDefinition, ...capability } : baseDefinition;
     const result = { code, ...definition, ...(capability ? { capabilityReason } : {}) };
-    if (code === 'director_mcp_schema_invalid') {
+    if (code === 'director_mcp_schema_invalid' || code === 'director_mcp_domain_invalid') {
       const issues = own(value, 'inputIssues');
       if (Array.isArray(issues)) result.inputIssues = issues.slice(0, 24).flatMap(issue => {
         const field = safeInputField(own(issue, 'field')), reason = own(issue, 'reason'), expectedType = own(issue, 'expectedType');
-        if (!field || !inputReasons.has(reason)) return [];
+        if (!field || !(code === 'director_mcp_schema_invalid' ? inputReasons : authoredDomainReasons).has(reason)) return [];
         const unknownFieldCount = own(issue, 'unknownFieldCount');
         return [{ field, reason, ...(inputTypes.has(expectedType) ? { expectedType } : {}),
           ...(reason === 'unknown-fields' && Number.isSafeInteger(unknownFieldCount) && unknownFieldCount >= 0 && unknownFieldCount <= 1000 ? { unknownFieldCount } : {}) }];
