@@ -1,4 +1,4 @@
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
@@ -84,7 +84,8 @@ function preserveWorkLifecycle(incoming,previous){
   return compactWorks(normalizeComposerWorks({items,openIds,activeId,...(markers.size?{tombstones:[...markers.values()]}:{})}));
 }
 
-export async function createComposerWorksService({dataDir}) {
+export async function createComposerWorksService({dataDir,referenceMutation=task=>task()}) {
+  if(typeof referenceMutation!=='function')throw new TypeError('Use the shared reference mutation guard.');
   await mkdir(dataDir,{recursive:true});
   const file=path.join(dataDir,'composer-works.json');
   let collections={};const pendingArchives=new Map();
@@ -103,6 +104,7 @@ export async function createComposerWorksService({dataDir}) {
   let mutations=Promise.resolve();
   const get=kind=>structuredClone(collections[kind]||{revision:0,state:{items:[],openIds:[],activeId:''}});
   async function commit(kind,state,revision) {
+    return referenceMutation(async()=>{
       if(get(kind).revision!==revision)throw fail(409,'This work collection was changed in another window. Your local changes have been preserved.');
       const safeState=preserveWorkLifecycle(state,get(kind).state);
       const previous=get(kind).state,deletedMarkers=new Map((safeState.tombstones||[]).map(row=>[row.id,row])),alreadyDeleted=new Set((previous.tombstones||[]).map(row=>row.id));
@@ -120,6 +122,7 @@ export async function createComposerWorksService({dataDir}) {
       await store.save({schemaVersion:2,collections:next});pendingArchives.clear();
       collections=next;
       return get(kind);
+    });
   }
   function enqueue(operation) {
     const result=mutations.then(operation);
@@ -149,7 +152,33 @@ export async function createComposerWorksService({dataDir}) {
       return {workId:item.id,type:'voice-work',route:'#composer/voice'};
     });
   }
+  async function referenceUsage(){
+      const assetIds=new Set(),promptIds=new Set();
+      const visit=value=>{if(Array.isArray(value)){for(const item of value)visit(item);}else if(value&&typeof value==='object')for(const [key,item] of Object.entries(value)){
+        if(['assetId','galleryId','sourceAssetId','sourceId'].includes(key)&&typeof item==='string')assetIds.add(item);
+        else if(['promptId','jobId'].includes(key)&&typeof item==='string')promptIds.add(item);
+        else if(key==='jobIds'&&Array.isArray(item)){for(const id of item)if(typeof id==='string')promptIds.add(id);visit(item);}
+        else if(item&&typeof item==='object')visit(item);
+      }};
+      visit(collections);for(const item of pendingArchives.values())visit(item);
+      // Deleted drafts remain restorable, so their exact references still
+      // protect media. Read the existing archive only for a deletion review.
+      for(const kind of kinds){
+        const directory=path.join(dataDir,'composer-work-archive',kind);
+        const info=await lstat(directory).catch(error=>{if(error.code==='ENOENT')return null;throw error;});
+        if(!info)continue;if(!info.isDirectory()||info.isSymbolicLink())throw fail(409,'The saved-work archive cannot be verified.');
+        for(const entry of await readdir(directory,{withFileTypes:true})){
+          if(!/^[a-f0-9]{64}\.json$/.test(entry.name))continue;
+          const file=path.join(directory,entry.name),stat=await lstat(file);
+          if(!stat.isFile()||stat.isSymbolicLink()||stat.size>MAX_BYTES*2)throw fail(409,'The saved-work archive cannot be verified.');
+          visit(JSON.parse(await readFile(file,'utf8')));
+        }
+      }
+      return {assetIds,promptIds};
+  }
   return {
+    referenceUsage,
+    referencedAssetIds:async()=>(await referenceUsage()).assetIds,
     saveVoiceTranscriptWork,
     async handle({method,path:route,body,query}) {
       if (route === '/api/composer/works/music/mcp/work') {

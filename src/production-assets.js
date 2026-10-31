@@ -4,6 +4,7 @@ import { createAssetNavigationPanel } from './asset-navigation-panel.js';
 import { createWorkbenchRegionPanel } from './workbench-region-panel.js';
 import { createProductionAssetsCanvas, layoutProductionGraph } from './production-assets-canvas.js';
 import { mutateDirectorWorkTrash } from './director-work-trash.js';
+import { createDirectorWorkDeletionDialog } from './director-work-delete-dialog.js';
 
 const escapeText = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const knownKinds = new Set(['request', 'story', 'reference', 'shot', 'take', 'assembly', 'result', 'sound']);
@@ -30,8 +31,10 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
   let listSequence = 0, detailSequence = 0, items = [], total = 0, query = '', listBusy = false, listError = false;
   let workId = '', payload = null, graph = null, selectedId = '', detailKey = '', currentGraphId = null;
   let lastWorkId = '', canvas = null, trashed = false, lastTrashed = false, mountEpoch = 0;
-  let mutationBusy = false, mutationWorkId = '', mutationError = null, mutationBlockedId = '';
+  let mutationBusy = false, mutationWorkId = '', mutationKind = '', mutationError = null, mutationBlockedId = '';
   let pendingConfirmation = null;
+  const permanentDeletion = createDirectorWorkDeletionDialog({ getRoot: () => root, request: trashRequest, escapeHtml: h,
+    isCurrent: snapshot => Boolean(root && workId === snapshot.id && payload?.work?.id === snapshot.id && payload.work.revision === snapshot.revision && payload.work.deletedAt) });
   const views = new Map();
   const button = (label, action, extra = '') => `<button type="button" class="button" data-pa-action="${action}" ${extra}>${h(label)}</button>`;
   const statusText = value => statuses.has(value) ? text(value) : String(value || text('unknown'));
@@ -78,10 +81,14 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
   // This exact write is independent of workspace read cancellation. Closing a
   // view must not abort an admitted delete/restore or turn it into a retry.
   async function trashRequest(url, body) {
-    const response = await fetcher(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) });
-    const data = await response.json();
-    if (!response.ok) throw Object.assign(new Error('production-work-change-failed'), { status: response.status, code: data?.error?.code });
-    return data;
+    const read = body === undefined, controller = read ? new AbortController() : null;
+    const timeout = read ? setTimeout(() => controller.abort(), 15000) : null;
+    try {
+      const response = await fetcher(url, { method: read ? 'GET' : 'POST', headers: { 'X-AWIW-Request': '1', ...(read ? { Accept: 'application/json' } : { 'Content-Type': 'application/json' }) }, ...(read ? { signal: controller.signal } : { body: JSON.stringify(body) }) });
+      const data = await response.json();
+      if (!response.ok) throw Object.assign(new Error('production-work-change-failed'), { status: response.status, code: data?.error?.code });
+      return data;
+    } finally { clearTimeout(timeout); }
   }
   function retireReads() {
     listController?.abort(); detailController?.abort();
@@ -172,10 +179,11 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
   }
   function renderHeader() {
     const header = element('[data-pa-work-heading]'); if (!header) return;
-    const busy = mutationBusy && mutationWorkId === workId, deleted = Boolean(payload?.work.deletedAt);
+    const busy = mutationBusy && mutationWorkId === workId && mutationKind === 'trash', deleted = Boolean(payload?.work.deletedAt);
     const canMutate = Number.isSafeInteger(payload?.work.revision) && payload.work.revision >= 0;
     const errorKey = mutationError?.id === workId ? mutationError.key : '';
-    header.innerHTML = payload ? `<div class="pa-map-title"><span class="pa-eyebrow">${h(text(deleted ? 'trash' : 'savedWork'))}</span><h2>${h(payload.work.title || text('savedWork'))}</h2></div><div class="pa-work-actions"><span class="pa-work-state">${h(statusText(payload.work.status))} · ${h(text('nodeCount', { count: graph?.nodes.length || 0 }))}</span>${button(text(busy ? deleted ? 'restoring' : 'movingToTrash' : deleted ? 'restore' : 'moveToTrash'), 'change-trash', `${mutationBusy || !canMutate || mutationBlockedId === workId ? 'disabled' : ''}${busy ? ' aria-busy="true"' : ''}`)}</div>${errorKey ? `<div class="pa-mutation-error" role="alert"><span>${h(text(errorKey))}</span>${button(text('refreshWork'), 'refresh-work', mutationBusy ? 'disabled' : '')}</div>` : ''}` : `<div><span class="pa-eyebrow">${h(text(trashed ? 'trash' : 'works'))}</span><h2>${h(text('title'))}</h2></div>`;
+    const disabled = mutationBusy || !canMutate || mutationBlockedId === workId;
+    header.innerHTML = payload ? `<div class="pa-map-title"><span class="pa-eyebrow">${h(text(deleted ? 'trash' : 'savedWork'))}</span><h2>${h(payload.work.title || text('savedWork'))}</h2></div><div class="pa-work-actions"><span class="pa-work-state">${h(statusText(payload.work.status))} · ${h(text('nodeCount', { count: graph?.nodes.length || 0 }))}</span>${button(text(busy ? deleted ? 'restoring' : 'movingToTrash' : deleted ? 'restore' : 'moveToTrash'), 'change-trash', `${disabled ? 'disabled' : ''}${busy ? ' aria-busy="true"' : ''}`)}${deleted ? button(text('permanentDelete'), 'permanent-delete', `${disabled ? 'disabled' : ''} data-pa-permanent-delete`) : ''}</div>${errorKey ? `<div class="pa-mutation-error" role="alert"><span>${h(text(errorKey))}</span>${button(text('refreshWork'), 'refresh-work', mutationBusy ? 'disabled' : '')}</div>` : ''}` : `<div><span class="pa-eyebrow">${h(text(trashed ? 'trash' : 'works'))}</span><h2>${h(text('title'))}</h2></div>`;
   }
   function mediaMarkup(node, expanded = false) {
     const url = productionMediaUrl(node.mediaUrl), thumbnail = productionMediaUrl(node.thumbnailUrl);
@@ -238,7 +246,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
   }
   async function loadWork(id, { refresh = false } = {}) {
     if (!root || !id || !refresh && workId === id && payload) return;
-    if (id !== workId) cancelTrashConfirmation();
+    if (id !== workId) { cancelTrashConfirmation(); permanentDeletion.unmount(); }
     rememberView(); detailController?.abort(); const request = ++detailSequence, mounted = root;
     detailController = new AbortController(); const controller = detailController;
     workId = id; lastWorkId = id; payload = graph = null; selectedId = ''; renderHeader(); renderList();
@@ -260,7 +268,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     }
   }
   function clearSelection(title = text(trashed ? 'trashEmptyTitle' : 'empty'), description = text(trashed ? 'trashHelp' : 'emptyHelp')) {
-    cancelTrashConfirmation();
+    cancelTrashConfirmation(); permanentDeletion.unmount();
     rememberView(); detailController?.abort(); detailSequence++; workId = ''; lastWorkId = ''; payload = graph = null;
     renderHeader(); renderList(); stageMessage(title, description);
   }
@@ -289,7 +297,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     // A read admitted before this write must not later present an old revision
     // as a fresh confirmation of the write's outcome.
     retireReads();
-    mutationBusy = true; mutationWorkId = snapshot.id; mutationError = null; renderList(); renderHeader();
+    mutationBusy = true; mutationWorkId = snapshot.id; mutationKind = 'trash'; mutationError = null; renderList(); renderHeader();
     let failure = null;
     try {
       await mutateDirectorWorkTrash({ request: trashRequest, ...snapshot });
@@ -300,7 +308,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     const selectionWasLoading = Boolean(workId && !payload);
     // Reads begun during a pending write are also pre-outcome reads. Retire
     // them before they can clear an unconfirmed/stale guard or restore old UI.
-    retireReads(); mutationBusy = false; mutationWorkId = '';
+    retireReads(); mutationBusy = false; mutationWorkId = ''; mutationKind = '';
     if (!root) return;
     if (!sameMount) {
       // Refresh the current mount's selection, never the old write's target.
@@ -317,6 +325,27 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
       } else if (selectionWasLoading && workId) loadWork(workId, { refresh: true });
       items = items.filter(item => item.id !== snapshot.id);
     }
+    loadList(); renderHeader();
+  }
+  async function permanentlyDeleteWork() {
+    if (mutationBusy || pendingConfirmation || mutationBlockedId === workId || !payload?.work?.deletedAt || !Number.isSafeInteger(payload.work.revision) || payload.work.revision < 0) return;
+    const snapshot = { id: workId, revision: payload.work.revision, title: payload.work.title };
+    const mounted = root, epoch = mountEpoch;
+    retireReads(); closePreview(); mutationBusy = true; mutationKind = 'permanent'; mutationWorkId = snapshot.id; mutationError = null; renderList(); renderHeader();
+    let result;
+    try { result = await permanentDeletion.open(snapshot); } catch { result = { kind: 'incomplete' }; }
+    const sameMount = root === mounted && mountEpoch === epoch, selectionWasLoading = Boolean(workId && !payload);
+    retireReads(); mutationBusy = false; mutationKind = ''; mutationWorkId = '';
+    if (!root) return;
+    if (!sameMount) { loadList(); if (workId) loadWork(workId, { refresh: true }); renderHeader(); return; }
+    if (result.kind === 'deleted') {
+      views.delete(snapshot.id); items = items.filter(item => item.id !== snapshot.id);
+      if (workId === snapshot.id) { clearSelection(text('permanentlyDeleted'), text('permanentPreserved')); writeWorkId('', true); }
+      else if (selectionWasLoading && workId) loadWork(workId, { refresh: true });
+    } else if (result.kind !== 'cancel') {
+      mutationBlockedId = snapshot.id; mutationError = { id: snapshot.id, key: 'permanentUnconfirmed' };
+      if (workId === snapshot.id || selectionWasLoading && workId) loadWork(workId, { refresh: true });
+    } else if (selectionWasLoading && workId) loadWork(workId, { refresh: true });
     loadList(); renderHeader();
   }
   function openPreview() {
@@ -338,6 +367,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     const action = event.target.closest('[data-pa-action]')?.dataset.paAction;
     if (action === 'more') loadList(true);
     else if (action === 'change-trash') changeTrash();
+    else if (action === 'permanent-delete') permanentlyDeleteWork();
     else if (action === 'refresh-work') loadWork(workId, { refresh: true });
     else if (action === 'retry-list') loadList();
     else if (action === 'retry-work') loadWork(workId, { refresh: true });
@@ -402,7 +432,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     else if (trashed) writeWorkId('', true);
   }
   function unmount() {
-    cancelTrashConfirmation();
+    cancelTrashConfirmation(); permanentDeletion.unmount();
     mountEpoch++;
     rememberView(); currentGraphId = null; canvas?.dispose(); canvas = null;
     clearTimeout(searchTimer); listSequence++; detailSequence++; listController?.abort(); detailController?.abort();

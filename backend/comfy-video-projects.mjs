@@ -225,7 +225,9 @@ export async function createComfyVideoProjects({
   validateExecutionBinding, onActivity, assertModelNoticeAcknowledged,
   pollMs = 1500, persistRename = rename,
   loadDirectorVerification = () => import('./comfy-video-director-verification.mjs'),
+  referenceMutation = task => task(),
 }) {
+  if (typeof referenceMutation !== 'function') throw new TypeError('Use the shared reference mutation guard.');
   await mkdir(directory, { recursive: true });
   if ((await lstat(directory)).isSymbolicLink()) throw fail(403, 'Video project storage must be a private directory.');
   const root = await realpath(directory);
@@ -360,6 +362,7 @@ export async function createComfyVideoProjects({
       assetIds: [...new Set(assetReferences(project))] };
   }
   async function write(project, { summary = startupSummary(project) } = {}) {
+    return referenceMutation(async () => {
     await checkRoot();
     const text = encodeVideoProjectStartup(project, summary);
     if (Buffer.byteLength(text) > MAX_BYTES) throw fail(413, 'This project contains too much recorded job data. Create another project.');
@@ -377,6 +380,7 @@ export async function createComfyVideoProjects({
         beforeAttempt: async () => { await checkRoot(); await checkTarget(); } });
     }
     finally { await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
+    });
   }
   async function loadSavedProject(filename, knownHeader = false) {
     const path = join(root, filename), info = await lstat(path);
@@ -489,7 +493,7 @@ export async function createComfyVideoProjects({
       if (bump) next.revision++;
       next.updatedAt = now(); await write(next); projects.set(id, next); return dto(next);
     };
-    return lock(id, () => collection ? lock('collection', operation) : operation());
+    return lock(id, () => referenceMutation(() => collection ? lock('collection', operation) : operation()));
   }
   function requireRevision(body) {
     if (!plain(body) || !Number.isSafeInteger(body.revision) || body.revision < 1) throw fail(400, 'Include the current project revision.');
@@ -703,7 +707,7 @@ export async function createComfyVideoProjects({
     if (!plain(body)) throw fail(400, 'Provide a project name and starting scene.');
     let executionBinding = body.executionBinding === undefined || internal?.externalDirector ? undefined
       : await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
-    return lock('collection', async () => {
+    return lock('collection', () => referenceMutation(async () => {
       if (internal?.externalDirector) {
         const previous = [...projects.values()].find(project => project.externalDirector?.workId === internal.externalDirector.workId
           && project.externalDirector?.operationId === internal.externalDirector.operationId);
@@ -730,7 +734,7 @@ export async function createComfyVideoProjects({
       applyClipNames(project);
       checkTimelinePlans(project);
       await write(project); projects.set(id, project); return dto(project);
-    });
+    }));
   }
   async function createMusicVideo(environmentId, body, musicVideo) {
     if (!plain(musicVideo) || !ID.test(musicVideo.workId || '') || JSON.stringify(musicVideo).length > 1024 * 1024) throw fail(400, 'Provide the owned music video work.');
@@ -748,7 +752,7 @@ export async function createComfyVideoProjects({
   async function duplicate(environmentId, projectId, body = {}) {
     assertOrdinaryVideoMutation(owned(environmentId, projectId));
     const revision=requireRevision(body);
-    return lock(projectId,()=>lock('collection',async()=>{
+    return lock(projectId,()=>lock('collection',()=>referenceMutation(async()=>{
       const source=owned(environmentId,projectId);
       if(source.revision!==revision)throw fail(409,'This project changed in another view. Reload the saved project before duplicating it.');
       if(active(source)||source.scenes.some(scene=>scene.candidates.some(candidate=>ACTIVE.has(candidate.status))))throw fail(409,'Wait for this project’s generation or export to finish before duplicating it.');
@@ -766,7 +770,7 @@ export async function createComfyVideoProjects({
       // Output, source and generation-time recipe records stay immutable. Only
       // the new project's editable scene and placement identities change.
       checkTimelinePlans(project);await write(project);projects.set(project.id,project);return dto(project);
-    }));
+    })));
   }
   async function refresh(environmentId, projectId) {
     const snapshot = owned(environmentId, projectId);

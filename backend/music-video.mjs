@@ -125,7 +125,8 @@ const sceneSettings = (work, scene, project) => ({ ...baseSceneSettings(work, sc
 // cancellation, completed takes, media validation, FFmpeg and asset indexing
 // remain with the existing ordinary Video project lifecycle.
 export async function createMusicVideo({ directory, videoProjects, videoCatalog, videoPreflight, inspectMusicAsset, planner,
-  onActivity = () => {}, pollMs = 1000, persistRename = rename } = {}) {
+  onActivity = () => {}, pollMs = 1000, persistRename = rename, referenceMutation = task => task() } = {}) {
+  if (typeof referenceMutation !== 'function') throw new TypeError('Use the shared reference mutation guard.');
   if (!directory || !videoProjects || typeof videoCatalog !== 'function' || typeof videoPreflight !== 'function'
     || typeof inspectMusicAsset !== 'function' || typeof planner?.plan !== 'function') throw new TypeError('Music video needs the existing video, music asset and local writer services.');
   if (!Number.isFinite(pollMs) || pollMs < 0) throw new TypeError('Choose a valid music video polling interval.');
@@ -135,6 +136,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
   let closed = false, closing;
   async function guard() { const value = await lstat(directory); if (!value.isDirectory() || value.isSymbolicLink() || await realpath(directory) !== root) throw fail(403, 'Music video storage moved.'); }
   async function persist(work) {
+    return referenceMutation(async () => {
     await guard(); const filename = join(root, `${work.id}.json`), temporary = filename + '.' + randomUUID() + '.tmp',
       bytes = JSON.stringify(withStartupState('music-video', work, PENDING_OPERATION.has(work.operation?.status)));
     if (Buffer.byteLength(bytes) > MAX_BYTES) throw fail(413, 'This music video contains too much saved data.');
@@ -144,6 +146,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
       for (let attempt = 0; ; attempt++) { await guard(); await target(); try { await persistRename(temporary, filename); break; }
         catch (error) { if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || attempt >= 5) throw error; await delay(10 * 2 ** attempt); } }
     } finally { await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
+    });
   }
   for (const name of (await readdir(root)).filter(name => FILE.test(name))) {
     const filename = join(root, name), info = await lstat(filename);
@@ -167,9 +170,9 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
   };
   function lock(id, operation) { const prior = locks.get(id) || Promise.resolve(), promise = prior.catch(() => {}).then(operation); locks.set(id, promise); promise.finally(() => { if (locks.get(id) === promise) locks.delete(id); }).catch(() => {}); return promise; }
   async function update(id, operation, { expected, bump = true } = {}) {
-    return lock(id, async () => { const current = owned(id); if (expected !== undefined && current.revision !== expected) throw fail(409, 'This music video changed in another view. Reload it before applying your edits.');
+    return lock(id, () => referenceMutation(async () => { const current = owned(id); if (expected !== undefined && current.revision !== expected) throw fail(409, 'This music video changed in another view. Reload it before applying your edits.');
       const next = clone(current); if (await operation(next) === false) return clone(current);
-      if (bump) next.revision++; next.updatedAt = stamp(); await persist(next); works.set(id, next); return clone(next); });
+      if (bump) next.revision++; next.updatedAt = stamp(); await persist(next); works.set(id, next); return clone(next); }));
   }
   function notify(work) { try { Promise.resolve(onActivity({ kind: 'music-video', data: { id: work.id, environmentId: work.environmentId, name: work.name, ...clone(work.operation || {}) } })).catch(() => {}); } catch {} }
   async function source(assetId) { identifier(assetId, 'music asset'); return musicSource(await inspectMusicAsset(assetId), assetId); }
@@ -226,13 +229,13 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     if (!plain(body) || Object.keys(body).some(key => !['name', 'assetId', 'environmentId', 'settings', 'executionBinding', 'concept', 'presentation'].includes(key))) throw fail(400, 'Choose a song, video environment and settings.');
     const environmentId = identifier(body.environmentId, 'video environment'), captured = await source(body.assetId);
     if (body.executionBinding !== undefined && (!plain(body.executionBinding) || JSON.stringify(body.executionBinding).length > 8192)) throw fail(400, 'Provide the current execution binding.');
-    return lock('collection', async () => {
+    return lock('collection', () => referenceMutation(async () => {
       if (works.size >= 300) throw fail(409, 'The saved music video limit has been reached.');
       const time = stamp(), work = { schemaVersion: 1, id: randomUUID(), revision: 1, name: text(body.name, 'music video name', 160, `${captured.name} · Music video`).trim() || 'Music video',
         environmentId, source: captured, concept: text(body.concept, 'visual direction', 4000), presentation: normalizeMusicVideoPresentation(body.presentation), settings: settings(body.settings),
         ...(body.executionBinding ? { executionBinding: clone(body.executionBinding) } : {}), plan: null, previewPlan: null, videoProjectId: null, previousProjectIds: [], operation: null, createdAt: time, updatedAt: time };
       await persist(work); works.set(work.id, work); return dto(work);
-    });
+    }));
   }
   function editPlan(value, issued) {
     if (!plain(value) || !issued || value.id !== issued.id || !Array.isArray(value.scenes) || value.scenes.length !== issued.scenes.length) throw fail(400, 'Apply the current generated scene plan.');

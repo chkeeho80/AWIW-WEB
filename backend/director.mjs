@@ -5,6 +5,7 @@ import { createDirectorMcpExecution } from './director-mcp-execution.mjs';
 import { createDirectorMcpFilm } from './director-mcp-film.mjs';
 import { createDirectorMcpChangeHistory } from './director-mcp-change-history.mjs';
 import { createDirectorMcpGuidance } from './director-mcp-guidance.mjs';
+import { createDirectorWorkDelete } from './director-work-delete.mjs';
 import { directorClientProject, directorClientProjectSummary } from './director-client-project.mjs';
 import { simplePlanSchema, simplePlanMessages, normalizeSimplePlan, simplePlanCurrent, simplePlanOutputBudget, combineSimplePlans } from './director-simple-plan.mjs';
 import { simpleScenesSchema, simpleScenesMessages, normalizeSimpleScenes, simpleScenesOutputBudget } from './director-simple-scenes.mjs';
@@ -281,7 +282,7 @@ function activity(project) {
   } : null;
 }
 
-export async function createDirectorService({ dataDir, runtime, textEncoderRuntime, modelState, getEnvironment, execution, simpleExecution, externalExecution, externalFilm, validateExecutionBinding, readSourceImage, cloneSourceImage, production, onActivity = () => {}, pollMs = 1500 } = {}) {
+export async function createDirectorService({ dataDir, runtime, textEncoderRuntime, modelState, getEnvironment, execution, simpleExecution, externalExecution, externalFilm, validateExecutionBinding, readSourceImage, cloneSourceImage, production, workDelete, onActivity = () => {}, pollMs = 1500 } = {}) {
   if (!path.isAbsolute(dataDir || '') || typeof runtime?.generate !== 'function' || (!modelState && typeof runtime?.status !== 'function')) throw fail(500, 'Director requires application storage and the shared local AI runtime.');
   if (!Number.isFinite(pollMs) || pollMs < 0) throw fail(500, 'Choose a valid Director polling interval.');
   const directory = path.join(dataDir, 'director');
@@ -297,6 +298,8 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
   const mcpChanges = createDirectorMcpChangeHistory({ db });
   let closed = false, closing;
   const activeAi = new Map(), aiStarting = new Set(), activeProduction = new Map(), operations = new Map(), timers = new Map(), polling = new Map(), pending = new Set();
+  const workDeletion = createDirectorWorkDelete({ db, readProject: id => stored(id, { includeDeleted: true }), assertIdle: assertProjectIdle,
+    assertAllIdle: () => { for (const project of listStored({ includeDeleted: true, includeHistory: false })) assertProjectIdle(project); }, services: workDelete });
   const bindingValidator = typeof validateExecutionBinding === 'function' ? validateExecutionBinding : textEncoderRuntime?.captureExecutionBinding?.bind(textEncoderRuntime);
   const assertOpen = () => { if (closed) throw fail(503, 'Director is stopping.'); };
   const executionFor = project => project.plan?.simplePlan?.version === 'source-scenes-v1' ? simpleExecution : execution;
@@ -334,6 +337,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
         || project.execution?.exports?.some(item => item.status === 'canceling') || mcpExecution.hasActive(id) || mcpFilm.hasActive(id) || false };
   }
   function persist(project, { snapshot = true, beforeWrite, afterWrite } = {}) {
+    workDeletion.assertWritable(project.id);
     const previous = db.prepare('SELECT payload,current_data_format FROM director_projects WHERE id=?').get(project.id);
     const old = previous ? historyArchive.hydrate(JSON.parse(previous.payload), { currentDataFormat: previous.current_data_format }) : null;
     const structuralReview = project.plan?.review;
@@ -383,6 +387,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     if ((required || body.revision !== undefined) && (!Number.isSafeInteger(body.revision) || body.revision !== project.revision)) throw fail(409, 'This Director project changed. Reload its latest version before saving.', 'director_revision_conflict');
   }
   function editable(project) {
+    workDeletion.assertWritable(project.id);
     assertDirectorLocalAuthoring(project);
     if (AI_ACTIVE.has(project.ai?.status) || aiStarting.has(project.id)) throw fail(409, 'Wait for the active AI plan or cancel it before changing the story.');
     if (executionActive(project.execution) || operations.has(project.id)) throw fail(409, 'Stop the active video work before changing the production plan.');
@@ -461,15 +466,19 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     else if (equal({ ...project, revision: 0, updatedAt: '' }, { ...current, revision: 0, updatedAt: '' })) return clone(current);
     return persist(project);
   }
-  async function setDeleted(id, body, deleted) {
-    assertOpen(); const input = inputObject(body), project = stored(id, { includeDeleted: true }); revision(project, input, true);
-    if (Object.keys(input).some(key => key !== 'revision')) throw fail(400, 'Provide only the current saved work revision.');
+  function assertProjectIdle(project) {
+    const id = project.id;
     const video = project.execution?.videoProject;
     const pendingTake = take => AI_ACTIVE.has(take?.status);
     if (AI_ACTIVE.has(project.ai?.status) || aiStarting.has(id) || activeAi.has(id) || activeProduction.has(id) || AI_ACTIVE.has(project.production?.status) || operations.has(id)
       || executionActive(project.execution) || executionActive(video)
       || video?.scenes?.some(scene => scene.candidates?.some(pendingTake))
       || project.execution?.shots?.some(shot => shot.takes?.some(pendingTake)) || mcpExecution.hasActive(id) || mcpFilm.hasActive(id)) throw fail(409, 'Wait for this work’s AI planning, generation or export to finish before deleting or restoring it.', 'director_project_active');
+  }
+  async function setDeleted(id, body, deleted) {
+    assertOpen(); workDeletion.assertWritable(id); const input = inputObject(body), project = stored(id, { includeDeleted: true }); revision(project, input, true);
+    if (Object.keys(input).some(key => key !== 'revision')) throw fail(400, 'Provide only the current saved work revision.');
+    assertProjectIdle(project);
     if (Boolean(project.deletedAt) === deleted) return clone(project);
     if (!deleted && listSelected(SUMMARY_FIELDS).length >= 300) throw fail(409, 'The Director project limit has been reached. Delete another work before restoring this one.');
     project.deletedAt = deleted ? stamp() : null;
@@ -1855,7 +1864,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     if (executionActive(summary.execution)) schedulePoll(summary.id);
   }
   return {
-    mcpAuthoring, mcpExecution, mcpFilm, mcpGuidance,
+    mcpAuthoring, mcpExecution, mcpFilm, mcpGuidance, workDeletion,
     status, create, save, read, readState, list, delete: (id, body) => setDeleted(id, body, true), restore: (id, body) => setDeleted(id, body, false),
     story: (id, body) => startAi(id, body, 'story'), confirmStory, review: (id, body) => startAi(id, body, 'review'),
     productionCatalog, production: startProduction, cancelProduction,
@@ -1867,6 +1876,9 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
     async handle({ method, path: route, query, body = {}, actor, operationExecution, signal }) { return mcpChanges.run(actor, async () => {
       if (route !== PREFIX && !route.startsWith(PREFIX + '/')) return null;
       assertOpen();
+      const permanentDeleteResult = await workDeletion.handle({ method, path: route, body });
+      if (permanentDeleteResult) return permanentDeleteResult;
+      if (method !== 'GET' && method !== 'HEAD') workDeletion.assertWritable();
       const guidanceResult = await mcpGuidance.handle({ method, path: route, query });
       if (guidanceResult) return guidanceResult;
       const changes = /^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/changes$/.exec(route);
@@ -1920,7 +1932,7 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
       for (const timer of timers.values()) clearTimeout(timer); timers.clear();
       for (const active of activeAi.values()) active.controller.abort();
       for (const active of activeProduction.values()) active.controller.abort();
-      closing = (async () => { await mcpFilm.close(); await mcpExecution.close(); await Promise.allSettled([...pending]); await mcpAuthoring.drain(); db.close(); })();
+      closing = (async () => { await workDeletion.close(); await mcpFilm.close(); await mcpExecution.close(); await Promise.allSettled([...pending]); await mcpAuthoring.drain(); db.close(); })();
       return closing; // Shared runtimes and video execution have separate owners.
     },
   };

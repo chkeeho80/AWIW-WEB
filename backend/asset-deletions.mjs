@@ -106,7 +106,7 @@ export async function createAssetDeletionsService({dataDir,library,gallery,asser
     }finally{release();}
   }
   async function review(body){const task=prepareReview(body);reviews.add(task);try{return await task;}finally{reviews.delete(task);}}
-  async function perform(op){
+  async function perform(op,{beforeRemove}={}){
     const items=members(op),release=await lease(items);
     try{
       // All selected files are revalidated under source leases before the first mutation.
@@ -114,7 +114,11 @@ export async function createAssetDeletionsService({dataDir,library,gallery,asser
       for(const [index,item] of items.entries()){
         const service=provider(item.kind),asset=item.snapshot;item.status='applying';save(op);
         try{
-          await removeFile(asset.path,{mode:op.mode,signature:item.checked.signature,validate:async()=>{await validate(item);}});
+          // An owning workflow may recheck its references under the same file
+          // lease. This callback is internal only, never accepted from HTTP.
+          const checkOwner=async()=>{if(beforeRemove)await beforeRemove({kind:item.kind,assetId:item.assetId,operationId:op.id});};
+          await checkOwner();
+          await removeFile(asset.path,{mode:op.mode,signature:item.checked.signature,validate:async()=>{await validate(item);await checkOwner();}});
           if(!await absent(asset.path))throw new Error('The file is still present. Its metadata record was not deleted.');
           item.asset=await service.commitDeletion({id:item.assetId,deleteMetadata:op.deleteMetadata,operationId:receiptId(op,index)});item.status='completed';
         }catch(error){
@@ -128,21 +132,21 @@ export async function createAssetDeletionsService({dataDir,library,gallery,asser
       save(op);return result(op);
     }finally{release();}
   }
-  async function apply(body){
+  async function apply(body,options={}){
     if(closed)throw fail(503,'The server is stopping.');
     if(!text(body.reviewId)||typeof body.nonce!=='string'||!/^[a-f0-9]{64}$/.test(body.nonce))throw fail(400,'A valid final confirmation is required.');
     const op=load(body.reviewId);if(!timingSafeEqual(Buffer.from(op.nonce,'hex'),Buffer.from(body.nonce,'hex')))throw fail(403,'The deletion confirmation does not match.');
     if(active.has(op.id))return active.get(op.id);if(op.status!=='review')return result(op);
     if(clock()>op.expiresAt)throw fail(409,'This deletion review expired. Confirm the file again.');
     if(op.items){if(!['recycle','permanent'].includes(body.mode))throw fail(400,'Choose Recycle Bin or permanent deletion at final confirmation.');op.mode=body.mode;}
-    const promise=perform(op);active.set(op.id,promise);try{return await promise;}finally{active.delete(op.id);}
+    const promise=perform(op,options);active.set(op.id,promise);try{return await promise;}finally{active.delete(op.id);}
   }
   function readReview(id){
     if(closed)throw fail(503,'The server is stopping.');
     const op=load(id);if(op.status!=='review'||clock()>op.expiresAt)throw fail(409,'This deletion review expired or was already consumed. Prepare a new review only for a new deletion decision.');
     return{review:expose(op,true)};
   }
-  return{review,readReview,apply,activityOperations:()=>db.prepare('SELECT payload FROM deletions').all().map(r=>JSON.parse(r.payload)).filter(o=>o.status!=='review').map(o=>expose(o)),
+  return{review,readReview,readOperation:id=>result(load(id)),apply,activityOperations:()=>db.prepare('SELECT payload FROM deletions').all().map(r=>JSON.parse(r.payload)).filter(o=>o.status!=='review').map(o=>expose(o)),
     async handle({method,path:route,body}){const selected=route.match(/^\/api\/asset-deletions\/reviews\/([A-Za-z0-9_-]{1,200})$/);if(selected&&method==='GET')return{data:readReview(selected[1])};if(route==='/api/asset-deletions/review'&&method==='POST')return{data:await review(body)};if(route==='/api/asset-deletions/apply'&&method==='POST')return{data:await apply(body)};return null;},
     async close(){closed=true;await Promise.allSettled([...active.values(),...reviews]);db.close();}};
 }

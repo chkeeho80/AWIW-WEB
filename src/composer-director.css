@@ -302,6 +302,7 @@ body.composer-page .cd-workspace > .cd-execution-dock { flex:0 0 auto;width:calc
 .ff-workspace .ff-saved-work-views [aria-pressed=true] { color:var(--ink);border-color:var(--accent);background:var(--accent-soft,var(--surface-2)); }
 .ff-workspace .ff-trash-help { margin:0;font-size:12px;line-height:1.6; }
 .ff-workspace .ff-trash-view .composer-saved-work-open:disabled { opacity:.8;cursor:default; }
+.ff-workspace .ff-permanent-work { color:var(--danger,#b42332); }
 .ff-workspace .ff-restore-work { min-height:32px;padding:5px 13px;white-space:nowrap; }
 .ff-workspace [data-cd-review-controls][inert] { opacity:.55; }
 /* Document work and workflow stages share the Composer shell, while each stage

@@ -14,7 +14,7 @@ import { createDirectorTakeInspector } from './director-take-inspector.mjs';
 // Existing Director adapters, assembled only when this workspace is used or a
 // previously accepted operation needs recovery. This is not a new work engine.
 export function createDirectorWorkspace({ dataDir, promptAi, comfy, voice, videoIdeas,
-  imageEditPromptAssist, onActivity, createService = createDirectorService }) {
+  imageEditPromptAssist, onActivity, workDelete, createService = createDirectorService }) {
   const managedDirectorModelState = () => promptAi.runtime.status();
   const direction = createDirectorTakeDirectionRevision({ runtime: promptAi.runtime, modelState: managedDirectorModelState });
   const projection = createDirectorShotExecutionProjection({ runtime: promptAi.runtime, modelState: managedDirectorModelState });
@@ -42,7 +42,7 @@ export function createDirectorWorkspace({ dataDir, promptAi, comfy, voice, video
   const production = createDirectorProduction({ images: comfy.images, conditionedImages: references, materialInspector,
     openingDepictionRevision, prepareMaterialInspection: comfy.prepareDirectorInspection, music: comfy.music, sources: comfy.videoSources,
     importSoundtrack: comfy.videos.importSoundtrack, cancelJob: (id, promptId) => comfy.execution.cancel(id, { promptId }) });
-  return createService({ dataDir, runtime: promptAi.runtime, textEncoderRuntime: comfy.videoIdeasRuntime,
+  return createService({ dataDir, workDelete, runtime: promptAi.runtime, textEncoderRuntime: comfy.videoIdeasRuntime,
     modelState: id => videoIdeas.status(id), getEnvironment: id => comfy.environments.get(id),
     readSourceImage: (id, sourceId) => comfy.videos.readSourceImage(id, sourceId),
     cloneSourceImage: (from, sourceId, to) => comfy.videoSources.clone(from, sourceId, to), production,

@@ -12,7 +12,8 @@ export { validateStudioUploadUrl } from './civitai-studio-validation.mjs';
 const plainObject=value=>value&&typeof value==='object'&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
 const assertActive=signal=>{if(signal?.aborted)throw fail(499,'The Studio operation was cancelled.');};
 
-export async function createCivitaiStudioService({dataDir,client,civitai,tokenProvider=()=>'',galleryProvider=()=>null,fetchImpl=fetch,onActivity=()=>{}}={}){
+export async function createCivitaiStudioService({dataDir,client,civitai,tokenProvider=()=>'',galleryProvider=()=>null,fetchImpl=fetch,onActivity=()=>{},referenceMutation=task=>task()}={}){
+ if(typeof referenceMutation!=='function')throw new TypeError('Use the shared reference mutation guard.');
  const active=new Set(),locks=new Set(),lifecycle=new AbortController();
  let closing=false,closePromise,resourceStopPromise,submission,resourceLibrary;
  let categoriesRefreshing = false;
@@ -25,7 +26,7 @@ export async function createCivitaiStudioService({dataDir,client,civitai,tokenPr
 
   // HTTP and future tool callers enter the same validation, ownership and
   // persistence boundary. Accepted local edits finish despite disconnection.
-  function operation(work,{lock=false,file=false,cancellable=false,replay,validate}={}){
+  function operation(work,{lock=false,file=false,cancellable=false,replay,validate,referenceWrite=true}={}){
    return (value={},options={})=>{
     if(closing)return Promise.reject(fail(503,'The Studio service is stopping.'));
     let input,signal;
@@ -39,7 +40,7 @@ export async function createCivitaiStudioService({dataDir,client,civitai,tokenPr
      signal=options.signal?AbortSignal.any([options.signal,lifecycle.signal]):lifecycle.signal;
      assertActive(signal);
     }catch(error){return Promise.reject(error.statusCode?error:fail(400,'Provide a copyable Studio action object.'));}
-    const call=Promise.resolve().then(async()=>{
+    const execute=async()=>{
      assertActive(signal);
      const lockId=lock?(input.assetId?library.asset(input.assetId).draft_id:input.draftId):null;
      if(lockId&&locks.has(lockId)){const retained=replay?.(input);if(retained)return structuredClone(retained);throw fail(409,'Another operation is using this draft. Wait for it to finish.');}
@@ -48,15 +49,16 @@ export async function createCivitaiStudioService({dataDir,client,civitai,tokenPr
       const result=await work(input,{signal:cancellable?signal:lifecycle.signal});
       return file?result:structuredClone(result);
      }finally{if(lockId)locks.delete(lockId);}
-    });
+    };
+    const call=Promise.resolve().then(()=>referenceWrite?referenceMutation(execute):execute());
     active.add(call);void call.finally(()=>active.delete(call)).catch(()=>{});return call;
    };
   }
   const draft=input=>library.load(input.draftId);
   const operations=Object.freeze({
-   listDrafts:operation(input=>library.list(input)),
+   listDrafts:operation(input=>library.list(input),{referenceWrite:false}),
    createDraft:operation(input=>library.create(input)),
-   getDraft:operation(input=>{const current=draft(input),result=library.publicDraft(current,{preview:!['summary','submission'].includes(input.view)});if(input.view==='submission')result.submissionStatus=submission.status(current);return result;}),
+   getDraft:operation(input=>{const current=draft(input),result=library.publicDraft(current,{preview:!['summary','submission'].includes(input.view)});if(input.view==='submission')result.submissionStatus=submission.status(current);return result;},{referenceWrite:false}),
    saveDraft: operation(input => {
     if (input.imageUpdate !== undefined && (input.imageOrder !== undefined || input.removeImageId !== undefined)) {
      throw fail(400, 'Choose one Studio image action.');
@@ -68,7 +70,7 @@ export async function createCivitaiStudioService({dataDir,client,civitai,tokenPr
    setArticleCover:operation(input=>library.setArticleCover(draft(input),input),{lock:true}),
    addDraftAttachment:operation(input=>library.addAttachment(draft(input),input),{lock:true}),
    duplicateDraft:operation(input=>library.duplicate(draft(input),{readAttachment:media.readAttachment,revision:input.revision}),{lock:true}),
-   exportDraft: operation(input => library.exportDraft(draft(input), input)),
+   exportDraft: operation(input => library.exportDraft(draft(input), input),{referenceWrite:false}),
    importDraft: operation(input => library.importDraft(input), { validate: input => {
     if (input.portable !== true) return;
     studioEditingFields(input, ['portable', 'document'], ['portable', 'document']);
@@ -77,9 +79,9 @@ export async function createCivitaiStudioService({dataDir,client,civitai,tokenPr
    reviewDraft:operation((input,options)=>submission.review(draft(input),{...options,summary:input.view==='summary',revision:input.revision}),{lock:true,cancellable:true}),
    submitDraft:operation((input,options)=>submission.submit(draft(input),input,{...options,lifecycleSignal:lifecycle.signal}),{lock:true,cancellable:true,replay:input=>input.view==='summary'?submission.replay(draft(input),input):null}),
    recoverDraft:operation((input,options)=>submission.recover(draft(input),input,options),{lock:true,cancellable:true}),
-   openAttachment:operation((input,options)=>media.openAttachment(library.asset(input.assetId),options),{file:true,cancellable:true}),
+   openAttachment:operation((input,options)=>media.openAttachment(library.asset(input.assetId),options),{file:true,cancellable:true,referenceWrite:false}),
    removeAttachment:operation(input=>library.removeAttachment(library.asset(input.assetId),input),{lock:true}),
-   listCategories:operation(()=>({items:json(db.prepare("SELECT value FROM settings WHERE key='categories'").get()?.value,[])})),
+   listCategories:operation(()=>({items:json(db.prepare("SELECT value FROM settings WHERE key='categories'").get()?.value,[])}),{referenceWrite:false}),
    refreshCategories: operation(async (_input, { signal }) => {
     if (categoriesRefreshing) throw fail(409, 'An article category refresh is already running.');
     categoriesRefreshing = true;
@@ -100,9 +102,9 @@ export async function createCivitaiStudioService({dataDir,client,civitai,tokenPr
      categoriesRefreshing = false;
     }
    }, { cancellable: true }),
-   listTemplates:operation(()=>library.listTemplates()),
+   listTemplates:operation(()=>library.listTemplates(),{referenceWrite:false}),
    saveTemplate:operation(input=>library.saveTemplate(input)),
-   ...Object.fromEntries(Object.entries(resourceLibrary.operations).map(([name,run])=>[name,operation((input,options)=>run(input,options),{cancellable:true})])),
+   ...Object.fromEntries(Object.entries(resourceLibrary.operations).map(([name,run])=>[name,operation((input,options)=>run(input,options),{cancellable:true,referenceWrite:!['getResourceProfile','readResourcePreviews'].includes(name)})])),
   });
   const handle=createStudioHttpHandler(operations);
   function stop(){
@@ -118,6 +120,8 @@ export async function createCivitaiStudioService({dataDir,client,civitai,tokenPr
    }
    return closePromise;
   }
-  return {operations,handle,stop,close,activityDrafts:()=>{if(closing)throw fail(503,'Studio is closed.');return library.activityDrafts();}};
+  return {operations,handle,stop,close,
+    referencedAssetIds:()=>new Set(db.prepare('SELECT payload FROM drafts').all().flatMap(row=>(json(row.payload).images||[]).map(image=>image.galleryId)).filter(Boolean)),
+    activityDrafts:()=>{if(closing)throw fail(503,'Studio is closed.');return library.activityDrafts();}};
  }catch(error){await resourceLibrary?.close();library.close();throw error;}
 }

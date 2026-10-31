@@ -18,6 +18,37 @@ const listRows = (db, table, query) => has(db, table) ? db.prepare(query).all() 
 const sameSource = (left, right) => digest(left ?? null) === digest(right ?? null);
 const statSignature = info => [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].map(String).join(':');
 const savedSignature = info => [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':');
+const sortJson = rows => rows.map(row => JSON.stringify(row)).sort().map(row => JSON.parse(row));
+
+// Search structured identifiers only. Human story/prompt text is neither
+// interpreted as an asset reference nor copied into a deletion preview.
+function retainedUsage(db, excludingWorkId) {
+  const keys = ['assetId', 'galleryId', 'sourceAssetId', 'sourceId', 'promptId', 'operationId', 'candidateOperationId', 'sourceRevision'];
+  const result = [], tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'director_%'").all();
+  for (const { name } of tables) {
+    if (!/^director_[A-Za-z0-9_]+$/.test(name) || ['director_work_deletions', 'director_work_delete_receipts', 'director_work_retained_links'].includes(name)) continue;
+    const columns = new Set(db.prepare(`PRAGMA table_info(${name})`).all().map(column => column.name));
+    const owner = name === 'director_projects' ? 'id' : columns.has('project_id') ? 'project_id' : null;
+    const payload = columns.has('payload') ? 'payload' : columns.has('input_json') ? 'input_json' : null;
+    if (!owner || !payload) continue;
+    const rows = db.prepare(`SELECT t.${owner} AS workId,j.key AS field,j.atom AS value FROM ${name} t,json_tree(t.${payload}) j
+      WHERE t.${owner}<>? AND j.type='text' AND j.key IN (${keys.map(() => '?').join(',')})`).all(excludingWorkId, ...keys);
+    result.push(...rows);
+  }
+  return sortJson([...new Map(result.map(row => [JSON.stringify([row.workId, row.field, row.value]), { ...row }])).values()]);
+}
+function completedRetainedLinks(db) {
+  if (!has(db, 'director_work_deletions')) return [];
+  return db.prepare("SELECT project_id,payload FROM director_work_deletions WHERE status='completed' ORDER BY id").all().flatMap(row => {
+    const receipt = json(row.payload);
+    if (receipt?.status !== 'completed' || receipt.workId !== row.project_id || !Array.isArray(receipt.retainedLinks)) return [];
+    return receipt.retainedLinks.slice(0, 200000).filter(link => link && link.workId === row.project_id && ID.test(link.assetId || '')
+      && typeof link.signature === 'string' && link.signature.length > 0 && link.signature.length <= 2000
+      && typeof link.role === 'string' && link.role.length > 0 && link.role.length <= 100
+      && typeof link.generated === 'boolean' && typeof link.final === 'boolean' && typeof link.proof === 'string' && link.proof.length > 0 && link.proof.length <= 16000)
+      .map(link => ({ assetId: link.assetId, signature: link.signature, workId: link.workId, role: link.role, generated: link.generated, final: link.final, proof: link.proof }));
+  });
+}
 
 function operationRows(db, workId) {
   if (!has(db, 'director_external_operations')) return [];
@@ -101,7 +132,7 @@ function assetFields(asset) {
 }
 
 /** Read-only projection of retained owners. It neither starts Director nor imports/moves media. */
-export function createProductionMaterials({ dataDir, gallery, getJobs = () => [] } = {}) {
+export function createProductionMaterials({ dataDir, gallery, getJobs = () => [], getAssetUsage = () => [] } = {}) {
   if (typeof dataDir !== 'string' || !gallery || typeof gallery.productionCatalog !== 'function') throw new TypeError('Provide production storage and the read-only Gallery catalog.');
   const directory = resolve(dataDir, 'director'), filename = join(directory, 'director.sqlite3');
   let closed = false;
@@ -124,8 +155,8 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
     const assemblies = assemblyRows(db, workId).filter(row => row.owner_id === row.project_id && workMap.has(row.project_id));
     const deliveryRows = deliveries(db, workId).filter(row => workMap.has(row.project_id));
     const adopted = adoptedRows(db, workId).filter(row => row.owner_id === row.project_id && workMap.has(row.project_id));
-    const native = await getJobs(), jobs = Array.isArray(native) ? native : native?.jobs || [];
-    const registrations = new Map(), imageRegistrations = [], assetIds = new Set([...assemblies.map(row => row.asset_id), ...adopted.map(row => row.asset_id)].filter(id => ID.test(id || '')));
+    const native = await getJobs(), jobs = Array.isArray(native) ? native : native?.jobs || [], retainedLinks = completedRetainedLinks(db);
+    const registrations = new Map(), imageRegistrations = [], assetIds = new Set([...assemblies.map(row => row.asset_id), ...adopted.map(row => row.asset_id), ...retainedLinks.map(row => row.assetId)].filter(id => ID.test(id || '')));
     for (const op of operations) {
       const result = op.result, receipt = op.receipt;
       if (op.status !== 'succeeded' || !/^[a-f0-9]{64}$/.test(op.fingerprint || '') || !result || !receipt || !Number.isSafeInteger(result.fileIndex) || result.fileIndex < 0) continue;
@@ -154,7 +185,7 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
     const assets = new Map((catalog.items || []).map(item => [item.id, item]));
     const generated = new Map((catalog.videoGenerations || []).map(item => [item.assetId, item]));
     const films = new Map((catalog.directorFilms || []).map(item => [item.assetId, item]));
-    const links = [];
+    const links = retainedLinks.filter(row => (!workId || row.workId === workId) && assets.get(row.assetId)?.signature === row.signature);
     for (const row of adopted) row.asset = assets.get(row.asset_id);
     for (const op of operations) {
       const registration = registrations.get(op.id), asset = registration && assets.get(registration.assetId), generation = asset && generated.get(asset.id);
@@ -184,7 +215,7 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
       links.push({ assetId: asset.id, signature: asset.signature, workId: assembly.project_id, role: assembly.final ? 'final-result' : 'assembly-preview',
         generated: Boolean(verifiedCopy), final: Boolean(assembly.final), proof: verifiedCopy ? 'director-saved-prefix-owner-and-signature-v1' : 'director-export-owner-only-v1' });
     }
-    return { works, operations, assemblies, deliveryRows, adopted, assets, links, imageRegistrations: imageRegistrations.filter(item => item.asset) };
+    return { works, operations, assemblies, deliveryRows, adopted, assets, links, jobs, imageRegistrations: imageRegistrations.filter(item => item.asset) };
   }
   async function verifiedSavedCopy(assembly, asset) {
     if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(assembly.id)) return false;
@@ -224,6 +255,87 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
       return { version: 1, workId: context.workId, projectRevision: row.revision, role: 'reference',
         ...(context.shotId ? { shotId: context.shotId } : {}), ...(context.materialId ? { materialId: context.materialId } : {}),
         requestId, requestFingerprint, authority: 'production-materials-owner-v1' };
+    });
+  }
+  async function deletionPlan(workId) {
+    if (!ID.test(workId || '')) throw fail(404, 'This production work could not be found.');
+    return read(async db => {
+      if (!db) throw fail(404, 'This production work could not be found.');
+      const data = await projection(db), work = data.works.find(row => row.id === workId);
+      if (!work) throw fail(404, 'This production work could not be found.');
+      // On-demand full identity catalog enables alias protection. It contains
+      // no filesystem paths and is never loaded by normal application startup.
+      const catalog = await gallery.productionCatalog(), assets = new Map((catalog.items || []).map(asset => [asset.id, asset]));
+      const usage = retainedUsage(db, workId), byField = field => new Set(usage.filter(row => row.field === field).map(row => row.value));
+      const usedAssets = new Set([...byField('assetId'), ...byField('galleryId'), ...byField('sourceAssetId')]), usedPrompts = byField('promptId'), usedOperations = new Set([...byField('operationId'), ...byField('candidateOperationId')]), usedRevisions = byField('sourceRevision');
+      const uncertainImageReferences = usage.some(row => row.field === 'sourceId' && ID.test(row.value));
+      const outsideUsage = await getAssetUsage(), outsideRows = outsideUsage instanceof Set ? [...outsideUsage] : Array.isArray(outsideUsage) ? outsideUsage : outsideUsage?.assetIds instanceof Set ? [...outsideUsage.assetIds] : outsideUsage?.assetIds;
+      if (!Array.isArray(outsideRows)) throw fail(503, 'Other saved-work references could not be checked. Retry this review before deleting generated files.');
+      const outsideAssets = new Set(outsideRows.map(row => typeof row === 'string' ? row : row?.assetId).filter(value => ID.test(value || '')));
+      const outsidePromptRows = outsideUsage?.promptIds instanceof Set ? [...outsideUsage.promptIds] : outsideUsage?.promptIds || [];
+      if (!Array.isArray(outsidePromptRows)) throw fail(503, 'Other saved-job references could not be checked. Retry this review before deleting generated files.');
+      const outsidePrompts = new Set(outsidePromptRows.filter(value => typeof value === 'string' && value.length > 0 && value.length <= 200));
+      const outsideComplete = outsideUsage?.complete !== false;
+      const ownLinks = data.links.filter(row => row.workId === workId), linked = new Map();
+      for (const link of ownLinks) { const rows = linked.get(link.assetId) || []; rows.push(link); linked.set(link.assetId, rows); }
+      const usedByThisWork = new Set([...ownLinks.map(row => row.assetId), ...data.adopted.filter(row => row.project_id === workId).map(row => row.asset_id),
+        ...data.assemblies.filter(row => row.project_id === workId).map(row => row.asset_id)].filter(value => ID.test(value || '')));
+      const knownGenerationAssets = new Set();
+      for (const job of data.jobs || []) {
+        const ids = job.directorOwner?.workId === workId ? Object.values(job.assetRegistrations || {}).map(row => row?.assetId)
+          : job.productionMaterial?.workId === workId ? [job.mcpImageAsset?.assetId] : [];
+        for (const assetId of ids) if (ID.test(assetId || '')) { knownGenerationAssets.add(assetId); usedByThisWork.add(assetId); }
+      }
+      // Asset references embedded in placements, audio cues and archived work
+      // structures are preserved even when no generation ownership exists.
+      for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'director_%'").all()) {
+        if (!/^director_[A-Za-z0-9_]+$/.test(name) || ['director_work_deletions', 'director_work_delete_receipts', 'director_work_retained_links'].includes(name)) continue;
+        const columns = new Set(db.prepare(`PRAGMA table_info(${name})`).all().map(column => column.name));
+        const owner = name === 'director_projects' ? 'id' : columns.has('project_id') ? 'project_id' : null;
+        const payload = columns.has('payload') ? 'payload' : columns.has('input_json') ? 'input_json' : null;
+        if (!owner || !payload) continue;
+        for (const row of db.prepare(`SELECT j.atom AS assetId FROM ${name} t,json_tree(t.${payload}) j WHERE t.${owner}=? AND j.type='text' AND j.key IN ('assetId','galleryId','sourceAssetId')`).all(workId))
+          if (ID.test(row.assetId || '')) usedByThisWork.add(row.assetId);
+      }
+      const aliasRows = typeof gallery.productionAliases === 'function' ? await gallery.productionAliases({ assetIds: [...usedByThisWork] }) : [];
+      if (!Array.isArray(aliasRows)) throw fail(503, 'Saved-file aliases could not be checked. Retry this review before deleting generated files.');
+      const aliases = new Map(aliasRows.map(row => [row.assetId, row]));
+      const eligible = [], preserved = [];
+      for (const assetId of [...usedByThisWork].sort()) {
+        const asset = assets.get(assetId), rows = linked.get(assetId) || [], owned = rows.find(row => row.generated && !row.final);
+        const role = rows.find(row => row.final)?.role || owned?.role || rows[0]?.role || 'linked-existing-asset';
+        const entry = { assetId, signature: asset?.signature || rows[0]?.signature || '', role, name: text(asset?.title || asset?.file, 200) || assetId };
+        let reason;
+        if (!asset || asset.availability !== 'available') reason = 'asset-unavailable';
+        else if (data.links.some(row => row.assetId === assetId && row.signature === asset.signature && row.final)) reason = 'final-result-preserved';
+        else if (!owned || owned.signature !== asset.signature) reason = rows.length || knownGenerationAssets.has(assetId) ? 'generation-ownership-unconfirmed' : 'existing-or-borrowed-asset';
+        else if (data.links.some(row => row.workId !== workId && row.assetId === assetId && row.signature === asset.signature && row.generated)) reason = 'generated-or-owned-by-another-work';
+        else if (usedAssets.has(assetId)) reason = 'used-by-another-work';
+        else if (outsideAssets.has(assetId)) reason = 'used-by-another-saved-work';
+        else if (!outsideComplete) reason = 'other-saved-work-usage-unconfirmed';
+        else if ((catalog.items || []).some(other => other.id !== assetId && other.signature === asset.signature)) reason = 'gallery-file-alias';
+        else if (!aliases.has(assetId) || aliases.get(assetId).signature !== asset.signature || !Array.isArray(aliases.get(assetId).aliases)) reason = 'file-alias-check-unavailable';
+        else if (aliases.get(assetId).aliases.some(row => row.assetId !== assetId)) reason = 'gallery-file-alias';
+        else if (role === 'generated-reference' && uncertainImageReferences) reason = 'other-reference-origin-unconfirmed';
+        else {
+          const native = data.operations.find(op => op.project_id === workId && op.asset?.id === assetId);
+          const image = data.imageRegistrations.find(item => item.binding.workId === workId && item.asset?.id === assetId);
+          if (native && (usedPrompts.has(native.result.promptId) || outsidePrompts.has(native.result.promptId) || usedOperations.has(native.id) || usedRevisions.has(native.result.sourceRevision))
+            || image && (usedPrompts.has(image.job.promptId) || outsidePrompts.has(image.job.promptId) || usedRevisions.has(image.job.sourceRevision))) reason = 'source-used-by-another-work';
+        }
+        if (reason) preserved.push({ ...entry, reason }); else eligible.push(entry);
+      }
+      const removed = new Set(eligible.map(row => row.assetId));
+      const retainedLinks = ownLinks.filter(row => !removed.has(row.assetId) && assets.get(row.assetId)?.signature === row.signature);
+      const dependencyDigest = digest({ version: 1, work: [work.id, work.revision, work.deleted_at],
+        workVersions: sortJson(data.works.map(row => [row.id, row.revision, row.deleted_at])),
+        catalog: sortJson((catalog.items || []).map(row => [row.id, row.signature, row.availability || null])),
+        ownerLinks: sortJson(data.links), usage, outsideAssets: [...outsideAssets].sort(), outsidePrompts: [...outsidePrompts].sort(), outsideComplete, aliases: sortJson(aliasRows),
+        jobs: sortJson((data.jobs || []).map(job => ({ environmentId: job.environmentId, promptId: job.promptId, requestId: job.requestId,
+          requestFingerprint: job.requestFingerprint, directorOwner: job.directorOwner || null, productionMaterial: job.productionMaterial || null,
+          mcpImageAsset: job.mcpImageAsset || null, assetRegistrations: job.assetRegistrations || null }))), eligible, preserved });
+      return { work: { id: work.id, revision: work.revision, deletedAt: work.deleted_at || null, title: text(work.title, 180) || work.id },
+        eligible, preserved, retainedLinks, allLinks: ownLinks.filter(row => assets.get(row.assetId)?.signature === row.signature), dependencyDigest };
     });
   }
   const links = () => read(async db => (await projection(db)).links);
@@ -361,5 +473,5 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
     const number = (value, fallback) => value === undefined ? fallback : /^\d+$/.test(String(value)) ? Number(value) : NaN;
     return { data: await list({ offset: number(values.offset, 0), limit: number(values.limit, 30), q: values.q ?? '', withMaterials: values.withMaterials !== 'false', trashed: values.trashed === 'true' }) };
   }
-  return { links, list, get, handle, validateCreationContext, close() { closed = true; } };
+  return { links, list, get, handle, validateCreationContext, deletionPlan, close() { closed = true; } };
 }

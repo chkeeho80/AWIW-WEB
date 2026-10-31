@@ -5,6 +5,7 @@ import {renderComposerWorkbar,paintComposerWorkbar,renderSavedWorkRow,workText} 
 import {renderComposerIconButton} from './composer-controls.js';
 import {isExternalDirectorWork,renderExternalDirectorWork,createExternalDirectorReview,externalDirectorReviewRoute} from './composer-director-authoring.js';
 import {mutateDirectorWorkTrash} from './director-work-trash.js';
+import {createDirectorWorkDeletionDialog} from './director-work-delete-dialog.js';
 
 const escape = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tr = (key,values) => t('directorFilmWorkspace.'+key,values);
@@ -44,6 +45,10 @@ export function createDirectorFilmWorkspace({icon=()=>'',escapeHtml=escape,toast
   const trashBlockedIds=new Set();
   const button=(action,label,disabled=false)=>`<button type="button" class="button" data-ff-action="${action}"${disabled?' disabled':''}>${esc(label)}</button>`;
   const review=createExternalDirectorReview({tr:filmText,escape:esc,request:api,reload:reloadAfterFeedback,onBusy:busy=>{feedbackBusy=busy;paintWorkbar();}});
+  const permanentDeletion=createDirectorWorkDeletionDialog({getRoot:()=>host,request:(url,body)=>api(url,body,{finishPending:true}),escapeHtml:esc,isCurrent:snapshot=>{
+    const selected=state.project?.id===snapshot.id?state.project:state.projects.find(item=>item.id===snapshot.id);
+    return Boolean(host&&selected?.deletedAt&&selected.revision===snapshot.revision);
+  }});
 
   async function api(url,body,{finishPending=false}={}) {
     if(body!==undefined&&!finishPending&&trashBusy)throw Object.assign(new Error(tr('trashWait')),{status:409});
@@ -98,7 +103,7 @@ export function createDirectorFilmWorkspace({icon=()=>'',escapeHtml=escape,toast
     const markup=items.map(item=>renderSavedWorkRow({id:item.id,title:item.name,saveKind:item.saveKind,date:(trashed?item.deletedAt:item.savedAt||item.updatedAt)?new Date(trashed?item.deletedAt:item.savedAt||item.updatedAt).toLocaleString(getLocale()):'',detail:trashed?tr('inTrash'):isExternalDirectorWork(item)?filmText('externalAuthoring'):tr('legacy'),
       disabled:disabled||working(item)||trashBlockedIds.has(item.id),openDisabled:disabled||trashed,openAttributes:`data-ff-action="open" data-ff-project="${esc(item.id)}"`,
       deleteAttributes:trashed?'':`data-ff-action="trash" data-ff-project="${esc(item.id)}"`,
-      actionsHtml:trashed?`<button type="button" class="button ff-restore-work" data-ff-action="restore" data-ff-project="${esc(item.id)}"${disabled||trashBlockedIds.has(item.id)?' disabled':''}>${esc(tr('restore'))}</button>`:''})).join('')||`<p class="cd-muted">${esc(query?workText('noMatches'):tr(trashed?'noTrash':'noWorks'))}</p>`;
+      actionsHtml:trashed?`<button type="button" class="button ff-restore-work" data-ff-action="restore" data-ff-project="${esc(item.id)}"${disabled||trashBlockedIds.has(item.id)?' disabled':''}>${esc(tr('restore'))}</button><button type="button" class="button ff-permanent-work" data-ff-action="permanent-delete" data-ff-project="${esc(item.id)}"${disabled||trashBlockedIds.has(item.id)?' disabled':''}>${esc(tr('permanentDelete'))}</button>`:''})).join('')||`<p class="cd-muted">${esc(query?workText('noMatches'):tr(trashed?'noTrash':'noWorks'))}</p>`;
     const list=dialog.querySelector('[data-ff-list]');if(list.dataset.markup!==markup){const top=list.scrollTop;list.innerHTML=markup;list.dataset.markup=markup;list.scrollTop=top;}
   }
   function paintLegacy(){
@@ -194,14 +199,32 @@ export function createDirectorFilmWorkspace({icon=()=>'',escapeHtml=escape,toast
     }catch(error){trashBlockedIds.add(id);if(host&&own===epoch){if(!error.status)error.message=tr('trashUnconfirmed');showError(error);}}
     finally{trashBusy=false;if(host){paint();if(own!==epoch)void refresh();else if(requestedLink&&requestedLink.projectId!==state.project?.id)void openProject(requestedLink.projectId,{fromLink:true});}}
   }
-  function onHashChange(){if(!host)return;requestedLink=externalDirectorReviewRoute(host.ownerDocument.defaultView.location.hash);if(requestedLink&&requestedLink.projectId!==state.project?.id)void openProject(requestedLink.projectId,{fromLink:true});else paint();}
+  async function permanentlyDeleteWork(id){
+    if(!host||trashBusy||feedbackBusy||state.loading||trashBlockedIds.has(id)||!validId(id))return;
+    const selected=state.projects.find(item=>item.id===id);if(!selected?.deletedAt||!Number.isSafeInteger(selected.revision))return;
+    const own=epoch;trashBusy=true;readSerial++;state.error='';paint();let result;
+    try{result=await permanentDeletion.open({id,revision:selected.revision,title:selected.name});}catch{result={kind:'incomplete'};}
+    readSerial++;trashBusy=false;
+    if(!host)return;
+    if(own!==epoch){await refresh();return;}
+    if(result.kind==='deleted'){
+      state.projects=state.projects.filter(item=>item.id!==id);state.openIds=state.openIds.filter(value=>value!==id);trashBlockedIds.delete(id);
+      if(state.project?.id===id){state.project=null;state.mediaKey='';review.deactivate();stopLegacyPlayer();}
+      if(requestedLink?.projectId===id)requestedLink=null;
+      persistWorkspace();paint();toast(tr('permanentlyDeleted'));
+    }else if(result.kind!=='cancel')trashBlockedIds.add(id);
+    await refresh();
+    if(host&&own===epoch&&result.kind!=='deleted'&&result.kind!=='cancel'){state.error=tr('permanentUnconfirmed');paint();}
+  }
+  function onHashChange(){if(!host)return;permanentDeletion.unmount();requestedLink=externalDirectorReviewRoute(host.ownerDocument.defaultView.location.hash);if(requestedLink&&requestedLink.projectId!==state.project?.id)void openProject(requestedLink.projectId,{fromLink:true});else paint();}
   function unmount(){
+    permanentDeletion.unmount();
     epoch++;readSerial++;clearInterval(timer);events?.abort();requests?.abort();review.deactivate();stopLegacyPlayer();host=null;pollBusy=false;feedbackBusy=false;state.loading=false;renderedProjectId='';detailState.clear();
   }
   function mount(element){
     unmount();host=element;epoch++;const win=host.ownerDocument.defaultView;events=new win.AbortController();requests=new win.AbortController();state.project=null;state.projects=[];state.error='';state.mediaKey='';state.listView='active';restoreWorkspace();requestedLink=externalDirectorReviewRoute(win.location.hash);
     host.innerHTML=`<section class="cd-workspace ff-workspace"><div class="cd-workbar" data-cd-workbar></div><header class="studio-heading cd-studio-heading"><div><h1>${esc(tr('title'))}</h1><span class="studio-kicker">${esc(filmText('filmLabel'))}</span></div><p>${esc(tr('subtitle'))}</p></header><div class="cd-message is-error ff-load-error" data-ff-error role="alert" hidden><span></span>${button('refresh',tr('retry'))}</div><p class="cd-muted" data-ff-loading role="status" hidden></p><section class="ff-empty" data-ff-empty><div class="ff-empty-content"><h2>${esc(tr('empty'))}</h2><p>${esc(tr('emptyHelp'))}</p><p class="cd-muted">${esc(tr('connectionHelp'))}</p><div class="cd-actions">${button('open-list',tr('open'))}${button('connections',tr('connection'))}</div></div></section><article class="cd-external-authoring" data-cd-external-authoring hidden><div data-cd-external-overview></div><section data-cd-external-review></section><div data-cd-external-content></div></article><article class="ff-legacy" data-ff-legacy hidden><div data-ff-legacy-info></div><section class="cd-summary ff-legacy-media"><label class="cd-field"><span>${esc(tr('media'))}</span><select data-ff-media></select></label><p class="cd-muted">${esc(tr('recorded'))}</p><div class="cd-external-review-player" data-ff-legacy-player></div><p data-ff-legacy-empty>${esc(tr('noMedia'))}</p><p class="cd-muted">${esc(tr('playbackHelp'))}</p><a class="button" data-ff-legacy-asset hidden>${esc(tr('openAsset'))}</a></section><section class="ff-records" data-ff-legacy-records></section></article><dialog class="composer-work-dialog composer-saved-work-dialog" data-ff-picker aria-label="${esc(tr('saved'))}"><header><h2>${esc(tr('saved'))}</h2><div class="ff-saved-work-tools">${button('refresh',tr('refresh'))}${button('dismiss',workText('cancel'))}</div></header><nav class="ff-saved-work-views" aria-label="${esc(tr('listView'))}"><button type="button" class="button" data-ff-action="list-view" data-ff-list-view="active" aria-pressed="true">${esc(tr('activeWorks'))}</button><button type="button" class="button" data-ff-action="list-view" data-ff-list-view="trash" aria-pressed="false">${esc(tr('trash'))}</button></nav><p class="cd-muted ff-trash-help">${esc(tr('trashHelp'))}</p><p class="cd-message is-error" data-ff-trash-error role="alert" hidden></p><label class="composer-saved-work-search"><span class="sr-only">${esc(workText('search'))}</span><input type="search" data-ff-search placeholder="${esc(workText('search'))}"></label><div class="composer-work-dialog-list" data-ff-list></div></dialog></section>`;
-    host.addEventListener('click',event=>{const control=event.target.closest('[data-ff-action]');if(!control||control.disabled)return;const action=control.dataset.ffAction,id=control.dataset.ffProject;if(action==='refresh')void refresh();else if(action==='open')void openProject(id);else if(action==='close')void closeProject(id);else if(action==='trash')void changeTrash(id,true);else if(action==='restore')void changeTrash(id,false);else if(action==='list-view'){if(!state.loading&&!feedbackBusy&&!trashBusy){state.listView=control.dataset.ffListView==='trash'?'trash':'active';paintList();}}else if(action==='open-list'){host.querySelector('[data-ff-picker]').showModal();paintList();}else if(action==='dismiss')host.querySelector('[data-ff-picker]').close();else if(action==='connections')navigate('settings/ai-connections');},{signal:events.signal});
+    host.addEventListener('click',event=>{const control=event.target.closest('[data-ff-action]');if(!control||control.disabled)return;const action=control.dataset.ffAction,id=control.dataset.ffProject;if(action==='refresh')void refresh();else if(action==='open')void openProject(id);else if(action==='close')void closeProject(id);else if(action==='trash')void changeTrash(id,true);else if(action==='restore')void changeTrash(id,false);else if(action==='permanent-delete')void permanentlyDeleteWork(id);else if(action==='list-view'){if(!state.loading&&!feedbackBusy&&!trashBusy){state.listView=control.dataset.ffListView==='trash'?'trash':'active';paintList();}}else if(action==='open-list'){host.querySelector('[data-ff-picker]').showModal();paintList();}else if(action==='dismiss')host.querySelector('[data-ff-picker]').close();else if(action==='connections')navigate('settings/ai-connections');},{signal:events.signal});
     host.addEventListener('click',event=>{if(trashBusy&&event.target.closest('[data-cd-review-action]')){event.preventDefault();event.stopImmediatePropagation();}},{capture:true,signal:events.signal});
     host.addEventListener('input',event=>{if(event.target.matches('[data-ff-search]'))paintList();},{signal:events.signal});
     host.addEventListener('change',event=>{if(event.target.matches('[data-ff-media]')){state.mediaKey=event.target.value;paintLegacy();}},{signal:events.signal});
