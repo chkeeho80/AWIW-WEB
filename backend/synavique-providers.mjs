@@ -426,7 +426,6 @@ async function codexReviewerOverrides(spec, { cwd, signal }) {
 
 export async function runProvider({ provider, settings = {}, sessionId, prompt, attachments = [], onEvent = () => {}, signal, cwd, readOnly = false, freshSession = false, onInteraction, directorProfile }) {
   checkProvider(provider);
-  if (directorProfile && provider !== 'claude') throw error('DIRECTOR_PROVIDER_UNSUPPORTED', 'This provider has not yet verified the isolated Director read tool surface. Use the supported Claude connection.');
   const directorConfig = directorProfile ? (await import('./director-chat-tools.mjs')).directorChatProfileConfiguration(directorProfile) : null;
   if (directorConfig && typeof onInteraction !== 'function') throw error('DIRECTOR_APPROVAL_REQUIRED', 'The Director read connection needs its per-call tool permission handler.');
   if (!path.isAbsolute(cwd || '')) throw error('INVALID_DIRECTORY', 'The workspace folder must be an absolute path.');
@@ -476,7 +475,7 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
       onEvent({type:'activity',message:'Starting Codex with native subscription authentication · per-call MCP approvals'});
       return await runInteractiveCodex({spec,args,env:subscriptionEnvironment(),cwd,signal,parseLine:parser.parse,
         onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess,
-        sessionId:sess,prompt:material.text,images,settings,readOnly:read,ephemeral:disposable});
+        sessionId:sess,prompt:material.text,images,settings,readOnly:read,ephemeral:disposable,directorProfile,directorConfig});
     }
     if (provider === 'codex') {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synavique-codex-'));

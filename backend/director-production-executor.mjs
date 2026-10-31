@@ -1,5 +1,6 @@
 import { createAppDirectorTools } from '../mcp/app-director-tools.mjs';
 import { directorMcpPublicError } from './director-mcp-errors.mjs';
+import { createDirectorComposerTools } from './director-composer-tools.mjs';
 
 const prefix = 'awiw_app_director_';
 const ownedRefusal = Symbol('director-executor-refusal');
@@ -10,12 +11,12 @@ export const DIRECTOR_EXECUTOR_READ_TOOLS = Object.freeze([
 ]);
 export const DIRECTOR_EXECUTOR_PRODUCTION_READ_TOOLS = Object.freeze([
   ...DIRECTOR_EXECUTOR_READ_TOOLS, 'candidate_source_get', 'candidate_get', 'audio_source_get', 'audio_measure', 'changes_list',
-  'resume', 'request_get', 'operations_list', 'operation_get', 'film_operation_get', 'locate', 'shot_prompt_preview',
+  'resume', 'request_get', 'operations_list', 'operation_get', 'film_operation_get', 'locate', 'shot_prompt_preview', 'audio_analysis_get',
 ]);
 export const DIRECTOR_EXECUTOR_PRODUCTION_WRITE_TOOLS = Object.freeze([
   'plan_save', 'references_add', 'execution_settings_save', 'todos_save', 'shot_generate', 'operation_cancel', 'reference_prepare',
   'candidate_adopt', 'evidence_prepare', 'review_save', 'edit_save', 'narration_bind', 'render', 'film_operation_cancel', 'render_save',
-  'deliver', 'next_actions_save',
+  'deliver', 'next_actions_save', 'audio_analysis_start', 'audio_analysis_review',
 ]);
 
 function refusal(statusCode, code, message, nextAction = 'read-current-work') {
@@ -64,7 +65,7 @@ function safeFailure(error, { input, toolName, projectId } = {}) {
  * digest: an authorized owner write can legitimately change that target.
  * The owner remains responsible for revision, STOP, repair and review policy.
  */
-export function createDirectorProductionExecutor({ projectId, mode = 'read-only', request, isCurrent, actor, getRequestOwner, getOperationOwner } = {}) {
+export function createDirectorProductionExecutor({ projectId, mode = 'read-only', request, isCurrent, actor, getRequestOwner, getOperationOwner, sharedRequest, getProject } = {}) {
   if (!id.test(projectId || '') || !['read-only', 'production'].includes(mode) || typeof request !== 'function' || typeof isCurrent !== 'function')
     throw new TypeError('Use one bound Film, an explicit execution mode and existing owner ports.');
   if (mode === 'production' && (typeof getRequestOwner !== 'function' || typeof getOperationOwner !== 'function'))
@@ -110,6 +111,7 @@ export function createDirectorProductionExecutor({ projectId, mode = 'read-only'
       } catch (error) { throw safeFailure(error, { input, toolName: name, projectId }); }
     } };
   });
+  if (mode === 'production' && sharedRequest) tools.push(...createDirectorComposerTools({ projectId, sharedRequest, getProject, current, actor: fixedActor }));
   const selected = new Map(tools.map(tool => [tool.name, tool]));
   return { projectId, mode, tools, async execute(name, input, context = {}) {
     const tool = selected.get(name);

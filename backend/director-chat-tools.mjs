@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import * as z from 'zod/v4';
 import { createDirectorProductionExecutor, DIRECTOR_EXECUTOR_READ_TOOLS } from './director-production-executor.mjs';
 import { directorEvidenceResult } from '../mcp/director-media-results.mjs';
+import { mediaResultEnvelope } from '../mcp/media-results.mjs';
 
 const profiles = new WeakMap();
 const fail = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
@@ -19,14 +20,14 @@ export function directorChatProfileConfiguration(profile) {
 
 /** A per-run bridge over the shared owner adapter. Production is trusted opt-in,
  * never a tool argument, and needs a separate lifetime guard from selection pins. */
-export async function createDirectorChatTools({ projectId, request, isCurrent, onActivity = () => {}, mode = 'read-only', isActive, getRequestOwner, getOperationOwner, actor }) {
+export async function createDirectorChatTools({ projectId, request, isCurrent, onActivity = () => {}, mode = 'read-only', isActive, getRequestOwner, getOperationOwner, sharedRequest, getProject, actor }) {
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(projectId || '') || typeof request !== 'function' || typeof isCurrent !== 'function') throw new TypeError('Use an exact bound Director work and current-run owner ports.');
   if (mode === 'production' && typeof isActive !== 'function') throw new TypeError('Production needs an explicit run lifetime guard separate from the selected target.');
   const lifetime = mode === 'production' ? isActive : isCurrent;
   const token = randomBytes(32).toString('hex'), controllers = new Set();
   let closed = false, busy = false;
   const current = async () => { if (closed || await lifetime() !== true) throw fail(409, 'DIRECTOR_BINDING_STALE', 'This Director chat is no longer the current bound executor.'); };
-  const executor = createDirectorProductionExecutor({ projectId, mode, request, isCurrent: async () => { await current(); return true; }, getRequestOwner, getOperationOwner, actor });
+  const executor = createDirectorProductionExecutor({ projectId, mode, request, sharedRequest, getProject, isCurrent: async () => { await current(); return true; }, getRequestOwner, getOperationOwner, actor });
   const tools = executor.tools;
   if (mode === 'read-only' && (tools.length !== DIRECTOR_EXECUTOR_READ_TOOLS.length || tools.some(tool => tool.annotations?.readOnlyHint !== true))) throw new TypeError('The Director read registry changed.');
   const entries = tools.map(tool => ({ name: tool.name, title: tool.title, description: tool.description,
@@ -45,21 +46,23 @@ export async function createDirectorChatTools({ projectId, request, isCurrent, o
       if (req.method !== 'POST' || req.url !== '/call' || req.headers['content-type'] !== 'application/json') throw fail(404, 'DIRECTOR_BRIDGE_ROUTE', 'Use a registered Director read tool.');
       if (busy) throw fail(409, 'DIRECTOR_READ_BUSY', 'Finish the current exact evidence read before requesting another.');
       const chunks = []; let bytes = 0;
-      for await (const chunk of req) { bytes += chunk.length; if (bytes > 64_000) throw fail(413, 'DIRECTOR_ARGUMENT_LIMIT', 'The Director read input is too large.'); chunks.push(chunk); }
+      for await (const chunk of req) { bytes += chunk.length; if (bytes > (mode === 'production' ? maxBytes : 64_000)) throw fail(413, 'DIRECTOR_ARGUMENT_LIMIT', 'The Director tool input exceeds this connection’s bounded input size.'); chunks.push(chunk); }
       const text = Buffer.concat(chunks).toString('utf8');
       let input; try { input = JSON.parse(text); } catch { throw fail(400, 'DIRECTOR_ARGUMENTS', 'Use one valid tool argument object.'); }
       if (!input || Object.keys(input).some(key => !['name', 'arguments'].includes(key))) throw fail(400, 'DIRECTOR_ARGUMENTS', 'Use only the exact tool name and arguments.');
       const tool = byName.get(input.name); if (!tool) throw fail(403, 'DIRECTOR_TOOL_SCOPE', 'This tool is outside the bound read connection.');
-      if (!['awiw_app_director_capabilities', 'awiw_app_director_request_get', 'awiw_app_director_operation_get'].includes(tool.name) && input.arguments?.projectId !== projectId) throw fail(403, 'DIRECTOR_WORK_SCOPE', 'Use only the exact bound Director work.');
+      if (tool.name.startsWith('awiw_app_director_') && !['awiw_app_director_capabilities', 'awiw_app_director_request_get', 'awiw_app_director_operation_get'].includes(tool.name) && input.arguments?.projectId !== projectId) throw fail(403, 'DIRECTOR_WORK_SCOPE', 'Use only the exact bound Director work.');
       const args = tool.inputSchema.parse(input.arguments);
       if (busy) throw fail(409, 'DIRECTOR_READ_BUSY', 'Finish the current exact evidence read before requesting another.');
       busy = true;
       observe({ phase: 'started', toolName: tool.name });
       try {
         const data = await executor.execute(tool.name, args, { signal: controller.signal });
-        const result = tool.name === 'awiw_app_director_evidence_part_get' ? directorEvidenceResult(data) : { content: [{ type: 'text', text: JSON.stringify({ data }) }], structuredContent: { data } };
+        const result = tool.name === 'awiw_app_director_evidence_part_get' ? directorEvidenceResult(data)
+          : tool.name === 'awiw_media_results_get' ? mediaResultEnvelope(data)
+          : { content: [{ type: 'text', text: JSON.stringify({ data }) }], structuredContent: { data } };
         await current(); controller.signal.throwIfAborted(); respond(200, result);
-        observe({ phase: 'completed', toolName: tool.name, nativeBlockCount: result.content.filter(block => block.type === 'image' || block.type === 'audio').length, perceptionVerified: false });
+        observe({ phase: 'completed', toolName: tool.name, write: tool.annotations?.readOnlyHint !== true, nativeBlockCount: result.content.filter(block => block.type === 'image' || block.type === 'audio').length, perceptionVerified: false });
       } finally { busy = false; }
     } catch (error) {
       observe({ phase: 'failed', code: error?.code || 'DIRECTOR_READ_FAILED' });

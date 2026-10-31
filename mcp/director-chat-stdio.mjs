@@ -14,9 +14,9 @@ try {
   };
   const listing = await request('/tools');
   if (!['read-only', 'production'].includes(listing.mode) || !Array.isArray(listing.tools)
-    || (listing.mode === 'read-only' ? listing.tools.length !== 8 : !listing.tools.length || listing.tools.length > 64)
+    || (listing.mode === 'read-only' ? listing.tools.length !== 8 : !listing.tools.length || listing.tools.length > 256)
     || new Set(listing.tools.map(tool => tool.name)).size !== listing.tools.length
-    || listing.tools.some(tool => !/^awiw_app_director_[a-z_]+$/.test(tool.name || '') || typeof tool.annotations?.readOnlyHint !== 'boolean'
+    || listing.tools.some(tool => !/^awiw_[a-z_]+$/.test(tool.name || '') || typeof tool.annotations?.readOnlyHint !== 'boolean'
       || listing.mode === 'read-only' && tool.annotations.readOnlyHint !== true)) throw new Error();
   const handle = serveStdio(() => {
     const scope = listing.mode === 'production'

@@ -24,9 +24,10 @@ const validate = (body, fields) => {
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !fields.includes(key))) throw fail('DIRECTOR_CHAT_INPUT', 'Use the current work chat controls.', 400);
 };
 
-// Read-only work conversations share the existing history and evidence owners.
-// Explicit queued user input never grants creative-write or generation tools.
-export async function createDirectorChatService({ dataDir, synavique, director, providers = {}, toolsFactory = createDirectorChatTools, workspaceState } = {}) {
+// Dedicated work conversations reuse the existing owners and native permissions.
+// The server records execution mode on admission; old queued reads stay reads.
+export async function createDirectorChatService({ dataDir, synavique, director, providers = {}, toolsFactory = createDirectorChatTools, workspaceState, sharedRequest, executionMode = 'production' } = {}) {
+  if (!['read-only', 'production'].includes(executionMode)) throw new TypeError('Use a declared Director conversation execution mode.');
   const store = await synavique.directorConversationStore();
   const emitter = new EventEmitter(), runs = new Map(), clients = new Set(), mutations = new Map(), recoveredRooms = new Set(), knownRooms = new Map();
   emitter.setMaxListeners(100);
@@ -36,7 +37,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     const health = providers.health ? await providers.health() : await synavique.health(false);
     return (health.providers || []).map(item => ({ id: item.id, installed: item.installed === true,
       authenticated: item.authenticated === true, authMode: item.authMode,
-      supported: item.id === 'claude', ...(item.id === 'claude' ? {} : { reason: 'Director-only tool isolation is not verified for this provider yet.' }) }));
+      supported: ['codex', 'claude'].includes(item.id) }));
   };
   async function project(id) {
     if (closed) throw fail('DIRECTOR_CHAT_CLOSED', 'Director chat is stopping.', 503);
@@ -75,7 +76,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
   async function snapshot(id) {
     const providers = await providerReady();
     const current = await project(id), room = roomFor(id);
-    return { projectId: id, revision: current.revision, stage: 'connection-preview',
+    return { projectId: id, revision: current.revision, stage: executionMode === 'production' ? 'work-conversation' : 'connection-preview',
       conversation: room ? { id: room.id, provider: room.provider, createdAt: room.createdAt } : null,
       messages: room ? messages(room) : [], running: publicRun(runs.get(id)), providers,
       queue: directorChatQueueSummary(room ? store.listPromptMessages(room.id) : []) };
@@ -88,7 +89,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     const current = await project(id); expected(current, body.expectedRevision);
     if (!['codex', 'claude'].includes(body.provider)) throw fail('DIRECTOR_CHAT_PROVIDER', 'Choose a supported director.', 400);
     const ready = (await providerReady()).find(item => item.id === body.provider);
-    if (!ready?.supported) throw fail('DIRECTOR_PROVIDER_UNSUPPORTED', 'Director-only tool isolation is not verified for this provider yet.');
+    if (!ready?.supported) throw fail('DIRECTOR_PROVIDER_UNSUPPORTED', 'This native provider is not available for Film conversations.');
     if (!ready.installed || !ready.authenticated || ready.authMode !== 'subscription') throw fail('DIRECTOR_CHAT_LOGIN', 'Check the selected native subscription login.');
     const defaults = store.getDefaults(), cwd = resolve(dataDir, 'director-chat', 'workspaces', id);
     await mkdir(cwd, { recursive: true });
@@ -121,11 +122,13 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     for (const message of store.listPromptMessages(room.id)) if (message.id !== exceptId && directorChatPending(message) && directorChatQueueState(message) !== 'paused') updateQueue(room, message, 'paused', { reason });
     emit(id, room, 'changed');
   }
-  function prompt(room, current, content, binding) {
+  function prompt(room, current, content, binding, mode) {
     const context = selectSynaviquePromptContext({ messages: store.listPromptMessages(room.id).filter(directorChatContextMessage), provider: room.provider, session: null });
     return [
       'You are the director in the dedicated conversation for this one AWIW Film. Respond in the user\'s language.',
-      'This is connection and retained-material inspection stage only. Do not generate, edit, approve, delete, install or claim production completion. Use only the provided work-scoped tools. Do not use coding, shell, web or unrelated MCP tools.',
+      mode === 'production'
+        ? 'This conversation may plan, generate, edit and inspect this Film through the existing AWIW tools, including shared Image, Video, Music and Voice Composer functions. Follow the current user request: a question or review request is not permission to generate media. Read the current Director guidance and live recipe contracts before production. Preserve existing assets, sources and failures; use original request IDs and recover uncertain outcomes before retrying. Existing native permissions, per-call approvals, source/version checks and STOP remain authoritative. Do not change application code, install/download models, delete files, publish or claim protected approval from this conversation.'
+        : 'This retained message was admitted for connection and material inspection only. Do not generate, edit, approve, delete, install or claim production completion.',
       'Read the exact current work before discussing it. For visual questions retrieve the actual retained evidence parts. Distinguish delivered evidence, observed content, technical measurements and unknown audio/visual claims. Never infer perception from a receipt or state that an image was inspected when no image arrived.',
       `Bound work: ${JSON.stringify({ projectId: current.id, name: current.name, revision: current.revision })}`,
       binding ? `Exact user-selected review target (server-owned version pins, not a new permission): ${JSON.stringify(binding)}` : '',
@@ -135,8 +138,10 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     ].join('\n\n');
   }
   async function execute(id, room, current, run, user, assistant, content, binding) {
+    const mode = user.execution.executionMode === 'production' ? 'production' : 'read-only';
     const execution = { runId: run.id, requestId: user.execution.requestId, projectId: id, admittedRevision: current.revision,
-      target: binding, startedAt: new Date().toISOString(), sessionMode: 'fresh', mainSession: false, stage: 'connection-preview' };
+      target: binding, startedAt: new Date().toISOString(), sessionMode: 'fresh', mainSession: false, executionMode: mode,
+      stage: mode === 'production' ? 'work-conversation' : 'connection-preview' };
     let bridge, streamed = '', published = 0, timer, finishStatus = 'info', advanceQueue = false;
     const delivery = [];
     const flush = () => {
@@ -149,7 +154,8 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     const activity = value => {
       if (value.phase && value.toolName) {
         if (delivery.length < 24) delivery.push({ tool: value.toolName, phase: value.phase, nativeBlockCount: value.nativeBlockCount || 0, perceptionVerified: false });
-        value = { id: 'director-tool:' + value.toolName, kind: 'mcp', label: value.phase === 'completed' ? 'Retained work material read' : 'Reading retained work material', detail: value.toolName, status: value.phase === 'completed' ? 'complete' : value.phase === 'failed' ? 'error' : 'running' };
+        if (value.phase === 'completed' && value.write === true) emit(id, room, 'changed');
+        value = { id: 'director-tool:' + value.toolName, kind: 'mcp', label: value.phase === 'completed' ? 'Director tool completed' : 'Director tool running', detail: value.toolName, status: value.phase === 'completed' ? 'complete' : value.phase === 'failed' ? 'error' : 'running' };
       }
       const normalized = normalizeActivity(value); if (!normalized) return;
       const saved = store.recordActivity(room.id, assistant.id, normalized);
@@ -159,7 +165,14 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       onChange: () => emit(id, room, 'running', publicRun(run)), onRecord: (_message, value) => activity(value) });
     emit(id, room, 'changed'); emit(id, room, 'running', publicRun(run));
     try {
-      bridge = await toolsFactory({ projectId: id,
+      const active = async () => !closed && runs.get(id) === run && !run.controller.signal.aborted && Boolean(await project(id));
+      bridge = await toolsFactory({ projectId: id, mode, isActive: active,
+        getProject: () => project(id), sharedRequest: typeof sharedRequest === 'function' ? async (request, context) => {
+          if (!await active()) throw fail('DIRECTOR_CHAT_RUN_STALE', 'This Director response is no longer active.');
+          return sharedRequest(request, { ...context, signal: context?.signal ? AbortSignal.any([run.controller.signal, context.signal]) : run.controller.signal });
+        } : undefined,
+        getRequestOwner: requestId => director.mcpAuthoring.requestOwner(requestId),
+        getOperationOwner: operationId => director.mcpExecution.operationOwner(operationId),
         isCurrent: async () => {
           if (closed || runs.get(id) !== run || run.controller.signal.aborted) return false;
           try { return (await checkTarget(id, binding)).current === true; } catch { return false; }
@@ -169,11 +182,12 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
           await project(id);
           const signal = context.signal ? AbortSignal.any([run.controller.signal, context.signal]) : run.controller.signal;
           const value = await director.handle({ ...request, query: new URLSearchParams(request.query || {}), body: request.body || {}, signal });
-          if (!value || value.status >= 400) throw fail('DIRECTOR_CHAT_TOOL_FAILED', 'The exact retained work material could not be read.', value?.status || 404);
+          if (!value || value.status >= 400) throw Object.assign(fail('DIRECTOR_CHAT_TOOL_FAILED', 'The Director owner request did not finish.', value?.status || 404), { director: value?.data?.error });
+          if (request.method && request.method !== 'GET' && Number.isSafeInteger(value.data?.project?.revision)) run.authoredRevision = value.data.project.revision;
           return value.data;
         } });
       const result = await executeProvider({ provider: room.provider, settings: room.settings, sessionId: null, freshSession: true,
-        cwd: room.settings.projectPath, prompt: prompt(room, current, content, binding), attachments: [], directorProfile: bridge.profile,
+        cwd: room.settings.projectPath, prompt: prompt(room, current, content, binding, mode), attachments: [], directorProfile: bridge.profile,
         signal: run.controller.signal, onInteraction: (request, options = {}) => run.broker.ask({ provider: room.provider, messageId: assistant.id, request, signal: options.signal }),
         onEvent: event => {
           if (runs.get(id) !== run || run.controller.signal.aborted) return;
@@ -186,6 +200,10 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       if (run.controller.signal.aborted) throw fail('CANCELLED', 'Director response stopped.');
       let checked;
       try { checked = await checkTarget(id, binding); } catch { checked = { current: false }; }
+      // A work-wide production request can legitimately advance its own plan.
+      // Exact selected-media reviews and unrelated later revisions stay stale.
+      if (mode === 'production' && !binding?.nodeId && run.authoredRevision === (await project(id)).revision)
+        checked = { current: true, reason: 'current-authored-work-revision' };
       if (run.controller.signal.aborted) throw fail('CANCELLED', 'Director response stopped.');
       const finished = store.updateMessage(assistant.id, { content: result.text || streamed, status: 'complete', usage: result.usage ?? null,
         execution: { finishedAt: new Date().toISOString(), materialDelivery: delivery, targetCurrent: checked.current === true } });
@@ -199,11 +217,11 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       flush(); const cancelled = run.controller.signal.aborted;
       finishStatus = cancelled ? 'cancelled' : 'error';
       const failure = { code: cancelled ? 'CANCELLED' : /^[A-Z_]{1,80}$/.test(error.code || '') ? error.code : 'DIRECTOR_CHAT_FAILED',
-        message: cancelled ? 'Director response stopped. Saved work and media are preserved.' : error.code === 'DIRECTOR_TOOL_ISOLATION_FAILED'
-          ? 'The native provider did not confirm the isolated Director tools. This response was stopped; saved work and media are preserved.'
+        message: cancelled ? 'Director response stopped. Saved work and media are preserved.' : ['DIRECTOR_TOOL_ISOLATION_FAILED', 'DIRECTOR_MCP_CONNECTION_FAILED'].includes(error.code)
+          ? 'The native provider could not connect the declared AWIW tools. This response was stopped; saved work and media are preserved.'
           : 'The director response did not finish. Check the saved conversation and connection before retrying.',
         ...(error.code === 'DIRECTOR_TOOL_ISOLATION_FAILED' && safeDiagnostic(error.directorDiagnostic) ? { diagnostic: safeDiagnostic(error.directorDiagnostic) } : {}) };
-      const finished = store.updateMessage(assistant.id, { content: streamed || failure.message, status: cancelled ? 'cancelled' : 'error', execution: { failure, finishedAt: new Date().toISOString() } });
+      const finished = store.updateMessage(assistant.id, { content: streamed || failure.message, status: cancelled ? 'cancelled' : 'error', execution: { failure, materialDelivery: delivery, finishedAt: new Date().toISOString() } });
       updateQueue(room, user, cancelled ? 'paused' : 'error', { reason: cancelled ? 'response-stopped-explicit-resume-required' : failure.code });
       pausePending(id, room, cancelled ? 'response-stopped-explicit-resume-required' : 'previous-response-failed-explicit-resume-required');
       emit(id, room, 'delta', { messageId: assistant.id, provider: room.provider, content: finished.content, text: '', status: finished.status, execution: finished.execution });
@@ -239,7 +257,9 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
         queue: { ...user.execution.queue, state: 'reviewing', reason: null } } });
       assistant = store.addMessage(room.id, { role: 'assistant', provider: room.provider, kind: 'director-chat', content: '', status: 'streaming', parentId: user.id,
         execution: { runId: run.id, requestId: user.execution.requestId, projectId: id, admittedRevision: current.revision, target: user.execution.queue.binding,
-          startedAt: new Date().toISOString(), sessionMode: 'fresh', mainSession: false, stage: 'connection-preview' } });
+          startedAt: new Date().toISOString(), sessionMode: 'fresh', mainSession: false,
+          executionMode: user.execution.executionMode === 'production' ? 'production' : 'read-only',
+          stage: user.execution.executionMode === 'production' ? 'work-conversation' : 'connection-preview' } });
     } catch {
       runs.delete(id);
       try { updateQueue(room, user, 'error', { reason: 'DIRECTOR_CHAT_SAVE_FAILED' }); pausePending(id, room, 'previous-message-save-failed-explicit-resume-required'); } catch { /* Preserve whatever was committed without starting a native turn. */ }
@@ -270,7 +290,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       if (closed) throw fail('DIRECTOR_CHAT_CLOSED', 'Director chat is stopping.', 503);
       let user;
       try { user = store.addMessage(room.id, { role: 'user', kind: 'director-chat', status: 'queued', content: body.content,
-        execution: { requestId: body.requestId, intentDigest: digest, projectId: id, requestedRevision: current.revision, target: binding,
+        execution: { requestId: body.requestId, intentDigest: digest, projectId: id, requestedRevision: current.revision, target: binding, executionMode,
           queue: { state: runs.has(id) || pending.length ? 'queued' : 'accepted', binding, requestedTarget: target || null } } }); }
       catch { throw fail('DIRECTOR_CHAT_SAVE_FAILED', 'The conversation could not be saved. No director response was started.', 500); }
       emit(id, room, 'changed');

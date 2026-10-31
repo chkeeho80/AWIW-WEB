@@ -74,8 +74,12 @@ function normalizedItem(item) {
 
 /** One app-server process and native turn; decisions never persist permission rules. */
 export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = () => {}, onInput = () => {}, onInteraction,
-  terminate = child => { try { child.kill(); } catch {} }, timeout = 600000, sessionId = null, prompt, images = [], settings = {}, readOnly = false, ephemeral = false }) {
+  terminate = child => { try { child.kill(); } catch {} }, timeout = 600000, sessionId = null, prompt, images = [], settings = {}, readOnly = false, ephemeral = false,
+  directorProfile, directorConfig }) {
   if (ephemeral && sessionId) return Promise.reject(failure('INVALID_SESSION_MODE', 'A disposable Codex turn cannot resume a persistent thread.'));
+  if (directorProfile && (!directorConfig || !ephemeral || sessionId || !/^[A-Za-z0-9_-]{1,80}$/.test(directorProfile.serverName || '')
+    || !Array.isArray(directorProfile.toolNames) || !directorProfile.toolNames.length || new Set(directorProfile.toolNames).size !== directorProfile.toolNames.length))
+    return Promise.reject(failure('DIRECTOR_MCP_CONFIGURATION', 'Use the current work connection and a temporary native thread.'));
   if (signal?.aborted) return Promise.reject(failure('CANCELLED', 'AI request was cancelled.'));
   const read = readOnly || settings.permissions?.mode !== 'work';
   const roots = [cwd, ...(read ? [] : settings.permissions?.allowedDirectories || [])].map(canonical);
@@ -222,7 +226,16 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
       if (!value || typeof value !== 'object' || closing || settled) return;
       if (Object.hasOwn(value, 'id') && !value.method) {
         const pending = rpc.get(value.id); if (!pending) return;
-        rpc.delete(value.id); if (value.error) pending.reject(nativeFailure(value.error, pending.method === 'thread/resume')); else pending.resolve(value.result); return;
+        rpc.delete(value.id);
+        if (value.error) {
+          let error = nativeFailure(value.error, pending.method === 'thread/resume');
+          // A configuration parser may echo the per-run MCP environment. Keep
+          // connection setup failures useful without retaining bridge secrets.
+          if (directorProfile && ['thread/start', 'mcpServerStatus/list'].includes(pending.method) && !['AUTH_REQUIRED', 'RATE_LIMITED'].includes(error.code))
+            error = failure('DIRECTOR_MCP_CONNECTION_FAILED', 'The native host could not initialize the work MCP connection. No model input was sent.');
+          pending.reject(error);
+        } else pending.resolve(value.result);
+        return;
       }
       if (Object.hasOwn(value, 'id') && value.method) {
         if (seenRequests.has(value.id)) { activity('중복 네이티브 요청을 다시 실행하지 않았습니다.'); return; }
@@ -302,7 +315,10 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
       await call('initialize', { clientInfo: { name: 'synavique', title: 'SYNAVIQUE', version: '0.2.0' }, capabilities: { experimentalApi: true } });
       send({ jsonrpc: '2.0', method: 'initialized' });
       const options = { cwd, approvalPolicy, approvalsReviewer: 'user', sandbox: read ? 'read-only' : 'workspace-write', runtimeWorkspaceRoots: roots,
-        ...(settings.models?.codex ? { model: settings.models.codex } : {}) };
+        ...(settings.models?.codex ? { model: settings.models.codex } : {}),
+        // This override belongs only to this temporary thread. Native login
+        // and persisted MCP settings remain unchanged; no built-ins are removed.
+        ...(directorProfile ? { config: { mcp_servers: { [directorProfile.serverName]: { ...directorConfig, enabled: true, required: true } } } } : {}) };
       const thread = await call(sessionId ? 'thread/resume' : 'thread/start', { ...options, ...(sessionId ? { threadId: sessionId, excludeTurns: true } : ephemeral ? { ephemeral: true } : {}) });
       if (!safeId(thread?.thread?.id) || sessionId && thread.thread.id !== sessionId) throw failure('CLI_PROTOCOL_ERROR', 'Codex returned an unexpected native thread.');
       // Fail before model input if the native server ignored the disposable
@@ -310,6 +326,27 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
       if (ephemeral && thread.thread.ephemeral !== true) throw failure('EPHEMERAL_SESSION_REQUIRED', 'Codex did not confirm a temporary thread for this automatic reply. Update the CLI before retrying; no model input was sent.');
       threadId = thread.thread.id;
       parseLine(JSON.stringify({ type: 'thread.started', thread_id: threadId }));
+      if (directorProfile) {
+        // Confirm our bound connection, not a global absence of native tools.
+        // MCP's thread-scoped inventory also establishes that the native host
+        // discovered the actual server definitions before model input.
+        let catalog;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const status = await call('mcpServerStatus/list', { threadId, serverName: directorProfile.serverName, detail: 'toolsAndAuthOnly', limit: 100 });
+          catalog = status?.data?.find(server => server.name === directorProfile.serverName);
+          if (!['starting', 'notStarted'].includes(catalog?.runtimeStatus) || attempt === 2) break;
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+        const tools = catalog?.tools && typeof catalog.tools === 'object' && !Array.isArray(catalog.tools) ? Object.values(catalog.tools) : [];
+        const expectedAccess = name => directorProfile.mode === 'production' ? directorProfile.toolAccess?.find(tool => tool.name === name)?.readOnly : true;
+        const exact = catalog?.runtimeStatus === 'connected' && !catalog.toolsError && tools.length === directorProfile.toolNames.length
+          && new Set(tools.map(tool => tool?.name)).size === tools.length && tools.every(tool => {
+            const expected = expectedAccess(tool?.name), hints = [tool?.annotations?.readOnlyHint, tool?.annotations?.readOnly].filter(value => value !== undefined);
+            return directorProfile.toolNames.includes(tool?.name) && typeof expected === 'boolean' && hints.length > 0 && hints.every(hint => hint === expected);
+          });
+        if (!exact) throw failure('DIRECTOR_MCP_CONNECTION_FAILED', 'The work MCP connection did not confirm its declared tools. No model input was sent.');
+        activity('작품 전용 MCP 연결과 도구 정의를 확인했습니다.', 'completed');
+      }
       const result = await call('turn/start', { threadId, cwd, input: [{ type: 'text', text: prompt }, ...images.map(image => ({ type: 'localImage', path: typeof image === 'string' ? image : image.path }))],
         approvalPolicy, approvalsReviewer: 'user', runtimeWorkspaceRoots: roots,
         sandboxPolicy: read ? { type: 'readOnly', networkAccess: false } : { type: 'workspaceWrite', writableRoots: roots, networkAccess: false },

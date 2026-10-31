@@ -2,10 +2,10 @@ import {registerMessages} from '../i18n.js';
 
 registerMessages('directorFilmChat', {
   en: {
-    title:'Director chat', preview:'Review workspace', scope:'Discuss this film and its saved materials. Messages sent during a response wait in the review queue. This preview does not generate or change the film.',
+    title:'Director chat', preview:'Film workspace', scope:'Plan, create and review this film with your director AI. Shared Composers handle media production. Messages sent during a response wait in this film’s queue; existing permissions and approvals still apply.',
     provider:'Director AI', connect:'Connect', connecting:'Connecting…', connected:'Connected to {provider}', noConnection:'Choose an installed, signed-in AI to connect this film.',
     unavailable:'Setup or sign-in needed', unsupported:'Not supported in this preview', unsupportedProvider:'{provider} is not supported in this Director preview yet.', login:'Sign in to this AI in SYNAVIQUE before connecting.', missing:'Install and sign in to a supported AI in SYNAVIQUE first.',
-    loading:'Loading this film’s conversation…', empty:'Your conversation with the director will appear here.', prompt:'Discuss this film', placeholder:'Ask about this film or its saved materials…',
+    loading:'Loading this film’s conversation…', empty:'Your conversation with the director will appear here.', prompt:'Talk to your director', placeholder:'Ask about this film, request a change or continue production…',
     send:'Send', stop:'Stop', stopping:'Stop requested. Waiting for the AI to finish…', working:'Responding', stopped:'Stopped', failed:'Failed', complete:'Saved',
     you:'You', system:'Director', refresh:'Refresh conversation', latest:'Latest message', reconnect:'Reconnect', reconnecting:'Connection interrupted. Reconnecting to this conversation…', offline:'Live connection is unavailable. Reconnect to check saved messages.',
     error:'Could not read this conversation.', timeout:'The saved conversation took too long to load. Try refreshing it.', limited:'Too many requests. Wait before checking this conversation again.', unauthorized:'The AI connection needs attention. Check its sign-in status in SYNAVIQUE.',
@@ -18,13 +18,13 @@ registerMessages('directorFilmChat', {
     canvasLoading:'Loading production materials…', canvasError:'Could not load this film’s production map.', canvasTimeout:'The production map took too long to load. Refresh to try again.', selectionChanged:'This material changed since you selected it. The previous selection is preserved.', selectCurrent:'Select current version', focusMaterial:'Focus on map', discussMaterial:'Discuss in chat',
     kind_request:'Request', kind_story:'Story', kind_reference:'Reference', kind_shot:'Scene plan', kind_take:'Generated clip', kind_sound:'Sound', kind_assembly:'Assembly', kind_result:'Result', kind_other:'Material', kind_evidence:'Inspection evidence', kind_review:'Saved review', kind_decision:'Direction decision', savedReviewUnverified:'This is a retained review record. Its validity for the current material has not been rechecked.',
     wholeFilm:'Whole film', discussTarget:'Discussing: {title}', clearTarget:'Discuss whole film', targetChanged:'The selected material changed. Select its current version or discuss the whole film.',
-    queueMessage:'Add to queue', queuedNotice:'Your message was saved to the review queue.', queueTitle:'Review queue', queue_accepted:'Queued', queue_queued:'Queued', queue_reviewing:'Reviewing', queue_reviewed:'Reviewed', queue_needs_review:'Needs review', queue_paused:'Paused', queue_dismissed:'Dismissed', queue_error:'Review failed', resumeQueue:'Review now', resumeSelected:'Review selected material', dismissQueue:'Dismiss', queueLimit:'The review queue is full. Review or dismiss a waiting message first.', queueTarget:'Saved target: {title}'
+    queueMessage:'Add to queue', queuedNotice:'Your message was saved to this film’s queue.', queueTitle:'Message queue', queue_accepted:'Queued', queue_queued:'Queued', queue_reviewing:'Working', queue_reviewed:'Handled', queue_needs_review:'Needs review', queue_paused:'Paused', queue_dismissed:'Dismissed', queue_error:'Request failed', resumeQueue:'Resume request', resumeSelected:'Review selected material', dismissQueue:'Dismiss', queueLimit:'The message queue is full. Resume or dismiss a waiting message first.', queueTarget:'Saved target: {title}'
   },
   ko: {
-    title:'감독과 대화', preview:'자료 검토 작업 공간', scope:'이 작품과 저장된 자료를 함께 확인해 보세요. 응답 중 보낸 메시지는 검토 대기열에 저장돼요. 이번 미리보기에서는 작품 생성이나 변경을 실행하지 않아요.',
+    title:'감독과 대화', preview:'작품 제작 공간', scope:'감독 AI와 이 작품을 기획·제작하고 확인하세요. 미디어 제작에는 공통 컴포저를 사용해요. 응답 중 보낸 메시지는 이 작품의 대기열에 저장되며 기존 권한과 실행 승인은 그대로 적용돼요.',
     provider:'감독 AI', connect:'연결', connecting:'연결 중…', connected:'{provider} 연결됨', noConnection:'설치와 로그인이 끝난 AI를 선택해 이 작품에 연결하세요.',
     unavailable:'설치·로그인 필요', unsupported:'이번 미리보기에서 미지원', unsupportedProvider:'이번 감독 연결 미리보기에서는 아직 {provider}를 지원하지 않아요.', login:'연결하기 전에 시나비크에서 해당 AI에 로그인해 주세요.', missing:'시나비크에서 지원 AI를 설치하고 로그인해 주세요.',
-    loading:'이 작품의 대화를 읽고 있어요…', empty:'감독과 나눈 대화가 여기에 표시돼요.', prompt:'이 작품에 대해 이야기하기', placeholder:'이 작품이나 저장된 자료에 대해 물어보세요…',
+    loading:'이 작품의 대화를 읽고 있어요…', empty:'감독과 나눈 대화가 여기에 표시돼요.', prompt:'감독에게 이야기하기', placeholder:'작품에 대해 묻거나 수정·제작 이어가기를 요청하세요…',
     send:'보내기', stop:'중지', stopping:'중지를 요청했어요. AI가 종료될 때까지 기다려 주세요…', working:'답변 중', stopped:'중지됨', failed:'실패', complete:'저장됨',
     you:'나', system:'감독', refresh:'대화 새로고침', latest:'최신 메시지', reconnect:'다시 연결', reconnecting:'연결이 끊어졌어요. 이 대화에 다시 연결하고 있어요…', offline:'실시간 연결을 사용할 수 없어요. 다시 연결해 저장된 대화를 확인해 주세요.',
     error:'대화를 읽지 못했어요.', timeout:'저장된 대화를 읽는 데 시간이 걸려요. 새로고침해 주세요.', limited:'요청이 많아 잠시 제한됐어요. 기다린 뒤 대화를 다시 확인해 주세요.', unauthorized:'AI 연결 확인이 필요해요. 시나비크에서 로그인 상태를 확인해 주세요.',
@@ -37,6 +37,6 @@ registerMessages('directorFilmChat', {
     canvasLoading:'제작 자료를 읽고 있어요…', canvasError:'이 작품의 제작 지도를 읽지 못했어요.', canvasTimeout:'제작 지도를 읽는 데 시간이 걸려요. 새로고침해 주세요.', selectionChanged:'선택한 뒤 이 자료가 변경됐어요. 이전 선택은 그대로 보존돼요.', selectCurrent:'현재 버전 선택', focusMaterial:'지도에서 보기', discussMaterial:'대화에서 검토',
     kind_request:'요청', kind_story:'이야기', kind_reference:'참조 소재', kind_shot:'장면 계획', kind_take:'생성 클립', kind_sound:'소리', kind_assembly:'조립본', kind_result:'결과', kind_other:'자료', kind_evidence:'확인 자료', kind_review:'저장된 검수', kind_decision:'연출 판단', savedReviewUnverified:'보존된 검수 기록이에요. 현재 소재에도 유효한지는 다시 확인하지 않았어요.',
     wholeFilm:'작품 전체', discussTarget:'대화 대상: {title}', clearTarget:'작품 전체 이야기하기', targetChanged:'선택한 자료가 변경됐어요. 현재 버전을 선택하거나 작품 전체로 대화 대상을 바꿔 주세요.',
-    queueMessage:'대기열에 넣기', queuedNotice:'메시지를 검토 대기열에 저장했어요.', queueTitle:'검토 대기열', queue_accepted:'접수됨', queue_queued:'대기 중', queue_reviewing:'검토 중', queue_reviewed:'검토함', queue_needs_review:'재확인 필요', queue_paused:'일시중지', queue_dismissed:'취소됨', queue_error:'검토 실패', resumeQueue:'검토 재개', resumeSelected:'선택한 자료 검토', dismissQueue:'취소', queueLimit:'검토 대기열이 가득 찼어요. 대기 메시지를 검토하거나 취소해 주세요.', queueTarget:'저장된 대상: {title}'
+    queueMessage:'대기열에 넣기', queuedNotice:'메시지를 이 작품의 대기열에 저장했어요.', queueTitle:'대화 대기열', queue_accepted:'접수됨', queue_queued:'대기 중', queue_reviewing:'진행 중', queue_reviewed:'처리됨', queue_needs_review:'재확인 필요', queue_paused:'일시중지', queue_dismissed:'취소됨', queue_error:'요청 실패', resumeQueue:'요청 재개', resumeSelected:'선택한 자료 검토', dismissQueue:'취소', queueLimit:'대화 대기열이 가득 찼어요. 대기 메시지를 재개하거나 취소해 주세요.', queueTarget:'저장된 대상: {title}'
   }
 });
