@@ -5,6 +5,11 @@ import path from 'node:path';
 import { sanitizeActivityText, classifyMcpFailure } from './synavique-activity.mjs';
 
 const MAX_OUTPUT = 8 * 1024 * 1024, MAX_LINE = 1024 * 1024, MAX_TEXT = 2 * 1024 * 1024;
+// The bound Director bridge can return 4,000,000-byte native media results.
+// Only its trusted production runs need room for those JSON-RPC echoes and
+// their repetition in turn/completed.items. Half the finite run budget is
+// available to that aggregate line; ordinary/read-only budgets are unchanged.
+const MAX_DIRECTOR_OUTPUT = 64 * 1024 * 1024, MAX_DIRECTOR_LINE = 32 * 1024 * 1024;
 const approvalPolicy = { granular: { sandbox_approval: false, rules: false, mcp_elicitations: true, request_permissions: false, skill_approval: false } };
 const sensitive = /token|password|passwd|secret|credential|authorization|cookie|api.?key|private.?key/i;
 const safeId = value => typeof value === 'string' && value.length > 0 && value.length <= 160 && !['__proto__', 'prototype', 'constructor'].includes(value) && /^[A-Za-z0-9_.:/-]+$/.test(value);
@@ -83,6 +88,8 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
   if (signal?.aborted) return Promise.reject(failure('CANCELLED', 'AI request was cancelled.'));
   const read = readOnly || settings.permissions?.mode !== 'work';
   const roots = [cwd, ...(read ? [] : settings.permissions?.allowedDirectories || [])].map(canonical);
+  const production = directorProfile?.mode === 'production';
+  const maxOutput = production ? MAX_DIRECTOR_OUTPUT : MAX_OUTPUT, maxLine = production ? MAX_DIRECTOR_LINE : MAX_LINE;
   return new Promise((resolve, reject) => {
     let child, sequence = 0, activitySequence = 0, pendingText = '', outputBytes = 0, settled = false, closing = false;
     let threadId = sessionId, turnId = null, terminalResult = null, terminalError = null, exitTimer;
@@ -297,11 +304,11 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
     };
     const consume = text => {
       pendingText += text;
-      if (pendingText.length > MAX_LINE && !pendingText.includes('\n')) { stop(failure('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
+      if (pendingText.length > maxLine && !pendingText.includes('\n')) { stop(failure('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
       let index;
       while ((index = pendingText.indexOf('\n')) !== -1) {
         const line = pendingText.slice(0, index).replace(/\r$/, ''); pendingText = pendingText.slice(index + 1);
-        if (line.length > MAX_LINE) { stop(failure('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
+        if (line.length > maxLine) { stop(failure('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
         if (!line.trim()) continue;
         try { handle(JSON.parse(line)); } catch (error) { stop(error.code ? error : failure('CLI_PROTOCOL_ERROR', 'Could not process a native Codex event.')); }
       }
@@ -309,8 +316,8 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
     try { child = spawn(spec.executable, [...(spec.prefix || []), ...args], { cwd, env, shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch { stop(failure('CLI_START_FAILED', 'Could not start Codex app-server.')); return; }
     signal?.addEventListener('abort', abort, { once: true });
-    child.stdout.on('data', data => { outputBytes += data.length; if (outputBytes > MAX_OUTPUT) stop(failure('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); else consume(decoder.write(data)); });
-    child.stderr.on('data', data => { outputBytes += data.length; if (outputBytes > MAX_OUTPUT) stop(failure('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); });
+    child.stdout.on('data', data => { outputBytes += data.length; if (outputBytes > maxOutput) stop(failure('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); else consume(decoder.write(data)); });
+    child.stderr.on('data', data => { outputBytes += data.length; if (outputBytes > maxOutput) stop(failure('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); });
     child.stdin.on('error', () => { if (!closing) stop(failure('CLI_PROTOCOL_ERROR', 'The native Codex input connection closed.')); });
     child.on('error', () => { terminalError ||= failure('CLI_START_FAILED', 'Could not start Codex app-server.'); settle(); });
     child.on('close', () => { if (pendingText.trim() && !closing) { try { handle(JSON.parse(pendingText)); } catch {} } settle(); });
