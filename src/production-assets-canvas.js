@@ -31,7 +31,12 @@ export function createProductionAssetsCanvas({ getViewport, getLayer, onChange =
   };
   function paint() {
     const layer = getLayer?.();
-    if (layer) layer.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+    if (layer) {
+      // Layout zoom redraws text and SVG at their displayed size. Scaling a
+      // promoted bitmap layer makes enlarged cards soft in Chromium.
+      layer.style.zoom = String(view.scale);
+      layer.style.transform = `translate(${view.x / view.scale}px, ${view.y / view.scale}px)`;
+    }
     if (viewport) { viewport.dataset.zoom = String(Math.round(view.scale * 100)); viewport.classList.toggle('is-panning', Boolean(drag)); }
     onChange({ ...view });
   }
