@@ -30,6 +30,9 @@ const executionGuidance = {
     requiredAfterExecution: ['review-assembly-technical-result', 'review-changed-boundaries-and-mix'] },
   review: { nextAction: 'compare-exact-defect-repair-then-reassess-current-target',
     requiredAfterExecution: ['retain-current-target-judgment', 'review-changed-selected-uses-and-assembly'] },
+  selection: { nextAction: 'repair-and-reassess-selected-use-before-keep',
+    selectionRecovery: 'Keeping a scene is not corrective execution. awiw_app_director_plan_save does not accept repairs. Use the existing repair or reassessment path: awiw_app_director_shot_generate or awiw_app_director_edit_save carries applicable repairs for corrective media; awiw_app_director_review_save records supported additional observation or reassessment. Inspect the actual selected use and its incoming connection before presenting and keeping it. A declaration alone cannot resolve an actual failure. Keeping a valid predecessor does not resolve its outgoing boundary failure.',
+    requiredAfterExecution: ['preserve-unresolved-boundary-observations', 'review-changed-selected-uses-and-assembly'] },
   'not-selected': { nextAction: 'read-exact-observation-and-select-corrective-execution', requiredAfterExecution: [] },
 };
 const audioFields = ['cueId', 'source', 'sourceRevision', 'sourceIn', 'sourceOut', 'timelineStart', 'gainDb', 'fadeIn', 'fadeOut'];
@@ -332,7 +335,11 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
       const selectedUse = placement => placement.operationId === selected.id && placement.sourceRevision === action.sourceRevision
         && placement.sourceIn === action.range.start && placement.sourceOut === action.range.end;
       if (target.kind === 'placement') return sameSourceRange && edit.placements.some(item => item.id === target.placementId && selectedUse(item));
-      return target.kind === 'boundary' && edit.placements.some(item => review.completionImpact?.placementIds?.includes(item.id) && selectedUse(item));
+      // A boundary judges the incoming use in relation to its predecessor.
+      // Re-selecting an independently reviewed predecessor must remain possible
+      // while repairing its successor; it neither adopts nor resolves that cut.
+      // Candidate/placement defects above still block the predecessor itself.
+      return target.kind === 'boundary' && edit.placements.some(item => item.id === target.rightPlacementId && selectedUse(item));
     }
     if (action.kind === 'generation') {
       if (target.kind === 'candidate') return generation(value.id, target.operationId).shotId === action.shotId;

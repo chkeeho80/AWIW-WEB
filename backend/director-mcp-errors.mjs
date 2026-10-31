@@ -466,6 +466,8 @@ const reviewEvidenceIssues = new Map([
     [reason, ['director_film_review_evidence_missing', 'consumption.parts.partIndices', 'read-current-evidence-issuance']]),
 ]);
 
+const selectionRepairRecovery = 'Keeping a scene is not corrective execution. plan_save does not accept repairs. For an actual defect, use awiw_app_director_shot_generate or awiw_app_director_edit_save with exact applicable repairs, inspect the changed result and affected connection, then present and keep the current reviewed use. For uncertainty without an actual failure, obtain needed current evidence and use the supported awiw_app_director_review_save reassessment path; do not regenerate solely to clear uncertainty. A keep does not resolve an outgoing boundary failure.';
+const selectionRepairAction = 'repair-and-reassess-selected-use-before-keep';
 const repairIssues = new Map([
   ['missing-required-observations', ['repairs', 'read-current-repair-requirements', 'Some applicable observations have no repair entry.',
     'Read the complete current repairRequirementSet and add the missing entries alongside the other required plans. Preserve the observations and choose the creative corrections yourself.']],
@@ -843,10 +845,15 @@ export function directorMcpPublicError(value, { path, status } = {}) {
       if (entry && own(issue, 'field') === entry[0] && ['generation', 'edit', 'render', 'review', 'selection'].includes(executionKind)) {
         result.message = entry[2]; result.recoveryAction = entry[1]; result.recovery = entry[3];
         result.repairIssue = { field: entry[0], reason, executionKind, nextAction: entry[1] };
+        if (executionKind === 'selection') {
+          result.message = 'An unresolved defect still applies to this selected use. Keeping it is not corrective execution.';
+          result.recoveryAction = selectionRepairAction; result.recovery = selectionRepairRecovery;
+          result.repairIssue.nextAction = selectionRepairAction;
+        }
         const declarationIndex = own(issue, 'declarationIndex'), judgmentId = own(issue, 'ownedJudgmentId');
         if (Number.isSafeInteger(declarationIndex) && declarationIndex >= 0 && declarationIndex <= 63) result.repairIssue.declarationIndex = declarationIndex;
         if (uuid(judgmentId)) result.repairIssue.ownedJudgmentId = judgmentId;
-        if (reason === 'execution-action-mismatch') result.repairIssue.allowedActions = executionKind === 'generation'
+        if (reason === 'execution-action-mismatch' && executionKind !== 'selection') result.repairIssue.allowedActions = executionKind === 'generation'
           ? ['change-seed', 'change-reference', 'change-model', 'permitted-plan-change', 'another-candidate']
           : executionKind === 'review' ? ['reuse', 'request-evidence'] : executionKind === 'render' ? ['reuse'] : ['reuse', 'trim', 'another-candidate', 'permitted-plan-change'];
       }
@@ -892,9 +899,11 @@ export function directorMcpPublicError(value, { path, status } = {}) {
               requiredAfterExecution: ['review-current-assembly-effects', 'review-actual-boundaries', 'report-current-result-and-unverified-scope'] },
             review: { nextAction: 'compare-exact-defect-repair-then-reassess-current-target',
               requiredAfterExecution: ['retain-current-target-judgment', 'review-selected-uses-and-output', 'report-current-result-and-unverified-scope'] },
+            selection: { nextAction: selectionRepairAction, selectionRecovery: selectionRepairRecovery,
+              requiredAfterExecution: ['preserve-unresolved-boundary-observations', 'review-changed-selected-uses-and-assembly'] },
             'not-selected': { nextAction: 'read-exact-observation-and-select-corrective-execution', requiredAfterExecution: [] },
           };
-          const executionKind = ['generation', 'edit', 'render', 'review'].includes(own(context, 'executionKind')) ? own(context, 'executionKind') : 'not-selected';
+          const executionKind = ['generation', 'edit', 'render', 'review', 'selection'].includes(own(context, 'executionKind')) ? own(context, 'executionKind') : 'not-selected';
           return [{ judgmentId, target: projectedTarget, defectIds: ids.slice(0, 32).filter(itemIdentity),
             observationStatus: 'retained-applicable-observation',
             ...(hash(sourceRevision) ? { observedSourceRevision: sourceRevision } : {}), ...(range ? { observedRange: range } : {}),
