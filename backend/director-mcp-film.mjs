@@ -24,7 +24,7 @@ import { createDirectorMcpEvidenceIssuance } from './director-mcp-evidence-issua
 import { createDirectorReferenceEvidence } from './director-mcp-reference-evidence.mjs';
 import { readDirectorEvidenceBatch } from './director-evidence-batch.mjs';
 import { directorMcpIdentityComparisonsSchema, directorIdentityComparisonContext, validateDirectorIdentityComparisons, directorIdentityScopeResolutions } from './director-mcp-identity-comparison.mjs';
-import { directorMcpConnectionObservationsSchema, directorSceneConnectionContext, directorSceneConnectionGenerationIntent, validateDirectorConnectionObservations } from './director-mcp-scene-connection.mjs';
+import { directorMcpConnectionObservationsSchema, directorSceneConnectionContext, directorSceneConnectionGenerationIntent, directorSceneConnectionRetainedPredecessor, validateDirectorConnectionObservations } from './director-mcp-scene-connection.mjs';
 import { directorMcpConnectionResolutionsSchema, directorSceneConnectionFailureScope, directorSceneConnectionUnresolved,
   directorSceneConnectionFailureContext, validateDirectorConnectionFailureResolutions } from './director-mcp-scene-connection-failures.mjs';
 import { directorAudioInvestigationSchema, validateDirectorAudioInvestigation,
@@ -615,16 +615,35 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       const op=generation(value.id,target.operationId),index=value.plan.shots.findIndex(shot=>shot.id===op.shotId);
       if(index<1)throw fail(409,'A scene connection needs a current scene and its accepted preceding scene.','director_scene_connection_invalid',
         {connectionIssue:{field:'target',reason:'preceding-scene-required',nextAction:'read-current-production-connection-reference'}});
-      const previous=directorProductionGenerationContext(value,op.shotId).continuityContext?.selections.at(-1);
-      const selected=value.authoring.production.selections.find(row=>row.id===previous?.choiceId);
+      let selected,predecessorBinding;
+      try{
+        const previous=directorProductionGenerationContext(value,op.shotId).continuityContext?.selections.at(-1);
+        selected=value.authoring.production.selections.find(row=>row.id===previous?.choiceId);
+      }catch(error){
+        if(error.code!=='director_production_previous_choice_required')throw error;
+        const retained=directorSceneConnectionRetainedPredecessor(value,op);selected=retained.selection;predecessorBinding=retained.binding;
+        const priorOperation=generation(value.id,selected.operationId);
+        if(priorOperation.shotId!==selected.shotId||digest(candidateSource(priorOperation))!==digest(selected.source))
+          throw fail(409,'The retained predecessor no longer resolves to that exact owned scene source.','director_film_source_changed');
+      }
       if(!selected)throw fail(409,'Keep the exact preceding scene before comparing this connection.','director_production_previous_choice_required');
       const presentation=value.authoring.production.presentations.find(row=>row.operationId===op.id&&row.shotId===op.shotId);
       const placed=edit.placements.find(row=>row.operationId===op.id&&row.shotId===op.shotId);
-      const rightRange=presentation?.range||(placed?{start:placed.sourceIn,end:placed.sourceOut}:op.snapshot.visibleRange);
-      const rightSource=candidateSource(op),leftMeasured=await probeSource(value.environmentId,{source:selected.source,sourceRevision:selected.sourceRevision});
-      const rightMeasured=await probeSource(value.environmentId,{source:rightSource,...(placed?{sourceRevision:placed.sourceRevision}:op.sourceRevision?{sourceRevision:op.sourceRevision}:{})});
+      const rightSource=candidateSource(op);
+      if(predecessorBinding&&(presentation&&digest(presentation.source)!==digest(rightSource)
+        ||edit.placements.some(row=>row.shotId===op.shotId&&(row.operationId!==op.id||digest(row.source)!==digest(rightSource)
+          ||presentation&&row.sourceRevision!==presentation.sourceRevision))))
+        throw fail(409,'The current scene uses different material from this admitted candidate. Read the exact current saved boundary instead of substituting an older source.','director_film_source_changed');
+      // An edit may legitimately shorten or trim the same right-hand source.
+      // Observe its current used range without refreshing the historical choice.
+      const rightRange=predecessorBinding&&placed?{start:placed.sourceIn,end:placed.sourceOut}
+        :presentation?.range||(placed?{start:placed.sourceIn,end:placed.sourceOut}:op.snapshot.visibleRange);
+      const rightSourceRevision=placed?.sourceRevision||(predecessorBinding?presentation?.sourceRevision:null)||op.sourceRevision;
+      const leftMeasured=await probeSource(value.environmentId,{source:selected.source,sourceRevision:selected.sourceRevision});
+      const rightMeasured=await probeSource(value.environmentId,{source:rightSource,...(rightSourceRevision?{sourceRevision:rightSourceRevision}:{})});
       const leftRevision=leftMeasured.sourceRevision||leftMeasured.revision,rightRevision=rightMeasured.sourceRevision||rightMeasured.revision;
-      if(leftRevision!==selected.sourceRevision||!directorFilmRangeCovers({start:0,end:rightMeasured.duration},rightRange))
+      if(leftRevision!==selected.sourceRevision||!directorFilmRangeCovers({start:0,end:leftMeasured.duration},selected.range)
+        ||!directorFilmRangeCovers({start:0,end:rightMeasured.duration},rightRange))
         throw fail(409,'The selected connection source changed. Preserve its original record and read the current sources.','director_film_source_changed');
       const window=target.windowSeconds||1,leftRange={start:Math.max(selected.range.start,selected.range.end-window),end:selected.range.end};
       const rightWindow={start:rightRange.start,end:Math.min(rightRange.end,rightRange.start+window)};
@@ -638,7 +657,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
           transitionPlanContext:{leftEnd:leftShot.endState,rightStart:rightShot.startState,rightPurpose:rightShot.purpose,
             leftUsedRange:copy(selected.range),rightUsedRange:copy(rightRange),
             leftEventId:leftShot.beatId,rightEventId:rightShot.beatId}},leftSelection:copy(selected),rightRange:copy(rightRange),
-        preGenerationIntent:directorSceneConnectionGenerationIntent(op,selected)};
+        preGenerationIntent:directorSceneConnectionGenerationIntent(op,selected),...(predecessorBinding?{predecessorBinding}:{})};
     }
     if (['candidate', 'placement'].includes(target.kind)) {
       const placement = target.kind === 'placement' ? edit.placements.find(item => item.id === target.placementId) : null;

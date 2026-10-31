@@ -634,14 +634,21 @@ export function directorMcpPublicError(value, { path, status } = {}) {
         'duplicate-dimension', 'pass-contradicts-comparison-or-missing-dimension', 'unchanged-failed-pair',
         'resolution-requires-current-pass','no-matching-unresolved-failure','failure-list-limit','unresolved-failure-links-required',
         'duplicate-failure-link','failure-reference-mismatch','failed-item-not-reassessed','actual-repair-change-required','unexpected-plan-change',
-        'exact-related-plan-change-required','intended-change-comparison-required','original-observation-mismatch','actual-environment-comparison-required','scene-connection-temporal-required'];
+        'exact-related-plan-change-required','intended-change-comparison-required','original-observation-mismatch','actual-environment-comparison-required','scene-connection-temporal-required',
+        'retained-predecessor-unavailable','retained-predecessor-changed'];
       if (fields.includes(field) && reasons.includes(reason)) result.connectionIssue = { field, reason,
-        nextAction: reason==='wrong-review-target'?'read-current-target-review-contract-and-omit-scene-connection-fields'
+        nextAction: ['retained-predecessor-unavailable','retained-predecessor-changed'].includes(reason)?'read-current-film-boundary-or-reestablish-predecessor'
+          : reason==='wrong-review-target'?'read-current-target-review-contract-and-omit-scene-connection-fields'
           : reason==='scene-connection-temporal-required'?'use-current-scene-connection-temporal-template'
           : reason==='actual-environment-comparison-required'?'inspect-both-exact-windows-and-record-place-environment'
           : field.startsWith('connectionResolutions') ? 'read-unresolved-connection-failures-and-submit-exact-reassessment-links'
           : reason === 'unchanged-failed-pair' ? 'repair-affected-connection-and-inspect-new-basis'
           : 'read-current-scene-connection-context-and-inspect-both-exact-windows' };
+      if(result.connectionIssue&&['retained-predecessor-unavailable','retained-predecessor-changed'].includes(reason)){
+        const projectId=own(issue,'projectId');
+        if(identity(projectId))result.connectionIssue.fallbackRead={toolName:'awiw_app_director_film_get',arguments:{projectId},
+          instruction:'Read the current saved-render boundary review references, if available. Inspecting retained media does not require reaccepting it or repairing production eligibility. Changed media must not be silently substituted.'};
+      }
       if(result.connectionIssue&&reason==='scene-connection-temporal-required'){
         const args=own(own(issue,'prepare'),'arguments'),projectId=own(args,'projectId'),expectedRevision=own(args,'expectedRevision'),selected=target(own(args,'target')),
           windowSeconds=own(own(args,'target'),'windowSeconds');

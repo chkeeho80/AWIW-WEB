@@ -36,6 +36,32 @@ export function directorSceneConnectionGenerationIntent(operation,selected){
     scope:'retained-direction-before-this-generation-not-current-output-observation',perceptionVerifiedByServer:false};
 }
 
+/** A stale creative choice can still identify exact media for observation.
+ * This does not make that choice current or authorize generation/keeping. */
+export function directorSceneConnectionRetainedPredecessor(project,operation){
+  const issue=reason=>Object.assign(Error('Read the exact current Film and inspect its saved-render boundary, or reestablish the intended predecessor before continuing production.'),
+    {statusCode:409,code:'director_scene_connection_invalid',connectionIssue:{field:'target',reason,projectId:project.id,
+      nextAction:'read-current-film-boundary-or-reestablish-predecessor'}});
+  const context=operation.snapshot?.productionBasis?.continuityContext,rows=context?.selections,previous=Array.isArray(rows)?rows.at(-1):null;
+  if(!previous)throw issue('retained-predecessor-unavailable');
+  const index=project.plan?.shots?.findIndex(shot=>shot.id===operation.shotId),leftShot=index>0?project.plan.shots[index-1]:null;
+  const selected=project.authoring?.production?.selections?.find(row=>row.id===previous.choiceId);
+  if(context.projectId!==project.id||context.targetShotId!==operation.shotId||operation.projectId!==project.id
+    ||operation.snapshot.productionBasis.fingerprint!==digest(context)||!leftShot||previous.shotId!==leftShot.id
+    ||!selected||selected.action!=='keep'||selected.shotId!==leftShot.id||selected.operationId!==previous.operationId
+    ||selected.sourceRevision!==previous.sourceRevision||digest(selected.source)!==digest(previous.source)||digest(selected.range)!==digest(previous.range))
+    throw issue('retained-predecessor-changed');
+  const matches=entry=>entry.operationId===selected.operationId&&entry.sourceRevision===selected.sourceRevision
+    &&digest(entry.source)===digest(selected.source)&&digest(entry.range||{start:entry.sourceIn,end:entry.sourceOut})===digest(selected.range);
+  const presentation=project.authoring.production.presentations.find(row=>row.shotId===leftShot.id);
+  const placements=(project.authoring.film?.placements||[]).filter(row=>row.shotId===leftShot.id);
+  if(presentation&&!matches(presentation)||placements.some(row=>!matches(row)))throw issue('retained-predecessor-changed');
+  return {selection:structuredClone(selected),binding:{mode:'retained-generation-observation-only',currentProductionEligibility:false,
+    generationOperationId:operation.id,retainedSelectionId:selected.id,
+    instruction:'These unchanged media pins identify the predecessor actually used by this admitted generation. Creative/planning staleness is not repaired. This evidence or a judgment cannot itself refresh a choice, authorize the next generation or keep this candidate.',
+    perceptionVerifiedByServer:false}};
+}
+
 export function directorSceneConnectionContext(project,resolved){
   if(resolved.target?.kind!=='scene-connection')return null;
   const value=resolved.connection;
@@ -53,6 +79,7 @@ export function directorSceneConnectionContext(project,resolved){
     leftSelectionId:value.leftSelectionId,left:shot(value.leftShot),right:shot(value.rightShot),
     transitionPlanContext:structuredClone(value.transitionPlanContext||null),
     preGenerationIntent:structuredClone(resolved.preGenerationIntent||{available:false,reason:'no-retained-generation-continuity',perceptionVerifiedByServer:false}),
+    ...(resolved.predecessorBinding?{predecessorBinding:structuredClone(resolved.predecessorBinding)}:{}),
     comparisonChecklist:{
       cameraAndComposition:'Describe actual changes of camera height, angle, crop and scale separately from the subject state. A cut permits a new composition; it does not by itself explain a subject position, orientation or action reset.',
       subjectStateAndAction:'Compare the subject at the exact preceding end and current start: location relative to fixed landmarks, orientation/visible side, travel direction, motion phase and action consequences. Follow the early current frames as well as the cut instants. State which differences are explained by viewpoint and which remain a mismatch or uncertain.',
