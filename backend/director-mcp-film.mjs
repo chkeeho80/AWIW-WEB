@@ -377,10 +377,16 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     const currentReview = retained.find(review=>digest(review.target)===digest(resolved.target) && review.basisFingerprint===basis(value,resolved)
       &&review.sourceRevision===resolved.sourceRevision&&digest(review.source)===digest(resolved.source)&&digest(review.range)===digest(resolved.range)
       &&directorFilmActorKey(review.actor)===directorFilmActorKey(actor));
+    const priorUncertain = new Set();
     const prior = retained
       .filter(review => digest(review.target) === digest(resolved.target)
         && review.sourceRevision === resolved.sourceRevision && digest(review.source) === digest(resolved.source) && digest(review.range) === digest(resolved.range)
-        && review.items.some(item => item.id === 'identity-and-cast' && ['uncertain', 'fail'].includes(item.result)));
+        && review.items.some(item => item.id === 'identity-and-cast' && ['uncertain', 'fail'].includes(item.result)))
+      .filter(review=>{
+        if(review.items.some(item=>item.result==='fail'))return true;
+        if(priorUncertain.has(review.basisFingerprint))return false;
+        priorUncertain.add(review.basisFingerprint);return true;
+      });
     return { ...context, scopeReview: { appliesTo: 'current-shot-identity-expectations-not-whole-story-registry',
       sourceBinding: { target: copy(resolved.target), sourceRevision: resolved.sourceRevision, range: copy(resolved.range), basisFingerprint: basis(value,resolved),sourceVerification:'pending-current-owner-recheck' },
       currentPreparedReview:currentReview&&directorFilmReviewPrepared(currentReview,basis(value,resolved))?
@@ -392,7 +398,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       observations:prior.slice(0,8).map(review=>({judgmentId:review.id,basisFingerprint:review.basisFingerprint,
         items:review.identityComparison?.items?.map(item=>({subjectId:item.subjectId,result:item.result})),
         read:{toolName:'awiw_app_director_film_record_get',arguments:{projectId:value.id,kind:'review',recordId:review.id}},
-        ...(review.items.find(item=>item.id==='identity-and-cast')?.result==='uncertain'
+        ...(directorFilmActorKey(review.actor)===directorFilmActorKey(actor)&&review.items.find(item=>item.id==='identity-and-cast')?.result==='uncertain'
           &&review.identityComparison?.items?.length&&!review.identityComparison.items.some(item=>item.result==='mismatch'||item.traits?.some(trait=>trait.result==='mismatch'))
           &&review.profile.items.every(item=>item.id==='identity-and-cast'||item.reviewer==='observer'
             ?review.items.find(row=>row.id===item.id)?.result!=='fail':review.items.find(row=>row.id===item.id)?.result==='pass')
