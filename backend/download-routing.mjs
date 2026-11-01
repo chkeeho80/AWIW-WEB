@@ -39,10 +39,13 @@ export function safeDownloadFilename(filename) {
   return filename;
 }
 
-export function routeDownload({ version, file, routing, fallbackPath, sources = [], sourceId = '' }) {
+export function routeDownload({ version, file, routing, fallbackPath, sources = [], sourceId = '', destinationPath = '' }) {
   const {group, family} = downloadCategory(version, file), filename = safeDownloadFilename(file?.name);
   let directory, registrationRoot, rule;
-  if (sourceId) {
+  if (sourceId && destinationPath) throw fail(400, 'Choose either a registered destination or a one-time download folder.');
+  if (destinationPath) {
+    directory = registrationRoot = validateDownloadPath(destinationPath); rule = 'one-time';
+  } else if (sourceId) {
     const source = sources.find(source => source.id === sourceId);
     if (!source) throw fail(400, 'Select a registered destination model folder.');
     directory = registrationRoot = validateDownloadPath(source.path); rule = 'manual';

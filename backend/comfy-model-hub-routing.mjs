@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { FAMILY_ORDER, classifyModelFamily } from '../src/model-families.js';
-import { containsPath, pathKey, validateDownloadRouting } from './download-routing.mjs';
+import { containsPath, pathKey, validateDownloadPath, validateDownloadRouting } from './download-routing.mjs';
 
 // These are catalog identities, not guesses from a downloaded filename. Several
 // bundles intentionally share a broad marketing family while needing a precise
@@ -36,6 +36,12 @@ export function hubFamilyCode(bundle, role) {
   if (!group) return 'OTHER';
   const declared = catalogFamilies[bundle.id] || classifyModelFamily({group,path:'catalog',base:bundle.family}).family;
   return FAMILY_ORDER[group]?.includes(declared) ? declared : 'OTHER';
+}
+
+export function hubOneTimeDestination(context, bundle, component, destinationPath) {
+  const directory=validateDownloadPath(destinationPath),configured=context.folders[component.role]||[];
+  return {id:digest(component.role+'\0'+pathKey(directory)).slice(0,24),path:directory,loaderRoot:directory,
+    configured:configured.some(folder=>containsPath(folder.path,directory)),label:'One-time download folder',routingRule:'one-time',family:hubFamilyCode(bundle,component.role)};
 }
 
 export function hubDestinations(context, bundle, component) {

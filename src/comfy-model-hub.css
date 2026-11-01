@@ -42,6 +42,7 @@
 .mh-single-variant>strong,.mh-file>strong{display:flex;align-items:center;min-height:32px;font-size:12px;font-weight:500;line-height:1.5;overflow-wrap:anywhere}
 .mh-file>small{display:block;color:var(--muted);font-size:10px;line-height:1.5;overflow-wrap:anywhere}
 .mh-destination{display:grid;gap:5px;margin:0;min-width:0}.mh-path{margin:0;display:grid;gap:4px;min-width:0}
+.mh-destination-controls{display:flex;align-items:center;gap:7px;min-width:0}.mh-destination-controls>select,.mh-destination-path{flex:1;min-width:0}.mh-destination-controls>.button{flex:none}.mh-destination-path{font-size:11px;line-height:1.6;overflow-wrap:anywhere}.mh-destination-help{color:var(--muted);font-size:10px;line-height:1.5}.mh-destination-reset{display:flex;justify-content:flex-end}
 .mh-path>span{font-size:10px;color:var(--muted)}.mh-path>strong{font-size:12px;line-height:1.5;font-weight:500}.mh-path code{font-size:11px;overflow-wrap:anywhere}
 .mh-component>footer{display:flex;align-items:baseline;flex-wrap:wrap;gap:7px 16px;padding:7px 14px;border-top:1px solid var(--line);font-size:10px;min-width:0}
 .mh-component>footer:empty{display:none}.mh-component>footer>.mh-variant-note{margin:0;max-width:none}.mh-component>footer>.mh-variant-note[open]{flex-basis:100%}.mh-component>footer>.mh-variant-note>p{margin:6px 0 0}

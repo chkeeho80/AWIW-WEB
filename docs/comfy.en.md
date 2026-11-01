@@ -18,6 +18,8 @@ The Civitai default folder in **Settings → Downloads** is `downloads` inside t
 
 Model Hub defaults to the selected ComfyUI's model folders. Family and type overrides for primary models and LoRAs apply to both Civitai and the Hub. Separate Hub roots are available for encoders, VAEs, upscalers, Voice and other components. Voice retains its multi-file package layout. Review the actual destination before downloading; an existing verified identical file is reused in place.
 
+For a one-time location, use **Browse** beside a Model Hub file or in the model download dialog in Civitai and Assets. **Use default location** returns to your configured folders; this choice does not change saved download settings. Packages such as Voice retain their required subfolder structure inside the chosen folder. The download review shows the actual destination.
+
 New Hub folders are registered as assets. New primary-model and LoRA folders also enter Civitai metadata synchronization; existing folders retain their sync preferences. Check **Assets → Models** for pending metadata, missing matches or lookup errors. Not every published file is on Civitai, and Voice package readiness is separate.
 
 After saving files outside ComfyUI's search paths, the Hub connects the reviewed typed folders through the selected environment's extra model paths. A running ComfyUI may need a restart to load them. The Hub never restarts it automatically and shows connection failures or restart requirements. File download, asset metadata synchronization and generation readiness are separate states.

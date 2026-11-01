@@ -368,15 +368,17 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     const versionId=Number(payload.versionId),fileId=Number(payload.fileId),sourceId=payload.sourceId||'';
     if(!Number.isSafeInteger(versionId)||versionId<1||!Number.isSafeInteger(fileId)||fileId<1)throw fail(400,'Choose an exact model version and file.');
     if(typeof sourceId!=='string'||sourceId.length>200||sourceId&&!library.listSources().some(source=>source.id===sourceId))throw fail(400,'Select a registered destination model folder.');
+    const destinationPath=payload.destinationPath===undefined?'':validateDownloadPath(payload.destinationPath);
+    if(sourceId&&destinationPath)throw fail(400,'Choose either a registered destination or a one-time download folder.');
     const expectedDestination=payload.expectedDestination===undefined?'':validateDownloadPath(payload.expectedDestination);
-    return {versionId,fileId,...(sourceId?{sourceId}:{}),...(expectedDestination?{expectedDestination}:{})};
+    return {versionId,fileId,...(sourceId?{sourceId}:{}),...(destinationPath?{destinationPath}:{}),...(expectedDestination?{expectedDestination}:{})};
   }
   const planKey=(request,plan)=>[request.versionId,request.fileId,request.sourceId||'',pathKey(plan.path)].join('|');
   function resolveDownload(request,version){
     const file=version.files.find(file=>file.id===request.fileId);
     if(!file)throw fail(404,'This file no longer belongs to the selected model version.');
     if(!file.hashes?.SHA256)throw fail(409,'The file needs a provider SHA256 for verification.');
-    return {file,plan:routeDownload({version,file,routing:routingSettings(),fallbackPath:downloadFallbackPath,sources:library.listSources(),sourceId:request.sourceId})};
+    return {file,plan:routeDownload({version,file,routing:routingSettings(),fallbackPath:downloadFallbackPath,sources:library.listSources(),sourceId:request.sourceId,destinationPath:request.destinationPath})};
   }
   async function downloadPlan(payload,{signal}){
     const request=downloadRequest(payload);let version=getCachedVersion(request.versionId);
@@ -397,7 +399,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
   }
   function download(payload,{review,resumeFrom}={}){
     const request=downloadRequest(payload),{versionId,fileId}=request;
-    if(jobs().some(job=>job.kind==='download'&&running.has(job.id)&&job.payload.versionId===versionId&&job.payload.fileId===fileId&&(job.payload.sourceId||'')===(request.sourceId||'')))throw fail(409,'This file is already being downloaded to that folder.');
+    if(jobs().some(job=>job.kind==='download'&&running.has(job.id)&&job.payload.versionId===versionId&&job.payload.fileId===fileId&&(job.payload.sourceId||'')===(request.sourceId||'')&&(job.payload.destinationPath?pathKey(job.payload.destinationPath):'')===(request.destinationPath?pathKey(request.destinationPath):'')))throw fail(409,'This file is already being downloaded to that folder.');
     const accepted=startJob('download','Download model',request,async(job,signal)=>{
       signal.throwIfAborted();const remote=await client.version(versionId,{signal});signal.throwIfAborted();const version=storeVersion(remote,{decorateOwned:false}),file=version.files.find(f=>f.id===fileId);
       const {plan}=resolveDownload(request,version);

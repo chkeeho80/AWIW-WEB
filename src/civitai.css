@@ -2,6 +2,10 @@
 .c-destination-help{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:-4px 0 16px}
 .c-destination-help small{color:var(--muted);line-height:1.6;max-width:60ch}
 .c-destination-help .button{flex-shrink:0;font-size:11px}
+.c-download-destination { min-width:0; }
+.c-download-destination select { max-width:100%; text-overflow:ellipsis; }
+.c-download-folder-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:8px 0 14px; }
+.c-download-folder-actions .button { font-size:12px; }
 .c-download-review{max-width:680px}
 .c-download-review h2{font-size:20px;margin-top:0}
 .c-download-filename{font-weight:550;overflow-wrap:anywhere}

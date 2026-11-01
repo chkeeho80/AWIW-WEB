@@ -3,11 +3,11 @@ import {createModelDownloadFlow} from './model-download.js';
 import {renderCivitaiCreatorActions,createCreatorFeedPicker} from './civitai-creator-actions.js';
 import {createWorkbenchRegionPanel} from './workbench-region-panel.js';
 
-export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},openPrompt=()=>{},openModel=()=>{},openContentRatings=()=>{}}={}) {
+export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},openPrompt=()=>{},openModel=()=>{},openContentRatings=()=>{},chooseFolder}={}) {
   const esc=escapeHtml||((s='')=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
   const tr=(en,ko)=>getLocale()==='ko'?ko:en;
   const state={q:'',type:'',creator:'',sort:'Newest',submitted:null,searched:false,detail:false,mediaIndex:0,
-    items:[],versions:[],version:null,cursor:null,busy:false,contextLoading:false,contextReady:false,contextError:'',error:'',sources:[],destination:'',settings:null,downloadPlan:null,hideDownloadNotice:false};
+    items:[],versions:[],version:null,cursor:null,busy:false,contextLoading:false,contextReady:false,contextError:'',error:'',sources:[],destination:'',downloadFolderPath:'',settings:null,downloadPlan:null,hideDownloadNotice:false};
   let root=null,generation=0,abort=null,pendingSearch=false,creatorFeedPicker=null,searchQuery=null;
   let contentRatings={configured:false,mask:0,revision:0},ratingsReload=false;
   const scroll={results:0,info:0,files:0,detail:0};
@@ -26,7 +26,8 @@ export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>
     const response=await fetch(url,{method,signal:abort?.signal,headers:body?{'Content-Type':'application/json','X-AWIW-Request':'1'}:{Accept:'application/json'},...(body?{body:JSON.stringify(body)}:{})});
     const data=await response.json();if(current!==generation)throw new DOMException('Content view changed.','AbortError');if(!response.ok)throw new Error(data.error?.message||tr('The request failed.','요청을 처리하지 못했습니다.'));return data;
   }
-  const {renderReview:downloadReview,planDownload,requestDownload,startDownload}=createModelDownloadFlow({state,api,getGeneration:()=>generation,toast,escapeHtml:esc});
+  const downloadFlow=createModelDownloadFlow({state,api,getGeneration:()=>generation,getSignal:()=>abort?.signal,chooseFolder,toast,escapeHtml:esc});
+  const {renderReview:downloadReview,renderDestination:downloadDestination,planDownload,requestDownload,startDownload}=downloadFlow;
   async function task(run){
     if(state.busy||state.contextLoading||!contentRatings.configured)return;const current=generation;state.busy=true;state.error='';refresh();
     try{await run();}catch(e){if(current===generation&&e.name!=='AbortError')state.error=e.message;}
@@ -45,7 +46,7 @@ export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>
   }
   function filesView(){
     const v=state.version;
-    return `<section class="c-search-files" data-c-scroll="files"><label class="c-field"><span>${tr('Download folder','다운로드 폴더')}</span><select id="c-destination" ${!state.contextReady?'disabled':disabled()}><option value="">${tr('Automatic · category folders','자동 · 카테고리별 폴더')}</option>${state.sources.map(s=>`<option value="${esc(s.id)}" ${state.destination===s.id?'selected':''}>${esc(s.path)}</option>`).join('')}</select></label><div class="c-destination-help"><small>${tr('Uses your category folders. A selection here applies to this download only.','설정한 분류별 폴더를 사용합니다. 직접 선택한 폴더는 이번 다운로드에만 적용합니다.')}</small>${button(tr('Folder settings','저장 폴더 설정'),'download-settings')}</div>${(v.files||[]).map(f=>{
+    return `<section class="c-search-files" data-c-scroll="files">${downloadDestination({disabled:!state.contextReady||state.busy||state.contextLoading})}${(v.files||[]).map(f=>{
       const size=Number(f.sizeKB),sizeText=size>0?(size>=1048576?(size/1048576).toFixed(2)+' GB':(size/1024).toFixed(1)+' MB'):'';
       const copies=f.ownedCopies||f.ownedIds?.map(id=>({id})),hash=f.hashes?.SHA256;
       return `<article class="c-file" data-file-state="${copies?.length?'owned':hash?'available':'unverified'}"><strong>${esc(f.name)}</strong><small>${esc([f.type,f.format,f.precision,f.size,sizeText].filter(Boolean).join(' · '))}</small>${copies?.length?`<span class="c-search-file-state">${tr('In your library','보유 중')}${copies.length>1?` · ${copies.length} ${tr('copies','개')}`:''}</span>`:!hash?`<small class="c-search-file-warning">${tr('No verified SHA256 was supplied. This file cannot be downloaded yet.','확인용 SHA256이 없어 아직 이 파일을 다운로드할 수 없습니다.')}</small>`:''}<div class="toolbar">${copies?.length?copies.map((copy,index)=>button(esc(copies.length>1?(copy.path||tr('Open copy','복사본 열기')+' '+(index+1)):tr('Open owned model','보유 모델 열기')),'owned',copy.id,`title="${esc(copy.path||'')}"`)).join(''):button(tr('Download this file','이 파일 다운로드'),'download',f.id,state.busy||!state.contextReady||!hash?'disabled':'')}${button(tr('Copy SHA256','SHA256 복사'),'copy-hash',f.id,state.busy||state.contextLoading||!hash?'disabled':'')}</div></article>`;
@@ -80,13 +81,13 @@ export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>
       const items=result.versions?[...Map.groupBy(result.versions,v=>v.modelId||v.id)].map(([id,versions])=>({id,versions})):result.items||[];
       // Results, their query, and the next-page cursor only advance together.
       state.items=more?[...new Map([...state.items,...items].map(item=>[item.id,item])).values()]:items;state.submitted={...query};state.searched=true;state.cursor=result.nextCursor||null;
-      if(!more){scroll.results=0;const node=root?.querySelector('[data-c-scroll="results"]');if(node)node.scrollTop=0;state.versions=result.versions||[];state.version=state.versions[0]||null;state.detail=!!state.version;state.mediaIndex=0;scroll.info=scroll.files=scroll.detail=0;}
+      if(!more){scroll.results=0;const node=root?.querySelector('[data-c-scroll="results"]');if(node)node.scrollTop=0;state.versions=result.versions||[];state.version=state.versions[0]||null;state.downloadFolderPath='';state.downloadPlan=null;state.detail=!!state.version;state.mediaIndex=0;scroll.info=scroll.files=scroll.detail=0;}
     }finally{if(searchQuery===requestQuery)searchQuery=null;}
   }
   function selectVersion(value){
     const version=state.items.flatMap(m=>m.versions||[]).find(v=>v.id===Number(value))||state.versions.find(v=>v.id===Number(value));if(!version)return;
     captureScroll();const item=state.items.find(m=>m.versions?.some(v=>v.id===version.id));if(item)state.versions=item.versions;
-    state.version=version;state.detail=true;state.mediaIndex=0;scroll.info=scroll.files=scroll.detail=0;refresh({capture:false});
+    state.version=version;state.downloadFolderPath='';state.downloadPlan=null;state.detail=true;state.mediaIndex=0;scroll.info=scroll.files=scroll.detail=0;refresh({capture:false});
   }
   async function refreshPresence(){
     const id=state.version.id,current=generation,version=await api(`/api/civitai/versions/${id}?cached=1`);if(current!==generation||state.version?.id!==id)return;
@@ -96,7 +97,7 @@ export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>
   function bind(){
     root.oninput=draft;
     root.onsubmit=e=>{if(e.target.id!=='c-search-form')return;e.preventDefault();for(const id of ['c-query','c-type','c-creator','c-sort']){const input=root.querySelector('#'+id);if(input)draft({target:input});}task(()=>search());};
-    root.onchange=e=>{draft(e);if(state.busy||state.contextLoading)return;if(e.target.id==='c-version')selectVersion(e.target.value);if(e.target.id==='c-destination'&&state.contextReady){state.destination=e.target.value;refresh();}if(e.target.id==='c-hide-download-notice')state.hideDownloadNotice=e.target.checked;};
+    root.onchange=e=>{draft(e);if(state.busy||state.contextLoading)return;if(e.target.id==='c-version')selectVersion(e.target.value);if(e.target.id==='c-destination'&&state.contextReady){downloadFlow.selectDestination(e.target.value);refresh();}if(e.target.id==='c-hide-download-notice')state.hideDownloadNotice=e.target.checked;};
     root.onclick=e=>{
       const b=e.target.closest('[data-c-action]');if(!b||b.disabled)return;const action=b.dataset.cAction,value=b.dataset.value;
       if(action==='content-ratings'){openContentRatings();return;}if(state.busy||state.contextLoading||!contentRatings.configured)return;
@@ -115,6 +116,8 @@ export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>
       task(async()=>{
         if(action==='copy-hash'){const hash=state.version.files.find(f=>f.id===Number(value))?.hashes?.SHA256;if(hash){try{await navigator.clipboard.writeText(hash);toast(tr('Copied','복사됨'),{kind:'success'});}catch(error){toast(tr('Could not copy the hash. Select it and copy it manually.','해시를 복사하지 못했습니다. 텍스트를 선택해 직접 복사하세요.'),{kind:'error'});throw error;}}}
         if(action==='presence')await refreshPresence();if(action==='more')await search(true);if(action==='download')await requestDownload(Number(value));
+        if(action==='browse-download-folder')await downloadFlow.browseDestination();
+        if(action==='reset-download-folder')await downloadFlow.resetDestination();
         if(action==='refresh-download'&&state.downloadPlan){const plan=await planDownload(state.downloadPlan.fileId);if(plan)state.downloadPlan=plan;}
         if(action==='start-download'&&state.downloadPlan)await startDownload(state.downloadPlan,{hideNotice:state.hideDownloadNotice});
       });
@@ -146,7 +149,7 @@ export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>
     if(searchQuery)state.submitted={...searchQuery};searchQuery=null;
     contentRatings=next;generation++;abort?.abort();abort=new AbortController();creatorFeedPicker?.close();
     root?.querySelector('#c-preview-dialog')?.close();root?.querySelector('#c-download-dialog')?.close();
-    Object.assign(state,{items:[],versions:[],version:null,cursor:null,detail:false,mediaIndex:0,busy:false,error:'',downloadPlan:null,hideDownloadNotice:false});
+    Object.assign(state,{items:[],versions:[],version:null,cursor:null,detail:false,mediaIndex:0,busy:false,error:'',downloadFolderPath:'',downloadPlan:null,hideDownloadNotice:false});
     Object.assign(scroll,{results:0,info:0,files:0,detail:0});ratingsReload=hadResults||Boolean(root);
     refresh({capture:false});
     // A ratings response can arrive before mount's local-context requests. They
@@ -155,7 +158,7 @@ export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>
     if(root)return hydrateContext();
     return Promise.resolve();
   }
-  function unmount(){creatorFeedPicker?.destroy();creatorFeedPicker=null;panels.forEach(panel=>panel.dispose());captureScroll();generation++;abort?.abort();searchQuery=null;root?.querySelector('#c-download-dialog')?.close();root=null;globalThis.document?.body?.classList.remove('civitai-search-open','civitai-workbench-page');state.busy=false;state.contextLoading=false;state.downloadPlan=null;state.hideDownloadNotice=false;}
+  function unmount(){creatorFeedPicker?.destroy();creatorFeedPicker=null;panels.forEach(panel=>panel.dispose());captureScroll();generation++;abort?.abort();searchQuery=null;root?.querySelector('#c-download-dialog')?.close();root=null;globalThis.document?.body?.classList.remove('civitai-search-open','civitai-workbench-page');state.busy=false;state.contextLoading=false;state.downloadFolderPath='';state.downloadPlan=null;state.hideDownloadNotice=false;}
   function openSearch(q){state.q=q;state.type='';state.creator='';state.detail=false;pendingSearch=true;navigate('civitai/search');}
   return {render,mount,unmount,openSearch,setContentRatings};
 }

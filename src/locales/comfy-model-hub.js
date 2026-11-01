@@ -1,8 +1,8 @@
 import {registerMessages} from '../i18n.js';
 
 registerMessages('comfyModelHub',{
-  en:{collapseComponent:'Collapse {name}',expandComponent:'Expand {name}',fileNotes:'File notes'},
-  ko:{collapseComponent:'{name} 접기',expandComponent:'{name} 펼치기',fileNotes:'파일 안내'},
+  en:{collapseComponent:'Collapse {name}',expandComponent:'Expand {name}',fileNotes:'File notes',browseDestination:'Browse…',chooseDestinationFolder:'Choose a folder for this download',useDefaultDestination:'Use default folder',oneTimeDestinationHelp:'Browse changes this download only. Saved folders stay unchanged; package subfolders are added when needed.','routing-one-time':'Chosen for this download'},
+  ko:{collapseComponent:'{name} 접기',expandComponent:'{name} 펼치기',fileNotes:'파일 안내',browseDestination:'찾아보기…',chooseDestinationFolder:'이번 다운로드에 사용할 폴더 선택',useDefaultDestination:'기본 폴더 사용',oneTimeDestinationHelp:'찾아보기는 이번 다운로드에만 적용해요. 저장된 폴더 설정은 유지하며, 필요한 패키지 하위 폴더는 자동으로 추가해요.','routing-one-time':'이번 다운로드에서 선택한 폴더'},
 });
 
 registerMessages('comfyModelHub',{

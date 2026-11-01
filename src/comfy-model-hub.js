@@ -28,9 +28,10 @@ export function createComfyModelHub({api,esc,icon=()=>'',toast=()=>{},navigate=(
     const keepPrevious=!stored?.automatic||previous?.status==='verified';
     const next=modelHubDefaultVariant(component,keepPrevious?stored?.variantId:undefined);
     const variant=stored?.automatic&&previous&&next?.status!=='verified'?previous:next;
-    if(variant?.status==='verified'&&(!stored?.variantId||stored.automatic))selection.set(key(component),{...stored,variantId:variant.id,automatic:true});
+    if(variant?.status==='verified'&&(!stored?.variantId||stored.automatic))selection.set(key(component),{...(stored?.variantId===variant.id?stored:{included:stored?.included}),variantId:variant.id,automatic:true});
     const destination=variant?.destinations?.find(item=>item.id===stored?.destinationId)||variant?.destinations?.find(item=>item.id===variant.destinationId)||variant?.destinations?.[0];
-    return{variant,destination,included:stored?.included??(targetedSubset()?target.componentIds.includes(component.id):component.required!==false)};
+    const destinationPath=stored?.variantId===variant?.id&&typeof stored?.destinationPath==='string'?stored.destinationPath:'';
+    return{variant,destination,destinationPath,included:stored?.included??(targetedSubset()?target.componentIds.includes(component.id):component.required!==false)};
   }
   const button=(action,label,disabled=false,primary=false,value='')=>`<button type="button" class="button${primary?' primary':''}" data-model-hub="${action}" data-value="${esc(value)}" ${disabled?'disabled':''}>${esc(tr(label))}</button>`;
   const badge=(status,label=status)=>`<span class="mh-badge" data-status="${esc(status||'unknown')}">${esc(tr(label||'unknown'))}</span>`;
@@ -49,11 +50,11 @@ export function createComfyModelHub({api,esc,icon=()=>'',toast=()=>{},navigate=(
   }
   function routingView(destination){
     if(!destination?.routingRule)return '';
-    const rule=['category','kind','hub','comfy'].includes(destination.routingRule)?destination.routingRule:'comfy';
+    const rule=['category','kind','hub','comfy','one-time'].includes(destination.routingRule)?destination.routingRule:'comfy';
     return `<p class="mh-path mh-routing"><span>${esc(tr('folderRule'))}: ${esc(tr('routing-'+rule))}</span>${destination.loaderRoot?`<code>${esc(destination.loaderRoot)}</code>`:''}<a href="#settings/downloads">${tr('downloadSettings')} ↗</a></p>${destination.configured===false?`<p class="mh-warning mh-connection-help">${tr('loaderConnectionHelp')}</p>`:''}`;
   }
   function componentView(component){
-    const {variant,destination,included}=choice(component);if(!variant)return '';
+    const {variant,destination,destinationPath,included}=choice(component);if(!variant)return '';
     const url=safeUrl(variant.sourceUrl),present=['present','verified'].includes(variant.status),name=catalogText(component,'label')||component.role;
     const collapsed=collapsedComponents.has(key(component)),id='mh-component-'+encodeURIComponent(key(component)),variantName=catalogText(variant,'label')||variant.id;
     const alternatives=(component.variants||[]).filter(item=>item.id!==variant.id&&item.status==='verified');
@@ -66,8 +67,8 @@ export function createComfyModelHub({api,esc,icon=()=>'',toast=()=>{},navigate=(
       </div><div class="mh-component-availability">${voiceFile?`<p class="mh-path mh-voice-file"><span>${tr('voiceUsedFile')}</span><code>${esc(voiceFile.path)}</code></p><div class="mh-pinned-status"><span>${tr('voicePinnedFile')}</span>${badge(variantStatus(variant))}</div>`:''}
       ${variant.matches?.length?matchesView(variant):(variant.installedPaths||[]).length?`<p class="mh-path"><span>${tr(variant.status==='verified'?'verifiedHelp':variant.status==='conflict'?'matchMismatch':'presentHelp')}</span>${variant.installedPaths.map(path=>`<code>${esc(typeof path==='string'?path:path.path)}</code>`).join('')}</p>`:''}
       ${!voiceFile&&!variant.matches?.length&&!(variant.installedPaths||[]).length?`<p class="mh-path"><span>${tr('localFile')}</span><strong>${esc(tr(variantStatus(variant)))}</strong></p>`:''}</div><div class="mh-component-destination">
-      ${!present&&(variant.status!=='outside-paths'||variant.connectionAvailable===true)?`<label class="mh-destination"><span>${tr('destination')}</span>${variant.destinations?.length?`<select data-hub-destination="${esc(component.id)}" ${busy?'disabled':''}>${variant.destinations.map(item=>`<option value="${esc(item.id)}" ${item.id===destination?.id?'selected':''}>${esc(item.path)}</option>`).join('')}</select>`:`<small class="mh-warning">${tr('noDestination')}</small>`}</label>`:''}
-      ${routingView(destination)}
+      ${!present&&(variant.status!=='outside-paths'||variant.connectionAvailable===true)?`<div class="mh-destination"><span>${tr('destination')}</span><div class="mh-destination-controls">${destinationPath?`<code class="mh-destination-path" data-hub-destination-path="${esc(component.id)}">${esc(destinationPath)}</code>`:variant.destinations?.length?`<select data-hub-destination="${esc(component.id)}" title="${esc(destination?.path||'')}" aria-label="${esc(tr('destination'))}" ${busy?'disabled':''}>${variant.destinations.map(item=>`<option value="${esc(item.id)}" ${item.id===destination?.id?'selected':''}>${esc(item.path)}</option>`).join('')}</select>`:`<small class="mh-warning">${tr('noDestination')}</small>`}${button('browse-destination','browseDestination',busy,false,component.id)}</div>${destinationPath?`<div class="mh-destination-reset">${button('reset-destination','useDefaultDestination',busy,false,component.id)}</div>`:''}<small class="mh-destination-help">${tr('oneTimeDestinationHelp')}</small></div>`:''}
+      ${routingView(destinationPath?{routingRule:'one-time'}:destination)}
       ${variant.status==='outside-paths'?`<p class="mh-outside-help">${tr(variant.connectionAvailable===true?'outsideConnectHelp':'outsideHelp')} <a href="#comfy/launcher">${tr('openLauncher')} ↗</a></p>`:''}
       ${!present&&variant.candidateCount>0?`<p class="mh-candidate-help">${esc(tr('candidateHelp',{count:variant.candidateCount}))}</p>`:''}
       </div></div><footer id="${esc(id)}-footer" ${collapsed?'hidden':''}>${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${tr('officialFile')} ↗</a>`:''}${['gated','unavailable'].includes(variant.remoteStatus)?`<details class="mh-source-status"><summary>${esc(tr(variant.remoteStatus))}</summary><p>${tr('sourceStatusHelp')}</p>${variant.remoteReason?`<p>${esc(variant.remoteReason)}</p>`:''}</details>`:''}${variant.status==='conflict'?`<span class="mh-warning">${tr('conflictHelp')}</span>`:''}${variant.presetCompatible===false?`<p class="mh-variant-note">${tr('manualVariant')}</p>`:''}${variant.note&&variant.presetCompatible!==false?`<details class="mh-variant-note"><summary>${tr('fileNotes')}</summary><p>${esc(catalogText(variant,'note'))}</p></details>`:''}</footer></article>`;
@@ -85,7 +86,7 @@ export function createComfyModelHub({api,esc,icon=()=>'',toast=()=>{},navigate=(
   }
   function detail(){
     const bundle=selected();if(!bundle)return `<header class="mh-detail-heading"><h2>${tr('bundleDetails')}</h2></header>${statusView()}<div class="mh-detail-body" data-bundle-id=""><p class="mh-empty">${tr('chooseBundle')}</p><div data-hub-jobs>${jobView()}</div></div>`;
-    const included=(bundle.components||[]).map(choice).filter(item=>item.included&&item.variant),outside=included.some(item=>item.variant.status==='outside-paths'&&item.variant.connectionAvailable!==true),canReview=!invalidSubset()&&included.length>0&&!outside&&included.every(item=>!!item.destination);
+    const included=(bundle.components||[]).map(choice).filter(item=>item.included&&item.variant),outside=included.some(item=>item.variant.status==='outside-paths'&&item.variant.connectionAvailable!==true),canReview=!invalidSubset()&&included.length>0&&!outside&&included.every(item=>!!(item.destinationPath||item.destination));
     const installedVoice=bundle.runtimeAvailability?.modelReady===true;
     const actions=`<footer class="mh-detail-actions" ${installedVoice&&!pinnedOpen.has(bundle.id)?'hidden':''}><p>${tr(outside?'outsideReviewHelp':'reviewHelp')}</p>${button('review','reviewDownloads',busy||loading||!canReview,true)}</footer>`;
     const files=`${locationsView()}<section class="mh-discovery"><div><strong>${tr('alreadyHaveFiles')}</strong><p>${tr('discoveryHelp')}</p></div><div>${button('check-existing','checkExisting',busy||loading||!included.length)}${button('browse-existing','browseExisting',busy||loading||!included.length)}</div></section>
@@ -165,7 +166,7 @@ export function createComfyModelHub({api,esc,icon=()=>'',toast=()=>{},navigate=(
   }
   async function prepare(){
     if(!selected()||review||loading||invalidSubset()||selected().components.some(component=>{const item=choice(component);return item.included&&item.variant?.status==='outside-paths'&&item.variant.connectionAvailable!==true;}))return;
-    const files=selected().components.flatMap(component=>{const item=choice(component);return item.included&&item.variant?[{componentId:component.id,variantId:item.variant.id,...(item.destination?{destinationId:item.destination.id}:{})}]:[];});if(!files.length)return;
+    const files=selected().components.flatMap(component=>{const item=choice(component);return item.included&&item.variant?[{componentId:component.id,variantId:item.variant.id,...(item.destinationPath?{destinationPath:item.destinationPath}:item.destination?{destinationId:item.destination.id}:{})}]:[];});if(!files.length)return;
     const bundleId=selectedId;await run(async own=>{const data=await api(route('/review'),{environmentId,bundleId,files});if(own!==epoch)return;if(!data?.reviewId||data.environmentId!==environmentId||data.bundleId!==bundleId||!Number.isFinite(Date.parse(data.expiresAt))||Date.parse(data.expiresAt)<=Date.now()||!Array.isArray(data.files)||data.files.length!==files.length||new Set(data.files.map(file=>file.componentId)).size!==files.length||data.files.some(file=>!files.some(selected=>selected.componentId===file.componentId&&selected.variantId===file.variantId)||!['download','existing'].includes(file.status)||typeof file.destination!=='string'||!file.destination||!/^[a-f0-9]{64}$/i.test(file.sha256)||!/^[a-f0-9]{40}$/i.test(file.revision)||!Number.isSafeInteger(file.sizeBytes)||file.sizeBytes<=0))throw new Error(tr('invalidResponse'));review=data;},'checkingFiles');if(review)showReview();
   }
   async function start(){
@@ -173,7 +174,7 @@ export function createComfyModelHub({api,esc,icon=()=>'',toast=()=>{},navigate=(
     if(Date.parse(review.expiresAt)<=Date.now()){closeReview();error=tr('reviewExpired');paint();return;}
     const own=epoch,reviewId=review.reviewId;busy=true;for(const button of dialog.querySelectorAll('button'))button.disabled=true;
     const connectingOnly=review.files.every(file=>file.status==='existing');
-    try{const data=await api(route('/downloads'),{reviewId});if(own!==epoch)return;if(!data.job?.id)throw new Error(tr('invalidResponse'));jobs=[data.job,...jobs.filter(job=>job.id!==data.job.id)];closeReview();toast(tr(connectingOnly?'connectionStarted':'started'));}
+    try{const data=await api(route('/downloads'),{reviewId});if(own!==epoch)return;if(!data.job?.id)throw new Error(tr('invalidResponse'));jobs=[data.job,...jobs.filter(job=>job.id!==data.job.id)];for(const file of review.files){const selectedKey=review.bundleId+':'+file.componentId,stored=selection.get(selectedKey);if(stored?.variantId===file.variantId&&stored.destinationPath){const rest={...stored};delete rest.destinationPath;selection.set(selectedKey,rest);}}closeReview();toast(tr(connectingOnly?'connectionStarted':'started'));}
     catch(failure){if(own===epoch){closeReview();error=failure.message;errorUrl=safeUrl(failure.sourceUrl);errorCode=failure.code||'';}}
     finally{if(own===epoch){busy=false;paint();}}
   }
@@ -191,11 +192,28 @@ export function createComfyModelHub({api,esc,icon=()=>'',toast=()=>{},navigate=(
     selection.set(key(component),{variantId:variant.id,destinationId:'',included:choice(component).included});
     paint();
   }
+  async function browseDestination(componentId){
+    const component=selected()?.components.find(item=>item.id===componentId);if(!component||busy||loading||dialog)return;
+    const item=choice(component);if(!item.variant)return;
+    const bundleId=selectedId,variantId=item.variant.id,ownEpoch=epoch;
+    await run(async own=>{
+      const folderPath=await pickFolder({initialPath:item.destinationPath||item.destination?.path||'',title:tr('chooseDestinationFolder'),signal:events?.signal});
+      if(own!==epoch||selectedId!==bundleId||typeof folderPath!=='string'||!folderPath.trim())return;
+      const current=selected()?.components.find(entry=>entry.id===componentId),currentChoice=current&&choice(current);if(currentChoice?.variant?.id!==variantId)return;
+      selection.set(key(current),{variantId,included:currentChoice.included,destinationPath:folderPath.trim()});
+    });
+    if(ownEpoch===epoch&&selectedId===bundleId)[...host.querySelectorAll('[data-model-hub="browse-destination"]')].find(button=>button.dataset.value===componentId)?.focus({preventScroll:true});
+  }
+  function resetDestination(componentId){
+    const component=selected()?.components.find(item=>item.id===componentId);if(!component||busy||dialog)return;
+    const item=choice(component);if(!item.variant)return;
+    selection.set(key(component),{variantId:item.variant.id,destinationId:'',included:item.included});paint();
+  }
   function mount(element,{environmentId:id,environment,target:requestedTarget}={}){
     unmount();host=element;target=requestedTarget||readModelHubTarget(globalThis.location?.hash||globalThis.window?.location?.hash||'');const next=id||environment?.id||'';if(environmentId!==next){bundles=[];selection.clear();pinnedOpen.clear();collapsedComponents.clear();jobs=[];inventory=null;locationsOpen=false;}if(target.bundleId){selectedId=target.bundleId;query='';family='';if(Array.isArray(target.componentIds))for(const key of selection.keys())if(key.startsWith(target.bundleId+':'))selection.delete(key);}environmentId=next;events=new AbortController();error='';errorUrl='';errorCode='';discoveryNote='';
-    host.addEventListener('click',event=>{const existing=event.target.closest('[data-hub-existing-variant]');if(existing){useExistingVariant(existing);return;}const target=event.target.closest('[data-model-hub]');if(!target||target.disabled||target.closest('dialog'))return;const action=target.dataset.modelHub,value=target.dataset.value;if(action==='toggle-component')toggleComponent(target);if(action==='select'){selectedId=value;discoveryNote='';paint();}if(action==='refresh')void refresh();if(action==='check-existing')void checkExisting();if(action==='browse-existing')void checkExisting(true);if(action==='review')void prepare();if(['cancel-job','retry-job'].includes(action))void run(async own=>{const data=await api(route('/jobs/'+encodeURIComponent(value)+(action==='cancel-job'?'/cancel':'/retry')),{});if(own===epoch&&data.job)jobs=[data.job,...jobs.filter(job=>job.id!==data.job.id)];});},{signal:events.signal});
+    host.addEventListener('click',event=>{const existing=event.target.closest('[data-hub-existing-variant]');if(existing){useExistingVariant(existing);return;}const target=event.target.closest('[data-model-hub]');if(!target||target.disabled||target.closest('dialog'))return;const action=target.dataset.modelHub,value=target.dataset.value;if(action==='toggle-component')toggleComponent(target);if(action==='select'){selectedId=value;discoveryNote='';paint();}if(action==='refresh')void refresh();if(action==='check-existing')void checkExisting();if(action==='browse-existing')void checkExisting(true);if(action==='browse-destination')void browseDestination(value);if(action==='reset-destination')resetDestination(value);if(action==='review')void prepare();if(['cancel-job','retry-job'].includes(action))void run(async own=>{const data=await api(route('/jobs/'+encodeURIComponent(value)+(action==='cancel-job'?'/cancel':'/retry')),{});if(own===epoch&&data.job)jobs=[data.job,...jobs.filter(job=>job.id!==data.job.id)];});},{signal:events.signal});
     host.addEventListener('input',event=>{if(event.target.matches('[data-hub-search]')){query=event.target.value;paint();}},{signal:events.signal});
-    host.addEventListener('change',event=>{if(busy)return;const input=event.target;if(input.matches('[data-hub-family]')){family=input.value;paint();return;}const id=input.dataset.hubVariant||input.dataset.hubDestination||input.dataset.hubInclude,component=selected()?.components.find(item=>item.id===id);if(!component)return;const item=choice(component),value={variantId:item.variant?.id,destinationId:item.destination?.id,included:item.included};if(input.dataset.hubVariant){value.variantId=input.value;value.destinationId='';}if(input.dataset.hubDestination)value.destinationId=input.value;if(input.dataset.hubInclude)value.included=input.checked;selection.set(key(component),value);paint();},{signal:events.signal});
+    host.addEventListener('change',event=>{if(busy)return;const input=event.target;if(input.matches('[data-hub-family]')){family=input.value;paint();return;}const id=input.dataset.hubVariant||input.dataset.hubDestination||input.dataset.hubInclude,component=selected()?.components.find(item=>item.id===id);if(!component)return;const item=choice(component),value={variantId:item.variant?.id,...(item.destinationPath?{destinationPath:item.destinationPath}:{destinationId:item.destination?.id}),included:item.included};if(input.dataset.hubVariant){value.variantId=input.value;value.destinationId='';delete value.destinationPath;}if(input.dataset.hubDestination){value.destinationId=input.value;delete value.destinationPath;}if(input.dataset.hubInclude)value.included=input.checked;selection.set(key(component),value);paint();},{signal:events.signal});
     paint(false);catalogPanel.mount(host,{signal:events.signal});void refresh();poll=setInterval(()=>void pollJobs(),2000);poll?.unref?.();
   }
   return{mount,unmount,refresh,selectBundle(id){selectedId=id;query='';family='';if(host?.isConnected)paint();}};
