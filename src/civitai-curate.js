@@ -102,8 +102,9 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     const useful = value => typeof value === 'string' ? Boolean(value.trim()) : typeof value === 'boolean' || typeof value === 'number' && Number.isFinite(value);
     const hasValues = useful(image.prompt) || useful(image.negativePrompt) || Object.entries(image.meta || {}).some(([key, value]) => !['id', 'meta', 'resources', 'civitairesources', 'modelversionids', 'modelids', 'modelid', 'modelversionid', 'versionid'].includes(key.toLowerCase()) && useful(value));
     const status = ['present', 'none', 'unknown'].includes(image.metadataStatus) ? image.metadataStatus : hasValues ? 'present' : 'unknown';
-    const label = status === 'present' ? tr('Metadata', '메타데이터') : status === 'none' ? tr('No public metadata', '공개 메타데이터 없음') : tr('Not confirmed', '미확인');
-    const help = status === 'present' ? tr('Public prompt or generation settings are available.', '공개된 프롬프트 또는 생성 설정이 있습니다.') : status === 'none' ? tr('Civitai returned no public prompt or generation settings for this image. The original file may still contain metadata.', 'Civitai에서 공개된 프롬프트나 생성 설정을 제공하지 않았습니다. 원본 파일의 메타데이터 유무를 뜻하지 않습니다.') : tr('Metadata availability was not supplied in this response or older cache.', '이 응답이나 이전 캐시에 메타데이터 유무 정보가 없습니다.');
+    const notChecked = state.mode === 'featured' && !featuredDetails.has(image.id);
+    const label = status === 'present' ? tr('Metadata', '메타데이터') : status === 'none' ? tr('No public metadata', '공개 메타데이터 없음') : notChecked ? tr('Details not checked', '상세정보 조회 전') : tr('Metadata unconfirmed', '메타데이터 미확인');
+    const help = status === 'present' ? tr('Public prompt or generation settings are available.', '공개된 프롬프트 또는 생성 설정이 있습니다.') : status === 'none' ? tr('Civitai returned no public prompt or generation settings for this image. The original file may still contain metadata.', 'Civitai에서 공개된 프롬프트나 생성 설정을 제공하지 않았습니다. 원본 파일의 메타데이터 유무를 뜻하지 않습니다.') : notChecked ? tr('Open the image to check its public prompt and generation settings.', '이미지를 열면 공개된 프롬프트와 생성 설정을 확인합니다.') : tr('Metadata availability was not supplied in this response or older cache.', '이 응답이나 이전 캐시에 메타데이터 유무 정보가 없습니다.');
     return `<span id="curate-metadata-${image.id}" class="curate-metadata-badge ${status}" title="${esc(help)}">${label}</span>`;
   }
   function imageCard(image) {
