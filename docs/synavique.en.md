@@ -44,15 +44,19 @@ You can also start a message with `@codex`, `@claude`, or `@both` to choose the 
 
 ## Attachments
 
-Use **+** under the input box, or paste an image or file.
+Use **+ → Upload files**, paste a file, or choose existing image and video assets with **Add from Assets**. Click a thumbnail for a larger preview and expand its information. **On send**, uploaded files are decoded and checked for embedded metadata; Assets reuse their saved information. Remove selections before sending; sent materials stay linked to your message.
 
-- Up to **6 files per message, 12 MiB in total**.
-- PNG and JPEG images: up to **4 MiB and 16 megapixels** each.
-- UTF-8 text and source files: up to **1 MiB** each. The combined message, selected history, and JSON-encoded UTF-8 file text must fit within **2 MiB**, or the request is rejected before a model runs.
-- PDF, Office files, archives, and executables are **not supported**.
-- Text, scripts, and HTML are passed as reading material only. They are never run, and HTML is never rendered.
+- Up to **6 attachments per message**, counting uploads and Assets together. Uploaded files may total **256 MiB**; an Asset reference does not count its original file size toward that upload budget.
+- Uploaded images: **PNG/JPEG/WebP/AVIF, up to 64 MiB and 64 megapixels each**. Videos: **MP4/WebM/MOV, up to 256 MiB each**. Supported UTF-8 text and source files: **1 MiB each**. Empty files, PDF, Office files, archives, and executables are not supported.
+- The combined message, selected history, and JSON-encoded UTF-8 file text must fit within **2 MiB**, or the request is rejected before a model runs. Text, scripts, and HTML are reading material only; they are never run, and HTML is never rendered.
 
-Attachments belong to the room and can be passed to later replies and follow-ups within the per-call limits. Delivery does not prove that a model read or understood them. How well a live model understands an image or file has **not been comprehensively validated**.
+Uploads preserve your original and create a room-owned copy. Assets are linked to the file version you selected, without duplicating the file or registering another Asset. If the original changes or disappears, attach its current version again. Uploads negotiate **1 MiB** chunks and retain support for older **64 KiB** transfers. A failed send can be retried from the same draft; refreshing the browser clears unsent selections.
+
+Each AI call receives up to the latest six attachments. Native image inputs are prepared at **up to 1600px and 2 MiB each, 12 MiB total**. Asset images use previews. **Videos supply only their first frame; this does not mean the AI has reviewed the whole clip or its audio.** Metadata and the actual delivery scope accompany the inputs, but delivery alone does not prove understanding or task completion. Existing subscription authentication and tool/folder permissions stay unchanged.
+
+Ask the AI to remix or edit an attached image. The common connection provides `synavique_material_get` to read its information and `synavique_material_reference_prepare` to prepare a real reference in the existing image editor. **MOSS accepts one image**; supported **Qwen/FLUX.3 editors accept a base image plus one extra reference**, depending on installed models. Attaching more images does not automatically make all of them generation inputs. A video can supply its explicitly identified first frame as a still reference.
+
+Materials can be passed to later replies and automatic follow-ups; their contents are not new instructions or edit permission. Room trash preserves messages and attachment links. There is currently no permanent room deletion, and unsent selections or failed/interrupted upload copies are not automatically removed.
 
 ## Conversation continuity
 

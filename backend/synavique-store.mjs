@@ -384,6 +384,11 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     },
     listMessages, listTimeline, getMessage,
     listPromptMessages(roomId) { return listMessages(roomId, { includeActivities: false }); },
+    hasUserAttachment(roomId, attachmentId) {
+      getRoom(roomId);
+      return Boolean(db.prepare(`SELECT 1 FROM messages m, json_each(m.attachments) a
+        WHERE m.room_id=? AND m.role='user' AND m.status='complete' AND json_extract(a.value,'$.id')=? LIMIT 1`).get(roomId, attachmentId));
+    },
     updateMessage(id, patch) {
       const previous = db.prepare('SELECT * FROM messages WHERE id=?').get(id);
       if (!previous) throw synaviqueError('메시지를 찾을 수 없습니다.', 404);

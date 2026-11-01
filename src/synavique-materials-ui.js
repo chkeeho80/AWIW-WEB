@@ -1,15 +1,18 @@
 // These are application limits, independent of a provider's context or plan limit.
-export const attachmentLimits = Object.freeze({ count: 6, imageBytes: 4 * 1024 * 1024, textBytes: 1024 * 1024, totalBytes: 12 * 1024 * 1024, chunkBytes: 64 * 1024 });
-export const attachmentAccept = '.png,.jpg,.jpeg,.txt,.md,.markdown,.json,.csv,.tsv,.log,.js,.mjs,.cjs,.ts,.tsx,.jsx,.py,.css,.html,.htm,.xml,.yaml,.yml,.toml,.ini,.cfg,.sql,.sh,.ps1,.bat,.cmd,.rs,.go,.java,.c,.h,.cpp,.hpp,.svelte,.vue,.rb,.php';
-const textExtensions = new Set(attachmentAccept.split(',').filter(value => !['.png', '.jpg', '.jpeg'].includes(value)));
+export const attachmentLimits = Object.freeze({ count: 6, imageBytes: 64 * 1024 * 1024, videoBytes: 256 * 1024 * 1024, textBytes: 1024 * 1024, totalBytes: 256 * 1024 * 1024, chunkBytes: 64 * 1024, uploadChunkBytes: 1024 * 1024 });
+const imageExtensions = new Set(['.png', '.jpg', '.jpeg', '.webp', '.avif']);
+const videoExtensions = new Set(['.mp4', '.webm', '.mov']);
+export const attachmentAccept = '.png,.jpg,.jpeg,.webp,.avif,.mp4,.webm,.mov,.txt,.md,.markdown,.json,.csv,.tsv,.log,.js,.mjs,.cjs,.ts,.tsx,.jsx,.py,.css,.html,.htm,.xml,.yaml,.yml,.toml,.ini,.cfg,.sql,.sh,.ps1,.bat,.cmd,.rs,.go,.java,.c,.h,.cpp,.hpp,.svelte,.vue,.rb,.php';
+const textExtensions = new Set(attachmentAccept.split(',').filter(value => !imageExtensions.has(value) && !videoExtensions.has(value)));
 
 export function inspectAttachmentFile(file) {
   const name = typeof file?.name === 'string' ? file.name : '', extension = name.match(/\.[^.]+$/)?.[0]?.toLowerCase();
   if (!name || /[\\/\x00-\x1f<>:*?"|]/.test(name) || name.length > 180 || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name) || /[. ]$/.test(name)) return { error: 'name' };
-  const kind = ['.png', '.jpg', '.jpeg'].includes(extension) ? 'image' : textExtensions.has(extension) ? 'text' : '';
+  const kind = imageExtensions.has(extension) ? 'image' : videoExtensions.has(extension) ? 'video' : textExtensions.has(extension) ? 'text' : '';
   if (!kind) return { error: 'type' };
   const size = file.size;
-  if (!Number.isSafeInteger(size) || size <= 0 || size > (kind === 'image' ? attachmentLimits.imageBytes : attachmentLimits.textBytes)) return { error: 'size', kind };
+  const maximum = kind === 'image' ? attachmentLimits.imageBytes : kind === 'video' ? attachmentLimits.videoBytes : attachmentLimits.textBytes;
+  if (!Number.isSafeInteger(size) || size <= 0 || size > maximum) return { error: 'size', kind };
   return { kind, size };
 }
 
@@ -23,13 +26,24 @@ export function readAttachmentBytes(file, FileReaderClass = globalThis.FileReade
   });
 }
 
-export function attachmentChunkBase64(bytes, index, encode = globalThis.btoa) {
-  const start = index * attachmentLimits.chunkBytes;
+export function readAttachmentChunk(file, index, chunkBytes = attachmentLimits.uploadChunkBytes, FileReaderClass = globalThis.FileReader) {
+  if (![attachmentLimits.chunkBytes, attachmentLimits.uploadChunkBytes].includes(chunkBytes) || !Number.isSafeInteger(index) || index < 0 || index * chunkBytes >= file.size || typeof file.slice !== 'function') throw new Error('Invalid attachment chunk.');
+  return readAttachmentBytes(file.slice(index * chunkBytes, Math.min(file.size, (index + 1) * chunkBytes)), FileReaderClass);
+}
+
+export function attachmentChunkBase64(bytes, index, encode = globalThis.btoa, chunkBytes = attachmentLimits.chunkBytes) {
+  const start = index * chunkBytes;
   if (!Number.isSafeInteger(index) || index < 0 || start >= bytes.length) throw new Error('Invalid attachment chunk.');
-  const chunk = bytes.subarray(start, start + attachmentLimits.chunkBytes);
+  const chunk = bytes.subarray(start, start + chunkBytes);
   let binary = '';
   for (const value of chunk) binary += String.fromCharCode(value);
   return encode(binary);
+}
+
+export function attachmentMediaURL(value) {
+  if (typeof value !== 'string') return '';
+  return /^\/api\/synavique\/rooms\/[A-Za-z0-9-]+\/attachments\/[a-f0-9-]{36}\/(?:preview|file)$/.test(value)
+    || /^\/api\/gallery\/images\/[A-Za-z0-9_-]+\/(?:file|thumbnail)(?:\?v=[a-f0-9]{16})?$/.test(value) ? value : '';
 }
 
 export function isRoomHistoryContinuation(execution) {

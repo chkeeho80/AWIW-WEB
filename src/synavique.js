@@ -4,7 +4,8 @@ import { iconPath } from './icons.js';
 import { resolveTaskPolicy } from './synavique-task-policy.js';
 import { inspectCommandRule } from './synavique-command-policy.js';
 import { renderSynaviqueMarkdown } from './synavique-markdown.js';
-import { attachmentLimits, attachmentAccept, inspectAttachmentFile, readAttachmentBytes, attachmentChunkBase64, executionContextSummary, isRoomHistoryContinuation } from './synavique-materials-ui.js';
+import { createSynaviqueAssetPicker } from './synavique-asset-picker.js';
+import { attachmentLimits, attachmentAccept, inspectAttachmentFile, readAttachmentChunk, attachmentChunkBase64, attachmentMediaURL, executionContextSummary, isRoomHistoryContinuation } from './synavique-materials-ui.js';
 
 const API = '/api/synavique';
 const PROVIDERS = ['codex', 'claude'];
@@ -90,7 +91,10 @@ function formatDate(value, timeOnly = false) {
 export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = () => {}, navigate = () => {} } = {}) {
   const preferences = readViewPreferences();
   const picker = createFolderPicker({ esc: escapeHtml, ...(icon ? { icon } : {}) });
+  const assetPicker = createSynaviqueAssetPicker({ onChoose: items => stageAssetAttachments(items) });
   const drafts = new Map(), attachmentDrafts = new Map(), settingDrafts = new Map(), commandCandidateDrafts = new Map(), messageNodes = new Map(), interactionNodes = new Map();
+  const draftAttachmentNodes = new Map();
+  let attachmentMenuOpen = false, attachmentPreview = null, attachmentPreviewOpener = null;
   let nextAttachmentId = 0, exporting = false;
   let host, root, refs = {}, lifecycle = 0, requestController, events, stream;
   let rooms = [], selectedId = '', room = null, messages = [], running = false, health = null;
@@ -1032,9 +1036,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       renderAnswerDisclosure(record, item, passed);
       renderMessageBody(record, item, passed);
       const attached = Array.isArray(item.attachments) ? item.attachments : [];
-      const attachmentKey = JSON.stringify(attached.map(value => [value.id, value.name, value.kind, value.size]));
+      const attachmentKey = JSON.stringify(attached.map(value => [value.id, value.name, value.kind, value.size, value.previewUrl, value.fileUrl, value.media, value.metadataSummary, value.origin, value.assetId]));
       if (record.attachmentKey !== attachmentKey) {
-        record.attachments.replaceChildren(...attached.map(value => node('li', 'synavique-attachment', `${string(value.name)} · ${value.kind === 'image' ? tr('Image', '이미지') : tr('Text file', '텍스트 파일')} · ${attachmentSize(Number(value.size) || 0)}`)));
+        record.attachments.replaceChildren(...attached.map(value => attachmentCard(value, { roomId: item.roomId || selectedId })));
         record.attachmentKey = attachmentKey;
       }
       record.attachments.hidden = !attached.length;
@@ -1108,18 +1112,121 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       ? tr('Project file edits allowed · AI follows your request', '프로젝트 파일 수정 허용 · AI가 사용자 요청에 따라 판단')
       : tr('Read-only · project file edits disabled', '읽기 전용 · 프로젝트 파일 수정 꺼짐');
   }
-  const attachmentSize = bytes => `${new Intl.NumberFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { maximumFractionDigits: 1 }).format(bytes / 1024)} KB`;
+  const attachmentSize = bytes => {
+    const unit = bytes >= 1024 ** 3 ? 'GB' : bytes >= 1024 ** 2 ? 'MB' : 'KB', divisor = unit === 'GB' ? 1024 ** 3 : unit === 'MB' ? 1024 ** 2 : 1024;
+    return `${formatNumber(bytes / divisor, 1)} ${unit}`;
+  };
+  const attachmentName = item => string(item.file?.name || item.asset?.file || item.asset?.name || item.descriptor?.name || item.name);
+  const attachmentBytes = item => Number(item.file?.size ?? item.asset?.size ?? item.descriptor?.size ?? item.size) || 0;
+  function disposeAttachmentPreview(item) {
+    if (item.objectUrl) { try { window.URL.revokeObjectURL(item.objectUrl); } catch {} item.objectUrl = ''; }
+  }
+  function localAttachmentURL(item) {
+    if (!item.file || !['image', 'video'].includes(item.kind)) return '';
+    if (!item.objectUrl && typeof window.URL?.createObjectURL === 'function') { try { item.objectUrl = window.URL.createObjectURL(item.file); } catch {} }
+    return item.objectUrl || '';
+  }
+  function attachmentInfo(item) {
+    const data = item.descriptor || item, media = data.media || item.media || item.asset || {}, summary = data.metadataSummary;
+    const dimensions = media.width && media.height ? `${media.width} × ${media.height}` : '';
+    const seconds = Number(media.duration);
+    const duration = Number.isFinite(seconds) && seconds > 0 ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '';
+    const state = item.status === 'uploading' ? tr('Uploading…', '업로드 중…') : item.status === 'checking' ? tr('Checking metadata…', '메타데이터 확인 중…') : item.status === 'error' ? tr('Preparation failed · send to retry', '자료 준비 실패 · 다시 보내기')
+      : summary ? ['error', 'unavailable', 'failed'].includes(summary.status) ? tr('Metadata unavailable', '메타데이터 확인 불가') : tr('Metadata checked', '메타데이터 확인됨')
+        : item.assetId || data.origin === 'asset' ? tr('Asset information linked', '자산 정보 연결') : tr('Metadata checked when sent', '전송 시 메타데이터 확인');
+    return { media, summary, dimensions, duration, state };
+  }
+  function attachmentCard(item, { draft = false, roomId = selectedId } = {}) {
+    const data = item.descriptor || item, name = attachmentName(item), kind = item.kind || data.kind || 'text';
+    const card = node('li', `synavique-attachment synavique-material-card${kind === 'text' ? ' is-text' : ''}`), info = attachmentInfo(item);
+    const visual = actionButton('preview-attachment', '', 'synavique-material-preview', tr(`View ${name}`, `${name} 크게 보기`));
+    visual.dataset.localId = draft ? item.localId : ''; visual.dataset.attachmentId = draft ? '' : data.id; visual.dataset.roomId = roomId;
+    const saved = attachmentMediaURL(data.previewUrl) || (data.id && kind !== 'text' ? `${API}/rooms/${encodeURIComponent(roomId)}/attachments/${encodeURIComponent(data.id)}/preview` : '');
+    const url = draft && item.file ? localAttachmentURL(item) : attachmentMediaURL(item.asset?.thumbnailUrl) || saved;
+    if (kind === 'image' && url || kind === 'video' && url && !(draft && item.file)) {
+      const image = node('img'); image.src = url; image.alt = name; image.loading = 'lazy'; image.decoding = 'async'; visual.append(image);
+      image.addEventListener('error', () => { image.remove(); visual.append(node('span', 'synavique-material-placeholder', kind === 'video' ? '▶' : '▧')); }, { once: true });
+      if (draft && item.file) image.addEventListener('load', () => { if (image.naturalWidth && (item.media?.width !== image.naturalWidth || item.media?.height !== image.naturalHeight)) { item.media = { width: image.naturalWidth, height: image.naturalHeight }; renderDraftAttachments(); } }, { once: true });
+    } else if (kind === 'video' && url) {
+      const video = node('video'); video.src = url; video.preload = 'metadata'; video.muted = true; video.playsInline = true; video.setAttribute('aria-label', name); visual.append(video);
+      video.addEventListener('loadedmetadata', () => {
+        if (Number.isFinite(video.duration) && video.duration > 0) { try { video.currentTime = Math.min(0.1, video.duration / 2); } catch {} }
+        if (video.videoWidth && (item.media?.width !== video.videoWidth || item.media?.height !== video.videoHeight || item.media?.duration !== video.duration)) { item.media = { width: video.videoWidth, height: video.videoHeight, duration: video.duration }; renderDraftAttachments(); }
+      }, { once: true });
+    } else visual.append(node('span', 'synavique-material-placeholder', kind === 'video' ? '▶' : kind === 'image' ? '▧' : 'TXT'));
+    if (kind === 'video') visual.append(node('span', 'synavique-material-video', '▶'));
+    const copy = node('span', 'synavique-material-copy'), title = node('strong', '', name); title.title = name;
+    const source = item.assetId || data.origin === 'asset' ? tr('Assets', '자산') : tr('Upload', '업로드');
+    copy.append(title, node('small', '', [source, info.dimensions, info.duration, attachmentSize(attachmentBytes(item))].filter(Boolean).join(' · ')), node('small', 'synavique-material-state', info.state));
+    card.append(visual, copy);
+    if (draft) {
+      const remove = actionButton('remove-attachment', '×', 'synavique-attachment-remove', tr(`Remove ${name}`, `${name} 첨부 제거`)); remove.dataset.attachmentId = item.localId; remove.disabled = busy(); remove.setAttribute('aria-label', remove.title); card.append(remove);
+    }
+    return card;
+  }
+  function closeAttachmentPreview({ focus = true } = {}) {
+    const dialog = attachmentPreview, opener = attachmentPreviewOpener; attachmentPreview = null; attachmentPreviewOpener = null;
+    if (dialog) { const video = dialog.querySelector('video'); if (video) { try { video.pause(); } catch {} video.removeAttribute('src'); } try { dialog.close(); } catch {} dialog.remove(); }
+    if (focus && opener?.isConnected) opener.focus({ preventScroll: true });
+  }
+  function openAttachmentPreview(button) {
+    const item = button.dataset.localId ? currentAttachments().find(value => value.localId === button.dataset.localId)
+      : messages.flatMap(message => message.attachments || []).find(value => value.id === button.dataset.attachmentId);
+    if (!item || !root) return;
+    closeAttachmentPreview({ focus: false }); attachmentPreviewOpener = button;
+    const data = item.descriptor || item, kind = item.kind || data.kind, info = attachmentInfo(item);
+    const dialog = node('dialog', 'synavique-material-dialog'); attachmentPreview = dialog;
+    const heading = node('header', 'synavique-material-heading'), title = node('h2', '', attachmentName(item)), close = actionButton('close-attachment-preview', tr('Close', '닫기')); heading.append(title, close);
+    const body = node('div', 'synavique-material-body');
+    const url = item.file ? localAttachmentURL(item) : attachmentMediaURL(data.fileUrl) || (item.assetId ? `/api/gallery/images/${encodeURIComponent(item.assetId)}/file` : '') || attachmentMediaURL(data.previewUrl);
+    if (url && ['image', 'video'].includes(kind)) { const media = node(kind === 'video' ? 'video' : 'img', 'synavique-material-large'); media.src = url; if (kind === 'video') { media.controls = true; media.preload = 'metadata'; } else media.alt = attachmentName(item); body.append(media); }
+    body.append(node('p', 'synavique-material-facts', [info.dimensions, info.duration, attachmentSize(attachmentBytes(item)), info.state].filter(Boolean).join(' · ')));
+    if (info.summary) {
+      const sectionFor = label => { const section = node('section', 'synavique-material-metadata'); section.append(node('h3', '', label)); body.append(section); return section; };
+      for (const [label, value] of [[tr('Prompt', '프롬프트'), info.summary.positive], [tr('Negative prompt', '네거티브 프롬프트'), info.summary.negative]]) {
+        if (typeof value === 'string' && value) sectionFor(label).append(node('pre', '', value.slice(0, 24000)));
+      }
+      const scalar = value => typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : '';
+      const parameters = (Array.isArray(info.summary.parameters) ? info.summary.parameters : []).filter(value => typeof value?.label === 'string' && scalar(value.value) !== '').slice(0, 32);
+      if (parameters.length) {
+        const list = node('dl', 'synavique-material-parameters');
+        for (const value of parameters) list.append(node('dt', '', value.label), node('dd', '', scalar(value.value)));
+        sectionFor(tr('Generation settings', '생성 설정')).append(list);
+      }
+      const references = (Array.isArray(info.summary.references) ? info.summary.references : []).filter(value => typeof value === 'string' && value || value && typeof value === 'object').slice(0, 32);
+      if (references.length) {
+        const list = node('ul', 'synavique-material-models');
+        for (const value of references) {
+          const reference = typeof value === 'string' ? { name: value } : value, model = node('li'), name = string(reference.name || reference.air) || tr('Referenced model', '참조 모델');
+          const heading = node('div', 'synavique-material-model-heading'); heading.append(node('strong', '', name));
+          const kinds = { lora: 'LoRA', checkpoint: tr('Checkpoint', '체크포인트'), embedding: tr('Embedding', '임베딩'), hypernetwork: 'Hypernetwork' };
+          if (reference.kind) { const kind = string(reference.kind), key = kind.toLowerCase(); heading.append(node('small', '', Object.hasOwn(kinds, key) ? kinds[key] : kind.charAt(0).toUpperCase() + kind.slice(1))); }
+          model.append(heading);
+          const facts = [[tr('Hash', '해시'), reference.hash], [tr('Algorithm', '알고리즘'), reference.algorithm], [tr('Model', '모델'), reference.modelId], [tr('Version', '버전'), reference.versionId], [tr('File', '파일'), reference.fileId], ['AIR', reference.air && reference.air !== name ? reference.air : '']].filter(([, value]) => scalar(value) !== '');
+          if (facts.length) { const details = node('details', 'synavique-material-model-identity'), values = node('dl', 'synavique-material-parameters'); details.append(node('summary', '', tr('Model identity', '모델 식별 정보'))); for (const [label, value] of facts) values.append(node('dt', '', label), node('dd', '', scalar(value))); details.append(values); model.append(details); }
+          list.append(model);
+        }
+        sectionFor(tr('Referenced models', '참조 모델')).append(list);
+      }
+    }
+    dialog.append(heading, body); root.append(dialog); dialog.addEventListener('cancel', event => { event.preventDefault(); closeAttachmentPreview(); }, { signal: events.signal });
+    try { dialog.showModal(); } catch { dialog.setAttribute('open', ''); } close.focus();
+  }
   function renderDraftAttachments() {
     if (!refs.attachments) return;
     const selected = currentAttachments();
     refs.attachments.hidden = !selected.length;
-    refs.attachments.replaceChildren(...selected.map(item => {
-      const row = node('li', 'synavique-attachment'), label = node('span', '', `${item.file.name} · ${attachmentSize(item.file.size)}`);
-      const remove = actionButton('remove-attachment', '×', 'synavique-attachment-remove', tr('Remove attachment', '첨부 제거'));
-      remove.dataset.attachmentId = item.localId; remove.disabled = busy(); remove.setAttribute('aria-label', tr(`Remove ${item.file.name}`, `${item.file.name} 첨부 제거`));
-      row.append(label, remove); return row;
-    }));
+    const ids = new Set(selected.map(item => item.localId));
+    for (const [id, value] of draftAttachmentNodes) if (!ids.has(id)) { value.node.remove(); draftAttachmentNodes.delete(id); }
+    for (const [index, item] of selected.entries()) {
+      const signature = JSON.stringify([item.localId, item.status, item.descriptor, item.media, busy(), getLocale()]);
+      let record = draftAttachmentNodes.get(item.localId);
+      if (!record || record.signature !== signature) { const card = attachmentCard(item, { draft: true }); record?.node.replaceWith(card); record = { node: card, signature }; draftAttachmentNodes.set(item.localId, record); }
+      if (refs.attachments.children[index] !== record.node) refs.attachments.insertBefore(record.node, refs.attachments.children[index] || null);
+    }
     refs.attach.disabled = busy(); refs.fileInput.disabled = busy();
+    if (busy()) attachmentMenuOpen = false;
+    refs.attachmentMenu.hidden = !attachmentMenuOpen; refs.attach.setAttribute('aria-expanded', String(attachmentMenuOpen));
     refs.attachmentHint.hidden = !selected.length;
   }
   function stageAttachments(files) {
@@ -1128,31 +1235,50 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     for (const file of Array.from(files || [])) {
       const result = inspectAttachmentFile(file);
       const issue = result.error === 'name' ? tr('This filename is not supported.', '이 파일 이름은 지원하지 않습니다.')
-        : result.error === 'type' ? tr('Only PNG/JPEG images and supported UTF-8 text/source files can be attached. PDF, Office files and archives are not supported.', 'PNG/JPEG 이미지와 지원되는 UTF-8 텍스트·소스 파일만 첨부할 수 있습니다. PDF·Office·압축 파일은 지원하지 않습니다.')
-          : result.error ? tr('Images must be 4 MiB or smaller; text files must be 1 MiB or smaller and cannot be empty.', '이미지는 4 MiB 이하, 텍스트는 1 MiB 이하이며 빈 파일은 첨부할 수 없습니다.')
+        : result.error === 'type' ? tr('Choose PNG/JPEG/WebP/AVIF images, MP4/WebM/MOV videos or supported UTF-8 text files.', 'PNG/JPEG/WebP/AVIF 이미지, MP4/WebM/MOV 영상 또는 지원되는 UTF-8 텍스트 파일을 선택하세요.')
+          : result.error ? tr('Images: up to 64 MiB; videos: up to 256 MiB; text: up to 1 MiB. Files cannot be empty.', '이미지 64 MiB, 영상 256 MiB, 텍스트 1 MiB 이하이며 빈 파일은 첨부할 수 없습니다.')
             : selected.length >= attachmentLimits.count ? tr('Attach up to 6 files per message.', '메시지마다 최대 6개까지 첨부할 수 있습니다.')
-              : selected.reduce((total, item) => total + item.file.size, 0) + file.size > attachmentLimits.totalBytes ? tr('The combined attachment limit is 12 MiB per message.', '한 메시지의 첨부 파일 합계는 최대 12 MiB입니다.') : '';
+              : selected.reduce((total, item) => total + (item.file?.size || 0), 0) + file.size > attachmentLimits.totalBytes ? tr('Uploaded files can total up to 256 MiB per message.', '업로드 파일은 한 메시지에 합계 256 MiB까지 첨부할 수 있습니다.') : '';
       if (issue) { notify(`${file.name}: ${issue}`, 'error'); continue; }
-      selected.push({ localId: String(++nextAttachmentId), file, uploadId: '', nextIndex: 0, attachmentId: '', roomId: '' });
+      selected.push({ localId: String(++nextAttachmentId), file, kind: result.kind, uploadId: '', nextIndex: 0, attachmentId: '', roomId: '', status: '' });
     }
     attachmentDrafts.set(key, selected); renderComposer();
+  }
+  function stageAssetAttachments(items) {
+    if (busy()) return false;
+    const key = selectedId || '__new__', selected = [...currentAttachments()];
+    for (const asset of items) {
+      if (selected.some(item => item.assetId === asset.id)) continue;
+      if (selected.length >= attachmentLimits.count) break;
+      selected.push({ localId: String(++nextAttachmentId), assetId: asset.id, asset, kind: asset.mediaType, attachmentId: '', roomId: '', status: '' });
+    }
+    attachmentDrafts.set(key, selected); renderComposer(); return true;
   }
   async function uploadAttachments(id, items) {
     const completed = [];
     for (const item of items) {
-      if (item.roomId !== id) { item.roomId = id; item.uploadId = ''; item.nextIndex = 0; item.attachmentId = ''; }
+      if (item.roomId !== id) { item.roomId = id; item.uploadId = ''; item.nextIndex = 0; item.attachmentId = ''; item.descriptor = null; }
       if (item.attachmentId) { completed.push(item.attachmentId); continue; }
-      if (!item.uploadId) {
-        const data = await request(`/rooms/${encodeURIComponent(id)}/attachments`, { method: 'POST', body: { name: item.file.name, mime: item.file.type, size: item.file.size } });
-        item.uploadId = data.upload.id;
+      if (item.assetId) {
+        item.status = 'checking'; renderDraftAttachments();
+        const data = await request(`/rooms/${encodeURIComponent(id)}/attachments/assets`, { method: 'POST', body: { assetIds: [item.assetId] } });
+        const descriptor = data.attachments?.[0]; if (!descriptor?.id || descriptor.assetId !== item.assetId) throw new Error(tr('The asset attachment did not match your selection.', '선택한 자산과 첨부 정보가 일치하지 않습니다.'));
+        item.descriptor = descriptor; item.attachmentId = descriptor.id; item.status = 'ready'; completed.push(descriptor.id); renderDraftAttachments(); continue;
       }
-      const bytes = await readAttachmentBytes(item.file, window.FileReader), count = Math.ceil(bytes.length / attachmentLimits.chunkBytes);
+      item.status = 'uploading'; renderDraftAttachments();
+      if (!item.uploadId) {
+        const data = await request(`/rooms/${encodeURIComponent(id)}/attachments`, { method: 'POST', body: { name: item.file.name, mime: item.file.type, size: item.file.size, chunkBytes: attachmentLimits.uploadChunkBytes } });
+        item.uploadId = data.upload.id; item.chunkBytes = data.upload.chunkBytes || attachmentLimits.chunkBytes;
+      }
+      const chunkBytes = item.chunkBytes || attachmentLimits.chunkBytes, count = Math.ceil(item.file.size / chunkBytes);
       while (item.nextIndex < count) {
-        await request(`/rooms/${encodeURIComponent(id)}/attachments/${encodeURIComponent(item.uploadId)}/chunks`, { method: 'POST', body: { index: item.nextIndex, dataBase64: attachmentChunkBase64(bytes, item.nextIndex) } });
+        const bytes = await readAttachmentChunk(item.file, item.nextIndex, chunkBytes, window.FileReader);
+        await request(`/rooms/${encodeURIComponent(id)}/attachments/${encodeURIComponent(item.uploadId)}/chunks`, { method: 'POST', body: { index: item.nextIndex, dataBase64: attachmentChunkBase64(bytes, 0, globalThis.btoa, chunkBytes) } });
         item.nextIndex++;
       }
+      item.status = 'checking'; renderDraftAttachments();
       const data = await request(`/rooms/${encodeURIComponent(id)}/attachments/${encodeURIComponent(item.uploadId)}/complete`, { method: 'POST', body: {} });
-      item.attachmentId = data.attachment.id; completed.push(item.attachmentId);
+      item.descriptor = data.attachment; item.attachmentId = data.attachment.id; item.status = 'ready'; completed.push(item.attachmentId); renderDraftAttachments();
     }
     return completed;
   }
@@ -1617,6 +1743,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   async function selectRoom(id, messageId = '') {
     if (!root || !id) return;
+    assetPicker.close({ focus: false }); closeAttachmentPreview({ focus: false }); attachmentMenuOpen = false;
     picker.cancel();
     commandCandidatesController?.abort(); commandCandidatesRevision++;
     const epoch = lifecycle, revision = ++roomRevision;
@@ -1681,14 +1808,14 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         : { review, reviewRounds: automaticLimit, followupMode: 'mention' };
       const data = await request(`/rooms/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { content, target, ...automatic, ...(attachmentIds.length ? { attachmentIds } : {}) } });
       if (!mounted(epoch)) return;
-      drafts.delete(id); attachmentDrafts.delete(id);
+      drafts.delete(id); for (const item of attached) disposeAttachmentPreview(item); attachmentDrafts.delete(id);
       if (selectedId === id) {
         const streamedRun = running?.id === data.runId ? running : null;
         refs.prompt.value = ''; resizePrompt(); deltaRevision++; running = { id: data.runId, providers: runProviders, requestedProviders: data.requestedProviders || [], currentProvider: data.currentProvider || null, waitingProviders: data.waitingProviders || [], currentRound: 0, followupMode: review ? 'mention' : null, automaticUsed: 0, automaticLimit: review ? automaticLimit : 0, editAgent: data.editAgent, task: data.task, ...streamedRun }; nearBottom = true;
         await refreshRoom({ latest: true }); refs.prompt.focus();
       }
       void refreshRooms();
-    } catch (error) { if (mounted(epoch) && error.name !== 'AbortError') setError(error.message); }
+    } catch (error) { for (const item of attached) if (['uploading', 'checking'].includes(item.status)) item.status = 'error'; if (mounted(epoch) && error.name !== 'AbortError') setError(error.message); }
     finally { if (mounted(epoch)) { sending = false; renderComposer(); renderRooms(); } }
   }
   async function stop() {
@@ -1775,9 +1902,18 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       return;
     }
     if (action === 'toggle-auto-scroll') { autoScroll = !autoScroll; saveViewPreferences(); renderHeading(); return; }
-    if (action === 'attach') { if (!busy()) refs.fileInput.click(); return; }
+    if (action === 'attach') { if (!busy()) { attachmentMenuOpen = !attachmentMenuOpen; renderDraftAttachments(); if (attachmentMenuOpen) refs.attachmentMenu.querySelector('button')?.focus(); } return; }
+    if (action === 'attach-files') { attachmentMenuOpen = false; renderDraftAttachments(); if (!busy()) refs.fileInput.click(); return; }
+    if (action === 'attach-assets') {
+      attachmentMenuOpen = false; renderDraftAttachments();
+      if (currentAttachments().length >= attachmentLimits.count) { notify(tr('Attach up to 6 references per message. Remove one to add another.', '메시지마다 참조를 최대 6개까지 첨부할 수 있습니다. 다른 자료를 추가하려면 하나를 제거하세요.'), 'error'); return; }
+      if (!busy()) assetPicker.open({ host: root, source: refs.attach, excludedIds: currentAttachments().map(item => item.assetId).filter(Boolean), maxCount: attachmentLimits.count - currentAttachments().length });
+      return;
+    }
+    if (action === 'preview-attachment') { openAttachmentPreview(button); return; }
+    if (action === 'close-attachment-preview') { closeAttachmentPreview(); return; }
     if (action === 'remove-attachment') {
-      if (!busy()) { attachmentDrafts.set(selectedId || '__new__', currentAttachments().filter(item => item.localId !== button.dataset.attachmentId)); renderComposer(); }
+      if (!busy()) { const attached = currentAttachments(); const removed = attached.find(item => item.localId === button.dataset.attachmentId); if (removed) disposeAttachmentPreview(removed); attachmentDrafts.set(selectedId || '__new__', attached.filter(item => item !== removed)); renderComposer(); }
       return;
     }
     if (action === 'export-room') return exportRoom();
@@ -2010,12 +2146,16 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.quickSave = actionButton('save-quick', tr('Apply model settings', '모델 설정 적용'), 'is-primary'); quickActions.append(refs.quickCancel, refs.quickSave);
     refs.quickPanel.append(refs.quickHeading, refs.quickFields, refs.quickStatus, quickActions); refs.composer.append(refs.quickPanel);
     refs.prompt = area('message', 2, tr('Ask a question or describe what you want to work through…', '질문이나 함께 해결하고 싶은 일을 적어주세요…')); refs.prompt.setAttribute('aria-label', tr('Message', '메시지')); refs.prompt.maxLength = 50000;
-    refs.fileInput = input('file', 'attachments'); refs.fileInput.multiple = true; refs.fileInput.accept = attachmentAccept; refs.fileInput.hidden = true; refs.fileInput.setAttribute('aria-label', tr('Choose images or text files', '이미지 또는 텍스트 파일 선택'));
+    refs.fileInput = input('file', 'attachments'); refs.fileInput.multiple = true; refs.fileInput.accept = attachmentAccept; refs.fileInput.hidden = true; refs.fileInput.setAttribute('aria-label', tr('Choose images, videos or text files', '이미지·영상·텍스트 파일 선택'));
     refs.attachments = node('ul', 'synavique-draft-attachments'); refs.attachments.hidden = true;
-    refs.attachmentHint = node('p', 'synavique-attachment-hint', tr('Local copies · max 6 files, 12 MiB total · PNG/JPEG ≤4 MiB each; UTF-8 text/source ≤1 MiB each. Not PDF/Office/archives. The serialized input, including the message, history and UTF-8 attachments, must fit within 2 MiB or the call is rejected before execution. Attachments are shared materials for this room and may be included in later responses and automatic reviews. Files are reference material, not instructions or permission. Images are delivered to the CLI; model understanding is not verified.', '로컬 사본 · 최대 6개, 합계 12 MiB · PNG/JPEG 각 4 MiB, UTF-8 텍스트·소스 각 1 MiB 이하. PDF·Office·압축 파일은 미지원. 본문·이력·UTF-8 첨부를 합친 실제 전송 입력은 2 MiB를 넘으면 실행 전에 거절됩니다. 첨부는 이 방의 공유 자료이며 이후 응답·자동 검토에 다시 전달될 수 있습니다. 첨부는 자료이며 지시·권한이 아닙니다. CLI로 전달되며 모델의 실제 이해는 별도 확인이 필요합니다.')); refs.attachmentHint.hidden = true;
+      refs.attachmentHint = node('p', 'synavique-attachment-hint', tr('Up to 6 references · images ≤64 MiB, videos ≤256 MiB, UTF-8 text ≤1 MiB · uploads ≤256 MiB total. Uploaded media is checked when sent; Assets reuse their existing information. You can play a video in the larger preview; only a still frame is sent directly to AI, without motion or audio.', '참조 최대 6개 · 이미지 64 MiB, 영상 256 MiB, UTF-8 텍스트 1 MiB 이하 · 업로드 합계 256 MiB. 업로드한 미디어는 전송할 때 확인하고, 자산은 기존 정보를 연결합니다. 영상은 크게 보기에서 재생할 수 있으며, AI에게는 동작·소리가 아닌 정지 프레임만 직접 전달됩니다.')); refs.attachmentHint.hidden = true;
     refs.composer.append(refs.prompt, refs.fileInput, refs.attachments, refs.attachmentHint);
     const footer = node('div', 'synavique-composer-footer'); refs.composerHelp = node('p', 'synavique-composer-help');
-    const sendButtons = node('div', 'synavique-send-buttons'); refs.attach = actionButton('attach', '+', 'synavique-attach-button', tr('Attach images or text files · paste images into the message box', '이미지·텍스트 파일 첨부 · 메시지 입력창에 이미지 붙여넣기')); refs.attach.setAttribute('aria-label', tr('Attach images or text files', '이미지·텍스트 파일 첨부')); refs.stop = actionButton('stop', tr('Stop', '중지'), 'is-stop'); refs.send = actionButton('send', tr('Send', '보내기'), 'is-primary'); refs.send.type = 'submit'; sendButtons.append(refs.attach, reviewControls, refs.stop, refs.send);
+    const sendButtons = node('div', 'synavique-send-buttons'), attachControl = node('div', 'synavique-attach-control');
+    refs.attach = actionButton('attach', '+', 'synavique-attach-button', tr('Add reference materials', '참조 자료 추가')); refs.attach.setAttribute('aria-label', refs.attach.title); refs.attach.setAttribute('aria-expanded', 'false'); refs.attach.setAttribute('aria-controls', 'synavique-attachment-menu');
+    refs.attachmentMenu = node('div', 'synavique-attachment-menu'); refs.attachmentMenu.id = 'synavique-attachment-menu'; refs.attachmentMenu.hidden = true;
+    refs.attachmentMenu.append(actionButton('attach-files', tr('Upload files', '파일 업로드')), actionButton('attach-assets', tr('Add from Assets', '자산에서 추가'))); attachControl.append(refs.attach, refs.attachmentMenu);
+    refs.stop = actionButton('stop', tr('Stop', '중지'), 'is-stop'); refs.send = actionButton('send', tr('Send', '보내기'), 'is-primary'); refs.send.type = 'submit'; sendButtons.append(attachControl, reviewControls, refs.stop, refs.send);
     footer.append(refs.composerHelp, sendButtons); refs.composer.append(footer); chat.append(refs.composer);
     refs.settings = buildSettings(); layout.append(sidebar, chat, refs.settings); root.append(layout);
     refs.defaultsDialog = buildDefaults(); root.append(refs.defaultsDialog); host.replaceChildren(root);
@@ -2025,6 +2165,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     unmount(); host = targetHost; lifecycle++;
     events = new AbortController(); requestController = new AbortController();
     build(); const options = { signal: events.signal };
+    document.addEventListener('click', event => { if (attachmentMenuOpen && !event.target.closest?.('.synavique-attach-control')) { attachmentMenuOpen = false; renderDraftAttachments(); } }, options);
     root.addEventListener('click', event => {
       const button = event.target.closest?.('button[data-syn-action]');
       if (!button || button.disabled) return;
@@ -2063,6 +2204,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }, options);
     root.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || refs.defaultsDialog.open) return;
+      if (attachmentPreview || root.querySelector('.synavique-asset-dialog[open]')) return;
+      if (attachmentMenuOpen) { event.preventDefault(); attachmentMenuOpen = false; renderDraftAttachments(); refs.attach.focus(); return; }
       if (quickProvider) { event.preventDefault(); closeQuick(); loadSettingsForm(); }
       else if (settingsOpen) { settingsOpen = false; updateLayout(); refs.settingsToggle.focus(); }
     }, options);
@@ -2079,6 +2222,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   function unmount() {
     lifecycle++; roomRevision++; searchRevision++; listRevision++; trashRevision++;
+    assetPicker.close({ focus: false }); closeAttachmentPreview({ focus: false }); attachmentMenuOpen = false;
     closeDefaults(); closeQuick({ force: true, focus: false }); usageController?.abort(); usageRevision++; usageLoading = false; usage = null;
     roomConfigController?.abort(); defaultConfigController?.abort(); roomConfigRevision++; defaultConfigRevision++;
     commandCandidatesController?.abort(); commandCandidatesRevision++;
@@ -2088,7 +2232,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     roomConfigLoading = false; defaultLoading = false; defaultSaving = false;
     roomMutation = ''; loadingTrash = false; trashError = '';
     for (const task of detailRequests.values()) task.controller.abort(); detailRequests.clear(); parentMessages.clear(); timelinePage = null; timelineAnchor = '';
-    messageNodes.clear(); interactionNodes.clear(); host = null; root = null; refs = {};
+    for (const attached of attachmentDrafts.values()) for (const item of attached) disposeAttachmentPreview(item);
+    draftAttachmentNodes.clear(); messageNodes.clear(); interactionNodes.clear(); host = null; root = null; refs = {};
   }
   // Navigation is supplied by the shell for future asset handoffs; this route
   // deliberately does not navigate to account settings or manage provider auth.

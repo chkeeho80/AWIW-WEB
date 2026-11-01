@@ -91,7 +91,7 @@ const securityHeaders = {
   'X-Content-Type-Options':'nosniff',
   'Referrer-Policy':'no-referrer',
   'Cross-Origin-Resource-Policy':'same-origin',
-  'Content-Security-Policy':"default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-src http://127.0.0.1:* http://localhost:* http://[::1]:*; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'Content-Security-Policy':"default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-src http://127.0.0.1:* http://localhost:* http://[::1]:*; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 function isPublicFile(path) {
   const local=relative(root,path);
@@ -215,6 +215,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     return factory(options());
   };
   const synavique=defer('synavique','synavique','/api/synavique',featureFactory('synavique','./backend/synavique.mjs','createSynaviqueService',()=>({dataDir:resolve(dataDir),appRoot:resolve(appRoot),
+    gallery,prepareImageSource:(environmentId,input)=>comfy.imageEdits.source(environmentId,input),
+    prepareImageMask:(environmentId,input)=>comfy.imageEdits.regionPreview(environmentId,input),
     appProfileFactory:async binding=>{
       const address=server.address();
       if(!address||typeof address!=='object')throw failure(503,'Start the AWIW local server before connecting.');
@@ -540,6 +542,11 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
             response.once('close',()=>{if(!response.writableFinished)result.abandonResponse?.();});
           }
           if(result.file)await serveHandle(request,response,result.file);
+          else if(Buffer.isBuffer(result.buffer)&&/^\/api\/synavique\/rooms\/[a-zA-Z0-9-]+\/attachments\/[a-zA-Z0-9-]+\/preview$/.test(pathname)){
+            const bytes=result.buffer;
+            if(result.mime!=='image/webp'||bytes.length<12||bytes.length>2*1024*1024||bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')throw failure(502,'The attachment preview is invalid.');
+            response.writeHead(200,{...securityHeaders,'Cache-Control':'no-store','Content-Type':result.mime,'Content-Length':bytes.length});response.end(method==='HEAD'?undefined:bytes);
+          }
           else if(Buffer.isBuffer(result.buffer)&&pathname.startsWith('/api/image-postprocessing/')){response.writeHead(200,{...securityHeaders,'Content-Type':result.mime,'Content-Length':result.buffer.length});response.end(method==='HEAD'?undefined:result.buffer);}
           else if(Buffer.isBuffer(result.buffer))servePreview(request,response,result,securityHeaders);
           else send(request,response,result.status||200,result.data??{});
