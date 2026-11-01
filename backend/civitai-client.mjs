@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { parseCivitaiImageResources } from './civitai-image-page.mjs';
+import { parse as parseDevalue } from 'devalue';
 import { normalizeMediaRating } from './civitai-content-ratings.mjs';
 
 export const fail = (statusCode, message) => Object.assign(new Error(message), {statusCode});
@@ -140,15 +140,34 @@ export function createCivitaiClient({fetchImpl=fetch,tokenProvider=()=>'',baseUr
   }
   async function imageResources(imageId,{signal}={}) {
     if(!Number.isSafeInteger(imageId)||imageId<1)throw fail(400,'The Civitai image ID is invalid.');
-    const requestSignal=signal?AbortSignal.any([signal,AbortSignal.timeout(25000)]):AbortSignal.timeout(25000);
-    let response;
-    try { response=await fetchImpl('https://civitai.com/images/'+imageId,{headers:{Accept:'text/html','User-Agent':'AWIW-WEB/0.3'},redirect:'error',signal:requestSignal}); }
-    catch(error){if(signal?.aborted)throw fail(499,'The operation was cancelled.');throw networkFailure(error);}
-    if(response.status===404){await discardResponse(response);return [];}
-    if(!response.ok){await discardResponse(response);throw fail(502,'The public Civitai image page could not be read.');}
-    if(!/^text\/html(?:;|$)/i.test(response.headers.get('content-type')||'')){await discardResponse(response);throw fail(502,'Civitai did not return an image page.');}
-    const bytes=await responseBytes(response,2*1024*1024,signal,requestSignal);
-    return parseCivitaiImageResources(bytes.toString('utf8'));
+    const raw=await request('/api/trpc/image.getResources?input='+encodeURIComponent(JSON.stringify({json:{id:imageId}})),{signal,limit:2*1024*1024});
+    const unsupported=()=>fail(502,'Civitai returned unsupported linked image resources.');
+    const decode=value=>{
+      try {
+        if(typeof value==='string')return parseDevalue(value);
+        if(value&&typeof value==='object'&&Object.hasOwn(value,'json'))return value.json;
+      } catch { /* Serializer errors must not expose provider text or payloads. */ }
+      throw unsupported();
+    };
+    if(raw?.error){
+      const error=decode(raw.error),status=Number(error?.data?.httpStatus);
+      throw fail([401,403,404,429,503,504].includes(status)?status:502,
+        status===401||status===403?'Civitai refused linked image resource reading. Check the API key and media read access.':status===429?'Civitai is rate limiting linked image resource requests. Retry later.':'Civitai could not provide linked image resources.');
+    }
+    if(!raw?.result||!Object.hasOwn(raw.result,'data'))throw unsupported();
+    const items=decode(raw.result.data),positive=value=>Number.isSafeInteger(value)&&value>0;
+    if(!Array.isArray(items)||items.length>100)throw unsupported();
+    return items.map(item=>{
+      if(!item||typeof item!=='object'||Array.isArray(item)||!positive(item.modelId)||!positive(item.modelVersionId)
+        ||item.imageId!==undefined&&item.imageId!==imageId||item.detected!==undefined&&typeof item.detected!=='boolean')throw unsupported();
+      for(const key of ['name','modelName','modelVersionName','modelType'])if(item[key]!=null&&typeof item[key]!=='string')throw unsupported();
+      const modelName=plainText(item.modelName||item.name,512),modelVersionName=plainText(item.modelVersionName,512),modelType=plainText(item.modelType,100);
+      // Attribution is independent of local ownership, generation support or
+      // downloadable files. Keep the provider's exact model/version identity.
+      return {imageId,modelId:item.modelId,modelVersionId:item.modelVersionId,versionId:item.modelVersionId,
+        modelName,modelVersionName,modelType,name:modelName,versionName:modelVersionName,type:modelType,
+        ...(typeof item.detected==='boolean'?{detected:item.detected}:{})};
+    });
   }
   async function request(path,{signal,method='GET',body,limit=8*1024*1024,expectedCredentialHash}={}) {
     const token=await tokenProvider();

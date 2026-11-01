@@ -24,6 +24,8 @@ The library also accepts public **image collections** by URL or ID, or through c
 
 Saved first-page results can appear before a refresh completes. Use the shown refresh/error state to distinguish cached content from current results. Popularity results from multiple sources are not a single complete global ranking, and missing public metadata is different from missing local file metadata.
 
+Linked models are supplemented from Civitai image resource records. Confirmed model and version names and their Civitai links remain available even when additional model-page details or downloadable files cannot be read. Attribution alone does not establish download or local execution availability.
+
 ## Prepare Images and Article drafts
 
 **Studio** keeps local image-post and article drafts. Add registered images, review prompts and generation settings, and choose which identified model resources to include. Articles use a formatted editor with article tools, cover/body images, categories and templates. Open the relevant tools when preparing those parts.

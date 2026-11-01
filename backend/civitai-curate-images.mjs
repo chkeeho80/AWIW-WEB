@@ -45,11 +45,11 @@ export function curateImageReferences(raw = {}) {
   for (const item of values.slice(0, 200)) {
     if (!item || typeof item !== 'object') continue;
     const modelId = positive(item.modelId), versionId = positive(item.modelVersionId || item.versionId), hash = /^[a-f\d]{8,128}$/i.test(String(item.hash || '')) ? String(item.hash) : '';
-    const name = plainText(item.name || item.modelName, 256), type = plainText(item.type, 64);
+    const name = plainText(item.modelName || item.name, 256), type = plainText(item.type || item.modelType, 64), versionName = plainText(item.versionName || item.modelVersionName, 256);
     if (!modelId && !versionId && !hash && !name) continue;
     const key = versionId ? `version:${versionId}` : modelId ? `model:${modelId}` : hash ? `hash:${hash.toLowerCase()}` : `name:${fold(name)}:${fold(type)}`;
     const current = refs.get(key) || {};
-    refs.set(key, { ...current, ...(modelId ? { modelId } : {}), ...(versionId ? { versionId } : {}), ...(hash ? { hash, ...(item.algorithm || item.hashType ? { algorithm: String(item.algorithm || item.hashType).slice(0, 32) } : {}) } : {}), name: name || current.name || '', type: type || current.type || '' });
+    refs.set(key, { ...current, ...(modelId ? { modelId } : {}), ...(versionId ? { versionId } : {}), ...(hash ? { hash, ...(item.algorithm || item.hashType ? { algorithm: String(item.algorithm || item.hashType).slice(0, 32) } : {}) } : {}), name: name || current.name || '', type: type || current.type || '', ...(versionName || current.versionName ? { versionName: versionName || current.versionName } : {}) });
     if (refs.size >= 40) break;
   }
   return [...refs.values()];
