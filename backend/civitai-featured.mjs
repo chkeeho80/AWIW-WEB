@@ -160,11 +160,15 @@ export function createCivitaiFeatured({ client, normalizeImage, getContentRating
       if (!raw || raw.id !== input.imageId || !mediaAllowed(raw, prefs.mask)) throw fail(404, 'Civitai did not return this image under the current content settings.');
       const source = collectionImageSource(raw), normalized = source && normalizeImage(source);
       if (!normalized) throw fail(404, 'Civitai did not return a usable image under the current content settings.');
-      const image = { ...normalized, contentRating: normalizeMediaRating(raw), reasons: [{ kind: 'featured', label: title, evidence: snapshot.source.collectionId }] };
+      const original = snapshot.items.find(item => item.id === input.imageId);
+      const image = { ...normalized, previewUrl: original.previewUrl || normalized.previewUrl,
+        width: normalized.width || original.width, height: normalized.height || original.height,
+        contentRating: normalizeMediaRating(raw), reasons: [{ kind: 'featured', label: title, evidence: snapshot.source.collectionId }] };
       // One selected-image read enriches all retained copies under this policy;
       // never fan out a homepage load into a request for every image.
       for (const value of snapshots.values()) if (value.scope === scope(prefs) && value.items.some(item => item.id === image.id)) {
-        value.items = value.items.map(item => item.id === image.id ? { ...image, reasons: [{ kind: 'featured', label: title, evidence: value.source.collectionId }] } : item);
+        value.items = value.items.map(item => item.id === image.id ? { ...image, previewUrl: item.previewUrl || image.previewUrl,
+          reasons: [{ kind: 'featured', label: title, evidence: value.source.collectionId }] } : item);
         value.details.add(image.id);
       }
       return { image };

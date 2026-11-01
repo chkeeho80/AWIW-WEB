@@ -80,6 +80,20 @@ export function createCurateResourceLookup({ client, mediaURL, resolveResources,
       if (items[index].error) warnings.push('Some linked model details could not be loaded.');
     }
     assertRatings();
+    // Metadata hashes can omit their algorithm. Compare them only with the
+    // exact versions independently linked to this image, after those versions
+    // have been read. This pass uses cached file hashes and performs no reads
+    // from the provider or guesses from a filename/hash length.
+    const knownVersionIds = sourceChecked ? [...new Set(attributions.map(value => value.versionId))] : [];
+    const unresolvedHashes = knownVersionIds.length ? items.flatMap((item, index) => !item.remote && item.reference.hash
+      && !item.reference.algorithm && !item.reference.hash_algorithm && !item.reference.modelId && !item.reference.versionId ? [index] : []) : [];
+    if (resolveResources && unresolvedHashes.length) {
+      const resolved = await resolveResources(unresolvedHashes.map(index => references[index]), { remote: false, signal, knownVersionIds });
+      assertRatings();
+      if (!Array.isArray(resolved) || resolved.length !== unresolvedHashes.length || resolved.some((item, index) =>
+        !item || JSON.stringify(item.reference) !== JSON.stringify(references[unresolvedHashes[index]]))) throw fail(502, 'The resource resolver returned invalid selected-image references.');
+      for (let index = 0; index < resolved.length; index++) if (resolved[index].remote) items[unresolvedHashes[index]] = resolved[index];
+    }
     checkItems(items);
     for (const item of items) {
       const attribution = attributionFor(item.reference, attributions);
