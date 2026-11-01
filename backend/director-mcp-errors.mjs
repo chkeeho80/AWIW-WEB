@@ -326,6 +326,33 @@ group(['director_change_history_input_invalid', 'director_external_execution_inp
   'The Director request does not match its exact saved schema, target or source range.', 'read-exact-schema-and-work',
   'Read app_describe, the current work and its exact target record. Correct the intended fields without inventing authority, replacing originals or repeating unknown execution.');
 
+// Native Video preflight also validates the effective settings of a Director
+// preview. These exact owner codes are classified statically; raw native prose,
+// installed filenames and caller-provided diagnostics remain opaque.
+const videoInputRecovery = 'Read project_get for current videoSettings, the selected recipe in awiw_video_catalog, and this executionInput.settings override. Compare the effective input; a field may come from saved settings or the override. Correct only the intended supported input through execution_settings_save or the explicit execution override, then run shot_prompt_preview again. Saving videoSettings replaces its complete object: retain every unrelated current setting. Do not silently rewrite saved settings, weaken native validation, regenerate solely to inspect settings, or repeat an earlier unknown generation.';
+for (const [codes, field, reason, message, detail = ''] of [
+  [['invalid_video_sampling_lora'], 'loras', 'sampling-lora-contract', 'The selected H3 acceleration profile needs its exact dedicated LoRA weights.',
+    'The dedicated sampling adapter must occur once at model weight 1, text weight 0 and phase both; keep unrelated scene LoRAs distinct.'],
+  [['invalid_video_loras'], 'loras', 'native-lora-contract', 'The effective video LoRA entries do not match the native loader contract.',
+    'Check the selected loader, installed choices, supported phase, weights and entry limit. A model-only loader requires text weight 0.'],
+  [['invalid_video_sampling_profile', 'director_sampling_profile_invalid'], 'samplingProfileId', 'sampling-profile-contract', 'The effective sampling profile is not supported by the selected video recipe.'],
+  [['invalid_video_recipe'], 'recipeId', 'native-recipe-contract', 'The effective video recipe is not supported by the native Video owner.'],
+  [['invalid_video_mode'], 'mode', 'native-mode-contract', 'The effective input mode is not supported by the selected video recipe.'],
+  [['invalid_video_models', 'video_sampling_model_incompatible'], 'models', 'native-model-contract', 'The effective model selection does not match the selected native video profile.'],
+  [['video_lora_incompatible'], 'loras', 'native-lora-profile-conflict', 'An acceleration LoRA does not match the selected native video sampling profile.'],
+  [['invalid_video_prompt', 'director_reference_not_selected'], 'prompt', 'native-prompt-contract', 'The effective prompt or its reference tokens do not match the native video input contract.',
+    'Compare the current prompt constraints and actual selected image slots; do not invent or silently discard a reference.'],
+  [['invalid_video_references'], 'referenceSourceIds', 'native-reference-contract', 'The effective reference list does not match the selected native video mode.'],
+  [['invalid_video_source'], 'sourceId', 'native-source-contract', 'The effective starting or ending source does not match the native video input contract.'],
+  [['invalid_video_guide'], 'guideSourceId', 'native-guide-contract', 'The effective guide source does not match the selected native video recipe.'],
+  [['invalid_video_output'], 'output', 'native-output-contract', 'The effective video output settings do not match the native output contract.'],
+  [['invalid_video_settings', 'director_execution_invalid'], 'settings', 'native-settings-contract', 'The effective video settings or their recipe binding do not match the native execution contract.'],
+]) {
+  group(codes, message, 'correct-native-video-input', [detail, videoInputRecovery].filter(Boolean).join(' '));
+  for (const code of codes) definitions.set(code, Object.freeze({ ...definitions.get(code),
+    inputScope: 'effective-video-input', inputIssues: Object.freeze([Object.freeze({ field, reason })]), issueCount: 1 }));
+}
+
 const identity = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);

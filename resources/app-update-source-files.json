@@ -1731,8 +1731,8 @@
     },
     {
       "path": "backend/director-mcp-errors.mjs",
-      "sha256": "428df977136bb41f6818614fad0ebe409efeac23ca717912545da33c6b02049d",
-      "size": 117823,
+      "sha256": "6afb43cd58eb852c3138f3a1107300e5682096bbde0e55e20afe5261df3e2bf9",
+      "size": 121613,
       "text": true
     },
     {
