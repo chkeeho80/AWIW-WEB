@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve, isAbsolute } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { normalizeActivity } from './synavique-activity.mjs';
+import { SYNAVIQUE_APP_APPROVAL_MODES } from './synavique-app-permissions.mjs';
 
 export function synaviqueError(message, statusCode = 400, code = 'INVALID_REQUEST') {
   return Object.assign(new Error(message), { statusCode, code });
@@ -15,7 +16,7 @@ export function defaultSettings(projectPath = '') {
     models: { codex: '', claude: '' },
     reasoning: { codex: '', claude: '' },
     commands: { codex: '', claude: '' },
-    permissions: { mode: 'read', web: true, allowedDirectories: [], commands: [], mcpTools: [] },
+    permissions: { mode: 'read', web: true, allowedDirectories: [], commands: [], mcpTools: [], appApproval: 'ask' },
   };
 }
 
@@ -72,6 +73,10 @@ export function normalizeSettings(value = {}, previous = defaultSettings()) {
       if (typeof p.web !== 'boolean') throw synaviqueError('웹 도구 설정을 확인해 주세요.');
       next.permissions.web = p.web;
     }
+    if ('appApproval' in p) {
+      if (!SYNAVIQUE_APP_APPROVAL_MODES.includes(p.appApproval)) throw synaviqueError('AWIW 도구 승인 방식을 확인해 주세요.', 400, 'INVALID_APP_APPROVAL');
+      next.permissions.appApproval = p.appApproval;
+    }
     for (const key of ['allowedDirectories', 'commands', 'mcpTools']) {
       if (key in p) next.permissions[key] = stringList(p[key], key);
     }
@@ -87,12 +92,16 @@ export function normalizeSettings(value = {}, previous = defaultSettings()) {
 }
 
 export function settingsFingerprint(settings, provider) {
+  // Preserve legacy session fingerprints when the new setting is still ask.
+  // Changing an actual grant invalidates Claude's resumed native policy while
+  // its complete conversation remains in the application's saved history.
+  const { appApproval, ...permissions } = settings.permissions;
   return createHash('sha256').update(JSON.stringify({
     projectPath: settings.projectPath,
     model: settings.models[provider],
     ...(settings.reasoning?.[provider] ? { reasoning: settings.reasoning[provider] } : {}),
     command: settings.commands[provider],
-    permissions: settings.permissions,
+    permissions: appApproval && appApproval !== 'ask' ? { ...permissions, appApproval } : permissions,
   })).digest('hex');
 }
 
@@ -204,8 +213,10 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   }
   function updateDefaults(settings) {
     if (!settings || typeof settings !== 'object' || Array.isArray(settings)
-      || Object.keys(settings).some(key => !['models', 'reasoning', 'commands', 'editAgent'].includes(key))) {
-      throw synaviqueError('기본 AI 설정에는 모델, 추론 단계, CLI 경로와 수정 담당 AI만 저장할 수 있습니다.');
+      || Object.keys(settings).some(key => !['models', 'reasoning', 'commands', 'editAgent', 'permissions'].includes(key))
+      || 'permissions' in settings && (!settings.permissions || typeof settings.permissions !== 'object' || Array.isArray(settings.permissions)
+        || Object.keys(settings.permissions).some(key => key !== 'appApproval'))) {
+      throw synaviqueError('기본 AI 설정에는 모델, 추론 단계, CLI 경로, 수정 담당 AI와 AWIW 승인 방식만 저장할 수 있습니다.');
     }
     const next = normalizeSettings(settings, getDefaults());
     db.prepare("INSERT INTO app_settings VALUES('ai-defaults',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at")

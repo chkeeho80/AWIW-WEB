@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { sanitizeActivityText, sanitizeCommandText } from './synavique-activity.mjs';
+import { SYNAVIQUE_APP_SERVER } from './synavique-app-permissions.mjs';
 
 const MAX_OUTPUT = 8 * 1024 * 1024;
 const MAX_LINE = 1024 * 1024;
@@ -97,7 +98,7 @@ function questionsFor(input) {
 /** Native Claude stream-json control transport. It never changes persisted permissions. */
 export function runInteractiveClaude({ spec, args, material, env, cwd, signal, parseLine = () => {}, onInput = () => {},
   onInteraction, terminate = child => child.kill(), timeout = 600000, directorProfile, appProfile, localReadOnly = false }) {
-  if (appProfile && (directorProfile || !/^[A-Za-z0-9_-]{1,80}$/.test(appProfile.serverName || '')
+  if (appProfile && (directorProfile || appProfile.serverName !== SYNAVIQUE_APP_SERVER
     || !Array.isArray(appProfile.toolNames) || appProfile.toolNames.length !== 7 || new Set(appProfile.toolNames).size !== 7
     || !Array.isArray(appProfile.toolAccess) || appProfile.toolAccess.length !== 7))
     return Promise.reject(fail('APP_MCP_CONFIGURATION', 'Use the current AWIW application connection.'));

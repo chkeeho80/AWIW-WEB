@@ -2918,6 +2918,12 @@
       "text": true
     },
     {
+      "path": "backend/synavique-app-permissions.mjs",
+      "sha256": "a80713d66787321c11a32e362ea88af35df746cfd3426fffc5a1e7ae27afd140",
+      "size": 1788,
+      "text": true
+    },
+    {
       "path": "backend/synavique-app-tools.mjs",
       "sha256": "104a6c91bf6d7580026440ef83d2dcc3d90f6de31aa50d02cbc497c81e607ddf",
       "size": 1741,
@@ -2931,14 +2937,14 @@
     },
     {
       "path": "backend/synavique-claude-interactive.mjs",
-      "sha256": "ebb59c1dcb2e23dd28c92cc292626d0a4938fca956716ffaa421200793d70b16",
-      "size": 22808,
+      "sha256": "8cf856cf02d44acefa6525b45599115223d993cb6e97a76f1e83249885b1d3f5",
+      "size": 22868,
       "text": true
     },
     {
       "path": "backend/synavique-codex-interactive.mjs",
-      "sha256": "ba2c9545fe74242faa4479cba5fdc6d1c259e62655bd9b13309b79887f353f12",
-      "size": 31279,
+      "sha256": "33bd9ed4c34c2b75d5344e2615ecb3f29b482b12a0d73252827653260f5cb835",
+      "size": 31432,
       "text": true
     },
     {
@@ -2979,14 +2985,14 @@
     },
     {
       "path": "backend/synavique-providers.mjs",
-      "sha256": "0eaf4321cc777460496d714dca4a9ee738975b47ed91af24bbbb1b29b4a63474",
-      "size": 41050,
+      "sha256": "ee8678225a518d69b7ab03a8f2f0c5302c0c25ddf9c87c9da7753398f1c3a248",
+      "size": 41870,
       "text": true
     },
     {
       "path": "backend/synavique-store.mjs",
-      "sha256": "8363719c2f2b3339f37fd07ab60bfc399ee6a7ad19c07ac674df72e59e2f3fa7",
-      "size": 30521,
+      "sha256": "77a1d5735f11fbaa564932342d3464efca1d81844e9831ee2e88ddd71d19b38a",
+      "size": 31497,
       "text": true
     },
     {
@@ -9843,14 +9849,14 @@
     },
     {
       "path": "src/synavique.css",
-      "sha256": "53a5f706a1055a46c7d0b5a95da8fbd13f651e4cb9e07e22521971b1d80a4a58",
-      "size": 54833,
+      "sha256": "cb7d5aacc34c662314d7d60931e81cb81373c1b1321c1c86ad5ea4a03971d2a7",
+      "size": 55338,
       "text": true
     },
     {
       "path": "src/synavique.js",
-      "sha256": "868ad69a7770db169b548365b6c47b2cfcd63e12f622f1d74c9f72feece51cea",
-      "size": 212745,
+      "sha256": "886e75c993a8bd6da7cbb44639adddf84d8c1ef8d0d0ee7e3e9d3288b80f5d15",
+      "size": 218061,
       "text": true
     },
     {

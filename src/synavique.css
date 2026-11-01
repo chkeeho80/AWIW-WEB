@@ -317,6 +317,8 @@
 .synavique-composer-help { flex: 1 1 140px; color: var(--muted, #718278); font-size: 10px; line-height: 1.6; max-width: 75ch; }
 .synavique-send-buttons { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; flex-shrink: 0; max-width: 100%; gap: 6px; margin-left: auto; }
 .synavique-send-buttons .synavique-button { min-width: 66px; font-size: 11px; }
+.synavique-send-buttons .synavique-app-approval-button { min-width: 0; padding: 4px 7px; min-height: 27px; font-size: 9px; color: var(--muted, #718278); background: transparent; border-color: transparent; }
+.synavique-app-approval-button:is([data-policy=read], [data-policy=actions]) { color: var(--accent-ink, #326c59); }
 .synavique-settings { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line, #dce2dc); background: var(--surface-2, #f7f9f7); }
 .synavique-pane-heading { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 13px 15px; border-bottom: 1px solid var(--line, #dce2dc); min-height: 60px; }
 .synavique-pane-heading h2 { font-size: 13px; font-weight: 600; }
@@ -332,6 +334,8 @@
 .synavique-path-row button { font-size: 10px; padding: 5px 8px; }
 .synavique-permission-options { min-width: 0; margin: 0; border: 0; padding: 0; display: grid; gap: 7px; }
 .synavique-permission-options legend { font-size: 11px; font-weight: 550; margin-bottom: 8px; padding: 0; }
+.synavique-defaults-fields > .synavique-app-approval-options { margin-top: 20px; }
+.synavique-app-approval-options .synavique-field-help + .synavique-field-help { margin-top: 1px; }
 .synavique-permission-choice { display: flex; gap: 8px; padding: 10px; border: 1px solid var(--line, #dce2dc); border-radius: 7px; background: var(--surface, #fff); cursor: pointer; align-items: flex-start; }
 .synavique-permission-choice:has(input:checked) { border-color: var(--accent, #326c59); background: var(--accent-soft, #edf5f0); }
 .synavique-permission-choice input { width: 14px; height: 14px; margin: 1px 0 0; flex: 0 0 14px; }

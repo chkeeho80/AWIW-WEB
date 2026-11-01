@@ -3,6 +3,7 @@ import { StringDecoder } from 'node:string_decoder';
 import fs from 'node:fs';
 import path from 'node:path';
 import { sanitizeActivityText, classifyMcpFailure } from './synavique-activity.mjs';
+import { SYNAVIQUE_APP_SERVER, synaviqueCodexAppApprovalTools } from './synavique-app-permissions.mjs';
 
 const MAX_OUTPUT = 8 * 1024 * 1024, MAX_LINE = 1024 * 1024, MAX_TEXT = 2 * 1024 * 1024;
 // The bound Director bridge can return 4,000,000-byte native media results.
@@ -82,7 +83,7 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
   terminate = child => { try { child.kill(); } catch {} }, timeout = 600000, sessionId = null, prompt, images = [], settings = {}, readOnly = false, ephemeral = false,
   directorProfile, directorConfig, appProfile, appConfig }) {
   if (ephemeral && sessionId) return Promise.reject(failure('INVALID_SESSION_MODE', 'A disposable Codex turn cannot resume a persistent thread.'));
-  if (appProfile && (directorProfile || !appConfig || !ephemeral || sessionId || !/^[A-Za-z0-9_-]{1,80}$/.test(appProfile.serverName || '')
+  if (appProfile && (directorProfile || !appConfig || !ephemeral || sessionId || appProfile.serverName !== SYNAVIQUE_APP_SERVER
     || !Array.isArray(appProfile.toolNames) || appProfile.toolNames.length !== 7 || new Set(appProfile.toolNames).size !== 7
     || !Array.isArray(appProfile.toolAccess) || appProfile.toolAccess.length !== 7))
     return Promise.reject(failure('APP_MCP_CONFIGURATION', 'Use the current AWIW application connection and a temporary native thread.'));
@@ -335,7 +336,8 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
         // This override belongs only to this temporary thread. Native login
         // and persisted MCP settings remain unchanged; no built-ins are removed.
         ...(directorProfile ? { config: { mcp_servers: { [directorProfile.serverName]: { ...directorConfig, enabled: true, required: true } } } }
-          : appProfile ? { config: { mcp_servers: { [appProfile.serverName]: { ...appConfig, enabled: true, required: true } } } } : {}) };
+          : appProfile ? { config: { mcp_servers: { [appProfile.serverName]: { ...appConfig, enabled: true, required: true,
+            tools: synaviqueCodexAppApprovalTools(settings) } } } } : {}) };
       const thread = await call(sessionId ? 'thread/resume' : 'thread/start', { ...options, ...(sessionId ? { threadId: sessionId, excludeTurns: true } : ephemeral ? { ephemeral: true } : {}) });
       if (!safeId(thread?.thread?.id) || sessionId && thread.thread.id !== sessionId) throw failure('CLI_PROTOCOL_ERROR', 'Codex returned an unexpected native thread.');
       // Fail before model input if the native server ignored the disposable

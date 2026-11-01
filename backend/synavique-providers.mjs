@@ -9,6 +9,7 @@ import { createNativeActivityReporter, sanitizeCommandText } from './synavique-a
 import { inspectCommandRule } from '../src/synavique-command-policy.js';
 import { runInteractiveClaude } from './synavique-claude-interactive.mjs';
 import { runInteractiveCodex } from './synavique-codex-interactive.mjs';
+import { SYNAVIQUE_APP_SERVER, synaviqueClaudeAppApprovalTools, synaviqueClaudeAppAskTools } from './synavique-app-permissions.mjs';
 
 const NAMES = { codex: 'Codex', claude: 'Claude Code' };
 const MAX_OUTPUT = 8 * 1024 * 1024;
@@ -541,7 +542,11 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
       // conversations retain the user's native MCP and plugin configuration.
       const mcpTools = directorConfig || readOnly ? [] : strings(settings.permissions?.mcpTools, 100);
       if (mcpTools.some(v => !/^mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+$/.test(v))) throw error('INVALID_MCP_RULE', 'MCP grants must be exact mcp__server__tool names.');
-      grants.push(...mcpTools);
+      // The common room setting controls only this run's AWIW connection. Old
+      // Claude rules for other native MCP servers keep their existing meaning.
+      // Do not carry a legacy broad owner-request grant into this App profile.
+      grants.push(...(appConfig ? mcpTools.filter(name => !name.startsWith(`mcp__${SYNAVIQUE_APP_SERVER}__`)) : mcpTools));
+      if (appConfig) grants.push(...synaviqueClaudeAppApprovalTools(settings));
       // The existing tool surface and exact preapproval rules stay unchanged.
       // The control handler denies non-MCP permission escalations.
       args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', appConfig ? 'manual' : read ? 'plan' : interactive ? 'manual' : 'dontAsk', '--permission-prompts', interactive ? 'host' : 'none', '--tools', builtins.join(','), '--allowedTools', grants.join(',')];
@@ -558,6 +563,9 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
         // Add this run's application connection while retaining the user's
         // other native servers/plugins. No persisted CLI configuration changes.
         args.push('--mcp-config', JSON.stringify({ mcpServers: { [appProfile.serverName]: appConfig } }));
+        // Exact ask rules take precedence over inherited allow rules. Protected
+        // owner requests keep prompting even if an older native allow was broad.
+        args.push('--settings', JSON.stringify({ permissions: { ask: synaviqueClaudeAppAskTools(settings) } }));
       } else if (readOnly) args.push('--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: {} }));
       if (extraDirs.length) args.push('--add-dir', ...extraDirs);
       if (sess) args.push('--resume', sess);

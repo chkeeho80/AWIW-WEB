@@ -28,6 +28,8 @@ const folderKey = value => {
     : path.length > 1 ? path.replace(/\/+$/, '') : path;
 };
 const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
+const appApprovalValue = value => ['ask', 'read', 'actions'].includes(value) ? value : 'ask';
+const appApprovalLabel = value => appApprovalValue(value) === 'actions' ? tr('Ordinary actions allowed', '일반 작업 허용') : appApprovalValue(value) === 'read' ? tr('Reading allowed', '읽기 허용') : tr('Ask every time', '매번 확인');
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 const normalizeSettings = value => ({
   projectPath: string(value?.projectPath),
@@ -36,6 +38,7 @@ const normalizeSettings = value => ({
   reasoning: { codex: string(value?.reasoning?.codex), claude: string(value?.reasoning?.claude) },
   permissions: {
     mode: value?.permissions?.mode === 'work' ? 'work' : 'read', web: value?.permissions?.web !== false,
+    appApproval: appApprovalValue(value?.permissions?.appApproval),
     allowedDirectories: Array.isArray(value?.permissions?.allowedDirectories) ? value.permissions.allowedDirectories.filter(item => typeof item === 'string') : [],
     commands: Array.isArray(value?.permissions?.commands) ? value.permissions.commands.filter(item => typeof item === 'string') : [],
     mcpTools: Array.isArray(value?.permissions?.mcpTools) ? value.permissions.mcpTools.filter(item => typeof item === 'string') : [],
@@ -274,6 +277,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (!refs.defaultsForm) return;
     renderAiControls('defaults');
     const settings = normalizeSettings(defaultDraft);
+    refs.defaultsForm.elements.namedItem('default-appApproval').value = settings.permissions.appApproval;
     for (const id of PROVIDERS) {
       const control = refs.defaultsForm.elements.namedItem(`default-command-${id}`);
       if (document.activeElement !== control) control.value = settings.commands[id];
@@ -290,10 +294,12 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   function captureDefaults() {
     if (!defaultConfig?.defaults || defaultSaving) return;
     const form = refs.defaultsForm, value = name => string(form.elements.namedItem(name)?.value);
-    defaultDraft = { ...normalizeSettings(defaultDraft),
+    const previous = normalizeSettings(defaultDraft);
+    defaultDraft = { ...previous,
       models: { codex: value('default-model-codex'), claude: value('default-model-claude') },
       reasoning: { codex: value('default-reasoning-codex'), claude: value('default-reasoning-claude') },
-      commands: { codex: value('default-command-codex').trim(), claude: value('default-command-claude').trim() } };
+      commands: { codex: value('default-command-codex').trim(), claude: value('default-command-claude').trim() },
+      permissions: { ...previous.permissions, appApproval: appApprovalValue(value('default-appApproval')) } };
     defaultDirty = true; defaultError = ''; renderDefaults();
   }
   async function loadDefaultConfig({ refresh = false } = {}) {
@@ -324,7 +330,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const epoch = lifecycle, settings = normalizeSettings(defaultDraft);
     defaultSaving = true; defaultError = ''; renderDefaults();
     try {
-      const data = await request('/defaults', { method: 'PUT', body: { settings: { models: settings.models, reasoning: settings.reasoning, commands: settings.commands } } });
+      const changedApproval = settings.permissions.appApproval !== normalizeSettings(defaultConfig.defaults).permissions.appApproval;
+      const data = await request('/defaults', { method: 'PUT', body: { settings: { models: settings.models, reasoning: settings.reasoning, commands: settings.commands,
+        ...(changedApproval ? { permissions: { appApproval: settings.permissions.appApproval } } : {}) } } });
       if (!mounted(epoch)) return;
       defaultConfig = { ...defaultConfig, defaults: data.defaults }; defaultDraft = normalizeSettings(data.defaults); defaultDirty = false;
       notify(tr('AI defaults saved for new conversations.', '새 대화에 사용할 AI 기본값을 저장했습니다.'));
@@ -1419,6 +1427,13 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     } else refs.composerHelp.textContent = [taskHelp, help].filter(Boolean).join(' · ');
     refs.composerHelp.title = [review ? discussionDescription() : '', review || effectiveTarget() !== 'claude' ? codexHistoryDescription() : ''].filter(Boolean).join(' ');
     refs.send.title = !isReady() ? help : '';
+    const appApproval = normalizeSettings(room?.settings || defaultConfig?.defaults).permissions.appApproval;
+    refs.appApprovalButton.textContent = `AWIW · ${appApprovalLabel(appApproval)}`;
+    refs.appApprovalButton.dataset.policy = appApproval;
+    refs.appApprovalButton.title = tr(`AWIW MCP approvals: ${appApprovalLabel(appApproval)}. Open ${selectedId ? 'conversation settings' : 'defaults for new conversations'}. Deletion, installation and external uploads still need individual confirmation.`,
+      `AWIW MCP 승인: ${appApprovalLabel(appApproval)}. ${selectedId ? '대화 설정' : '새 대화 기본 설정'} 열기. 삭제·설치·외부 업로드는 계속 개별 확인합니다.`);
+    refs.appApprovalButton.setAttribute('aria-label', refs.appApprovalButton.title);
+    refs.appApprovalButton.disabled = loadingRoom || saving || quickSaving;
     refs.settingsSave.disabled = saving || quickSaving || quickDirty || Boolean(roomMutation) || Boolean(running) || !selectedId || !formDraft()?.dirty || invalidSelection('room') || commandRuleIssues().invalid.length > 0;
     refs.settingsSave.textContent = saving ? tr('Saving…', '저장 중…') : tr('Save settings', '설정 저장');
     refs.settingsBusy.hidden = !running;
@@ -1439,7 +1454,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     set('projectPath', settings.projectPath); set('mode', settings.permissions.mode);
     form.elements.namedItem('web').checked = settings.permissions.web;
     set('allowedDirectories', settings.permissions.allowedDirectories.join('\n'));
-    set('allowedCommands', settings.permissions.commands.join('\n')); set('mcpTools', settings.permissions.mcpTools.join('\n'));
+    set('allowedCommands', settings.permissions.commands.join('\n')); set('mcpTools', settings.permissions.mcpTools.join('\n')); set('appApproval', settings.permissions.appApproval);
     renderAiControls('room');
     for (const id of PROVIDERS) { set(`model-${id}`, settings.models[id]); set(`reasoning-${id}`, settings.reasoning[id]); set(`command-${id}`, settings.commands[id]); }
     refs.settingsFields.disabled = !room || saving || quickSaving || quickDirty;
@@ -1456,7 +1471,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       ...normalizeSettings(room.settings), projectPath: value('projectPath').trim(),
       models: { codex: value('model-codex').trim(), claude: value('model-claude').trim() },
       reasoning: { codex: value('reasoning-codex'), claude: value('reasoning-claude') },
-      permissions: { mode: value('mode') === 'work' ? 'work' : 'read', web: form.elements.namedItem('web').checked,
+      permissions: { mode: value('mode') === 'work' ? 'work' : 'read', web: form.elements.namedItem('web').checked, appApproval: appApprovalValue(value('appApproval')),
         allowedDirectories: lines(value('allowedDirectories')), commands: lines(value('allowedCommands')), mcpTools: lines(value('mcpTools')) },
       commands: { codex: value('command-codex').trim(), claude: value('command-claude').trim() },
     } });
@@ -1939,6 +1954,11 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (action === 'retry-room') { if (selectedId) return selectRoom(selectedId); return refreshRooms({ initial: true }); }
     if (action === 'dismiss-error') { setError(''); return; }
     if (action === 'settings') { settingsOpen = !settingsOpen; updateLayout(); if (settingsOpen) refs.settingsHeading.focus(); return; }
+    if (action === 'app-approval-settings') {
+      if (selectedId) { settingsOpen = true; updateLayout(); refs.appApprovalGroup.scrollIntoView({ block: 'nearest', behavior: 'instant' }); refs.appApprovalGroup.querySelector('input:checked')?.focus({ preventScroll: true }); }
+      else { openDefaults(); refs.defaultAppApprovalGroup.scrollIntoView({ block: 'nearest', behavior: 'instant' }); refs.defaultAppApprovalGroup.querySelector('input:checked')?.focus({ preventScroll: true }); }
+      return;
+    }
     if (action === 'close-settings') { settingsOpen = false; updateLayout(); refs.settingsToggle.focus(); return; }
     if (action === 'rooms-toggle') { roomsOpen = !roomsOpen; updateLayout(); return; }
     if (action === 'target') { target = button.dataset.target; saveViewPreferences(); renderComposer(); return; }
@@ -1975,6 +1995,23 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       return;
     }
   }
+  function buildAppApprovalGroup(name, defaults = false) {
+    const group = node('fieldset', 'synavique-permission-options synavique-app-approval-options'); group.append(node('legend', '', tr('AWIW MCP approvals', 'AWIW MCP 승인')));
+    for (const [value, label, description] of [
+      ['ask', tr('Ask every time', '매번 확인'), tr('Confirm each AWIW MCP tool request.', 'AWIW MCP 도구 요청마다 확인합니다.')],
+      ['read', tr('Always allow reading', '읽기 항상 허용'), tr('Allow discovery, information lookup and previews without repeated confirmation.', '탐색·정보 조회·미리보기를 반복 확인 없이 허용합니다.')],
+      ['actions', tr('Always allow ordinary actions', '일반 작업 항상 허용'), tr('Also allow generation, saving and ordinary app edits without repeated confirmation.', '읽기와 함께 생성·저장·일반 앱 편집을 반복 확인 없이 허용합니다.')],
+    ]) {
+      const choice = node('label', 'synavique-permission-choice'), radio = input('radio', name); radio.value = value;
+      const copy = node('span'); copy.append(node('strong', '', label), node('small', '', description)); choice.append(radio, copy); group.append(choice);
+    }
+    group.append(node('p', 'synavique-field-help', tr('Deletion, installation, external uploads and other protected actions still require individual confirmation. This does not change other MCP connections or project file permissions.',
+      '삭제·설치·외부 업로드 등 보호된 작업은 계속 개별 확인합니다. 다른 MCP 연결이나 프로젝트 파일 수정 권한은 바뀌지 않습니다.')));
+    group.append(node('p', 'synavique-field-help', defaults
+      ? tr('After saving, this becomes the default for new conversations only. Existing conversations keep their saved choice.', '저장하면 이후 새로 만드는 대화의 기본값으로만 적용됩니다. 기존 대화의 선택은 바뀌지 않습니다.')
+      : tr('Saved with this conversation. Changes apply from the next message after saving.', '이 대화에 기억합니다. 변경 사항은 저장 후 다음 메시지부터 적용됩니다.')));
+    return group;
+  }
   function buildSettings() {
     const pane = node('aside', 'synavique-settings'); pane.id = 'synavique-settings'; pane.setAttribute('aria-label', tr('Conversation settings', '대화 설정'));
     const heading = node('header', 'synavique-pane-heading');
@@ -1998,6 +2035,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const text = node('span'); text.append(node('strong', '', label), node('small', '', description)); choice.append(radio, text); permissionGroup.append(choice);
     }
     fields.append(permissionGroup);
+    refs.appApprovalGroup = buildAppApprovalGroup('appApproval'); fields.append(refs.appApprovalGroup);
     const web = node('label', 'synavique-check'), webInput = input('checkbox', 'web'); web.append(webInput, node('span', '', tr('Allow web search and page reading', '웹 검색·페이지 읽기 허용'))); fields.append(web);
     fields.append(node('p', 'synavique-field-help', tr('Codex uses its native sandbox and CLI tool policy. Claude uses the permission rules below; tool restrictions differ by provider.', 'Codex는 기본 샌드박스와 CLI 도구 정책을 사용합니다. Claude는 아래 허용 규칙을 사용하며, 제공자별 도구 제한 방식은 다릅니다.')));
     const additional = node('div', 'synavique-additional-folders');
@@ -2005,7 +2043,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       actionButton('pick-additional-folder', tr('Add folder…', '폴더 추가…')));
     fields.append(additional, node('p', 'synavique-field-help', tr('Choose folders or enter paths. Changes apply after saving settings.', '탐색기로 선택하거나 경로를 입력하세요. 설정을 저장하면 적용합니다.')));
     const claude = node('details', 'synavique-settings-details'); claude.append(node('summary', '', tr('Claude · command and MCP permissions', 'Claude · 명령·MCP 권한')));
-    claude.append(node('p', 'synavique-field-help', tr('These saved allow lists apply to Claude only. With no saved commands, Bash is not provided. An empty MCP list adds no pre-approval; eligible MCP calls can ask for one-call approval here. Native restrictions still apply. Set up connections in each CLI.', '저장한 허용 목록은 Claude에만 적용됩니다. 명령 목록이 비어 있으면 Bash 도구를 제공하지 않습니다. MCP 목록이 비어 있으면 추가 사전 허용 없이 필요한 MCP 호출마다 일회 승인을 요청할 수 있습니다. 원본 제한은 유지하며 도구 연결은 각 CLI에서 설정합니다.')));
+    claude.append(node('p', 'synavique-field-help', tr('These saved allow lists apply to Claude only. The AWIW common connection follows AWIW MCP approvals above; its legacy tool names remain saved. With no saved commands, Bash is not provided. An empty MCP list adds no pre-approval; eligible MCP calls can ask for one-call approval here. Native restrictions still apply. Set up other connections in each CLI.', '저장한 허용 목록은 Claude에만 적용됩니다. AWIW 공통 연결은 위의 AWIW MCP 승인 설정을 따르며, 기존에 입력한 도구 이름은 보존됩니다. 명령 목록이 비어 있으면 Bash 도구를 제공하지 않습니다. MCP 목록이 비어 있으면 추가 사전 허용 없이 필요한 MCP 호출마다 일회 승인을 요청할 수 있습니다. 원본 제한은 유지하며 다른 도구 연결은 각 CLI에서 설정합니다.')));
     claude.append(field(tr('Allowed commands · one per line', '허용할 명령 · 한 줄에 하나'), area('allowedCommands', 3, 'git status\ngit diff *')));
     refs.commandRulesStatus = node('p', 'synavique-field-help synavique-command-rules-status'); refs.commandRulesStatus.setAttribute('role', 'status'); claude.append(refs.commandRulesStatus);
     const candidates = node('section', 'synavique-command-candidates'); candidates.setAttribute('aria-label', tr('Project command candidates for Claude', 'Claude 프로젝트 명령 후보'));
@@ -2054,12 +2092,13 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     heading.append(refs.defaultHeading, close); dialog.append(heading);
     refs.defaultsForm = node('form', 'synavique-defaults-form');
     const introduction = node('div', 'synavique-defaults-intro');
-    introduction.append(node('p', '', tr('Choose models and reasoning efforts for new conversations. Existing conversations keep their saved settings.', '새 대화에 사용할 모델·추론 단계를 선택하세요. 기존 대화는 대화에 저장된 설정을 유지합니다.')));
+    introduction.append(node('p', '', tr('Choose models, reasoning efforts and AWIW MCP approvals for new conversations. Existing conversations keep their saved settings.', '새 대화에 사용할 모델·추론 단계·AWIW MCP 승인을 선택하세요. 기존 대화는 대화에 저장된 설정을 유지합니다.')));
     refs.defaultRefresh = actionButton('refresh-default-config', tr('Refresh model lists', '모델 목록 새로고침')); introduction.append(refs.defaultRefresh);
     refs.defaultFields = node('fieldset', 'synavique-defaults-fields'); refs.defaultAi = {};
     const cards = node('div', 'synavique-defaults-cards');
     for (const id of PROVIDERS) { refs.defaultAi[id] = buildAiCard('defaults', id); cards.append(refs.defaultAi[id].card); }
     refs.defaultFields.append(cards);
+    refs.defaultAppApprovalGroup = buildAppApprovalGroup('default-appApproval', true); refs.defaultFields.append(refs.defaultAppApprovalGroup);
     const commands = node('details', 'synavique-settings-details'); commands.append(node('summary', '', tr('Default CLI executable paths', '기본 CLI 실행파일 경로')));
     commands.append(node('p', 'synavique-field-help', tr('Leave empty for auto-detection. Save a changed path, then refresh to read that CLI’s models. Provider accounts remain in each CLI.', '비워 두면 자동 탐색합니다. 경로를 바꾼 경우 먼저 저장한 뒤 해당 CLI의 모델 목록을 새로고침하세요. 서비스 계정은 각 CLI에서 관리합니다.')));
     for (const id of PROVIDERS) commands.append(field(`${providerName(id)} · ${tr('executable path', '실행파일 경로')}`, input('text', `default-command-${id}`, tr('Auto-detect', '자동 탐색'))));
@@ -2155,7 +2194,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.attach = actionButton('attach', '+', 'synavique-attach-button', tr('Add reference materials', '참조 자료 추가')); refs.attach.setAttribute('aria-label', refs.attach.title); refs.attach.setAttribute('aria-expanded', 'false'); refs.attach.setAttribute('aria-controls', 'synavique-attachment-menu');
     refs.attachmentMenu = node('div', 'synavique-attachment-menu'); refs.attachmentMenu.id = 'synavique-attachment-menu'; refs.attachmentMenu.hidden = true;
     refs.attachmentMenu.append(actionButton('attach-files', tr('Upload files', '파일 업로드')), actionButton('attach-assets', tr('Add from Assets', '자산에서 추가'))); attachControl.append(refs.attach, refs.attachmentMenu);
-    refs.stop = actionButton('stop', tr('Stop', '중지'), 'is-stop'); refs.send = actionButton('send', tr('Send', '보내기'), 'is-primary'); refs.send.type = 'submit'; sendButtons.append(attachControl, reviewControls, refs.stop, refs.send);
+    refs.appApprovalButton = actionButton('app-approval-settings', '', 'synavique-app-approval-button'); refs.appApprovalButton.setAttribute('aria-controls', 'synavique-settings synavique-defaults-title');
+    refs.stop = actionButton('stop', tr('Stop', '중지'), 'is-stop'); refs.send = actionButton('send', tr('Send', '보내기'), 'is-primary'); refs.send.type = 'submit'; sendButtons.append(attachControl, refs.appApprovalButton, reviewControls, refs.stop, refs.send);
     footer.append(refs.composerHelp, sendButtons); refs.composer.append(footer); chat.append(refs.composer);
     refs.settings = buildSettings(); layout.append(sidebar, chat, refs.settings); root.append(layout);
     refs.defaultsDialog = buildDefaults(); root.append(refs.defaultsDialog); host.replaceChildren(root);
