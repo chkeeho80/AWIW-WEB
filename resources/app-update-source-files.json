@@ -63,8 +63,8 @@
     },
     {
       "path": "backend/ai-connections.mjs",
-      "sha256": "10a8a7df70290fcdac193fa51f28fa054d2b4d10734653f6dfb9762d0d0bda12",
-      "size": 40042,
+      "sha256": "59a04d57847fad4df416453578d7b0b500bd16add95280d4190b4c494e31cf7f",
+      "size": 40366,
       "text": true
     },
     {
@@ -2918,15 +2918,21 @@
       "text": true
     },
     {
+      "path": "backend/synavique-app-tools.mjs",
+      "sha256": "104a6c91bf6d7580026440ef83d2dcc3d90f6de31aa50d02cbc497c81e607ddf",
+      "size": 1741,
+      "text": true
+    },
+    {
       "path": "backend/synavique-claude-interactive.mjs",
-      "sha256": "82ab3f1fa6fd357039f8f28df903b0cf73c1a49fad7bdfd899b09131b4d49c3c",
-      "size": 19625,
+      "sha256": "ebb59c1dcb2e23dd28c92cc292626d0a4938fca956716ffaa421200793d70b16",
+      "size": 22808,
       "text": true
     },
     {
       "path": "backend/synavique-codex-interactive.mjs",
-      "sha256": "307c37c6e828f25160edeb1bbb523753416723942b8e6d1199ebf15ea1e671b3",
-      "size": 28586,
+      "sha256": "ba2c9545fe74242faa4479cba5fdc6d1c259e62655bd9b13309b79887f353f12",
+      "size": 31279,
       "text": true
     },
     {
@@ -2955,8 +2961,8 @@
     },
     {
       "path": "backend/synavique-providers.mjs",
-      "sha256": "cdfabf319ecfb1589f9c1579d5fe87148fea613e5e6bfe5b5d83e710f6847525",
-      "size": 40183,
+      "sha256": "0eaf4321cc777460496d714dca4a9ee738975b47ed91af24bbbb1b29b4a63474",
+      "size": 41050,
       "text": true
     },
     {
@@ -2973,8 +2979,8 @@
     },
     {
       "path": "backend/synavique.mjs",
-      "sha256": "8ce5193254f735fea35fc94548a5300fead8eecef8364601e36bd7a42628cd1f",
-      "size": 66171,
+      "sha256": "14afe30149a37ce682f2e940759f8df11d00a59373a642cec03f6ceb29eeda40",
+      "size": 68462,
       "text": true
     },
     {
@@ -3399,14 +3405,14 @@
     },
     {
       "path": "docs/synavique.en.md",
-      "sha256": "4648d6e89e4e60eaa785a6faba602b02004d6d20825086c5cd39bf5b4dd32488",
-      "size": 9380,
+      "sha256": "789098619016d0db7df2aa193d58ad7bc9c28e06922ff2e5e32f2911fe650f0d",
+      "size": 10257,
       "text": true
     },
     {
       "path": "docs/synavique.md",
-      "sha256": "d36f191382e00189702f82543681e64b24ad6ae1c98067a843310ee19bba0ee3",
-      "size": 48796,
+      "sha256": "9704d2a9d79e69fb14d0bad85e06dcc1e4461ba58794cc544ee96a724b94d6e7",
+      "size": 49784,
       "text": true
     },
     {
@@ -3752,6 +3758,12 @@
       "text": true
     },
     {
+      "path": "mcp/local-app-connection.mjs",
+      "sha256": "0114ca636be707a9adb4c28138d35e280b4b16981ac11064bffcbf6761d32752",
+      "size": 1405,
+      "text": true
+    },
+    {
       "path": "mcp/media-identities.mjs",
       "sha256": "aaf069be52d3b6690edeec493f8b219c5dfa43cddc42fb5da55aad285286bb4b",
       "size": 274,
@@ -3777,8 +3789,8 @@
     },
     {
       "path": "mcp/media-tools.mjs",
-      "sha256": "6c1b997a74ba7237a8081f349bd5445bf6ff5a3751741b0ec539e75fdbed9855",
-      "size": 7633,
+      "sha256": "d3beecffa842f95fd61db0fc4ed4f4eae902794f4a3b14d120e1eec1efce1391",
+      "size": 7721,
       "text": true
     },
     {
@@ -7623,8 +7635,8 @@
     },
     {
       "path": "server.mjs",
-      "sha256": "eb32dfad2a5a4bb45ebf0f11557d41eb60a77f6c371966c8a0d1601a0268867a",
-      "size": 66593,
+      "sha256": "b0d4fb4db4068d92663b72ae7b18e99e718654c4672cfdab23470fca04102798",
+      "size": 66998,
       "text": true
     },
     {
@@ -9783,8 +9795,8 @@
     },
     {
       "path": "src/synavique-markdown.js",
-      "sha256": "4fddcd2dbe0ed2d8d9e894497b681b776a5f2faabd5ffb91cc535ac87dd14823",
-      "size": 4449,
+      "sha256": "18c3463e23d7a823592bc611ecab98f59c129d857da257189683d7050d7b5258",
+      "size": 6577,
       "text": true
     },
     {
@@ -9801,8 +9813,8 @@
     },
     {
       "path": "src/synavique.css",
-      "sha256": "f2684c293d77abcf8a2475eba6cc51a0de2a87b1af37d76c6d8510a5dca6f8e4",
-      "size": 44241,
+      "sha256": "712f45fab41ebe5a7aaa49cf1bcfd833f060ae92d7c2274fe17e2aaa6cf15dbc",
+      "size": 44618,
       "text": true
     },
     {

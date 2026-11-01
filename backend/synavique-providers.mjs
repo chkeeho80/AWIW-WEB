@@ -425,10 +425,13 @@ async function codexReviewerOverrides(spec, { cwd, signal }) {
   return args;
 }
 
-export async function runProvider({ provider, settings = {}, sessionId, prompt, attachments = [], onEvent = () => {}, signal, cwd, readOnly = false, freshSession = false, onInteraction, directorProfile }) {
+export async function runProvider({ provider, settings = {}, sessionId, prompt, attachments = [], onEvent = () => {}, signal, cwd, readOnly = false, freshSession = false, onInteraction, directorProfile, appProfile }) {
   checkProvider(provider);
+  if (appProfile && (directorProfile || readOnly)) throw error('APP_MCP_CONFIGURATION', 'The ordinary AWIW connection cannot be attached to a Director or isolated reviewer run.');
   const directorConfig = directorProfile ? (await import('./director-chat-tools.mjs')).directorChatProfileConfiguration(directorProfile) : null;
+  const appConfig = appProfile ? (await import('./synavique-app-tools.mjs')).synaviqueAppProfileConfiguration(appProfile) : null;
   if (directorConfig && typeof onInteraction !== 'function') throw error('DIRECTOR_APPROVAL_REQUIRED', 'The Director read connection needs its per-call tool permission handler.');
+  if (appConfig && typeof onInteraction !== 'function') throw error('APP_APPROVAL_REQUIRED', 'The AWIW connection needs its per-call tool permission handler.');
   if (!path.isAbsolute(cwd || '')) throw error('INVALID_DIRECTORY', 'The workspace folder must be an absolute path.');
   try { if (!fs.statSync(cwd).isDirectory()) throw new Error(); } catch { throw error('INVALID_DIRECTORY', 'The workspace folder is unavailable.'); }
   if (typeof prompt !== 'string' || !prompt.trim() || Buffer.byteLength(prompt) > MAX_TEXT) throw error('INVALID_PROMPT', 'The message is empty or too large.');
@@ -477,7 +480,7 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
       return await runInteractiveCodex({spec,args,env:subscriptionEnvironment(),cwd,signal,parseLine:parser.parse,
         onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess,
         timeout:directorConfig && directorProfile.mode === 'production' ? DIRECTOR_PRODUCTION_TIMEOUT : RUN_TIMEOUT,
-        sessionId:sess,prompt:material.text,images,settings,readOnly:read,ephemeral:disposable,directorProfile,directorConfig});
+        sessionId:sess,prompt:material.text,images,settings,readOnly:read,ephemeral:disposable,directorProfile,directorConfig,appProfile,appConfig});
     }
     if (provider === 'codex') {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synavique-codex-'));
@@ -541,7 +544,7 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
       grants.push(...mcpTools);
       // The existing tool surface and exact preapproval rules stay unchanged.
       // The control handler denies non-MCP permission escalations.
-      args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', read ? 'plan' : interactive ? 'manual' : 'dontAsk', '--permission-prompts', interactive ? 'host' : 'none', '--tools', builtins.join(','), '--allowedTools', grants.join(',')];
+      args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', appConfig ? 'manual' : read ? 'plan' : interactive ? 'manual' : 'dontAsk', '--permission-prompts', interactive ? 'host' : 'none', '--tools', builtins.join(','), '--allowedTools', grants.join(',')];
       if (interactive) args.push('--input-format', 'stream-json', '--permission-prompt-tool', 'stdio');
       if (directorConfig) {
         // Per-run flags only. No native config, login, approval or plugin file
@@ -551,6 +554,10 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
           '--tools', '', '--allowedTools', '', '--restricted', '--setting-sources', '', '--disable-slash-commands',
           '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: { [directorProfile.serverName]: directorConfig } }),
           '--no-session-persistence', '--no-chrome', '--settings', JSON.stringify({ disableAllHooks: true, enabledPlugins: {} })];
+      } else if (appConfig) {
+        // Add this run's application connection while retaining the user's
+        // other native servers/plugins. No persisted CLI configuration changes.
+        args.push('--mcp-config', JSON.stringify({ mcpServers: { [appProfile.serverName]: appConfig } }));
       } else if (readOnly) args.push('--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: {} }));
       if (extraDirs.length) args.push('--add-dir', ...extraDirs);
       if (sess) args.push('--resume', sess);
@@ -569,7 +576,7 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
     }
     onEvent({ type: 'activity', message: `Starting ${NAMES[provider]} with native subscription authentication` });
     const result = interactive && provider === 'claude'
-      ? await runInteractiveClaude({spec,args,material,env:{...subscriptionEnvironment(),...(directorConfig ? {ENABLE_TOOL_SEARCH:'false'} : {})},cwd,signal,parseLine:parser.parse, directorProfile,
+      ? await runInteractiveClaude({spec,args,material,env:{...subscriptionEnvironment(),...(directorConfig || appConfig ? {ENABLE_TOOL_SEARCH:'false'} : {})},cwd,signal,parseLine:parser.parse, directorProfile, appProfile, localReadOnly: read,
         onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess})
       : await execute(spec, args, { cwd, input, signal, onLine: parser.parse, onInput: () => onEvent({ type: 'input-submitted' }) });
     if (result.code !== 0 || parser.state.failed) throw classifyFailure(result.stderr + '\n' + result.stdout + '\n' + parser.state.errorText, Boolean(sess));

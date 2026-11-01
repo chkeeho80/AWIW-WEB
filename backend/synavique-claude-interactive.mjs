@@ -7,6 +7,7 @@ import { sanitizeActivityText, sanitizeCommandText } from './synavique-activity.
 
 const MAX_OUTPUT = 8 * 1024 * 1024;
 const MAX_LINE = 1024 * 1024;
+const MAX_APP_OUTPUT = 64 * 1024 * 1024, MAX_APP_LINE = 32 * 1024 * 1024;
 const localWriteTools = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell']);
 const fileWriteTools = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const fail = (code, message) => Object.assign(new Error(message), { name: 'ProviderError', code });
@@ -95,8 +96,13 @@ function questionsFor(input) {
 
 /** Native Claude stream-json control transport. It never changes persisted permissions. */
 export function runInteractiveClaude({ spec, args, material, env, cwd, signal, parseLine = () => {}, onInput = () => {},
-  onInteraction, terminate = child => child.kill(), timeout = 600000, directorProfile }) {
+  onInteraction, terminate = child => child.kill(), timeout = 600000, directorProfile, appProfile, localReadOnly = false }) {
+  if (appProfile && (directorProfile || !/^[A-Za-z0-9_-]{1,80}$/.test(appProfile.serverName || '')
+    || !Array.isArray(appProfile.toolNames) || appProfile.toolNames.length !== 7 || new Set(appProfile.toolNames).size !== 7
+    || !Array.isArray(appProfile.toolAccess) || appProfile.toolAccess.length !== 7))
+    return Promise.reject(fail('APP_MCP_CONFIGURATION', 'Use the current AWIW application connection.'));
   if (signal?.aborted) return Promise.reject(fail('CANCELLED', 'AI request was cancelled.'));
+  const maxOutput = appProfile ? MAX_APP_OUTPUT : MAX_OUTPUT, maxLine = appProfile ? MAX_APP_LINE : MAX_LINE;
   let roots;
   try { roots = editRoots(args, cwd); }
   catch { return Promise.reject(fail('INVALID_DIRECTORY', 'The configured project or additional folder is unavailable.')); }
@@ -108,6 +114,7 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
     } catch { reject(fail('CLI_START_FAILED', 'Could not start the AI CLI.')); return; }
     const initializationId = 'synavique-init-' + randomUUID(), decoder = new StringDecoder('utf8');
     const directorStatusId = 'director-mcp-status-' + randomUUID();
+    const appStatusId = 'app-mcp-status-' + randomUUID();
     const directorTools = directorProfile ? new Set(directorProfile.toolNames.map(name => `mcp__${directorProfile.serverName}__${name}`)) : null;
     const expectedReadOnly = name => directorProfile?.mode === 'production'
       ? directorProfile.toolAccess?.find(item => item.name === name)?.readOnly : true;
@@ -127,11 +134,13 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
         })) } : {}) };
       return Object.assign(fail('DIRECTOR_TOOL_ISOLATION_FAILED', message), { directorDiagnostic: diagnostic });
     };
-    let directorStatusAttempts = 0;
+    let directorStatusAttempts = 0, appStatusAttempts = 0;
     const waiting = new Map(), usedRequests = new Set();
     let stdout = '', stderr = '', pending = '', bytes = 0, stopError = null, settled = false;
     let initialized = false, submitted = false, resultReceived = false, inputEnded = false, closeTimer;
-    const readOnly = valueOf(args, '--permission-mode') === 'plan';
+    // AWIW tool actions use native per-call approval even when local project
+    // files are read-only. Manual MCP approval must not enable local writes.
+    const readOnly = localReadOnly || valueOf(args, '--permission-mode') === 'plan';
     const endInput = () => { if (!inputEnded) { inputEnded = true; child.stdin.end(); } };
     const cancelPending = () => { for (const controller of waiting.values()) controller.abort(); waiting.clear(); };
     const stop = failure => {
@@ -234,6 +243,7 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
               if (!Array.isArray(value.response.response?.commands) || value.response.response.commands.length !== 0) throw isolationFailure('initialize', 'The native CLI still exposes custom commands. No model input was sent.', { commands: value.response.response?.commands });
               write({ type: 'control_request', request_id: directorStatusId, request: { subtype: 'mcp_status' } });
             }
+            else if (appProfile) write({ type: 'control_request', request_id: appStatusId, request: { subtype: 'mcp_status' } });
             else submit();
           }
         } else if (directorProfile && value.response?.request_id === directorStatusId) {
@@ -247,6 +257,30 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
           if (servers[0].status !== 'connected' || !Array.isArray(tools) || tools.length !== directorProfile.toolNames.length
             || new Set(tools.map(tool => tool.name)).size !== tools.length
             || tools.some(tool => !directorProfile.toolNames.includes(tool.name) || !exactToolAccess(tool))) throw isolationFailure('mcp-status', 'The native CLI did not confirm the exact declared Director tool access. No model input was sent.', { tools, servers });
+          submit();
+        } else if (appProfile && value.response?.request_id === appStatusId) {
+          // A named per-run application server is added beside the user's
+          // existing native connections; their presence is not an error.
+          const servers = value.response.response?.mcpServers;
+          if (value.response.subtype !== 'success' || !Array.isArray(servers) || servers.length > 100)
+            throw fail('APP_MCP_CONNECTION_FAILED', 'The native CLI did not confirm the AWIW application connection. No model input was sent.');
+          const selected = servers.filter(server => server.name === appProfile.serverName);
+          if (selected.length !== 1) throw fail('APP_MCP_CONNECTION_FAILED', 'The run-owned AWIW application connection was not found. No model input was sent.');
+          const server = selected[0];
+          if (server.status === 'pending' && appStatusAttempts++ < 10) {
+            const next = setTimeout(() => write({ type: 'control_request', request_id: appStatusId, request: { subtype: 'mcp_status' } }), 1000); next.unref?.(); return;
+          }
+          const tools = server.tools;
+          if (server.status !== 'connected' || !Array.isArray(tools) || tools.length !== appProfile.toolNames.length
+            || new Set(tools.map(tool => tool?.name)).size !== tools.length || tools.some(tool => {
+              const expected = appProfile.toolAccess.find(item => item.name === tool?.name)?.readOnly;
+              const hints = [tool?.annotations?.readOnlyHint, tool?.annotations?.readOnly].filter(value => value !== undefined);
+              // Native Claude omits false readOnly annotations in mcp_status.
+              // Exact App action identities may use that false default; reads
+              // still need an explicit true, and conflicting hints fail closed.
+              return !appProfile.toolNames.includes(tool?.name) || typeof expected !== 'boolean'
+                || expected && !hints.length || hints.some(hint => hint !== expected);
+            })) throw fail('APP_MCP_CONNECTION_FAILED', 'The native CLI did not confirm the AWIW application gateway tools. No model input was sent.');
           submit();
         }
       } else if (value.type === 'control_request') {
@@ -264,22 +298,22 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
     };
     const consume = text => {
       pending += text;
-      if (pending.length > MAX_LINE && !pending.includes('\n')) { stop(fail('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
+      if (pending.length > maxLine && !pending.includes('\n')) { stop(fail('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
       let index;
       while (!stopError && (index = pending.indexOf('\n')) !== -1) {
         const line = pending.slice(0, index).replace(/\r$/, ''); pending = pending.slice(index + 1);
-        if (line.length > MAX_LINE) { stop(fail('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
+        if (line.length > maxLine) { stop(fail('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
         try { consumeLine(line); } catch (e) { stop(e?.code ? e : fail('CLI_PROTOCOL_ERROR', 'Could not process an AI CLI event.')); }
       }
     };
     child.stdout.on('data', data => {
       bytes += data.length;
-      if (bytes > MAX_OUTPUT) { stop(fail('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
+      if (bytes > maxOutput) { stop(fail('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
       const text = decoder.write(data); stdout += text; consume(text);
     });
     child.stderr.on('data', data => {
       bytes += data.length;
-      if (bytes > MAX_OUTPUT) { stop(fail('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
+      if (bytes > maxOutput) { stop(fail('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
       stderr += data.toString('utf8');
     });
     child.stdin.on('error', () => {

@@ -4,6 +4,10 @@
 
 SYNAVIQUE is a shared conversation room inside AWIW. You bring **Codex** and **Claude** into one chat, ask either one or both, and keep the replies, sources, and tool activity together on your PC.
 
+Ordinary conversations also receive the running app's common AWIW connection. Ask either AI to use Image Composer, browse assets or perform another available AWIW task. It discovers the same app functions used by the ChatGPT connection and checks that the connection is ready before sending your message. Existing native MCP/plugin configuration stays unchanged. Isolated automatic review replies retain their separate read-only restrictions.
+
+AWIW actions use their tool approval flow independently of **Allow project file edits**. You can request an image while project files remain read-only. Image results can appear directly in the reply using the actual local output; external images and arbitrary file paths are not loaded as previews.
+
 > [!NOTE]
 > SYNAVIQUE does not provide its own AI or its own sign-in. It runs the official **Codex CLI** and **Claude Code** that are already installed and signed in on your computer, using your own subscriptions. Requests go to those providers and use their usage limits.
 
@@ -80,14 +84,14 @@ Folded answer bodies and closed execution/activity details are prepared when ope
 
 A room starts **read-only**. The only switch that lets the AIs write to your local files is **Settings & notes → Work permissions → Allow project file edits**.
 
-- **Off:** every reply, including automatic ones, runs read-only.
+- **Off:** every reply, including automatic ones, has read-only access to project files. This does not disable the ordinary conversation's AWIW app tools.
 - **On:** the AIs may create and edit files inside the project folder and any extra folders you listed, within each CLI's native limits. Whether to edit at all is still the AI's judgment from your request; a question or a review request is not an edit order.
 - With **Both**, the two first replies start together. If they edit the same file they can conflict. Automatic follow-ups then run one at a time.
 - Turning on file edits does **not** grant remote write access. Writing to GitHub or another service needs your original request and that tool's own permission.
 
 | | Codex | Claude |
 | --- | --- | --- |
-| Read and discuss | Native `read-only` sandbox | Read tools in `plan` mode |
+| Read and discuss | Native `read-only` sandbox | Read tools with local writes denied; AWIW tools use per-call approval |
 | File edits allowed | Native `workspace-write` sandbox | Path-scoped edit rules for the project and extra folders, plus the commands you saved |
 | Extra command rules | Not applied; uses the CLI's own policy | Saved command patterns and exact MCP tool names |
 

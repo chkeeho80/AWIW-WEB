@@ -157,6 +157,8 @@
 .synavique-message-content.is-markdown h2 { font-size: 1.18em; }
 .synavique-message-content.is-markdown blockquote { padding-left: 12px; border-left: 2px solid var(--line, #dce2dc); color: var(--muted, #718278); }
 .synavique-message-content.is-markdown a { color: var(--accent-ink, #326c59); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.synavique-message-content.is-markdown .synavique-image-link { display: inline-block; max-width: 100%; vertical-align: top; text-decoration: none; }
+.synavique-image-preview { display: block; width: auto; height: auto; max-width: 100%; max-height: 480px; object-fit: contain; border: 1px solid var(--line, #dce2dc); border-radius: 8px; background: var(--surface-2, #f7f9f7); }
 .synavique-message-content.is-markdown :not(pre) > code { font: .92em ui-monospace, Consolas, monospace; background: var(--surface-2, #f7f9f7); padding: .12em .3em; border-radius: 3px; }
 .synavique-code-block { min-width: 0; max-width: 100%; margin: .8em 0; border: 1px solid var(--line, #dce2dc); border-radius: 7px; background: var(--surface-2, #f7f9f7); overflow: hidden; }
 .synavique-code-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 9px; border-bottom: 1px solid var(--line, #dce2dc); font-size: 10px; color: var(--muted, #718278); }

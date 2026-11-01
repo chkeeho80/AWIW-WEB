@@ -214,7 +214,13 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     const factory=serviceFactories[name]||(await import(module))[exportName];
     return factory(options());
   };
-  const synavique=defer('synavique','synavique','/api/synavique',featureFactory('synavique','./backend/synavique.mjs','createSynaviqueService',()=>({dataDir:resolve(dataDir),appRoot:resolve(appRoot),...synaviqueOptions})));
+  const synavique=defer('synavique','synavique','/api/synavique',featureFactory('synavique','./backend/synavique.mjs','createSynaviqueService',()=>({dataDir:resolve(dataDir),appRoot:resolve(appRoot),
+    appProfileFactory:async binding=>{
+      const address=server.address();
+      if(!address||typeof address!=='object')throw failure(503,'Start the AWIW local server before connecting.');
+      const {createSynaviqueAppTools}=await import('./backend/synavique-app-tools.mjs');
+      return createSynaviqueAppTools({...binding,appRoot:resolve(appRoot),baseUrl:'http://127.0.0.1:'+address.port});
+    },...synaviqueOptions})));
   lifecycle.register('activityObserver',async()=>{activity.stop();await activity.drainOperations();});
   let importingActivity=true,mcpEvents;
   const onActivity=event=>{

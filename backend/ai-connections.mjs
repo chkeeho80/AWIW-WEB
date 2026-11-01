@@ -15,6 +15,7 @@ import { PLANNING_READONLY_PROFILE, PLANNING_READONLY_TOOLS, IMAGE_CREATE_PROFIL
 import { CREATIVE_CAPABILITY, APP_CAPABILITY, expandMcpCapabilities, normalizeMcpCapabilities } from '../mcp/capabilities.mjs';
 import { partnerToolCount, capabilityCatalog } from '../mcp/permission-catalog.mjs';
 import { PARTNER_PROFILE } from '../mcp/profiles.mjs';
+import { localAppMcpConfiguration } from '../mcp/local-app-connection.mjs';
 
 const execute = promisify(execFile);
 const fail = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
@@ -157,10 +158,13 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
   async function snapshot() {
     const url = baseUrl();
     const localConfiguration = (profile, capabilities = []) => {
-      const args = [entryPoint, '--url', url, '--profile', profile, ...(capabilities.length ? ['--capabilities', capabilities.join(',')] : [])];
+      const configuration = profile === PARTNER_PROFILE && capabilities.length === 1 && capabilities[0] === APP_CAPABILITY
+        ? localAppMcpConfiguration({ appRoot: resolve(appRoot), baseUrl: url })
+        : { command: process.execPath, args: [entryPoint, '--url', url, '--profile', profile, ...(capabilities.length ? ['--capabilities', capabilities.join(',')] : [])], cwd: resolve(appRoot) };
+      const args = configuration.args;
       return { transport: 'stdio', profile, toolCount: capabilities.length ? partnerToolCount(capabilities) : 7,
         baseUrl: url, nodeExecutable: process.execPath, entryPoint,
-        config: { mcpServers: { 'awiw-local': { command: process.execPath, args, cwd: resolve(appRoot) } } },
+        config: { mcpServers: { 'awiw-local': configuration } },
         codexToml: '[mcp_servers.awiw-local]\ncommand = ' + JSON.stringify(process.execPath.replaceAll('\\', '/')) + '\nargs = ' + JSON.stringify(args.map(arg => arg.replaceAll('\\', '/'))) + '\ncwd = ' + JSON.stringify(resolve(appRoot).replaceAll('\\', '/')) + '\nenabled = true\n' };
     };
     const profile = toolCapabilities !== null ? PARTNER_PROFILE : allowImageGeneration ? IMAGE_CREATE_PROFILE : PLANNING_READONLY_PROFILE;
