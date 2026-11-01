@@ -96,8 +96,11 @@
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-results-toolbar .asset-view-switch>button[aria-pressed=true] { color:var(--studio-selection-ink); background:var(--studio-selection-fill); box-shadow:none; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filter-summary { padding:0 16px 8px; gap:8px; font-size:11px; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filter-pending { background:var(--warning-bg); border-radius:4px; padding:3px 6px; color:var(--studio-amber); font-size:10px; }
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-results>p { padding-inline:16px; line-height:1.5; margin:3px 0 7px; }
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-results>:is(.notice,.curate-query-progress) { margin:4px 16px 10px; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-results>p,
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-results>[data-curate-result-notes]>p { padding-inline:16px; line-height:1.5; margin:3px 0 7px; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-results>:is(.notice,.curate-query-progress),
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-results>[data-curate-query-status]>.curate-query-progress,
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-results>[data-curate-result-notes]>.notice { margin:4px 16px 10px; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-feed-scroll { padding:8px 16px 16px; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-image-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,165px),1fr)); gap:14px; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-image-grid.large { grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr)); }
@@ -111,7 +114,8 @@
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-metadata-badge.present { background:var(--success-bg); color:var(--studio-green); }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-metadata-badge.unknown { background:var(--surface-3); color:var(--muted); }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-no-preview { background:var(--studio-preview); color:var(--subtle); }
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-feed-scroll>.curate-empty { margin:14px 0; padding:38px 24px; background:var(--studio-preview); border:1px dashed var(--line); }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-feed-scroll>.curate-empty,
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-feed-scroll>[data-curate-result-tail]>.curate-empty { margin:14px 0; padding:38px 24px; background:var(--studio-preview); border:1px dashed var(--line); }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-empty-actions { padding:0 0 22px; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-query-progress { border:0; border-radius:8px; background:var(--info-bg); padding:12px; font-size:11px; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-query-progress progress { accent-color:var(--studio-blue); }

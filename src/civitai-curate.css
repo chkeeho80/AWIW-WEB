@@ -106,8 +106,10 @@
 .curate-results{display:flex;flex-direction:column;flex:1 1 0;min-width:0;min-height:0;overflow:hidden}
 .curate-results>.curate-results-toolbar{flex:0 0 auto;flex-wrap:wrap;gap:8px;min-height:40px;padding:4px 12px;margin:0;border-bottom:1px solid var(--line)}
 .curate-results-toolbar h2{font-size:13px;line-height:1.4;min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.curate-results>p{flex:0 0 auto;padding:0 12px;margin:6px 0;font-size:11px}
-.curate-results>.notice,.curate-results>.curate-query-progress{margin:8px 12px}
+.curate-results>p,.curate-results>[data-curate-result-notes]>p{flex:0 0 auto;padding:0 12px;margin:6px 0;font-size:11px}
+.curate-results>.notice,.curate-results>.curate-query-progress,.curate-results>[data-curate-result-notes]>.notice,.curate-results>[data-curate-query-status]>.curate-query-progress{margin:8px 12px}
+.curate-results>[data-curate-query-status],.curate-results>[data-curate-result-notes]{flex:0 0 auto}
+[data-curate-query-status]:empty,[data-curate-result-notes]:empty,[data-curate-result-tail]:empty{display:none}
 .curate-feed-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;flex:1 1 0;padding:12px;}
 .curate-image-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,175px),1fr));gap:12px;align-items:start}
 .curate-image-grid.large{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
@@ -125,7 +127,7 @@
 .curate-image-card strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .curate-image-card small{font-size:10px;color:var(--muted);flex-shrink:0}
 .curate-no-preview{display:grid;place-content:center;aspect-ratio:3/4;background:var(--surface);color:var(--muted);font-size:12px}
-.curate-feed-scroll>.button{display:block;margin:24px auto 0}
+.curate-feed-scroll>.button,.curate-feed-scroll>[data-curate-result-tail]>.button{display:block;margin:24px auto 0}
 .curate-empty{padding:60px 24px;font-size:13px;text-align:center;line-height:1.7;border:1px dashed var(--line);border-radius:9px}
 .curate-empty-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;padding:0 0 24px}
 .curate-detail{display:flex;flex-direction:column;min-width:0;min-height:0;flex:1 1 0;overflow:hidden;border:0;border-radius:0;background:var(--surface)}
