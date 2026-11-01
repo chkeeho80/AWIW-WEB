@@ -1,5 +1,5 @@
 import {getLocale} from './i18n.js';
-import {createModelDownloadFlow} from './model-download.js';
+import {createModelDownloadFlow,renderModelFileHeader,renderModelFileGroups} from './model-download.js';
 import {renderCivitaiCreatorActions,createCreatorFeedPicker} from './civitai-creator-actions.js';
 import {createWorkbenchRegionPanel} from './workbench-region-panel.js';
 
@@ -46,11 +46,10 @@ export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>
   }
   function filesView(){
     const v=state.version;
-    return `<section class="c-search-files" data-c-scroll="files">${downloadDestination({disabled:!state.contextReady||state.busy||state.contextLoading})}${(v.files||[]).map(f=>{
-      const size=Number(f.sizeKB),sizeText=size>0?(size>=1048576?(size/1048576).toFixed(2)+' GB':(size/1024).toFixed(1)+' MB'):'';
+    return `<section class="c-search-files" data-c-scroll="files">${downloadDestination({disabled:!state.contextReady||state.busy||state.contextLoading})}${renderModelFileGroups(v.files||[],f=>{
       const copies=f.ownedCopies||f.ownedIds?.map(id=>({id})),hash=f.hashes?.SHA256;
-      return `<article class="c-file" data-file-state="${copies?.length?'owned':hash?'available':'unverified'}"><strong>${esc(f.name)}</strong><small>${esc([f.type,f.format,f.precision,f.size,sizeText].filter(Boolean).join(' · '))}</small>${copies?.length?`<span class="c-search-file-state">${tr('In your library','보유 중')}${copies.length>1?` · ${copies.length} ${tr('copies','개')}`:''}</span>`:!hash?`<small class="c-search-file-warning">${tr('No verified SHA256 was supplied. This file cannot be downloaded yet.','확인용 SHA256이 없어 아직 이 파일을 다운로드할 수 없습니다.')}</small>`:''}<div class="toolbar">${copies?.length?copies.map((copy,index)=>button(esc(copies.length>1?(copy.path||tr('Open copy','복사본 열기')+' '+(index+1)):tr('Open owned model','보유 모델 열기')),'owned',copy.id,`title="${esc(copy.path||'')}"`)).join(''):button(tr('Download this file','이 파일 다운로드'),'download',f.id,state.busy||!state.contextReady||!hash?'disabled':'')}${button(tr('Copy SHA256','SHA256 복사'),'copy-hash',f.id,state.busy||state.contextLoading||!hash?'disabled':'')}</div></article>`;
-    }).join('')||`<p class="muted">${tr('No files are available for this version.','이 버전에서 받을 수 있는 파일이 없습니다.')}</p>`}</section>`;
+      return `<article class="c-file" data-file-state="${copies?.length?'owned':hash?'available':'unverified'}">${renderModelFileHeader(f,esc)}${copies?.length?`<span class="c-search-file-state">${tr('In your library','보유 중')}${copies.length>1?` · ${copies.length} ${tr('copies','개')}`:''}</span>`:!hash?`<small class="c-search-file-warning">${tr('No verified SHA256 was supplied. This file cannot be downloaded yet.','확인용 SHA256이 없어 아직 이 파일을 다운로드할 수 없습니다.')}</small>`:''}<div class="toolbar">${copies?.length?copies.map((copy,index)=>button(esc(copies.length>1?(copy.path||tr('Open copy','복사본 열기')+' '+(index+1)):tr('Open owned model','보유 모델 열기')),'owned',copy.id,`title="${esc(copy.path||'')}"`)).join(''):button(tr('Download this file','이 파일 다운로드'),'download',f.id,state.busy||!state.contextReady||!hash?'disabled':'')}${button(tr('Copy SHA256','SHA256 복사'),'copy-hash',f.id,state.busy||state.contextLoading||!hash?'disabled':'')}</div></article>`;
+    },esc)||`<p class="muted">${tr('No files are available for this version.','이 버전에서 받을 수 있는 파일이 없습니다.')}</p>`}</section>`;
   }
   function modelDetail(){
     const v=state.version;

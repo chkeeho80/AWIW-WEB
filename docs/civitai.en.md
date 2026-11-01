@@ -12,6 +12,8 @@ Choose **Content ratings** before browsing remote images. The same selection app
 
 Downloads use their own review and destination selection. Merely opening model details does not download weights or start generation. If a file needs provider access approval, follow the displayed source link and requirements.
 
+Download lists separate model files from components and show purpose, precision, format and size before the filename. Required/optional groups follow identity-matched Civitai information and the provider's component default. Components with unconfirmed requirements and other files remain available; check the model's setup instructions. These groups describe Civitai's published files, separately from Model Hub's readiness for your current ComfyUI setup.
+
 ## Curate feeds and collections
 
 In **Curate**, combine creators, models, base models and prompt rules to browse an image feed. Apply edited filters to inspect results and save the feed when you want to return to it. Creator actions in image details can add the identified creator to a saved local feed. These feeds belong to AWIW; they do not change who you follow on Civitai.

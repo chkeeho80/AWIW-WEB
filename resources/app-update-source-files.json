@@ -177,8 +177,8 @@
     },
     {
       "path": "backend/civitai-client.mjs",
-      "sha256": "1b8ba5820034a2f33d3c149f68d5c806fc814b6c1ff8b7a0805896ae0ef17cae",
-      "size": 16647,
+      "sha256": "42d8b4e3d44b7b2954fd73b787aedc557c9123cc964c6cdad44a01501de1000c",
+      "size": 19498,
       "text": true
     },
     {
@@ -3093,14 +3093,14 @@
     },
     {
       "path": "docs/civitai.en.md",
-      "sha256": "a7644a75ec16f291ec875ff426c4f6a93b6a40b916f85ac4772281b4f9833620",
-      "size": 3936,
+      "sha256": "9a7df0c739191e6390dc4c5494e031136130a9b6c6d3d746ede553f9548b3e9b",
+      "size": 4394,
       "text": true
     },
     {
       "path": "docs/civitai.md",
-      "sha256": "7bc1f3ecca49eea4b9f594f1bc6e1dd2ac7791fcb7dada66d020cffba584063f",
-      "size": 4701,
+      "sha256": "aecb9728146c1c4acdf73d4c3876da467807aea719833a352214aeb93b421e6d",
+      "size": 5280,
       "text": true
     },
     {
@@ -7820,6 +7820,12 @@
       "text": true
     },
     {
+      "path": "src/civitai-file-presentation.js",
+      "sha256": "9ea274c3edd1d953f751a2ef128e36fa64f47b70419197bd8e29030091565437",
+      "size": 3018,
+      "text": true
+    },
+    {
       "path": "src/civitai-studio-view.js",
       "sha256": "11a1dbf40d76a66f30df88df31cf7037c49ee333da70d02d99d3344eca1947de",
       "size": 39419,
@@ -7875,14 +7881,14 @@
     },
     {
       "path": "src/civitai.css",
-      "sha256": "dfc267ed00b693bc013bbdb5aa74632bcb7f7dc7f2826d28c1168b2e75801fc3",
-      "size": 13063,
+      "sha256": "870420a1dc275bee5bd870ec97c90930f8f582f3dd67b5423fbd93984f990706",
+      "size": 13794,
       "text": true
     },
     {
       "path": "src/civitai.js",
-      "sha256": "77e473172a4f496e219b7124433617931355e0de177fea3dc94d8d58c068cc41",
-      "size": 25038,
+      "sha256": "c33dc02b75546bcffa66becc7a81f4c22ed0367024f669d1e10660a1bde020b5",
+      "size": 24865,
       "text": true
     },
     {
@@ -9207,8 +9213,8 @@
     },
     {
       "path": "src/model-download.js",
-      "sha256": "4457b80863c731714e4b4f056ced2f93cb02ab881167623404ae87ba7941c27d",
-      "size": 17656,
+      "sha256": "1fc24c960a896eb857913b387b2008ad9ea024c7f78faf054666762f24b11b74",
+      "size": 18469,
       "text": true
     },
     {

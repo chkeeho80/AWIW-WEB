@@ -67,9 +67,46 @@ function ratingMetadata(raw) {
   const primitive=value=>typeof value==='number'||typeof value==='string'?value:null;
   return {nsfw:typeof raw.nsfw==='boolean'?raw.nsfw:null,nsfwLevel:primitive(raw.nsfwLevel),browsingLevel:primitive(raw.browsingLevel),contentRating:normalizeMediaRating(raw)};
 }
+function requirementFiles(raw,model) {
+  if(model?.id!==raw.modelId||!Array.isArray(model.modelVersions))return new Map();
+  const versions=model.modelVersions.filter(version=>version?.id===raw.id);
+  if(versions.length!==1)return new Map();
+  const version=versions[0],files=version.files;
+  if(version.modelId!=null&&version.modelId!==raw.modelId||!Array.isArray(files)||files.length>300)return new Map();
+  const matches=new Map();
+  for(const file of files)if(Number.isSafeInteger(file?.id)&&file.id>0)matches.set(file.id,matches.has(file.id)?null:file);
+  return matches;
+}
+function sameRequirementFile(file,other) {
+  if(!other||file.type!==other.type||typeof file.sizeKB!=='number'||!Number.isFinite(file.sizeKB)||file.sizeKB<=0||file.sizeKB!==other.sizeKB)return false;
+  if(typeof file.name==='string'&&typeof other.name==='string'&&file.name!==other.name)return false;
+  if(!other.metadata||typeof other.metadata!=='object'||Array.isArray(other.metadata))return false;
+  for(const key of ['format','fp','size','quantType'])if(file.metadata?.[key]!=null&&other.metadata[key]!=null&&file.metadata[key]!==other.metadata[key])return false;
+  const sha256=value=>{
+    const entries=Object.entries(value.hashes||{}).filter(([key])=>key.replace(/-/g,'').toLowerCase()==='sha256');
+    if(!entries.length)return undefined;
+    try{const hashes=entries.map(([,digest])=>hashIdentity('SHA256',digest).digest);return hashes.every(hash=>hash===hashes[0])?hashes[0]:null;}catch{return null;}
+  };
+  const left=sha256(file),right=sha256(other);
+  return left!==null&&right!==null&&(left===undefined||right===undefined||left===right);
+}
+function fileRequirement(file,other) {
+  // File requirements apply to components, never to alternative main weights.
+  if(!['Text Encoder','VAE'].includes(file.type))return {};
+  if(typeof file.metadata?.isRequired==='boolean')return {requirement:file.metadata.isRequired?'required':'optional',requirementSource:'file-metadata'};
+  if(!sameRequirementFile(file,other))return {};
+  if(typeof other.metadata.isRequired==='boolean')return {requirement:other.metadata.isRequired?'required':'optional',requirementSource:'model-file-metadata'};
+  // The model REST preserves the site's component flag; the version REST strips it.
+  // Match Civitai's groupFilesByVariant default only after matching the richer file:
+  // https://github.com/civitai/civitai/blob/main/src/server/utils/model-helpers.ts
+  if(other.metadata.isRequired==null)return {requirement:'required',requirementSource:'civitai-component-default'};
+  return {};
+}
 export function normalizeVersion(raw,model={}) {
   if(!Number.isSafeInteger(raw?.id)||raw.id<1||!Number.isSafeInteger(raw.modelId)||raw.modelId<1)throw fail(502,'Civitai returned invalid model identifiers.');
-  const files=(Array.isArray(raw.files)?raw.files:[]).slice(0,300).filter(f=>Number.isSafeInteger(f.id)&&f.id>0).map(f=>({id:f.id,name:plainText(f.name,512),type:plainText(f.type,100),sizeKB:Number(f.sizeKB)||0,primary:!!f.primary,format:plainText(f.metadata?.format,100),precision:plainText(f.metadata?.fp,100),size:plainText(f.metadata?.size,100),hashes:Object.fromEntries(Object.entries(f.hashes||{}).flatMap(([key,value])=>{try{const h=hashIdentity(key,value);return [[h.algorithm,h.digest]];}catch{return [];}}))}));
+  const sourceFiles=(Array.isArray(raw.files)?raw.files:[]).slice(0,300).filter(f=>Number.isSafeInteger(f.id)&&f.id>0),richerFiles=requirementFiles(raw,model),fileIds=new Set(),duplicateIds=new Set();
+  for(const file of sourceFiles){if(fileIds.has(file.id))duplicateIds.add(file.id);fileIds.add(file.id);}
+  const files=sourceFiles.map(f=>({id:f.id,name:plainText(f.name,512),type:plainText(f.type,100),sizeKB:Number(f.sizeKB)||0,primary:!!f.primary,format:plainText(f.metadata?.format,100),precision:plainText(f.metadata?.fp,100),size:plainText(f.metadata?.size,100),hashes:Object.fromEntries(Object.entries(f.hashes||{}).flatMap(([key,value])=>{try{const h=hashIdentity(key,value);return [[h.algorithm,h.digest]];}catch{return [];}})),...fileRequirement(f,duplicateIds.has(f.id)?null:richerFiles.get(f.id))}));
   const images=(Array.isArray(raw.images)?raw.images:[]).slice(0,50).flatMap(i=>{const url=allowedMedia(i.url),username=typeof i.username==='string'&&i.username.trim()?i.username:typeof i.user?.username==='string'?i.user.username:'';return url?[{id:i.id||null,url,username:plainText(username,200),width:Number(i.width)||0,height:Number(i.height)||0,type:i.type==='video'?'video':'image',...ratingMetadata(i),meta:i.meta&&typeof i.meta==='object'?i.meta:null}]:[];});
   return {id:raw.id,modelId:raw.modelId,name:plainText(raw.name,512),modelName:plainText(model.name||raw.model?.name,512),type:plainText(model.type||raw.model?.type,100),baseModel:plainText(raw.baseModel,200),air:plainText(raw.air,512),description:plainText(raw.description||model.description),creator:plainText(model.creator?.username,200),tags:(model.tags||[]).filter(x=>typeof x==='string').slice(0,200),triggerWords:(raw.trainedWords||[]).filter(x=>typeof x==='string').slice(0,200),createdAt:raw.createdAt||null,updatedAt:raw.updatedAt||null,availability:raw.availability||raw.status||'Unknown',...ratingMetadata({...raw,...raw.model,...model}),files,images};
 }
