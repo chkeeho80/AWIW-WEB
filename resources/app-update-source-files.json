@@ -237,8 +237,8 @@
     },
     {
       "path": "backend/civitai-curate-mcp-http.mjs",
-      "sha256": "852ff6dcab2252351359943a710f983b3ac3617c7adeebe0182d2f7c9b14b498",
-      "size": 9643,
+      "sha256": "ffa4adfdbb41b8cb3bde2972e11f24e64e50a85512e666742974d6ca706aeaf0",
+      "size": 9909,
       "text": true
     },
     {
@@ -335,6 +335,18 @@
       "path": "backend/civitai-download.mjs",
       "sha256": "c19fd289645408bc98c269ce06d1396bd8de170e80a7985e5171142a969d5d2b",
       "size": 3726,
+      "text": true
+    },
+    {
+      "path": "backend/civitai-featured-mcp-http.mjs",
+      "sha256": "ef56916b2ded3df199914330bde19529cab89f4b4b60be4e3d3a2991c7bbeb95",
+      "size": 4829,
+      "text": true
+    },
+    {
+      "path": "backend/civitai-featured-mcp-projections.mjs",
+      "sha256": "ff3983300bfc53971b1a3889b3454df091830fe8a92b7184628032a47f695a1a",
+      "size": 1751,
       "text": true
     },
     {
@@ -3321,14 +3333,14 @@
     },
     {
       "path": "docs/local-mcp.en.md",
-      "sha256": "f5fdc2277b428f81210751f8a4fb1f2192499b30bafc3707283041f13d0bfd21",
-      "size": 11754,
+      "sha256": "ad9c3373bff16bb6f0af6db61e4ff7a1adef4d6f1cc7edeb08b23729c42e4be5",
+      "size": 12357,
       "text": true
     },
     {
       "path": "docs/local-mcp.md",
-      "sha256": "a405e5d37a67cf45b120ffc3d6ad88e92c1d701ac378fd9ac566d7f715ef699e",
-      "size": 52096,
+      "sha256": "18084b98aada8c44d679db7ea1941c7e7e2174a4abfceddccf9dc9a32fcbc5c3",
+      "size": 52684,
       "text": true
     },
     {
@@ -3345,8 +3357,8 @@
     },
     {
       "path": "docs/mcp-media-results.md",
-      "sha256": "eaa38a48c0938300afb49c044dcf1d99b54a166affadcdff0639093770d36a50",
-      "size": 4421,
+      "sha256": "c315513a169a896a149b2bab8312598dff8b23cab23f484d12e3288f13e9c612",
+      "size": 5738,
       "text": true
     },
     {
@@ -3519,8 +3531,8 @@
     },
     {
       "path": "mcp/civitai-media-results.mjs",
-      "sha256": "e7bcd782d7afb55492481066856d4a6fe2bcd123cbb6a65e47456f6b060e2a7c",
-      "size": 3549,
+      "sha256": "41f12d6b5bb2efe1d29ff13d6c85f3fa74c301c69acec6ba3aa9ab9a00d200d5",
+      "size": 3575,
       "text": true
     },
     {
@@ -3683,6 +3695,18 @@
       "path": "mcp/events.mjs",
       "sha256": "05ab6d785ebfd64e747685ad33700e75693aaaade4371d58064e2c88c54e3f7d",
       "size": 3128,
+      "text": true
+    },
+    {
+      "path": "mcp/featured-projections.mjs",
+      "sha256": "e9e1579663529f8fec819bc463cc07377097d06c34f58e53ca2aee4d202d2d2c",
+      "size": 1856,
+      "text": true
+    },
+    {
+      "path": "mcp/featured-tools.mjs",
+      "sha256": "7f06af5e7af885f6a46da1f7f0715d097cc1ca166a21c7ea685a4a8cfabb94ec",
+      "size": 4048,
       "text": true
     },
     {
@@ -3915,8 +3939,8 @@
     },
     {
       "path": "mcp/tools.mjs",
-      "sha256": "e5fc1979971c24258b7373510576b6f7b9f4703bb4f17bf887c769bd0628cb4e",
-      "size": 10390,
+      "sha256": "97d5b36ebada9faaab15f5a40fea474c76fefcc3bcb2312b4636b7a213c81a3f",
+      "size": 10484,
       "text": true
     },
     {

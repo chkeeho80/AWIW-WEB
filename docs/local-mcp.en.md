@@ -119,6 +119,10 @@ Keep the original lowercase UUID `requestId`. For single-image creation, read `a
 | Generation fails | The model, runtime, or Comfy environment is not ready. Check **Comfy → Launcher** and **Model Hub**. |
 | A key stopped working | Keys and their expiry are managed by the provider. Replace it there. |
 
+## Civitai image browsing
+
+The full app connection can browse homepage Featured Images, your saved Curate feeds and registered collections. Discover `awiw_civitai_curate_featured_query`, `awiw_civitai_curate_feeds_list` or `awiw_civitai_curate_collections_list`, then query a bounded image page. Use `awiw_civitai_image_results_get` with selected image IDs to inspect actual pixels, and `awiw_show_media` to present them. Listing metadata alone is not visual inspection. Current content ratings and online-preview settings still apply; browsing does not edit feeds, register assets or download models.
+
 ## Client capability limits
 
 Available tools and media presentation depend on the selected client, permissions and prepared runtime. Confirm the current connection with a small call before a longer task. Successful discovery, accepted execution and creative result quality are separate observations.

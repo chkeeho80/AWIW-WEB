@@ -15,6 +15,7 @@ import { createCivitaiTools } from './civitai-tools.mjs';
 import { createCurateTools } from './curate-tools.mjs';
 import { createCurateQueryTools } from './curate-query-tools.mjs';
 import { createCollectionTools } from './collection-tools.mjs';
+import { createFeaturedTools } from './featured-tools.mjs';
 import { createStudioTools } from './studio-tools.mjs';
 import { createStudioSubmissionTools } from './studio-submission-tools.mjs';
 import { createStudioResourceTools } from './studio-resource-tools.mjs';
@@ -96,6 +97,7 @@ export function createAwiwTools(http, options = {}) {
     ...createCurateTools(http, { allowCurateWrite }),
     ...createCurateQueryTools(http, { allowCurateQueries }),
     ...createCollectionTools(http, { allowCurateWrite }),
+    ...createFeaturedTools(http),
     ...createStudioTools(http, { allowStudioWrite }),
     ...createStudioSubmissionTools(http, { allowStudioSubmit }),
     ...createStudioResourceTools(http, { allowStudioWrite }),

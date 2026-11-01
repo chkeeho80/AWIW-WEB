@@ -271,6 +271,8 @@ Tailscale 기기·tailnet 이름이나 등록을 바꾸면 주소가 달라질 �
 
 현재 MCP는 Comfy 환경·노드·워크플로·AWIW 소유 작업, Launcher·유지보수·Model Hub, Tasks·Settings, Civitai·Curate·Collections·Studio·Updates의 명명된 작업을 제공한다. 정확한 기능과 입력은 `awiw_app_discover`와 `awiw_app_describe`로 확인한다.
 
+전체 앱 연결에서는 홈페이지 Featured Images·저장한 Curate 피드·등록한 컬렉션의 이미지 목록을 조회할 수 있다. `awiw_civitai_curate_featured_query`, `awiw_civitai_curate_feeds_list`, `awiw_civitai_curate_collections_list`로 시작하고 선택한 이미지 ID를 `awiw_civitai_image_results_get`에 전달해 실제 픽셀을 확인한다. 목록 메타데이터만 읽은 것은 이미지 판독이 아니다. 기존 콘텐츠 등급·온라인 미리보기 설정을 따르며 피드 편집·자산 등록·모델 다운로드는 하지 않는다.
+
 Composer·Assets의 현재 연결은 [Partner 연결 범위와 권한 안내](local-mcp-partner-2026-10-19.md)을 기준으로 확인한다. `app-use` 권한에는 이미지·영상·음악·Voice 생성/저장, 저장 작업과 자산 조회·재사용 등이 연결돼 있다. 도구 등록·준비 상태 조회와 실제 생성·저장·재사용 성공은 구분한다. 브라우저에서 픽셀을 렌더링하는 크롭·색보정 등의 기능을 서버 저장 API 호출만으로 재현했다고 보지 않는다. 삭제·설치·외부 업로드 등은 기존 실행 승인을 거친다.
 
 실험용 외부 Director의 현재 범위는 [Film 편집·검수·전달 계약](director-mcp-film.md)을 따른다. 작성·독립 컷 접수 이후 명시적 선택/사용 구간·기존 영상 자산 후보·파생 참조·합본/저장·검수 판정·완료 상태·전달 버전별 피드백을 기존 전체 앱 권한으로 연결한다. 숨은 로컬 작가나 일반 Video의 Arrange Clips 편집을 추가하지 않는다. native 연속 영상·음성·시청각 소비는 미확인이며, 이 연결은 AI의 판정 정확성을 보증하지 않는다. 신규 진행형 Film은 제작 중 현재 장면·연결 판단을 승계하고 출력 기술 조건을 확인해 완료하며, 최종 전체 재검수·수용을 기본 관문으로 요구하지 않는다. 지원되지 않는 소리·AV는 완료와 별도로 미확인 표시하고 pass로 바꾸지 않으며, 기존 계약·명시된 필수조건·실제 결함 차단은 유지한다. 채팅 첨부 원본 import와 외부 AI의 장기 자동 재개는 제공·보장하지 않으며 Music Video·Radio 및 기존 로컬 자동 제작은 이 외부 Film 경로에 포함하지 않는다.

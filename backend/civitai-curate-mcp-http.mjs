@@ -4,6 +4,7 @@ import {curateFeedPage, curateFeedDetail, curateCatalogSummary, curateCreatorsSu
 import {createCollectionMcpHttpHandler} from './civitai-collection-mcp-http.mjs';
 import {createCurateQueryHttpHandler} from './civitai-curate-query-http.mjs';
 import {createCurateResourceSummaryHttpHandler} from './civitai-curate-resource-http.mjs';
+import {createFeaturedMcpHttpHandler} from './civitai-featured-mcp-http.mjs';
 
 const ROOT = '/api/civitai/curate';
 const uuid = prefix => new RegExp('^' + prefix + '_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$');
@@ -48,7 +49,10 @@ export function createCurateMcpHttpHandler(operations, {queryOperations, resourc
   const collections = createCollectionMcpHttpHandler(operations);
   const queries = queryOperations && createCurateQueryHttpHandler(queryOperations);
   const resources = resourceOperations && createCurateResourceSummaryHttpHandler(resourceOperations);
+  const featured = createFeaturedMcpHttpHandler(operations);
   return async function handle({method, path, body = {}, query, signal}) {
+    const featuredResult = await featured({method, path, body, query, signal});
+    if (featuredResult) return featuredResult;
     const queryResult = queries && await queries({method, path, body, query, signal});
     if (queryResult) return queryResult;
     const resourceResult = resources && await resources({method, path, body, query, signal});
