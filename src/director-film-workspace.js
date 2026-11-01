@@ -131,7 +131,7 @@ export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navi
     body.classList.toggle('ff-no-chat',!external);body.dataset.chatCollapsed=String(chatCollapsed);body.dataset.filmView=external?filmView:'results';
     host.querySelector('[data-ff-chat-shell]').hidden=!external;host.querySelector('[data-ff-view-tabs]').hidden=!external;
     host.querySelector('[data-ff-map]').hidden=!external||filmView!=='map';host.querySelector('[data-ff-saved]').hidden=external&&filmView==='map';host.querySelector('[data-ff-material-details]').hidden=!external||filmView!=='map';
-    const toggle=host.querySelector('[data-ff-action=toggle-chat]');toggle.textContent=t('directorFilmChat.'+(chatCollapsed?'showChat':'hideChat'));toggle.setAttribute('aria-expanded',String(!chatCollapsed));
+    const toggle=host.querySelector('[data-ff-action=toggle-chat]'),toggleLabel=t('directorFilmChat.'+(chatCollapsed?'showChat':'hideChat'));toggle.innerHTML=`<img class="icon" src="/public/icons/chevron-${chatCollapsed?'right':'left'}.svg" alt=""><span class="ff-chat-toggle-label" aria-hidden="true">${esc(t('directorFilmChat.title'))}</span>`;toggle.setAttribute('aria-label',toggleLabel);toggle.title=toggleLabel;toggle.setAttribute('aria-expanded',String(!chatCollapsed));
     for(const control of host.querySelectorAll('[data-ff-view]'))control.setAttribute('aria-pressed',String(control.dataset.ffView===filmView));
   }
   function paint(){
