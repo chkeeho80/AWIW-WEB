@@ -20,7 +20,7 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},openMod
   const isActivity=()=>category==='tasks'||category==='activity';
   function settings(params){if(leaf==='general')return `<section class="settings-workspace settings-general-workspace">
       <header class="studio-heading settings-studio-heading"><div><span class="studio-kicker">${tr('Settings / General','설정 / 일반')}</span><h1>${tr('General settings','일반 설정')}</h1></div><p>${tr('Choose how AWIW looks and behaves on this PC.','이 PC에서 AWIW의 화면과 동작을 설정합니다.')}</p></header>
-      <div class="settings-general-regions">
+      <div class="settings-regions settings-general-regions">
         <section class="settings-region settings-appearance-region" aria-labelledby="settings-appearance-title">
           <header class="settings-region-header"><div class="settings-region-heading"><h2 id="settings-appearance-title">${tr('Appearance','화면 설정')}</h2><p>${tr('Theme, language and workspace preferences','테마·언어·작업 공간 설정')}</p></div></header>
           <div class="settings-region-body">

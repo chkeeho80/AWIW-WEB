@@ -7611,8 +7611,8 @@
     },
     {
       "path": "src/ai-connection-settings.js",
-      "sha256": "9d2249fb845822bf6fb7d9717b193eca3996bbadf075ccf17bee7bd8d1f28272",
-      "size": 53782,
+      "sha256": "b0ed95735396b7db4d88dbdbe653695bd31318e8509f7e407d3e7bda7693bc19",
+      "size": 53799,
       "text": true
     },
     {
@@ -7623,14 +7623,14 @@
     },
     {
       "path": "src/app-updates.css",
-      "sha256": "9e20acf4ffbcd103ea9a270b2ced66a216a483803aee04137580d88082c9cda3",
-      "size": 4310,
+      "sha256": "2fb1864618ce082e5f2c27a7146c3f21b21ba3c7ea05583813ac6d069b72677c",
+      "size": 3545,
       "text": true
     },
     {
       "path": "src/app-updates.js",
-      "sha256": "33e51a0813dbca4f50496143c0f84ab93ab999767d7ab111d97c72bb8a6cd9a1",
-      "size": 22796,
+      "sha256": "9ee5c4930e6ec8da09c3bb63a1c7608ba73aad0eb7cfc193c78b18f4e657cdaa",
+      "size": 22933,
       "text": true
     },
     {
@@ -8571,8 +8571,8 @@
     },
     {
       "path": "src/connection-settings.js",
-      "sha256": "2b9a4c7eb31494c450be6618a7836a105b2142283d86f186b8684ea59af8951c",
-      "size": 15458,
+      "sha256": "9ed1215865c27343c2285d5103149371e15f1af5b7fa1ff05557df17e960ef8d",
+      "size": 15475,
       "text": true
     },
     {
@@ -8631,14 +8631,14 @@
     },
     {
       "path": "src/download-settings.css",
-      "sha256": "ce3f10b6719c58eb4d2813c3ed32aa43caf3d249e79021413c563a739db675d9",
-      "size": 6839,
+      "sha256": "640d1494512a706e8e007f04c40c71065d8339492264e56390afda23f63a62b2",
+      "size": 6467,
       "text": true
     },
     {
       "path": "src/download-settings.js",
-      "sha256": "d5bec157c32a403e075d5a194e6c5148f2ad0db2b8ea9b4d302a9d632a7a0dd6",
-      "size": 33229,
+      "sha256": "6fe60ffea64093b56224574dfb78e1b08df70c07ae8623d15c45027956ef35f8",
+      "size": 33421,
       "text": true
     },
     {
@@ -9327,8 +9327,8 @@
     },
     {
       "path": "src/panel-layout.css",
-      "sha256": "09c1e794d7ca13e82e9bd7054a272e0c997411c7f2e2a4c4c44e6423da9babf4",
-      "size": 4327,
+      "sha256": "cda726400552e2774e02f9e6908d3ed3bd02eeac94f01429f6b576060fd368f6",
+      "size": 4252,
       "text": true
     },
     {
@@ -9489,8 +9489,8 @@
     },
     {
       "path": "src/settings-workbench.css",
-      "sha256": "97603f0bacbe5d71b224df1aa0d2b9e0270438f8dd009ea38e9da82c141cb84c",
-      "size": 17775,
+      "sha256": "7213511ea6e628d024316667098c642a9282feba4cc1bddf5be2506abf1c482b",
+      "size": 16771,
       "text": true
     },
     {
@@ -9699,8 +9699,8 @@
     },
     {
       "path": "src/studio-settings.css",
-      "sha256": "46980c55440b3247477acb11596c7488a0d7443ea375c398a6b620a4a21260ba",
-      "size": 18780,
+      "sha256": "25606288f99c25d6408c844afa15e7cc3c0ecfbf815eb3cdff845cc469d04396",
+      "size": 16877,
       "text": true
     },
     {
@@ -9783,8 +9783,8 @@
     },
     {
       "path": "src/utilities.js",
-      "sha256": "e68adfb51a76f1d71b947b47df741949fa4213a32a45e0c2106259e3e43a2688",
-      "size": 5938,
+      "sha256": "289238068da081de5d946ec88c226a52b33ad7a4c144192343ff48c9a8bd2cad",
+      "size": 5955,
       "text": true
     },
     {

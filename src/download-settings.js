@@ -102,7 +102,7 @@ export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
     return busy ? tr('Saving…', '저장 중…') : loaded && dirty() ? tr('Unsaved changes', '저장하지 않은 변경 사항') : '';
   }
   function noticeMarkup() {
-    return `<label class="settings-row download-location-notice"><span>${tr('Show save-location notice before downloading', '다운로드 전에 저장 위치 안내 표시')}<small id="download-location-notice-help">${tr('Shows the destination and a link to change download folders.', '저장 위치와 다운로드 폴더를 변경할 수 있는 링크를 표시합니다.')}</small></span><input id="download-location-notice" data-d-notice type="checkbox" aria-describedby="download-location-notice-help" ${noticeDraft ? 'checked' : ''} ${busy || !loaded ? 'disabled' : ''}></label>`;
+    return `<label class="download-location-notice"><input id="download-location-notice" data-d-notice type="checkbox" aria-describedby="download-location-notice-help" ${noticeDraft ? 'checked' : ''} ${busy || !loaded ? 'disabled' : ''}><span>${tr('Show save-location notice before downloading', '다운로드 전에 저장 위치 안내 표시')}<small id="download-location-notice-help">${tr('Shows the destination and a link to change download folders.', '저장 위치와 다운로드 폴더를 변경할 수 있는 링크를 표시합니다.')}</small></span></label>`;
   }
   function transferHint() {
     if (transferDraft.engine === 'builtin') return tr('Use the built-in downloader for every file.', '모든 파일에 내장 다운로더를 사용합니다.');
@@ -115,8 +115,8 @@ export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
   }
   function render() {
     return `<section class="settings-workspace settings-downloads-workspace download-settings" aria-label="${tr('Downloads', '다운로드')}" aria-busy="${loading || busy}">
-      <header class="studio-heading settings-studio-heading"><div><span class="studio-kicker">${tr('Settings / Downloads','설정 / 다운로드')}</span><h1>${tr('Download settings','다운로드 설정')}</h1></div><div class="settings-heading-tools"><p>${tr('Set the transfer engine and where new models are saved.','다운로드 엔진과 새 모델을 저장할 위치를 설정합니다.')}</p><div class="settings-heading-actions download-save-row"><span class="settings-form-status muted small" role="status" data-d-status>${statusText()}</span>${!loading && !loaded ? `<button type="button" class="button" data-d-action="reload">${tr('Retry', '다시 시도')}</button>` : ''}<button type="button" class="button primary" data-d-action="save" ${busy || !loaded || !dirty() ? 'disabled' : ''}>${busy ? tr('Saving…', '저장 중…') : tr('Save settings', '설정 저장')}</button></div></div></header>
-      <div class="settings-downloads-regions" data-d-scroll="workspace">
+      <header class="studio-heading settings-studio-heading"><div><span class="studio-kicker">${tr('Settings / Downloads','설정 / 다운로드')}</span><h1>${tr('Download settings','다운로드 설정')}</h1></div><p>${tr('Set the transfer engine and where new models are saved.','다운로드 엔진과 새 모델을 저장할 위치를 설정합니다.')}</p></header>
+      <div class="settings-regions settings-downloads-regions" data-d-scroll="workspace">
         <section class="settings-region settings-download-engine" aria-labelledby="download-engine-title">
           <header class="settings-region-header"><div class="settings-region-heading"><h2 id="download-engine-title">${tr('Download engine', '다운로드 엔진')}</h2><p>${tr('Transfer and resume options','파일 전송 및 이어받기 설정')}</p></div></header>
           <div class="settings-region-body" data-d-scroll="engine">${transferMarkup()}</div>
@@ -130,6 +130,7 @@ export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
             ${hubMarkup()}
             <section class="settings-section download-notice-section">${noticeMarkup()}<p class="download-safety-note muted small">${tr('Saving settings does not move existing files. New download folders are created when needed. Downloads are verified before entering the model library; existing files are never overwritten.', '설정을 저장해도 기존 파일은 이동하지 않습니다. 새 다운로드 폴더는 필요할 때 생성됩니다. 다운로드는 검증 후 모델 라이브러리에 추가되며 기존 파일을 덮어쓰지 않습니다.')}</p></section>
           </div>
+          <footer class="settings-form-actions download-save-row"><div class="settings-action-status settings-action-copy"><span class="settings-form-status muted small" role="status" data-d-status>${statusText()}</span><span>${tr('Saves engine and folders together.', '엔진과 폴더 설정을 함께 저장합니다.')}</span></div><div class="settings-action-buttons">${!loading && !loaded ? `<button type="button" class="button" data-d-action="reload">${tr('Retry', '다시 시도')}</button>` : ''}<button type="button" class="button primary" data-d-action="save" ${busy || !loaded || !dirty() ? 'disabled' : ''}>${busy ? tr('Saving…', '저장 중…') : tr('Save settings', '설정 저장')}</button></div></footer>
         </section>
       </div>
       ${browserMarkup()}

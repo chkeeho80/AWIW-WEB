@@ -91,10 +91,10 @@ export function createAppUpdates({ escapeHtml = escape, fetchImpl = (...args) =>
     const serverError = snapshot?.error?.message || '';
     return `<section class="settings-workspace settings-updates-workspace">
       <header class="studio-heading settings-studio-heading"><div><span class="studio-kicker">${tr('Settings / Updates', '설정 / 업데이트')}</span><h1>${tr('AWIW updates', 'AWIW 업데이트')}</h1></div><p>${tr('See what’s new and update when you’re ready.', '새로운 내용을 확인하고 원할 때 업데이트하세요.')}</p></header>
-      <div class="app-update-regions">
+      <div class="settings-regions app-update-regions" data-update-workspace-scroll>
         <section class="settings-region app-update-summary" aria-labelledby="app-update-version-title">
           <header class="settings-region-header"><div class="settings-region-heading"><h2 id="app-update-version-title">${tr('Your AWIW', '내 AWIW')}</h2><p>${tr('App updates, separate from ComfyUI and model updates', 'ComfyUI·모델 업데이트와 구분되는 앱 업데이트')}</p></div></header>
-          <div class="settings-region-body" data-update-summary-scroll>
+          <div class="settings-region-body settings-region-body-padded" data-update-summary-scroll>
             <div class="app-update-version"><span class="muted">${tr('Installed version', '설치된 버전')}</span><strong>${esc(snapshot?.current?.version || '—')}</strong>${snapshot?.current?.channel ? `<small>${snapshot.current.channel === 'preview' ? tr('Preview', '프리뷰') : tr('Stable', '정식')}</small>` : ''}</div>
             <p class="app-update-state" data-update-status role="status">${esc(statusLabel())}</p>
             ${release ? `<div class="app-update-next"><span>${tr('Available version', '새 버전')}</span><strong>${esc(release.version)}</strong>${release.prerelease ? `<small>${tr('Preview release', '프리뷰 릴리즈')}</small>` : ''}${date ? `<small>${esc(date)}</small>` : ''}</div>` : ''}
@@ -107,7 +107,7 @@ export function createAppUpdates({ escapeHtml = escape, fetchImpl = (...args) =>
           </div>
           <footer class="settings-form-actions app-update-actions"><button type="button" class="button" data-app-update="check" ${busy() ? 'disabled' : ''}>${tr('Check for updates', '업데이트 확인')}</button><button type="button" class="button primary" data-app-update="apply" ${canApply ? '' : 'disabled'}>${tr('Update and restart', '업데이트하고 다시 시작')}</button>${pendingRequest ? `<button type="button" class="button" data-app-update="refresh" ${loading || applying ? 'disabled' : ''}>${tr('Refresh update status', '진행 상태 새로고침')}</button>` : ''}${snapshot?.status === 'succeeded' ? `<button type="button" class="button" data-app-update="reload">${tr('Reload AWIW', 'AWIW 새로고침')}</button>` : ''}</footer>
         </section>
-        <section class="settings-region app-update-notes" aria-labelledby="app-update-notes-title"><header class="settings-region-header"><div class="settings-region-heading"><h2 id="app-update-notes-title">${tr('Release notes', '릴리즈 노트')}</h2><p>${release ? esc(release.name || release.version) : tr('Changes in published AWIW releases', '배포된 AWIW 버전의 변경 내용')}</p></div></header><div class="settings-region-body" data-update-notes-scroll>${release?.notes ? `<div class="app-update-notes-copy">${esc(release.notes)}</div>` : `<div class="app-update-notes-empty"><h3>${tr('Everything in its time.', '새 소식은 이곳에서.')}</h3><p>${tr('When a release is available, its changes will appear here. You choose when to install it.', '새 버전이 있으면 변경 내용이 여기에 표시됩니다. 설치 시점은 직접 선택할 수 있어요.')}</p></div>`}</div></section>
+        <section class="settings-region app-update-notes" aria-labelledby="app-update-notes-title"><header class="settings-region-header"><div class="settings-region-heading"><h2 id="app-update-notes-title">${tr('Release notes', '릴리즈 노트')}</h2><p>${release ? esc(release.name || release.version) : tr('Changes in published AWIW releases', '배포된 AWIW 버전의 변경 내용')}</p></div></header><div class="settings-region-body settings-region-body-padded" data-update-notes-scroll>${release?.notes ? `<div class="app-update-notes-copy">${esc(release.notes)}</div>` : `<div class="app-update-notes-empty"><h3>${tr('Everything in its time.', '새 소식은 이곳에서.')}</h3><p>${tr('When a release is available, its changes will appear here. You choose when to install it.', '새 버전이 있으면 변경 내용이 여기에 표시됩니다. 설치 시점은 직접 선택할 수 있어요.')}</p></div>`}</div></section>
       </div>
     </section>`;
   }
@@ -117,10 +117,10 @@ export function createAppUpdates({ escapeHtml = escape, fetchImpl = (...args) =>
     const focused = root.contains(active) ? active?.dataset?.appUpdate : '';
     if (focused) rememberedFocus = focused;
     else if (active && active !== root.ownerDocument.body && active !== root) rememberedFocus = '';
-    const scrolls = ['summary', 'notes'].map(name => [name, root.querySelector(`[data-update-${name}-scroll]`)?.scrollTop || 0]);
+    const scrolls = ['workspace', 'summary', 'notes'].map(name => [name, root.querySelector(`[data-update-${name}-scroll]`)?.scrollTop || 0]);
     root.innerHTML = render();
     for (const [name, value] of scrolls) { const element = root.querySelector(`[data-update-${name}-scroll]`); if (element) element.scrollTop = value; }
-    if (rememberedFocus) root.querySelector(`[data-app-update="${rememberedFocus}"]`)?.focus();
+    if (rememberedFocus) root.querySelector(`[data-app-update="${rememberedFocus}"]`)?.focus({ preventScroll:true });
   }
   function schedule() {
     clearTimeout(timer);

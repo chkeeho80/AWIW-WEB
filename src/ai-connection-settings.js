@@ -127,7 +127,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
   function render() {
     return `<section class="settings-workspace settings-ai-connections-workspace" aria-busy="true">
       <header class="studio-heading settings-studio-heading"><div><span class="studio-kicker">${tr('Settings / AI connections', '설정 / 외부 AI 연결')}</span><h1>${tr('AI connections', '외부 AI 연결')}</h1></div><p>${tr('Connect an AI app to local AWIW tools.', 'AI 앱에서 로컬 AWIW의 도구를 사용합니다.')}</p></header>
-      <div class="settings-connections-regions ai-connection-regions">
+      <div class="settings-regions settings-connections-regions ai-connection-regions">
         <section class="settings-region" aria-labelledby="ai-local-title">
           <header class="settings-region-header"><div class="settings-region-heading"><h2 id="ai-local-title">${tr('Desktop MCP apps', '데스크톱 MCP 앱')}</h2><p>${tr('Local connection · no cloud tunnel', '로컬 연결 · 클라우드 터널 불필요')}</p></div><span class="settings-state" data-ai-local-status></span></header>
           <div class="settings-region-body">

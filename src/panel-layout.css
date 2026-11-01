@@ -39,9 +39,7 @@
 :root[data-ui="studio"][data-studio-page] #main .video-studio .cv-editing-grid {
   gap:var(--panel-layout-gap);
 }
-:root[data-ui="studio"][data-studio-page] #main :is(
-  .settings-general-regions,.settings-connections-regions,.settings-downloads-regions
-) { gap:var(--panel-layout-gap); }
+:root[data-ui="studio"][data-studio-page] #main .settings-regions { gap:var(--panel-layout-gap); }
 
 /* Composer authoring grids have explicit divider tracks. Surface padding must
    not create another gutter on either side of that track. */

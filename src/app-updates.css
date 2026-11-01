@@ -6,8 +6,6 @@
 @media(min-width:721px) {
   .sidebar-collapsed .sidebar .app-update-badge { width:6px; height:6px; min-width:0; padding:0; right:8px; top:9px; transform:none; overflow:hidden; font-size:0; border-radius:50%; background:var(--studio-blue,var(--accent)); box-shadow:0 0 0 2px var(--studio-chrome,var(--surface)); }
 }
-.settings-updates-workspace .app-update-regions { flex:1; display:grid; grid-template-columns:minmax(310px,.82fr) minmax(0,1.3fr); gap:20px; min-height:0; min-width:0; padding-bottom:1px; }
-.app-update-summary .settings-region-body,.app-update-notes .settings-region-body { padding-top:22px!important; }
 .app-update-version { display:grid; gap:7px; padding:0 0 20px; border-bottom:1px solid var(--line); }
 .app-update-version>span,.app-update-next>span { font-size:12px; }
 .app-update-version>strong { font-size:34px; line-height:1.2; letter-spacing:-.04em; font-weight:650; overflow-wrap:anywhere; }
@@ -34,11 +32,3 @@
 @keyframes app-update-progress { from { transform:translateX(-40%); } to { transform:translateX(230%); } }
 :root[data-motion="reduced"] .app-update-track>span { animation:none; transition:none; }
 @media(prefers-reduced-motion:reduce) { .app-update-track>span { animation:none!important; transition:none!important; } }
-@media(max-width:1000px) {
-  .settings-updates-workspace .app-update-regions { grid-template-columns:minmax(280px,.85fr) minmax(0,1fr); gap:14px; }
-}
-@media(max-width:760px) {
-  .settings-updates-workspace .app-update-regions { display:flex; flex-direction:column; overflow:auto; gap:16px; }
-  .settings-updates-workspace .settings-region { flex:0 0 auto; max-height:none!important; }
-  .settings-updates-workspace .settings-region-body { overflow:visible; }
-}

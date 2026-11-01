@@ -6,35 +6,21 @@
 :root[data-ui="studio"][data-studio-page^="settings-"] .settings-studio-heading {
   max-width:none; height:76px; min-height:76px; flex:0 0 76px; padding:0;
 }
-:root[data-ui="studio"][data-studio-page^="settings-"] .settings-studio-heading > .settings-heading-tools {
-  flex-direction:column; align-items:flex-end; gap:5px;
-}
-:root[data-ui="studio"][data-studio-page^="settings-"] :is(.settings-general-regions,.settings-connections-regions,.settings-downloads-regions) {
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-regions {
   gap:20px; min-width:0; min-height:0;
-}
-:root[data-ui="studio"][data-studio-page^="settings-"] .settings-general-regions {
-  grid-template-columns:minmax(0,1.08fr) minmax(0,1fr); align-items:start;
-}
-:root[data-ui="studio"][data-studio-page^="settings-"] .settings-connections-regions {
-  grid-template-columns:repeat(2,minmax(0,1fr)); flex:0 1 auto;
-}
-:root[data-ui="studio"][data-studio-page^="settings-"] .settings-connections-workspace .settings-connections-regions { align-items:start; }
-:root[data-ui="studio"][data-studio-page^="settings-"] .settings-downloads-regions {
-  grid-template-columns:minmax(330px,400px) minmax(0,1fr);
 }
 :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region {
   max-height:100%; border:1px solid var(--line); border-radius:14px;
   background:var(--studio-card); box-shadow:0 5px 18px #00000009;
 }
 :root[data-ui="studio"][data-studio-page^="settings-"] .settings-general-regions>[data-u-server-controls] {
-  align-self:start; max-height:100%; border:0; margin:0;
+  max-height:100%; border:0; margin:0;
 }
-:root[data-ui="studio"][data-studio-page^="settings-"] :is(.settings-connections-regions,.settings-downloads-regions)>.settings-region+.settings-region {
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-regions>.settings-region+.settings-region {
   border-left:1px solid var(--line);
 }
-:root[data-ui="studio"][data-studio-page^="settings-"] :is(.settings-download-engine,.settings-download-folders) { align-self:start; }
 :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-header {
-  flex:0 0 auto; min-height:68px; padding:12px 16px; gap:12px;
+  flex:0 0 68px; height:68px; min-height:68px; padding:12px 16px; gap:12px;
   background:var(--studio-card-alt); border-bottom:1px solid var(--line);
 }
 :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-header h2 {
@@ -43,10 +29,12 @@
 :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-heading { min-width:0; }
 :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-heading>p {
   margin:4px 0 0; color:var(--subtle); font-size:11px; line-height:1.5;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
 }
 :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-body {
   padding:0 16px 4px; background:transparent; scrollbar-gutter:auto;
 }
+:root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-body-padded { padding-top:16px; }
 :root[data-ui="studio"][data-studio-page^="settings-"] .settings-section { padding:16px 0; }
 :root[data-ui="studio"][data-studio-page^="settings-"] :is(.settings-section h3,.theme-settings legend) {
   font-size:13px; font-weight:620; line-height:20px; margin-bottom:11px;
@@ -158,22 +146,14 @@
 :root[data-ui="studio"][data-studio-page^="settings-"] .download-directory-list .folder-directory-row { min-height:42px; font-size:12px; }
 :root[data-ui="studio"][data-studio-page^="settings-"] .download-browser-footer { border-top:1px solid var(--line); padding-top:12px; }
 
-@media(max-width:1100px) {
-  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-downloads-regions { grid-template-columns:minmax(290px,340px) minmax(0,1fr); }
-  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-header { flex-wrap:wrap; }
-}
 @media(max-width:900px) {
   :root[data-ui="studio"][data-studio-page^="settings-"] .settings-workspace { padding:0 0 18px; }
   :root[data-ui="studio"][data-studio-page^="settings-"] .settings-studio-heading { height:auto; min-height:58px; flex-basis:auto; padding:10px 18px; flex-wrap:wrap; gap:8px 16px; }
   :root[data-ui="studio"][data-studio-page^="settings-"] .settings-studio-heading>p { display:none; }
-  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-heading-tools > p { display:none; }
-  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-heading-tools { margin-left:auto; }
-  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-heading-actions { flex-wrap:wrap; gap:6px 8px; }
-  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-heading-actions > .settings-form-status { max-width:28ch; }
-  :root[data-ui="studio"][data-studio-page^="settings-"] :is(.settings-general-regions,.settings-connections-regions,.settings-downloads-regions) {
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-regions {
     display:block; flex:1; overflow:auto; scrollbar-gutter:auto; padding-inline:18px;
   }
-  :root[data-ui="studio"][data-studio-page^="settings-"] :is(.settings-general-regions,.settings-connections-regions,.settings-downloads-regions)>.settings-region,
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-regions>.settings-region,
   :root[data-ui="studio"][data-studio-page^="settings-"] .settings-general-regions>[data-u-server-controls] {
     max-height:none; overflow:visible; margin-bottom:16px;
   }
@@ -181,20 +161,19 @@
   :root[data-ui="studio"][data-studio-page^="settings-"] .settings-server-region { max-height:none; }
   :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region { overflow:hidden; }
   :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-body { overflow:visible; padding-inline:16px; }
-  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-header { padding:12px 16px; min-height:68px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-header { flex-basis:auto; height:auto; padding:12px 16px; min-height:68px; flex-wrap:wrap; }
   :root[data-ui="studio"][data-studio-page^="settings-"] .settings-region-feedback,
   :root[data-ui="studio"][data-studio-page^="settings-"] .download-settings-state { padding-inline:16px; }
   :root[data-ui="studio"][data-studio-page^="settings-"] .settings-form-actions { flex-wrap:wrap; padding-inline:16px; }
   :root[data-ui="studio"][data-studio-page^="settings-"] .download-transfer-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  :root[data-ui="studio"][data-studio-page^="settings-"] .download-kind-content { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media(max-width:680px) {
   :root[data-ui="studio"][data-studio-page^="settings-"] .settings-studio-heading { padding-inline:12px; }
-  :root[data-ui="studio"][data-studio-page^="settings-"] :is(.settings-general-regions,.settings-connections-regions,.settings-downloads-regions) { padding-inline:12px; }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .settings-regions { padding-inline:12px; }
   :root[data-ui="studio"][data-studio-page^="settings-"] .settings-studio-heading>div { gap:9px; }
   :root[data-ui="studio"][data-studio-page^="settings-"] .settings-studio-heading h1 { font-size:20px; }
   :root[data-ui="studio"][data-studio-page^="settings-"] .settings-studio-heading .studio-kicker { display:none; }
-  :root[data-ui="studio"][data-studio-page^="settings-"] :is(.download-transfer-fields,.download-kind-content) { grid-template-columns:minmax(0,1fr); }
+  :root[data-ui="studio"][data-studio-page^="settings-"] .download-transfer-fields { grid-template-columns:minmax(0,1fr); }
   :root[data-ui="studio"][data-studio-page^="settings-"] .download-path-controls { flex-wrap:wrap; }
   :root[data-ui="studio"][data-studio-page^="settings-"] .download-path-controls>input { flex-basis:100%; }
   :root[data-ui="studio"][data-studio-page^="settings-"] .download-folder-dialog { padding:16px; }
