@@ -1,4 +1,4 @@
-import { subscribePanelSizeReset } from './panel-size-preferences.js';
+import { subscribePanelSizeReset, panelSizePreferenceKey, readPanelSizePreference, clearPanelSizePreference } from './panel-size-preferences.js';
 
 /** Keep width calculations aligned with the shared CSS panel tracks. */
 export function readPanelGeometry(host) {
@@ -102,7 +102,7 @@ export function bindComposerSplitters(host, {key = '', splitters = [], onResize,
     record.preferred = null;
     record.pending = false;
     host.style.removeProperty(record.options.variable);
-    try { if (record.storageKey) storage?.removeItem(record.storageKey); } catch {}
+    if (record.storageKey) clearPanelSizePreference(storage, key, record.options.variable);
     onResize?.(record.options, null);
     refresh();
   };
@@ -122,7 +122,7 @@ export function bindComposerSplitters(host, {key = '', splitters = [], onResize,
     let widthState = widths.get(options.variable);
     if (!widthState) { widthState = {value:null,preferred:null,pending:false}; widths.set(options.variable, widthState); }
     const record = {
-      handle, panel, options, storageKey:key ? `${key}.${options.variable}` : '',
+      handle, panel, options, storageKey:panelSizePreferenceKey(key, options.variable),
       get value() { return widthState.value; }, set value(value) { widthState.value = value; },
       get preferred() { return widthState.preferred; }, set preferred(value) { widthState.preferred = value; },
       get pending() { return widthState.pending; }, set pending(value) { widthState.pending = value; },
@@ -131,7 +131,7 @@ export function bindComposerSplitters(host, {key = '', splitters = [], onResize,
     handle.setAttribute('role', 'separator');
     handle.setAttribute('aria-orientation', 'vertical');
     let saved;
-    try { saved = Number(storage?.getItem(record.storageKey)); } catch {}
+    saved = Number(readPanelSizePreference(storage, key, options.variable));
     if (saved > 0 && record.value == null) { record.value = saved; record.preferred = saved; record.pending = true; }
     listen(handle, 'pointerdown', event => {
       if (event.button !== 0 || !desktop() || collapsed(record) || !limits(record).max) return;
@@ -177,7 +177,7 @@ export function bindComposerSplitters(host, {key = '', splitters = [], onResize,
     for (const record of records) {
       record.value = null; record.preferred = null; record.pending = false;
       host.style.removeProperty(record.options.variable);
-      try { if (record.storageKey) storage?.removeItem(record.storageKey); } catch {}
+      if (record.storageKey) clearPanelSizePreference(storage, key, record.options.variable);
     }
     for (const record of records) onResize?.(record.options, null);
     refresh();
