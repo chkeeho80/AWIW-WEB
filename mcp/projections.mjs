@@ -66,7 +66,8 @@ export function settingsSummary(value) {
     ...(transfer ? { transfer: { ...pick(transfer, ['engine', 'thresholdMiB', 'connections'], 100), hasAria2Path: transfer.hasAria2Path === true || typeof transfer.aria2Path === 'string' && Boolean(transfer.aria2Path) } } : {}),
     routing: { hasDefaultPath: routing ? Boolean(routing.defaultPath) : summary?.hasDefaultPath === true,
       kindRules: routing ? Object.keys(routing.kinds ?? {}).length : count(summary?.kindRules),
-      categoryRules: routing ? Object.keys(routing.categories ?? {}).length : count(summary?.categoryRules) } },
+      categoryRules: routing ? Object.keys(routing.categories ?? {}).length : count(summary?.categoryRules),
+      hubRules: routing ? Object.keys(routing.hub ?? {}).length : count(summary?.hubRules) } },
   assetNavigation: pick(value.assetNavigation, ['scope', 'visibility', 'visible', 'activated'], 100),
   general: { scope: 'browser', serverReadable: false, fields: ['theme', 'locale', 'reducedMotion'] } };
 }

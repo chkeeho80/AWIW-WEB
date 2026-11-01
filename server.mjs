@@ -37,6 +37,7 @@ import { createComfyVideoAssetResolver, createRegisteredGalleryMediaResolver } f
 import { AUDIO_MIME } from './backend/gallery-audio.mjs';
 import { VIDEO_AUDIO_UPLOAD_JSON_LIMIT } from './backend/comfy-video-audio-sources.mjs';
 import { createComfyModelHub } from './backend/comfy-model-hub.mjs';
+import { downloadRegistrationRoot } from './backend/download-routing.mjs';
 import { resolveHubModelPaths } from './backend/comfy-model-hub-paths.mjs';
 import { createComponentsService } from './backend/components.mjs';
 import { createPromptAiService } from './backend/prompt-ai.mjs';
@@ -258,27 +259,50 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     saveWorkflow:body=>comfy.workflows.save(body),isBusy:id=>comfy.executionAdmissionBusy(id),
     acquireEnvironments:({sourceEnvironmentId,targetEnvironmentId})=>executionEnvironments.acquireMany({environments:[sourceEnvironmentId,targetEnvironmentId].map(environmentId=>({adapterId:'comfy',environmentId})),consumer:'comfy-migration',kind:'environment-mutation'}),
     withEnvironmentAdmission:(lease,operation)=>executionAdmissionContext.run(lease.leases.map(row=>row.id),operation)});
-  modelHub=await start('modelHub',createComfyModelHub,{...modelHubOptions,getVoiceInventory:()=>voiceRuntime.inspect(),getDownloadTransfer:modelHubOptions.getDownloadTransfer||(()=>civitai.settings().downloadTransfer),dataDir:resolve(dataDir),getEnvironment:id=>comfy.getModelHubEnvironment(id),getLocalModels:query=>library.findModelIdentityCandidates(query),onVerified:proof=>library.acceptVerifiedHash(proof),onActivity,onFilesPublished:async({files})=>{
+  modelHub=await start('modelHub',createComfyModelHub,{...modelHubOptions,getVoiceInventory:()=>voiceRuntime.inspect(),getDownloadTransfer:modelHubOptions.getDownloadTransfer||(()=>civitai.settings().downloadTransfer),getDownloadRouting:modelHubOptions.getDownloadRouting||(()=>civitai.settings().downloadRouting),dataDir:resolve(dataDir),getEnvironment:id=>comfy.getModelHubEnvironment(id),getLocalModels:query=>library.findModelIdentityCandidates(query),onVerified:proof=>library.acceptVerifiedHash(proof),onActivity,onFilesPublished:async({files})=>{
     const containing=(folder,file)=>{const rel=relative(resolve(folder),resolve(file));return rel!==''&&!isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+sep);};
-    const scans=new Map(),warnings=[];
+    const scans=new Map(),warnings=[],newSyncSources=new Set();
     for(const file of files||[]){
       try{
         const matching=library.listSources().filter(source=>containing(source.path,file.path));
         // A Voice download is one model package. Register its root once,
         // rather than registering tokenizer/encoder subfolders as new models.
         const voiceFile=classifyVoiceModelFile(file.path);
-        if(!matching.length)matching.push(await library.addSource(voiceFile?.packagePath||dirname(file.path),{autoSync:false}));
+        if(!matching.length){
+          const registrationRoot=voiceFile?.packagePath||(file.loaderRoot&&containing(file.loaderRoot,file.path)?file.loaderRoot:dirname(file.path));
+          const registration=downloadRegistrationRoot({registrationRoot,directory:dirname(file.path)},library.listSources());
+          const added=registration.source||await library.addSource(registration.path,{autoSync:false});
+          matching.push(added);
+          if(!registration.source&&!voiceFile&&['checkpoints','diffusion_models','loras'].includes(file.role))newSyncSources.add(added.id);
+        }
         for(const source of matching){if(!scans.has(source.id))scans.set(source.id,[]);scans.get(source.id).push(file.path);}
       }catch(error){warnings.push(error.message);}
     }
     for(const[id,paths]of scans)try{
       await library.scanSource(id,{paths});await library.waitForScan(id);
       for(const file of files||[])if(paths.includes(file.path)){const proof=await modelHub.verifiedHash(file.path);if(proof)await library.acceptVerifiedHash(proof);}
+      // The downloader has already verified these bytes. Publish that proof
+      // before waking metadata sync, which would otherwise rehash large files.
+      if(newSyncSources.has(id))await library.setSourceAutoSync(id,true);
     }catch(error){warnings.push(error.message);}
     // Publication can create a previously absent declared component folder.
     // Keep this in the same owner as periodic Launcher path reconciliation.
     if(components)try{await components.refreshFolders();}catch(error){warnings.push(error.message);}
     return{warnings};
+  },onDownloadPublished:async({environmentId,files,assertCurrent})=>{
+    // Connect only the reviewed typed roots after the whole bundle is saved.
+    // A mid-download preset change would invalidate the remaining file review.
+    const sources=[];
+    for(const file of files||[])if(file.configured===false&&file.loaderRoot&&file.role&&!sources.some(source=>source.category===file.role&&resolve(source.path)===resolve(file.loaderRoot)))sources.push({category:file.role,path:file.loaderRoot});
+    if(!sources.length)return{connectionStatus:'already-configured',restartRequired:false,warnings:[]};
+    try{
+      if(typeof assertCurrent!=='function')throw new Error('A current download review is required.');
+      await assertCurrent();
+      const connected=await comfy.runtime.configureImportedModelPaths({environmentId,sources});
+      return{connectionStatus:'connected',restartRequired:connected.restartRequired===true,warnings:connected.restartRequired?['Model files are saved and their folders are connected. Restart the selected ComfyUI from Launcher when current work is finished to load the new paths.']:[]};
+    }catch{
+      return{connectionStatus:'needs-connection',restartRequired:false,warnings:['Model files are saved, but their folders could not be connected to the selected ComfyUI. Open Launcher to connect the reviewed model folders before generating.']};
+    }
   }});
   components=await start('components',createComponentsService,{dataDir:resolve(dataDir),library,getEnvironment:id=>comfy.getModelHubEnvironment(id),listEnvironments:()=>comfy.listEnvironments(),getVerifiedHash:file=>modelHub.verifiedHash(file),onActivity});
   const prompts=defer('prompts','prompts','/api/prompts',featureFactory('prompts','./backend/prompts.mjs','createPromptsService',()=>({dataDir:resolve(dataDir),onSaved:data=>onActivity({kind:'prompt-saved',data})})));

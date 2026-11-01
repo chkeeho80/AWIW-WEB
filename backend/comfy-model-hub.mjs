@@ -16,6 +16,7 @@ import {publishDownload} from './download-publication.mjs';
 import {classifyVoiceModelFile} from './voice-model-catalog.mjs';
 import {createModelPurposeCatalog} from './model-purpose-catalog.mjs';
 import {attachVoiceHubAvailability,isVoiceHubBundle} from './comfy-model-hub-voice.mjs';
+import {bindHubRouting,hubDestinations} from './comfy-model-hub-routing.mjs';
 
 const fail=(statusCode,message,code='model-hub-error')=>Object.assign(new Error(message),{statusCode,code});
 const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
@@ -40,7 +41,7 @@ export async function hashHubFile(file,expected,signal){
   try{await assertDownloadDirectory(directory);if(!same(original(before),original(await handle.stat())))throw fail(409,'The existing file changed during verification.');while(true){signal?.throwIfAborted();const{bytesRead}=await handle.read(buffer,0,buffer.length,null);if(!bytesRead)break;total+=bytesRead;if(total>expected.sizeBytes)return null;hash.update(buffer.subarray(0,bytesRead));}const after=await fs.lstat(file);await assertDownloadDirectory(directory);if(!same(original(before),original(after))||!same(original(before),original(await handle.stat())))throw fail(409,'The existing file changed during verification.');return total===expected.sizeBytes&&hash.digest('hex')===expected.sha256?original(after):null;}finally{await handle.close();}
 }
 
-export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels=async()=>[],getVoiceInventory,onVerified=async()=>{},onActivity=()=>{},onFilesPublished=async()=>{},catalog=MODEL_HUB_CATALOG,fetchImpl=fetch,resolvePaths=resolveHubModelPaths,clock=()=>Date.now(),idleTimeoutMs=120000,getDownloadTransfer=()=>({}),aria2Options={}}={}){
+export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels=async()=>[],getVoiceInventory,onVerified=async()=>{},onActivity=()=>{},onFilesPublished=async()=>{},onDownloadPublished=async()=>{},getDownloadRouting=()=>({}),catalog=MODEL_HUB_CATALOG,fetchImpl=fetch,resolvePaths=resolveHubModelPaths,clock=()=>Date.now(),idleTimeoutMs=120000,getDownloadTransfer=()=>({}),aria2Options={}}={}){
   if(!dataDir||typeof getEnvironment!=='function')throw new Error('Model Hub needs storage and a selected Comfy environment.');
   const directory=path.resolve(dataDir,'comfy-model-hub');await fs.mkdir(directory,{recursive:true});await inspectDownloadDirectory(directory);
   const db=new DatabaseSync(path.join(directory,'hub.sqlite3'));db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS metadata(id TEXT PRIMARY KEY,data TEXT NOT NULL);');
@@ -55,7 +56,7 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
   function save(job){job.updatedAt=now();db.prepare('INSERT INTO jobs VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(job.id,json(job));try{onActivity({kind:'comfy-model-download',data:publicJob(job)});}catch{}}
   const metadata=spec=>{const row=db.prepare('SELECT data FROM metadata WHERE id=?').get(metadataKey(spec));return row?parse(row.data):null;};
   const saveMetadata=(spec,value)=>db.prepare('INSERT INTO metadata VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(metadataKey(spec),json(value));
-  async function context(id,signal){signal?.throwIfAborted();if(typeof id!=='string'||!id||id.length>160)throw fail(400,'Select a ComfyUI environment first.');const data=await getEnvironment(id,{signal});signal?.throwIfAborted();const resolved=await resolvePaths(data,{signal});signal?.throwIfAborted();if(resolved.environment.id!==id)throw fail(409,'The selected ComfyUI environment changed.');return resolved;}
+  async function context(id,signal){signal?.throwIfAborted();if(typeof id!=='string'||!id||id.length>160)throw fail(400,'Select a ComfyUI environment first.');const data=await getEnvironment(id,{signal});signal?.throwIfAborted();const resolved=await resolvePaths(data,{signal});signal?.throwIfAborted();if(resolved.environment.id!==id)throw fail(409,'The selected ComfyUI environment changed.');return bindHubRouting(resolved,await getDownloadRouting());}
   async function assertJobEnvironment(id,signal){signal?.throwIfAborted();if(typeof id!=='string'||!id||id.length>160)throw fail(400,'Select a ComfyUI environment first.');const data=await getEnvironment(id,{signal});signal?.throwIfAborted();if(data?.environment?.id!==id)throw fail(404,'This ComfyUI environment was not found.');}
   function scopedJob(id,environmentId){const job=getJob(id);if(job.environmentId!==environmentId)throw fail(404,'This Model Hub job was not found in the selected environment.');return job;}
   function selection(body){exact(body,['environmentId','bundleId','files']);const chosen=bundle(body.bundleId);if(!Array.isArray(body.files)||!body.files.length||body.files.length>16)throw fail(400,'Choose between one and sixteen model files.');const seen=new Set();return{environmentId:body.environmentId,bundleId:chosen.id,files:body.files.map(item=>{exact(item,['componentId','variantId','destinationId']);const component=chosen.components.find(c=>c.id===item.componentId),variant=component?.variants.find(v=>v.id===item.variantId);if(!variant||seen.has(component.id)||item.destinationId!=null&&(typeof item.destinationId!=='string'||item.destinationId.length>100))throw fail(400,'Choose one catalog variant per component.');seen.add(component.id);safeDownloadFilename(variant.filename);return{component,variant,destinationId:item.destinationId};})};}
@@ -67,9 +68,11 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
       variants:await settleValues(component.variants.map(async spec=>{
         signal?.throwIfAborted();
         const found=await owned.candidates(ctx,component,spec,index,signal);
-        const destinations=ctx.folders[component.role]||[];
+        const destinations=hubDestinations(ctx,chosen,component);
         const issues=[...index.issues,...index.extra.issues,...(index.roles.get(component.role)?.issues||[])];
-        return describeHubVariant({spec,found,destinations,issues,remote:metadata(spec)});
+        const connectionAvailable=found.some(file=>file.match==='sha256'&&!file.configured&&destinations.some(destination=>
+          destination.configured===false&&pathKey(file.path)===pathKey(path.join(hubComponentDirectory(destination.path,component),spec.filename))));
+        return {...describeHubVariant({spec,found,destinations,issues,remote:metadata(spec)}),connectionAvailable};
       })),
     })));
     // The Hub and Assets use the same purpose registry. Loader roles describe
@@ -120,18 +123,22 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
     for(const{component,variant,destinationId}of chosen.files){
       signal?.throwIfAborted();let source;
       try{source=await inspectHubSource(variant,{fetchImpl,signal,allowGatedMetadata:true});signal?.throwIfAborted();saveMetadata(variant,source);}catch(error){signal?.throwIfAborted();if(error.name==='AbortError'||error.code==='ABORT_ERR')throw error;saveMetadata(variant,{remoteStatus:error.code==='hf-gated'?'gated':'unavailable',checkedAt:now(),error:error.message});throw error;}
-      const destinations=ctx.folders[component.role]||[],destination=destinationId?destinations.find(d=>d.id===destinationId):destinations[0];if(!destination)throw fail(409,'The selected model destination is no longer configured.','destination-changed');
+      const destinations=hubDestinations(ctx,catalogBundle,component),destination=destinationId?destinations.find(d=>d.id===destinationId):destinations[0];if(!destination)throw fail(409,'The selected model destination is no longer configured.','destination-changed');
       const targetDirectory=hubComponentDirectory(destination.path,component),snapshot=await inspectDownloadDirectory(targetDirectory),target=path.join(targetDirectory,variant.filename);let existing;
       const candidates=await owned.candidates(ctx,component,variant,index,signal);
       for(const found of candidates.filter(file=>file.configured).sort((a,b)=>Number(b.match==='sha256')-Number(a.match==='sha256'))){
         if(found.sizeBytes!==source.sizeBytes||found.sha256&&found.sha256!==source.sha256)continue;
         const identity=await owned.verifyPath(found.path,source,signal,found);if(identity){existing={path:found.path,identity};break;}
       }
+      const atTarget=await fs.lstat(target).catch(error=>{if(error.code==='ENOENT')return null;throw error;});
+      // A completed file at an explicitly routed destination can be recovered
+      // without another transfer even before its loader path is connected.
+      if(!existing&&atTarget){const identity=await owned.verifyPath(target,source,signal);if(identity)existing={path:target,identity};}
       if(!existing&&candidates.some(file=>!file.configured&&file.match==='sha256'))throw fail(409,'An identical model already exists outside the configured ComfyUI model paths: '+candidates.filter(file=>!file.configured&&file.match==='sha256').map(file=>file.path).join(', ')+'. Add its folder in Launcher before reviewing this download.','existing-outside-model-paths');
       if(!existing&&source.remoteStatus==='gated')throw Object.assign(fail(403,'This file requires Hugging Face access or a license agreement. Open its official page to obtain it.','hf-gated'),{sourceUrl:source.sourceUrl});
-      const atTarget=await fs.lstat(target).catch(error=>{if(error.code==='ENOENT')return null;throw error;});
       if(!existing&&atTarget)throw fail(409,'A different file already uses this destination name: '+target+'. It will not be overwritten.','destination-conflict');
-      files.push({componentId:component.id,variantId:variant.id,filename:variant.filename,role:component.role,...source,destination:existing?.path||target,root:existing?path.dirname(existing.path):targetDirectory,destinationId:destination.id,status:existing?'existing':'download',completedBytes:existing?source.sizeBytes:0});
+      const actual=existing?.path||target,configuredRoot=(ctx.folders[component.role]||[]).find(folder=>{const rel=path.relative(folder.path,actual);return rel!==''&&!path.isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+path.sep);});
+      files.push({componentId:component.id,variantId:variant.id,filename:variant.filename,role:component.role,...source,destination:actual,root:existing?path.dirname(existing.path):targetDirectory,loaderRoot:configuredRoot?.path||destination.loaderRoot,configured:!!configuredRoot,routingRule:destination.routingRule,family:destination.family,destinationId:destination.id,status:existing?'existing':'download',completedBytes:existing?source.sizeBytes:0});
       fileSnapshots.push({directory:snapshot,existing:existing||null});
     }
     const current=await context(chosen.environmentId,signal);if(current.fingerprint!==ctx.fingerprint)throw fail(409,'ComfyUI model paths changed during review. Review again.','review-stale');
@@ -139,7 +146,7 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
     signal?.throwIfAborted();
     for(const[id,value]of reviews)if(value.expiresAt<=clock()||reviews.size>=32)reviews.delete(id);
     const reviewId=randomUUID(),expiresAt=clock()+10*60*1000,request={environmentId:chosen.environmentId,bundleId:chosen.bundleId,files:chosen.files.map(f=>({componentId:f.component.id,variantId:f.variant.id,destinationId:f.destinationId}))};
-    const result={reviewId,expiresAt:new Date(expiresAt).toISOString(),environmentId:chosen.environmentId,environmentName:ctx.environment.name,bundleId:chosen.bundleId,files,downloadSize:files.filter(f=>f.status==='download').reduce((n,f)=>n+f.sizeBytes,0),warnings:owned.summary(ctx,index).warnings};
+    const result={reviewId,expiresAt:new Date(expiresAt).toISOString(),environmentId:chosen.environmentId,environmentName:ctx.environment.name,bundleId:chosen.bundleId,files,downloadSize:files.filter(f=>f.status==='download').reduce((n,f)=>n+f.sizeBytes,0),warnings:[...owned.summary(ctx,index).warnings,...(files.some(file=>!file.configured)?['These download folders will need to be connected to the selected ComfyUI installation. A running ComfyUI may need a restart; downloading does not restart it.']:[])]};
     reviews.set(reviewId,{...result,expiresAt,request,fileSnapshots,contextFingerprint:ctx.fingerprint,catalogId});return result;
   }
   async function unchanged(job,signal){if((await context(job.environmentId,signal)).fingerprint!==job.contextFingerprint||job.catalogId!==catalogId)throw fail(409,'The ComfyUI model paths or model catalog changed. Review the download again.','review-stale');}
@@ -147,7 +154,7 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
     signal?.throwIfAborted();const published=await fs.lstat(target,{bigint:true});
     if(published.isSymbolicLink()||!published.isFile()||!assertIdentity(published))throw fail(409,'The published model changed before its verified hash could be shared.');
     const voicePackage=classifyVoiceModelFile(target);
-    const proof={path:target,root,role:file.role,sha256:file.sha256,signature:statSignature(published),sizeBytes:Number(published.size),bundleId,componentId:file.componentId,variantId:file.variantId,...purposeCatalog.classify({hashStatus:'ready',hash:file.sha256}),...(voicePackage?{domain:'voice',modelId:voicePackage.modelId,packagePath:voicePackage.packagePath,relativePath:voicePackage.relativePath,fileRole:voicePackage.role}:{})};
+    const proof={path:target,root,role:file.role,loaderRoot:file.loaderRoot||root,configured:file.configured!==false,family:file.family,sha256:file.sha256,signature:statSignature(published),sizeBytes:Number(published.size),bundleId,componentId:file.componentId,variantId:file.variantId,...purposeCatalog.classify({hashStatus:'ready',hash:file.sha256}),...(voicePackage?{domain:'voice',modelId:voicePackage.modelId,packagePath:voicePackage.packagePath,relativePath:voicePackage.relativePath,fileRole:voicePackage.role}:{})};
     await owned.verify(proof,signal);
     const result=await onFilesPublished({environmentId,files:[proof]});return typeof result==='string'?result:Array.isArray(result?.warnings)?result.warnings.join('\n'):result?.warning;
   }
@@ -201,7 +208,37 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
       await indexVerifiedFile(job,file,target,root,combined,info=>['dev','ino','size','mtimeNs'].every(key=>info[key]===verifiedStat[key]));
     }finally{clearTimeout(idle);combined.removeEventListener('abort',aborted);await reader?.cancel().catch(()=>{});if(!reader)await response?.body?.cancel().catch(()=>{});await handle?.close().catch(()=>{});const recovery=job.staging?await recoverDownloadStage(job):null;if(!recovery?.retained)job.staging=null;job.resumeAvailable=!!recovery?.retained;job.destination=null;job.verifiedDigest=null;}
   }
-  async function execute(job){const controller=new AbortController();controllers.set(job.id,controller);job.status='running';save(job);try{for(let i=0;i<job.files.length;i++){controller.signal.throwIfAborted();await transfer(job,job.files[i],i,controller.signal);}if(job.staging){await recoverDownloadStage(job,{discard:true});job.staging=null;}job.resumeAvailable=false;job.stage='complete';job.status='complete';job.currentFile=null;}catch(error){job.status=closed?'interrupted':controller.signal.aborted?'canceled':'failed';job.error=closed?(job.resumeAvailable?'AWIW stopped. Retry resumes saved aria2 ranges.':'AWIW stopped. Retry restarts incomplete files.'):job.status==='canceled'?(job.resumeAvailable?'Canceled. Retry resumes saved aria2 ranges.':'Canceled. Retry restarts incomplete files.'):error.message;const file=job.files.find(f=>f.status==='running');if(file){file.status=job.status;file.error=job.error;}}finally{job.finishedAt=now();save(job);controllers.delete(job.id);for(const f of job.files)if(targets.get(pathKey(f.destination))===job.id)targets.delete(pathKey(f.destination));}}
+  async function finishPublication(job,signal){
+    // Attaching an external loader root changes the saved Launcher context.
+    // Do it once after every transfer, never between files in the same review.
+    await unchanged(job,signal);
+    const files=[];
+    for(const file of job.files){
+      const current=await owned.verifiedHash(file.destination);
+      if(!current||current.sha256!==file.sha256||current.sizeBytes!==file.sizeBytes)throw fail(409,'A saved model changed before its loader connection was prepared. Review the files again.','review-stale');
+      files.push({...current,role:file.role,loaderRoot:file.loaderRoot||file.root,configured:file.configured!==false,
+        bundleId:job.bundleId,componentId:file.componentId,variantId:file.variantId,family:file.family});
+    }
+    try{
+      const result=await onDownloadPublished({environmentId:job.environmentId,bundleId:job.bundleId,files,assertCurrent:()=>unchanged(job,signal)});
+      signal.throwIfAborted();
+      if(result){
+        const warnings=typeof result==='string'?[result]:Array.isArray(result.warnings)?result.warnings:result.warning?[result.warning]:[];
+        if(warnings.length)job.warning=[job.warning,...warnings].filter(Boolean).join('\n');
+        const status=result.restartRequired?'restart-required':['connected','needs-connection','unchanged'].includes(result.connectionStatus)?result.connectionStatus:'unchanged';
+        job.loaderConnection={status,restartRequired:result.restartRequired===true};
+      }else if(files.some(file=>!file.configured)){
+        job.loaderConnection={status:'needs-connection',restartRequired:false};
+        job.warning=[job.warning,'The files were saved and registered. Connect their download folders in Launcher before using them for generation.'].filter(Boolean).join('\n');
+      }
+    }catch(error){
+      signal.throwIfAborted();
+      job.loaderConnection={status:'needs-connection',restartRequired:false};
+      job.warning=[job.warning,'The files were saved and registered, but their loader paths need attention: '+error.message].filter(Boolean).join('\n');
+    }
+    save(job);
+  }
+  async function execute(job){const controller=new AbortController();controllers.set(job.id,controller);job.status='running';save(job);try{for(let i=0;i<job.files.length;i++){controller.signal.throwIfAborted();await transfer(job,job.files[i],i,controller.signal);}await finishPublication(job,controller.signal);if(job.staging){await recoverDownloadStage(job,{discard:true});job.staging=null;}job.resumeAvailable=false;job.stage='complete';job.status='complete';job.currentFile=null;}catch(error){job.status=closed?'interrupted':controller.signal.aborted?'canceled':'failed';job.error=closed?(job.resumeAvailable?'AWIW stopped. Retry resumes saved aria2 ranges.':'AWIW stopped. Retry restarts incomplete files.'):job.status==='canceled'?(job.resumeAvailable?'Canceled. Retry resumes saved aria2 ranges.':'Canceled. Retry restarts incomplete files.'):error.message;const file=job.files.find(f=>f.status==='running');if(file){file.status=job.status;file.error=job.error;}}finally{job.finishedAt=now();save(job);controllers.delete(job.id);for(const f of job.files)if(targets.get(pathKey(f.destination))===job.id)targets.delete(pathKey(f.destination));}}
   async function pump(){if(working||closed)return;working=true;try{while(!closed){const job=list().reverse().find(job=>job.status==='queued');if(!job)break;await execute(job);}}finally{working=false;}}
   function wake(){const task=Promise.resolve().then(pump);pending.add(task);void task.finally(()=>pending.delete(task));}
   async function start(body,signal,{environmentId,replayAccepted=false,resumeFrom}={}){

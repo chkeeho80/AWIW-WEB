@@ -1,15 +1,17 @@
 import * as z from 'zod/v4';
-import { DOWNLOAD_GROUPS } from '../src/download-categories.js';
+import { DOWNLOAD_GROUPS, HUB_DOWNLOAD_ROLES } from '../src/download-categories.js';
 import { FAMILY_ORDER } from '../src/model-families.js';
 import { createHttpTool } from './tool-support.mjs';
 
 const levels = ['PG', 'PG13', 'R', 'X', 'XXX'];
 const folder = z.string().max(4096);
+const routingHelp = ' defaultPath is the Civitai base folder, relative to this installation data directory when empty. Explicit main-model/LoRA kind and category overrides also apply to Model Hub. hub supplies optional canonical loader-role roots; blank roles use the selected ComfyUI folders. Hub downloads preserve package layouts and connect reviewed external roots after saving files; a running ComfyUI may require a user-initiated restart.';
 const kindKeys = DOWNLOAD_GROUPS.map(group => group.id);
+const hubKeys = HUB_DOWNLOAD_ROLES.map(role => role.id);
 const categoryKeys = Object.entries(FAMILY_ORDER).flatMap(([group, families]) =>
   families.filter(family => family !== 'OTHER').map(family => `${group}:${family}`));
 const rules = keys => z.strictObject(Object.fromEntries(keys.map(key => [key, folder.optional()])));
-const routing = z.strictObject({ defaultPath: folder.optional(), kinds: rules(kindKeys).optional(), categories: rules(categoryKeys).optional() });
+const routing = z.strictObject({ defaultPath: folder.optional(), kinds: rules(kindKeys).optional(), categories: rules(categoryKeys).optional(), hub: rules(hubKeys).optional() });
 const transfer = z.strictObject({ engine: z.enum(['auto', 'builtin', 'aria2']).optional(), thresholdMiB: z.number().int().min(1).max(1048576).optional(),
   aria2Path: folder.refine(value => !/[\x00-\x1f\x7f]/.test(value), 'Use a valid executable path.').optional(), connections: z.number().int().min(1).max(16).optional() });
 const nonemptyPatch = shape => z.strictObject(shape).refine(value => Object.values(value).some(item => item !== undefined), 'Supply at least one settings field.');
@@ -24,7 +26,8 @@ const downloads = value => ({ ...pick(value, ['showDownloadLocationNotice']),
   ...(value?.downloadTransfer ? { downloadTransfer: { ...pick(value.downloadTransfer, ['engine', 'thresholdMiB', 'connections']), ...pick(value.downloadTransfer, ['aria2Path'], 4096) } } : {}),
   ...pick(value, ['downloadDefaultPath', 'downloadFallbackPath'], 4096),
   downloadRouting: { ...pick(value?.downloadRouting, ['defaultPath'], 4096),
-    kinds: selectedRules(value?.downloadRouting?.kinds, kindKeys), categories: selectedRules(value?.downloadRouting?.categories, categoryKeys) } });
+    kinds: selectedRules(value?.downloadRouting?.kinds, kindKeys), categories: selectedRules(value?.downloadRouting?.categories, categoryKeys),
+    ...(Object.keys(value?.downloadRouting?.hub || {}).length ? { hub: selectedRules(value.downloadRouting.hub, hubKeys) } : {}) } });
 const ratings = value => ({ ...pick(value, ['configured']),
   levels: Array.isArray(value?.levels) ? levels.filter(level => value.levels.includes(level)) : [],
   ...(Number.isInteger(value?.mask) && value.mask >= 0 && value.mask <= 31 ? { mask: value.mask } : {}),
@@ -41,7 +44,7 @@ export function createSettingsTools(http, { allowSettingsWrite = false } = {}) {
   });
   const tools = [
     tool('settings_downloads_read', 'Read download settings',
-      'Read computer-wide download routing, transfer policy, effective default/fallback paths and location-notice preference. Automatic defaults to built-in below 2048 MiB and aria2 at or above it, with a visible built-in fallback warning if aria2 is unavailable. Availability is checked at download time. This explicit read returns local folder and executable paths so the complete preferences can be preserved before replacement. Does not create directories, register sources or download files. Treat paths as private source data.',
+      'Read computer-wide download routing, transfer policy, effective default/fallback paths and location-notice preference. Automatic defaults to built-in below 2048 MiB and aria2 at or above it, with a visible built-in fallback warning if aria2 is unavailable. Availability is checked at download time. This explicit read returns local folder and executable paths so the complete preferences can be preserved before replacement. Does not create directories, register sources or download files. Treat paths as private source data.' + routingHelp,
       z.strictObject({}), 'downloads', downloads),
     tool('settings_content_ratings_read', 'Read Civitai content ratings',
       'Read the configured Civitai browsing levels, combined mask and revision. This is a local preference read and does not fetch provider content or change browsing policy.',

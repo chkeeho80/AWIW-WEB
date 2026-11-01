@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { FAMILY_ORDER } from '../src/model-families.js';
-import { DOWNLOAD_GROUPS, downloadCategory } from '../src/download-categories.js';
+import { DOWNLOAD_GROUPS, HUB_DOWNLOAD_ROLES, downloadCategory } from '../src/download-categories.js';
 import { fail } from './civitai-client.mjs';
 
 const groups = new Map(DOWNLOAD_GROUPS.map(group => [group.id, group]));
@@ -21,12 +21,14 @@ export function validateDownloadPath(value, { empty = false } = {}) {
 }
 
 export function validateDownloadRouting(value) {
-  if (!plainObject(value) || Object.keys(value).some(key => !['defaultPath', 'kinds', 'categories'].includes(key))) throw fail(400, 'Download routing must contain only defaultPath, kinds, and categories.');
+  if (!plainObject(value) || Object.keys(value).some(key => !['defaultPath', 'kinds', 'categories', 'hub'].includes(key))) throw fail(400, 'Download routing must contain only defaultPath, kinds, categories, and hub.');
   const output = { defaultPath: validateDownloadPath(value.defaultPath === undefined ? '' : value.defaultPath, {empty:true}), kinds:{}, categories:{} };
-  for (const [field, allowed] of [['kinds', new Set(groups.keys())], ['categories', categories]]) {
+  for (const [field, allowed] of [['kinds', new Set(groups.keys())], ['categories', categories], ['hub', new Set(HUB_DOWNLOAD_ROLES.map(role => role.id))]]) {
     const entries = value[field] === undefined ? {} : value[field];
     if (!plainObject(entries) || Object.keys(entries).length > allowed.size || Object.keys(entries).some(key => !allowed.has(key))) throw fail(400, `Download routing contains an invalid ${field} rule.`);
-    for (const [key, folder] of Object.entries(entries)) { const normalized = validateDownloadPath(folder, {empty:true}); if (normalized) output[field][key] = normalized; }
+    const result = {};
+    for (const [key, folder] of Object.entries(entries)) { const normalized = validateDownloadPath(folder, {empty:true}); if (normalized) result[key] = normalized; }
+    if (field !== 'hub' || Object.keys(result).length) output[field] = result;
   }
   if (JSON.stringify(output).length > 60 * 1024) throw fail(413, 'Download routing is too large.');
   return output;

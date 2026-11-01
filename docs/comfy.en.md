@@ -12,6 +12,16 @@ Open **Model Hub** to prepare a model bundle for the selected environment. Inspe
 
 Additional model folders can be connected through Launcher without moving the weights. Replacing the main model directory and adding extra folders are different options. Review the shown paths before saving or starting with them.
 
+### Download folders and asset registration
+
+The Civitai default folder in **Settings → Downloads** is `downloads` inside this installation's data directory. The data directory defaults to `.awiw-data` under the app folder, or follows `AWIW_DATA_DIR` when supplied. Saved absolute paths are preserved. Changing settings does not move existing files.
+
+Model Hub defaults to the selected ComfyUI's model folders. Family and type overrides for primary models and LoRAs apply to both Civitai and the Hub. Separate Hub roots are available for encoders, VAEs, upscalers, Voice and other components. Voice retains its multi-file package layout. Review the actual destination before downloading; an existing verified identical file is reused in place.
+
+New Hub folders are registered as assets. New primary-model and LoRA folders also enter Civitai metadata synchronization; existing folders retain their sync preferences. Check **Assets → Models** for pending metadata, missing matches or lookup errors. Not every published file is on Civitai, and Voice package readiness is separate.
+
+After saving files outside ComfyUI's search paths, the Hub connects the reviewed typed folders through the selected environment's extra model paths. A running ComfyUI may need a restart to load them. The Hub never restarts it automatically and shows connection failures or restart requirements. File download, asset metadata synchronization and generation readiness are separate states.
+
 ## Work in the native canvas
 
 **Workspace** embeds the selected ComfyUI's actual interface. Use its nodes, widgets, workflow tabs and execution controls. Keep important workflows saved before reloading the canvas. Moving to another AWIW category preserves the embedded canvas; reloading it is a separate action.

@@ -73,3 +73,32 @@ registerMessages('shell',{
   ko:{modelHub:'배포 출처를 확인하고 ComfyUI에 필요한 모델과 구성 파일을 준비합니다.'},
 });
 
+registerMessages('comfyModelHub',{
+  en:{
+    folderRule:'Folder rule',downloadSettings:'Download settings',openModelAssets:'Open model assets',
+    'routing-category':'Family override','routing-kind':'Model type override','routing-hub':'Component folder override','routing-comfy':'Selected ComfyUI folder',
+    loaderConnectionHelp:'This folder will be connected to the selected ComfyUI after the reviewed files are ready. A running ComfyUI may need a restart; AWIW will not restart it automatically.',
+    outsideConnectHelp:'The exact file is already in this reviewed destination. Review it to connect its folder without downloading another copy.',
+    allPresentConnect:'All selected files are verified. Connect the reviewed folders to ComfyUI without downloading the files again.',
+    connectExisting:'Connect existing files',connectionStarted:'Connecting the reviewed model folders. Check progress here and in Tasks.',
+    restartRequired:'Files are saved and the folder is connected. Restart ComfyUI from Launcher when your current work is finished to load the new path.',
+    connectionRequired:'Files are saved, but the model folder still needs connecting. Open Launcher to finish the model path setup; keep the existing files.',
+    loaderConnected:'The model folder is connected to the selected ComfyUI.',
+    assetRegistrationHelp:'Check file registration in model assets. Existing folder sync settings are respected; download completion does not confirm a Civitai metadata match.',
+    locationsHelp:'Checks the selected installation’s model paths and known asset hashes. An exact file in a reviewed destination can be connected without another download. Other folders outside ComfyUI paths need setup in Launcher.',
+  },
+  ko:{
+    folderRule:'폴더 선택 기준',downloadSettings:'다운로드 설정',openModelAssets:'모델 자산 열기',
+    'routing-category':'계열별 지정 경로','routing-kind':'모델 유형별 지정 경로','routing-hub':'구성요소별 지정 경로','routing-comfy':'선택한 ComfyUI 폴더',
+    loaderConnectionHelp:'검토한 파일이 준비되면 이 폴더를 선택한 ComfyUI에 연결해요. 실행 중이면 새 경로를 읽기 위해 재시작이 필요할 수 있으며 자동으로 재시작하지 않아요.',
+    outsideConnectHelp:'검토할 저장 위치에 동일한 파일이 이미 있어요. 다시 받지 않고 검토 후 폴더를 연결할 수 있어요.',
+    allPresentConnect:'선택한 파일이 모두 확인됐어요. 파일을 다시 받지 않고 검토한 폴더를 ComfyUI에 연결해요.',
+    connectExisting:'기존 파일 연결',connectionStarted:'검토한 모델 폴더를 연결하고 있어요. 여기와 작업 화면에서 진행 상황을 확인하세요.',
+    restartRequired:'파일 저장과 폴더 연결이 끝났어요. 현재 작업이 끝나면 런처에서 ComfyUI를 재시작해 새 경로를 불러오세요.',
+    connectionRequired:'파일은 저장됐지만 모델 폴더 연결이 남아 있어요. 기존 파일을 유지하고 런처에서 모델 경로를 연결하세요.',
+    loaderConnected:'모델 폴더를 선택한 ComfyUI에 연결했어요.',
+    assetRegistrationHelp:'파일의 자산 등록 상태는 모델 자산에서 확인하세요. 기존 폴더의 동기화 설정을 따르며, 다운로드 완료가 Civitai 정보 연결 완료를 뜻하지는 않아요.',
+    locationsHelp:'선택한 설치 환경의 모델 경로와 자산에 기록된 해시를 확인해요. 검토할 저장 위치의 동일 파일은 다시 받지 않고 연결할 수 있어요. 그 밖의 ComfyUI 경로 밖 폴더는 런처에서 연결하세요.',
+  },
+});
+

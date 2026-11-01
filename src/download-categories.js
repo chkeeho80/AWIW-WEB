@@ -7,6 +7,26 @@ export const DOWNLOAD_GROUPS = Object.freeze([
   Object.freeze({id:'other',folder:'Other',label:'Other'}),
 ]);
 
+// Loader roots are separate from semantic model families. Voice and ASR keep
+// their catalog-owned package directories beneath these roots.
+export const HUB_DOWNLOAD_ROLES = Object.freeze([
+  ['checkpoints', 'Checkpoints', '체크포인트'],
+  ['diffusion_models', 'Diffusion models', '확산 모델'],
+  ['loras', 'LoRAs', 'LoRA'],
+  ['text_encoders', 'Text encoders', '텍스트 인코더'],
+  ['vae', 'VAEs', 'VAE'],
+  ['vae_approx', 'Approximate VAEs', '미리보기 VAE'],
+  ['clip_vision', 'CLIP Vision', 'CLIP Vision'],
+  ['controlnet', 'ControlNet', 'ControlNet'],
+  ['model_patches', 'Model patches', '모델 패치'],
+  ['upscale_models', 'Upscalers', '업스케일러'],
+  ['latent_upscale_models', 'Latent upscalers', '잠재 공간 업스케일러'],
+  ['embeddings', 'Embeddings', '임베딩'],
+  ['ipadapter', 'IP-Adapters', 'IP-Adapter'],
+  ['tts', 'Voice models', '음성 생성 모델'],
+  ['asr', 'Speech recognition models', '음성 인식 모델'],
+].map(([id, label, ko]) => Object.freeze({ id, folder: id, label, ko })));
+
 // Use the library's family vocabulary, with provider metadata as the evidence.
 // No user folder names or filenames participate in routing a new download.
 export function downloadCategory(version = {}, file = {}) {

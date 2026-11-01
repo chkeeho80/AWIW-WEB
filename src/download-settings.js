@@ -1,6 +1,6 @@
 import { getLocale } from './i18n.js';
 import { FAMILY_ORDER, FAMILY_DESCRIPTIONS } from './model-families.js';
-import { DOWNLOAD_GROUPS } from './download-categories.js';
+import { DOWNLOAD_GROUPS, HUB_DOWNLOAD_ROLES } from './download-categories.js';
 import { renderFolderBrowserEntry } from './folder-browser.js';
 
 const emptyRouting = () => ({ defaultPath: '', kinds: {}, categories: {} });
@@ -11,11 +11,13 @@ const normalizeRouting = value => ({
   defaultPath: typeof value?.defaultPath === 'string' ? value.defaultPath : '',
   kinds: Object.fromEntries(Object.entries(value?.kinds || {}).filter(([, path]) => typeof path === 'string' && path.trim()).map(([key, path]) => [key, path.trim()])),
   categories: Object.fromEntries(Object.entries(value?.categories || {}).filter(([, path]) => typeof path === 'string' && path.trim()).map(([key, path]) => [key, path.trim()])),
+  ...(value?.hub && Object.keys(value.hub).length ? { hub: Object.fromEntries(Object.entries(value.hub).filter(([, path]) => typeof path === 'string' && path.trim()).map(([key, path]) => [key, path.trim()])) } : {}),
 });
 const joinPath = (base, ...parts) => base ? base.replace(/[\\/]+$/, '') + (base.includes('\\') ? '\\' : '/') + parts.join(base.includes('\\') ? '\\' : '/') : '';
-const sameRouting = (a, b) => a.defaultPath.trim() === b.defaultPath.trim() && ['kinds', 'categories'].every(section => {
-  const keys = new Set([...Object.keys(a[section]), ...Object.keys(b[section])]);
-  return [...keys].every(key => (a[section][key] || '').trim() === (b[section][key] || '').trim());
+const sameRouting = (a, b) => a.defaultPath.trim() === b.defaultPath.trim() && ['kinds', 'categories', 'hub'].every(section => {
+  const left = a[section] || {}, right = b[section] || {};
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+  return [...keys].every(key => (left[key] || '').trim() === (right[key] || '').trim());
 });
 
 export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
@@ -41,43 +43,54 @@ export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
   };
   const current = token => root && epoch === token;
   const dirty = () => !sameRouting(draft, baseline) || noticeDraft !== noticeBaseline || !sameTransfer(transferDraft, transferBaseline);
-  const customCount = group => Object.entries(draft.kinds).filter(([key, path]) => path.trim() && (!group || key === group)).length + Object.entries(draft.categories).filter(([key, path]) => path.trim() && (!group || key.startsWith(group + ':'))).length;
+  const customCount = group => group === 'hub' ? Object.values(draft.hub || {}).filter(path => path.trim()).length : Object.entries(draft.kinds).filter(([key, path]) => path.trim() && (!group || key === group)).length + Object.entries(draft.categories).filter(([key, path]) => path.trim() && (!group || key.startsWith(group + ':'))).length;
   const countText = group => { const count = customCount(group); return tr(`${count} custom folder${count === 1 ? '' : 's'}`, `사용자 지정 폴더 ${count}개`); };
   const basePath = () => draft.defaultPath.trim() || settings.downloadFallbackPath || (!settings.downloadRouting?.defaultPath ? settings.downloadDefaultPath : '') || '';
   const defaultHint = () => settings.downloadFallbackPath || settings.downloadDefaultPath || tr('Portable data folder / downloads', '이동식 데이터 폴더 / downloads');
   function fieldValue(key) {
     if (key === 'default') return draft.defaultPath;
+    if (key.startsWith('hub:')) return draft.hub?.[key.slice(4)] || '';
     const split = key.indexOf(':');
     return split < 0 ? draft.kinds[key] || '' : draft.categories[key] || '';
   }
   function inheritedPath(key) {
     if (key === 'default') return settings.downloadFallbackPath || (!settings.downloadRouting?.defaultPath ? settings.downloadDefaultPath : '') || '';
+    if (key.startsWith('hub:')) return '';
     const [group, family] = key.split(':'), folder = DOWNLOAD_GROUPS.find(item => item.id === group)?.folder;
     if (!folder) return '';
     const groupPath = draft.kinds[group]?.trim() || joinPath(basePath(), folder);
     return family ? joinPath(groupPath, family) : joinPath(basePath(), folder);
   }
   const effectivePath = key => fieldValue(key).trim() || inheritedPath(key);
+  const destinationText = key => effectivePath(key) || (key.startsWith('hub:') ? tr('Selected ComfyUI model folder', '선택한 ComfyUI의 모델 폴더') : defaultHint());
   function setField(key, value) {
     if (key === 'default') draft.defaultPath = value;
+    else if (key.startsWith('hub:')) {
+      if (value) { draft.hub ||= {}; draft.hub[key.slice(4)] = value; }
+      else if (draft.hub) { delete draft.hub[key.slice(4)]; if (!Object.keys(draft.hub).length) delete draft.hub; }
+    }
     else {
       const section = key.includes(':') ? draft.categories : draft.kinds;
       if (value) section[key] = value; else delete section[key];
     }
   }
   const fieldLabel = key => {
-    if (key === 'default') return tr('Default destination', '기본 저장 폴더');
+    if (key === 'default') return tr('Default Civitai destination', 'Civitai 기본 저장 폴더');
+    if (key.startsWith('hub:')) { const role = HUB_DOWNLOAD_ROLES.find(role => role.id === key.slice(4)); return role ? tr(role.label, role.ko) : key; }
     const [group, family] = key.split(':'), item = DOWNLOAD_GROUPS.find(item => item.id === group);
     return family ? `${family} · ${FAMILY_DESCRIPTIONS[family]}` : group === 'other' ? tr('Other', '기타') : item?.label || key;
   };
   function pathField(key, label, { base = false } = {}) {
     const value = fieldValue(key), inherited = inheritedPath(key), id = 'download-path-' + key.replace(':', '-');
-    return `<div class="download-path-field ${base ? 'download-base-field' : ''}"><label for="${id}">${esc(label)}</label><div class="download-path-controls"><input id="${id}" data-d-field="${esc(key)}" type="text" value="${esc(value)}" placeholder="${esc(inherited || (base ? defaultHint() : tr('Inherit from the default folder', '기본 폴더에서 상속')))}" aria-describedby="${id}-help" autocomplete="off" spellcheck="false" ${busy || !loaded ? 'disabled' : ''}><button type="button" class="button" data-d-action="browse" data-value="${esc(key)}" aria-label="${esc(tr(`Browse folders for ${label}`, `${label} 폴더 찾아보기`))}" ${busy || !loaded ? 'disabled' : ''}>${tr('Browse', '찾아보기')}</button><button type="button" class="button subtle download-reset" data-d-action="reset" data-value="${esc(key)}" aria-label="${esc(tr(`Reset ${label} to inherited folder`, `${label} 상속 폴더로 재설정`))}" ${busy || !loaded || !value ? 'disabled' : ''}>${tr('Reset', '초기화')}</button></div><p id="${id}-help" class="download-path-help"><span>${tr('Destination:', '저장 위치:')}</span> <span data-d-effective="${esc(key)}">${esc(effectivePath(key) || defaultHint())}</span></p></div>`;
+    return `<div class="download-path-field ${base ? 'download-base-field' : ''}"><label for="${id}">${esc(label)}</label><div class="download-path-controls"><input id="${id}" data-d-field="${esc(key)}" type="text" value="${esc(value)}" placeholder="${esc(key.startsWith('hub:') ? destinationText(key) : inherited || (base ? defaultHint() : tr('Inherit from the default folder', '기본 폴더에서 상속')))}" aria-describedby="${id}-help" autocomplete="off" spellcheck="false" ${busy || !loaded ? 'disabled' : ''}><button type="button" class="button" data-d-action="browse" data-value="${esc(key)}" aria-label="${esc(tr(`Browse folders for ${label}`, `${label} 폴더 찾아보기`))}" ${busy || !loaded ? 'disabled' : ''}>${tr('Browse', '찾아보기')}</button><button type="button" class="button subtle download-reset" data-d-action="reset" data-value="${esc(key)}" aria-label="${esc(tr(`Reset ${label} to inherited folder`, `${label} 상속 폴더로 재설정`))}" ${busy || !loaded || !value ? 'disabled' : ''}>${tr('Reset', '초기화')}</button></div><p id="${id}-help" class="download-path-help"><span>${tr('Destination:', '저장 위치:')}</span> <span data-d-effective="${esc(key)}">${esc(destinationText(key))}</span></p></div>`;
   }
   function groupMarkup(group) {
     const label = group.id === 'other' ? tr('Other', '기타') : group.label;
     const families = (FAMILY_ORDER[group.id] || []).filter(family => family !== 'OTHER');
     return `<details class="download-kind" data-d-disclosure="${group.id}" ${open.has(group.id) ? 'open' : ''}><summary><span>${esc(label)}</span><small data-d-count="${group.id}">${countText(group.id)}</small></summary><div class="download-kind-content">${pathField(group.id, tr(`${label} folder`, `${label} 폴더`))}${group.id === 'other' ? `<p class="muted small">${tr('Unrecognized types and families use this single Other folder.', '분류되지 않은 유형과 계열은 이 기타 폴더 하나에 저장됩니다.')}</p>` : `<p class="download-family-heading">${tr('Family folders', '계열별 폴더')}</p>${families.map(family => pathField(`${group.id}:${family}`, `${family} · ${FAMILY_DESCRIPTIONS[family]}`)).join('')}`}</div></details>`;
+  }
+  function hubMarkup() {
+    return `<details class="download-categories download-hub-roots settings-section" data-d-disclosure="hub" ${open.has('hub') ? 'open' : ''}><summary><span>${tr('Model Hub component folders', '모델 허브 구성요소 폴더')}</span><small data-d-count="hub">${countText('hub')}</small></summary><div class="download-category-content"><p class="muted small download-routing-help">${tr('Leave blank to use the selected ComfyUI environment’s configured model folders. Explicit family or type folders above take priority for main models and LoRAs. Encoders, VAEs, Voice and other components use their own roots below.', '비워 두면 선택한 ComfyUI 환경에 설정된 모델 폴더를 사용합니다. 본체와 LoRA는 위에서 직접 지정한 계열·유형 폴더가 우선하며, 인코더·VAE·보이스 등은 아래의 구성요소별 경로를 사용합니다.')}</p><div class="download-hub-content">${HUB_DOWNLOAD_ROLES.map(role => pathField('hub:' + role.id, tr(role.label, role.ko))).join('')}</div><p class="muted small download-routing-help">${tr('Package subfolders are kept together. New custom folders are connected to the selected ComfyUI environment when downloading. A running ComfyUI may need a restart before it sees them; AWIW will not restart it automatically.', '패키지의 하위 폴더 구조는 함께 유지됩니다. 새 지정 폴더는 다운로드할 때 선택한 ComfyUI에 연결됩니다. 실행 중이면 새 경로를 읽기 위한 재시작이 필요할 수 있으며, AWIW가 자동으로 재시작하지 않습니다.')}</p></div></details>`;
   }
   const browserIcon = name => name === 'chevron-right' ? '<span class="download-folder-arrow" aria-hidden="true">›</span>' : '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 7V5h7l2 2h9v13H3z"/></svg>';
   function browserMarkup() {
@@ -112,8 +125,9 @@ export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
           <header class="settings-region-header"><div class="settings-region-heading"><h2 id="download-folders-title">${tr('Download folders', '다운로드 폴더')}</h2><p>${tr('Default destination and category overrides','기본 저장 위치 및 분류별 지정 경로')}</p></div></header>
           ${error || loading ? `<div class="download-settings-state">${error ? `<p class="notice warning" role="alert">${esc(error)}</p>` : ''}${loading ? `<p class="muted small" role="status">${tr('Loading download settings…', '다운로드 설정 불러오는 중…')}</p>` : ''}</div>` : ''}
           <div class="settings-region-body" data-d-scroll="folders">
-            <section class="settings-section download-destination-section"><p class="download-intro muted small">${tr('Choose a base folder. Downloads are organized by model type and family automatically.', '기본 폴더를 선택하세요. 다운로드는 모델 유형과 계열에 따라 자동으로 정리됩니다.')}</p>${pathField('default', fieldLabel('default'), { base: true })}<p class="download-default-hint muted small">${tr('Leave blank to use the portable data folder. You can enter any absolute path, including a new folder.', '비워 두면 이동식 데이터 폴더를 사용합니다. 새 폴더를 포함한 전체 경로를 직접 입력할 수 있습니다.')}</p></section>
-            <details class="download-categories settings-section" data-d-disclosure="categories" ${open.has('categories') ? 'open' : ''}><summary><span>${tr('Category folders', '분류별 폴더')}</span><small data-d-count="">${countText()}</small></summary><div class="download-category-content"><p class="muted small download-routing-help">${tr('A family override is used first, then its type folder, then the default folder. Inherited family folders keep their short code (for example, LoRA / KR2). Reset removes only that override.', '계열별 지정 폴더, 유형별 폴더, 기본 폴더 순서로 적용됩니다. 상속되는 계열 폴더에는 짧은 코드가 붙습니다(예: LoRA / KR2). 초기화하면 해당 지정 경로만 해제됩니다.')}</p>${DOWNLOAD_GROUPS.map(groupMarkup).join('')}</div></details>
+            <section class="settings-section download-destination-section"><p class="download-intro muted small">${tr('Civitai downloads use this base folder and are organized by model type and family. Model Hub uses the selected ComfyUI model folders unless you set an override below.', 'Civitai 다운로드는 이 기본 폴더 아래에 모델 유형과 계열별로 정리됩니다. 모델 허브는 아래에서 경로를 직접 지정하지 않으면 선택한 ComfyUI의 모델 폴더를 사용합니다.')}</p>${pathField('default', fieldLabel('default'), { base: true })}<p class="download-default-hint muted small">${tr('Leave blank to use downloads inside this installation’s data folder. A custom data location is followed automatically; the current destination is shown above. You can also enter an absolute folder path.', '비워 두면 이 설치 환경의 데이터 폴더 안 downloads를 사용합니다. 데이터 저장 위치를 따로 설정했다면 그 위치를 따르며, 현재 저장 위치는 위에 표시됩니다. 전체 폴더 경로를 직접 지정할 수도 있습니다.')}</p></section>
+            <details class="download-categories settings-section" data-d-disclosure="categories" ${open.has('categories') ? 'open' : ''}><summary><span>${tr('Category folders', '분류별 폴더')}</span><small data-d-count="">${countText()}</small></summary><div class="download-category-content"><p class="muted small download-routing-help">${tr('Civitai uses a family override first, then its type folder, then the default folder. Explicit main-model and LoRA overrides also apply to Model Hub. Inherited family folders keep their short code (for example, LoRA / KR2). Reset removes only that override.', 'Civitai는 계열별 지정 폴더, 유형별 폴더, 기본 폴더 순서로 적용됩니다. 본체와 LoRA에 직접 지정한 계열·유형 폴더는 모델 허브에도 적용됩니다. 상속되는 계열 폴더에는 짧은 코드가 붙습니다(예: LoRA / KR2). 초기화하면 해당 지정 경로만 해제됩니다.')}</p>${DOWNLOAD_GROUPS.map(groupMarkup).join('')}</div></details>
+            ${hubMarkup()}
             <section class="settings-section download-notice-section">${noticeMarkup()}<p class="download-safety-note muted small">${tr('Saving settings does not move existing files. New download folders are created when needed. Downloads are verified before entering the model library; existing files are never overwritten.', '설정을 저장해도 기존 파일은 이동하지 않습니다. 새 다운로드 폴더는 필요할 때 생성됩니다. 다운로드는 검증 후 모델 라이브러리에 추가되며 기존 파일을 덮어쓰지 않습니다.')}</p></section>
           </div>
         </section>
@@ -133,8 +147,8 @@ export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
   function updateDraftDisplay() {
     if (!root) return;
     for (const node of root.querySelectorAll('[data-d-count]')) node.textContent = countText(node.dataset.dCount || undefined);
-    for (const node of root.querySelectorAll('[data-d-effective]')) node.textContent = effectivePath(node.dataset.dEffective) || defaultHint();
-    for (const node of root.querySelectorAll('[data-d-field]')) node.placeholder = inheritedPath(node.dataset.dField) || defaultHint();
+    for (const node of root.querySelectorAll('[data-d-effective]')) node.textContent = destinationText(node.dataset.dEffective);
+    for (const node of root.querySelectorAll('[data-d-field]')) node.placeholder = node.dataset.dField.startsWith('hub:') ? destinationText(node.dataset.dField) : inheritedPath(node.dataset.dField) || defaultHint();
     for (const node of root.querySelectorAll('[data-d-action="reset"]')) node.disabled = busy || !loaded || !fieldValue(node.dataset.value);
     const status = root.querySelector?.('[data-d-status]'), save = root.querySelector?.('[data-d-action="save"]');
     if (status) status.textContent = statusText();

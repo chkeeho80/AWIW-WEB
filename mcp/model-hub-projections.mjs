@@ -29,7 +29,7 @@ const bundle = value => ({
   ...(typeof value?.summary === 'string' ? { summary: text(value.summary, 600) } : {}),
   availability: availability(value?.availability),
 });
-const destination = value => select(value, ['id', 'label', 'role']);
+const destination = value => select(value, ['id', 'label', 'role', 'routingRule'], [], ['configured']);
 const file = value => ({
   ...select(value, ['componentId', 'variantId', 'role', 'sha256', 'status'], ['sizeBytes', 'completedBytes']),
   ...(typeof value?.filename === 'string' ? { filename: text(value.filename, 255) } : {}),
@@ -38,6 +38,8 @@ const job = value => ({
   ...select(value, ['id', 'reviewId', 'status', 'environmentId', 'environmentName', 'bundleId', 'title', 'createdAt', 'updatedAt', 'finishedAt', 'currentFile'],
     ['completedBytes', 'totalBytes'], ['hasError', 'hasWarning']),
   files: list(value?.files, 16, file),
+  ...(value?.loaderConnection && ['connected','restart-required','needs-connection','unchanged'].includes(value.loaderConnection.status)
+    ? { loaderConnection: select(value.loaderConnection, ['status'], [], ['restartRequired']) } : {}),
 });
 const page = (value, project) => ({
   ...select(value, [], ['total', 'offset', 'limit'], ['hasMore']), items: list(value?.items, 100, project),
@@ -52,7 +54,7 @@ export const modelHubBundle = value => ({ bundle: {
     ...select(component, ['id', 'label', 'role', 'defaultVariantId', 'preferredVariantId', 'availabilityStatus'], [], ['required']),
     availableVariantIds: identifiers(component?.availableVariantIds),
     variants: list(component?.variants, 32, variant => ({
-      ...select(variant, ['id', 'label', 'sha256', 'status', 'remoteStatus', 'destinationId'], ['sizeBytes'], ['presetCompatible', 'gated']),
+      ...select(variant, ['id', 'label', 'sha256', 'status', 'remoteStatus', 'destinationId'], ['sizeBytes'], ['presetCompatible', 'gated', 'connectionAvailable']),
       ...(typeof variant?.filename === 'string' ? { filename: text(variant.filename, 255) } : {}),
       evidence: select(variant?.evidence, [], ['candidateCount'], ['verifiedConfigured', 'verifiedOutsideConfigured', 'filenamePresent', 'hasLocalIssues']),
       destinations: list(variant?.destinations, 32, destination),
@@ -74,7 +76,7 @@ export const modelHubReview = value => ({
   ...select(value, ['reviewId', 'expiresAt', 'environmentId', 'environmentName', 'bundleId'], ['downloadSize'], ['hasWarnings']),
   requiresReview: true, privatePaths: true,
   files: list(value?.files, 16, value => ({
-    ...file(value), ...select(value, ['destinationId', 'revision', 'repo', 'remoteStatus', 'checkedAt']),
+    ...file(value), ...select(value, ['destinationId', 'revision', 'repo', 'remoteStatus', 'checkedAt', 'routingRule'], [], ['configured','needsLoaderConnection']),
     ...(typeof value?.destination === 'string' ? { destination: text(value.destination, 4608) } : {}),
     ...(sourceUrl(value?.sourceUrl) ? { sourceUrl: sourceUrl(value.sourceUrl) } : {}),
   })),

@@ -37,7 +37,8 @@ export function settingsSummary(value) {
       ...(value.downloads?.downloadTransfer ? { transfer: { ...pick(value.downloads.downloadTransfer, ['engine', 'thresholdMiB', 'connections']), hasAria2Path: Boolean(value.downloads.downloadTransfer.aria2Path) } } : {}),
       routing: { hasDefaultPath: Boolean(value.downloads?.downloadRouting?.defaultPath),
         kindRules: Object.keys(value.downloads?.downloadRouting?.kinds ?? {}).length,
-        categoryRules: Object.keys(value.downloads?.downloadRouting?.categories ?? {}).length } },
+        categoryRules: Object.keys(value.downloads?.downloadRouting?.categories ?? {}).length,
+        hubRules: Object.keys(value.downloads?.downloadRouting?.hub ?? {}).length } },
     assetNavigation: { scope: 'computer', ...settingsAssetNavigationSummary(value.assetNavigation) },
     general: { scope: 'browser', serverReadable: false, fields: ['theme', 'locale', 'reducedMotion'] } };
 }

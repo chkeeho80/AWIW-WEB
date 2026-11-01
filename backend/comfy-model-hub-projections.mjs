@@ -29,9 +29,9 @@ export function hubBundleDetail(bundle) {
     availabilityStatus: text(component.availabilityStatus, 40), availableVariantIds: array(component.availableVariantIds, 32).map(value => text(value, 160)),
     variants: array(component.variants, 32).map(variant => ({ id: text(variant.id, 160), label: text(variant.label), filename: text(variant.filename, 255),
       sha256: sha(variant.sha256), sizeBytes: count(variant.sizeBytes), status: text(variant.status, 40), remoteStatus: text(variant.remoteStatus, 40),
-      presetCompatible: variant.presetCompatible !== false, gated: variant.gated === true,
+      presetCompatible: variant.presetCompatible !== false, gated: variant.gated === true, connectionAvailable:variant.connectionAvailable===true,
       destinationId: variant.destinationId ? text(variant.destinationId, 100) : null,
-      destinations: array(variant.destinations, 32).map((destination, index) => ({ id: text(destination.id, 100), role: text(component.role, 80), label: `${text(component.role, 80)} folder ${index + 1}` })),
+      destinations: array(variant.destinations, 32).map((destination, index) => ({ id: text(destination.id, 100), role: text(component.role, 80), label: `${text(component.role, 80)} folder ${index + 1}`, configured:destination.configured!==false, routingRule:text(destination.routingRule,40) })),
       evidence: { verifiedConfigured: variant.status === 'verified', verifiedOutsideConfigured: array(variant.matches, 60000).some(value => value.match === 'sha256' && !value.configured),
         filenamePresent: array(variant.matches, 60000).some(value => value.match === 'filename' && value.configured), candidateCount: count(variant.candidateCount), hasLocalIssues: Boolean(variant.localReason) } })) })) };
 }
@@ -40,7 +40,7 @@ export function hubJobSummary(job) {
     environmentName: text(job.environmentName), bundleId: text(job.bundleId, 160), title: text(job.title || job.bundleTitle),
     createdAt: text(job.createdAt, 40), updatedAt: text(job.updatedAt, 40), finishedAt: job.finishedAt ? text(job.finishedAt, 40) : null,
     currentFile: job.currentFile ? text(job.currentFile, 255) : null, completedBytes: count(job.completedBytes), totalBytes: count(job.totalBytes),
-    hasError: Boolean(job.error), hasWarning: Boolean(job.warning), ...(['builtin','aria2'].includes(job.transfer?.engine)?{transfer:{engine:job.transfer.engine,resumed:job.transfer.resumed===true},resumeAvailable:job.resumeAvailable===true}:{}), files: array(job.files, 16).map(file => ({ componentId: text(file.componentId, 160), variantId: text(file.variantId, 160),
+    hasError: Boolean(job.error), hasWarning: Boolean(job.warning), ...(job.loaderConnection?{loaderConnection:{status:text(job.loaderConnection.status,40),restartRequired:job.loaderConnection.restartRequired===true}}:{}), ...(['builtin','aria2'].includes(job.transfer?.engine)?{transfer:{engine:job.transfer.engine,resumed:job.transfer.resumed===true},resumeAvailable:job.resumeAvailable===true}:{}), files: array(job.files, 16).map(file => ({ componentId: text(file.componentId, 160), variantId: text(file.variantId, 160),
       role: text(file.role, 80), filename: text(file.filename, 255), sha256: sha(file.sha256), sizeBytes: count(file.sizeBytes), status: text(file.status, 40), completedBytes: count(file.completedBytes) })) };
 }
 export function hubReviewSummary(review) {
@@ -48,7 +48,7 @@ export function hubReviewSummary(review) {
     bundleId: text(review.bundleId, 160), downloadSize: count(review.downloadSize), hasWarnings: Boolean(review.warnings?.length), requiresReview: true, privatePaths: true,
     files: array(review.files, 16).map(file => ({ componentId: text(file.componentId, 160), variantId: text(file.variantId, 160), role: text(file.role, 80),
       filename: text(file.filename, 255), sha256: sha(file.sha256), sizeBytes: count(file.sizeBytes), status: text(file.status, 40),
-      destinationId: text(file.destinationId, 100), destination: file.destination, sourceUrl: sourceUrl(file),
+      destinationId: text(file.destinationId, 100), destination: file.destination, configured:file.configured!==false, routingRule:text(file.routingRule,40), needsLoaderConnection:file.configured===false, sourceUrl: sourceUrl(file),
       repo: text(file.repo, 200), revision: text(file.revision, 40), remoteStatus: text(file.remoteStatus, 40), checkedAt: text(file.checkedAt, 40) })) };
 }
 export function hubPage(items, { offset = 0, limit = 30 } = {}) {
